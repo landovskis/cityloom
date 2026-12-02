@@ -13,6 +13,7 @@ use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
+use crate::place::loader::Loader;
 use crate::shared::i18n::Resources;
 use crate::shared::platform::browser_ports;
 

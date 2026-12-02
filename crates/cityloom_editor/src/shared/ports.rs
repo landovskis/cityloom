@@ -560,6 +560,9 @@ pub trait Mapper {
     /// Shows the transit stops: `layers` over a source named `stops` holding `data`, drawn over the curbside uses and
     /// under the junction marks and the zone boundaries. Called again whenever they change.
     fn set_stops(&self, layers: &str, data: &str);
+    /// Shows the roads around the place, as context: `layers` over a source named `context` holding `data`, drawn under
+    /// everything else on the map. Held across a new style.
+    fn set_context(&self, layers: &str, data: &str);
     /// Where the middle of the view is: longitude, latitude.
     fn centre(&self) -> [f64; 2];
     /// Moves the view to hold `bounds` (west, south, east, north in degrees), clear of `insets`
@@ -597,6 +600,7 @@ impl Mapper for NoMapper {
     fn set_zone_ticks(&self, _: &str, _: &str) {}
     fn set_curbside(&self, _: &str, _: &str) {}
     fn set_stops(&self, _: &str, _: &str) {}
+    fn set_context(&self, _: &str, _: &str) {}
     fn centre(&self) -> [f64; 2] {
         [0.0, 0.0]
     }
@@ -1203,6 +1207,7 @@ pub enum MapCall {
     Places { layers: String, data: String },
     Restrictions { layers: String, data: String },
     Draft { layers: String, data: String },
+    Context { layers: String, data: String },
     Fit { bounds: [f64; 4], insets: [f64; 4] },
     Insets([f64; 4]),
     Editable(Vec<String>),
@@ -1291,6 +1296,10 @@ impl Mapper for FakeMapper {
     fn set_stops(&self, layers: &str, data: &str) {
         *self.stops.borrow_mut() = (layers.into(), data.into());
         self.sent.set((self.sent.get().0, self.sent.get().1 + 1));
+    }
+    fn set_context(&self, layers: &str, data: &str) {
+        let _ = (layers, data);
+        todo!()
     }
     fn centre(&self) -> [f64; 2] {
         self.centre.get()
@@ -1861,6 +1870,13 @@ mod map_tests {
         assert_eq!(fake.stops(), ("[2]".into(), "{2}".into()));
         assert_eq!((fake.curbside_sent(), fake.stops_sent()), (2, 1), "every call counted, so a test can tell a repeat");
         assert!(fake.take().is_empty(), "not among take's calls");
+    }
+
+    #[test]
+    fn the_fake_mapper_records_the_context() {
+        let fake = FakeMapper::default();
+        fake.set_context("[c]", "{c}");
+        assert_eq!(fake.take(), vec![MapCall::Context { layers: "[c]".into(), data: "{c}".into() }]);
     }
 
     #[test]

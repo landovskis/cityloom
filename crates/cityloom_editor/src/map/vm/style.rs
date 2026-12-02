@@ -42,6 +42,11 @@ pub const ZONE_TICKS: &str = "zone-ticks";
 /// The curbside uses' source, and the transit stops'.
 pub const CURBSIDE: &str = "curbside";
 pub const STOPS: &str = "stops";
+/// The roads around the place, drawn as context under everything else.
+pub const CONTEXT: &str = "context";
+/// The context roads' colour on each theme's ground: seen, but quieter than a place.
+pub const CONTEXT_LIGHT: &str = "";
+pub const CONTEXT_DARK: &str = "";
 /// The layers `web/mapcanvas.js` asks what the pointer is on: keep these names in step with it.
 pub const AREAS_FILL: &str = "areas-fill";
 pub const AREAS_VERTEX: &str = "areas-vertex";
@@ -347,6 +352,12 @@ pub fn stop_layers() -> String {
         }
     ])
     .to_string()
+}
+
+/// The roads around the place: a thin plain line, one layer for each theme, shown by the map's `theme` global state.
+/// No casing, no status, no feature state: nothing in it is a place.
+pub fn context_layers() -> String {
+    todo!()
 }
 
 /// The outline being drawn: its area once it can close, its dashed path, and its corners (the first larger).
@@ -732,5 +743,70 @@ mod tests {
         assert!((luminance(&casing) + 0.05) / (luminance(&ring) + 0.05) >= 3.0);
         let dot = &stops()[1]["paint"];
         assert_eq!((dot["circle-color"].as_str(), dot["circle-stroke-color"].as_str()), (Some("#ffffff"), Some(MARK)));
+    }
+
+    /// What a layer's `visibility` comes to on the theme `theme`: a plain value, or a `match` on its input.
+    fn visibility_on(visibility: &Value, theme: &str) -> String {
+        match visibility {
+            Value::String(v) => v.clone(),
+            Value::Array(m) if m.first() == Some(&json!("match")) => {
+                assert_eq!(m[1], json!(["global-state", "theme"]), "{visibility}");
+                let (pairs, fallback) = m[2..].split_at(m.len() - 3);
+                for pair in pairs.chunks(2) {
+                    let hit = match &pair[0] {
+                        Value::Array(labels) => labels.iter().any(|l| l == theme),
+                        label => label == theme,
+                    };
+                    if hit {
+                        return pair[1].as_str().unwrap().to_string();
+                    }
+                }
+                fallback[0].as_str().unwrap().to_string()
+            }
+            other => panic!("a visibility that is neither a value nor a match: {other}"),
+        }
+    }
+
+    #[test]
+    fn the_context_is_a_plain_line_per_theme_on_its_own_source() {
+        let l: Vec<Value> = serde_json::from_str(&context_layers()).unwrap();
+        let ids: Vec<&str> = l.iter().map(|l| l["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["context-light", "context-dark"]);
+        assert_eq!(CONTEXT, "context");
+        for layer in &l {
+            assert_eq!(layer["type"], "line", "{layer}");
+            assert_eq!(layer["source"], CONTEXT, "{layer}");
+            let text = layer.to_string();
+            for word in ["feature-state", "\"hot\"", "\"editable\""] {
+                assert!(!text.contains(word), "nothing of a place: {word} in {text}");
+            }
+            assert!(layer["layout"]["visibility"].to_string().contains(r#"["global-state","theme"]"#), "follows the theme: {layer}");
+        }
+        assert_eq!((l[0]["paint"]["line-color"].as_str(), l[1]["paint"]["line-color"].as_str()), (Some(CONTEXT_LIGHT), Some(CONTEXT_DARK)));
+        for (theme, shown) in [("dark", "context-dark"), ("light", "context-light")] {
+            let visible: Vec<&str> =
+                l.iter().filter(|layer| visibility_on(&layer["layout"]["visibility"], theme) == "visible").map(|layer| layer["id"].as_str().unwrap()).collect();
+            assert_eq!(visible, [shown], "exactly one shown on the {theme} theme");
+        }
+    }
+
+    #[test]
+    fn the_context_colours_are_none_of_the_places_and_quieter_than_a_place_on_each_ground() {
+        use crate::shared::contrast::{contrast, token};
+        let app = include_str!("../../../../../web/app.css");
+        let (light, dark) = token(app, "land");
+        let is_colour = |c: &str| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|d| d.is_ascii_hexdigit());
+        for (colour, land) in [(CONTEXT_LIGHT, light.unwrap()), (CONTEXT_DARK, dark.unwrap())] {
+            assert!(is_colour(colour), "a colour, #rrggbb: {colour:?}");
+            let colour = colour.to_ascii_lowercase();
+            for place in [OK, CHANGED, BAD, CONFLICT, HOT, SELECTED] {
+                assert_ne!(colour, place.to_ascii_lowercase(), "the context is no place's colour");
+            }
+            // seen on its ground, but quieter there than a place that works (WCAG 1.4.11 does not bind it: the context is
+            // neither needed to understand the page nor operable)
+            let (seen, place) = (contrast(&colour, &land), contrast(OK, &land));
+            assert!(seen >= 1.3, "{colour} on {land}: {seen:.2}");
+            assert!(seen < place, "{colour} on {land}: {seen:.2}, a place {place:.2}");
+        }
     }
 }

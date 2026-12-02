@@ -666,6 +666,10 @@ impl crate::shared::ports::Mapper for BrowserMapper {
     fn set_stops(&self, layers: &str, data: &str) {
         self.0.set_stops(layers, data);
     }
+    fn set_context(&self, layers: &str, data: &str) {
+        let _ = (layers, data);
+        todo!()
+    }
     fn centre(&self) -> [f64; 2] {
         let c = self.0.centre();
         [c.first().copied().unwrap_or(0.0), c.get(1).copied().unwrap_or(0.0)]

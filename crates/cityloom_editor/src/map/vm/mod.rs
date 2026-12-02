@@ -1325,6 +1325,13 @@ impl MapVm {
         self.sync_editable();
     }
 
+    /// The roads around the place, as `[lon, lat]` lines, to be drawn under the places as context: kept for the page's
+    /// life and sent to the map once it is ready. They are neither places nor part of the city: nothing else reads them.
+    pub fn show_context(&self, lines: Vec<Vec<[f64; 2]>>) {
+        let _ = lines;
+        todo!()
+    }
+
     /// Sends the place the pointer or the focus is on to the map.
     pub fn sync_highlight(&self) {
         self.ports.mapper.highlight(self.hot.get_untracked().as_deref());
@@ -3673,6 +3680,112 @@ mod tests {
         let label = vm.street_label(e.uid);
         assert!(label.contains(" de large, en 2 zones, 1 usage du bord de rue."), "{label}");
         assert!(sub_of(&vm, &vm.street_rows()[0]).ends_with(" \u{b7} en 2 zones \u{b7} 1 usage du bord de rue"));
+    }
+
+    // ---- the roads around the place ----
+
+    /// Two roads around Bendville, as the place's loader gives them.
+    fn context_lines() -> Vec<Vec<[f64; 2]>> {
+        vec![vec![[-73.61, 45.49], [-73.605, 45.495]], vec![[-73.59, 45.51], [-73.585, 45.512], [-73.58, 45.515]]]
+    }
+
+    /// The context the map was sent with `lines`.
+    fn context_call(lines: &[Vec<[f64; 2]>]) -> MapCall {
+        MapCall::Context { layers: style::context_layers(), data: overlay::context(lines) }
+    }
+
+    fn is_context(call: &MapCall) -> bool {
+        matches!(call, MapCall::Context { .. })
+    }
+
+    /// Every key the storage holds, with its value.
+    fn stored(storage: &MemoryStorage) -> Vec<(String, Option<String>)> {
+        let mut keys = storage.keys();
+        keys.sort();
+        keys.into_iter().map(|k| (k.clone(), storage.recall(&k))).collect()
+    }
+
+    #[test]
+    fn the_places_are_sent_without_waiting_for_the_context_and_the_context_when_it_arrives() {
+        let (vm, mapper, ..) = area_vm();
+        mapper.say(COVERING);
+        let calls = mapper.take();
+        assert!(calls.iter().any(|c| matches!(c, MapCall::Places { .. })), "{calls:?}");
+        assert!(!calls.iter().any(is_context), "no context yet: {calls:?}");
+        let lines = context_lines();
+        vm.show_context(lines.clone());
+        assert_eq!(mapper.take(), vec![context_call(&lines)]);
+    }
+
+    #[test]
+    fn context_that_arrives_before_the_map_is_ready_is_sent_just_after_the_places() {
+        let (vm, mapper, ..) = area_vm();
+        let lines = context_lines();
+        vm.show_context(lines.clone());
+        assert!(mapper.take().is_empty(), "no map to send it to");
+        mapper.say(COVERING);
+        let calls = mapper.take();
+        let places = calls.iter().position(|c| matches!(c, MapCall::Places { .. })).unwrap_or_else(|| panic!("the places: {calls:?}"));
+        let contexts: Vec<usize> = calls.iter().enumerate().filter(|(_, c)| is_context(c)).map(|(i, _)| i).collect();
+        assert_eq!(contexts.len(), 1, "sent once: {calls:?}");
+        assert!(contexts[0] > places, "after the places: {calls:?}");
+        assert_eq!(calls[contexts[0]], context_call(&lines));
+    }
+
+    #[test]
+    fn no_context_sends_nothing() {
+        let (vm, mapper, ..) = area_vm();
+        vm.show_context(vec![]);
+        mapper.say(COVERING);
+        let calls = mapper.take();
+        assert!(!calls.iter().any(is_context), "{calls:?}");
+        vm.show_context(vec![]);
+        assert!(mapper.take().is_empty());
+    }
+
+    #[test]
+    fn the_context_is_not_sent_again_with_the_places() {
+        let (vm, mapper, ..) = area_vm();
+        mapper.say(COVERING);
+        vm.show_context(context_lines());
+        assert_eq!(mapper.take().iter().filter(|c| is_context(c)).count(), 1);
+        vm.sync_places();
+        let calls = mapper.take();
+        assert!(calls.iter().any(|c| matches!(c, MapCall::Places { .. })), "{calls:?}");
+        assert!(!calls.iter().any(is_context), "the map keeps it: {calls:?}");
+    }
+
+    #[test]
+    fn a_press_on_nothing_with_the_context_shown_goes_back_to_the_city_and_opens_nothing() {
+        let (vm, mapper, navigator, _) = area_vm();
+        mapper.say(COVERING);
+        mapper.say(press("s-1"));
+        assert_eq!(vm.level(), MapLevel::Place("s-1".into()));
+        vm.show_context(context_lines());
+        // on a context road: the map finds no place there
+        mapper.say(MapEvent::Press { at: [-73.6075, 45.4925], hot: None, area: None, vertex: None });
+        assert_eq!(vm.level(), MapLevel::City);
+        assert!(navigator.take().is_empty());
+    }
+
+    #[test]
+    fn the_context_changes_neither_the_city_its_checks_its_report_its_selection_nor_storage() {
+        let (vm, mapper, _, storage) = area_vm();
+        mapper.say(COVERING);
+        mapper.say(MapEvent::View { bounds: around(street_box(&vm)) });
+        vm.toggle_selected(Some("s-1"));
+        mapper.take();
+        let (view, count, lead, report, selection, kept) =
+            (vm.view(), vm.network_count(), vm.network_lead(), vm.report_data(), vm.selection().streets_now(), stored(&storage));
+        vm.show_context(context_lines());
+        assert!(Rc::ptr_eq(&vm.view(), &view), "the same city view");
+        assert_eq!((vm.network_count(), vm.network_lead()), (count, lead));
+        assert_eq!(vm.report_data(), report);
+        assert_eq!(vm.selection().streets_now(), selection);
+        assert_eq!(selection, vec![1]);
+        let calls = mapper.take();
+        assert!(!calls.iter().any(|c| matches!(c, MapCall::Editable(_))), "{calls:?}");
+        assert_eq!(stored(&storage), kept, "nothing kept");
     }
 }
 

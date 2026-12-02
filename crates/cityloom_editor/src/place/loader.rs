@@ -94,6 +94,15 @@ impl Loader {
             );
         }
     }
+
+    /// The roads around `area`'s place, for the map to draw as context: the centre line of each road of the tiles its
+    /// box touches, as `[lon, lat]`, with what lies in the box taken out. Fetched every time, never kept: storage is
+    /// neither read nor written. `done` is called once, when every tile has answered; a tile that cannot be had or
+    /// read is left out, and with no index, or a place no tile holds, the context is empty.
+    pub fn context(&self, area: &Area, done: impl FnOnce(Vec<Vec<[f64; 2]>>) + 'static) {
+        let _ = (area, done);
+        todo!()
+    }
 }
 
 /// Reads the tiles fetched from `urls`, merges them by id, and keeps what lies in the area's box with `checksum`.
@@ -433,5 +442,150 @@ mod tests {
             assert_eq!(store.checksum().as_deref(), Some("old"), "step {step}");
             assert_eq!(names(&store), vec!["Only Street"], "step {step}");
         }
+    }
+
+    /// The lines of the roads around a place, as `Loader::context` gives them.
+    type Lines = Vec<Vec<[f64; 2]>>;
+
+    /// The context of `area` asked for on `ports`: the fetcher, and every context it was given.
+    fn asking_context_on(ports: &Ports, fetcher: Rc<FakeFetcher>, area: &Area) -> (Rc<FakeFetcher>, Rc<RefCell<Vec<Lines>>>) {
+        let given = Rc::new(RefCell::new(Vec::new()));
+        let g = given.clone();
+        Loader::new(ports.clone()).context(area, move |lines| g.borrow_mut().push(lines));
+        (fetcher, given)
+    }
+
+    /// The context of `area` asked for on fresh ports: the ports, the fetcher, and every context it was given.
+    fn asking_context(area: &Area) -> (Ports, Rc<FakeFetcher>, Rc<RefCell<Vec<Lines>>>) {
+        let (ports, fetcher, ..) = test_ports_with_fetcher();
+        let (fetcher, given) = asking_context_on(&ports, fetcher, area);
+        (ports, fetcher, given)
+    }
+
+    /// What the storage holds: every key with its value, in order of key.
+    fn held(ports: &Ports) -> Vec<(String, Option<String>)> {
+        let mut keys = ports.storage.keys();
+        keys.sort();
+        keys.into_iter().map(|k| (k.clone(), ports.storage.recall(&k))).collect()
+    }
+
+    /// Whether a point in degrees lies strictly inside the box of `area`.
+    fn inside(area: &Area, [lon, lat]: [f64; 2]) -> bool {
+        let b = area.bounds().frame();
+        b.west < lon && lon < b.east && b.south < lat && lat < b.north
+    }
+
+    /// How many lines hold a point within a hair of (`lat`, `lon`).
+    fn lines_through(lines: &Lines, lat: f64, lon: f64) -> usize {
+        lines.iter().filter(|l| l.iter().any(|p| (p[0] - lon).abs() < 1e-7 && (p[1] - lat).abs() < 1e-7)).count()
+    }
+
+    #[test]
+    fn the_context_asks_the_index_then_every_tile_the_box_touches_and_nothing_else() {
+        let (_, fetcher, given) = asking_context(&on_the_edge());
+        assert_eq!(urls(&fetcher), vec!["data/metro/index.json"]);
+        fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
+        assert_eq!(urls(&fetcher), vec!["data/metro/12_9.json", "data/metro/12_10.json"], "the tiles the place's box touches");
+        fetcher.answer(Ok(south()));
+        fetcher.answer(Ok(north()));
+        assert!(fetcher.asked().is_empty(), "nothing more is asked");
+        assert_eq!(given.borrow().len(), 1);
+    }
+
+    #[test]
+    fn the_context_is_given_once_every_tile_has_answered() {
+        let (_, fetcher, given) = asking_context(&on_the_edge());
+        fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
+        fetcher.answer(Ok(south()));
+        assert!(given.borrow().is_empty(), "the context waits for every tile");
+        fetcher.answer(Ok(north()));
+        assert_eq!(given.borrow().len(), 1, "given once");
+    }
+
+    #[test]
+    fn the_context_is_the_roads_outside_the_box_merged_by_id_and_nothing_inside() {
+        let area = on_the_edge();
+        let (_, fetcher, given) = asking_context(&area);
+        fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
+        fetcher.answer(Ok(south()));
+        fetcher.answer(Ok(north()));
+        let given = given.borrow();
+        let [lines] = &given[..] else { panic!("one context: {given:?}") };
+        let mut merged = parsed(&south());
+        merged.network.absorb(&parsed(&north()).network);
+        assert_eq!(*lines, merged.network.lines_outside(&AREA, &area.bounds().frame()));
+        assert!(!lines.is_empty());
+        assert!(lines.iter().flatten().all(|&p| !inside(&area, p)), "nothing inside the place's box: {lines:?}");
+        assert_eq!(lines_through(lines, 45.381, -74.080), 0, "North Street lies in the box");
+        assert_eq!(lines_through(lines, 45.385, -74.076), 1, "the part of Shared Street north of the box, once");
+        assert_eq!(lines_through(lines, 45.373, -74.076), 1, "the part of Shared Street south of the box, once");
+    }
+
+    #[test]
+    fn a_tile_that_fails_or_cannot_be_read_is_left_out_of_the_context() {
+        let area = on_the_edge();
+        let elsewhere = cityloom_model::Frame { south: 45.0, ..AREA };
+        let only_south = parsed(&south()).network.lines_outside(&AREA, &area.bounds().frame());
+        assert!(!only_south.is_empty());
+        let answers: [Result<Vec<u8>, String>; 3] =
+            [Err("offline".into()), Ok(b"{not json".to_vec()), Ok(tile(&elsewhere, &[(5, "North Street", &[(45.381, -74.080), (45.381, -74.076)])]))];
+        for (step, answer) in answers.into_iter().enumerate() {
+            let (_, fetcher, given) = asking_context(&area);
+            fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
+            fetcher.answer(Ok(south()));
+            fetcher.answer(answer);
+            assert!(fetcher.asked().is_empty(), "step {step}: nothing more is asked");
+            assert_eq!(*given.borrow(), vec![only_south.clone()], "step {step}: the roads of the tile that came, once");
+        }
+    }
+
+    #[test]
+    fn a_place_not_covered_or_an_index_not_had_gives_no_context_and_asks_nothing_more() {
+        // no index, an index that is not one, and an index that lists no tile the place touches
+        let cases: [(Area, Result<Vec<u8>, String>); 3] = [
+            (on_the_edge(), Err("the server answered 404".into())),
+            (on_the_edge(), Ok(b"<html>".to_vec())),
+            (Area::new("Paris", 48.85, 2.35), Ok(INDEX.as_bytes().to_vec())),
+        ];
+        for (i, (area, answer)) in cases.into_iter().enumerate() {
+            let (_, fetcher, given) = asking_context(&area);
+            fetcher.answer(answer);
+            assert!(fetcher.asked().is_empty(), "case {i}: nothing more is asked");
+            assert_eq!(*given.borrow(), vec![Lines::new()], "case {i}: an empty context, once");
+        }
+    }
+
+    #[test]
+    fn the_context_writes_nothing_and_does_not_care_whether_the_roads_are_kept() {
+        let area = on_the_edge();
+        // fresh storage: no roads kept
+        let (ports, fetcher, ..) = test_ports_with_fetcher();
+        let before = held(&ports);
+        let (fetcher, given) = asking_context_on(&ports, fetcher, &area);
+        fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
+        fetcher.answer(Ok(south()));
+        fetcher.answer(Ok(north()));
+        assert_eq!(given.borrow().len(), 1);
+        assert!(!given.borrow()[0].is_empty());
+        assert_eq!(held(&ports), before, "nothing written where no roads are kept");
+        assert_eq!(kept_network(&ports, &area), None);
+
+        // after a load that kept the roads
+        let (ports, fetcher, store, result) = loading(area.clone());
+        fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
+        fetcher.answer(Ok(south()));
+        fetcher.answer(Ok(north()));
+        assert_eq!(result.borrow_mut().take(), Some(Ok(())));
+        let (before, network, checksum) = (held(&ports), kept_network(&ports, &area), store.checksum());
+        assert!(network.is_some());
+        let (fetcher, given) = asking_context_on(&ports, fetcher, &area);
+        fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
+        fetcher.answer(Ok(south()));
+        fetcher.answer(Ok(north()));
+        assert!(fetcher.asked().is_empty());
+        assert_eq!(given.borrow().len(), 1);
+        assert!(!given.borrow()[0].is_empty(), "the context is given whether or not the roads are kept");
+        assert_eq!(held(&ports), before, "nothing written over the roads kept");
+        assert_eq!((kept_network(&ports, &area), store.checksum()), (network, checksum), "the kept roads and their checksum are as they were");
     }
 }

@@ -142,6 +142,11 @@ const ALLOWED: &[Entry] = &[
         why: "The map draws an area's outline with the restriction slice's pure state machine.",
     },
     Entry {
+        by: &["map/mod.rs"],
+        uses: &["place::loader::Loader"],
+        why: "The map page fetches the roads around its place as context through the place slice's loader, the only code that reads the tile index and tiles, so the tile reading is not duplicated in the map.",
+    },
+    Entry {
         by: &["map/vm/report.rs"],
         uses: &["street::view::drawing", "junction::view::figure"],
         why: "The report draws the figures of the streets and the junctions.",
