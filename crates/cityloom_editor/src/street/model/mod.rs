@@ -861,25 +861,25 @@ impl Editor {
     /// Sets a width in millimetres, rounded to 10 mm and kept in the kind's
     /// allowed range.
     pub fn set_width(&mut self, uid: u32, width_mm: i32) -> bool {
+        self.set_width_snapped(uid, width_mm, 10)
+    }
+
+    /// Sets a width in millimetres, rounded to the nearest multiple of `snap_mm` (at least 1) and kept in the kind's
+    /// allowed range.
+    pub fn set_width_snapped(&mut self, uid: u32, width_mm: i32, snap_mm: i32) -> bool {
         let Some(pos) = self.current().iter().position(|s| s.uid == uid) else {
             return false;
         };
         let seg = &self.current()[pos];
         let kind = seg.kind_at(self.time_min);
         let (lo, hi) = seg.bounds();
-        let w = (((width_mm as f64 / 10.0).round() as i32) * 10).clamp(lo, hi);
+        let snap = snap_mm.max(1);
+        let w = (((width_mm as f64 / snap as f64).round() as i32) * snap).clamp(lo, hi);
         let label = Said::new("rev-resize").with("kind", kind_lower(kind));
         self.edit(label, |segs| {
             segs[pos].width_mm = w;
             true
         })
-    }
-
-    /// Sets a width in millimetres, rounded to the nearest multiple of `snap_mm` (at least 1) and kept in the kind's
-    /// allowed range.
-    pub fn set_width_snapped(&mut self, uid: u32, width_mm: i32, snap_mm: i32) -> bool {
-        let _ = (uid, width_mm, snap_mm);
-        todo!()
     }
 
     /// Sets a piece's surface. Refused when the kind does not allow it.

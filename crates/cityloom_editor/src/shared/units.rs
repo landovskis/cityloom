@@ -33,7 +33,11 @@ impl Units {
                 let sign = if mm < 0 && tenths > 0 { "-" } else { "" };
                 format!("{sign}{}.{}", tenths / 10, tenths % 10)
             }
-            Units::Feet => format!("{:.1}", mm as f64 / MM_PER_FOOT),
+            Units::Feet => {
+                let text = format!("{:.1}", mm as f64 / MM_PER_FOOT);
+                // A negative length under a twentieth of a foot reads zero, and zero has no sign.
+                if text == "-0.0" { "0.0".to_string() } else { text }
+            }
         };
         mark(text, locale)
     }
@@ -65,10 +69,16 @@ impl Units {
     }
 
     /// A length as a street shows it: to a tenth of a metre, or to a hundredth
-    /// when it is not a whole tenth; feet to a tenth.
+    /// when it is not a whole tenth; feet to a tenth, or, for a length that is
+    /// not zero but would read zero to a tenth, to a hundredth, or a thousandth
+    /// when the hundredth would read zero too.
     pub fn fine_in(self, mm: i32, locale: Locale) -> String {
         match self {
             Units::Metres if mm % 100 != 0 => self.fixed_in(mm, 2, locale),
+            Units::Feet if mm != 0 && reads_zero(mm, 1) => {
+                let places = if reads_zero(mm, 2) { 3 } else { 2 };
+                self.fixed_in(mm, places, locale)
+            }
             _ => self.number_in(mm, locale),
         }
     }
@@ -101,7 +111,10 @@ impl Units {
     /// The step a typed width is rounded to, fine enough for what the width field shows (two places): 10 mm in
     /// metres, the whole millimetre in feet.
     pub fn width_snap_mm(self) -> i32 {
-        todo!()
+        match self {
+            Units::Metres => 10,
+            Units::Feet => 1,
+        }
     }
 
     /// How far a width nudge moves a piece: a tenth of a metre, or about a foot.
@@ -125,6 +138,11 @@ impl Units {
     pub fn length_whole_in(self, mm: i32, locale: Locale) -> String {
         format!("{}{}{}", self.fixed_in(mm, 0, locale), unit_gap(locale), self.word())
     }
+}
+
+// Whether a length in feet reads zero to `places` decimals.
+fn reads_zero(mm: i32, places: i32) -> bool {
+    (mm as f64 / MM_PER_FOOT * 10f64.powi(places)).round() == 0.0
 }
 
 /// The decimal mark of the language, given a number written with a point.
