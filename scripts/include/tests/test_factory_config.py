@@ -46,7 +46,7 @@ class Config(unittest.TestCase):
     def test_the_repositorys_configuration_is_valid(self):
         config = factory.load_config(ROOT)
         self.assertEqual(config["linear"]["team"], "Cityloom")
-        self.assertEqual(config["github"]["repo"], "alandovskis/cityloom")
+        self.assertEqual(config["github"]["repo"], "landovskis/cityloom")
         self.assertTrue(config["app"]["privateKeyPath"].startswith("/"))
         self.assertTrue(config["run"].strip() and config["evidence"].strip())
         # Todo empty, the queue takes from these states, in this order; the intake is never one of them.
