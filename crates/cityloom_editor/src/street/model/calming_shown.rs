@@ -156,4 +156,16 @@ mod tests {
         // 5 to 9 m and 15 to 19 m from the anchored end are 31 to 35 m and 21 to 25 m from the stretch's near end.
         assert_eq!(s[0].buildouts, vec![(31_000.0, 35_000.0, Side::Left), (21_000.0, 25_000.0, Side::Right)]);
     }
+
+    #[test]
+    fn the_drawn_ramp_is_the_profile_s() {
+        use crate::standards::model::{Field, Standards, activate_for_test};
+        let mut e = editor(ZoneEnd::First);
+        e.add_calming(Kind::Table, 10_000, 7_000).unwrap();
+        assert_eq!(e.view().calming_shown[0].plateau, (11_200.0, 15_800.0));
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::Ramp, 2_000));
+        let _p = activate_for_test("Long ramps", s);
+        assert_eq!(e.view().calming_shown[0].plateau, (12_000.0, 15_000.0), "2 m ramps at either end");
+    }
 }

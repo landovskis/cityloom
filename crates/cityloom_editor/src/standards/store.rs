@@ -353,7 +353,7 @@ mod tests {
         st.target_kmh.insert("local".into(), 30);
         s.update(&id, st.clone()).unwrap();
         let file = s.export(&id).unwrap();
-        assert!(file.contains("\"schema\": \"cityloom-standards\"") && file.contains("\"schema_version\": 1"));
+        assert!(file.contains("\"schema\": \"cityloom-standards\""));
         let (other, _) = store();
         let imported = other.import(&file).unwrap();
         assert_eq!(other.get(&imported).unwrap().name, "City of X");
@@ -375,7 +375,7 @@ mod tests {
         assert_eq!(s.import(&file(r#"{"unheard_of":1}"#)), Err(Refusal::ImportUnreadable));
         assert_eq!(s.import("not json"), Err(Refusal::ImportUnreadable));
         assert_eq!(s.import(r#"{"schema":"other","schema_version":1}"#), Err(Refusal::ImportUnreadable));
-        assert_eq!(s.import(r#"{"schema":"cityloom-standards","schema_version":2,"name":"X","standards":{}}"#), Err(Refusal::ImportVersion { found: 2 }));
+        assert_eq!(s.import(r#"{"schema":"cityloom-standards","schema_version":3,"name":"X","standards":{}}"#), Err(Refusal::ImportVersion { found: 3 }));
         assert_eq!(s.import(&file("{}")).map(|_| ()), Ok(()));
         assert_eq!(s.list().len(), 1);
     }
@@ -387,10 +387,10 @@ mod tests {
         storage.blocked(true);
         assert_eq!(s.create("X"), Err(Refusal::Storage));
         storage.blocked(false);
-        storage.remember(STANDARDS_KEY, r#"{"version":2,"profiles":[]}"#);
+        storage.remember(STANDARDS_KEY, r#"{"version":3,"profiles":[]}"#);
         assert_eq!(s.create("X"), Err(Refusal::Newer));
         assert!(!s.is_usable());
-        assert_eq!(storage.recall(STANDARDS_KEY).unwrap(), r#"{"version":2,"profiles":[]}"#);
+        assert_eq!(storage.recall(STANDARDS_KEY).unwrap(), r#"{"version":3,"profiles":[]}"#);
     }
 
     #[test]
@@ -429,5 +429,56 @@ mod tests {
         let (s, storage) = store();
         s.create("X").unwrap();
         assert_eq!(storage.keys(), vec![STANDARDS_KEY.to_string()]);
+    }
+
+    #[test]
+    fn an_export_is_version_2_and_holds_the_new_figures() {
+        let _r = tidy();
+        let (s, _) = store();
+        let id = s.create("City of X").unwrap();
+        let mut st = Standards::default();
+        assert!(st.set_figure(Field::Ramp, 1_500));
+        s.update(&id, st.clone()).unwrap();
+        let file = s.export(&id).unwrap();
+        let value: serde_json::Value = serde_json::from_str(&file).unwrap();
+        assert_eq!(value["schema"], "cityloom-standards");
+        assert_eq!(value["schema_version"], 2);
+        assert_eq!(value["standards"]["calming"]["ramp_mm"], 1_500);
+        let (other, _) = store();
+        let imported = other.import(&file).unwrap();
+        assert_eq!(other.get(&imported).unwrap().standards, st);
+    }
+
+    #[test]
+    fn a_version_1_export_imports_with_the_built_in_figures_for_what_it_does_not_set() {
+        let _r = tidy();
+        let (s, _) = store();
+        let file = r#"{"schema":"cityloom-standards","schema_version":1,"name":"Older","standards":{"access_lane_mm":3500,"target_kmh":{"local":30}}}"#;
+        let id = s.import(file).unwrap();
+        let st = s.get(&id).unwrap().standards;
+        assert_eq!((st.access_lane_mm, st.target_kmh.get("local").copied()), (3500, Some(30)));
+        for field in &Field::FORM[1..] {
+            assert_eq!(st.figure(*field), field.builtin(), "{field:?}");
+        }
+    }
+
+    #[test]
+    fn a_version_1_document_is_read_and_written_back_as_version_2() {
+        let _r = tidy();
+        let (s, storage) = store();
+        storage
+            .remember(STANDARDS_KEY, r#"{"version":1,"active":"s1","next_id":2,"profiles":[{"id":"s1","name":"Older","standards":{"access_lane_mm":3500}}]}"#);
+        assert!(s.is_usable());
+        let list = s.list();
+        assert_eq!(list.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Older"]);
+        assert_eq!(s.active_id().as_deref(), Some("s1"));
+        for field in &Field::FORM[1..] {
+            assert_eq!(list[0].standards.figure(*field), field.builtin(), "{field:?}");
+        }
+        s.create("Newer").unwrap();
+        let doc: serde_json::Value = serde_json::from_str(&storage.recall(STANDARDS_KEY).unwrap()).unwrap();
+        assert_eq!(doc["version"], 2);
+        assert_eq!(s.list().len(), 2, "the older profile is kept");
+        assert_eq!(storage.recall(DAMAGED_KEY), None, "an older document is not damaged");
     }
 }

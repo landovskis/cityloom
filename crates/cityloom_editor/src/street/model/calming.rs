@@ -1635,4 +1635,106 @@ mod tests {
         e.move_calming(0, 13_900).unwrap();
         assert!(!check(&e, "calming-junction").ok);
     }
+
+    // ---- a standards profile's figures (CLM-109) ----
+
+    use crate::standards::model::{Field, Standards, activate_for_test};
+
+    fn profile(figures: &[(Field, i64)]) -> Standards {
+        let mut s = Standards::default();
+        for &(field, value) in figures {
+            assert!(s.set_figure(field, value), "{field:?}");
+        }
+        s
+    }
+
+    #[test]
+    fn a_profile_s_table_figures_set_the_length_check_the_shortest_and_the_default_table() {
+        let e = with_table(20_000, 7_000);
+        assert!(check(&e, "calming-length").ok);
+        {
+            let _p = activate_for_test("Long plateaus", profile(&[(Field::PlateauMin, 5_000), (Field::Ramp, 1_500)]));
+            let c = check(&e, "calming-length");
+            assert!(!c.ok, "7 m less two 1.5 m ramps leaves a 4 m plateau");
+            assert_eq!(c.detail.key, "check-detail-calming-length");
+            assert_eq!((arg_mm(&c.detail, "min"), arg_mm(&c.detail, "ramp")), (Some(8_000), Some(1_500)));
+            assert_eq!(Kind::Table.default_mm(), 8_000, "a new table is long enough for the profile's plateau and ramps");
+        }
+        let _p = activate_for_test("Long tables", profile(&[(Field::TableMin, 9_000)]));
+        let c = check(&e, "calming-length");
+        assert!(!c.ok);
+        assert_eq!((arg_mm(&c.detail, "min"), arg_mm(&c.detail, "ramp")), (Some(9_000), Some(1_200)));
+        let mut fresh = editor();
+        assert_eq!(fresh.add_calming(Kind::Table, 30_000, 8_900), Err(CalmingRefusal::TooShort { min_mm: 9_000 }));
+        assert_eq!(fresh.add_calming(Kind::Crossing, 30_000, 8_900), Err(CalmingRefusal::TooShort { min_mm: 9_000 }));
+        assert_eq!(Kind::Table.default_mm(), 9_000);
+        fresh.add_calming(Kind::Table, 30_000, Kind::Table.default_mm()).unwrap();
+        assert!(check(&fresh, "calming-length").ok, "a table added at its default length passes");
+    }
+
+    #[test]
+    fn a_profile_s_chicane_figures_set_its_build_outs_and_its_lengths() {
+        let _p = activate_for_test("Tight chicanes", profile(&[(Field::ChicaneBuildout, 3_000), (Field::ChicaneGap, 5_000)]));
+        assert_eq!((Kind::Chicane.min_mm(), Kind::Chicane.default_mm()), (11_000, 19_000));
+        let c = Calming { from_mm: 10_000, length_mm: 19_000, kind: Kind::Chicane, first: None };
+        assert_eq!(c.buildouts(), vec![(10_000, 13_000, Side::Right), (18_000, 21_000, Side::Left), (26_000, 29_000, Side::Right)]);
+        assert_eq!(Calming { length_mm: 11_000, ..c }.buildouts().len(), 2, "the shortest chicane has two");
+        let mut e = editor();
+        assert_eq!(e.add_calming(Kind::Chicane, 10_000, 10_900), Err(CalmingRefusal::TooShort { min_mm: 11_000 }));
+        e.add_calming(Kind::Chicane, 10_000, 11_000).unwrap();
+        assert!(check(&e, "calming-length").ok);
+        e.edit_content(Said::new("test"), |c| {
+            c.calming[0].length_mm = 10_000;
+            true
+        });
+        let c = check(&e, "calming-length");
+        assert!(!c.ok);
+        assert_eq!(c.detail.key, "check-detail-chicane-length");
+        assert_eq!(arg_mm(&c.detail, "min"), Some(11_000));
+    }
+
+    #[test]
+    fn a_profile_s_speed_ceilings_set_the_calming_speed_check() {
+        let _p = activate_for_test("Ceilings", profile(&[(Field::TableSpeed, 40), (Field::ChicaneSpeed, 60)]));
+        assert_eq!(
+            (Kind::Table.max_kmh(), Kind::Crossing.max_kmh(), Kind::Chicane.max_kmh(), Kind::ModalFilter.max_kmh()),
+            (Some(40), Some(40), Some(60), None)
+        );
+        let fail = check(&at_speed(Speed::Kmh(50), ZoneEnd::First), "calming-speed");
+        assert!(!fail.ok, "50 km/h is over the profile's 40 for a table");
+        assert!(fail.detail.args.contains(&("max", Arg::Num(40))), "{:?}", fail.detail);
+        assert!(check(&chicane_at(Speed::Kmh(50), None), "calming-speed").ok, "50 km/h is under the profile's 60 for a chicane");
+        let note = check(&at_speed(Speed::NotSet, ZoneEnd::First), "calming-speed");
+        assert!(note.ok);
+        assert_eq!(note.detail, Said::new("check-detail-calming-speed-unknown").with("max", Arg::Num(40)));
+    }
+
+    #[test]
+    fn a_profile_s_clearances_and_shortest_filter_set_their_checks() {
+        // 2.0 m and 4.9 m from a stop, 5.0 m past a crossing's reach, and a 1.4 m filter.
+        let near_stop = with_stop(20_000, 29_000, 9_000);
+        let clear_of_stop = with_stop(20_000, 31_900, 9_000);
+        let junction = with_table(14_000, 7_000).with_ends([reach(true, 9_000), EndInfo::default()]);
+        let mut filter = editor();
+        filter.add_calming(Kind::ModalFilter, 20_000, 1_400).unwrap();
+        assert!(!check(&clear_of_stop, "calming-stop").ok);
+        assert!(check(&junction, "calming-junction").ok);
+        assert!(check(&filter, "calming-length").ok);
+        let _p = activate_for_test("Clearances", profile(&[(Field::CalmingStopClear, 3_000), (Field::CalmingJunctionClear, 8_000), (Field::FilterMin, 1_500)]));
+        assert!(check(&clear_of_stop, "calming-stop").ok, "4.9 m is over the profile's 3 m");
+        let c = check(&near_stop, "calming-stop");
+        assert!(!c.ok);
+        assert_eq!(c.detail.key, "check-detail-calming-stop-near");
+        assert_eq!((arg_mm(&c.detail, "gap"), arg_mm(&c.detail, "need")), (Some(2_000), Some(3_000)));
+        let c = check(&junction, "calming-junction");
+        assert!(!c.ok, "5 m is under the profile's 8 m");
+        assert_eq!(c.detail.key, "check-detail-calming-junction-crossing");
+        assert_eq!((arg_mm(&c.detail, "gap"), arg_mm(&c.detail, "need")), (Some(5_000), Some(8_000)));
+        let c = check(&filter, "calming-length");
+        assert!(!c.ok);
+        assert_eq!(c.detail.key, "check-detail-filter-length");
+        assert_eq!(arg_mm(&c.detail, "min"), Some(1_500));
+        assert_eq!(editor().add_calming(Kind::ModalFilter, 30_000, 1_400), Err(CalmingRefusal::TooShort { min_mm: 1_500 }));
+        assert_eq!((Kind::ModalFilter.min_mm(), Kind::ModalFilter.default_mm()), (1_500, DEFAULT_FILTER_MM));
+    }
 }

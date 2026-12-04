@@ -1197,4 +1197,48 @@ mod tests {
         let e = editor_with(&layout(&CURB), Side::Right, ZoneEnd::First).with_ends([reach(true, 9_000); 2]);
         assert!(e.view().checks.iter().all(|c| !c.id.starts_with("stop-")));
     }
+
+    // ---- a standards profile's figures (CLM-109) ----
+
+    #[test]
+    fn a_profile_s_stop_figures_set_the_width_bike_shelter_and_junction_checks() {
+        use crate::standards::model::{Field, Standards, activate_for_test};
+        let exact = [("sidewalk", 2400, None), ("travel", 3300, Some(1)), ("bus", 3300, Some(0)), ("sidewalk", 2400, None)];
+        let width = with_stop(&exact, StopKind::Curb);
+        let island = [
+            ("sidewalk", 3000, None),
+            ("travel", 3300, Some(1)),
+            ("bus", 3300, Some(0)),
+            ("parking", 2400, None),
+            ("bike", 1500, None),
+            ("sidewalk", 3000, None),
+        ];
+        let bike = with_stop(&island, StopKind::Island);
+        let walk = [("sidewalk", 3900, None), ("travel", 3300, Some(1)), ("bus", 3300, Some(0)), ("sidewalk", 3900, None)];
+        let mut shelter = with_stop(&walk, StopKind::Curb);
+        shelter.set_stop_shelter(0, true).unwrap();
+        let junction = near_junction(ZoneEnd::First, [reach(true, 9_000), EndInfo::default()], 14_000);
+        for (e, id) in [(&width, "stop-width"), (&bike, "stop-bike"), (&shelter, "stop-shelter"), (&junction, "stop-junction")] {
+            assert!(ok(e, id), "{id} passes with the built-in figures");
+        }
+        let mut s = Standards::default();
+        for (field, value) in [(Field::Boarding, 2_600), (Field::IslandBike, 1_700), (Field::ShelterDepth, 2_000), (Field::StopJunctionClear, 7_000)] {
+            assert!(s.set_figure(field, value), "{field:?}");
+        }
+        let _p = activate_for_test("Roomy stops", s);
+        let c = check(&width, "stop-width");
+        assert!(!c.ok);
+        assert_eq!((mm(&c.detail, "have"), mm(&c.detail, "need")), (Some(2_400), Some(2_600)));
+        let c = check(&bike, "stop-bike");
+        assert!(!c.ok);
+        assert_eq!(c.detail.key, "check-detail-stop-bike-narrow");
+        assert_eq!((mm(&c.detail, "have"), mm(&c.detail, "need")), (Some(1_500), Some(1_700)));
+        let c = check(&shelter, "stop-shelter");
+        assert!(!c.ok);
+        assert_eq!((mm(&c.detail, "have"), mm(&c.detail, "need")), (Some(3_900), Some(4_600)), "the boarding area and the shelter");
+        let c = check(&junction, "stop-junction");
+        assert!(!c.ok);
+        assert_eq!(c.detail.key, "check-detail-stop-junction-crossing");
+        assert_eq!((mm(&c.detail, "gap"), mm(&c.detail, "need")), (Some(5_000), Some(7_000)));
+    }
 }

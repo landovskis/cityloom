@@ -11,7 +11,7 @@ use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Ports;
 use crate::shared::said::{Arg, Said};
 use crate::shared::units::{Units, parse_length_mm, parse_number};
-use crate::standards::model::{Field, Refusal, SPEED_RANGE_KMH, Standards, WidthRange};
+use crate::standards::model::{Field, Group, Refusal, SPEED_RANGE_KMH, Standards, WidthRange};
 use crate::standards::store::{Profile, StandardsStore};
 use crate::standards::text::say_now;
 
@@ -39,6 +39,8 @@ pub struct Form {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LengthField {
     pub field: Field,
+    /// The group of the form it is shown in.
+    pub group: Group,
     pub value: String,
     /// The built-in figure, for the hint.
     pub builtin: Said,
@@ -207,7 +209,12 @@ impl StandardsVm {
             name: profile.name.clone(),
             lengths: Field::LENGTHS
                 .iter()
-                .map(|&field| LengthField { field, value: units.fixed_in(s.length_mm(field).unwrap_or(0), 2, locale), builtin: builtin(field) })
+                .map(|&field| LengthField {
+                    field,
+                    group: Group::Street,
+                    value: units.fixed_in(s.length_mm(field).unwrap_or(0), 2, locale),
+                    builtin: builtin(field),
+                })
                 .collect(),
             speeds: s.speed_choices.iter().map(u16::to_string).collect::<Vec<_>>().join(", "),
             targets: StreetClass::ALL

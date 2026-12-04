@@ -520,4 +520,17 @@ mod tests {
             assert_eq!((merges(&a, &b, First), merges(&a, &b, Last)), (expected, expected), "{name}");
         }
     }
+
+    #[test]
+    fn a_street_with_no_speed_takes_the_profile_s_transition_speed() {
+        use crate::standards::model::{Field, Standards, activate_for_test};
+        assert_eq!(transition(&base(), &with_extra(), None, First), transition(&base(), &with_extra(), Some(50), First));
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::TransitionSpeed, 70));
+        let _p = activate_for_test("Fast", s);
+        let assumed = transition(&base(), &with_extra(), None, First);
+        assert_eq!(assumed, transition(&base(), &with_extra(), Some(70), First));
+        assert_eq!(assumed.map(|t| t.length_mm), Some(84_000));
+        assert_eq!(transition(&base(), &with_extra(), Some(50), First).map(|t| t.length_mm), Some(52_500), "a street's own speed is kept");
+    }
 }

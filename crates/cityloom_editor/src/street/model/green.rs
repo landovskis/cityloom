@@ -1879,4 +1879,89 @@ mod tests {
         assert_eq!(said.key, "green-instance-off");
         assert_eq!(said.args.iter().map(|(n, _)| *n).collect::<Vec<_>>(), ["kind", "at"]);
     }
+
+    // ---- a standards profile's figures (CLM-109) ----
+
+    use crate::standards::model::{Field, Standards, activate_for_test};
+
+    fn profile(figures: &[(Field, i64)]) -> Standards {
+        let mut s = Standards::default();
+        for &(field, value) in figures {
+            assert!(s.set_figure(field, value), "{field:?}");
+        }
+        s
+    }
+
+    fn arg(c: &crate::street::model::Check, name: &str) -> Option<Arg> {
+        c.detail.args.iter().find_map(|(n, a)| (*n == name).then(|| a.clone()))
+    }
+
+    #[test]
+    fn a_profile_s_green_figures_set_the_clear_path_sightline_and_bioswale_checks() {
+        // Exactly the built-in figure each: 1.8 m of walkway beside a pit, 5 m from a junction, a 10 m bioswale.
+        let mut path = editor();
+        path.add_green(Green { width_mm: 1_400, ..small(10_000, 2_500) }).unwrap();
+        let mut sight = editor().with_ends(junction_at(true, false));
+        sight.add_green(small(5_000, 1_700)).unwrap();
+        let mut swale = editor();
+        swale.add_green(Green { kind: GreenKind::Bioswale, from_mm: 20_000, length_mm: 10_000, offset_mm: 1_600, width_mm: 3_200, size: None }).unwrap();
+        for (e, id) in [(&path, "green-clear-path"), (&sight, "green-sightline"), (&swale, "green-continuity")] {
+            assert!(passes(e, id), "{id}");
+        }
+        {
+            let _p = activate_for_test("Wider", profile(&[(Field::ClearPath, 2_000), (Field::Sightline, 6_000), (Field::BioswaleMin, 12_000)]));
+            let c = row(&path, "green-clear-path");
+            assert!(!c.ok);
+            assert_eq!(arg(&c, "need"), Some(Arg::Length(2_000)));
+            let c = row(&sight, "green-sightline");
+            assert!(!c.ok);
+            assert_eq!(arg(&c, "need"), Some(Arg::Length(6_000)));
+            let c = row(&swale, "green-continuity");
+            assert!(!c.ok);
+            assert_eq!(c.detail.key, "check-detail-green-continuity-short");
+            assert_eq!(arg(&c, "min"), Some(Arg::Length(12_000)));
+        }
+        // A looser figure passes what the built-in one fails: a pit in the middle leaves 950 and 850.
+        let mut middle = editor();
+        middle.add_green(small(10_000, 1_650)).unwrap();
+        assert!(!passes(&middle, "green-clear-path"));
+        let _p = activate_for_test("Narrow", profile(&[(Field::ClearPath, 900)]));
+        assert!(passes(&middle, "green-clear-path"));
+    }
+
+    #[test]
+    fn a_profile_s_tree_figures_set_spacing_soil_and_a_new_tree_s_length() {
+        let mut spaced = editor();
+        spaced.add_green(tree(10_000, 1_700)).unwrap();
+        spaced.add_green(tree(19_000, 1_700)).unwrap();
+        assert!(passes(&spaced, "green-spacing"), "9 m apart, medium crowns need 8 m");
+        let mut soil = editor();
+        soil.add_green(small(10_000, 1_700)).unwrap();
+        assert!(passes(&soil, "green-soil"), "2.25 m2 for a small tree");
+        let new_tree = || {
+            let mut e = editor();
+            e.add_green_from(&GreenForm { size: Some(TreeSize::S), at_mm: Some(30_000), host: Some(0), ..GreenForm::new(GreenKind::Tree) }).unwrap();
+            e
+        };
+        let g = new_tree().snapshot().green[0];
+        assert_eq!((g.length_mm, g.width_mm), (1_500, 1_500));
+        let _p = activate_for_test("Big trees", profile(&[(Field::TreeSpacingM, 10_000), (Field::TreeSoilS, 3_000_000)]));
+        let c = row(&spaced, "green-spacing");
+        assert!(!c.ok, "medium crowns need 10 m");
+        assert_eq!(arg(&c, "need"), Some(Arg::Length(10_000)));
+        assert!(!passes(&soil, "green-soil"), "a small tree needs 3 m2");
+        let e = new_tree();
+        let g = e.snapshot().green[0];
+        assert_eq!((g.length_mm, g.width_mm), (2_000, 1_500), "a new small tree's pit is long enough for 3 m2");
+        assert!(passes(&e, "green-soil"));
+    }
+
+    #[test]
+    fn a_new_element_on_a_sidewalk_leaves_the_profile_s_clear_path() {
+        // The sample's first sidewalk is 3.3 m: a bed leaves 1.8 m beside it, against the edge nearer the roadway.
+        let segs = Street::sample(0, Side::Right).segments;
+        assert_eq!(default_across(&segs, 0, GreenKind::Bed, None, None), (2_550, 1_500));
+        let _p = activate_for_test("Wide walks", profile(&[(Field::ClearPath, 2_400)]));
+        assert_eq!(default_across(&segs, 0, GreenKind::Bed, None, None), (2_850, 900));
+    }
 }

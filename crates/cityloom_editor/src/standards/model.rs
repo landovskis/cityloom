@@ -59,11 +59,121 @@ pub enum Field {
     SpeedChoices,
     Width,
     TargetSpeed,
+    Ramp,
+    TableMin,
+    PlateauMin,
+    TableSpeed,
+    CalmingStopClear,
+    CalmingJunctionClear,
+    ChicaneBuildout,
+    ChicaneGap,
+    ChicaneSpeed,
+    FilterMin,
+    ClearPath,
+    Sightline,
+    BioswaleMin,
+    TreeSpacingS,
+    TreeSpacingM,
+    TreeSpacingL,
+    TreeSoilS,
+    TreeSoilM,
+    TreeSoilL,
+    Boarding,
+    ShelterDepth,
+    IslandBike,
+    StopJunctionClear,
+    TransitionSpeed,
+}
+
+/// What a one-value figure measures, which says how it is typed, shown and refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Measure {
+    /// Millimetres.
+    Length,
+    /// Kilometres an hour.
+    Speed,
+    /// Square millimetres.
+    Area,
+}
+
+/// A family of checks, and the group of the profile's form that holds the figures they read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Street,
+    Curbside,
+    Stops,
+    Calming,
+    Green,
+    Transitions,
+}
+
+impl Group {
+    /// Every group, in the order the form shows them.
+    pub const ALL: [Group; 6] = [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions];
+
+    /// The message that names the group.
+    pub fn key(self) -> &'static str {
+        todo!()
+    }
+
+    /// The one-value figures of the group, in the order the form lists them.
+    pub fn fields(self) -> &'static [Field] {
+        todo!()
+    }
 }
 
 impl Field {
     /// Every figure that is one length, in the order the form lists them.
     pub const LENGTHS: [Field; 5] = [Field::AccessLane, Field::CrossingClearance, Field::DoorBuffer, Field::PatioWalk, Field::StopMin];
+
+    /// Every figure that is one value, group by group (`Group::ALL`), in the order the form lists them: the five of
+    /// `LENGTHS` first.
+    pub const FORM: [Field; 29] = [
+        Field::AccessLane,
+        Field::CrossingClearance,
+        Field::DoorBuffer,
+        Field::PatioWalk,
+        Field::StopMin,
+        Field::Boarding,
+        Field::ShelterDepth,
+        Field::IslandBike,
+        Field::StopJunctionClear,
+        Field::Ramp,
+        Field::TableMin,
+        Field::PlateauMin,
+        Field::TableSpeed,
+        Field::CalmingStopClear,
+        Field::CalmingJunctionClear,
+        Field::ChicaneBuildout,
+        Field::ChicaneGap,
+        Field::ChicaneSpeed,
+        Field::FilterMin,
+        Field::ClearPath,
+        Field::Sightline,
+        Field::BioswaleMin,
+        Field::TreeSpacingS,
+        Field::TreeSpacingM,
+        Field::TreeSpacingL,
+        Field::TreeSoilS,
+        Field::TreeSoilM,
+        Field::TreeSoilL,
+        Field::TransitionSpeed,
+    ];
+
+    /// What the figure measures.
+    pub fn measure(self) -> Measure {
+        todo!()
+    }
+
+    /// The built-in figure, for a one-value figure, in its measure's unit.
+    pub fn builtin(self) -> Option<i64> {
+        todo!()
+    }
+
+    /// The widest range a profile may give a one-value figure, in its measure's unit.
+    pub fn range(self) -> Option<(i64, i64)> {
+        todo!()
+    }
 
     /// The message that names the figure.
     pub fn key(self) -> &'static str {
@@ -76,6 +186,30 @@ impl Field {
             Field::SpeedChoices => "standards-field-speed-choices",
             Field::Width => "standards-field-width",
             Field::TargetSpeed => "standards-field-target-speed",
+            Field::Ramp => "standards-field-ramp",
+            Field::TableMin => "standards-field-table-min",
+            Field::PlateauMin => "standards-field-plateau-min",
+            Field::TableSpeed => "standards-field-table-speed",
+            Field::CalmingStopClear => "standards-field-calming-stop-clear",
+            Field::CalmingJunctionClear => "standards-field-calming-junction-clear",
+            Field::ChicaneBuildout => "standards-field-chicane-buildout",
+            Field::ChicaneGap => "standards-field-chicane-gap",
+            Field::ChicaneSpeed => "standards-field-chicane-speed",
+            Field::FilterMin => "standards-field-filter-min",
+            Field::ClearPath => "standards-field-clear-path",
+            Field::Sightline => "standards-field-sightline",
+            Field::BioswaleMin => "standards-field-bioswale-min",
+            Field::TreeSpacingS => "standards-field-tree-spacing-s",
+            Field::TreeSpacingM => "standards-field-tree-spacing-m",
+            Field::TreeSpacingL => "standards-field-tree-spacing-l",
+            Field::TreeSoilS => "standards-field-tree-soil-s",
+            Field::TreeSoilM => "standards-field-tree-soil-m",
+            Field::TreeSoilL => "standards-field-tree-soil-l",
+            Field::Boarding => "standards-field-boarding",
+            Field::ShelterDepth => "standards-field-shelter-depth",
+            Field::IslandBike => "standards-field-island-bike",
+            Field::StopJunctionClear => "standards-field-stop-junction-clear",
+            Field::TransitionSpeed => "standards-field-transition-speed",
         }
     }
 
@@ -88,7 +222,7 @@ impl Field {
             Field::PatioWalk => Some((1_000, 4_000)),
             Field::StopMin => Some((3_000, 30_000)),
             Field::Width => Some(WIDTH_RANGE_MM),
-            Field::SpeedChoices | Field::TargetSpeed => None,
+            _ => None,
         }
     }
 
@@ -113,6 +247,56 @@ pub struct WidthRange {
     pub max_mm: i32,
 }
 
+/// The figures of the traffic-calming checks (`calming-*`). Whatever a profile does not set is the built-in figure.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CalmingFigures {
+    pub ramp_mm: i32,
+    pub table_min_mm: i32,
+    pub plateau_min_mm: i32,
+    pub table_max_kmh: u16,
+    pub stop_clear_mm: i32,
+    pub junction_clear_mm: i32,
+    pub chicane_buildout_mm: i32,
+    pub chicane_gap_mm: i32,
+    pub chicane_max_kmh: u16,
+    pub filter_min_mm: i32,
+}
+
+/// The figures of the trees and planting checks (`green-*`). Whatever a profile does not set is the built-in figure.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GreenFigures {
+    pub clear_path_mm: i32,
+    pub sightline_mm: i32,
+    pub bioswale_min_mm: i32,
+    pub tree_spacing_s_mm: i32,
+    pub tree_spacing_m_mm: i32,
+    pub tree_spacing_l_mm: i32,
+    pub tree_soil_s_mm2: i64,
+    pub tree_soil_m_mm2: i64,
+    pub tree_soil_l_mm2: i64,
+}
+
+/// The figures of the transit stop checks (`stop-*`) besides the shortest stop. Whatever a profile does not set is the
+/// built-in figure.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct StopFigures {
+    pub boarding_mm: i32,
+    pub shelter_depth_mm: i32,
+    pub island_bike_mm: i32,
+    pub junction_clear_mm: i32,
+}
+
+/// The figures of the transitions between zones (`transition-room`). Whatever a profile does not set is the built-in
+/// figure.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TransitionFigures {
+    pub assumed_kmh: u16,
+}
+
 /// The thresholds a profile sets. Whatever it does not set is the built-in figure (`Default`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -133,6 +317,14 @@ pub struct Standards {
     pub kind_widths: BTreeMap<String, WidthRange>,
     /// The speed a street of a class should not exceed (`speed-target`), by class id; a class with none is not checked.
     pub target_kmh: BTreeMap<String, u16>,
+    /// The traffic-calming figures.
+    pub calming: CalmingFigures,
+    /// The trees and planting figures.
+    pub green: GreenFigures,
+    /// The transit stop figures.
+    pub stops: StopFigures,
+    /// The transition figures.
+    pub transitions: TransitionFigures,
 }
 
 impl Default for Standards {
@@ -146,6 +338,10 @@ impl Default for Standards {
             speed_choices: SPEED_CHOICES.to_vec(),
             kind_widths: BTreeMap::new(),
             target_kmh: BTreeMap::new(),
+            calming: CalmingFigures::default(),
+            green: GreenFigures::default(),
+            stops: StopFigures::default(),
+            transitions: TransitionFigures::default(),
         }
     }
 }
@@ -163,6 +359,18 @@ pub enum Refusal {
         field: Field,
         min_mm: i32,
         max_mm: i32,
+    },
+    /// A one-value speed figure outside its range (kilometres an hour).
+    SpeedFigure {
+        field: Field,
+        min_kmh: u16,
+        max_kmh: u16,
+    },
+    /// An area figure outside its range (square millimetres).
+    Area {
+        field: Field,
+        min_mm2: i64,
+        max_mm2: i64,
     },
     /// A speed outside what is plausible (kilometres an hour).
     Speed {
@@ -213,6 +421,7 @@ impl Refusal {
             Refusal::Length { field, min_mm, max_mm } => {
                 Said::new("standards-refused-length").with("field", Arg::Msg(field.key())).with("min", Arg::Length(*min_mm)).with("max", Arg::Length(*max_mm))
             }
+            Refusal::SpeedFigure { .. } | Refusal::Area { .. } => todo!(),
             Refusal::Speed { min_kmh, max_kmh } => {
                 Said::new("standards-refused-speed").with("min", Arg::Num((*min_kmh).into())).with("max", Arg::Num((*max_kmh).into()))
             }
@@ -277,6 +486,18 @@ impl Standards {
         };
         *slot = mm;
         true
+    }
+
+    /// The one-value figure `field` names, in its measure's unit; none for a figure that is no one value.
+    pub fn figure(&self, field: Field) -> Option<i64> {
+        let _ = field;
+        todo!()
+    }
+
+    /// Sets the one-value figure `field` names, in its measure's unit; false for a figure that is no one value.
+    pub fn set_figure(&mut self, field: Field, value: i64) -> bool {
+        let _ = (field, value);
+        todo!()
     }
 
     /// Whether every figure is acceptable; the first that is not says why.
@@ -433,6 +654,24 @@ pub fn stop_min_mm() -> i32 {
 /// The speed limits the page offers.
 pub fn speed_choices() -> Vec<u16> {
     read(|s| s.speed_choices.clone(), || SPEED_CHOICES.to_vec())
+}
+
+/// The length figure `field` in force, in millimetres: the profile's, else the built-in one.
+pub fn figure_mm(field: Field) -> i32 {
+    let _ = field;
+    todo!()
+}
+
+/// The speed figure `field` in force, in kilometres an hour: the profile's, else the built-in one.
+pub fn figure_kmh(field: Field) -> u16 {
+    let _ = field;
+    todo!()
+}
+
+/// The area figure `field` in force, in square millimetres: the profile's, else the built-in one.
+pub fn figure_mm2(field: Field) -> i64 {
+    let _ = field;
+    todo!()
 }
 
 /// The narrowest and widest a piece of kind `kind` (an index into `KINDS`) may be, in millimetres.
@@ -620,5 +859,220 @@ mod tests {
         assert_eq!(clean_name("  City of X "), Ok("City of X".to_string()));
         assert_eq!(clean_name("   "), Err(Refusal::NameEmpty));
         assert_eq!(clean_name(&"x".repeat(61)), Err(Refusal::NameTooLong { max: 60 }));
+    }
+
+    /// Every one-value figure and the value the code has held for it until now, in `Field::FORM` order.
+    const TODAY: [(Field, i64); 29] = [
+        (Field::AccessLane, 3_000),
+        (Field::CrossingClearance, 5_000),
+        (Field::DoorBuffer, 500),
+        (Field::PatioWalk, 1_800),
+        (Field::StopMin, 8_000),
+        (Field::Boarding, 2_400),
+        (Field::ShelterDepth, 1_500),
+        (Field::IslandBike, 1_500),
+        (Field::StopJunctionClear, 5_000),
+        (Field::Ramp, 1_200),
+        (Field::TableMin, 6_000),
+        (Field::PlateauMin, 3_000),
+        (Field::TableSpeed, 50),
+        (Field::CalmingStopClear, 5_000),
+        (Field::CalmingJunctionClear, 5_000),
+        (Field::ChicaneBuildout, 4_000),
+        (Field::ChicaneGap, 6_000),
+        (Field::ChicaneSpeed, 40),
+        (Field::FilterMin, 1_000),
+        (Field::ClearPath, 1_800),
+        (Field::Sightline, 5_000),
+        (Field::BioswaleMin, 10_000),
+        (Field::TreeSpacingS, 6_000),
+        (Field::TreeSpacingM, 8_000),
+        (Field::TreeSpacingL, 10_000),
+        (Field::TreeSoilS, 2_250_000),
+        (Field::TreeSoilM, 3_500_000),
+        (Field::TreeSoilL, 5_000_000),
+        (Field::TransitionSpeed, 50),
+    ];
+
+    const SPEEDS: [Field; 3] = [Field::TableSpeed, Field::ChicaneSpeed, Field::TransitionSpeed];
+    const AREAS: [Field; 3] = [Field::TreeSoilS, Field::TreeSoilM, Field::TreeSoilL];
+
+    /// The figure in force, read through the accessor of its measure.
+    fn in_force(field: Field) -> i64 {
+        match field.measure() {
+            Measure::Length => i64::from(figure_mm(field)),
+            Measure::Speed => i64::from(figure_kmh(field)),
+            Measure::Area => figure_mm2(field),
+        }
+    }
+
+    #[test]
+    fn every_figure_s_built_in_value_is_today_s() {
+        assert_eq!(TODAY.iter().map(|(f, _)| *f).collect::<Vec<_>>(), Field::FORM.to_vec(), "the table holds every figure of the form");
+        set_active(None);
+        let builtin = Standards::default();
+        for (field, value) in TODAY {
+            assert_eq!(field.builtin(), Some(value), "{field:?}");
+            assert_eq!(builtin.figure(field), Some(value), "{field:?}");
+            assert_eq!(in_force(field), value, "{field:?} with no profile");
+        }
+        for field in [Field::SpeedChoices, Field::Width, Field::TargetSpeed] {
+            assert_eq!((field.builtin(), builtin.figure(field)), (None, None), "{field:?} is no one value");
+        }
+    }
+
+    #[test]
+    fn each_new_figure_ranges_from_half_to_double_its_built_in_value() {
+        for (field, value) in &TODAY[5..] {
+            let field = *field;
+            let measure = if SPEEDS.contains(&field) {
+                Measure::Speed
+            } else if AREAS.contains(&field) {
+                Measure::Area
+            } else {
+                Measure::Length
+            };
+            assert_eq!(field.measure(), measure, "{field:?}");
+            let (lo, hi) = (value / 2, value * 2);
+            assert_eq!(field.range(), Some((lo, hi)), "{field:?}");
+            let with = |v: i64| {
+                let mut s = Standards::default();
+                assert!(s.set_figure(field, v), "{field:?}");
+                s.validate()
+            };
+            assert_eq!(with(lo), Ok(()), "{field:?} at its lowest");
+            assert_eq!(with(hi), Ok(()), "{field:?} at its highest");
+            let refused = match measure {
+                Measure::Length => Refusal::Length { field, min_mm: lo as i32, max_mm: hi as i32 },
+                Measure::Speed => Refusal::SpeedFigure { field, min_kmh: lo as u16, max_kmh: hi as u16 },
+                Measure::Area => Refusal::Area { field, min_mm2: lo, max_mm2: hi },
+            };
+            assert_eq!(with(lo - 1), Err(refused.clone()), "{field:?} just below");
+            assert_eq!(with(hi + 1), Err(refused), "{field:?} just above");
+        }
+        // The five figures a profile could already set keep their ranges.
+        for (field, range) in [
+            (Field::AccessLane, (2_000, 6_000)),
+            (Field::CrossingClearance, (0, 15_000)),
+            (Field::DoorBuffer, (0, 2_000)),
+            (Field::PatioWalk, (1_000, 4_000)),
+            (Field::StopMin, (3_000, 30_000)),
+        ] {
+            assert_eq!(field.range(), Some(range), "{field:?}");
+            assert_eq!(field.measure(), Measure::Length, "{field:?}");
+        }
+    }
+
+    #[test]
+    fn a_speed_or_area_refusal_says_the_figure_and_its_range() {
+        let speed = Refusal::SpeedFigure { field: Field::TableSpeed, min_kmh: 25, max_kmh: 100 }.said();
+        assert_eq!(
+            speed,
+            Said::new("standards-refused-figure-speed").with("field", Arg::Msg(Field::TableSpeed.key())).with("min", Arg::Num(25)).with("max", Arg::Num(100))
+        );
+        let area = Refusal::Area { field: Field::TreeSoilS, min_mm2: 1_125_000, max_mm2: 4_500_000 }.said();
+        assert_eq!(
+            area,
+            Said::new("standards-refused-length")
+                .with("field", Arg::Msg(Field::TreeSoilS.key()))
+                .with("min", Arg::Area(1_125_000))
+                .with("max", Arg::Area(4_500_000))
+        );
+    }
+
+    #[test]
+    fn a_version_1_profile_reads_with_the_built_in_new_figures() {
+        let s: Standards = serde_json::from_str(r#"{"access_lane_mm":3500}"#).unwrap();
+        assert_eq!(s.access_lane_mm, 3500);
+        let builtin = Standards::default();
+        assert_eq!((&s.calming, &s.green, &s.stops, &s.transitions), (&builtin.calming, &builtin.green, &builtin.stops, &builtin.transitions));
+        for field in &Field::FORM[1..] {
+            assert_eq!(s.figure(*field), field.builtin(), "{field:?}");
+        }
+        // A group that sets one figure takes the built-in one for the rest.
+        let p: Standards = serde_json::from_str(r#"{"calming":{"ramp_mm":1500}}"#).unwrap();
+        assert_eq!((p.figure(Field::Ramp), p.figure(Field::TableMin)), (Some(1_500), Some(6_000)));
+        // A figure no build knows is refused, inside a group as at the top.
+        assert!(serde_json::from_str::<Standards>(r#"{"calming":{"ramp_mm":1500,"unheard_of":1}}"#).is_err());
+        assert!(serde_json::from_str::<Standards>(r#"{"unheard_of":1}"#).is_err());
+    }
+
+    #[test]
+    fn an_active_profile_s_new_figures_are_read_and_noted() {
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::Ramp, 2_000));
+        assert!(s.set_figure(Field::TableSpeed, 40));
+        assert!(s.set_figure(Field::TreeSoilS, 3_000_000));
+        assert!(!s.set_figure(Field::SpeedChoices, 30), "a list is no one value");
+        let _guard = activate_for_test("City of X", s);
+        assert_eq!(figure_mm(Field::Ramp), 2_000);
+        assert_eq!(figure_kmh(Field::TableSpeed), 40);
+        assert_eq!(figure_mm2(Field::TreeSoilS), 3_000_000);
+        assert_eq!(figure_mm(Field::TableMin), 6_000, "what the profile leaves is the built-in figure");
+        let name = || ("name", Arg::Text("City of X".into()));
+        assert_eq!(
+            note(Field::Ramp),
+            Some(Said { key: "standards-note-length", args: vec![name(), ("value", Arg::Length(2_000)), ("builtin", Arg::Length(1_200))] })
+        );
+        assert_eq!(note(Field::TableSpeed), Some(Said { key: "standards-note-speed", args: vec![name(), ("value", Arg::Num(40)), ("builtin", Arg::Num(50))] }));
+        assert_eq!(
+            note(Field::TreeSoilS),
+            Some(Said { key: "standards-note-length", args: vec![name(), ("value", Arg::Area(3_000_000)), ("builtin", Arg::Area(2_250_000))] })
+        );
+    }
+
+    #[test]
+    fn the_groups_hold_every_figure_once_in_form_order() {
+        assert_eq!(Group::ALL, [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions]);
+        assert_eq!(
+            Group::ALL.map(Group::key),
+            [
+                "standards-group-street",
+                "standards-group-curbside",
+                "standards-group-stops",
+                "standards-group-calming",
+                "standards-group-green",
+                "standards-group-transitions"
+            ]
+        );
+        assert_eq!(Group::Street.fields(), &[Field::AccessLane]);
+        assert_eq!(Group::Curbside.fields(), &[Field::CrossingClearance, Field::DoorBuffer, Field::PatioWalk]);
+        assert_eq!(Group::Stops.fields(), &[Field::StopMin, Field::Boarding, Field::ShelterDepth, Field::IslandBike, Field::StopJunctionClear]);
+        assert_eq!(
+            Group::Calming.fields(),
+            &[
+                Field::Ramp,
+                Field::TableMin,
+                Field::PlateauMin,
+                Field::TableSpeed,
+                Field::CalmingStopClear,
+                Field::CalmingJunctionClear,
+                Field::ChicaneBuildout,
+                Field::ChicaneGap,
+                Field::ChicaneSpeed,
+                Field::FilterMin
+            ]
+        );
+        assert_eq!(
+            Group::Green.fields(),
+            &[
+                Field::ClearPath,
+                Field::Sightline,
+                Field::BioswaleMin,
+                Field::TreeSpacingS,
+                Field::TreeSpacingM,
+                Field::TreeSpacingL,
+                Field::TreeSoilS,
+                Field::TreeSoilM,
+                Field::TreeSoilL
+            ]
+        );
+        assert_eq!(Group::Transitions.fields(), &[Field::TransitionSpeed]);
+        let flat: Vec<Field> = Group::ALL.iter().flat_map(|g| g.fields().iter().copied()).collect();
+        assert_eq!(flat, Field::FORM.to_vec(), "the form is the groups one after the other");
+        assert_eq!(Field::FORM[..5], Field::LENGTHS, "the five figures of before keep their places");
+        for field in Field::FORM {
+            assert_eq!(Group::ALL.iter().filter(|g| g.fields().contains(&field)).count(), 1, "{field:?} is in one group");
+        }
     }
 }

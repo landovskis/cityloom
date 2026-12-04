@@ -42,6 +42,8 @@ pub enum Arg {
     Clock(i32),
     /// A length in millimetres, written in the units shown.
     Length(i32),
+    /// An area in square millimetres, written in the units shown.
+    Area(i64),
     /// Another message, by key, said in its place.
     Msg(&'static str),
     /// Another message, by key, said in the middle of a sentence (in lower case).
@@ -98,6 +100,7 @@ fn put_into_words(i18n: &I18n, units: Units, said: &Said, watched: bool) -> Stri
             Arg::Measure(code) => args.str(arg_name, name(name_key(code))),
             Arg::Clock(min) => args.str(arg_name, hhmm(*min)),
             Arg::Length(mm) => args.str(arg_name, units.length_fine_in(*mm, locale)),
+            Arg::Area(_) => todo!(),
             Arg::Msg(key) => args.str(arg_name, tr(key, &Args::new())),
             Arg::MsgLower(key) => args.str(arg_name, tr(key, &Args::new()).to_lowercase()),
             Arg::Said(inner) => args.str(arg_name, put_into_words(i18n, units, inner, watched)),
@@ -169,5 +172,13 @@ mod tests {
         assert_eq!(en(&svg), "2 m too wide");
         let said = Said::new("failing").with("n", Arg::Num(2));
         assert_eq!((en(&said), fr(&said)), ("2 checks fail".into(), "2 vérifications échouent".into()));
+    }
+
+    #[test]
+    fn an_area_is_said_in_the_page_s_units() {
+        let hint = Said::new("standards-builtin-hint").with("value", Arg::Area(2_250_000));
+        assert_eq!(en(&hint), "Built-in: 2.25 m²");
+        assert_eq!(fr(&hint), "De base\u{a0}: 2,25\u{a0}m²");
+        assert_eq!(say_now(&crate::i18n_for(Locale::En), Units::Feet, &hint), "Built-in: 24.2 ft²");
     }
 }
