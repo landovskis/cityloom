@@ -33,7 +33,11 @@ impl Units {
                 let sign = if mm < 0 && tenths > 0 { "-" } else { "" };
                 format!("{sign}{}.{}", tenths / 10, tenths % 10)
             }
-            Units::Feet => format!("{:.1}", mm as f64 / MM_PER_FOOT),
+            Units::Feet => {
+                let text = format!("{:.1}", mm as f64 / MM_PER_FOOT);
+                // A negative length under a twentieth of a foot reads zero, and zero has no sign.
+                if text == "-0.0" { "0.0".to_string() } else { text }
+            }
         };
         mark(text, locale)
     }
@@ -65,10 +69,16 @@ impl Units {
     }
 
     /// A length as a street shows it: to a tenth of a metre, or to a hundredth
-    /// when it is not a whole tenth; feet to a tenth.
+    /// when it is not a whole tenth; feet to a tenth, or, for a length that is
+    /// not zero but would read zero to a tenth, to a hundredth, or a thousandth
+    /// when the hundredth would read zero too.
     pub fn fine_in(self, mm: i32, locale: Locale) -> String {
         match self {
             Units::Metres if mm % 100 != 0 => self.fixed_in(mm, 2, locale),
+            Units::Feet if mm != 0 && reads_zero(mm, 1) => {
+                let places = if reads_zero(mm, 2) { 3 } else { 2 };
+                self.fixed_in(mm, places, locale)
+            }
             _ => self.number_in(mm, locale),
         }
     }
@@ -98,6 +108,15 @@ impl Units {
         self.signed_in(mm, Locale::En)
     }
 
+    /// The step a typed width is rounded to, fine enough for what the width field shows (two places): 10 mm in
+    /// metres, the whole millimetre in feet.
+    pub fn width_snap_mm(self) -> i32 {
+        match self {
+            Units::Metres => 10,
+            Units::Feet => 1,
+        }
+    }
+
     /// How far a width nudge moves a piece: a tenth of a metre, or about a foot.
     pub fn step_mm(self) -> i32 {
         match self {
@@ -119,6 +138,11 @@ impl Units {
     pub fn length_whole_in(self, mm: i32, locale: Locale) -> String {
         format!("{}{}{}", self.fixed_in(mm, 0, locale), unit_gap(locale), self.word())
     }
+}
+
+// Whether a length in feet reads zero to `places` decimals.
+fn reads_zero(mm: i32, places: i32) -> bool {
+    (mm as f64 / MM_PER_FOOT * 10f64.powi(places)).round() == 0.0
 }
 
 /// The decimal mark of the language, given a number written with a point.
@@ -248,6 +272,17 @@ mod tests {
     }
 
     #[test]
+    fn feet_drop_the_sign_of_a_length_that_reads_zero() {
+        assert_eq!(Units::Feet.number(-10), "0.0");
+        assert_eq!(Units::Feet.number_in(-10, Locale::FrCa), "0,0");
+        assert_eq!(Units::Feet.number(-15), "0.0");
+        assert_eq!(Units::Feet.length(-10), "0.0 ft");
+        // The sign stays when the tenth is not zero.
+        assert_eq!(Units::Feet.number(-16), "-0.1");
+        assert_eq!(Units::Feet.number(-450), "-1.5");
+    }
+
+    #[test]
     fn feet_are_written_to_a_tenth() {
         assert_eq!(Units::Feet.number(3_048), "10.0");
         assert_eq!(Units::Feet.number(11_400), "37.4");
@@ -299,12 +334,39 @@ mod tests {
     }
 
     #[test]
+    fn feet_show_a_short_length_to_the_hundredth_or_the_thousandth_rather_than_zero() {
+        assert_eq!(Units::Feet.fine(10), "0.03");
+        assert_eq!(Units::Feet.fine_in(10, Locale::FrCa), "0,03");
+        assert_eq!(Units::Feet.fine(15), "0.05");
+        assert_eq!(Units::Feet.fine(16), "0.1");
+        assert_eq!(Units::Feet.fine(20), "0.1");
+        assert_eq!(Units::Feet.fine(1), "0.003");
+        assert_eq!(Units::Feet.fine_in(1, Locale::FrCa), "0,003");
+        assert_eq!(Units::Feet.fine(-10), "-0.03");
+        assert_eq!(Units::Feet.fine(0), "0.0");
+        assert_eq!(Units::Feet.fine(3_048), "10.0");
+        assert_eq!(Units::Feet.length_fine(10), "0.03 ft");
+        assert_eq!(Units::Feet.length_fine_in(10, Locale::FrCa), "0,03\u{a0}ft");
+        assert_eq!(Units::Feet.signed(10), "+0.03");
+        assert_eq!(Units::Feet.signed(-1), "\u{2212}0.003");
+        // Metres are unchanged.
+        assert_eq!(Units::Metres.fine(10), "0.01");
+        assert_eq!(Units::Metres.fine(2_700), "2.7");
+    }
+
+    #[test]
     fn a_change_in_length_has_its_sign_and_zero_has_none() {
         assert_eq!(Units::Metres.signed(0), "0");
         assert_eq!(Units::Metres.signed(1_200), "+1.2");
         assert_eq!(Units::Metres.signed(-1_200), "\u{2212}1.2");
         assert_eq!(Units::Metres.signed(-250), "\u{2212}0.25");
         assert_eq!(Units::Feet.signed(3_048), "+10.0");
+    }
+
+    #[test]
+    fn a_typed_width_snaps_to_what_the_field_can_show() {
+        assert_eq!(Units::Metres.width_snap_mm(), 10);
+        assert_eq!(Units::Feet.width_snap_mm(), 1);
     }
 
     #[test]

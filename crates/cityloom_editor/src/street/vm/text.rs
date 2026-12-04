@@ -313,6 +313,26 @@ mod tests {
     }
 
     #[test]
+    fn in_feet_a_leftover_under_a_tenth_is_said_to_the_hundredth_or_the_thousandth() {
+        let mut e = Editor::new(0); // 18 m, exactly full
+        let first = uid(&e, 0); // a sidewalk, 3300 mm
+        assert!(e.set_width(first, 3_290));
+        let v = e.view();
+        assert_eq!(fit_phrase(&v, &en(), Units::Feet), "0.03 ft left to use");
+        assert_eq!(status_text(&v, &en(), Units::Feet), "0.03 ft of the street is still unused.");
+        assert_eq!(fit_phrase(&v, &fr(), Units::Feet), "Il reste 0,03\u{a0}ft à utiliser");
+        assert_eq!(status_text(&v, &fr(), Units::Feet), "Il reste 0,03\u{a0}ft de la rue à utiliser.");
+        assert!(e.set_width_snapped(first, 3_299, 1));
+        assert_eq!(fit_phrase(&e.view(), &en(), Units::Feet), "0.003 ft left to use");
+        assert!(e.set_width(first, 3_310));
+        assert_eq!(fit_phrase(&e.view(), &en(), Units::Feet), "0.03 ft too wide. Make a piece narrower or remove one");
+        assert!(e.set_width(first, 3_280));
+        assert_eq!(fit_phrase(&e.view(), &en(), Units::Feet), "0.1 ft left to use");
+        assert!(e.set_width(first, 3_300));
+        assert_eq!(fit_phrase(&e.view(), &en(), Units::Feet), "Every metre of the street is used");
+    }
+
+    #[test]
     fn a_street_that_is_too_full_says_how_much_too_wide() {
         let mut e = Editor::new(0);
         let first = uid(&e, 0);

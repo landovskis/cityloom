@@ -1381,6 +1381,39 @@ fn the_width_field_and_its_range_follow_the_decimal_mark_of_the_language_and_rou
 }
 
 #[test]
+fn in_feet_a_typed_width_stays_as_typed_and_round_trips_in_both_languages() {
+    let owner = Owner::new();
+    owner.set();
+    let s = select_in(0, Locale::En, |s| segment(s, 0));
+    s.set_units(Units::Feet);
+    let w = SheetWatch::new(s.clone());
+    let u = segment(&s, 0);
+    assert!(inspector::commit_width(w, u, "5"));
+    assert_eq!(s.view().segments[0].width_mm, 1_524);
+    let h = street_html(|| view! { <inspector::StreetInspector vm=s.clone()/> });
+    assert!(h.contains("value=\"5.00\""), "{h}");
+    assert!(inspector::commit_width(w, u, "4.9"));
+    assert_eq!(s.view().segments[0].width_mm, 1_494);
+    let h = street_html(|| view! { <inspector::StreetInspector vm=s.clone()/> });
+    assert!(h.contains("value=\"4.90\""), "{h}");
+    // In French, with a decimal comma.
+    let s = select_in(0, Locale::FrCa, |s| segment(s, 0));
+    s.set_units(Units::Feet);
+    let w = SheetWatch::new(s.clone());
+    let u = segment(&s, 0);
+    assert!(inspector::commit_width(w, u, "4,9"));
+    assert_eq!(s.view().segments[0].width_mm, 1_494);
+    let h = street_html(|| view! { <inspector::StreetInspector vm=s.clone()/> });
+    assert!(h.contains("value=\"4,90\""), "{h}");
+    // Metres keep the 10 mm step.
+    let s = select_in(0, Locale::En, |s| segment(s, 0));
+    let w = SheetWatch::new(s.clone());
+    let u = segment(&s, 0);
+    assert!(inspector::commit_width(w, u, "3.347"));
+    assert_eq!(s.view().segments[0].width_mm, 3_350);
+}
+
+#[test]
 fn the_vehicle_and_the_other_settings_are_in_french() {
     let s = street_shared_in(1, Locale::FrCa);
     assert!(s.edit(|e| e.apply_measure("B1")));

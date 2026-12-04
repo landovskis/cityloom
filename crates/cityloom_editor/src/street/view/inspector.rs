@@ -149,8 +149,8 @@ fn kind_of(w: SheetWatch, uid: u32) -> usize {
 /// false when it is not a number.
 pub fn commit_width(w: SheetWatch, uid: u32, typed: &str) -> bool {
     let Some(v) = parse_number(typed) else { return false };
-    let mm = w.units_now().mm(v);
-    w.edit(|ed| ed.set_width(uid, mm));
+    let units = w.units_now();
+    w.edit(|ed| ed.set_width_snapped(uid, units.mm(v), units.width_snap_mm()));
     true
 }
 

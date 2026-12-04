@@ -861,13 +861,20 @@ impl Editor {
     /// Sets a width in millimetres, rounded to 10 mm and kept in the kind's
     /// allowed range.
     pub fn set_width(&mut self, uid: u32, width_mm: i32) -> bool {
+        self.set_width_snapped(uid, width_mm, 10)
+    }
+
+    /// Sets a width in millimetres, rounded to the nearest multiple of `snap_mm` (at least 1) and kept in the kind's
+    /// allowed range.
+    pub fn set_width_snapped(&mut self, uid: u32, width_mm: i32, snap_mm: i32) -> bool {
         let Some(pos) = self.current().iter().position(|s| s.uid == uid) else {
             return false;
         };
         let seg = &self.current()[pos];
         let kind = seg.kind_at(self.time_min);
         let (lo, hi) = seg.bounds();
-        let w = (((width_mm as f64 / 10.0).round() as i32) * 10).clamp(lo, hi);
+        let snap = snap_mm.max(1);
+        let w = (((width_mm as f64 / snap as f64).round() as i32) * snap).clamp(lo, hi);
         let label = Said::new("rev-resize").with("kind", kind_lower(kind));
         self.edit(label, |segs| {
             segs[pos].width_mm = w;
@@ -2470,6 +2477,25 @@ mod tests {
         assert_eq!(e.current()[2].width_mm, 2700);
         e.set_width(uid, 99999);
         assert_eq!(e.current()[2].width_mm, 4000);
+    }
+
+    #[test]
+    fn set_width_snapped_keeps_the_millimetre_and_still_clamps() {
+        let mut e = Editor::new(0);
+        let walk = e.current()[0].uid; // sidewalk, 3300 mm, allowed 1200 to 8000
+        assert!(e.set_width_snapped(walk, 1524, 1));
+        assert_eq!(e.current()[0].width_mm, 1524);
+        e.set_width_snapped(walk, 1494, 1);
+        assert_eq!(e.current()[0].width_mm, 1494);
+        let lane = e.current()[2].uid; // travel lane, allowed 2700 to 4000
+        e.set_width_snapped(lane, 3347, 1);
+        assert_eq!(e.current()[2].width_mm, 3347);
+        e.set_width_snapped(lane, 100, 1);
+        assert_eq!(e.current()[2].width_mm, 2700);
+        e.set_width_snapped(lane, 99_999, 1);
+        assert_eq!(e.current()[2].width_mm, 4000);
+        e.set_width_snapped(lane, 3347, 10);
+        assert_eq!(e.current()[2].width_mm, 3350, "as set_width does");
     }
 
     #[test]
