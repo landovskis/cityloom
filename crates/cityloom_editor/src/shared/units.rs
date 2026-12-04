@@ -10,6 +10,7 @@ pub enum Units {
 }
 
 const MM_PER_FOOT: f64 = 304.8;
+const MM2_PER_SQUARE_FOOT: f64 = MM_PER_FOOT * MM_PER_FOOT;
 
 impl Units {
     /// `"ft"` is feet; anything else is metres.
@@ -122,20 +123,33 @@ impl Units {
 
     /// The unit an area is written in: `m²` or `ft²`.
     pub fn area_word(self) -> &'static str {
-        todo!()
+        match self {
+            Units::Metres => "m²",
+            Units::Feet => "ft²",
+        }
+    }
+
+    /// Square millimetres in one square unit.
+    fn mm2_per(self) -> f64 {
+        match self {
+            Units::Metres => 1_000_000.0,
+            Units::Feet => MM2_PER_SQUARE_FOOT,
+        }
     }
 
     /// An area in square millimetres with its unit: square metres to two decimals, square feet to one (2,25 m², with a
     /// no-break space, in French).
     pub fn area_in(self, mm2: i64, locale: Locale) -> String {
-        let _ = (mm2, locale);
-        todo!()
+        let places = match self {
+            Units::Metres => 2,
+            Units::Feet => 1,
+        };
+        format!("{}{}{}", self.area_fixed_in(mm2, places, locale), unit_gap(locale), self.area_word())
     }
 
     /// An area in square millimetres to `places` decimals, without its unit, for a field to hold.
     pub fn area_fixed_in(self, mm2: i64, places: usize, locale: Locale) -> String {
-        let _ = (mm2, places, locale);
-        todo!()
+        mark(format!("{:.*}", places, mm2 as f64 / self.mm2_per()), locale)
     }
 }
 
@@ -188,8 +202,9 @@ pub fn parse_length_mm(typed: &str, units: Units) -> Option<i32> {
 /// An area typed in the page's units, as `3`, `2,25` or `2,25 m²` (the unit word may follow), in square millimetres;
 /// None when it is not a number.
 pub fn parse_area_mm2(typed: &str, units: Units) -> Option<i64> {
-    let _ = (typed, units);
-    todo!()
+    let typed = typed.trim();
+    let number = typed.strip_suffix(units.area_word()).unwrap_or(typed);
+    parse_number(number).map(|v| (v * units.mm2_per()).round() as i64)
 }
 
 #[cfg(test)]

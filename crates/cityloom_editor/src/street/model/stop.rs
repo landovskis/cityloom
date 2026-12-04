@@ -9,7 +9,7 @@ use super::{Stop, StopKind};
 use serde::Serialize;
 
 use super::curb::{CurbRefusal, Failure, SideView, StripCell, StripView, check_rows, curbside, selected_cell, side_word, strip_cells, toward_edge};
-use super::stop_end::{STOP_CLEAR_MM, stop_gap_mm};
+use super::stop_end::*;
 use super::{Arg, Check, Content, Editor, SNAP_MM, Said, Segment, ZoneEnd, ZoneFrame, snap, widest_walkway_mm};
 use crate::shared::catalogue::{KINDS, REGIONS, Side, is_motor};
 
@@ -176,15 +176,7 @@ impl Editor {
 
 use crate::standards::model as standards;
 pub use crate::standards::model::MIN_STOP_MM;
-
-/// The boarding area a wheelchair ramp needs. Unverified (TAC / STM to check).
-const BOARDING_MM: i32 = 2_400;
-
-/// How deep a shelter stands on the boarding area. Unverified (TAC / STM to check).
-const SHELTER_DEPTH_MM: i32 = 1_500;
-
-/// The least a bike lane behind an island may be. Unverified (TAC / STM to check).
-const ISLAND_BIKE_MM: i32 = 1_500;
+use crate::standards::model::{Field, figure_mm};
 
 /// The piece the bus uses at a stop on `side` of a section: the `bus` or `travel` piece nearest that edge whose
 /// traffic goes the way traffic goes on that half (a piece with no direction counts), or `None`.
@@ -483,6 +475,8 @@ impl Editor {
             ZoneEnd::First => (self.ends[0], self.ends[1]),
             ZoneEnd::Last => (self.ends[1], self.ends[0]),
         };
+        let (boarding_mm, shelter_mm, island_bike_mm) = (figure_mm(Field::Boarding), figure_mm(Field::ShelterDepth), figure_mm(Field::IslandBike));
+        let junction_clear_mm = figure_mm(Field::StopJunctionClear);
         let mut out: Vec<Failure> = Vec::new();
         for (k, s) in content.stops.iter().enumerate() {
             let mut fail = |rule: usize, detail: Said| Failure::record(&mut out, k, rule, detail);
@@ -494,9 +488,9 @@ impl Editor {
                 let gap = stop_gap_mm(from_end_mm, end.reach_mm);
                 if gap < 0 {
                     fail(6, Said::new("check-detail-stop-junction-inside"));
-                } else if gap < STOP_CLEAR_MM {
+                } else if gap < junction_clear_mm {
                     let key = if end.crossing { "check-detail-stop-junction-crossing" } else { "check-detail-stop-junction-mouth" };
-                    fail(6, Said::new(key).with("gap", Arg::Length(gap)).with("need", Arg::Length(STOP_CLEAR_MM)));
+                    fail(6, Said::new(key).with("gap", Arg::Length(gap)).with("need", Arg::Length(junction_clear_mm)));
                 }
             }
             if s.length_mm < standards::stop_min_mm() {
@@ -516,27 +510,27 @@ impl Editor {
                     fail(1, Said::new(key));
                     continue;
                 };
-                if p.width_mm < BOARDING_MM {
+                if p.width_mm < boarding_mm {
                     let key = match s.kind {
                         StopKind::Curb => "check-detail-stop-width-curb",
                         StopKind::Bulb => "check-detail-stop-width-bulb",
                         StopKind::Island => "check-detail-stop-width-island",
                     };
-                    fail(3, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(BOARDING_MM)));
+                    fail(3, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(boarding_mm)));
                 }
                 if p.bike_crosses {
                     fail(4, Said::new("check-detail-stop-bike-cross"));
                 }
-                if let Some(have) = p.bike_behind_mm.filter(|&w| w < ISLAND_BIKE_MM) {
-                    fail(4, Said::new("check-detail-stop-bike-narrow").with("have", Arg::Length(have)).with("need", Arg::Length(ISLAND_BIKE_MM)));
+                if let Some(have) = p.bike_behind_mm.filter(|&w| w < island_bike_mm) {
+                    fail(4, Said::new("check-detail-stop-bike-narrow").with("have", Arg::Length(have)).with("need", Arg::Length(island_bike_mm)));
                 }
-                if s.shelter && p.width_mm < BOARDING_MM + SHELTER_DEPTH_MM {
+                if s.shelter && p.width_mm < boarding_mm + shelter_mm {
                     let key = match s.kind {
                         StopKind::Curb => "check-detail-stop-shelter-curb",
                         StopKind::Bulb => "check-detail-stop-shelter-bulb",
                         StopKind::Island => "check-detail-stop-shelter-island",
                     };
-                    fail(5, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(BOARDING_MM + SHELTER_DEPTH_MM)));
+                    fail(5, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(boarding_mm + shelter_mm)));
                 }
             }
         }

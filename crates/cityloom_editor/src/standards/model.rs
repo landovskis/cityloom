@@ -36,6 +36,68 @@ pub const MIN_STOP_MM: i32 = 8_000;
 /// The width an emergency vehicle needs: an unbroken lane (or, on a pedestrian street, run of sidewalk), in millimetres.
 pub const ACCESS_LANE_MM: i32 = 3000;
 
+/// How long each ramp of a raised table is, in millimetres: 1 200 mm lifts the plateau's 150 mm at 12.5 %, the slope the
+/// Ville de Montréal's raised-crossing sheet recommends (8 % at the least).
+pub const RAMP_MM: i32 = 1_200;
+/// The shortest a raised table should be, ramps included, in millimetres. A placeholder, UNVERIFIED; a shorter one
+/// is allowed and fails its check.
+pub const MIN_TABLE_MM: i32 = 6_000;
+/// The shortest plateau between the two ramps, in millimetres. A placeholder, UNVERIFIED.
+pub const MIN_PLATEAU_MM: i32 = 3_000;
+/// The highest speed limit a raised table is meant for, in km/h. A placeholder, UNVERIFIED.
+pub const MAX_TABLE_SPEED_KMH: u8 = 50;
+/// How far from a transit stop's boarding area a table must stand, in millimetres. A placeholder, UNVERIFIED.
+pub const CALMING_STOP_CLEAR_MM: i32 = 5_000;
+/// How far from a junction's reach a table must stand, in millimetres. A placeholder, UNVERIFIED.
+pub const CALMING_JUNCTION_CLEAR_MM: i32 = 5_000;
+/// How long one build-out of a chicane is along the street, in millimetres. A placeholder, UNVERIFIED.
+pub const CHICANE_BUILDOUT_MM: i32 = 4_000;
+/// How far apart two build-outs of a chicane stand, one on each side, from the end of one to the start of the next,
+/// in millimetres. A placeholder, UNVERIFIED.
+pub const CHICANE_GAP_MM: i32 = 6_000;
+/// The highest speed limit a chicane is meant for, in km/h: lower than a table's, since it bends the path. A
+/// placeholder, UNVERIFIED.
+pub const MAX_CHICANE_SPEED_KMH: u8 = 40;
+/// The shortest a modal filter should be along the street, in millimetres. A placeholder, UNVERIFIED; a shorter one
+/// is refused.
+pub const MIN_FILTER_MM: i32 = 1_000;
+
+/// The walkway a sidewalk keeps beside an element standing on it, in millimetres.
+///
+/// UNVERIFIED (placeholder): 1 800 mm, two people passing.
+pub const CLEAR_PATH_MM: i32 = 1_800;
+/// How far from a junction a tree or a bed keeps back, so that drivers and people crossing see each other, in
+/// millimetres.
+///
+/// 5 000 mm, the Ville de Montréal's visual clearance from the end of the corner radius (its tool Dégagement visuel
+/// minimal aux intersections), which the Code de la sécurité routière's 5 m no-stopping zone (art. 386) matches.
+pub const SIGHTLINE_MM: i32 = 5_000;
+/// The shortest a bioswale can be and still carry water, in millimetres.
+///
+/// UNVERIFIED (placeholder): 10 000 mm.
+pub const BIOSWALE_MIN_MM: i32 = 10_000;
+/// How far apart two trees of a size (small, medium, large) stand, trunk to trunk, so their canopies have room, in
+/// millimetres. UNVERIFIED (placeholder).
+pub const TREE_SPACING_MM: [i32; 3] = [6_000, 8_000, 10_000];
+/// The least area of soil a pit gives a tree of a size (small, medium, large), in square millimetres.
+///
+/// UNVERIFIED (placeholder): 2.25, 3.5 and 5 square metres.
+pub const TREE_SOIL_MM2: [i64; 3] = [2_250_000, 3_500_000, 5_000_000];
+
+/// The boarding area a wheelchair ramp needs, in millimetres. Unverified (TAC / STM to check).
+pub const BOARDING_MM: i32 = 2_400;
+/// How deep a shelter stands on the boarding area, in millimetres. Unverified (TAC / STM to check).
+pub const SHELTER_DEPTH_MM: i32 = 1_500;
+/// The least a bike lane behind an island may be, in millimetres. Unverified (TAC / STM to check).
+pub const ISLAND_BIKE_MM: i32 = 1_500;
+/// How far past the end of a stop's reach the junction wants it, so a queue or a turn does not block it, in
+/// millimetres. UNVERIFIED: the same value as the crossing clearance (`CROSSING_CLEARANCE_MM`), not taken from a
+/// standard.
+pub const STOP_CLEAR_MM: i32 = 5_000;
+
+/// The speed a transition between zones is sized for when the street has none, in km/h.
+pub const TRANSITION_SPEED_KMH: u16 = 50;
+
 /// The speed limits an editor sets, in kilometres an hour.
 pub const SPEED_CHOICES: [u16; 12] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120];
 
@@ -113,12 +175,27 @@ impl Group {
 
     /// The message that names the group.
     pub fn key(self) -> &'static str {
-        todo!()
+        match self {
+            Group::Street => "standards-group-street",
+            Group::Curbside => "standards-group-curbside",
+            Group::Stops => "standards-group-stops",
+            Group::Calming => "standards-group-calming",
+            Group::Green => "standards-group-green",
+            Group::Transitions => "standards-group-transitions",
+        }
     }
 
     /// The one-value figures of the group, in the order the form lists them.
     pub fn fields(self) -> &'static [Field] {
-        todo!()
+        let (from, to) = match self {
+            Group::Street => (0, 1),
+            Group::Curbside => (1, 4),
+            Group::Stops => (4, 9),
+            Group::Calming => (9, 19),
+            Group::Green => (19, 28),
+            Group::Transitions => (28, 29),
+        };
+        &Field::FORM[from..to]
     }
 }
 
@@ -162,17 +239,25 @@ impl Field {
 
     /// What the figure measures.
     pub fn measure(self) -> Measure {
-        todo!()
+        match self {
+            Field::TableSpeed | Field::ChicaneSpeed | Field::TransitionSpeed | Field::SpeedChoices | Field::TargetSpeed => Measure::Speed,
+            Field::TreeSoilS | Field::TreeSoilM | Field::TreeSoilL => Measure::Area,
+            _ => Measure::Length,
+        }
     }
 
     /// The built-in figure, for a one-value figure, in its measure's unit.
     pub fn builtin(self) -> Option<i64> {
-        todo!()
+        Standards::default().figure(self)
     }
 
-    /// The widest range a profile may give a one-value figure, in its measure's unit.
+    /// The widest range a profile may give a one-value figure, in its measure's unit: the five figures of before keep
+    /// their own, every other ranges from half to double its built-in value.
     pub fn range(self) -> Option<(i64, i64)> {
-        todo!()
+        if Field::LENGTHS.contains(&self) {
+            return self.range_mm().map(|(lo, hi)| (i64::from(lo), i64::from(hi)));
+        }
+        self.builtin().map(|b| (b / 2, b * 2))
     }
 
     /// The message that names the figure.
@@ -248,7 +333,7 @@ pub struct WidthRange {
 }
 
 /// The figures of the traffic-calming checks (`calming-*`). Whatever a profile does not set is the built-in figure.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CalmingFigures {
     pub ramp_mm: i32,
@@ -264,7 +349,7 @@ pub struct CalmingFigures {
 }
 
 /// The figures of the trees and planting checks (`green-*`). Whatever a profile does not set is the built-in figure.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GreenFigures {
     pub clear_path_mm: i32,
@@ -280,7 +365,7 @@ pub struct GreenFigures {
 
 /// The figures of the transit stop checks (`stop-*`) besides the shortest stop. Whatever a profile does not set is the
 /// built-in figure.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct StopFigures {
     pub boarding_mm: i32,
@@ -291,10 +376,57 @@ pub struct StopFigures {
 
 /// The figures of the transitions between zones (`transition-room`). Whatever a profile does not set is the built-in
 /// figure.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TransitionFigures {
     pub assumed_kmh: u16,
+}
+
+impl Default for CalmingFigures {
+    fn default() -> Self {
+        CalmingFigures {
+            ramp_mm: RAMP_MM,
+            table_min_mm: MIN_TABLE_MM,
+            plateau_min_mm: MIN_PLATEAU_MM,
+            table_max_kmh: MAX_TABLE_SPEED_KMH.into(),
+            stop_clear_mm: CALMING_STOP_CLEAR_MM,
+            junction_clear_mm: CALMING_JUNCTION_CLEAR_MM,
+            chicane_buildout_mm: CHICANE_BUILDOUT_MM,
+            chicane_gap_mm: CHICANE_GAP_MM,
+            chicane_max_kmh: MAX_CHICANE_SPEED_KMH.into(),
+            filter_min_mm: MIN_FILTER_MM,
+        }
+    }
+}
+
+impl Default for GreenFigures {
+    fn default() -> Self {
+        let [spacing_s, spacing_m, spacing_l] = TREE_SPACING_MM;
+        let [soil_s, soil_m, soil_l] = TREE_SOIL_MM2;
+        GreenFigures {
+            clear_path_mm: CLEAR_PATH_MM,
+            sightline_mm: SIGHTLINE_MM,
+            bioswale_min_mm: BIOSWALE_MIN_MM,
+            tree_spacing_s_mm: spacing_s,
+            tree_spacing_m_mm: spacing_m,
+            tree_spacing_l_mm: spacing_l,
+            tree_soil_s_mm2: soil_s,
+            tree_soil_m_mm2: soil_m,
+            tree_soil_l_mm2: soil_l,
+        }
+    }
+}
+
+impl Default for StopFigures {
+    fn default() -> Self {
+        StopFigures { boarding_mm: BOARDING_MM, shelter_depth_mm: SHELTER_DEPTH_MM, island_bike_mm: ISLAND_BIKE_MM, junction_clear_mm: STOP_CLEAR_MM }
+    }
+}
+
+impl Default for TransitionFigures {
+    fn default() -> Self {
+        TransitionFigures { assumed_kmh: TRANSITION_SPEED_KMH }
+    }
 }
 
 /// The thresholds a profile sets. Whatever it does not set is the built-in figure (`Default`).
@@ -421,7 +553,13 @@ impl Refusal {
             Refusal::Length { field, min_mm, max_mm } => {
                 Said::new("standards-refused-length").with("field", Arg::Msg(field.key())).with("min", Arg::Length(*min_mm)).with("max", Arg::Length(*max_mm))
             }
-            Refusal::SpeedFigure { .. } | Refusal::Area { .. } => todo!(),
+            Refusal::SpeedFigure { field, min_kmh, max_kmh } => Said::new("standards-refused-figure-speed")
+                .with("field", Arg::Msg(field.key()))
+                .with("min", Arg::Num((*min_kmh).into()))
+                .with("max", Arg::Num((*max_kmh).into())),
+            Refusal::Area { field, min_mm2, max_mm2 } => {
+                Said::new("standards-refused-length").with("field", Arg::Msg(field.key())).with("min", Arg::Area(*min_mm2)).with("max", Arg::Area(*max_mm2))
+            }
             Refusal::Speed { min_kmh, max_kmh } => {
                 Said::new("standards-refused-speed").with("min", Arg::Num((*min_kmh).into())).with("max", Arg::Num((*max_kmh).into()))
             }
@@ -490,22 +628,108 @@ impl Standards {
 
     /// The one-value figure `field` names, in its measure's unit; none for a figure that is no one value.
     pub fn figure(&self, field: Field) -> Option<i64> {
-        let _ = field;
-        todo!()
+        Some(match self.slot(field)? {
+            Slot::Mm(v) => i64::from(*v),
+            Slot::Kmh(v) => i64::from(*v),
+            Slot::Mm2(v) => *v,
+        })
     }
 
-    /// Sets the one-value figure `field` names, in its measure's unit; false for a figure that is no one value.
+    /// Sets the one-value figure `field` names, in its measure's unit; false for a figure that is no one value. A
+    /// value that does not fit the figure's type is clamped to it, which `validate` then refuses.
     pub fn set_figure(&mut self, field: Field, value: i64) -> bool {
-        let _ = (field, value);
-        todo!()
+        match self.slot_mut(field) {
+            Some(SlotMut::Mm(v)) => *v = i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX }),
+            Some(SlotMut::Kmh(v)) => *v = u16::try_from(value).unwrap_or(if value < 0 { 0 } else { u16::MAX }),
+            Some(SlotMut::Mm2(v)) => *v = value,
+            None => return false,
+        }
+        true
+    }
+
+    fn slot(&self, field: Field) -> Option<Slot<'_>> {
+        let (c, g, st, t) = (&self.calming, &self.green, &self.stops, &self.transitions);
+        Some(match field {
+            Field::AccessLane => Slot::Mm(&self.access_lane_mm),
+            Field::CrossingClearance => Slot::Mm(&self.curb_crossing_clearance_mm),
+            Field::DoorBuffer => Slot::Mm(&self.curb_door_buffer_mm),
+            Field::PatioWalk => Slot::Mm(&self.curb_patio_walk_mm),
+            Field::StopMin => Slot::Mm(&self.stop_min_mm),
+            Field::Ramp => Slot::Mm(&c.ramp_mm),
+            Field::TableMin => Slot::Mm(&c.table_min_mm),
+            Field::PlateauMin => Slot::Mm(&c.plateau_min_mm),
+            Field::TableSpeed => Slot::Kmh(&c.table_max_kmh),
+            Field::CalmingStopClear => Slot::Mm(&c.stop_clear_mm),
+            Field::CalmingJunctionClear => Slot::Mm(&c.junction_clear_mm),
+            Field::ChicaneBuildout => Slot::Mm(&c.chicane_buildout_mm),
+            Field::ChicaneGap => Slot::Mm(&c.chicane_gap_mm),
+            Field::ChicaneSpeed => Slot::Kmh(&c.chicane_max_kmh),
+            Field::FilterMin => Slot::Mm(&c.filter_min_mm),
+            Field::ClearPath => Slot::Mm(&g.clear_path_mm),
+            Field::Sightline => Slot::Mm(&g.sightline_mm),
+            Field::BioswaleMin => Slot::Mm(&g.bioswale_min_mm),
+            Field::TreeSpacingS => Slot::Mm(&g.tree_spacing_s_mm),
+            Field::TreeSpacingM => Slot::Mm(&g.tree_spacing_m_mm),
+            Field::TreeSpacingL => Slot::Mm(&g.tree_spacing_l_mm),
+            Field::TreeSoilS => Slot::Mm2(&g.tree_soil_s_mm2),
+            Field::TreeSoilM => Slot::Mm2(&g.tree_soil_m_mm2),
+            Field::TreeSoilL => Slot::Mm2(&g.tree_soil_l_mm2),
+            Field::Boarding => Slot::Mm(&st.boarding_mm),
+            Field::ShelterDepth => Slot::Mm(&st.shelter_depth_mm),
+            Field::IslandBike => Slot::Mm(&st.island_bike_mm),
+            Field::StopJunctionClear => Slot::Mm(&st.junction_clear_mm),
+            Field::TransitionSpeed => Slot::Kmh(&t.assumed_kmh),
+            Field::SpeedChoices | Field::Width | Field::TargetSpeed => return None,
+        })
+    }
+
+    fn slot_mut(&mut self, field: Field) -> Option<SlotMut<'_>> {
+        let (c, g, st, t) = (&mut self.calming, &mut self.green, &mut self.stops, &mut self.transitions);
+        Some(match field {
+            Field::AccessLane => SlotMut::Mm(&mut self.access_lane_mm),
+            Field::CrossingClearance => SlotMut::Mm(&mut self.curb_crossing_clearance_mm),
+            Field::DoorBuffer => SlotMut::Mm(&mut self.curb_door_buffer_mm),
+            Field::PatioWalk => SlotMut::Mm(&mut self.curb_patio_walk_mm),
+            Field::StopMin => SlotMut::Mm(&mut self.stop_min_mm),
+            Field::Ramp => SlotMut::Mm(&mut c.ramp_mm),
+            Field::TableMin => SlotMut::Mm(&mut c.table_min_mm),
+            Field::PlateauMin => SlotMut::Mm(&mut c.plateau_min_mm),
+            Field::TableSpeed => SlotMut::Kmh(&mut c.table_max_kmh),
+            Field::CalmingStopClear => SlotMut::Mm(&mut c.stop_clear_mm),
+            Field::CalmingJunctionClear => SlotMut::Mm(&mut c.junction_clear_mm),
+            Field::ChicaneBuildout => SlotMut::Mm(&mut c.chicane_buildout_mm),
+            Field::ChicaneGap => SlotMut::Mm(&mut c.chicane_gap_mm),
+            Field::ChicaneSpeed => SlotMut::Kmh(&mut c.chicane_max_kmh),
+            Field::FilterMin => SlotMut::Mm(&mut c.filter_min_mm),
+            Field::ClearPath => SlotMut::Mm(&mut g.clear_path_mm),
+            Field::Sightline => SlotMut::Mm(&mut g.sightline_mm),
+            Field::BioswaleMin => SlotMut::Mm(&mut g.bioswale_min_mm),
+            Field::TreeSpacingS => SlotMut::Mm(&mut g.tree_spacing_s_mm),
+            Field::TreeSpacingM => SlotMut::Mm(&mut g.tree_spacing_m_mm),
+            Field::TreeSpacingL => SlotMut::Mm(&mut g.tree_spacing_l_mm),
+            Field::TreeSoilS => SlotMut::Mm2(&mut g.tree_soil_s_mm2),
+            Field::TreeSoilM => SlotMut::Mm2(&mut g.tree_soil_m_mm2),
+            Field::TreeSoilL => SlotMut::Mm2(&mut g.tree_soil_l_mm2),
+            Field::Boarding => SlotMut::Mm(&mut st.boarding_mm),
+            Field::ShelterDepth => SlotMut::Mm(&mut st.shelter_depth_mm),
+            Field::IslandBike => SlotMut::Mm(&mut st.island_bike_mm),
+            Field::StopJunctionClear => SlotMut::Mm(&mut st.junction_clear_mm),
+            Field::TransitionSpeed => SlotMut::Kmh(&mut t.assumed_kmh),
+            Field::SpeedChoices | Field::Width | Field::TargetSpeed => return None,
+        })
     }
 
     /// Whether every figure is acceptable; the first that is not says why.
     pub fn validate(&self) -> Result<(), Refusal> {
-        for field in Field::LENGTHS {
-            let (Some((min_mm, max_mm)), Some(value)) = (field.range_mm(), self.length_mm(field)) else { continue };
-            if !(min_mm..=max_mm).contains(&value) {
-                return Err(Refusal::Length { field, min_mm, max_mm });
+        for field in Field::FORM {
+            let (Some((lo, hi)), Some(value)) = (field.range(), self.figure(field)) else { continue };
+            if !(lo..=hi).contains(&value) {
+                // A range is within its figure's type, which holds the built-in value doubled.
+                return Err(match field.measure() {
+                    Measure::Length => Refusal::Length { field, min_mm: lo as i32, max_mm: hi as i32 },
+                    Measure::Speed => Refusal::SpeedFigure { field, min_kmh: lo as u16, max_kmh: hi as u16 },
+                    Measure::Area => Refusal::Area { field, min_mm2: lo, max_mm2: hi },
+                });
             }
         }
         let (lo, hi) = SPEED_RANGE_KMH;
@@ -589,6 +813,19 @@ impl Standards {
     }
 }
 
+/// Where a one-value figure is kept, by its type.
+enum Slot<'a> {
+    Mm(&'a i32),
+    Kmh(&'a u16),
+    Mm2(&'a i64),
+}
+
+enum SlotMut<'a> {
+    Mm(&'a mut i32),
+    Kmh(&'a mut u16),
+    Mm2(&'a mut i64),
+}
+
 /// The profile in force: its name, and its figures.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Active {
@@ -658,20 +895,23 @@ pub fn speed_choices() -> Vec<u16> {
 
 /// The length figure `field` in force, in millimetres: the profile's, else the built-in one.
 pub fn figure_mm(field: Field) -> i32 {
-    let _ = field;
-    todo!()
+    figure(field) as i32
 }
 
 /// The speed figure `field` in force, in kilometres an hour: the profile's, else the built-in one.
 pub fn figure_kmh(field: Field) -> u16 {
-    let _ = field;
-    todo!()
+    figure(field) as u16
 }
 
 /// The area figure `field` in force, in square millimetres: the profile's, else the built-in one.
 pub fn figure_mm2(field: Field) -> i64 {
-    let _ = field;
-    todo!()
+    figure(field)
+}
+
+/// The one-value figure `field` in force, in its measure's unit (0 for a figure that is no one value). A figure read
+/// from a profile was validated, so it fits its measure's accessor.
+fn figure(field: Field) -> i64 {
+    read(|s| s.figure(field), || field.builtin()).unwrap_or(0)
 }
 
 /// The narrowest and widest a piece of kind `kind` (an index into `KINDS`) may be, in millimetres.
@@ -685,12 +925,17 @@ pub fn target_kmh(class: StreetClass) -> Option<u16> {
     read(|s| s.target_kmh.get(class.id()).copied(), || None)
 }
 
-/// What a check that reads the length figure `field` says of its source: the profile's name, the figure it used and the
-/// built-in one. None when no profile is in force: the check is the built-in one and says nothing of it.
+/// What a check that reads the one-value figure `field` says of its source: the profile's name, the figure it used and
+/// the built-in one. None when no profile is in force: the check is the built-in one and says nothing of it.
 pub fn note(field: Field) -> Option<Said> {
     let a = current()?;
-    let (value, builtin) = (a.standards.length_mm(field)?, field.builtin_mm()?);
-    Some(Said::new("standards-note-length").with("name", Arg::Text(a.name.clone())).with("value", Arg::Length(value)).with("builtin", Arg::Length(builtin)))
+    let (value, builtin) = (a.standards.figure(field)?, field.builtin()?);
+    let (key, arg): (&'static str, fn(i64) -> Arg) = match field.measure() {
+        Measure::Length => ("standards-note-length", |v| Arg::Length(v as i32)),
+        Measure::Speed => ("standards-note-speed", Arg::Num),
+        Measure::Area => ("standards-note-length", Arg::Area),
+    };
+    Some(Said::new(key).with("name", Arg::Text(a.name.clone())).with("value", arg(value)).with("builtin", arg(builtin)))
 }
 
 /// The same for the widths of a kind of piece: the range in force and the built-in one. None with no profile, or for a

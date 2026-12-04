@@ -7,8 +7,8 @@ use serde::Serialize;
 
 use super::CalmingKind as Kind;
 use super::Editor;
-use super::calming::RAMP_MM;
 use crate::shared::catalogue::Side;
+use crate::standards::model::{Field, figure_mm};
 
 /// One raised element as the 2.5D shows it.
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -57,8 +57,8 @@ impl Editor {
             .iter()
             .filter_map(|c| {
                 let (along, full) = stretch.map(c.from_mm, c.to_mm())?;
-                // Each ramp is `RAMP_MM` long, or half the element when that is shorter.
-                let ramp = f64::from(RAMP_MM).min((full.1 - full.0) / 2.0);
+                // Each ramp is as long as the standards in force have it, or half the element when that is shorter.
+                let ramp = f64::from(figure_mm(Field::Ramp)).min((full.1 - full.0) / 2.0);
                 let plateau = (full.0 + ramp, full.1 - ramp);
                 // A chicane is its build-outs, each drawn whole or not at all.
                 let buildouts = c

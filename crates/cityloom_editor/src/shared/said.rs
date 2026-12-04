@@ -100,7 +100,7 @@ fn put_into_words(i18n: &I18n, units: Units, said: &Said, watched: bool) -> Stri
             Arg::Measure(code) => args.str(arg_name, name(name_key(code))),
             Arg::Clock(min) => args.str(arg_name, hhmm(*min)),
             Arg::Length(mm) => args.str(arg_name, units.length_fine_in(*mm, locale)),
-            Arg::Area(_) => todo!(),
+            Arg::Area(mm2) => args.str(arg_name, units.area_in(*mm2, locale)),
             Arg::Msg(key) => args.str(arg_name, tr(key, &Args::new())),
             Arg::MsgLower(key) => args.str(arg_name, tr(key, &Args::new()).to_lowercase()),
             Arg::Said(inner) => args.str(arg_name, put_into_words(i18n, units, inner, watched)),

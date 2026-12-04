@@ -15,48 +15,32 @@ use super::CalmingKind as Kind;
 use super::stop_end::stop_gap_mm;
 use super::{Arg, Check, Content, Editor, SNAP_MM, Said, ZoneEnd, ZoneFrame, snap};
 use crate::shared::catalogue::{KINDS, Side, is_roadway};
+use crate::standards::model::{Field, figure_kmh, figure_mm};
 use cityloom_model::street::{max_kmh, speed_in};
+
+pub use crate::standards::model::{
+    CALMING_JUNCTION_CLEAR_MM, CALMING_STOP_CLEAR_MM, CHICANE_BUILDOUT_MM, CHICANE_GAP_MM, MAX_CHICANE_SPEED_KMH, MAX_TABLE_SPEED_KMH, MIN_FILTER_MM,
+    MIN_PLATEAU_MM, MIN_TABLE_MM, RAMP_MM,
+};
 
 /// How high the plateau of a raised table stands above the roadway, in millimetres: 150 mm, the height of a sidewalk,
 /// as the Ville de Montréal's raised-crossing sheet has it ("typiquement de 150 mm").
 pub const TABLE_HEIGHT_MM: i32 = 150;
-/// How long each ramp is, in millimetres: 1 200 mm lifts `TABLE_HEIGHT_MM` at 12.5 %, the slope the same sheet
-/// recommends (8 % at the least).
-pub const RAMP_MM: i32 = 1_200;
-/// The shortest a raised table should be, ramps included, in millimetres. A placeholder, UNVERIFIED; a shorter one
-/// is allowed and fails its check.
-pub const MIN_TABLE_MM: i32 = 6_000;
-/// The shortest plateau between the two ramps, in millimetres. A placeholder, UNVERIFIED.
-pub const MIN_PLATEAU_MM: i32 = 3_000;
-/// The highest speed limit a raised table is meant for, in km/h. A placeholder, UNVERIFIED.
-pub const MAX_TABLE_SPEED_KMH: u8 = 50;
-/// How far from a transit stop's boarding area a table must stand, in millimetres. A placeholder, UNVERIFIED.
-pub const CALMING_STOP_CLEAR_MM: i32 = 5_000;
-/// How far from a junction's reach a table must stand, in millimetres. A placeholder, UNVERIFIED.
-pub const CALMING_JUNCTION_CLEAR_MM: i32 = 5_000;
-/// The length a new element is given when none is typed, in millimetres. A placeholder, UNVERIFIED.
+/// The length a new element is given when none is typed, in millimetres, unless the profile in force asks for a longer
+/// one (`CalmingKindExt::default_mm`). A placeholder, UNVERIFIED.
 pub const DEFAULT_TABLE_MM: i32 = 7_000;
-/// How long one build-out of a chicane is along the street, in millimetres. A placeholder, UNVERIFIED.
-pub const CHICANE_BUILDOUT_MM: i32 = 4_000;
-/// How far apart two build-outs of a chicane stand, one on each side, from the end of one to the start of the next,
-/// in millimetres. A placeholder, UNVERIFIED.
-pub const CHICANE_GAP_MM: i32 = 6_000;
 /// How far a build-out reaches into the roadway from its curb, in millimetres. A placeholder, UNVERIFIED.
 pub const CHICANE_WIDTH_MM: i32 = 2_000;
 /// How high a build-out stands above the roadway, in millimetres. A placeholder, UNVERIFIED.
 pub const CHICANE_HEIGHT_MM: i32 = 150;
-/// The shortest a chicane should be: two build-outs and the gap between them, in millimetres. A placeholder,
-/// UNVERIFIED; a shorter one is refused.
+/// The shortest a chicane is with the built-in figures: two build-outs and the gap between them, in millimetres. A
+/// placeholder, UNVERIFIED; a shorter one is refused. A profile sets its own (`CalmingKindExt::min_mm`).
 pub const MIN_CHICANE_MM: i32 = 2 * CHICANE_BUILDOUT_MM + CHICANE_GAP_MM;
-/// The length a new chicane is given when none is typed (three build-outs), in millimetres. A placeholder, UNVERIFIED.
+/// The length a new chicane is given when none is typed (three build-outs) with the built-in figures, in millimetres. A
+/// placeholder, UNVERIFIED. A profile sets its own (`CalmingKindExt::default_mm`).
 pub const DEFAULT_CHICANE_MM: i32 = 3 * CHICANE_BUILDOUT_MM + 2 * CHICANE_GAP_MM;
-/// The highest speed limit a chicane is meant for, in km/h: lower than a table's, since it bends the path. A
-/// placeholder, UNVERIFIED.
-pub const MAX_CHICANE_SPEED_KMH: u8 = 40;
-/// The shortest a modal filter should be along the street, in millimetres. A placeholder, UNVERIFIED; a shorter one
-/// is refused.
-pub const MIN_FILTER_MM: i32 = 1_000;
-/// The length a new modal filter is given when none is typed, in millimetres. A placeholder, UNVERIFIED.
+/// The length a new modal filter is given when none is typed, in millimetres, unless the profile in force asks for a
+/// longer one. A placeholder, UNVERIFIED.
 pub const DEFAULT_FILTER_MM: i32 = 2_000;
 /// How high a modal filter's barrier stands above the roadway, in millimetres. A placeholder, UNVERIFIED.
 pub const FILTER_HEIGHT_MM: i32 = 600;
@@ -80,30 +64,33 @@ impl CalmingKindExt for Kind {
         }
     }
 
-    /// The shortest the kind may be, in millimetres.
+    /// The shortest the kind may be, in millimetres, as the standards in force have it: a chicane's is two build-outs
+    /// and the gap between them.
     fn min_mm(self) -> i32 {
         match self {
-            Kind::Chicane => MIN_CHICANE_MM,
-            Kind::ModalFilter => MIN_FILTER_MM,
-            Kind::Table | Kind::Crossing => MIN_TABLE_MM,
+            Kind::Chicane => 2 * figure_mm(Field::ChicaneBuildout) + figure_mm(Field::ChicaneGap),
+            Kind::ModalFilter => figure_mm(Field::FilterMin),
+            Kind::Table | Kind::Crossing => figure_mm(Field::TableMin),
         }
     }
 
-    /// The length a new one is given when none is typed, in millimetres.
+    /// The length a new one is given when none is typed, in millimetres: never shorter than the standards in force
+    /// allow, so adding one at it is never refused (a chicane has three build-outs).
     fn default_mm(self) -> i32 {
         match self {
-            Kind::Chicane => DEFAULT_CHICANE_MM,
-            Kind::ModalFilter => DEFAULT_FILTER_MM,
-            Kind::Table | Kind::Crossing => DEFAULT_TABLE_MM,
+            Kind::Chicane => 3 * figure_mm(Field::ChicaneBuildout) + 2 * figure_mm(Field::ChicaneGap),
+            Kind::ModalFilter => DEFAULT_FILTER_MM.max(figure_mm(Field::FilterMin)),
+            Kind::Table | Kind::Crossing => DEFAULT_TABLE_MM.max(needed_mm()),
         }
     }
 
-    /// The highest speed limit it is meant for, in km/h; none for a modal filter, which leaves no through traffic to
-    /// be too fast.
+    /// The highest speed limit it is meant for, in km/h, as the standards in force have it; none for a modal filter,
+    /// which leaves no through traffic to be too fast.
     fn max_kmh(self) -> Option<u8> {
+        let kmh = |field| u8::try_from(figure_kmh(field)).unwrap_or(u8::MAX);
         match self {
-            Kind::Chicane => Some(MAX_CHICANE_SPEED_KMH),
-            Kind::Table | Kind::Crossing => Some(MAX_TABLE_SPEED_KMH),
+            Kind::Chicane => Some(kmh(Field::ChicaneSpeed)),
+            Kind::Table | Kind::Crossing => Some(kmh(Field::TableSpeed)),
             Kind::ModalFilter => None,
         }
     }
@@ -454,14 +441,15 @@ impl CalmingExt for Calming {
         if self.kind != Kind::Chicane {
             return Vec::new();
         }
-        let pitch = CHICANE_BUILDOUT_MM + CHICANE_GAP_MM;
-        let n = (self.length_mm + CHICANE_GAP_MM) / pitch;
+        let (buildout, gap) = (figure_mm(Field::ChicaneBuildout), figure_mm(Field::ChicaneGap));
+        let pitch = buildout + gap;
+        let n = (self.length_mm + gap) / pitch;
         let other = |side: Side| if side == Side::Left { Side::Right } else { Side::Left };
         let mut side = self.first_side();
         (0..n)
             .map(|k| {
                 let from = self.from_mm + k * pitch;
-                let out = (from, from + CHICANE_BUILDOUT_MM, side);
+                let out = (from, from + buildout, side);
                 side = other(side);
                 out
             })
@@ -469,10 +457,10 @@ impl CalmingExt for Calming {
     }
 }
 
-/// The length at least which a table's ramps leave a plateau: the shorter of the two requirements is no help.
-const fn needed_mm() -> i32 {
-    let by_plateau = MIN_PLATEAU_MM + 2 * RAMP_MM;
-    if by_plateau > MIN_TABLE_MM { by_plateau } else { MIN_TABLE_MM }
+/// The length at least which a table's ramps leave a plateau, as the standards in force have it: the shorter of the two
+/// requirements is no help.
+fn needed_mm() -> i32 {
+    (figure_mm(Field::PlateauMin) + 2 * figure_mm(Field::Ramp)).max(figure_mm(Field::TableMin))
 }
 
 /// One rule one element breaks, with the way the check names the element when that is not just the element.
@@ -511,7 +499,7 @@ impl Editor {
             rows.push((6, "calming-passage", "check-label-calming-passage", "check-detail-filter-passage-ok"));
         }
         // The lowest ceiling of the kinds present, for the note when the speed is not known.
-        let ceiling = content.calming.iter().filter_map(|c| c.kind.max_kmh()).min().unwrap_or(MAX_TABLE_SPEED_KMH);
+        let ceiling = content.calming.iter().filter_map(|c| c.kind.max_kmh()).min().unwrap_or_else(|| Kind::Table.max_kmh().unwrap_or(MAX_TABLE_SPEED_KMH));
         rows.iter()
             .map(|&(rule, id, label, ok_detail)| match fails.iter().find(|f| f.rule == rule) {
                 Some(f) => {
@@ -546,6 +534,9 @@ impl Editor {
             ZoneEnd::First => (self.ends[0], self.ends[1]),
             ZoneEnd::Last => (self.ends[1], self.ends[0]),
         };
+        let (ramp_mm, table_mm, plateau_mm) = (figure_mm(Field::Ramp), figure_mm(Field::TableMin), figure_mm(Field::PlateauMin));
+        let (filter_mm, chicane_mm) = (Kind::ModalFilter.min_mm(), Kind::Chicane.min_mm());
+        let (stop_clear_mm, junction_clear_mm) = (figure_mm(Field::CalmingStopClear), figure_mm(Field::CalmingJunctionClear));
         let mut out: Vec<Fail> = Vec::new();
         for (k, c) in content.calming.iter().enumerate() {
             let mut fail = |rule: usize, detail: Said, named: Option<Said>| {
@@ -554,19 +545,19 @@ impl Editor {
                 }
             };
             if c.kind == Kind::ModalFilter {
-                if c.length_mm < MIN_FILTER_MM {
-                    fail(0, Said::new("check-detail-filter-length").with("length", Arg::Length(c.length_mm)).with("min", Arg::Length(MIN_FILTER_MM)), None);
+                if c.length_mm < filter_mm {
+                    fail(0, Said::new("check-detail-filter-length").with("length", Arg::Length(c.length_mm)).with("min", Arg::Length(filter_mm)), None);
                 }
             } else if c.kind == Kind::Chicane {
-                if c.length_mm < MIN_CHICANE_MM {
-                    fail(0, Said::new("check-detail-chicane-length").with("length", Arg::Length(c.length_mm)).with("min", Arg::Length(MIN_CHICANE_MM)), None);
+                if c.length_mm < chicane_mm {
+                    fail(0, Said::new("check-detail-chicane-length").with("length", Arg::Length(c.length_mm)).with("min", Arg::Length(chicane_mm)), None);
                 }
-            } else if c.length_mm < MIN_TABLE_MM || c.length_mm - 2 * RAMP_MM < MIN_PLATEAU_MM {
+            } else if c.length_mm < table_mm || c.length_mm - 2 * ramp_mm < plateau_mm {
                 fail(
                     0,
                     Said::new("check-detail-calming-length")
                         .with("length", Arg::Length(c.length_mm))
-                        .with("ramp", Arg::Length(RAMP_MM))
+                        .with("ramp", Arg::Length(ramp_mm))
                         .with("min", Arg::Length(needed_mm())),
                     None,
                 );
@@ -653,7 +644,7 @@ impl Editor {
                 .stops
                 .iter()
                 .map(|s| ((c.from_mm - s.to_mm()).max(s.from_mm - c.to_mm()), s))
-                .filter(|(gap, _)| *gap < CALMING_STOP_CLEAR_MM)
+                .filter(|(gap, _)| *gap < stop_clear_mm)
                 .min_by_key(|(gap, _)| *gap);
             if let Some((gap, s)) = nearest {
                 if gap < 0 {
@@ -664,7 +655,7 @@ impl Editor {
                         Said::new("check-detail-calming-stop-near")
                             .with("stop", Arg::Said(Box::new(s.named())))
                             .with("gap", Arg::Length(gap))
-                            .with("need", Arg::Length(CALMING_STOP_CLEAR_MM)),
+                            .with("need", Arg::Length(stop_clear_mm)),
                         None,
                     );
                 }
@@ -676,9 +667,9 @@ impl Editor {
                 let gap = stop_gap_mm(from_end_mm, end.reach_mm);
                 if gap < 0 {
                     fail(3, Said::new("check-detail-calming-junction-inside"), None);
-                } else if gap < CALMING_JUNCTION_CLEAR_MM {
+                } else if gap < junction_clear_mm {
                     let key = if end.crossing { "check-detail-calming-junction-crossing" } else { "check-detail-calming-junction-mouth" };
-                    fail(3, Said::new(key).with("gap", Arg::Length(gap)).with("need", Arg::Length(CALMING_JUNCTION_CLEAR_MM)), None);
+                    fail(3, Said::new(key).with("gap", Arg::Length(gap)).with("need", Arg::Length(junction_clear_mm)), None);
                 }
             }
         }

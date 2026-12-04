@@ -10,8 +10,9 @@ use serde::{Deserialize, Serialize};
 use crate::shared::ports::Storage;
 use crate::standards::model::{Active, Refusal, Standards, clean_name, set_active};
 
-/// The shape of the document. Raised when the shape changes.
-pub const VERSION: u32 = 1;
+/// The shape of the document. Raised when the shape changes; version 1, before the figures of the calming, green, stop
+/// and transition checks, is read as this one (a figure it does not hold is the built-in one) and written back as it.
+pub const VERSION: u32 = 2;
 /// Where the document is kept.
 pub const STANDARDS_KEY: &str = "cityloom-standards";
 /// Where a document that could not be read is copied before the first write replaces it.
@@ -20,8 +21,9 @@ pub const DAMAGED_KEY: &str = "cityloom-standards-damaged";
 pub const MAX_PROFILES: usize = 20;
 /// What an exported file says it is.
 pub const EXPORT_SCHEMA: &str = "cityloom-standards";
-/// The version of the exported file's shape. Raised when the shape changes.
-pub const EXPORT_VERSION: u32 = 1;
+/// The version of the exported file's shape. Raised when the shape changes; a file of version 1 still imports, taking
+/// the built-in figure for what it does not set.
+pub const EXPORT_VERSION: u32 = 2;
 
 /// A named set of thresholds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -84,7 +86,7 @@ impl StandardsStore {
         match version {
             Some(v) if v > u64::from(VERSION) => Loaded::Future,
             _ => match serde_json::from_str::<Doc>(&raw) {
-                Ok(doc) if doc.version == VERSION => Loaded::Current(doc),
+                Ok(doc) if (1..=VERSION).contains(&doc.version) => Loaded::Current(doc),
                 _ => Loaded::Damaged(raw),
             },
         }
@@ -130,6 +132,7 @@ impl StandardsStore {
             Loaded::Damaged(raw) => (Doc::new(), Some(raw)),
         };
         let done = change(&mut doc)?;
+        doc.version = VERSION;
         if let Some(raw) = damaged
             && self.storage.recall(DAMAGED_KEY).is_none()
             && !self.storage.remember(DAMAGED_KEY, &raw)
@@ -239,7 +242,7 @@ impl StandardsStore {
             return Err(Refusal::ImportUnreadable);
         }
         let found = value.get("schema_version").and_then(|v| v.as_u64()).ok_or(Refusal::ImportUnreadable)?;
-        if found != u64::from(EXPORT_VERSION) {
+        if !(1..=u64::from(EXPORT_VERSION)).contains(&found) {
             return Err(Refusal::ImportVersion { found: u32::try_from(found).unwrap_or(u32::MAX) });
         }
         let file: Export = serde_json::from_value(value).map_err(|_| Refusal::ImportUnreadable)?;

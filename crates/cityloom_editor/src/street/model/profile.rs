@@ -6,16 +6,38 @@ use super::{Arg, Check, Editor, Said, StreetClass};
 use crate::shared::catalogue::class_key;
 use crate::standards::model::{self as standards, Field};
 
-/// The figure a check's threshold is, for the checks a profile can change.
-fn field_of(id: &str) -> Option<Field> {
+/// The figures a check's thresholds are, for the checks a profile can change; none for any other check.
+fn fields_of(id: &str) -> &'static [Field] {
     match id {
-        "access" => Some(Field::AccessLane),
-        "curb-crossing" => Some(Field::CrossingClearance),
-        "curb-bike" => Some(Field::DoorBuffer),
-        "curb-sidewalk" => Some(Field::PatioWalk),
-        "stop-length" => Some(Field::StopMin),
-        _ => None,
+        "access" => &[Field::AccessLane],
+        "curb-crossing" => &[Field::CrossingClearance],
+        "curb-bike" => &[Field::DoorBuffer],
+        "curb-sidewalk" => &[Field::PatioWalk],
+        "stop-length" => &[Field::StopMin],
+        "calming-length" => &[Field::TableMin, Field::PlateauMin, Field::Ramp, Field::ChicaneBuildout, Field::ChicaneGap, Field::FilterMin],
+        "calming-speed" => &[Field::TableSpeed, Field::ChicaneSpeed],
+        "calming-stop" => &[Field::CalmingStopClear],
+        "calming-junction" => &[Field::CalmingJunctionClear],
+        "green-clear-path" => &[Field::ClearPath],
+        "green-sightline" => &[Field::Sightline],
+        "green-continuity" => &[Field::BioswaleMin],
+        "green-spacing" => &[Field::TreeSpacingS, Field::TreeSpacingM, Field::TreeSpacingL],
+        "green-soil" => &[Field::TreeSoilS, Field::TreeSoilM, Field::TreeSoilL],
+        "stop-width" => &[Field::Boarding],
+        "stop-bike" => &[Field::IslandBike],
+        "stop-shelter" => &[Field::ShelterDepth, Field::Boarding],
+        "stop-junction" => &[Field::StopJunctionClear],
+        "transition-room" => &[Field::TransitionSpeed],
+        _ => &[],
     }
+}
+
+/// The figure a check names as its standard: of the figures it reads, the first the profile in force sets apart from
+/// the built-in one, else the first of them.
+fn field_of(id: &str) -> Option<Field> {
+    let fields = fields_of(id);
+    let s = standards::standards();
+    fields.iter().copied().find(|&f| s.figure(f) != f.builtin()).or_else(|| fields.first().copied())
 }
 
 impl Editor {
