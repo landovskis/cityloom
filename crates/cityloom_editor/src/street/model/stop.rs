@@ -9,7 +9,7 @@ use super::{Stop, StopKind};
 use serde::Serialize;
 
 use super::curb::{CurbRefusal, Failure, SideView, StripCell, StripView, check_rows, curbside, selected_cell, side_word, strip_cells, toward_edge};
-use super::stop_end::*;
+use super::stop_end::stop_gap_mm;
 use super::{Arg, Check, Content, Editor, SNAP_MM, Said, Segment, ZoneEnd, ZoneFrame, snap, widest_walkway_mm};
 use crate::shared::catalogue::{KINDS, REGIONS, Side, is_motor};
 
@@ -544,6 +544,7 @@ mod tests {
     use crate::street::model::Street;
     use crate::street::model::StreetExt;
     use crate::street::model::ZoneEnd;
+    use crate::street::model::stop_end::STOP_CLEAR_MM;
     use crate::street::model::{Instance, Use};
 
     const LEN: i32 = 60_000;
