@@ -183,6 +183,70 @@ impl Network {
         place.derive_corridors();
         place
     }
+
+    /// The centre line of each road, as `[lon, lat]`, with every stretch that lies in `rect` (a Frame, as lon/lat)
+    /// taken out: one line for each stretch outside, a cut end lying on `rect`'s edge. A road wholly inside gives
+    /// nothing, and a piece of fewer than two distinct points is left out. `from` is this network's frame.
+    pub fn lines_outside(&self, from: &Frame, rect: &Frame) -> Vec<Vec<[f64; 2]>> {
+        let degrees = Degrees::of(from);
+        let mut lines = Vec::new();
+        for road in &self.roads {
+            lines.extend(line_outside(&degrees.line(&road.points), rect));
+        }
+        lines
+    }
+}
+
+/// The runs of a line, in degrees, that lie outside the box, in order: a run ends where the line goes into the box
+/// and the next starts where it comes out, each cut end put on the box's edge. A stretch that only touches the box
+/// is outside. A run of fewer than two distinct points is left out.
+fn line_outside(line: &[[f64; 2]], r: &Frame) -> Vec<Vec<[f64; 2]>> {
+    let cut = |a: [f64; 2], b: [f64; 2], t: f64| onto_edge([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], r);
+    let mut runs = Vec::new();
+    let mut open: Option<Vec<[f64; 2]>> = None;
+    let mut close = |run: Option<Vec<[f64; 2]>>| {
+        if let Some(mut run) = run {
+            run.dedup();
+            if run.len() >= 2 {
+                runs.push(run);
+            }
+        }
+    };
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if a == b {
+            continue;
+        }
+        match clip_segment(a, b, r) {
+            Some((t0, t1)) if t1 > t0 => {
+                if t0 > 0.0 {
+                    let mut run = open.take().unwrap_or_else(|| vec![a]);
+                    run.push(cut(a, b, t0));
+                    close(Some(run));
+                } else {
+                    close(open.take());
+                }
+                if t1 < 1.0 {
+                    open = Some(vec![cut(a, b, t1), b]);
+                }
+            }
+            _ => open.get_or_insert_with(|| vec![a]).push(b),
+        }
+    }
+    close(open);
+    runs
+}
+
+/// A point cut at the box's edge put on it exactly: on the edge it lies nearest, within the box's span along it.
+fn onto_edge(p: [f64; 2], r: &Frame) -> [f64; 2] {
+    let [lon, lat] = [p[0].clamp(r.west, r.east), p[1].clamp(r.south, r.north)];
+    let edges = [
+        ((lon - r.west).abs(), [r.west, lat]),
+        ((r.east - lon).abs(), [r.east, lat]),
+        ((lat - r.south).abs(), [lon, r.south]),
+        ((r.north - lat).abs(), [lon, r.north]),
+    ];
+    edges.into_iter().min_by(|x, y| x.0.total_cmp(&y.0)).map_or([lon, lat], |(_, on)| on)
 }
 
 /// From a frame's metres to degrees, with its size worked out once.
@@ -775,6 +839,72 @@ mod tests {
             assert_eq!(renumbered(merged.clip_to(&from, &place), &whole), expected);
         }
         assert_eq!(junction_of(&expected, NodeId(4)).control, Control::Priority(vec![RoadId(1000), RoadId(1001), RoadId(1002)]), "{expected:?}");
+    }
+
+    /// Whether a point in degrees lies strictly inside the box, its edges left out.
+    fn strictly_inside(r: &Frame, [lon, lat]: [f64; 2]) -> bool {
+        r.west < lon && lon < r.east && r.south < lat && lat < r.north
+    }
+
+    fn close_to(a: [f64; 2], b: [f64; 2], tolerance: f64) -> bool {
+        (a[0] - b[0]).abs() <= tolerance && (a[1] - b[1]).abs() <= tolerance
+    }
+
+    #[test]
+    fn lines_outside_keeps_a_road_outside_whole_in_degrees_and_gives_nothing_of_one_inside() {
+        let outside = [(100.0, 100.0), (200.0, 150.0), (300.0, 100.0)];
+        let net = network(vec![road(1, 1, 2, &outside), road(2, 3, 4, &[(450.0, 450.0), (500.0, 520.0), (550.0, 550.0)])]);
+        let (from, rect) = (frame(), middle());
+        let lines = net.lines_outside(&from, &rect);
+        assert_eq!(lines.len(), 1, "the road outside, and nothing of the one inside: {lines:?}");
+        let expected: Vec<[f64; 2]> = outside.iter().map(|&(x, y)| from.lon_lat(x, y)).collect();
+        assert_eq!(lines[0].len(), expected.len(), "{lines:?}");
+        for (got, want) in lines[0].iter().zip(&expected) {
+            assert!(close_to(*got, *want, 1e-12), "{got:?} for {want:?}: its own points, as longitude and latitude");
+        }
+    }
+
+    #[test]
+    fn lines_outside_cuts_a_road_crossing_the_edge_there_and_keeps_only_what_lies_outside() {
+        let (from, rect) = (frame(), middle());
+        // from inside out across the east edge (x 600 m), and from inside out across the north edge (y 600 m) with a bend
+        // outside
+        for (points, edge) in
+            [(vec![(500.0, 500.0), (800.0, 500.0)], (600.0, 500.0)), (vec![(450.0, 520.0), (520.0, 520.0), (520.0, 700.0), (700.0, 700.0)], (520.0, 600.0))]
+        {
+            let net = network(vec![road(1, 1, 2, &points)]);
+            let lines = net.lines_outside(&from, &rect);
+            assert_eq!(lines.len(), 1, "{points:?}: {lines:?}");
+            let line = &lines[0];
+            let on_edge = from.lon_lat(edge.0, edge.1);
+            assert!(close_to(line[0], on_edge, 1e-9), "{points:?}: the piece starts where the road crosses the edge: {:?} for {on_edge:?}", line[0]);
+            assert!(
+                (line[0][0] - rect.east).abs() <= 1e-9 || (line[0][1] - rect.north).abs() <= 1e-9,
+                "{points:?}: on the box's edge: {:?} of {rect:?}",
+                line[0]
+            );
+            let rest: Vec<[f64; 2]> = points.iter().filter(|&&(x, y)| x > 600.0 || y > 600.0).map(|&(x, y)| from.lon_lat(x, y)).collect();
+            assert_eq!(line.len(), rest.len() + 1, "{points:?}: the cut end and the points outside: {line:?}");
+            for (got, want) in line[1..].iter().zip(&rest) {
+                assert!(close_to(*got, *want, 1e-12), "{points:?}: {got:?} for {want:?}");
+            }
+            assert!(line.iter().all(|&p| !strictly_inside(&rect, p)), "{points:?}: nothing inside the box: {line:?}");
+        }
+    }
+
+    #[test]
+    fn lines_outside_makes_two_lines_of_a_road_that_runs_across_the_box() {
+        let (from, rect) = (frame(), middle());
+        let net = network(vec![road(1, 1, 2, &[(300.0, 500.0), (700.0, 500.0)])]);
+        let lines = net.lines_outside(&from, &rect);
+        assert_eq!(lines.len(), 2, "one line on each side: {lines:?}");
+        let west = lines.iter().find(|l| l.iter().all(|p| p[0] <= rect.west + 1e-9)).unwrap_or_else(|| panic!("no line west of the box: {lines:?}"));
+        let east = lines.iter().find(|l| l.iter().all(|p| p[0] >= rect.east - 1e-9)).unwrap_or_else(|| panic!("no line east of the box: {lines:?}"));
+        assert_eq!((west.len(), east.len()), (2, 2), "{lines:?}");
+        assert!(close_to(west[0], from.lon_lat(300.0, 500.0), 1e-12), "{west:?}");
+        assert!(close_to(west[1], from.lon_lat(400.0, 500.0), 1e-9), "the west line ends on the west edge: {west:?}");
+        assert!(close_to(east[0], from.lon_lat(600.0, 500.0), 1e-9), "the east line starts on the east edge: {east:?}");
+        assert!(close_to(east[1], from.lon_lat(700.0, 500.0), 1e-12), "{east:?}");
     }
 
     #[test]

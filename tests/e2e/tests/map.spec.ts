@@ -4,6 +4,8 @@ import {
   chooseCell,
   addFromMenu,
   expect,
+  FIRST_PROJECT,
+  forgive,
   live,
   mapReady,
   mapStill,
@@ -522,6 +524,166 @@ test.describe("when there is no map", () => {
     await expect(page.locator("#fit")).toHaveText("No roads to show.");
     await expect(page.locator("#title-block")).toContainText("Plateau Mont-Royal");
     await expect(page.locator("#title-block")).not.toContainText("Sample city");
+  });
+});
+
+// ---- the roads around the place ---------------------------------------------------------------------------
+
+/** The box of the first project's place, as `Area::bounds` makes it: 400 m each way of its middle, in degrees. */
+function placeBox() {
+  const [lat, lon] = /area=([-\d.]+),([-\d.]+)/.exec(FIRST_PROJECT.area)!.slice(1).map(Number);
+  const dlat = 400 / 111_320;
+  const dlon = 400 / (111_320 * Math.max(Math.cos((lat * Math.PI) / 180), 0.01));
+  return { south: lat - dlat, west: lon - dlon, north: lat + dlat, east: lon + dlon };
+}
+
+/** Whether `[lon, lat]` lies strictly inside the box, more than the rounding of a coordinate (six decimals) from its
+ *  edges: a road cut at the edge ends on it. */
+function inside(box: ReturnType<typeof placeBox>, [lon, lat]: number[]) {
+  const hair = 1e-6;
+  return box.west + hair < lon && lon < box.east - hair && box.south + hair < lat && lat < box.north - hair;
+}
+
+/** The context the map holds (the GeoJSON it was given), or null where it has none. */
+const contextData = (page: Page) =>
+  page.evaluate(() => (window as any).cityloomMap.getSource("context")?.serialize().data ?? null);
+
+/** Waits for the map to hold the context, and gives its features. */
+async function contextOnMap(page: Page) {
+  await expect.poll(() => page.evaluate(() => !!(window as any).cityloomMap.getSource("context"))).toBe(true);
+  return (await contextData(page)).features as any[];
+}
+
+/** The ids of the map's layers, bottom to top. */
+const layerIds = (page: Page): Promise<string[]> =>
+  page.evaluate(() => (window as any).cityloomMap.getStyle().layers.map((l: any) => l.id));
+
+/** The places' `hot` ids, as the map was given them. */
+const placeIds = (page: Page): Promise<string[]> =>
+  page.evaluate(() => {
+    const data = (window as any).cityloomMap.getSource("places").serialize().data;
+    return [...new Set<string>(data.features.map((f: any) => f.properties.hot))].sort();
+  });
+
+test.describe("the roads around the place", () => {
+  test("the roads of the tiles the place touches are drawn as context, outside the place's box", async ({ page }) => {
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      const path = new URL(r.url()).pathname;
+      const at = path.indexOf("/data/metro/");
+      if (at >= 0) asked.push(path.slice(at + "/data/metro/".length));
+    });
+    await page.goto("/map.html");
+    await mapReady(page);
+    const features = await contextOnMap(page);
+    expect(features.length).toBeGreaterThan(0);
+    const box = placeBox();
+    for (const f of features) {
+      expect(f.geometry.type).toBe("LineString");
+      expect(f.properties ?? {}).not.toHaveProperty("hot");
+      const within = (f.geometry.coordinates as number[][]).filter((c) => inside(box, c));
+      expect(within, "no point of the context inside the place's box").toEqual([]);
+    }
+    expect([...new Set(asked)].sort()).toEqual(["0_0.json", "index.json"]);
+  });
+
+  test("the context lies under every place layer and follows the theme", async ({ page }) => {
+    await page.goto("/map.html");
+    await mapReady(page);
+    await contextOnMap(page);
+    const under = async () => {
+      const ids = await layerIds(page);
+      const light = ids.indexOf("context-light");
+      const dark = ids.indexOf("context-dark");
+      expect(light, "context-light").toBeGreaterThanOrEqual(0);
+      expect(dark, "context-dark").toBeGreaterThanOrEqual(0);
+      const drawn = ids.filter((id) => /^(places|areas|curbside|stops)-/.test(id));
+      expect(drawn.length).toBeGreaterThan(0);
+      for (const id of drawn) {
+        expect(light, `context-light under ${id}`).toBeLessThan(ids.indexOf(id));
+        expect(dark, `context-dark under ${id}`).toBeLessThan(ids.indexOf(id));
+      }
+    };
+    await under();
+    await page.locator("#account-btn").click();
+    await page.locator('[data-theme-set="dark"]').click();
+    await expect.poll(() => page.evaluate(() => (window as any).cityloomMap.getGlobalState().theme)).toBe("dark");
+    await mapReady(page);
+    await under();
+  });
+
+  test("a press on a context road is a press on nothing", async ({ page }) => {
+    await page.goto("/map.html");
+    await mapReady(page);
+    await mapStill(page);
+    await contextOnMap(page);
+    // a place pressed is shown in the details
+    const spot = await junctionSpot(page);
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.click(spot.x, spot.y);
+    await expect(page.locator("#map-place")).toBeVisible();
+    const here = page.url();
+    // a point of a context road well outside the place's box, on the canvas, clear of the panels and of every place;
+    // the map is zoomed out until there is one
+    const box = placeBox();
+    let road: { x: number; y: number } | null = null;
+    for (let step = 0; step < 4 && !road; step++) {
+      road = await page.evaluate((box) => {
+        const map = (window as any).cityloomMap;
+        const r = map.getCanvas().getBoundingClientRect();
+        const far = 0.0006; // about 50 m
+        const places = map
+          .getStyle()
+          .layers.map((l: any) => l.id)
+          .filter((id: string) => /^(places|areas|curbside|stops)-/.test(id));
+        for (const f of map.getSource("context").serialize().data.features)
+          for (const [lon, lat] of f.geometry.coordinates) {
+            const away = lon < box.west - far || lon > box.east + far || lat < box.south - far || lat > box.north + far;
+            if (!away) continue;
+            const p = map.project([lon, lat]);
+            if (p.x < 16 || p.y < 16 || p.x > r.width - 16 || p.y > r.height - 16) continue;
+            if (document.elementFromPoint(r.left + p.x, r.top + p.y) !== map.getCanvas()) continue;
+            const near = [
+              [p.x - 16, p.y - 16],
+              [p.x + 16, p.y + 16],
+            ];
+            if (map.queryRenderedFeatures(near, { layers: places }).length) continue;
+            return { x: r.left + p.x, y: r.top + p.y };
+          }
+        return null;
+      }, box);
+      if (!road) {
+        await page.evaluate(() =>
+          (window as any).cityloomMap.jumpTo({ zoom: (window as any).cityloomMap.getZoom() - 1 }),
+        );
+        await mapStill(page);
+      }
+    }
+    expect(road, "a context road the pointer can reach").not.toBeNull();
+    await page.mouse.move(road!.x, road!.y);
+    await page.mouse.click(road!.x, road!.y);
+    await expect(page.locator("#map-city")).toBeVisible();
+    expect(page.url()).toBe(here);
+    expect(new URL(page.url()).pathname).toMatch(/\/map\.html$/);
+  });
+
+  test("a tile that cannot be had leaves the map without context and its places as today", async ({ page, errors }) => {
+    // the first open keeps the roads, so the second needs no tile for its places
+    await page.goto("/map.html");
+    await mapReady(page);
+    const before = await placeIds(page);
+    expect(before.length).toBeGreaterThan(0);
+    await page.route("**/data/metro/0_0.json", (route) => route.fulfill({ status: 500 }));
+    const refused = page.waitForResponse(
+      (r) => new URL(r.url()).pathname.endsWith("/data/metro/0_0.json") && r.status() === 500,
+      { timeout: 15_000 },
+    );
+    await page.reload();
+    await refused; // the context asked for the tile, and was refused
+    await mapReady(page);
+    expect(await placeIds(page)).toEqual(before);
+    expect(await page.evaluate(() => (window as any).cityloomMap.getSource("context") === undefined)).toBe(true);
+    forgive(errors, /500|Failed to load resource/);
   });
 });
 

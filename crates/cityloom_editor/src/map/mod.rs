@@ -13,6 +13,7 @@ use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
+use crate::place::loader::Loader;
 use crate::shared::i18n::Resources;
 use crate::shared::platform::browser_ports;
 
@@ -71,6 +72,9 @@ pub fn mount_map(canvas: crate::shared::platform::MapCanvas) -> Option<MapPage> 
     let ports = crate::shared::ports::Ports { mapper: Rc::new(crate::shared::platform::BrowserMapper::new(canvas)), ..ports };
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = crate::i18n_browser(&ports);
+    // The roads around the place, fetched every time the page opens and drawn as context once they have all come.
+    let area = crate::city::store::CityStore::current(ports.storage.clone()).area().clone();
+    let context = Loader::new(ports.clone());
     let vm = vm::MapVm::new(ports, i18n.clone());
     vm.attach();
     let at =
@@ -99,6 +103,12 @@ pub fn mount_map(canvas: crate::shared::platform::MapCanvas) -> Option<MapPage> 
     mount("network-lead", view! { <view::network_view::NetworkLead vm=vm.clone()/> }.into_any());
     mount("network-slot", view! { <view::network_view::NetworkChecks vm=vm.clone()/> }.into_any());
     mount("title-block", view! { <view::TitleBlock vm=vm.clone()/><view::MapTitle vm=vm.clone()/> }.into_any());
+    let weak = Rc::downgrade(&vm);
+    context.context(&area, move |lines| {
+        if let Some(vm) = weak.upgrade() {
+            vm.show_context(lines);
+        }
+    });
     Some(MapPage(vm, i18n))
 }
 

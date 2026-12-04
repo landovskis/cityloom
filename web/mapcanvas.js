@@ -25,6 +25,8 @@ function styleFor(theme) {
     version: 8,
     name: `CityLoom ${theme}`,
     glyphs: here("glyphs/") + "{fontstack}/{range}.pbf",
+    // the theme, for the layers drawn one way on each (the context roads)
+    state: { theme: { default: theme } },
     sources: {},
     layers: [{ id: "ground", type: "background", paint: { "background-color": GROUND[theme] } }],
   };
@@ -69,6 +71,7 @@ export async function createMapCanvas(container) {
       setRestrictions: nothing,
       setDraft: nothing,
       setZoneTicks: nothing,
+      setContext: nothing,
       centre: () => new Float64Array([0, 0]),
       fit: nothing,
       setInsets: nothing,
@@ -156,6 +159,9 @@ export async function createMapCanvas(container) {
   let zoneTicks = null;
   let curbside = null;
   let stops = null;
+  // The roads around the place: kept like the places, drawn right over the ground, under everything else. Not a
+  // place: no `hot` id, so not among the sources a press or a hover asks.
+  let context = null;
   const show = (kept, name, before, promoteId) => {
     if (!styled || !kept) return;
     const data = JSON.parse(kept.data);
@@ -185,8 +191,16 @@ export async function createMapCanvas(container) {
     show(restrictions, "restrictions", map.getLayer("places-casing") ? "places-casing" : undefined);
   const showZoneTicks = () => show(zoneTicks, "zone-ticks", map.getLayer("draft-fill") ? "draft-fill" : undefined);
   const showDraft = () => show(draft, "draft", undefined);
+  const showContext = () => {
+    if (!styled || !context) return;
+    const order = map.getLayersOrder();
+    show(context, "context", order[order.indexOf("ground") + 1]);
+  };
   map.on("style.load", () => {
     styled = true;
+    // a flip of the theme before the style had loaded
+    map.setGlobalStateProperty("theme", theme);
+    showContext();
     showRestrictions();
     showPlaces();
     showCurbside();
@@ -201,6 +215,7 @@ export async function createMapCanvas(container) {
     if (next === theme) return;
     theme = next;
     map.setPaintProperty("ground", "background-color", GROUND[next]);
+    if (styled) map.setGlobalStateProperty("theme", next);
   };
   new MutationObserver(retheme).observe(document.documentElement, {
     attributes: true,
@@ -378,6 +393,10 @@ export async function createMapCanvas(container) {
     setStops(layers, data) {
       stops = { layers, data };
       showStops();
+    },
+    setContext(layers, data) {
+      context = { layers, data };
+      showContext();
     },
     setDraft(layers, data) {
       draft = { layers, data };

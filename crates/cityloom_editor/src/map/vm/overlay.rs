@@ -605,6 +605,20 @@ pub fn draft(corners: &[LonLat]) -> String {
     json!({ "type": "FeatureCollection", "features": features }).to_string()
 }
 
+/// The roads around the place, as context: one plain line for each line of `[lon, lat]` points, with no `hot` id and
+/// no status, so it is neither pressed nor coloured as a place. A line of fewer than two points is left out.
+pub fn context(lines: &[Vec<[f64; 2]>]) -> String {
+    let features: Vec<Value> = lines
+        .iter()
+        .filter(|line| line.len() >= 2)
+        .map(|line| {
+            let coordinates: Vec<[f64; 2]> = line.iter().map(|p| [r6(p[0]), r6(p[1])]).collect();
+            json!({ "type": "Feature", "properties": {}, "geometry": { "type": "LineString", "coordinates": coordinates } })
+        })
+        .collect();
+    json!({ "type": "FeatureCollection", "features": features }).to_string()
+}
+
 /// West, south, east and north of everything the places draw, in degrees.
 pub fn bounds(v: &CityView, p: &Projection) -> Option<[f64; 4]> {
     let streets = v.edges.iter().flat_map(|e| e.shape_mm.iter().map(|q| (q[0], q[1])));
@@ -1739,5 +1753,33 @@ mod tests {
         let [lon, lat] = p.lon_lat(x0 + 26_000, y0 - 6_000);
         let c = fc["features"][1]["geometry"]["coordinates"].as_array().unwrap();
         assert!((c[0].as_f64().unwrap() - lon).abs() < 2e-6 && (c[1].as_f64().unwrap() - lat).abs() < 2e-6);
+    }
+
+    #[test]
+    fn the_context_is_plain_lines_with_no_hot_id() {
+        let lines =
+            vec![vec![[-73.600_000_123_4, 45.500_000_432_1], [-73.599, 45.501]], vec![[-73.61, 45.49], [-73.609_999_6, 45.489_999_6], [-73.608, 45.488]]];
+        let fc = parse(&context(&lines));
+        assert_eq!(fc["type"], "FeatureCollection");
+        let features = fc["features"].as_array().unwrap();
+        assert_eq!(features.len(), 2, "{fc}");
+        for (f, line) in features.iter().zip(&lines) {
+            assert_eq!(f["type"], "Feature");
+            assert_eq!(f["geometry"]["type"], "LineString");
+            let rounded: Vec<[f64; 2]> = line.iter().map(|p| [r6(p[0]), r6(p[1])]).collect();
+            assert_eq!(f["geometry"]["coordinates"], serde_json::json!(rounded), "the points, to six decimals");
+            let properties = f["properties"].as_object().unwrap_or_else(|| panic!("properties: {f}"));
+            for key in ["hot", "status", "class"] {
+                assert!(!properties.contains_key(key), "no {key}: {f}");
+            }
+        }
+        assert_eq!(features[0]["geometry"]["coordinates"][0], serde_json::json!([-73.6, 45.5]));
+    }
+
+    #[test]
+    fn no_context_lines_make_no_features() {
+        let empty = serde_json::json!({ "type": "FeatureCollection", "features": [] });
+        assert_eq!(parse(&context(&[])), empty);
+        assert_eq!(parse(&context(&[vec![], vec![[-73.6, 45.5]]])), empty, "a line of fewer than two points is left out");
     }
 }
