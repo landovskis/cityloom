@@ -1816,6 +1816,17 @@ details.src ul {
   gap: 0.15rem;
   margin: 0.4rem 0;
 }
+/* The profile's figures, one group for each family of checks that reads them. */
+.standards-group {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 0.25rem 0.6rem 0.4rem;
+  margin: 0.6rem 0;
+}
+.standards-group legend {
+  font-weight: 600;
+  padding: 0 0.25rem;
+}
 .standards-row {
   display: flex;
   flex-wrap: wrap;

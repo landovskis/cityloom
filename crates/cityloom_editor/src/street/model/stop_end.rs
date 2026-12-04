@@ -7,9 +7,7 @@ use super::stop::{bus_lane, stand};
 use super::{LENGTH_TOLERANCE_MM, Street, ZoneEnd, ZoneFrame};
 use crate::shared::catalogue::Side;
 
-/// How far past the end of a stop's reach the junction wants it, so a queue or a turn does not block it.
-/// UNVERIFIED: the same value as the crossing clearance (`CROSSING_CLEARANCE_MM`), not taken from a standard.
-pub const STOP_CLEAR_MM: i32 = 5_000;
+pub use crate::standards::model::STOP_CLEAR_MM;
 
 /// The distance between a stop and what reaches `reach_mm` from the junction's centre: how far past the reach the
 /// stop's near end lies (negative when the stop is inside it).

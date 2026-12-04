@@ -6,8 +6,8 @@ use leptos::prelude::*;
 
 use crate::shared::catalogue::kind_key;
 use crate::shared::i18n::Args;
-use crate::standards::model::Field;
-use crate::standards::text::{length_label, say};
+use crate::standards::model::{Field, Group, Measure};
+use crate::standards::text::{figure_label, say};
 use crate::standards::vm::{Form, FormView, Row, StandardsVm};
 
 type Vm = StoredValue<Rc<StandardsVm>, LocalStorage>;
@@ -105,23 +105,26 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
         vm.with_value(|v| v.save(&save_id, &form));
     };
     let editing_name = f.name.clone();
-    let lengths = f
-        .lengths
-        .iter()
-        .zip(&length_refs)
-        .map(|(l, r)| {
-            let (field, hint, shown, r) = (l.field, l.builtin.clone(), l.value.clone(), *r);
-            let input_id = format!("standards-{}", slug(field));
-            let label_for = input_id.clone();
+    // Each figure's field, in the group of the form it is shown in.
+    let mut by_group: Vec<Vec<AnyView>> = Group::ALL.iter().map(|_| Vec::new()).collect();
+    for (l, r) in f.lengths.iter().zip(&length_refs) {
+        let (field, hint, shown, r) = (l.field, l.builtin.clone(), l.value.clone(), *r);
+        let input_id = format!("standards-{}", slug(field));
+        let label_for = input_id.clone();
+        let inputmode = if field.measure() == Measure::Speed { "numeric" } else { "decimal" };
+        let k = Group::ALL.iter().position(|&g| g == l.group).unwrap_or(0);
+        by_group[k].push(
             view! {
                 <div class="standards-field">
-                    <label for=label_for>{move || vm.with_value(|v| length_label(&v.i18n(), v.units(), field))}</label>
-                    <input type="text" inputmode="decimal" id=input_id node_ref=r value=shown/>
+                    <label for=label_for>{move || vm.with_value(|v| figure_label(&v.i18n(), v.units(), field))}</label>
+                    // A property, not an attribute: the form is rebuilt in place on a save, and shows the figure as kept.
+                    <input type="text" inputmode=inputmode id=input_id node_ref=r prop:value=shown/>
                     <span class="standards-hint">{move || vm.with_value(|v| say(&v.i18n(), v.units(), &hint))}</span>
                 </div>
             }
-        })
-        .collect_view();
+            .into_any(),
+        );
+    }
     let targets = f
         .targets
         .iter()
@@ -164,6 +167,29 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
     let warnings = f.warnings.clone();
     let has_warnings = !warnings.is_empty();
     let kinds = vm.with_value(|v| v.kinds());
+    // The speed limits on offer and the class targets are the street's own figures.
+    let mut street = Some(view! {
+        <div class="standards-field">
+            <label for="standards-speeds">{move || word(vm, "standards-speeds-label")}</label>
+            <input type="text" id="standards-speeds" node_ref=speeds_ref value=f.speeds.clone()/>
+        </div>
+        {targets}
+    });
+    let groups = Group::ALL
+        .iter()
+        .zip(by_group)
+        .map(|(&group, fields)| {
+            let key = group.key();
+            let extra = if group == Group::Street { street.take() } else { None };
+            view! {
+                <fieldset class="standards-group">
+                    <legend>{move || word(vm, key)}</legend>
+                    {fields}
+                    {extra}
+                </fieldset>
+            }
+        })
+        .collect_view();
     view! {
         <form class="standards-edit" id="standards-edit-form" aria-labelledby="standards-editing" on:submit=on_save>
             <h4 id="standards-editing">{move || named(vm, "standards-editing", &editing_name)}</h4>
@@ -171,12 +197,7 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
                 <label for="standards-rename">{move || word(vm, "standards-rename-label")}</label>
                 <input type="text" id="standards-rename" node_ref=name_ref value=f.name.clone() maxlength="60"/>
             </div>
-            {lengths}
-            <div class="standards-field">
-                <label for="standards-speeds">{move || word(vm, "standards-speeds-label")}</label>
-                <input type="text" id="standards-speeds" node_ref=speeds_ref value=f.speeds.clone()/>
-            </div>
-            {targets}
+            {groups}
             <button type="submit" id="standards-save">{move || word(vm, "standards-save")}</button>
             <button type="button" class="secondary" id="standards-close" on:click=move |_| vm.with_value(|v| v.close_edit())>
                 {move || word(vm, "standards-close")}
@@ -225,6 +246,30 @@ fn slug(field: Field) -> &'static str {
         Field::SpeedChoices => "speed-choices",
         Field::Width => "width",
         Field::TargetSpeed => "target-speed",
+        Field::Ramp => "ramp",
+        Field::TableMin => "table-min",
+        Field::PlateauMin => "plateau-min",
+        Field::TableSpeed => "table-speed",
+        Field::CalmingStopClear => "calming-stop-clear",
+        Field::CalmingJunctionClear => "calming-junction-clear",
+        Field::ChicaneBuildout => "chicane-buildout",
+        Field::ChicaneGap => "chicane-gap",
+        Field::ChicaneSpeed => "chicane-speed",
+        Field::FilterMin => "filter-min",
+        Field::ClearPath => "clear-path",
+        Field::Sightline => "sightline",
+        Field::BioswaleMin => "bioswale-min",
+        Field::TreeSpacingS => "tree-spacing-s",
+        Field::TreeSpacingM => "tree-spacing-m",
+        Field::TreeSpacingL => "tree-spacing-l",
+        Field::TreeSoilS => "tree-soil-s",
+        Field::TreeSoilM => "tree-soil-m",
+        Field::TreeSoilL => "tree-soil-l",
+        Field::Boarding => "boarding",
+        Field::ShelterDepth => "shelter-depth",
+        Field::IslandBike => "island-bike",
+        Field::StopJunctionClear => "stop-junction-clear",
+        Field::TransitionSpeed => "transition-speed",
     }
 }
 

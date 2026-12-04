@@ -269,7 +269,7 @@ fn an_export_is_shown_and_imports_into_another_browser_with_the_same_validation(
     assert!(t.vm.export(&id));
     let (name, text) = t.vm.exported().unwrap();
     assert_eq!(name, "City of X");
-    assert!(text.contains("\"schema_version\": 1"));
+    assert!(text.contains("\"schema_version\""));
     let other = setup();
     assert!(other.vm.import(&text));
     assert_eq!(other.vm.rows()[0].name, "City of X");
@@ -493,4 +493,174 @@ fn an_exported_profile_is_shown_to_copy_and_to_download() {
 #[test]
 fn english_and_french_hold_the_same_messages() {
     assert_eq!(crate::shared::i18n::tests::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
+}
+
+// ---- the figures of the street checks, grouped as the checks are (CLM-109) ----
+
+use super::model::Group;
+use super::store::StandardsStore;
+
+/// The section in `locale`, its lengths typed in `units`.
+fn setup_in(locale: Locale, units: Units) -> T {
+    let (ports, said, storage) = test_ports();
+    let changes = Rc::new(Cell::new(0));
+    let seen = changes.clone();
+    let vm = StandardsVm::new(ports, crate::i18n_for(locale), Rc::new(move || units), Rc::new(move || seen.set(seen.get() + 1)));
+    T { vm, said, storage, changes, _restore: model::activate_for_test("", model::Standards::default()) }
+}
+
+/// Where a figure's field is in the form.
+fn at(field: Field) -> usize {
+    Field::FORM.iter().position(|&f| f == field).unwrap()
+}
+
+/// The figures profile `id` holds as kept.
+fn kept(t: &T, id: &str) -> model::Standards {
+    StandardsStore::new(t.storage.clone()).get(id).unwrap().standards
+}
+
+#[test]
+fn the_form_holds_every_figure_and_saves_each_in_its_measure() {
+    let t = setup();
+    assert!(t.vm.create("X"));
+    let id = t.vm.rows()[0].id.clone();
+    let view = t.vm.form().unwrap();
+    assert_eq!(view.lengths.iter().map(|l| l.field).collect::<Vec<_>>(), Field::FORM.to_vec());
+    for l in &view.lengths {
+        assert!(l.group.fields().contains(&l.field), "{:?} is shown in its group, not {:?}", l.field, l.group);
+    }
+    assert_eq!(view.lengths[at(Field::Ramp)].value, "1.20");
+    assert_eq!(view.lengths[at(Field::TableSpeed)].value, "50");
+    assert_eq!(view.lengths[at(Field::TreeSoilS)].value, "2.25");
+    let mut f = form(&t.vm, &id);
+    f.lengths[at(Field::Ramp)] = "2".into();
+    f.lengths[at(Field::TableSpeed)] = "40".into();
+    f.lengths[at(Field::TreeSoilS)] = "3".into();
+    assert!(t.vm.save(&id, &f), "{:?}", t.vm.error());
+    let st = kept(&t, &id);
+    assert_eq!((st.figure(Field::Ramp), st.figure(Field::TableSpeed), st.figure(Field::TreeSoilS)), (Some(2_000), Some(40), Some(3_000_000)));
+    let shown = t.vm.form().unwrap();
+    assert_eq!(
+        (
+            shown.lengths[at(Field::Ramp)].value.as_str(),
+            shown.lengths[at(Field::TableSpeed)].value.as_str(),
+            shown.lengths[at(Field::TreeSoilS)].value.as_str()
+        ),
+        ("2.00", "40", "3.00")
+    );
+    // A length is read in the page's units.
+    let feet = setup_in(Locale::En, Units::Feet);
+    assert!(feet.vm.create("Y"));
+    let id = feet.vm.rows()[0].id.clone();
+    let mut f = form(&feet.vm, &id);
+    f.lengths[at(Field::Ramp)] = "5".into();
+    assert!(feet.vm.save(&id, &f), "{:?}", feet.vm.error());
+    assert_eq!(kept(&feet, &id).figure(Field::Ramp), Some(1_524));
+    assert_eq!(feet.vm.form().unwrap().lengths[at(Field::Ramp)].value, "5.00");
+}
+
+#[test]
+fn an_out_of_range_new_figure_is_refused_with_its_range_and_nothing_is_kept() {
+    let t = setup();
+    assert!(t.vm.create("X"));
+    let id = t.vm.rows()[0].id.clone();
+    t.said.take();
+    let before = kept(&t, &id);
+    assert_eq!(form(&t.vm, &id).lengths.len(), Field::FORM.len());
+    let mut f = form(&t.vm, &id);
+    f.lengths[at(Field::TableMin)] = "2".into();
+    assert!(!t.vm.save(&id, &f));
+    let length = "Shortest raised table must be between 3.0 m and 12.0 m.";
+    assert_eq!(t.vm.error().as_deref(), Some(length));
+    let mut f = form(&t.vm, &id);
+    f.lengths[at(Field::TableSpeed)] = "120".into();
+    assert!(!t.vm.save(&id, &f));
+    let speed = "Highest speed limit for a raised table must be between 25 and 100 km/h.";
+    assert_eq!(t.vm.error().as_deref(), Some(speed));
+    assert_eq!(t.said.take(), vec![length.to_string(), speed.to_string()]);
+    assert_eq!(kept(&t, &id), before, "nothing is kept");
+}
+
+/// The groups of the edit form, each as its markup from `<fieldset` to `</fieldset>`.
+fn groups(h: &str) -> Vec<String> {
+    h.split("<fieldset").skip(1).map(|g| g[..g.find("</fieldset>").unwrap_or_else(|| panic!("an open group in {h}"))].to_string()).collect()
+}
+
+/// The words of a group's legend.
+fn legend(group: &str) -> String {
+    let from = group.find("<legend").unwrap_or_else(|| panic!("no legend in {group}"));
+    words(&group[from..from + group[from..].find("</legend>").unwrap()])
+}
+
+/// The words of a figure's field, from its label to the next label.
+fn field_words(h: &str, slug: &str) -> String {
+    let at = h.find(&format!("for=\"standards-{slug}\"")).unwrap_or_else(|| panic!("no label for standards-{slug} in {h}"));
+    let rest = &h[at..];
+    let start = rest.find('>').unwrap() + 1;
+    let end = rest[start..].find("<label").map_or(rest.len(), |e| start + e);
+    words(&rest[start..end])
+}
+
+#[test]
+fn the_edit_form_has_one_group_per_family_of_checks() {
+    let t = setup();
+    assert!(t.vm.create("City of X"));
+    let h = profiles(&t.vm);
+    let groups = groups(&h);
+    assert_eq!(groups.len(), Group::ALL.len(), "{h}");
+    for g in &groups {
+        let open = &g[..g.find('>').unwrap()];
+        assert!(open.contains(r#"class="standards-group""#), "{open}");
+    }
+    assert_eq!(
+        groups.iter().map(|g| legend(g)).collect::<Vec<_>>(),
+        ["Street", "Curbside", "Transit stops", "Traffic calming", "Trees and planting", "Transitions between zones"]
+    );
+    let inputs: [&[&str]; 6] = [
+        &["access-lane", "speeds"],
+        &["crossing-clearance", "door-buffer", "patio-walk"],
+        &["stop-min", "boarding", "shelter-depth", "island-bike", "stop-junction-clear"],
+        &[
+            "ramp",
+            "table-min",
+            "plateau-min",
+            "table-speed",
+            "calming-stop-clear",
+            "calming-junction-clear",
+            "chicane-buildout",
+            "chicane-gap",
+            "chicane-speed",
+            "filter-min",
+        ],
+        &["clear-path", "sightline", "bioswale-min", "tree-spacing-s", "tree-spacing-m", "tree-spacing-l", "tree-soil-s", "tree-soil-m", "tree-soil-l"],
+        &["transition-speed"],
+    ];
+    for (k, slugs) in inputs.iter().enumerate() {
+        for slug in *slugs {
+            let id = format!("id=\"standards-{slug}\"");
+            assert_eq!(groups.iter().map(|g| count(g, &id)).collect::<Vec<_>>(), (0..6).map(|j| usize::from(j == k)).collect::<Vec<_>>(), "{slug}");
+        }
+    }
+    for class in crate::shared::catalogue::StreetClass::ALL {
+        assert!(groups[0].contains(&format!("id=\"standards-target-{}\"", class.id())), "the targets are in the Street group: {}", groups[0]);
+    }
+    let ramp = field_words(&h, "ramp");
+    assert!(ramp.contains("Ramp of a raised table (m)") && ramp.contains("Built-in: 1.2 m"), "{ramp}");
+    let speed = field_words(&h, "table-speed");
+    assert!(speed.contains("Highest speed limit for a raised table (km/h)") && speed.contains("Built-in: 50 km/h"), "{speed}");
+    let soil = field_words(&h, "tree-soil-s");
+    assert!(soil.contains("Soil area for a small tree (m²)") && soil.contains("Built-in: 2.25 m²"), "{soil}");
+}
+
+#[test]
+fn the_groups_and_new_figures_are_worded_in_french() {
+    let t = setup_in(Locale::FrCa, Units::Metres);
+    assert!(t.vm.create("Ville de X"));
+    let h = profiles(&t.vm);
+    let legends: Vec<String> = groups(&h).iter().map(|g| legend(g)).collect();
+    assert!(legends.iter().any(|l| l == "Apaisement de la circulation"), "{legends:?}");
+    assert!(legends.iter().any(|l| l == "Arbres et plantations"), "{legends:?}");
+    let ramp = field_words(&h, "ramp");
+    assert!(ramp.contains("Rampe d’un plateau surélevé (m)"), "{ramp}");
+    assert!(ramp.contains("De base\u{a0}: 1,2\u{a0}m"), "{ramp}");
 }

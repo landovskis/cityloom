@@ -10,8 +10,8 @@ use crate::shared::catalogue::{KINDS, StreetClass, class_key, kind_index};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Ports;
 use crate::shared::said::{Arg, Said};
-use crate::shared::units::{Units, parse_length_mm, parse_number};
-use crate::standards::model::{Field, Refusal, SPEED_RANGE_KMH, Standards, WidthRange};
+use crate::shared::units::{Units, parse_area_mm2, parse_length_mm, parse_number};
+use crate::standards::model::{Field, Group, Measure, Refusal, SPEED_RANGE_KMH, Standards, WidthRange};
 use crate::standards::store::{Profile, StandardsStore};
 use crate::standards::text::say_now;
 
@@ -27,7 +27,8 @@ pub struct Row {
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Form {
     pub name: String,
-    /// The five length figures, in `Field::LENGTHS` order, in the page's units.
+    /// Every one-value figure, in `Field::FORM` order: a length or an area in the page's units, a speed in kilometres an
+    /// hour.
     pub lengths: Vec<String>,
     /// The speed limits offered, separated by commas, in kilometres an hour.
     pub speeds: String,
@@ -35,10 +36,12 @@ pub struct Form {
     pub targets: Vec<String>,
 }
 
-/// A length field of the form.
+/// A one-value figure's field of the form: a length, a speed or an area.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LengthField {
     pub field: Field,
+    /// The group of the form it is shown in.
+    pub group: Group,
     pub value: String,
     /// The built-in figure, for the hint.
     pub builtin: Said,
@@ -201,13 +204,29 @@ impl StandardsVm {
     fn form_of(&self, profile: &Profile) -> FormView {
         let (units, locale) = (self.units(), self.i18n.locale());
         let s = &profile.standards;
-        let builtin = |field: Field| Said::new("standards-builtin-hint").with("value", Arg::Length(field.builtin_mm().unwrap_or(0)));
+        let builtin = |field: Field| {
+            let value = field.builtin().unwrap_or(0);
+            match field.measure() {
+                Measure::Length => Said::new("standards-builtin-hint").with("value", Arg::Length(value as i32)),
+                Measure::Speed => Said::new("standards-builtin-hint-speed").with("value", Arg::Num(value)),
+                Measure::Area => Said::new("standards-builtin-hint").with("value", Arg::Area(value)),
+            }
+        };
+        let shown = |field: Field| {
+            let value = s.figure(field).unwrap_or(0);
+            match field.measure() {
+                Measure::Length => units.fixed_in(value as i32, 2, locale),
+                Measure::Speed => value.to_string(),
+                Measure::Area => units.area_fixed_in(value, 2, locale),
+            }
+        };
         FormView {
             id: profile.id.clone(),
             name: profile.name.clone(),
-            lengths: Field::LENGTHS
+            lengths: Group::ALL
                 .iter()
-                .map(|&field| LengthField { field, value: units.fixed_in(s.length_mm(field).unwrap_or(0), 2, locale), builtin: builtin(field) })
+                .flat_map(|&group| group.fields().iter().map(move |&field| (group, field)))
+                .map(|(group, field)| LengthField { field, group, value: shown(field), builtin: builtin(field) })
                 .collect(),
             speeds: s.speed_choices.iter().map(u16::to_string).collect::<Vec<_>>().join(", "),
             targets: StreetClass::ALL
@@ -290,9 +309,13 @@ impl StandardsVm {
         let profile = self.store.get(id).ok_or(Refusal::Unknown)?;
         let units = self.units_now();
         let mut s = profile.standards;
-        for (field, typed) in Field::LENGTHS.iter().zip(&form.lengths) {
-            let mm = parse_length_mm(typed, units).ok_or(Refusal::NotANumber)?;
-            s.set_length_mm(*field, mm);
+        for (field, typed) in Field::FORM.iter().zip(&form.lengths) {
+            let value = match field.measure() {
+                Measure::Length => parse_length_mm(typed, units).map(i64::from),
+                Measure::Speed => parse_number(typed).filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u16::MAX)).map(|n| n as i64),
+                Measure::Area => parse_area_mm2(typed, units),
+            };
+            s.set_figure(*field, value.ok_or(Refusal::NotANumber)?);
         }
         let mut speeds = Vec::new();
         for word in form.speeds.split([',', ';', ' ']).map(str::trim).filter(|w| !w.is_empty()) {

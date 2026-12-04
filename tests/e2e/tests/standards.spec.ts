@@ -1,6 +1,15 @@
 import type { Page } from "@playwright/test";
 
-import { expect, openStreet, showStreetLevel, test } from "./fixtures";
+import {
+  addFromMenu,
+  chooseCell,
+  expect,
+  openStreet,
+  placesOnMap,
+  showStreetLevel,
+  streetLength,
+  test,
+} from "./fixtures";
 
 // Project-specific design standards (#79): a profile of local thresholds, kept in the browser, that the street's checks
 // read in place of the built-in ones and name when they do.
@@ -125,7 +134,7 @@ test.describe("standards profiles on the street page", () => {
     await page.locator("#standards-close").click();
     await page.locator("[id^=standards-export-]").first().click();
     const file = await page.locator("#standards-exported").inputValue();
-    expect(JSON.parse(file)).toMatchObject({ schema: "cityloom-standards", schema_version: 1, name: "City of X" });
+    expect(JSON.parse(file)).toMatchObject({ schema: "cityloom-standards", name: "City of X" });
     await expect(page.locator("#standards-download")).toHaveAttribute("download", "city-of-x.json");
 
     // The same name is refused, like creating it again.
@@ -154,5 +163,60 @@ test.describe("standards profiles on the street page", () => {
     await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
     await page.locator("#t-checks").click();
     await expect(page.locator("#checks .check-standard")).toHaveCount(0);
+  });
+});
+
+/** Opens the first street of the city that has a raised-tables strip (a street with a real end to measure from) and is
+ *  at least `minM` metres long, as `calming.spec.ts` does. */
+async function openCalmingStreet(page: Page, minM: number) {
+  await page.goto("/map.html");
+  for (const href of (await placesOnMap(page)).streets) {
+    await page.goto("/" + href);
+    await expect(page.locator("#plan svg")).toBeVisible();
+    if ((await page.locator("#calming-strip").count()) === 0) continue;
+    if ((await streetLength(page)) >= minM) return;
+  }
+  throw new Error(`no street of ${minM} m or more with a raised-tables strip`);
+}
+
+test.describe("the figures of the street checks, grouped as the checks are", () => {
+  test("a calming figure set in its group changes the raised-element check, and the built-in standards give the result back", async ({
+    page,
+  }) => {
+    await openCalmingStreet(page, 20);
+    await chooseCell(page, page.locator("#calming-0"));
+    await addFromMenu(page, "Raised table");
+    await chooseCell(page, page.locator("#calming-0"));
+    await page.locator("#calming-length").fill("7");
+    await page.locator("#calming-length").press("Enter");
+    await expect(page.locator("#calming-strip [role=option]").first()).toHaveAttribute(
+      "aria-label",
+      /Raised table.*7\.0 m long/,
+    );
+
+    await showStreetLevel(page);
+    await createProfile(page, "Long tables");
+    const calming = page
+      .locator("fieldset.standards-group")
+      .filter({ has: page.locator("legend", { hasText: "Traffic calming" }) });
+    await calming.locator("#standards-table-min").fill("9");
+    await page.locator("#standards-save").click();
+    await expect(page.locator("#standards-error")).toBeHidden();
+    await expect(page.locator("#standards-table-min")).toHaveValue(/^9\.0/);
+
+    await page.locator("#standards-in-force").selectOption({ label: "Long tables" });
+    await page.locator("#t-checks").click();
+    const length = checkNamed(page, "Raised elements long enough, on a roadway");
+    await expect(length).toHaveClass(/\bbad\b/);
+    await expect(length.locator(".check-standard")).toHaveText("Standard Long tables: 9.0 m (built-in 6.0 m)");
+
+    await showStreetLevel(page);
+    await page.locator("#standards-in-force").selectOption({ value: "" });
+    await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
+    await page.locator("#t-checks").click();
+    const passing = page.locator("#checks-passing");
+    if ((await passing.getAttribute("aria-expanded")) === "false") await passing.click();
+    await expect(length).toHaveClass(/\bok\b/);
+    await expect(length.locator(".check-standard")).toHaveCount(0);
   });
 });

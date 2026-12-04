@@ -16,22 +16,7 @@ use super::stop::{bus_lane, stand};
 use super::{Arg, Check, Editor, SNAP_MM, Said, Segment, ZoneEnd, ZoneFrame, snap, total};
 use crate::shared::catalogue::{KINDS, REGIONS, is_roadway};
 
-/// The walkway a sidewalk keeps beside an element standing on it, in millimetres.
-///
-/// UNVERIFIED (placeholder): 1 800 mm, two people passing.
-pub const CLEAR_PATH_MM: i32 = 1_800;
-
-/// How far from a junction a tree or a bed keeps back, so that drivers and people crossing see each other, in
-/// millimetres.
-///
-/// 5 000 mm, the Ville de Montréal's visual clearance from the end of the corner radius (its tool Dégagement visuel
-/// minimal aux intersections), which the Code de la sécurité routière's 5 m no-stopping zone (art. 386) matches.
-pub const SIGHTLINE_MM: i32 = 5_000;
-
-/// The shortest a bioswale can be and still carry water, in millimetres.
-///
-/// UNVERIFIED (placeholder): 10 000 mm.
-pub const BIOSWALE_MIN_MM: i32 = 10_000;
+use crate::standards::model::{Field, TREE_SPACING_MM, figure_mm, figure_mm2};
 
 /// The narrowest a default tree pit is made to leave the walkway beside it, in millimetres; a sidewalk that would
 /// leave less gets the pit as wide as itself.
@@ -99,15 +84,12 @@ impl TreeSizeExt for TreeSize {
         }
     }
 
-    /// The width of the crown, which is also the spacing between trees.
+    /// The width of the crown, as the 2.5D draws it: the built-in spacing between trees, whatever a profile sets (a
+    /// spacing standard says how far apart trees stand, not how big one is).
     ///
-    /// UNVERIFIED (placeholder): 6 000, 8 000 and 10 000 mm.
+    /// UNVERIFIED (placeholder): 6 000, 8 000 and 10 000 mm (`TREE_SPACING_MM`).
     fn canopy_mm(self) -> i32 {
-        match self {
-            TreeSize::S => 6_000,
-            TreeSize::M => 8_000,
-            TreeSize::L => 10_000,
-        }
+        TREE_SPACING_MM[size_index(self)]
     }
 
     /// The side of the square pit a new tree of this size is given, enough soil for its size.
@@ -121,16 +103,34 @@ impl TreeSizeExt for TreeSize {
         }
     }
 
-    /// The least area of soil a pit gives this tree, in square millimetres.
+    /// The least area of soil a pit gives this tree, in square millimetres, as the standards in force have it.
     ///
-    /// UNVERIFIED (placeholder): 2.25, 3.5 and 5 square metres.
+    /// UNVERIFIED (placeholder): built in, 2.25, 3.5 and 5 square metres (`TREE_SOIL_MM2`).
     fn min_pit_mm2(self) -> i64 {
-        match self {
-            TreeSize::S => 2_250_000,
-            TreeSize::M => 3_500_000,
-            TreeSize::L => 5_000_000,
-        }
+        figure_mm2(match self {
+            TreeSize::S => Field::TreeSoilS,
+            TreeSize::M => Field::TreeSoilM,
+            TreeSize::L => Field::TreeSoilL,
+        })
     }
+}
+
+/// Where a size is in the per-size built-in figures (`TREE_SPACING_MM`): small, medium, large.
+fn size_index(size: TreeSize) -> usize {
+    match size {
+        TreeSize::S => 0,
+        TreeSize::M => 1,
+        TreeSize::L => 2,
+    }
+}
+
+/// How far apart two trees of `size` stand, trunk to trunk, as the standards in force have it (`green-spacing`).
+fn spacing_mm(size: TreeSize) -> i32 {
+    figure_mm(match size {
+        TreeSize::S => Field::TreeSpacingS,
+        TreeSize::M => Field::TreeSpacingM,
+        TreeSize::L => Field::TreeSpacingL,
+    })
 }
 
 /// Why a change to the elements was refused.
@@ -522,8 +522,9 @@ fn snap_up(mm: i32) -> i32 {
 /// width or place asked for. `width_mm` is the width asked for, if any.
 ///
 /// A tree has the pit of its size; any other kind is as wide as its host, except that on a sidewalk it leaves the
-/// walkway (`CLEAR_PATH_MM`), the host's whole width when that leaves under `SNAP_MM`. On a sidewalk it stands
-/// against the edge nearer the roadway, which leaves the widest walkway; on any other piece it is centred. A width
+/// walkway (the clear path in force, `Field::ClearPath`), the host's whole width when that leaves under `SNAP_MM`. On a
+/// sidewalk it stands against the edge nearer the roadway, which leaves the widest walkway; on any other piece it is
+/// centred. A width
 /// that was not asked for is rounded down to the grid and the left edge is on the grid (the centre then falls on the grid
 /// or on its 50 mm), so the rectangle stays within the host and can fill it: where no edge on the grid keeps it there,
 /// or the walkway it should leave, the width gives up one grid step at a time.
@@ -531,7 +532,8 @@ pub fn default_across(segs: &[Segment], host: usize, kind: GreenKind, size: Opti
     let (from, to) = fills(segs, host);
     let host_mm = to - from;
     let on_sidewalk = KINDS[segs[host].kind].id == "sidewalk";
-    let path = host_mm - CLEAR_PATH_MM;
+    let clear_path_mm = figure_mm(Field::ClearPath);
+    let path = host_mm - clear_path_mm;
     // Whether the walkway is to be kept: a default width on a sidewalk that has room for one.
     let keeps_path = on_sidewalk
         && match kind {
@@ -574,7 +576,7 @@ pub fn default_across(segs: &[Segment], host: usize, kind: GreenKind, size: Opti
         })
     };
     let leaves_path = |width: i32, centre: i32| {
-        !(asked.is_none() && keeps_path && road_right.is_some()) || (centre - width / 2 - from).max(to - centre - width / 2) >= CLEAR_PATH_MM
+        !(asked.is_none() && keeps_path && road_right.is_some()) || (centre - width / 2 - from).max(to - centre - width / 2) >= clear_path_mm
     };
     let mut width = target;
     loop {
@@ -852,6 +854,7 @@ impl Editor {
             ZoneEnd::Last => (self.ends[1], self.ends[0]),
         };
         let driving = REGIONS[self.region].drive_side;
+        let (clear_path_mm, sightline_mm, bioswale_min_mm) = (figure_mm(Field::ClearPath), figure_mm(Field::Sightline), figure_mm(Field::BioswaleMin));
         let mut out: Vec<Failure> = Vec::new();
         for (k, g) in content.green.iter().enumerate() {
             let mut fail = |rule: usize, detail: Said| Failure::record(&mut out, k, rule, detail);
@@ -893,8 +896,8 @@ impl Editor {
                         .map(|(_, o)| o)
                         .collect();
                     let have = walkway_beside_mm(segs, h, g, &others, true).max(walkway_beside_mm(segs, h, g, &others, false));
-                    if have < CLEAR_PATH_MM {
-                        fail(1, Said::new("check-detail-green-clear-path").with("have", Arg::Length(have)).with("need", Arg::Length(CLEAR_PATH_MM)));
+                    if have < clear_path_mm {
+                        fail(1, Said::new("check-detail-green-clear-path").with("have", Arg::Length(have)).with("need", Arg::Length(clear_path_mm)));
                     }
                 }
             }
@@ -906,7 +909,7 @@ impl Editor {
                         continue;
                     }
                     let gap = centre_gap_mm(g, o);
-                    let need = size.canopy_mm().max(o_size.canopy_mm());
+                    let need = spacing_mm(size).max(spacing_mm(o_size));
                     if gap < need {
                         let osegs = content.sections_over(o.from_mm, o.to_mm(), length_mm);
                         let named = o.named(osegs.first().copied().unwrap_or(&content.segments));
@@ -935,8 +938,8 @@ impl Editor {
             if matches!(g.kind, GreenKind::Tree | GreenKind::Bed) {
                 let ends = [(near, g.from_mm), (far, length_mm.saturating_sub(g.to_mm()))];
                 for (end, gap) in ends {
-                    if end.junction && gap < SIGHTLINE_MM {
-                        fail(4, Said::new("check-detail-green-sightline").with("gap", Arg::Length(gap.max(0))).with("need", Arg::Length(SIGHTLINE_MM)));
+                    if end.junction && gap < sightline_mm {
+                        fail(4, Said::new("check-detail-green-sightline").with("gap", Arg::Length(gap.max(0))).with("need", Arg::Length(sightline_mm)));
                     }
                 }
             }
@@ -960,10 +963,10 @@ impl Editor {
                 }
             }
             if g.kind == GreenKind::Bioswale {
-                if g.length_mm < BIOSWALE_MIN_MM {
+                if g.length_mm < bioswale_min_mm {
                     fail(
                         5,
-                        Said::new("check-detail-green-continuity-short").with("length", Arg::Length(g.length_mm)).with("min", Arg::Length(BIOSWALE_MIN_MM)),
+                        Said::new("check-detail-green-continuity-short").with("length", Arg::Length(g.length_mm)).with("min", Arg::Length(bioswale_min_mm)),
                     );
                 }
                 if host_kinds.windows(2).any(|w| w[0] != w[1]) {
@@ -1878,5 +1881,90 @@ mod tests {
         let said = g.named(&segs);
         assert_eq!(said.key, "green-instance-off");
         assert_eq!(said.args.iter().map(|(n, _)| *n).collect::<Vec<_>>(), ["kind", "at"]);
+    }
+
+    // ---- a standards profile's figures (CLM-109) ----
+
+    use crate::standards::model::{Field, Standards, activate_for_test};
+
+    fn profile(figures: &[(Field, i64)]) -> Standards {
+        let mut s = Standards::default();
+        for &(field, value) in figures {
+            assert!(s.set_figure(field, value), "{field:?}");
+        }
+        s
+    }
+
+    fn arg(c: &crate::street::model::Check, name: &str) -> Option<Arg> {
+        c.detail.args.iter().find_map(|(n, a)| (*n == name).then(|| a.clone()))
+    }
+
+    #[test]
+    fn a_profile_s_green_figures_set_the_clear_path_sightline_and_bioswale_checks() {
+        // Exactly the built-in figure each: 1.8 m of walkway beside a pit, 5 m from a junction, a 10 m bioswale.
+        let mut path = editor();
+        path.add_green(Green { width_mm: 1_400, ..small(10_000, 2_500) }).unwrap();
+        let mut sight = editor().with_ends(junction_at(true, false));
+        sight.add_green(small(5_000, 1_700)).unwrap();
+        let mut swale = editor();
+        swale.add_green(Green { kind: GreenKind::Bioswale, from_mm: 20_000, length_mm: 10_000, offset_mm: 1_600, width_mm: 3_200, size: None }).unwrap();
+        for (e, id) in [(&path, "green-clear-path"), (&sight, "green-sightline"), (&swale, "green-continuity")] {
+            assert!(passes(e, id), "{id}");
+        }
+        {
+            let _p = activate_for_test("Wider", profile(&[(Field::ClearPath, 2_000), (Field::Sightline, 6_000), (Field::BioswaleMin, 12_000)]));
+            let c = row(&path, "green-clear-path");
+            assert!(!c.ok);
+            assert_eq!(arg(&c, "need"), Some(Arg::Length(2_000)));
+            let c = row(&sight, "green-sightline");
+            assert!(!c.ok);
+            assert_eq!(arg(&c, "need"), Some(Arg::Length(6_000)));
+            let c = row(&swale, "green-continuity");
+            assert!(!c.ok);
+            assert_eq!(c.detail.key, "check-detail-green-continuity-short");
+            assert_eq!(arg(&c, "min"), Some(Arg::Length(12_000)));
+        }
+        // A looser figure passes what the built-in one fails: a pit in the middle leaves 950 and 850.
+        let mut middle = editor();
+        middle.add_green(small(10_000, 1_650)).unwrap();
+        assert!(!passes(&middle, "green-clear-path"));
+        let _p = activate_for_test("Narrow", profile(&[(Field::ClearPath, 900)]));
+        assert!(passes(&middle, "green-clear-path"));
+    }
+
+    #[test]
+    fn a_profile_s_tree_figures_set_spacing_soil_and_a_new_tree_s_length() {
+        let mut spaced = editor();
+        spaced.add_green(tree(10_000, 1_700)).unwrap();
+        spaced.add_green(tree(19_000, 1_700)).unwrap();
+        assert!(passes(&spaced, "green-spacing"), "9 m apart, medium crowns need 8 m");
+        let mut soil = editor();
+        soil.add_green(small(10_000, 1_700)).unwrap();
+        assert!(passes(&soil, "green-soil"), "2.25 m2 for a small tree");
+        let new_tree = || {
+            let mut e = editor();
+            e.add_green_from(&GreenForm { size: Some(TreeSize::S), at_mm: Some(30_000), host: Some(0), ..GreenForm::new(GreenKind::Tree) }).unwrap();
+            e
+        };
+        let g = new_tree().snapshot().green[0];
+        assert_eq!((g.length_mm, g.width_mm), (1_500, 1_500));
+        let _p = activate_for_test("Big trees", profile(&[(Field::TreeSpacingM, 10_000), (Field::TreeSoilS, 3_000_000)]));
+        let c = row(&spaced, "green-spacing");
+        assert!(!c.ok, "medium crowns need 10 m");
+        assert_eq!(arg(&c, "need"), Some(Arg::Length(10_000)));
+        assert!(!passes(&soil, "green-soil"), "a small tree needs 3 m2");
+        let e = new_tree();
+        let g = e.snapshot().green[0];
+        assert_eq!((g.length_mm, g.width_mm), (2_000, 1_500), "a new small tree's pit is long enough for 3 m2");
+        assert!(passes(&e, "green-soil"));
+    }
+
+    #[test]
+    fn a_new_element_on_a_sidewalk_leaves_the_profile_s_clear_path() {
+        // The sample's first sidewalk is 3.3 m: a bed leaves 1.8 m beside it, against the edge nearer the roadway.
+        let segs = Street::sample(0, Side::Right).segments;
+        assert_eq!(default_across(&segs, 0, GreenKind::Bed, None, None), (2_550, 1_500));
+        let _p = activate_for_test("Wide walks", profile(&[(Field::ClearPath, 2_400)]));
+        assert_eq!(default_across(&segs, 0, GreenKind::Bed, None, None), (2_850, 900));
     }
 }

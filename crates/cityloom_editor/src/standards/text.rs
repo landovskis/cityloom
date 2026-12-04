@@ -3,7 +3,7 @@
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::said::Said;
 use crate::shared::units::Units;
-use crate::standards::model::Field;
+use crate::standards::model::{Field, Measure};
 
 /// What the model said, in words, for a view (see `shared::said`).
 pub fn say(i18n: &I18n, units: Units, said: &Said) -> String {
@@ -15,8 +15,12 @@ pub fn say_now(i18n: &I18n, units: Units, said: &Said) -> String {
     crate::shared::said::say_now(i18n, units, said)
 }
 
-/// The label of a length field: the figure's name and the unit it is typed in.
-pub fn length_label(i18n: &I18n, units: Units, field: Field) -> String {
+/// The label of a one-value figure's field: the figure's name and the unit it is typed in.
+pub fn figure_label(i18n: &I18n, units: Units, field: Field) -> String {
     let name = i18n.tr(field.key(), &Args::new());
-    i18n.tr("standards-length-label", &Args::new().str("field", name).str("unit", units.word()))
+    match field.measure() {
+        Measure::Length => i18n.tr("standards-length-label", &Args::new().str("field", name).str("unit", units.word())),
+        Measure::Area => i18n.tr("standards-length-label", &Args::new().str("field", name).str("unit", units.area_word())),
+        Measure::Speed => i18n.tr("standards-speed-label", &Args::new().str("field", name)),
+    }
 }

@@ -10,6 +10,7 @@ pub enum Units {
 }
 
 const MM_PER_FOOT: f64 = 304.8;
+const MM2_PER_SQUARE_FOOT: f64 = MM_PER_FOOT * MM_PER_FOOT;
 
 impl Units {
     /// `"ft"` is feet; anything else is metres.
@@ -119,6 +120,37 @@ impl Units {
     pub fn length_whole_in(self, mm: i32, locale: Locale) -> String {
         format!("{}{}{}", self.fixed_in(mm, 0, locale), unit_gap(locale), self.word())
     }
+
+    /// The unit an area is written in: `m²` or `ft²`.
+    pub fn area_word(self) -> &'static str {
+        match self {
+            Units::Metres => "m²",
+            Units::Feet => "ft²",
+        }
+    }
+
+    /// Square millimetres in one square unit.
+    fn mm2_per(self) -> f64 {
+        match self {
+            Units::Metres => 1_000_000.0,
+            Units::Feet => MM2_PER_SQUARE_FOOT,
+        }
+    }
+
+    /// An area in square millimetres with its unit: square metres to two decimals, square feet to one (2,25 m², with a
+    /// no-break space, in French).
+    pub fn area_in(self, mm2: i64, locale: Locale) -> String {
+        let places = match self {
+            Units::Metres => 2,
+            Units::Feet => 1,
+        };
+        format!("{}{}{}", self.area_fixed_in(mm2, places, locale), unit_gap(locale), self.area_word())
+    }
+
+    /// An area in square millimetres to `places` decimals, without its unit, for a field to hold.
+    pub fn area_fixed_in(self, mm2: i64, places: usize, locale: Locale) -> String {
+        mark(format!("{:.*}", places, mm2 as f64 / self.mm2_per()), locale)
+    }
 }
 
 /// The decimal mark of the language, given a number written with a point.
@@ -165,6 +197,14 @@ pub fn parse_length_mm(typed: &str, units: Units) -> Option<i32> {
         _ => typed,
     };
     parse_number(number).map(|v| units.mm(v))
+}
+
+/// An area typed in the page's units, as `3`, `2,25` or `2,25 m²` (the unit word may follow), in square millimetres;
+/// None when it is not a number.
+pub fn parse_area_mm2(typed: &str, units: Units) -> Option<i64> {
+    let typed = typed.trim();
+    let number = typed.strip_suffix(units.area_word()).unwrap_or(typed);
+    parse_number(number).map(|v| (v * units.mm2_per()).round() as i64)
 }
 
 #[cfg(test)]
@@ -311,5 +351,25 @@ mod tests {
     fn the_units_have_a_step() {
         assert_eq!(Units::Metres.step_mm(), 100);
         assert_eq!(Units::Feet.step_mm(), 305);
+    }
+
+    #[test]
+    fn an_area_is_written_and_read_in_the_page_s_units() {
+        assert_eq!((Units::Metres.area_word(), Units::Feet.area_word()), ("m²", "ft²"));
+        assert_eq!(Units::Metres.area_in(2_250_000, Locale::En), "2.25 m²");
+        assert_eq!(Units::Metres.area_in(2_250_000, Locale::FrCa), "2,25\u{a0}m²");
+        assert_eq!(Units::Feet.area_in(2_250_000, Locale::En), "24.2 ft²");
+        assert_eq!(Units::Feet.area_in(2_250_000, Locale::FrCa), "24,2\u{a0}ft²");
+        assert_eq!(Units::Metres.area_fixed_in(3_000_000, 2, Locale::En), "3.00");
+        assert_eq!(Units::Metres.area_fixed_in(3_500_000, 2, Locale::FrCa), "3,50");
+        assert_eq!(Units::Feet.area_fixed_in(3_000_000, 2, Locale::En), "32.29");
+        assert_eq!(parse_area_mm2("3", Units::Metres), Some(3_000_000));
+        assert_eq!(parse_area_mm2("2,25 m²", Units::Metres), Some(2_250_000));
+        assert_eq!(parse_area_mm2(" 2.25m² ", Units::Metres), Some(2_250_000));
+        assert_eq!(parse_area_mm2("30 ft²", Units::Feet), Some(2_787_091));
+        assert_eq!(parse_area_mm2("30", Units::Feet), Some(2_787_091));
+        for nothing in ["", "m²", "abc"] {
+            assert_eq!(parse_area_mm2(nothing, Units::Metres), None, "{nothing:?}");
+        }
     }
 }

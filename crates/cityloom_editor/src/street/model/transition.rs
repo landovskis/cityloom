@@ -6,6 +6,7 @@
 use super::matching::match_pieces;
 use super::{Segment, ZoneEnd};
 use crate::shared::catalogue::{KINDS, is_roadway};
+use crate::standards::model::{Field, figure_kmh};
 
 /// The zone that holds the taper: the one without the added or dropped piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -37,9 +38,6 @@ pub struct Transition {
     /// beside it, in its own section, to merge into.
     pub merges: bool,
 }
-
-/// The speed taken when the street has none, in km/h.
-const DEFAULT_SPEED_KMH: i64 = 50;
 
 /// How a kind tapers.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -161,7 +159,8 @@ fn needed_mm(c: &Change, s: i64, lane_added: bool) -> i64 {
 /// bus lane of its direction, that the other side has too, directly beside it in its own section. A lane that opens
 /// (the other direction) needs none, wherever it sits, and a lane with no direction is not checked.
 pub fn transition(near: &[Segment], far: &[Segment], speed_kmh: Option<u16>, from_end: ZoneEnd) -> Option<Transition> {
-    let s = speed_kmh.map_or(DEFAULT_SPEED_KMH, i64::from);
+    // A street with no speed takes the one the standards in force size a transition for.
+    let s = i64::from(speed_kmh.unwrap_or_else(|| figure_kmh(Field::TransitionSpeed)));
     let pairs = match_pieces(near, far);
     let (nx, fx) = (spans(near), spans(far));
     let at = |i: Option<usize>, x: &[(i32, i32)]| i.map(|i| x[i]);
@@ -519,5 +518,18 @@ mod tests {
         for (name, a, b, expected) in layouts() {
             assert_eq!((merges(&a, &b, First), merges(&a, &b, Last)), (expected, expected), "{name}");
         }
+    }
+
+    #[test]
+    fn a_street_with_no_speed_takes_the_profile_s_transition_speed() {
+        use crate::standards::model::{Field, Standards, activate_for_test};
+        assert_eq!(transition(&base(), &with_extra(), None, First), transition(&base(), &with_extra(), Some(50), First));
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::TransitionSpeed, 70));
+        let _p = activate_for_test("Fast", s);
+        let assumed = transition(&base(), &with_extra(), None, First);
+        assert_eq!(assumed, transition(&base(), &with_extra(), Some(70), First));
+        assert_eq!(assumed.map(|t| t.length_mm), Some(84_000));
+        assert_eq!(transition(&base(), &with_extra(), Some(50), First).map(|t| t.length_mm), Some(52_500), "a street's own speed is kept");
     }
 }

@@ -8,7 +8,7 @@
 //! Every figure is a placeholder, UNVERIFIED: the speed and the length of a school zone are CityLoom's own.
 
 use super::CalmingKind as Kind;
-use super::calming::DEFAULT_TABLE_MM;
+use super::calming::CalmingKindExt;
 use super::zones::MIN_ZONE_MM;
 use super::{Arg, Editor, Pick, Said, Segment, Speed, snap};
 use cityloom_model::street::speed_in;
@@ -83,7 +83,7 @@ impl Editor {
         match self.school_table() {
             Ok(at) => {
                 // Where the table starts on the plan, from its left end, as every position the page shows.
-                let at = self.left_mm(at).min(self.left_mm(at + DEFAULT_TABLE_MM));
+                let at = self.left_mm(at).min(self.left_mm(at + Kind::Table.default_mm()));
                 report.applied.push(Said::new("template-school-applied-table").with("at", Arg::Length(at)))
             }
             Err(reason) => report.skipped.push(Said::new("template-school-skipped-table").with("reason", Arg::Said(Box::new(reason)))),
@@ -113,11 +113,12 @@ impl Editor {
     fn school_table(&mut self) -> Result<i32, Said> {
         let frame = self.frame.ok_or(super::calming::CalmingRefusal::NoAnchor.said())?;
         let (from, to) = self.pick_span(frame.length_mm);
-        if to - from < DEFAULT_TABLE_MM {
-            return Err(Said::new("template-school-table-room").with("length", Arg::Length(DEFAULT_TABLE_MM)));
+        let length_mm = Kind::Table.default_mm();
+        if to - from < length_mm {
+            return Err(Said::new("template-school-table-room").with("length", Arg::Length(length_mm)));
         }
-        let at = snap(from + (to - from - DEFAULT_TABLE_MM) / 2);
-        self.add_calming(Kind::Table, at, DEFAULT_TABLE_MM).map(|_| at).map_err(|r| r.said())
+        let at = snap(from + (to - from - length_mm) / 2);
+        self.add_calming(Kind::Table, at, length_mm).map(|_| at).map_err(|r| r.said())
     }
 
     /// The pick's span in anchored millimetres along a street `length_mm` long: all of it when picked whole.
@@ -133,6 +134,7 @@ impl Editor {
 mod tests {
     use super::*;
     use crate::street::model::StreetExt;
+    use crate::street::model::calming::DEFAULT_TABLE_MM;
     use crate::street::model::{Side, Speed, Street, Template, ZoneEnd, ZoneFrame};
 
     fn editor(length_mm: i32, speed: Speed) -> Editor {
