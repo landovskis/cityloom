@@ -615,6 +615,8 @@ extern "C" {
     fn set_curbside(this: &MapCanvas, layers: &str, data: &str);
     #[wasm_bindgen(method, js_name = setStops)]
     fn set_stops(this: &MapCanvas, layers: &str, data: &str);
+    #[wasm_bindgen(method, js_name = setContext)]
+    fn set_context(this: &MapCanvas, layers: &str, data: &str);
     /// The middle of the view, as a `Float64Array` of longitude and latitude.
     #[wasm_bindgen(method)]
     fn centre(this: &MapCanvas) -> Vec<f64>;
@@ -667,8 +669,7 @@ impl crate::shared::ports::Mapper for BrowserMapper {
         self.0.set_stops(layers, data);
     }
     fn set_context(&self, layers: &str, data: &str) {
-        let _ = (layers, data);
-        todo!()
+        self.0.set_context(layers, data);
     }
     fn centre(&self) -> [f64; 2] {
         let c = self.0.centre();

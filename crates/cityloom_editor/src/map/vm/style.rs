@@ -45,8 +45,8 @@ pub const STOPS: &str = "stops";
 /// The roads around the place, drawn as context under everything else.
 pub const CONTEXT: &str = "context";
 /// The context roads' colour on each theme's ground: seen, but quieter than a place.
-pub const CONTEXT_LIGHT: &str = "";
-pub const CONTEXT_DARK: &str = "";
+pub const CONTEXT_LIGHT: &str = "#b4bcc5";
+pub const CONTEXT_DARK: &str = "#3a434d";
 /// The layers `web/mapcanvas.js` asks what the pointer is on: keep these names in step with it.
 pub const AREAS_FILL: &str = "areas-fill";
 pub const AREAS_VERTEX: &str = "areas-vertex";
@@ -357,7 +357,21 @@ pub fn stop_layers() -> String {
 /// The roads around the place: a thin plain line, one layer for each theme, shown by the map's `theme` global state.
 /// No casing, no status, no feature state: nothing in it is a place.
 pub fn context_layers() -> String {
-    todo!()
+    let width = json!(["interpolate", ["linear"], ["zoom"], 12, 1, 18, 3]);
+    let shown = |on: &str, off: &str| json!(["match", ["global-state", "theme"], "dark", on, off]);
+    json!([
+        {
+            "id": "context-light", "type": "line", "source": CONTEXT,
+            "layout": { "visibility": shown("none", "visible"), "line-join": "round", "line-cap": "round" },
+            "paint": { "line-color": CONTEXT_LIGHT, "line-width": width }
+        },
+        {
+            "id": "context-dark", "type": "line", "source": CONTEXT,
+            "layout": { "visibility": shown("visible", "none"), "line-join": "round", "line-cap": "round" },
+            "paint": { "line-color": CONTEXT_DARK, "line-width": width }
+        }
+    ])
+    .to_string()
 }
 
 /// The outline being drawn: its area once it can close, its dashed path, and its corners (the first larger).

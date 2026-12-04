@@ -608,8 +608,15 @@ pub fn draft(corners: &[LonLat]) -> String {
 /// The roads around the place, as context: one plain line for each line of `[lon, lat]` points, with no `hot` id and
 /// no status, so it is neither pressed nor coloured as a place. A line of fewer than two points is left out.
 pub fn context(lines: &[Vec<[f64; 2]>]) -> String {
-    let _ = lines;
-    todo!()
+    let features: Vec<Value> = lines
+        .iter()
+        .filter(|line| line.len() >= 2)
+        .map(|line| {
+            let coordinates: Vec<[f64; 2]> = line.iter().map(|p| [r6(p[0]), r6(p[1])]).collect();
+            json!({ "type": "Feature", "properties": {}, "geometry": { "type": "LineString", "coordinates": coordinates } })
+        })
+        .collect();
+    json!({ "type": "FeatureCollection", "features": features }).to_string()
 }
 
 /// West, south, east and north of everything the places draw, in degrees.

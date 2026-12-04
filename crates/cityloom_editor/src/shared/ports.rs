@@ -1298,8 +1298,7 @@ impl Mapper for FakeMapper {
         self.sent.set((self.sent.get().0, self.sent.get().1 + 1));
     }
     fn set_context(&self, layers: &str, data: &str) {
-        let _ = (layers, data);
-        todo!()
+        self.calls.borrow_mut().push(MapCall::Context { layers: layers.into(), data: data.into() });
     }
     fn centre(&self) -> [f64; 2] {
         self.centre.get()

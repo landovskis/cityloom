@@ -408,6 +408,8 @@ pub struct MapVm {
     report_running: Cell<bool>,
     /// Whether the last report attempt failed: the page shows `map-report-failed` until the next attempt or a dismissal.
     report_failed: ArcRwSignal<bool>,
+    /// The roads around the place, as `[lon, lat]` lines, once they have come: drawn as context, read by nothing else.
+    context: RefCell<Vec<Vec<[f64; 2]>>>,
     /// In the tests: how many streets were read to check them against an area's rule.
     #[cfg(test)]
     editors_read: Cell<usize>,
@@ -469,6 +471,7 @@ impl MapVm {
             area_findings: RefCell::new(None),
             report_running: Cell::new(false),
             report_failed: ArcRwSignal::new(false),
+            context: RefCell::new(Vec::new()),
             #[cfg(test)]
             editors_read: Cell::new(0),
         })
@@ -1295,6 +1298,7 @@ impl MapVm {
         }
         self.canvas.set(CanvasState::Ready);
         self.sync_places();
+        self.send_context();
         self.fit();
         self.sync_areas();
     }
@@ -1328,8 +1332,21 @@ impl MapVm {
     /// The roads around the place, as `[lon, lat]` lines, to be drawn under the places as context: kept for the page's
     /// life and sent to the map once it is ready. They are neither places nor part of the city: nothing else reads them.
     pub fn show_context(&self, lines: Vec<Vec<[f64; 2]>>) {
-        let _ = lines;
-        todo!()
+        if lines.is_empty() {
+            return;
+        }
+        *self.context.borrow_mut() = lines;
+        if self.canvas.get_untracked() == CanvasState::Ready {
+            self.send_context();
+        }
+    }
+
+    /// Sends the context kept, if there is any, to the map: once, which holds it across a new style.
+    fn send_context(&self) {
+        let lines = self.context.borrow();
+        if !lines.is_empty() {
+            self.ports.mapper.set_context(&style::context_layers(), &overlay::context(&lines));
+        }
     }
 
     /// Sends the place the pointer or the focus is on to the map.
