@@ -1,4 +1,5 @@
-//! Linear, read through its GraphQL API with a read-only key.
+//! Linear, through its GraphQL API. The read methods use a read-only key; the
+//! write methods (see `write.rs`) need a key with write access.
 
 use std::time::Duration;
 
@@ -35,7 +36,7 @@ impl LinearClient {
         self
     }
 
-    fn query(&self, query: &str, variables: Value) -> Result<Value, SourceError> {
+    pub(crate) fn query(&self, query: &str, variables: Value) -> Result<Value, SourceError> {
         // A personal API key is sent as it is, without `Bearer`.
         let mut response =
             self.agent.post(&self.base_url).header("Authorization", self.token.expose()).send_json(json!({ "query": query, "variables": variables })).map_err(
@@ -50,6 +51,12 @@ impl LinearClient {
             return Err(SourceError::Malformed(format!("GraphQL errors: {}", messages.join("; "))));
         }
         body.get("data").cloned().ok_or_else(|| SourceError::Malformed("no data in the answer".to_string()))
+    }
+
+    /// The Linear user id the key belongs to.
+    pub fn viewer_id(&self) -> Result<String, SourceError> {
+        let data = self.query("query { viewer { id } }", json!({}))?;
+        data.pointer("/viewer/id").and_then(Value::as_str).filter(|id| !id.is_empty()).map(str::to_string).ok_or_else(|| missing("the key's user"))
     }
 
     /// The rest of an issue's comments after the first page.
@@ -212,44 +219,7 @@ fn parse_time(s: &str) -> Result<i64, SourceError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::net::TcpListener;
-
-    /// A local server: `handler(authorization, request json)` gives (status, body).
-    fn serve(handler: impl Fn(&str, &Value) -> (u16, String) + Send + 'static) -> String {
-        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let url = format!("http://{}/graphql", listener.local_addr().unwrap());
-        std::thread::spawn(move || {
-            for stream in listener.incoming() {
-                let Ok(mut stream) = stream else { continue };
-                let mut reader = BufReader::new(stream.try_clone().unwrap());
-                let (mut length, mut auth) = (0usize, String::new());
-                loop {
-                    let mut line = String::new();
-                    if reader.read_line(&mut line).unwrap_or(0) == 0 || line.trim().is_empty() {
-                        break;
-                    }
-                    let lower = line.to_ascii_lowercase();
-                    if let Some(v) = lower.strip_prefix("content-length:") {
-                        length = v.trim().parse().unwrap();
-                    }
-                    if lower.starts_with("authorization:") {
-                        auth = line["authorization:".len()..].trim().to_string();
-                    }
-                }
-                let mut body = vec![0; length];
-                reader.read_exact(&mut body).unwrap();
-                let request: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
-                let (status, answer) = handler(&auth, &request);
-                let _ = write!(
-                    stream,
-                    "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{answer}",
-                    answer.len()
-                );
-            }
-        });
-        url
-    }
+    use crate::testutil::serve;
 
     /// 2026-12-02 10:00:00 UTC.
     const SINCE: i64 = 1_796_205_600 - 7 * 86_400;
@@ -294,6 +264,18 @@ mod tests {
         assert_eq!(issues[0].comments[1].created_at, 1_796_120_700_500, "milliseconds are kept");
         assert_eq!(issues[0].comments[0].author, "user-1", "the author is the Linear user id");
         assert_eq!(issues[0].comments[1].author, "", "no user: no author");
+    }
+
+    #[test]
+    fn the_viewer_is_the_user_the_key_belongs_to() {
+        let url = serve(|auth, req| {
+            assert_eq!(auth, "lin_api_SECRET");
+            assert!(req["query"].as_str().unwrap().contains("viewer"));
+            (200, json!({"data": {"viewer": {"id": "u-9"}}}).to_string())
+        });
+        assert_eq!(client(url).viewer_id().unwrap(), "u-9");
+        let url = serve(|_, _| (200, json!({"data": {"viewer": null}}).to_string()));
+        assert!(client(url).viewer_id().is_err());
     }
 
     #[test]

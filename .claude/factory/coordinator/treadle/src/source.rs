@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::path::Path;
+use std::time::Duration;
 
 use treadle_core::facts::{IssueFacts, PrFacts, RawIssue, WorktreeFacts};
 use treadle_core::record::parse_record;
@@ -102,6 +103,24 @@ pub fn to_facts(raw: &RawIssue, pr: Option<PrFacts>, merged_pr: bool, wt: Option
         worktree: wt,
         pr,
         merged_pr,
+    }
+}
+
+/// Tries a git command takes when the main checkout is locked.
+const TRIES: usize = 5;
+
+/// Runs the command again, `pause` apart, while it fails on a lock (`cannot
+/// lock ref`, `index.lock`), up to five tries; any other error returns at once.
+pub fn with_retries(pause: Duration, mut attempt: impl FnMut() -> Result<String, SourceError>) -> Result<String, SourceError> {
+    let mut tries = 1;
+    loop {
+        match attempt() {
+            Err(SourceError::Command(text)) if tries < TRIES && (text.contains("cannot lock ref") || text.contains("index.lock")) => {
+                tries += 1;
+                std::thread::sleep(pause);
+            }
+            other => return other,
+        }
     }
 }
 

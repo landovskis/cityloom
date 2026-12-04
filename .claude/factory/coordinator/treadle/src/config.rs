@@ -21,6 +21,14 @@ pub struct Config {
     pub caps_awaiting_approval: u32,
     pub rounds_accept: u32,
     pub worktrees: PathBuf,
+    /// The repository's main checkout (the `--root`), where git's worktrees and branches are managed.
+    pub main_checkout: PathBuf,
+    /// `linear.states.done`.
+    pub done_state: String,
+    /// `linear.labels.feasible`.
+    pub feasible_label: String,
+    /// `linear.labels.deployFailed`.
+    pub deploy_failed_label: String,
     pub projects: Vec<ProjectConfig>,
     pub db_path: PathBuf,
     pub linear_token_file: PathBuf,
@@ -114,13 +122,19 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
     let working = text(f, "linear.states.working", &mut problems);
     let review = text(f, "linear.states.review", &mut problems);
     let done = text(f, "linear.states.done", &mut problems);
+    let done_state = done.clone();
     let mut closed = vec![done];
     for extra in ["Canceled", "Duplicate"] {
         if !closed.iter().any(|c| c == extra) {
             closed.push(extra.to_string());
         }
     }
-    let wait_labels = ["needsReview", "needsSetup", "deployFailed", "blocked"].iter().map(|k| text(f, &format!("linear.labels.{k}"), &mut problems)).collect();
+    let deploy_failed_label = text(f, "linear.labels.deployFailed", &mut problems);
+    let mut wait_labels = Vec::new();
+    for key in ["needsReview", "needsSetup", "deployFailed", "blocked"] {
+        wait_labels.push(if key == "deployFailed" { deploy_failed_label.clone() } else { text(f, &format!("linear.labels.{key}"), &mut problems) });
+    }
+    let feasible_label = text(f, "linear.labels.feasible", &mut problems);
     let repo = text(f, "github.repo", &mut problems);
     let worktrees = text(f, "worktrees", &mut problems);
     let caps_in_flight = count(f, "caps.inFlight", &mut problems);
@@ -199,10 +213,28 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
         caps_awaiting_approval,
         rounds_accept,
         worktrees: root.join(worktrees),
+        main_checkout: root.to_path_buf(),
+        done_state,
+        feasible_label,
+        deploy_failed_label,
         projects,
         db_path,
         linear_token_file,
     })
+}
+
+/// Who runs a loop, from `.claude/factory/owners.json` under `root`: `"skill"`
+/// (the session's skill) or `"treadle"`. A file that cannot be read, that is not
+/// JSON, or that gives the loop no such value is an error, never a default.
+pub fn owner(root: &Path, loop_name: &str) -> Result<String, String> {
+    let path = root.join(".claude").join("factory").join("owners.json");
+    let text = std::fs::read_to_string(&path).map_err(|e| format!("{} cannot be read: {e}", path.display()))?;
+    let owners: Value = serde_json::from_str(&text).map_err(|e| format!("{} is not valid JSON: {e}", path.display()))?;
+    match owners.get(loop_name) {
+        None => Err(format!("{} has no owner for the {loop_name} loop", path.display())),
+        Some(Value::String(s)) if s == "skill" || s == "treadle" => Ok(s.clone()),
+        Some(other) => Err(format!("{}: the owner of the {loop_name} loop must be \"skill\" or \"treadle\", not {other}", path.display())),
+    }
 }
 
 /// Checks that the token file exists and that only its owner can use it. The
@@ -277,6 +309,27 @@ mod tests {
     }
 
     #[test]
+    fn an_unreadable_or_unknown_owners_value_is_an_error() {
+        let (dir, _) = setup();
+        let root = dir.path();
+        // Missing file.
+        assert!(owner(root, "deploy").unwrap_err().contains("cannot be read"));
+        let write = |body: &str| fs::write(root.join(".claude/factory/owners.json"), body).unwrap();
+        write("not json");
+        assert!(owner(root, "deploy").unwrap_err().contains("not valid JSON"));
+        write(r#"{"deploy": "robot"}"#);
+        assert!(owner(root, "deploy").unwrap_err().contains("must be \"skill\" or \"treadle\""));
+        write(r#"{"deploy": 3}"#);
+        assert!(owner(root, "deploy").is_err());
+        write(r#"{"merge": "treadle"}"#);
+        assert!(owner(root, "deploy").unwrap_err().contains("no owner for the deploy loop"));
+        write(r#"{"deploy": "skill"}"#);
+        assert_eq!(owner(root, "deploy").unwrap(), "skill");
+        write(r#"{"deploy": "treadle"}"#);
+        assert_eq!(owner(root, "deploy").unwrap(), "treadle");
+    }
+
+    #[test]
     fn loads_the_committed_factory_config() {
         // The real file, not a copy: the manifest sits at
         // .claude/factory/coordinator/treadle/.
@@ -301,6 +354,38 @@ mod tests {
         assert_eq!(cfg.place.wait_labels.len(), 4);
         assert_eq!(cfg.allowed_authors, ["alex"]);
         assert_eq!(cfg.projects[0].linear_project_id, "p1");
+    }
+
+    #[test]
+    fn the_deploy_loops_names_come_from_the_factory_config() {
+        let (dir, token) = setup();
+        let toml = toml_for(dir.path(), &good_toml(&token));
+        let cfg = load(dir.path(), &toml).expect("loads");
+        assert_eq!(cfg.done_state, "Done");
+        assert_eq!(cfg.place.working, "In Progress");
+        assert_eq!(cfg.feasible_label, "feasible");
+        assert_eq!(cfg.deploy_failed_label, "deploy-failed");
+        assert_eq!(cfg.main_checkout, dir.path());
+    }
+
+    #[test]
+    fn a_missing_feasible_label_is_a_problem() {
+        let (dir, token) = setup();
+        let factory = dir.path().join(".claude/factory/config.json");
+        fs::write(&factory, FIXTURE.replace("\"feasible\": \"feasible\",", "")).unwrap();
+        let toml = toml_for(dir.path(), &good_toml(&token));
+        let problems = load(dir.path(), &toml).unwrap_err();
+        assert!(problems.iter().any(|p| p.contains("linear.labels.feasible")), "{problems:?}");
+    }
+
+    #[test]
+    fn a_missing_deploy_failed_label_is_one_problem_not_an_empty_name() {
+        let (dir, token) = setup();
+        let factory = dir.path().join(".claude/factory/config.json");
+        fs::write(&factory, FIXTURE.replace("\"deployFailed\": \"deploy-failed\",", "")).unwrap();
+        let toml = toml_for(dir.path(), &good_toml(&token));
+        let problems = load(dir.path(), &toml).unwrap_err();
+        assert_eq!(problems.iter().filter(|p| p.contains("linear.labels.deployFailed")).count(), 1, "{problems:?}");
     }
 
     #[test]

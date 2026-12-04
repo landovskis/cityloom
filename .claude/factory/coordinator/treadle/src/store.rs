@@ -24,6 +24,20 @@ pub struct Decision {
     pub at: i64,
 }
 
+/// One thing the deploy pass did to an issue (or tried to), at `at` (seconds
+/// since the Unix epoch).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeployAction {
+    pub repo: String,
+    pub identifier: String,
+    pub merge_sha: String,
+    /// `deployed`, `nothing_to_deploy`, `handed_back` or `finished`.
+    pub action: String,
+    /// What was done, or the step that failed and why.
+    pub detail: String,
+    pub at: i64,
+}
+
 #[derive(Debug)]
 pub struct StoreError(String);
 
@@ -61,6 +75,14 @@ impl Store {
                 owner TEXT NOT NULL,
                 at INTEGER NOT NULL,
                 PRIMARY KEY (repo, project_id, identifier, at)
+            );
+            CREATE TABLE IF NOT EXISTS deploy_actions (
+                repo TEXT NOT NULL,
+                identifier TEXT NOT NULL,
+                merge_sha TEXT NOT NULL,
+                action TEXT NOT NULL,
+                detail TEXT NOT NULL,
+                at INTEGER NOT NULL
             )",
         )?;
         Ok(Store { db })
@@ -73,6 +95,27 @@ impl Store {
             params![d.key.repo, d.project, d.key.identifier, format!("{:?}", d.place), loop_name(d.owner), d.at],
         )?;
         Ok(())
+    }
+
+    /// Records one deploy action; every pass's action is a row of its own.
+    pub fn record_deploy_action(&self, a: &DeployAction) -> Result<(), StoreError> {
+        self.db.execute(
+            "INSERT INTO deploy_actions (repo, identifier, merge_sha, action, detail, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![a.repo, a.identifier, a.merge_sha, a.action, a.detail, a.at],
+        )?;
+        Ok(())
+    }
+
+    /// The stored deploy actions, oldest first.
+    #[cfg(test)]
+    pub fn deploy_actions(&self) -> Vec<DeployAction> {
+        let mut stmt = self.db.prepare("SELECT repo, identifier, merge_sha, action, detail, at FROM deploy_actions ORDER BY rowid").unwrap();
+        stmt.query_map([], |r| {
+            Ok(DeployAction { repo: r.get(0)?, identifier: r.get(1)?, merge_sha: r.get(2)?, action: r.get(3)?, detail: r.get(4)?, at: r.get(5)? })
+        })
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
     }
 
     /// The stored rows as `(project_id, identifier, place, owner, at)`, oldest first.
@@ -114,5 +157,24 @@ mod tests {
         store.record(&decision(7, 100)).unwrap();
         store.record(&decision(7, 200)).unwrap();
         assert_eq!(store.rows().len(), 2);
+    }
+
+    #[test]
+    fn a_deploy_action_is_stored_and_a_repeat_is_a_second_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("t.db")).unwrap();
+        let action = DeployAction {
+            repo: "o/r".into(),
+            identifier: "CLM-7".into(),
+            merge_sha: "abc".into(),
+            action: "deployed".into(),
+            detail: "posted, closed".into(),
+            at: 100,
+        };
+        store.record_deploy_action(&action).unwrap();
+        store.record_deploy_action(&DeployAction { at: 200, ..action.clone() }).unwrap();
+        assert_eq!(store.deploy_actions(), vec![action.clone(), DeployAction { at: 200, ..action }]);
+        // The decisions table is untouched.
+        assert!(store.rows().is_empty());
     }
 }

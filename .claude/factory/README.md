@@ -38,6 +38,7 @@ Each issue is owned by one loop at a time, read from its records and its Linear 
 - **One machine.** The worktrees, the red commits and `cargo-mutants` live in the main checkout's folder: the implement, merge and deploy loops run in sessions on the machine that holds them (the deploy loop removes the worktrees). The intake touches no worktree and may run anywhere Linear answers.
 - **Room.** The intake takes issues only while the queue finds room (`caps.inFlight`, `caps.awaitingApproval`), and the room counts every issue in `linear.states.working`, planned or building, so the implement loop is never given more than it may build. The implement loop opens a PR only while fewer than `caps.awaitingApproval` are open.
 - **The main checkout's git** is shared by every loop: its commands take their turn (**Side by side**).
+- **One owner per loop.** `.claude/factory/owners.json` is the one place a loop's owner is set: `"deploy": "skill"` leaves the deploy loop to `factory-deploy`, `"deploy": "treadle"` gives it to Treadle (`treadle deploy once --apply`, scheduled by `.claude/factory/coordinator/treadle.deploy.plist.example`), and Treadle refuses `--apply` for a loop it does not own (`treadle deploy once` without `--apply` is a dry run: it changes nothing in Linear, the worktrees or the Treadle database; `origin/main` is fetched, which updates its remote-tracking ref). Rolling back is setting it to `"skill"` again. Change the owner between passes: a pass already running finishes under the old owner.
 
 ## Status
 

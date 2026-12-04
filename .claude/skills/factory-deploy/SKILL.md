@@ -13,6 +13,8 @@ One pass of the factory's deploy loop (README, **Four loops**): for every factor
 
 README, **Before a pass**, steps 1, 2 and 4: the configuration, the App's token (to read the PRs and runs) and Linear. It runs no test, so it needs no database; `git fetch -q origin` is needed only for the worktree's removal.
 
+If `.claude/factory/owners.json` says `"deploy": "treadle"`, say so and stop this pass: Treadle owns the deploy loop (README, **Four loops**).
+
 ## 1. Read where everything is
 
 Read in the order of these three steps.
