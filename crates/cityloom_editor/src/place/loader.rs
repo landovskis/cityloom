@@ -100,9 +100,54 @@ impl Loader {
     /// neither read nor written. `done` is called once, when every tile has answered; a tile that cannot be had or
     /// read is left out, and with no index, or a place no tile holds, the context is empty.
     pub fn context(&self, area: &Area, done: impl FnOnce(Vec<Vec<[f64; 2]>>) + 'static) {
-        let _ = (area, done);
-        todo!()
+        let (fetcher, rect) = (self.ports.fetcher.clone(), area.bounds());
+        self.ports.fetcher.fetch(
+            tiles::INDEX_URL,
+            None,
+            Box::new(move |index| {
+                let Ok(Ok(index)) = index.map(|body| tiles::Index::parse(&body)) else { return done(Vec::new()) };
+                let urls = index.tiles_touching(rect);
+                if urls.is_empty() {
+                    return done(Vec::new());
+                }
+                let answers: Rc<RefCell<Vec<Option<Fetched>>>> = Rc::new(RefCell::new(vec![None; urls.len()]));
+                let done = Rc::new(RefCell::new(Some(done)));
+                for (i, url) in urls.iter().enumerate() {
+                    let (answers, done) = (answers.clone(), done.clone());
+                    fetcher.fetch(
+                        url,
+                        None,
+                        Box::new(move |fetched| {
+                            let all = {
+                                let mut answers = answers.borrow_mut();
+                                answers[i] = Some(fetched);
+                                if answers.iter().any(Option::is_none) {
+                                    return;
+                                }
+                                answers.drain(..).flatten().collect::<Vec<_>>()
+                            };
+                            let Some(done) = done.borrow_mut().take() else { return };
+                            done(around(all, &rect.frame()));
+                        }),
+                    );
+                }
+            }),
+        );
     }
+}
+
+/// The roads of the tiles fetched, merged by id, outside `rect`: a tile that could not be had, or read, or whose frame
+/// is not the first one's, is left out.
+fn around(fetched: Vec<Fetched>, rect: &cityloom_model::Frame) -> Vec<Vec<[f64; 2]>> {
+    let mut merged: Option<NetworkTile> = None;
+    for tile in fetched.into_iter().filter_map(|f| f.ok().and_then(|bytes| serde_json::from_slice::<NetworkTile>(&bytes).ok())) {
+        match &mut merged {
+            None => merged = Some(tile),
+            Some(m) if m.frame != tile.frame => {}
+            Some(m) => m.network.absorb(&tile.network),
+        }
+    }
+    merged.map_or_else(Vec::new, |m| m.network.lines_outside(&m.frame, rect))
 }
 
 /// Reads the tiles fetched from `urls`, merges them by id, and keeps what lies in the area's box with `checksum`.
