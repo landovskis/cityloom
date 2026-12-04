@@ -188,9 +188,65 @@ impl Network {
     /// taken out: one line for each stretch outside, a cut end lying on `rect`'s edge. A road wholly inside gives
     /// nothing, and a piece of fewer than two distinct points is left out. `from` is this network's frame.
     pub fn lines_outside(&self, from: &Frame, rect: &Frame) -> Vec<Vec<[f64; 2]>> {
-        let _ = (from, rect);
-        todo!()
+        let degrees = Degrees::of(from);
+        let mut lines = Vec::new();
+        for road in &self.roads {
+            lines.extend(line_outside(&degrees.line(&road.points), rect));
+        }
+        lines
     }
+}
+
+/// The runs of a line, in degrees, that lie outside the box, in order: a run ends where the line goes into the box
+/// and the next starts where it comes out, each cut end put on the box's edge. A stretch that only touches the box
+/// is outside. A run of fewer than two distinct points is left out.
+fn line_outside(line: &[[f64; 2]], r: &Frame) -> Vec<Vec<[f64; 2]>> {
+    let cut = |a: [f64; 2], b: [f64; 2], t: f64| onto_edge([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], r);
+    let mut runs = Vec::new();
+    let mut open: Option<Vec<[f64; 2]>> = None;
+    let mut close = |run: Option<Vec<[f64; 2]>>| {
+        if let Some(mut run) = run {
+            run.dedup();
+            if run.len() >= 2 {
+                runs.push(run);
+            }
+        }
+    };
+    for w in line.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if a == b {
+            continue;
+        }
+        match clip_segment(a, b, r) {
+            Some((t0, t1)) if t1 > t0 => {
+                if t0 > 0.0 {
+                    let mut run = open.take().unwrap_or_else(|| vec![a]);
+                    run.push(cut(a, b, t0));
+                    close(Some(run));
+                } else {
+                    close(open.take());
+                }
+                if t1 < 1.0 {
+                    open = Some(vec![cut(a, b, t1), b]);
+                }
+            }
+            _ => open.get_or_insert_with(|| vec![a]).push(b),
+        }
+    }
+    close(open);
+    runs
+}
+
+/// A point cut at the box's edge put on it exactly: on the edge it lies nearest, within the box's span along it.
+fn onto_edge(p: [f64; 2], r: &Frame) -> [f64; 2] {
+    let [lon, lat] = [p[0].clamp(r.west, r.east), p[1].clamp(r.south, r.north)];
+    let edges = [
+        ((lon - r.west).abs(), [r.west, lat]),
+        ((r.east - lon).abs(), [r.east, lat]),
+        ((lat - r.south).abs(), [lon, r.south]),
+        ((r.north - lat).abs(), [lon, r.north]),
+    ];
+    edges.into_iter().min_by(|x, y| x.0.total_cmp(&y.0)).map_or([lon, lat], |(_, on)| on)
 }
 
 /// From a frame's metres to degrees, with its size worked out once.
