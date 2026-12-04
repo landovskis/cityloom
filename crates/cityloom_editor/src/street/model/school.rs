@@ -8,7 +8,7 @@
 //! Every figure is a placeholder, UNVERIFIED: the speed and the length of a school zone are CityLoom's own.
 
 use super::CalmingKind as Kind;
-use super::calming::*;
+use super::calming::CalmingKindExt;
 use super::zones::MIN_ZONE_MM;
 use super::{Arg, Editor, Pick, Said, Segment, Speed, snap};
 use cityloom_model::street::speed_in;
@@ -134,6 +134,7 @@ impl Editor {
 mod tests {
     use super::*;
     use crate::street::model::StreetExt;
+    use crate::street::model::calming::DEFAULT_TABLE_MM;
     use crate::street::model::{Side, Speed, Street, Template, ZoneEnd, ZoneFrame};
 
     fn editor(length_mm: i32, speed: Speed) -> Editor {
