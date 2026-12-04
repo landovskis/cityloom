@@ -16,7 +16,7 @@ use super::stop::{bus_lane, stand};
 use super::{Arg, Check, Editor, SNAP_MM, Said, Segment, ZoneEnd, ZoneFrame, snap, total};
 use crate::shared::catalogue::{KINDS, REGIONS, is_roadway};
 
-use crate::standards::model::{Field, figure_mm, figure_mm2};
+use crate::standards::model::{Field, TREE_SPACING_MM, figure_mm, figure_mm2};
 
 /// The narrowest a default tree pit is made to leave the walkway beside it, in millimetres; a sidewalk that would
 /// leave less gets the pit as wide as itself.
@@ -84,15 +84,12 @@ impl TreeSizeExt for TreeSize {
         }
     }
 
-    /// The width of the crown, which is also the spacing between trees, as the standards in force have it.
+    /// The width of the crown, as the 2.5D draws it: the built-in spacing between trees, whatever a profile sets (a
+    /// spacing standard says how far apart trees stand, not how big one is).
     ///
-    /// UNVERIFIED (placeholder): built in, 6 000, 8 000 and 10 000 mm (`TREE_SPACING_MM`).
+    /// UNVERIFIED (placeholder): 6 000, 8 000 and 10 000 mm (`TREE_SPACING_MM`).
     fn canopy_mm(self) -> i32 {
-        figure_mm(match self {
-            TreeSize::S => Field::TreeSpacingS,
-            TreeSize::M => Field::TreeSpacingM,
-            TreeSize::L => Field::TreeSpacingL,
-        })
+        TREE_SPACING_MM[size_index(self)]
     }
 
     /// The side of the square pit a new tree of this size is given, enough soil for its size.
@@ -116,6 +113,24 @@ impl TreeSizeExt for TreeSize {
             TreeSize::L => Field::TreeSoilL,
         })
     }
+}
+
+/// Where a size is in the per-size built-in figures (`TREE_SPACING_MM`): small, medium, large.
+fn size_index(size: TreeSize) -> usize {
+    match size {
+        TreeSize::S => 0,
+        TreeSize::M => 1,
+        TreeSize::L => 2,
+    }
+}
+
+/// How far apart two trees of `size` stand, trunk to trunk, as the standards in force have it (`green-spacing`).
+fn spacing_mm(size: TreeSize) -> i32 {
+    figure_mm(match size {
+        TreeSize::S => Field::TreeSpacingS,
+        TreeSize::M => Field::TreeSpacingM,
+        TreeSize::L => Field::TreeSpacingL,
+    })
 }
 
 /// Why a change to the elements was refused.
@@ -894,7 +909,7 @@ impl Editor {
                         continue;
                     }
                     let gap = centre_gap_mm(g, o);
-                    let need = size.canopy_mm().max(o_size.canopy_mm());
+                    let need = spacing_mm(size).max(spacing_mm(o_size));
                     if gap < need {
                         let osegs = content.sections_over(o.from_mm, o.to_mm(), length_mm);
                         let named = o.named(osegs.first().copied().unwrap_or(&content.segments));
