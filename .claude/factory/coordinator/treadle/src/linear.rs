@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use treadle_core::facts::{IssueKey, RawIssue};
 use treadle_core::record::Comment;
 
-use crate::source::{IssueSource, SecretString, SourceError};
+use crate::source::{IssueReader, IssueSource, IssueText, SecretString, SourceError};
 
 pub const LINEAR_URL: &str = "https://api.linear.app/graphql";
 const PAGE: u32 = 50;
@@ -122,6 +122,78 @@ impl IssueSource for LinearClient {
             let page = data.get("issues").ok_or_else(|| missing("issues"))?;
             for node in page.get("nodes").and_then(Value::as_array).ok_or_else(|| missing("issues.nodes"))? {
                 issues.push(self.raw_issue(node)?);
+            }
+            match next_cursor(page, after.as_deref(), pages)? {
+                Some(c) => after = Some(c),
+                None => break,
+            }
+        }
+        Ok(issues)
+    }
+}
+
+const TEXT_FIELDS: &str = "id identifier title description labels { nodes { name } }";
+
+impl LinearClient {
+    /// An issue node as a station is shown it, with every page of its comments.
+    fn issue_text(&self, node: &Value) -> Result<IssueText, SourceError> {
+        let text = |p: &str| node.pointer(p).and_then(Value::as_str).map(str::to_string);
+        let id = text("/id").ok_or_else(|| missing("id"))?;
+        let comments_page = node.pointer("/comments").ok_or_else(|| missing("comments"))?;
+        let mut comments = comments_of(comments_page)?;
+        if let Some(cursor) = next_cursor(comments_page, None, 1)? {
+            self.more_comments(&id, cursor, &mut comments)?;
+        }
+        Ok(IssueText {
+            identifier: text("/identifier").ok_or_else(|| missing("identifier"))?,
+            title: text("/title").ok_or_else(|| missing("title"))?,
+            description: text("/description").unwrap_or_default(),
+            labels: node
+                .pointer("/labels/nodes")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|l| l.get("name")?.as_str().map(str::to_string))
+                .collect(),
+            comments,
+        })
+    }
+}
+
+impl IssueReader for LinearClient {
+    fn issue(&self, identifier: &str) -> Result<IssueText, SourceError> {
+        // Linear takes an identifier such as `CLM-12` where an id is asked for.
+        let query = format!("query($id: String!) {{ issue(id: $id) {{ {TEXT_FIELDS} comments(first: {PAGE}) {{ {COMMENT_FIELDS} }} }} }}");
+        let data = self.query(&query, json!({ "id": identifier }))?;
+        match data.get("issue").filter(|node| !node.is_null()) {
+            Some(node) => self.issue_text(node),
+            None => Err(SourceError::Malformed(format!("issue {identifier} was not found"))),
+        }
+    }
+
+    fn recent_with_labels(&self, team: &str, labels: &[String], limit: usize) -> Result<Vec<IssueText>, SourceError> {
+        let mut issues = Vec::new();
+        if limit == 0 {
+            return Ok(issues);
+        }
+        let size = limit.min(PAGE as usize);
+        let query = format!(
+            "query($team: String!, $labels: [String!], $after: String) {{ \
+             issues(first: {size}, after: $after, orderBy: createdAt, filter: {{ team: {{ name: {{ eq: $team }} }}, labels: {{ name: {{ in: $labels }} }} }}) {{ \
+             nodes {{ {TEXT_FIELDS} comments(first: {PAGE}) {{ {COMMENT_FIELDS} }} }} pageInfo {{ hasNextPage endCursor }} }} }}"
+        );
+        let mut after: Option<String> = None;
+        for pages in 1.. {
+            let data = self.query(&query, json!({ "team": team, "labels": labels, "after": after }))?;
+            let page = data.get("issues").ok_or_else(|| missing("issues"))?;
+            for node in page.get("nodes").and_then(Value::as_array).ok_or_else(|| missing("issues.nodes"))? {
+                if issues.len() == limit {
+                    return Ok(issues);
+                }
+                issues.push(self.issue_text(node)?);
+            }
+            if issues.len() == limit {
+                return Ok(issues);
             }
             match next_cursor(page, after.as_deref(), pages)? {
                 Some(c) => after = Some(c),
@@ -397,5 +469,90 @@ mod tests {
     fn a_time_is_formatted_for_a_linear_filter() {
         assert_eq!(iso_time(0), "1970-01-01T00:00:00Z");
         assert_eq!(iso_time(SINCE), "2026-11-25T10:00:00Z");
+    }
+
+    fn text_node(n: usize, labels: &[&str], comments: Value) -> Value {
+        json!({"id": format!("id-{n}"), "identifier": format!("CLM-{n}"), "title": format!("Title {n}"), "description": format!("Description {n}"),
+            "labels": {"nodes": labels.iter().map(|l| json!({"name": l})).collect::<Vec<_>>()}, "comments": comments})
+    }
+
+    fn one_page(comments: Vec<Value>) -> Value {
+        json!({"nodes": comments, "pageInfo": {"hasNextPage": false, "endCursor": null}})
+    }
+
+    #[test]
+    fn one_issue_is_read_by_identifier_with_description_labels_and_every_comment() {
+        let url = serve(|auth, req| {
+            assert_eq!(auth, "lin_api_SECRET");
+            let query = req["query"].as_str().unwrap();
+            assert!(query.trim_start().starts_with("query") && !query.contains("mutation"), "{query}");
+            let vars = &req["variables"];
+            assert!(vars["after"].is_null() == (query.contains("description") && query.contains("labels")), "{query}");
+            assert!(query.contains("user { id }"), "{query}");
+            let page = |from: usize, to: usize, next: Option<&str>| json!({"nodes": (from..to).map(comment).collect::<Vec<_>>(), "pageInfo": {"hasNextPage": next.is_some(), "endCursor": next}});
+            let answer = if vars["after"].is_null() {
+                assert_eq!(vars["id"], "CLM-7");
+                json!({"data": {"issue": text_node(7, &["bug", "S-feasible"], page(0, 50, Some("k1")))}})
+            } else {
+                assert_eq!((vars["id"].as_str(), vars["after"].as_str()), (Some("id-7"), Some("k1")));
+                json!({"data": {"issue": {"comments": page(50, 60, None)}}})
+            };
+            (200, answer.to_string())
+        });
+        let issue = client(url).issue("CLM-7").unwrap();
+        assert_eq!((issue.identifier.as_str(), issue.title.as_str(), issue.description.as_str()), ("CLM-7", "Title 7", "Description 7"));
+        assert_eq!(issue.labels, ["bug", "S-feasible"]);
+        assert_eq!(issue.comments.len(), 60);
+        assert_eq!(issue.comments[59].body, "comment 59");
+    }
+
+    #[test]
+    fn an_issue_with_no_description_has_an_empty_one_and_an_unknown_issue_is_an_error() {
+        let url = serve(|_, _| {
+            let mut node = text_node(7, &[], one_page(vec![]));
+            node["description"] = Value::Null;
+            (200, json!({"data": {"issue": node}}).to_string())
+        });
+        assert_eq!(client(url).issue("CLM-7").unwrap().description, "");
+        let url = serve(|_, _| (200, json!({"data": {"issue": null}}).to_string()));
+        assert!(matches!(client(url).issue("CLM-404"), Err(SourceError::Malformed(m)) if m.contains("CLM-404")));
+    }
+
+    #[test]
+    fn recent_issues_with_the_labels_are_paged_and_cut_at_the_limit() {
+        let calls = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = calls.clone();
+        let url = serve(move |_, req| {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let query = req["query"].as_str().unwrap();
+            assert!(query.trim_start().starts_with("query") && !query.contains("mutation"), "{query}");
+            assert!(
+                query.contains("orderBy: createdAt") && query.contains("labels: { name: { in: $labels } }") && query.contains("team: { name: { eq: $team } }"),
+                "{query}"
+            );
+            let vars = &req["variables"];
+            assert_eq!((vars["team"].as_str(), &vars["labels"]), (Some("Cityloom"), &json!(["a", "b", "c"])));
+            let page = |from: usize, next: Option<&str>| {
+                let nodes: Vec<Value> = (from..from + 2).map(|n| text_node(n, &["a"], one_page(vec![comment(n)]))).collect();
+                json!({"data": {"issues": {"nodes": nodes, "pageInfo": {"hasNextPage": next.is_some(), "endCursor": next}}}})
+            };
+            let answer = match vars["after"].as_str() {
+                None => page(10, Some("p1")),
+                Some("p1") => page(8, Some("p2")),
+                other => panic!("a third page was asked for ({other:?}): the limit was reached"),
+            };
+            (200, answer.to_string())
+        });
+        let issues = client(url).recent_with_labels("Cityloom", &["a".into(), "b".into(), "c".into()], 3).unwrap();
+        let ids: Vec<&str> = issues.iter().map(|i| i.identifier.as_str()).collect();
+        assert_eq!(ids, ["CLM-10", "CLM-11", "CLM-8"]);
+        assert_eq!(issues[0].comments.len(), 1);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn a_limit_of_zero_asks_for_nothing() {
+        let url = serve(|_, _| panic!("no request is made for a limit of 0"));
+        assert!(client(url).recent_with_labels("Cityloom", &["a".into()], 0).unwrap().is_empty());
     }
 }

@@ -1,3 +1,4 @@
+mod claude_cmd;
 mod cleanup;
 mod config;
 mod deploy_github;
@@ -6,13 +7,18 @@ mod gitfacts;
 mod github;
 mod linear;
 mod projects;
+mod runner;
+mod sandbox;
+mod selfcheck;
 mod shadow;
 mod site;
 mod source;
+mod source_repo;
 mod status;
 mod store;
 #[cfg(test)]
 mod testutil;
+mod triage_cmd;
 mod write;
 
 use std::path::{Path, PathBuf};
@@ -30,7 +36,12 @@ use treadle_core::trust::Trust;
 const USAGE: &str = "usage:
   treadle shadow once --config <treadle.toml> [--root <repository>]
   treadle shadow compare <status.md> --config <treadle.toml> [--root <repository>]
-  treadle deploy once [--apply] --config <treadle.toml> [--root <repository>]";
+  treadle deploy once [--apply] --config <treadle.toml> [--root <repository>]
+  treadle station run triage <ISSUE> --config <treadle.toml> [--root <repository>]
+  treadle triage compare [--limit <N>] --config <treadle.toml> [--root <repository>]";
+
+/// The exit code of a station command that Ctrl-C or SIGTERM ended (128 + SIGINT, as a shell reports it).
+const EXIT_INTERRUPTED: u8 = 130;
 
 /// The live site the deploy loop probes (`.claude/agents/deploy.md`, step 3).
 const SITE: &str = "https://cityloom.app";
@@ -43,9 +54,46 @@ struct Args {
     deploy: bool,
     /// `--apply`: act, when `owners.json` gives the loop to Treadle. Without it, a dry run.
     apply: bool,
+    /// `station run triage` or `triage compare`.
+    triage: Option<triage_cmd::TriageCmd>,
+}
+
+/// `station run triage <ISSUE>` and `triage compare [--limit N]`.
+fn parse_triage(args: &[String]) -> Result<Args, String> {
+    let mut rest = args.iter();
+    let command = match (rest.next().map(String::as_str), rest.next().map(String::as_str), rest.next().map(String::as_str)) {
+        (Some("station"), Some("run"), Some("triage")) => None,
+        (Some("triage"), Some("compare"), _) => Some(triage_cmd::DEFAULT_LIMIT),
+        _ => return Err(USAGE.to_string()),
+    };
+    // `triage compare` has no further positional word, so the third word was already an option.
+    let mut rest = args.iter().skip(if command.is_some() { 2 } else { 3 });
+    let (mut config, mut root, mut limit, mut identifier) = (None, PathBuf::from("."), command, None);
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--config" => config = Some(PathBuf::from(rest.next().ok_or("--config needs a file")?)),
+            "--root" => root = PathBuf::from(rest.next().ok_or("--root needs a folder")?),
+            "--limit" if limit.is_some() => {
+                let n = rest.next().ok_or("--limit needs a number")?;
+                limit = Some(n.parse::<usize>().ok().filter(|n| *n > 0).ok_or_else(|| format!("--limit must be a whole number above 0, not {n}"))?);
+            }
+            other if command.is_none() && identifier.is_none() && triage_cmd::valid_identifier(other) => identifier = Some(other.to_string()),
+            other => return Err(format!("unexpected argument {other}\n{USAGE}")),
+        }
+    }
+    let triage = match (limit, identifier) {
+        (Some(limit), None) => triage_cmd::TriageCmd::Compare { limit },
+        (None, Some(identifier)) => triage_cmd::TriageCmd::Run { identifier },
+        _ => return Err(format!("station run triage needs an issue identifier such as CLM-12\n{USAGE}")),
+    };
+    let config = config.ok_or_else(|| format!("--config is required\n{USAGE}"))?;
+    Ok(Args { status_file: None, config, root, deploy: false, apply: false, triage: Some(triage) })
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
+    if matches!(args.first().map(String::as_str), Some("station" | "triage")) {
+        return parse_triage(args);
+    }
     let mut rest = args.iter();
     let deploy = match rest.next().map(String::as_str) {
         Some("shadow") => false,
@@ -71,7 +119,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
         return Err(format!("compare needs a status file\n{USAGE}"));
     }
     let config = config.ok_or_else(|| format!("--config is required\n{USAGE}"))?;
-    Ok(Args { status_file, config, root, deploy, apply })
+    Ok(Args { status_file, config, root, deploy, apply, triage: None })
 }
 
 /// Runs one pass against the real sources. The token is read only once the
@@ -189,8 +237,53 @@ fn run_deploy(args: &Args) -> Result<bool, String> {
     Ok(ok)
 }
 
+/// The `[runner]` settings a station command needs, or the exit code and the problems (one per line).
+fn station_config_refusal(cfg: &Config) -> Result<&config::RunnerConfig, (u8, String)> {
+    cfg.runner().map_err(|problems| (triage_cmd::EXIT_REFUSED, problems.join("\n")))
+}
+
+/// Runs a triage command against the real Linear, `sbx`, git and clock. Returns the exit code.
+fn run_triage(args: &Args, command: &triage_cmd::TriageCmd) -> Result<u8, String> {
+    let cfg = config::load(&args.root, &args.config).map_err(|problems| problems.join("\n"))?;
+    let runner = station_config_refusal(&cfg).map_err(|(_, problems)| problems)?;
+    // The read-only key: Linear is only read.
+    let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
+    let secrets = vec![token.expose().to_string()];
+    let linear = linear::LinearClient::new(linear::LINEAR_URL.to_string(), token).with_repo(cfg.repo.clone());
+    let store = store::Store::open(&cfg.db_path).map_err(|e| e.to_string())?;
+    // Stations run sandboxes: an interrupt must end the running one and remove it, not leave Claude running.
+    sandbox::install_signal_handlers();
+    let sbx = sandbox::Sbx::new(sandbox::Process);
+    let now = || SystemTime::now().duration_since(UNIX_EPOCH).ok().and_then(|d| i64::try_from(d.as_secs()).ok()).unwrap_or(0);
+    let env = triage_cmd::Env {
+        cfg: &cfg,
+        runner,
+        root: &args.root,
+        issues: &linear,
+        sandbox: &sbx,
+        git: &sandbox::Process,
+        store: &store,
+        now: &now,
+        interrupted: &sandbox::interrupted,
+        secrets: &secrets,
+    };
+    let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+    Ok(match command {
+        triage_cmd::TriageCmd::Run { identifier } => triage_cmd::station_run(&env, identifier, &mut out, &mut err),
+        triage_cmd::TriageCmd::Compare { limit } => triage_cmd::compare(&env, *limit, &mut out, &mut err),
+    })
+}
+
 fn run(args: &[String]) -> Result<bool, String> {
     let args = parse(args)?;
+    if let Some(command) = &args.triage {
+        // Exit codes 0 and 1 are the commands' own; a refusal is the `Err` below (exit 2).
+        return match run_triage(&args, command)? {
+            triage_cmd::EXIT_OK => Ok(true),
+            triage_cmd::EXIT_FAILED => Ok(false),
+            _ => Err(String::new()),
+        };
+    }
     if args.deploy {
         return run_deploy(&args);
     }
@@ -212,11 +305,20 @@ fn run(args: &[String]) -> Result<bool, String> {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args) {
+    let result = run(&args);
+    // Set only by the handlers a station command installs: the run was ended by Ctrl-C or SIGTERM, and its sandbox
+    // was removed on the way out.
+    if sandbox::interrupted() {
+        eprintln!("treadle: interrupted");
+        return ExitCode::from(EXIT_INTERRUPTED);
+    }
+    match result {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
         Err(message) => {
-            eprintln!("{message}");
+            if !message.is_empty() {
+                eprintln!("{message}");
+            }
             ExitCode::from(2)
         }
     }
