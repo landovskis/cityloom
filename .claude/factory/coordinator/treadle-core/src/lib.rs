@@ -6,6 +6,7 @@ pub mod claude;
 pub mod deploy;
 pub mod facts;
 pub mod gates;
+pub mod implement;
 pub mod intake_text;
 pub mod merge_plan;
 pub mod place;
