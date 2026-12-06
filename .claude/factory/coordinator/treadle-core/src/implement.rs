@@ -34,9 +34,14 @@ pub fn latest_plan<'a>(facts: &'a IssueFacts, trust: &Trust) -> Option<&'a Recor
     counted(facts, trust).into_iter().rev().find(|r| matches!(r.kind, RecordKind::Plan))
 }
 
-/// Whether a counting `Docs` or `Tests` record names `head`.
+/// Whether a counting record of the issue's flow (`Docs` for docs, `Tests` for
+/// tests, as `place` reads it) names `head`; never for the code flow.
 pub fn green_at(facts: &IssueFacts, trust: &Trust, head: &str) -> bool {
-    counted(facts, trust).iter().any(|r| matches!(&r.kind, RecordKind::Docs { sha } | RecordKind::Tests { sha } if sha == head))
+    let flow = issue_flow(facts, trust);
+    counted(facts, trust).iter().any(|r| match (&r.kind, flow) {
+        (RecordKind::Docs { sha }, Flow::Docs) | (RecordKind::Tests { sha }, Flow::Tests) => sha == head,
+        _ => false,
+    })
 }
 
 /// The newest counting review: its round, verdict and sha.
@@ -109,10 +114,9 @@ pub fn next_step(facts: &IssueFacts, cfg: &PlaceConfig, trust: &Trust) -> Option
             _ => Step::HandBack("the worktree and the PR are not at the same commit"),
         },
         Place::RejectedNotBuilt { .. } => Step::HandBack("a rejection cannot happen in this flow"),
-        Place::BuildImplement => Step::Skip("the code flow's build"),
-        Place::Closed | Place::WatchDeploy | Place::WaitingForPerson | Place::InReview | Place::Plan | Place::TriageQueue | Place::Unplaced => {
-            Step::Skip("not this loop's place")
-        }
+        // The owner and flow checks above leave only the places of the docs and tests flows;
+        // any other is not this loop's.
+        _ => Step::Skip("not this loop's place"),
     })
 }
 
@@ -203,6 +207,16 @@ mod tests {
                     base("In Progress", flow, Some(true), true, vec![mine("x", 12, RecordKind::Rejected { k: 1, sha: OLD.into() })]),
                     Step::HandBack("a rejection cannot happen in this flow"),
                 ),
+                (
+                    "review owed, worktree missing",
+                    {
+                        let mut f = base("In Progress", flow, None, true, vec![review("r", 11, Verdict::Findings, OLD)]);
+                        f.worktree = None;
+                        f
+                    },
+                    Step::HandBack("the worktree is missing"),
+                ),
+                ("prepare, worktree missing", base("In Progress", flow, None, true, vec![]), Step::HandBack("the worktree is missing")),
                 ("pr in another state", base("Todo", flow, Some(false), true, vec![]), Step::Skip("pr in another state")),
             ];
             for (name, facts, expected) in rows {
@@ -213,6 +227,30 @@ mod tests {
             moved.records.push(done(flow, "other"));
             moved.records.push(review("r2", 12, Verdict::Pass, "other"));
             assert_eq!(step(&moved), Some(Step::HandBack("the worktree and the PR are not at the same commit")), "{flow:?}");
+            let mut merged = base("Done", flow, Some(true), false, vec![]);
+            merged.merged_pr = true;
+            let mut waiting = base("In Progress", flow, Some(true), false, vec![]);
+            waiting.labels = vec!["needsReview".into()];
+            let mut plan_only = base("In Progress", flow, None, false, vec![]);
+            plan_only.records.retain(|r| r.comment_id != "p");
+            let mut queue = base("Todo", flow, None, false, vec![]);
+            queue.records.clear();
+            let unplaced = base("Somewhere", flow, None, false, vec![]);
+            for (name, f) in [
+                ("closed", base("Done", flow, Some(true), false, vec![])),
+                ("watch deploy", merged),
+                ("waiting for a person", waiting),
+                ("plan", plan_only),
+                ("triage queue", queue),
+                ("unplaced", {
+                    let mut u = unplaced;
+                    u.records.retain(|r| r.comment_id != "p");
+                    u.worktree = None;
+                    u
+                }),
+            ] {
+                assert_eq!(step(&f), None, "{flow:?} {name}");
+            }
             let in_review = base("In Review", flow, Some(true), true, vec![]);
             assert_eq!(step(&in_review), None, "{flow:?} the merge loop's");
         }
@@ -270,12 +308,12 @@ mod tests {
     }
 
     #[test]
-    fn review_owed_without_a_green_record_goes_to_the_gate_first() {
-        let f = base("In Progress", Flow::Docs, Some(true), true, vec![review("r", 11, Verdict::Findings, OLD)]);
-        assert_eq!(step(&f), Some(Step::Gate));
-        let mut g = f.clone();
-        g.records.push(done(Flow::Docs, HEAD));
-        assert_eq!(step(&g), Some(Step::Review));
+    fn a_record_of_the_other_flow_is_not_green() {
+        for (flow, other) in [(Flow::Tests, Flow::Docs), (Flow::Docs, Flow::Tests)] {
+            let f = base("In Progress", flow, Some(true), true, vec![done(other, HEAD), review("r", 11, Verdict::Findings, OLD)]);
+            assert!(!green_at(&f, &trust(), HEAD), "{flow:?}");
+            assert_eq!(step(&f), Some(Step::Gate), "{flow:?}");
+        }
     }
 
     #[test]
