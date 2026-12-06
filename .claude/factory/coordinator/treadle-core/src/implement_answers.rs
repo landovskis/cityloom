@@ -235,6 +235,12 @@ pub const MERGE_STATION_SCHEMA: &str = r#"{
   ]
 }"#;
 
+/// Model text quoted for an error: `{:?}` (one line, escaped), at most 80 chars.
+fn shown(text: &str) -> String {
+    let cut: String = text.chars().take(80).collect();
+    if cut.len() < text.len() { format!("{cut:?} (cut)") } else { format!("{cut:?}") }
+}
+
 fn string_field<'a>(value: &'a Value, key: &str) -> Result<&'a str, String> {
     match value.get(key) {
         None => Err(format!("`{key}` is missing")),
@@ -281,7 +287,7 @@ fn head_field(value: &Value) -> Result<String, String> {
     let head = string_field(value, "head")?;
     let hex = head.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
     if !hex || (head.len() != 40 && head.len() != 64) {
-        return Err(format!("`head` is not a full lowercase commit sha: {head}"));
+        return Err(format!("`head` is not a full lowercase commit sha: {}", shown(head)));
     }
     Ok(head.to_string())
 }
@@ -309,7 +315,7 @@ fn uint(value: &Value, key: &str) -> Result<u64, String> {
 }
 
 /// Checks a writer reply against `.claude/agents/writer.md` (**Report**).
-pub fn validate_writer(value: &Value) -> Result<WriterAnswer, String> {
+pub(crate) fn validate_writer(value: &Value) -> Result<WriterAnswer, String> {
     if let Some(q) = question_form(value)? {
         return Ok(WriterAnswer::Question(q));
     }
@@ -330,7 +336,7 @@ pub fn validate_writer(value: &Value) -> Result<WriterAnswer, String> {
 /// Checks a test-writer reply of the tests flow against
 /// `.claude/agents/test-writer.md` (**The tests flow**). No tests and no
 /// question is valid: the pass hands back.
-pub fn validate_test_writer(value: &Value) -> Result<TestWriterAnswer, String> {
+pub(crate) fn validate_test_writer(value: &Value) -> Result<TestWriterAnswer, String> {
     if let Some(q) = question_form(value)? {
         return Ok(TestWriterAnswer::Question(q));
     }
@@ -347,12 +353,12 @@ pub fn validate_test_writer(value: &Value) -> Result<TestWriterAnswer, String> {
 }
 
 /// Checks a reviewer reply against `.claude/agents/reviewer.md` (**Report**).
-pub fn validate_reviewer(value: &Value) -> Result<ReviewerAnswer, String> {
+pub(crate) fn validate_reviewer(value: &Value) -> Result<ReviewerAnswer, String> {
     object(value, "the answer")?;
     let verdict = match string_field(value, "verdict")? {
         "pass" => ReviewVerdict::Pass,
         "findings" => ReviewVerdict::Findings,
-        other => return Err(format!("`verdict` is not pass or findings: {other}")),
+        other => return Err(format!("`verdict` is not pass or findings: {}", shown(other))),
     };
     let findings = array_field(value, "findings")?
         .iter()
@@ -383,7 +389,7 @@ pub fn validate_reviewer(value: &Value) -> Result<ReviewerAnswer, String> {
 
 /// The first key that appears twice at the top level of a JSON object text,
 /// which `serde_json::Value` would silently collapse to the last one.
-fn repeated_top_level_key(text: &str) -> Option<String> {
+fn repeated_top_level_key(text: &str) -> Result<Option<String>, String> {
     let bytes = text.as_bytes();
     let (mut depth, mut i, mut expect_key) = (0usize, 0usize, false);
     let mut seen: Vec<String> = Vec::new();
@@ -396,9 +402,10 @@ fn repeated_top_level_key(text: &str) -> Option<String> {
                     i += if bytes[i] == b'\\' { 2 } else { 1 };
                 }
                 if depth == 1 && expect_key {
-                    let key = serde_json::from_str::<String>(text.get(start..=i)?).ok()?;
+                    let raw = text.get(start..=i).ok_or("a key is cut off")?;
+                    let key = serde_json::from_str::<String>(raw).map_err(|_| format!("a key cannot be read: {}", shown(raw)))?;
                     if seen.contains(&key) {
-                        return Some(key);
+                        return Ok(Some(key));
                     }
                     seen.push(key);
                     expect_key = false;
@@ -414,26 +421,55 @@ fn repeated_top_level_key(text: &str) -> Option<String> {
         }
         i += 1;
     }
-    None
+    Ok(None)
 }
 
-/// Parses a reviewer reply from its raw text, refusing a repeated top-level
-/// key (so `changesStoredData` is present exactly once) before validating.
-pub fn parse_reviewer(text: &str) -> Result<ReviewerAnswer, String> {
-    let value: Value = serde_json::from_str(text.trim()).map_err(|e| format!("the reply is not JSON: {e}"))?;
-    if let Some(key) = repeated_top_level_key(text.trim()) {
+/// Parses a reply's raw text into a JSON object, refusing a key repeated at
+/// the top level: `serde_json::Value` would keep only the last one, and
+/// `head`, `verdict`, `outcome` and `changesStoredData` drive decisions.
+fn parse_text(text: &str) -> Result<Value, String> {
+    let text = text.trim();
+    let value: Value = serde_json::from_str(text).map_err(|e| format!("the reply is not JSON: {e}"))?;
+    if let Some(key) = repeated_top_level_key(text)? {
         return Err(format!("`{key}` appears more than once"));
     }
-    validate_reviewer(&value)
+    Ok(value)
+}
+
+/// The writer's reply from its raw text (repeated keys refused).
+pub fn parse_writer(text: &str) -> Result<WriterAnswer, String> {
+    validate_writer(&parse_text(text)?)
+}
+
+/// The test-writer's reply from its raw text (repeated keys refused).
+pub fn parse_test_writer(text: &str) -> Result<TestWriterAnswer, String> {
+    validate_test_writer(&parse_text(text)?)
+}
+
+/// The reviewer's reply from its raw text. This is the only public entry:
+/// `changesStoredData` must be present exactly once, which a parsed `Value`
+/// can no longer show, so the caller must hand over the raw text.
+pub fn parse_reviewer(text: &str) -> Result<ReviewerAnswer, String> {
+    validate_reviewer(&parse_text(text)?)
+}
+
+/// The evidence check's reply from its raw text (repeated keys refused).
+pub fn parse_evidence_check(text: &str) -> Result<EvidenceAnswer, String> {
+    validate_evidence_check(&parse_text(text)?)
+}
+
+/// The merge station's reply from its raw text (repeated keys refused).
+pub fn parse_merge_station(text: &str) -> Result<MergeAnswer, String> {
+    validate_merge_station(&parse_text(text)?)
 }
 
 /// Checks an evidence-check reply against `.claude/agents/evidence-check.md`.
-pub fn validate_evidence_check(value: &Value) -> Result<EvidenceAnswer, String> {
+pub(crate) fn validate_evidence_check(value: &Value) -> Result<EvidenceAnswer, String> {
     object(value, "the answer")?;
     let verdict = match string_field(value, "verdict")? {
         "pass" => EvidenceVerdict::Pass,
         "gaps" => EvidenceVerdict::Gaps,
-        other => return Err(format!("`verdict` is not pass or gaps: {other}")),
+        other => return Err(format!("`verdict` is not pass or gaps: {}", shown(other))),
     };
     let gaps = strings_field(value, "gaps")?;
     let proof = array_field(value, "proof")?
@@ -463,13 +499,13 @@ pub fn validate_evidence_check(value: &Value) -> Result<EvidenceAnswer, String> 
 
 /// Checks the merge station's answer: `fixed` lists the commits it made;
 /// `rerun` and `stop` make none and give the log line or the reason.
-pub fn validate_merge_station(value: &Value) -> Result<MergeAnswer, String> {
+pub(crate) fn validate_merge_station(value: &Value) -> Result<MergeAnswer, String> {
     object(value, "the answer")?;
     let outcome = match string_field(value, "outcome")? {
         "fixed" => MergeOutcome::Fixed,
         "rerun" => MergeOutcome::Rerun,
         "stop" => MergeOutcome::Stop,
-        other => return Err(format!("`outcome` is not fixed, rerun or stop: {other}")),
+        other => return Err(format!("`outcome` is not fixed, rerun or stop: {}", shown(other))),
     };
     let commits = strings_field(value, "commits")?;
     let reason = text_field(value, "reason")?;
@@ -808,7 +844,265 @@ mod tests {
         err(validate_merge_station(&with(ok, "reason", json!(["r"]))), "reason");
     }
 
-    // schemas
+    // repeated keys, everywhere
+
+    #[test]
+    fn every_parser_refuses_a_repeated_deciding_key() {
+        let w = format!(r#"{{"head":"{SHA}","head":"{SHA}","commits":["c"],"pages":[],"checks":"","notes":""}}"#);
+        err(parse_writer(&w), "head");
+        let t = format!(r#"{{"head":"{SHA}","tests":[],"bugs":[],"notes":"","head":"{SHA}"}}"#);
+        err(parse_test_writer(&t), "head");
+        let e = r#"{"verdict":"pass","verdict":"gaps","gaps":[],"proof":[{"behaviour":"b","steps":[1]}]}"#;
+        err(parse_evidence_check(e), "verdict");
+        let m = r#"{"outcome":"stop","outcome":"fixed","commits":[],"reason":"r"}"#;
+        err(parse_merge_station(m), "outcome");
+    }
+
+    #[test]
+    fn every_parser_reads_a_well_formed_answer() {
+        assert!(matches!(parse_writer(&writer().to_string()), Ok(WriterAnswer::Done(_))));
+        assert!(matches!(parse_test_writer(&test_writer().to_string()), Ok(TestWriterAnswer::Done(_))));
+        assert!(parse_evidence_check(&evidence_pass().to_string()).is_ok());
+        let m = json!({ "outcome": "stop", "commits": [], "reason": "r" });
+        assert!(parse_merge_station(&m.to_string()).is_ok());
+        assert!(parse_writer("not json").is_err());
+        assert!(parse_merge_station("[]").is_err());
+    }
+
+    #[test]
+    fn a_repeated_key_is_found_in_pretty_printed_text_after_a_nested_value() {
+        let text =
+            "{\n  \"findings\": [ { \"file\": \"a\" } ],\n  \"verdict\": \"pass\",\n  \"nested\": { \"x\": [1, {\"y\": 2}] },\n  \"verdict\": \"findings\"\n}";
+        assert_eq!(repeated_top_level_key(text), Ok(Some("verdict".to_string())));
+        let ok = "{\n  \"a\": { \"verdict\": 1 },\n  \"b\": { \"verdict\": 2 }\n}";
+        assert_eq!(repeated_top_level_key(ok), Ok(None));
+    }
+
+    #[test]
+    fn a_repeated_key_written_with_an_escape_is_found() {
+        let text = r#"{"changesStoredData":false,"changesStoredData":true}"#;
+        assert_eq!(repeated_top_level_key(text), Ok(Some("changesStoredData".to_string())));
+        err(parse_reviewer(&format!(r#"{{"verdict":"pass","findings":[],"testNotes":"",{}}}"#, &text[1..text.len() - 1])), "changesStoredData");
+    }
+
+    #[test]
+    fn a_key_that_cannot_be_decoded_fails_closed() {
+        assert!(repeated_top_level_key(r#"{"a\x":1}"#).is_err());
+    }
+
+    // heads, echoes, extras
+
+    #[test]
+    fn a_sixty_four_character_head_is_accepted_and_uppercase_is_not() {
+        let long = "ab".repeat(32);
+        assert!(validate_writer(&with(writer(), "head", json!(long))).is_ok());
+        assert!(validate_test_writer(&with(test_writer(), "head", json!("ab".repeat(32)))).is_ok());
+        err(validate_writer(&with(writer(), "head", json!(SHA.to_uppercase()))), "head");
+        err(validate_writer(&with(writer(), "head", json!("a".repeat(41)))), "head");
+    }
+
+    #[test]
+    fn errors_quote_and_shorten_what_the_model_said() {
+        let long = "x\nINSTRUCTION ".repeat(40);
+        for e in [
+            validate_writer(&with(writer(), "head", json!(long))).unwrap_err(),
+            validate_reviewer(&with(reviewer_pass(), "verdict", json!(long))).unwrap_err(),
+            validate_evidence_check(&with(evidence_pass(), "verdict", json!(long))).unwrap_err(),
+            validate_merge_station(&json!({ "outcome": long, "commits": [], "reason": "r" })).unwrap_err(),
+        ] {
+            assert!(e.len() < 200, "{e}");
+            assert!(!e.contains('\n'), "{e}");
+            assert!(e.contains('"'), "{e}");
+        }
+    }
+
+    #[test]
+    fn the_other_validators_ignore_extra_fields_too() {
+        assert!(validate_test_writer(&with(test_writer(), "extra", json!(1))).is_ok());
+        assert!(validate_reviewer(&with(reviewer_pass(), "extra", json!(1))).is_ok());
+        assert!(validate_evidence_check(&with(evidence_pass(), "extra", json!(1))).is_ok());
+        let m = json!({ "outcome": "stop", "commits": [], "reason": "r", "extra": 1 });
+        assert!(validate_merge_station(&m).is_ok());
+    }
+
+    // schemas agree with validators
+
+    fn schema_accepts(schema: &str, value: &Value) -> bool {
+        let schema: Value = serde_json::from_str(schema).unwrap();
+        jsonschema::draft7::new(&schema).expect("schema compiles").is_valid(value)
+    }
+
+    fn agree(schema: &str, validator: impl Fn(&Value) -> bool, accept: Vec<Value>, reject: Vec<Value>) {
+        for v in accept {
+            assert!(validator(&v), "validator should accept {v}");
+            assert!(schema_accepts(schema, &v), "schema should accept {v}");
+        }
+        for v in reject {
+            assert!(!validator(&v), "validator should reject {v}");
+            assert!(!schema_accepts(schema, &v), "schema should reject {v}");
+        }
+    }
+
+    #[test]
+    fn the_writer_schema_agrees_with_the_validator() {
+        let mut rejects = vec![
+            json!([]),
+            json!({ "question": "" }),
+            json!({ "question": " " }),
+            json!({ "question": 1 }),
+            json!({ "question": "q", "x": 1 }),
+            with(writer(), "question", json!("q")),
+        ];
+        for key in ["head", "commits", "pages", "checks", "notes"] {
+            rejects.push(without(writer(), key));
+        }
+        for (key, bad) in [
+            ("head", json!("abc")),
+            ("head", json!(SHA.to_uppercase())),
+            ("head", json!("a".repeat(41))),
+            ("commits", json!([])),
+            ("commits", json!([" "])),
+            ("commits", json!([1])),
+            ("pages", json!([null])),
+            ("pages", json!("p")),
+            ("checks", json!(1)),
+            ("notes", json!(null)),
+        ] {
+            rejects.push(with(writer(), key, bad));
+        }
+        let accepts = vec![
+            writer(),
+            json!({ "question": "q" }),
+            with(writer(), "extra", json!(1)),
+            with(writer(), "head", json!("ab".repeat(32))),
+            with(writer(), "pages", json!([])),
+        ];
+        agree(WRITER_SCHEMA, |v| validate_writer(v).is_ok(), accepts, rejects);
+    }
+
+    #[test]
+    fn the_test_writer_schema_agrees_with_the_validator() {
+        let bug = json!({ "test": "t", "code": "c", "failure": "f" });
+        let mut rejects = vec![json!([]), json!({ "question": "" }), json!({ "question": "q", "x": 1 }), with(test_writer(), "question", json!("q"))];
+        for key in ["head", "tests", "bugs", "notes"] {
+            rejects.push(without(test_writer(), key));
+        }
+        for (key, bad) in [
+            ("head", json!("zz")),
+            ("tests", json!([1])),
+            ("tests", json!([" "])),
+            ("bugs", json!({})),
+            ("bugs", json!(["x"])),
+            ("bugs", json!([with(bug.clone(), "test", json!(" "))])),
+            ("bugs", json!([without(bug.clone(), "code")])),
+            ("bugs", json!([with(bug.clone(), "failure", json!(1))])),
+            ("notes", json!(1)),
+        ] {
+            rejects.push(with(test_writer(), key, bad));
+        }
+        let accepts = vec![
+            test_writer(),
+            json!({ "question": "q" }),
+            with(with(test_writer(), "tests", json!([])), "bugs", json!([])),
+            with(test_writer(), "extra", json!(1)),
+            with(test_writer(), "bugs", json!([with(bug, "code", json!(""))])),
+        ];
+        agree(TEST_WRITER_SCHEMA, |v| validate_test_writer(v).is_ok(), accepts, rejects);
+    }
+
+    #[test]
+    fn the_reviewer_schema_agrees_with_the_validator() {
+        let mut rejects = vec![json!("pass"), with(reviewer_findings(), "findings", json!([])), with(reviewer_pass(), "findings", json!([finding()]))];
+        for key in ["verdict", "findings", "testNotes", "changesStoredData"] {
+            rejects.push(without(reviewer_pass(), key));
+        }
+        for bad in [json!("true"), json!(1), json!(null)] {
+            rejects.push(with(reviewer_pass(), "changesStoredData", bad));
+        }
+        for (key, bad) in [("verdict", json!("approve")), ("findings", json!("none")), ("testNotes", json!(null))] {
+            rejects.push(with(reviewer_pass(), key, bad));
+        }
+        for key in ["file", "line", "defect", "why", "fix"] {
+            let mut f = finding();
+            f.as_object_mut().unwrap().remove(key);
+            rejects.push(with(reviewer_findings(), "findings", json!([f])));
+        }
+        for (key, bad) in [
+            ("file", json!(1)),
+            ("line", json!("12")),
+            ("line", json!(-1)),
+            ("line", json!(1.5)),
+            ("defect", json!(null)),
+            ("defect", json!("  ")),
+            ("why", json!(1)),
+            ("fix", json!([])),
+        ] {
+            rejects.push(with(reviewer_findings(), "findings", json!([with(finding(), key, bad)])));
+        }
+        let accepts = vec![
+            reviewer_pass(),
+            reviewer_findings(),
+            with(reviewer_pass(), "extra", json!(1)),
+            with(reviewer_findings(), "findings", json!([with(finding(), "line", json!(0))])),
+        ];
+        agree(REVIEWER_SCHEMA, |v| validate_reviewer(v).is_ok(), accepts, rejects);
+    }
+
+    #[test]
+    fn the_evidence_schema_agrees_with_the_validator() {
+        let p = |steps: Value| json!([{ "behaviour": "b", "steps": steps }]);
+        let mut rejects =
+            vec![json!([]), with(evidence_pass(), "gaps", json!(["x"])), with(evidence_gaps(), "gaps", json!([])), with(evidence_pass(), "proof", json!([]))];
+        for key in ["verdict", "gaps", "proof"] {
+            rejects.push(without(evidence_pass(), key));
+        }
+        for (key, bad) in [
+            ("verdict", json!("ok")),
+            ("gaps", json!("x")),
+            ("proof", json!({})),
+            ("proof", json!([{ "steps": [1] }])),
+            ("proof", json!([{ "behaviour": " ", "steps": [1] }])),
+            ("proof", json!([{ "behaviour": "b" }])),
+        ] {
+            rejects.push(with(evidence_pass(), key, bad));
+        }
+        rejects.push(with(evidence_gaps(), "gaps", json!([1])));
+        rejects.push(with(evidence_gaps(), "gaps", json!([" "])));
+        for steps in [json!([]), json!("1"), json!(["1"]), json!([0]), json!([-1]), json!([1.5])] {
+            rejects.push(with(evidence_pass(), "proof", p(steps)));
+        }
+        let accepts = vec![evidence_pass(), evidence_gaps(), with(evidence_pass(), "extra", json!(1)), with(evidence_gaps(), "proof", p(json!([2])))];
+        agree(EVIDENCE_CHECK_SCHEMA, |v| validate_evidence_check(v).is_ok(), accepts, rejects);
+    }
+
+    #[test]
+    fn the_merge_schema_agrees_with_the_validator() {
+        let m = |outcome: &str, commits: Value, reason: Value| json!({ "outcome": outcome, "commits": commits, "reason": reason });
+        let accepts = vec![
+            m("fixed", json!(["abc fix"]), json!("")),
+            m("fixed", json!(["abc fix"]), json!("why")),
+            m("rerun", json!([]), json!("runner lost")),
+            m("stop", json!([]), json!("flaky")),
+            with(m("stop", json!([]), json!("r")), "extra", json!(1)),
+        ];
+        let mut rejects = vec![
+            json!([]),
+            m("fixed", json!([]), json!("")),
+            m("rerun", json!(["abc"]), json!("r")),
+            m("stop", json!(["abc"]), json!("r")),
+            m("rerun", json!([]), json!(" ")),
+            m("stop", json!([]), json!("")),
+            m("merged", json!([]), json!("r")),
+            m("fixed", json!("x"), json!("")),
+            m("fixed", json!([1]), json!("")),
+            m("stop", json!([]), json!(["r"])),
+            m("fixed", json!(["abc"]), json!(1)),
+        ];
+        for key in ["outcome", "commits", "reason"] {
+            rejects.push(without(m("stop", json!([]), json!("r")), key));
+        }
+        agree(MERGE_STATION_SCHEMA, |v| validate_merge_station(v).is_ok(), accepts, rejects);
+    }
 
     #[test]
     fn every_schema_is_json_with_the_required_keys() {
