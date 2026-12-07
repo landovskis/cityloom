@@ -34,6 +34,8 @@ mod store;
 #[cfg(test)]
 mod testutil;
 mod triage_cmd;
+#[allow(dead_code)]
+mod workspace;
 mod write;
 
 use std::io::Write;

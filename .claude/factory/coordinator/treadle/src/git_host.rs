@@ -88,6 +88,8 @@ fn check(args: &[String]) -> Result<()> {
         ["merge-base", x, y] => plain(x) && plain(y),
         ["worktree", "add", "-b", branch, dir, start] => branch_ok(branch) && plain(dir) && plain(start),
         ["worktree", "list", "--porcelain"] => true,
+        ["branch", "--show-current"] => true,
+        ["rev-parse", "--absolute-git-dir"] => true,
         ["bundle", "verify", file] => plain(file),
         ["diff", "--raw", "-z", "--no-renames", "--ignore-submodules=none", x, y] => plain(x) && plain(y),
         ["diff", "--binary", x, y] => plain(x) && plain(y),
@@ -209,6 +211,30 @@ impl GitHost<'_> {
     /// The paths of the repository's worktrees.
     pub fn worktree_list(&self) -> Result<Vec<String>> {
         Ok(self.git(&["worktree", "list", "--porcelain"])?.lines().filter_map(|line| line.strip_prefix("worktree ")).map(str::to_string).collect())
+    }
+
+    /// Every worktree of the repository with the branch it has checked out (`None` when detached or bare).
+    pub fn worktrees(&self) -> Result<Vec<(String, Option<String>)>> {
+        let mut found: Vec<(String, Option<String>)> = Vec::new();
+        for line in self.git(&["worktree", "list", "--porcelain"])?.lines() {
+            if let Some(path) = line.strip_prefix("worktree ") {
+                found.push((path.to_string(), None));
+            } else if let (Some(branch), Some(last)) = (line.strip_prefix("branch "), found.last_mut()) {
+                last.1 = Some(branch.strip_prefix("refs/heads/").unwrap_or(branch).to_string());
+            }
+        }
+        Ok(found)
+    }
+
+    /// The branch checked out here; empty when HEAD is detached.
+    pub fn current_branch(&self) -> Result<String> {
+        Ok(self.git(&["branch", "--show-current"])?.trim().to_string())
+    }
+
+    /// The repository's own directory for this checkout (for a linked worktree, its private one under the main
+    /// `.git/worktrees/`), where files can live that git never reports as changes.
+    pub fn git_dir(&self) -> Result<PathBuf> {
+        Ok(PathBuf::from(self.git(&["rev-parse", "--absolute-git-dir"])?.trim()))
     }
 
     pub fn bundle_verify(&self, file: &Path) -> Result<()> {
@@ -431,6 +457,13 @@ mod tests {
             vec!["--git-dir=/x", "status"],
             vec!["config", "user.name", "x"],
             vec!["gc"],
+            vec!["branch", "--show-current", "--contains", "x"],
+            vec!["branch", "--show-current", "extra"],
+            vec!["branch", "--list"],
+            vec!["branch", "-m", "a", "b"],
+            vec!["rev-parse", "--git-dir"],
+            vec!["rev-parse", "--absolute-git-dir", "extra"],
+            vec!["rev-parse", "--show-toplevel"],
             vec![],
         ];
         for row in rows {
@@ -444,7 +477,7 @@ mod tests {
 
     #[test]
     fn every_method_passes_the_allow_list() {
-        let shell = Recorder::new((0..16).map(|i| Recorder::ok(if i == 1 { "" } else { "abc\n" })).collect());
+        let shell = Recorder::new((0..19).map(|i| Recorder::ok(if i == 1 { "" } else { "abc\n" })).collect());
         let g = host(&shell);
         g.fetch().unwrap();
         assert!(g.status_clean().unwrap());
@@ -452,6 +485,9 @@ mod tests {
         g.merge_base("a", "b").unwrap();
         g.worktree_add(Path::new("/w"), "b", "origin/main").unwrap();
         g.worktree_list().unwrap();
+        g.worktrees().unwrap();
+        g.current_branch().unwrap();
+        g.git_dir().unwrap();
         g.bundle_verify(Path::new("/x.bundle")).unwrap();
         g.fetch_bundle(Path::new("/x.bundle"), "refs/heads/w:refs/treadle/import/3").unwrap();
         g.diff_raw("a", "b").unwrap();
@@ -625,5 +661,26 @@ mod tests {
         g.worktree_add(&wt, "treadle/issue-1", "main").unwrap();
         let listed = g.worktree_list().unwrap();
         assert!(listed.iter().any(|p| std::fs::canonicalize(p).unwrap() == std::fs::canonicalize(&wt).unwrap()), "{listed:?}");
+    }
+
+    #[test]
+    fn worktrees_name_each_path_with_its_branch_and_current_branch_and_git_dir_are_read() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo_dir = tmp.path().join("repo");
+        std::fs::create_dir(&repo_dir).unwrap();
+        init(&repo_dir);
+        commit(&repo_dir, "a.txt", "a\n", "base");
+        let (shell, repo) = real_host(&repo_dir);
+        let g = GitHost { shell: &shell, repo };
+        let wt = tmp.path().join("wt");
+        g.worktree_add(&wt, "treadle/issue-1", "main").unwrap();
+        let listed = g.worktrees().unwrap();
+        let canon = std::fs::canonicalize(&wt).unwrap();
+        assert!(listed.iter().any(|(p, b)| std::fs::canonicalize(p).unwrap() == canon && b.as_deref() == Some("treadle/issue-1")), "{listed:?}");
+        assert!(listed.iter().any(|(_, b)| b.as_deref() == Some("main")), "{listed:?}");
+        let in_wt = GitHost { shell: &shell, repo: wt.clone() };
+        assert_eq!(in_wt.current_branch().unwrap(), "treadle/issue-1");
+        let git_dir = in_wt.git_dir().unwrap();
+        assert!(git_dir.is_absolute() && git_dir.is_dir() && git_dir != canon.join(".git"), "{git_dir:?}");
     }
 }
