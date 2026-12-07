@@ -45,8 +45,8 @@ pub struct Stop {
     pub detail: String,
 }
 
-const STOP_LOGIN: &str = "Claude login failed";
-const STOP_LIMIT: &str = "Claude limit reached";
+pub(crate) const STOP_LOGIN: &str = "Claude login failed";
+pub(crate) const STOP_LIMIT: &str = "Claude limit reached";
 
 /// The triage's three texts, kept for the planner.
 #[derive(Debug, Clone, PartialEq, Eq)]

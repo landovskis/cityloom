@@ -98,11 +98,13 @@ impl GateCmd {
     }
 
     /// The docs gate for the issue's worktree `wt` at `head`, in review round `round`; logs under `<logs_dir>/clm-<n>/`.
-    pub fn docs(&self, issue: &str, wt: &Path, base: &str, round: u32, head: &str, port: u16) -> Result<GateRun, GateError> {
+    /// `database_url` is the issue's database: always passed by the pass, so a gate never inherits Treadle's own.
+    #[allow(clippy::too_many_arguments)]
+    pub fn docs(&self, issue: &str, wt: &Path, base: &str, round: u32, head: &str, port: u16, database_url: Option<&str>) -> Result<GateRun, GateError> {
         let name = self.check(issue, base, head)?;
         let dir = self.issue_dir(&self.logs_dir, &name, wt)?;
         let files = free_files(&dir, "docs", round, head)?;
-        Ok(self.run("docs", wt, base, Vec::new(), files, self.docs_timeout, port, None))
+        Ok(self.run("docs", wt, base, Vec::new(), files, self.docs_timeout, port, database_url))
     }
 
     /// The tests gate. `faults_file` (the plan's faults) and `report_file` (the full report, written by the gate)
@@ -292,7 +294,7 @@ mod tests {
             self.gates.worktrees.join("clm-7")
         }
         fn docs(&self, round: u32) -> Result<GateRun, GateError> {
-            self.gates.docs("CLM-7", &self.wt(), "origin/main", round, "0123456789abcdef", 20007)
+            self.gates.docs("CLM-7", &self.wt(), "origin/main", round, "0123456789abcdef", 20007, None)
         }
         fn scratch7(&self) -> PathBuf {
             self.gates.scratch_dir.join("clm-7")
@@ -318,6 +320,13 @@ mod tests {
         assert_eq!(env_of(&tests)["DATABASE_URL"], "postgres://issue");
         let keyless = env_of(&w.tests(&w.scratch7().join("f.json"), &w.scratch7().join("r.txt"), None, None).unwrap());
         assert_eq!(keyless["DATABASE_URL"], "postgres://parent");
+    }
+
+    #[test]
+    fn the_docs_gate_gets_the_issues_database_when_given_one() {
+        let w = world();
+        let run = w.gates.docs("CLM-7", &w.wt(), "origin/main", 1, "0123456789abcdef", 20007, Some("postgres://issue7")).unwrap();
+        assert_eq!(env_of(&run)["DATABASE_URL"], "postgres://issue7");
     }
 
     #[test]
@@ -401,7 +410,7 @@ mod tests {
             mutate(&mut gates);
             gates
         };
-        let docs = |gates: &GateCmd| gates.docs("CLM-7", &wt, "origin/main", 1, "abc123", 20007);
+        let docs = |gates: &GateCmd| gates.docs("CLM-7", &wt, "origin/main", 1, "abc123", 20007, None);
         let tests = |gates: &GateCmd| {
             gates.tests("CLM-7", &wt, "origin/main", 1, "abc123", &gates.scratch_dir.join("clm-7/f"), &gates.scratch_dir.join("clm-7/r"), None, 20007, None)
         };
@@ -426,7 +435,7 @@ mod tests {
     fn names_that_could_leave_their_folder_are_refused() {
         let w = world();
         let (wt, ok) = (w.wt(), w.scratch7().join("f"));
-        let docs = |issue: &str, base: &str, head: &str| w.gates.docs(issue, &wt, base, 1, head, 20007);
+        let docs = |issue: &str, base: &str, head: &str| w.gates.docs(issue, &wt, base, 1, head, 20007, None);
         for issue in ["CLM-7/../../x", "clm-7", "CLM-", "CLM-7 ", "../CLM-7", "CLM-7\n"] {
             assert!(matches!(docs(issue, "origin/main", "abc123"), Err(GateError::Invalid(_))), "{issue:?}");
         }

@@ -283,6 +283,14 @@ impl Store {
                 kind TEXT NOT NULL,
                 count INTEGER NOT NULL,
                 PRIMARY KEY (issue, kind)
+            );
+            -- A moment the implement pass remembers per issue and kind (when a head was first prepared, which person's
+            -- comment already reset the counters, which head's evidence went up).
+            CREATE TABLE IF NOT EXISTS implement_marks (
+                issue TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                at INTEGER NOT NULL,
+                PRIMARY KEY (issue, kind)
             )",
         )?;
         // Additive: a database made before `rerun_at` existed gets the column; one that has it is left alone.
@@ -594,13 +602,23 @@ impl Store {
         Ok(self.db.query_row("SELECT COUNT(*) FROM steps WHERE heavy = 1 AND expires_at > ?1", params![now], |r| r.get(0))?)
     }
 
-    /// Removes every lease that has expired at `now` and returns them, oldest start first.
+    /// Removes every lease that has expired at `now` and returns them, oldest start first. Deleting loses the pid of a
+    /// process that may still run: the implement pass sweeps with `expired_steps`, stops each process, and releases it.
     pub fn expire_steps(&self, now: i64) -> Result<Vec<Step>, StoreError> {
         let mut stmt =
             self.db.prepare("DELETE FROM steps WHERE expires_at <= ?1 RETURNING issue, step, head, pid, started_at, expires_at, heavy, verdict_path")?;
         let mut expired = stmt.query_map(params![now], step_from_row)?.collect::<Result<Vec<_>, _>>()?;
         expired.sort_by(|a, b| (a.started_at, &a.issue, &a.step).cmp(&(b.started_at, &b.issue, &b.step)));
         Ok(expired)
+    }
+
+    /// The leases that have expired at `now`, oldest start first, and leaves them where they are: the caller stops what each
+    /// one started and only then releases it (`finish_step`). `expire_steps` deletes first, which loses the pid.
+    pub fn expired_steps(&self, now: i64) -> Result<Vec<Step>, StoreError> {
+        let mut stmt = self.db.prepare(
+            "SELECT issue, step, head, pid, started_at, expires_at, heavy, verdict_path FROM steps WHERE expires_at <= ?1 ORDER BY started_at, issue, step",
+        )?;
+        Ok(stmt.query_map(params![now], step_from_row)?.collect::<Result<Vec<_>, _>>()?)
     }
 
     /// Counts one more round of `kind` for the issue; returns the count now.
@@ -617,6 +635,26 @@ impl Store {
         let count: Option<u32> =
             self.db.query_row("SELECT count FROM implement_rounds WHERE issue = ?1 AND kind = ?2", params![issue, kind], |r| r.get(0)).optional()?;
         Ok(count.unwrap_or(0))
+    }
+
+    /// The moment (seconds, or any whole number the caller chose) remembered for the issue's `kind`.
+    pub fn mark(&self, issue: &str, kind: &str) -> Result<Option<i64>, StoreError> {
+        Ok(self.db.query_row("SELECT at FROM implement_marks WHERE issue = ?1 AND kind = ?2", params![issue, kind], |r| r.get(0)).optional()?)
+    }
+
+    /// Remembers `at` for the issue's `kind`, replacing what was there.
+    pub fn set_mark(&self, issue: &str, kind: &str, at: i64) -> Result<(), StoreError> {
+        self.db.execute("INSERT OR REPLACE INTO implement_marks (issue, kind, at) VALUES (?1, ?2, ?3)", params![issue, kind, at])?;
+        Ok(())
+    }
+
+    /// Remembers `at` unless a moment is already kept for the issue's `kind`; answers the one now kept.
+    pub fn mark_once(&self, issue: &str, kind: &str, at: i64) -> Result<i64, StoreError> {
+        Ok(self.db.query_row(
+            "INSERT INTO implement_marks (issue, kind, at) VALUES (?1, ?2, ?3) ON CONFLICT (issue, kind) DO UPDATE SET at = at RETURNING at",
+            params![issue, kind, at],
+            |r| r.get(0),
+        )?)
     }
 
     /// Sets the issue's count of `kind` back to 0.
@@ -1107,6 +1145,21 @@ mod tests {
     }
 
     #[test]
+    fn expired_steps_are_listed_and_left_in_place_for_the_caller_to_stop_and_release() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("t.db")).unwrap();
+        store.begin_step(&Step { pid: 41, started_at: 20, ..lease("CLM-2", "docs", true, 200) }).unwrap();
+        store.begin_step(&Step { pid: 42, started_at: 10, ..lease("CLM-1", "docs", true, 150) }).unwrap();
+        store.begin_step(&lease("CLM-3", "docs", true, 1000)).unwrap();
+        let expired = store.expired_steps(200).unwrap();
+        assert_eq!(expired.iter().map(|s| (s.issue.as_str(), s.pid)).collect::<Vec<_>>(), vec![("CLM-1", 42), ("CLM-2", 41)]);
+        // Nothing was deleted: the pids are still there to be stopped.
+        assert!(store.step("CLM-1", "docs").unwrap().is_some() && store.step("CLM-2", "docs").unwrap().is_some());
+        assert!(store.finish_step("CLM-1", "docs").unwrap());
+        assert_eq!(store.expired_steps(200).unwrap().len(), 1);
+    }
+
+    #[test]
     fn heavy_steps_are_counted_and_an_expired_lease_is_not() {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("t.db")).unwrap();
@@ -1167,6 +1220,19 @@ mod tests {
         assert!(b.finish_step("CLM-1", "gate").unwrap());
         assert!(a.step("CLM-1", "gate").unwrap().is_none());
         assert_eq!(a.running_heavy(150).unwrap(), 0);
+    }
+
+    #[test]
+    fn a_mark_is_kept_per_issue_and_kind_and_mark_once_keeps_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let s = Store::open(&dir.path().join("t.db")).unwrap();
+        assert_eq!(s.mark("CLM-1", "prepared:abc").unwrap(), None);
+        assert_eq!(s.mark_once("CLM-1", "prepared:abc", 100).unwrap(), 100);
+        assert_eq!(s.mark_once("CLM-1", "prepared:abc", 500).unwrap(), 100);
+        assert_eq!(s.mark("CLM-1", "prepared:abc").unwrap(), Some(100));
+        assert_eq!(s.mark("CLM-2", "prepared:abc").unwrap(), None);
+        s.set_mark("CLM-1", "prepared:abc", 7).unwrap();
+        assert_eq!(s.mark("CLM-1", "prepared:abc").unwrap(), Some(7));
     }
 
     #[test]

@@ -24,6 +24,10 @@ mod github;
 mod github_write;
 // Until the implement pass calls it (Task 12 onward).
 #[allow(dead_code)]
+mod implement_pass;
+#[allow(dead_code)]
+mod implement_real;
+#[allow(dead_code)]
 mod import;
 mod intake_pass;
 mod intake_queue;

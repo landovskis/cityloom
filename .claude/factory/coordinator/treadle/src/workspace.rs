@@ -136,6 +136,12 @@ fn marker_path(cfg: &Config, key: &str, dir: &Path) -> Result<PathBuf, Workspace
     Ok(scratch.join(MARKER_DIR).join(key))
 }
 
+/// Owes the issue's setup again: the next `ensure_workspace` runs the flow's setup commands (a gate found the site not set
+/// up). The workspace must exist already; nothing is made or run here.
+pub fn owe_setup(cfg: &Config, key: &str, dir: &Path) -> Result<(), WorkspaceProblem> {
+    write_marker(&marker_path(cfg, key, dir)?)
+}
+
 /// Records, atomically and before anything is made, that the issue's setup is not finished.
 fn write_marker(marker: &Path) -> Result<(), WorkspaceProblem> {
     use std::os::unix::fs::DirBuilderExt;
@@ -753,6 +759,18 @@ mod tests {
         let ran = calls(&setup);
         assert_eq!(ran.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["lsof", "npm", "just"], "{ran:?}");
         assert_eq!(git(&w.main(), &["worktree", "list", "--porcelain"]), listed, "no fetch-and-add again");
+        assert!(!marker_exists(&w, 7));
+    }
+
+    #[test]
+    fn owing_the_setup_again_makes_the_next_ensure_run_it_and_only_it() {
+        let w = world();
+        let dir = skill_made(&w, 7);
+        owe_setup(&w.cfg, "CLM-7", &dir).unwrap();
+        assert!(marker_exists(&w, 7));
+        let setup = Recorder::new(vec![free(), Recorder::ok(""), Recorder::ok("")]);
+        ensure(&w, &mut w.store(), &setup, &issue(7, Flow::Docs)).unwrap();
+        assert_eq!(calls(&setup).iter().map(|c| c.0.clone()).collect::<Vec<_>>(), ["lsof", "npm", "just"]);
         assert!(!marker_exists(&w, 7));
     }
 

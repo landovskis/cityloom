@@ -144,6 +144,9 @@ pub struct PrepEnv<'a> {
     pub base: &'a str,
     /// Values that must never reach a prompt or a hand-back (known secrets).
     pub secrets: &'a [String],
+    /// Minutes since this PR head was first prepared. `ci::judge_ci` ends a check that stays pending past
+    /// `CI_PATIENCE_MINUTES` with a hand-back; the caller measures this (the pass keeps the first moment in the store).
+    pub minutes_waited: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -242,7 +245,7 @@ fn pass(env: &PrepEnv, issue: &str, pr: u64) -> Step<PrepOutcome> {
     let rerun_used = round(env, issue, KIND_RERUN)? >= MAX_RERUNS;
     let (lines, stderr) = env.pr.check_lines(pr).unwrap_or_else(|e| (Vec::new(), format!("the checks could not be read: {e}")));
     let missing_waits = round(env, issue, KIND_WAIT)?;
-    let failed = match ci::judge_ci(&lines, &stderr, &required, 0, rerun_used, missing_waits) {
+    let failed = match ci::judge_ci(&lines, &stderr, &required, env.minutes_waited, rerun_used, missing_waits) {
         CiState::Pending => return Ok(PrepOutcome::Waiting(format!("PR #{pr}: a check is still pending"))),
         CiState::NotStarted => return Ok(wait(env, issue, &format!("PR #{pr}: a required check is not listed yet"))),
         CiState::ReadAgain => return Ok(wait(env, issue, &format!("PR #{pr}: no check line was read: {}", stderr.trim()))),
@@ -510,6 +513,7 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::HashMap;
     use std::process::Command;
+    use treadle_core::ci::CI_PATIENCE_MINUTES;
 
     fn git(dir: &Path, args: &[&str]) -> String {
         let out = Command::new("git").current_dir(dir).args(args).output().unwrap();
@@ -715,6 +719,7 @@ mod tests {
         station: FakeStation,
         checks: FakeChecks,
         flow: Flow,
+        minutes_waited: u32,
     }
 
     const NEW_HEAD: &str = "1111111111111111111111111111111111111111";
@@ -739,6 +744,7 @@ mod tests {
                 station: FakeStation { answers: RefCell::default(), givens: RefCell::default() },
                 checks: FakeChecks(RefCell::new(CheckState::Passed), RefCell::default()),
                 flow: Flow::Docs,
+                minutes_waited: 0,
             }
         }
 
@@ -757,6 +763,7 @@ mod tests {
                 flow: self.flow,
                 base: "main",
                 secrets: &[],
+                minutes_waited: self.minutes_waited,
             };
             prepare_pr(&env, SHA_WORD, 7)
         }
@@ -839,6 +846,15 @@ mod tests {
         assert!(matches!(rig.run(), PrepOutcome::Waiting(why) if why.contains("pending")));
         assert_eq!(rig.station_calls(), 0);
         assert!(rig.importer.calls.borrow().is_empty() && rig.pusher.calls.borrow().is_empty() && rig.sonar.1.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_check_pending_past_the_patience_is_a_hand_back_not_a_wait_for_ever() {
+        let mut rig = Rig::new();
+        rig.pr.set_lines(vec![line("pass", "CI", 5), line("pending", "SonarCloud analysis", 5)]);
+        rig.minutes_waited = CI_PATIENCE_MINUTES;
+        assert!(handed_back(rig.run()).contains("still pending after"));
+        assert_eq!(rig.station_calls(), 0);
     }
 
     #[test]
