@@ -23,6 +23,13 @@ const EVIDENCE_EMAIL: &str = "user.email=treadle@users.noreply.github.com";
 /// allow-list removes or deletes nothing else.
 pub const SCRATCH_PREFIX: &str = "treadle-evidence-";
 
+/// Pushes go over https with the App's token whatever form `origin` has: the scp form (`git@github.com:o/r.git`) and the
+/// `ssh://git@github.com/` form are both rewritten for pushes (README, **Acting on GitHub as the App**). Exact values only.
+const PUSH_INSTEAD_SCP: &str = "url.https://github.com/.pushInsteadOf=git@github.com:";
+const PUSH_INSTEAD_SSH: &str = "url.https://github.com/.pushInsteadOf=ssh://git@github.com/";
+/// No repository hook runs where the token is in the environment, or in the scratch worktree.
+const NO_HOOKS: &str = "core.hooksPath=/dev/null";
+
 /// The inline credential helper: it reads the token from the command's environment, so the token is
 /// never in argv. `$GH_TOKEN` here is the literal text, expanded by the helper's shell.
 const CREDENTIAL_HELPER: &str = "credential.helper=!f() { echo username=x-access-token; echo \"password=$GH_TOKEN\"; }; f";
@@ -74,9 +81,43 @@ fn branch_ok(branch: &str) -> bool {
         && !branch.ends_with(['/', '.'])
 }
 
-/// A scratch worktree directory of the evidence publisher: a path with a component that starts with [`SCRATCH_PREFIX`].
+/// The scratch worktree of the evidence publisher: `<temp dir>/treadle-evidence-<x>/wt`, an absolute path with no `.` or
+/// `..`, whose folder is a real directory (not a link) directly in the temporary directory.
 fn scratch_dir(dir: &str) -> bool {
-    plain(dir) && Path::new(dir).components().any(|c| c.as_os_str().to_str().is_some_and(|c| c.starts_with(SCRATCH_PREFIX)))
+    use std::path::Component;
+    let path = Path::new(dir);
+    // `Path` drops a `.` in the middle of a path, so the text is read as it is.
+    if !plain(dir)
+        || dir.contains("//")
+        || dir.trim_end_matches('/').split('/').any(|part| part == "." || part == "..")
+        || !path.is_absolute()
+        || path.components().any(|c| !matches!(c, Component::RootDir | Component::Normal(_)))
+    {
+        return false;
+    }
+    if path.file_name().and_then(|n| n.to_str()) != Some("wt") {
+        return false;
+    }
+    let (Some(folder), Some(temp)) = (path.parent(), path.parent().and_then(Path::parent)) else { return false };
+    if !folder.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(SCRATCH_PREFIX) && n.len() > SCRATCH_PREFIX.len()) {
+        return false;
+    }
+    if std::fs::symlink_metadata(folder).is_ok_and(|m| m.file_type().is_symlink()) {
+        return false;
+    }
+    match (std::fs::canonicalize(temp), std::fs::canonicalize(std::env::temp_dir())) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Where a push may go: https (the App's token is no use anywhere else). Tests also push to a local path.
+fn push_url_ok(url: &str) -> bool {
+    https_url(url) || (cfg!(test) && Path::new(url).is_absolute())
+}
+
+fn https_url(url: &str) -> bool {
+    url.starts_with("https://") && plain(url)
 }
 
 /// A scratch branch of the evidence publisher.
@@ -105,6 +146,9 @@ fn check(args: &[String]) -> Result<()> {
             Some("rerere.enabled=false")
             | Some("credential.helper=")
             | Some(CREDENTIAL_HELPER)
+            | Some(PUSH_INSTEAD_SCP)
+            | Some(PUSH_INSTEAD_SSH)
+            | Some(NO_HOOKS)
             | Some(EVIDENCE_NAME)
             | Some(EVIDENCE_EMAIL)
             | Some("commit.gpgsign=false") => rest = &rest[2..],
@@ -137,6 +181,7 @@ fn check(args: &[String]) -> Result<()> {
         ["worktree", "list", "--porcelain"] => true,
         ["branch", "--show-current"] => true,
         ["rev-parse", "--absolute-git-dir"] => true,
+        ["remote", "get-url", "--push", "origin"] => true,
         ["bundle", "verify", file] => plain(file),
         ["diff", "--raw", "-z", "--no-renames", "--ignore-submodules=none", x, y] => plain(x) && plain(y),
         ["diff", "--binary", x, y] => plain(x) && plain(y),
@@ -347,11 +392,23 @@ impl GitHost<'_> {
     pub fn scratch_worktree_add(&self, dir: &Path, start: &str, checkout: bool) -> Result<()> {
         let dir = dir.to_string_lossy();
         if checkout {
-            self.git(&["worktree", "add", "--detach", &dir, start])
+            self.git_no_hooks(&["worktree", "add", "--detach", &dir, start])
         } else {
-            self.git(&["worktree", "add", "--detach", "--no-checkout", &dir, start])
+            self.git_no_hooks(&["worktree", "add", "--detach", "--no-checkout", &dir, start])
         }
         .map(drop)
+    }
+
+    /// `git -c core.hooksPath=/dev/null <args>`.
+    fn git_no_hooks(&self, args: &[&str]) -> Result<String> {
+        let mut all = vec!["-c", NO_HOOKS];
+        all.extend_from_slice(args);
+        self.git(&all)
+    }
+
+    /// The scratch worktree's commands are refused anywhere else (the main checkout, an issue's worktree).
+    fn scratch_only(&self) -> Result<()> {
+        if scratch_dir(&self.repo.to_string_lossy()) { Ok(()) } else { refuse("this command is for the evidence scratch worktree only") }
     }
 
     /// Removes a scratch worktree (forced: it holds the files being published) from this repository.
@@ -366,13 +423,15 @@ impl GitHost<'_> {
 
     /// Starts an unborn branch with no history on the scratch worktree's HEAD (`name` starts with [`SCRATCH_PREFIX`]).
     pub fn checkout_orphan(&self, name: &str) -> Result<()> {
-        self.git(&["checkout", "--orphan", name]).map(drop)
+        self.scratch_only()?;
+        self.git_no_hooks(&["checkout", "--orphan", name]).map(drop)
     }
 
     /// Empties the index of the scratch worktree, leaving its files alone (`git rm -r --cached`): `checkout --orphan` keeps
     /// the tree of the commit it started from staged.
     pub fn unstage_all(&self) -> Result<()> {
-        self.git(&["rm", "-r", "-q", "--cached", "--", "."]).map(drop)
+        self.scratch_only()?;
+        self.git_no_hooks(&["rm", "-r", "-q", "--cached", "--", "."]).map(drop)
     }
 
     /// Deletes a scratch branch (`name` starts with [`SCRATCH_PREFIX`]; no other branch can be deleted).
@@ -382,15 +441,18 @@ impl GitHost<'_> {
 
     /// Stages the one folder `clm-<n>`.
     pub fn add_evidence_folder(&self, folder: &str) -> Result<()> {
-        self.git(&["add", "--", folder]).map(drop)
+        self.scratch_only()?;
+        self.git_no_hooks(&["add", "--", folder]).map(drop)
     }
 
     /// Commits what is staged, with the fixed identity and no hooks (the scratch worktree shares the main checkout's).
     pub fn commit_evidence(&self, message: &str) -> Result<()> {
-        let args: Vec<String> = ["-c", EVIDENCE_NAME, "-c", EVIDENCE_EMAIL, "-c", "commit.gpgsign=false", "commit", "--no-verify", "-q", "-m", message]
-            .iter()
-            .map(|a| a.to_string())
-            .collect();
+        self.scratch_only()?;
+        let args: Vec<String> =
+            ["-c", NO_HOOKS, "-c", EVIDENCE_NAME, "-c", EVIDENCE_EMAIL, "-c", "commit.gpgsign=false", "commit", "--no-verify", "-q", "-m", message]
+                .iter()
+                .map(|a| a.to_string())
+                .collect();
         self.run_args(&args, None).map(drop)
     }
 
@@ -402,16 +464,19 @@ impl GitHost<'_> {
     /// Pushes the checked-out commit of a scratch worktree to `refs/heads/<branch>` of `origin`, never forced; the
     /// caller names the evidence branch and nothing else.
     pub fn push_head(&self, branch: &str, token: &SecretString) -> Result<()> {
-        let mut args: Vec<String> = ["-c", "credential.helper=", "-c", CREDENTIAL_HELPER, "push"].iter().map(|a| a.to_string()).collect();
+        self.scratch_only()?;
+        let mut args = Self::app_prefix();
+        args.push("push".to_string());
         args.push("origin".to_string());
         args.push(format!("HEAD:refs/heads/{branch}"));
-        self.run_args(&args, Some(token)).map(drop)
+        self.push_args(args, token)
     }
 
     /// `rebase_onto` for the evidence publisher's scratch worktree: the same rebase and abort, with the fixed identity
     /// of its commits (a rebase writes commits, and an unattended pass has no `user.name`).
     pub fn rebase_evidence_onto(&self, base: &str) -> Result<RebaseOutcome> {
-        let identity = ["-c", EVIDENCE_NAME, "-c", EVIDENCE_EMAIL, "-c", "commit.gpgsign=false", "-c", "rerere.enabled=false"];
+        self.scratch_only()?;
+        let identity = ["-c", NO_HOOKS, "-c", EVIDENCE_NAME, "-c", EVIDENCE_EMAIL, "-c", "commit.gpgsign=false", "-c", "rerere.enabled=false"];
         let mut args: Vec<String> = identity.iter().map(|a| a.to_string()).collect();
         args.extend(["rebase".to_string(), base.to_string()]);
         match self.run_args(&args, None) {
@@ -427,12 +492,38 @@ impl GitHost<'_> {
     /// right after Treadle's own rebase of the issue's branch: `--force-with-lease=<branch>:<sha>`.
     /// The token reaches git through `GH_TOKEN` in a clean environment and an inline credential helper.
     pub fn push(&self, branch: &str, lease: Option<(&str, &str)>, token: &SecretString) -> Result<()> {
-        let mut args: Vec<String> = ["-c", "credential.helper=", "-c", CREDENTIAL_HELPER, "push"].iter().map(|a| a.to_string()).collect();
+        let mut args = Self::app_prefix();
+        args.push("push".to_string());
         if let Some((lease_branch, sha)) = lease {
             args.push(format!("--force-with-lease={lease_branch}:{sha}"));
         }
         args.push("origin".to_string());
         args.push(format!("refs/heads/{branch}:refs/heads/{branch}"));
+        self.push_args(args, token)
+    }
+
+    /// The `-c` settings of a push as the App: the credential helper that reads the token from the environment, the https
+    /// rewrite of an ssh origin, and no hooks.
+    fn app_prefix() -> Vec<String> {
+        ["-c", "credential.helper=", "-c", CREDENTIAL_HELPER, "-c", PUSH_INSTEAD_SCP, "-c", PUSH_INSTEAD_SSH, "-c", NO_HOOKS]
+            .iter()
+            .map(|a| a.to_string())
+            .collect()
+    }
+
+    /// The push URL of `origin` once the rewrite is applied: anything but https fails closed before a push is made.
+    fn push_url(&self) -> Result<String> {
+        let args: Vec<String> =
+            ["-c", PUSH_INSTEAD_SCP, "-c", PUSH_INSTEAD_SSH, "remote", "get-url", "--push", "origin"].iter().map(|a| a.to_string()).collect();
+        Ok(self.run_args(&args, None)?.trim().to_string())
+    }
+
+    fn push_args(&self, args: Vec<String>, token: &SecretString) -> Result<()> {
+        // A push the allow-list refuses is refused before anything is asked of git.
+        check(&args)?;
+        if !push_url_ok(&self.push_url()?) {
+            return refuse("the push URL of origin is not https even after the rewrite, so the App's token would not be used");
+        }
         self.run_args(&args, Some(token)).map(drop)
     }
 }
@@ -452,6 +543,17 @@ mod tests {
 
     fn host<'a>(shell: &'a dyn Shell) -> GitHost<'a> {
         GitHost { shell, repo: "/repo".into() }
+    }
+
+    /// What `git remote get-url --push origin` answers once the rewrite is applied.
+    const HTTPS: &str = "https://github.com/o/r.git\n";
+
+    fn scratch_path() -> std::path::PathBuf {
+        std::env::temp_dir().join("treadle-evidence-Ab12").join("wt")
+    }
+
+    fn scratch_host<'a>(shell: &'a dyn Shell) -> GitHost<'a> {
+        GitHost { shell, repo: scratch_path() }
     }
 
     fn strings(args: &[&str]) -> Vec<String> {
@@ -479,11 +581,20 @@ mod tests {
 
     #[test]
     fn recorder_commands_never_carry_the_token_in_argv() {
-        let shell = Recorder::new(vec![Recorder::ok("")]);
+        let shell = Recorder::new(vec![Recorder::ok(HTTPS), Recorder::ok("")]);
         let token = SecretString::new("ghs_SECRET".into());
         host(&shell).push("treadle/issue-7", None, &token).unwrap();
         let calls = shell.calls.borrow();
-        let cmd = &calls[0];
+        assert!(
+            calls[0].args.contains(&"get-url".to_string()) && calls[0].env_only.as_ref().unwrap().iter().all(|(n, _)| n != "GH_TOKEN"),
+            "the URL is read without the token"
+        );
+        let cmd = &calls[1];
+        for setting in
+            ["url.https://github.com/.pushInsteadOf=git@github.com:", "url.https://github.com/.pushInsteadOf=ssh://git@github.com/", "core.hooksPath=/dev/null"]
+        {
+            assert!(cmd.args.iter().any(|a| a == setting), "{setting} missing from {:?}", cmd.args);
+        }
         assert!(cmd.args.iter().all(|a| !a.contains("ghs_SECRET")), "{:?}", cmd.args);
         assert!(cmd.args.iter().any(|a| a.starts_with("credential.helper=") && a.contains("$GH_TOKEN")));
         let env = cmd.env_only.as_ref().expect("a push runs in a clean environment");
@@ -495,24 +606,24 @@ mod tests {
 
     #[test]
     fn a_plain_push_goes_to_the_issue_branch_only() {
-        let shell = Recorder::new(vec![Recorder::ok("")]);
+        let shell = Recorder::new(vec![Recorder::ok(HTTPS), Recorder::ok("")]);
         let token = SecretString::new("t".into());
         host(&shell).push("treadle/issue-7", None, &token).unwrap();
         let calls = shell.calls.borrow();
-        let tail: Vec<&str> = calls[0].args.iter().skip_while(|a| *a != "push").map(String::as_str).collect();
+        let tail: Vec<&str> = calls[1].args.iter().skip_while(|a| *a != "push").map(String::as_str).collect();
         assert_eq!(tail, vec!["push", "origin", "refs/heads/treadle/issue-7:refs/heads/treadle/issue-7"]);
-        assert_eq!(calls[0].cwd.as_deref(), Some(Path::new("/repo")));
+        assert_eq!(calls[1].cwd.as_deref(), Some(Path::new("/repo")));
     }
 
     #[test]
     fn a_lease_push_names_the_branch_and_the_old_sha() {
-        let shell = Recorder::new(vec![Recorder::ok("")]);
+        let shell = Recorder::new(vec![Recorder::ok(HTTPS), Recorder::ok("")]);
         let token = SecretString::new("t".into());
         let sha = "0123456789abcdef0123456789abcdef01234567";
         host(&shell).push("b1", Some(("b1", sha)), &token).unwrap();
         let calls = shell.calls.borrow();
-        assert!(calls[0].args.contains(&format!("--force-with-lease=b1:{sha}")));
-        assert!(!calls[0].args.iter().any(|a| a == "--force" || a == "-f"));
+        assert!(calls[1].args.contains(&format!("--force-with-lease=b1:{sha}")));
+        assert!(!calls[1].args.iter().any(|a| a == "--force" || a == "-f"));
     }
 
     #[test]
@@ -595,6 +706,17 @@ mod tests {
             vec!["rev-parse", "--absolute-git-dir", "extra"],
             vec!["rev-parse", "--show-toplevel"],
             // The evidence publisher's rows: each exact shape, nothing near it.
+            vec!["-c", "url.https://evil.example/.pushInsteadOf=git@github.com:", "push", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["-c", "url.https://github.com/.insteadOf=git@github.com:", "fetch", "origin"],
+            vec!["-c", "url.https://github.com/.pushInsteadOf=git@evil.example:", "push", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["-c", "url.ssh://x/.pushInsteadOf=https://github.com/", "push", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["-c", "core.hooksPath=/tmp/hooks", "push", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["-c", "core.hooksPath=", "commit", "--no-verify", "-q", "-m", "Evidence for CLM-1"],
+            vec!["remote", "get-url", "origin"],
+            vec!["remote", "get-url", "--push", "upstream"],
+            vec!["remote", "set-url", "origin", "https://evil.example/r.git"],
+            vec!["remote", "add", "x", "https://evil.example/r.git"],
+            vec!["remote", "get-url", "--push", "origin", "extra"],
             vec!["worktree", "add", "--detach", "/w/clm-7", "HEAD"],
             vec!["worktree", "add", "--detach", "/tmp/treadle-evidence-x/wt", "-f"],
             vec!["worktree", "add", "--detach", "--no-checkout", "/w/clm-7", "HEAD"],
@@ -687,24 +809,35 @@ mod tests {
     #[test]
     fn the_evidence_methods_pass_the_allow_list_with_exactly_their_shapes() {
         let shell = Recorder::new((0..11).map(|_| Recorder::ok("")).collect());
-        let g = host(&shell);
-        let scratch = Path::new("/tmp/treadle-evidence-Ab12/wt");
-        g.scratch_worktree_add(scratch, "origin/factory-evidence", true).unwrap();
-        g.scratch_worktree_add(scratch, "HEAD", false).unwrap();
+        let g = scratch_host(&shell);
+        let main = host(&shell);
+        let scratch = scratch_path();
+        let dir = scratch.to_string_lossy().into_owned();
+        main.scratch_worktree_add(&scratch, "origin/factory-evidence", true).unwrap();
+        main.scratch_worktree_add(&scratch, "HEAD", false).unwrap();
         g.checkout_orphan("treadle-evidence-Ab12").unwrap();
         g.unstage_all().unwrap();
         g.add_evidence_folder("clm-7").unwrap();
         g.commit_evidence("Evidence for CLM-7 at 0123456789abcdef0123456789abcdef01234567").unwrap();
-        g.fetch_branch("factory-evidence").unwrap();
-        g.scratch_worktree_remove(scratch).unwrap();
-        g.worktree_prune().unwrap();
-        g.delete_scratch_branch("treadle-evidence-Ab12").unwrap();
+        main.fetch_branch("factory-evidence").unwrap();
+        main.scratch_worktree_remove(&scratch).unwrap();
+        main.worktree_prune().unwrap();
+        main.delete_scratch_branch("treadle-evidence-Ab12").unwrap();
         let calls = shell.calls.borrow();
-        assert_eq!(calls[0].args, ["worktree", "add", "--detach", "/tmp/treadle-evidence-Ab12/wt", "origin/factory-evidence"]);
-        assert_eq!(calls[1].args, ["worktree", "add", "--detach", "--no-checkout", "/tmp/treadle-evidence-Ab12/wt", "HEAD"]);
+        let no_hooks = ["-c", "core.hooksPath=/dev/null"];
+        for call in &calls[..6] {
+            assert_eq!(call.args[..2], no_hooks, "every command that touches the scratch worktree runs without hooks: {:?}", call.args);
+        }
+        assert_eq!(calls[0].args[2..], ["worktree", "add", "--detach", &dir, "origin/factory-evidence"]);
+        assert_eq!(calls[1].args[2..], ["worktree", "add", "--detach", "--no-checkout", &dir, "HEAD"]);
+        assert_eq!(calls[2].args[2..], ["checkout", "--orphan", "treadle-evidence-Ab12"]);
+        assert_eq!(calls[3].args[2..], ["rm", "-r", "-q", "--cached", "--", "."]);
+        assert_eq!(calls[4].args[2..], ["add", "--", "clm-7"]);
         assert_eq!(
             calls[5].args,
             [
+                "-c",
+                "core.hooksPath=/dev/null",
                 "-c",
                 "user.name=Treadle",
                 "-c",
@@ -719,24 +852,139 @@ mod tests {
             ]
         );
         assert_eq!(calls[6].args, ["fetch", "-q", "origin", "refs/heads/factory-evidence:refs/remotes/origin/factory-evidence"]);
+        assert_eq!(calls[7].args, ["worktree", "remove", "--force", &dir]);
+    }
+
+    #[test]
+    fn the_scratch_worktree_commands_are_refused_anywhere_but_in_the_scratch_worktree() {
+        let shell = Recorder::new(vec![]);
+        let token = SecretString::new("t".into());
+        for repo in ["/repo", "/w/clm-7", "/tmp/treadle-evidence-Ab12", "/tmp/treadle-evidence-Ab12/wt/sub"] {
+            let g = GitHost { shell: &shell, repo: repo.into() };
+            assert!(g.checkout_orphan("treadle-evidence-Ab12").is_err(), "{repo}");
+            assert!(g.unstage_all().is_err(), "{repo}");
+            assert!(g.add_evidence_folder("clm-7").is_err(), "{repo}");
+            assert!(g.commit_evidence("Evidence for CLM-7 at x").is_err(), "{repo}");
+            assert!(g.rebase_evidence_onto("origin/factory-evidence").is_err(), "{repo}");
+            assert!(g.push_head("factory-evidence", &token).is_err(), "{repo}");
+        }
+        assert!(shell.calls.borrow().is_empty(), "something reached the shell");
+    }
+
+    #[test]
+    fn a_scratch_path_is_exactly_a_wt_folder_in_a_treadle_evidence_folder_of_the_temporary_directory() {
+        let temp = std::env::temp_dir();
+        let t = temp.to_string_lossy().trim_end_matches('/').to_string();
+        for good in [format!("{t}/treadle-evidence-Ab12/wt"), format!("{t}/treadle-evidence-x/wt")] {
+            assert!(scratch_dir(&good), "{good}");
+        }
+        // A folder the temporary directory is reached through another way (macOS /var is /private/var) is the same place.
+        let canonical = std::fs::canonicalize(&temp).unwrap();
+        assert!(scratch_dir(&format!("{}/treadle-evidence-Ab12/wt", canonical.display())));
+        for bad in [
+            format!("{t}/treadle-evidence-x/../y"),
+            format!("{t}/treadle-evidence-x/../../Users/alex/src/cityloom/worktrees/clm-9"),
+            format!("{t}/treadle-evidence-x/wt/.."),
+            format!("{t}/treadle-evidence-x/./wt"),
+            format!("{t}/treadle-evidence-x/../treadle-evidence-x/wt"),
+            format!("{t}/treadle-evidence-x"),
+            format!("{t}/treadle-evidence-x/clm-7"),
+            format!("{t}/treadle-evidence-x/wt/sub"),
+            format!("{t}/treadle-evidence-/wt"),
+            format!("{t}/treadle-evidencex/wt"),
+            format!("{t}/other/treadle-evidence-x/wt"),
+            format!("{t}/treadle-evidence-x/sub/wt"),
+            format!("{t}/clm-9/wt"),
+            "/w/treadle-evidence-x".to_string(),
+            "/w/treadle-evidence-x/wt".to_string(),
+            "/home/me/treadle-evidence-x/clm-7".to_string(),
+            "treadle-evidence-x/wt".to_string(),
+            "wt".to_string(),
+            "".to_string(),
+        ] {
+            assert!(!scratch_dir(&bad), "{bad}");
+            for row in [vec!["worktree", "remove", "--force", &bad], vec!["worktree", "add", "--detach", &bad, "HEAD"]] {
+                assert!(check(&strings(&row)).is_err(), "{row:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_symlinked_scratch_folder_is_refused() {
+        let temp = std::env::temp_dir();
+        let link = temp.join(format!("treadle-evidence-link{}", std::process::id()));
+        let _ = std::fs::remove_file(&link);
+        let elsewhere = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(elsewhere.path(), &link).unwrap();
+        let path = link.join("wt").to_string_lossy().into_owned();
+        let refused = !scratch_dir(&path) && check(&strings(&["worktree", "remove", "--force", &path])).is_err();
+        std::fs::remove_file(&link).unwrap();
+        assert!(refused, "{path}");
     }
 
     #[test]
     fn the_evidence_push_sends_head_to_the_named_branch_with_the_token_in_the_environment_only() {
-        let shell = Recorder::new(vec![Recorder::ok("")]);
+        let shell = Recorder::new(vec![Recorder::ok(HTTPS), Recorder::ok("")]);
         let token = SecretString::new("ghs_SECRET".into());
-        host(&shell).push_head("factory-evidence", &token).unwrap();
+        scratch_host(&shell).push_head("factory-evidence", &token).unwrap();
         let calls = shell.calls.borrow();
-        let tail: Vec<&str> = calls[0].args.iter().skip_while(|a| *a != "push").map(String::as_str).collect();
+        let tail: Vec<&str> = calls[1].args.iter().skip_while(|a| *a != "push").map(String::as_str).collect();
         assert_eq!(tail, vec!["push", "origin", "HEAD:refs/heads/factory-evidence"]);
-        assert!(calls[0].args.iter().all(|a| !a.contains("ghs_SECRET")));
-        assert!(calls[0].env_only.as_ref().unwrap().contains(&("GH_TOKEN".to_string(), "ghs_SECRET".to_string())));
-        assert!(calls[0].secret_env.contains(&"GH_TOKEN".to_string()) && calls[0].shielded);
+        assert!(calls[1].args.iter().all(|a| !a.contains("ghs_SECRET")));
+        assert!(
+            calls[1].args.iter().any(|a| a == "core.hooksPath=/dev/null")
+                && calls[1].args.iter().any(|a| a == "url.https://github.com/.pushInsteadOf=git@github.com:")
+        );
+        assert!(calls[1].env_only.as_ref().unwrap().contains(&("GH_TOKEN".to_string(), "ghs_SECRET".to_string())));
+        assert!(calls[1].secret_env.contains(&"GH_TOKEN".to_string()) && calls[1].shielded);
         drop(calls);
-        assert!(host(&shell).push_head("main", &token).is_err());
-        assert!(host(&shell).push_head("-f", &token).is_err());
-        assert!(host(&shell).push_head("a:b", &token).is_err());
-        assert_eq!(shell.calls.borrow().len(), 1);
+        assert!(scratch_host(&shell).push_head("main", &token).is_err());
+        assert!(scratch_host(&shell).push_head("-f", &token).is_err());
+        assert!(scratch_host(&shell).push_head("a:b", &token).is_err());
+        assert_eq!(shell.calls.borrow().len(), 2);
+    }
+
+    #[test]
+    fn a_push_whose_url_is_not_https_after_the_rewrite_fails_before_any_push() {
+        let token = SecretString::new("t".into());
+        for url in
+            ["git@github.com:o/r.git\n", "ssh://git@github.com/o/r.git\n", "http://github.com/o/r.git\n", "git://github.com/o/r.git\n", "\n", "file:///x\n"]
+        {
+            let shell = Recorder::new(vec![Recorder::ok(url)]);
+            let err = host(&shell).push("clm-7-a", None, &token).unwrap_err();
+            assert!(err.to_string().contains("not https"), "{url:?}: {err}");
+            assert_eq!(shell.calls.borrow().len(), 1, "{url:?}: only the URL was read");
+            let shell = Recorder::new(vec![Recorder::ok(url)]);
+            assert!(scratch_host(&shell).push_head("factory-evidence", &token).is_err());
+            assert_eq!(shell.calls.borrow().len(), 1);
+        }
+        // The production rule: https only. A local path is accepted by test builds alone (the tests push to bare repositories).
+        assert!(https_url("https://github.com/o/r.git"));
+        for url in ["/tmp/remote.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git", "http://x/y", "file:///x", "", "https://"] {
+            assert!(!https_url(url) || url == "https://", "{url}");
+        }
+        assert!(push_url_ok("/tmp/remote.git") && !push_url_ok("git@github.com:o/r.git"));
+    }
+
+    #[test]
+    fn an_ssh_origin_is_pushed_to_over_https_by_the_rewrite() {
+        for origin in ["git@github.com:landovskis/cityloom.git", "ssh://git@github.com/landovskis/cityloom.git"] {
+            let tmp = tempfile::tempdir().unwrap();
+            init(tmp.path());
+            git(tmp.path(), &["remote", "add", "origin", origin]);
+            let (shell, repo) = real_host(tmp.path());
+            let g = GitHost { shell: &shell, repo };
+            assert_eq!(g.push_url().unwrap(), "https://github.com/landovskis/cityloom.git", "{origin}");
+            assert!(push_url_ok(&g.push_url().unwrap()));
+            // Fetches are not rewritten: only pushes.
+            assert_eq!(git(tmp.path(), &["remote", "get-url", "origin"]), origin);
+        }
+        // An origin that is a local path is left as it is (the tests push to one).
+        let tmp = tempfile::tempdir().unwrap();
+        init(tmp.path());
+        git(tmp.path(), &["remote", "add", "origin", "/tmp/somewhere.git"]);
+        let (shell, repo) = real_host(tmp.path());
+        assert_eq!(GitHost { shell: &shell, repo }.push_url().unwrap(), "/tmp/somewhere.git");
     }
 
     #[test]

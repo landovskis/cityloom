@@ -38,6 +38,14 @@ pub enum PushOutcome {
     Rejected(String),
 }
 
+/// What `find_pr` found: the open PR of the branch that is ours, and the PRs of forks that carry the same branch name
+/// (never edited; the caller may mention them).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub pr: Option<PrRef>,
+    pub ignored_forks: Vec<u64>,
+}
+
 /// An open pull request of a branch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PrRef {
@@ -62,10 +70,12 @@ pub enum PrWrite {
         number: u64,
         url: String,
         body_pending: bool,
+        ignored_forks: Vec<u64>,
     },
     Edited {
         number: u64,
         url: String,
+        ignored_forks: Vec<u64>,
     },
 }
 
@@ -165,6 +175,8 @@ fn check_source(path: &Path) -> Result<(), String> {
 fn evidence_branch_ok(branch: &str, base: &str) -> bool {
     !branch.is_empty()
         && branch != base
+        && !branch.starts_with("clm-")
+        && !branch.starts_with(SCRATCH_PREFIX)
         && !matches!(branch, "main" | "master" | "HEAD")
         && branch.starts_with(|c: char| c.is_ascii_alphanumeric())
         && branch.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
@@ -367,19 +379,25 @@ impl Pub<'_> {
         Err("the evidence push did not run".to_string())
     }
 
-    /// The open PR of `branch`: `None` for none, `PrError::Multiple` for more than one.
-    pub fn find_pr(&self, branch: &str) -> Result<Option<PrRef>, PrError> {
+    /// The open PR of `branch` in this repository: none, one, or `PrError::Multiple`. A PR from a fork with the same branch
+    /// name is not ours: it is left out and listed in `ignored_forks`.
+    pub fn find_pr(&self, branch: &str) -> Result<Found, PrError> {
         branch_number(branch).ok_or_else(|| PrError::Failed(format!("{branch:?} is not the branch of an issue")))?;
         let token = self.fresh().map_err(|e| PrError::Failed(format!("no token of the App: {}", scrub(&e, &[]))))?;
-        let out = self.gh(&["pr", "list", "--repo", self.repo, "--head", branch, "--state", "open", "--json", "number,url,headRefOid,author"], &token, false);
+        let out = self.gh(
+            &["pr", "list", "--repo", self.repo, "--head", branch, "--state", "open", "--json", "number,url,headRefOid,author,isCrossRepository"],
+            &token,
+            false,
+        );
         if out.status != Some(0) {
             return Err(PrError::Failed(format!("gh pr list failed (status {:?}): {}", out.status, scrub(&out.stderr, &[token.expose()]))));
         }
-        let mut found = parse_prs(&out.stdout, self.repo).map_err(|e| PrError::Failed(scrub(&e, &[token.expose()])))?;
-        match found.len() {
-            0 => Ok(None),
-            1 => Ok(found.pop()),
-            _ => Err(PrError::Multiple(found.iter().map(|pr| pr.number).collect())),
+        let (mut ours, forks) = parse_prs(&out.stdout, self.repo).map_err(|e| PrError::Failed(scrub(&e, &[token.expose()])))?;
+        let ignored_forks: Vec<u64> = forks.iter().map(|pr| pr.number).collect();
+        match ours.len() {
+            0 => Ok(Found { pr: None, ignored_forks }),
+            1 => Ok(Found { pr: ours.pop(), ignored_forks }),
+            _ => Err(PrError::Multiple(ours.iter().map(|pr| pr.number).collect())),
         }
     }
 
@@ -394,9 +412,10 @@ impl Pub<'_> {
         if has_version(&title) {
             return Err(failed(format!("the title {title:?} holds a version; a PR's title never does")));
         }
-        if let Some(existing) = self.find_pr(branch)? {
+        let found = self.find_pr(branch)?;
+        if let Some(existing) = found.pr {
             self.edit_pr(existing.number, input)?;
-            return Ok(PrWrite::Edited { number: existing.number, url: existing.url });
+            return Ok(PrWrite::Edited { number: existing.number, url: existing.url, ignored_forks: found.ignored_forks });
         }
         let body = pr_body(input);
         let token = self.fresh().map_err(|e| failed(format!("no token of the App, so nothing was opened: {}", scrub(&e, &[]))))?;
@@ -420,7 +439,7 @@ impl Pub<'_> {
         };
         // The new PR's body says `Merge #<PR number>` until it is written again with the number.
         let body_pending = self.edit_pr(created, input).is_err();
-        Ok(PrWrite::Opened { number: created, url, body_pending })
+        Ok(PrWrite::Opened { number: created, url, body_pending, ignored_forks: found.ignored_forks })
     }
 
     /// Writes the body of the open PR `number` again for `input`: its `Release:` line and `### Product owner` block as
@@ -512,12 +531,13 @@ fn copy_evidence(from: &Path, to: &Path) -> Result<(), String> {
     target.write_all(&bytes).map_err(|e| format!("{} cannot be written: {e}", to.display()))
 }
 
-/// `gh pr list --json number,url,headRefOid,author`, read exactly: anything off is an error, never a guess.
-fn parse_prs(text: &str, repo: &str) -> Result<Vec<PrRef>, String> {
+/// `gh pr list --json number,url,headRefOid,author,isCrossRepository`, read exactly: anything off is an error, never a
+/// guess. The PRs of this repository, then those of forks.
+fn parse_prs(text: &str, repo: &str) -> Result<(Vec<PrRef>, Vec<PrRef>), String> {
     let bad = |what: &str| format!("gh pr list answered something unreadable: {what}");
     let value: Value = serde_json::from_str(text).map_err(|_| bad("not JSON"))?;
     let list = value.as_array().ok_or_else(|| bad("not a list"))?;
-    let mut found = Vec::new();
+    let (mut found, mut forks) = (Vec::new(), Vec::new());
     for item in list {
         let number = item.get("number").and_then(Value::as_u64).filter(|n| *n > 0).ok_or_else(|| bad("number"))?;
         let url = item.get("url").and_then(Value::as_str).ok_or_else(|| bad("url"))?;
@@ -532,14 +552,11 @@ fn parse_prs(text: &str, repo: &str) -> Result<Vec<PrRef>, String> {
             Some(Value::Bool(b)) => *b,
             Some(_) => return Err(bad("author.is_bot")),
         };
-        found.push(PrRef {
-            number,
-            url: url.to_string(),
-            head: head.to_string(),
-            author_is_bot: is_bot || login.ends_with("[bot]") || login.starts_with("app/"),
-        });
+        let cross = item.get("isCrossRepository").and_then(Value::as_bool).ok_or_else(|| bad("isCrossRepository"))?;
+        let pr = PrRef { number, url: url.to_string(), head: head.to_string(), author_is_bot: is_bot || login.ends_with("[bot]") || login.starts_with("app/") };
+        if cross { forks.push(pr) } else { found.push(pr) }
     }
-    Ok(found)
+    Ok((found, forks))
 }
 
 #[cfg(test)]
@@ -601,6 +618,7 @@ mod tests {
             "git checkout --orphan",
             "git rm -r -q --cached",
             "git branch --show-current",
+            "git remote get-url --push origin",
             "git branch -D",
             "git add --",
             "git status --porcelain",
@@ -663,7 +681,7 @@ mod tests {
             .iter()
             .map(|(n, head, bot)| {
                 format!(
-                    r#"{{"number":{n},"url":"https://github.com/o/r/pull/{n}","headRefOid":"{head}","author":{{"login":"{}","is_bot":{bot},"id":"x","name":""}}}}"#,
+                    r#"{{"number":{n},"url":"https://github.com/o/r/pull/{n}","headRefOid":"{head}","author":{{"login":"{}","is_bot":{bot},"id":"x","name":""}},"isCrossRepository":false}}"#,
                     if *bot { "app/treadle" } else { "alex" }
                 )
             })
@@ -682,6 +700,7 @@ mod tests {
         let body_with_owner = "Part of CLM-7: x\n\nRelease: none\n\n## Reviewers\n- a\n\n### Product owner\nAccepted.\n";
         let shell = Recorder::new(vec![
             Recorder::ok("clm-7-a-change\n"),
+            Recorder::ok("https://github.com/o/r.git\n"),
             Recorder::ok(""),
             // find_pr: none; create; fix-up read and edit.
             Recorder::ok("[]"),
@@ -698,6 +717,7 @@ mod tests {
         assert_allowed(&calls);
         let with: Vec<&str> =
             calls.iter().filter(|c| has_token(c)).map(|c| c.args.iter().find(|a| !a.starts_with('-') && !a.contains('=')).unwrap().as_str()).collect();
+        assert!(calls[1].args.contains(&"get-url".to_string()) && !has_token(&calls[1]), "the push URL is read without the token");
         assert_eq!(with, ["push", "pr", "pr", "pr", "pr"], "every push and gh call carries the token in env_only, nothing else does");
         assert!(calls.iter().filter(|c| c.program == "git" && c.args.iter().any(|a| a == "push")).all(|c| c.shielded));
         assert!(calls.iter().filter(|c| c.program == "gh" && (c.args[1] == "create" || c.args[1] == "edit")).all(|c| c.shielded));
@@ -708,7 +728,7 @@ mod tests {
         let rejected = failed(&format!(
             "To https://x-access-token:{TOKEN}@github.com/o/r\n ! [rejected] clm-7-a-change -> clm-7-a-change (non-fast-forward)\nerror: failed to push some refs"
         ));
-        let shell = Recorder::new(vec![Recorder::ok("clm-7-a-change\n"), rejected]);
+        let shell = Recorder::new(vec![Recorder::ok("clm-7-a-change\n"), Recorder::ok("https://github.com/o/r.git\n"), rejected]);
         let tok = token;
         let outcome = publisher(&shell, &tok).push_branch(Path::new("/w/clm-7"), BRANCH);
         let PushOutcome::Rejected(why) = outcome else { panic!("{outcome:?}") };
@@ -724,7 +744,7 @@ mod tests {
         let stderr = format!(
             "fatal: unable to access 'https://x-access-token:{TOKEN}@github.com/o/r/': The requested URL returned error: 403\nremote: password={TOKEN} Bearer {TOKEN} x-access-token\nhttps://bob:hunter2@example.com/x"
         );
-        let shell = Recorder::new(vec![Recorder::ok("clm-7-a-change\n"), failed(&stderr)]);
+        let shell = Recorder::new(vec![Recorder::ok("clm-7-a-change\n"), Recorder::ok("https://github.com/o/r.git\n"), failed(&stderr)]);
         let tok = token;
         let PushOutcome::Rejected(why) = publisher(&shell, &tok).push_branch(Path::new("/w/clm-7"), BRANCH) else { panic!() };
         for needle in [TOKEN, "hunter2", "x-access-token", "bob:"] {
@@ -788,19 +808,24 @@ mod tests {
         let shell = Recorder::new(vec![Recorder::ok(&pr_list(&[(12, HEAD, true)])), Recorder::ok("[]"), Recorder::ok(&pr_list(&[(13, HEAD, false)]))]);
         let tok = token;
         let p = publisher(&shell, &tok);
-        let found = p.find_pr(BRANCH).unwrap().unwrap();
+        let found = p.find_pr(BRANCH).unwrap().pr.unwrap();
         assert_eq!((found.number, found.url.as_str(), found.head.as_str(), found.author_is_bot), (12, "https://github.com/o/r/pull/12", HEAD, true));
-        assert_eq!(p.find_pr(BRANCH).unwrap(), None);
-        assert!(!p.find_pr(BRANCH).unwrap().unwrap().author_is_bot);
+        assert_eq!(p.find_pr(BRANCH).unwrap(), Found { pr: None, ignored_forks: vec![] });
+        assert!(!p.find_pr(BRANCH).unwrap().pr.unwrap().author_is_bot);
         let calls = shell.calls.borrow();
         assert_eq!(calls[0].program, "gh");
-        assert_eq!(calls[0].args, ["pr", "list", "--repo", "o/r", "--head", BRANCH, "--state", "open", "--json", "number,url,headRefOid,author"]);
+        assert_eq!(
+            calls[0].args,
+            ["pr", "list", "--repo", "o/r", "--head", BRANCH, "--state", "open", "--json", "number,url,headRefOid,author,isCrossRepository"]
+        );
         assert!(has_token(&calls[0]));
     }
 
     #[test]
     fn find_pr_is_an_error_for_anything_it_cannot_read_exactly() {
-        let good = |n: u64, url: &str, head: &str, author: &str| format!(r#"[{{"number":{n},"url":"{url}","headRefOid":"{head}","author":{author}}}]"#);
+        let good = |n: u64, url: &str, head: &str, author: &str| {
+            format!(r#"[{{"number":{n},"url":"{url}","headRefOid":"{head}","author":{author},"isCrossRepository":false}}]"#)
+        };
         let url = "https://github.com/o/r/pull/12";
         let bot = r#"{"login":"app/treadle","is_bot":true}"#;
         let bad = [
@@ -818,8 +843,13 @@ mod tests {
             good(12, url, HEAD, "null"),
             good(12, url, HEAD, r#"{"is_bot":true}"#),
             good(12, url, HEAD, r#"{"login":"x","is_bot":"yes"}"#),
-            r#"[{"number":"12","url":"https://github.com/o/r/pull/12","headRefOid":"0123456789abcdef0123456789abcdef01234567","author":{"login":"x"}}]"#
+            r#"[{"number":"12","url":"https://github.com/o/r/pull/12","headRefOid":"0123456789abcdef0123456789abcdef01234567","author":{"login":"x"},"isCrossRepository":false}]"#
                 .to_string(),
+            // isCrossRepository is required and a bool.
+            format!(r#"[{{"number":12,"url":"{url}","headRefOid":"{HEAD}","author":{bot}}}]"#),
+            format!(r#"[{{"number":12,"url":"{url}","headRefOid":"{HEAD}","author":{bot},"isCrossRepository":null}}]"#),
+            format!(r#"[{{"number":12,"url":"{url}","headRefOid":"{HEAD}","author":{bot},"isCrossRepository":"false"}}]"#),
+            format!(r#"[{{"number":12,"url":"{url}","headRefOid":"{HEAD}","author":{bot},"isCrossRepository":0}}]"#),
         ];
         for text in bad {
             let shell = Recorder::new(vec![Recorder::ok(&text)]);
@@ -850,10 +880,10 @@ mod tests {
             (r#"{"login":"alex"}"#, false),
             (r#"{"login":"alex","is_bot":false,"type":"Bot"}"#, false),
         ] {
-            let text = format!(r#"[{{"number":3,"url":"https://github.com/o/r/pull/3","headRefOid":"{HEAD}","author":{author}}}]"#);
+            let text = format!(r#"[{{"number":3,"url":"https://github.com/o/r/pull/3","headRefOid":"{HEAD}","author":{author},"isCrossRepository":false}}]"#);
             let shell = Recorder::new(vec![Recorder::ok(&text)]);
             let tok = token;
-            assert_eq!(publisher(&shell, &tok).find_pr(BRANCH).unwrap().unwrap().author_is_bot, bot, "{author}");
+            assert_eq!(publisher(&shell, &tok).find_pr(BRANCH).unwrap().pr.unwrap().author_is_bot, bot, "{author}");
         }
     }
 
@@ -867,6 +897,38 @@ mod tests {
         // Writing stops there as well: nothing is created or edited.
         assert_eq!(p.open_or_edit_pr(BRANCH, "x", &input()).unwrap_err(), PrError::Multiple(vec![12, 19]));
         assert_eq!(shell.calls.borrow().len(), 2);
+    }
+
+    #[test]
+    fn a_fork_pr_with_the_same_branch_name_is_not_ours() {
+        let fork = |n: u64| {
+            format!(r#"{{"number":{n},"url":"https://github.com/o/r/pull/{n}","headRefOid":"{HEAD}","author":{{"login":"mallory"}},"isCrossRepository":true}}"#)
+        };
+        let ours = |n: u64| {
+            format!(
+                r#"{{"number":{n},"url":"https://github.com/o/r/pull/{n}","headRefOid":"{HEAD}","author":{{"login":"app/treadle","is_bot":true}},"isCrossRepository":false}}"#
+            )
+        };
+        let tok = token;
+        // A fork alone: no PR of ours, the fork is reported.
+        let shell = Recorder::new(vec![Recorder::ok(&format!("[{}]", fork(30)))]);
+        assert_eq!(publisher(&shell, &tok).find_pr(BRANCH).unwrap(), Found { pr: None, ignored_forks: vec![30] });
+        // Next to the real one: the real one, the fork still listed.
+        let shell = Recorder::new(vec![Recorder::ok(&format!("[{},{}]", fork(30), ours(12)))]);
+        let found = publisher(&shell, &tok).find_pr(BRANCH).unwrap();
+        assert_eq!((found.pr.map(|p| p.number), found.ignored_forks), (Some(12), vec![30]));
+        // A fork next to two of ours is still the stop.
+        let shell = Recorder::new(vec![Recorder::ok(&format!("[{},{},{}]", ours(12), fork(30), ours(19)))]);
+        assert_eq!(publisher(&shell, &tok).find_pr(BRANCH).unwrap_err(), PrError::Multiple(vec![12, 19]));
+        // A fork alone means the real PR is created, not the fork edited.
+        let lab = GhLab::new(vec![Recorder::ok(&format!("[{}]", fork(30))), Recorder::ok("https://github.com/o/r/pull/55\n"), failed("view failed")]);
+        let written = publisher(&lab, &tok).open_or_edit_pr(BRANCH, "Documents the share links", &input()).unwrap();
+        assert!(matches!(&written, PrWrite::Opened { number: 55, ignored_forks, .. } if ignored_forks == &[30]), "{written:?}");
+        assert!(lab.calls.borrow().iter().all(|c| !c.args.iter().any(|a| a == "edit" || a == "30")), "the fork was touched");
+        // Next to the real one the real one is edited.
+        let lab = GhLab::new(vec![Recorder::ok(&format!("[{},{}]", fork(30), ours(12))), body_json(OWNER_BODY), Recorder::ok("")]);
+        let written = publisher(&lab, &tok).open_or_edit_pr(BRANCH, "x", &input()).unwrap();
+        assert!(matches!(&written, PrWrite::Edited { number: 12, ignored_forks, .. } if ignored_forks == &[30]), "{written:?}");
     }
 
     // ---- open and edit ----
@@ -919,7 +981,7 @@ mod tests {
         let tok = token;
         let p = publisher(&lab, &tok);
         let written = p.open_or_edit_pr(BRANCH, "Documents the share links", &input()).unwrap();
-        assert_eq!(written, PrWrite::Edited { number: 12, url: "https://github.com/o/r/pull/12".to_string() });
+        assert_eq!(written, PrWrite::Edited { number: 12, url: "https://github.com/o/r/pull/12".to_string(), ignored_forks: vec![] });
         let calls = lab.calls.borrow();
         assert_allowed(&calls);
         assert_token_only_in_env(&calls);
@@ -963,7 +1025,7 @@ mod tests {
         let p = publisher(&lab, &tok);
         // The fix-up that puts the number in the body fails here: the PR still counts as opened, and the caller is told.
         let written = p.open_or_edit_pr(BRANCH, "Documents the share links", &input()).unwrap();
-        let PrWrite::Opened { number, url, body_pending } = written else { panic!("{written:?}") };
+        let PrWrite::Opened { number, url, body_pending, .. } = written else { panic!("{written:?}") };
         assert_eq!((number, url.as_str()), (55, "https://github.com/o/r/pull/55"));
         assert!(body_pending, "the fix-up of the PR number failed, which the caller is told");
         let calls = lab.calls.borrow();
@@ -1010,7 +1072,7 @@ mod tests {
         };
         let tok = token;
         let written = publisher(&echo, &tok).open_or_edit_pr(BRANCH, "Documents the share links", &input()).unwrap();
-        assert_eq!(written, PrWrite::Opened { number: 55, url: "https://github.com/o/r/pull/55".to_string(), body_pending: false });
+        assert_eq!(written, PrWrite::Opened { number: 55, url: "https://github.com/o/r/pull/55".to_string(), body_pending: false, ignored_forks: vec![] });
         let bodies = echo.inner.bodies.borrow();
         assert_eq!(bodies.len(), 2);
         assert!(bodies[1].contains("Merge #55 (CLM-7)") && !bodies[1].contains("<PR number>"), "{}", bodies[1]);
@@ -1429,7 +1491,7 @@ mod tests {
         for head in ["", "abc", "HEAD", "../x", "-x", "0123456789abcdef0123456789abcdef0123456g"] {
             assert!(p.publish_evidence("CLM-7", head, &w.evidence, &names()).is_err(), "{head}");
         }
-        for branch in ["main", "", "-x", "a:b", "refs/heads/x", "x..y", "feature "] {
+        for branch in ["main", "", "-x", "a:b", "refs/heads/x", "x..y", "feature ", "clm-7-a-change", "clm-evidence", "treadle-evidence-x"] {
             let bad = Pub { evidence_branch: branch, ..evidence_publisher(&lab, &w, &tok) };
             assert!(bad.publish_evidence("CLM-7", HEAD, &w.evidence, &names()).is_err(), "{branch:?}");
         }
