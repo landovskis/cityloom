@@ -56,6 +56,9 @@ pub enum StepError {
     /// The process could not be started.
     Spawn(String),
     Store(String),
+    /// `restart` could not show that the old step's process is Treadle's own, so it stopped nothing and started
+    /// nothing (a second gate in the same worktree would be worse): a person has to look. Says why.
+    Unverified(String),
 }
 
 /// Starts the wrapper detached. A trait because only `RealSpawner` starts anything: `Shell::run` waits for the
@@ -139,8 +142,9 @@ fn create_new(path: &Path) -> Result<File, StepError> {
 /// or when `heavy` and `heavy_limit` heavy steps hold a live lease (`Busy`).
 ///
 /// The lease is written BEFORE the process starts (with pid 0, which poll reads as no process) and again with the
-/// real pid after, so a pass killed in between leaves a lease that expires or is found dead, never a process nobody
-/// accounts for. The check-then-write is not atomic across processes; see the module note: pass lock only.
+/// real pid after. A pass killed between the spawn and the second write leaves a lease with pid 0 that expires and is
+/// found dead, and the process it started runs on unrecorded (its group is then beyond `restart`'s reach); a failed
+/// second write stops the new group and takes the files back. The check-then-write is not atomic across processes; see the module note: pass lock only.
 #[allow(clippy::too_many_arguments)]
 pub fn start(
     spawner: &dyn Spawner,
@@ -162,6 +166,12 @@ pub fn start(
     }
     if heavy && store.running_heavy(now).map_err(store_error)? >= heavy_limit {
         return Err(StepError::Busy);
+    }
+    for path in [&files.out, &files.err, &files.exit] {
+        // Absolute, so a name can neither be read as an option by a program nor depend on a working directory.
+        if !path.is_absolute() {
+            return Err(StepError::Files(format!("{} is not an absolute path", path.display())));
+        }
     }
     if files.exit.symlink_metadata().is_ok() {
         return Err(StepError::Files(format!("{} is already there", files.exit.display())));
@@ -192,7 +202,12 @@ pub fn start(
     };
     store.begin_step(&lease).map_err(store_error)?;
     match spawner.spawn(&wrapper(cmd, &files.exit), out, err) {
-        Ok(pid) => store.begin_step(&Step { pid, ..lease }).map_err(store_error),
+        Ok(pid) => store.begin_step(&Step { pid, ..lease }).map_err(|e| {
+            // The group is the one just made by `setsid`: ours by construction.
+            kill_group(pid);
+            undo(store);
+            store_error(e)
+        }),
         Err(why) => {
             undo(store);
             Err(StepError::Spawn(why))
@@ -220,7 +235,7 @@ pub fn restart(
         return Err(StepError::NotDead);
     }
     if let Some(old) = store.step(issue, step).map_err(store_error)? {
-        stop(old.pid);
+        stop(&old, cmd.cwd.as_deref()).map_err(StepError::Unverified)?;
     }
     store.finish_step(issue, step).map_err(store_error)?;
     start(spawner, store, issue, step, head, cmd, files, heavy, heavy_limit, now)
@@ -252,17 +267,84 @@ fn alive(pid: u32) -> bool {
     unsafe { libc::kill(pid, 0) == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM) }
 }
 
-/// Kills the session a dead step left, when `pid` is still the leader of its own session (as the wrapper is, by
-/// `setsid`); a pid that was reused by an ordinary process is not a session leader and is left alone. A reuse by
-/// another session leader within the lease's lifetime is the residual risk.
-fn stop(pid: u32) {
-    let Ok(pid) = libc::pid_t::try_from(pid) else { return };
-    // SAFETY: getsid and kill(2) take only the numbers; nothing in memory is touched.
-    unsafe {
-        if pid > 1 && libc::getsid(pid) == pid {
-            libc::kill(-pid, libc::SIGKILL);
-        }
+fn kill_group(pid: u32) {
+    if let Ok(pid) = libc::pid_t::try_from(pid)
+        && pid > 1
+    {
+        // SAFETY: kill(2) takes only numbers; the caller has shown the group is the step's own.
+        unsafe { libc::kill(-pid, libc::SIGKILL) };
     }
+}
+
+/// What the wrapper's command line carries: its `$0`.
+const MARKER: &str = "treadle-step";
+
+fn ps(args: &[&str]) -> Option<String> {
+    let out = Command::new("ps").args(args).stdin(Stdio::null()).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Stops what a dead lease left running, or says why it cannot be shown to be Treadle's own (nothing is then
+/// killed). Never touches pid 0 or 1, Treadle itself, or Treadle's own process group.
+///
+/// - Nothing of the lease's group exists (`kill(-pid, 0)`: a group id cannot be reused while a member lives): done.
+/// - The wrapper (pid) still lives: its command line (`ps -o command=`) must carry the wrapper marker `treadle-step`
+///   AND this lease's own exit-file path (so a pid reused by an ordinary session leader, a login shell, or another
+///   Treadle's step is not it), and it must lead its own session.
+/// - The wrapper is gone but members remain (the gate's children): at least one member's working directory
+///   (`lsof -d cwd -g <pgid>`) must lie inside `worktree`, the directory every gate runs in. Their own command lines
+///   say nothing (`sleep`, `git`), and a group id with members cannot have been recycled by something else, so a
+///   member under the worktree is the gate's.
+///
+/// Why these and not the start time: a command line carrying the lease's exit path cannot belong to anything
+/// that was not started with it; the working directory is the one thing every member of a gate shares.
+fn stop(lease: &Step, worktree: Option<&Path>) -> Result<(), String> {
+    let pid = libc::pid_t::try_from(lease.pid).map_err(|_| "the lease's pid is out of range".to_string())?;
+    if pid == 0 {
+        return Ok(()); // the process never started
+    }
+    // SAFETY: getpid, getpgrp, getpgid, getsid take no memory.
+    let (me, my_group) = unsafe { (libc::getpid(), libc::getpgrp()) };
+    if pid <= 1 || pid == me || pid == my_group {
+        return Err(format!("the lease's pid {pid} is Treadle's own or the system's"));
+    }
+    // SAFETY: signal 0 only asks whether the group exists.
+    let group_exists = unsafe { libc::kill(-pid, 0) == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM) };
+    if !group_exists {
+        return Ok(());
+    }
+    // SAFETY: as above.
+    if unsafe { libc::getpgid(pid) } == my_group {
+        return Err(format!("process {pid} is in Treadle's own process group"));
+    }
+    let ours = if alive(lease.pid) {
+        let command = ps(&["-o", "command=", "-p", &pid.to_string()]).unwrap_or_default();
+        // SAFETY: as above.
+        let leader = unsafe { libc::getsid(pid) } == pid;
+        let exit = lease.verdict_path.as_deref().unwrap_or_default();
+        leader && !exit.is_empty() && command.contains(MARKER) && command.contains(exit)
+    } else {
+        let inside = worktree.and_then(|dir| std::fs::canonicalize(dir).ok());
+        let cwds = group_cwds(pid);
+        match (inside, cwds) {
+            (Some(dir), Some(cwds)) => cwds.iter().any(|cwd| std::fs::canonicalize(cwd).is_ok_and(|c| c.starts_with(&dir))),
+            _ => false,
+        }
+    };
+    if !ours {
+        return Err(format!("process group {pid} cannot be shown to be the step's own, so it was left alone"));
+    }
+    kill_group(lease.pid);
+    Ok(())
+}
+
+/// The working directories of the members of process group `pgid`, or `None` when `lsof` cannot say.
+fn group_cwds(pgid: libc::pid_t) -> Option<Vec<String>> {
+    let out = Command::new("lsof").args(["-a", "-d", "cwd", "-Fn", "-g", &pgid.to_string()]).stdin(Stdio::null()).output().ok()?;
+    // lsof exits 1 when it lists nothing; a listing is what is wanted.
+    let text = String::from_utf8_lossy(&out.stdout);
+    let cwds: Vec<String> = text.lines().filter_map(|l| l.strip_prefix('n')).map(str::to_string).collect();
+    (!cwds.is_empty()).then_some(cwds)
 }
 
 #[cfg(test)]
@@ -271,6 +353,7 @@ mod tests {
     use crate::shell::{RealShell, Shell};
     use std::cell::{Cell, RefCell};
     use std::path::Path;
+    use std::process::Command;
     use std::time::{Duration, Instant};
 
     const LONG: Duration = Duration::from_secs(600);
@@ -564,5 +647,137 @@ mod tests {
         assert_eq!(poll(&store, "CLM-1", "gate", 101).unwrap(), StepState::Finished { exit: 2 });
         // A finished step stays finished after its lease has run out: the verdict was reached in time.
         assert_eq!(poll(&store, "CLM-1", "gate", 9999).unwrap(), StepState::Finished { exit: 2 });
+    }
+
+    fn lease_of(pid: u32, exit: &Path) -> Step {
+        Step {
+            issue: "CLM-1".to_string(),
+            step: "gate".to_string(),
+            head: "abc123".to_string(),
+            pid,
+            started_at: 100,
+            expires_at: 160,
+            heavy: false,
+            verdict_path: Some(exit.to_string_lossy().into_owned()),
+        }
+    }
+
+    fn group_exists(pid: libc::pid_t) -> bool {
+        // SAFETY: signal 0 only asks whether the group exists.
+        unsafe { libc::kill(-pid, 0) == 0 }
+    }
+
+    /// Waits up to ten seconds for the group's `sleep` to be running.
+    fn wait_for_child(pgid: libc::pid_t) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < deadline && Command::new("pgrep").args(["-g", &pgid.to_string(), "sleep"]).output().map(|o| !o.status.success()).unwrap_or(true)
+        {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    fn wait_gone(pid: libc::pid_t) -> bool {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while group_exists(pid) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        !group_exists(pid)
+    }
+
+    #[test]
+    fn a_session_leader_that_is_not_our_wrapper_is_not_killed_and_restart_says_why() {
+        use std::os::unix::process::CommandExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (store, fake) = (store(dir.path()), Fake::default());
+        let mut stranger = Command::new("sleep");
+        stranger.arg("600");
+        // SAFETY: setsid is async-signal-safe; this makes the stranger a session leader like a login shell.
+        unsafe { stranger.pre_exec(|| if libc::setsid() == -1 { Err(std::io::Error::last_os_error()) } else { Ok(()) }) };
+        let mut stranger = stranger.spawn().unwrap();
+        let pid = stranger.id();
+        store.begin_step(&lease_of(pid, &dir.path().join("a.exit"))).unwrap();
+        let got = restart(&fake, &store, "CLM-1", "gate", "abc123", &cmd(LONG), &files(dir.path(), "b"), false, 5, 200);
+        assert!(matches!(got, Err(StepError::Unverified(_))), "{got:?}");
+        assert!(fake.spawned.borrow().is_empty(), "no second gate was started");
+        assert!(store.step("CLM-1", "gate").unwrap().is_some(), "the lease stays for a person to see");
+        assert!(stranger.try_wait().unwrap().is_none(), "the stranger still runs");
+        stranger.kill().unwrap();
+        let _ = stranger.wait();
+    }
+
+    #[test]
+    fn treadles_own_process_and_group_and_the_system_are_never_stopped() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, fake) = (store(dir.path()), Fake::default());
+        // SAFETY: getpid and getpgrp take no memory.
+        let (me, group) = unsafe { (libc::getpid() as u32, libc::getpgrp() as u32) };
+        for pid in [me, group, 1] {
+            store.begin_step(&lease_of(pid, &dir.path().join("a.exit"))).unwrap();
+            let got = restart(&fake, &store, "CLM-1", "gate", "abc123", &cmd(LONG), &files(dir.path(), "b"), false, 5, 200);
+            assert!(matches!(got, Err(StepError::Unverified(_))), "{pid}: {got:?}");
+        }
+        assert!(fake.spawned.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_restart_reaches_what_a_dead_wrapper_left_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let mut leaving = Cmd::new("sh", &["-c", "sleep 600 & wait"], Duration::from_secs(5));
+        leaving.env_only = Some(vec![("PATH".to_string(), std::env::var("PATH").unwrap())]);
+        leaving.cwd = Some(dir.path().to_path_buf());
+        start(&RealSpawner, &store, "CLM-1", "gate", "abc123", &leaving, &files(dir.path(), "a"), false, 5, 100).unwrap();
+        let pid = store.step("CLM-1", "gate").unwrap().unwrap().pid as libc::pid_t;
+        // Let the shell start its child, then kill the wrapper alone: its children live on in the group.
+        wait_for_child(pid);
+        // SAFETY: kill(2) on the wrapper the test itself started.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+        assert_eq!(settle(&dir.path().join("t.db"), "CLM-1", 101), StepState::Dead);
+        assert!(group_exists(pid), "the leftover keeps the group alive");
+        let mut quick = leaving.clone();
+        quick.args = vec!["-c".to_string(), "exit 0".to_string()];
+        restart(&RealSpawner, &store, "CLM-1", "gate", "abc123", &quick, &files(dir.path(), "b"), false, 5, 101).unwrap();
+        assert!(wait_gone(pid), "the leftover was stopped");
+        assert_eq!(settle(&dir.path().join("t.db"), "CLM-1", 102), StepState::Finished { exit: 0 });
+    }
+
+    #[test]
+    fn leftovers_of_a_group_that_is_not_in_the_worktree_are_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let elsewhere = tempfile::tempdir().unwrap();
+        let (store, fake) = (store(dir.path()), Fake::default());
+        let mut leaving = Cmd::new("sh", &["-c", "sleep 600 & wait"], Duration::from_secs(5));
+        leaving.env_only = Some(vec![("PATH".to_string(), std::env::var("PATH").unwrap())]);
+        leaving.cwd = Some(elsewhere.path().to_path_buf());
+        start(&RealSpawner, &store, "CLM-1", "gate", "abc123", &leaving, &files(dir.path(), "a"), false, 5, 100).unwrap();
+        let pid = store.step("CLM-1", "gate").unwrap().unwrap().pid as libc::pid_t;
+        wait_for_child(pid);
+        // SAFETY: kill(2) on the wrapper the test itself started.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+        assert_eq!(settle(&dir.path().join("t.db"), "CLM-1", 101), StepState::Dead);
+        // The new gate says it runs in `dir`; the leftovers are in `elsewhere`, so they cannot be shown to be its own.
+        let mut other = cmd(LONG);
+        other.cwd = Some(dir.path().to_path_buf());
+        let got = restart(&fake, &store, "CLM-1", "gate", "abc123", &other, &files(dir.path(), "b"), false, 5, 101);
+        assert!(matches!(got, Err(StepError::Unverified(_))), "{got:?}");
+        assert!(group_exists(pid));
+        // SAFETY: cleanup of the test's own group.
+        unsafe { libc::kill(-pid, libc::SIGKILL) };
+        assert!(wait_gone(pid));
+    }
+
+    #[test]
+    fn files_must_be_absolute_paths() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, fake) = (store(dir.path()), Fake::default());
+        for rel in [
+            StepFiles { out: "-o.out".into(), err: dir.path().join("e"), exit: dir.path().join("x") },
+            StepFiles { out: dir.path().join("o"), err: "e".into(), exit: dir.path().join("x") },
+            StepFiles { out: dir.path().join("o"), err: dir.path().join("e"), exit: "-x.exit".into() },
+        ] {
+            let got = start(&fake, &store, "CLM-1", "gate", "abc123", &cmd(LONG), &rel, false, 5, 100);
+            assert!(matches!(got, Err(StepError::Files(_))), "{got:?}");
+        }
+        assert!(fake.spawned.borrow().is_empty() && store.step("CLM-1", "gate").unwrap().is_none());
     }
 }
