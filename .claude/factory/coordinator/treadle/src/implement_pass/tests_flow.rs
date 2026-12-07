@@ -251,7 +251,7 @@ pub(super) fn build_tests(env: &ImplementEnv, cx: &Ctx, back: Back) -> Result<Ne
     };
     let scrubbed;
     let findings = if let Back::Findings(text) = &back {
-        scrubbed = scrub_faults(text, &known_faults(cx));
+        scrubbed = scrub_faults(text, &Known::of(&cx.plan, &gate_report(cx).unwrap_or_default()));
         scrubbed.as_str()
     } else {
         findings
@@ -398,54 +398,93 @@ pub(super) struct Extras {
     pub unknowns: Vec<String>,
 }
 
-/// Every fault the reviewer could have named: those the full report lists (`the first: a; b`, `not caught by any new test: f`)
-/// and the names, functions and messages of the plan's own `## Faults`.
-fn known_faults(cx: &Ctx) -> Vec<String> {
-    let mut found = Vec::new();
-    for line in gate_report(cx).unwrap_or_default().lines() {
-        let line = line.trim();
-        if let Some((_, faults)) = line.split_once(", the first: ") {
-            found.extend(faults.split("; ").map(str::to_string));
-        } else if let Some(fault) = line.strip_prefix("not caught by any new test: ") {
-            found.push(fault.to_string());
+/// What the reviewer could have named of the faults: descriptions of mutations (from the full report), matched as plain
+/// substrings, and identifiers of the plan's `## Faults` (a function, a message id, a css rule, property or value), matched as
+/// tokens so that `get` is not found inside "target".
+pub(super) struct Known {
+    words: Vec<String>,
+    tokens: Vec<String>,
+}
+
+impl Known {
+    /// From the plan's text and the full report's. The fields read are those `faults.py` has: `functions` (rust, markup),
+    /// `messages` (ftl), `rule`, `property` and `to` (css). A `file` and an `nth` are not faults.
+    pub(super) fn of(plan: &str, report: &str) -> Known {
+        let mut words = Vec::new();
+        for line in report.lines() {
+            let line = line.trim();
+            if let Some((_, faults)) = line.split_once(", the first: ") {
+                words.extend(faults.split("; ").map(str::to_string));
+            } else if let Some(fault) = line.strip_prefix("not caught by any new test: ") {
+                words.push(fault.to_string());
+            }
         }
-    }
-    fn strings(value: &serde_json::Value, found: &mut Vec<String>) {
-        match value {
-            serde_json::Value::String(text) => found.push(text.clone()),
-            serde_json::Value::Array(items) => items.iter().for_each(|i| strings(i, found)),
-            _ => {}
+        fn strings(value: &serde_json::Value, found: &mut Vec<String>) {
+            match value {
+                serde_json::Value::String(text) => found.push(text.clone()),
+                serde_json::Value::Array(items) => items.iter().for_each(|i| strings(i, found)),
+                _ => {}
+            }
         }
-    }
-    let block = faults_section(&cx.plan).unwrap_or_default();
-    let json: String = block
-        .lines()
-        .skip_while(|l| !l.trim_start().starts_with("```json"))
-        .skip(1)
-        .take_while(|l| !l.trim_start().starts_with("```"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    if let Ok(serde_json::Value::Object(kinds)) = serde_json::from_str::<serde_json::Value>(&json) {
-        for entries in kinds.values().filter_map(|k| k.as_array()) {
-            for entry in entries.iter().filter_map(|e| e.as_object()) {
-                for key in ["functions", "messages", "name", "fault"] {
-                    if let Some(v) = entry.get(key) {
-                        strings(v, &mut found);
+        let mut tokens = Vec::new();
+        let block = faults_section(plan).unwrap_or_default();
+        let json: String = block
+            .lines()
+            .skip_while(|l| !l.trim_start().starts_with("```json"))
+            .skip(1)
+            .take_while(|l| !l.trim_start().starts_with("```"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        if let Ok(serde_json::Value::Object(kinds)) = serde_json::from_str::<serde_json::Value>(&json) {
+            for entries in kinds.values().filter_map(|k| k.as_array()) {
+                for entry in entries.iter().filter_map(|e| e.as_object()) {
+                    for key in ["functions", "messages", "rule", "property", "to"] {
+                        if let Some(v) = entry.get(key) {
+                            strings(v, &mut tokens);
+                        }
                     }
                 }
             }
         }
+        Known { words, tokens }
     }
-    found
 }
 
-/// The findings with every known fault replaced by `[a fault]`. A substring match cannot catch a paraphrase of a fault: the
-/// reviewer's prompt, which tells it to name the test and the behaviour and never a fault, is the second layer.
-fn scrub_faults(findings: &str, faults: &[String]) -> String {
-    let mut faults: Vec<&str> = faults.iter().map(|f| f.trim()).filter(|f| f.chars().count() >= 3).collect();
+fn identifier_char(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '-'
+}
+
+/// `text` with `token` replaced wherever it stands alone: not touching an identifier character on a side where it itself
+/// starts or ends with one.
+fn replace_token(text: &str, token: &str) -> String {
+    let (first, last) = (token.chars().next(), token.chars().last());
+    let (Some(first), Some(last)) = (first, last) else { return text.to_string() };
+    let mut out = String::new();
+    let mut rest = 0;
+    for (at, _) in text.match_indices(token) {
+        let before = text[..at].chars().next_back();
+        let after = text[at + token.len()..].chars().next();
+        let alone = !(identifier_char(first) && before.is_some_and(identifier_char)) && !(identifier_char(last) && after.is_some_and(identifier_char));
+        if alone && at >= rest {
+            out.push_str(&text[rest..at]);
+            out.push_str("[a fault]");
+            rest = at + token.len();
+        }
+    }
+    out.push_str(&text[rest..]);
+    out
+}
+
+/// The findings with every known fault replaced by `[a fault]`. A match cannot catch a paraphrase of a fault: the reviewer's
+/// prompt, which tells it to name the test and the behaviour and never a fault, is the second layer.
+pub(super) fn scrub_faults(findings: &str, known: &Known) -> String {
     // The longest first, so a fault that holds another is replaced whole.
-    faults.sort_by_key(|f| std::cmp::Reverse(f.len()));
-    faults.iter().fold(findings.to_string(), |text, fault| text.replace(fault, "[a fault]"))
+    let mut words: Vec<&str> = known.words.iter().map(|w| w.trim()).filter(|w| !w.is_empty()).collect();
+    words.sort_by_key(|w| std::cmp::Reverse(w.len()));
+    let mut tokens: Vec<&str> = known.tokens.iter().map(|t| t.trim()).filter(|t| !t.is_empty()).collect();
+    tokens.sort_by_key(|t| std::cmp::Reverse(t.len()));
+    let text = words.iter().fold(findings.to_string(), |text, word| text.replace(word, "[a fault]"));
+    tokens.iter().fold(text, |text, token| replace_token(&text, token))
 }
 
 /// Reads the `tests` record's full report: `caught: <test>: <n> fault(s), the first: <a>; <b>` is a row of test -> fault,

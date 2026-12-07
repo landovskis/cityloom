@@ -401,3 +401,36 @@ fn the_tests_flow_dry_run_names_its_own_steps() {
     assert_eq!(report.lines, ["CLM-7: would run the test-writer"]);
     assert!(rig.w.written().is_empty());
 }
+
+fn scrubbed(findings: &str, plan: &str, report: &str) -> String {
+    use super::super::tests_flow::{Known, scrub_faults};
+    scrub_faults(findings, &Known::of(plan, report))
+}
+
+#[test]
+fn a_css_fault_quoted_in_a_finding_never_reaches_the_test_writer() {
+    let plan = tests_plan(r#"{"css":[{"file":"web/app.css","rule":".nav-bar > a","property":"margin-inline","to":"0.5rem","nth":2}]}"#);
+    let finding = "the test misses .nav-bar > a, margin-inline set to 0.5rem, in web/app.css";
+    let got = scrubbed(finding, &plan, "");
+    for secret in [".nav-bar > a", "margin-inline", "0.5rem"] {
+        assert!(!got.contains(secret), "{secret}: {got}");
+    }
+    assert!(got.contains("web/app.css") && got.contains("the test misses"), "the file and the words stay: {got}");
+    // Every kind's own fields: functions, messages.
+    let plan = tests_plan(
+        r#"{"rust":[{"file":"a.rs","functions":["total"]}],"markup":[{"file":"b.rs","functions":["draw"]}],"ftl":[{"file":"c.ftl","messages":["street-title"]}]}"#,
+    );
+    let got = scrubbed("total, draw and street-title", &plan, "");
+    assert_eq!(got, "[a fault], [a fault] and [a fault]");
+}
+
+#[test]
+fn a_short_name_is_replaced_as_a_token_and_never_inside_a_word() {
+    let plan = tests_plan(r#"{"rust":[{"file":"a.rs","functions":["id","get"]}]}"#);
+    let got = scrubbed("id is not checked; get too; the target and filename and get-all and idle stay", &plan, "");
+    assert_eq!(got, "[a fault] is not checked; [a fault] too; the target and filename and get-all and idle stay", "{got}");
+    assert_eq!(scrubbed("(id) and `get`.", &plan, ""), "([a fault]) and `[a fault]`.");
+    // A mutation described in words keeps plain substring matching.
+    let report = "  caught: t: 1 fault, the first: swap a for b\n  not caught by any new test: flip the sign";
+    assert_eq!(scrubbed("it misses swap a for b and flip the sign.", &plan, report), "it misses [a fault] and [a fault].");
+}
