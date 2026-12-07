@@ -13,10 +13,11 @@ use crate::git_host::GitHost;
 use crate::shell::{Cmd, Shell};
 use crate::store::{Step, Store};
 
-/// The file in the worktree's private git directory that says Treadle made the worktree and has not finished
-/// setting it up. It is written when the worktree is made and removed when setup succeeds. A worktree without it
-/// was made by someone else (the skills do) and is adopted as it is.
-const MARKER: &str = "treadle-setup-pending";
+/// The folder under `[implement] scratch_dir` that holds one file per issue whose workspace Treadle has begun and not
+/// finished setting up. The file is written BEFORE the worktree is made (a crash at any later point leaves it) and
+/// removed when setup succeeds. A worktree without one was made by someone else (the skills do), or is finished, and is
+/// adopted as it is.
+const MARKER_DIR: &str = "setup-pending";
 /// The lease name of a setup (one heavy step of the issue).
 const SETUP_STEP: &str = "setup";
 /// Where the port search starts: `20000 + the issue's number`.
@@ -73,11 +74,21 @@ fn allowed_name(name: &str) -> bool {
         || name.starts_with("RUSTUP_")
 }
 
-/// The only environment a host command of the issue's gets: `parent` filtered by [`allowed_name`], and the issue's
-/// own `E2E_PORT` (an inherited one is replaced).
-pub(crate) fn filtered_env(parent: impl IntoIterator<Item = (String, String)>, port: u16) -> Vec<(String, String)> {
-    let mut env: Vec<(String, String)> = parent.into_iter().filter(|(name, _)| allowed_name(name) && name != "E2E_PORT").collect();
-    env.push(("E2E_PORT".to_string(), port.to_string()));
+/// Words that mark a variable as a credential whatever else its name says (case-insensitive).
+const DENIED_WORDS: [&str; 4] = ["TOKEN", "SECRET", "PASSWORD", "KEY"];
+
+fn denied_name(name: &str) -> bool {
+    let upper = name.to_uppercase();
+    DENIED_WORDS.iter().any(|word| upper.contains(word))
+}
+
+/// The only environment a host command of the issue's gets: `parent` filtered by [`allowed_name`] and then stripped
+/// of anything named like a credential (`CARGO_REGISTRY_TOKEN`, `NODE_AUTH_TOKEN`, `SOME_API_KEY`); `DATABASE_URL`
+/// stays since it is listed by name. `extra` are set as given, replacing a parent variable of the same name (the
+/// issue's `E2E_PORT`, a `DATABASE_URL`). Every host command of the implement loop builds its `env_only` here.
+pub(crate) fn host_env(parent: impl Iterator<Item = (String, String)>, extra: &[(String, String)]) -> Vec<(String, String)> {
+    let mut env: Vec<(String, String)> = parent.filter(|(name, _)| allowed_name(name) && !denied_name(name) && !extra.iter().any(|(n, _)| n == name)).collect();
+    env.extend(extra.iter().cloned());
     env
 }
 
@@ -90,12 +101,46 @@ fn setup_commands(flow: Flow) -> Option<Vec<(&'static str, &'static [&'static st
     }
 }
 
-/// Whether something listens on `port` (`lsof` lists it and exits 0).
-fn listening(shell: &dyn Shell, port: u16) -> bool {
+/// Whether something listens on `port`. Only `lsof` exiting 1 with nothing printed means free and only exit 0 with a
+/// listing means taken; a missing program, a timeout, any other exit status, or exit 0 with no listing is "cannot tell".
+fn listening(shell: &dyn Shell, port: u16) -> Result<bool, String> {
     let mut cmd = Cmd::new("lsof", &["-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN"], PROBE_TIMEOUT);
     cmd.env_only = Some(std::env::vars().filter(|(name, _)| name == "PATH").collect());
     let out = shell.run(&cmd);
-    out.status == Some(0) && !out.stdout.trim().is_empty()
+    let listed = !out.stdout.trim().is_empty();
+    match (out.status, listed) {
+        (Some(0), true) => Ok(true),
+        (Some(1), false) => Ok(false),
+        (status, _) => Err(format!("cannot tell whether port {port} is free: lsof gave status {status:?}")),
+    }
+}
+
+/// Where the issue's setup-pending file is. The scratch folder must not sit inside the main checkout or the issue's own
+/// directory, since those are the repository's and a station's to see.
+fn marker_path(cfg: &Config, key: &str, dir: &Path) -> Result<PathBuf, WorkspaceProblem> {
+    let scratch = &cfg.implement().map_err(|problems| WorkspaceProblem::Error(problems.join("; ")))?.scratch_dir;
+    let inside = |outer: &Path| {
+        let outer = std::fs::canonicalize(outer).unwrap_or_else(|_| outer.to_path_buf());
+        let mut probe = scratch.clone();
+        // The scratch folder may not exist yet: judge by its deepest existing ancestor.
+        while !probe.exists() && probe.pop() {}
+        std::fs::canonicalize(&probe).unwrap_or(probe).starts_with(outer)
+    };
+    if inside(&cfg.main_checkout) || inside(dir) {
+        return Err(WorkspaceProblem::Error(format!("[implement] scratch_dir {} is inside the main checkout or the issue's worktree", scratch.display())));
+    }
+    Ok(scratch.join(MARKER_DIR).join(key))
+}
+
+/// Records, atomically and before anything is made, that the issue's setup is not finished.
+fn write_marker(marker: &Path) -> Result<(), WorkspaceProblem> {
+    use std::os::unix::fs::DirBuilderExt;
+    let fail = |e: std::io::Error| WorkspaceProblem::Error(format!("could not record the pending setup at {}: {e}", marker.display()));
+    let parent = marker.parent().expect("the marker has a folder");
+    std::fs::DirBuilder::new().recursive(true).mode(0o700).create(parent).map_err(fail)?;
+    let temp = parent.join(format!(".{}.tmp", std::process::id()));
+    std::fs::write(&temp, "Treadle has begun this workspace and not finished setting it up.\n").map_err(fail)?;
+    std::fs::rename(&temp, marker).map_err(fail)
 }
 
 fn has_room(store: &Store, limit: u32, now: i64) -> Result<bool, WorkspaceProblem> {
@@ -120,19 +165,26 @@ pub fn ensure_workspace(git: &GitHost, shell: &dyn Shell, store: &mut Store, cfg
     let heavy_limit = cfg.implement().map_err(|problems| WorkspaceProblem::Error(problems.join("; ")))?.heavy_limit;
     let dir = cfg.worktrees.join(format!("clm-{number}"));
 
-    let (marker, pending) = if std::fs::symlink_metadata(&dir).is_err() {
+    let marker = marker_path(cfg, &issue.key, &dir)?;
+    let pending = if std::fs::symlink_metadata(&dir).is_err() {
         if !has_room(store, heavy_limit, now)? {
             return Err(WorkspaceProblem::Busy);
         }
-        let marker = make(git, cfg, issue, &dir)?;
-        (marker, true)
+        // The record comes first: whatever stops this pass after the worktree exists, the next one sees the setup owed.
+        write_marker(&marker)?;
+        if let Err(problem) = make(git, cfg, issue, &dir) {
+            // No worktree was made, so nothing is owed.
+            let _ = std::fs::remove_file(&marker);
+            return Err(problem);
+        }
+        true
     } else {
-        let marker = adopt(git, cfg, issue, &dir)?;
+        adopt(git, cfg, issue, &dir, marker.exists())?;
         let pending = marker.exists();
         if pending && !has_room(store, heavy_limit, now)? {
             return Err(WorkspaceProblem::Busy);
         }
-        (marker, pending)
+        pending
     };
 
     let port = store.port_for(&issue.key, PORT_BASE, &|port| listening(shell, port)).map_err(|e| error(&e))?;
@@ -143,8 +195,8 @@ pub fn ensure_workspace(git: &GitHost, shell: &dyn Shell, store: &mut Store, cfg
     Ok(Workspace { dir, port })
 }
 
-/// Checks an existing directory is the issue's worktree; returns where its setup marker would be.
-fn adopt(git: &GitHost, cfg: &Config, issue: &WorkIssue, dir: &Path) -> Result<PathBuf, WorkspaceProblem> {
+/// Checks an existing directory is the issue's worktree. `pending`: its setup is owed, so what it holds is not judged.
+fn adopt(git: &GitHost, cfg: &Config, issue: &WorkIssue, dir: &Path, pending: bool) -> Result<(), WorkspaceProblem> {
     let hand_back = |why: String| Err(WorkspaceProblem::HandBack(why));
     let error = |why: &dyn std::fmt::Display| WorkspaceProblem::Error(why.to_string());
     if std::fs::symlink_metadata(dir).is_ok_and(|m| m.file_type().is_symlink()) {
@@ -164,15 +216,14 @@ fn adopt(git: &GitHost, cfg: &Config, issue: &WorkIssue, dir: &Path) -> Result<P
         let shown = if on.is_empty() { "no branch (detached)".to_string() } else { format!("branch {on}") };
         return hand_back(format!("{} is on {shown}, not {}", dir.display(), issue.branch));
     }
-    let marker = wt.git_dir().map_err(|e| error(&e))?.join(MARKER);
-    if !marker.exists() && !wt.status_clean().map_err(|e| error(&e))? {
+    if !pending && !wt.status_clean().map_err(|e| error(&e))? {
         return hand_back(format!("{} is not clean: it has uncommitted or untracked files", dir.display()));
     }
-    Ok(marker)
+    Ok(())
 }
 
-/// Makes the worktree of a new branch from `origin/<base>` and marks it as not yet set up; returns the marker.
-fn make(git: &GitHost, cfg: &Config, issue: &WorkIssue, dir: &Path) -> Result<PathBuf, WorkspaceProblem> {
+/// Makes the worktree of a new branch from `origin/<base>`.
+fn make(git: &GitHost, cfg: &Config, issue: &WorkIssue, dir: &Path) -> Result<(), WorkspaceProblem> {
     let hand_back = |why: String| Err(WorkspaceProblem::HandBack(why));
     let error = |why: &dyn std::fmt::Display| WorkspaceProblem::Error(why.to_string());
     git.fetch().map_err(|e| error(&e))?;
@@ -188,12 +239,7 @@ fn make(git: &GitHost, cfg: &Config, issue: &WorkIssue, dir: &Path) -> Result<Pa
         });
     }
     git.worktree_add(dir, branch, &format!("origin/{}", cfg.github_base))
-        .map_err(|e| WorkspaceProblem::HandBack(format!("the worktree could not be made: {e}")))?;
-    let wt = GitHost { shell: git.shell, repo: dir.to_path_buf() };
-    let marker = wt.git_dir().map_err(|e| error(&e))?.join(MARKER);
-    std::fs::write(&marker, "Treadle made this worktree and has not finished setting it up.\n")
-        .map_err(|e| WorkspaceProblem::Error(format!("could not write {}: {e}", marker.display())))?;
-    Ok(marker)
+        .map_err(|e| WorkspaceProblem::HandBack(format!("the worktree could not be made: {e}")))
 }
 
 /// Runs the flow's setup commands under a heavy lease that is released whatever happens.
@@ -219,7 +265,7 @@ fn run_setup(shell: &dyn Shell, dir: &Path, commands: &[(&str, &[&str], &str)], 
     for (program, args, sub) in commands {
         let mut cmd = Cmd::new(program, args, SETUP_TIMEOUT);
         cmd.cwd = Some(if sub.is_empty() { dir.to_path_buf() } else { dir.join(sub) });
-        cmd.env_only = Some(filtered_env(std::env::vars(), port));
+        cmd.env_only = Some(host_env(std::env::vars(), &[("E2E_PORT".to_string(), port.to_string())]));
         let out = shell.run(&cmd);
         if out.status != Some(0) {
             let shown = format!("{program} {}", args.join(" "));
@@ -333,9 +379,21 @@ mod tests {
         dir
     }
 
-    fn marker_exists(dir: &Path) -> bool {
+    fn marker_file(w: &World, n: u32) -> std::path::PathBuf {
+        match &w.cfg.implement {
+            Ok(i) => i.scratch_dir.join(MARKER_DIR).join(format!("CLM-{n}")),
+            Err(_) => unreachable!(),
+        }
+    }
+
+    fn marker_exists(w: &World, n: u32) -> bool {
+        marker_file(w, n).exists()
+    }
+
+    /// Whether anything of Treadle's is in the worktree's private git directory.
+    fn git_dir_has_marker(dir: &Path) -> bool {
         let out = Command::new("git").current_dir(dir).args(["rev-parse", "--absolute-git-dir"]).output().unwrap();
-        Path::new(String::from_utf8_lossy(&out.stdout).trim()).join(MARKER).exists()
+        Path::new(String::from_utf8_lossy(&out.stdout).trim()).join("treadle-setup-pending").exists()
     }
 
     #[test]
@@ -351,7 +409,7 @@ mod tests {
         assert_eq!(ran[0].0, "lsof");
         assert_eq!(git(&dir, &["rev-parse", "HEAD"]), head);
         assert_eq!(git(&dir, &["status", "--porcelain"]), "");
-        assert!(!marker_exists(&dir));
+        assert!(!marker_exists(&w, 7));
     }
 
     #[test]
@@ -436,7 +494,7 @@ mod tests {
         assert_eq!((ran[1].0.as_str(), ran[1].1.clone(), ran[1].2.clone()), ("npm", vec!["ci".to_string()], Some(w.dir(7).join("tests/e2e"))));
         assert_eq!((ran[2].0.as_str(), ran[2].1.clone(), ran[2].2.clone()), ("just", vec!["setup-docs".to_string()], Some(w.dir(7))));
         assert_eq!(ran.len(), 3);
-        assert!(!marker_exists(&w.dir(7)));
+        assert!(!marker_exists(&w, 7));
         assert_eq!(git(&w.dir(7), &["status", "--porcelain"]), "");
         // Nothing was pushed.
         assert_eq!(git(&w.main(), &["ls-remote", "--heads", "origin"]).lines().count(), 1);
@@ -478,8 +536,9 @@ mod tests {
         let got = ensure(&w, &mut w.store(), &first, &issue(7, Flow::Docs));
         assert!(matches!(&got, Err(WorkspaceProblem::HandBack(why)) if why.contains("npm ci") && why.contains("network")), "{got:?}");
         assert!(w.dir(7).is_dir(), "the directory stays");
-        assert!(marker_exists(&w.dir(7)));
+        assert!(marker_exists(&w, 7));
         assert_eq!(git(&w.dir(7), &["status", "--porcelain"]), "", "the marker does not dirty the tree");
+        assert!(!git_dir_has_marker(&w.dir(7)), "the old in-git-dir marker is gone");
         let listed = git(&w.main(), &["worktree", "list", "--porcelain"]);
 
         let second = Recorder::new(vec![Recorder::ok(""), Recorder::ok("")]);
@@ -488,7 +547,7 @@ mod tests {
         let ran = calls(&second);
         assert_eq!(ran.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["npm", "just"], "setup only, the port is kept: {ran:?}");
         assert_eq!(git(&w.main(), &["worktree", "list", "--porcelain"]), listed, "no second worktree add");
-        assert!(!marker_exists(&w.dir(7)));
+        assert!(!marker_exists(&w, 7));
 
         // Set up now: the next pass adopts it as it is.
         let third = Recorder::new(vec![]);
@@ -502,7 +561,7 @@ mod tests {
         let setup = Recorder::new(vec![free(), Recorder::ok(""), CmdOut { stdout: String::new(), stderr: String::new(), status: None }]);
         let got = ensure(&w, &mut w.store(), &setup, &issue(7, Flow::Docs));
         assert!(matches!(&got, Err(WorkspaceProblem::HandBack(why)) if why.contains("just setup-docs") && why.contains("did not finish")), "{got:?}");
-        assert!(marker_exists(&w.dir(7)));
+        assert!(marker_exists(&w, 7));
     }
 
     #[test]
@@ -572,7 +631,7 @@ mod tests {
         let setup = Recorder::new(vec![]);
         assert_eq!(ensure(&w, &mut store, &setup, &issue(7, Flow::Docs)), Err(WorkspaceProblem::Busy));
         assert!(calls(&setup).is_empty());
-        assert!(marker_exists(&w.dir(7)));
+        assert!(marker_exists(&w, 7));
     }
 
     /// A shell that, for each command, reads what a second connection to the store sees.
@@ -621,32 +680,155 @@ mod tests {
         }
     }
 
+    fn env_of(parent: &[(&str, &str)], extra: &[(&str, &str)]) -> std::collections::BTreeMap<String, String> {
+        let parent = parent.iter().map(|(k, v)| (k.to_string(), v.to_string()));
+        let extra: Vec<(String, String)> = extra.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        host_env(parent, &extra).into_iter().collect()
+    }
+
     #[test]
-    fn the_filtered_environment_keeps_the_list_and_nothing_else() {
-        let parent: Vec<(String, String)> = [
+    fn the_host_environment_keeps_the_list_and_drops_every_credential() {
+        let denied = [
+            "CARGO_REGISTRY_TOKEN",
+            "NODE_AUTH_TOKEN",
+            "CARGO_REGISTRIES_X_TOKEN",
+            "SOME_API_KEY",
+            "GH_TOKEN",
+            "GITHUB_TOKEN",
+            "LINEAR_API_KEY",
+            "ANTHROPIC_API_KEY",
+            "NODE_secret",
+            "cargo_password",
+            "RUSTUP_Key",
+            "NODEJS_X",
+            "MYCARGO_X",
+        ];
+        let kept = [
             ("PATH", "/bin"),
             ("HOME", "/h"),
             ("LANG", "C"),
             ("TMPDIR", "/t"),
             ("DATABASE_URL", "postgres://x"),
-            ("E2E_PORT", "1"),
             ("NODE_OPTIONS", "--x"),
             ("CARGO_HOME", "/c"),
             ("RUSTUP_HOME", "/r"),
             ("RUSTUP_TOOLCHAIN", "stable"),
-            ("GH_TOKEN", "ghs_secret"),
-            ("GITHUB_TOKEN", "ghs_secret"),
-            ("ANTHROPIC_API_KEY", "sk-secret"),
-            ("LINEAR_API_KEY", "lin_secret"),
-            ("NODEJS_X", "no"),
-            ("MYCARGO_X", "no"),
-        ]
-        .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
-        .collect();
-        let got: std::collections::BTreeMap<String, String> = filtered_env(parent, 20007).into_iter().collect();
-        let names: Vec<&str> = got.keys().map(String::as_str).collect();
-        assert_eq!(names, ["CARGO_HOME", "DATABASE_URL", "E2E_PORT", "HOME", "LANG", "NODE_OPTIONS", "PATH", "RUSTUP_HOME", "RUSTUP_TOOLCHAIN", "TMPDIR"]);
-        assert_eq!(got["E2E_PORT"], "20007", "the issue's port replaces any inherited one");
+        ];
+        let mut parent: Vec<(&str, &str)> = denied.iter().map(|n| (*n, "secret")).collect();
+        parent.extend(kept);
+        parent.push(("E2E_PORT", "1"));
+        let got = env_of(&parent, &[("E2E_PORT", "20007")]);
+        let mut want: Vec<&str> = kept.iter().map(|(n, _)| *n).collect();
+        want.push("E2E_PORT");
+        want.sort();
+        assert_eq!(got.keys().map(String::as_str).collect::<Vec<_>>(), want);
+        assert_eq!(got["E2E_PORT"], "20007", "the extra replaces an inherited one");
+        // E2E_PORT inherited and not overridden passes too.
+        assert_eq!(env_of(&[("E2E_PORT", "5")], &[])["E2E_PORT"], "5");
+    }
+
+    #[test]
+    fn a_crash_between_the_worktree_and_its_setup_leaves_a_marker_and_the_next_pass_repeats_setup_only() {
+        let w = world();
+        // What a pass killed after `worktree add` leaves: the record, written first, and a clean worktree on the branch.
+        write_marker(&marker_file(&w, 7)).unwrap();
+        let dir = skill_made(&w, 7);
+        let listed = git(&w.main(), &["worktree", "list", "--porcelain"]);
+        let setup = Recorder::new(vec![free(), Recorder::ok(""), Recorder::ok("")]);
+        let got = ensure(&w, &mut w.store(), &setup, &issue(7, Flow::Docs)).unwrap();
+        assert_eq!(got.dir, dir);
+        let ran = calls(&setup);
+        assert_eq!(ran.iter().map(|c| c.0.as_str()).collect::<Vec<_>>(), ["lsof", "npm", "just"], "{ran:?}");
+        assert_eq!(git(&w.main(), &["worktree", "list", "--porcelain"]), listed, "no fetch-and-add again");
+        assert!(!marker_exists(&w, 7));
+    }
+
+    #[test]
+    fn the_marker_exists_before_the_worktree_does() {
+        let w = world();
+        // A shell that fails the port probe stops the pass after the worktree is made: the marker must be there.
+        let setup = Recorder::new(vec![CmdOut { stdout: String::new(), stderr: String::new(), status: None }]);
+        let got = ensure(&w, &mut w.store(), &setup, &issue(7, Flow::Docs));
+        assert!(matches!(got, Err(WorkspaceProblem::Error(_))), "{got:?}");
+        assert!(w.dir(7).is_dir() && marker_exists(&w, 7));
+        // And the next pass finishes the setup without making anything.
+        let again = Recorder::new(vec![free(), Recorder::ok(""), Recorder::ok("")]);
+        ensure(&w, &mut w.store(), &again, &issue(7, Flow::Docs)).unwrap();
+        assert!(!marker_exists(&w, 7));
+    }
+
+    #[test]
+    fn a_marker_that_cannot_be_written_creates_no_worktree() {
+        let mut w = world();
+        let blocker = w.root.join("blocker");
+        std::fs::write(&blocker, "a file, not a folder").unwrap();
+        if let Ok(i) = &mut w.cfg.implement {
+            i.scratch_dir = blocker.join("scratch");
+        }
+        let setup = Recorder::new(vec![]);
+        let got = ensure(&w, &mut w.store(), &setup, &issue(7, Flow::Docs));
+        assert!(matches!(&got, Err(WorkspaceProblem::Error(why)) if why.contains("pending setup")), "{got:?}");
+        assert!(!w.dir(7).exists());
+        assert!(!git(&w.main(), &["worktree", "list", "--porcelain"]).contains("clm-7"));
+        assert!(calls(&setup).is_empty());
+    }
+
+    #[test]
+    fn a_scratch_folder_inside_the_main_checkout_is_refused_before_anything_is_made() {
+        let mut w = world();
+        let inside = w.main().join("scratch");
+        if let Ok(i) = &mut w.cfg.implement {
+            i.scratch_dir = inside.clone();
+        }
+        let got = ensure(&w, &mut w.store(), &Recorder::new(vec![]), &issue(7, Flow::Docs));
+        assert!(matches!(&got, Err(WorkspaceProblem::Error(why)) if why.contains("inside")), "{got:?}");
+        assert!(!w.dir(7).exists() && !inside.exists());
+    }
+
+    #[test]
+    fn the_marker_folder_is_private_and_a_hand_back_before_the_worktree_leaves_no_marker() {
+        use std::os::unix::fs::PermissionsExt;
+        let w = world();
+        git(&w.main(), &["push", "-q", "origin", "main:refs/heads/clm-7-a-change"]);
+        let got = ensure(&w, &mut w.store(), &Recorder::new(vec![]), &issue(7, Flow::Docs));
+        assert!(matches!(got, Err(WorkspaceProblem::HandBack(_))));
+        assert!(!marker_exists(&w, 7), "no worktree was made, so nothing is owed");
+        let w = world();
+        ensure(&w, &mut w.store(), &Recorder::new(vec![free(), failed("x")]), &issue(7, Flow::Docs)).unwrap_err();
+        let mode = std::fs::metadata(marker_file(&w, 7).parent().unwrap()).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700);
+    }
+
+    /// Runs every command as a program that does not exist, as a machine without `lsof` would.
+    struct Missing(RealShell);
+
+    impl Shell for Missing {
+        fn run(&self, cmd: &crate::shell::Cmd) -> CmdOut {
+            let mut cmd = cmd.clone();
+            cmd.program = "/nonexistent/treadle-test-program".to_string();
+            self.0.run(&cmd)
+        }
+    }
+
+    #[test]
+    fn a_port_probe_that_cannot_tell_is_an_error_and_no_port_is_kept() {
+        let none = CmdOut { stdout: String::new(), stderr: String::new(), status: None };
+        let exit2 = CmdOut { stdout: String::new(), stderr: "lsof: bad".to_string(), status: Some(2) };
+        // Exit 0 with no listing is not "free" either: lsof's own report of nothing is exit 1.
+        let empty_ok = CmdOut { stdout: String::new(), stderr: String::new(), status: Some(0) };
+        let odd_one = CmdOut { stdout: "something\n".to_string(), stderr: String::new(), status: Some(1) };
+        for (name, answer) in [("timeout", none), ("exit 2", exit2), ("exit 0 and empty", empty_ok), ("exit 1 with output", odd_one)] {
+            let w = world();
+            let dir = skill_made(&w, 7);
+            let mut store = w.store();
+            let got = ensure(&w, &mut store, &Recorder::new(vec![answer]), &issue(7, Flow::Docs));
+            assert!(matches!(&got, Err(WorkspaceProblem::Error(why)) if why.contains("cannot tell")), "{name}: {got:?}");
+            assert_eq!(store.port_for("CLM-7", 20000, &|p| Ok(p == 20007)).unwrap(), 20008, "{name}: a port was kept");
+            assert!(dir.is_dir());
+        }
+        let w = world();
+        skill_made(&w, 7);
+        let got = ensure(&w, &mut w.store(), &Missing(RealShell { interrupted: || false }), &issue(7, Flow::Docs));
+        assert!(matches!(&got, Err(WorkspaceProblem::Error(why)) if why.contains("cannot tell")), "missing lsof: {got:?}");
     }
 }

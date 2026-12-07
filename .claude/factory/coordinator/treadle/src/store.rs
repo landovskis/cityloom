@@ -538,8 +538,9 @@ impl Store {
 
     /// The port the issue's workspace serves on: `base` plus the issue's number, or the next port after it that
     /// `taken` does not report in use and no other issue holds. Once allocated it is kept for the issue's life: a
-    /// second call returns it without asking `taken`. Errors when the issue has no number or the ports run past 65535.
-    pub fn port_for(&mut self, issue: &str, base: u16, taken: &dyn Fn(u16) -> bool) -> Result<u16, StoreError> {
+    /// second call returns it without asking `taken`. `taken` answers `Err` when it cannot tell (the error aborts the
+    /// transaction: no port is recorded). Errors when the issue has no number or the ports run past 65535.
+    pub fn port_for(&mut self, issue: &str, base: u16, taken: &dyn Fn(u16) -> Result<bool, String>) -> Result<u16, StoreError> {
         // Immediate: the lookup is followed by a write, and two passes must not both pick the same free port.
         let tx = self.db.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let kept: Option<i64> = tx.query_row("SELECT port FROM ports WHERE issue = ?1", params![issue], |r| r.get(0)).optional()?;
@@ -556,7 +557,7 @@ impl Store {
         let mut port = u16::try_from(u32::from(base) + number).map_err(|_| out_of_range())?;
         loop {
             let held = tx.prepare("SELECT 1 FROM ports WHERE port = ?1")?.exists(params![port])?;
-            if !held && !taken(port) {
+            if !held && !taken(port).map_err(StoreError)? {
                 break;
             }
             port = port.checked_add(1).ok_or_else(out_of_range)?;
@@ -1047,7 +1048,7 @@ mod tests {
         assert_eq!(store.last_implement_pass().unwrap(), None);
         store.record_implement_pass(&implement_pass()).unwrap();
         assert_eq!(store.last_implement_pass().unwrap(), Some(implement_pass()));
-        assert_eq!(store.port_for("CLM-7", 20000, &|_| false).unwrap(), 20007);
+        assert_eq!(store.port_for("CLM-7", 20000, &|_| Ok(false)).unwrap(), 20007);
         store.begin_step(&lease("CLM-7", "gate", true, 500)).unwrap();
         assert!(store.step("CLM-7", "gate").unwrap().is_some());
         assert_eq!(store.bump_round("CLM-7", "green").unwrap(), 1);
@@ -1072,27 +1073,37 @@ mod tests {
     fn a_port_is_kept_for_the_issue_and_never_shared() {
         let dir = tempfile::tempdir().unwrap();
         let mut store = Store::open(&dir.path().join("t.db")).unwrap();
-        assert_eq!(store.port_for("CLM-12", 20000, &|_| false).unwrap(), 20012);
+        assert_eq!(store.port_for("CLM-12", 20000, &|_| Ok(false)).unwrap(), 20012);
         // Kept for life, even when something else now listens on it.
-        assert_eq!(store.port_for("CLM-12", 20000, &|p| p == 20012).unwrap(), 20012);
+        assert_eq!(store.port_for("CLM-12", 20000, &|p| Ok(p == 20012)).unwrap(), 20012);
         // Another issue whose own number collides never gets it.
-        assert_eq!(store.port_for("OTH-12", 20000, &|_| false).unwrap(), 20013);
-        assert_eq!(store.port_for("OTH-13", 20000, &|_| false).unwrap(), 20014);
-        assert_eq!(store.port_for("CLM-13", 20000, &|_| false).unwrap(), 20015);
+        assert_eq!(store.port_for("OTH-12", 20000, &|_| Ok(false)).unwrap(), 20013);
+        assert_eq!(store.port_for("OTH-13", 20000, &|_| Ok(false)).unwrap(), 20014);
+        assert_eq!(store.port_for("CLM-13", 20000, &|_| Ok(false)).unwrap(), 20015);
+    }
+
+    #[test]
+    fn a_probe_that_cannot_tell_records_no_port() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut store = Store::open(&dir.path().join("t.db")).unwrap();
+        let err = store.port_for("CLM-7", 20000, &|_| Err("lsof is missing".to_string())).unwrap_err();
+        assert!(err.to_string().contains("lsof is missing"), "{err}");
+        // Had 20007 been recorded, it would be returned now whatever the probe says.
+        assert_eq!(store.port_for("CLM-7", 20000, &|p| Ok(p == 20007)).unwrap(), 20008);
     }
 
     #[test]
     fn a_taken_port_moves_to_the_next_free() {
         let dir = tempfile::tempdir().unwrap();
         let mut store = Store::open(&dir.path().join("t.db")).unwrap();
-        assert_eq!(store.port_for("CLM-5", 20000, &|p| p == 20005 || p == 20006).unwrap(), 20007);
+        assert_eq!(store.port_for("CLM-5", 20000, &|p| Ok(p == 20005 || p == 20006)).unwrap(), 20007);
         // The sum past the top of the range is an error, not a wrap or a panic.
-        assert!(store.port_for("CLM-60000", 20000, &|_| false).is_err());
-        assert!(store.port_for("CLM-1", 65535, &|_| true).is_err());
+        assert!(store.port_for("CLM-60000", 20000, &|_| Ok(false)).is_err());
+        assert!(store.port_for("CLM-1", 65535, &|_| Ok(true)).is_err());
         // An identifier with no number cannot be given a port.
-        assert!(store.port_for("nonsense", 20000, &|_| false).is_err());
+        assert!(store.port_for("nonsense", 20000, &|_| Ok(false)).is_err());
         // A failed allocation leaves nothing behind.
-        assert_eq!(store.port_for("CLM-1", 20000, &|_| false).unwrap(), 20001);
+        assert_eq!(store.port_for("CLM-1", 20000, &|_| Ok(false)).unwrap(), 20001);
     }
 
     #[test]
@@ -1151,8 +1162,8 @@ mod tests {
         assert_eq!(a.bump_round("CLM-1", "green").unwrap(), 1);
         assert_eq!(b.bump_round("CLM-1", "green").unwrap(), 2);
         // Ports allocated through different connections never collide.
-        assert_eq!(a.port_for("CLM-3", 20000, &|_| false).unwrap(), 20003);
-        assert_eq!(b.port_for("OTH-3", 20000, &|_| false).unwrap(), 20004);
+        assert_eq!(a.port_for("CLM-3", 20000, &|_| Ok(false)).unwrap(), 20003);
+        assert_eq!(b.port_for("OTH-3", 20000, &|_| Ok(false)).unwrap(), 20004);
         assert!(b.finish_step("CLM-1", "gate").unwrap());
         assert!(a.step("CLM-1", "gate").unwrap().is_none());
         assert_eq!(a.running_heavy(150).unwrap(), 0);
@@ -1175,7 +1186,7 @@ mod tests {
         });
         held_rx.recv().unwrap();
         // The allocation reads, then writes: it must wait for the lock, then see the other's row.
-        assert_eq!(b.port_for("OTH-500", 20000, &|_| false).unwrap(), 20501);
+        assert_eq!(b.port_for("OTH-500", 20000, &|_| Ok(false)).unwrap(), 20501);
         a.join().unwrap();
     }
 }
