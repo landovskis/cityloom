@@ -561,6 +561,8 @@ mod tests {
             git(&work, &["push", "-q", "origin", "clm-7-x"]);
             git(&root, &["clone", "-q", origin.to_str().unwrap(), other.to_str().unwrap()]);
             identify(&other);
+            // Another person: a commit of the same change made in the same second must not be the PR's own commit.
+            git(&other, &["config", "user.name", "Main"]);
             World { _tmp: tmp, work, other, head }
         }
 
