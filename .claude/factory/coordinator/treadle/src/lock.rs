@@ -70,7 +70,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("pass.lock");
         drop(try_lock(&path).unwrap().unwrap());
-        assert!(try_lock(&path).unwrap().is_some());
+        assert!(is_free_soon(&path));
     }
 
     #[test]

@@ -468,8 +468,22 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::VecDeque;
 
-    /// The two tests that touch the process-wide flag take this, so they never interleave.
-    static PROCESS_FLAG: Mutex<()> = Mutex::new(());
+    /// Runs `body` in a child copy of this test binary that runs only the test `name`. The two tests that set the
+    /// process-wide interrupt flag need the real global, and every `RealShell` and `Process` command in the other tests
+    /// reads it, so setting it in the shared test process fails unrelated tests that happen to run at that moment. In
+    /// the child the flag belongs to that one test. The parent fails unless the child ran the test and it passed.
+    fn in_own_process(name: &str, body: impl FnOnce()) {
+        const CHILD: &str = "TREADLE_TEST_OWN_PROCESS";
+        if std::env::var_os(CHILD).is_some() {
+            body();
+            return;
+        }
+        let path = format!("sandbox::tests::{name}");
+        let out =
+            std::process::Command::new(std::env::current_exe().unwrap()).args([path.as_str(), "--exact", "--test-threads=1"]).env(CHILD, "1").output().unwrap();
+        let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && text.contains("1 passed"), "child test {path} did not pass:\n{text}");
+    }
 
     /// Program, arguments and stdin of one call.
     type Call = (String, Vec<String>, Option<String>);
@@ -947,31 +961,28 @@ mod tests {
         let result = Process.run_polling("sh", &strings(&["-c", "exit 0"]), None, Duration::from_secs(5), &|| false).unwrap();
         assert_eq!(result.status, 0);
         // `run` (rm, ls, the shielded exec) passes a flag that is never set.
-        let _guard = PROCESS_FLAG.lock().unwrap_or_else(|e| e.into_inner());
-        INTERRUPTED.store(true, Ordering::SeqCst);
-        let plain = Process.run("sh", &strings(&["-c", "exit 4"]), None, Duration::from_secs(5));
-        let interruptible = Process.run_interruptible("sh", &strings(&["-c", "exit 4"]), None, Duration::from_secs(5));
-        INTERRUPTED.store(false, Ordering::SeqCst);
-        assert_eq!(plain.unwrap().status, 4);
-        assert_eq!(interruptible, Err(SandboxError::Interrupted));
+        in_own_process("plain_run_ignores_the_interrupt_flag_so_cleanup_can_still_run", || {
+            INTERRUPTED.store(true, Ordering::SeqCst);
+            let plain = Process.run("sh", &strings(&["-c", "exit 4"]), None, Duration::from_secs(5));
+            let interruptible = Process.run_interruptible("sh", &strings(&["-c", "exit 4"]), None, Duration::from_secs(5));
+            INTERRUPTED.store(false, Ordering::SeqCst);
+            assert_eq!(plain.unwrap().status, 4);
+            assert_eq!(interruptible, Err(SandboxError::Interrupted));
+        });
     }
 
     #[test]
     fn sigterm_and_sigint_set_the_flag_through_the_installed_handlers() {
-        let _guard = PROCESS_FLAG.lock().unwrap_or_else(|e| e.into_inner());
-        install_signal_handlers();
-        for signal in [libc::SIGTERM, libc::SIGINT] {
+        in_own_process("sigterm_and_sigint_set_the_flag_through_the_installed_handlers", || {
+            install_signal_handlers();
+            for signal in [libc::SIGTERM, libc::SIGINT] {
+                INTERRUPTED.store(false, Ordering::SeqCst);
+                // SAFETY: raise(3) to this process, whose handler only stores to the atomic.
+                unsafe { libc::raise(signal) };
+                assert!(interrupted(), "signal {signal}");
+            }
             INTERRUPTED.store(false, Ordering::SeqCst);
-            // SAFETY: raise(3) to this process, whose handler only stores to the atomic.
-            unsafe { libc::raise(signal) };
-            assert!(interrupted(), "signal {signal}");
-        }
-        INTERRUPTED.store(false, Ordering::SeqCst);
-        // Put the default back, so a later signal in this test process is not swallowed.
-        for signal in [libc::SIGTERM, libc::SIGINT] {
-            // SAFETY: restores the default action.
-            unsafe { libc::signal(signal, libc::SIG_DFL) };
-        }
+        });
     }
 
     #[test]
