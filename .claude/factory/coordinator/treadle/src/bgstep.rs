@@ -318,7 +318,7 @@ pub(crate) fn stop(lease: &Step, worktree: Option<&Path>) -> Result<(), String> 
         return Err(format!("process {pid} is in Treadle's own process group"));
     }
     let ours = if alive(lease.pid) {
-        let command = ps(&["-o", "command=", "-p", &pid.to_string()]).unwrap_or_default();
+        let command = ps(&["-ww", "-o", "command=", "-p", &pid.to_string()]).unwrap_or_default();
         // SAFETY: as above.
         let leader = unsafe { libc::getsid(pid) } == pid;
         let exit = lease.verdict_path.as_deref().unwrap_or_default();

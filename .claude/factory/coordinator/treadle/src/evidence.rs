@@ -13,6 +13,7 @@
 //! PNG/ZIP chunk; the pages are built from the repository and the server runs with a filtered environment, which is
 //! what keeps secrets out of them.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::fs::OpenOptions;
 use std::io::Read;
@@ -137,27 +138,106 @@ fn plain_path(path: &str) -> bool {
 
 #[derive(Debug, PartialEq, Eq)]
 enum Mapped {
-    /// A site page, by its name (`""` is the home page).
+    /// A site page, by its address below the site's root (`""` is the home page).
     Page(String),
     /// Not part of the site: its text is the evidence.
     Outside,
+    /// Under `website/` and not a page (an image, a sidebar, a category file): not evidence-bearing, listed as skipped.
+    Skipped,
     Gap(String),
 }
 
-/// The page a docs file shows: the name without its extension, a trailing `index` dropped (an index page is its folder).
-fn doc_page(path: &str, rest: &str) -> Mapped {
+/// What a docs file's leading front matter says of its address. `read_page_facts` reads it; `plan_capture` stays pure.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FrontMatter {
+    pub slug: Option<String>,
+    pub id: Option<String>,
+}
+
+/// What is known of each changed path: its front matter, or why it cannot be shown (missing, deleted, a link, unreadable,
+/// front matter that cannot be parsed). The pass must hand `plan_capture` only paths that exist at the head.
+pub type Facts = BTreeMap<String, Result<FrontMatter, String>>;
+
+/// The front matter's value of a `key: value` line: plain or quoted text only. Anything with YAML syntax that is not read here
+/// (comments, flow collections, anchors, block scalars) is an error rather than a guess.
+fn front_value(raw: &str) -> Result<String, String> {
+    let raw = raw.trim();
+    let quoted = raw.len() >= 2 && ((raw.starts_with('"') && raw.ends_with('"')) || (raw.starts_with('\'') && raw.ends_with('\'')));
+    let value = if quoted { &raw[1..raw.len() - 1] } else { raw };
+    let odd = value.is_empty()
+        || value.contains('#')
+        || value.contains('"')
+        || value.contains('\'')
+        || (!quoted && value.starts_with(['{', '[', '|', '>', '&', '*', '!', '%', '@', '`']));
+    if odd { Err(format!("the front matter value {raw:?} cannot be read plainly")) } else { Ok(value.to_string()) }
+}
+
+/// The `slug:` and `id:` of the leading `---` block of a docs file's text. No block: none. A block that never closes,
+/// or a repeated or unreadable `slug`/`id`: an error.
+pub fn parse_front_matter(text: &str) -> Result<FrontMatter, String> {
+    let mut lines = text.lines();
+    if lines.next().map(str::trim_end) != Some("---") {
+        return Ok(FrontMatter::default());
+    }
+    let mut front = FrontMatter::default();
+    for line in lines {
+        if line.trim_end() == "---" {
+            return Ok(front);
+        }
+        for (key, slot) in [("slug:", &mut front.slug), ("id:", &mut front.id)] {
+            if let Some(rest) = line.strip_prefix(key) {
+                if slot.is_some() {
+                    return Err(format!("the front matter has {key} twice"));
+                }
+                *slot = Some(front_value(rest)?);
+            }
+        }
+    }
+    Err("the front matter is not closed (or is longer than the bounded read)".to_string())
+}
+
+/// One docs file's address. An explicit `slug` wins (`/` is the home page, `/x` is from the root, `x` is beside the file);
+/// otherwise the path, with the last name replaced by `id` when there is one and a trailing `index` dropped. Shapes whose
+/// address Docusaurus decides in ways not read here (`README`, a file named like its folder, an `id` on an index file,
+/// number prefixes, an `id` with a slash) are gaps, never guesses.
+fn doc_page(path: &str, rest: &str, front: &FrontMatter) -> Mapped {
+    let gap = |why: &str| Mapped::Gap(format!("{path}: {why}"));
     let Some(stem) = rest.strip_suffix(".md").or_else(|| rest.strip_suffix(".mdx")) else {
-        return Mapped::Gap(format!("{path} is a site file that is not a page, so there is no page to show"));
+        return Mapped::Skipped;
     };
     if !plain_path(stem) {
-        return Mapped::Gap(format!("{path} has a name that cannot be a page address"));
+        return gap("the name cannot be a page address");
     }
     let mut segments: Vec<&str> = stem.split('/').collect();
-    // Docusaurus strips number prefixes and does not route `_partials`: both would give an address that is not the file's.
+    if segments.last().is_some_and(|s| s.starts_with('_')) {
+        return Mapped::Skipped; // a partial: not routed
+    }
+    if let Some(slug) = &front.slug {
+        let absolute = slug.strip_prefix('/');
+        let dir = segments[..segments.len() - 1].join("/");
+        let address = match (absolute, dir.is_empty()) {
+            (Some(""), _) => String::new(),
+            (Some(abs), _) => abs.to_string(),
+            (None, true) => slug.clone(),
+            (None, false) => format!("{dir}/{slug}"),
+        };
+        return if address.is_empty() || plain_path(&address) { Mapped::Page(address) } else { gap(&format!("the slug {slug:?} is not a plain address")) };
+    }
+    let last = segments[segments.len() - 1];
+    let folder_named = segments.len() >= 2 && segments[segments.len() - 2] == last;
+    if last.eq_ignore_ascii_case("readme") || folder_named {
+        return gap("README and a file named like its folder are index pages by rules this does not read, so the address is not guessed");
+    }
+    if let Some(id) = &front.id {
+        if last == "index" || !plain_segment(id) {
+            return gap(&format!("the id {id:?} on this file gives an address this does not resolve"));
+        }
+        *segments.last_mut().expect("a stem has a segment") = id;
+    }
     if let Some(odd) =
         segments.iter().find(|s| s.starts_with('_') || s.split_once('-').is_some_and(|(n, _)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
     {
-        return Mapped::Gap(format!("{path}: the name {odd} does not map to a page address by the rule, so it is not guessed"));
+        return gap(&format!("the name {odd} does not map to a page address by the rule (number prefix or underscore), so it is not guessed"));
     }
     if segments.last() == Some(&"index") {
         segments.pop();
@@ -165,14 +245,14 @@ fn doc_page(path: &str, rest: &str) -> Mapped {
     Mapped::Page(segments.join("/"))
 }
 
-fn map_path(path: &str) -> Mapped {
+fn map_path(path: &str, front: &FrontMatter) -> Mapped {
     const FR: &str = "website/i18n/fr-CA/docusaurus-plugin-content-docs/current/";
     if let Some(rest) = path.strip_prefix("website/docs/") {
-        doc_page(path, rest)
+        doc_page(path, rest, front)
     } else if let Some(rest) = path.strip_prefix(FR) {
-        doc_page(path, rest)
+        doc_page(path, rest, front)
     } else if path.starts_with("website/") {
-        Mapped::Gap(format!("{path} is a site file with no page of its own to show"))
+        Mapped::Skipped
     } else if plain_text_path(path) {
         Mapped::Outside
     } else {
@@ -195,36 +275,58 @@ fn file_name(n: usize, what: &str, ext: &str) -> String {
 }
 
 fn page_url(port: u16, lang_prefix: &str, page: &str) -> String {
-    let tail = if page.is_empty() { String::new() } else { page.to_string() };
-    format!("http://localhost:{port}/{BASE}/{lang_prefix}{tail}")
+    // `trailingSlash: false`: only the site's own root has a slash (`/cityloom/`), the language's root does not.
+    let url = format!("http://localhost:{port}/{BASE}/{lang_prefix}{page}");
+    if lang_prefix.is_empty() { url } else { url.trim_end_matches('/').to_string() }
 }
 
-/// The captures for one issue at its head. `changed` are the paths the branch changes; `new_tests` come from the gate's
-/// report. `scratch_dir` is the evidence folder (from `new_evidence_dir`), where the files go. Names that would reach a
-/// URL or a command are checked first; what does not fit a known shape is a `Capture::Gap`.
-pub fn plan_capture(flow: Flow, changed: &[String], new_tests: &[NewTest], port: u16, scratch_dir: &Path) -> Vec<Capture> {
-    let gate = |caption: &str| Capture::Text { caption: caption.to_string(), file: file_name(1, "gate-report", "txt"), source: TextSource::GateReport };
-    match flow {
-        Flow::Code => vec![Capture::Gap("the code flow's evidence is not captured by this loop".to_string())],
-        Flow::Docs => plan_docs(changed, port, scratch_dir, gate("The gate's full report for the head: the pages changed, nothing else, the site built")),
-        Flow::Tests => plan_tests(
-            changed,
-            new_tests,
-            port,
-            scratch_dir,
-            gate("The gate's full report for the head: each new test, the faults it caught and those no new test caught"),
-        ),
+/// What `plan_capture` makes: the captures in order, and the changed paths it left out as not evidence-bearing (they are named
+/// in the gate report step's caption, so the evidence-check station sees them).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Plan {
+    pub captures: Vec<Capture>,
+    pub skipped: Vec<String>,
+}
+
+/// The captures for one issue at its head. `changed` are the paths the branch changes and that exist at the head (the pass
+/// passes no deleted path: one is a gap here); `facts` come from `read_page_facts`; `new_tests` come from the gate's report.
+/// `scratch_dir` is the evidence folder (from `new_evidence_dir`), where the files go. Names that would reach a URL or a command
+/// are checked first; what does not fit a known shape is a `Capture::Gap`; a plan with nothing but the gate report is a gap.
+pub fn plan_capture(flow: Flow, changed: &[String], facts: &Facts, new_tests: &[NewTest], port: u16, scratch_dir: &Path) -> Plan {
+    let mut gaps: Vec<Capture> = changed
+        .iter()
+        .filter_map(|path| match facts.get(path) {
+            Some(Ok(_)) => None,
+            Some(Err(why)) => Some(Capture::Gap(format!("{path}: {why}"))),
+            None => Some(Capture::Gap(format!("{path} has no facts: it is not at the head (deleted?), so it cannot be shown"))),
+        })
+        .collect();
+    let (what, mut plan) = match flow {
+        Flow::Code => return Plan { captures: vec![Capture::Gap("the code flow's evidence is not captured by this loop".to_string())], skipped: vec![] },
+        Flow::Docs => ("the pages changed, nothing else, the site built", plan_docs(changed, facts, port, scratch_dir)),
+        Flow::Tests => ("each new test, the faults it caught and those no new test caught", plan_tests(changed, new_tests, port)),
+    };
+    let skipped_note = if plan.skipped.is_empty() { String::new() } else { format!(" Not shown, as not evidence-bearing: {}.", plan.skipped.join(", ")) };
+    let caption = format!("The gate's full report for the head: {what}.{skipped_note}");
+    plan.captures.insert(0, Capture::Text { caption, file: file_name(1, "gate-report", "txt"), source: TextSource::GateReport });
+    if plan.captures.len() == 1 && gaps.is_empty() {
+        gaps.push(Capture::Gap("nothing to capture besides the gate report".to_string()));
     }
+    plan.captures.extend(gaps);
+    plan
 }
 
-fn plan_docs(changed: &[String], port: u16, dir: &Path, gate: Capture) -> Vec<Capture> {
-    let mut caps = vec![gate];
-    let (mut pages, mut texts, mut gaps): (Vec<String>, Vec<&String>, Vec<Capture>) = (Vec::new(), Vec::new(), Vec::new());
+fn plan_docs(changed: &[String], facts: &Facts, port: u16, dir: &Path) -> Plan {
+    let mut caps = vec![Capture::Gap("placeholder for the gate report".to_string())];
+    let (mut pages, mut texts, mut gaps, mut skipped): (Vec<String>, Vec<&String>, Vec<Capture>, Vec<String>) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for path in changed {
-        match map_path(path) {
+        let Some(Ok(front)) = facts.get(path) else { continue }; // already a gap
+        match map_path(path, front) {
             Mapped::Page(page) if !pages.contains(&page) => pages.push(page),
             Mapped::Page(_) => {}
             Mapped::Outside => texts.push(path),
+            Mapped::Skipped => skipped.push(path.clone()),
             Mapped::Gap(why) => gaps.push(Capture::Gap(why)),
         }
     }
@@ -254,11 +356,12 @@ fn plan_docs(changed: &[String], port: u16, dir: &Path, gate: Capture) -> Vec<Ca
         caps.push(Capture::Text { caption: format!("{path} as it stands at the head, as text"), file, source: TextSource::WorktreeFile(path.clone()) });
     }
     caps.extend(gaps);
-    caps
+    caps.remove(0);
+    Plan { captures: caps, skipped }
 }
 
-fn plan_tests(changed: &[String], new_tests: &[NewTest], port: u16, _dir: &Path, gate: Capture) -> Vec<Capture> {
-    let mut caps = vec![gate];
+fn plan_tests(changed: &[String], new_tests: &[NewTest], port: u16) -> Plan {
+    let mut caps = Vec::new();
     for test in new_tests {
         match test {
             NewTest::Rust { name } => {
@@ -267,7 +370,7 @@ fn plan_tests(changed: &[String], new_tests: &[NewTest], port: u16, _dir: &Path,
                     caps.push(Capture::Gap(format!("the new test name {name:?} is not a Rust test path, so it is not run")));
                     continue;
                 }
-                let file = file_name(caps.len() + 1, name, "txt");
+                let file = file_name(caps.len() + 2, name, "txt");
                 let run = spec("cargo", &["test", name, "--", "--exact"], "");
                 caps.push(Capture::Run { caption: format!("`cargo test {name} -- --exact` at the head: its output"), file, spec: run });
             }
@@ -277,7 +380,7 @@ fn plan_tests(changed: &[String], new_tests: &[NewTest], port: u16, _dir: &Path,
                     caps.push(Capture::Gap(format!("the new browser test {spec_file:?} line {line} is not a spec file this branch changed, so it is not run")));
                     continue;
                 }
-                let file = file_name(caps.len() + 1, &format!("{spec_file}-{line}"), "txt");
+                let file = file_name(caps.len() + 2, &format!("{spec_file}-{line}"), "txt");
                 let target = format!("tests/{spec_file}:{line}");
                 let mut run = spec("npx", &["playwright", "test", &target, "--trace", "on"], "tests/e2e");
                 run.env.push(("E2E_PORT".to_string(), port.to_string()));
@@ -289,7 +392,7 @@ fn plan_tests(changed: &[String], new_tests: &[NewTest], port: u16, _dir: &Path,
             }
         }
     }
-    caps
+    Plan { captures: caps, skipped: Vec::new() }
 }
 
 // -------------------------------------------------------------------------------------------------------- the folder
@@ -371,11 +474,46 @@ fn authorization_header(lower: &[u8]) -> bool {
     })
 }
 
+/// `eyJ<header>.<payload>.<signature>`, each part base64url of some length.
+fn jwt(bytes: &[u8]) -> bool {
+    find_all(bytes, b"eyJ").any(|i| {
+        if i > 0 && alnum(bytes[i - 1]) {
+            return false;
+        }
+        let mut at = i + 3;
+        for (n, min) in [(0, 7), (1, 10), (2, 10)] {
+            let run = run_len(bytes, at, alnum_us_dash);
+            if run < min {
+                return false;
+            }
+            at += run;
+            if n < 2 {
+                if bytes.get(at) != Some(&b'.') {
+                    return false;
+                }
+                at += 1;
+            }
+        }
+        true
+    })
+}
+
+/// `password=` or `passwd=` followed by a value (not a space, quote, `&`, `<`, `$`, `{`, `%`, `(` or the end).
+fn password_value(lower: &[u8]) -> bool {
+    ["password=", "passwd="].iter().any(|key| {
+        find_all(lower, key.as_bytes()).any(|i| {
+            lower
+                .get(i + key.len())
+                .is_some_and(|b| !b.is_ascii_whitespace() && !matches!(b, b'&' | b'"' | b'\'' | b'<' | b'>' | b'$' | b'{' | b'%' | b'(' | b'`'))
+        })
+    })
+}
+
 /// What kind of secret `bytes` hold, if any: a name for the pattern, never the value. `secrets` are values Treadle holds,
 /// matched exactly (an empty one is ignored).
 pub fn scan(bytes: &[u8], secrets: &[String]) -> Option<&'static str> {
     let lower = bytes.to_ascii_lowercase();
-    let checks: [(&'static str, bool); 12] = [
+    let checks: Vec<(&'static str, bool)> = vec![
         ("a GitHub token", ["ghp_", "gho_", "ghu_", "ghs_", "ghr_"].iter().any(|p| token(bytes, p, 20, alnum, false))),
         ("a GitHub fine-grained token", token(bytes, "github_pat_", 20, alnum_us, false)),
         ("a Linear key", ["lin_api_", "lin_oauth_"].iter().any(|p| token(bytes, p, 20, alnum, false))),
@@ -389,7 +527,12 @@ pub fn scan(bytes: &[u8], secrets: &[String]) -> Option<&'static str> {
                 .any(|i| bytes[i..].iter().take(60).collect::<Vec<_>>().windows(16).any(|w| w.iter().map(|b| **b).eq(*b"PRIVATE KEY-----"))),
         ),
         ("an Authorization header", authorization_header(&lower)),
-        ("a Bearer credential", token(&lower, "bearer ", 20, credential, true)),
+        ("a Bearer credential", token(&lower, "bearer ", 8, credential, true)),
+        ("a JSON web token", jwt(bytes)),
+        ("a payment provider key", ["sk_live_", "pk_live_", "rk_live_"].iter().any(|p| token(bytes, p, 10, alnum, false))),
+        ("a Google API key", token(bytes, "AIza", 35, alnum_us_dash, true)),
+        ("an npm token", token(bytes, "npm_", 30, alnum, true)),
+        ("a password in a URL or form", password_value(&lower)),
         ("a database URL with a password", database_password(bytes)),
         ("a token value Treadle holds", secrets.iter().filter(|s| !s.is_empty()).any(|s| find_all(bytes, s.as_bytes()).next().is_some())),
     ];
@@ -495,23 +638,52 @@ fn transcript(spec: &Spec, out: &CmdOut) -> String {
     format!("$ {} {}\nexit status: {status}\n\n{}{err}", spec.program, spec.args.join(" "), cap_text(&out.stdout))
 }
 
-/// A regular, non-link file of the worktree, read whole (up to a cap).
-fn read_worktree_file(worktree: &Path, rel: &str) -> Result<Vec<u8>, Gap> {
+/// A regular, non-link file of the worktree, read through a handle opened without following a final link, whose parents
+/// (canonicalised) stay inside the worktree. At most `limit` bytes: more is an error, or, with `cut`, just the first `limit`.
+fn read_inside(worktree: &Path, rel: &str, limit: usize, cut: bool) -> Result<Vec<u8>, Gap> {
     let path = worktree.join(rel);
-    let meta = std::fs::symlink_metadata(&path).map_err(|_| Gap(format!("{rel} is not at the head (it was deleted?), so there is no text to show")))?;
+    let gone = |e: std::io::Error| Gap(format!("{rel} is not at the head (deleted?) or cannot be opened: {e}"));
+    let inside =
+        std::fs::canonicalize(worktree).ok().zip(path.parent().and_then(|p| std::fs::canonicalize(p).ok())).is_some_and(|(wt, parent)| parent.starts_with(wt));
+    if !inside {
+        return Err(Gap(format!("{rel} is outside the worktree (a link in its folders?)")));
+    }
+    let file = OpenOptions::new().read(true).custom_flags(libc::O_NOFOLLOW).open(&path).map_err(gone)?;
+    let meta = file.metadata().map_err(gone)?;
     if !meta.is_file() {
         return Err(Gap(format!("{rel} is not a regular file")));
     }
-    let mut bytes = Vec::new();
-    OpenOptions::new()
-        .read(true)
-        .open(&path)
-        .and_then(|f| f.take(MAX_TEXT as u64 + 1).read_to_end(&mut bytes))
-        .map_err(|e| Gap(format!("{rel} cannot be read: {e}")))?;
-    if bytes.len() > MAX_TEXT {
-        return Err(Gap(format!("{rel} is larger than {MAX_TEXT} bytes")));
+    if !cut && meta.len() > limit as u64 {
+        return Err(Gap(format!("{rel} is larger than {limit} bytes")));
     }
+    let mut bytes = Vec::new();
+    file.take(limit as u64).read_to_end(&mut bytes).map_err(|e| Gap(format!("{rel} cannot be read: {e}")))?;
     Ok(bytes)
+}
+
+fn read_worktree_file(worktree: &Path, rel: &str) -> Result<Vec<u8>, Gap> {
+    read_inside(worktree, rel, MAX_TEXT, false)
+}
+
+/// How much of a docs file is read for its front matter.
+const MAX_FRONT: usize = 16 * 1024;
+
+/// What the plan needs to know of each changed path at the head: that it is a regular file inside the worktree, and, for a
+/// docs page, its front matter (a bounded read, no link followed). The pass calls this, and passes only paths that exist.
+pub fn read_page_facts(worktree: &Path, changed: &[String]) -> Facts {
+    changed
+        .iter()
+        .map(|path| {
+            let fact = if !plain_text_path(path) && !path.starts_with("website/") {
+                Err("not a path that can be read as evidence".to_string())
+            } else if path.ends_with(".md") || path.ends_with(".mdx") {
+                read_inside(worktree, path, MAX_FRONT, true).map_err(|g| g.0).and_then(|bytes| parse_front_matter(&String::from_utf8_lossy(&bytes)))
+            } else {
+                read_inside(worktree, path, 0, true).map(|_| FrontMatter::default()).map_err(|g| g.0)
+            };
+            (path.clone(), fact)
+        })
+        .collect()
 }
 
 fn start_server(env: &Env, req: &Request, spec: &Spec, root: &str, work: &Path) -> Result<Server, Gap> {
@@ -583,8 +755,9 @@ fn trace_steps(env: &Env, req: &Request, work: &Path, index: usize, label: &str,
 }
 
 /// Runs the captures into `req.dir`. Refuses first (nothing started) when the plan holds a gap or was made for another folder.
-/// The docs server, if the plan has one, is stopped on every way out. Afterwards every file of the folder is scanned
-/// (`scan` and the exact token values); a hit deletes the file and the whole run is a gap naming the file and the pattern.
+/// The docs server, if the plan has one, is stopped on every way out. On EVERY way out (success, a failed step, a gap) the
+/// work folder is deleted and every file of the evidence folder is scanned (`scan` and the exact token values); a hit deletes
+/// the file and the run is a gap naming the file and the pattern.
 pub fn run_capture(env: &Env, req: &Request, caps: &[Capture]) -> Result<Vec<Step>, Gap> {
     let gaps: Vec<&str> = caps.iter().filter_map(|c| if let Capture::Gap(why) = c { Some(why.as_str()) } else { None }).collect();
     if !gaps.is_empty() {
@@ -596,6 +769,20 @@ pub fn run_capture(env: &Env, req: &Request, caps: &[Capture]) -> Result<Vec<Ste
     let name = req.dir.file_name().and_then(|n| n.to_str()).unwrap_or_default();
     let work = req.dir.with_file_name(format!("{name}.work"));
     std::fs::DirBuilder::new().mode(0o700).create(&work).map_err(|e| Gap(format!("{} cannot be made: {e}", work.display())))?;
+    // Whatever the captures did, the server is down when `capture_all` returns (its guard), and then, on every exit, the work
+    // folder (server logs, raw traces: unscanned) is gone and every file left in the evidence folder is scanned.
+    let result = capture_all(env, req, caps, &work);
+    let _ = std::fs::remove_dir_all(&work);
+    match (result, sweep(req.dir, &env.secrets)) {
+        (Ok(steps), Ok(())) => Ok(steps),
+        (Ok(_), Err(swept)) | (Err(swept), Ok(())) => Err(swept),
+        (Err(Gap(why)), Err(Gap(swept))) => Err(Gap(format!("{why}; {swept}"))),
+    }
+}
+
+/// The captures themselves, in order. Holds the docs server's guard, so it is stopped when this returns or unwinds.
+fn capture_all(env: &Env, req: &Request, caps: &[Capture], work: &Path) -> Result<Vec<Step>, Gap> {
+    let work = work.to_path_buf();
     let mut server: Option<Server> = None;
     let mut steps: Vec<Step> = Vec::new();
     for (index, cap) in caps.iter().enumerate() {
@@ -656,7 +843,6 @@ pub fn run_capture(env: &Env, req: &Request, caps: &[Capture]) -> Result<Vec<Ste
     if let Some(mut server) = server.take() {
         server.stop().map_err(|why| Gap(format!("the docs server may still be running: {why}")))?;
     }
-    sweep(req.dir, &env.secrets)?;
     Ok(steps)
 }
 
@@ -694,6 +880,12 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::fs::File;
 
+    /// `plan_capture` with every changed path existing and no front matter.
+    fn plan_of(flow: Flow, changed: &[String], tests: &[NewTest], dir: &Path) -> Vec<Capture> {
+        let facts: Facts = changed.iter().map(|p| (p.clone(), Ok(FrontMatter::default()))).collect();
+        plan_capture(flow, changed, &facts, tests, 20007, dir).captures
+    }
+
     fn changed(paths: &[&str]) -> Vec<String> {
         paths.iter().map(|p| p.to_string()).collect()
     }
@@ -704,37 +896,136 @@ mod tests {
 
     // ---- the URL mapping
 
+    fn real_root() -> PathBuf {
+        std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..")).unwrap()
+    }
+
+    const FR: &str = "website/i18n/fr-CA/docusaurus-plugin-content-docs/current";
+
+    fn page_of(front: FrontMatter, path: &str) -> Mapped {
+        map_path(path, &front)
+    }
+
+    fn front(slug: Option<&str>, id: Option<&str>) -> FrontMatter {
+        FrontMatter { slug: slug.map(String::from), id: id.map(String::from) }
+    }
+
+    /// Read from the real tree under `website/` (the front matter of each file is what decides the address).
     #[test]
-    fn the_path_to_page_table() {
-        let rows: [(&str, Mapped); 12] = [
-            ("website/docs/intro.md", Mapped::Page("intro".into())),
-            ("website/docs/testing/levels.md", Mapped::Page("testing/levels".into())),
-            ("website/docs/testing/index.md", Mapped::Page("testing".into())),
-            ("website/docs/index.md", Mapped::Page("".into())),
-            ("website/docs/guide.mdx", Mapped::Page("guide".into())),
-            ("website/i18n/fr-CA/docusaurus-plugin-content-docs/current/intro.md", Mapped::Page("intro".into())),
-            ("website/i18n/fr-CA/docusaurus-plugin-content-docs/current/architecture/index.md", Mapped::Page("architecture".into())),
-            ("CLAUDE.md", Mapped::Outside),
-            ("docs/superpowers/x.md", Mapped::Outside),
-            ("website/sidebars.ts", Mapped::Gap("website/sidebars.ts is a site file with no page of its own to show".into())),
-            ("website/docs/img/a.png", Mapped::Gap("website/docs/img/a.png is a site file that is not a page, so there is no page to show".into())),
-            ("website/i18n/fr-CA/code.json", Mapped::Gap("website/i18n/fr-CA/code.json is a site file with no page of its own to show".into())),
+    fn the_path_to_page_table_on_the_real_site() {
+        let paths = [
+            ("website/docs/intro.md", ""),
+            ("website/docs/testing/coverage-matrix.md", "coverage-matrix"),
+            ("website/docs/testing/test-inventory.md", "test-inventory"),
+            ("website/docs/testing/index.md", "testing"),
+            ("website/docs/architecture/index.md", "architecture"),
+            ("website/docs/testing/levels.md", "testing/levels"),
+            ("website/docs/coding-style.md", "coding-style"),
+            ("website/docs/architecture/runtime.md", "architecture/runtime"),
         ];
-        for (path, want) in rows {
-            assert_eq!(map_path(path), want, "{path}");
+        let mut all: Vec<(String, String)> = paths.iter().map(|(p, page)| (p.to_string(), page.to_string())).collect();
+        // The fr-CA mirrors have the same addresses.
+        all.extend(paths.iter().map(|(p, page)| (p.replace("website/docs", FR), page.to_string())));
+        let root = real_root();
+        let facts = read_page_facts(&root, &all.iter().map(|(p, _)| p.clone()).collect::<Vec<_>>());
+        for (path, page) in all {
+            let front = facts[&path].clone().unwrap_or_else(|e| panic!("{path}: {e}"));
+            assert_eq!(map_path(&path, &front), Mapped::Page(page), "{path} {front:?}");
         }
-        // Unknown shapes are gaps, never guessed.
-        for odd in [
-            "website/docs/01-intro.md",
+        // The slugs come from the files, not from the path rule.
+        assert_eq!(facts["website/docs/intro.md"].clone().unwrap().slug.as_deref(), Some("/"));
+        assert_eq!(facts["website/docs/testing/levels.md"].clone().unwrap(), FrontMatter::default());
+        // The site's addresses, from its configuration: baseUrl /cityloom/, docs at the root, no trailing slash.
+        let config = std::fs::read_to_string(root.join("website/docusaurus.config.ts")).unwrap();
+        for line in ["baseUrl: \"/cityloom/\"", "routeBasePath: \"/\"", "trailingSlash: false"] {
+            assert!(config.contains(line), "{line}");
+        }
+    }
+
+    #[test]
+    fn the_path_to_page_rules_for_other_shapes() {
+        fn page(slug: Option<&str>, id: Option<&str>, path: &str) -> Mapped {
+            page_of(front(slug, id), path)
+        }
+        assert_eq!(page(None, None, "website/docs/a/b.md"), Mapped::Page("a/b".into()));
+        assert_eq!(page(None, None, "website/docs/guide.mdx"), Mapped::Page("guide".into()));
+        assert_eq!(page(None, None, "website/docs/index.md"), Mapped::Page("".into()));
+        assert_eq!(page(None, Some("renamed"), "website/docs/a/b.md"), Mapped::Page("a/renamed".into()));
+        assert_eq!(page(Some("x"), None, "website/docs/a/b.md"), Mapped::Page("a/x".into()), "a slug without a slash is beside the file");
+        assert_eq!(page(Some("/x/y"), Some("ignored"), "website/docs/a/b.md"), Mapped::Page("x/y".into()), "a slug wins over an id");
+        assert_eq!(page(Some("/"), None, &format!("{FR}/intro.md")), Mapped::Page("".into()));
+        assert_eq!(page(None, None, "CLAUDE.md"), Mapped::Outside);
+        assert_eq!(page(None, None, "docs/superpowers/x.md"), Mapped::Outside);
+        // Not evidence-bearing: skipped, never a gap.
+        for skipped in [
+            "website/sidebars.ts",
+            "website/docs/img/a.png",
+            "website/docs/testing/_category_.json",
+            "website/i18n/fr-CA/code.json",
             "website/docs/_partial.md",
-            "website/docs/a b.md",
-            "website/docs/../x.md",
-            "website/docs/a?x.md",
-            "website/docs/a#b.md",
-            "website/docs/é.md",
+            "website/README.md",
         ] {
-            assert!(matches!(map_path(odd), Mapped::Gap(_)), "{odd}");
+            assert_eq!(page(None, None, skipped), Mapped::Skipped, "{skipped}");
         }
+        // Ambiguous or unknown shapes: gaps, never guessed.
+        fn gap(slug: Option<&str>, id: Option<&str>, path: &str) {
+            assert!(matches!(page(slug, id, path), Mapped::Gap(_)), "{path} {slug:?} {id:?}");
+        }
+        gap(None, None, "website/docs/README.md");
+        gap(None, None, "website/docs/testing/testing.md");
+        gap(None, Some("x"), "website/docs/testing/index.md");
+        gap(None, Some("a/b"), "website/docs/x.md");
+        gap(Some("/a b"), None, "website/docs/x.md");
+        gap(Some("/a/"), None, "website/docs/x.md");
+        gap(Some("/../x"), None, "website/docs/x.md");
+        gap(Some("/a?b"), None, "website/docs/x.md");
+        for odd in
+            ["website/docs/01-intro.md", "website/docs/a b.md", "website/docs/../x.md", "website/docs/a?x.md", "website/docs/a#b.md", "website/docs/é.md"]
+        {
+            gap(None, None, odd);
+        }
+    }
+
+    #[test]
+    fn front_matter_is_read_plainly_or_refused() {
+        let ok = |t: &str| parse_front_matter(t).unwrap();
+        assert_eq!(ok("no front matter\n"), FrontMatter::default());
+        assert_eq!(ok("---\nid: a\nslug: /b\ntitle: T\n---\nbody slug: /no\n"), front(Some("/b"), Some("a")));
+        assert_eq!(ok("---\nslug: \"/q\"\n---\n"), front(Some("/q"), None));
+        assert_eq!(ok("---\n  slug: /nested\n---\n"), FrontMatter::default());
+        for bad in [
+            "---\nslug: /a\nslug: /b\n---\n",
+            "---\nslug: /a # c\n---\n",
+            "---\nslug: [a]\n---\n",
+            "---\nslug:\n---\n",
+            "---\nslug: /a\nnever closed\n",
+            "---\nid: &x a\n---\n",
+        ] {
+            assert!(parse_front_matter(bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn page_facts_are_read_with_a_bounded_read_and_never_through_a_link() {
+        let (_tmp, _gates, wt) = world();
+        std::fs::create_dir_all(wt.join("website/docs")).unwrap();
+        std::fs::write(wt.join("website/docs/a.md"), "---\nslug: /a1\n---\n").unwrap();
+        std::fs::write(wt.join("website/docs/long.md"), format!("---\nslug: /l\n---\n{}", "x".repeat(100_000))).unwrap();
+        std::fs::write(wt.join("website/docs/open.md"), format!("---\ntitle: {}", "x".repeat(100_000))).unwrap();
+        std::os::unix::fs::symlink("/etc/hosts", wt.join("website/docs/link.md")).unwrap();
+        std::fs::write(wt.join("website/logo.png"), [0u8; 4]).unwrap();
+        let paths =
+            changed(&["website/docs/a.md", "website/docs/long.md", "website/docs/open.md", "website/docs/link.md", "website/docs/gone.md", "website/logo.png"]);
+        let facts = read_page_facts(&wt, &paths);
+        assert_eq!(facts["website/docs/a.md"], Ok(front(Some("/a1"), None)));
+        assert_eq!(facts["website/docs/long.md"], Ok(front(Some("/l"), None)));
+        assert!(facts["website/docs/open.md"].is_err(), "front matter longer than the bounded read");
+        assert!(facts["website/docs/link.md"].is_err());
+        assert!(facts["website/docs/gone.md"].is_err());
+        assert_eq!(facts["website/logo.png"], Ok(FrontMatter::default()));
+        // The plan turns each failure into a gap at plan time.
+        let plan = plan_capture(Flow::Docs, &paths, &facts, &[], 20007, &dir());
+        assert_eq!(plan.captures.iter().filter(|c| matches!(c, Capture::Gap(_))).count(), 3, "{plan:?}");
     }
 
     #[test]
@@ -747,18 +1038,22 @@ mod tests {
             "website/docs/a\nb.md",
             "website/docs/.hidden.md",
         ];
-        let caps = plan_capture(Flow::Docs, &changed(&hostile), &[], 20007, &dir());
+        let caps = plan_of(Flow::Docs, &changed(&hostile), &[], &dir());
         assert!(caps.iter().all(|c| !matches!(c, Capture::Screenshot { .. } | Capture::Server { .. } | Capture::Build(_))), "{caps:?}");
         assert_eq!(caps.iter().filter(|c| matches!(c, Capture::Gap(_))).count(), hostile.len());
+        // A hostile slug or id from the front matter is no address either.
+        for bad in ["/a/../b", "/a b", "/a;b", "/$(x)", "//x", "/a%2fb"] {
+            assert!(matches!(page_of(front(Some(bad), None), "website/docs/x.md"), Mapped::Gap(_)), "{bad}");
+        }
         // Outside the site: a path with `..`, an absolute path or odd bytes is no text path either.
         for bad in ["../secret.md", "/etc/passwd", "a/../b.md", "a b.md", "-rf.md"] {
-            let caps = plan_capture(Flow::Docs, &changed(&[bad]), &[], 20007, &dir());
-            assert!(caps.iter().any(|c| matches!(c, Capture::Gap(_))) || matches!(map_path(bad), Mapped::Gap(_)), "{bad}");
+            let caps = plan_of(Flow::Docs, &changed(&[bad]), &[], &dir());
+            assert!(caps.iter().any(|c| matches!(c, Capture::Gap(_))), "{bad}");
             assert!(!caps.iter().any(|c| matches!(c, Capture::Text { source: TextSource::WorktreeFile(_), .. })), "{bad}");
         }
         let tests =
             [NewTest::Rust { name: "a; rm -rf /".into() }, NewTest::Rust { name: "--help".into() }, NewTest::Browser { spec: "../x.spec.ts".into(), line: 3 }];
-        let caps = plan_capture(Flow::Tests, &changed(&["tests/e2e/tests/../x.spec.ts"]), &tests, 20007, &dir());
+        let caps = plan_of(Flow::Tests, &changed(&["tests/e2e/tests/../x.spec.ts"]), &tests, &dir());
         assert_eq!(caps.iter().filter(|c| matches!(c, Capture::Gap(_))).count(), 3, "{caps:?}");
     }
 
@@ -766,13 +1061,13 @@ mod tests {
 
     #[test]
     fn the_docs_plan_has_the_report_the_build_the_server_then_both_languages_per_page() {
-        let caps = plan_capture(
-            Flow::Docs,
-            &changed(&["website/docs/testing/index.md", "website/i18n/fr-CA/docusaurus-plugin-content-docs/current/testing/index.md", "CLAUDE.md"]),
-            &[],
-            20007,
-            &dir(),
-        );
+        let paths = changed(&["website/docs/testing/index.md", "website/docs/intro.md", &format!("{FR}/testing/index.md"), "CLAUDE.md"]);
+        let facts = read_page_facts(&real_root(), &paths[..3]);
+        let mut facts = facts;
+        facts.insert("CLAUDE.md".into(), Ok(FrontMatter::default()));
+        let plan = plan_capture(Flow::Docs, &paths, &facts, &[], 20007, &dir());
+        let caps = plan.captures;
+        assert!(plan.skipped.is_empty());
         assert!(matches!(&caps[0], Capture::Text { source: TextSource::GateReport, .. }));
         assert_eq!(caps[1], Capture::Build(spec("just", &["docs-build"], "")));
         assert_eq!(
@@ -783,25 +1078,65 @@ mod tests {
             }
         );
         let urls: Vec<&str> = caps.iter().filter_map(|c| if let Capture::Screenshot { url, .. } = c { Some(url.as_str()) } else { None }).collect();
-        assert_eq!(urls, ["http://localhost:20007/cityloom/testing", "http://localhost:20007/cityloom/fr-CA/testing"]);
+        assert_eq!(
+            urls,
+            [
+                "http://localhost:20007/cityloom/testing",
+                "http://localhost:20007/cityloom/fr-CA/testing",
+                "http://localhost:20007/cityloom/",
+                "http://localhost:20007/cityloom/fr-CA"
+            ]
+        );
         let Capture::Screenshot { spec: shot, out, .. } = &caps[3] else { panic!("{caps:?}") };
         assert_eq!(shot.args[..3], ["playwright", "screenshot", "--full-page"]);
         assert_eq!((shot.cwd.as_str(), out.parent().unwrap()), ("tests/e2e", dir().as_path()));
-        assert!(matches!(&caps[5], Capture::Text { source: TextSource::WorktreeFile(p), .. } if p == "CLAUDE.md"));
-        assert_eq!(caps.len(), 6);
+        assert!(matches!(&caps[7], Capture::Text { source: TextSource::WorktreeFile(p), .. } if p == "CLAUDE.md"));
+        assert_eq!(caps.len(), 8);
     }
 
     #[test]
     fn a_docs_branch_with_only_text_files_builds_and_serves_nothing() {
-        let caps = plan_capture(Flow::Docs, &changed(&["CLAUDE.md"]), &[], 20007, &dir());
+        let caps = plan_of(Flow::Docs, &changed(&["CLAUDE.md"]), &[], &dir());
         assert_eq!(caps.len(), 2);
         assert!(caps.iter().all(|c| matches!(c, Capture::Text { .. })));
     }
 
     #[test]
+    fn assets_are_skipped_and_named_in_the_gate_report_caption_not_a_gap() {
+        let paths = changed(&["website/docs/img/a.png", "website/sidebars.ts", "CLAUDE.md"]);
+        let facts: Facts = paths.iter().map(|p| (p.clone(), Ok(FrontMatter::default()))).collect();
+        let plan = plan_capture(Flow::Docs, &paths, &facts, &[], 20007, &dir());
+        assert_eq!(plan.skipped, ["website/docs/img/a.png", "website/sidebars.ts"]);
+        assert!(!plan.captures.iter().any(|c| matches!(c, Capture::Gap(_))), "{plan:?}");
+        let Capture::Text { caption, .. } = &plan.captures[0] else { panic!("{plan:?}") };
+        assert!(caption.contains("website/docs/img/a.png") && caption.contains("website/sidebars.ts"), "{caption}");
+    }
+
+    #[test]
+    fn a_plan_with_nothing_left_after_skipping_is_a_gap() {
+        let paths = changed(&["website/docs/img/a.png", "website/docs/testing/_category_.json"]);
+        let facts: Facts = paths.iter().map(|p| (p.clone(), Ok(FrontMatter::default()))).collect();
+        let plan = plan_capture(Flow::Docs, &paths, &facts, &[], 20007, &dir());
+        assert_eq!(plan.skipped.len(), 2);
+        assert!(plan.captures.iter().any(|c| matches!(c, Capture::Gap(why) if why.contains("nothing to capture"))), "{plan:?}");
+        // The tests flow with no new test is the same.
+        let plan = plan_capture(Flow::Tests, &[], &BTreeMap::new(), &[], 20007, &dir());
+        assert!(plan.captures.iter().any(|c| matches!(c, Capture::Gap(why) if why.contains("nothing to capture"))), "{plan:?}");
+    }
+
+    #[test]
+    fn a_deleted_or_missing_changed_path_is_a_gap_at_plan_time() {
+        let paths = changed(&["CLAUDE.md", "docs/gone.md"]);
+        let mut facts: Facts = BTreeMap::new();
+        facts.insert("CLAUDE.md".into(), Ok(FrontMatter::default()));
+        let plan = plan_capture(Flow::Docs, &paths, &facts, &[], 20007, &dir());
+        assert!(plan.captures.iter().any(|c| matches!(c, Capture::Gap(why) if why.contains("docs/gone.md"))), "{plan:?}");
+    }
+
+    #[test]
     fn the_tests_plan_has_the_report_and_each_new_tests_own_run() {
         let tests = [NewTest::Rust { name: "a::b::it_works".into() }, NewTest::Browser { spec: "street.spec.ts".into(), line: 12 }];
-        let caps = plan_capture(Flow::Tests, &changed(&["tests/e2e/tests/street.spec.ts"]), &tests, 20007, &dir());
+        let caps = plan_of(Flow::Tests, &changed(&["tests/e2e/tests/street.spec.ts"]), &tests, &dir());
         assert_eq!(caps.len(), 3);
         let Capture::Run { spec: rust, .. } = &caps[1] else { panic!("{caps:?}") };
         assert_eq!(rust.args, ["test", "a::b::it_works", "--", "--exact"]);
@@ -813,9 +1148,9 @@ mod tests {
     #[test]
     fn a_browser_test_the_branch_did_not_change_is_a_gap() {
         let tests = [NewTest::Browser { spec: "street.spec.ts".into(), line: 12 }];
-        let caps = plan_capture(Flow::Tests, &changed(&["tests/e2e/tests/other.spec.ts"]), &tests, 20007, &dir());
+        let caps = plan_of(Flow::Tests, &changed(&["tests/e2e/tests/other.spec.ts"]), &tests, &dir());
         assert!(matches!(&caps[1], Capture::Gap(_)));
-        assert!(matches!(plan_capture(Flow::Code, &[], &[], 1, &dir())[0], Capture::Gap(_)));
+        assert!(matches!(plan_of(Flow::Code, &[], &[], &dir())[0], Capture::Gap(_)));
     }
 
     // ---- the folder
@@ -1013,7 +1348,7 @@ mod tests {
     }
 
     fn docs_plan(run: &Run) -> Vec<Capture> {
-        plan_capture(Flow::Docs, &changed(&["website/docs/intro.md", "CLAUDE.md"]), &[], 20007, &run.dir)
+        plan_of(Flow::Docs, &changed(&["website/docs/intro.md", "CLAUDE.md"]), &[], &run.dir)
     }
 
     #[test]
@@ -1194,7 +1529,7 @@ mod tests {
         let run = run_dir();
         let (shell, spawner, answers) = (FakeShell::new(), FakeSpawner::default(), free_then_up());
         let env = Env { shell: &shell, spawner: &spawner, answers: &answers, parent_env: parent(), secrets: vec![], timing: timing() };
-        let plan = plan_capture(Flow::Docs, &changed(&["CLAUDE.md"]), &[], 20007, &run.dir);
+        let plan = plan_of(Flow::Docs, &changed(&["CLAUDE.md"]), &[], &run.dir);
         let steps = run_capture(&env, &request(&run, "r"), &plan).unwrap();
         assert_eq!(std::fs::read_to_string(run.dir.join(&steps[1].file)).unwrap(), "# Notes at the head\n");
         assert!(steps[1].caption.contains("CLAUDE.md") && spawner.spawned.borrow().is_empty());
@@ -1202,10 +1537,10 @@ mod tests {
         std::os::unix::fs::symlink("/etc/hosts", run.wt.join("LINK.md")).unwrap();
         let run2 = run_dir();
         std::os::unix::fs::symlink("/etc/hosts", run2.wt.join("LINK.md")).unwrap();
-        let plan = plan_capture(Flow::Docs, &changed(&["LINK.md"]), &[], 20007, &run2.dir);
-        assert!(run_capture(&env, &request(&run2, "r"), &plan).unwrap_err().0.contains("not a regular file"));
+        let plan = plan_of(Flow::Docs, &changed(&["LINK.md"]), &[], &run2.dir);
+        assert!(run_capture(&env, &request(&run2, "r"), &plan).unwrap_err().0.contains("cannot be opened"));
         let run3 = run_dir();
-        let plan = plan_capture(Flow::Docs, &changed(&["GONE.md"]), &[], 20007, &run3.dir);
+        let plan = plan_of(Flow::Docs, &changed(&["GONE.md"]), &[], &run3.dir);
         assert!(run_capture(&env, &request(&run3, "r"), &plan).unwrap_err().0.contains("not at the head"));
     }
 
@@ -1215,7 +1550,7 @@ mod tests {
         let (shell, spawner, answers) = (FakeShell::new(), FakeSpawner::default(), free_then_up());
         let env = Env { shell: &shell, spawner: &spawner, answers: &answers, parent_env: parent(), secrets: vec![], timing: timing() };
         let tests = [NewTest::Rust { name: "a::it_works".into() }, NewTest::Browser { spec: "street.spec.ts".into(), line: 9 }];
-        let plan = plan_capture(Flow::Tests, &changed(&["tests/e2e/tests/street.spec.ts"]), &tests, 20007, &run.dir);
+        let plan = plan_of(Flow::Tests, &changed(&["tests/e2e/tests/street.spec.ts"]), &tests, &run.dir);
         let mut req = request(&run, "full tests report");
         req.database_url = Some("postgres://issue7");
         let steps = run_capture(&env, &req, &plan).unwrap();
@@ -1231,7 +1566,88 @@ mod tests {
         drop(calls);
         shell.test_status.set(Some(101));
         let run = run_dir();
-        let plan = plan_capture(Flow::Tests, &[], &tests[..1], 20007, &run.dir);
+        let plan = plan_of(Flow::Tests, &[], &tests[..1], &run.dir);
         assert!(run_capture(&env, &request(&run, "r"), &plan).unwrap_err().0.contains("did not pass"));
+    }
+
+    #[test]
+    fn a_link_to_a_file_or_a_folder_outside_the_worktree_is_never_followed() {
+        let run = run_dir();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.md"), "host file").unwrap();
+        std::os::unix::fs::symlink(outside.path(), run.wt.join("linked")).unwrap();
+        std::os::unix::fs::symlink(outside.path().join("secret.md"), run.wt.join("LINK.md")).unwrap();
+        for rel in ["linked/secret.md", "LINK.md"] {
+            assert!(read_worktree_file(&run.wt, rel).is_err(), "{rel}");
+        }
+        assert!(read_worktree_file(&run.wt, "CLAUDE.md").is_ok());
+    }
+
+    #[test]
+    fn a_token_in_an_earlier_file_is_deleted_when_a_later_step_fails() {
+        let ghs = format!("ghs_{}", "Zz9".repeat(12));
+        let run = run_dir();
+        let (shell, spawner, answers) = (FakeShell::new(), FakeSpawner::default(), free_then_up());
+        shell.fail_screenshot.set(true);
+        let env = Env { shell: &shell, spawner: &spawner, answers: &answers, parent_env: parent(), secrets: vec![], timing: timing() };
+        let gap = run_capture(&env, &request(&run, &format!("report {ghs}")), &docs_plan(&run)).unwrap_err();
+        assert!(gap.0.contains("screenshot") && gap.0.contains("01-gate-report.txt") && gap.0.contains("a GitHub token"), "{gap}");
+        assert!(!gap.0.contains(&ghs));
+        assert!(!run.dir.join("01-gate-report.txt").exists());
+    }
+
+    #[test]
+    fn a_failing_tests_transcript_with_a_token_is_deleted() {
+        let run = run_dir();
+        struct Leaky;
+        impl Shell for Leaky {
+            fn run(&self, _cmd: &Cmd) -> CmdOut {
+                CmdOut { stdout: String::new(), stderr: format!("panicked: key {}{}", "lin_api_", "Ab1".repeat(10)), status: Some(101) }
+            }
+        }
+        let (spawner, answers) = (FakeSpawner::default(), free_then_up());
+        let env = Env { shell: &Leaky, spawner: &spawner, answers: &answers, parent_env: parent(), secrets: vec![], timing: timing() };
+        let tests = [NewTest::Rust { name: "a::it_works".into() }];
+        let gap = run_capture(&env, &request(&run, "r"), &plan_of(Flow::Tests, &[], &tests, &run.dir)).unwrap_err();
+        assert!(gap.0.contains("did not pass") && gap.0.contains("a Linear key"), "{gap}");
+        assert_eq!(std::fs::read_dir(&run.dir).unwrap().flatten().filter(|e| e.file_name().to_string_lossy().contains("a--it-works")).count(), 0);
+    }
+
+    #[test]
+    fn the_work_folder_is_removed_on_success_and_on_failure() {
+        let work_of = |run: &Run| run.dir.with_file_name("evidence-1.work");
+        let (shell, spawner) = (FakeShell::new(), FakeSpawner::default());
+        let run = run_dir();
+        let answers = free_then_up();
+        let env = Env { shell: &shell, spawner: &spawner, answers: &answers, parent_env: parent(), secrets: vec![], timing: timing() };
+        run_capture(&env, &request(&run, "r"), &docs_plan(&run)).unwrap();
+        assert!(!work_of(&run).exists() && run.dir.exists());
+        let run = run_dir();
+        shell.fail_screenshot.set(true);
+        let answers = free_then_up();
+        let env = Env { shell: &shell, spawner: &spawner, answers: &answers, parent_env: parent(), secrets: vec![], timing: timing() };
+        assert!(run_capture(&env, &request(&run, "r"), &docs_plan(&run)).is_err());
+        assert!(!work_of(&run).exists());
+    }
+
+    #[test]
+    fn the_added_secret_patterns_are_detected_and_clean_text_is_not_flagged() {
+        let jwt = format!("{}.{}.{}", "eyJhbGciOiJIUzI1NiJ9", "eyJzdWIiOiIxMjM0NTY3ODkwIn0", "dBjftJeZ4CVPmB92K27uhbUJU1p1r");
+        let positive: Vec<(&str, String)> = vec![
+            ("a JSON web token", format!("token {jwt} end")),
+            ("a payment provider key", format!("{}{}", "sk_li", "ve_51Habcdefghij")),
+            ("a payment provider key", format!("{}{}", "pk_li", "ve_51Habcdefghij")),
+            ("a Google API key", format!("key={}{}", "AIza", "SyA-1234567890abcdefghijklmnopqrstu")),
+            ("an npm token", format!("//registry:_authToken={}{}", "npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8")),
+            ("a password in a URL or form", "login?user=a&password=hunter2".into()),
+            ("a password in a URL or form", "PASSWD=hunter2".into()),
+            ("a Bearer credential", "send Bearer abcd1234 now".into()),
+        ];
+        for (want, text) in &positive {
+            assert_eq!(scan(text.as_bytes(), &[]), Some(*want), "{text}");
+        }
+        let clean = "eyJ short.token.x; eyJhbGciOiJIUzI1NiJ9 alone; sk_live_ short; pk_liv; AIza short; npm_install; run npm_config; \
+                     password= and passwd=<secret> or password=$PASS or password=&x; Bearer tokens are; bearer abc";
+        assert_eq!(scan(clean.as_bytes(), &[]), None);
     }
 }
