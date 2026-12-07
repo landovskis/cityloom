@@ -265,6 +265,12 @@ impl Pub<'_> {
     /// Pushes the issue's own branch from its worktree. A rejection (or anything else that stops the push) is a
     /// hand-back: it is not tried again and never forced.
     pub fn push_branch(&self, issue_dir: &Path, branch: &str) -> PushOutcome {
+        self.push_branch_leased(issue_dir, branch, None)
+    }
+
+    /// `push_branch`, as `--force-with-lease=<branch>:<old head>` when `old_head` is given: only right after Treadle's own
+    /// rebase of the issue's branch, the lease naming the head the PR had before it (the merge station's step 2).
+    pub fn push_branch_leased(&self, issue_dir: &Path, branch: &str, old_head: Option<&str>) -> PushOutcome {
         let Some(number) = branch_number(branch) else { return PushOutcome::Rejected(format!("{branch:?} is not the branch of an issue (clm-<n>-<slug>)")) };
         if issue_dir.file_name().and_then(|n| n.to_str()) != Some(format!("clm-{number}").as_str()) {
             return PushOutcome::Rejected(format!("{} is not the worktree of clm-{number}", issue_dir.display()));
@@ -280,7 +286,7 @@ impl Pub<'_> {
             Err(e) => return PushOutcome::Rejected(format!("no token of the App, so nothing was pushed: {}", scrub(&e, &[]))),
         };
         let token = SecretString::new(secret.expose().to_string());
-        match git.push(branch, None, &token) {
+        match git.push(branch, old_head.map(|sha| (branch, sha)), &token) {
             Ok(()) => PushOutcome::Pushed,
             Err(e) => PushOutcome::Rejected(scrub(&e.to_string(), &[secret.expose()])),
         }

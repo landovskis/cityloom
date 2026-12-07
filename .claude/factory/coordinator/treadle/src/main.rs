@@ -32,6 +32,8 @@ mod linear;
 mod lock;
 mod merge_github;
 mod merge_pass;
+#[allow(dead_code)]
+mod merge_station;
 mod projects;
 mod runner;
 mod sandbox;
@@ -39,6 +41,8 @@ mod selfcheck;
 mod shadow;
 mod shell;
 mod site;
+#[allow(dead_code)]
+mod sonar;
 mod source;
 mod source_repo;
 mod status;
