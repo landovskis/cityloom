@@ -138,12 +138,22 @@ impl GateCmd {
             flags.push(flag.to_string());
             flags.push(lossless(file)?);
         }
+        // The gate prints its report without the faults (for the test-writer) and writes the full one to `--report`.
+        flags.push("--brief".to_string());
         if let Some(proved) = proved {
             flags.push("--proved".to_string());
             flags.push(proved.to_string());
         }
         let files = free_files(&dir, "tests", round, head)?;
         Ok(self.run("tests", wt, base, flags, files, self.tests_timeout, port, database_url))
+    }
+
+    /// The two files of one tests-gate run, both under `<scratch_dir>/clm-<n>/` (made if need be): the plan's faults the gate
+    /// reads and the full report it writes. Named by the head: a run of the gate writes its report whole before it prints a verdict, so a report is read only after its own run.
+    pub fn tests_files(&self, issue: &str, wt: &Path, head: &str) -> Result<(PathBuf, PathBuf), GateError> {
+        let name = self.check(issue, "origin/main", head)?;
+        let dir = self.issue_dir(&self.scratch_dir, &name, wt)?;
+        Ok((dir.join(format!("faults-{head}.md")), dir.join(format!("full-report-{head}.txt"))))
     }
 
     /// Validates what every gate takes and returns the issue's folder name `clm-<n>`.
@@ -368,6 +378,19 @@ mod tests {
     }
 
     #[test]
+    fn the_tests_gates_two_files_are_in_the_scratch_folder_named_by_the_head() {
+        let w = world();
+        let (faults, report) = w.gates.tests_files("CLM-7", &w.wt(), "0123456789abcdef").unwrap();
+        assert_eq!(faults, w.scratch7().join("faults-0123456789abcdef.md"));
+        assert_eq!(report, w.scratch7().join("full-report-0123456789abcdef.txt"));
+        assert!(!report.starts_with(&w.gates.logs_dir));
+        // The gate accepts exactly these as its `--faults` and `--report`.
+        assert!(w.tests(&faults, &report, None, None).is_ok());
+        assert!(w.gates.tests_files("CLM-7", &w.wt(), "not-hex").is_err());
+        assert!(w.gates.tests_files("7", &w.wt(), "0123456789abcdef").is_err());
+    }
+
+    #[test]
     fn tests_gate_files_are_not_under_logs() {
         let w = world();
         let (faults, report) = (w.scratch7().join("faults.json"), w.scratch7().join("report.txt"));
@@ -382,7 +405,7 @@ mod tests {
         assert_eq!(at("--proved").as_deref(), Some("fedcba9876"));
         assert_eq!((at("--base").as_deref(), at("--repo").as_deref(), run.step), (Some("origin/main"), w.wt().to_str(), "tests"));
         assert_eq!(run.cmd.timeout, Duration::from_secs(7200));
-        assert!(!run.cmd.args.iter().any(|a| a == "--brief"), "the report goes to the file in full; the loop reads it from there");
+        assert!(run.cmd.args.iter().any(|a| a == "--brief"), "stdout is the brief report; the full one goes to the file");
         assert!(!w.gates.logs_dir.join("clm-7").exists(), "nothing of the tests gate is made under logs");
         // A report or plan file anywhere but the issue's scratch folder is refused: under logs, beside it, or by `..`.
         let ok = w.scratch7().join("f");

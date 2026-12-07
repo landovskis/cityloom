@@ -5,11 +5,12 @@ use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use treadle_core::facts::{IssueKey, PrFacts, WorktreeFacts};
-use treadle_core::implement_answers::{Finding as AnswerFinding, Proof, WriterDone};
+use treadle_core::implement_answers::{Bug, Finding as AnswerFinding, Proof, TestWriterDone, WriterDone};
 use treadle_core::record::Comment;
 
 use super::*;
 use crate::config::{ImplementConfig, SonarConfig};
+use crate::faults_gate::FaultsOutcome;
 use crate::intake_queue::OpenPrs;
 use crate::source::SourceError;
 use crate::testutil::{config, project};
@@ -74,6 +75,14 @@ struct State {
     evidence: VecDeque<Ran<EvidenceAnswer>>,
     captures: VecDeque<Result<Captured, CaptureError>>,
     head_lie: bool,
+    // The tests flow.
+    test_writers: VecDeque<Ran<Written<TestWriterAnswer>>>,
+    replans: VecDeque<Ran<String>>,
+    faults: VecDeque<FaultsOutcome>,
+    /// The full report the tests gate keeps in its file.
+    full_report: Option<String>,
+    /// Bugs filed so far: title and identifier.
+    bugs: Vec<(String, String)>,
 }
 
 /// The whole outside world of one issue: Linear, GitHub, the worktree, the stations, the gate.
@@ -90,7 +99,54 @@ struct World {
     /// A kill that fires right AFTER write n was applied (the write is in, the pass's bookkeeping is not).
     kill_after: Cell<Option<usize>>,
     inputs: RefCell<Vec<String>>,
+    /// What the tests gate was asked, each time.
+    tests_reqs: RefCell<Vec<TestsSeen>>,
+    /// Everything handed to the test-writer, as text: the pieces, the job built from them and its command line.
+    handed: RefCell<Vec<String>>,
+    /// What the planner was given to replace the faults.
+    replan_seen: RefCell<Vec<String>>,
+    plan_checked: RefCell<Vec<String>>,
     dir: std::path::PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct TestsSeen {
+    round: u32,
+    head: String,
+    faults: String,
+    proved: Option<String>,
+}
+
+/// A name only the faults carry.
+const FAULT_MARKER: &str = "FAULT-SECRET-91bc";
+/// A word only the tests gate's full report carries.
+const FULL_MARKER: &str = "FULL-REPORT-ONLY-7d2e";
+
+/// A tests-flow plan whose `## Faults` holds `faults`.
+fn tests_plan(faults: &str) -> String {
+    format!(
+        "## Change\nTest the page model.\n\n## Where\ncrates/x/src/page.rs\n\n## Tests\n- model: page.rs, a_test\n\n## Faults\n```json\n{faults}\n```\n\n## Release\npatch\n\n## Out of scope\nNothing else.\n"
+    )
+}
+
+fn faults_json(marker: &str) -> String {
+    format!("{{\"rust\":[{{\"file\":\"crates/x/src/page.rs\",\"functions\":[\"{marker}\"]}}]}}")
+}
+
+/// The tests gate's full report, with a fault in it, a row for the Proof table and a marker.
+fn full_report() -> String {
+    format!(
+        "PASS tests gate\n  new test: a_test\n  caught: a_test: 2 faults, the first: swap {FAULT_MARKER}; drop it\n  not caught by any new test: flip the sign\n  {FULL_MARKER}"
+    )
+}
+
+/// The same report as the gate prints it with `--brief`: no fault named.
+fn brief_pass() -> String {
+    "PASS tests gate\n  new test: a_test".to_string()
+}
+
+fn brief_catches_nothing() -> String {
+    "FAIL tests gate\n  new test: a_test\n  caught nothing: a_test\n  problem: the new test a_test catches none of the 2 faults run".to_string()
 }
 
 impl World {
@@ -107,10 +163,18 @@ impl World {
             kill: Cell::new(false),
             kill_after: Cell::new(None),
             inputs: RefCell::default(),
+            tests_reqs: RefCell::default(),
+            handed: RefCell::default(),
+            replan_seen: RefCell::default(),
+            plan_checked: RefCell::default(),
             dir: dir.to_path_buf(),
         };
         w.add_comment("bot", &format!("**Factory \u{b7} triage: feasible**\n{flow_line}\nbuild it"));
-        w.add_comment("bot", "**Factory \u{b7} plan**\n\n## Change\nDocument the page.\n\n## Where\nwebsite/docs/a.md\n\n## Out of scope\nNothing else.\n");
+        if flow_line == "Flow: tests" {
+            w.add_comment("bot", &format!("**Factory \u{b7} plan**\n\n{}", tests_plan(&faults_json(FAULT_MARKER))));
+        } else {
+            w.add_comment("bot", "**Factory \u{b7} plan**\n\n## Change\nDocument the page.\n\n## Where\nwebsite/docs/a.md\n\n## Out of scope\nNothing else.\n");
+        }
         w
     }
 
@@ -243,12 +307,17 @@ impl IssueWriter for World {
 }
 
 impl IssueCreator for World {
-    fn create_in_triage(&self, _: &str, _: &str, _: &str, _: &str, _: &str) -> Result<String, SourceError> {
-        panic!("the docs flow files no bug")
+    fn create_in_triage(&self, _: &str, _: &str, title: &str, _: &str, related_to: &str) -> Result<String, SourceError> {
+        assert_eq!(related_to, ID);
+        self.write(&format!("bug {title}")).map_err(SourceError::Command)?;
+        let mut s = self.s.borrow_mut();
+        let key = format!("CLM-{}", 100 + s.bugs.len());
+        s.bugs.push((title.to_string(), key.clone()));
+        Ok(key)
     }
 
-    fn find_filed(&self, _: &str, _: &str) -> Result<Option<String>, SourceError> {
-        panic!("the docs flow files no bug")
+    fn find_filed(&self, _: &str, title: &str) -> Result<Option<String>, SourceError> {
+        Ok(self.s.borrow().bugs.iter().find(|(t, _)| t == title).map(|(_, key)| key.clone()))
     }
 }
 
@@ -277,6 +346,60 @@ impl ImplementStations for World {
     fn evidence_check(&self, _: &Brief, _: &Captured) -> Ran<EvidenceAnswer> {
         self.call("evidence_check");
         self.s.borrow_mut().evidence.pop_front().unwrap_or(Ran::Done(evidence_pass()))
+    }
+
+    fn test_writer(&self, brief: &Brief, brief_report: &str, findings: &str) -> Ran<Written<TestWriterAnswer>> {
+        self.call("test_writer");
+        self.problems_seen.borrow_mut().push(Some(format!("{brief_report}|{findings}")));
+        // Everything the pass hands over: the pieces themselves, the job the real station builds from them (its text and its
+        // command line), and the files it would put in the sandbox (none).
+        let key = IssueKey { repo: "o/r".into(), identifier: ID.into() };
+        let job = crate::runner::test_writer_job(&key, brief.plan, brief_report, findings, "AGENT", brief.dir, brief.head, 1000, &[]).expect("a job");
+        let sj = job.job();
+        assert!(sj.files.is_empty());
+        let runner = crate::config::RunnerConfig {
+            model: "m".to_string(),
+            cpus: 2,
+            memory: "4g".to_string(),
+            timeout_seconds: 900,
+            source_repo: std::path::PathBuf::from("/srv/repo"),
+            source_remote: "https://example.com/o/r.git".to_string(),
+            restricted_uid: 2001,
+            claude_allowed_tools: crate::config::DEFAULT_ALLOWED_TOOLS.iter().map(|t| t.to_string()).collect(),
+            per_station: Default::default(),
+        };
+        let prompt = crate::claude_cmd::station_prompt("AGENT", sj.issue_block, &crate::claude_cmd::allowed_tools(sj.station, &runner));
+        let argv = crate::claude_cmd::build(sj.station, &prompt, sj.schema, &runner, "CLM-7", "0123456789abcdef0123456789abcdef").unwrap().argv.join(" ");
+        let comments: Vec<&str> = brief.issue.comments.iter().map(|c| c.body.as_str()).collect();
+        self.handed.borrow_mut().push(format!(
+            "plan:{}\nreport:{brief_report}\nfindings:{findings}\ncomments:{comments:?}\ndescription:{}\ndir:{:?} head:{} port:{}\njob:{}\nargv:{argv}",
+            brief.plan, brief.issue.description, brief.dir, brief.head, brief.port, sj.issue_block
+        ));
+        let mut s = self.s.borrow_mut();
+        if let Some(run) = s.test_writers.pop_front() {
+            return run;
+        }
+        let next = sha(s.made + 1);
+        let head = if s.head_lie { sha(99) } else { next.clone() };
+        Ran::Done(Written {
+            answer: TestWriterAnswer::Done(TestWriterDone { head, tests: vec!["a_test".into()], bugs: vec![], notes: "wrote the test".into() }),
+            bundle: Some(vec![1, 2, 3]),
+        })
+    }
+
+    fn replan(&self, brief: &Brief, full: &str) -> Ran<String> {
+        self.call("replan");
+        self.replan_seen.borrow_mut().push(format!("{}\n{full}", brief.plan));
+        let revised = format!("**Factory \u{b7} plan**\n\nThe faults were revised.\n\n{}", tests_plan(&faults_json("REVISED-FAULT")));
+        self.s.borrow_mut().replans.pop_front().unwrap_or(Ran::Done(revised))
+    }
+}
+
+impl crate::faults_gate::FaultsCheck for World {
+    fn check(&self, plan: &str, _browser: bool) -> FaultsOutcome {
+        self.call("faults_check");
+        self.plan_checked.borrow_mut().push(plan.to_string());
+        self.s.borrow_mut().faults.pop_front().unwrap_or(FaultsOutcome::Passed)
     }
 }
 
@@ -371,6 +494,22 @@ impl Gates for World {
         self.s.borrow_mut().gates.pop_front().unwrap_or(GateState::Done { verdict: GateVerdict::Pass, report: "PASS docs gate\n2 pages".into() })
     }
 
+    fn tests(&self, req: &TestsReq) -> GateState {
+        self.call("gate");
+        self.gate_reqs.borrow_mut().push((req.gate.round, req.gate.database_url.to_string(), req.gate.head.to_string()));
+        self.tests_reqs.borrow_mut().push(TestsSeen {
+            round: req.gate.round,
+            head: req.gate.head.to_string(),
+            faults: req.faults.to_string(),
+            proved: req.proved.map(str::to_string),
+        });
+        self.s.borrow_mut().gates.pop_front().unwrap_or(GateState::Done { verdict: GateVerdict::Pass, report: brief_pass() })
+    }
+
+    fn full_report(&self, _: &GateReq) -> Result<String, String> {
+        Ok(self.s.borrow().full_report.clone().unwrap_or_else(full_report))
+    }
+
     fn release(&self, _: &str, step: &str) {
         self.call(&format!("release {step}"));
     }
@@ -385,7 +524,7 @@ impl Capturer for World {
     fn capture(&self, req: &CaptureReq) -> Result<Captured, CaptureError> {
         self.call("capture");
         assert_eq!(req.database_url, "postgres://issue7");
-        assert!(req.gate_report.contains("PASS docs gate"));
+        assert!(req.gate_report.contains("PASS "));
         if let Some(canned) = self.s.borrow_mut().captures.pop_front() {
             return canned;
         }
@@ -436,6 +575,7 @@ impl Rig {
         cfg.allowed_authors = vec!["bot".into()];
         cfg.repo = "o/r".into();
         cfg.needs_review_label = "S-needs-review".into();
+        cfg.needs_setup_label = "S-needs-setup".into();
         cfg.implement = Ok(ImplementConfig {
             enabled: true,
             scratch_dir: tmp.path().join("scratch"),
@@ -474,6 +614,7 @@ impl Rig {
             writer: &self.w,
             creator: &self.w,
             stations: &self.w,
+            faults: &self.w,
             git: &self.w,
             pubr: &self.w,
             gates: &self.w,
@@ -936,6 +1077,12 @@ fn an_interrupt_before_the_push_pushes_nothing() {
             self.0.stop.set(true);
             state
         }
+        fn tests(&self, req: &TestsReq) -> GateState {
+            self.0.w.tests(req)
+        }
+        fn full_report(&self, req: &GateReq) -> Result<String, String> {
+            self.0.w.full_report(req)
+        }
         fn release(&self, i: &str, s: &str) {
             self.0.w.release(i, s)
         }
@@ -956,6 +1103,7 @@ fn an_interrupt_before_the_push_pushes_nothing() {
         writer: &rig.w,
         creator: &rig.w,
         stations: &rig.w,
+        faults: &rig.w,
         git: &rig.w,
         pubr: &rig.w,
         gates: &stopper,
@@ -1069,3 +1217,5 @@ fn a_kill_after_the_evidence_was_published_and_before_its_mark_publishes_it_agai
     assert_eq!(w.iter().filter(|x| x.starts_with("pr open")).count(), 1, "{w:?}");
     assert_eq!(w.last().unwrap(), &format!("comment **Factory \u{b7} PR** {PR_URL}"));
 }
+
+mod flow;

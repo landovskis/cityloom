@@ -85,7 +85,6 @@ pub struct StationJob<'a> {
 }
 
 /// The job of the test-writer, owned: its text is built here from only what that station may see. `job()` borrows it.
-#[allow(dead_code)] // The tests flow's build step (a later task) is its user.
 pub struct TestWriterJob {
     issue: IssueKey,
     block: String,
@@ -96,7 +95,6 @@ pub struct TestWriterJob {
     secrets: Vec<String>,
 }
 
-#[allow(dead_code)] // The tests flow's build step (a later task) is its user.
 impl TestWriterJob {
     pub fn job(&self) -> StationJob<'_> {
         StationJob {
@@ -116,7 +114,7 @@ impl TestWriterJob {
 
 /// The plan without its `## Faults` section (up to the next `## ` heading), outside code fences. `Err` when a Faults heading
 /// is left after the cut (one inside a fence, or `### Faults`): what cannot be cut cleanly is not guessed at.
-fn plan_without_faults(plan: &str) -> Result<String, String> {
+pub(crate) fn plan_without_faults(plan: &str) -> Result<String, String> {
     let (mut kept, mut in_fence, mut skipping) = (String::new(), false, false);
     for line in plan.split_inclusive('\n') {
         let trimmed = line.trim_start();
@@ -138,7 +136,7 @@ fn plan_without_faults(plan: &str) -> Result<String, String> {
 /// The test-writer's job. Its parameters are all it is ever given: the plan (its `## Faults` section is cut here), the brief
 /// report and the findings. No parameter carries the faults or the full tests report, so neither can reach the job's text, its
 /// command line, a sandbox file or a path. The workspace holds the issue's code, never the faults.
-#[allow(dead_code, clippy::too_many_arguments)] // The tests flow's build step (a later task) is its caller.
+#[allow(clippy::too_many_arguments)]
 pub fn test_writer_job(
     issue: &IssueKey,
     plan_text: &str,

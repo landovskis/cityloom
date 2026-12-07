@@ -1,0 +1,398 @@
+//! Tests of the tests flow of the implement pass, over the same fake `World` as the docs flow's.
+
+use super::*;
+use treadle_core::implement_text::{plan_revised, tests_record};
+
+fn tests_rig() -> Rig {
+    Rig::with_flow("Flow: tests")
+}
+
+fn done(tests: &[&str], bugs: Vec<Bug>, bundle: Option<Vec<u8>>, head: &str) -> Ran<Written<TestWriterAnswer>> {
+    Ran::Done(Written {
+        answer: TestWriterAnswer::Done(TestWriterDone {
+            head: head.into(),
+            tests: tests.iter().map(|t| t.to_string()).collect(),
+            bugs,
+            notes: "wrote the tests".into(),
+        }),
+        bundle,
+    })
+}
+
+fn a_bug() -> Bug {
+    Bug { test: "page::wrong_total".into(), code: "crates/x/src/page.rs".into(), failure: "left 3 right 4".into() }
+}
+
+fn gate(verdict: GateVerdict) -> GateState {
+    GateState::Done { verdict, report: String::new() }
+}
+
+fn fail(brief: String) -> GateState {
+    GateState::Done { verdict: GateVerdict::Fail(brief.clone()), report: brief }
+}
+
+fn golden_tests() -> Vec<String> {
+    golden().into_iter().map(|w| w.replace("Factory \u{b7} docs", "Factory \u{b7} tests")).collect()
+}
+
+fn bug_write() -> String {
+    "bug Bug found by the tests of CLM-7: page::wrong_total".to_string()
+}
+
+fn handed_back(rig: &Rig) -> String {
+    rig.w.s.borrow().comments.iter().rev().find(|c| c.body.starts_with("**Factory \u{b7} handed back**")).map(|c| c.body.clone()).unwrap_or_default()
+}
+
+#[test]
+fn a_tests_issue_goes_from_its_plan_to_a_recorded_pr_in_one_pass() {
+    let rig = tests_rig();
+    let report = rig.run();
+    assert_eq!(rig.w.written(), golden_tests());
+    assert!(report.errors.is_empty(), "{report:?}");
+    let order: Vec<String> = rig.w.calls.borrow().iter().filter(|c| !c.starts_with("release") && *c != "ensure_workspace").cloned().collect();
+    assert_eq!(order, ["sweep", "test_writer", "import", "gate", "reviewer", "capture", "evidence_check", "prepare"]);
+    // The gate got the plan's faults and the issue's database; the record holds the FULL report.
+    let seen = rig.w.tests_reqs.borrow().clone();
+    assert_eq!(seen.len(), 1);
+    assert!(seen[0].faults.starts_with("## Faults") && seen[0].faults.contains(FAULT_MARKER) && seen[0].proved.is_none(), "{seen:?}");
+    let record = rig.w.s.borrow().comments.iter().find(|c| c.body.starts_with("**Factory \u{b7} tests**")).unwrap().body.clone();
+    assert!(record.contains(FULL_MARKER) && record.contains("wrote the test"), "{record}");
+    // The PR asks for a patch release and says it changes tests only.
+    let input = rig.w.inputs.borrow().join("\n");
+    assert!(input.contains("flow: Tests") && input.contains("release: Patch") && input.contains("Tests only"), "{input}");
+}
+
+#[test]
+fn the_test_writer_never_receives_the_faults_or_the_full_report() {
+    let rig = tests_rig();
+    {
+        let mut s = rig.w.s.borrow_mut();
+        // A failure that names no fault, a pass, then a review with findings and a pass again: three rounds of the test-writer.
+        s.gates.push_back(fail(brief_catches_nothing()));
+        s.reviewers.push_back(Ran::Done(findings_answer()));
+    }
+    let report = rig.run();
+    assert!(report.errors.is_empty() && report.handed_back == 0, "{report:?}");
+    assert_eq!(rig.w.called("test_writer"), 3);
+    let handed = rig.w.handed.borrow().clone();
+    assert_eq!(handed.len(), 3);
+    let scratch = rig.cfg.implement().unwrap().scratch_dir.to_string_lossy().into_owned();
+    for (n, text) in handed.iter().enumerate() {
+        let lower = text.to_lowercase();
+        for secret in [FAULT_MARKER, FULL_MARKER, "REVISED-FAULT", scratch.as_str()] {
+            assert!(!text.contains(secret), "round {n} holds {secret}: {text}");
+        }
+        assert!(!lower.contains("## faults") && !lower.contains("faults were revised"), "round {n}: {text}");
+        // The issue's comments it is shown hold no record of the factory (the findings are the reviewer's own words).
+        let shown = text.split("comments:").nth(1).and_then(|t| t.split("\ndescription:").next()).unwrap_or_default();
+        assert!(!shown.contains("Factory"), "round {n} is shown a record of the factory: {shown}");
+        // What it is meant to have stays: the plan's other sections.
+        assert!(text.contains("## Change") && text.contains("## Release"), "round {n}: {text}");
+    }
+    // Round 2 is told the brief report, round 3 the review's findings.
+    assert!(handed[1].contains("report:FAIL tests gate") && handed[1].contains("caught nothing: a_test"), "{}", handed[1]);
+    assert!(handed[2].contains("wrong claim"), "{}", handed[2]);
+    // The scene was one that could leak: the faults and the full report are in the issue's comments.
+    let comments = rig.w.s.borrow().comments.iter().map(|c| c.body.clone()).collect::<Vec<_>>().join("\n");
+    assert!(comments.contains(FAULT_MARKER) && comments.contains(FULL_MARKER));
+    // And the gate, a host process, did get the faults.
+    assert!(rig.w.tests_reqs.borrow().iter().all(|r| r.faults.contains(FAULT_MARKER)));
+}
+
+#[test]
+fn bugs_are_filed_once_and_listed_in_the_tests_record_and_the_pr_unknowns() {
+    let rig = tests_rig();
+    {
+        let mut s = rig.w.s.borrow_mut();
+        // The gate fails once for another reason: the writer comes back and finds the same bug again.
+        s.gates.push_back(fail("FAIL tests gate\n  problem: a_test fails".to_string()));
+        s.test_writers.extend([done(&["a_test"], vec![a_bug()], Some(vec![1]), &sha(1)), done(&["a_test"], vec![a_bug()], Some(vec![1]), &sha(2))]);
+    }
+    let report = rig.run();
+    assert!(report.errors.is_empty(), "{report:?}");
+    let writes = rig.w.written();
+    assert_eq!(writes.iter().filter(|w| **w == bug_write()).count(), 1, "{writes:?}");
+    let record = rig.w.s.borrow().comments.iter().find(|c| c.body.starts_with("**Factory \u{b7} tests**")).unwrap().body.clone();
+    assert!(record.contains("Issues filed: CLM-100"), "{record}");
+    let input = rig.w.inputs.borrow().join("\n");
+    assert!(input.contains("Bug filed: CLM-100 (page::wrong_total)"), "{input}");
+    // The Proof table: a test and a fault it caught; the Unknowns: a fault no new test caught.
+    assert!(input.contains(&format!("TestFault {{ test: \"a_test\", fault: \"swap {FAULT_MARKER}\" }}")), "{input}");
+    assert!(input.contains("Uncaught { fault: \"flip the sign\" }"), "{input}");
+}
+
+#[test]
+fn an_empty_tests_list_is_a_hand_back_naming_the_filed_issues() {
+    let rig = tests_rig();
+    rig.w.s.borrow_mut().test_writers.push_back(done(&[], vec![a_bug()], None, &sha(1)));
+    let report = rig.run();
+    assert_eq!(report.handed_back, 1, "{report:?}");
+    let text = handed_back(&rig);
+    assert!(text.contains("wrote no tests") && text.contains("CLM-100") && text.contains("page::wrong_total"), "{text}");
+    assert_eq!(rig.w.called("import"), 0);
+    assert_eq!(rig.w.written(), [bug_write(), text_first_line(&text), "label+ S-needs-review".to_string()]);
+    // Run again with the label lifted: the bug is not filed a second time.
+    rig.w.s.borrow_mut().labels.clear();
+    rig.w.s.borrow_mut().test_writers.push_back(done(&[], vec![a_bug()], None, &sha(1)));
+    rig.run();
+    assert_eq!(rig.w.written().iter().filter(|w| **w == bug_write()).count(), 1);
+}
+
+fn text_first_line(body: &str) -> String {
+    format!("comment {}", body.lines().next().unwrap_or_default())
+}
+
+#[test]
+fn a_test_that_catches_nothing_goes_back_once_then_to_the_planner_once_then_a_hand_back() {
+    let rig = tests_rig();
+    for _ in 0..3 {
+        rig.w.s.borrow_mut().gates.push_back(fail(brief_catches_nothing()));
+    }
+    // The planner answers as a person would: the revised plan with its header and the revised line, echoed.
+    let report = rig.run();
+    assert_eq!(report.handed_back, 1, "{report:?}");
+    assert_eq!(rig.w.called("test_writer"), 2, "the writer once more, with the brief report");
+    assert_eq!(rig.w.called("replan"), 1);
+    assert_eq!(rig.w.called("faults_check"), 1);
+    assert_eq!(rig.w.called("gate"), 3);
+    // The planner saw the plan with its faults and the full report; the writer's second round the brief one.
+    let seen = rig.w.replan_seen.borrow().clone();
+    assert!(seen[0].contains(FAULT_MARKER) && seen[0].contains(FULL_MARKER), "{}", seen[0]);
+    // The revised plan was posted once, with its line once, and the third gate ran under the new faults.
+    let plans: Vec<String> = rig.w.s.borrow().comments.iter().filter(|c| c.body.starts_with("**Factory \u{b7} plan**")).map(|c| c.body.clone()).collect();
+    assert_eq!(plans.len(), 2);
+    assert_eq!(plans[1].matches("The faults were revised.").count(), 1, "{}", plans[1]);
+    let reqs = rig.w.tests_reqs.borrow().clone();
+    assert!(reqs[0].faults.contains(FAULT_MARKER) && reqs[1].faults.contains(FAULT_MARKER), "{reqs:?}");
+    assert!(reqs[2].faults.contains("REVISED-FAULT") && !reqs[2].faults.contains(FAULT_MARKER), "{reqs:?}");
+    // Then a person gets the full report.
+    let text = handed_back(&rig);
+    assert!(text.contains("still catch none") && text.contains(FULL_MARKER), "{text}");
+    assert_eq!(rig.w.written().last().map(String::as_str), Some("label+ S-needs-review"));
+    assert_eq!(rig.w.called("test_writer"), 2, "a third writer round never comes");
+    // A pass run again (the label lifted) neither revises the faults a second time nor files anything twice.
+    rig.w.s.borrow_mut().labels.clear();
+    rig.w.s.borrow_mut().gates.push_back(fail(brief_catches_nothing()));
+    rig.run();
+    assert_eq!(rig.w.called("replan"), 1);
+}
+
+#[test]
+fn a_replan_that_is_unusable_is_a_hand_back_with_the_full_report() {
+    let cases: Vec<(&str, Ran<String>, Option<FaultsOutcome>)> = vec![
+        ("which faults?", Ran::Done("QUESTION: which faults?".into()), None),
+        ("fails its checks", Ran::Done("## Change\nonly\n".into()), None),
+        ("changes more than", Ran::Done(format!("{}\n", tests_plan(&faults_json("X")).replace("Test the page model.", "Something else entirely."))), None),
+        ("fail the faults gate", Ran::Done(tests_plan(&faults_json("X"))), Some(FaultsOutcome::Failed("problem: too many".into()))),
+    ];
+    for (expect, reply, faults) in cases {
+        let rig = tests_rig();
+        {
+            let mut s = rig.w.s.borrow_mut();
+            for _ in 0..2 {
+                s.gates.push_back(fail(brief_catches_nothing()));
+            }
+            s.replans.push_back(reply);
+            s.faults.extend(faults);
+        }
+        let report = rig.run();
+        assert_eq!(report.handed_back, 1, "{expect}: {report:?}");
+        let text = handed_back(&rig);
+        assert!(text.contains(expect) && text.contains(FULL_MARKER), "{expect}: {text}");
+        assert!(!rig.w.s.borrow().comments.iter().any(|c| c.body.contains("The faults were revised.")), "{expect}: nothing was posted");
+    }
+    // A faults gate that cannot run posts nothing and hands nothing back: the pass reports it.
+    let rig = tests_rig();
+    {
+        let mut s = rig.w.s.borrow_mut();
+        for _ in 0..2 {
+            s.gates.push_back(fail(brief_catches_nothing()));
+        }
+        s.faults.push_back(FaultsOutcome::Unavailable("timed out".into()));
+    }
+    let report = rig.run();
+    assert!(report.errors.iter().any(|e| e.contains("timed out")), "{report:?}");
+    assert!(!rig.w.s.borrow().comments.iter().any(|c| c.body.contains("The faults were revised.")));
+    // And cargo-mutants missing is a setup hand-back with the command.
+    let rig = tests_rig();
+    {
+        let mut s = rig.w.s.borrow_mut();
+        for _ in 0..2 {
+            s.gates.push_back(fail(brief_catches_nothing()));
+        }
+        s.faults.push_back(FaultsOutcome::NeedsSetup("cargo install cargo-mutants --version 27.1.0 --locked --root .tools".into()));
+    }
+    rig.run();
+    assert_eq!(rig.w.s.borrow().labels, ["S-needs-setup"]);
+}
+
+#[test]
+fn a_replan_resets_no_round_counter_and_the_old_tests_record_no_longer_matches() {
+    let rig = tests_rig();
+    {
+        let mut s = rig.w.s.borrow_mut();
+        // Two failures of the kind that climbs, then the gate is still running under the revised faults.
+        s.gates.push_back(fail(brief_catches_nothing()));
+        s.gates.push_back(fail(brief_catches_nothing()));
+        s.gates.push_back(GateState::Running);
+    }
+    let report = rig.run();
+    assert_eq!(report.waiting, 1, "{report:?}");
+    assert_eq!(rig.w.called("replan"), 1);
+    // The revised plan is posted, and no counter went back to 0 for it.
+    assert_eq!(rig.store.round(ID, GREEN).unwrap(), 2);
+    assert_eq!(rig.store.round(ID, NOCATCH).unwrap(), 2);
+    assert_eq!(rig.store.round(ID, EVIDENCE).unwrap(), 0);
+
+    // An old record for this very head, then a newer plan: the record is not this plan's, so the gate runs again before anything
+    // is reviewed, the proof is not kept, and the new record is posted though an old one names the same head.
+    let rig = rig_with_pushed_head();
+    rig.w.add_comment("bot", &tests_record(&sha(1), &full_report(), "", &[]).unwrap());
+    rig.w.add_comment("bot", &plan_revised(&tests_plan(&faults_json("REVISED-FAULT"))));
+    let report = rig.run();
+    assert!(report.errors.is_empty(), "{report:?}");
+    let reqs = rig.w.tests_reqs.borrow().clone();
+    assert_eq!(reqs.len(), 1, "the gate ran again");
+    assert!(reqs[0].faults.contains("REVISED-FAULT") && reqs[0].proved.is_none(), "an older proof is not kept under other faults: {reqs:?}");
+    let order: Vec<String> = rig.w.calls.borrow().iter().filter(|c| *c == "gate" || *c == "reviewer").cloned().collect();
+    assert_eq!(order, ["gate", "reviewer"]);
+    assert!(rig.w.written().iter().any(|w| w == "comment **Factory \u{b7} tests** `H1`"), "{:?}", rig.w.written());
+    // The new record then stands: a pass run again gates nothing.
+    rig.run();
+    assert_eq!(rig.w.tests_reqs.borrow().len(), 1);
+}
+
+/// An issue whose branch is at `sha(1)` and already pushed, with no PR yet.
+fn rig_with_pushed_head() -> Rig {
+    let rig = tests_rig();
+    {
+        let mut s = rig.w.s.borrow_mut();
+        s.wt = Some(sha(1));
+        s.made = 1;
+        s.pushed = Some(sha(1));
+    }
+    rig
+}
+
+#[test]
+fn after_a_rebase_the_gate_runs_with_proved() {
+    let rig = rig_with_pushed_head();
+    // The branch was proved at sha(1) (a record newer than the plan); a rebase moved it to sha(2).
+    rig.w.add_comment("bot", &tests_record(&sha(1), &full_report(), "", &[]).unwrap());
+    rig.w.s.borrow_mut().wt = Some(sha(2));
+    rig.w.s.borrow_mut().made = 2;
+    rig.run();
+    let reqs = rig.w.tests_reqs.borrow().clone();
+    assert_eq!(reqs.len(), 1);
+    assert_eq!(reqs[0].proved, Some(sha(1)), "{reqs:?}");
+    assert_eq!(reqs[0].head, sha(2));
+    // Without an earlier record there is nothing to keep.
+    let rig = tests_rig();
+    rig.run();
+    assert_eq!(rig.w.tests_reqs.borrow()[0].proved, None);
+}
+
+#[test]
+fn a_missing_cargo_mutants_is_needs_setup_with_the_command() {
+    let rig = tests_rig();
+    let why = "REFUSED tests gate: cargo-mutants 27.1.0 is not at /m/.tools/bin/cargo-mutants (x): in the main checkout, run `cargo install cargo-mutants --version 27.1.0 --locked --root .tools`";
+    rig.w.s.borrow_mut().gates.push_back(gate(GateVerdict::Refused(why.into())));
+    let report = rig.run();
+    assert_eq!(report.handed_back, 1, "{report:?}");
+    assert_eq!(rig.w.s.borrow().labels, ["S-needs-setup"]);
+    let text = handed_back(&rig);
+    assert!(text.contains("tests gate") && text.contains("cargo install cargo-mutants --version 27.1.0 --locked --root .tools"), "{text}");
+    assert!(!rig.w.written().iter().any(|w| w.starts_with("push")), "nothing is pushed on a refusal");
+}
+
+#[test]
+fn a_tests_pass_killed_at_every_write_and_run_again_repeats_no_write() {
+    let golden = || {
+        let mut all = vec![bug_write()];
+        all.extend(golden_tests());
+        all
+    };
+    for n in 1..=golden().len() {
+        let rig = tests_rig();
+        // Both the first pass and the one after it may be the one that runs the test-writer.
+        rig.w
+            .s
+            .borrow_mut()
+            .test_writers
+            .extend([done(&["a_test"], vec![a_bug()], Some(vec![1]), &sha(1)), done(&["a_test"], vec![a_bug()], Some(vec![1]), &sha(1))]);
+        rig.w.fail_at.set(Some(n));
+        rig.w.kill.set(true);
+        assert!(catch_unwind(AssertUnwindSafe(|| rig.run())).is_err(), "write {n} was reached");
+        rig.w.fail_at.set(None);
+        rig.run();
+        assert_eq!(rig.w.written(), golden(), "killed at write {n}");
+        rig.run();
+        assert_eq!(rig.w.written(), golden(), "a third pass writes nothing");
+    }
+}
+
+#[test]
+fn a_tests_write_that_fails_and_a_second_pass_never_duplicates_a_write() {
+    let total = 7;
+    for n in 1..=total {
+        let rig = tests_rig();
+        rig.w
+            .s
+            .borrow_mut()
+            .test_writers
+            .extend([done(&["a_test"], vec![a_bug()], Some(vec![1]), &sha(1)), done(&["a_test"], vec![a_bug()], Some(vec![1]), &sha(1))]);
+        rig.w.fail_at.set(Some(n));
+        let first = rig.run();
+        assert!(first.errors.len() + first.handed_back as usize > 0, "write {n} failed silently: {first:?}");
+        rig.w.fail_at.set(None);
+        rig.run();
+        let mut writes = rig.w.written();
+        let count = writes.len();
+        writes.sort();
+        writes.dedup();
+        assert_eq!(writes.len(), count, "duplicate after a failure at write {n}: {:?}", rig.w.written());
+    }
+}
+
+#[test]
+fn a_tests_pass_killed_after_a_write_applied_repeats_no_write() {
+    // The evidence publish and the PR open are the writes whose fakes can die after they applied.
+    for n in [4usize, 5] {
+        let rig = tests_rig();
+        rig.w.kill_after.set(Some(n));
+        assert!(catch_unwind(AssertUnwindSafe(|| rig.run())).is_err(), "write {n}");
+        rig.w.kill_after.set(None);
+        rig.run();
+        // A publish repeated is harmless (the real one finds the same files on the branch); nothing else is repeated.
+        // A PR opened and then lost to a kill has its body written once more (as the docs flow's does).
+        let mut writes: Vec<String> = rig.w.written().into_iter().filter(|w| w != "pr edit #9").collect();
+        writes.dedup();
+        assert_eq!(writes, golden_tests(), "after write {n}");
+    }
+}
+
+#[test]
+fn a_revised_plan_reaches_the_test_writer_without_its_header_its_revised_line_or_faults() {
+    let rig = tests_rig();
+    rig.w.add_comment("bot", &plan_revised(&tests_plan(&faults_json("REVISED-FAULT"))));
+    rig.run();
+    let handed = rig.w.handed.borrow().clone();
+    assert!(!handed.is_empty());
+    for text in &handed {
+        for secret in ["REVISED-FAULT", "revised", "Factory", "## Faults"] {
+            assert!(!text.contains(secret), "{secret}: {text}");
+        }
+        assert!(text.contains("## Change"), "{text}");
+    }
+}
+
+#[test]
+fn the_tests_flow_dry_run_names_its_own_steps() {
+    let rig = tests_rig();
+    let report = rig.run_with(ImplementOpts { max: None, dry_run: true });
+    assert_eq!(report.lines, ["CLM-7: would make the workspace"]);
+    rig.w.s.borrow_mut().wt = Some(sha(0));
+    let report = rig.run_with(ImplementOpts { max: None, dry_run: true });
+    assert_eq!(report.lines, ["CLM-7: would run the test-writer"]);
+    assert!(rig.w.written().is_empty());
+}

@@ -26,13 +26,14 @@ use serde::{Deserialize, Serialize};
 use treadle_core::claude::redact;
 use treadle_core::facts::{IssueFacts, RawIssue};
 use treadle_core::implement::{RoundK, Step, issue_flow, latest_plan, latest_review, next_step, review_round};
-use treadle_core::implement_answers::{EvidenceAnswer, EvidenceVerdict, ReviewVerdict, ReviewerAnswer, WriterAnswer};
+use treadle_core::implement_answers::{EvidenceAnswer, EvidenceVerdict, ReviewVerdict, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
 use treadle_core::implement_text::{self, Finding};
 use treadle_core::pr_text::{PrInput, ProofItem, Release, RiskLevel, evidence_url};
 use treadle_core::record::{Flow, RecordKind, Verdict, parse_record};
 use treadle_core::trust::Trust;
 
 use crate::config::Config;
+use crate::faults_gate::FaultsCheck;
 use crate::gate_cmd::{GateVerdict, needs_setup};
 use crate::github_write::{Found, PrError, PrRef, PrWrite, PushOutcome};
 use crate::import::{ImportRefusal, Imported};
@@ -60,8 +61,10 @@ pub const GREEN: &str = "green";
 pub const EVIDENCE: &str = "evidence";
 const SITE_SETUP: &str = "site-setup";
 const NO_VERDICT: &str = "gate-noverdict";
+/// Tests flow: the gate failures of a new test that catches no fault (the writer once, then the planner once, then a person).
+const NOCATCH: &str = "tests-nocatch";
 /// Every counter a person's "continue" resets (the merge station's included).
-const COUNTERS: [&str; 8] = [GREEN, EVIDENCE, SITE_SETUP, NO_VERDICT, "merge-fix", "merge-main", "merge-rerun", "merge-wait"];
+const COUNTERS: [&str; 9] = [GREEN, EVIDENCE, SITE_SETUP, NO_VERDICT, NOCATCH, "merge-fix", "merge-main", "merge-rerun", "merge-wait"];
 
 // ------------------------------------------------------------------------------------------------------- the seams
 
@@ -120,6 +123,13 @@ pub trait ImplementStations {
     /// Reads the head against the plan: `report` is the gate's report.
     fn reviewer(&self, brief: &Brief, k: u32, report: &str) -> Ran<ReviewerAnswer>;
     fn evidence_check(&self, brief: &Brief, captured: &Captured) -> Ran<EvidenceAnswer>;
+    /// The tests flow's test-writer. The pass hands it a `brief` whose plan is cut of its `## Faults` and whose issue text holds
+    /// none of the factory's records; `brief_report` is the tests gate's brief report and `findings` the review's, either may
+    /// be empty. It is never given the faults or the full report.
+    fn test_writer(&self, brief: &Brief, brief_report: &str, findings: &str) -> Ran<Written<TestWriterAnswer>>;
+    /// The planner, asked to replace the plan's `## Faults` once: `brief.plan` is the whole plan and `full_report` the tests
+    /// gate's full report. Answers the plan text (or `QUESTION: ...`).
+    fn replan(&self, brief: &Brief, full_report: &str) -> Ran<String>;
 }
 
 /// The issue's worktree and what comes out of a station's bundle.
@@ -158,10 +168,23 @@ pub struct GateReq<'a> {
     pub now: i64,
 }
 
+/// The tests gate's request: the docs gate's, the plan's `## Faults` section and the head the proof was last made at.
+pub struct TestsReq<'a> {
+    pub gate: &'a GateReq<'a>,
+    /// The plan's `## Faults` section. It goes to the gate (a host process), never to a station.
+    pub faults: &'a str,
+    /// `--proved`: the head of the newest `tests` record that was made under these faults.
+    pub proved: Option<&'a str>,
+}
+
 pub trait Gates {
     fn database_url(&self, issue: &str, port: u16) -> Result<String, String>;
     /// Starts, finds or collects the docs gate for the head. The finished step's lease stays until `release`.
     fn docs(&self, req: &GateReq) -> GateState;
+    /// The tests gate, as `docs`. A `Done` report is the gate's BRIEF report (no fault named); the full one is `full_report`.
+    fn tests(&self, req: &TestsReq) -> GateState;
+    /// The full report of the tests gate's run for this head, kept under the scratch folder, never the logs.
+    fn full_report(&self, req: &GateReq) -> Result<String, String>;
     /// Collects a finished step (frees its heavy slot).
     fn release(&self, issue: &str, step: &str);
     /// Stops every step whose lease ran out, before its lease is deleted. Answers what could not be stopped.
@@ -230,6 +253,8 @@ pub struct ImplementEnv<'a> {
     /// Files the bugs the tests flow finds (task 19).
     pub creator: &'a dyn IssueCreator,
     pub stations: &'a dyn ImplementStations,
+    /// Checks a revised `## Faults` before it is posted (`gate.py faults`).
+    pub faults: &'a dyn FaultsCheck,
     pub git: &'a dyn WorkGit,
     pub pubr: &'a dyn Publisher,
     pub gates: &'a dyn Gates,
@@ -394,17 +419,17 @@ fn working_issues(env: &ImplementEnv) -> Result<Vec<RawIssue>, String> {
 fn dry_line(env: &ImplementEnv, raw: &RawIssue) -> Result<Option<String>, String> {
     let (facts, _) = read_facts(env, raw)?;
     let id = &raw.key.identifier;
-    Ok(next_step(&facts, &env.cfg.place, env.trust)
-        .filter(|_| issue_flow(&facts, env.trust) == Flow::Docs)
-        .map(|step| format!("{id}: would {}", describe(step))))
+    let flow = issue_flow(&facts, env.trust);
+    Ok(next_step(&facts, &env.cfg.place, env.trust).filter(|_| flow != Flow::Code).map(|step| format!("{id}: would {}", describe(step, flow))))
 }
 
-fn describe(step: Step) -> String {
+fn describe(step: Step, flow: Flow) -> String {
+    let (writer, gate) = if flow == Flow::Tests { ("test-writer", "tests") } else { ("writer", "docs") };
     match step {
         Step::CreateWorkspace => "make the workspace".to_string(),
-        Step::Build { findings: false } => "run the writer".to_string(),
-        Step::Build { findings: true } => "send the review's findings to the writer".to_string(),
-        Step::Gate => "run the docs gate".to_string(),
+        Step::Build { findings: false } => format!("run the {writer}"),
+        Step::Build { findings: true } => format!("send the review's findings to the {writer}"),
+        Step::Gate => format!("run the {gate} gate"),
         Step::Review => "run the reviewer".to_string(),
         Step::Evidence | Step::OpenOrEditPr => "capture the evidence and open or edit the PR".to_string(),
         Step::Prepare => "prepare the PR with the merge station".to_string(),
@@ -442,10 +467,17 @@ fn work_issue(env: &ImplementEnv, raw: &RawIssue) -> (End, Vec<String>) {
             return (End::Skipped("not the implement loop's".to_string()), actions);
         };
         let flow = issue_flow(&facts, env.trust);
-        if flow != Flow::Docs {
-            return (End::Skipped("the tests flow is built by a later task".to_string()), actions);
+        if flow == Flow::Code {
+            return (End::Skipped("the code flow is not this loop's".to_string()), actions);
         }
-        match act(env, raw, &facts, &text, step) {
+        // A `tests` record that is older than the newest plan was made under other faults: the gate runs again.
+        let step =
+            if flow == Flow::Tests && matches!(step, Step::Review | Step::Evidence | Step::OpenOrEditPr | Step::Prepare) && tests_flow::stale(env, &facts) {
+                Step::Gate
+            } else {
+                step
+            };
+        match act(env, raw, &facts, &text, step, flow) {
             Next::Again(what) => actions.push(what),
             Next::End(end) => return (end, actions),
         }
@@ -481,8 +513,8 @@ fn continue_check(env: &ImplementEnv, facts: &IssueFacts, text: &IssueText) -> R
     Ok(())
 }
 
-fn act(env: &ImplementEnv, raw: &RawIssue, facts: &IssueFacts, text: &IssueText, step: Step) -> Next {
-    match act_inner(env, raw, facts, text, step) {
+fn act(env: &ImplementEnv, raw: &RawIssue, facts: &IssueFacts, text: &IssueText, step: Step, flow: Flow) -> Next {
+    match act_inner(env, raw, facts, text, step, flow) {
         Ok(next) => next,
         Err(end) => Next::End(end),
     }
@@ -498,22 +530,28 @@ struct Ctx<'a> {
     ws: Workspace,
     head: String,
     work: WorkIssue,
+    flow: Flow,
 }
 
 impl Ctx<'_> {
     fn brief(&self) -> Brief<'_> {
-        Brief { issue: self.text, plan: &self.plan, flow: Flow::Docs, dir: &self.ws.dir, head: &self.head, port: self.ws.port }
+        Brief { issue: self.text, plan: &self.plan, flow: self.flow, dir: &self.ws.dir, head: &self.head, port: self.ws.port }
+    }
+
+    /// The name of the flow's gate: its lease's step name and its words.
+    fn gate_name(&self) -> &'static str {
+        if self.flow == Flow::Tests { "tests" } else { "docs" }
     }
 }
 
-fn act_inner(env: &ImplementEnv, raw: &RawIssue, facts: &IssueFacts, text: &IssueText, step: Step) -> Result<Next, End> {
+fn act_inner(env: &ImplementEnv, raw: &RawIssue, facts: &IssueFacts, text: &IssueText, step: Step, flow: Flow) -> Result<Next, End> {
     let id = raw.key.identifier.as_str();
     match step {
         Step::Skip(why) => return Err(End::Skipped(why.to_string())),
         Step::HandBack(why) => return hand_back(env, id, &env.cfg.needs_review_label, None, why).map(|()| Next::End(End::HandedBack(why.to_string()))),
         _ => {}
     }
-    let work = WorkIssue { key: id.to_string(), branch: raw.branch.clone(), flow: Flow::Docs };
+    let work = WorkIssue { key: id.to_string(), branch: raw.branch.clone(), flow };
     let ws = match env.git.ensure_workspace(&work, (env.now)()) {
         Ok(ws) => ws,
         Err(WorkspaceProblem::HandBack(why)) => return hand_back(env, id, &env.cfg.needs_review_label, None, &why).map(|()| Next::End(End::HandedBack(why))),
@@ -525,14 +563,18 @@ fn act_inner(env: &ImplementEnv, raw: &RawIssue, facts: &IssueFacts, text: &Issu
     }
     let Some(head) = facts.worktree.as_ref().map(|w| w.head.clone()) else { return failed("the worktree has no head") };
     let plan = plan_body(facts, text, env.trust).ok_or_else(|| End::Failed("the plan record's comment cannot be found".to_string()))?;
-    let cx = Ctx { id, raw, facts, text, plan, ws, head, work };
+    let cx = Ctx { id, raw, facts, text, plan, ws, head, work, flow };
     // A finished gate that nobody needs any more frees its heavy slot.
     if step != Step::Gate {
-        env.gates.release(id, "docs");
+        env.gates.release(id, cx.gate_name());
     }
     match step {
         Step::Build { findings } => {
             let problems = if findings { Some(findings_text(env, &cx)?) } else { None };
+            if flow == Flow::Tests {
+                let back = problems.as_deref().map_or(tests_flow::Back::Nothing, tests_flow::Back::Findings);
+                return tests_flow::build_tests(env, &cx, back);
+            }
             build(env, &cx, problems.as_deref())
         }
         Step::Gate => gate(env, &cx),
@@ -645,7 +687,7 @@ fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Result<Next, E
     let Some(bundle) = written.bundle else {
         return handed(env, cx.id, &env.cfg.needs_review_label, None, &format!("The writer made no commits. Its notes: {}", done.notes));
     };
-    let imported = match env.git.import(&cx.ws.dir, Flow::Docs, &bundle, &cx.head) {
+    let imported = match env.git.import(&cx.ws.dir, cx.flow, &bundle, &cx.head) {
         Ok(imported) => imported,
         Err(ImportRefusal(reasons)) => {
             return handed(
@@ -675,14 +717,17 @@ fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Result<Next, E
 
 // --------------------------------------------------------------------------------------------------------- the gate
 
-/// D2: the docs gate; a pass is pushed and recorded, a failure goes back to the writer within `rounds.green`.
+/// D2 and T2: the flow's gate; a pass is pushed and recorded, a failure goes back to the writer within `rounds.green`.
 fn gate(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     let id = cx.id;
+    let name = cx.gate_name();
+    let tests = cx.flow == Flow::Tests;
     let database_url = env.gates.database_url(id, cx.ws.port).map_err(|e| End::Failed(format!("the issue's database cannot be had: {e}")))?;
     let round = round_of(env, id, GREEN)? + 1;
     let req = GateReq { issue: id, dir: &cx.ws.dir, head: &cx.head, round, port: cx.ws.port, database_url: &database_url, now: (env.now)() };
-    let (verdict, report) = match env.gates.docs(&req) {
-        GateState::Running => return Err(End::Waiting("the docs gate is running".to_string())),
+    let state = if tests { tests_flow::run_gate(env, cx, &req)? } else { env.gates.docs(&req) };
+    let (verdict, report) = match state {
+        GateState::Running => return Err(End::Waiting(format!("the {name} gate is running"))),
         GateState::Busy => return Err(End::Waiting("the heavy steps are at their limit; the gate starts next pass".to_string())),
         GateState::Unverified(why) => {
             return handed(
@@ -690,70 +735,79 @@ fn gate(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
                 id,
                 &env.cfg.needs_review_label,
                 None,
-                &format!("The docs gate's old process cannot be shown to be Treadle's own, so nothing was stopped or started: {why}"),
+                &format!("The {name} gate's old process cannot be shown to be Treadle's own, so nothing was stopped or started: {why}"),
             );
         }
-        GateState::Error(why) => return failed(format!("the docs gate: {why}")),
+        GateState::Error(why) => return failed(format!("the {name} gate: {why}")),
         GateState::Done { verdict, report } => (verdict, report),
     };
     match verdict {
-        GateVerdict::Pass => pass_gate(env, cx, &report),
+        GateVerdict::Pass => {
+            // The tests record holds the FULL report; the gate's own output is the brief one.
+            let report =
+                if tests { env.gates.full_report(&req).map_err(|e| End::Failed(format!("the tests gate's full report cannot be read: {e}")))? } else { report };
+            pass_gate(env, cx, &report)
+        }
         GateVerdict::Fail(out) => {
+            if tests {
+                return tests_flow::gate_failed(env, cx, &req, &out);
+            }
             let n = bump(env, id, GREEN)?;
-            env.gates.release(id, "docs");
+            env.gates.release(id, name);
             if n > env.cfg.rounds_green {
                 return handed(
                     env,
                     id,
                     &env.cfg.needs_review_label,
                     Some(n),
-                    &format!("The docs gate failed {n} times, which is past the {} rounds allowed. Its last report:\n{out}", env.cfg.rounds_green),
+                    &format!("The {name} gate failed {n} times, which is past the {} rounds allowed. Its last report:\n{out}", env.cfg.rounds_green),
                 );
             }
             // Round n of the fix: the writer gets the gate's problems.
             build(env, cx, Some(&out))
         }
         GateVerdict::Refused(why) => {
-            env.gates.release(id, "docs");
+            env.gates.release(id, name);
             if let Some(command) = needs_setup(&why) {
                 return handed(
                     env,
                     id,
                     &env.cfg.needs_setup_label,
                     None,
-                    &format!("The docs gate was refused and needs a tool installed. Install it with: {command}\n{why}"),
+                    &format!("The {name} gate was refused and needs a tool installed. Install it with: {command}\n{why}"),
                 );
             }
-            if why.contains("just setup-docs") && bump(env, id, SITE_SETUP)? == 1 {
+            if why.contains(if tests { "just setup" } else { "just setup-docs" }) && bump(env, id, SITE_SETUP)? == 1 {
                 env.git.owe_setup(&cx.work, &cx.ws.dir).map_err(|e| End::Failed(format!("the setup cannot be owed: {e}")))?;
                 env.git.ensure_workspace(&cx.work, (env.now)()).map_err(|e| End::Failed(format!("the site could not be set up again: {e:?}")))?;
                 return Ok(Next::Again("the site was set up again".to_string()));
             }
-            handed(env, id, &env.cfg.needs_review_label, None, &format!("The docs gate was refused:\n{why}"))
+            handed(env, id, &env.cfg.needs_review_label, None, &format!("The {name} gate was refused:\n{why}"))
         }
         GateVerdict::NoVerdict => {
-            env.gates.release(id, "docs");
+            env.gates.release(id, name);
             if bump(env, id, NO_VERDICT)? > 1 {
                 return handed(
                     env,
                     id,
                     &env.cfg.needs_review_label,
                     None,
-                    "The docs gate gave no verdict twice (it crashed, was killed, or said one thing and exited another).",
+                    &format!("The {name} gate gave no verdict twice (it crashed, was killed, or said one thing and exited another)."),
                 );
             }
-            Err(End::Waiting("the docs gate gave no verdict; it runs again next pass".to_string()))
+            Err(End::Waiting(format!("the {name} gate gave no verdict; it runs again next pass")))
         }
     }
 }
 
-/// The gate passed: push the branch, then post the `docs` record, each once.
+/// The gate passed: push the branch, then post the flow's record (`docs` or `tests`), each once. `report` is what the record
+/// holds: the docs gate's report, or the tests gate's FULL one.
 fn pass_gate(env: &ImplementEnv, cx: &Ctx, report: &str) -> Result<Next, End> {
     let id = cx.id;
     interrupted(env)?;
     // Read again: the record may be there (a pass killed after it), and then nothing is written.
     let now = env.reader.issue(id).map_err(|e| End::Failed(format!("{id} could not be read again: {e}")))?;
-    let recorded = now.comments.iter().filter_map(parse_record).any(|r| env.trust.counts(&r) && matches!(&r.kind, RecordKind::Docs { sha } if *sha == cx.head));
+    let recorded = tests_flow::recorded(env, cx, &now);
     if !recorded {
         match env.pubr.remote_head(&cx.ws.dir, &cx.raw.branch) {
             Ok(Some(head)) if head == cx.head => {}
@@ -771,12 +825,17 @@ fn pass_gate(env: &ImplementEnv, cx: &Ctx, report: &str) -> Result<Next, End> {
             Err(why) => return failed(format!("the branch on origin cannot be read, so nothing was pushed: {why}")),
         }
         interrupted(env)?;
-        let body = implement_text::docs_record(&cx.head, &redact(report, env.secrets), "").map_err(End::Failed)?;
-        env.writer.post_comment(id, &body).map_err(|e| End::Failed(format!("{id}: the docs record could not be posted: {e}")))?;
+        let report = redact(report, env.secrets);
+        let body = if cx.flow == Flow::Tests {
+            tests_flow::record(env, cx, &report)?
+        } else {
+            implement_text::docs_record(&cx.head, &report, "").map_err(End::Failed)?
+        };
+        env.writer.post_comment(id, &body).map_err(|e| End::Failed(format!("{id}: the {} record could not be posted: {e}", cx.gate_name())))?;
     }
-    reset(env, id, &[GREEN, SITE_SETUP, NO_VERDICT]);
-    env.gates.release(id, "docs");
-    Ok(Next::Again(format!("the docs gate passed at {}; pushed and recorded", cx.head)))
+    reset(env, id, &[GREEN, SITE_SETUP, NO_VERDICT, NOCATCH]);
+    env.gates.release(id, cx.gate_name());
+    Ok(Next::Again(format!("the {} gate passed at {}; pushed and recorded", cx.gate_name(), cx.head)))
 }
 
 // ------------------------------------------------------------------------------------------------------- the review
@@ -788,6 +847,9 @@ fn review(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
         && sha == cx.head
     {
         let problems = findings_text(env, cx)?;
+        if cx.flow == Flow::Tests {
+            return tests_flow::build_tests(env, cx, tests_flow::Back::Findings(&problems));
+        }
         return build(env, cx, Some(&problems));
     }
     let k = match review_round(cx.facts, env.trust, env.cfg.rounds_review) {
@@ -803,7 +865,7 @@ fn review(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
         }
     };
     interrupted(env)?;
-    let report = docs_report(cx).unwrap_or_default();
+    let report = gate_report(cx).unwrap_or_default();
     let brief = cx.brief();
     let answer = ask(env, id, "reviewer", || env.stations.reviewer(&brief, k, &report))?;
     let verdict = match answer.verdict {
@@ -837,9 +899,13 @@ fn review(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     Ok(Next::Again(format!("review {k}: {}", if verdict == Verdict::Pass { "pass" } else { "findings" })))
 }
 
-/// The gate's report as the `docs` record at the head holds it (between its fences).
-fn docs_report(cx: &Ctx) -> Option<String> {
-    let record = cx.facts.records.iter().find(|r| matches!(&r.kind, RecordKind::Docs { sha } if *sha == cx.head))?;
+/// The gate's report as the newest `docs` (or, in the tests flow, `tests`) record at the head holds it (between its fences).
+fn gate_report(cx: &Ctx) -> Option<String> {
+    let at_head = |r: &&treadle_core::record::Record| match (&r.kind, cx.flow) {
+        (RecordKind::Docs { sha }, Flow::Docs) | (RecordKind::Tests { sha }, Flow::Tests) => *sha == cx.head,
+        _ => false,
+    };
+    let record = cx.facts.records.iter().filter(at_head).max_by_key(|r| (r.created_at, r.comment_id.clone()))?;
     let body = &cx.text.comments.iter().find(|c| c.id == record.comment_id)?.body;
     let mut lines = body.lines().skip(1).skip_while(|l| l.trim().is_empty());
     let fence = lines.next()?.trim().to_string();
@@ -935,7 +1001,7 @@ fn evidence(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
 /// Capture, then the evidence-check station. `Err(next)` leaves the step for this action (gaps, a wait, a hand-back).
 fn capture_and_check(env: &ImplementEnv, cx: &Ctx, path: &Path) -> Result<Result<Saved, Next>, End> {
     let id = cx.id;
-    let report = docs_report(cx).ok_or_else(|| End::Failed("the docs record at the head holds no report to show".to_string()))?;
+    let report = gate_report(cx).ok_or_else(|| End::Failed(format!("the {} record at the head holds no report to show", cx.gate_name())))?;
     let changed = env.git.changed_files(&cx.ws.dir).map_err(|e| End::Failed(format!("the changed files cannot be read: {e}")))?;
     let database_url = env.gates.database_url(id, cx.ws.port).map_err(|e| End::Failed(format!("the issue's database cannot be had: {e}")))?;
     interrupted(env)?;
@@ -944,7 +1010,7 @@ fn capture_and_check(env: &ImplementEnv, cx: &Ctx, path: &Path) -> Result<Result
         dir: &cx.ws.dir,
         head: &cx.head,
         port: cx.ws.port,
-        flow: Flow::Docs,
+        flow: cx.flow,
         changed: &changed,
         gate_report: &report,
         database_url: &database_url,
@@ -1005,7 +1071,7 @@ fn publish_and_open(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> Result<Next,
         env.pubr.publish_evidence(id, &cx.head, &saved.dir, &names).map_err(|e| End::Failed(format!("the evidence could not be published: {e}")))?;
         env.store.set_mark(id, &mark, (env.now)()).map_err(|e| End::Failed(e.to_string()))?;
     }
-    let input = pr_input(env, cx, saved);
+    let input = pr_input(env, cx, saved)?;
     let found = env.pubr.find_pr(&cx.raw.branch).map_err(|e| pr_end(&e))?;
     let forks = found.ignored_forks.clone();
     let (number, url) = match found.pr {
@@ -1106,7 +1172,7 @@ fn section(plan: &str, name: &str) -> Vec<String> {
 }
 
 /// The PR's words, built from the plan and the evidence; the gate's output becomes the Proof (the report first).
-fn pr_input(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> PrInput {
+fn pr_input(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> Result<PrInput, End> {
     let base = env.cfg.evidence_branch.as_str();
     // Every word of the body passes through `redact`: a station's reply or a captured text may hold a token's value.
     let r = |t: &str| redact(t, env.secrets);
@@ -1115,7 +1181,7 @@ fn pr_input(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> PrInput {
         let behaviours: Vec<&str> = saved.proof.iter().filter(|(_, steps)| steps.contains(&u64::from(n))).map(|(b, _)| b.as_str()).collect();
         if behaviours.is_empty() { String::new() } else { format!(" (shows: {})", r(&behaviours.join("; "))) }
     };
-    let proof = saved
+    let mut proof: Vec<ProofItem> = saved
         .shots
         .iter()
         .map(|shot| {
@@ -1131,24 +1197,39 @@ fn pr_input(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> PrInput {
         .collect();
     let behaviours: Vec<String> = section(&cx.plan, "Change").iter().map(|b| r(b)).collect();
     let mut unknowns = Vec::new();
+    let mut risk_surface = "Documentation pages only; no product code changes";
+    if cx.flow == Flow::Tests {
+        // Test -> fault caught, the faults no new test caught, and the bugs the tests found.
+        let extra = tests_flow::pr_extras(env, cx)?;
+        proof.splice(
+            0..0,
+            extra.proof.into_iter().map(|item| match item {
+                ProofItem::TestFault { test, fault } => ProofItem::TestFault { test: r(&test), fault: r(&fault) },
+                ProofItem::Uncaught { fault } => ProofItem::Uncaught { fault: r(&fault) },
+                other => other,
+            }),
+        );
+        unknowns.extend(extra.unknowns.iter().map(|u| r(u)));
+        risk_surface = "Tests only; no product code changes";
+    }
     if !saved.skipped.is_empty() {
         unknowns.push(r(&format!("Not shown, as not evidence-bearing: {}", saved.skipped.join(", "))));
     }
     let out_of_scope = r(&section(&cx.plan, "Out of scope").join("\n"));
-    PrInput {
+    Ok(PrInput {
         key: cx.id.to_string(),
         issue_title: r(&cx.text.title),
-        flow: Flow::Docs,
+        flow: cx.flow,
         what_it_does: behaviours.first().cloned().unwrap_or_else(|| r(&cx.text.title)),
         behaviours: if behaviours.is_empty() { vec![r(&cx.text.title)] } else { behaviours },
         proof,
-        risk_surface: "Documentation pages only; no product code changes".to_string(),
+        risk_surface: risk_surface.to_string(),
         risk_level: RiskLevel::Low,
         unknowns,
         out_of_scope: if out_of_scope.is_empty() { "Nothing else is changed.".to_string() } else { out_of_scope },
-        release: Release::for_new(Flow::Docs).unwrap_or(Release::None),
+        release: Release::for_new(cx.flow).unwrap_or(Release::None),
         pr_number_hint: None,
-    }
+    })
 }
 
 // ------------------------------------------------------------------------------------------------------- the prepare
@@ -1172,12 +1253,12 @@ fn prepare(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     if env.store.mark(id, "pr-body-pending").map_err(|e| End::Failed(e.to_string()))?.is_some_and(|n| n > 0)
         && let Some(saved) = load_saved(&saved_path(env, id, &cx.head)?)?
     {
-        env.pubr.edit_pr(pr.number, &pr_input(env, cx, &saved)).map_err(|e| pr_end(&e))?;
+        env.pubr.edit_pr(pr.number, &pr_input(env, cx, &saved)?).map_err(|e| pr_end(&e))?;
         env.store.set_mark(id, "pr-body-pending", 0).map_err(|e| End::Failed(e.to_string()))?;
     }
     let first = env.store.mark_once(id, &format!("prepared:{}", pr.head), (env.now)()).map_err(|e| End::Failed(e.to_string()))?;
     let minutes = u32::try_from(((env.now)() - first).max(0) / 60).unwrap_or(u32::MAX);
-    let req = PrepareReq { issue: id, flow: Flow::Docs, pr: pr.number, dir: &cx.ws.dir, branch: &cx.raw.branch, minutes_waited: minutes };
+    let req = PrepareReq { issue: id, flow: cx.flow, pr: pr.number, dir: &cx.ws.dir, branch: &cx.raw.branch, minutes_waited: minutes };
     match env.prepare.prepare(&req) {
         PrepOutcome::Ready => Err(End::Waiting(format!("PR #{} is ready; the move to review comes with the next task", pr.number))),
         PrepOutcome::Waiting(why) => Err(End::Waiting(why)),
@@ -1207,6 +1288,8 @@ pub fn render_report(r: &ImplementReport, dry_run: bool) -> (String, bool) {
     }
     (out, r.errors.is_empty())
 }
+
+mod tests_flow;
 
 #[cfg(test)]
 mod tests;

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use treadle_core::facts::IssueKey;
-use treadle_core::implement_answers::{self as answers, EvidenceAnswer, ReviewerAnswer, WriterAnswer};
+use treadle_core::implement_answers::{self as answers, EvidenceAnswer, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
 use treadle_core::import_check::{ImportLimits, parse_raw_diff};
 use treadle_core::pr_text::PrInput;
 use treadle_core::provider::{Outcome, Station};
@@ -26,11 +26,11 @@ use crate::gate_cmd::{GateCmd, verdict};
 use crate::git_host::GitHost;
 use crate::github_write::{Found, PrError, PrWrite, Pub, PushOutcome};
 use crate::implement_pass::{
-    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, ImplementStations, Publisher, Ran, Shot, WorkGit, Written,
+    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, ImplementStations, Publisher, Ran, Shot, TestsReq, WorkGit, Written,
 };
 use crate::import::{ImportRefusal, Imported, import_bundle};
 use crate::intake_pass::{STOP_LIMIT, STOP_LOGIN, Stop, is_bad_answer};
-use crate::runner::{StationJob, run_station};
+use crate::runner::{StationJob, run_station, test_writer_job};
 use crate::sandbox::Sandbox;
 use crate::shell::Shell;
 use crate::source::IssueText;
@@ -40,6 +40,8 @@ use crate::workspace::{self, WorkIssue, Workspace, WorkspaceProblem, issue_numbe
 
 /// The step name of the docs gate's lease (the pass names it the same).
 pub const DOCS_STEP: &str = "docs";
+/// The step name of the tests gate's lease.
+pub const TESTS_STEP: &str = "tests";
 /// The step name of an evidence capture's lease (a heavy step held by the pass itself, never spawned).
 pub const CAPTURE_STEP: &str = "capture";
 /// How long a capture holds its heavy slot before the lease may be swept.
@@ -169,7 +171,7 @@ enum Failure {
 
 impl ClaudeImplementStations<'_> {
     #[allow(clippy::too_many_arguments)]
-    fn run(&self, station: Station, brief: &Brief, block: &str, schema: &str, writes: bool, files: &[(String, Vec<u8>)]) -> Reply {
+    fn run(&self, station: Station, brief: &Brief, block: &str, schema: Option<&str>, writes: bool, files: &[(String, Vec<u8>)]) -> Reply {
         let agent = format!(".claude/agents/{}.md", agent_name(station));
         let agent_file = match std::fs::read_to_string(self.root.join(&agent)) {
             Ok(text) => text,
@@ -185,14 +187,19 @@ impl ClaudeImplementStations<'_> {
             issue: &key,
             issue_block: block,
             agent_file_text: &agent_file,
-            schema: Some(schema),
+            schema,
             secrets: self.secrets,
             workspace: Some(brief.dir),
             export_from: writes.then(|| brief.head.to_string()),
             max_bundle_bytes: if writes { max_bundle_bytes } else { 0 },
             files,
         };
-        let run = run_station(self.sandbox, self.store, self.runner, &job, self.now);
+        self.exec(&job)
+    }
+
+    /// Runs a built job and reads what it left.
+    fn exec(&self, job: &StationJob) -> Reply {
+        let run = run_station(self.sandbox, self.store, self.runner, job, self.now);
         // A sign-in problem or a spent limit is the same for every issue: the pass stops instead of trying the next.
         let phrase = match run.outcome {
             Outcome::LoginError => Some(STOP_LOGIN),
@@ -213,6 +220,8 @@ fn agent_name(station: Station) -> &'static str {
         Station::Writer => "writer",
         Station::Reviewer => "reviewer",
         Station::EvidenceCheck => "evidence-check",
+        Station::TestWriter => "test-writer",
+        Station::Planner => "planner",
         _ => "implement",
     }
 }
@@ -234,12 +243,12 @@ fn ran<A>(reply: Reply, parse: fn(&str) -> Result<A, String>) -> Ran<Written<A>>
 impl ImplementStations for ClaudeImplementStations<'_> {
     fn writer(&self, brief: &Brief, problems: Option<&str>) -> Ran<Written<WriterAnswer>> {
         let block = writer_block(brief, &self.cfg.github_base, problems);
-        ran(self.run(Station::Writer, brief, &block, answers::WRITER_SCHEMA, true, &[]), answers::parse_writer)
+        ran(self.run(Station::Writer, brief, &block, Some(answers::WRITER_SCHEMA), true, &[]), answers::parse_writer)
     }
 
     fn reviewer(&self, brief: &Brief, k: u32, report: &str) -> Ran<ReviewerAnswer> {
         let block = reviewer_block(brief, &self.cfg.github_base, k, report);
-        match ran(self.run(Station::Reviewer, brief, &block, answers::REVIEWER_SCHEMA, false, &[]), answers::parse_reviewer) {
+        match ran(self.run(Station::Reviewer, brief, &block, Some(answers::REVIEWER_SCHEMA), false, &[]), answers::parse_reviewer) {
             Ran::Done(written) => Ran::Done(written.answer),
             Ran::Bad(why) => Ran::Bad(why),
             Ran::Failed(why) => Ran::Failed(why),
@@ -256,11 +265,63 @@ impl ImplementStations for ClaudeImplementStations<'_> {
             }
         }
         let block = evidence_block(brief, &self.cfg.github_base, captured);
-        match ran(self.run(Station::EvidenceCheck, brief, &block, answers::EVIDENCE_CHECK_SCHEMA, false, &files), answers::parse_evidence_check) {
+        match ran(self.run(Station::EvidenceCheck, brief, &block, Some(answers::EVIDENCE_CHECK_SCHEMA), false, &files), answers::parse_evidence_check) {
             Ran::Done(written) => Ran::Done(written.answer),
             Ran::Bad(why) => Ran::Bad(why),
             Ran::Failed(why) => Ran::Failed(why),
             Ran::Stop(stop) => Ran::Stop(stop),
+        }
+    }
+
+    fn test_writer(&self, brief: &Brief, brief_report: &str, findings: &str) -> Ran<Written<TestWriterAnswer>> {
+        let agent = ".claude/agents/test-writer.md";
+        let agent_file = match std::fs::read_to_string(self.root.join(agent)) {
+            Ok(text) => text,
+            Err(e) => return Ran::Failed(format!("{agent} cannot be read: {e}")),
+        };
+        let max_bundle_bytes = match self.cfg.implement() {
+            Ok(implement) => implement.max_import_bytes,
+            Err(problems) => return Ran::Failed(format!("[implement] does not load: {}", problems.join("; "))),
+        };
+        let key = IssueKey { repo: self.cfg.repo.clone(), identifier: brief.issue.identifier.clone() };
+        // The job is built from the plan (its faults cut again here), the brief report and the findings, and nothing else.
+        let job = match test_writer_job(&key, brief.plan, brief_report, findings, &agent_file, brief.dir, brief.head, max_bundle_bytes, self.secrets) {
+            Ok(job) => job,
+            Err(why) => return Ran::Failed(why),
+        };
+        ran(self.exec(&job.job()), answers::parse_test_writer)
+    }
+
+    fn replan(&self, brief: &Brief, full_report: &str) -> Ran<String> {
+        let agent = ".claude/agents/planner.md";
+        let agent_file = match std::fs::read_to_string(self.root.join(agent)) {
+            Ok(text) => text,
+            Err(e) => return Ran::Failed(format!("{agent} cannot be read: {e}")),
+        };
+        let instructions = format!(
+            "{agent_file}\n\n## Replace the faults\n\nThe plan below was built and its tests written, but some of its tests catch none of its faults. Reply with the \
+             whole plan again in which only the `## Faults` section is replaced by faults that those tests can catch (the other sections must stay as they are), \
+             or `QUESTION: ...` when you cannot. The tests gate's full report follows the plan.\n"
+        );
+        let block = format!("{}\nTests gate full report:\n{full_report}\n", brief_block(brief, &self.cfg.github_base));
+        let key = IssueKey { repo: self.cfg.repo.clone(), identifier: brief.issue.identifier.clone() };
+        let job = StationJob {
+            station: Station::Planner,
+            issue: &key,
+            issue_block: &block,
+            agent_file_text: &instructions,
+            schema: None,
+            secrets: self.secrets,
+            workspace: None,
+            export_from: None,
+            max_bundle_bytes: 0,
+            files: &[],
+        };
+        match self.exec(&job) {
+            Reply { value: Ok(Value::String(plan)), .. } => Ran::Done(plan),
+            Reply { value: Ok(_), .. } => Ran::Failed("the planner gave no text".to_string()),
+            Reply { value: Err(Failure::Failed(why)), .. } => Ran::Failed(why),
+            Reply { value: Err(Failure::Stop(stop)), .. } => Ran::Stop(stop),
         }
     }
 }
@@ -287,12 +348,8 @@ fn step_failed(e: StepError) -> GateState {
 }
 
 impl HostGates<'_> {
-    fn begin(&self, req: &GateReq, restart: bool) -> GateState {
-        let base = format!("origin/{}", self.cfg.github_base);
-        let run = match self.gate.docs(req.issue, req.dir, &base, req.round, req.head, req.port, Some(req.database_url)) {
-            Ok(run) => run,
-            Err(e) => return GateState::Error(format!("the docs gate cannot be made ready: {e:?}")),
-        };
+    /// Starts (or, for a dead step, restarts) the lease's command; `Running` when it is on its way.
+    fn launch(&self, req: &GateReq, run: &crate::gate_cmd::GateRun, restart: bool) -> GateState {
         // `run.cmd.cwd` is the issue's worktree: a restart looks for the dead step's children there.
         let started = if restart {
             bgstep::restart(self.spawner, self.store, req.issue, run.step, req.head, &run.cmd, &run.files, true, self.heavy_limit, req.now)
@@ -305,9 +362,69 @@ impl HostGates<'_> {
         }
     }
 
+    fn begin(&self, req: &GateReq, restart: bool) -> GateState {
+        let base = format!("origin/{}", self.cfg.github_base);
+        match self.gate.docs(req.issue, req.dir, &base, req.round, req.head, req.port, Some(req.database_url)) {
+            Ok(run) => self.launch(req, &run, restart),
+            Err(e) => GateState::Error(format!("the docs gate cannot be made ready: {e:?}")),
+        }
+    }
+
+    /// The tests gate: the plan's faults go to a file under the issue's scratch folder (never the logs, never the worktree),
+    /// and the gate writes its full report beside it.
+    fn begin_tests(&self, req: &TestsReq, restart: bool) -> GateState {
+        let base = format!("origin/{}", self.cfg.github_base);
+        let g = req.gate;
+        let (faults_file, report_file) = match self.gate.tests_files(g.issue, g.dir, g.head) {
+            Ok(files) => files,
+            Err(e) => return GateState::Error(format!("the tests gate's files cannot be made ready: {e:?}")),
+        };
+        if let Err(e) = write_private(&faults_file, req.faults) {
+            return GateState::Error(format!("the plan's faults cannot be written for the gate: {e}"));
+        }
+        match self.gate.tests(g.issue, g.dir, &base, g.round, g.head, &faults_file, &report_file, req.proved, g.port, Some(g.database_url)) {
+            Ok(run) => self.launch(g, &run, restart),
+            Err(e) => GateState::Error(format!("the tests gate cannot be made ready: {e:?}")),
+        }
+    }
+
     fn out_of(&self, exit_path: &str) -> String {
         std::fs::read_to_string(Path::new(exit_path).with_extension("out")).unwrap_or_default()
     }
+
+    /// Polls the lease `step` and starts, restarts or reads it; `begin` starts the command.
+    fn drive(&self, req: &GateReq, step: &str, begin: &dyn Fn(bool) -> GateState) -> GateState {
+        let lease = match self.store.step(req.issue, step) {
+            Ok(lease) => lease,
+            Err(e) => return GateState::Error(e.to_string()),
+        };
+        match bgstep::poll(self.store, req.issue, step, req.now) {
+            Err(e) => step_failed(e),
+            Ok(StepState::Absent) => begin(false),
+            Ok(StepState::Running) => GateState::Running,
+            Ok(StepState::Dead) => begin(true),
+            Ok(StepState::Finished { exit }) => match lease {
+                // Another head's verdict says nothing about this one: collect it and run the gate again.
+                Some(l) if l.head != req.head => match self.store.finish_step(req.issue, step) {
+                    Ok(_) => begin(false),
+                    Err(e) => GateState::Error(e.to_string()),
+                },
+                Some(l) => finished_state(exit, &self.out_of(l.verdict_path.as_deref().unwrap_or_default())),
+                None => GateState::Error("the gate finished and its lease is gone".to_string()),
+            },
+        }
+    }
+}
+
+/// A new file only the user can read, replacing any older one (written whole, then moved into place).
+fn write_private(path: &Path, text: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let temp = path.with_extension("tmp");
+    let _ = std::fs::remove_file(&temp);
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
+    file.write_all(text.as_bytes()).map_err(|e| format!("{}: {e}", temp.display()))?;
+    std::fs::rename(&temp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
 impl Gates for HostGates<'_> {
@@ -316,25 +433,16 @@ impl Gates for HostGates<'_> {
     }
 
     fn docs(&self, req: &GateReq) -> GateState {
-        let lease = match self.store.step(req.issue, DOCS_STEP) {
-            Ok(lease) => lease,
-            Err(e) => return GateState::Error(e.to_string()),
-        };
-        match bgstep::poll(self.store, req.issue, DOCS_STEP, req.now) {
-            Err(e) => step_failed(e),
-            Ok(StepState::Absent) => self.begin(req, false),
-            Ok(StepState::Running) => GateState::Running,
-            Ok(StepState::Dead) => self.begin(req, true),
-            Ok(StepState::Finished { exit }) => match lease {
-                // Another head's verdict says nothing about this one: collect it and run the gate again.
-                Some(l) if l.head != req.head => match self.store.finish_step(req.issue, DOCS_STEP) {
-                    Ok(_) => self.begin(req, false),
-                    Err(e) => GateState::Error(e.to_string()),
-                },
-                Some(l) => finished_state(exit, &self.out_of(l.verdict_path.as_deref().unwrap_or_default())),
-                None => GateState::Error("the gate finished and its lease is gone".to_string()),
-            },
-        }
+        self.drive(req, DOCS_STEP, &|restart| self.begin(req, restart))
+    }
+
+    fn tests(&self, req: &TestsReq) -> GateState {
+        self.drive(req.gate, TESTS_STEP, &|restart| self.begin_tests(req, restart))
+    }
+
+    fn full_report(&self, req: &GateReq) -> Result<String, String> {
+        let (_, report) = self.gate.tests_files(req.issue, req.dir, req.head).map_err(|e| format!("{e:?}"))?;
+        std::fs::read_to_string(&report).map_err(|e| format!("{}: {e}", report.display()))
     }
 
     fn release(&self, issue: &str, step: &str) {
@@ -487,6 +595,7 @@ impl Publisher for HostPub<'_> {
 mod tests {
     use std::cell::RefCell;
     use std::fs::File;
+    use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
     use treadle_core::record::Comment;
@@ -679,6 +788,46 @@ mod tests {
         rig.store.finish_step("CLM-7", DOCS_STEP).unwrap();
         rig.store.begin_step(&Step { head: same.clone(), verdict_path: Some(exit.to_string_lossy().into_owned()), ..lease("CLM-7", 0, 10_000) }).unwrap();
         assert_eq!(gates.docs(&request(&rig, &same, 100)), GateState::Done { verdict: GateVerdict::Pass, report: "PASS\n".to_string() });
+    }
+
+    struct Args(RefCell<Vec<String>>);
+
+    impl Spawner for Args {
+        fn spawn(&self, wrapper: &Cmd, _out: File, _err: File) -> Result<u32, String> {
+            self.0.borrow_mut().push(wrapper.args.join(" "));
+            Ok(std::os::unix::process::parent_id())
+        }
+    }
+
+    #[test]
+    fn the_tests_gate_full_report_is_not_under_logs() {
+        let rig = rig();
+        let spawner = Args(RefCell::default());
+        let gates = HostGates { cfg: &rig.cfg, gate: &rig.gate, store: &rig.store, spawner: &spawner, heavy_limit: 2, database: &database };
+        let head = "c".repeat(40);
+        let gate = request(&rig, &head, 100);
+        let faults = "## Faults\n```json\n{\"rust\":[]}\n```\n".to_string();
+        let req = TestsReq { gate: &gate, faults: &faults, proved: Some("abc123") };
+        assert_eq!(gates.tests(&req), GateState::Running);
+        let scratch = rig.gate.scratch_dir.join("clm-7");
+        let (faults_file, report_file) = (scratch.join(format!("faults-{head}.md")), scratch.join(format!("full-report-{head}.txt")));
+        let argv = spawner.0.borrow()[0].clone();
+        // The gate prints the brief report and writes the full one, and both files are in the issue's scratch folder.
+        assert!(argv.contains("--brief") && argv.contains("--proved abc123"), "{argv}");
+        assert!(argv.contains(&format!("--report {}", report_file.display())) && argv.contains(&format!("--faults {}", faults_file.display())), "{argv}");
+        let lease = rig.store.step("CLM-7", TESTS_STEP).unwrap().unwrap();
+        assert!(Path::new(lease.verdict_path.as_deref().unwrap()).starts_with(&scratch), "{lease:?}");
+        assert!(!argv.contains(&rig.gate.logs_dir.display().to_string()), "{argv}");
+        assert!(!rig.gate.logs_dir.exists(), "nothing of the tests gate is made under the logs");
+        // The faults are in a file only the user reads, and the report is read from its file once the gate wrote it.
+        assert_eq!(std::fs::read_to_string(&faults_file).unwrap(), faults);
+        assert_eq!(std::fs::metadata(&faults_file).unwrap().permissions().mode() & 0o777, 0o600);
+        assert!(gates.full_report(&gate).is_err(), "no report before the gate wrote one");
+        std::fs::write(&report_file, "PASS tests gate\n  full\n").unwrap();
+        assert_eq!(gates.full_report(&gate).unwrap(), "PASS tests gate\n  full\n");
+        // Polled again within its lease: running, nothing started a second time, the faults file untouched.
+        assert_eq!(gates.tests(&req), GateState::Running);
+        assert_eq!(spawner.0.borrow().len(), 1);
     }
 
     fn issue_with_records() -> IssueText {

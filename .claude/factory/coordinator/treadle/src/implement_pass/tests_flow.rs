@@ -1,0 +1,413 @@
+//! The tests flow of the implement pass (T1 and T2 of the design): the test-writer builds passing tests, `gate.py tests` proves
+//! each of them against the plan's faults, and the rest of the pass (review, evidence, PR, prepare) is the docs flow's.
+//!
+//! What this flow adds to the docs flow:
+//! - The test-writer is given the plan without its `## Faults`, the gate's BRIEF report or the review's findings, and an issue
+//!   text without the factory's records (which hold the faults and the full report). Nothing else, no path to either.
+//! - Each bug the test-writer found is filed once (`IssueCreator`) before anything is imported; an answer with no tests is a
+//!   hand-back naming the issues filed.
+//! - The gate runs with the plan's faults, `--brief` (its output is the brief report, the full one is in a file under the
+//!   scratch folder, never the logs) and, after a rebase, `--proved <the head of the newest `tests` record>`. That proof is
+//!   kept only while the record is newer than the newest plan: a replan changes the faults, so an older record proves nothing.
+//! - A `FAIL` because a new test catches no fault goes back to the test-writer once (brief report), then to the planner once
+//!   (`## Faults` replaced, checked by `gate.py faults`, posted as a new plan record), then to a person with the full report.
+//!   The counters are not reset by a replan.
+//! - The `tests` record holds the full report, the notes and the issues filed; the PR's Proof table lists test -> fault caught
+//!   and its Unknowns the faults nothing caught and the bugs filed.
+
+use serde::{Deserialize, Serialize};
+use treadle_core::facts::IssueFacts;
+use treadle_core::plan_check::{Reply, check_plan, has_browser_test, parse_reply};
+use treadle_core::record::Record;
+
+use super::*;
+use crate::faults_gate::FaultsOutcome;
+use crate::runner::plan_without_faults;
+use crate::source::IssueText;
+
+/// The first words of a revised plan, after its header.
+const REVISED: &str = "The faults were revised.";
+
+/// What goes back to the test-writer.
+pub(super) enum Back<'a> {
+    /// The first round.
+    Nothing,
+    /// The tests gate's brief report.
+    Report(&'a str),
+    /// The review's findings.
+    Findings(&'a str),
+}
+
+// ------------------------------------------------------------------------------------------------ what survives a pass
+
+/// A bug the test-writer found and the issue it was filed as.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct BugRef {
+    key: String,
+    test: String,
+}
+
+/// What the `tests` record and the PR need of the writer's rounds, kept under the scratch folder between passes.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct Meta {
+    bugs: Vec<BugRef>,
+    notes: String,
+}
+
+fn meta_path(env: &ImplementEnv, id: &str) -> Result<PathBuf, End> {
+    let implement = env.cfg.implement().map_err(|p| End::Failed(format!("[implement] does not load: {}", p.join("; "))))?;
+    let number = crate::workspace::issue_number(id).ok_or_else(|| End::Failed(format!("{id} has no issue number")))?;
+    Ok(implement.scratch_dir.join(format!("clm-{number}")).join("tests-meta.json"))
+}
+
+fn load_meta(env: &ImplementEnv, id: &str) -> Result<Meta, End> {
+    let path = meta_path(env, id)?;
+    match std::fs::read_to_string(&path) {
+        Ok(text) => serde_json::from_str(&text).map_err(|e| End::Failed(format!("{} is not readable: {e}", path.display()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Meta::default()),
+        Err(e) => failed(format!("{} cannot be read: {e}", path.display())),
+    }
+}
+
+fn save_meta(env: &ImplementEnv, id: &str, meta: &Meta) -> Result<(), End> {
+    let path = meta_path(env, id)?;
+    let fail = |e: &dyn std::fmt::Display| End::Failed(format!("{} cannot be written: {e}", path.display()));
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| fail(&e))?;
+    }
+    let temp = path.with_extension("json.tmp");
+    std::fs::write(&temp, serde_json::to_string(meta).map_err(|e| fail(&e))?).map_err(|e| fail(&e))?;
+    std::fs::rename(&temp, &path).map_err(|e| fail(&e))
+}
+
+// ------------------------------------------------------------------------------------------------------- the records
+
+/// A record's place in time, as `next_step` orders them.
+fn key(r: &Record) -> (i64, String) {
+    (r.created_at, r.comment_id.clone())
+}
+
+/// The place of the newest counting plan record.
+fn plan_key(env: &ImplementEnv, records: &[Record]) -> Option<(i64, String)> {
+    records.iter().filter(|r| env.trust.counts(r) && matches!(r.kind, RecordKind::Plan)).map(key).max()
+}
+
+fn counting_records(env: &ImplementEnv, comments: &[treadle_core::record::Comment]) -> Vec<Record> {
+    comments.iter().filter_map(parse_record).filter(|r| env.trust.counts(r)).collect()
+}
+
+/// Whether the flow's record for the head is already posted. In the tests flow it must also be newer than the newest plan: a
+/// record made under other faults is not this gate's.
+pub(super) fn recorded(env: &ImplementEnv, cx: &Ctx, now: &IssueText) -> bool {
+    let records = counting_records(env, &now.comments);
+    let plan = plan_key(env, &records);
+    records.iter().any(|r| match (&r.kind, cx.flow) {
+        (RecordKind::Docs { sha }, Flow::Docs) => *sha == cx.head,
+        (RecordKind::Tests { sha }, Flow::Tests) => *sha == cx.head && plan.as_ref().is_none_or(|p| key(r) > *p),
+        _ => false,
+    })
+}
+
+/// A `tests` record for the head exists but none newer than the newest plan: the faults changed since, so the gate runs again.
+pub(super) fn stale(env: &ImplementEnv, facts: &IssueFacts) -> bool {
+    let Some(head) = facts.worktree.as_ref().map(|w| w.head.as_str()) else { return false };
+    let plan = plan_key(env, &facts.records);
+    let at_head: Vec<(i64, String)> =
+        facts.records.iter().filter(|r| env.trust.counts(r) && matches!(&r.kind, RecordKind::Tests { sha } if sha == head)).map(key).collect();
+    !at_head.is_empty() && plan.is_some_and(|p| at_head.iter().all(|k| *k < p))
+}
+
+/// `--proved`: the head of the newest `tests` record made under the plan's present faults, when it is not the head itself.
+fn proved_head(env: &ImplementEnv, cx: &Ctx) -> Option<String> {
+    let plan = plan_key(env, &cx.facts.records);
+    cx.facts
+        .records
+        .iter()
+        .filter(|r| env.trust.counts(r))
+        .filter_map(|r| match &r.kind {
+            RecordKind::Tests { sha } if *sha != cx.head && plan.as_ref().is_none_or(|p| key(r) > *p) => Some((key(r), sha.clone())),
+            _ => None,
+        })
+        .max()
+        .map(|(_, sha)| sha)
+}
+
+/// The `tests` record: the full report, the writer's notes and the issues filed.
+pub(super) fn record(env: &ImplementEnv, cx: &Ctx, full_report: &str) -> Result<String, End> {
+    let meta = load_meta(env, cx.id)?;
+    let keys: Vec<String> = meta.bugs.iter().map(|b| b.key.clone()).collect();
+    let body = implement_text::tests_record(&cx.head, full_report, &meta.notes, &keys).map_err(End::Failed)?;
+    Ok(redact(&body, env.secrets))
+}
+
+// -------------------------------------------------------------------------------------------------------- the plan
+
+/// The plan's `## Faults` section, heading included, as the gate reads it.
+fn faults_section(plan: &str) -> Option<String> {
+    let (mut found, mut inside, mut fenced) = (String::new(), false, false);
+    for line in plan.split_inclusive('\n') {
+        if line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~") {
+            fenced = !fenced;
+        } else if !fenced && let Some(heading) = line.strip_prefix("## ") {
+            inside = heading.trim().eq_ignore_ascii_case("faults");
+        }
+        if inside {
+            found.push_str(line);
+        }
+    }
+    (!found.trim().is_empty()).then_some(found)
+}
+
+/// Whether the plan record is a revision: its first line after the header says so.
+fn is_revised(body: &str) -> bool {
+    body.lines().skip(1).find(|l| !l.trim().is_empty()).is_some_and(|l| l.trim() == REVISED)
+}
+
+/// The plan from its first `## ` heading on: a header line or the revised-faults line before it is not part of it.
+fn bare(plan: &str) -> String {
+    let mut lines = plan.split_inclusive('\n').skip_while(|l| !l.starts_with("## "));
+    lines.by_ref().collect::<String>()
+}
+
+/// The plan's sections but the faults, for comparing a revision with what it replaces.
+fn without_faults_text(plan: &str) -> Result<String, String> {
+    let cut = plan_without_faults(&bare(plan))?;
+    Ok(cut.lines().map(str::trim_end).collect::<Vec<_>>().join("\n").trim().to_string())
+}
+
+// -------------------------------------------------------------------------------------------------------- T2: the gate
+
+/// Starts, finds or collects the tests gate with the plan's faults.
+pub(super) fn run_gate(env: &ImplementEnv, cx: &Ctx, req: &GateReq) -> Result<GateState, End> {
+    let faults = faults_section(&cx.plan).ok_or_else(|| End::Failed("the plan has no ## Faults section to run the tests gate with".to_string()))?;
+    let proved = proved_head(env, cx);
+    Ok(env.gates.tests(&TestsReq { gate: req, faults: &faults, proved: proved.as_deref() }))
+}
+
+/// Whether the (brief) report says a new test catches no fault.
+fn catches_nothing(report: &str) -> bool {
+    report.lines().any(|l| l.trim_start().starts_with("caught nothing:") || l.contains("catches none of"))
+}
+
+/// The tests gate failed. Every failure counts a green round and goes back to the test-writer with the brief report, but a
+/// test that catches nothing climbs: the writer once, the planner once (`## Faults` replaced), then a person.
+pub(super) fn gate_failed(env: &ImplementEnv, cx: &Ctx, req: &GateReq, out: &str) -> Result<Next, End> {
+    let id = cx.id;
+    let n = bump(env, id, GREEN)?;
+    env.gates.release(id, "tests");
+    let full = env.gates.full_report(req).unwrap_or_else(|_| out.to_string());
+    if n > env.cfg.rounds_green {
+        return handed(
+            env,
+            id,
+            &env.cfg.needs_review_label,
+            Some(n),
+            &format!("The tests gate failed {n} times, which is past the {} rounds allowed. Its last report:\n{full}", env.cfg.rounds_green),
+        );
+    }
+    if !catches_nothing(out) {
+        return build_tests(env, cx, Back::Report(out));
+    }
+    // Counted after the effect: a pass killed in between repeats the writer round, which only gives one more try.
+    match round_of(env, id, NOCATCH)? {
+        0 => again_then_count(env, id, build_tests(env, cx, Back::Report(out))?),
+        1 if !is_revised(&cx.plan) => again_then_count(env, id, replan(env, cx, &full)?),
+        _ => handed(
+            env,
+            id,
+            &env.cfg.needs_review_label,
+            None,
+            &format!(
+                "The new tests still catch none of the plan's faults, after the test-writer and the planner each had a turn. The gate's full report:\n{full}"
+            ),
+        ),
+    }
+}
+
+fn again_then_count(env: &ImplementEnv, id: &str, next: Next) -> Result<Next, End> {
+    if matches!(next, Next::Again(_)) {
+        bump(env, id, NOCATCH)?;
+    }
+    Ok(next)
+}
+
+// ------------------------------------------------------------------------------------------------- T1: the test-writer
+
+/// T1: the test-writer, its bugs filed, its commits through the import checks.
+pub(super) fn build_tests(env: &ImplementEnv, cx: &Ctx, back: Back) -> Result<Next, End> {
+    interrupted(env)?;
+    let id = cx.id;
+    let label = &env.cfg.needs_review_label;
+    // What the station sees: the plan from its first section on (no record header, no word of a revision) cut of its faults
+    // (refused when it cannot be cut), and no record of the factory.
+    let plan = plan_without_faults(&bare(&cx.plan)).map_err(End::Failed)?;
+    let mut issue = cx.text.clone();
+    issue.comments.retain(|c| !c.body.trim_start().starts_with(RECORD_START));
+    let brief = Brief { issue: &issue, plan: &plan, flow: Flow::Tests, dir: &cx.ws.dir, head: &cx.head, port: cx.ws.port };
+    let (report, findings) = match back {
+        Back::Nothing => ("", ""),
+        Back::Report(report) => (report, ""),
+        Back::Findings(findings) => ("", findings),
+    };
+    let written = ask(env, id, "test-writer", || env.stations.test_writer(&brief, report, findings))?;
+    let done = match written.answer {
+        TestWriterAnswer::Question(question) => return handed(env, id, label, None, &question),
+        TestWriterAnswer::Done(done) => done,
+    };
+    let filed = file_bugs(env, cx, &done.bugs)?;
+    if done.tests.is_empty() {
+        let issues = if filed.is_empty() { "No bug was filed either.".to_string() } else { format!("Issues filed from its bugs: {}.", names(&filed)) };
+        return handed(env, id, label, None, &format!("The test-writer wrote no tests, so nothing was imported. {issues} Its notes: {}", done.notes));
+    }
+    let Some(bundle) = written.bundle else {
+        return handed(env, id, label, None, &format!("The test-writer made no commits. Its notes: {}", done.notes));
+    };
+    let imported = match env.git.import(&cx.ws.dir, Flow::Tests, &bundle, &cx.head) {
+        Ok(imported) => imported,
+        Err(ImportRefusal(reasons)) => {
+            return handed(env, id, label, None, &format!("The test-writer's commits were refused, so nothing was imported:\n- {}", reasons.join("\n- ")));
+        }
+    };
+    if imported.commits.is_empty() {
+        return handed(env, id, label, None, &format!("The test-writer's commits changed nothing. Its notes: {}", done.notes));
+    }
+    if done.head != imported.head {
+        return handed(
+            env,
+            id,
+            label,
+            None,
+            &format!("The test-writer reported the head {} but the worktree is at {}; nothing was gated or pushed.", done.head, imported.head),
+        );
+    }
+    let mut meta = load_meta(env, id)?;
+    meta.notes = redact(&done.notes, env.secrets);
+    save_meta(env, id, &meta)?;
+    Ok(Next::Again(format!("the test-writer's {} commit(s) imported, head {}; {} bug(s) filed", imported.commits.len(), imported.head, filed.len())))
+}
+
+fn names(filed: &[BugRef]) -> String {
+    filed.iter().map(|b| format!("{} ({})", b.key, b.test)).collect::<Vec<_>>().join(", ")
+}
+
+/// Files each bug once: an issue of that title already related to this one is the bug's. The keys are kept for the record and
+/// the PR as they are filed, so a pass killed after some of them finds the rest and the list.
+fn file_bugs(env: &ImplementEnv, cx: &Ctx, bugs: &[treadle_core::implement_answers::Bug]) -> Result<Vec<BugRef>, End> {
+    let id = cx.id;
+    let mut meta = load_meta(env, id)?;
+    let mut filed = Vec::new();
+    for bug in bugs {
+        let title = redact(&format!("Bug found by the tests of {id}: {}", bug.test), env.secrets);
+        let at = |e: crate::source::SourceError| End::Failed(format!("{id}: the bug found by {} could not be filed: {e}", bug.test));
+        let key = match env.creator.find_filed(id, &title).map_err(at)? {
+            Some(key) => key,
+            None => {
+                interrupted(env)?;
+                let description = redact(
+                    &format!(
+                        "Found by the tests flow of {id}, which writes tests of code that already works.\n\nTest: {}\nCode: {}\n\nFailure:\n{}\n",
+                        bug.test, bug.code, bug.failure
+                    ),
+                    env.secrets,
+                );
+                let project = cx.raw.project_id.clone().unwrap_or_default();
+                env.creator.create_in_triage(&env.cfg.linear_team, &project, &title, &description, id).map_err(at)?
+            }
+        };
+        let found = BugRef { key, test: redact(&bug.test, env.secrets) };
+        if !meta.bugs.iter().any(|b| b.key == found.key) {
+            meta.bugs.push(found.clone());
+            save_meta(env, id, &meta)?;
+        }
+        filed.push(found);
+    }
+    Ok(filed)
+}
+
+// ---------------------------------------------------------------------------------------------------------- the replan
+
+/// The planner replaces `## Faults` once: its plan must pass the plan checks, differ from the old one in that section only
+/// and pass `gate.py faults`; then it is posted as a new plan record. Anything else is a hand-back with the full report.
+fn replan(env: &ImplementEnv, cx: &Ctx, full: &str) -> Result<Next, End> {
+    interrupted(env)?;
+    let id = cx.id;
+    let label = &env.cfg.needs_review_label;
+    let mut issue = cx.text.clone();
+    issue.comments.retain(|c| !c.body.trim_start().starts_with(RECORD_START));
+    let brief = Brief { issue: &issue, plan: &cx.plan, flow: Flow::Tests, dir: &cx.ws.dir, head: &cx.head, port: cx.ws.port };
+    let reply = match env.stations.replan(&brief, full) {
+        Ran::Done(reply) => redact(&reply, env.secrets),
+        Ran::Bad(why) | Ran::Failed(why) => return failed(why),
+        Ran::Stop(stop) => return Err(End::Stop(stop)),
+    };
+    let hand = |why: &str| handed(env, id, label, None, &format!("{why}\nThe tests gate's full report:\n{full}"));
+    let plan = match parse_reply(&reply) {
+        Err(why) => return hand(&format!("The planner's reply to the request for new faults cannot be used: {why}.")),
+        Ok(Reply::Question(question)) => return hand(&format!("The planner asked instead of replacing the faults: {question}")),
+        Ok(Reply::Plan(plan)) => plan,
+    };
+    let problems = check_plan(treadle_core::triage::Flow::Tests, &plan);
+    if !problems.is_empty() {
+        return hand(&format!("The planner's revised plan fails its checks:\n- {}", problems.join("\n- ")));
+    }
+    let (old, new) = (without_faults_text(&cx.plan), without_faults_text(&plan));
+    if old.is_err() || old != new {
+        return hand("The planner's revised plan changes more than its ## Faults, which is all it may replace.");
+    }
+    match env.faults.check(&plan, has_browser_test(&plan)) {
+        FaultsOutcome::Passed => {}
+        FaultsOutcome::Failed(report) => return hand(&format!("The planner's new faults fail the faults gate:\n{report}")),
+        FaultsOutcome::NeedsSetup(command) => {
+            return handed(
+                env,
+                id,
+                &env.cfg.needs_setup_label,
+                None,
+                &format!("The faults check needs cargo-mutants. Install it with: {command}\nThe tests gate's full report:\n{full}"),
+            );
+        }
+        FaultsOutcome::Unavailable(why) => return failed(format!("the faults gate for the revised plan: {why}")),
+    }
+    interrupted(env)?;
+    let body = implement_text::plan_revised(&bare(&plan));
+    let now = env.reader.issue(id).map_err(|e| End::Failed(format!("{id} could not be read again: {e}")))?;
+    let newest = now
+        .comments
+        .iter()
+        .filter_map(|c| parse_record(c).map(|r| (r, c)))
+        .filter(|(r, _)| env.trust.counts(r) && matches!(r.kind, RecordKind::Plan))
+        .max_by_key(|(r, _)| key(r));
+    if !newest.is_some_and(|(_, c)| c.body.trim_end() == body.trim_end()) {
+        env.writer.post_comment(id, &body).map_err(|e| End::Failed(format!("{id}: the revised plan could not be posted: {e}")))?;
+    }
+    Ok(Next::Again("the faults were revised; the tests gate runs again".to_string()))
+}
+
+// ------------------------------------------------------------------------------------------------------------ the PR
+
+/// What the tests flow adds to the PR: the Proof table's rows, the faults nothing caught, the bugs filed.
+pub(super) struct Extras {
+    pub proof: Vec<ProofItem>,
+    pub unknowns: Vec<String>,
+}
+
+/// Reads the `tests` record's full report: `caught: <test>: <n> fault(s), the first: <a>; <b>` is a row of test -> fault,
+/// `not caught by any new test: <fault>` an uncaught fault.
+pub(super) fn pr_extras(env: &ImplementEnv, cx: &Ctx) -> Result<Extras, End> {
+    let mut proof = Vec::new();
+    for line in gate_report(cx).unwrap_or_default().lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("caught: ")
+            && let Some((head, faults)) = rest.split_once(", the first: ")
+            && let Some((test, _count)) = head.rsplit_once(": ")
+        {
+            let fault = faults.split("; ").next().unwrap_or(faults);
+            proof.push(ProofItem::TestFault { test: test.to_string(), fault: fault.to_string() });
+        } else if let Some(fault) = line.strip_prefix("not caught by any new test: ") {
+            proof.push(ProofItem::Uncaught { fault: fault.to_string() });
+        }
+    }
+    let meta = load_meta(env, cx.id)?;
+    let unknowns = meta.bugs.iter().map(|b| format!("Bug filed: {} ({})", b.key, b.test)).collect();
+    Ok(Extras { proof, unknowns })
+}
