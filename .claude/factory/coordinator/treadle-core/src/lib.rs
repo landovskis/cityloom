@@ -13,6 +13,7 @@ pub mod intake_text;
 pub mod merge_plan;
 pub mod place;
 pub mod plan_check;
+pub mod pr_text;
 pub mod provider;
 pub mod queue;
 pub mod record;
