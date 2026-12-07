@@ -52,6 +52,8 @@ const MAX_ACTIONS: usize = 16;
 const SHOWN: usize = 6000;
 /// The author of the station-less hand-back's header.
 const STATION: &str = "implement";
+/// A factory record's first words.
+const RECORD_START: &str = "**Factory \u{b7} ";
 
 /// Round counters of `implement_rounds`.
 pub const GREEN: &str = "green";
@@ -451,7 +453,13 @@ fn work_issue(env: &ImplementEnv, raw: &RawIssue) -> (End, Vec<String>) {
     (End::Waiting(format!("{MAX_ACTIONS} actions in one pass; the next pass goes on")), actions)
 }
 
-/// A person's comment later than the newest hand-back is a "continue": every counter of the issue starts again, once per such
+/// A "continue" is a plain comment of an allowed author (the person who runs the factory, who may share Treadle's own account):
+/// not a factory record, which Treadle itself writes, and not a stranger's word, which lifts no bound.
+fn is_continue(env: &ImplementEnv, c: &treadle_core::record::Comment) -> bool {
+    env.cfg.allowed_authors.contains(&c.author) && parse_record(c).is_none() && !c.body.trim_start().starts_with(RECORD_START)
+}
+
+/// A person's comment later than the newest hand-back is a "continue" (see `is_continue`): every counter of the issue starts again, once per such
 /// comment. The counters of the merge station live as long as the PR, so without this an issue handed back for them could never
 /// be taken up again.
 fn continue_check(env: &ImplementEnv, facts: &IssueFacts, text: &IssueText) -> Result<(), String> {
@@ -460,8 +468,7 @@ fn continue_check(env: &ImplementEnv, facts: &IssueFacts, text: &IssueText) -> R
     else {
         return Ok(());
     };
-    let Some(person) = text.comments.iter().filter(|c| c.created_at > handed && !env.cfg.allowed_authors.contains(&c.author)).map(|c| c.created_at).max()
-    else {
+    let Some(person) = text.comments.iter().filter(|c| c.created_at > handed && is_continue(env, c)).map(|c| c.created_at).max() else {
         return Ok(());
     };
     let seen = env.store.mark(id, "continued").map_err(|e| e.to_string())?;
@@ -1020,10 +1027,13 @@ fn publish_and_open(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> Result<Next,
                 )));
             }
             interrupted(env)?;
+            // The mark comes BEFORE the open: a pass killed after the PR exists and before it could note a half-written body
+            // still finds the mark. It is cleared once the open says the body is whole.
+            env.store.set_mark(id, "pr-body-pending", 1).map_err(|e| End::Failed(e.to_string()))?;
             match env.pubr.open_or_edit_pr(&cx.raw.branch, &cx.raw.title_or(cx), &input).map_err(|e| pr_end(&e))? {
                 PrWrite::Opened { number, url, body_pending, .. } => {
-                    if body_pending {
-                        env.store.set_mark(id, "pr-body-pending", i64::try_from(number).unwrap_or(0)).map_err(|e| End::Failed(e.to_string()))?;
+                    if !body_pending {
+                        env.store.set_mark(id, "pr-body-pending", 0).map_err(|e| End::Failed(e.to_string()))?;
                     }
                     (number, url)
                 }
@@ -1098,37 +1108,39 @@ fn section(plan: &str, name: &str) -> Vec<String> {
 /// The PR's words, built from the plan and the evidence; the gate's output becomes the Proof (the report first).
 fn pr_input(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> PrInput {
     let base = env.cfg.evidence_branch.as_str();
+    // Every word of the body passes through `redact`: a station's reply or a captured text may hold a token's value.
+    let r = |t: &str| redact(t, env.secrets);
     let url_of = |file: &str| evidence_url(&env.cfg.repo, base, cx.id, &cx.head, file);
     let proof_of = |n: u32| -> String {
         let behaviours: Vec<&str> = saved.proof.iter().filter(|(_, steps)| steps.contains(&u64::from(n))).map(|(b, _)| b.as_str()).collect();
-        if behaviours.is_empty() { String::new() } else { format!(" (shows: {})", behaviours.join("; ")) }
+        if behaviours.is_empty() { String::new() } else { format!(" (shows: {})", r(&behaviours.join("; "))) }
     };
     let proof = saved
         .shots
         .iter()
         .map(|shot| {
-            let caption = format!("{}{}", shot.caption, proof_of(shot.n));
+            let caption = format!("{}{}", r(&shot.caption), proof_of(shot.n));
             let url = url_of(&shot.file);
             let is_image = shot.file.rsplit('.').next().is_some_and(|ext| matches!(ext.to_ascii_lowercase().as_str(), "png" | "jpg" | "jpeg" | "gif" | "webp"));
             match (&shot.text, is_image) {
                 (None, _) | (_, true) => ProofItem::Image { step: Some(shot.n), caption, url },
-                (Some(text), false) if shot.n == 1 => ProofItem::Report { caption, text: text.clone(), url },
-                (Some(text), false) => ProofItem::Text { step: Some(shot.n), caption, text: text.clone(), url },
+                (Some(text), false) if shot.n == 1 => ProofItem::Report { caption, text: r(text), url },
+                (Some(text), false) => ProofItem::Text { step: Some(shot.n), caption, text: r(text), url },
             }
         })
         .collect();
-    let behaviours = section(&cx.plan, "Change");
+    let behaviours: Vec<String> = section(&cx.plan, "Change").iter().map(|b| r(b)).collect();
     let mut unknowns = Vec::new();
     if !saved.skipped.is_empty() {
-        unknowns.push(format!("Not shown, as not evidence-bearing: {}", saved.skipped.join(", ")));
+        unknowns.push(r(&format!("Not shown, as not evidence-bearing: {}", saved.skipped.join(", "))));
     }
-    let out_of_scope = section(&cx.plan, "Out of scope").join("\n");
+    let out_of_scope = r(&section(&cx.plan, "Out of scope").join("\n"));
     PrInput {
         key: cx.id.to_string(),
-        issue_title: cx.text.title.clone(),
+        issue_title: r(&cx.text.title),
         flow: Flow::Docs,
-        what_it_does: behaviours.first().cloned().unwrap_or_else(|| cx.text.title.clone()),
-        behaviours: if behaviours.is_empty() { vec![cx.text.title.clone()] } else { behaviours },
+        what_it_does: behaviours.first().cloned().unwrap_or_else(|| r(&cx.text.title)),
+        behaviours: if behaviours.is_empty() { vec![r(&cx.text.title)] } else { behaviours },
         proof,
         risk_surface: "Documentation pages only; no product code changes".to_string(),
         risk_level: RiskLevel::Low,

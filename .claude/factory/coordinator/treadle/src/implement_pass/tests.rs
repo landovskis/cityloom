@@ -87,6 +87,9 @@ struct World {
     nwrites: Cell<usize>,
     fail_at: Cell<Option<usize>>,
     kill: Cell<bool>,
+    /// A kill that fires right AFTER write n was applied (the write is in, the pass's bookkeeping is not).
+    kill_after: Cell<Option<usize>>,
+    inputs: RefCell<Vec<String>>,
     dir: std::path::PathBuf,
 }
 
@@ -102,6 +105,8 @@ impl World {
             nwrites: Cell::new(0),
             fail_at: Cell::new(None),
             kill: Cell::new(false),
+            kill_after: Cell::new(None),
+            inputs: RefCell::default(),
             dir: dir.to_path_buf(),
         };
         w.add_comment("bot", &format!("**Factory \u{b7} triage: feasible**\n{flow_line}\nbuild it"));
@@ -129,6 +134,13 @@ impl World {
         }
         self.writes.borrow_mut().push(what.replace(&sha(1), "H1").replace(&sha(2), "H2").replace(&sha(3), "H3"));
         Ok(())
+    }
+
+    /// The kill that comes after a write applied: armed with `kill_after`, fired by the write's own fake.
+    fn after_write(&self) {
+        if self.kill_after.get() == Some(self.nwrites.get()) {
+            panic!("killed after write {}", self.nwrites.get());
+        }
     }
 
     fn call(&self, what: &str) {
@@ -317,6 +329,7 @@ impl Publisher for World {
 
     fn publish_evidence(&self, _: &str, head: &str, _: &Path, names: &[String]) -> Result<Vec<String>, String> {
         self.write(&format!("evidence {head}"))?;
+        self.after_write();
         Ok(names.iter().map(|n| format!("https://x/{n}")).collect())
     }
 
@@ -328,16 +341,21 @@ impl Publisher for World {
         Ok(Found { pr: s.pr.clone().map(|p| PrRef { author_is_bot: s.pr_bot, ..p }), ignored_forks: s.pr_forks.clone() })
     }
 
-    fn open_or_edit_pr(&self, _: &str, _: &str, _: &PrInput) -> Result<PrWrite, PrError> {
+    fn open_or_edit_pr(&self, _: &str, _: &str, input: &PrInput) -> Result<PrWrite, PrError> {
         self.write("pr open").map_err(PrError::Failed)?;
+        self.inputs.borrow_mut().push(format!("{input:?}"));
         let mut s = self.s.borrow_mut();
         let head = s.pushed.clone().unwrap();
         let url = s.pr_url.clone().unwrap_or_else(|| PR_URL.to_string());
         s.pr = Some(PrRef { number: 9, url: url.clone(), head, author_is_bot: true });
-        Ok(PrWrite::Opened { number: 9, url, body_pending: s.body_pending, ignored_forks: vec![] })
+        drop(s);
+        self.after_write();
+        let s = self.s.borrow();
+        Ok(PrWrite::Opened { number: 9, url: s.pr.clone().unwrap().url, body_pending: s.body_pending, ignored_forks: vec![] })
     }
 
-    fn edit_pr(&self, number: u64, _: &PrInput) -> Result<(), PrError> {
+    fn edit_pr(&self, number: u64, input: &PrInput) -> Result<(), PrError> {
+        self.inputs.borrow_mut().push(format!("{input:?}"));
         self.write(&format!("pr edit #{number}")).map_err(PrError::Failed)
     }
 }
@@ -401,6 +419,7 @@ struct Rig {
     trust: Trust,
     now: Cell<i64>,
     stop: Cell<bool>,
+    secrets: RefCell<Vec<String>>,
     _tmp: tempfile::TempDir,
 }
 
@@ -436,6 +455,7 @@ impl Rig {
             trust: Trust::new(["bot".to_string()]),
             now: Cell::new(1_800_000_000),
             stop: Cell::new(false),
+            secrets: RefCell::default(),
             _tmp: tmp,
         }
     }
@@ -443,6 +463,7 @@ impl Rig {
     fn run_with(&self, opts: ImplementOpts) -> ImplementReport {
         let now = || self.now.get();
         let interrupted = || self.stop.get();
+        let secrets = self.secrets.borrow().clone();
         let env = ImplementEnv {
             cfg: &self.cfg,
             trust: &self.trust,
@@ -462,7 +483,7 @@ impl Rig {
             store: &self.store,
             now: &now,
             interrupted: &interrupted,
-            secrets: &[],
+            secrets: &secrets,
         };
         implement_once(&env, &opts)
     }
@@ -962,7 +983,7 @@ fn a_persons_comment_after_a_hand_back_resets_the_counters_once() {
     // Nobody has answered: the counters stay.
     rig.run();
     assert_eq!(rig.store.round(ID, "merge-fix").unwrap(), 1);
-    rig.w.add_comment("alex", "Use the about page; carry on.");
+    rig.w.add_comment("bot", "Use the about page; carry on.");
     rig.w.s.borrow_mut().writers.push_back(Ran::Done(Written { answer: WriterAnswer::Question("Which page now?".into()), bundle: None }));
     rig.run();
     for kind in [GREEN, EVIDENCE, "merge-fix", "merge-main", "merge-rerun"] {
@@ -973,4 +994,78 @@ fn a_persons_comment_after_a_hand_back_resets_the_counters_once() {
     rig.w.s.borrow_mut().labels.clear();
     rig.run();
     assert_eq!(rig.store.round(ID, "merge-fix").unwrap(), 1);
+}
+
+#[test]
+fn a_stranger_s_comment_after_a_hand_back_does_not_reset_the_counters() {
+    let rig = Rig::new();
+    rig.w.s.borrow_mut().writers.push_back(Ran::Done(Written { answer: WriterAnswer::Question("Which page?".into()), bundle: None }));
+    rig.run();
+    rig.w.s.borrow_mut().labels.clear();
+    rig.store.bump_round(ID, "merge-fix").unwrap();
+    rig.w.add_comment("stranger", "Use the about page; carry on.");
+    rig.w.s.borrow_mut().writers.push_back(Ran::Done(Written { answer: WriterAnswer::Question("Which page now?".into()), bundle: None }));
+    rig.run();
+    assert_eq!(rig.store.round(ID, "merge-fix").unwrap(), 1, "an untrusted author cannot lift the bounds");
+}
+
+#[test]
+fn the_factorys_own_records_after_a_hand_back_are_not_a_continue() {
+    let rig = Rig::new();
+    rig.w.s.borrow_mut().writers.push_back(Ran::Done(Written { answer: WriterAnswer::Question("Which page?".into()), bundle: None }));
+    rig.run();
+    rig.w.s.borrow_mut().labels.clear();
+    rig.store.bump_round(ID, "merge-fix").unwrap();
+    // Treadle's own account, a record that is not a hand-back: not a person's word.
+    rig.w.add_comment("bot", "**Factory \u{b7} PR** https://github.com/o/r/pull/9");
+    rig.w.add_comment("bot", "**Factory \u{b7} something new** text");
+    rig.w.s.borrow_mut().writers.push_back(Ran::Done(Written { answer: WriterAnswer::Question("Which page now?".into()), bundle: None }));
+    rig.run();
+    assert_eq!(rig.store.round(ID, "merge-fix").unwrap(), 1);
+}
+
+#[test]
+fn a_secret_inside_an_evidence_proof_behaviour_never_reaches_the_pr_body() {
+    let rig = Rig::new();
+    rig.secrets.borrow_mut().push("s3cr3t-token-value".to_string());
+    rig.w.s.borrow_mut().evidence.push_back(Ran::Done(EvidenceAnswer {
+        verdict: EvidenceVerdict::Pass,
+        gaps: vec![],
+        proof: vec![Proof { behaviour: "the page shows s3cr3t-token-value".into(), steps: vec![1, 2] }],
+    }));
+    rig.run();
+    let inputs = rig.w.inputs.borrow().join("\n");
+    assert!(inputs.contains("the page shows"), "the proof is in the body: {inputs}");
+    assert!(!inputs.contains("s3cr3t-token-value"), "{inputs}");
+}
+
+#[test]
+fn a_kill_after_the_pr_opened_and_before_its_bookkeeping_still_gets_its_body_fixed() {
+    let rig = Rig::new();
+    rig.w.s.borrow_mut().body_pending = true;
+    // Write 5 is the PR open: it applies, then the pass dies before it can note that the body is half written.
+    rig.w.kill_after.set(Some(5));
+    let killed = catch_unwind(AssertUnwindSafe(|| rig.run()));
+    assert!(killed.is_err());
+    assert_eq!(rig.w.written().last().map(String::as_str), Some("pr open"));
+    rig.w.kill_after.set(None);
+    rig.run();
+    let w = rig.w.written();
+    assert_eq!(w.iter().filter(|x| x.as_str() == "pr open").count(), 1, "{w:?}");
+    assert_eq!(w.iter().filter(|x| x.starts_with("pr edit #9")).count(), 1, "the body is written again once: {w:?}");
+    rig.run();
+    assert_eq!(rig.w.written().iter().filter(|x| x.starts_with("pr edit #9")).count(), 1);
+}
+
+#[test]
+fn a_kill_after_the_evidence_was_published_and_before_its_mark_publishes_it_again_harmlessly() {
+    let rig = Rig::new();
+    // Write 4 is the evidence publish. The real publisher finds the same files on the branch and adds nothing.
+    rig.w.kill_after.set(Some(4));
+    assert!(catch_unwind(AssertUnwindSafe(|| rig.run())).is_err());
+    rig.w.kill_after.set(None);
+    rig.run();
+    let w = rig.w.written();
+    assert_eq!(w.iter().filter(|x| x.starts_with("pr open")).count(), 1, "{w:?}");
+    assert_eq!(w.last().unwrap(), &format!("comment **Factory \u{b7} PR** {PR_URL}"));
 }
