@@ -15,6 +15,14 @@ use crate::source::SecretString;
 const GIT_TIMEOUT: Duration = Duration::from_secs(300);
 const PUSH_TIMEOUT: Duration = Duration::from_secs(600);
 
+/// The identity of the evidence commits, fixed and exact: an unattended pass has no person's `user.name`, and a
+/// commit must not depend on whatever the host's git configuration says.
+const EVIDENCE_NAME: &str = "user.name=Treadle";
+const EVIDENCE_EMAIL: &str = "user.email=treadle@users.noreply.github.com";
+/// The name every scratch worktree directory and scratch branch of the evidence publisher starts with; the
+/// allow-list removes or deletes nothing else.
+pub const SCRATCH_PREFIX: &str = "treadle-evidence-";
+
 /// The inline credential helper: it reads the token from the command's environment, so the token is
 /// never in argv. `$GH_TOKEN` here is the literal text, expanded by the helper's shell.
 const CREDENTIAL_HELPER: &str = "credential.helper=!f() { echo username=x-access-token; echo \"password=$GH_TOKEN\"; }; f";
@@ -66,13 +74,40 @@ fn branch_ok(branch: &str) -> bool {
         && !branch.ends_with(['/', '.'])
 }
 
+/// A scratch worktree directory of the evidence publisher: a path with a component that starts with [`SCRATCH_PREFIX`].
+fn scratch_dir(dir: &str) -> bool {
+    plain(dir) && Path::new(dir).components().any(|c| c.as_os_str().to_str().is_some_and(|c| c.starts_with(SCRATCH_PREFIX)))
+}
+
+/// A scratch branch of the evidence publisher.
+fn scratch_branch(name: &str) -> bool {
+    name.starts_with(SCRATCH_PREFIX) && branch_ok(name) && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+/// `clm-<digits>`: the one folder the evidence publisher stages.
+fn evidence_folder(name: &str) -> bool {
+    name.strip_prefix("clm-").is_some_and(|n| !n.is_empty() && n.len() <= 9 && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `refs/heads/<b>:refs/remotes/origin/<b>`: a fetch of one branch into its remote-tracking ref, never forced.
+fn tracking_refspec(refspec: &str) -> bool {
+    refspec
+        .split_once(':')
+        .is_some_and(|(src, dst)| src.strip_prefix("refs/heads/").is_some_and(|b| branch_ok(b) && dst.strip_prefix("refs/remotes/origin/") == Some(b)))
+}
+
 /// The one allow-list. `args` is the full argument list after `git`.
 fn check(args: &[String]) -> Result<()> {
     let mut rest = args;
     // Leading `-c key=value` pairs: only these exact settings.
     while rest.first().map(String::as_str) == Some("-c") {
         match rest.get(1).map(String::as_str) {
-            Some("rerere.enabled=false") | Some("credential.helper=") | Some(CREDENTIAL_HELPER) => rest = &rest[2..],
+            Some("rerere.enabled=false")
+            | Some("credential.helper=")
+            | Some(CREDENTIAL_HELPER)
+            | Some(EVIDENCE_NAME)
+            | Some(EVIDENCE_EMAIL)
+            | Some("commit.gpgsign=false") => rest = &rest[2..],
             other => return refuse(format!("-c {}", other.unwrap_or(""))),
         }
     }
@@ -87,6 +122,18 @@ fn check(args: &[String]) -> Result<()> {
         ["rev-parse", "--verify", rev] => plain(rev),
         ["merge-base", x, y] => plain(x) && plain(y),
         ["worktree", "add", "-b", branch, dir, start] => branch_ok(branch) && plain(dir) && plain(start),
+        // The evidence publisher's scratch worktree: detached, in a directory named for it, removed again.
+        ["worktree", "add", "--detach", dir, start] => scratch_dir(dir) && plain(start),
+        ["worktree", "add", "--detach", "--no-checkout", dir, start] => scratch_dir(dir) && plain(start),
+        ["worktree", "remove", "--force", dir] => scratch_dir(dir),
+        ["worktree", "prune"] => true,
+        ["checkout", "--orphan", name] => scratch_branch(name),
+        ["branch", "-D", name] => scratch_branch(name),
+        // Empties the index only (the working tree is never touched): an orphan branch starts with no files.
+        ["rm", "-r", "-q", "--cached", "--", "."] => true,
+        ["add", "--", folder] => evidence_folder(folder),
+        ["commit", "--no-verify", "-q", "-m", message] => message.starts_with("Evidence for CLM-") && !message.contains(['\n', '\0']) && message.len() <= 200,
+        ["fetch", "-q", "origin", refspec] => tracking_refspec(refspec),
         ["worktree", "list", "--porcelain"] => true,
         ["branch", "--show-current"] => true,
         ["rev-parse", "--absolute-git-dir"] => true,
@@ -132,10 +179,12 @@ fn check_push(args: &[&str]) -> Result<()> {
         return refuse("a push goes to origin");
     }
     let Some((src, dst)) = refspec.split_once(':') else { return refuse("push refspec must be refs/heads/<branch>:refs/heads/<branch>") };
-    let (Some(src), Some(dst)) = (src.strip_prefix("refs/heads/"), dst.strip_prefix("refs/heads/")) else {
+    let Some(dst) = dst.strip_prefix("refs/heads/") else {
         return refuse("a push goes to refs/heads/<branch> of the issue");
     };
-    if src != dst || !branch_ok(dst) {
+    // `HEAD:refs/heads/<branch>` is the evidence publisher's push from its scratch worktree; never with a lease.
+    let src_ok = if src == "HEAD" { lease.is_none() } else { src.strip_prefix("refs/heads/") == Some(dst) };
+    if !src_ok || !branch_ok(dst) {
         return refuse("a push goes to refs/heads/<branch> of the issue");
     }
     if let Some((lease_branch, _)) = lease
@@ -288,6 +337,87 @@ impl GitHost<'_> {
             Err(failure) => match self.git(&["rebase", "--abort"]) {
                 Ok(_) => Ok(RebaseOutcome::Conflict),
                 // Nothing was in progress: the rebase never started (a bad ref, a dirty tree).
+                Err(_) => Err(failure),
+            },
+        }
+    }
+
+    /// Adds the evidence publisher's scratch worktree at `start`, detached; `checkout` false leaves it empty (no index,
+    /// no files), the start of an orphan branch.
+    pub fn scratch_worktree_add(&self, dir: &Path, start: &str, checkout: bool) -> Result<()> {
+        let dir = dir.to_string_lossy();
+        if checkout {
+            self.git(&["worktree", "add", "--detach", &dir, start])
+        } else {
+            self.git(&["worktree", "add", "--detach", "--no-checkout", &dir, start])
+        }
+        .map(drop)
+    }
+
+    /// Removes a scratch worktree (forced: it holds the files being published) from this repository.
+    pub fn scratch_worktree_remove(&self, dir: &Path) -> Result<()> {
+        self.git(&["worktree", "remove", "--force", &dir.to_string_lossy()]).map(drop)
+    }
+
+    /// Forgets the registration of worktrees whose directory is gone.
+    pub fn worktree_prune(&self) -> Result<()> {
+        self.git(&["worktree", "prune"]).map(drop)
+    }
+
+    /// Starts an unborn branch with no history on the scratch worktree's HEAD (`name` starts with [`SCRATCH_PREFIX`]).
+    pub fn checkout_orphan(&self, name: &str) -> Result<()> {
+        self.git(&["checkout", "--orphan", name]).map(drop)
+    }
+
+    /// Empties the index of the scratch worktree, leaving its files alone (`git rm -r --cached`): `checkout --orphan` keeps
+    /// the tree of the commit it started from staged.
+    pub fn unstage_all(&self) -> Result<()> {
+        self.git(&["rm", "-r", "-q", "--cached", "--", "."]).map(drop)
+    }
+
+    /// Deletes a scratch branch (`name` starts with [`SCRATCH_PREFIX`]; no other branch can be deleted).
+    pub fn delete_scratch_branch(&self, name: &str) -> Result<()> {
+        self.git(&["branch", "-D", name]).map(drop)
+    }
+
+    /// Stages the one folder `clm-<n>`.
+    pub fn add_evidence_folder(&self, folder: &str) -> Result<()> {
+        self.git(&["add", "--", folder]).map(drop)
+    }
+
+    /// Commits what is staged, with the fixed identity and no hooks (the scratch worktree shares the main checkout's).
+    pub fn commit_evidence(&self, message: &str) -> Result<()> {
+        let args: Vec<String> = ["-c", EVIDENCE_NAME, "-c", EVIDENCE_EMAIL, "-c", "commit.gpgsign=false", "commit", "--no-verify", "-q", "-m", message]
+            .iter()
+            .map(|a| a.to_string())
+            .collect();
+        self.run_args(&args, None).map(drop)
+    }
+
+    /// Fetches `branch` of `origin` into `refs/remotes/origin/<branch>` (not forced).
+    pub fn fetch_branch(&self, branch: &str) -> Result<()> {
+        self.git(&["fetch", "-q", "origin", &format!("refs/heads/{branch}:refs/remotes/origin/{branch}")]).map(drop)
+    }
+
+    /// Pushes the checked-out commit of a scratch worktree to `refs/heads/<branch>` of `origin`, never forced; the
+    /// caller names the evidence branch and nothing else.
+    pub fn push_head(&self, branch: &str, token: &SecretString) -> Result<()> {
+        let mut args: Vec<String> = ["-c", "credential.helper=", "-c", CREDENTIAL_HELPER, "push"].iter().map(|a| a.to_string()).collect();
+        args.push("origin".to_string());
+        args.push(format!("HEAD:refs/heads/{branch}"));
+        self.run_args(&args, Some(token)).map(drop)
+    }
+
+    /// `rebase_onto` for the evidence publisher's scratch worktree: the same rebase and abort, with the fixed identity
+    /// of its commits (a rebase writes commits, and an unattended pass has no `user.name`).
+    pub fn rebase_evidence_onto(&self, base: &str) -> Result<RebaseOutcome> {
+        let identity = ["-c", EVIDENCE_NAME, "-c", EVIDENCE_EMAIL, "-c", "commit.gpgsign=false", "-c", "rerere.enabled=false"];
+        let mut args: Vec<String> = identity.iter().map(|a| a.to_string()).collect();
+        args.extend(["rebase".to_string(), base.to_string()]);
+        match self.run_args(&args, None) {
+            Ok(_) => Ok(RebaseOutcome::Done),
+            Err(failure) => match self.git(&["rebase", "--abort"]) {
+                Ok(_) => Ok(RebaseOutcome::Conflict),
                 Err(_) => Err(failure),
             },
         }
@@ -464,6 +594,62 @@ mod tests {
             vec!["rev-parse", "--git-dir"],
             vec!["rev-parse", "--absolute-git-dir", "extra"],
             vec!["rev-parse", "--show-toplevel"],
+            // The evidence publisher's rows: each exact shape, nothing near it.
+            vec!["worktree", "add", "--detach", "/w/clm-7", "HEAD"],
+            vec!["worktree", "add", "--detach", "/tmp/treadle-evidence-x/wt", "-f"],
+            vec!["worktree", "add", "--detach", "--no-checkout", "/w/clm-7", "HEAD"],
+            vec!["worktree", "add", "--detach", "/tmp/treadle-evidence-x/wt", "HEAD", "extra"],
+            vec!["worktree", "remove", "--force", "/w/clm-7"],
+            vec!["worktree", "remove", "--force", "/repo"],
+            vec!["worktree", "remove", "/tmp/treadle-evidence-x/wt"],
+            vec!["worktree", "prune", "--expire=now"],
+            vec!["checkout", "--orphan", "main"],
+            vec!["checkout", "--orphan", "clm-7-a"],
+            vec!["checkout", "--orphan", "treadle-evidence-x/../main"],
+            vec!["checkout", "treadle-evidence-x"],
+            vec!["branch", "-D", "clm-7-a-change"],
+            vec!["branch", "-D", "main"],
+            vec!["branch", "-D", "treadle-evidence-x", "main"],
+            vec!["branch", "-D", "treadle-evidence-x:y"],
+            vec!["rm", "-rf", "."],
+            vec!["rm", "-r", "-q", "."],
+            vec!["rm", "-r", "-q", "--cached", "--", "src"],
+            vec!["rm", "-r", "-q", "--cached", "."],
+            vec!["add", "."],
+            vec!["add", "-A"],
+            vec!["add", "--", "."],
+            vec!["add", "--", "-A"],
+            vec!["add", "--", "clm-7/x"],
+            vec!["add", "--", "clm-"],
+            vec!["add", "--", "clm-7", "other"],
+            vec!["add", "clm-7"],
+            vec!["commit", "-m", "x"],
+            vec!["commit", "--no-verify", "-q", "-m", "other message"],
+            vec!["commit", "--no-verify", "-q", "-m", "Evidence for CLM-1\nsecond line"],
+            vec!["commit", "--amend", "--no-verify", "-q", "-m", "Evidence for CLM-1"],
+            vec!["commit", "-q", "-m", "Evidence for CLM-1"],
+            vec!["-c", "user.name=Mallory", "commit", "--no-verify", "-q", "-m", "Evidence for CLM-1"],
+            vec!["-c", "core.hooksPath=/x", "commit", "--no-verify", "-q", "-m", "Evidence for CLM-1"],
+            vec!["fetch", "-q", "origin"],
+            vec!["fetch", "-q", "origin", "+refs/heads/b:refs/remotes/origin/b"],
+            vec!["fetch", "-q", "origin", "refs/heads/b:refs/remotes/origin/c"],
+            vec!["fetch", "-q", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["fetch", "-q", "origin", "refs/heads/main:refs/remotes/origin/main"],
+            vec!["fetch", "-q", "origin", "refs/heads/b:refs/remotes/origin/b", "refs/heads/c:refs/remotes/origin/c"],
+            vec!["fetch", "-q", "https://evil.example/r.git", "refs/heads/b:refs/remotes/origin/b"],
+            vec!["push", "origin", "HEAD:refs/heads/main"],
+            vec!["push", "origin", "HEAD:refs/heads/master"],
+            vec!["push", "origin", "HEAD:refs/tags/t"],
+            vec!["push", "origin", "HEAD:b"],
+            vec!["push", "origin", "HEAD"],
+            vec!["push", "origin", "+HEAD:refs/heads/b"],
+            vec!["push", "origin", "HEAD~1:refs/heads/b"],
+            vec!["push", "origin", "refs/heads/b:HEAD"],
+            vec!["push", "--force", "origin", "HEAD:refs/heads/b"],
+            vec!["push", "-f", "origin", "HEAD:refs/heads/b"],
+            vec!["push", &lease, "origin", "HEAD:refs/heads/b"],
+            vec!["push", "origin", "HEAD:refs/heads/b", "HEAD:refs/heads/c"],
+            vec!["push", "https://evil.example/r.git", "HEAD:refs/heads/b"],
             vec![],
         ];
         for row in rows {
@@ -496,6 +682,61 @@ mod tests {
         g.rev_list("a..b").unwrap();
         g.ff_only("refs/treadle/import/3").unwrap();
         g.delete_ref("refs/treadle/import/3").unwrap();
+    }
+
+    #[test]
+    fn the_evidence_methods_pass_the_allow_list_with_exactly_their_shapes() {
+        let shell = Recorder::new((0..11).map(|_| Recorder::ok("")).collect());
+        let g = host(&shell);
+        let scratch = Path::new("/tmp/treadle-evidence-Ab12/wt");
+        g.scratch_worktree_add(scratch, "origin/factory-evidence", true).unwrap();
+        g.scratch_worktree_add(scratch, "HEAD", false).unwrap();
+        g.checkout_orphan("treadle-evidence-Ab12").unwrap();
+        g.unstage_all().unwrap();
+        g.add_evidence_folder("clm-7").unwrap();
+        g.commit_evidence("Evidence for CLM-7 at 0123456789abcdef0123456789abcdef01234567").unwrap();
+        g.fetch_branch("factory-evidence").unwrap();
+        g.scratch_worktree_remove(scratch).unwrap();
+        g.worktree_prune().unwrap();
+        g.delete_scratch_branch("treadle-evidence-Ab12").unwrap();
+        let calls = shell.calls.borrow();
+        assert_eq!(calls[0].args, ["worktree", "add", "--detach", "/tmp/treadle-evidence-Ab12/wt", "origin/factory-evidence"]);
+        assert_eq!(calls[1].args, ["worktree", "add", "--detach", "--no-checkout", "/tmp/treadle-evidence-Ab12/wt", "HEAD"]);
+        assert_eq!(
+            calls[5].args,
+            [
+                "-c",
+                "user.name=Treadle",
+                "-c",
+                "user.email=treadle@users.noreply.github.com",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--no-verify",
+                "-q",
+                "-m",
+                "Evidence for CLM-7 at 0123456789abcdef0123456789abcdef01234567"
+            ]
+        );
+        assert_eq!(calls[6].args, ["fetch", "-q", "origin", "refs/heads/factory-evidence:refs/remotes/origin/factory-evidence"]);
+    }
+
+    #[test]
+    fn the_evidence_push_sends_head_to_the_named_branch_with_the_token_in_the_environment_only() {
+        let shell = Recorder::new(vec![Recorder::ok("")]);
+        let token = SecretString::new("ghs_SECRET".into());
+        host(&shell).push_head("factory-evidence", &token).unwrap();
+        let calls = shell.calls.borrow();
+        let tail: Vec<&str> = calls[0].args.iter().skip_while(|a| *a != "push").map(String::as_str).collect();
+        assert_eq!(tail, vec!["push", "origin", "HEAD:refs/heads/factory-evidence"]);
+        assert!(calls[0].args.iter().all(|a| !a.contains("ghs_SECRET")));
+        assert!(calls[0].env_only.as_ref().unwrap().contains(&("GH_TOKEN".to_string(), "ghs_SECRET".to_string())));
+        assert!(calls[0].secret_env.contains(&"GH_TOKEN".to_string()) && calls[0].shielded);
+        drop(calls);
+        assert!(host(&shell).push_head("main", &token).is_err());
+        assert!(host(&shell).push_head("-f", &token).is_err());
+        assert!(host(&shell).push_head("a:b", &token).is_err());
+        assert_eq!(shell.calls.borrow().len(), 1);
     }
 
     #[test]

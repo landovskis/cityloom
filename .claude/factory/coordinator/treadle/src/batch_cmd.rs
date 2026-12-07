@@ -22,6 +22,13 @@ impl Secret {
     }
 }
 
+#[cfg(test)]
+impl Secret {
+    pub fn for_test(value: &str) -> Secret {
+        Secret(value.to_string())
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MergeOutcome {
     Merged(String),

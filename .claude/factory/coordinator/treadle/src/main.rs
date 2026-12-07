@@ -19,6 +19,9 @@ mod gate_cmd;
 mod git_host;
 mod gitfacts;
 mod github;
+// Until the implement pass calls it (Task 18).
+#[allow(dead_code)]
+mod github_write;
 // Until the implement pass calls it (Task 12 onward).
 #[allow(dead_code)]
 mod import;
