@@ -65,7 +65,8 @@ pub fn glob(pattern: &str, path: &str) -> bool {
         }
     }
     out.push_str(")$");
-    Regex::new(&out).is_ok_and(|re| re.is_match(path))
+    // The pattern is escaped, so it always compiles; if it ever did not, panicking fails closed.
+    Regex::new(&out).expect("a glob translates to a valid regular expression").is_match(path)
 }
 
 fn any_glob(patterns: &[&str], path: &str) -> bool {
@@ -104,6 +105,9 @@ pub struct RawEntry {
 
 /// Parse `git diff --raw -z --no-renames`: `:<old mode> <new mode> <old sha> <new sha> <status> NUL <path> NUL` per file.
 pub fn parse_raw_diff(z: &[u8]) -> Result<Vec<RawEntry>, String> {
+    if z.last().is_some_and(|b| *b != 0) {
+        return Err("the raw diff is cut short: it does not end in NUL".into());
+    }
     let mut parts: Vec<&[u8]> = z.split(|b| *b == 0).collect();
     if parts.last().is_some_and(|p| p.is_empty()) {
         parts.pop();
@@ -192,8 +196,12 @@ pub fn check_import(flow: Flow, entries: &[RawEntry], bytes: u64, parent_ok: boo
         } else if old == ABSENT && new != "100644" {
             faults.push(format!("{path}: a new file with mode {new}, not 100644"));
         }
+        // The host's worktree may ignore case: a variant of a guarded path would land on the guarded file.
+        if path.to_lowercase() != *path && is_guarded(&path.to_lowercase()) && !is_guarded(path) {
+            faults.push(format!("{path}: a case variant of a guarded path ({}), which a case-insensitive worktree would write over", path.to_lowercase()));
+        }
         let flow_fault = match flow {
-            Flow::Code => (is_guarded(path)).then_some("a test file, a check or the factory's own file, which the implementer may not change"),
+            Flow::Code => is_guarded(path).then_some("a test file, a check or the factory's own file, which the implementer may not change"),
             Flow::Docs => {
                 if is_guarded(path) {
                     Some("a check, a test or the factory's own file, which the documentation flow may not change")
@@ -206,9 +214,7 @@ pub fn check_import(flow: Flow, entries: &[RawEntry], bytes: u64, parent_ok: boo
                 }
             }
             Flow::Tests => {
-                if TESTS_FLOW_FILES.contains(&path.as_str()) {
-                    None
-                } else if is_test_file(path) {
+                if TESTS_FLOW_FILES.contains(&path.as_str()) || is_test_file(path) {
                     deleted.then_some("a test, which the tests flow may add to but not delete")
                 } else if is_check(path) {
                     Some("a check or the factory's own file, which the tests flow may not change")
@@ -376,6 +382,42 @@ mod tests {
         assert_eq!(faults.len(), 4);
     }
 
+    #[test]
+    fn case_variants_of_guarded_paths_are_refused_in_every_flow() {
+        for flow in [Flow::Code, Flow::Docs, Flow::Tests] {
+            for path in ["Scripts/x.py", ".GitHub/workflows/x.yml", ".CLAUDE/x", "Scripts/README.md", "Crates/x/src/Tests.rs", "SCRIPTS/ci/features.json"] {
+                let faults = refused(flow, &[added(path)]);
+                assert!(faults.iter().any(|f| f.contains("case variant")), "{flow:?} {path}: {faults:?}");
+            }
+        }
+    }
+    #[test]
+    fn a_mixed_case_test_file_path_is_refused_in_the_docs_flow() {
+        assert!(!refused(Flow::Docs, &[added("Crates/x/Tests.rs")]).is_empty());
+        assert!(!refused(Flow::Docs, &[added("docs/Tests/a.md")]).is_empty());
+    }
+    #[test]
+    fn deleting_a_tests_flow_file_is_refused_in_the_tests_flow() {
+        for path in ["scripts/ci/spec-map.json", "tests/e2e/tiers.json", "scripts/ci/features.json"] {
+            let gone = entry("100644", "000000", 'D', path);
+            assert_eq!(refused(Flow::Tests, &[gone]).len(), 1, "{path}");
+        }
+        assert_eq!(check(Flow::Tests, &[modified("tests/e2e/tiers.json")]), Ok(()));
+    }
+    #[test]
+    fn deleting_a_guarded_file_is_refused_in_the_code_and_docs_flows() {
+        let gone = entry("100644", "000000", 'D', "scripts/x.py");
+        assert_eq!(refused(Flow::Code, std::slice::from_ref(&gone)).len(), 1);
+        assert_eq!(refused(Flow::Docs, &[gone]).len(), 1);
+    }
+    #[test]
+    fn a_type_change_on_a_guarded_path_is_refused_with_both_reasons() {
+        let kind = entry("100644", "100755", 'T', ".github/x.yml");
+        for flow in [Flow::Code, Flow::Docs, Flow::Tests] {
+            assert_eq!(refused(flow, std::slice::from_ref(&kind)).len(), 2, "{flow:?}");
+        }
+    }
+
     // ---- the raw diff
     #[test]
     fn a_raw_diff_is_parsed() {
@@ -387,7 +429,11 @@ mod tests {
     #[test]
     fn a_malformed_raw_diff_is_an_error() {
         for z in [
-            &b":100644 100644 aaa bbb M\0"[..],
+            &b":100644 100644 aaa bbb M\0scripts"[..],
+            b":100644 100644 aaa bbb M\0a\0:100644 100644 aaa bb",
+            b":100644 100644 aaa bbb M\0a\0:000000",
+            b":100644 100644 aaa bbb M",
+            b":100644 100644 aaa bbb M\0",
             b"100644 100644 aaa bbb M\0a\0",
             b":100644 100644 aaa M\0a\0",
             b":100644 100644 aaa bbb MM\0a\0",
@@ -504,8 +550,15 @@ mod tests {
     #[test]
     fn a_change_to_a_list_in_gate_py_fails_the_drift_check() {
         let text = std::fs::read_to_string(GATE_PY).unwrap();
+        struct Cleanup(std::path::PathBuf);
+        impl Drop for Cleanup {
+            fn drop(&mut self) {
+                let _ = std::fs::remove_dir_all(&self.0);
+            }
+        }
         let dir = std::env::temp_dir().join(format!("treadle-drift-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        let _cleanup = Cleanup(dir.clone());
         let copy = dir.join("gate.py");
         for (from, to) in [
             ("\"tests/e2e/tiers.json\",\n    \"scripts/ci/spec-map.json\",\n)", "\"tests/e2e/tiers.json\",\n)"),
@@ -518,7 +571,6 @@ mod tests {
             let changed = std::fs::read_to_string(&copy).unwrap();
             assert!(!drift(&changed).is_empty(), "{to}");
         }
-        std::fs::remove_dir_all(&dir).unwrap();
     }
     #[test]
     fn the_documentation_rule_matches_the_spec_map() {
@@ -528,5 +580,7 @@ mod tests {
         assert_eq!(first["docs"], serde_json::Value::Bool(true));
         let paths: Vec<&str> = first["paths"].as_array().unwrap().iter().map(|p| p.as_str().unwrap()).collect();
         assert_eq!(paths, DOCUMENTATION);
+        let docs_rules = map["rules"].as_array().unwrap().iter().filter(|r| r.get("docs").is_some()).count();
+        assert_eq!(docs_rules, 1, "another rule marked docs: is_documentation must be extended");
     }
 }
