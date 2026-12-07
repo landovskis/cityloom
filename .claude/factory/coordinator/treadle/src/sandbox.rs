@@ -107,10 +107,8 @@ pub trait Sandbox {
     fn list_named(&self, prefix: &str) -> Result<Vec<String>, SandboxError>;
     /// Writes `bytes` to the absolute path `dest` inside the sandbox. The content is never in an argument vector,
     /// a log or an error text.
-    #[allow(dead_code)] // The implement stations (a later task) are its callers.
     fn put_file(&self, name: &str, dest: &str, bytes: &[u8]) -> Result<(), SandboxError>;
     /// Reads the file at the absolute path `src` inside the sandbox; one larger than `max` bytes is refused.
-    #[allow(dead_code)] // The implement stations (a later task) are its callers.
     fn get_file(&self, name: &str, src: &str, max: u64) -> Result<Vec<u8>, SandboxError>;
 }
 
@@ -412,21 +410,17 @@ impl<R: CommandRunner> Sandbox for Sbx<R> {
 }
 
 /// The name of the staging file inside the private directory: fixed, never taken from the caller.
-#[allow(dead_code)] // The implement stations (a later task) are its callers.
 const HOST_FILE: &str = "payload";
 
 /// A file copy may take a while (a git bundle), unlike `ls` and `rm`.
-#[allow(dead_code)] // The implement stations (a later task) are its callers.
 pub(crate) const TRANSFER_TIMEOUT: Duration = Duration::from_secs(300);
 
 /// A fresh directory only this user can enter (mode 0700); it and what is in it are removed on drop.
-#[allow(dead_code)] // The implement stations (a later task) are its callers.
 fn private_dir() -> Result<tempfile::TempDir, SandboxError> {
     tempfile::Builder::new().prefix("treadle-cp-").tempdir().map_err(|e| SandboxError::Failed(format!("cannot make a private directory: {e}")))
 }
 
 /// Refuses a sandbox name or path that `sbx cp` could read as a flag or as another `SANDBOX:PATH` split.
-#[allow(dead_code)] // The implement stations (a later task) are its callers.
 fn check_transfer(name: &str, path: &str) -> Result<(), SandboxError> {
     let odd = |text: &str| text.chars().any(|c| c == '\0' || c == '\n' || c == '\r');
     if name.is_empty() || name.starts_with('-') || name.contains(':') || odd(name) {
@@ -441,7 +435,6 @@ fn check_transfer(name: &str, path: &str) -> Result<(), SandboxError> {
 
 impl<R: CommandRunner> Sbx<R> {
     /// `sbx cp from to`, where one side is `SANDBOX:PATH`. A non-zero status is returned as data for the caller to judge.
-    #[allow(dead_code)] // The implement stations (a later task) are its callers.
     fn copy(&self, from: &str, to: &str) -> Result<ExecOutput, SandboxError> {
         self.sbx(&["cp", from, to], TRANSFER_TIMEOUT)
     }
@@ -449,7 +442,6 @@ impl<R: CommandRunner> Sbx<R> {
 
 /// Reads what `sbx cp` left at `host`, which the untrusted sandbox influenced: only a regular file (not a symlink to a host
 /// file, a directory or a FIFO, judged before opening so nothing blocks), and at most `max` bytes, the cap and the read in one step.
-#[allow(dead_code)] // The implement stations (a later task) are its callers.
 fn read_regular(host: &Path, src: &str, max: u64) -> Result<Vec<u8>, SandboxError> {
     use std::os::unix::fs::OpenOptionsExt;
     let meta = std::fs::symlink_metadata(host).map_err(|e| SandboxError::Failed(format!("sbx cp left no file: {e}")))?;

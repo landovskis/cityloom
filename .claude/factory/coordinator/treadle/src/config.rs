@@ -189,7 +189,6 @@ pub struct StationOverride {
 
 impl RunnerConfig {
     /// The settings for one station: the shared values with that station's override on top.
-    #[allow(dead_code)] // The implement loop's station runs (a later task) are its callers.
     pub fn for_station(&self, station: Station) -> RunnerConfig {
         let mut config = self.clone();
         if let Some(o) = self.per_station.get(station_key(station)) {

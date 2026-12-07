@@ -679,7 +679,18 @@ fn planner_instructions(agent_file: &str, returned_with: Option<&str>) -> String
 impl ClaudeStations<'_> {
     fn run(&self, station: Station, issue: &IssueText, block: &str, agent_file: &str, schema: Option<&str>) -> Result<Value, RunErr> {
         let key = IssueKey { repo: self.cfg.repo.clone(), identifier: issue.identifier.clone() };
-        let job = StationJob { station, issue: &key, issue_block: block, agent_file_text: agent_file, schema, secrets: self.secrets };
+        let job = StationJob {
+            station,
+            issue: &key,
+            issue_block: block,
+            agent_file_text: agent_file,
+            schema,
+            secrets: self.secrets,
+            workspace: None,
+            export_from: None,
+            max_bundle_bytes: 0,
+            files: &[],
+        };
         let run = run_station(self.sandbox, self.store, self.runner, &job, self.now);
         // A sign-in problem or a spent limit is the same for every issue: the pass stops instead of trying the next.
         let phrase = match run.outcome {
