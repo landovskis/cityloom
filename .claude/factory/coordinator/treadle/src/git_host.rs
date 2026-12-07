@@ -116,8 +116,17 @@ fn push_url_ok(url: &str) -> bool {
     https_url(url) || (cfg!(test) && Path::new(url).is_absolute())
 }
 
+/// `https://github.com/<owner>/<repo>[.git]` exactly: the one host the App's token is sent to. The prefix is compared byte
+/// for byte, so no userinfo (`https://github.com@evil.example/`), port, trailing dot, other case (git leaves a host's case as
+/// written, so `GITHUB.com` is refused rather than guessed) or longer host (`github.com.evil.example`) passes; the path is two
+/// plain names, so no query, fragment, `..`, `//`, whitespace or backslash.
 fn https_url(url: &str) -> bool {
-    url.starts_with("https://") && plain(url)
+    let Some(path) = url.strip_prefix("https://github.com/") else { return false };
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    let name_ok = |name: &str| {
+        !name.is_empty() && !name.starts_with('.') && !name.contains("..") && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    };
+    path.split_once('/').is_some_and(|(owner, repo)| name_ok(owner) && name_ok(repo))
 }
 
 /// A scratch branch of the evidence publisher.
@@ -140,8 +149,12 @@ fn tracking_refspec(refspec: &str) -> bool {
 /// The one allow-list. `args` is the full argument list after `git`.
 fn check(args: &[String]) -> Result<()> {
     let mut rest = args;
+    let mut settings: Vec<&str> = Vec::new();
     // Leading `-c key=value` pairs: only these exact settings.
     while rest.first().map(String::as_str) == Some("-c") {
+        if let Some(setting) = rest.get(1) {
+            settings.push(setting);
+        }
         match rest.get(1).map(String::as_str) {
             Some("rerere.enabled=false")
             | Some("credential.helper=")
@@ -157,6 +170,10 @@ fn check(args: &[String]) -> Result<()> {
     }
     let Some(verb) = rest.first() else { return refuse("no verb") };
     let a: Vec<&str> = rest.iter().map(String::as_str).collect();
+    // The settings a shape cannot go without: no hooks where the scratch worktree is touched, and for a push the whole of
+    // the App's setting (helper, https rewrite of both ssh forms, no hooks).
+    let hooks_off = settings.contains(&NO_HOOKS);
+    let app = hooks_off && [CREDENTIAL_HELPER, "credential.helper=", PUSH_INSTEAD_SCP, PUSH_INSTEAD_SSH].iter().all(|s| settings.contains(s));
     let ok = match a.as_slice() {
         ["fetch", "origin"] => true,
         ["fetch", file, refspec] => {
@@ -167,16 +184,18 @@ fn check(args: &[String]) -> Result<()> {
         ["merge-base", x, y] => plain(x) && plain(y),
         ["worktree", "add", "-b", branch, dir, start] => branch_ok(branch) && plain(dir) && plain(start),
         // The evidence publisher's scratch worktree: detached, in a directory named for it, removed again.
-        ["worktree", "add", "--detach", dir, start] => scratch_dir(dir) && plain(start),
-        ["worktree", "add", "--detach", "--no-checkout", dir, start] => scratch_dir(dir) && plain(start),
+        ["worktree", "add", "--detach", dir, start] => hooks_off && scratch_dir(dir) && plain(start),
+        ["worktree", "add", "--detach", "--no-checkout", dir, start] => hooks_off && scratch_dir(dir) && plain(start),
         ["worktree", "remove", "--force", dir] => scratch_dir(dir),
         ["worktree", "prune"] => true,
-        ["checkout", "--orphan", name] => scratch_branch(name),
+        ["checkout", "--orphan", name] => hooks_off && scratch_branch(name),
         ["branch", "-D", name] => scratch_branch(name),
         // Empties the index only (the working tree is never touched): an orphan branch starts with no files.
-        ["rm", "-r", "-q", "--cached", "--", "."] => true,
-        ["add", "--", folder] => evidence_folder(folder),
-        ["commit", "--no-verify", "-q", "-m", message] => message.starts_with("Evidence for CLM-") && !message.contains(['\n', '\0']) && message.len() <= 200,
+        ["rm", "-r", "-q", "--cached", "--", "."] => hooks_off,
+        ["add", "--", folder] => hooks_off && evidence_folder(folder),
+        ["commit", "--no-verify", "-q", "-m", message] => {
+            hooks_off && message.starts_with("Evidence for CLM-") && !message.contains(['\n', '\0']) && message.len() <= 200
+        }
         ["fetch", "-q", "origin", refspec] => tracking_refspec(refspec),
         ["worktree", "list", "--porcelain"] => true,
         ["branch", "--show-current"] => true,
@@ -192,6 +211,7 @@ fn check(args: &[String]) -> Result<()> {
         // Only `rebase_onto`'s own conflict path builds this; no public method takes arguments.
         ["rebase", "--abort"] => true,
         ["rebase", base] => plain(base),
+        ["push", ..] if !app => return refuse("a push goes out with the App's settings (credential helper, https rewrite, no hooks)"),
         ["push", ..] => return check_push(&a[1..]),
         _ => false,
     };
@@ -959,11 +979,111 @@ mod tests {
             assert_eq!(shell.calls.borrow().len(), 1);
         }
         // The production rule: https only. A local path is accepted by test builds alone (the tests push to bare repositories).
-        assert!(https_url("https://github.com/o/r.git"));
-        for url in ["/tmp/remote.git", "git@github.com:o/r.git", "ssh://git@github.com/o/r.git", "http://x/y", "file:///x", "", "https://"] {
-            assert!(!https_url(url) || url == "https://", "{url}");
+        for url in [
+            "https://github.com/landovskis/cityloom.git",
+            "https://github.com/landovskis/cityloom",
+            "https://github.com/o/r.git",
+            "https://github.com/a-b/c_d.e",
+        ] {
+            assert!(https_url(url), "{url}");
+        }
+        for url in [
+            "/tmp/remote.git",
+            "git@github.com:o/r.git",
+            "ssh://git@github.com/o/r.git",
+            "http://github.com/o/r.git",
+            "file:///x",
+            "",
+            "https://",
+            "https://evil.example/r.git",
+            "https://evil.example/o/r.git",
+            "https://github.com.evil.example/o/r.git",
+            "https://github.com@evil.example/o/r.git",
+            "https://user:pw@github.com/o/r.git",
+            "https://x-access-token@github.com/o/r.git",
+            "https://github.com:443/o/r.git",
+            "https://github.com./o/r.git",
+            // git leaves the host as written, so a different case is refused, not guessed at.
+            "https://GITHUB.com/o/r.git",
+            "https://Github.com/o/r.git",
+            "HTTPS://github.com/o/r.git",
+            "https://github.com/o/r.git?x",
+            "https://github.com/o/r.git#x",
+            "https://github.com/../x",
+            "https://github.com/o/../r",
+            "https://github.com//r.git",
+            "https://github.com/o//r.git",
+            "https://github.com/o",
+            "https://github.com/",
+            "https://github.com/o/r/extra",
+            "https://github.com/o/r .git",
+            "https://github.com/o\\r.git",
+            "https://github.com/o/r.git\n",
+            "https://github.com/.git/r",
+            "https://github.com/o/.git",
+        ] {
+            assert!(!https_url(url), "{url:?}");
+            assert!(!push_url_ok(url) || url.starts_with('/'), "{url:?}");
         }
         assert!(push_url_ok("/tmp/remote.git") && !push_url_ok("git@github.com:o/r.git"));
+    }
+
+    #[test]
+    fn a_push_to_a_host_other_than_github_is_refused_before_the_token_is_sent() {
+        let token = SecretString::new("ghs_SECRET".into());
+        for url in [
+            "https://evil.example/r.git\n",
+            "https://github.com.evil.example/o/r.git\n",
+            "https://github.com@evil.example/o/r.git\n",
+            "https://user:pw@github.com/o/r.git\n",
+        ] {
+            let shell = Recorder::new(vec![Recorder::ok(url)]);
+            assert!(host(&shell).push("clm-7-a", None, &token).is_err(), "{url:?}");
+            assert_eq!(shell.calls.borrow().len(), 1, "{url:?}: the push was not made");
+            assert!(shell.calls.borrow().iter().all(|c| c.env_only.as_ref().unwrap().iter().all(|(n, _)| n != "GH_TOKEN")), "the token was sent");
+        }
+    }
+
+    #[test]
+    fn a_push_or_scratch_command_without_the_mandatory_settings_is_refused() {
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        let app: Vec<String> = GitHost::app_prefix();
+        let with = |drop_setting: Option<&str>, tail: &[&str]| -> Vec<String> {
+            let mut args: Vec<String> = Vec::new();
+            for pair in app.chunks(2) {
+                if Some(pair[1].as_str()) != drop_setting {
+                    args.extend(pair.iter().cloned());
+                }
+            }
+            args.extend(tail.iter().map(|a| a.to_string()));
+            args
+        };
+        let push = ["push", "origin", "refs/heads/b:refs/heads/b"];
+        assert!(check(&with(None, &push)).is_ok());
+        assert!(check(&with(None, &["push", "origin", "HEAD:refs/heads/factory-evidence"])).is_ok());
+        assert!(check(&with(None, &["push", &format!("--force-with-lease=b:{sha}"), "origin", "refs/heads/b:refs/heads/b"])).is_ok());
+        // Each of the five settings is needed, and a bare push has none.
+        for missing in ["core.hooksPath=/dev/null", "credential.helper=", CREDENTIAL_HELPER, PUSH_INSTEAD_SCP, PUSH_INSTEAD_SSH] {
+            assert!(check(&with(Some(missing), &push)).is_err(), "a push without {missing} was allowed");
+            assert!(check(&with(Some(missing), &["push", "origin", "HEAD:refs/heads/factory-evidence"])).is_err(), "{missing}");
+        }
+        assert!(check(&strings(&["push", "origin", "refs/heads/b:refs/heads/b"])).is_err());
+        // The scratch worktree's commands need the no-hooks pair.
+        let scratch = scratch_path().to_string_lossy().into_owned();
+        let shapes: Vec<Vec<&str>> = vec![
+            vec!["worktree", "add", "--detach", &scratch, "HEAD"],
+            vec!["worktree", "add", "--detach", "--no-checkout", &scratch, "HEAD"],
+            vec!["checkout", "--orphan", "treadle-evidence-x"],
+            vec!["rm", "-r", "-q", "--cached", "--", "."],
+            vec!["add", "--", "clm-7"],
+            vec!["commit", "--no-verify", "-q", "-m", "Evidence for CLM-7 at x"],
+        ];
+        for shape in shapes {
+            assert!(check(&strings(&shape)).is_err(), "{shape:?} ran with hooks on");
+            let mut hooks_off = vec!["-c", NO_HOOKS];
+            hooks_off.extend(shape.iter());
+            assert!(check(&strings(&hooks_off)).is_ok(), "{hooks_off:?}");
+        }
     }
 
     #[test]
