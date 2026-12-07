@@ -157,7 +157,9 @@ Unproven until the first live pass (2b's live acceptance was skipped, and this i
 real): the `pkill` pattern on the `timeout ... claude` command line; Ctrl-C removing the sandbox; `timeout` in the
 sandbox image; `claude --json-schema` accepting the triage schema and the planner's output shape; deny-glob and
 compound-command behaviour; the Linear GraphQL fields for children and inverse relations; `sbx exec` passing argv
-intact; `sbx create --clone` cloning HEAD; `selfcheck.sh`. The planner may also be denied `cargo mutants` in the tests
+intact; `sbx create --clone` cloning HEAD; `selfcheck.sh`; `sbx cp` moving a file in and out of a sandbox
+(`Sandbox::put_file` and `get_file`; the fake-runner tests pass, and `TREADLE_LIVE_SANDBOX=<name> cargo test sbx_file_round_trip_live
+-- --ignored` is the live check, not yet run). The planner may also be denied `cargo mutants` in the tests
 flow, in which case that run fails and writes nothing.
 
 ## Running the merge loop

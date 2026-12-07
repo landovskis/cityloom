@@ -593,6 +593,14 @@ mod tests {
             }
             Ok(self.listing.iter().filter(|n| n.starts_with(prefix)).cloned().collect())
         }
+
+        fn put_file(&self, _: &str, _: &str, _: &[u8]) -> Result<(), SandboxError> {
+            Err(SandboxError::Failed("this fake moves no files".into()))
+        }
+
+        fn get_file(&self, _: &str, _: &str, _: u64) -> Result<Vec<u8>, SandboxError> {
+            Err(SandboxError::Failed("this fake moves no files".into()))
+        }
     }
 
     fn cfg() -> RunnerConfig {

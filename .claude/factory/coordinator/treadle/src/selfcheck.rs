@@ -275,6 +275,12 @@ mod tests {
         fn list_named(&self, _prefix: &str) -> Result<Vec<String>, SandboxError> {
             panic!("the self-check never lists sandboxes")
         }
+        fn put_file(&self, _: &str, _: &str, _: &[u8]) -> Result<(), SandboxError> {
+            panic!("the self-check moves no files")
+        }
+        fn get_file(&self, _: &str, _: &str, _: u64) -> Result<Vec<u8>, SandboxError> {
+            panic!("the self-check moves no files")
+        }
     }
 
     fn cfg() -> RunnerConfig {
@@ -502,6 +508,12 @@ mod tests {
             }
             fn list_named(&self, p: &str) -> Result<Vec<String>, SandboxError> {
                 self.0.list_named(p)
+            }
+            fn put_file(&self, n: &str, d: &str, b: &[u8]) -> Result<(), SandboxError> {
+                self.0.put_file(n, d, b)
+            }
+            fn get_file(&self, n: &str, s: &str, m: u64) -> Result<Vec<u8>, SandboxError> {
+                self.0.get_file(n, s, m)
             }
         }
         let problems = selfcheck(&StubbornRemove(Fake::answering(clean_output(), 0)), &cfg(), 1);

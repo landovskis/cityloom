@@ -105,6 +105,13 @@ pub trait Sandbox {
     /// Removes a sandbox; one that is already gone is not an error.
     fn remove(&self, name: &str) -> Result<(), SandboxError>;
     fn list_named(&self, prefix: &str) -> Result<Vec<String>, SandboxError>;
+    /// Writes `bytes` to the absolute path `dest` inside the sandbox. The content is never in an argument vector,
+    /// a log or an error text.
+    #[allow(dead_code)] // The implement stations (a later task) are its callers.
+    fn put_file(&self, name: &str, dest: &str, bytes: &[u8]) -> Result<(), SandboxError>;
+    /// Reads the file at the absolute path `src` inside the sandbox; one larger than `max` bytes is refused.
+    #[allow(dead_code)] // The implement stations (a later task) are its callers.
+    fn get_file(&self, name: &str, src: &str, max: u64) -> Result<Vec<u8>, SandboxError>;
 }
 
 /// Runs a program with an argument vector (no shell) and a hard timeout.
@@ -375,6 +382,71 @@ impl<R: CommandRunner> Sandbox for Sbx<R> {
         };
         Ok(listing.iter().filter_map(|s| s["name"].as_str()).filter(|n| n.starts_with(prefix)).map(str::to_string).collect())
     }
+    fn put_file(&self, name: &str, dest: &str, bytes: &[u8]) -> Result<(), SandboxError> {
+        check_transfer(name, dest)?;
+        let dir = private_dir()?;
+        let host = dir.path().join(HOST_FILE);
+        std::fs::write(&host, bytes).map_err(|e| SandboxError::Failed(format!("cannot stage the file for the sandbox: {e}")))?;
+        let target = format!("{name}:{dest}");
+        self.copy(&host.to_string_lossy(), &target)
+    }
+
+    fn get_file(&self, name: &str, src: &str, max: u64) -> Result<Vec<u8>, SandboxError> {
+        check_transfer(name, src)?;
+        let dir = private_dir()?;
+        let host = dir.path().join(HOST_FILE);
+        self.copy(&format!("{name}:{src}"), &host.to_string_lossy())?;
+        // The size is read from the file system, so a file over the cap is never read into memory.
+        let size = std::fs::metadata(&host).map_err(|e| SandboxError::Failed(format!("sbx cp left no file: {e}")))?.len();
+        if size > max {
+            return Err(SandboxError::Failed(format!("{src} is too large: {size} bytes, the limit is {max}")));
+        }
+        std::fs::read(&host).map_err(|e| SandboxError::Failed(format!("cannot read the copied file: {e}")))
+    }
+}
+
+/// The name of the staging file inside the private directory: fixed, never taken from the caller.
+#[allow(dead_code)] // The implement stations (a later task) are its callers.
+const HOST_FILE: &str = "payload";
+
+/// A file copy may take a while (a git bundle), unlike `ls` and `rm`.
+#[allow(dead_code)] // The implement stations (a later task) are its callers.
+pub(crate) const TRANSFER_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// A fresh directory only this user can enter (mode 0700); it and what is in it are removed on drop.
+#[allow(dead_code)] // The implement stations (a later task) are its callers.
+fn private_dir() -> Result<tempfile::TempDir, SandboxError> {
+    tempfile::Builder::new().prefix("treadle-cp-").tempdir().map_err(|e| SandboxError::Failed(format!("cannot make a private directory: {e}")))
+}
+
+/// Refuses a sandbox name or path that `sbx cp` could read as a flag or as another `SANDBOX:PATH` split.
+#[allow(dead_code)] // The implement stations (a later task) are its callers.
+fn check_transfer(name: &str, path: &str) -> Result<(), SandboxError> {
+    let odd = |text: &str| text.chars().any(|c| c == '\0' || c == '\n' || c == '\r');
+    if name.is_empty() || name.starts_with('-') || name.contains(':') || odd(name) {
+        return Err(SandboxError::Failed("the sandbox name cannot be used for a file copy".into()));
+    }
+    // `sbx cp` takes only an absolute sandbox path, which also rules out a leading `-`.
+    if !path.starts_with('/') || odd(path) {
+        return Err(SandboxError::Failed("the sandbox path must be absolute and on one line".into()));
+    }
+    Ok(())
+}
+
+impl<R: CommandRunner> Sbx<R> {
+    /// `sbx cp from to`, where one side is `SANDBOX:PATH`. A missing file or sandbox is `NotFound`.
+    #[allow(dead_code)] // The implement stations (a later task) are its callers.
+    fn copy(&self, from: &str, to: &str) -> Result<(), SandboxError> {
+        let output = self.sbx(&["cp", from, to], TRANSFER_TIMEOUT)?;
+        if output.status == 0 {
+            return Ok(());
+        }
+        let stderr = output.stderr.to_lowercase();
+        if stderr.contains("not found") || stderr.contains("no such file") {
+            return Err(SandboxError::NotFound);
+        }
+        Err(SandboxError::Failed(failure("cp", &output)))
+    }
 }
 
 #[cfg(test)]
@@ -579,6 +651,135 @@ mod tests {
     fn list_named_rejects_output_that_is_not_a_listing() {
         let fake = Fake::new(vec![out(0, "not json", "")]);
         assert!(matches!(Sbx::new(&fake).list_named("t"), Err(SandboxError::Failed(_))));
+    }
+
+    /// A stand-in for `sbx cp` over an in-memory sandbox: `SANDBOX:/path` on one side, a host path on the other.
+    /// Records every argument vector, and what the host file held when the copy ran.
+    #[derive(Default)]
+    struct CpFake {
+        files: RefCell<std::collections::HashMap<String, Vec<u8>>>,
+        argvs: RefCell<Vec<Vec<String>>>,
+        host_paths: RefCell<Vec<PathBuf>>,
+        /// When set, every copy fails with this stderr.
+        fail: RefCell<Option<(i32, String)>>,
+    }
+
+    impl CommandRunner for &CpFake {
+        fn run(&self, program: &str, args: &[String], stdin: Option<&str>, _timeout: Duration) -> Result<ExecOutput, SandboxError> {
+            assert_eq!((program, args[0].as_str(), stdin), ("sbx", "cp", None));
+            self.argvs.borrow_mut().push(args.to_vec());
+            if let Some((status, stderr)) = self.fail.borrow().clone() {
+                return out(status, "", &stderr);
+            }
+            let (from, to) = (&args[1], &args[2]);
+            if let Some((_, path)) = to.split_once(":/") {
+                let host = PathBuf::from(from);
+                self.host_paths.borrow_mut().push(host.clone());
+                self.files.borrow_mut().insert(format!("/{path}"), std::fs::read(host).unwrap());
+                return out(0, "", "");
+            }
+            let (_, path) = from.split_once(":/").expect("one side is a sandbox path");
+            match self.files.borrow().get(&format!("/{path}")) {
+                Some(bytes) => {
+                    self.host_paths.borrow_mut().push(PathBuf::from(to));
+                    std::fs::write(to, bytes).unwrap();
+                    out(0, "", "")
+                }
+                None => out(1, "", &format!("Error: stat /{path}: no such file or directory")),
+            }
+        }
+    }
+
+    #[test]
+    fn get_file_returns_the_bytes_and_refuses_over_the_cap() {
+        let fake = CpFake::default();
+        fake.files.borrow_mut().insert("/work/out.bundle".into(), b"0123456789".to_vec());
+        let sbx = Sbx::new(&fake);
+        assert_eq!(sbx.get_file("n", "/work/out.bundle", 10), Ok(b"0123456789".to_vec()));
+        let args = fake.argvs.borrow()[0].clone();
+        assert_eq!((args[0].as_str(), args[1].as_str()), ("cp", "n:/work/out.bundle"));
+        let refused = sbx.get_file("n", "/work/out.bundle", 9);
+        assert!(matches!(&refused, Err(SandboxError::Failed(text)) if text.contains("too large") && text.contains('9')), "{refused:?}");
+        // The temporary host file is gone on both paths.
+        for path in fake.host_paths.borrow().iter() {
+            assert!(!path.exists(), "{path:?} was left behind");
+            assert!(!path.parent().unwrap().exists(), "{path:?}'s directory was left behind");
+        }
+    }
+
+    #[test]
+    fn put_file_writes_without_the_content_in_the_logs_or_errors() {
+        let secret = b"SECRET-TOKEN-0451";
+        let fake = CpFake::default();
+        let sbx = Sbx::new(&fake);
+        sbx.put_file("n", "/work/in.txt", secret).unwrap();
+        assert_eq!(fake.files.borrow()["/work/in.txt"], secret.to_vec());
+        *fake.fail.borrow_mut() = Some((1, "Error: permission denied".into()));
+        let error = sbx.put_file("n", "/work/in.txt", secret).unwrap_err();
+        assert_eq!(error, SandboxError::Failed("sbx cp exited 1: Error: permission denied".into()));
+        for argv in fake.argvs.borrow().iter() {
+            assert_eq!(argv.len(), 3);
+            for arg in argv {
+                assert!(!arg.contains("SECRET"), "{arg}");
+            }
+        }
+        assert!(!format!("{error:?}").contains("SECRET"));
+        // The host file is removed after a failure too, and its name came from nowhere the caller controls.
+        for path in fake.host_paths.borrow().iter() {
+            assert!(!path.exists(), "{path:?} was left behind");
+        }
+        assert!(fake.argvs.borrow().iter().all(|argv| !argv[1].contains("in.txt")));
+    }
+
+    #[test]
+    fn a_binary_file_survives_the_round_trip() {
+        let bytes: Vec<u8> = (0..=255u8).chain((0..=255u8).rev()).collect();
+        let fake = CpFake::default();
+        let sbx = Sbx::new(&fake);
+        sbx.put_file("n", "/tmp/blob.bin", &bytes).unwrap();
+        assert_eq!(sbx.get_file("n", "/tmp/blob.bin", 4096), Ok(bytes));
+        assert_eq!(sbx.get_file("n", "/tmp/empty", 4096), Err(SandboxError::NotFound));
+    }
+
+    #[test]
+    fn a_missing_file_is_not_found() {
+        let fake = CpFake::default();
+        assert_eq!(Sbx::new(&fake).get_file("n", "/work/none", 10), Err(SandboxError::NotFound));
+        // A missing sandbox is the same answer.
+        let fake = Fake::new(vec![out(1, "", "Error: sandbox \"n\" not found")]);
+        assert_eq!(Sbx::new(&fake).get_file("n", "/work/none", 10), Err(SandboxError::NotFound));
+        // Any other failure keeps its text.
+        let fake = Fake::new(vec![out(1, "", "disk full")]);
+        assert_eq!(Sbx::new(&fake).get_file("n", "/work/none", 10), Err(SandboxError::Failed("sbx cp exited 1: disk full".into())));
+    }
+
+    #[test]
+    fn file_transfer_refuses_names_and_paths_sbx_could_misread() {
+        let fake = CpFake::default();
+        let sbx = Sbx::new(&fake);
+        for bad in ["", "-n", "a:b", "a\nb", "a\0b"] {
+            assert!(matches!(sbx.put_file(bad, "/x", b""), Err(SandboxError::Failed(_))), "name {bad:?}");
+            assert!(matches!(sbx.get_file(bad, "/x", 1), Err(SandboxError::Failed(_))), "name {bad:?}");
+        }
+        for bad in ["", "x", "-x", "/a\nb", "/a\0b"] {
+            assert!(matches!(sbx.put_file("n", bad, b""), Err(SandboxError::Failed(_))), "path {bad:?}");
+            assert!(matches!(sbx.get_file("n", bad, 1), Err(SandboxError::Failed(_))), "path {bad:?}");
+        }
+        assert!(fake.argvs.borrow().is_empty(), "nothing is run for a refused name");
+    }
+
+    /// Needs a real `sbx` and a running sandbox named by TREADLE_LIVE_SANDBOX; unproven until run by hand:
+    /// `TREADLE_LIVE_SANDBOX=<name> cargo test sbx_file_round_trip_live -- --ignored`.
+    #[test]
+    #[ignore]
+    fn sbx_file_round_trip_live() {
+        let name = std::env::var("TREADLE_LIVE_SANDBOX").expect("TREADLE_LIVE_SANDBOX names a running sandbox");
+        let sbx = Sbx::new(Process);
+        let bytes: Vec<u8> = (0..=255u8).collect();
+        sbx.put_file(&name, "/tmp/treadle-round-trip.bin", &bytes).unwrap();
+        assert_eq!(sbx.get_file(&name, "/tmp/treadle-round-trip.bin", 1024).unwrap(), bytes);
+        assert!(matches!(sbx.get_file(&name, "/tmp/treadle-round-trip.bin", 10), Err(SandboxError::Failed(_))));
+        assert_eq!(sbx.get_file(&name, "/tmp/treadle-does-not-exist", 10), Err(SandboxError::NotFound));
     }
 
     #[test]

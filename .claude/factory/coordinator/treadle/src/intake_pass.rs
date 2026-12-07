@@ -1998,6 +1998,14 @@ mod tests {
         fn list_named(&self, _: &str) -> Result<Vec<String>, crate::sandbox::SandboxError> {
             Ok(vec![])
         }
+
+        fn put_file(&self, _: &str, _: &str, _: &[u8]) -> Result<(), crate::sandbox::SandboxError> {
+            Err(crate::sandbox::SandboxError::Failed("this fake moves no files".into()))
+        }
+
+        fn get_file(&self, _: &str, _: &str, _: u64) -> Result<Vec<u8>, crate::sandbox::SandboxError> {
+            Err(crate::sandbox::SandboxError::Failed("this fake moves no files".into()))
+        }
     }
 
     #[test]
