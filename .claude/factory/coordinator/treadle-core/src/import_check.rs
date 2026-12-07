@@ -154,12 +154,45 @@ fn bad_path(path: &str) -> Option<&'static str> {
         Some("is empty")
     } else if path.starts_with('/') {
         Some("is absolute")
+    } else if !path.is_ascii() {
+        Some("is non-ASCII (no tracked path is, and a case-insensitive worktree may fold it onto another)")
     } else if path.chars().any(|c| c == '"' || c == '\\' || c.is_control()) {
         Some("is quoted or holds a backslash or a control character")
     } else if path.split('/').any(|c| c.is_empty() || c == "." || c == ".." || c.eq_ignore_ascii_case(".git")) {
         Some("leaves the repository or names .git, or has an empty part")
     } else {
         None
+    }
+}
+
+/// The whole rule for one path in one flow, in `gate.py`'s order (`docs`, `_only_tests`); `None` accepts it.
+fn decide(flow: Flow, path: &str, deleted: bool) -> Option<&'static str> {
+    match flow {
+        Flow::Code => is_guarded(path).then_some("a test file, a check or the factory's own file, which the implementer may not change"),
+        Flow::Docs => {
+            if is_guarded(path) {
+                Some("a check, a test or the factory's own file, which the documentation flow may not change")
+            } else if is_site_configuration(path) {
+                Some("the documentation site's configuration, code or dependencies, which the documentation flow may not change")
+            } else if !is_documentation(path) {
+                Some("not documentation, and the documentation flow changes only documentation")
+            } else {
+                None
+            }
+        }
+        Flow::Tests => {
+            if TESTS_FLOW_FILES.contains(&path) {
+                deleted.then_some("a file the tests flow may change but not delete")
+            } else if is_check(path) {
+                Some("a check or the factory's own file, which the tests flow may not change")
+            } else if path.starts_with("website/") || is_documentation(path) {
+                Some("documentation, which the tests flow may not change")
+            } else if is_test_file(path) {
+                deleted.then_some("a test, which the tests flow may add to but not delete")
+            } else {
+                None // an ordinary file may hold #[cfg(test)] code: `gate.py tests` judges its content
+            }
+        }
     }
 }
 
@@ -196,37 +229,18 @@ pub fn check_import(flow: Flow, entries: &[RawEntry], bytes: u64, parent_ok: boo
         } else if old == ABSENT && new != "100644" {
             faults.push(format!("{path}: a new file with mode {new}, not 100644"));
         }
-        // The host's worktree may ignore case: a variant of a guarded path would land on the guarded file.
-        if path.to_lowercase() != *path && is_guarded(&path.to_lowercase()) && !is_guarded(path) {
-            faults.push(format!("{path}: a case variant of a guarded path ({}), which a case-insensitive worktree would write over", path.to_lowercase()));
-        }
-        let flow_fault = match flow {
-            Flow::Code => is_guarded(path).then_some("a test file, a check or the factory's own file, which the implementer may not change"),
-            Flow::Docs => {
-                if is_guarded(path) {
-                    Some("a check, a test or the factory's own file, which the documentation flow may not change")
-                } else if is_site_configuration(path) {
-                    Some("the documentation site's configuration, code or dependencies, which the documentation flow may not change")
-                } else if !is_documentation(path) {
-                    Some("not documentation, and the documentation flow changes only documentation")
-                } else {
-                    None
-                }
-            }
-            Flow::Tests => {
-                if TESTS_FLOW_FILES.contains(&path.as_str()) || is_test_file(path) {
-                    deleted.then_some("a test, which the tests flow may add to but not delete")
-                } else if is_check(path) {
-                    Some("a check or the factory's own file, which the tests flow may not change")
-                } else if path.starts_with("website/") || is_documentation(path) {
-                    Some("documentation, which the tests flow may not change")
-                } else {
-                    None // an ordinary file may hold #[cfg(test)] code: `gate.py tests` judges its content
-                }
-            }
-        };
-        if let Some(why) = flow_fault {
+        let exact = decide(flow, path, deleted);
+        if let Some(why) = exact {
             faults.push(format!("{path}: {why}"));
+        }
+        // The host's worktree may ignore case: a variant of a refused path would land on that path. The path is ASCII
+        // here, so ASCII lowercasing is the folding. A crate folder `Tests/` is refused too: accepted false refusal.
+        let lower = path.to_ascii_lowercase();
+        if lower != *path
+            && let Some(why) = decide(flow, &lower, deleted)
+            && exact != Some(why)
+        {
+            faults.push(format!("{path}: a case variant of {lower}, which is refused ({why})"));
         }
     }
     if faults.is_empty() { Ok(()) } else { Err(faults) }
@@ -385,7 +399,10 @@ mod tests {
     #[test]
     fn case_variants_of_guarded_paths_are_refused_in_every_flow() {
         for flow in [Flow::Code, Flow::Docs, Flow::Tests] {
-            for path in ["Scripts/x.py", ".GitHub/workflows/x.yml", ".CLAUDE/x", "Scripts/README.md", "Crates/x/src/Tests.rs", "SCRIPTS/ci/features.json"] {
+            for path in ["Scripts/x.py", ".GitHub/workflows/x.yml", ".CLAUDE/x", "Scripts/README.md", "Crates/x/src/Tests.rs"] {
+                if flow == Flow::Tests && path.ends_with("Tests.rs") {
+                    continue; // the tests flow may write test files: the variant landing on one is no harm
+                }
                 let faults = refused(flow, &[added(path)]);
                 assert!(faults.iter().any(|f| f.contains("case variant")), "{flow:?} {path}: {faults:?}");
             }
@@ -393,12 +410,47 @@ mod tests {
     }
     #[test]
     fn a_mixed_case_test_file_path_is_refused_in_the_docs_flow() {
+        // Documentation by its exact form, a test file only once lowercased: only the case rule can refuse it.
+        let faults = refused(Flow::Docs, &[added("docs/Tests/a.md")]);
+        assert!(faults.iter().all(|f| f.contains("case variant")), "{faults:?}");
         assert!(!refused(Flow::Docs, &[added("Crates/x/Tests.rs")]).is_empty());
-        assert!(!refused(Flow::Docs, &[added("docs/Tests/a.md")]).is_empty());
+    }
+    #[test]
+    fn case_variants_of_the_site_configuration_are_refused_in_the_docs_flow() {
+        for path in ["website/Package.json", "website/Docusaurus.config.ts", "website/SRC/x.tsx", "website/pacKage.json"] {
+            let faults = refused(Flow::Docs, &[modified(path)]);
+            assert!(faults.iter().any(|f| f.contains("case variant")), "{path}: {faults:?}");
+        }
+    }
+    #[test]
+    fn case_variants_of_documentation_are_refused_in_the_tests_flow() {
+        for path in ["CLAUDE.MD", "Website/docs/a.txt"] {
+            let faults = refused(Flow::Tests, &[modified(path)]);
+            assert!(faults.iter().any(|f| f.contains("case variant")), "{path}: {faults:?}");
+        }
+        assert!(!refused(Flow::Tests, &[modified("docs/X.MD")]).is_empty());
+    }
+    #[test]
+    fn the_tests_flow_decides_in_gate_pys_order_checks_before_test_files() {
+        for path in ["scripts/include/tests/x.py", ".claude/tests/x", "SCRIPTS/include/tests/test_x.py", ".CLAUDE/tests/x"] {
+            assert!(!refused(Flow::Tests, &[added(path)]).is_empty(), "{path}");
+        }
+        // documentation before test files, too
+        assert!(!refused(Flow::Tests, &[added("docs/tests/a.md")]).is_empty());
+        assert_eq!(check(Flow::Tests, &[added("crates/x/tests/a.rs")]), Ok(()));
+    }
+    #[test]
+    fn a_non_ascii_path_is_refused_in_every_flow() {
+        for flow in [Flow::Code, Flow::Docs, Flow::Tests] {
+            for path in ["\u{17f}cripts/x.py", "website/pac\u{212a}age.json", "docs/caf\u{e9}.md", "a/\u{212a}.rs"] {
+                let faults = refused(flow, &[added(path)]);
+                assert!(faults.iter().any(|f| f.contains("non-ASCII")), "{flow:?} {path}");
+            }
+        }
     }
     #[test]
     fn deleting_a_tests_flow_file_is_refused_in_the_tests_flow() {
-        for path in ["scripts/ci/spec-map.json", "tests/e2e/tiers.json", "scripts/ci/features.json"] {
+        for path in ["scripts/ci/spec-map.json", "tests/e2e/tiers.json", "scripts/ci/features.json", "crates/cityloom_editor/src/shared/contrast.rs"] {
             let gone = entry("100644", "000000", 'D', path);
             assert_eq!(refused(Flow::Tests, &[gone]).len(), 1, "{path}");
         }
@@ -433,6 +485,8 @@ mod tests {
             b":100644 100644 aaa bbb M\0a\0:100644 100644 aaa bb",
             b":100644 100644 aaa bbb M\0a\0:000000",
             b":100644 100644 aaa bbb M",
+            b":100644 100644 aaa bbb M\0a\0:100644 100644 aaa bbb M\0b",
+            b":100644 100644 aaa bbb M\0a\0:100644",
             b":100644 100644 aaa bbb M\0",
             b"100644 100644 aaa bbb M\0a\0",
             b":100644 100644 aaa M\0a\0",
