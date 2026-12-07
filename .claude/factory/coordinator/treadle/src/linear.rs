@@ -69,7 +69,10 @@ impl LinearClient {
         if let Some(errors) = body.get("errors") {
             let messages: Vec<&str> = errors.as_array().into_iter().flatten().filter_map(|e| e.get("message")?.as_str()).collect();
             // A server may echo the request, so the key is cut out of what it says.
-            let said = messages.join("; ").replace(self.token.expose(), "<redacted>");
+            let mut said = messages.join("; ");
+            if !self.token.expose().is_empty() {
+                said = said.replace(self.token.expose(), "<redacted>");
+            }
             return Err(SourceError::Malformed(format!("GraphQL errors: {said}")));
         }
         body.get("data").cloned().ok_or_else(|| SourceError::Malformed("no data in the answer".to_string()))
@@ -334,7 +337,7 @@ fn missing(what: &str) -> SourceError {
 /// The cursor of the next page after `pages_read` pages, given the cursor
 /// that fetched the page just read; `None` on the last page. A cursor that
 /// does not advance, or too many pages, is an error: it would never end.
-fn next_cursor(page: &Value, previous: Option<&str>, pages_read: usize) -> Result<Option<String>, SourceError> {
+pub(crate) fn next_cursor(page: &Value, previous: Option<&str>, pages_read: usize) -> Result<Option<String>, SourceError> {
     match page.pointer("/pageInfo/hasNextPage").and_then(Value::as_bool) {
         Some(false) => return Ok(None),
         Some(true) => {}
