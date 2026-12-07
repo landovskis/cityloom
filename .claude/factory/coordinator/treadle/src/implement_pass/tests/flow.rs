@@ -69,7 +69,11 @@ fn the_test_writer_never_receives_the_faults_or_the_full_report() {
         let mut s = rig.w.s.borrow_mut();
         // A failure that names no fault, a pass, then a review with findings and a pass again: three rounds of the test-writer.
         s.gates.push_back(fail(brief_catches_nothing()));
-        s.reviewers.push_back(Ran::Done(findings_answer()));
+        // The reviewer saw the faults and the full report, and names them in a finding, as its prompt once allowed.
+        let mut quoting = findings_answer();
+        quoting.findings[0].defect = format!("a_test only checks the total; it misses swap {FAULT_MARKER} and the fault flip the sign");
+        quoting.findings[0].fix = format!("assert the total so that {FAULT_MARKER} breaks it");
+        s.reviewers.push_back(Ran::Done(quoting));
     }
     let report = rig.run();
     assert!(report.errors.is_empty() && report.handed_back == 0, "{report:?}");
@@ -91,7 +95,8 @@ fn the_test_writer_never_receives_the_faults_or_the_full_report() {
     }
     // Round 2 is told the brief report, round 3 the review's findings.
     assert!(handed[1].contains("report:FAIL tests gate") && handed[1].contains("caught nothing: a_test"), "{}", handed[1]);
-    assert!(handed[2].contains("wrong claim"), "{}", handed[2]);
+    assert!(handed[2].contains("a_test only checks the total") && handed[2].contains("[a fault]"), "{}", handed[2]);
+    assert!(!handed[2].contains("flip the sign"), "{}", handed[2]);
     // The scene was one that could leak: the faults and the full report are in the issue's comments.
     let comments = rig.w.s.borrow().comments.iter().map(|c| c.body.clone()).collect::<Vec<_>>().join("\n");
     assert!(comments.contains(FAULT_MARKER) && comments.contains(FULL_MARKER));

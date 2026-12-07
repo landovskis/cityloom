@@ -244,10 +244,17 @@ pub(super) fn build_tests(env: &ImplementEnv, cx: &Ctx, back: Back) -> Result<Ne
     let mut issue = cx.text.clone();
     issue.comments.retain(|c| !c.body.trim_start().starts_with(RECORD_START));
     let brief = Brief { issue: &issue, plan: &plan, flow: Flow::Tests, dir: &cx.ws.dir, head: &cx.head, port: cx.ws.port };
-    let (report, findings) = match back {
+    let (report, findings) = match &back {
         Back::Nothing => ("", ""),
-        Back::Report(report) => (report, ""),
-        Back::Findings(findings) => ("", findings),
+        Back::Report(report) => (*report, ""),
+        Back::Findings(findings) => ("", *findings),
+    };
+    let scrubbed;
+    let findings = if let Back::Findings(text) = &back {
+        scrubbed = scrub_faults(text, &known_faults(cx));
+        scrubbed.as_str()
+    } else {
+        findings
     };
     let written = ask(env, id, "test-writer", || env.stations.test_writer(&brief, report, findings))?;
     let done = match written.answer {
@@ -389,6 +396,56 @@ fn replan(env: &ImplementEnv, cx: &Ctx, full: &str) -> Result<Next, End> {
 pub(super) struct Extras {
     pub proof: Vec<ProofItem>,
     pub unknowns: Vec<String>,
+}
+
+/// Every fault the reviewer could have named: those the full report lists (`the first: a; b`, `not caught by any new test: f`)
+/// and the names, functions and messages of the plan's own `## Faults`.
+fn known_faults(cx: &Ctx) -> Vec<String> {
+    let mut found = Vec::new();
+    for line in gate_report(cx).unwrap_or_default().lines() {
+        let line = line.trim();
+        if let Some((_, faults)) = line.split_once(", the first: ") {
+            found.extend(faults.split("; ").map(str::to_string));
+        } else if let Some(fault) = line.strip_prefix("not caught by any new test: ") {
+            found.push(fault.to_string());
+        }
+    }
+    fn strings(value: &serde_json::Value, found: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(text) => found.push(text.clone()),
+            serde_json::Value::Array(items) => items.iter().for_each(|i| strings(i, found)),
+            _ => {}
+        }
+    }
+    let block = faults_section(&cx.plan).unwrap_or_default();
+    let json: String = block
+        .lines()
+        .skip_while(|l| !l.trim_start().starts_with("```json"))
+        .skip(1)
+        .take_while(|l| !l.trim_start().starts_with("```"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    if let Ok(serde_json::Value::Object(kinds)) = serde_json::from_str::<serde_json::Value>(&json) {
+        for entries in kinds.values().filter_map(|k| k.as_array()) {
+            for entry in entries.iter().filter_map(|e| e.as_object()) {
+                for key in ["functions", "messages", "name", "fault"] {
+                    if let Some(v) = entry.get(key) {
+                        strings(v, &mut found);
+                    }
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The findings with every known fault replaced by `[a fault]`. A substring match cannot catch a paraphrase of a fault: the
+/// reviewer's prompt, which tells it to name the test and the behaviour and never a fault, is the second layer.
+fn scrub_faults(findings: &str, faults: &[String]) -> String {
+    let mut faults: Vec<&str> = faults.iter().map(|f| f.trim()).filter(|f| f.chars().count() >= 3).collect();
+    // The longest first, so a fault that holds another is replaced whole.
+    faults.sort_by_key(|f| std::cmp::Reverse(f.len()));
+    faults.iter().fold(findings.to_string(), |text, fault| text.replace(fault, "[a fault]"))
 }
 
 /// Reads the `tests` record's full report: `caught: <test>: <n> fault(s), the first: <a>; <b>` is a row of test -> fault,
