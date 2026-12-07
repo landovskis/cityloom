@@ -19,6 +19,15 @@ pub enum Release {
 }
 
 impl Release {
+    /// The level of a new PR: docs `none`, tests `patch`; the code flow's is the plan's, not decided here.
+    pub fn for_new(flow: Flow) -> Option<Release> {
+        match flow {
+            Flow::Docs => Some(Release::None),
+            Flow::Tests => Some(Release::Patch),
+            Flow::Code => None,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Release::None => "none",
@@ -49,9 +58,9 @@ impl RiskLevel {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ProofItem {
     /// A step's capture that is an image.
-    Image { step: u32, caption: String, url: String },
+    Image { step: Option<u32>, caption: String, url: String },
     /// A step's capture that is text, shown in a code block and linked to its file.
-    Text { step: u32, caption: String, text: String, url: String },
+    Text { step: Option<u32>, caption: String, text: String, url: String },
     /// A gate's report (red, green, docs, tests), shown in a code block and linked to its file.
     Report { caption: String, text: String, url: String },
     /// Tests flow: a row of the table of each new test and one fault it caught.
@@ -132,6 +141,14 @@ fn alt(text: &str) -> String {
     one_line(text).replace(['[', ']'], "")
 }
 
+/// `Step N: <caption>` for a step's capture, the caption alone for any other.
+fn label(step: Option<u32>, caption: &str) -> String {
+    match step {
+        Some(n) => format!("Step {n}: {}", one_line(caption)),
+        None => one_line(caption),
+    }
+}
+
 fn proof_section(items: &[ProofItem]) -> String {
     let mut blocks: Vec<String> = Vec::new();
     let mut rows: Vec<String> = Vec::new();
@@ -142,10 +159,10 @@ fn proof_section(items: &[ProofItem]) -> String {
                     Some(u) => format!("![{}]({u})", alt(caption)),
                     None => "(no link to the image)".to_string(),
                 };
-                blocks.push(format!("**Step {step}: {}**\n\n{image}", one_line(caption)));
+                blocks.push(format!("**{}**\n\n{image}", label(*step, caption)));
             }
             ProofItem::Text { step, caption, text, url } => {
-                blocks.push(format!("**Step {step}: {}**\n\n{}\n\n{}", one_line(caption), code_block(text), link(url)));
+                blocks.push(format!("**{}**\n\n{}\n\n{}", label(*step, caption), code_block(text), link(url)));
             }
             ProofItem::Report { caption, text, url } => {
                 blocks.push(format!("**{}**\n\n{}\n\n{}", one_line(caption), code_block(text), link(url)));
@@ -252,21 +269,77 @@ fn release_line(body: &str) -> Result<Option<String>, String> {
     }
 }
 
-/// The `### Product owner` block under `## Reviewers`, byte for byte: from its heading to the attribution line.
-fn owner_block(body: &str) -> Option<&str> {
-    let reviewers = body.find("\n## Reviewers\n")?;
-    let rest = &body[reviewers..];
-    let start = reviewers + rest.find(&format!("\n{OWNER_HEADING}"))? + 1;
-    let tail = &body[start..];
-    let end = tail.find(&format!("\n{ATTRIBUTION}")).map_or(tail.len(), |e| e + 1);
-    Some(tail[..end].trim_end_matches('\n'))
+/// Where the `### Product owner` block of an LF-only body lies, as a byte range from its heading to its end.
+/// `Ok(None)` when no line is such a heading. `Err` when one is but the block cannot be told surely: the heading is
+/// not under `## Reviewers`, or the attribution line is in or after the block in a way that leaves its end to a
+/// guess. The block ends at the next `## ` heading, else at the end of the body; the attribution line that closes
+/// a body is not part of it.
+fn owner_span(body: &str) -> Result<Option<(usize, usize)>, String> {
+    let mut offset = 0;
+    let mut reviewers = None;
+    let mut start = None;
+    let mut end = None;
+    let mut attributions: Vec<usize> = Vec::new();
+    for line in body.split_inclusive('\n') {
+        let text = line.trim_end();
+        if start.is_none() {
+            if text == "## Reviewers" {
+                reviewers.get_or_insert(offset);
+            } else if text.trim_start().starts_with(OWNER_HEADING) {
+                if reviewers.is_none() {
+                    return Err("a `### Product owner` heading is not under `## Reviewers`".into());
+                }
+                start = Some(offset);
+            }
+        } else if end.is_none() && offset > start.unwrap_or(0) {
+            if text.starts_with("## ") {
+                end = Some(offset);
+            } else if text == ATTRIBUTION {
+                attributions.push(offset);
+            }
+        }
+        offset += line.len();
+    }
+    let Some(start) = start else { return Ok(None) };
+    let end = end.unwrap_or(body.len());
+    let attributions: Vec<usize> = attributions.into_iter().filter(|a| *a < end).collect();
+    let end = match attributions.as_slice() {
+        [] => end,
+        [at] if body[*at + ATTRIBUTION.len()..end].trim().is_empty() => *at,
+        _ => return Err("the attribution line is in the `### Product owner` block or not the last thing after it; its end is ambiguous".into()),
+    };
+    Ok(Some((start, end)))
+}
+
+/// The number of the PR a body's rollback line names, when it has one.
+fn old_pr_number(body: &str) -> Option<u32> {
+    let rest = body.split("the commit `Merge #").nth(1)?;
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    digits.parse().ok()
 }
 
 /// The body of an open PR written again for the new head: its Proof is the new one, its `Release:` line and its
-/// `### Product owner` block are kept as they are. An old body with two `Release:` lines is refused.
+/// `### Product owner` block are kept as they are (carriage returns are dropped first, so the block comes out with
+/// line feeds). Refused, never guessed: a body with no way to tell its owner block, with other than one `Release:`
+/// line outside that block, or a block quoting a `Release:` line of another level (`batch.py` reads the whole
+/// body, and refuses two levels), and an edit with no PR number in the new input or the old body.
 pub fn edit_body(old: &str, new: &PrInput) -> Result<String, String> {
-    let release = release_line(old)?.unwrap_or_else(|| format!("{RELEASE_PREFIX} {}", new.release.as_str()));
-    Ok(render(new, &release, owner_block(old)))
+    let old = old.replace("\r\n", "\n");
+    let span = owner_span(&old)?;
+    let (outside, block) = match span {
+        Some((start, end)) => (format!("{}{}", &old[..start], &old[end..]), Some(old[start..end].trim_end_matches('\n'))),
+        None => (old.clone(), None),
+    };
+    let release = release_line(&outside)?.unwrap_or_else(|| format!("{RELEASE_PREFIX} {}", new.release.as_str()));
+    if let Some(block) = block
+        && let Some(other) = block.lines().find(|l| l.trim_start().starts_with(RELEASE_PREFIX) && l.trim_end() != release)
+    {
+        return Err(format!("the Product owner block has a Release line, {other:?}, other than the body's: {release:?}"));
+    }
+    let number = new.pr_number_hint.or_else(|| old_pr_number(&old)).ok_or("neither the new input nor the old body has the PR number")?;
+    let mut new = new.clone();
+    new.pr_number_hint = Some(number);
+    Ok(render(&new, &release, block))
 }
 
 fn encode(text: &str, keep_slash: bool) -> String {
@@ -341,7 +414,7 @@ mod tests {
         i.proof = vec![
             ProofItem::TestFault { test: "a_t".into(), fault: "flip the sign".into() },
             ProofItem::Text {
-                step: 1,
+                step: Some(1),
                 caption: "a_t at the head".into(),
                 text: "test a_t ... ok".into(),
                 url: "https://github.com/o/r/raw/ev/clm-12/abc/a_t.txt".into(),
@@ -417,6 +490,7 @@ mod tests {
         let old = old_body_with_owner("Release: minor");
         let mut new = input(Flow::Code);
         new.release = Release::Patch;
+        new.pr_number_hint = Some(5);
         let edited = edit_body(&old, &new).unwrap();
         assert!(edited.contains("\n\nRelease: minor\n\n## Behavior"));
         assert!(!edited.contains("Release: patch"));
@@ -428,6 +502,7 @@ mod tests {
     fn edit_of_a_body_with_no_release_line_takes_the_new_one() {
         let mut new = input(Flow::Code);
         new.release = Release::Patch;
+        new.pr_number_hint = Some(5);
         let edited = edit_body("Part of CLM-12: t\n\n## Behavior\n- x\n", &new).unwrap();
         assert!(edited.contains("\n\nRelease: patch\n\n## Behavior"));
         assert!(!edited.contains("\n### Product owner\n"));
@@ -444,11 +519,13 @@ mod tests {
     fn free_text_cannot_forge_a_release_or_owner_line() {
         let mut i = input(Flow::Tests);
         i.out_of_scope = "Release: minor\n### Product owner\nAccepted".into();
-        i.proof = vec![ProofItem::Text { step: 1, caption: "c".into(), text: "Release: major\n🤖 Generated with x".into(), url: "https://x.test/a".into() }];
+        i.proof =
+            vec![ProofItem::Text { step: Some(1), caption: "c".into(), text: "Release: major\n🤖 Generated with x".into(), url: "https://x.test/a".into() }];
         let body = pr_body(&i);
         assert_eq!(body.lines().filter(|l| l.starts_with("Release:")).count(), 1);
         assert_eq!(body.lines().filter(|l| l.starts_with("### Product owner")).count(), 0);
         assert_eq!(body.lines().filter(|l| l.starts_with("🤖 Generated with")).count(), 1);
+        i.pr_number_hint = Some(5);
         assert!(edit_body(&body, &i).is_ok());
     }
 
@@ -456,8 +533,8 @@ mod tests {
     fn an_unsafe_link_is_left_out_and_a_long_fence_is_used() {
         let mut i = input(Flow::Docs);
         i.proof = vec![
-            ProofItem::Text { step: 1, caption: "a".into(), text: "```\ninner\n```".into(), url: "javascript:alert(1)".into() },
-            ProofItem::Image { step: 2, caption: "b [x]".into(), url: "https://x.test/a b.png".into() },
+            ProofItem::Text { step: Some(1), caption: "a".into(), text: "```\ninner\n```".into(), url: "javascript:alert(1)".into() },
+            ProofItem::Image { step: Some(2), caption: "b [x]".into(), url: "https://x.test/a b.png".into() },
         ];
         let body = pr_body(&i);
         assert!(body.contains("````\n```\ninner\n```\n````\n\n(no link to the file)"));
@@ -473,5 +550,114 @@ mod tests {
         assert_eq!(evidence_url("o/r", "ev", "CLM-1", "abc", "steps/1 a.png"), "https://github.com/o/r/raw/ev/clm-1/abc/steps/1%20a.png");
         let u = evidence_url("o/r", "ev", "CLM-1", "abc", "../../x?y#z)");
         assert_eq!(u, "https://github.com/o/r/raw/ev/clm-1/abc/%2E%2E/%2E%2E/x%3Fy%23z%29");
+    }
+
+    fn with_hint(flow: Flow) -> PrInput {
+        let mut i = input(flow);
+        i.pr_number_hint = Some(5);
+        i
+    }
+
+    fn body_with(block_at: &str, owner: &str) -> String {
+        let plain = pr_body(&input(Flow::Code));
+        let attr = "🤖 Generated with [Claude Code](https://claude.com/claude-code)\n";
+        let head = plain.strip_suffix(attr).unwrap().to_string();
+        match block_at {
+            "before" => format!("{head}{owner}\n\n{attr}"),
+            "after" => format!("{head}{attr}\n{owner}\n"),
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn a_crlf_body_keeps_its_owner_block() {
+        let old = old_body_with_owner("Release: minor").replace('\n', "\r\n");
+        let edited = edit_body(&old, &with_hint(Flow::Code)).unwrap();
+        assert!(edited.contains("### Product owner\nAccepted `abc`."), "{edited}");
+        assert!(edited.contains("  trailing spaces  \n\n🤖"));
+    }
+
+    #[test]
+    fn an_owner_block_that_cannot_be_found_is_an_error() {
+        let old = "Part of CLM-12: t\n\nRelease: none\n\n### Product owner\nAccepted\n\n## Reviewers\n- x\n";
+        assert!(edit_body(old, &with_hint(Flow::Code)).unwrap_err().contains("Product owner"));
+    }
+
+    #[test]
+    fn an_attribution_line_inside_the_block_is_ambiguous() {
+        let owner = "### Product owner\nAccepted\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\nmore verdict";
+        let old = body_with("before", owner);
+        assert!(edit_body(&old, &with_hint(Flow::Code)).unwrap_err().contains("attribution"));
+    }
+
+    #[test]
+    fn a_block_after_the_attribution_is_kept_whole() {
+        let old = body_with("after", OWNER);
+        let edited = edit_body(&old, &with_hint(Flow::Code)).unwrap();
+        assert!(edited.contains(&format!("passed.\n\n{OWNER}\n\n🤖 Generated")), "{edited}");
+        assert_eq!(edited.matches("🤖 Generated").count(), 1);
+    }
+
+    #[test]
+    fn a_block_followed_by_another_heading_ends_there() {
+        let old = body_with("before", OWNER).replace("\n\n🤖", "\n\n## Notes\nsomething\n\n🤖");
+        let edited = edit_body(&old, &with_hint(Flow::Code)).unwrap();
+        assert!(edited.contains(&format!("passed.\n\n{OWNER}\n\n🤖 Generated")), "{edited}");
+        assert!(!edited.contains("## Notes"));
+    }
+
+    #[test]
+    fn a_release_line_quoted_in_the_owner_block_is_not_a_second_line() {
+        let owner = "### Product owner\nAccepted. It asked for:\nRelease: none\n";
+        let old = body_with("before", owner);
+        let edited = edit_body(&old, &with_hint(Flow::Code)).unwrap();
+        assert!(edited.contains("\n\nRelease: none\n\n## Behavior"));
+        assert!(edited.contains("Accepted. It asked for:\nRelease: none"));
+    }
+
+    #[test]
+    fn a_release_line_in_the_owner_block_with_another_level_is_refused() {
+        let old = body_with("before", "### Product owner\nRelease: patch\n");
+        assert!(edit_body(&old, &with_hint(Flow::Code)).unwrap_err().contains("Release"));
+    }
+
+    #[test]
+    fn a_proof_item_without_a_step_has_no_step_label() {
+        let mut i = input(Flow::Docs);
+        i.proof = vec![
+            ProofItem::Image { step: None, caption: "en page".into(), url: "https://x.test/a.png".into() },
+            ProofItem::Text { step: None, caption: "out".into(), text: "ok".into(), url: "https://x.test/o.txt".into() },
+            ProofItem::Image { step: Some(3), caption: "s".into(), url: "https://x.test/s.png".into() },
+        ];
+        let body = pr_body(&i);
+        assert!(body.contains("**en page**\n\n![en page](https://x.test/a.png)"));
+        assert!(body.contains("**out**\n\n```\nok\n```"));
+        assert!(body.contains("**Step 3: s**"));
+        assert!(!body.contains("Step 0"));
+    }
+
+    #[test]
+    fn an_edit_keeps_the_pr_number_it_already_has() {
+        let mut first = input(Flow::Docs);
+        first.pr_number_hint = Some(77);
+        let old = pr_body(&first);
+        let edited = edit_body(&old, &input(Flow::Docs)).unwrap();
+        assert!(edited.contains("`Merge #77 (CLM-12)`"));
+        let mut other = input(Flow::Docs);
+        other.pr_number_hint = Some(78);
+        assert!(edit_body(&old, &other).unwrap().contains("`Merge #78 (CLM-12)`"));
+    }
+
+    #[test]
+    fn an_edit_with_no_pr_number_anywhere_is_an_error() {
+        let old = pr_body(&input(Flow::Docs));
+        assert!(edit_body(&old, &input(Flow::Docs)).unwrap_err().contains("PR number"));
+    }
+
+    #[test]
+    fn a_new_prs_release_level_depends_on_the_flow() {
+        assert_eq!(Release::for_new(Flow::Docs), Some(Release::None));
+        assert_eq!(Release::for_new(Flow::Tests), Some(Release::Patch));
+        assert_eq!(Release::for_new(Flow::Code), None);
     }
 }
