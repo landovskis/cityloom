@@ -1,0 +1,606 @@
+//! The only way Treadle's own host-side code touches git. Every command goes through [`check`], an
+//! allow-list of exact argument shapes that fails closed: anything not listed is refused before the
+//! shell runs. There is no method that takes arbitrary arguments, so a verb nobody listed (`reset`,
+//! `clean`, `checkout`, `commit`, `branch -D`, `config`) cannot be reached, and a push can only go to
+//! `refs/heads/<branch>` of the issue, never forced except by a lease that names that branch and the
+//! sha it expects.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::shell::{Cmd, Shell};
+use crate::source::SecretString;
+
+const GIT_TIMEOUT: Duration = Duration::from_secs(300);
+const PUSH_TIMEOUT: Duration = Duration::from_secs(600);
+
+/// The inline credential helper: it reads the token from the command's environment, so the token is
+/// never in argv. `$GH_TOKEN` here is the literal text, expanded by the helper's shell.
+const CREDENTIAL_HELPER: &str = "credential.helper=!f() { echo username=x-access-token; echo \"password=$GH_TOKEN\"; }; f";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitError(String);
+
+impl fmt::Display for GitError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for GitError {}
+
+type Result<T> = std::result::Result<T, GitError>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RebaseOutcome {
+    Done,
+    Conflict,
+}
+
+pub struct GitHost<'a> {
+    pub shell: &'a dyn Shell,
+    pub repo: PathBuf,
+}
+
+fn refuse<T>(why: impl Into<String>) -> Result<T> {
+    Err(GitError(format!("git refused: {}", why.into())))
+}
+
+/// A value that is data, not an option or a force marker.
+fn plain(arg: &str) -> bool {
+    !arg.is_empty() && !arg.starts_with('-') && !arg.starts_with('+') && !arg.contains('\0') && !arg.contains('\n')
+}
+
+fn is_sha(text: &str) -> bool {
+    (7..=64).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+/// A branch name safe to put in a refspec: no option, force, refspec or path tricks.
+fn branch_ok(branch: &str) -> bool {
+    plain(branch)
+        && !matches!(branch, "main" | "master" | "HEAD")
+        && !branch.starts_with("refs/")
+        && !branch.contains([':', ' ', '\t', '*', '?', '[', '\\', '^', '~'])
+        && !branch.contains("..")
+        && !branch.ends_with(['/', '.'])
+}
+
+/// The one allow-list. `args` is the full argument list after `git`.
+fn check(args: &[String]) -> Result<()> {
+    let mut rest = args;
+    // Leading `-c key=value` pairs: only these exact settings.
+    while rest.first().map(String::as_str) == Some("-c") {
+        match rest.get(1).map(String::as_str) {
+            Some("rerere.enabled=false") | Some("credential.helper=") | Some(CREDENTIAL_HELPER) => rest = &rest[2..],
+            other => return refuse(format!("-c {}", other.unwrap_or(""))),
+        }
+    }
+    let Some(verb) = rest.first() else { return refuse("no verb") };
+    let a: Vec<&str> = rest.iter().map(String::as_str).collect();
+    let ok = match a.as_slice() {
+        ["fetch", "origin"] => true,
+        ["fetch", file, refspec] => {
+            plain(file) && refspec.split_once(':').is_some_and(|(src, dst)| plain(src) && dst.starts_with("refs/treadle/import/") && plain(dst))
+        }
+        ["status", "--porcelain"] => true,
+        ["rev-parse", "--verify", rev] => plain(rev),
+        ["merge-base", x, y] => plain(x) && plain(y),
+        ["worktree", "add", "-b", branch, dir, start] => branch_ok(branch) && plain(dir) && plain(start),
+        ["worktree", "list", "--porcelain"] => true,
+        ["bundle", "verify", file] => plain(file),
+        ["diff", "--raw", "-z", "--no-renames", x, y] => plain(x) && plain(y),
+        ["diff", "--binary", x, y] => plain(x) && plain(y),
+        ["merge", "--ff-only", to] => plain(to),
+        ["update-ref", "-d", name] => plain(name) && name.starts_with("refs/treadle/"),
+        // Only `rebase_onto`'s own conflict path builds this; no public method takes arguments.
+        ["rebase", "--abort"] => true,
+        ["rebase", base] => plain(base),
+        ["push", ..] => return check_push(&a[1..]),
+        _ => false,
+    };
+    if ok { Ok(()) } else { refuse(format!("`git {verb}` with these arguments is not allowed")) }
+}
+
+fn check_push(args: &[&str]) -> Result<()> {
+    let mut lease: Option<(&str, &str)> = None;
+    let mut if_includes = false;
+    let mut positional: Vec<&str> = Vec::new();
+    for arg in args {
+        if let Some(value) = arg.strip_prefix("--force-with-lease=") {
+            match value.split_once(':') {
+                Some((branch, sha)) if branch_ok(branch) && is_sha(sha) && lease.is_none() => lease = Some((branch, sha)),
+                _ => return refuse("--force-with-lease needs an explicit <branch>:<sha>"),
+            }
+        } else if *arg == "--force-if-includes" {
+            if_includes = true;
+        } else if arg.starts_with('-') || arg.starts_with('+') {
+            return refuse(format!("push option {arg}"));
+        } else {
+            positional.push(arg);
+        }
+    }
+    if if_includes && lease.is_none() {
+        return refuse("--force-if-includes without a lease");
+    }
+    let [remote, refspec] = positional.as_slice() else { return refuse("a push names one remote and one refspec") };
+    if *remote != "origin" {
+        return refuse("a push goes to origin");
+    }
+    let Some((src, dst)) = refspec.split_once(':') else { return refuse("push refspec must be refs/heads/<branch>:refs/heads/<branch>") };
+    let (Some(src), Some(dst)) = (src.strip_prefix("refs/heads/"), dst.strip_prefix("refs/heads/")) else {
+        return refuse("a push goes to refs/heads/<branch> of the issue");
+    };
+    if src != dst || !branch_ok(dst) {
+        return refuse("a push goes to refs/heads/<branch> of the issue");
+    }
+    if let Some((lease_branch, _)) = lease
+        && lease_branch != dst
+    {
+        return refuse("the lease names another branch than the push");
+    }
+    Ok(())
+}
+
+impl GitHost<'_> {
+    /// The environment of every host git command: nothing of Treadle's own beyond what git needs.
+    fn clean_env() -> Vec<(String, String)> {
+        let mut env = vec![("LC_ALL".to_string(), "C".to_string())];
+        for name in ["PATH", "HOME"] {
+            if let Ok(value) = std::env::var(name) {
+                env.push((name.to_string(), value));
+            }
+        }
+        env
+    }
+
+    /// Runs `git <args>` after the allow-list says yes; the shell is never reached otherwise.
+    fn run_args(&self, args: &[String], token: Option<&SecretString>) -> Result<String> {
+        check(args)?;
+        let mut cmd = Cmd::new("git", &[], GIT_TIMEOUT);
+        cmd.args = args.to_vec();
+        cmd.cwd = Some(self.repo.clone());
+        let mut env = Self::clean_env();
+        if let Some(token) = token {
+            env.push(("GH_TOKEN".to_string(), token.expose().to_string()));
+            cmd.secret_env = vec!["GH_TOKEN".to_string()];
+            cmd.timeout = PUSH_TIMEOUT;
+            // Past its point of no return: an interrupt does not stop it half-way.
+            cmd.shielded = true;
+        }
+        cmd.env_only = Some(env);
+        let out = self.shell.run(&cmd);
+        match out.status {
+            Some(0) => Ok(out.stdout),
+            _ => Err(GitError(format!(
+                "git {} failed: {}",
+                args.iter().find(|a| !a.starts_with('-') && !a.contains('=')).map_or("", String::as_str),
+                out.stderr.trim()
+            ))),
+        }
+    }
+
+    fn git(&self, args: &[&str]) -> Result<String> {
+        self.run_args(&args.iter().map(|a| a.to_string()).collect::<Vec<_>>(), None)
+    }
+
+    pub fn fetch(&self) -> Result<()> {
+        self.git(&["fetch", "origin"]).map(drop)
+    }
+
+    pub fn status_clean(&self) -> Result<bool> {
+        Ok(self.git(&["status", "--porcelain"])?.trim().is_empty())
+    }
+
+    pub fn rev_parse(&self, rev: &str) -> Result<String> {
+        Ok(self.git(&["rev-parse", "--verify", rev])?.trim().to_string())
+    }
+
+    pub fn merge_base(&self, a: &str, b: &str) -> Result<String> {
+        Ok(self.git(&["merge-base", a, b])?.trim().to_string())
+    }
+
+    pub fn worktree_add(&self, dir: &Path, branch: &str, start: &str) -> Result<()> {
+        self.git(&["worktree", "add", "-b", branch, &dir.to_string_lossy(), start]).map(drop)
+    }
+
+    /// The paths of the repository's worktrees.
+    pub fn worktree_list(&self) -> Result<Vec<String>> {
+        Ok(self.git(&["worktree", "list", "--porcelain"])?.lines().filter_map(|line| line.strip_prefix("worktree ")).map(str::to_string).collect())
+    }
+
+    pub fn bundle_verify(&self, file: &Path) -> Result<()> {
+        self.git(&["bundle", "verify", &file.to_string_lossy()]).map(drop)
+    }
+
+    /// Fetches from a bundle file into a ref under `refs/treadle/import/` (the destination of `refspec`
+    /// must be there; a `+` force prefix is refused).
+    pub fn fetch_bundle(&self, file: &Path, refspec: &str) -> Result<()> {
+        self.git(&["fetch", &file.to_string_lossy(), refspec]).map(drop)
+    }
+
+    /// `git diff --raw -z --no-renames <from> <to>`: the bytes as git prints them (the shell decodes
+    /// output lossily, so a path that is not UTF-8 shows as U+FFFD, which no import rule accepts).
+    pub fn diff_raw(&self, from: &str, to: &str) -> Result<Vec<u8>> {
+        Ok(self.git(&["diff", "--raw", "-z", "--no-renames", from, to])?.into_bytes())
+    }
+
+    /// The size in bytes of the change as a binary patch (`git diff --binary`; `--numstat` counts lines,
+    /// not bytes). Lossy decoding can only make it larger, which errs toward refusing an oversize import.
+    pub fn diff_bytes(&self, from: &str, to: &str) -> Result<u64> {
+        Ok(self.git(&["diff", "--binary", from, to])?.len() as u64)
+    }
+
+    pub fn ff_only(&self, to: &str) -> Result<()> {
+        self.git(&["merge", "--ff-only", to]).map(drop)
+    }
+
+    /// Deletes a ref under `refs/treadle/` (the private import refs); no other ref can be deleted.
+    pub fn delete_ref(&self, name: &str) -> Result<()> {
+        self.git(&["update-ref", "-d", name]).map(drop)
+    }
+
+    /// Rebases the checked-out branch onto `base`. On a conflict the rebase is aborted here and
+    /// `Conflict` returned, so the worktree is as it was. A failure that is no conflict is an error.
+    pub fn rebase_onto(&self, base: &str) -> Result<RebaseOutcome> {
+        match self.git(&["-c", "rerere.enabled=false", "rebase", base]) {
+            Ok(_) => Ok(RebaseOutcome::Done),
+            Err(failure) => match self.git(&["rebase", "--abort"]) {
+                Ok(_) => Ok(RebaseOutcome::Conflict),
+                // Nothing was in progress: the rebase never started (a bad ref, a dirty tree).
+                Err(_) => Err(failure),
+            },
+        }
+    }
+
+    /// Pushes `branch` to `origin` as `refs/heads/<branch>`. `lease` is `Some((branch, old sha))` only
+    /// right after Treadle's own rebase of the issue's branch: `--force-with-lease=<branch>:<sha>`.
+    /// The token reaches git through `GH_TOKEN` in a clean environment and an inline credential helper.
+    pub fn push(&self, branch: &str, lease: Option<(&str, &str)>, token: &SecretString) -> Result<()> {
+        let mut args: Vec<String> = ["-c", "credential.helper=", "-c", CREDENTIAL_HELPER, "push"].iter().map(|a| a.to_string()).collect();
+        if let Some((lease_branch, sha)) = lease {
+            args.push(format!("--force-with-lease={lease_branch}:{sha}"));
+        }
+        args.push("origin".to_string());
+        args.push(format!("refs/heads/{branch}:refs/heads/{branch}"));
+        self.run_args(&args, Some(token)).map(drop)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shell::{Cmd, RealShell, Recorder, Shell};
+    use crate::source::SecretString;
+    use std::path::Path;
+    use std::process::Command;
+    use std::time::Duration;
+
+    fn failed(stderr: &str) -> crate::shell::CmdOut {
+        crate::shell::CmdOut { stdout: String::new(), stderr: stderr.to_string(), status: Some(1) }
+    }
+
+    fn host<'a>(shell: &'a dyn Shell) -> GitHost<'a> {
+        GitHost { shell, repo: "/repo".into() }
+    }
+
+    fn strings(args: &[&str]) -> Vec<String> {
+        args.iter().map(|a| a.to_string()).collect()
+    }
+
+    #[test]
+    fn env_only_gives_the_child_nothing_else() {
+        let mut cmd = Cmd::new("/usr/bin/printenv", &[], Duration::from_secs(10));
+        cmd.env_only = Some(vec![("ONE".to_string(), "1".to_string())]);
+        cmd.env = vec![("IGNORED".to_string(), "x".to_string())];
+        let out = RealShell { interrupted: || false }.run(&cmd);
+        let mut lines: Vec<&str> = out.stdout.lines().collect();
+        lines.sort();
+        assert_eq!(lines, vec!["GIT_TERMINAL_PROMPT=0", "ONE=1"], "{out:?}");
+    }
+
+    #[test]
+    fn debug_of_env_only_prints_names_not_values() {
+        let mut cmd = Cmd::new("git", &["push"], Duration::from_secs(1));
+        cmd.env_only = Some(vec![("GH_TOKEN".to_string(), "ghs_SECRET".to_string())]);
+        let shown = format!("{cmd:?}");
+        assert!(shown.contains("GH_TOKEN") && !shown.contains("ghs_SECRET"), "{shown}");
+    }
+
+    #[test]
+    fn recorder_commands_never_carry_the_token_in_argv() {
+        let shell = Recorder::new(vec![Recorder::ok("")]);
+        let token = SecretString::new("ghs_SECRET".into());
+        host(&shell).push("treadle/issue-7", None, &token).unwrap();
+        let calls = shell.calls.borrow();
+        let cmd = &calls[0];
+        assert!(cmd.args.iter().all(|a| !a.contains("ghs_SECRET")), "{:?}", cmd.args);
+        assert!(cmd.args.iter().any(|a| a.starts_with("credential.helper=") && a.contains("$GH_TOKEN")));
+        let env = cmd.env_only.as_ref().expect("a push runs in a clean environment");
+        assert!(env.contains(&("GH_TOKEN".to_string(), "ghs_SECRET".to_string())));
+        assert!(cmd.secret_env.contains(&"GH_TOKEN".to_string()));
+        assert!(cmd.shielded);
+        assert!(!format!("{cmd:?}").contains("ghs_SECRET"));
+    }
+
+    #[test]
+    fn a_plain_push_goes_to_the_issue_branch_only() {
+        let shell = Recorder::new(vec![Recorder::ok("")]);
+        let token = SecretString::new("t".into());
+        host(&shell).push("treadle/issue-7", None, &token).unwrap();
+        let calls = shell.calls.borrow();
+        let tail: Vec<&str> = calls[0].args.iter().skip_while(|a| *a != "push").map(String::as_str).collect();
+        assert_eq!(tail, vec!["push", "origin", "refs/heads/treadle/issue-7:refs/heads/treadle/issue-7"]);
+        assert_eq!(calls[0].cwd.as_deref(), Some(Path::new("/repo")));
+    }
+
+    #[test]
+    fn a_lease_push_names_the_branch_and_the_old_sha() {
+        let shell = Recorder::new(vec![Recorder::ok("")]);
+        let token = SecretString::new("t".into());
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        host(&shell).push("b1", Some(("b1", sha)), &token).unwrap();
+        let calls = shell.calls.borrow();
+        assert!(calls[0].args.contains(&format!("--force-with-lease=b1:{sha}")));
+        assert!(!calls[0].args.iter().any(|a| a == "--force" || a == "-f"));
+    }
+
+    #[test]
+    fn a_push_whose_lease_names_another_branch_is_refused() {
+        let shell = Recorder::new(vec![]);
+        let token = SecretString::new("t".into());
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        assert!(host(&shell).push("b1", Some(("b2", sha)), &token).is_err());
+        assert!(host(&shell).push("b1", Some(("b1", "not-a-sha")), &token).is_err());
+        assert!(host(&shell).push("main", None, &token).is_err());
+        assert!(host(&shell).push("-x", None, &token).is_err());
+        assert!(host(&shell).push("a:b", None, &token).is_err());
+        assert!(shell.calls.borrow().is_empty());
+    }
+
+    #[test]
+    fn an_unlisted_verb_is_refused_before_the_shell_runs() {
+        let sha = "0123456789abcdef0123456789abcdef01234567";
+        let lease = format!("--force-with-lease=b:{sha}");
+        let rows: Vec<Vec<&str>> = vec![
+            vec!["reset", "--hard"],
+            vec!["reset", "--hard", "origin/main"],
+            vec!["clean", "-fd"],
+            vec!["clean"],
+            vec!["checkout", "main"],
+            vec!["commit", "-m", "x"],
+            vec!["branch", "-D", "x"],
+            vec!["push", "--force", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["push", "-f", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["push", "-fu", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["push", "-uf", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["push", "origin", "+x"],
+            vec!["push", "origin", "+refs/heads/b:refs/heads/b"],
+            vec!["push", "origin", "main"],
+            vec!["push", "origin", "refs/heads/main:refs/heads/main"],
+            vec!["push", "origin", "refs/heads/b:refs/heads/c"],
+            vec!["push", "origin", "refs/heads/b:refs/tags/b"],
+            vec!["push", "origin", "b"],
+            vec!["push", "--delete", "origin", "b"],
+            vec!["push", "origin", ":b"],
+            vec!["push", "--mirror", "origin"],
+            vec!["push", "--force-with-lease", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["push", "--force-with-lease=b", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["push", "--force-with-lease=c:0123456789abcdef0123456789abcdef01234567", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["push", "--force-if-includes", "origin", "refs/heads/b:refs/heads/b"],
+            vec!["push", "--force-if-includes", &lease, "origin", "refs/heads/b:refs/heads/b", "extra"],
+            vec!["push", "origin", "refs/heads/b:refs/heads/b", "refs/heads/c:refs/heads/c"],
+            vec!["push", "https://evil.example/r.git", "refs/heads/b:refs/heads/b"],
+            vec!["fetch", "--force", "origin"],
+            vec!["fetch", "-f", "origin"],
+            vec!["fetch", "origin", "+refs/heads/*:refs/heads/*"],
+            vec!["fetch", "/x.bundle", "refs/heads/w:refs/heads/main"],
+            vec!["update-ref", "refs/heads/main", "abc"],
+            vec!["update-ref", "-d", "refs/heads/main"],
+            vec!["worktree", "add", "-f", "/d", "b", "main"],
+            vec!["worktree", "remove", "/d"],
+            vec!["merge", "main"],
+            vec!["merge", "--ff-only", "--no-verify"],
+            vec!["rebase", "-i", "main"],
+            vec!["rebase", "--onto", "a", "b"],
+            vec!["rebase", "--continue"],
+            vec!["diff", "--output=/etc/x", "a", "b"],
+            vec!["-c", "core.hooksPath=/x", "fetch", "origin"],
+            vec!["-c", "alias.x=!sh", "status", "--porcelain"],
+            vec!["--git-dir=/x", "status"],
+            vec!["config", "user.name", "x"],
+            vec!["gc"],
+            vec![],
+        ];
+        for row in rows {
+            let shell = Recorder::new(vec![]);
+            let result = host(&shell).run_args(&strings(&row), None);
+            assert!(result.is_err(), "{row:?} was not refused");
+            assert!(shell.calls.borrow().is_empty(), "{row:?} reached the shell");
+            assert!(check(&strings(&row)).is_err(), "{row:?}");
+        }
+    }
+
+    #[test]
+    fn every_method_passes_the_allow_list() {
+        let shell = Recorder::new((0..14).map(|i| Recorder::ok(if i == 1 { "" } else { "abc\n" })).collect());
+        let g = host(&shell);
+        g.fetch().unwrap();
+        assert!(g.status_clean().unwrap());
+        g.rev_parse("HEAD").unwrap();
+        g.merge_base("a", "b").unwrap();
+        g.worktree_add(Path::new("/w"), "b", "origin/main").unwrap();
+        g.worktree_list().unwrap();
+        g.bundle_verify(Path::new("/x.bundle")).unwrap();
+        g.fetch_bundle(Path::new("/x.bundle"), "refs/heads/w:refs/treadle/import/3").unwrap();
+        g.diff_raw("a", "b").unwrap();
+        g.diff_bytes("a", "b").unwrap();
+        g.ff_only("refs/treadle/import/3").unwrap();
+        g.delete_ref("refs/treadle/import/3").unwrap();
+    }
+
+    #[test]
+    fn status_clean_is_true_only_for_empty_porcelain() {
+        let shell = Recorder::new(vec![Recorder::ok(""), Recorder::ok(" M a.txt\n")]);
+        assert!(host(&shell).status_clean().unwrap());
+        assert!(!host(&shell).status_clean().unwrap());
+    }
+
+    #[test]
+    fn a_rebase_conflict_is_aborted_and_reported() {
+        let shell = Recorder::new(vec![failed("CONFLICT (content)"), Recorder::ok("")]);
+        assert_eq!(host(&shell).rebase_onto("origin/main").unwrap(), RebaseOutcome::Conflict);
+        let calls = shell.calls.borrow();
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0].args.iter().any(|a| a == "rebase") && calls[0].args.contains(&"rerere.enabled=false".to_string()));
+        assert_eq!(calls[1].args, vec!["rebase", "--abort"]);
+    }
+
+    #[test]
+    fn a_rebase_that_failed_without_a_conflict_is_an_error_not_a_conflict() {
+        let shell = Recorder::new(vec![failed("fatal: invalid upstream 'nope'"), failed("fatal: No rebase in progress?")]);
+        let err = host(&shell).rebase_onto("nope").unwrap_err();
+        assert!(err.to_string().contains("invalid upstream"), "{err}");
+    }
+
+    #[test]
+    fn a_clean_rebase_is_done_and_aborts_nothing() {
+        let shell = Recorder::new(vec![Recorder::ok("")]);
+        assert_eq!(host(&shell).rebase_onto("origin/main").unwrap(), RebaseOutcome::Done);
+        assert_eq!(shell.calls.borrow().len(), 1);
+    }
+
+    // ---- real git on a temporary repository ----
+
+    fn git(dir: &Path, args: &[&str]) -> String {
+        let out = Command::new("git").current_dir(dir).args(args).output().unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).trim().to_string()
+    }
+
+    fn init(dir: &Path) {
+        git(dir, &["init", "-q", "-b", "main"]);
+        git(dir, &["config", "user.name", "T"]);
+        git(dir, &["config", "user.email", "t@example.com"]);
+        git(dir, &["config", "commit.gpgsign", "false"]);
+    }
+
+    fn commit(dir: &Path, file: &str, content: &str, message: &str) {
+        std::fs::write(dir.join(file), content).unwrap();
+        git(dir, &["add", file]);
+        git(dir, &["commit", "-q", "-m", message]);
+    }
+
+    fn real_host(dir: &Path) -> (RealShell, std::path::PathBuf) {
+        (RealShell { interrupted: || false }, dir.to_path_buf())
+    }
+
+    #[test]
+    fn rebase_onto_replays_a_branch_on_the_new_base() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        init(dir);
+        commit(dir, "a.txt", "a\n", "base");
+        git(dir, &["checkout", "-q", "-b", "feat"]);
+        commit(dir, "f.txt", "f\n", "feature");
+        git(dir, &["checkout", "-q", "main"]);
+        commit(dir, "m.txt", "m\n", "main moves");
+        git(dir, &["checkout", "-q", "feat"]);
+        let (shell, repo) = real_host(dir);
+        let g = GitHost { shell: &shell, repo };
+        assert_eq!(g.rebase_onto("main").unwrap(), RebaseOutcome::Done);
+        assert_eq!(git(dir, &["log", "--format=%s"]), "feature\nmain moves\nbase");
+    }
+
+    #[test]
+    fn rebase_onto_a_conflict_leaves_the_branch_as_it_was() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        init(dir);
+        commit(dir, "a.txt", "a\n", "base");
+        git(dir, &["checkout", "-q", "-b", "feat"]);
+        commit(dir, "a.txt", "feature\n", "feature");
+        let before = git(dir, &["rev-parse", "HEAD"]);
+        git(dir, &["checkout", "-q", "main"]);
+        commit(dir, "a.txt", "main\n", "main edits the same line");
+        git(dir, &["checkout", "-q", "feat"]);
+        let (shell, repo) = real_host(dir);
+        let g = GitHost { shell: &shell, repo };
+        assert_eq!(g.rebase_onto("main").unwrap(), RebaseOutcome::Conflict);
+        assert_eq!(git(dir, &["rev-parse", "HEAD"]), before);
+        assert_eq!(git(dir, &["status", "--porcelain"]), "");
+        assert!(!dir.join(".git/rebase-merge").exists() && !dir.join(".git/rebase-apply").exists());
+        assert_eq!(git(dir, &["rev-parse", "--abbrev-ref", "HEAD"]), "feat");
+    }
+
+    #[test]
+    fn a_bundle_is_verified_fetched_into_a_private_ref_fast_forwarded_and_the_ref_deleted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo_dir = tmp.path().join("repo");
+        std::fs::create_dir(&repo_dir).unwrap();
+        init(&repo_dir);
+        commit(&repo_dir, "a.txt", "a\n", "base");
+        let base = git(&repo_dir, &["rev-parse", "HEAD"]);
+        let clone = tmp.path().join("clone");
+        git(tmp.path(), &["clone", "-q", repo_dir.to_str().unwrap(), clone.to_str().unwrap()]);
+        git(&clone, &["config", "user.name", "T"]);
+        git(&clone, &["config", "user.email", "t@example.com"]);
+        git(&clone, &["config", "commit.gpgsign", "false"]);
+        git(&clone, &["checkout", "-q", "-b", "work"]);
+        commit(&clone, "w.txt", "w\n", "work");
+        let work = git(&clone, &["rev-parse", "HEAD"]);
+        let bundle = tmp.path().join("w.bundle");
+        git(&clone, &["bundle", "create", bundle.to_str().unwrap(), &format!("{base}..work")]);
+
+        let (shell, repo) = real_host(&repo_dir);
+        let g = GitHost { shell: &shell, repo };
+        g.bundle_verify(&bundle).unwrap();
+        g.fetch_bundle(&bundle, "refs/heads/work:refs/treadle/import/1").unwrap();
+        assert_eq!(g.rev_parse("refs/treadle/import/1").unwrap(), work);
+        assert_eq!(g.rev_parse("HEAD").unwrap(), base, "fetching alone moves nothing");
+        let raw = String::from_utf8(g.diff_raw(&base, "refs/treadle/import/1").unwrap()).unwrap();
+        assert!(raw.starts_with(":000000 100644 ") && raw.ends_with(" A\0w.txt\0"), "{raw:?}");
+        assert!(g.diff_bytes(&base, "refs/treadle/import/1").unwrap() > 0);
+        assert_eq!(g.merge_base(&base, &work).unwrap(), base);
+        g.ff_only("refs/treadle/import/1").unwrap();
+        assert_eq!(g.rev_parse("HEAD").unwrap(), work);
+        g.delete_ref("refs/treadle/import/1").unwrap();
+        assert!(g.rev_parse("refs/treadle/import/1").is_err());
+        assert!(g.status_clean().unwrap());
+    }
+
+    #[test]
+    fn a_non_bundle_fails_verification_and_a_diverged_ff_only_is_an_error() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        init(dir);
+        commit(dir, "a.txt", "a\n", "base");
+        git(dir, &["checkout", "-q", "-b", "other"]);
+        commit(dir, "o.txt", "o\n", "other");
+        git(dir, &["checkout", "-q", "main"]);
+        commit(dir, "m.txt", "m\n", "main");
+        let junk = dir.join("junk.bundle");
+        std::fs::write(&junk, b"not a bundle").unwrap();
+        let (shell, repo) = real_host(dir);
+        let g = GitHost { shell: &shell, repo };
+        assert!(g.bundle_verify(&junk).is_err());
+        let head = g.rev_parse("HEAD").unwrap();
+        assert!(g.ff_only("other").is_err());
+        assert_eq!(g.rev_parse("HEAD").unwrap(), head);
+    }
+
+    #[test]
+    fn worktree_add_and_list_work_on_a_real_repository() {
+        let tmp = tempfile::tempdir().unwrap();
+        let repo_dir = tmp.path().join("repo");
+        std::fs::create_dir(&repo_dir).unwrap();
+        init(&repo_dir);
+        commit(&repo_dir, "a.txt", "a\n", "base");
+        let (shell, repo) = real_host(&repo_dir);
+        let g = GitHost { shell: &shell, repo };
+        let wt = tmp.path().join("wt");
+        g.worktree_add(&wt, "treadle/issue-1", "main").unwrap();
+        let listed = g.worktree_list().unwrap();
+        assert!(listed.iter().any(|p| std::fs::canonicalize(p).unwrap() == std::fs::canonicalize(&wt).unwrap()), "{listed:?}");
+    }
+}

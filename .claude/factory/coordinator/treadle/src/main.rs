@@ -5,6 +5,9 @@ mod config;
 mod deploy_github;
 mod deploy_pass;
 mod faults_gate;
+// Until the import, workspace and push code that calls it lands.
+#[allow(dead_code)]
+mod git_host;
 mod gitfacts;
 mod github;
 mod intake_pass;

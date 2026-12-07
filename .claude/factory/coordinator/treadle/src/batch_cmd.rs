@@ -141,6 +141,7 @@ impl BatchPy<'_> {
             timeout,
             secret_env: Vec::new(),
             shielded: false,
+            env_only: None,
         }
     }
 
