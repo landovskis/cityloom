@@ -156,6 +156,7 @@ mod tests {
             source_remote: "https://example.com/o/r.git".to_string(),
             restricted_uid: 2001,
             claude_allowed_tools: crate::config::DEFAULT_ALLOWED_TOOLS.iter().map(|t| t.to_string()).collect(),
+            per_station: Default::default(),
         }
     }
 

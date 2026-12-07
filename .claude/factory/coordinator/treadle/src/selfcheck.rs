@@ -287,6 +287,7 @@ mod tests {
             source_remote: "https://example.com/o/r.git".to_string(),
             restricted_uid: 2001,
             claude_allowed_tools: Vec::new(),
+            per_station: Default::default(),
         }
     }
 
