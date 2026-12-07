@@ -32,8 +32,8 @@ const REVISED: &str = "The faults were revised.";
 pub(super) enum Back<'a> {
     /// The first round.
     Nothing,
-    /// The tests gate's brief report.
-    Report(&'a str),
+    /// The tests gate's brief report, and the full one the faults to scrub from its problems are known from.
+    Report(&'a str, &'a str),
     /// The review's findings.
     Findings(&'a str),
 }
@@ -206,11 +206,11 @@ pub(super) fn gate_failed(env: &ImplementEnv, cx: &Ctx, req: &GateReq, out: &str
         );
     }
     if !catches_nothing(out) {
-        return build_tests(env, cx, Back::Report(out));
+        return build_tests(env, cx, Back::Report(out, &full));
     }
     // Counted after the effect: a pass killed in between repeats the writer round, which only gives one more try.
     match round_of(env, id, NOCATCH)? {
-        0 => again_then_count(env, id, build_tests(env, cx, Back::Report(out))?),
+        0 => again_then_count(env, id, build_tests(env, cx, Back::Report(out, &full))?),
         1 if !is_revised(&cx.plan) => again_then_count(env, id, replan(env, cx, &full)?),
         _ => handed(
             env,
@@ -244,18 +244,14 @@ pub(super) fn build_tests(env: &ImplementEnv, cx: &Ctx, back: Back) -> Result<Ne
     let mut issue = cx.text.clone();
     issue.comments.retain(|c| !c.body.trim_start().starts_with(RECORD_START));
     let brief = Brief { issue: &issue, plan: &plan, flow: Flow::Tests, dir: &cx.ws.dir, head: &cx.head, port: cx.ws.port };
+    // The review's findings and the brief report's problems can name a fault (the reviewer sees the full report, a problem
+    // quotes the plan's identifiers), so both are scrubbed with everything known of the faults.
     let (report, findings) = match &back {
-        Back::Nothing => ("", ""),
-        Back::Report(report) => (*report, ""),
-        Back::Findings(findings) => ("", *findings),
+        Back::Nothing => (String::new(), String::new()),
+        Back::Report(brief_report, full) => (scrub_problems(brief_report, &Known::of(&cx.plan, full)), String::new()),
+        Back::Findings(text) => (String::new(), scrub_faults(text, &Known::of(&cx.plan, &gate_report(cx).unwrap_or_default()))),
     };
-    let scrubbed;
-    let findings = if let Back::Findings(text) = &back {
-        scrubbed = scrub_faults(text, &Known::of(&cx.plan, &gate_report(cx).unwrap_or_default()));
-        scrubbed.as_str()
-    } else {
-        findings
-    };
+    let (report, findings) = (report.as_str(), findings.as_str());
     let written = ask(env, id, "test-writer", || env.stations.test_writer(&brief, report, findings))?;
     let done = match written.answer {
         TestWriterAnswer::Question(question) => return handed(env, id, label, None, &question),
@@ -413,10 +409,20 @@ impl Known {
         let mut words = Vec::new();
         for line in report.lines() {
             let line = line.trim();
+            // Every line `_Proof.lines()` of gate.py makes that names a fault.
             if let Some((_, faults)) = line.split_once(", the first: ") {
                 words.extend(faults.split("; ").map(str::to_string));
-            } else if let Some(fault) = line.strip_prefix("not caught by any new test: ") {
+            } else if let Some(rest) = line.strip_prefix("left out by the limit: ") {
+                // `<n> faults: a; b; c`
+                words.extend(rest.split_once(": ").map_or(rest, |(_, list)| list).split("; ").map(str::to_string));
+            } else if let Some(fault) = ["not caught by any new test: ", "did not compile: ", "not run in the browser, which its code does not reach: "]
+                .iter()
+                .find_map(|prefix| line.strip_prefix(prefix))
+            {
                 words.push(fault.to_string());
+            } else if let Some(fault) = ["hung: ", "crashed: "].iter().find_map(|prefix| line.strip_prefix(prefix)) {
+                // `<fault> (<test>)`: the test is not a fault.
+                words.push(fault.rsplit_once(" (").map_or(fault, |(name, _)| name).to_string());
             }
         }
         fn strings(value: &serde_json::Value, found: &mut Vec<String>) {
@@ -473,6 +479,12 @@ fn replace_token(text: &str, token: &str) -> String {
     }
     out.push_str(&text[rest..]);
     out
+}
+
+/// The `problem:` lines of a brief report, scrubbed: a problem can name a fault (`` `name` yields no fault``, a css rule that
+/// matches nothing), and the test-writer must not learn it from them.
+pub(super) fn scrub_problems(report: &str, known: &Known) -> String {
+    report.split_inclusive('\n').map(|line| if line.trim_start().starts_with("problem:") { scrub_faults(line, known) } else { line.to_string() }).collect()
 }
 
 /// The findings with every known fault replaced by `[a fault]`. A match cannot catch a paraphrase of a fault: the reviewer's

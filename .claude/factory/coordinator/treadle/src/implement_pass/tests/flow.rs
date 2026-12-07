@@ -434,3 +434,53 @@ fn a_short_name_is_replaced_as_a_token_and_never_inside_a_word() {
     let report = "  caught: t: 1 fault, the first: swap a for b\n  not caught by any new test: flip the sign";
     assert_eq!(scrubbed("it misses swap a for b and flip the sign.", &plan, report), "it misses [a fault] and [a fault].");
 }
+
+#[test]
+fn every_fault_line_shape_of_the_report_is_scrubbed_from_a_finding() {
+    let plan = tests_plan(r#"{"rust":[{"file":"a.rs","functions":["total"]}]}"#);
+    // One line per shape `_Proof.lines()` emits that names a fault, with a finding that quotes the fault it names.
+    let shapes = [
+        ("  did not compile: replace total with 1 in a.rs", "the build of replace total with 1 in a.rs is not tested"),
+        ("  hung: delete the loop in draw (page::a_test)", "delete the loop in draw makes it hang"),
+        ("  crashed: negate the sign in sum (page::a_test)", "negate the sign in sum crashes"),
+        ("  not run in the browser, which its code does not reach: swap the arms of pick", "swap the arms of pick is not run"),
+        ("  left out by the limit: 3 faults: first odd change; second odd change; third odd change", "second odd change and third odd change are left out"),
+        ("  caught: t: 5 faults, the first: one a; two b; three c", "three c is caught"),
+    ];
+    for (line, finding) in shapes {
+        let got = scrubbed(finding, &plan, line);
+        assert!(got.contains("[a fault]"), "{line}: {got}");
+        for secret in [
+            "replace total with 1 in a.rs",
+            "delete the loop in draw",
+            "negate the sign in sum",
+            "swap the arms of pick",
+            "second odd change",
+            "third odd change",
+            "three c",
+        ] {
+            if finding.contains(secret) {
+                assert!(!got.contains(secret), "{line}: {secret} in {got}");
+            }
+        }
+        assert!(!got.contains("(page::a_test)"), "{got}");
+    }
+    // The test that hung is not a fault and stays in a finding that names it.
+    assert_eq!(scrubbed("page::a_test hangs", &plan, "  hung: delete the loop in draw (page::a_test)"), "page::a_test hangs");
+}
+
+#[test]
+fn the_problems_of_the_brief_report_are_scrubbed_before_the_test_writer_sees_them() {
+    let rig = tests_rig();
+    {
+        let mut s = rig.w.s.borrow_mut();
+        s.gates.push_back(fail(format!(
+            "FAIL tests gate\n  new test: a_test\n  problem: the plan's faults: rust crates/x/src/page.rs: `{FAULT_MARKER}` yields no fault"
+        )));
+    }
+    rig.run();
+    let handed = rig.w.handed.borrow().clone();
+    assert!(handed.len() >= 2, "{handed:?}");
+    assert!(!handed[1].contains(FAULT_MARKER), "{}", handed[1]);
+    assert!(handed[1].contains("yields no fault") && handed[1].contains("new test: a_test") && handed[1].contains("[a fault]"), "{}", handed[1]);
+}
