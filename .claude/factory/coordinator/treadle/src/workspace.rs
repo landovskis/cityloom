@@ -56,7 +56,7 @@ pub enum WorkspaceProblem {
 }
 
 /// `CLM-<n>` to `<n>`.
-fn issue_number(key: &str) -> Option<u32> {
+pub(crate) fn issue_number(key: &str) -> Option<u32> {
     let digits = key.strip_prefix("CLM-")?;
     if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return None;
@@ -84,11 +84,13 @@ fn denied_name(name: &str) -> bool {
 
 /// The only environment a host command of the issue's gets: `parent` filtered by [`allowed_name`] and then stripped
 /// of anything named like a credential (`CARGO_REGISTRY_TOKEN`, `NODE_AUTH_TOKEN`, `SOME_API_KEY`); `DATABASE_URL`
-/// stays since it is listed by name. `extra` are set as given, replacing a parent variable of the same name (the
+/// stays since it is listed by name. `extra` are set as given (minus any named like a credential), replacing a parent variable of the same name (the
 /// issue's `E2E_PORT`, a `DATABASE_URL`). Every host command of the implement loop builds its `env_only` here.
 pub(crate) fn host_env(parent: impl Iterator<Item = (String, String)>, extra: &[(String, String)]) -> Vec<(String, String)> {
+    // The deny filter applies to `extra` too: a credential handed in by a caller is dropped, not passed on.
+    let extra: Vec<&(String, String)> = extra.iter().filter(|(name, _)| !denied_name(name)).collect();
     let mut env: Vec<(String, String)> = parent.filter(|(name, _)| allowed_name(name) && !denied_name(name) && !extra.iter().any(|(n, _)| n == name)).collect();
-    env.extend(extra.iter().cloned());
+    env.extend(extra.into_iter().cloned());
     env
 }
 
@@ -115,18 +117,20 @@ fn listening(shell: &dyn Shell, port: u16) -> Result<bool, String> {
     }
 }
 
+/// Whether `path` is `outer` or below it, judged on real paths: `path` may not exist yet, so its deepest existing
+/// ancestor stands for it (a symlink or `..` cannot hide it).
+pub(crate) fn lies_inside(path: &Path, outer: &Path) -> bool {
+    let outer = std::fs::canonicalize(outer).unwrap_or_else(|_| outer.to_path_buf());
+    let mut probe = path.to_path_buf();
+    while !probe.exists() && probe.pop() {}
+    std::fs::canonicalize(&probe).unwrap_or(probe).starts_with(outer)
+}
+
 /// Where the issue's setup-pending file is. The scratch folder must not sit inside the main checkout or the issue's own
 /// directory, since those are the repository's and a station's to see.
 fn marker_path(cfg: &Config, key: &str, dir: &Path) -> Result<PathBuf, WorkspaceProblem> {
     let scratch = &cfg.implement().map_err(|problems| WorkspaceProblem::Error(problems.join("; ")))?.scratch_dir;
-    let inside = |outer: &Path| {
-        let outer = std::fs::canonicalize(outer).unwrap_or_else(|_| outer.to_path_buf());
-        let mut probe = scratch.clone();
-        // The scratch folder may not exist yet: judge by its deepest existing ancestor.
-        while !probe.exists() && probe.pop() {}
-        std::fs::canonicalize(&probe).unwrap_or(probe).starts_with(outer)
-    };
-    if inside(&cfg.main_checkout) || inside(dir) {
+    if lies_inside(scratch, &cfg.main_checkout) || lies_inside(scratch, dir) {
         return Err(WorkspaceProblem::Error(format!("[implement] scratch_dir {} is inside the main checkout or the issue's worktree", scratch.display())));
     }
     Ok(scratch.join(MARKER_DIR).join(key))
@@ -725,6 +729,15 @@ mod tests {
         assert_eq!(got["E2E_PORT"], "20007", "the extra replaces an inherited one");
         // E2E_PORT inherited and not overridden passes too.
         assert_eq!(env_of(&[("E2E_PORT", "5")], &[])["E2E_PORT"], "5");
+    }
+
+    #[test]
+    fn a_credential_handed_in_as_extra_is_dropped_too() {
+        let got = env_of(
+            &[("PATH", "/bin")],
+            &[("GH_TOKEN", "t"), ("E2E_PORT", "20007"), ("SOME_API_KEY", "k"), ("DATABASE_URL", "postgres://x"), ("db_password", "p")],
+        );
+        assert_eq!(got.keys().map(String::as_str).collect::<Vec<_>>(), ["DATABASE_URL", "E2E_PORT", "PATH"]);
     }
 
     #[test]

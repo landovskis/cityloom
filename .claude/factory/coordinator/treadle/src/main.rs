@@ -1,10 +1,16 @@
 mod batch_cmd;
+// Until the implement pass (a later task) starts and reads the gates.
+#[allow(dead_code)]
+mod bgstep;
 mod claude_cmd;
 mod cleanup;
 mod config;
 mod deploy_github;
 mod deploy_pass;
 mod faults_gate;
+// Until the implement pass (a later task) starts and reads the gates.
+#[allow(dead_code)]
+mod gate_cmd;
 // Until the import, workspace and push code that calls it lands.
 #[allow(dead_code)]
 mod git_host;
