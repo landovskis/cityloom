@@ -202,7 +202,7 @@ pub fn import_bundle(git: &GitHost, flow: Flow, bundle: &[u8], expect_head: &str
         return Ok(Imported { head: head.clone(), commits: Vec::new() });
     }
 
-    git.ff_only(&import_ref).map_err(failed("fast-forwarding the worktree"))?;
+    git.ff_only(&tip).map_err(failed("fast-forwarding the worktree"))?;
     let new_head = git.rev_parse("HEAD").map_err(failed("reading the new head"))?;
     let commits = git.rev_list(&format!("{expect_head}..{new_head}")).map_err(failed("listing the imported commits"))?;
     Ok(Imported { head: new_head, commits })
@@ -349,6 +349,56 @@ mod tests {
         assert_eq!(git(&w.repo, &["status", "--porcelain"]), "");
         assert_eq!(git(&w.repo, &["for-each-ref", "refs/treadle"]), "");
         w.assert_scratch_empty();
+    }
+
+    const HIDING_PATHS: [&str; 5] = ["x", "docs/x", "scripts/evil", ".github/x", "tests/e2e/tests/x"];
+
+    /// The worktree's base tracks a `.gitmodules` that says `ignore = all` for the paths (git reads that file from the
+    /// worktree, so a plain `git diff` would not list a gitlink added there); the station adds only a gitlink.
+    fn world_that_hides_gitlinks() -> World {
+        let mut w = World::new();
+        let config: String =
+            HIDING_PATHS.iter().map(|p| format!("[submodule \"{p}\"]\n\tpath = {p}\n\turl = https://example.invalid/x.git\n\tignore = all\n")).collect();
+        w.base = commit_file(&w.repo, ".gitmodules", &config, "gitmodules");
+        git(&w.station, &["pull", "-q", "origin", "main"]);
+        w
+    }
+
+    #[test]
+    fn a_gitlink_hidden_by_ignore_all_is_refused_as_a_submodule() {
+        for flow in [Flow::Docs, Flow::Tests] {
+            for path in HIDING_PATHS {
+                let w = world_that_hides_gitlinks();
+                git(&w.station, &["update-index", "--add", "--cacheinfo", &format!("160000,{},{path}", w.base)]);
+                git(&w.station, &["commit", "-q", "-m", "hidden gitlink"]);
+                let faults = w.refused(flow, &w.bundle(), &w.base);
+                assert!(mentions(&faults, "submodule"), "{flow:?} {path}: {faults:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_gitlink_with_a_gitmodules_added_by_the_bundle_itself_is_refused() {
+        for flow in [Flow::Docs, Flow::Tests] {
+            for path in HIDING_PATHS {
+                let w = World::new();
+                let config = format!("[submodule \"x\"]\n\tpath = {path}\n\turl = https://example.invalid/x.git\n\tignore = all\n");
+                commit_plumbing(&w.station, "100644", ".gitmodules", &config, "gitmodules");
+                git(&w.station, &["update-index", "--add", "--cacheinfo", &format!("160000,{},{path}", w.base)]);
+                git(&w.station, &["commit", "-q", "-m", "gitlink"]);
+                let faults = w.refused(flow, &w.bundle(), &w.base);
+                assert!(mentions(&faults, "submodule"), "{flow:?} {path}: {faults:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_merge_target_is_the_checked_sha_not_the_ref() {
+        let w = World::new();
+        let tip = commit_file(&w.station, "docs/new.md", "new\n", "doc");
+        let spy = Spy { real: RealShell { interrupted: || false }, seen: Default::default(), merges: Default::default() };
+        import_bundle(&w.host(&spy), Flow::Docs, &w.bundle(), &w.base, &limits(), &w.scratch).unwrap();
+        assert_eq!(*spy.merges.borrow(), vec![tip]);
     }
 
     #[test]
@@ -610,6 +660,7 @@ mod tests {
     struct Spy {
         real: RealShell,
         seen: std::cell::RefCell<Vec<(u32, u32, PathBuf)>>,
+        merges: std::cell::RefCell<Vec<String>>,
     }
 
     impl Shell for Spy {
@@ -620,6 +671,9 @@ mod tests {
                 let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
                 self.seen.borrow_mut().push((mode(&dir), mode(&file), file));
             }
+            if cmd.args.iter().any(|a| a == "--ff-only") {
+                self.merges.borrow_mut().push(cmd.args.last().unwrap().clone());
+            }
             self.real.run(cmd)
         }
     }
@@ -628,7 +682,7 @@ mod tests {
     fn the_scratch_file_is_private_and_removed() {
         let w = World::new();
         commit_file(&w.station, "docs/new.md", "new\n", "doc");
-        let spy = Spy { real: RealShell { interrupted: || false }, seen: Default::default() };
+        let spy = Spy { real: RealShell { interrupted: || false }, seen: Default::default(), merges: Default::default() };
         import_bundle(&w.host(&spy), Flow::Docs, &w.bundle(), &w.base, &limits(), &w.scratch).unwrap();
         let seen = spy.seen.borrow();
         assert_eq!(seen.len(), 1);
@@ -643,7 +697,7 @@ mod tests {
     fn two_imports_use_different_unpredictable_names() {
         let w = World::new();
         commit_file(&w.station, "docs/new.md", "new\n", "doc");
-        let spy = Spy { real: RealShell { interrupted: || false }, seen: Default::default() };
+        let spy = Spy { real: RealShell { interrupted: || false }, seen: Default::default(), merges: Default::default() };
         let bundle = w.bundle();
         import_bundle(&w.host(&spy), Flow::Docs, &bundle, &w.base, &limits(), &w.scratch).unwrap();
         import_bundle(&w.host(&spy), Flow::Docs, &bundle, &w.base, &limits(), &w.scratch).unwrap();

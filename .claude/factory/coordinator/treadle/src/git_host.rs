@@ -89,7 +89,7 @@ fn check(args: &[String]) -> Result<()> {
         ["worktree", "add", "-b", branch, dir, start] => branch_ok(branch) && plain(dir) && plain(start),
         ["worktree", "list", "--porcelain"] => true,
         ["bundle", "verify", file] => plain(file),
-        ["diff", "--raw", "-z", "--no-renames", x, y] => plain(x) && plain(y),
+        ["diff", "--raw", "-z", "--no-renames", "--ignore-submodules=none", x, y] => plain(x) && plain(y),
         ["diff", "--binary", x, y] => plain(x) && plain(y),
         ["merge", "--ff-only", to] => plain(to),
         ["ls-tree", "-r", "--name-only", "-z", rev] => plain(rev),
@@ -221,10 +221,12 @@ impl GitHost<'_> {
         self.git(&["fetch", &file.to_string_lossy(), refspec]).map(drop)
     }
 
-    /// `git diff --raw -z --no-renames <from> <to>`: the bytes as git prints them (the shell decodes
+    /// `git diff --raw -z --no-renames --ignore-submodules=none <from> <to>`. The last flag is pinned: without it git
+    /// honours `submodule.<name>.ignore = all` from a `.gitmodules` in the compared tree, which a bundle controls, and
+    /// the gitlink it adds would not be listed. The bytes as git prints them (the shell decodes
     /// output lossily, so a path that is not UTF-8 shows as U+FFFD, which no import rule accepts).
     pub fn diff_raw(&self, from: &str, to: &str) -> Result<Vec<u8>> {
-        Ok(self.git(&["diff", "--raw", "-z", "--no-renames", from, to])?.into_bytes())
+        Ok(self.git(&["diff", "--raw", "-z", "--no-renames", "--ignore-submodules=none", from, to])?.into_bytes())
     }
 
     /// The size in bytes of the change as a binary patch (`git diff --binary`; `--numstat` counts lines,
@@ -417,6 +419,10 @@ mod tests {
             vec!["rebase", "--onto", "a", "b"],
             vec!["rebase", "--continue"],
             vec!["diff", "--output=/etc/x", "a", "b"],
+            vec!["diff", "--raw", "-z", "--no-renames", "a", "b"],
+            vec!["diff", "--raw", "-z", "--no-renames", "--ignore-submodules=all", "a", "b"],
+            vec!["diff", "--raw", "-z", "--no-renames", "--ignore-submodules=dirty", "a", "b"],
+            vec!["diff", "--raw", "-z", "--ignore-submodules=none", "a", "b"],
             vec!["ls-tree", "-r", "--name-only", "-z", "--full-name"],
             vec!["rev-list", "--all"],
             vec!["rev-list", "--reverse", "--output=/x", "a..b"],
