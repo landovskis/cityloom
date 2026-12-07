@@ -107,7 +107,7 @@ const WRAPPER: &str = r#"exit_file=$1; shift; "$@"; code=$?; printf '%s\n' "$cod
 
 /// The command wrapped as `sh -c WRAPPER treadle-step <exit file> <program> <args…>`, with its directory and
 /// environment as they were.
-fn wrapper(cmd: &Cmd, exit: &Path) -> Cmd {
+pub(crate) fn wrapper(cmd: &Cmd, exit: &Path) -> Cmd {
     let mut wrapped = cmd.clone();
     wrapped.program = "sh".to_string();
     wrapped.args = vec!["-c".to_string(), WRAPPER.to_string(), "treadle-step".to_string(), exit.to_string_lossy().into_owned(), cmd.program.clone()];
@@ -132,7 +132,7 @@ fn store_error(e: impl std::fmt::Display) -> StepError {
 }
 
 /// Creates a log file that must not exist yet (mode 0600).
-fn create_new(path: &Path) -> Result<File, StepError> {
+pub(crate) fn create_new(path: &Path) -> Result<File, StepError> {
     OpenOptions::new().write(true).create_new(true).mode(0o600).open(path).map_err(|e| StepError::Files(format!("{} cannot be made: {e}", path.display())))
 }
 
@@ -298,7 +298,7 @@ fn ps(args: &[&str]) -> Option<String> {
 ///
 /// Why these and not the start time: a command line carrying the lease's exit path cannot belong to anything
 /// that was not started with it; the working directory is the one thing every member of a gate shares.
-fn stop(lease: &Step, worktree: Option<&Path>) -> Result<(), String> {
+pub(crate) fn stop(lease: &Step, worktree: Option<&Path>) -> Result<(), String> {
     let pid = libc::pid_t::try_from(lease.pid).map_err(|_| "the lease's pid is out of range".to_string())?;
     if pid == 0 {
         return Ok(()); // the process never started

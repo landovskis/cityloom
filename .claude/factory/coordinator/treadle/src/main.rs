@@ -8,6 +8,9 @@ mod config;
 mod deploy_github;
 mod deploy_pass;
 mod faults_gate;
+// Until the implement pass (a later task) calls the capture.
+#[allow(dead_code)]
+mod evidence;
 // Until the implement pass (a later task) starts and reads the gates.
 #[allow(dead_code)]
 mod gate_cmd;

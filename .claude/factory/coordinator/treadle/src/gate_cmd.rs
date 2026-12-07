@@ -158,7 +158,7 @@ impl GateCmd {
 
     /// The issue's folder under `parent`, made (private to the user) once it is shown to lie outside the main
     /// checkout, the issue's worktree `wt` and every `clm-*` worktree.
-    fn issue_dir(&self, parent: &Path, name: &str, wt: &Path) -> Result<PathBuf, GateError> {
+    pub(crate) fn issue_dir(&self, parent: &Path, name: &str, wt: &Path) -> Result<PathBuf, GateError> {
         let dir = parent.join(name);
         let mut forbidden = vec![self.main.clone(), wt.to_path_buf()];
         if let Ok(entries) = std::fs::read_dir(&self.worktrees) {
