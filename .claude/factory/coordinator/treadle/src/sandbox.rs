@@ -388,20 +388,26 @@ impl<R: CommandRunner> Sandbox for Sbx<R> {
         let host = dir.path().join(HOST_FILE);
         std::fs::write(&host, bytes).map_err(|e| SandboxError::Failed(format!("cannot stage the file for the sandbox: {e}")))?;
         let target = format!("{name}:{dest}");
-        self.copy(&host.to_string_lossy(), &target)
+        let output = self.copy(&host.to_string_lossy(), &target)?;
+        // Never NotFound: a failed upload is not evidence about any file, and "no such file" may be a missing directory or a dead daemon.
+        if output.status == 0 { Ok(()) } else { Err(SandboxError::Failed(failure("cp", &output))) }
     }
 
     fn get_file(&self, name: &str, src: &str, max: u64) -> Result<Vec<u8>, SandboxError> {
         check_transfer(name, src)?;
         let dir = private_dir()?;
         let host = dir.path().join(HOST_FILE);
-        self.copy(&format!("{name}:{src}"), &host.to_string_lossy())?;
-        // The size is read from the file system, so a file over the cap is never read into memory.
-        let size = std::fs::metadata(&host).map_err(|e| SandboxError::Failed(format!("sbx cp left no file: {e}")))?.len();
-        if size > max {
-            return Err(SandboxError::Failed(format!("{src} is too large: {size} bytes, the limit is {max}")));
+        let output = self.copy(&format!("{name}:{src}"), &host.to_string_lossy())?;
+        if output.status != 0 {
+            // Only the source path itself being absent is NotFound. Any other "no such file" (the daemon's socket, a missing
+            // `sbx`) is an outage and stays Failed. The wording is unproven until the live test has run.
+            let stderr = output.stderr.to_lowercase();
+            if stderr.contains(&src.to_lowercase()) && (stderr.contains("no such file") || stderr.contains("not found")) {
+                return Err(SandboxError::NotFound);
+            }
+            return Err(SandboxError::Failed(failure("cp", &output)));
         }
-        std::fs::read(&host).map_err(|e| SandboxError::Failed(format!("cannot read the copied file: {e}")))
+        read_regular(&host, src, max)
     }
 }
 
@@ -434,19 +440,34 @@ fn check_transfer(name: &str, path: &str) -> Result<(), SandboxError> {
 }
 
 impl<R: CommandRunner> Sbx<R> {
-    /// `sbx cp from to`, where one side is `SANDBOX:PATH`. A missing file or sandbox is `NotFound`.
+    /// `sbx cp from to`, where one side is `SANDBOX:PATH`. A non-zero status is returned as data for the caller to judge.
     #[allow(dead_code)] // The implement stations (a later task) are its callers.
-    fn copy(&self, from: &str, to: &str) -> Result<(), SandboxError> {
-        let output = self.sbx(&["cp", from, to], TRANSFER_TIMEOUT)?;
-        if output.status == 0 {
-            return Ok(());
-        }
-        let stderr = output.stderr.to_lowercase();
-        if stderr.contains("not found") || stderr.contains("no such file") {
-            return Err(SandboxError::NotFound);
-        }
-        Err(SandboxError::Failed(failure("cp", &output)))
+    fn copy(&self, from: &str, to: &str) -> Result<ExecOutput, SandboxError> {
+        self.sbx(&["cp", from, to], TRANSFER_TIMEOUT)
     }
+}
+
+/// Reads what `sbx cp` left at `host`, which the untrusted sandbox influenced: only a regular file (not a symlink to a host
+/// file, a directory or a FIFO, judged before opening so nothing blocks), and at most `max` bytes, the cap and the read in one step.
+#[allow(dead_code)] // The implement stations (a later task) are its callers.
+fn read_regular(host: &Path, src: &str, max: u64) -> Result<Vec<u8>, SandboxError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let meta = std::fs::symlink_metadata(host).map_err(|e| SandboxError::Failed(format!("sbx cp left no file: {e}")))?;
+    if !meta.file_type().is_file() {
+        return Err(SandboxError::Failed(format!("{src} is not a regular file")));
+    }
+    // O_NOFOLLOW and O_NONBLOCK close the gap between the check and the open.
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(host)
+        .map_err(|e| SandboxError::Failed(format!("cannot read the copied file: {e}")))?;
+    let mut bytes = Vec::new();
+    file.take(max.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| SandboxError::Failed(format!("cannot read the copied file: {e}")))?;
+    if bytes.len() as u64 > max {
+        return Err(SandboxError::Failed(format!("{src} is too large: the limit is {max} bytes")));
+    }
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -653,6 +674,9 @@ mod tests {
         assert!(matches!(Sbx::new(&fake).list_named("t"), Err(SandboxError::Failed(_))));
     }
 
+    /// What a download leaves at the host path.
+    type Leave = Box<dyn Fn(&Path)>;
+
     /// A stand-in for `sbx cp` over an in-memory sandbox: `SANDBOX:/path` on one side, a host path on the other.
     /// Records every argument vector, and what the host file held when the copy ran.
     #[derive(Default)]
@@ -662,6 +686,8 @@ mod tests {
         host_paths: RefCell<Vec<PathBuf>>,
         /// When set, every copy fails with this stderr.
         fail: RefCell<Option<(i32, String)>>,
+        /// When set, a download leaves what this makes at the host path instead of the file's bytes.
+        leave: RefCell<Option<Leave>>,
     }
 
     impl CommandRunner for &CpFake {
@@ -682,7 +708,10 @@ mod tests {
             match self.files.borrow().get(&format!("/{path}")) {
                 Some(bytes) => {
                     self.host_paths.borrow_mut().push(PathBuf::from(to));
-                    std::fs::write(to, bytes).unwrap();
+                    match &*self.leave.borrow() {
+                        Some(leave) => leave(Path::new(to)),
+                        None => std::fs::write(to, bytes).unwrap(),
+                    }
                     out(0, "", "")
                 }
                 None => out(1, "", &format!("Error: stat /{path}: no such file or directory")),
@@ -742,15 +771,59 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_file_is_not_found() {
+    fn a_missing_source_file_is_not_found_and_nothing_else_is() {
         let fake = CpFake::default();
         assert_eq!(Sbx::new(&fake).get_file("n", "/work/none", 10), Err(SandboxError::NotFound));
-        // A missing sandbox is the same answer.
-        let fake = Fake::new(vec![out(1, "", "Error: sandbox \"n\" not found")]);
-        assert_eq!(Sbx::new(&fake).get_file("n", "/work/none", 10), Err(SandboxError::NotFound));
-        // Any other failure keeps its text.
+        // Outages that also say "no such file" or "not found" stay Failed, for get and for put.
+        let outages = [
+            "Error: dial unix /Users/a/.sbx/sandboxd.sock: connect: no such file or directory",
+            "sh: sbx: command not found",
+            "Error: sandbox \"n\" not found",
+            "Error: stat /work/out: no such file or directory",
+        ];
+        for text in outages {
+            let fake = Fake::new(vec![out(1, "", text), out(1, "", text)]);
+            let sbx = Sbx::new(&fake);
+            let wanted = SandboxError::Failed(format!("sbx cp exited 1: {text}"));
+            // The last text names /work/out, not the file asked for.
+            assert_eq!(sbx.get_file("n", "/work/none", 10), Err(wanted.clone()), "{text}");
+            assert_eq!(sbx.put_file("n", "/work/none", b"x"), Err(wanted), "{text}");
+        }
+        // A put into a missing sandbox-side directory is Failed even when the text names the path.
+        let fake = Fake::new(vec![out(1, "", "Error: stat /missing/dir/f: no such file or directory")]);
+        assert!(matches!(Sbx::new(&fake).put_file("n", "/missing/dir/f", b"x"), Err(SandboxError::Failed(_))));
         let fake = Fake::new(vec![out(1, "", "disk full")]);
         assert_eq!(Sbx::new(&fake).get_file("n", "/work/none", 10), Err(SandboxError::Failed("sbx cp exited 1: disk full".into())));
+    }
+
+    #[test]
+    fn get_file_reads_only_a_regular_file() {
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("host-secret");
+        std::fs::write(&target, b"HOST SECRET").unwrap();
+        let fake = CpFake::default();
+        fake.files.borrow_mut().insert("/work/f".into(), b"x".to_vec());
+        let sbx = Sbx::new(&fake);
+        let link = target.clone();
+        *fake.leave.borrow_mut() = Some(Box::new(move |to| std::os::unix::fs::symlink(&link, to).unwrap()));
+        let refused = sbx.get_file("n", "/work/f", 100);
+        assert!(matches!(&refused, Err(SandboxError::Failed(t)) if t.contains("not a regular file")), "{refused:?}");
+        assert!(!format!("{refused:?}").contains("SECRET"));
+        *fake.leave.borrow_mut() = Some(Box::new(|to| std::fs::create_dir(to).unwrap()));
+        assert!(matches!(sbx.get_file("n", "/work/f", 100), Err(SandboxError::Failed(t)) if t.contains("not a regular file")));
+        // A FIFO is judged before it is opened, so this returns instead of waiting for a writer.
+        *fake.leave.borrow_mut() = Some(Box::new(|to| {
+            let path = std::ffi::CString::new(to.to_str().unwrap()).unwrap();
+            // SAFETY: mkfifo(3) on a NUL-terminated path in our own temp directory.
+            assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        }));
+        assert!(matches!(sbx.get_file("n", "/work/f", 100), Err(SandboxError::Failed(t)) if t.contains("not a regular file")));
+        // The link's target is untouched, and an over-cap file is refused by the bounded read.
+        assert_eq!(std::fs::read(&target).unwrap(), b"HOST SECRET");
+        *fake.leave.borrow_mut() = Some(Box::new(|to| std::fs::write(to, vec![7u8; 11]).unwrap()));
+        let big = sbx.get_file("n", "/work/f", 10);
+        assert!(matches!(&big, Err(SandboxError::Failed(t)) if t.contains("too large")), "{big:?}");
+        assert_eq!(sbx.get_file("n", "/work/f", 11), Ok(vec![7u8; 11]));
     }
 
     #[test]
