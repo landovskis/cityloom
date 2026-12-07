@@ -1684,7 +1684,6 @@ mod tests {
         assert!(ok(Station::Reviewer, r#"{"verdict":"pass"}"#).is_err());
     }
 
-    const FULL_MARKER: &str = "FULL-REPORT-MARKER-7f3a";
     const FAULT_MARKER: &str = "FAULT-SECRET-91bc";
 
     #[test]
@@ -1697,20 +1696,20 @@ mod tests {
             format!("{faults}\n## Change\nc\n"),
             "## Change\nc\n\n## Tests\nt\n".to_string(),
         ];
-        let full_report = format!("tests: 3\n{FULL_MARKER}\nfaults caught: 2\n");
-        let brief = full_report.lines().next().unwrap().to_string();
+        // The full report is not a parameter at all: the signature is the guard, so nothing here pretends to test it.
+        let brief = "tests: 3".to_string();
         let issue = key();
         for plan in &plans {
             let job = test_writer_job(&issue, plan, &brief, "finding: one", "AGENT", Path::new(WORKSPACE), BASE, 1000, NONE).expect("a job");
             let StationJob { station, issue_block, files, workspace, export_from, .. } = job.job();
             assert_eq!(station, Station::TestWriter);
             assert!(files.is_empty() && workspace == Some(Path::new(WORKSPACE)) && export_from.as_deref() == Some(BASE));
-            for secret in ["## Faults", "## faults", FAULT_MARKER, FULL_MARKER] {
+            for secret in ["## Faults", "## faults", FAULT_MARKER] {
                 assert!(!issue_block.contains(secret), "{secret} in {issue_block}");
             }
             let prompt = crate::claude_cmd::station_prompt("AGENT", issue_block, &crate::claude_cmd::allowed_tools(station, &cfg()));
             let argv = build(station, &prompt, None, &cfg(), "CLM-12", "0123456789abcdef0123456789abcdef").unwrap().argv.join(" ");
-            for secret in ["## Faults", FAULT_MARKER, FULL_MARKER] {
+            for secret in ["## Faults", FAULT_MARKER] {
                 assert!(!argv.contains(secret), "{secret}");
             }
             // What is wanted stays: the plan's other sections, the brief report and the findings.
@@ -1720,5 +1719,45 @@ mod tests {
         let fenced = "## Change\nc\n\n## Tests\n```\n## Faults\nx\n```\n";
         let err = test_writer_job(&issue, fenced, &brief, "", "AGENT", Path::new(WORKSPACE), BASE, 1000, NONE).err().expect("refused");
         assert!(err.contains("Faults"), "{err}");
+    }
+
+    #[test]
+    fn the_fault_cut_holds_against_heading_and_line_ending_variants() {
+        let issue = key();
+        let m = FAULT_MARKER;
+        let fenced = format!("```json\n[\"{m}\"]\n```\n");
+        let crlf = |text: String| text.replace('\n', "\r\n");
+        // (plan, whether the job is refused). Every plan that gives a job must show neither the heading nor the fault text.
+        let cases: Vec<(String, bool)> = vec![
+            (format!("## Change\nc\n\n## Faults   \n{m}\n\n## Release\npatch\n"), false),
+            (format!("## Change\nc\n\n##  Faults\t\n{m}\n\n## Release\npatch\n"), false),
+            (crlf(format!("## Change\nc\n\n## Faults\n{m}\n{fenced}\n## Release\npatch\n")), false),
+            (format!("## Change\nc\n\n## Faults\n{m}"), false),
+            ("## Change\nc\n\n## Faults".to_string(), false),
+            ("## Change\nc\n\n## Faults\n".to_string(), false),
+            (format!("## Change\nc\n\n## Faults\n{fenced}\n## Release\npatch\n"), false),
+            (format!("## Change\nc\n\n## Faults\n```json\n[\"{m}\"]\n\n## Release\npatch\n"), false),
+            (format!("## Change\nc\n\n## Faults\n{m}\n\n## Tests\nt\n\n## Faults\n{m}-again\n\n## Release\npatch\n"), false),
+            (format!("## Change\nc\n\n## Tests\n```\nunclosed\n\n## Faults\n{m}\n"), true),
+            (format!("## Change\nc\n\n### Faults\n{m}\n"), true),
+        ];
+        for (plan, refused) in &cases {
+            let made = test_writer_job(&issue, plan, "tests: 3", "finding", "AGENT", Path::new(WORKSPACE), BASE, 1000, NONE);
+            let job = match (made, refused) {
+                (Err(err), true) => {
+                    assert!(err.contains("Faults"), "{plan:?}: {err}");
+                    continue;
+                }
+                (Ok(job), false) => job,
+                (other, _) => panic!("{plan:?}: refused = {refused}, got {:?}", other.map(|_| ()).err()),
+            };
+            let StationJob { station, issue_block, .. } = job.job();
+            let prompt = crate::claude_cmd::station_prompt("AGENT", issue_block, &crate::claude_cmd::allowed_tools(station, &cfg()));
+            let argv = build(station, &prompt, None, &cfg(), "CLM-12", "0123456789abcdef0123456789abcdef").unwrap().argv.join(" ");
+            for text in [issue_block, prompt.as_str(), argv.as_str()] {
+                assert!(!text.to_lowercase().contains("## faults") && !text.contains(m), "{plan:?} leaks into {text:?}");
+            }
+            assert!(issue_block.contains("## Change"), "{plan:?}");
+        }
     }
 }
