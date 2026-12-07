@@ -175,7 +175,8 @@ fn front_value(raw: &str) -> Result<String, String> {
 /// The `slug:` and `id:` of the leading `---` block of a docs file's text. No block: none. A block that never closes,
 /// or a repeated or unreadable `slug`/`id`: an error.
 pub fn parse_front_matter(text: &str) -> Result<FrontMatter, String> {
-    let mut lines = text.lines();
+    // A byte order mark before the first line is not part of it.
+    let mut lines = text.strip_prefix('\u{FEFF}').unwrap_or(text).lines();
     if lines.next().map(str::trim_end) != Some("---") {
         return Ok(FrontMatter::default());
     }
@@ -474,6 +475,23 @@ fn authorization_header(lower: &[u8]) -> bool {
     })
 }
 
+/// `Bearer <credential>`: 8 or more credential characters that look like a token (a digit, one of `_-.=/+~`, or an upper-case
+/// letter after the first character), judged on the original bytes, so "Bearer authentication" and "Bearer Credentials" are prose.
+fn bearer_credential(bytes: &[u8], lower: &[u8]) -> bool {
+    find_all(lower, b"bearer ").any(|i| {
+        if i > 0 && alnum(bytes[i - 1]) {
+            return false;
+        }
+        let start = i + b"bearer ".len();
+        let run = &bytes[start.min(bytes.len())..][..run_len(bytes, start, credential)];
+        run.len() >= 8
+            && run
+                .iter()
+                .enumerate()
+                .any(|(n, b)| b.is_ascii_digit() || matches!(b, b'_' | b'-' | b'.' | b'=' | b'/' | b'+' | b'~') || (n > 0 && b.is_ascii_uppercase()))
+    })
+}
+
 /// `eyJ<header>.<payload>.<signature>`, each part base64url of some length.
 fn jwt(bytes: &[u8]) -> bool {
     find_all(bytes, b"eyJ").any(|i| {
@@ -527,7 +545,7 @@ pub fn scan(bytes: &[u8], secrets: &[String]) -> Option<&'static str> {
                 .any(|i| bytes[i..].iter().take(60).collect::<Vec<_>>().windows(16).any(|w| w.iter().map(|b| **b).eq(*b"PRIVATE KEY-----"))),
         ),
         ("an Authorization header", authorization_header(&lower)),
-        ("a Bearer credential", token(&lower, "bearer ", 8, credential, true)),
+        ("a Bearer credential", bearer_credential(bytes, &lower)),
         ("a JSON web token", jwt(bytes)),
         ("a payment provider key", ["sk_live_", "pk_live_", "rk_live_"].iter().any(|p| token(bytes, p, 10, alnum, false))),
         ("a Google API key", token(bytes, "AIza", 35, alnum_us_dash, true)),
@@ -992,6 +1010,8 @@ mod tests {
         assert_eq!(ok("no front matter\n"), FrontMatter::default());
         assert_eq!(ok("---\nid: a\nslug: /b\ntitle: T\n---\nbody slug: /no\n"), front(Some("/b"), Some("a")));
         assert_eq!(ok("---\nslug: \"/q\"\n---\n"), front(Some("/q"), None));
+        assert_eq!(ok("\u{FEFF}---\nslug: /\n---\n"), front(Some("/"), None), "a byte order mark does not hide the front matter");
+        assert_eq!(map_path("website/docs/intro.md", &ok("\u{FEFF}---\nid: intro\nslug: /\n---\n")), Mapped::Page("".into()));
         assert_eq!(ok("---\n  slug: /nested\n---\n"), FrontMatter::default());
         for bad in [
             "---\nslug: /a\nslug: /b\n---\n",
@@ -1642,12 +1662,16 @@ mod tests {
             ("a password in a URL or form", "login?user=a&password=hunter2".into()),
             ("a password in a URL or form", "PASSWD=hunter2".into()),
             ("a Bearer credential", "send Bearer abcd1234 now".into()),
+            ("a Bearer credential", "send Bearer aBcDeFgHiJ now".into()),
+            ("a Bearer credential", "send Bearer eyJhbGciOiJIUzI1NiJ9 now".into()),
+            ("an Authorization header", "Authorization: Bearer abcdefghijklmnop".into()),
         ];
         for (want, text) in &positive {
             assert_eq!(scan(text.as_bytes(), &[]), Some(*want), "{text}");
         }
         let clean = "eyJ short.token.x; eyJhbGciOiJIUzI1NiJ9 alone; sk_live_ short; pk_liv; AIza short; npm_install; run npm_config; \
-                     password= and passwd=<secret> or password=$PASS or password=&x; Bearer tokens are; bearer abc";
+                     password= and passwd=<secret> or password=$PASS or password=&x; Bearer tokens are; bearer abc; \
+                     Bearer authentication; Bearer credentials; Bearer tokenization; Bearer Authentication; the Bearer scheme";
         assert_eq!(scan(clean.as_bytes(), &[]), None);
     }
 }
