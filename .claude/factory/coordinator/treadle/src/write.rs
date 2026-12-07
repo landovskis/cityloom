@@ -1,6 +1,7 @@
 //! Treadle's write path to Linear: comments, states and labels.
 
 use serde_json::{Value, json};
+use treadle_core::claude::redact;
 
 use crate::linear::LinearClient;
 use crate::source::SourceError;
@@ -126,6 +127,181 @@ impl IssueWriter for LinearClient {
         let held = named(&data, "/issue/labels")?;
         let Some(id) = by_name(&held, label, "label on the issue")? else { return Ok(()) };
         self.update(&data, json!({ "removedLabelIds": [id] }))
+    }
+}
+
+/// Files a bug found while building an issue, in the team's Triage, related to that issue.
+#[allow(dead_code)] // until the tests flow calls it
+pub trait IssueCreator {
+    /// Files the bug in the team's Triage state, in the project, and relates it to
+    /// `related_to` (a full identifier). Returns the new issue's identifier.
+    /// A failure to relate, after the issue was created, is an error naming the new issue.
+    fn create_in_triage(&self, team: &str, project_id: &str, title: &str, description: &str, related_to: &str) -> Result<String, SourceError>;
+    /// The identifier of the bug of that title Treadle already filed for `related_to`, if any.
+    fn find_filed(&self, related_to: &str, title: &str) -> Result<Option<String>, SourceError>;
+}
+
+/// The longest title and description filed, in characters.
+const MAX_TITLE: usize = 200;
+const MAX_DESCRIPTION: usize = 20_000;
+const CUT: &str = "\n\n[cut: too long]";
+const RELATED: &str = "related";
+
+const TEAM_FOR_BUG: &str = "query TeamForBug($id: String!, $team: String!) { issue(id: $id) { id } \
+     teams(first: 2, filter: { name: { eq: $team } }) { nodes { id name states(first: 250) { nodes { id name } pageInfo { hasNextPage } } } pageInfo { hasNextPage } } }";
+const CREATE_BUG: &str = "mutation CreateBug($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { id identifier } } }";
+const RELATE_BUG: &str = "mutation RelateBug($input: IssueRelationCreateInput!) { issueRelationCreate(input: $input) { success } }";
+const FIND_BUG: &str = "query FindBug($id: String!, $title: String!, $creator: ID!) { \
+     issue(id: $id) { id team { id } \
+       relations(first: 250) { nodes { type relatedIssue { id } } pageInfo { hasNextPage } } \
+       inverseRelations(first: 250) { nodes { type issue { id } } pageInfo { hasNextPage } } } \
+     issues(first: 50, filter: { title: { eq: $title }, creator: { id: { eq: $creator } } }) { \
+       nodes { id identifier title creator { id } state { name } team { id } } pageInfo { hasNextPage } } }";
+
+/// The bug Treadle filed earlier, and whether it hangs off the source issue yet.
+struct Filed {
+    id: String,
+    identifier: String,
+    source_id: String,
+    related: bool,
+}
+
+fn text_at<'a>(node: &'a Value, pointer: &str) -> Result<&'a str, SourceError> {
+    node.pointer(pointer).and_then(Value::as_str).ok_or_else(|| SourceError::Malformed(format!("{pointer}: missing")))
+}
+
+/// The ids on the far side of the issue's `related` relations in one direction.
+fn related_ids(issue: &Value, list: &str, side: &str) -> Result<Vec<String>, SourceError> {
+    let bad = |why: &str| SourceError::Malformed(format!("/issue/{list}: {why}"));
+    let page = issue.get(list).ok_or_else(|| bad("missing"))?;
+    if page.pointer("/pageInfo/hasNextPage").and_then(Value::as_bool) != Some(false) {
+        return Err(bad("has more entries than were read"));
+    }
+    let nodes = page.get("nodes").and_then(Value::as_array).ok_or_else(|| bad("no nodes"))?;
+    let mut ids = Vec::new();
+    for node in nodes {
+        if node.get("type").and_then(Value::as_str) == Some(RELATED) {
+            ids.push(text_at(node, &format!("/{side}/id"))?.to_string());
+        }
+    }
+    Ok(ids)
+}
+
+/// A title as filed: secrets redacted, one line, cut to its limit, never empty.
+fn bug_title(title: &str, secret: &str) -> Result<String, SourceError> {
+    let redacted = redact(title, &[secret.to_string()]);
+    let one_line: String = redacted.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let words: Vec<&str> = one_line.split_whitespace().collect();
+    let cut: String = words.join(" ").chars().take(MAX_TITLE).collect();
+    let cut = cut.trim_end().to_string();
+    if cut.is_empty() {
+        return Err(SourceError::Malformed("a bug needs a title".to_string()));
+    }
+    Ok(cut)
+}
+
+/// A description as filed: secrets redacted, cut to its limit.
+fn bug_description(text: &str, secret: &str) -> String {
+    let redacted = redact(text, &[secret.to_string()]);
+    if redacted.chars().count() <= MAX_DESCRIPTION {
+        return redacted;
+    }
+    let keep = MAX_DESCRIPTION - CUT.chars().count();
+    redacted.chars().take(keep).chain(CUT.chars()).collect()
+}
+
+impl LinearClient {
+    /// The earlier filing of that title for the source issue, if any. Only an issue
+    /// Treadle's own account created counts. One related to the source counts in any
+    /// state; one not yet related counts only while it is still in Triage, in the
+    /// source's team: that is a filing whose relation failed.
+    fn filed(&self, related_to: &str, title: &str) -> Result<Option<Filed>, SourceError> {
+        let title = bug_title(title, self.secret())?;
+        let creator = self.viewer_id()?;
+        let data = self.query(FIND_BUG, json!({ "id": related_to, "title": title, "creator": creator }))?;
+        let issue = data.get("issue").filter(|i| !i.is_null()).ok_or_else(|| SourceError::Malformed(format!("no issue {related_to}")))?;
+        let source_id = text_at(issue, "/id")?;
+        let team = text_at(issue, "/team/id")?;
+        let mut related = related_ids(issue, "relations", "relatedIssue")?;
+        related.extend(related_ids(issue, "inverseRelations", "issue")?);
+        let page = data.get("issues").ok_or_else(|| SourceError::Malformed("issues: missing".to_string()))?;
+        if page.pointer("/pageInfo/hasNextPage").and_then(Value::as_bool) != Some(false) {
+            return Err(SourceError::Malformed("issues: has more entries than were read".to_string()));
+        }
+        let nodes = page.get("nodes").and_then(Value::as_array).ok_or_else(|| SourceError::Malformed("issues: no nodes".to_string()))?;
+        let mut unrelated = None;
+        for node in nodes {
+            if text_at(node, "/title")? != title || text_at(node, "/creator/id")? != creator {
+                continue;
+            }
+            let (id, identifier) = (text_at(node, "/id")?, text_at(node, "/identifier")?);
+            let found = |related: bool| Filed { id: id.to_string(), identifier: identifier.to_string(), source_id: source_id.to_string(), related };
+            if related.iter().any(|r| r == id) {
+                return Ok(Some(found(true)));
+            }
+            if unrelated.is_none() && text_at(node, "/team/id")? == team && text_at(node, "/state/name")? == self.triage_state() {
+                unrelated = Some(found(false));
+            }
+        }
+        Ok(unrelated)
+    }
+
+    fn relate_bug(&self, bug_id: &str, bug: &str, source_id: &str, related_to: &str) -> Result<(), SourceError> {
+        let input = json!({ "issueId": bug_id, "relatedIssueId": source_id, "type": RELATED });
+        self.mutate(RELATE_BUG, json!({ "input": input }), "issueRelationCreate")
+            .map_err(|e| SourceError::Malformed(format!("{bug} is filed in Triage but could not be related to {related_to}: {e}")))
+    }
+
+    /// Files the bug unless the source issue already has it; one that is filed but not
+    /// yet related only gets its relation. Returns the bug's identifier.
+    #[allow(dead_code)] // until the tests flow calls it
+    pub fn file_bug_once(&self, team: &str, project_id: &str, title: &str, description: &str, related_to: &str) -> Result<String, SourceError> {
+        match self.filed(related_to, title)? {
+            Some(Filed { identifier, related: true, .. }) => Ok(identifier),
+            Some(Filed { id, identifier, source_id, related: false }) => {
+                self.relate_bug(&id, &identifier, &source_id, related_to)?;
+                Ok(identifier)
+            }
+            None => self.create_in_triage(team, project_id, title, description, related_to),
+        }
+    }
+}
+
+impl IssueCreator for LinearClient {
+    fn create_in_triage(&self, team: &str, project_id: &str, title: &str, description: &str, related_to: &str) -> Result<String, SourceError> {
+        let title = bug_title(title, self.secret())?;
+        let description = bug_description(description, self.secret());
+        let data = self.query(TEAM_FOR_BUG, json!({ "id": related_to, "team": team }))?;
+        let source_id = data.pointer("/issue/id").and_then(Value::as_str).ok_or_else(|| SourceError::Malformed(format!("no issue {related_to}")))?;
+        let teams = data.pointer("/teams").ok_or_else(|| SourceError::Malformed("teams: missing".to_string()))?;
+        if teams.pointer("/pageInfo/hasNextPage").and_then(Value::as_bool) != Some(false) {
+            return Err(SourceError::Malformed("teams: has more entries than were read".to_string()));
+        }
+        let [team_node] = teams.get("nodes").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default() else {
+            return Err(SourceError::Malformed(format!("not exactly one team named {team:?}")));
+        };
+        let states = named(team_node, "/states")?;
+        let triage = self.triage_state();
+        let state_id = by_name(&states, triage, "state")?.ok_or_else(|| SourceError::Malformed(format!("no state named {triage:?}")))?;
+        let mut input = json!({ "teamId": text_at(team_node, "/id")?, "stateId": state_id, "title": title, "description": description });
+        if !project_id.is_empty() {
+            input["projectId"] = json!(project_id);
+        }
+        let data = self.query(CREATE_BUG, json!({ "input": input }))?;
+        match data.pointer("/issueCreate/success").and_then(Value::as_bool) {
+            Some(true) => {}
+            Some(false) => return Err(SourceError::Malformed("issueCreate was refused".to_string())),
+            None => return Err(SourceError::Malformed("no issueCreate in the answer".to_string())),
+        }
+        let issue =
+            data.pointer("/issueCreate/issue").filter(|i| !i.is_null()).ok_or_else(|| SourceError::Malformed("issueCreate answered no issue".to_string()))?;
+        let (id, identifier) = (text_at(issue, "/id")?, text_at(issue, "/identifier")?);
+        self.relate_bug(id, identifier, source_id, related_to)?;
+        Ok(identifier.to_string())
+    }
+
+    fn find_filed(&self, related_to: &str, title: &str) -> Result<Option<String>, SourceError> {
+        Ok(self.filed(related_to, title)?.map(|f| f.identifier))
     }
 }
 
@@ -380,5 +556,299 @@ mod tests {
             assert!(!format!("{error:?}").contains("lin_api_SECRET"));
         }
         assert!(!format!("{c:?}").contains("lin_api_SECRET"));
+    }
+}
+
+#[cfg(test)]
+mod filing_tests {
+    use super::*;
+    use crate::source::SecretString;
+    use crate::testutil::serve;
+    use std::sync::{Arc, Mutex};
+
+    const KEY: &str = "lin_api_SECRET";
+
+    #[derive(Default)]
+    struct State {
+        /// Every request: (operation name, variables, query text).
+        ops: Vec<(String, Value, String)>,
+        /// The issues filed: id, identifier, title, creator, state, team.
+        issues: Vec<Value>,
+        /// (issue, related issue) of each relation created.
+        relations: Vec<(String, String)>,
+        fail_relation: bool,
+        echo_key: bool,
+        extra_candidates: Vec<Value>,
+    }
+
+    type Shared = Arc<Mutex<State>>;
+
+    fn list(nodes: Value) -> Value {
+        json!({ "nodes": nodes, "pageInfo": { "hasNextPage": false } })
+    }
+
+    fn op(query: &str) -> String {
+        let rest = query.strip_prefix("mutation ").or_else(|| query.strip_prefix("query ")).unwrap_or(query);
+        rest.split(['(', ' ', '{']).next().unwrap_or("").to_string()
+    }
+
+    fn fake() -> (LinearClient, Shared) {
+        let state: Shared = Arc::default();
+        let s = state.clone();
+        let url = serve(move |auth, req| {
+            assert_eq!(auth, KEY);
+            let query = req["query"].as_str().unwrap().to_string();
+            let vars = req["variables"].clone();
+            let name = if query.contains("viewer {") { "Viewer".to_string() } else { op(&query) };
+            let mut st = s.lock().unwrap();
+            st.ops.push((name.clone(), vars.clone(), query));
+            if st.echo_key {
+                return (200, json!({"errors": [{"message": format!("bad request, headers were Authorization: {auth}")}]}).to_string());
+            }
+            let answer = match name.as_str() {
+                "Viewer" => json!({"data": {"viewer": {"id": "me"}}}),
+                "TeamForBug" => {
+                    let issue = if vars["id"] == "CLM-95" { json!({"id": "uuid-95"}) } else { Value::Null };
+                    let team = list(json!([{"id": "team-1", "name": "Cityloom", "states": list(json!([
+                        {"id": "st-triage", "name": "Triage"}, {"id": "st-todo", "name": "Todo"}]))}]));
+                    json!({"data": {"issue": issue, "teams": team}})
+                }
+                "CreateBug" => {
+                    let n = st.issues.len() + 1;
+                    let input = &vars["input"];
+                    st.issues.push(json!({"id": format!("uuid-{}", 100 + n), "identifier": format!("CLM-{}", 100 + n), "title": input["title"],
+                        "creator": {"id": "me"}, "state": {"name": "Triage"}, "team": {"id": input["teamId"]}}));
+                    json!({"data": {"issueCreate": {"success": true, "issue": {"id": format!("uuid-{}", 100 + n), "identifier": format!("CLM-{}", 100 + n)}}}})
+                }
+                "RelateBug" => {
+                    if st.fail_relation {
+                        json!({"errors": [{"message": "relation service down"}]})
+                    } else {
+                        let input = &vars["input"];
+                        st.relations.push((input["issueId"].as_str().unwrap().to_string(), input["relatedIssueId"].as_str().unwrap().to_string()));
+                        json!({"data": {"issueRelationCreate": {"success": true}}})
+                    }
+                }
+                "FindBug" => {
+                    let outgoing: Vec<Value> = st
+                        .relations
+                        .iter()
+                        .filter(|(from, _)| from == "uuid-95")
+                        .map(|(_, to)| json!({"type": "related", "relatedIssue": {"id": to}}))
+                        .collect();
+                    let incoming: Vec<Value> =
+                        st.relations.iter().filter(|(_, to)| to == "uuid-95").map(|(from, _)| json!({"type": "related", "issue": {"id": from}})).collect();
+                    let mut nodes: Vec<Value> = st.issues.iter().filter(|i| i["title"] == vars["title"]).cloned().collect();
+                    nodes.extend(st.extra_candidates.clone());
+                    json!({"data": {"issue": {"id": "uuid-95", "team": {"id": "team-1"}, "relations": list(json!(outgoing)), "inverseRelations": list(json!(incoming))},
+                        "issues": list(json!(nodes))}})
+                }
+                other => panic!("unexpected operation {other}"),
+            };
+            (200, answer.to_string())
+        });
+        (LinearClient::new(url, SecretString::new(KEY.into())), state)
+    }
+
+    fn names(state: &Shared) -> Vec<String> {
+        state.lock().unwrap().ops.iter().map(|(n, _, _)| n.clone()).collect()
+    }
+
+    const TITLE: &str = "empty street panics";
+
+    fn file(c: &LinearClient) -> Result<String, SourceError> {
+        c.file_bug_once("Cityloom", "proj-1", TITLE, "test `x` fails: boom", "CLM-95")
+    }
+
+    #[test]
+    fn the_mutations_run_in_order_with_their_values_as_variables() {
+        let (c, state) = fake();
+        let id = c.create_in_triage("Cityloom", "proj-1", TITLE, "the description", "CLM-95").unwrap();
+        assert_eq!(id, "CLM-101");
+        let st = state.lock().unwrap();
+        let ops: Vec<&str> = st.ops.iter().map(|(n, _, _)| n.as_str()).collect();
+        assert_eq!(ops, ["TeamForBug", "CreateBug", "RelateBug"]);
+        assert_eq!(
+            st.ops[1].1,
+            json!({"input": {"teamId": "team-1", "stateId": "st-triage", "projectId": "proj-1", "title": TITLE, "description": "the description"}})
+        );
+        assert_eq!(st.ops[2].1, json!({"input": {"issueId": "uuid-101", "relatedIssueId": "uuid-95", "type": "related"}}));
+    }
+
+    #[test]
+    fn filing_twice_files_once() {
+        let (c, state) = fake();
+        assert_eq!(file(&c).unwrap(), "CLM-101");
+        assert_eq!(file(&c).unwrap(), "CLM-101", "the second pass finds the first's issue");
+        let st = state.lock().unwrap();
+        assert_eq!(st.issues.len(), 1);
+        assert_eq!(st.relations, [("uuid-101".to_string(), "uuid-95".to_string())]);
+    }
+
+    #[test]
+    fn a_relation_failure_after_create_is_reported_and_the_next_pass_adds_only_the_relation() {
+        let (c, state) = fake();
+        state.lock().unwrap().fail_relation = true;
+        let error = file(&c).unwrap_err();
+        assert!(matches!(&error, SourceError::Malformed(m) if m.contains("CLM-101") && m.contains("CLM-95")), "{error:?}");
+        assert_eq!(state.lock().unwrap().issues.len(), 1, "the issue stands");
+        {
+            let mut st = state.lock().unwrap();
+            st.fail_relation = false;
+            st.ops.clear();
+        }
+        assert_eq!(file(&c).unwrap(), "CLM-101");
+        let st = state.lock().unwrap();
+        assert_eq!(st.issues.len(), 1, "no second issue");
+        assert_eq!(st.relations, [("uuid-101".to_string(), "uuid-95".to_string())]);
+        assert!(!st.ops.iter().any(|(n, _, _)| n == "CreateBug"));
+    }
+
+    #[test]
+    fn a_lookalike_of_someone_else_or_outside_triage_does_not_count() {
+        let (c, state) = fake();
+        let lookalike = |creator: &str, team: &str, st: &str| json!({"id": "uuid-x", "identifier": "CLM-9", "title": TITLE, "creator": {"id": creator}, "state": {"name": st}, "team": {"id": team}});
+        state.lock().unwrap().extra_candidates =
+            vec![lookalike("someone", "team-1", "Triage"), lookalike("me", "team-2", "Triage"), lookalike("me", "team-1", "Done")];
+        assert_eq!(file(&c).unwrap(), "CLM-101", "filed anew");
+        assert!(state.lock().unwrap().relations.contains(&("uuid-101".to_string(), "uuid-95".to_string())));
+    }
+
+    #[test]
+    fn a_related_one_in_any_state_counts() {
+        let (c, state) = fake();
+        state.lock().unwrap().extra_candidates = vec![json!({"id": "uuid-7", "identifier": "CLM-7", "title": TITLE, "creator": {"id": "me"},
+            "state": {"name": "Done"}, "team": {"id": "team-2"}})];
+        state.lock().unwrap().relations.push(("uuid-7".to_string(), "uuid-95".to_string()));
+        assert_eq!(c.find_filed("CLM-95", TITLE).unwrap(), Some("CLM-7".to_string()));
+    }
+
+    #[test]
+    fn nothing_filed_is_none() {
+        let (c, _) = fake();
+        assert_eq!(c.find_filed("CLM-95", TITLE).unwrap(), None);
+    }
+
+    #[test]
+    fn the_key_never_appears_in_an_error_or_debug_output() {
+        let (c, state) = fake();
+        state.lock().unwrap().echo_key = true;
+        for error in
+            [c.create_in_triage("Cityloom", "proj-1", TITLE, "d", "CLM-95").unwrap_err(), c.find_filed("CLM-95", TITLE).unwrap_err(), file(&c).unwrap_err()]
+        {
+            assert!(matches!(&error, SourceError::Malformed(m) if m.contains("bad request")), "{error:?}");
+            assert!(!error.to_string().contains(KEY) && !format!("{error:?}").contains(KEY), "{error:?}");
+        }
+        assert!(!format!("{c:?}").contains(KEY));
+    }
+
+    #[test]
+    fn a_secret_in_the_text_is_not_sent() {
+        let (c, state) = fake();
+        c.create_in_triage("Cityloom", "proj-1", &format!("leak {KEY}"), &format!("key {KEY} and more"), "CLM-95").unwrap();
+        let st = state.lock().unwrap();
+        assert!(!st.ops.iter().any(|(_, v, q)| v.to_string().contains(KEY) || q.contains(KEY)));
+    }
+
+    #[test]
+    fn a_hostile_title_is_a_variable_never_part_of_the_query() {
+        let (c, state) = fake();
+        let hostile = "x\"} } \n mutation { issueDelete(id: \"1\") { success } }";
+        let description = "d\"}\n{";
+        c.create_in_triage("Cityloom", "proj-1", hostile, description, "CLM-95").unwrap();
+        c.find_filed("CLM-95", hostile).unwrap();
+        let st = state.lock().unwrap();
+        let sent_title = "x\"} } mutation { issueDelete(id: \"1\") { success } }";
+        assert_eq!(st.ops[1].1["input"]["title"], sent_title, "one line, carried whole");
+        assert_eq!(st.ops[1].1["input"]["description"], description);
+        for (_, _, query) in &st.ops {
+            assert!(!query.contains("issueDelete"), "{query}");
+        }
+        let find = st.ops.iter().find(|(n, _, _)| n == "FindBug").unwrap();
+        assert_eq!(find.1["title"], sent_title, "the search uses the same title");
+    }
+
+    #[test]
+    fn lengths_are_capped_and_an_empty_title_files_nothing() {
+        let (c, state) = fake();
+        c.create_in_triage("Cityloom", "proj-1", &"t".repeat(500), &"é".repeat(30_000), "CLM-95").unwrap();
+        {
+            let st = state.lock().unwrap();
+            let input = &st.ops[1].1["input"];
+            assert_eq!(input["title"].as_str().unwrap().chars().count(), 200);
+            assert!(input["description"].as_str().unwrap().chars().count() <= 20_000);
+        }
+        state.lock().unwrap().ops.clear();
+        for title in ["", "  \n\t ", "\u{0}"] {
+            assert!(matches!(c.create_in_triage("Cityloom", "proj-1", title, "d", "CLM-95"), Err(SourceError::Malformed(_))), "{title:?}");
+            assert!(matches!(c.find_filed("CLM-95", title), Err(SourceError::Malformed(_))));
+        }
+        assert!(state.lock().unwrap().ops.is_empty(), "no request for a title that cannot be filed");
+    }
+
+    #[test]
+    fn an_unknown_source_issue_or_team_is_an_error_and_files_nothing() {
+        let (c, state) = fake();
+        let error = c.create_in_triage("Cityloom", "proj-1", TITLE, "d", "CLM-1").unwrap_err();
+        assert!(matches!(&error, SourceError::Malformed(m) if m.contains("CLM-1")), "{error:?}");
+        assert!(!names(&state).contains(&"CreateBug".to_string()));
+    }
+
+    #[test]
+    fn graphql_errors_refusals_and_a_null_issue_are_errors() {
+        let answers = [
+            ("CreateBug", json!({"errors": [{"message": "Forbidden"}]}), "Forbidden"),
+            ("CreateBug", json!({"data": {"issueCreate": {"success": false, "issue": null}}}), "refused"),
+            ("CreateBug", json!({"data": {"issueCreate": {"success": true, "issue": null}}}), "issueCreate"),
+            ("RelateBug", json!({"data": {"issueRelationCreate": {"success": false}}}), "refused"),
+        ];
+        for (when, answer, expect) in answers {
+            let url = serve(move |_, req| {
+                let query = req["query"].as_str().unwrap();
+                if query.contains("viewer {") {
+                    return (200, json!({"data": {"viewer": {"id": "me"}}}).to_string());
+                }
+                match op(query).as_str() {
+                    "TeamForBug" => (
+                        200,
+                        json!({"data": {"issue": {"id": "uuid-95"}, "teams": list(json!([{"id": "team-1", "name": "Cityloom",
+                            "states": list(json!([{"id": "st-triage", "name": "Triage"}]))}]))}})
+                        .to_string(),
+                    ),
+                    n if n == when => (200, answer.to_string()),
+                    "CreateBug" => (200, json!({"data": {"issueCreate": {"success": true, "issue": {"id": "u", "identifier": "CLM-101"}}}}).to_string()),
+                    other => panic!("{other}"),
+                }
+            });
+            let c = LinearClient::new(url, SecretString::new(KEY.into()));
+            let error = c.create_in_triage("Cityloom", "proj-1", TITLE, "d", "CLM-95").unwrap_err();
+            assert!(matches!(&error, SourceError::Malformed(m) if m.contains(expect)), "{when}: {error:?}");
+        }
+    }
+
+    #[test]
+    fn a_failing_server_is_a_typed_error_never_a_panic() {
+        let c = LinearClient::new(serve(|_, _| (500, "{}".to_string())), SecretString::new(KEY.into()));
+        assert_eq!(c.create_in_triage("Cityloom", "proj-1", TITLE, "d", "CLM-95").unwrap_err(), SourceError::Status(500));
+        assert_eq!(c.find_filed("CLM-95", TITLE).unwrap_err(), SourceError::Status(500));
+        let down = LinearClient::new("http://127.0.0.1:1/graphql".to_string(), SecretString::new(KEY.into()));
+        assert!(matches!(file(&down), Err(SourceError::Transport(_))));
+    }
+
+    #[test]
+    fn more_candidates_than_were_read_is_an_error_not_a_guess() {
+        let url = serve(|_, req| {
+            if req["query"].as_str().unwrap().contains("viewer {") {
+                return (200, json!({"data": {"viewer": {"id": "me"}}}).to_string());
+            }
+            let page = json!({"nodes": [], "pageInfo": {"hasNextPage": true}});
+            (
+                200,
+                json!({"data": {"issue": {"id": "u", "team": {"id": "t"}, "relations": list(json!([])), "inverseRelations": list(json!([]))}, "issues": page}})
+                    .to_string(),
+            )
+        });
+        let c = LinearClient::new(url, SecretString::new(KEY.into()));
+        assert!(matches!(c.find_filed("CLM-95", TITLE), Err(SourceError::Malformed(_))));
     }
 }

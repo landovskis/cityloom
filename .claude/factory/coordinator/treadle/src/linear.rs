@@ -24,19 +24,36 @@ pub struct LinearClient {
     base_url: String,
     token: SecretString,
     repo: String,
+    /// The name of the team's Triage state.
+    triage_state: String,
     agent: ureq::Agent,
 }
 
 impl LinearClient {
     pub fn new(base_url: String, token: SecretString) -> LinearClient {
         let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).build().into();
-        LinearClient { base_url, token, repo: String::new(), agent }
+        LinearClient { base_url, token, repo: String::new(), triage_state: "Triage".to_string(), agent }
     }
 
     /// The repository the issues belong to; it keys what is saved.
     pub fn with_repo(mut self, repo: String) -> LinearClient {
         self.repo = repo;
         self
+    }
+
+    /// The name of the state bugs are filed in (`Triage` unless the team renamed it).
+    #[allow(dead_code)] // until the implement pass builds its client from the config
+    pub fn with_triage_state(mut self, name: String) -> LinearClient {
+        self.triage_state = name;
+        self
+    }
+
+    pub(crate) fn triage_state(&self) -> &str {
+        &self.triage_state
+    }
+
+    pub(crate) fn secret(&self) -> &str {
+        self.token.expose()
     }
 
     pub(crate) fn query(&self, query: &str, variables: Value) -> Result<Value, SourceError> {
@@ -51,7 +68,9 @@ impl LinearClient {
         let body: Value = response.body_mut().read_json().map_err(|e| SourceError::Malformed(e.to_string()))?;
         if let Some(errors) = body.get("errors") {
             let messages: Vec<&str> = errors.as_array().into_iter().flatten().filter_map(|e| e.get("message")?.as_str()).collect();
-            return Err(SourceError::Malformed(format!("GraphQL errors: {}", messages.join("; "))));
+            // A server may echo the request, so the key is cut out of what it says.
+            let said = messages.join("; ").replace(self.token.expose(), "<redacted>");
+            return Err(SourceError::Malformed(format!("GraphQL errors: {said}")));
         }
         body.get("data").cloned().ok_or_else(|| SourceError::Malformed("no data in the answer".to_string()))
     }
