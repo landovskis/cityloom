@@ -10,6 +10,9 @@ mod faults_gate;
 mod git_host;
 mod gitfacts;
 mod github;
+// Until the implement pass calls it (Task 12 onward).
+#[allow(dead_code)]
+mod import;
 mod intake_pass;
 mod intake_queue;
 mod integrate;

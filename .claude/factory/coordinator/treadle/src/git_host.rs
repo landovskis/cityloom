@@ -92,6 +92,8 @@ fn check(args: &[String]) -> Result<()> {
         ["diff", "--raw", "-z", "--no-renames", x, y] => plain(x) && plain(y),
         ["diff", "--binary", x, y] => plain(x) && plain(y),
         ["merge", "--ff-only", to] => plain(to),
+        ["ls-tree", "-r", "--name-only", "-z", rev] => plain(rev),
+        ["rev-list", "--reverse", range] => plain(range),
         ["update-ref", "-d", name] => plain(name) && name.starts_with("refs/treadle/"),
         // Only `rebase_onto`'s own conflict path builds this; no public method takes arguments.
         ["rebase", "--abort"] => true,
@@ -229,6 +231,16 @@ impl GitHost<'_> {
     /// not bytes). Lossy decoding can only make it larger, which errs toward refusing an oversize import.
     pub fn diff_bytes(&self, from: &str, to: &str) -> Result<u64> {
         Ok(self.git(&["diff", "--binary", from, to])?.len() as u64)
+    }
+
+    /// Every path tracked at `rev`, recursively (`git ls-tree -r --name-only -z`; lossy like every output here).
+    pub fn ls_tree(&self, rev: &str) -> Result<Vec<String>> {
+        Ok(self.git(&["ls-tree", "-r", "--name-only", "-z", rev])?.split('\0').filter(|p| !p.is_empty()).map(str::to_string).collect())
+    }
+
+    /// The commits of `range` (`<from>..<to>`), oldest first.
+    pub fn rev_list(&self, range: &str) -> Result<Vec<String>> {
+        Ok(self.git(&["rev-list", "--reverse", range])?.lines().map(str::to_string).collect())
     }
 
     pub fn ff_only(&self, to: &str) -> Result<()> {
@@ -405,6 +417,9 @@ mod tests {
             vec!["rebase", "--onto", "a", "b"],
             vec!["rebase", "--continue"],
             vec!["diff", "--output=/etc/x", "a", "b"],
+            vec!["ls-tree", "-r", "--name-only", "-z", "--full-name"],
+            vec!["rev-list", "--all"],
+            vec!["rev-list", "--reverse", "--output=/x", "a..b"],
             vec!["-c", "core.hooksPath=/x", "fetch", "origin"],
             vec!["-c", "alias.x=!sh", "status", "--porcelain"],
             vec!["--git-dir=/x", "status"],
@@ -423,7 +438,7 @@ mod tests {
 
     #[test]
     fn every_method_passes_the_allow_list() {
-        let shell = Recorder::new((0..14).map(|i| Recorder::ok(if i == 1 { "" } else { "abc\n" })).collect());
+        let shell = Recorder::new((0..16).map(|i| Recorder::ok(if i == 1 { "" } else { "abc\n" })).collect());
         let g = host(&shell);
         g.fetch().unwrap();
         assert!(g.status_clean().unwrap());
@@ -435,6 +450,8 @@ mod tests {
         g.fetch_bundle(Path::new("/x.bundle"), "refs/heads/w:refs/treadle/import/3").unwrap();
         g.diff_raw("a", "b").unwrap();
         g.diff_bytes("a", "b").unwrap();
+        g.ls_tree("a").unwrap();
+        g.rev_list("a..b").unwrap();
         g.ff_only("refs/treadle/import/3").unwrap();
         g.delete_ref("refs/treadle/import/3").unwrap();
     }
