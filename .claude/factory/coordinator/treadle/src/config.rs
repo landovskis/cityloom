@@ -110,7 +110,8 @@ pub struct ImplementConfig {
     pub scratch_dir: PathBuf,
     /// Where gate and capture logs are kept. Default: `<main checkout>/../worktrees/implement-logs`.
     pub logs_dir: PathBuf,
-    /// The directory holding `gate.py` and the other factory tools. Default: `<main checkout>/.claude/factory`.
+    /// The `.tools` directory whose `bin/` holds `cargo-mutants` (what the intake loop's `tools_dir` also names; `gate.py`
+    /// finds it as `<main checkout>/.tools`). Default: `<main checkout>/.tools`. `gate.py` itself is found from the worktree.
     pub tools_dir: PathBuf,
     /// How many heavy steps (site build, tests gate, evidence capture builds) run at once.
     pub heavy_limit: u32,
@@ -618,7 +619,7 @@ pub fn parse_implement(section: Option<&toml::Value>, main_checkout: &Path) -> R
     };
     let scratch_dir = path(table, "implement", "scratch_dir", main_checkout.join("..").join("worktrees").join("implement-scratch"), &mut problems);
     let logs_dir = path(table, "implement", "logs_dir", main_checkout.join("..").join("worktrees").join("implement-logs"), &mut problems);
-    let tools_dir = path(table, "implement", "tools_dir", main_checkout.join(".claude").join("factory"), &mut problems);
+    let tools_dir = path(table, "implement", "tools_dir", main_checkout.join(".tools"), &mut problems);
     // A whole number above 0 (and within `max`), or the default when the key is absent.
     let number = |key: &str, default: u64, max: u64, problems: &mut Vec<String>| match table.get(key) {
         None => default,
@@ -1269,7 +1270,7 @@ mod tests {
         assert_eq!((i.gate_docs_timeout_min, i.gate_tests_timeout_min), (30, 120));
         assert_eq!(i.scratch_dir, dir.path().join("../worktrees/implement-scratch"));
         assert_eq!(i.logs_dir, dir.path().join("../worktrees/implement-logs"));
-        assert_eq!(i.tools_dir, dir.path().join(".claude/factory"));
+        assert_eq!(i.tools_dir, dir.path().join(".tools"));
         assert_eq!(i.sonar, None);
     }
 
@@ -1400,5 +1401,41 @@ mod tests {
         ] {
             assert_eq!(runner_with(extra).unwrap_err(), [problem], "{extra}");
         }
+    }
+
+    /// The shipped example with its commented settings switched on: `# [header]`, `# key = value` and continuation lines.
+    fn example_uncommented() -> String {
+        let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../treadle.example.toml")).unwrap();
+        let mut on = false;
+        text.lines()
+            .map(|line| {
+                let rest = line.strip_prefix("# ").unwrap_or("");
+                let setting = rest.starts_with('[') || rest.contains(" = ") || rest.starts_with(' ');
+                if rest.starts_with('[') {
+                    on = true;
+                }
+                if line.is_empty() {
+                    on = false;
+                }
+                if on && setting { rest.to_string() } else { line.to_string() }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn the_shipped_example_loads_with_its_commented_settings_switched_on() {
+        let (dir, token) = setup();
+        let example = example_uncommented().replace("/etc/treadle/linear-token", &token.display().to_string());
+        let toml = toml_for(dir.path(), &example);
+        let cfg = load(dir.path(), &toml).expect("the example loads");
+        let i = cfg.implement().expect("implement");
+        assert!(i.enabled);
+        assert_eq!((i.heavy_limit, i.gate_docs_timeout_min, i.gate_tests_timeout_min, i.max_import_bytes), (5, 30, 120, 5_242_880));
+        assert_eq!(i.tools_dir, Path::new("/srv/cityloom/.tools"));
+        assert_eq!(i.sonar.as_ref().map(|s| s.project_key.as_str()), Some("alandovskis_cityloom"));
+        let merge = cfg.runner().expect("runner").for_station(Station::Merge);
+        assert_eq!((merge.model.as_str(), merge.timeout_seconds), ("claude-opus-5", 3600));
+        assert!(cfg.intake().is_ok() && cfg.merge().is_ok());
     }
 }

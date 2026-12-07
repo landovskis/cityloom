@@ -75,8 +75,9 @@ paused = false
 # scratch_dir = "/srv/worktrees/implement-scratch"
 # Where gate and capture logs are kept (an absolute path). Default: <main checkout>/../worktrees/implement-logs.
 # logs_dir = "/srv/worktrees/implement-logs"
-# The directory holding gate.py and the other factory tools (an absolute path). Default: <main checkout>/.claude/factory.
-# tools_dir = "/srv/cityloom/.claude/factory"
+# The .tools directory whose bin/ holds cargo-mutants (an absolute path; the same meaning as [intake] tools_dir).
+# Default: <main checkout>/.tools.
+# tools_dir = "/srv/cityloom/.tools"
 # Heavy steps (site build, tests gate, evidence capture builds) running at once. Default 5.
 # heavy_limit = 5
 # How long the docs gate and the tests gate may run, in minutes. Defaults 30 and 120.
