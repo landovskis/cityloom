@@ -247,8 +247,10 @@ flows Treadle owns.
   worktree, takes no lock, opens no database, and runs no station, gate, build, push or write: it prints placement and the
   intended action per issue. It still reads Linear and GitHub.
 - A live pass must be run with `--root` set to the **main checkout** (the worktrees, the gates and the factory scripts are
-  found from it); a linked worktree is refused (exit 2). Before work it checks the host (`gh` as the person, `just`, `npm`,
-  `npx`, `docker`, `python3`, `cargo-mutants`); one missing refuses with exit 2.
+  found from it); a linked worktree is refused (exit 2). Before work it checks the host, in this order: the GitHub App's
+  key yields a token, `gh auth status` succeeds as the person (without `GH_TOKEN`), `just`, `npm`, `npx` and `python3`
+  answer `--version`, `docker info` succeeds (a running daemon), `lsof` is on `PATH`, and the file
+  `<tools_dir>/bin/cargo-mutants` exists (`PATH` does not satisfy this one); the first failure refuses with exit 2.
 - `allowed_authors` must include **your own Linear user id** (and the Linear key's own user). The loop hands an issue back to
   a person by a comment and a label, and only a comment from a listed author counts: without your id, your `continue`
   after a hand-back is ignored and the issue stays handed back.
@@ -286,8 +288,8 @@ First live pass: run `--dry-run` against the real issues, then set the owner and
 by hand around it. Roll back by setting `"implement": "skill"` again, between passes.
 
 Schedule it with launchd (`treadle.implement.plist.example`, every 600 seconds) or cron, for example (`just`, `npm`,
-`npx`, `docker`, `python3` and `cargo-mutants` must be reachable from that `PATH` or `tools_dir`, and `gh` logged in as the
-person):
+`npx`, `docker`, `python3` and `lsof` must be on that `PATH`, `cargo-mutants` must be the file
+`<tools_dir>/bin/cargo-mutants` (`tools_dir` defaults to `<main checkout>/.tools`), and `gh` logged in as the person):
 
 ```
 */10 * * * * cd /path/to/cityloom && PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin /path/to/treadle implement once --config /path/to/treadle.toml --root /path/to/cityloom >> /path/to/treadle-implement.log 2>&1
