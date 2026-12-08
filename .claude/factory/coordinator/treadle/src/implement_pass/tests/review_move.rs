@@ -160,8 +160,9 @@ fn a_worktree_that_moved_is_read_again_before_anything_is_decided() {
     meanwhile(&rig, |w| w.s.borrow_mut().wt = Some(sha(5)));
     let report = rig.run();
     assert_eq!(state_writes(&rig), Vec::<String>::new());
-    // The next action finds the worktree and the PR at different commits: a hand-back, as `next_step` says.
-    assert_eq!(report.handed_back, 1, "{report:?}");
+    // The next action finds the worktree ahead of the PR: the gate is read at the new head, the PR is left behind for the merge
+    // station's push, and the issue waits (a hand-back is for what a person must look at).
+    assert_eq!((report.handed_back, report.waiting), (0, 1), "{report:?}");
 }
 
 #[test]

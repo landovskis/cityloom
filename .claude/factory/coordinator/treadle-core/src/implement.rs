@@ -102,16 +102,22 @@ pub fn next_step(facts: &IssueFacts, cfg: &PlaceConfig, trust: &Trust) -> Option
         Place::BuildFromPlan { gate_first: true } => Step::Gate,
         Place::Review => Step::Review,
         Place::EvidenceAndPr => Step::Evidence,
-        Place::FindingsAtHead => Step::Build { findings: true },
+        // Findings are judged at the PR's head. Once the writer's commits are imported the worktree is past it: the new head is
+        // gated and pushed (then a review is owed), and only a worktree still at the PR's head is built on again.
+        Place::FindingsAtHead => match (head, facts.pr.as_ref()) {
+            (Some(h), Some(pr)) if h != pr.head => Step::Gate,
+            _ => Step::Build { findings: true },
+        },
         Place::ReviewOwed => match head {
             Some(h) if green_at(facts, trust, h) => Step::Review,
             Some(_) => Step::Gate,
             None => Step::HandBack("the worktree is missing"),
         },
-        Place::Prepare => match (head, facts.pr.as_ref()) {
-            (Some(h), Some(pr)) if h == pr.head => Step::Prepare,
-            (None, _) => Step::HandBack("the worktree is missing"),
-            _ => Step::HandBack("the worktree and the PR are not at the same commit"),
+        // A worktree ahead of the PR (a fix of the merge station, imported) is the merge station's to judge: it pushes it after
+        // the project's checks, or hands back a worktree that has diverged.
+        Place::Prepare => match head {
+            Some(_) => Step::Prepare,
+            None => Step::HandBack("the worktree is missing"),
         },
         Place::RejectedNotBuilt { .. } => Step::HandBack("a rejection cannot happen in this flow"),
         // The owner and flow checks above leave only the places of the docs and tests flows;
@@ -226,7 +232,12 @@ mod tests {
             moved.worktree.as_mut().unwrap().head = "other".into();
             moved.records.push(done(flow, "other"));
             moved.records.push(review("r2", 12, Verdict::Pass, "other"));
-            assert_eq!(step(&moved), Some(Step::HandBack("the worktree and the PR are not at the same commit")), "{flow:?}");
+            // The worktree is ahead of the PR (a station's commits were imported): the merge station judges ahead or diverged.
+            assert_eq!(step(&moved), Some(Step::Prepare), "{flow:?}");
+            // Findings at the PR's head, built on since: the head is gated and pushed first, then reviewed.
+            let mut built = base("In Progress", flow, Some(true), true, vec![done(flow, HEAD), review("r", 11, Verdict::Findings, HEAD)]);
+            built.worktree.as_mut().unwrap().head = "other".into();
+            assert_eq!(step(&built), Some(Step::Gate), "{flow:?} findings at the pr head, worktree ahead");
             let mut merged = base("Done", flow, Some(true), false, vec![]);
             merged.merged_pr = true;
             let mut waiting = base("In Progress", flow, Some(true), false, vec![]);
