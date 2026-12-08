@@ -283,6 +283,24 @@ fn a_pr_body_that_never_gets_its_evidence_link_is_edited_once_then_handed_back()
 }
 
 #[test]
+fn evidence_that_is_never_seen_on_the_branch_is_published_once_then_handed_back() {
+    // The evidence branch shows no file, whatever was published: the body is edited once for the head, and the next
+    // pass hands back instead of publishing and editing again, every pass for ever.
+    let rig = Rig::new();
+    rig.run();
+    rebased(&rig);
+    rig.w.s.borrow_mut().files_hidden = true;
+    ask_ready(&rig, 8);
+    let report = rig.run();
+    let w = rig.w.written();
+    assert_eq!(w.iter().filter(|x| *x == "evidence H2").count(), 1, "{w:?}");
+    assert_eq!(w.iter().filter(|x| x.starts_with("pr edit")).count(), 1, "{w:?}");
+    assert_eq!(state_writes(&rig), Vec::<String>::new());
+    assert_eq!(report.handed_back, 1, "{report:?}");
+    assert!(rig.w.s.borrow().comments.last().unwrap().body.contains("does not link"));
+}
+
+#[test]
 fn only_files_of_the_evidence_itself_count_as_evidence() {
     assert!(!to_review::has_evidence(&[]));
     assert!(!to_review::has_evidence(&["accept-1/judging.png".to_string(), "accept-2/x.txt".to_string()]));

@@ -103,11 +103,12 @@ pub(super) fn ready(env: &ImplementEnv, cx: &Ctx, pr: &PrRef) -> Result<Next, En
 }
 
 /// Capture, check, publish and edit the link in, for the head the PR has now. The body is edited once per head: a body that
-/// still does not link the evidence after that is a person's.
+/// still does not link the evidence after that, or whose evidence the branch still does not show, is a person's: the mark is
+/// read whether or not files are seen, or a branch that never shows them would publish and edit again every pass.
 fn refresh_evidence(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, have_files: bool) -> Result<Next, End> {
     let id = cx.id;
     let edited = format!("body-edited:{}", cx.head);
-    if have_files && env.store.mark(id, &edited).map_err(|e| End::Failed(e.to_string()))?.is_some() {
+    if env.store.mark(id, &edited).map_err(|e| End::Failed(e.to_string()))?.is_some() {
         return handed(
             env,
             id,

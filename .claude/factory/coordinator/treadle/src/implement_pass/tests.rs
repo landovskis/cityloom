@@ -95,6 +95,8 @@ struct State {
     linked: Vec<String>,
     /// An edit of the PR that changes nothing (the body never gets its link).
     edit_noop: bool,
+    /// The evidence branch shows no file at all, whatever was published.
+    files_hidden: bool,
     /// Files below `clm-7/<head>/` that are not the evidence itself.
     extra_files: Vec<String>,
     /// Text the PR's body carries besides the links (a `### Product owner` block).
@@ -621,6 +623,9 @@ impl ReviewReads for World {
         self.call("review_reads evidence");
         assert_eq!(key, ID);
         let s = self.s.borrow();
+        if s.files_hidden {
+            return Ok(vec![]);
+        }
         let mut files = s.extra_files.clone();
         if s.published.iter().any(|h| h == head) {
             files.extend(["01-gate-report.txt".to_string(), "02-page-en.png".to_string()]);
