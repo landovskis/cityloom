@@ -484,6 +484,16 @@ fn write_private(path: &Path, text: &str) -> Result<(), String> {
     std::fs::rename(&temp, path).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// Collects the lease of a gate that has finished (its exit file is written), and only that: a running gate's lease holds the pid
+/// the sweep and the next poll need, and deleting it would leave the process unleased, uncounted and the gate started again.
+fn release_finished(store: &Store, issue: &str, step: &str) {
+    let Ok(Some(lease)) = store.step(issue, step) else { return };
+    let finished = lease.verdict_path.as_deref().and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim().parse::<i32>().is_ok());
+    if finished {
+        let _ = store.finish_step(issue, step);
+    }
+}
+
 impl Gates for HostGates<'_> {
     fn database_url(&self, issue: &str, port: u16) -> Result<String, String> {
         (self.database)(issue, port)
@@ -503,7 +513,7 @@ impl Gates for HostGates<'_> {
     }
 
     fn release(&self, issue: &str, step: &str) {
-        let _ = self.store.finish_step(issue, step);
+        release_finished(self.store, issue, step);
     }
 
     fn sweep(&self, now: i64) -> Vec<String> {
@@ -754,6 +764,22 @@ mod tests {
             std::thread::sleep(Duration::from_millis(20));
         }
         assert!(!alive(pid), "the gate's process is gone");
+    }
+
+    #[test]
+    fn a_release_deletes_only_the_lease_of_a_gate_that_has_finished() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("t.db")).unwrap();
+        let exit = dir.path().join("g.exit");
+        let running = Step { verdict_path: Some(exit.to_string_lossy().into_owned()), ..lease("CLM-1", std::process::id(), i64::MAX) };
+        store.begin_step(&running).unwrap();
+        release_finished(&store, "CLM-1", DOCS_STEP);
+        assert!(store.step("CLM-1", DOCS_STEP).unwrap().is_some(), "a running gate keeps its lease: its process would be lost");
+        std::fs::write(&exit, "0\n").unwrap();
+        release_finished(&store, "CLM-1", DOCS_STEP);
+        assert!(store.step("CLM-1", DOCS_STEP).unwrap().is_none(), "a finished gate's lease is collected");
+        // Nothing to release is no error.
+        release_finished(&store, "CLM-1", DOCS_STEP);
     }
 
     #[test]

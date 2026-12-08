@@ -577,8 +577,10 @@ fn act_inner(env: &ImplementEnv, raw: &RawIssue, facts: &IssueFacts, text: &Issu
     let Some(head) = facts.worktree.as_ref().map(|w| w.head.clone()) else { return failed("the worktree has no head") };
     let plan = plan_body(facts, text, env.trust).ok_or_else(|| End::Failed("the plan record's comment cannot be found".to_string()))?;
     let cx = Ctx { id, raw, facts, text, plan, ws, head, work, flow };
-    // A finished gate that nobody needs any more frees its heavy slot.
-    if step != Step::Gate {
+    // A finished gate that nobody needs any more frees its heavy slot. The gate step and Prepare keep theirs: the first collects
+    // its own, and Prepare may be driving one (the merge station's project checks of a fix, or the recheck after a rebase) that
+    // runs until a later pass reads it.
+    if !matches!(step, Step::Gate | Step::Prepare) {
         env.gates.release(id, cx.gate_name());
     }
     match step {

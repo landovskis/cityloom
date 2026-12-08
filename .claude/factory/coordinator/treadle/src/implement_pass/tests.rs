@@ -717,6 +717,36 @@ impl Rig {
     fn run(&self) -> ImplementReport {
         self.run_with(ImplementOpts { max: None, dry_run: false })
     }
+
+    /// One pass over the world, with other gates and another merge station than the world's own.
+    fn run_over(&self, gates: &dyn Gates, prepare: &dyn Preparer) -> ImplementReport {
+        let now = || self.now.get();
+        let interrupted = || self.stop.get();
+        let env = ImplementEnv {
+            cfg: &self.cfg,
+            trust: &self.trust,
+            issues: &self.w,
+            reader: &self.w,
+            prs: &self.w,
+            worktrees: &self.w,
+            writer: &self.w,
+            creator: &self.w,
+            stations: &self.w,
+            faults: &self.w,
+            git: &self.w,
+            pubr: &self.w,
+            gates,
+            capture: &self.w,
+            prepare,
+            accept: &self.w,
+            open_prs: &self.w,
+            store: &self.store,
+            now: &now,
+            interrupted: &interrupted,
+            secrets: &[],
+        };
+        implement_once(&env, &ImplementOpts { max: None, dry_run: false })
+    }
 }
 
 fn golden() -> Vec<String> {

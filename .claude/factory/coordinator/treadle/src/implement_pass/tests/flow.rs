@@ -484,3 +484,105 @@ fn the_problems_of_the_brief_report_are_scrubbed_before_the_test_writer_sees_the
     assert!(!handed[1].contains(FAULT_MARKER), "{}", handed[1]);
     assert!(handed[1].contains("yields no fault") && handed[1].contains("new test: a_test") && handed[1].contains("[a fault]"), "{}", handed[1]);
 }
+
+// ------------------------------------------------------------------------------------------- a gate the merge station drives
+
+/// The lease of the merge station's project checks, kept as the host's is: the first request starts a process (`Running`); once
+/// it has finished, the request collects its verdict.
+#[derive(Default)]
+struct Leases {
+    started: Cell<u32>,
+    lease: RefCell<Option<bool>>,
+}
+
+impl Leases {
+    fn finish(&self) {
+        *self.lease.borrow_mut() = Some(true);
+    }
+
+    fn check(&self) -> GateState {
+        let mut lease = self.lease.borrow_mut();
+        match *lease {
+            None => {
+                self.started.set(self.started.get() + 1);
+                *lease = Some(false);
+                GateState::Running
+            }
+            Some(false) => GateState::Running,
+            Some(true) => GateState::Done { verdict: GateVerdict::Pass, report: "PASS docs gate\n2 pages".into() },
+        }
+    }
+}
+
+/// The pass's gates answer from the one lease; a release deletes it, whatever it holds (the worst a release can do).
+struct Shared<'a>(&'a World, &'a Leases);
+
+impl Gates for Shared<'_> {
+    fn database_url(&self, i: &str, p: u16) -> Result<String, String> {
+        self.0.database_url(i, p)
+    }
+    // One lease serves both, as in the host: the pass's gate for a head reads the verdict the checks of the fix collected.
+    fn docs(&self, _: &GateReq) -> GateState {
+        self.1.check()
+    }
+    fn tests(&self, req: &TestsReq) -> GateState {
+        self.0.tests(req)
+    }
+    fn full_report(&self, req: &GateReq) -> Result<String, String> {
+        self.0.full_report(req)
+    }
+    fn release(&self, i: &str, s: &str) {
+        self.0.release(i, s);
+        *self.1.lease.borrow_mut() = None;
+    }
+    fn sweep(&self, n: i64) -> Vec<String> {
+        self.0.sweep(n)
+    }
+}
+
+/// The merge station's fix is imported (the worktree is ahead of the PR); its project checks run as a gate, and once they pass the
+/// fix is pushed (the PR takes the worktree's head).
+struct FixPrepare<'a>(&'a Leases, &'a Rig, Cell<bool>);
+
+impl Preparer for FixPrepare<'_> {
+    fn prepare(&self, _: &PrepareReq) -> PrepOutcome {
+        self.1.w.call("prepare");
+        if self.2.get() {
+            return PrepOutcome::Ready;
+        }
+        match self.0.check() {
+            GateState::Running => PrepOutcome::Waiting("the project's checks run on the fix".into()),
+            _ => {
+                let mut s = self.1.w.s.borrow_mut();
+                let head = s.wt.clone().unwrap();
+                s.pushed = Some(head.clone());
+                s.pr.as_mut().unwrap().head = head;
+                self.2.set(true);
+                PrepOutcome::Ready
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fix_the_merge_station_imported_is_checked_then_pushed_over_two_passes() {
+    let rig = Rig::new();
+    let leases = Leases::default();
+    let (gates, prepare) = (Shared(&rig.w, &leases), FixPrepare(&leases, &rig, Cell::new(false)));
+    rig.run();
+    assert_eq!(rig.w.written(), golden());
+    // The station's fix was imported: the worktree is a commit ahead of the PR.
+    {
+        let mut s = rig.w.s.borrow_mut();
+        s.made += 1;
+        s.wt = Some(sha(s.made));
+    }
+    let second = rig.run_over(&gates, &prepare);
+    assert_eq!((second.handed_back, second.waiting, leases.started.get()), (0, 1, 1), "{second:?}");
+    assert!(second.errors.is_empty(), "{second:?}");
+    leases.finish();
+    let third = rig.run_over(&gates, &prepare);
+    assert_eq!(leases.started.get(), 1, "{third:?}");
+    assert_eq!((third.handed_back, rig.w.s.borrow().pushed.clone()), (0, Some(sha(2))), "{third:?}");
+    assert_eq!(rig.w.written().last().map(String::as_str), Some("state In Review"), "{:?} {third:?}", rig.w.written());
+}
