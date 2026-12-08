@@ -195,16 +195,22 @@ pub(super) fn gate_failed(env: &ImplementEnv, cx: &Ctx, req: &GateReq, out: &str
     let id = cx.id;
     let n = bump(env, id, GREEN)?;
     env.gates.release(id, "tests");
-    let full = env.gates.full_report(req).unwrap_or_else(|_| out.to_string());
+    let full = env.gates.full_report(req);
     if n > env.cfg.rounds_green {
+        // For a person, who may read the faults: the brief report stands in when the full one cannot be read.
+        let last = full.as_deref().unwrap_or(out);
         return handed(
             env,
             id,
             &env.cfg.needs_review_label,
             Some(n),
-            &format!("The tests gate failed {n} times, which is past the {} rounds allowed. Its last report:\n{full}", env.cfg.rounds_green),
+            &format!("The tests gate failed {n} times, which is past the {} rounds allowed. Its last report:\n{last}", env.cfg.rounds_green),
         );
     }
+    // The faults to scrub from the brief report's problems are known only from the full report: without it nothing goes to the
+    // test-writer (fail closed). This is an error of the pass, not a hand-back: the gate runs again next pass and every failure
+    // counts a green round above, so a report that stays unreadable ends with the hand-back above.
+    let full = full.map_err(|e| End::Failed(format!("the tests gate's full report cannot be read, so the test-writer was not asked: {e}")))?;
     if !catches_nothing(out) {
         return build_tests(env, cx, Back::Report(out, &full));
     }
@@ -249,7 +255,14 @@ pub(super) fn build_tests(env: &ImplementEnv, cx: &Ctx, back: Back) -> Result<Ne
     let (report, findings) = match &back {
         Back::Nothing => (String::new(), String::new()),
         Back::Report(brief_report, full) => (scrub_problems(brief_report, &Known::of(&cx.plan, full)), String::new()),
-        Back::Findings(text) => (String::new(), scrub_faults(text, &Known::of(&cx.plan, &gate_report(cx).unwrap_or_default()))),
+        Back::Findings(text) => {
+            // Without the gate's record the faults to scrub are not known: nothing goes to the test-writer (fail closed). The
+            // pass ends in an error each time until a person looks, as the same findings come back on every pass.
+            let record = gate_report(cx).ok_or_else(|| {
+                End::Failed("the tests record at the head holds no report to scrub the review's findings from, so the test-writer was not asked".to_string())
+            })?;
+            (String::new(), scrub_faults(text, &Known::of(&cx.plan, &record)))
+        }
     };
     let (report, findings) = (report.as_str(), findings.as_str());
     let written = ask(env, id, "test-writer", || env.stations.test_writer(&brief, report, findings))?;

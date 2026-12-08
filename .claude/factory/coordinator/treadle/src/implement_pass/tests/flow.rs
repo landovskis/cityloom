@@ -485,6 +485,48 @@ fn the_problems_of_the_brief_report_are_scrubbed_before_the_test_writer_sees_the
     assert!(handed[1].contains("yields no fault") && handed[1].contains("new test: a_test") && handed[1].contains("[a fault]"), "{}", handed[1]);
 }
 
+/// Seeds an issue whose head H1 holds a `tests` record (`record_body`) and a review with findings, with the worktree at H1.
+fn findings_at_h1(rig: &Rig, record_body: &str) {
+    {
+        let mut s = rig.w.s.borrow_mut();
+        s.made = 1;
+        s.wt = Some(sha(1));
+        s.pushed = Some(sha(1));
+    }
+    rig.w.add_comment("bot", &format!("**Factory \u{b7} tests** `{}`\n{record_body}", sha(1)));
+    rig.w.add_comment("bot", &format!("**Factory \u{b7} review 1: findings** `{}`\n- say it right", sha(1)));
+}
+
+#[test]
+fn a_full_report_that_cannot_be_read_never_sends_the_test_writer_a_round() {
+    // The brief report names a fault in a problem line; without the full report the faults to scrub are not known, so the
+    // round is not made (the pass fails, and the green counter takes the issue to a person after rounds.green passes).
+    let rig = tests_rig();
+    {
+        let mut s = rig.w.s.borrow_mut();
+        s.gates.push_back(fail(format!("FAIL tests gate\n  new test: a_test\n  problem: `{FAULT_MARKER}` yields no fault")));
+        s.full_report_fails = true;
+    }
+    let report = rig.run();
+    assert_eq!(rig.w.called("test_writer"), 1, "only the first round: {report:?}");
+    let handed = rig.w.handed.borrow().clone();
+    assert!(handed.iter().all(|h| !h.contains(FAULT_MARKER)), "{handed:?}");
+    assert_eq!(report.errors.len(), 1, "{report:?}");
+    assert!(report.errors[0].contains("full report"), "{report:?}");
+    assert!(!rig.w.written().iter().any(|w| w.starts_with("push") || w.contains("tests**")), "{:?}", rig.w.written());
+}
+
+#[test]
+fn findings_with_no_gate_record_to_scrub_from_never_send_the_test_writer_a_round() {
+    let rig = tests_rig();
+    findings_at_h1(&rig, "no report here");
+    let report = rig.run();
+    assert_eq!(rig.w.called("test_writer"), 0, "{report:?}");
+    assert_eq!(report.errors.len(), 1, "{report:?}");
+    assert!(report.errors[0].contains("record"), "{report:?}");
+    assert!(rig.w.written().is_empty(), "{:?}", rig.w.written());
+}
+
 // ------------------------------------------------------------------------------------------- a gate the merge station drives
 
 /// The lease of the merge station's project checks, kept as the host's is: the first request starts a process (`Running`); once

@@ -83,6 +83,8 @@ struct State {
     faults: VecDeque<FaultsOutcome>,
     /// The full report the tests gate keeps in its file.
     full_report: Option<String>,
+    /// The full report cannot be read.
+    full_report_fails: bool,
     /// Bugs filed so far: title and identifier.
     bugs: Vec<(String, String)>,
     // The move to review.
@@ -546,6 +548,9 @@ impl Gates for World {
     }
 
     fn full_report(&self, _: &GateReq) -> Result<String, String> {
+        if self.s.borrow().full_report_fails {
+            return Err("the report file is gone".to_string());
+        }
         Ok(self.s.borrow().full_report.clone().unwrap_or_else(full_report))
     }
 
