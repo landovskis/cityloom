@@ -1,5 +1,6 @@
 //! Tests of the tests flow of the implement pass, over the same fake `World` as the docs flow's.
 
+use super::review_move::{ask_ready, rebased};
 use super::*;
 use treadle_core::implement_text::{plan_revised, tests_record};
 
@@ -525,6 +526,32 @@ fn findings_with_no_gate_record_to_scrub_from_never_send_the_test_writer_a_round
     assert_eq!(report.errors.len(), 1, "{report:?}");
     assert!(report.errors[0].contains("record"), "{report:?}");
     assert!(rig.w.written().is_empty(), "{:?}", rig.w.written());
+}
+
+#[test]
+fn review_findings_after_the_evidence_was_published_are_a_hand_back_not_a_test_writer_round() {
+    let rig = tests_rig();
+    findings_at_h1(&rig, &format!("```\n{}\n```", full_report()));
+    rig.store.set_mark(ID, &format!("evidence-published:{}", sha(1)), 1).unwrap();
+    let report = rig.run();
+    assert_eq!(rig.w.called("test_writer"), 0, "{report:?}");
+    assert_eq!((report.handed_back, report.errors.len()), (1, 0), "{report:?}");
+    assert!(handed_back(&rig).contains("published"), "{}", handed_back(&rig));
+}
+
+#[test]
+fn a_gate_failure_after_the_pr_was_opened_is_a_hand_back_not_a_test_writer_round() {
+    let rig = tests_rig();
+    rig.run();
+    assert_eq!(rig.w.called("test_writer"), 1);
+    // The merge station rebased the branch; the tests gate fails at the new head.
+    rebased(&rig);
+    ask_ready(&rig, 6);
+    rig.w.s.borrow_mut().gates.push_back(fail(brief_catches_nothing()));
+    let report = rig.run();
+    assert_eq!(rig.w.called("test_writer"), 1, "no second round once the evidence is out: {report:?}");
+    assert_eq!(report.handed_back, 1, "{report:?}");
+    assert!(handed_back(&rig).contains("published"), "{}", handed_back(&rig));
 }
 
 // ------------------------------------------------------------------------------------------- a gate the merge station drives

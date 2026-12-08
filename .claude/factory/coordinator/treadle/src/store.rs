@@ -629,6 +629,15 @@ impl Store {
         Ok(self.db.query_row("SELECT at FROM implement_marks WHERE issue = ?1 AND kind = ?2", params![issue, kind], |r| r.get(0)).optional()?)
     }
 
+    /// Whether the issue has a mark whose kind starts with `prefix` (for any head).
+    pub fn has_mark_with_prefix(&self, issue: &str, prefix: &str) -> Result<bool, StoreError> {
+        Ok(self.db.query_row(
+            "SELECT EXISTS (SELECT 1 FROM implement_marks WHERE issue = ?1 AND substr(kind, 1, length(?2)) = ?2)",
+            params![issue, prefix],
+            |r| r.get(0),
+        )?)
+    }
+
     /// Remembers `at` for the issue's `kind`, replacing what was there.
     pub fn set_mark(&self, issue: &str, kind: &str, at: i64) -> Result<(), StoreError> {
         self.db.execute("INSERT OR REPLACE INTO implement_marks (issue, kind, at) VALUES (?1, ?2, ?3)", params![issue, kind, at])?;

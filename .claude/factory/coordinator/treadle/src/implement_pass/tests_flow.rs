@@ -244,6 +244,22 @@ pub(super) fn build_tests(env: &ImplementEnv, cx: &Ctx, back: Back) -> Result<Ne
     interrupted(env)?;
     let id = cx.id;
     let label = &env.cfg.needs_review_label;
+    // Fail closed once anything is out. What the sandbox the test-writer runs in clones, and what it can reach over the network,
+    // is unverified live, so a round once the evidence is published or the PR is open is not known to be safe: a gate failure
+    // or review findings after that point are a person's, not a round. Rounds before any publication are the flow's own.
+    if !matches!(back, Back::Nothing) {
+        let published = env.store.has_mark_with_prefix(id, "evidence-published:").map_err(|e| End::Failed(e.to_string()))?;
+        if published || cx.facts.pr.is_some() {
+            let why = if matches!(back, Back::Findings(_)) { "The review found problems" } else { "The tests gate failed" };
+            return handed(
+                env,
+                id,
+                label,
+                None,
+                &format!("{why} after the evidence was published or the PR opened, so the test-writer was not asked again; a person looks."),
+            );
+        }
+    }
     // What the station sees: the plan from its first section on (no record header, no word of a revision) cut of its faults
     // (refused when it cannot be cut), and no record of the factory.
     let plan = plan_without_faults(&bare(&cx.plan)).map_err(End::Failed)?;

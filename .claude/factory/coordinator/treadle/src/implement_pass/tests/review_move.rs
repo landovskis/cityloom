@@ -13,7 +13,7 @@ fn ready_rig() -> Rig {
     rig
 }
 
-fn ask_ready(rig: &Rig, times: usize) {
+pub(super) fn ask_ready(rig: &Rig, times: usize) {
     rig.w.s.borrow_mut().prepares.extend(std::iter::repeat_n(READY, times));
 }
 
@@ -44,7 +44,7 @@ fn check(name: &str, status: &str, conclusion: &str) -> RollupCheck {
 }
 
 /// The merge station rebased the branch and pushed it: the head is the next one, which no record and no evidence names.
-fn rebased(rig: &Rig) {
+pub(super) fn rebased(rig: &Rig) {
     let mut s = rig.w.s.borrow_mut();
     s.made += 1;
     let head = sha(s.made);
