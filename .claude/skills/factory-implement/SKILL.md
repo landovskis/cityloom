@@ -13,6 +13,8 @@ One pass of the factory's implement loop (README, **Four loops**): every planned
 
 README, **Before a pass**, steps 1 to 5: the configuration, the App's token, `git fetch` and the database, Linear, and Node.
 
+If `.claude/factory/owners.json` says `"implement": "treadle"`, Treadle owns the docs and tests flows of the implement loop (README, **One owner per loop**): say so, leave every issue of those two flows alone, and stop this pass for them. Their issues are placed, built, gated, reviewed and moved to `linear.states.review` by `treadle implement once`, which repeats `factory-accept` step 0's checks itself and does not run `factory-accept` (a deliberate departure from "only `factory-accept` moves state to review"). The code flow stays this skill's: go on for its issues, and only for them.
+
 ## 1. Read where everything is
 
 List the team's issues in `linear.states.working` that have a `**Factory · plan**` record. For each, read its labels and comments and its worktree, and place it by README **Where an issue is** (steps 2 to 8), with what section 2 adds about a conflict with `main` (**The trial merge**, and the resolution review). Leave alone those waiting for a person (step 2). Write the list down before acting: key, worktree, port, place, what it waits for.

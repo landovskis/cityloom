@@ -1941,4 +1941,13 @@ mod tests {
         assert!(skill.contains(r#"`.claude/factory/owners.json` says `"merge": "treadle"`"#), "the guard line names the owners.json key");
         assert!(skill.contains("stop this pass"));
     }
+
+    #[test]
+    fn a_test_that_the_implement_skill_carries_the_owner_guard_line() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let skill = std::fs::read_to_string(root.join(".claude/skills/factory-implement/SKILL.md")).expect("the implement skill is committed");
+        assert!(skill.contains(r#"`.claude/factory/owners.json` says `"implement": "treadle"`"#), "the guard line names the owners.json key");
+        assert!(skill.contains("docs and tests flows"), "the guard line names the flows Treadle owns");
+        assert!(skill.contains("stop this pass for them"));
+    }
 }
