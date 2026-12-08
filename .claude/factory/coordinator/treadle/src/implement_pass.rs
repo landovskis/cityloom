@@ -46,6 +46,7 @@ use crate::source::{BranchPrs, GitSource, IssueReader, IssueSource, IssueText, P
 use crate::store::Store;
 use crate::workspace::{WorkIssue, Workspace, WorkspaceProblem};
 use crate::write::{IssueCreator, IssueWriter};
+use to_review::ReviewReads;
 
 /// Actions one issue gets in one pass; each is a station, a gate poll or a write, followed by a fresh read.
 const MAX_ACTIONS: usize = 16;
@@ -260,6 +261,8 @@ pub struct ImplementEnv<'a> {
     pub gates: &'a dyn Gates,
     pub capture: &'a dyn Capturer,
     pub prepare: &'a dyn Preparer,
+    /// The fresh reads of the step-0 checks before an issue moves to review.
+    pub accept: &'a dyn ReviewReads,
     pub open_prs: &'a dyn OpenPrs,
     pub store: &'a Store,
     /// Seconds since the Unix epoch.
@@ -294,6 +297,8 @@ pub struct ImplementReport {
 enum Next {
     /// Done; read again and go on.
     Again(String),
+    /// Done, and the issue is in review: nothing more is read for it this pass.
+    Moved(String),
     End(End),
 }
 
@@ -479,6 +484,10 @@ fn work_issue(env: &ImplementEnv, raw: &RawIssue) -> (End, Vec<String>) {
             };
         match act(env, raw, &facts, &text, step, flow) {
             Next::Again(what) => actions.push(what),
+            Next::Moved(what) => {
+                actions.push(what);
+                return (End::Skipped("the issue is in review".to_string()), actions);
+            }
             Next::End(end) => return (end, actions),
         }
     }
@@ -1064,13 +1073,7 @@ fn capture_and_check(env: &ImplementEnv, cx: &Ctx, path: &Path) -> Result<Result
 /// The evidence is checked: publish it once, open or edit the PR, post its record once.
 fn publish_and_open(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> Result<Next, End> {
     let id = cx.id;
-    let names = flat_names(&saved.shots).map_err(End::Failed)?;
-    let mark = format!("evidence-published:{}", cx.head);
-    if env.store.mark(id, &mark).map_err(|e| End::Failed(e.to_string()))?.is_none() {
-        interrupted(env)?;
-        env.pubr.publish_evidence(id, &cx.head, &saved.dir, &names).map_err(|e| End::Failed(format!("the evidence could not be published: {e}")))?;
-        env.store.set_mark(id, &mark, (env.now)()).map_err(|e| End::Failed(e.to_string()))?;
-    }
+    publish_once(env, cx, saved, false)?;
     let input = pr_input(env, cx, saved)?;
     let found = env.pubr.find_pr(&cx.raw.branch).map_err(|e| pr_end(&e))?;
     let forks = found.ignored_forks.clone();
@@ -1116,6 +1119,19 @@ fn publish_and_open(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> Result<Next,
         format!(" (ignored the fork PR(s) {})", forks.iter().map(|n| format!("#{n}")).collect::<Vec<_>>().join(", "))
     };
     Ok(Next::Again(format!("evidence published; PR #{number} recorded{ignored}")))
+}
+
+/// The evidence files onto the evidence branch, once per head (`force` again when the branch no longer holds them).
+fn publish_once(env: &ImplementEnv, cx: &Ctx, saved: &Saved, force: bool) -> Result<(), End> {
+    let id = cx.id;
+    let names = flat_names(&saved.shots).map_err(End::Failed)?;
+    let mark = format!("evidence-published:{}", cx.head);
+    if force || env.store.mark(id, &mark).map_err(|e| End::Failed(e.to_string()))?.is_none() {
+        interrupted(env)?;
+        env.pubr.publish_evidence(id, &cx.head, &saved.dir, &names).map_err(|e| End::Failed(format!("the evidence could not be published: {e}")))?;
+        env.store.set_mark(id, &mark, (env.now)()).map_err(|e| End::Failed(e.to_string()))?;
+    }
+    Ok(())
 }
 
 fn pr_end(e: &PrError) -> End {
@@ -1260,7 +1276,7 @@ fn prepare(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     let minutes = u32::try_from(((env.now)() - first).max(0) / 60).unwrap_or(u32::MAX);
     let req = PrepareReq { issue: id, flow: cx.flow, pr: pr.number, dir: &cx.ws.dir, branch: &cx.raw.branch, minutes_waited: minutes };
     match env.prepare.prepare(&req) {
-        PrepOutcome::Ready => Err(End::Waiting(format!("PR #{} is ready; the move to review comes with the next task", pr.number))),
+        PrepOutcome::Ready => to_review::ready(env, cx, &pr),
         PrepOutcome::Waiting(why) => Err(End::Waiting(why)),
         PrepOutcome::HandedBack(why) => handed(env, id, &env.cfg.needs_review_label, None, &why),
     }
@@ -1290,6 +1306,7 @@ pub fn render_report(r: &ImplementReport, dry_run: bool) -> (String, bool) {
 }
 
 mod tests_flow;
+pub mod to_review;
 
 #[cfg(test)]
 mod tests;

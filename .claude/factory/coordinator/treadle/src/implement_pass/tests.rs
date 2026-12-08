@@ -4,10 +4,12 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use treadle_core::approval::Review;
 use treadle_core::facts::{IssueKey, PrFacts, WorktreeFacts};
 use treadle_core::implement_answers::{Bug, Finding as AnswerFinding, Proof, TestWriterDone, WriterDone};
 use treadle_core::record::Comment;
 
+use super::to_review::{PrReading, RollupCheck};
 use super::*;
 use crate::config::{ImplementConfig, SonarConfig};
 use crate::faults_gate::FaultsOutcome;
@@ -83,7 +85,27 @@ struct State {
     full_report: Option<String>,
     /// Bugs filed so far: title and identifier.
     bugs: Vec<(String, String)>,
+    // The move to review.
+    /// The issue's state in Linear; empty is the working state.
+    state: String,
+    /// What the merge station answers, in turn; `Waiting` when none is left.
+    prepares: VecDeque<PrepOutcome>,
+    /// The heads whose evidence is on the evidence branch, and those the PR's body links.
+    published: Vec<String>,
+    linked: Vec<String>,
+    /// An edit of the PR that changes nothing (the body never gets its link).
+    edit_noop: bool,
+    /// Files below `clm-7/<head>/` that are not the evidence itself.
+    extra_files: Vec<String>,
+    /// Text the PR's body carries besides the links (a `### Product owner` block).
+    body_extra: String,
+    /// What GitHub reads, when it is not what the world makes of itself.
+    snapshot: Option<PrReading>,
+    reviews: Vec<Review>,
+    review_reads_fail: bool,
 }
+
+type Hook = Box<dyn Fn(&World)>;
 
 /// The whole outside world of one issue: Linear, GitHub, the worktree, the stations, the gate.
 struct World {
@@ -93,6 +115,8 @@ struct World {
     gate_reqs: RefCell<Vec<(u32, String, String)>>,
     problems_seen: RefCell<Vec<Option<String>>>,
     prepared: RefCell<Vec<u32>>,
+    /// Runs when the merge station answers `Ready`: what changes in the world between that answer and the pass's fresh reads.
+    on_ready: RefCell<Option<Hook>>,
     nwrites: Cell<usize>,
     fail_at: Cell<Option<usize>>,
     kill: Cell<bool>,
@@ -158,6 +182,7 @@ impl World {
             gate_reqs: RefCell::default(),
             problems_seen: RefCell::default(),
             prepared: RefCell::default(),
+            on_ready: RefCell::default(),
             nwrites: Cell::new(0),
             fail_at: Cell::new(None),
             kill: Cell::new(false),
@@ -224,7 +249,7 @@ impl World {
         RawIssue {
             key: IssueKey { repo: "o/r".into(), identifier: ID.into() },
             title: "Document the page".into(),
-            state: "In Progress".into(),
+            state: if s.state.is_empty() { "In Progress".into() } else { s.state.clone() },
             labels: s.labels.clone(),
             project_id: Some("p1".into()),
             branch: BRANCH.into(),
@@ -290,7 +315,10 @@ impl IssueWriter for World {
     }
 
     fn set_state(&self, _: &str, state: &str) -> Result<(), SourceError> {
-        self.write(&format!("state {state}")).map_err(SourceError::Command)
+        self.write(&format!("state {state}")).map_err(SourceError::Command)?;
+        self.s.borrow_mut().state = state.to_string();
+        self.after_write();
+        Ok(())
     }
 
     fn add_label(&self, _: &str, label: &str) -> Result<(), SourceError> {
@@ -452,6 +480,7 @@ impl Publisher for World {
 
     fn publish_evidence(&self, _: &str, head: &str, _: &Path, names: &[String]) -> Result<Vec<String>, String> {
         self.write(&format!("evidence {head}"))?;
+        self.s.borrow_mut().published.push(head.to_string());
         self.after_write();
         Ok(names.iter().map(|n| format!("https://x/{n}")).collect())
     }
@@ -471,6 +500,8 @@ impl Publisher for World {
         let head = s.pushed.clone().unwrap();
         let url = s.pr_url.clone().unwrap_or_else(|| PR_URL.to_string());
         s.pr = Some(PrRef { number: 9, url: url.clone(), head, author_is_bot: true });
+        let wt = s.wt.clone().unwrap();
+        s.linked.push(wt);
         drop(s);
         self.after_write();
         let s = self.s.borrow();
@@ -479,7 +510,13 @@ impl Publisher for World {
 
     fn edit_pr(&self, number: u64, input: &PrInput) -> Result<(), PrError> {
         self.inputs.borrow_mut().push(format!("{input:?}"));
-        self.write(&format!("pr edit #{number}")).map_err(PrError::Failed)
+        self.write(&format!("pr edit #{number}")).map_err(PrError::Failed)?;
+        let mut s = self.s.borrow_mut();
+        if !s.edit_noop {
+            let wt = s.wt.clone().unwrap();
+            s.linked.push(wt);
+        }
+        Ok(())
     }
 }
 
@@ -541,7 +578,54 @@ impl Preparer for World {
     fn prepare(&self, req: &PrepareReq) -> PrepOutcome {
         self.call("prepare");
         self.prepared.borrow_mut().push(req.minutes_waited);
-        PrepOutcome::Waiting("a check is still pending".into())
+        let outcome = self.s.borrow_mut().prepares.pop_front().unwrap_or(PrepOutcome::Waiting("a check is still pending".into()));
+        if outcome == PrepOutcome::Ready
+            && let Some(hook) = self.on_ready.borrow().as_ref()
+        {
+            hook(self);
+        }
+        outcome
+    }
+}
+
+impl ReviewReads for World {
+    fn pr(&self, number: u64) -> Result<PrReading, String> {
+        self.call("review_reads pr");
+        let s = self.s.borrow();
+        if let Some(reading) = &s.snapshot {
+            return Ok(reading.clone());
+        }
+        let pr = s.pr.clone().ok_or("no PR")?;
+        assert_eq!(pr.number, number);
+        let links: Vec<String> = s.linked.iter().map(|h| format!("![shot]({})", evidence_url("o/r", "factory-evidence", ID, h, "02-page-en.png"))).collect();
+        Ok(PrReading {
+            state: "OPEN".into(),
+            author_is_bot: s.pr_bot,
+            head: pr.head,
+            merge_state: "CLEAN".into(),
+            body: format!("Part of CLM-7: Document the page\n\nRelease: none\n\n## Proof\n{}\n{}", links.join("\n"), s.body_extra),
+            checks: vec![RollupCheck { name: "CI".into(), status: "COMPLETED".into(), conclusion: "SUCCESS".into() }],
+        })
+    }
+
+    fn reviews(&self, _: u64) -> Result<Vec<Review>, String> {
+        self.call("review_reads reviews");
+        let s = self.s.borrow();
+        if s.review_reads_fail {
+            return Err("github is down".into());
+        }
+        Ok(s.reviews.clone())
+    }
+
+    fn evidence_files(&self, key: &str, head: &str) -> Result<Vec<String>, String> {
+        self.call("review_reads evidence");
+        assert_eq!(key, ID);
+        let s = self.s.borrow();
+        let mut files = s.extra_files.clone();
+        if s.published.iter().any(|h| h == head) {
+            files.extend(["01-gate-report.txt".to_string(), "02-page-en.png".to_string()]);
+        }
+        Ok(files)
     }
 }
 
@@ -620,6 +704,7 @@ impl Rig {
             gates: &self.w,
             capture: &self.w,
             prepare: &self.w,
+            accept: &self.w,
             open_prs: &self.w,
             store: &self.store,
             now: &now,
@@ -1109,6 +1194,7 @@ fn an_interrupt_before_the_push_pushes_nothing() {
         gates: &stopper,
         capture: &rig.w,
         prepare: &rig.w,
+        accept: &rig.w,
         open_prs: &rig.w,
         store: &rig.store,
         now: &now,
@@ -1219,3 +1305,4 @@ fn a_kill_after_the_evidence_was_published_and_before_its_mark_publishes_it_agai
 }
 
 mod flow;
+mod review_move;
