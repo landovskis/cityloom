@@ -23,6 +23,7 @@ use treadle_core::record::Flow;
 use crate::git_host::{GitHost, RebaseOutcome};
 use crate::github_write::{Pub, PushOutcome};
 use crate::import::{ImportRefusal, Imported, import_bundle};
+use crate::intake_pass::Stop;
 use crate::merge_github::PrState;
 use crate::sonar::{SonarReads, SonarReport};
 use crate::store::Store;
@@ -106,6 +107,17 @@ impl Importer for BundleImporter<'_> {
 pub struct StationResult {
     pub answer: Result<MergeAnswer, String>,
     pub bundle: Option<Vec<u8>>,
+    /// Why the run says nothing about the PR and the pass must not go on: a sign-in problem, a spent limit or an interrupt.
+    pub halt: Option<Halt>,
+}
+
+/// A run that ended the pass rather than the PR.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Halt {
+    /// Sign-in or limit: the same for every issue.
+    Stop(Stop),
+    /// Treadle's own interrupt (Ctrl-C, SIGTERM).
+    Interrupted,
 }
 
 /// Runs the `merge` station in the sandbox on the issue's worktree at `head`; `given` is its `## Given` text.
@@ -155,6 +167,11 @@ pub enum PrepOutcome {
     Waiting(String),
     /// A person decides; the text says what is wrong.
     HandedBack(String),
+    /// The station could not run for a reason that holds for every issue (sign-in, limit): the pass stops, and nothing is
+    /// written for the PR.
+    Stopped(Stop),
+    /// Treadle was interrupted while the station ran: nothing is written, the issue is looked at again next pass.
+    Interrupted,
 }
 
 type Step<T> = Result<T, PrepOutcome>;
@@ -448,6 +465,11 @@ fn fix(env: &PrepEnv, issue: &str, pr: u64, head: &str, failing: &str, summary: 
     }
     let given = given_text(pr, env.base, head, env.flow, failing, env.secrets);
     let result = env.station.run(&given, head);
+    match result.halt {
+        Some(Halt::Stop(stop)) => return Err(PrepOutcome::Stopped(stop)),
+        Some(Halt::Interrupted) => return Err(PrepOutcome::Interrupted),
+        None => {}
+    }
     let answer = match result.answer {
         Ok(answer) => answer,
         Err(e) => return hand_back(env, pr, &format!("the merge station gave no usable answer ({summary} remain): {e}")),
@@ -689,7 +711,7 @@ mod tests {
         fn run(&self, given: &str, _: &str) -> StationResult {
             self.givens.borrow_mut().push(given.to_string());
             let mut answers = self.answers.borrow_mut();
-            if answers.is_empty() { StationResult { answer: Err("no answer queued".into()), bundle: None } } else { answers.remove(0) }
+            if answers.is_empty() { StationResult { answer: Err("no answer queued".into()), bundle: None, halt: None } } else { answers.remove(0) }
         }
     }
 
@@ -697,6 +719,7 @@ mod tests {
         StationResult {
             answer: Ok(MergeAnswer { outcome: MergeOutcome::Fixed, commits: vec!["abc fix".into()], reason: String::new() }),
             bundle: Some(vec![1, 2, 3]),
+            halt: None,
         }
     }
 
@@ -960,8 +983,11 @@ mod tests {
         // Treadle reads this log as a real failure, so it reaches the station, which says it is infrastructure.
         rig.pr.logs.insert(9, "test result: FAILED. 1 passed; 1 failed\n".into());
         rig.pr.set_lines(vec![line("fail", "Unit tests", 9), line("pass", "SonarCloud analysis", 9)]);
-        let ask =
-            || StationResult { answer: Ok(MergeAnswer { outcome: MergeOutcome::Rerun, commits: vec![], reason: "network timeout".into() }), bundle: None };
+        let ask = || StationResult {
+            answer: Ok(MergeAnswer { outcome: MergeOutcome::Rerun, commits: vec![], reason: "network timeout".into() }),
+            bundle: None,
+            halt: None,
+        };
         rig.station.answers.borrow_mut().extend([ask(), ask()]);
         assert!(matches!(rig.run(), PrepOutcome::Waiting(why) if why.contains("re-run")));
         assert_eq!(*rig.pr.reruns.borrow(), vec![9]);
@@ -1016,6 +1042,7 @@ mod tests {
                 reason: "the fix is in product code, which a tests PR may not change".into(),
             }),
             bundle: None,
+            halt: None,
         });
         let text = handed_back(rig.run());
         assert!(text.contains("product code"), "{text}");
@@ -1113,11 +1140,23 @@ mod tests {
     }
 
     #[test]
+    fn a_station_that_was_stopped_or_interrupted_is_neither_a_hand_back_nor_imported() {
+        let rig = Rig::new();
+        *rig.sonar.0.borrow_mut() = Ok(issue_report());
+        let stop = Stop { phrase: "Claude Login failed", detail: "not signed in".into() };
+        rig.station.answers.borrow_mut().push(StationResult { answer: Err("not signed in".into()), bundle: None, halt: Some(Halt::Stop(stop.clone())) });
+        assert_eq!(rig.run(), PrepOutcome::Stopped(stop));
+        rig.station.answers.borrow_mut().push(StationResult { answer: Err("interrupted".into()), bundle: Some(vec![1]), halt: Some(Halt::Interrupted) });
+        assert_eq!(rig.run(), PrepOutcome::Interrupted);
+        assert!(rig.pusher.calls.borrow().is_empty() && rig.importer.calls.borrow().is_empty());
+    }
+
+    #[test]
     fn a_station_that_gives_no_answer_or_a_fix_without_commits_is_a_hand_back() {
         let rig = Rig::new();
         *rig.sonar.0.borrow_mut() = Ok(issue_report());
         assert!(handed_back(rig.run()).contains("no usable answer"));
-        rig.station.answers.borrow_mut().push(StationResult { answer: fixed().answer, bundle: None });
+        rig.station.answers.borrow_mut().push(StationResult { answer: fixed().answer, bundle: None, halt: None });
         assert!(handed_back(rig.run()).contains("no commits"));
         rig.station.answers.borrow_mut().push(fixed());
         *rig.importer.result.borrow_mut() = Ok(Imported { head: rig.world.head.clone(), commits: vec![] });

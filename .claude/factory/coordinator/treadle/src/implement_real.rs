@@ -21,7 +21,7 @@ use treadle_core::record::Flow;
 
 use crate::bgstep::{self, Spawner, StepError, StepState};
 use crate::config::{Config, RunnerConfig};
-use crate::evidence::{self, Env as EvidenceEnv, Request as EvidenceRequest, plan_capture, read_page_facts};
+use crate::evidence::{self, Env as EvidenceEnv, NewTest, Request as EvidenceRequest, plan_capture, read_page_facts};
 use crate::gate_cmd::{GateCmd, verdict};
 use crate::git_host::GitHost;
 use crate::github_write::{Found, PrError, PrWrite, Pub, PushOutcome};
@@ -31,7 +31,7 @@ use crate::implement_pass::{
 use crate::import::{ImportRefusal, Imported, import_bundle};
 use crate::intake_pass::{STOP_LIMIT, STOP_LOGIN, Stop, is_bad_answer};
 use crate::merge_real::MergeRunner;
-use crate::merge_station::StationResult;
+use crate::merge_station::{Halt, StationResult};
 use crate::runner::{StationJob, run_station, test_writer_job};
 use crate::sandbox::Sandbox;
 use crate::shell::Shell;
@@ -242,21 +242,22 @@ fn merge_job<'a>(
     }
 }
 
-/// What the merge station's reply came to: its validated answer, or the reason there is none (a sign-in problem or a spent limit
-/// included: the PR is handed back and a person lifts it).
+/// What the merge station's reply came to: its validated answer, or the reason there is none. A sign-in problem, a spent limit
+/// and Treadle's own interrupt are carried out as a `halt`: they end the pass, they do not hand the PR back.
 fn merge_result(reply: Reply) -> StationResult {
-    let answer = match reply.value {
-        Ok(value) => answers::parse_merge_station(&value.to_string()),
-        Err(Failure::Failed(reason)) => Err(reason),
-        Err(Failure::Stop(stop)) => Err(stop.detail),
+    let (answer, halt) = match reply.value {
+        Ok(value) => (answers::parse_merge_station(&value.to_string()), None),
+        Err(Failure::Failed(reason)) if reason == crate::runner::INTERRUPTED_REASON => (Err(reason), Some(Halt::Interrupted)),
+        Err(Failure::Failed(reason)) => (Err(reason), None),
+        Err(Failure::Stop(stop)) => (Err(stop.detail.clone()), Some(Halt::Stop(stop))),
     };
-    StationResult { answer, bundle: reply.bundle }
+    StationResult { answer, bundle: reply.bundle, halt }
 }
 
 impl MergeRunner for ClaudeImplementStations<'_> {
     fn run(&self, issue: &str, dir: &Path, given: &str, head: &str) -> StationResult {
         let agent = ".claude/agents/merge.md";
-        let fail = |why: String| StationResult { answer: Err(why), bundle: None };
+        let fail = |why: String| StationResult { answer: Err(why), bundle: None, halt: None };
         let agent_file = match std::fs::read_to_string(self.root.join(agent)) {
             Ok(text) => text,
             Err(e) => return fail(format!("{agent} cannot be read: {e}")),
@@ -558,6 +559,26 @@ pub struct HostCapturer<'a> {
     pub heavy_limit: u32,
 }
 
+/// The most new tests whose own run is captured: each is a `cargo test` of its own.
+const MAX_NEW_TESTS: usize = 20;
+
+/// The new Rust tests the tests gate's report names (`  new test: <name>`), for the capture to run each one by itself: the
+/// evidence is the gate report and each new test's own output. A browser test is named `<spec>::<title path>::<project>`, which
+/// carries no line, so it is left out until the report does; so is any name that is not a plain Rust test path.
+fn new_rust_tests(flow: Flow, gate_report: &str) -> Vec<NewTest> {
+    if flow != Flow::Tests {
+        return Vec::new();
+    }
+    gate_report
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("new test: "))
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && !name.starts_with(':') && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b':')))
+        .take(MAX_NEW_TESTS)
+        .map(|name| NewTest::Rust { name: name.to_string() })
+        .collect()
+}
+
 fn shot_of(step: &evidence::Step, dir: &Path) -> Shot {
     let text =
         (!step.file.ends_with(".png")).then(|| std::fs::read_to_string(dir.join(&step.file)).ok()).flatten().map(|t| t.chars().take(TEXT_SHOWN).collect());
@@ -595,7 +616,7 @@ impl HostCapturer<'_> {
         let dir = evidence::new_evidence_dir(self.gate, req.issue, req.dir).map_err(|g| gap(g.0))?;
         // Only paths that exist at the head, with what their pages say: a deleted path is no evidence.
         let facts = read_page_facts(req.dir, req.changed);
-        let plan = plan_capture(req.flow, req.changed, &facts, &[], req.port, &dir);
+        let plan = plan_capture(req.flow, req.changed, &facts, &new_rust_tests(req.flow, req.gate_report), req.port, &dir);
         let request = EvidenceRequest { issue: req.issue, worktree: req.dir, dir: &dir, gate_report: req.gate_report, database_url: Some(req.database_url) };
         let steps = evidence::run_capture(self.env, &request, &plan.captures).map_err(|g| gap(g.0))?;
         Ok(Captured { shots: steps.iter().map(|s| shot_of(s, &dir)).collect(), dir, skipped: plan.skipped })
@@ -923,6 +944,39 @@ mod tests {
         assert_eq!((job.export_from.as_deref(), job.max_bundle_bytes), (Some(head.as_str()), 4096));
         assert_eq!(job.secrets, &secrets[..]);
         assert!(job.files.is_empty());
+    }
+
+    #[test]
+    fn the_tests_flows_capture_runs_each_new_rust_test_the_gate_report_names() {
+        let report = "tests gate: PASS\n  new test: a::b::it_works\n  new test: street.spec.ts::draws > a street::chromium\n  new test: --help\n  new test: c::other\nfaults: x\n";
+        let tests = new_rust_tests(Flow::Tests, report);
+        assert_eq!(tests, [NewTest::Rust { name: "a::b::it_works".into() }, NewTest::Rust { name: "c::other".into() }]);
+        // The docs flow has none, whatever the report says.
+        assert!(new_rust_tests(Flow::Docs, report).is_empty());
+        // The plan runs each of them exactly, after the gate report itself.
+        let dir = tempfile::tempdir().unwrap();
+        let plan = plan_capture(Flow::Tests, &[], &read_page_facts(dir.path(), &[]), &tests, 20007, dir.path());
+        let runs: Vec<&Vec<String>> = plan
+            .captures
+            .iter()
+            .filter_map(|c| match c {
+                evidence::Capture::Run { spec, .. } => Some(&spec.args),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(runs.len(), 2, "{:?}", plan.captures);
+        assert_eq!(runs[0], &["test", "a::b::it_works", "--", "--exact"]);
+    }
+
+    #[test]
+    fn a_merge_reply_that_is_a_stop_or_an_interrupt_is_carried_out_as_one() {
+        let stop = Stop { phrase: STOP_LOGIN, detail: "Claude is not signed in".into() };
+        let r = merge_result(Reply { value: Err(Failure::Stop(stop.clone())), bundle: None });
+        assert_eq!((r.halt, r.answer.is_err()), (Some(Halt::Stop(stop)), true));
+        let r = merge_result(Reply { value: Err(Failure::Failed(crate::runner::INTERRUPTED_REASON.to_string())), bundle: None });
+        assert_eq!(r.halt, Some(Halt::Interrupted));
+        let r = merge_result(Reply { value: Err(Failure::Failed("timed out".into())), bundle: None });
+        assert_eq!(r.halt, None);
     }
 
     #[test]

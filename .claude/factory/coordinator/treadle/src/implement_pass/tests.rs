@@ -1117,6 +1117,25 @@ fn the_merge_station_is_told_how_long_a_head_has_waited() {
 }
 
 #[test]
+fn a_stop_or_an_interrupt_in_the_merge_station_ends_the_issue_with_no_hand_back() {
+    use crate::intake_pass::Stop;
+    // Sign-in or limit: the pass stops (the row says why); no label and no comment is written for the PR.
+    let rig = Rig::new();
+    let stop = Stop { phrase: "Claude limit reached", detail: "the Claude usage limit was reached".into() };
+    rig.w.s.borrow_mut().prepares.push_back(PrepOutcome::Stopped(stop));
+    let report = rig.run();
+    assert_eq!(report.stopped.as_deref(), Some("Claude limit reached"));
+    assert_eq!(report.handed_back, 0);
+    assert_eq!(rig.w.written(), golden(), "nothing after the PR record");
+    // Ctrl-C during the station: the issue waits, and nothing is written for it.
+    let rig = Rig::new();
+    rig.w.s.borrow_mut().prepares.push_back(PrepOutcome::Interrupted);
+    let report = rig.run();
+    assert_eq!((report.handed_back, report.waiting, report.stopped.clone()), (0, 1, None));
+    assert_eq!(rig.w.written(), golden());
+}
+
+#[test]
 fn the_pass_refuses_without_the_sonar_section_and_a_dry_run_does_not() {
     let mut rig = Rig::new();
     let mut implement = rig.cfg.implement().unwrap().clone();

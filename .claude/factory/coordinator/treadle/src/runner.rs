@@ -420,9 +420,12 @@ fn claude_argv(command: &StationCommand, timeout_seconds: u64) -> Vec<String> {
 /// Everything between creating the sandbox and removing it.
 /// Creates the sandbox and makes the restricted user in it. The error is the reason (redacted, clipped) and the fixed
 /// detail for the attempt row.
+/// The reason of a run that Treadle's own interrupt ended.
+pub(crate) const INTERRUPTED_REASON: &str = "the station was interrupted";
+
 /// The reason and the fixed detail of a run that Treadle's own interrupt ended.
 fn interrupted_run() -> (String, String) {
-    ("the station was interrupted".to_string(), "interrupted".to_string())
+    (INTERRUPTED_REASON.to_string(), "interrupted".to_string())
 }
 
 pub(crate) fn provision(sandbox: &dyn Sandbox, cfg: &RunnerConfig, name: &str, secrets: &[String]) -> Result<(), (String, String)> {

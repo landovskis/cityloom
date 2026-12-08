@@ -71,14 +71,17 @@ fn spec(program: &str, args: &[&str], cwd: &str) -> Spec {
 }
 
 /// A new test, as the gate's report names it: the caller reads these from the report. A browser test's spec is the file
-/// name under `tests/e2e/tests/`.
-// The tests flow captures the gate report alone: its report names a new browser test without the spec file and line this needs, so
-// the capturer passes none (a person reads the new tests' own runs in CI). Built by the plan's tests until a report names them fully.
-#[allow(dead_code)]
+/// name under `tests/e2e/tests/`; the report does not carry its line yet, so the capturer builds none (only `Rust`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewTest {
-    Rust { name: String },
-    Browser { spec: String, line: u32 },
+    Rust {
+        name: String,
+    },
+    #[allow(dead_code)] // the gate's report names a browser test without its line, so the capturer cannot build one yet
+    Browser {
+        spec: String,
+        line: u32,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

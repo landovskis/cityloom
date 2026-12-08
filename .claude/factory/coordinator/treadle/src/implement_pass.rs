@@ -1285,6 +1285,8 @@ fn prepare(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
         PrepOutcome::Ready => to_review::ready(env, cx, &pr),
         PrepOutcome::Waiting(why) => Err(End::Waiting(why)),
         PrepOutcome::HandedBack(why) => handed(env, id, &env.cfg.needs_review_label, None, &why),
+        PrepOutcome::Stopped(stop) => Err(End::Stop(stop)),
+        PrepOutcome::Interrupted => Err(End::Waiting("the pass was interrupted".to_string())),
     }
 }
 

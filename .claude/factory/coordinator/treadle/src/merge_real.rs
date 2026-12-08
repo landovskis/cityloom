@@ -314,7 +314,7 @@ mod tests {
     impl MergeRunner for Runner {
         fn run(&self, issue: &str, dir: &Path, given: &str, head: &str) -> StationResult {
             self.seen.borrow_mut().push((issue.into(), dir.to_path_buf(), given.into(), head.into()));
-            StationResult { answer: self.answer.clone(), bundle: None }
+            StationResult { answer: self.answer.clone(), bundle: None, halt: None }
         }
     }
 
