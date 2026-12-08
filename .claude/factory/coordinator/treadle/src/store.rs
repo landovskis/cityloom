@@ -119,7 +119,6 @@ pub struct MergePass {
 }
 
 /// One implement pass, written once when it ends. Counts, times and a short fixed phrase only.
-#[allow(dead_code)] // The implement pass (a later task) is its writer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ImplementPass {
     pub started_at: i64,
@@ -132,7 +131,6 @@ pub struct ImplementPass {
 
 /// The lease on one step of one issue (a gate, a capture, a setup command). A lease is live until it is
 /// finished or its `expires_at` (seconds since the Unix epoch) passes.
-#[allow(dead_code)] // The implement pass (a later task) is its writer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Step {
     /// The issue's full identifier, `CLM-<n>`.
@@ -523,7 +521,6 @@ impl Store {
 
 /// A PR number as SQLite stores it (rusqlite has no `u64`).
 // The implement loop's tables; the implement pass (a later task) is their caller.
-#[allow(dead_code)]
 impl Store {
     /// Records one implement pass; every pass is a row of its own. Returns the row's id.
     pub fn record_implement_pass(&self, p: &ImplementPass) -> Result<i64, StoreError> {
@@ -602,18 +599,8 @@ impl Store {
         Ok(self.db.query_row("SELECT COUNT(*) FROM steps WHERE heavy = 1 AND expires_at > ?1", params![now], |r| r.get(0))?)
     }
 
-    /// Removes every lease that has expired at `now` and returns them, oldest start first. Deleting loses the pid of a
-    /// process that may still run: the implement pass sweeps with `expired_steps`, stops each process, and releases it.
-    pub fn expire_steps(&self, now: i64) -> Result<Vec<Step>, StoreError> {
-        let mut stmt =
-            self.db.prepare("DELETE FROM steps WHERE expires_at <= ?1 RETURNING issue, step, head, pid, started_at, expires_at, heavy, verdict_path")?;
-        let mut expired = stmt.query_map(params![now], step_from_row)?.collect::<Result<Vec<_>, _>>()?;
-        expired.sort_by(|a, b| (a.started_at, &a.issue, &a.step).cmp(&(b.started_at, &b.issue, &b.step)));
-        Ok(expired)
-    }
-
     /// The leases that have expired at `now`, oldest start first, and leaves them where they are: the caller stops what each
-    /// one started and only then releases it (`finish_step`). `expire_steps` deletes first, which loses the pid.
+    /// one started and only then releases it (`finish_step`): deleting first would lose the pid of a process that may still run.
     pub fn expired_steps(&self, now: i64) -> Result<Vec<Step>, StoreError> {
         let mut stmt = self.db.prepare(
             "SELECT issue, step, head, pid, started_at, expires_at, heavy, verdict_path FROM steps WHERE expires_at <= ?1 ORDER BY started_at, issue, step",
@@ -664,7 +651,6 @@ impl Store {
     }
 }
 
-#[allow(dead_code)]
 fn step_from_row(r: &rusqlite::Row<'_>) -> rusqlite::Result<Step> {
     Ok(Step {
         issue: r.get(0)?,
@@ -1174,11 +1160,13 @@ mod tests {
         assert!(store.finish_step("CLM-4", "capture").unwrap());
         assert!(!store.finish_step("CLM-4", "capture").unwrap());
         assert_eq!(store.running_heavy(150).unwrap(), 2);
-        // Sweeping returns what it expired and nothing else.
-        assert_eq!(store.expire_steps(200).unwrap(), vec![lease("CLM-2", "gate", true, 200)]);
+        // An expired lease is listed and stays until it is finished; nothing else is listed.
+        assert_eq!(store.expired_steps(200).unwrap(), vec![lease("CLM-2", "gate", true, 200)]);
+        assert!(store.step("CLM-2", "gate").unwrap().is_some());
+        assert!(store.finish_step("CLM-2", "gate").unwrap());
         assert!(store.step("CLM-2", "gate").unwrap().is_none());
         assert!(store.step("CLM-1", "gate").unwrap().is_some());
-        assert!(store.expire_steps(200).unwrap().is_empty());
+        assert!(store.expired_steps(200).unwrap().is_empty());
         // Beginning the same step again replaces its lease.
         store.begin_step(&Step { pid: 7, ..lease("CLM-1", "gate", true, 2000) }).unwrap();
         assert_eq!(store.step("CLM-1", "gate").unwrap().unwrap().pid, 7);

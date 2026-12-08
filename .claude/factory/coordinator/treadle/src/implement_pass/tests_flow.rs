@@ -143,7 +143,7 @@ pub(super) fn record(env: &ImplementEnv, cx: &Ctx, full_report: &str) -> Result<
 // -------------------------------------------------------------------------------------------------------- the plan
 
 /// The plan's `## Faults` section, heading included, as the gate reads it.
-fn faults_section(plan: &str) -> Option<String> {
+pub(super) fn faults_section(plan: &str) -> Option<String> {
     let (mut found, mut inside, mut fenced) = (String::new(), false, false);
     for line in plan.split_inclusive('\n') {
         if line.trim_start().starts_with("```") || line.trim_start().starts_with("~~~") {
@@ -243,7 +243,7 @@ pub(super) fn build_tests(env: &ImplementEnv, cx: &Ctx, back: Back) -> Result<Ne
     let plan = plan_without_faults(&bare(&cx.plan)).map_err(End::Failed)?;
     let mut issue = cx.text.clone();
     issue.comments.retain(|c| !c.body.trim_start().starts_with(RECORD_START));
-    let brief = Brief { issue: &issue, plan: &plan, flow: Flow::Tests, dir: &cx.ws.dir, head: &cx.head, port: cx.ws.port };
+    let brief = Brief { issue: &issue, plan: &plan, flow: Flow::Tests, dir: &cx.ws.dir, head: &cx.head };
     // The review's findings and the brief report's problems can name a fault (the reviewer sees the full report, a problem
     // quotes the plan's identifiers), so both are scrubbed with everything known of the faults.
     let (report, findings) = match &back {
@@ -337,7 +337,7 @@ fn replan(env: &ImplementEnv, cx: &Ctx, full: &str) -> Result<Next, End> {
     let label = &env.cfg.needs_review_label;
     let mut issue = cx.text.clone();
     issue.comments.retain(|c| !c.body.trim_start().starts_with(RECORD_START));
-    let brief = Brief { issue: &issue, plan: &cx.plan, flow: Flow::Tests, dir: &cx.ws.dir, head: &cx.head, port: cx.ws.port };
+    let brief = Brief { issue: &issue, plan: &cx.plan, flow: Flow::Tests, dir: &cx.ws.dir, head: &cx.head };
     let reply = match env.stations.replan(&brief, full) {
         Ran::Done(reply) => redact(&reply, env.secrets),
         Ran::Bad(why) | Ran::Failed(why) => return failed(why),

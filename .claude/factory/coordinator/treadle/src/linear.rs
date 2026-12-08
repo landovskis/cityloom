@@ -42,7 +42,6 @@ impl LinearClient {
     }
 
     /// The name of the state bugs are filed in (`Triage` unless the team renamed it).
-    #[allow(dead_code)] // until the implement pass builds its client from the config
     pub fn with_triage_state(mut self, name: String) -> LinearClient {
         self.triage_state = name;
         self

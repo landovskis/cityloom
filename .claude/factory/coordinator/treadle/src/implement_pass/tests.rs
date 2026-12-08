@@ -400,8 +400,8 @@ impl ImplementStations for World {
         let argv = crate::claude_cmd::build(sj.station, &prompt, sj.schema, &runner, "CLM-7", "0123456789abcdef0123456789abcdef").unwrap().argv.join(" ");
         let comments: Vec<&str> = brief.issue.comments.iter().map(|c| c.body.as_str()).collect();
         self.handed.borrow_mut().push(format!(
-            "plan:{}\nreport:{brief_report}\nfindings:{findings}\ncomments:{comments:?}\ndescription:{}\ndir:{:?} head:{} port:{}\njob:{}\nargv:{argv}",
-            brief.plan, brief.issue.description, brief.dir, brief.head, brief.port, sj.issue_block
+            "plan:{}\nreport:{brief_report}\nfindings:{findings}\ncomments:{comments:?}\ndescription:{}\ndir:{:?} head:{}\njob:{}\nargv:{argv}",
+            brief.plan, brief.issue.description, brief.dir, brief.head, sj.issue_block
         ));
         let mut s = self.s.borrow_mut();
         if let Some(run) = s.test_writers.pop_front() {
@@ -1203,6 +1203,80 @@ fn an_interrupt_before_the_push_pushes_nothing() {
     };
     implement_once(&env, &ImplementOpts { max: None, dry_run: false });
     assert!(rig.w.written().is_empty(), "{:?}", rig.w.written());
+}
+
+#[test]
+fn an_interrupt_between_issues_exits_130_and_no_irreversible_step_starts_after_it() {
+    // Two working issues; the person's Ctrl-C comes as the first one's last write (its PR record) is made. The first issue is
+    // done exactly as when it is alone, and the second is not so much as read: nothing is pushed, opened or written for it.
+    struct Two<'a>(&'a Rig);
+    impl IssueSource for Two<'_> {
+        fn issues_for_team(&self, _: &str, _: &[String], _: &str, _: i64) -> Result<Vec<RawIssue>, SourceError> {
+            let second = RawIssue { key: IssueKey { repo: "o/r".into(), identifier: "CLM-8".into() }, branch: "clm-8-other-page".into(), ..self.0.w.raw() };
+            Ok(vec![self.0.w.raw(), second])
+        }
+    }
+    impl IssueReader for Two<'_> {
+        fn issue(&self, identifier: &str) -> Result<IssueText, SourceError> {
+            assert_ne!(identifier, "CLM-8", "the second issue was read after the interrupt");
+            self.0.w.issue(identifier)
+        }
+        fn recent_with_labels(&self, team: &str, labels: &[String], limit: usize) -> Result<Vec<IssueText>, SourceError> {
+            self.0.w.recent_with_labels(team, labels, limit)
+        }
+    }
+    struct Ctrl<'a>(&'a Rig);
+    impl IssueWriter for Ctrl<'_> {
+        fn post_comment(&self, id: &str, body: &str) -> Result<(), SourceError> {
+            self.0.w.post_comment(id, body)?;
+            if body.starts_with("**Factory \u{b7} PR**") {
+                self.0.stop.set(true);
+            }
+            Ok(())
+        }
+        fn set_state(&self, id: &str, state: &str) -> Result<(), SourceError> {
+            self.0.w.set_state(id, state)
+        }
+        fn add_label(&self, id: &str, label: &str) -> Result<(), SourceError> {
+            self.0.w.add_label(id, label)
+        }
+        fn remove_label(&self, id: &str, label: &str) -> Result<(), SourceError> {
+            self.0.w.remove_label(id, label)
+        }
+    }
+    let rig = Rig::new();
+    let (two, ctrl) = (Two(&rig), Ctrl(&rig));
+    let now = || rig.now.get();
+    let interrupted = || rig.stop.get();
+    let env = ImplementEnv {
+        cfg: &rig.cfg,
+        trust: &rig.trust,
+        issues: &two,
+        reader: &two,
+        prs: &rig.w,
+        worktrees: &rig.w,
+        writer: &ctrl,
+        creator: &rig.w,
+        stations: &rig.w,
+        faults: &rig.w,
+        git: &rig.w,
+        pubr: &rig.w,
+        gates: &rig.w,
+        capture: &rig.w,
+        prepare: &rig.w,
+        accept: &rig.w,
+        open_prs: &rig.w,
+        store: &rig.store,
+        now: &now,
+        interrupted: &interrupted,
+        secrets: &[],
+    };
+    let report = implement_once(&env, &ImplementOpts { max: None, dry_run: false });
+    assert_eq!(rig.w.written(), golden(), "the first issue is done as when alone, and the second has no write");
+    assert_eq!((report.advanced, report.errors.is_empty(), report.stopped), (1, true, None));
+    assert!(report.lines.iter().all(|l| l.starts_with("CLM-7")), "{:?}", report.lines);
+    // The command's answer: the interrupt wins over whatever the report says.
+    assert_eq!(crate::exit_code(&Ok(report.errors.is_empty()), (env.interrupted)()), 130);
 }
 
 #[test]

@@ -1,33 +1,21 @@
 mod batch_cmd;
-// Until the implement pass (a later task) starts and reads the gates.
-#[allow(dead_code)]
 mod bgstep;
 mod claude_cmd;
 mod cleanup;
 mod config;
 mod deploy_github;
 mod deploy_pass;
-mod faults_gate;
-// Until the implement pass (a later task) calls the capture.
-#[allow(dead_code)]
 mod evidence;
-// Until the implement pass (a later task) starts and reads the gates.
-#[allow(dead_code)]
+mod faults_gate;
 mod gate_cmd;
-// Until the import, workspace and push code that calls it lands.
-#[allow(dead_code)]
 mod git_host;
 mod gitfacts;
 mod github;
-// Until the implement pass calls it (Task 18).
-#[allow(dead_code)]
 mod github_write;
-// Until the implement pass calls it (Task 12 onward).
-#[allow(dead_code)]
+mod implement_cmd;
+mod implement_gh;
 mod implement_pass;
-#[allow(dead_code)]
 mod implement_real;
-#[allow(dead_code)]
 mod import;
 mod intake_pass;
 mod intake_queue;
@@ -36,7 +24,7 @@ mod linear;
 mod lock;
 mod merge_github;
 mod merge_pass;
-#[allow(dead_code)]
+mod merge_real;
 mod merge_station;
 mod projects;
 mod runner;
@@ -45,7 +33,6 @@ mod selfcheck;
 mod shadow;
 mod shell;
 mod site;
-#[allow(dead_code)]
 mod sonar;
 mod source;
 mod source_repo;
@@ -54,7 +41,6 @@ mod store;
 #[cfg(test)]
 mod testutil;
 mod triage_cmd;
-#[allow(dead_code)]
 mod workspace;
 mod write;
 
@@ -79,7 +65,8 @@ const USAGE: &str = "usage:
   treadle triage compare [--limit <N>] --config <treadle.toml> [--root <repository>]
   treadle intake once [--max <N>] [--dry-run] --config <treadle.toml> [--root <repository>]
   treadle merge once [--dry-run] --config <treadle.toml> [--root <repository>]
-  treadle merge clear --config <treadle.toml> [--root <repository>]";
+  treadle merge clear --config <treadle.toml> [--root <repository>]
+  treadle implement once [--max <N>] [--dry-run] --config <treadle.toml> [--root <repository>]";
 
 /// The exit code of a station command that Ctrl-C or SIGTERM ended (128 + SIGINT, as a shell reports it).
 const EXIT_INTERRUPTED: u8 = 130;
@@ -945,6 +932,9 @@ fn run_intake(args: &Args, opts: &intake_pass::IntakeOpts) -> Result<bool, Strin
 }
 
 fn run(args: &[String]) -> Result<bool, String> {
+    if args.first().map(String::as_str) == Some("implement") {
+        return implement_cmd::run(args);
+    }
     let args = parse(args)?;
     if let Some(opts) = &args.intake {
         return run_intake(&args, opts);

@@ -30,6 +30,8 @@ use crate::implement_pass::{
 };
 use crate::import::{ImportRefusal, Imported, import_bundle};
 use crate::intake_pass::{STOP_LIMIT, STOP_LOGIN, Stop, is_bad_answer};
+use crate::merge_real::MergeRunner;
+use crate::merge_station::StationResult;
 use crate::runner::{StationJob, run_station, test_writer_job};
 use crate::sandbox::Sandbox;
 use crate::shell::Shell;
@@ -70,7 +72,7 @@ pub fn finished_state(exit: i32, out: &str) -> GateState {
 pub type StopFn<'a> = dyn Fn(&Step, Option<&Path>) -> Result<(), String> + 'a;
 
 /// Stops the process of every expired lease and only then releases it. A lease whose process cannot be shown to be Treadle's
-/// own (or cannot be stopped) is KEPT and reported: deleting it first (`Store::expire_steps`) would lose the pid of a gate that
+/// own (or cannot be stopped) is KEPT and reported: deleting it first would lose the pid of a gate that
 /// still runs, and a second one would start in the same worktree. `worktree_of` names the issue's worktree, the directory every
 /// gate runs in; `stop` is `bgstep::stop` in production.
 pub fn sweep_expired(store: &Store, now: i64, worktree_of: &dyn Fn(&str) -> Option<PathBuf>, stop: &StopFn) -> Vec<String> {
@@ -212,6 +214,60 @@ impl ClaudeImplementStations<'_> {
             None => Failure::Failed(detail),
         });
         Reply { value, bundle }
+    }
+}
+
+/// The merge station's job: a writing station on the issue's worktree (copied into its sandbox), whose commits after the PR's
+/// head come back as a bundle.
+fn merge_job<'a>(
+    key: &'a IssueKey,
+    given: &'a str,
+    agent_file: &'a str,
+    dir: &'a Path,
+    head: &str,
+    max_bundle_bytes: u64,
+    secrets: &'a [String],
+) -> StationJob<'a> {
+    StationJob {
+        station: Station::Merge,
+        issue: key,
+        issue_block: given,
+        agent_file_text: agent_file,
+        schema: Some(answers::MERGE_STATION_SCHEMA),
+        secrets,
+        workspace: Some(dir),
+        export_from: Some(head.to_string()),
+        max_bundle_bytes,
+        files: &[],
+    }
+}
+
+/// What the merge station's reply came to: its validated answer, or the reason there is none (a sign-in problem or a spent limit
+/// included: the PR is handed back and a person lifts it).
+fn merge_result(reply: Reply) -> StationResult {
+    let answer = match reply.value {
+        Ok(value) => answers::parse_merge_station(&value.to_string()),
+        Err(Failure::Failed(reason)) => Err(reason),
+        Err(Failure::Stop(stop)) => Err(stop.detail),
+    };
+    StationResult { answer, bundle: reply.bundle }
+}
+
+impl MergeRunner for ClaudeImplementStations<'_> {
+    fn run(&self, issue: &str, dir: &Path, given: &str, head: &str) -> StationResult {
+        let agent = ".claude/agents/merge.md";
+        let fail = |why: String| StationResult { answer: Err(why), bundle: None };
+        let agent_file = match std::fs::read_to_string(self.root.join(agent)) {
+            Ok(text) => text,
+            Err(e) => return fail(format!("{agent} cannot be read: {e}")),
+        };
+        let max_bundle_bytes = match self.cfg.implement() {
+            Ok(implement) => implement.max_import_bytes,
+            Err(problems) => return fail(format!("[implement] does not load: {}", problems.join("; "))),
+        };
+        let key = IssueKey { repo: self.cfg.repo.clone(), identifier: issue.to_string() };
+        let job = merge_job(&key, given, &agent_file, dir, head, max_bundle_bytes, self.secrets);
+        merge_result(self.exec(&job))
     }
 }
 
@@ -540,14 +596,7 @@ impl HostCapturer<'_> {
         // Only paths that exist at the head, with what their pages say: a deleted path is no evidence.
         let facts = read_page_facts(req.dir, req.changed);
         let plan = plan_capture(req.flow, req.changed, &facts, &[], req.port, &dir);
-        let request = EvidenceRequest {
-            issue: req.issue,
-            worktree: req.dir,
-            dir: &dir,
-            port: req.port,
-            gate_report: req.gate_report,
-            database_url: Some(req.database_url),
-        };
+        let request = EvidenceRequest { issue: req.issue, worktree: req.dir, dir: &dir, gate_report: req.gate_report, database_url: Some(req.database_url) };
         let steps = evidence::run_capture(self.env, &request, &plan.captures).map_err(|g| gap(g.0))?;
         Ok(Captured { shots: steps.iter().map(|s| shot_of(s, &dir)).collect(), dir, skipped: plan.skipped })
     }
@@ -598,6 +647,7 @@ mod tests {
     use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
+    use treadle_core::implement_answers::MergeOutcome;
     use treadle_core::record::Comment;
 
     use super::*;
@@ -849,7 +899,7 @@ mod tests {
     fn a_station_is_never_shown_the_factorys_own_records_and_the_writer_is_shown_what_to_fix() {
         let text = issue_with_records();
         let dir = PathBuf::from("/w/clm-7");
-        let brief = Brief { issue: &text, plan: "## Change\nx", flow: Flow::Docs, dir: &dir, head: "abc", port: 3107 };
+        let brief = Brief { issue: &text, plan: "## Change\nx", flow: Flow::Docs, dir: &dir, head: "abc" };
         let block = writer_block(&brief, "main", Some("FAIL page a.md"));
         assert!(block.contains("a person says hello") && block.contains("## Change"));
         assert!(!block.contains("the implementer's notes") && !block.contains("the plan\n"), "{block}");
@@ -860,10 +910,40 @@ mod tests {
     }
 
     #[test]
+    fn the_merge_station_is_a_writing_station_on_the_issues_worktree_that_exports_from_the_prs_head() {
+        let key = IssueKey { repo: "o/r".to_string(), identifier: "CLM-7".to_string() };
+        let secrets = vec!["s3cret".to_string()];
+        let dir = PathBuf::from("/w/clm-7");
+        let head = "b".repeat(40);
+        let job = merge_job(&key, "## Given\n\nMode: treadle\n", "the agent", &dir, &head, 4096, &secrets);
+        assert_eq!(job.station, Station::Merge);
+        assert_eq!((job.issue_block, job.agent_file_text), ("## Given\n\nMode: treadle\n", "the agent"));
+        assert_eq!(job.schema, Some(answers::MERGE_STATION_SCHEMA));
+        assert_eq!(job.workspace, Some(dir.as_path()), "the issue's worktree is copied into the sandbox, never the source repo");
+        assert_eq!((job.export_from.as_deref(), job.max_bundle_bytes), (Some(head.as_str()), 4096));
+        assert_eq!(job.secrets, &secrets[..]);
+        assert!(job.files.is_empty());
+    }
+
+    #[test]
+    fn a_merge_reply_is_the_validated_answer_or_the_reason_there_is_none() {
+        let fixed = Reply { value: Ok(serde_json::json!({"outcome": "fixed", "commits": ["abc fix"], "reason": ""})), bundle: Some(vec![1, 2]) };
+        let result = merge_result(fixed);
+        assert_eq!(result.answer.unwrap().outcome, MergeOutcome::Fixed);
+        assert_eq!(result.bundle, Some(vec![1, 2]));
+        let stopped =
+            merge_result(Reply { value: Err(Failure::Stop(Stop { phrase: STOP_LIMIT, detail: "the usage limit was reached".to_string() })), bundle: None });
+        assert!(stopped.answer.unwrap_err().contains("usage limit"));
+        let bad = merge_result(Reply { value: Ok(serde_json::json!({"outcome": "dance"})), bundle: None });
+        assert!(bad.answer.is_err());
+        assert!(merge_result(Reply { value: Err(Failure::Failed("boom".to_string())), bundle: None }).answer.unwrap_err().contains("boom"));
+    }
+
+    #[test]
     fn the_evidence_check_is_given_each_step_with_the_path_its_file_has_in_the_sandbox() {
         let text = issue_with_records();
         let dir = PathBuf::from("/w/clm-7");
-        let brief = Brief { issue: &text, plan: "p", flow: Flow::Docs, dir: &dir, head: "abc", port: 3107 };
+        let brief = Brief { issue: &text, plan: "p", flow: Flow::Docs, dir: &dir, head: "abc" };
         let captured = Captured {
             dir: PathBuf::from("/s"),
             shots: vec![Shot { n: 1, caption: "The page".to_string(), file: "page-1.png".to_string(), text: None }],

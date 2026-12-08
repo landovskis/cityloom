@@ -96,7 +96,6 @@ pub struct Brief<'a> {
     /// The issue's worktree on the host (a station gets its own copy, never this path).
     pub dir: &'a Path,
     pub head: &'a str,
-    pub port: u16,
 }
 
 /// A captured step of the evidence, as the evidence-check station and the PR see it.
@@ -236,6 +235,11 @@ pub struct PrepareReq<'a> {
     pub branch: &'a str,
     /// Minutes since this PR head was first prepared (`ci::judge_ci`'s patience).
     pub minutes_waited: u32,
+    /// The issue's port, for the project's own checks of a fix.
+    pub port: u16,
+    /// The plan's `## Faults` section (tests flow): the project's checks of a fix run the tests gate with it. `None` for the docs
+    /// flow, and for a plan that has none.
+    pub faults: Option<String>,
 }
 
 /// The merge station's pass over one PR (`merge_station::prepare_pr` with its real parts).
@@ -272,7 +276,7 @@ pub struct ImplementEnv<'a> {
     pub secrets: &'a [String],
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ImplementOpts {
     pub max: Option<u32>,
     pub dry_run: bool,
@@ -544,7 +548,7 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn brief(&self) -> Brief<'_> {
-        Brief { issue: self.text, plan: &self.plan, flow: self.flow, dir: &self.ws.dir, head: &self.head, port: self.ws.port }
+        Brief { issue: self.text, plan: &self.plan, flow: self.flow, dir: &self.ws.dir, head: &self.head }
     }
 
     /// The name of the flow's gate: its lease's step name and its words.
@@ -1274,7 +1278,9 @@ fn prepare(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     }
     let first = env.store.mark_once(id, &format!("prepared:{}", pr.head), (env.now)()).map_err(|e| End::Failed(e.to_string()))?;
     let minutes = u32::try_from(((env.now)() - first).max(0) / 60).unwrap_or(u32::MAX);
-    let req = PrepareReq { issue: id, flow: cx.flow, pr: pr.number, dir: &cx.ws.dir, branch: &cx.raw.branch, minutes_waited: minutes };
+    let faults = if cx.flow == Flow::Tests { tests_flow::faults_section(&cx.plan) } else { None };
+    let req =
+        PrepareReq { issue: id, flow: cx.flow, pr: pr.number, dir: &cx.ws.dir, branch: &cx.raw.branch, minutes_waited: minutes, port: cx.ws.port, faults };
     match env.prepare.prepare(&req) {
         PrepOutcome::Ready => to_review::ready(env, cx, &pr),
         PrepOutcome::Waiting(why) => Err(End::Waiting(why)),

@@ -131,7 +131,6 @@ impl IssueWriter for LinearClient {
 }
 
 /// Files a bug found while building an issue, in the team's Triage, related to that issue.
-#[allow(dead_code)] // until the tests flow calls it
 pub trait IssueCreator {
     /// Files the bug in the team's Triage state, in the project, and relates it to
     /// `related_to` (a full identifier). Returns the new issue's identifier.
@@ -179,6 +178,7 @@ struct Target {
 }
 
 /// The bug Treadle filed earlier, and whether it hangs off the source issue yet.
+#[allow(dead_code)] // read by `file_bug_once` alone, which the pass does not call (see there)
 struct Filed {
     id: String,
     identifier: String,
@@ -343,7 +343,7 @@ impl LinearClient {
     /// Files the bug unless the source issue already has it; one that is filed but not
     /// yet related only gets its relation. Returns the bug's identifier. The team is
     /// resolved once: the search for an earlier filing and the filing use the same one.
-    #[allow(dead_code)] // until the tests flow calls it
+    #[allow(dead_code)] // the pass finds a bug (`find_filed`) and files it (`create_in_triage`) in two steps, with its own record between; this one call is for a caller that has none
     pub fn file_bug_once(&self, team: &str, project_id: &str, title: &str, description: &str, related_to: &str) -> Result<String, SourceError> {
         let title = bug_title(title, self.secret())?;
         let description = bug_description(description, self.secret());
@@ -779,6 +779,16 @@ mod filing_tests {
             json!({"input": {"teamId": "team-1", "stateId": "st-triage", "projectId": "proj-1", "title": TITLE, "description": "the description"}})
         );
         assert_eq!(st.ops[2].1, json!({"input": {"issueId": "uuid-101", "relatedIssueId": "uuid-95", "type": "related"}}));
+    }
+
+    #[test]
+    fn an_empty_project_id_files_the_bug_with_no_project() {
+        // The implement pass passes the issue's project, which is empty for an issue in none: the input must hold no `projectId`
+        // (Linear refuses an empty one), and the bug is filed all the same.
+        let (c, state) = fake();
+        assert_eq!(c.create_in_triage("Cityloom", "", TITLE, "the description", "CLM-95").unwrap(), "CLM-101");
+        let st = state.lock().unwrap();
+        assert_eq!(st.ops[1].1, json!({"input": {"teamId": "team-1", "stateId": "st-triage", "title": TITLE, "description": "the description"}}));
     }
 
     #[test]

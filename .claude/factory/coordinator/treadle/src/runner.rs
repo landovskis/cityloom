@@ -55,7 +55,6 @@ pub struct StationRun {
     pub attempt_id: Option<i64>,
     /// The commits a writing station made after `export_from`, as a git bundle, when it answered with a valid result that
     /// is not a question and made any. Unchecked bytes from the sandbox: the import (a later task) judges them.
-    #[allow(dead_code)] // The implement loop's import step (a later task) reads it.
     pub bundle: Option<Vec<u8>>,
 }
 

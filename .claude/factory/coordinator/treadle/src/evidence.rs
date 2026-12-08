@@ -72,6 +72,9 @@ fn spec(program: &str, args: &[&str], cwd: &str) -> Spec {
 
 /// A new test, as the gate's report names it: the caller reads these from the report. A browser test's spec is the file
 /// name under `tests/e2e/tests/`.
+// The tests flow captures the gate report alone: its report names a new browser test without the spec file and line this needs, so
+// the capturer passes none (a person reads the new tests' own runs in CI). Built by the plan's tests until a report names them fully.
+#[allow(dead_code)]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NewTest {
     Rust { name: String },
@@ -593,7 +596,6 @@ pub struct Request<'a> {
     pub worktree: &'a Path,
     /// From `new_evidence_dir`.
     pub dir: &'a Path,
-    pub port: u16,
     pub gate_report: &'a str,
     /// The issue's database, for the tests that need one.
     pub database_url: Option<&'a str>,
@@ -1364,7 +1366,7 @@ mod tests {
     }
 
     fn request<'a>(run: &'a Run, report: &'a str) -> Request<'a> {
-        Request { issue: "CLM-7", worktree: &run.wt, dir: &run.dir, port: 20007, gate_report: report, database_url: None }
+        Request { issue: "CLM-7", worktree: &run.wt, dir: &run.dir, gate_report: report, database_url: None }
     }
 
     fn docs_plan(run: &Run) -> Vec<Capture> {

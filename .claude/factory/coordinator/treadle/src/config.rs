@@ -95,7 +95,6 @@ impl Config {
     }
 
     /// The `[implement]` settings and the factory keys the loop needs, or one problem per bad or missing key.
-    #[allow(dead_code)] // The implement command (a later task) is its caller.
     pub fn implement(&self) -> Result<&ImplementConfig, &[String]> {
         self.implement.as_ref().map_err(Vec::as_slice)
     }
@@ -121,7 +120,8 @@ pub struct ImplementConfig {
     pub gate_tests_timeout_min: u32,
     /// The most a station's commit bundle may add, in bytes.
     pub max_import_bytes: u64,
-    /// Where to read SonarCloud's findings; absent means the tests flow does not look at Sonar.
+    /// Where to read SonarCloud's findings. Required while the loop is enabled (a live pass refuses without it: the merge station reads
+    /// Sonar for the PR's head); a dry run needs none.
     pub sonar: Option<SonarConfig>,
 }
 

@@ -323,6 +323,7 @@ impl GitHost<'_> {
     }
 
     /// The paths of the repository's worktrees.
+    #[allow(dead_code)] // `worktrees` (with each branch) is what the loops list; this plain list has no caller
     pub fn worktree_list(&self) -> Result<Vec<String>> {
         Ok(self.git(&["worktree", "list", "--porcelain"])?.lines().filter_map(|line| line.strip_prefix("worktree ")).map(str::to_string).collect())
     }
@@ -347,6 +348,7 @@ impl GitHost<'_> {
 
     /// The repository's own directory for this checkout (for a linked worktree, its private one under the main
     /// `.git/worktrees/`), where files can live that git never reports as changes.
+    #[allow(dead_code)] // the workspace's marker lives outside the git directory (workspace.rs), so nothing reads it
     pub fn git_dir(&self) -> Result<PathBuf> {
         Ok(PathBuf::from(self.git(&["rev-parse", "--absolute-git-dir"])?.trim()))
     }
@@ -371,6 +373,7 @@ impl GitHost<'_> {
 
     /// The size in bytes of the change as a binary patch (`git diff --binary`; `--numstat` counts lines,
     /// not bytes). Lossy decoding can only make it larger, which errs toward refusing an oversize import.
+    #[allow(dead_code)] // the import counts the bundle's own bytes (import_check); this over-counts, so no rule uses it
     pub fn diff_bytes(&self, from: &str, to: &str) -> Result<u64> {
         Ok(self.git(&["diff", "--binary", from, to])?.len() as u64)
     }

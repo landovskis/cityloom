@@ -52,6 +52,7 @@ pub struct SonarReport {
 }
 
 impl SonarReport {
+    #[allow(dead_code)] // the merge station judges the report field by field; the whole-report answer is read by the tests
     pub fn is_clean(&self) -> bool {
         self.issues.is_empty() && self.hotspots_to_review == 0 && self.gate_ok
     }

@@ -91,8 +91,30 @@ pub struct Pub<'a> {
     pub evidence_branch: &'a str,
 }
 
+/// `gh <args>` as the App: exactly these variables, the token among them and named secret, so it is in no argument list,
+/// log or `Debug`. `shielded` for a command past its point of no return.
+pub(crate) fn app_gh_cmd(args: &[&str], token: &Secret, shielded: bool) -> Cmd {
+    let mut cmd = Cmd::new("gh", args, GH_TIMEOUT);
+    let mut env = vec![
+        ("LC_ALL".to_string(), "C".to_string()),
+        ("GH_TOKEN".to_string(), token.expose().to_string()),
+        ("GH_PROMPT_DISABLED".to_string(), "1".to_string()),
+        ("GH_NO_UPDATE_NOTIFIER".to_string(), "1".to_string()),
+        ("NO_COLOR".to_string(), "1".to_string()),
+    ];
+    for name in ["PATH", "HOME"] {
+        if let Ok(value) = std::env::var(name) {
+            env.push((name.to_string(), value));
+        }
+    }
+    cmd.env_only = Some(env);
+    cmd.secret_env = vec!["GH_TOKEN".to_string()];
+    cmd.shielded = shielded;
+    cmd
+}
+
 /// `text` with the token, URL credentials and anything that looks like a secret hidden, cut short.
-fn scrub(text: &str, secrets: &[&str]) -> String {
+pub(crate) fn scrub(text: &str, secrets: &[&str]) -> String {
     let secrets: Vec<String> = secrets.iter().map(|s| s.to_string()).collect();
     let text = redact(&scrub_urls(text.trim()), &secrets).replace("x-access-token", "[redacted]");
     text.chars().take(SHOWN).collect()
@@ -243,23 +265,7 @@ impl Pub<'_> {
 
     /// `gh <args>` as the App: the token in the child's environment alone.
     fn gh(&self, args: &[&str], token: &Secret, shielded: bool) -> CmdOut {
-        let mut cmd = Cmd::new("gh", args, GH_TIMEOUT);
-        let mut env = vec![
-            ("LC_ALL".to_string(), "C".to_string()),
-            ("GH_TOKEN".to_string(), token.expose().to_string()),
-            ("GH_PROMPT_DISABLED".to_string(), "1".to_string()),
-            ("GH_NO_UPDATE_NOTIFIER".to_string(), "1".to_string()),
-            ("NO_COLOR".to_string(), "1".to_string()),
-        ];
-        for name in ["PATH", "HOME"] {
-            if let Ok(value) = std::env::var(name) {
-                env.push((name.to_string(), value));
-            }
-        }
-        cmd.env_only = Some(env);
-        cmd.secret_env = vec!["GH_TOKEN".to_string()];
-        cmd.shielded = shielded;
-        self.shell.run(&cmd)
+        self.shell.run(&app_gh_cmd(args, token, shielded))
     }
 
     /// Pushes the issue's own branch from its worktree. A rejection (or anything else that stops the push) is a
@@ -477,6 +483,7 @@ impl Pub<'_> {
 
     /// The release level `batch.py level` finds for `head` against `origin/<base>`, for an existing PR whose `body` has no
     /// `Release:` line.
+    #[allow(dead_code)] // for an existing PR with no `Release:` line, which only the code flow (the skill's) meets: the pass always writes the line
     pub fn release_level(&self, batch: &BatchPy, issue_dir: &Path, head: &str, body: &str) -> LevelOutcome {
         if !is_sha(head) {
             return LevelOutcome::Unreadable(format!("{head:?} is not a commit id"));
