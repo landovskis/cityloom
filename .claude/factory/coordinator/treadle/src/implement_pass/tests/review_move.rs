@@ -202,11 +202,18 @@ fn a_check_that_failed_waits_and_a_skipped_or_neutral_one_does_not() {
 }
 
 #[test]
-fn a_pr_that_reports_no_check_at_all_waits() {
+fn a_docs_only_pr_with_no_check_at_all_moves_to_review_exactly_once() {
+    // Only documentation changed, so no check is required and the rollup is empty; the merge station judged that and said ready.
     let rig = ready_rig();
     github_reads(&rig, |r| r.checks.clear());
     let report = rig.run();
-    stays(&rig, &report, "reports no check", false);
+    let mut want = golden();
+    want.push(review_state());
+    assert_eq!(rig.w.written(), want);
+    assert!(report.errors.is_empty() && report.waiting == 0 && report.handed_back == 0, "{report:?}");
+    ask_ready(&rig, 3);
+    rig.run();
+    assert_eq!(state_writes(&rig), [review_state()]);
 }
 
 #[test]
