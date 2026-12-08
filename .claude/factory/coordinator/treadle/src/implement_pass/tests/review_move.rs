@@ -381,3 +381,28 @@ fn an_approved_product_owner_block_is_untouched() {
     let body = ReviewReads::pr(&rig.w, 9).unwrap().body;
     assert!(body.contains(block), "{body}");
 }
+
+#[test]
+fn findings_at_the_pr_head_with_the_worktree_ahead_are_checked_and_pushed_not_built_again() {
+    // The PR is open at H1 and the review of H1 found something; the writer's fix is the worktree's H2, which the PR does not
+    // have yet. The next action is the gate of H2, then its push, not another round of the writer for findings of a head the
+    // worktree left behind.
+    let rig = Rig::new();
+    {
+        let mut s = rig.w.s.borrow_mut();
+        s.made = 1;
+        s.wt = Some(sha(1));
+        s.pushed = Some(sha(1));
+        s.pr = Some(PrRef { number: 9, url: PR_URL.into(), head: sha(1), author_is_bot: true });
+    }
+    rig.w.add_comment("bot", &format!("**Factory \u{b7} docs** `{}`", sha(1)));
+    rig.w.add_comment("bot", &format!("**Factory \u{b7} review 1: findings** `{}`\n- say it right", sha(1)));
+    rig.w.add_comment("bot", &format!("**Factory \u{b7} PR** {PR_URL}"));
+    ask_ready(&rig, 6);
+    let report = rig.run();
+    let w = rig.w.written();
+    assert!(report.errors.is_empty(), "{report:?} {w:?}");
+    assert_eq!(report.handed_back, 0, "{report:?} {w:?}");
+    assert_eq!(rig.w.called("writer"), 1, "the writer ran once for the findings, not again: {w:?}");
+    assert!(w.contains(&format!("push {BRANCH}@H2")), "{w:?}");
+}
