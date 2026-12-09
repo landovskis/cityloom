@@ -34,6 +34,19 @@ PG_DATABASE=cityloom
 PG_ROLE="treadle_${ROLE}"
 MUTANTS_VERSION=27.1.0           # as gate.py pins it (MUTANTS_VERSION)
 
+# The clone is branch-controlled and the registries are open while this runs: nothing below may read configuration
+# from it. Leave it (cargo, rustup and npm look for .cargo/config.toml, rust-toolchain.toml and .npmrc from the cwd up)
+# and give the tools their configuration and caches under a trusted directory.
+cd /
+TRUSTED_HOME=/opt/treadle/home
+export HOME="$TRUSTED_HOME"
+export CARGO_HOME="$TRUSTED_HOME/cargo"
+export RUSTUP_HOME="${RUSTUP_HOME:-/root/.rustup}"
+export npm_config_userconfig="$TRUSTED_HOME/npmrc"
+export npm_config_globalconfig="$TRUSTED_HOME/npmrc-global"
+export npm_config_cache="$TRUSTED_HOME/npm-cache"
+export XDG_CONFIG_HOME="$TRUSTED_HOME/config"
+
 if [ "$(id -u)" -ne 0 ]; then
     echo "provision.sh: must run as root" >&2
     exit 77
@@ -47,6 +60,37 @@ done
 
 export DEBIAN_FRONTEND=noninteractive
 log() { echo "provision: $*" >&2; }
+
+mkdir -p "$CARGO_HOME" "$npm_config_cache" "$XDG_CONFIG_HOME"
+: >"$npm_config_userconfig"
+: >"$npm_config_globalconfig"
+
+# Writes into the clone as root: refuse when the directory, or any directory from the clone root down to it, is a
+# symlink or exists as something else, so a branch cannot aim a write elsewhere. $1 is a path below WORKSPACE_DIR.
+clone_dir() {
+    local rel="${1#"$WORKSPACE_DIR"/}" path="$WORKSPACE_DIR" part
+    if [ -L "$WORKSPACE_DIR" ] || [ ! -d "$WORKSPACE_DIR" ]; then
+        echo "provision.sh: the workspace is not a plain directory" >&2
+        exit 73
+    fi
+    local IFS=/
+    for part in $rel; do
+        path="$path/$part"
+        if [ -L "$path" ] || { [ -e "$path" ] && [ ! -d "$path" ]; }; then
+            echo "provision.sh: refusing $path (a symlink or not a directory)" >&2
+            exit 73
+        fi
+        [ -d "$path" ] || mkdir "$path"
+    done
+}
+# A link to put into the clone: its parents are checked by clone_dir; the link itself may be replaced only if it is one.
+clone_link() {
+    if [ -e "$2" ] && [ ! -L "$2" ]; then
+        echo "provision.sh: refusing $2 (exists and is not a link)" >&2
+        exit 73
+    fi
+    ln -sfn "$1" "$2"
+}
 
 log "system packages"
 apt-get update -qq >&2
@@ -68,8 +112,8 @@ if [ "$ROLE" = gate ]; then
     log "cargo-mutants $MUTANTS_VERSION"
     cargo install cargo-mutants --version "$MUTANTS_VERSION" --locked --root "$TOOLS_DIR" >&2
     # gate.py looks for cargo-mutants in .tools/bin of the checkout; point it at the installed one.
-    mkdir -p "$WORKSPACE_DIR/.tools"
-    ln -sfn "$TOOLS_DIR/bin" "$WORKSPACE_DIR/.tools/bin"
+    clone_dir "$WORKSPACE_DIR/.tools"
+    clone_link "$TOOLS_DIR/bin" "$WORKSPACE_DIR/.tools/bin"
 fi
 ln -sf "$TOOLS_DIR/bin/wasm-bindgen" /usr/local/bin/wasm-bindgen
 
@@ -79,8 +123,8 @@ chmod -R a+rX /opt/treadle/browsers
 
 log "trusted inputs: gate.py and the tiles"
 install -D -m 0755 "$MAIN_MOUNT/.claude/factory/gate.py" /opt/treadle/gate.py
-mkdir -p "$WORKSPACE_DIR/web/data"
-ln -sfn "$TILES_MOUNT" "$WORKSPACE_DIR/web/data/metro"
+clone_dir "$WORKSPACE_DIR/web/data"
+clone_link "$TILES_MOUNT" "$WORKSPACE_DIR/web/data/metro"
 
 log "Postgres on a Unix socket"
 PG_BIN="$(ls -d /usr/lib/postgresql/*/bin | sort -V | tail -n 1)"

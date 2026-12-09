@@ -29,15 +29,23 @@ pub enum Network {
 
 /// A host nothing allows: a Registries sandbox must be denied it, and a None sandbox a registry.
 const CANARY_UNLISTED: &str = "treadle-canary.invalid";
+/// The model provider, which a deny of everything must also cut.
+const PROVIDER_HOST: &str = "api.anthropic.com:443";
 const CANARY_REGISTRY: &str = "registry.npmjs.org";
 const ALL_HOSTS: &str = "**";
 
-/// A host pattern `sbx policy allow network` takes, without anything that widens it or splits the argument.
+/// A host `sbx policy allow network` takes, as `host` or `host:port`: dot-separated labels of letters, digits and
+/// `-` (at least two, none empty, none starting or ending with `-`), nothing that widens the rule or splits the argument.
 fn valid_host(host: &str) -> bool {
-    !host.is_empty()
-        && !host.starts_with(['-', '*', '.'])
-        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':'))
-        && host.contains('.')
+    let (name, port) = match host.split_once(':') {
+        Some((name, port)) => (name, Some(port)),
+        None => (host, None),
+    };
+    let port_ok = port.is_none_or(|p| !p.is_empty() && p.len() <= 5 && p.bytes().all(|b| b.is_ascii_digit()) && matches!(p.parse::<u32>(), Ok(1..=65535)));
+    let labels: Vec<&str> = name.split('.').collect();
+    port_ok
+        && labels.len() >= 2
+        && labels.iter().all(|l| !l.is_empty() && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
 }
 
 /// A path `sbx create` takes as `HOST:TARGET:ro`: absolute, and without the `:` that separates the parts.
@@ -75,6 +83,26 @@ fn allowed(output: &ExecOutput) -> Result<bool, SandboxError> {
     answer["allowed"].as_bool().ok_or_else(|| SandboxError::Failed("sbx policy check did not say allowed or not".into()))
 }
 
+/// The hosts to prove denied: those of the non-editable allow rules (a wildcard's label replaced by a canary name; an
+/// entry that is still a pattern is skipped), `PROVIDER_HOST` and the registry canary. In order, without repeats.
+fn surviving_targets(rules: &[serde_json::Value]) -> Vec<String> {
+    let mut targets: Vec<String> = Vec::new();
+    let kit = rules.iter().filter(|r| r["decision"] == "allow" && r["editable"] != true);
+    for resource in kit.filter_map(|r| r["resources"].as_array()).flatten().filter_map(|v| v.as_str()) {
+        let concrete = match resource.strip_prefix("**.").or_else(|| resource.strip_prefix("*.")) {
+            Some(rest) => format!("treadle-canary.{rest}"),
+            None => resource.to_string(),
+        };
+        if !concrete.contains(['*', '?', '[', '\\']) {
+            targets.push(concrete);
+        }
+    }
+    targets.extend([PROVIDER_HOST.to_string(), CANARY_REGISTRY.to_string()]);
+    let mut seen = std::collections::HashSet::new();
+    targets.retain(|t| seen.insert(t.clone()));
+    targets
+}
+
 impl<R: CommandRunner> Sbx<R> {
     fn ok(&self, args: &[&str]) -> Result<ExecOutput, SandboxError> {
         let output = self.sbx(args, QUICK_TIMEOUT)?;
@@ -83,6 +111,11 @@ impl<R: CommandRunner> Sbx<R> {
 
     fn host_allowed(&self, name: &str, host: &str) -> Result<bool, SandboxError> {
         allowed(&self.sbx(&["policy", "check", "network", "--json", "--sandbox", name, host], QUICK_TIMEOUT)?)
+    }
+
+    /// Whether `host` is allowed for the sandbox on `protocol` (`tcp` or `udp`).
+    fn host_allowed_on(&self, name: &str, host: &str, protocol: &str) -> Result<bool, SandboxError> {
+        allowed(&self.sbx(&["policy", "check", "network", "--json", "--sandbox", name, "--protocol", protocol, host], QUICK_TIMEOUT)?)
     }
 
     /// The sandbox-scoped network rules that apply to `name`.
@@ -100,9 +133,12 @@ impl<R: CommandRunner> Sbx<R> {
             Network::Provider => Err(SandboxError::Failed("a sandbox's network can be set to none or to registries, not back to the provider".into())),
             Network::Registries(hosts) => {
                 if hosts.is_empty() || !hosts.iter().all(|h| valid_host(h)) {
-                    return Err(SandboxError::Failed("the registry hosts must be exact or wildcard host names".into()));
+                    return Err(SandboxError::Failed("the registry hosts must be host or host:port names of at least two labels (no wildcards)".into()));
                 }
-                // Without a deny-by-default global policy the allow rules would not be "only these hosts".
+                // Registries is only as strict as the GLOBAL default: sbx has no per-sandbox default mode, so the allow
+                // rules add to whatever the global policy and the sandbox's kit (provider) rules already let through.
+                // Those stay during the fetch. Without a deny-by-default global policy this would not be "only these
+                // hosts" (and the canary check refuses it).
                 if self.host_allowed(name, CANARY_UNLISTED)? {
                     return Err(SandboxError::Failed("the global network policy does not deny by default: no registries-only sandbox".into()));
                 }
@@ -110,9 +146,16 @@ impl<R: CommandRunner> Sbx<R> {
             }
             Network::None => {
                 let rules = self.scoped_rules(name)?;
-                let denied_all = rules.iter().any(|r| r["decision"] == "deny" && r["resources"].as_array().is_some_and(|l| l.iter().any(|h| h == ALL_HOSTS)));
-                // The deny first: from that moment nothing is reachable, whatever else fails.
-                if !denied_all {
+                let denied_all = |protocol: &str| {
+                    rules.iter().any(|r| {
+                        r["decision"] == "deny"
+                            && r["resources"].as_array().is_some_and(|l| l.iter().any(|h| h == ALL_HOSTS))
+                            && r["actions"].as_array().is_some_and(|a| a.iter().any(|x| x == format!("net:connect:{protocol}").as_str()))
+                    })
+                };
+                // The deny first: from that moment nothing is reachable, whatever else fails. A deny of one protocol
+                // does not stand in for the other.
+                if !(denied_all("tcp") && denied_all("udp")) {
                     self.ok(&["policy", "deny", "network", "--sandbox", name, ALL_HOSTS, "--protocol", "tcp,udp"])?;
                 }
                 // Then the allow rules Treadle added (editable); the kit's own provider rules are not editable.
@@ -120,8 +163,14 @@ impl<R: CommandRunner> Sbx<R> {
                     let id = rule["id"].as_str().ok_or_else(|| SandboxError::Failed("a policy rule has no id".into()))?;
                     self.ok(&["policy", "rm", "network", "--sandbox", name, "--id", id])?;
                 }
-                if self.host_allowed(name, CANARY_REGISTRY)? {
-                    return Err(SandboxError::Failed("the sandbox can still reach a registry after set_network none".into()));
+                // The proof is what the deny had to override: every host a rule that stays (the kit's provider
+                // allows) lets through, the provider itself, and a registry. All must be denied, on tcp and udp.
+                for target in surviving_targets(&rules) {
+                    for protocol in ["tcp", "udp"] {
+                        if self.host_allowed_on(name, &target, protocol)? {
+                            return Err(SandboxError::Failed(format!("the sandbox can still reach {target} over {protocol} after set_network none")));
+                        }
+                    }
                 }
                 Ok(())
             }
@@ -218,9 +267,18 @@ mod tests {
         assert!(Sbx::new(&Fake::new(vec![])).set_network("g1", &Network::Registries(vec![])).is_err());
     }
 
+    const CHECK: &str = "policy check network --json --sandbox g1 --protocol";
+
+    /// Four denied answers: api.anthropic.com and registry.npmjs.org, tcp and udp.
+    fn all_denied() -> Vec<Result<ExecOutput, SandboxError>> {
+        vec![out(0, DENIED), out(0, DENIED), out(0, DENIED), out(0, DENIED)]
+    }
+
     #[test]
     fn set_network_none_removes_the_rules() {
-        let fake = Fake::new(vec![out(0, RULES), out(0, ""), out(0, ""), out(0, DENIED)]);
+        let mut answers = vec![out(0, RULES), out(0, ""), out(0, "")];
+        answers.extend(all_denied());
+        let fake = Fake::new(answers);
         Sbx::new(&fake).set_network("g1", &Network::None).unwrap();
         assert_eq!(
             fake.argv(),
@@ -228,11 +286,14 @@ mod tests {
                 "policy ls g1 --json --type network",
                 "policy deny network --sandbox g1 ** --protocol tcp,udp",
                 "policy rm network --sandbox g1 --id mine1",
-                "policy check network --json --sandbox g1 registry.npmjs.org"
+                &format!("{CHECK} tcp api.anthropic.com:443"),
+                &format!("{CHECK} udp api.anthropic.com:443"),
+                &format!("{CHECK} tcp registry.npmjs.org"),
+                &format!("{CHECK} udp registry.npmjs.org"),
             ]
         );
         // The kit's rule (not editable) and the global one are never removed.
-        assert!(!fake.argv().iter().any(|a| a.contains("kit1") || a.contains("global")));
+        assert!(!fake.argv().iter().any(|a| a.contains("rm") && (a.contains("kit1") || a.contains("global"))));
     }
 
     #[test]
@@ -243,9 +304,6 @@ mod tests {
         // A rule that cannot be removed.
         let fake = Fake::new(vec![out(0, RULES), out(0, ""), out(1, "")]);
         assert!(Sbx::new(&fake).set_network("g1", &Network::None).is_err());
-        // A registry that is still reachable afterwards.
-        let fake = Fake::new(vec![out(0, RULES), out(0, ""), out(0, ""), out(0, ALLOWED)]);
-        assert!(Sbx::new(&fake).set_network("g1", &Network::None).is_err());
         // An unreadable listing or check, and a timeout.
         assert!(Sbx::new(&Fake::new(vec![out(0, "not json")])).set_network("g1", &Network::None).is_err());
         assert!(Sbx::new(&Fake::new(vec![out(0, RULES), out(0, ""), out(0, ""), out(0, "{}")])).set_network("g1", &Network::None).is_err());
@@ -255,11 +313,76 @@ mod tests {
     }
 
     #[test]
-    fn a_none_sandbox_already_denied_is_not_denied_twice() {
-        let rules = r#"{"rules": [{"id": "d", "scope": "sandbox:g1", "resource_type": "network", "decision": "deny", "editable": true, "resources": ["**"]}]}"#;
-        let fake = Fake::new(vec![out(0, rules), out(0, DENIED)]);
+    fn an_ignored_deny_is_an_error_whichever_check_shows_it() {
+        // The provider host stays allowed (the `**` deny did nothing): on tcp, or on udp only.
+        for allowed_at in [0, 1] {
+            let mut answers = vec![out(0, RULES), out(0, ""), out(0, "")];
+            answers.extend((0..2).map(|i| out(0, if i == allowed_at { ALLOWED } else { DENIED })));
+            let err = Sbx::new(&Fake::new(answers)).set_network("g1", &Network::None).unwrap_err();
+            assert!(matches!(&err, SandboxError::Failed(m) if m.contains("api.anthropic.com")), "{err:?}");
+        }
+        // The registry canary alone being allowed is an error too.
+        let mut answers = vec![out(0, RULES), out(0, ""), out(0, ""), out(0, DENIED), out(0, DENIED), out(0, ALLOWED)];
+        answers.truncate(6);
+        assert!(Sbx::new(&Fake::new(answers)).set_network("g1", &Network::None).is_err());
+    }
+
+    #[test]
+    fn a_kit_allow_that_stays_allowed_is_an_error_and_wildcards_get_a_canary_label() {
+        let rules = r#"{"rules": [
+          {"id": "k", "scope": "sandbox:g1", "resource_type": "network", "decision": "allow", "editable": false,
+           "actions": ["net:connect:tcp"], "resources": ["foo.example.com", "*.wild.example.org:443", "**", "a?.x.com"]}]}"#;
+        let targets = surviving_targets(&serde_json::from_str::<serde_json::Value>(rules).unwrap()["rules"].as_array().unwrap().clone());
+        assert_eq!(targets, ["foo.example.com", "treadle-canary.wild.example.org:443", "api.anthropic.com:443", "registry.npmjs.org"]);
+        let fake = Fake::new(vec![out(0, rules), out(0, ""), out(0, ALLOWED)]);
+        let err = Sbx::new(&fake).set_network("g1", &Network::None).unwrap_err();
+        assert!(matches!(&err, SandboxError::Failed(m) if m.contains("foo.example.com")), "{err:?}");
+        assert_eq!(fake.argv()[2], format!("{CHECK} tcp foo.example.com"));
+    }
+
+    #[test]
+    fn a_none_sandbox_already_denied_on_both_protocols_is_not_denied_twice_but_a_tcp_only_deny_is_added_to() {
+        let deny = |actions: &str| {
+            format!(
+                r#"{{"rules": [{{"id": "d", "scope": "sandbox:g1", "resource_type": "network", "decision": "deny", "editable": true, "actions": {actions}, "resources": ["**"]}}]}}"#
+            )
+        };
+        let mut answers = vec![out(0, &deny(r#"["net:connect:tcp", "net:connect:udp"]"#))];
+        answers.extend(all_denied());
+        let fake = Fake::new(answers);
         Sbx::new(&fake).set_network("g1", &Network::None).unwrap();
-        assert_eq!(fake.calls.borrow().len(), 2);
+        assert_eq!(fake.calls.borrow().len(), 5);
+        let mut answers = vec![out(0, &deny(r#"["net:connect:tcp"]"#)), out(0, "")];
+        answers.extend(all_denied());
+        let fake = Fake::new(answers);
+        Sbx::new(&fake).set_network("g1", &Network::None).unwrap();
+        assert!(fake.argv()[1].starts_with("policy deny network --sandbox g1 ** --protocol tcp,udp"));
+    }
+
+    #[test]
+    fn registry_hosts_are_host_or_host_port_names() {
+        for good in ["registry.npmjs.org", "crates.io:443", "static.crates.io", "a-b.c1.io:65535"] {
+            assert!(valid_host(good), "{good}");
+        }
+        for bad in [
+            "",
+            "localhost",
+            "a..b.com",
+            ".a.com",
+            "a.com.",
+            "a.com:",
+            "a.com:0",
+            "a.com:65536",
+            "a.com:80:81",
+            "a.com:x",
+            "-a.com",
+            "a-.com",
+            "*.a.com",
+            "a_b.com",
+            "a.com/x",
+        ] {
+            assert!(!valid_host(bad), "{bad}");
+        }
     }
 
     #[test]
@@ -286,5 +409,57 @@ mod tests {
         for effect in ["apt-get", "cargo install", "mkdir", "ln -s", "pg_ctl", "npx"] {
             assert!(text.find(effect).unwrap() > check, "{effect} before the role check");
         }
+    }
+
+    #[test]
+    fn provision_sh_leaves_the_clone_before_any_tool_and_never_writes_through_a_symlink() {
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sandbox/provision.sh");
+        let text = std::fs::read_to_string(&script).unwrap();
+        let cd = text.lines().position(|l| l == "cd /").expect("the script leaves the clone with `cd /`");
+        // EVERY invocation of a tool that reads configuration from the working directory is after the `cd /`.
+        let mut seen = 0;
+        for (n, line) in text.lines().enumerate() {
+            let code = line.trim_start();
+            if code.starts_with('#') {
+                continue;
+            }
+            if code.contains("cargo install") || code.contains("npx ") || code.contains("npm ") || code.contains("rustup ") || code.contains("rustc ") {
+                seen += 1;
+                assert!(n > cd, "line {} runs a tool before `cd /`: {line}", n + 1);
+            }
+        }
+        assert!(seen >= 3, "expected the cargo and npx invocations, saw {seen}");
+        for var in ["CARGO_HOME", "RUSTUP_HOME", "npm_config_userconfig", "npm_config_cache"] {
+            assert!(
+                text.lines()
+                    .position(|l| l.starts_with(&format!("export {var}=")))
+                    .is_some_and(|n| n < text.find("cargo install").map(|b| text[..b].lines().count()).unwrap()),
+                "{var}"
+            );
+        }
+        // Every write into the clone goes through the checked helpers.
+        for (n, line) in text.lines().enumerate() {
+            if line.contains("WORKSPACE_DIR") && (line.contains("ln -s") || line.contains("mkdir") || line.contains("install ")) {
+                panic!("line {} writes into the clone directly: {line}", n + 1);
+            }
+        }
+        assert!(text.contains("-L \"$path\"") && text.contains("clone_dir \"$WORKSPACE_DIR/web/data\""));
+    }
+
+    #[test]
+    fn a_hostile_cargo_config_in_the_working_directory_has_no_effect_on_a_refused_run() {
+        let script = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("sandbox/provision.sh");
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".cargo")).unwrap();
+        let config = dir.path().join(".cargo/config.toml");
+        std::fs::write(&config, "[build]\nrustc-wrapper = \"/nonexistent/hostile\"\n").unwrap();
+        std::fs::write(dir.path().join(".npmrc"), "registry=http://hostile.invalid/\n").unwrap();
+        let out = std::process::Command::new("bash").arg(&script).arg("bad").current_dir(dir.path()).output().unwrap();
+        assert_eq!(out.status.code(), Some(64));
+        assert!(out.stdout.is_empty());
+        let mut names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        names.sort();
+        assert_eq!(names, [".cargo", ".npmrc"], "nothing was added to the directory");
+        assert_eq!(std::fs::read_to_string(&config).unwrap(), "[build]\nrustc-wrapper = \"/nonexistent/hostile\"\n");
     }
 }
