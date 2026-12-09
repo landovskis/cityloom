@@ -3,6 +3,7 @@
 pub mod approval;
 pub mod ci;
 pub mod claude;
+pub mod code_answers;
 pub mod deploy;
 pub mod facts;
 pub mod gates;
