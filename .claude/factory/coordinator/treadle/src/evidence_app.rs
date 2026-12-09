@@ -13,7 +13,8 @@
 //!
 //! The screenshots are the INITIAL loads of the changed pages, not the feature exercised: their captions and the PR say so. A page
 //! that needs a project opens as a redirect to `index.html?missing=1` when cold; the capture cannot tell (carried: live, the capture
-//! should run the plan's named spec or a seeded project).
+//! should run the plan's named spec or a seeded project). Limits: a reference is a quoted string (an unquoted `url()` or a template
+//! literal is missed); a changed file loaded by more than 6 pages (`app.css`, `boot.js`) is a gap by design.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -39,6 +40,7 @@ const TEXT_SHOWN: usize = 8000;
 const NAME_MAX: usize = 64;
 /// The most pages one capture shows.
 const MAX_PAGES: usize = 6;
+const MAX_FILES: usize = 200;
 const MAX_FILE: usize = 8 * 1024 * 1024;
 const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -53,7 +55,7 @@ pub fn plan_code(changed: &[String], port: u16, dir: &Path) -> Plan {
     for path in changed {
         if web_asset_of(path).is_some() {
             // `AppCapturer` swaps every asset a page loads for its pages: one left is loaded by none.
-            gaps.push(Capture::Gap(format!("{path}: no page of the app loads it, so it cannot be shown (a person decides)")));
+            gaps.push(Capture::Gap(format!("{path}: no page of the app loads it, so it cannot be shown (a person decides; a font, a glyph file or any file no page names literally in its text is one)")));
             continue;
         }
         let Some(name) = path.strip_prefix("web/").and_then(|rest| rest.strip_suffix(".html")) else { continue };
@@ -92,6 +94,8 @@ pub fn plan_code(changed: &[String], port: u16, dir: &Path) -> Plan {
 /// read of a few files as text, never a link followed and nothing run. A page that loads a script, or a script that imports one, names
 /// it in a quoted string (`src="boot.js"`, `href="v/{{build}}/app.css"`, `from "./city.js"`), so the strings are the references.
 struct Site {
+    /// Why the folder cannot be read whole (too many files, too many bytes): nothing is then mapped.
+    limit: Option<String>,
     /// The names of the folder's pages (`index.html`).
     pages: Vec<String>,
     /// For each page, script and style sheet of the folder (by its name), the paths its strings name.
@@ -131,27 +135,56 @@ fn quoted_paths(text: &str) -> BTreeSet<String> {
     found
 }
 
+/// The most the folder's text files may hold in all, and the most names it may list.
+const MAX_BYTES: usize = 8 * 1024 * 1024;
+const MAX_LISTED: usize = 2000;
+
+/// Reads the folder `web/` of the worktree if it is a plain directory (a link to one is not followed: nothing then maps, which is a
+/// gap), within the caps on files and bytes. The strings kept are only those that name a file of the folder, so what a branch writes
+/// into a file cannot grow what is held.
 fn read_site(root: &Path) -> Site {
-    let mut site = Site { pages: Vec::new(), refs: BTreeMap::new() };
-    let Ok(entries) = std::fs::read_dir(root.join("web")) else { return site };
-    let mut names: Vec<String> = entries
-        .flatten()
-        .filter(|e| e.path().symlink_metadata().is_ok_and(|m| m.is_file()))
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| [".html", ".js", ".css"].iter().any(|ext| n.ends_with(ext)) && plain_segment(n))
-        .collect();
-    names.sort();
-    for name in names {
+    let mut site = Site { limit: None, pages: Vec::new(), refs: BTreeMap::new() };
+    let web = root.join("web");
+    if !std::fs::symlink_metadata(&web).is_ok_and(|m| m.is_dir()) {
+        return site;
+    }
+    let Ok(entries) = std::fs::read_dir(&web) else { return site };
+    let mut all: Vec<String> = Vec::new();
+    for entry in entries.flatten() {
+        if all.len() >= MAX_LISTED {
+            site.limit = Some(format!("web/ lists more than {MAX_LISTED} names: too many files to read"));
+            return site;
+        }
+        if entry.path().symlink_metadata().is_ok_and(|m| m.is_file())
+            && let Ok(name) = entry.file_name().into_string()
+            && plain_segment(&name)
+        {
+            all.push(name);
+        }
+    }
+    all.sort();
+    let readable: Vec<&String> = all.iter().filter(|n| [".html", ".js", ".css"].iter().any(|ext| n.ends_with(ext))).collect();
+    if readable.len() > MAX_FILES {
+        site.limit = Some(format!("web/ holds {} pages, scripts and style sheets, more than {MAX_FILES}: too many files to read", readable.len()));
+        return site;
+    }
+    let mut total = 0usize;
+    for name in readable {
         // A file that cannot be read names nothing: what only it loads is then no page's, which is a gap.
-        let refs = evidence::read_worktree_file(root, &format!("web/{name}"))
-            .ok()
-            .and_then(|b| String::from_utf8(b).ok())
-            .map(|t| quoted_paths(&t))
-            .unwrap_or_default();
+        let text = evidence::read_worktree_file(root, &format!("web/{name}")).ok().and_then(|b| {
+            total += b.len();
+            String::from_utf8(b).ok()
+        });
+        if total > MAX_BYTES {
+            site.limit = Some(format!("web/'s pages, scripts and style sheets hold more than {MAX_BYTES} bytes: too large to read"));
+            return site;
+        }
+        // A page's links to other pages are not what it loads.
+        let refs = text.map(|t| quoted_paths(&t)).unwrap_or_default().into_iter().filter(|r| !r.ends_with(".html") && all.contains(r)).collect();
         if name.ends_with(".html") {
             site.pages.push(name.clone());
         }
-        site.refs.insert(name, refs);
+        site.refs.insert(name.clone(), refs);
     }
     site
 }
@@ -293,7 +326,7 @@ impl AppCapturer<'_> {
 
     /// The changed paths with each script, style sheet or picture a page loads swapped for the pages that load it (what no page loads
     /// stays, and the plan makes it a gap).
-    fn changed_with_pages(&self, req: &CaptureReq) -> Vec<String> {
+    fn changed_with_pages(&self, req: &CaptureReq) -> Result<Vec<String>, String> {
         let (mut out, mut site) = (Vec::<String>::new(), None);
         let mut add = |path: String| {
             if !out.contains(&path) {
@@ -305,17 +338,21 @@ impl AppCapturer<'_> {
                 add(path.clone());
                 continue;
             };
-            let pages = site.get_or_insert_with(|| read_site(req.dir)).pages_of(rel);
+            let site = site.get_or_insert_with(|| read_site(req.dir));
+            if let Some(limit) = &site.limit {
+                return Err(format!("{path} cannot be mapped to a page: {limit}"));
+            }
+            let pages = site.pages_of(rel);
             if pages.is_empty() {
                 add(path.clone());
             }
             pages.into_iter().for_each(|page| add(format!("web/{page}")));
         }
-        out
+        Ok(out)
     }
 
     fn in_sandbox(&self, req: &CaptureReq, dir: &Path) -> Result<Captured, CaptureError> {
-        let plan = plan_capture(Flow::Code, &self.changed_with_pages(req), &Facts::new(), &[], req.port, dir);
+        let plan = plan_capture(Flow::Code, &self.changed_with_pages(req).map_err(gap)?, &Facts::new(), &[], req.port, dir);
         let gaps: Vec<&str> = plan.captures.iter().filter_map(|c| if let Capture::Gap(why) = c { Some(why.as_str()) } else { None }).collect();
         if !gaps.is_empty() {
             return Err(gap(gaps.join("; ")));
@@ -509,8 +546,11 @@ mod tests {
                 "street.html",
                 "<script src=\"boot.js\"></script><script src=\"v/{{build}}/app.js\"></script><link href=\"v/{{build}}/app.css\"><link href=\"v/{{build}}/editor.css\">",
             ),
-            ("intersection.html", "<script src=\"boot.js\"></script><script src=\"v/{{build}}/junction.js\"></script><link href=\"v/{{build}}/app.css\">"),
-            ("map.html", "<script src='map.js'></script><link href=\"app.css\">"),
+            (
+                "intersection.html",
+                "<a class=\"brand\" href=\"index.html\">x</a><script src=\"boot.js\"></script><script src=\"v/{{build}}/junction.js\"></script><link href=\"v/{{build}}/app.css\">",
+            ),
+            ("map.html", "<a href=\"index.html\">x</a><script src='map.js'></script><link href=\"app.css\">"),
             ("app.js", "import { placeParam } from \"./city.js\";\n"),
             ("junction.js", "import { placeParam } from \"./city.js\";\n"),
             ("map.js", "import { createMapCanvas } from \"./mapcanvas.js\";\n"),
@@ -557,6 +597,67 @@ mod tests {
         assert_eq!(pages_for(&["web/city.js"]), Ok(s(&["intersection.html", "street.html"])));
         assert_eq!(pages_for(&["web/mapcanvas.js"]), Ok(s(&["map.html"])));
         assert_eq!(pages_for(&["web/boot.js", "web/street.html"]), Ok(s(&["intersection.html", "street.html"])));
+    }
+
+    #[test]
+    fn a_link_to_another_page_does_not_hand_it_the_pages_scripts() {
+        // Every fixture page links to index.html, which loads home.js: home.js is still the home page's alone.
+        assert_eq!(pages_for(&["web/home.js"]), Ok(vec!["index.html".to_string()]));
+        assert_eq!(pages_for(&["web/home.css"]), Ok(vec!["index.html".to_string()]));
+    }
+
+    #[test]
+    fn the_real_web_folder_maps_each_script_to_its_pages() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let site = read_site(&root);
+        assert!(site.limit.is_none(), "{:?}", site.limit);
+        let pages = |rel: &str| site.pages_of(rel);
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(pages("junction.js"), s(&["intersection.html"]));
+        assert_eq!(pages("app.js"), s(&["street.html"]));
+        assert_eq!(pages("home.js"), s(&["index.html"]));
+        assert_eq!(pages("home.css"), s(&["about.html", "index.html"]));
+        for map in ["map.js", "mapcanvas.js", "report.js"] {
+            assert_eq!(pages(map), s(&["map.html"]), "{map}");
+        }
+        assert_eq!(pages("city.js"), s(&["intersection.html", "map.html", "street.html"]));
+        assert_eq!(pages("editor.css"), s(&["compare.html", "intersection.html", "street.html"]));
+        assert_eq!(pages("tray.css"), s(&["intersection.html", "street.html"]));
+    }
+
+    #[test]
+    fn a_web_folder_over_the_file_or_byte_cap_is_a_gap() {
+        let many = world();
+        site(&many);
+        for n in 0..=MAX_FILES {
+            std::fs::write(many.wt.join(format!("web/f{n}.js")), "").unwrap();
+        }
+        let runner = fake(pictures);
+        let why = gap_of(capturer(&many, &runner, 5, vec![]).capture(&req(&many, &paths(&["web/junction.js"]), "r")));
+        assert!(why.contains("too many files"), "{why}");
+        let big = world();
+        site(&big);
+        for n in 0..9 {
+            std::fs::write(big.wt.join(format!("web/big{n}.js")), vec![b'a'; 1_000_000]).unwrap();
+        }
+        let why = gap_of(capturer(&big, &runner, 5, vec![]).capture(&req(&big, &paths(&["web/junction.js"]), "r")));
+        assert!(why.contains("too large"), "{why}");
+        assert!(runner.jobs.borrow().is_empty());
+        // A branch that changes no web file is not held up by the folder's size.
+        assert!(capturer(&big, &runner, 5, vec![]).capture(&req(&big, &paths(&["crates/x/a.rs"]), "r")).is_ok());
+    }
+
+    #[test]
+    fn a_linked_web_folder_makes_every_asset_a_gap() {
+        let w = world();
+        site(&w);
+        let elsewhere = w.wt.join("elsewhere");
+        std::fs::rename(w.wt.join("web"), &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, w.wt.join("web")).unwrap();
+        let runner = fake(pictures);
+        let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &paths(&["web/junction.js"]), "r")));
+        assert!(why.contains("no page of the app loads it"), "{why}");
+        assert!(runner.jobs.borrow().is_empty());
     }
 
     #[test]
