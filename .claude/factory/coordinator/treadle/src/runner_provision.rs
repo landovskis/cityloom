@@ -50,6 +50,9 @@ pub struct Provisioning<'a> {
     pub gate: &'a GateSandboxConfig,
     pub main: &'a Path,
     pub port: u16,
+    /// The scratch folder made in the sandbox for the model's outputs (the product owner's pictures), read out after the credential
+    /// scan; `None` for a station that returns only its answer and its commits.
+    pub out_dir: Option<&'a str>,
 }
 
 /// A provisioned sandbox, ready for the model.
@@ -149,6 +152,13 @@ pub(crate) fn provision_model_sandbox(sandbox: &dyn Sandbox, cfg: &RunnerConfig,
         ("DATABASE_URL".to_string(), url),
         ("PLAYWRIGHT_BROWSERS_PATH".to_string(), BROWSERS.to_string()),
     ];
+    // The scratch folder of a station that returns pictures: new, owned by the model's user, before the model runs.
+    if let Some(dir) = provisioning.out_dir {
+        crate::runner_owner::make_dir(sandbox, name, uid, dir).map_err(|r| match r {
+            crate::runner_owner::Refused::Interrupted => interrupted_run(),
+            crate::runner_owner::Refused::At(place) => refuse("the scratch folder", place, secrets),
+        })?;
+    }
     // The list of the credential's values the scan looks for, made now: from here the model's own user can change the files.
     build_list(sandbox, name, crate::runner_scan::LIST_PATH).map_err(|r| match r {
         Refusal::Interrupted => interrupted_run(),
@@ -197,7 +207,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let gate = gate_cfg(dir.path());
         let issue = key();
-        let provisioning = Provisioning { gate: &gate, main: Path::new("/srv/main"), port: 20007 };
+        let provisioning = Provisioning { gate: &gate, main: Path::new("/srv/main"), port: 20007, out_dir: None };
         let schema = match station {
             Station::Implement => IMPLEMENT_SCHEMA,
             Station::ProductOwner => OWNER_SCHEMA,
@@ -409,7 +419,7 @@ mod tests {
         let issue = key();
         let dir = tempfile::tempdir().unwrap();
         let gate = gate_cfg(dir.path());
-        let settings = Some(Provisioning { gate: &gate, main: Path::new("/srv/main"), port: 20007 });
+        let settings = Some(Provisioning { gate: &gate, main: Path::new("/srv/main"), port: 20007, out_dir: None });
         let station = StationJob { provision: Some(Role::Gate), station: Station::Implement, schema: Some(IMPLEMENT_SCHEMA), ..base_job(&issue, NONE) };
         let no_settings = StationJob { workspace: Some(Path::new(WORKSPACE)), ..station };
         let no_workspace = StationJob { provisioning: settings, workspace: None, ..base_job(&issue, NONE) };
@@ -507,7 +517,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let gate = gate_cfg(dir.path());
         let issue = key();
-        let settings = Provisioning { gate: &gate, main: Path::new("/srv/main"), port: 20007 };
+        let settings = Provisioning { gate: &gate, main: Path::new("/srv/main"), port: 20007, out_dir: None };
         use crate::runner::StationMode::{Default, Red};
         let ok = |station, mode, role: Option<Role>, with_settings: bool| -> Result<(), String> {
             let schema = match (station, mode) {

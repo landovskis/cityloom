@@ -51,6 +51,12 @@ pub(crate) struct Fake {
     pub(crate) shielded: RefCell<Vec<String>>,
     /// What `get_file` answers.
     pub(crate) bundle: Result<Vec<u8>, SandboxError>,
+    /// Files by their path in the sandbox: `get_file` answers these before it answers `bundle`.
+    pub(crate) files: Vec<(String, Vec<u8>)>,
+    /// What `find` (the listing of a scratch folder) prints.
+    pub(crate) find_stdout: String,
+    /// The next answers of `grep`, before 1 (no match) is used: the answer's scan first, then the outputs'.
+    pub(crate) grep_script: RefCell<Vec<i32>>,
     /// What `git rev-list --count` prints.
     pub(crate) commits: String,
     /// What `put_file` answers.
@@ -84,6 +90,9 @@ impl Fake {
             create: Ok(()),
             shielded: RefCell::default(),
             bundle: Ok(b"BUNDLE".to_vec()),
+            files: Vec::new(),
+            find_stdout: String::new(),
+            grep_script: RefCell::default(),
             commits: "2".to_string(),
             put: Ok(()),
             provision_stdout: "installing\nDATABASE_URL=postgres://treadle_gate@localhost/cityloom?host=/run/treadle-pg\n".to_string(),
@@ -160,7 +169,11 @@ impl Sandbox for Fake {
                 let status = self.script_status.iter().find(|(n, _)| *n == script_name(&argv[2])).map_or(0, |(_, s)| *s);
                 Ok(ExecOutput { status, stdout: String::new(), stderr: String::new() })
             }
-            (ExecUser::Root, "grep") => Ok(ExecOutput { status: 1, stdout: String::new(), stderr: String::new() }),
+            (ExecUser::Root, "grep") => {
+                let mut script = self.grep_script.borrow_mut();
+                Ok(ExecOutput { status: if script.is_empty() { 1 } else { script.remove(0) }, stdout: String::new(), stderr: String::new() })
+            }
+            (ExecUser::Root, "find") => Ok(ExecOutput { status: 0, stdout: self.find_stdout.clone(), stderr: String::new() }),
             (ExecUser::Root, "pgrep") => Ok(ExecOutput {
                 status: {
                     let mut script = self.pgrep_script.borrow_mut();
@@ -199,7 +212,10 @@ impl Sandbox for Fake {
 
     fn get_file(&self, name: &str, src: &str, max: u64) -> Result<Vec<u8>, SandboxError> {
         self.calls.borrow_mut().push(Call::Get { name: name.into(), src: src.into(), max });
-        self.bundle.clone()
+        match self.files.iter().find(|(path, _)| path == src) {
+            Some((_, bytes)) => Ok(bytes.clone()),
+            None => self.bundle.clone(),
+        }
     }
 }
 

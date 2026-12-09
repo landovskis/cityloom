@@ -1,6 +1,7 @@
 //! The core of Treadle, the software factory's coordinator.
 
 pub mod accept;
+pub mod accept_record;
 pub mod accept_verdict;
 pub mod approval;
 pub mod ci;

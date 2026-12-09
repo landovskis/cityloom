@@ -60,6 +60,11 @@ pub struct StationRun {
     /// The commits a writing station made after `export_from`, as a git bundle, when it answered with a valid result that
     /// is not a question and made any. Unchecked bytes from the sandbox: the import (a later task) judges them.
     pub bundle: Option<Vec<u8>>,
+    /// The product owner's reply as the validator read it (the reply text when it is the JSON object the structured result is, else
+    /// the structured result written out): the text a verdict file is made of. `None` for every other station.
+    pub reply: Option<String>,
+    /// The product owner's pictures: each plain `.png` file of its scratch folder, read out after the credential scan. Data only.
+    pub files: Vec<(String, Vec<u8>)>,
 }
 
 /// Which form of a station a job asks for. The test-writer's red mode (a failing test on a stub, answered with
@@ -261,6 +266,15 @@ fn reply<T>(value: &Value, raw: Option<&str>, parse: fn(&str) -> Result<T, Strin
     parse(&text).map(|_| ())
 }
 
+/// The text the validator read: the reply text when it is the JSON object the structured result is, else the structured result
+/// written out (what `reply` hands to the `parse_*`). Nothing is added, dropped or reordered.
+fn reply_text(value: &Value, raw: Option<&str>) -> String {
+    match raw.map(str::trim).filter(|t| t.starts_with('{')) {
+        Some(text) if serde_json::from_str::<Value>(text).is_ok_and(|parsed| &parsed == value) => text.to_string(),
+        _ => value.to_string(),
+    }
+}
+
 /// The check a station's result must pass. A station without one cannot run: its answer could not be trusted.
 fn validator(station: Station, mode: StationMode) -> Option<Validator> {
     match station {
@@ -353,6 +367,8 @@ struct Body {
     /// More fixed phrases (a stop signal, a removal error).
     notes: Vec<String>,
     bundle: Option<Vec<u8>>,
+    reply: Option<String>,
+    files: Vec<(String, Vec<u8>)>,
 }
 
 impl Body {
@@ -365,14 +381,18 @@ impl Body {
             detail: detail.into(),
             notes: Vec::new(),
             bundle: None,
+            reply: None,
+            files: Vec::new(),
         }
     }
 
-    /// This run, turned into a failure: no result and no bundle survive it.
+    /// This run, turned into a failure: no result, bundle, reply or file survives it.
     fn fail(&mut self, reason: impl Into<String>, detail: impl Into<String>) {
         self.outcome = Outcome::Failed { reason: reason.into() };
         self.result = None;
         self.bundle = None;
+        self.reply = None;
+        self.files.clear();
         self.detail = detail.into();
     }
 }
@@ -617,10 +637,11 @@ fn execute(
             }
             if job.provision.is_some() {
                 // The scan made the bundle itself (as root) and verified it; here it is only read out.
-                return match scanned {
+                let body = match scanned {
                     ScanResult::Bundle => read_bundle(sandbox, job, name, body),
                     ScanResult::NoExport | ScanResult::NoCommits => body,
                 };
+                return take_outputs(sandbox, job, name, body);
             }
             match &job.export_from {
                 Some(base) => export_bundle(sandbox, cfg, job, name, &clone, &env, base, body),
@@ -707,6 +728,26 @@ fn export_bundle(
     body
 }
 
+/// After the scan of a provisioned station that returns pictures: the scratch folder is scanned for the credential and its plain
+/// `.png` files are read out as data. Any failure refuses the whole run: nothing of it leaves.
+fn take_outputs(sandbox: &dyn Sandbox, job: &StationJob, name: &str, mut body: Body) -> Body {
+    let Some(dir) = job.provisioning.and_then(|p| p.out_dir) else { return body };
+    if body.outcome != Outcome::Succeeded || body.result.is_none() {
+        return body;
+    }
+    match crate::runner_owner::take(sandbox, name, dir) {
+        Ok(files) => body.files = files,
+        Err(crate::runner_owner::Refused::Interrupted) => {
+            let (reason, detail) = interrupted_run();
+            body.fail(reason, detail);
+        }
+        Err(crate::runner_owner::Refused::At(place)) => {
+            body.fail(format!("REFUSED credential scan: the outputs ({place})"), format!("the outputs were refused ({place})"))
+        }
+    }
+    body
+}
+
 /// Reads the finished bundle out of the sandbox, at most `max_bundle_bytes`.
 fn read_bundle(sandbox: &dyn Sandbox, job: &StationJob, name: &str, mut body: Body) -> Body {
     match sandbox.get_file(name, BUNDLE_PATH, job.max_bundle_bytes) {
@@ -752,7 +793,7 @@ fn interpret(job: &StationJob, check: Validator, status: i32, stdout: &str, pars
         (Outcome::LimitReached { reset_at }, _) => reset_at.map_or("limit reached".to_string(), |t| format!("limit reached; resets at {t}")),
         (Outcome::Succeeded, _) => String::new(),
     };
-    let mut body = Body { outcome, result: None, model, denials, detail, notes: Vec::new(), bundle: None };
+    let mut body = Body { outcome, result: None, model, denials, detail, notes: Vec::new(), bundle: None, reply: None, files: Vec::new() };
     if body.outcome != Outcome::Succeeded {
         return body;
     }
@@ -773,7 +814,12 @@ fn interpret(job: &StationJob, check: Validator, status: i32, stdout: &str, pars
             body.detail = missing.to_string();
         }
         Some(value) => match check(&value, raw.as_deref()) {
-            Ok(()) => body.result = Some(value),
+            Ok(()) => {
+                if job.station == Station::ProductOwner {
+                    body.reply = Some(reply_text(&value, raw.as_deref()));
+                }
+                body.result = Some(value);
+            }
             Err(problem) => {
                 body.outcome = Outcome::Failed { reason: clip(&format!("invalid result: {problem}"), job.secrets) };
                 body.detail = format!("invalid result: {}", field_of(&problem));
@@ -813,7 +859,17 @@ fn finish(store: &Store, cfg: &RunnerConfig, job: &StationJob, sandbox: String, 
             None
         }
     };
-    StationRun { outcome: body.outcome, result: body.result, model: body.model, denials: body.denials, sandbox, attempt_id, bundle: body.bundle }
+    StationRun {
+        outcome: body.outcome,
+        result: body.result,
+        model: body.model,
+        denials: body.denials,
+        sandbox,
+        attempt_id,
+        bundle: body.bundle,
+        reply: body.reply,
+        files: body.files,
+    }
 }
 
 /// Slack on top of the longest possible run, for clock steps and the time between the sandbox's name being drawn and
