@@ -243,6 +243,7 @@ mod tests {
                     "bash" => format!("{who} provision {}", argv[2]),
                     "git" | "cp" => format!("{who} {} {}", argv[0], argv[1]),
                     "timeout" => format!("{who} claude"),
+                    "sh" => format!("{who} sh {}", crate::runner_testkit::script_name(&argv[2])),
                     other => format!("{who} {other}"),
                 }
             }
@@ -576,7 +577,11 @@ mod tests {
 
     fn scan_labels(list: &[String]) -> Vec<String> {
         list.iter()
-            .filter(|l| ["root python3", "root pkill", "root grep", "root sh"].contains(&l.as_str()) || l.starts_with("put /opt/treadle/scan"))
+            .filter(|l| {
+                ["root python3", "root pkill", "root pgrep", "root grep"].contains(&l.as_str())
+                    || l.starts_with("root sh ")
+                    || l.starts_with("put /opt/treadle/scan")
+            })
             .cloned()
             .collect()
     }
@@ -593,9 +598,30 @@ mod tests {
         let (cred, make, claude) =
             (position(&list, "root cp /home/agent/.claude/.credentials.json"), position(&list, "root python3"), position(&list, "user claude"));
         assert!(cred < make && make < claude, "{list:#?}");
-        assert_eq!(scan_labels(&list[claude..]), ["root pkill", "root python3", "put /opt/treadle/scan/answer.txt", "root grep", "root sh"], "{list:#?}");
-        let (sh, count) = (position(&list, "root sh"), position(&list, "user git --no-replace-objects"));
-        assert!(claude < sh && sh < count, "the bundle scan is before the export: {list:#?}");
+        assert_eq!(
+            scan_labels(&list[claude..]),
+            [
+                "root pkill",
+                "root pgrep",
+                "root python3",
+                "put /opt/treadle/scan/answer.txt",
+                "root grep",
+                "root sh object",
+                "root sh bundle",
+                "root sh verify",
+                "root pgrep",
+                "root sh publish"
+            ],
+            "{list:#?}"
+        );
+        // NO code of the station's user runs once the scan has started: every exec after the model's own is root's.
+        for call in fake.calls().iter().skip(claude + 1) {
+            if let Call::Exec { user, .. } = call {
+                assert_eq!(*user, ExecUser::Root, "{call:?}");
+            }
+        }
+        // The host reads the bundle only after it was published.
+        assert!(position(&list, "root sh publish") < position(&list, "get"), "{list:#?}");
         // The answer file is the answer; the scan commands take no value from the sandbox's contents.
         let put = fake
             .calls()
@@ -611,9 +637,19 @@ mod tests {
             args("python3")[4..],
             ["/home/station/.claude/.credentials.json", "/home/station/.claude.json", "/opt/treadle/scan/secrets"].map(String::from)
         );
-        let bundle_scan = args("sh");
-        assert_eq!(bundle_scan[..3], ["sh".to_string(), "-c".to_string(), crate::runner_scan::OBJECT_SCRIPT.to_string()]);
-        assert_eq!(bundle_scan[4..], [BASE, CLONE, "/opt/treadle/scan/secrets", "/opt/treadle/scan", "/opt/treadle/scan/secrets-after"].map(String::from));
+        let shs: Vec<Vec<String>> =
+            fake.calls().into_iter().filter_map(|c| if let Call::Exec { argv, .. } = c { (argv[0] == "sh").then_some(argv) } else { None }).collect();
+        use crate::runner_scan::{BUNDLE_SCRIPT, OBJECT_SCRIPT, PUBLISH_SCRIPT, VERIFY_SCRIPT};
+        let common = [BASE, CLONE, "/opt/treadle/scan/secrets", "/opt/treadle/scan", "/opt/treadle/scan/secrets-after"].map(String::from);
+        assert_eq!(shs.len(), 4);
+        for (argv, script) in shs.iter().zip([OBJECT_SCRIPT, BUNDLE_SCRIPT, VERIFY_SCRIPT, PUBLISH_SCRIPT]) {
+            assert_eq!(argv[..4], ["sh", "-c", script, "sh"].map(String::from));
+        }
+        assert_eq!(shs[0][4..], common);
+        // The scanned commit is what the bundle and its verification are given.
+        assert_eq!(shs[1][4..], [common.as_slice(), &[HEAD.to_string()]].concat());
+        assert_eq!(shs[2][4..], shs[1][4..]);
+        assert_eq!(shs[3][4..], ["/opt/treadle/scan", "/tmp/out.bundle"].map(String::from));
         assert_eq!(args("grep"), ["grep", "-aFq", "-f", "/opt/treadle/scan/secrets", "-f", "/opt/treadle/scan/secrets-after", "/opt/treadle/scan/answer.txt"]);
         // The list is made again after the model's processes are gone, to a second file (the first stays: the files may have been changed).
         let pythons: Vec<Vec<String>> =
@@ -703,42 +739,71 @@ mod tests {
         assert_eq!(reason(&run), "REFUSED credential scan: answer");
         let list = labels(&fake);
         assert_eq!(list.iter().filter(|l| *l == "root pkill").count(), 20);
-        assert!(!list.iter().any(|l| l == "root grep" || l == "root sh" || l == "get"), "{list:#?}");
+        assert!(!list.iter().any(|l| l == "root grep" || l.starts_with("root sh") || l == "get"), "{list:#?}");
     }
 
     #[test]
-    fn the_export_bundles_exactly_the_scanned_commit_with_the_replace_refs_off() {
+    fn the_bundle_is_made_verified_and_published_by_root_and_only_a_good_one_is_read() {
         let (_dir, store) = new_store();
+        // The scanned commit is the one the bundle and its check are given.
         let mut fake = implementer_fake();
         let scanned = "0123456789abcdef0123456789abcdef01234567".to_string();
         fake.scan_head = scanned.clone();
         let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
         assert_eq!(run.outcome, Outcome::Succeeded);
-        let gits: Vec<Vec<String>> = fake
+        assert!(run.bundle.is_some());
+        let bundle_args = fake
             .calls()
             .into_iter()
-            .filter_map(|c| if let Call::Exec { argv, user: ExecUser::Uid(_), .. } = c { (argv[0] == "git").then_some(argv) } else { None })
-            .collect();
-        let range = format!("{BASE}..HEAD");
-        let expected: Vec<Vec<String>> = [
-            vec!["git", "--no-replace-objects", "update-ref", "--no-deref", "HEAD", &scanned],
-            vec!["git", "--no-replace-objects", "rev-list", "--count", &range],
-            vec!["git", "--no-replace-objects", "bundle", "create", "/tmp/out.bundle", &range],
-        ]
-        .iter()
-        .map(|c| c.iter().map(|a| a.to_string()).collect())
-        .collect();
-        assert_eq!(gits, expected, "every git of the export, as the restricted user, carries --no-replace-objects");
-        // The pin comes after the scan and before the count.
+            .find_map(|c| {
+                if let Call::Exec { argv, .. } = c {
+                    (argv[0] == "sh" && crate::runner_testkit::script_name(&argv[2]) == "bundle").then_some(argv)
+                } else {
+                    None
+                }
+            })
+            .unwrap();
+        assert_eq!(bundle_args.last(), Some(&scanned));
+        // No git of the station's user at all: root made the bundle.
+        assert!(!labels(&fake).iter().any(|l| l.starts_with("user git")), "{:#?}", labels(&fake));
+        // Each failure of the export steps refuses, publishes nothing and reads nothing.
+        type Breaks = Box<dyn Fn(&mut Fake)>;
+        let cases: Vec<(&str, Breaks)> = vec![
+            ("bundle fails", Box::new(|f| f.script_status = vec![("bundle", 3)])),
+            ("the bundle's head is not the scanned commit", Box::new(|f| f.script_status = vec![("verify", 5)])),
+            ("a value is in the bundle", Box::new(|f| f.script_status = vec![("verify", 6)])),
+            ("verify fails", Box::new(|f| f.script_status = vec![("verify", 3)])),
+            ("a process of the station's user is left", Box::new(|f| *f.pgrep_script.borrow_mut() = vec![1, 0])),
+            ("pgrep fails", Box::new(|f| *f.pgrep_script.borrow_mut() = vec![1, 2])),
+            ("publish fails", Box::new(|f| f.script_status = vec![("publish", 3)])),
+        ];
+        for (what, set) in cases {
+            let mut fake = implementer_fake();
+            set(&mut fake);
+            let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+            assert_eq!(reason(&run), "REFUSED credential scan: bundle", "{what}");
+            assert!(run.bundle.is_none() && run.result.is_none(), "{what}");
+            let list = labels(&fake);
+            assert!(!list.contains(&"get".to_string()), "{what}");
+            if what == "a process of the station's user is left" || what == "pgrep fails" {
+                assert!(!list.contains(&"root sh publish".to_string()), "{what}: nothing is published");
+            }
+        }
+        // No commits: no bundle, no verification, no publication, and the run is still the station's answer.
+        let mut fake = implementer_fake();
+        fake.script_status = vec![("bundle", 4)];
+        let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+        assert_eq!(run.outcome, Outcome::Succeeded);
+        assert!(run.bundle.is_none());
         let list = labels(&fake);
-        assert!(position(&list, "root sh") < position(&list, "user git --no-replace-objects"), "{list:#?}");
+        assert!(!list.contains(&"root sh verify".to_string()) && !list.contains(&"root sh publish".to_string()) && !list.contains(&"get".to_string()));
         // A scan that prints no commit (or something else) is no scan: no export.
         for printed in ["", "not-a-sha", "ABCDEF0123456789abcdef0123456789abcdef01", "0123456789abcdef"] {
             let mut fake = implementer_fake();
             fake.scan_head = printed.into();
             let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
             assert_eq!(reason(&run), "REFUSED credential scan: bundle", "{printed:?}");
-            assert!(!labels(&fake).iter().any(|l| l.starts_with("user git") || l == "get"));
+            assert!(!labels(&fake).iter().any(|l| l.starts_with("root sh bundle") || l == "get"));
         }
     }
 
@@ -748,7 +813,7 @@ mod tests {
         let fake = Fake::answering(done(stream(&format!(r#"{{"verdict":"cannot-judge","head":"{HEAD}","reason":"r"}}"#), "[]", false, "ok")));
         run_provisioned(&fake, &store, Station::ProductOwner, Role::App);
         let scans = scan_labels(&labels(&fake));
-        assert_eq!(scans[scans.len() - 4..], ["root pkill", "root python3", "put /opt/treadle/scan/answer.txt", "root grep"]);
+        assert_eq!(scans[scans.len() - 4..], ["root pgrep", "root python3", "put /opt/treadle/scan/answer.txt", "root grep"]);
     }
 
     #[test]

@@ -25,7 +25,7 @@ use treadle_core::triage;
 use crate::claude_cmd::{StationCommand, UNSET_ENV, allowed_tools, build, new_nonce, station_prompt, writes};
 use crate::config::RunnerConfig;
 use crate::runner_provision::{Provisioning, Role, provision_model_sandbox};
-use crate::runner_scan::{Refusal, export_steps, scan_run};
+use crate::runner_scan::{Refusal, ScanResult, scan_run};
 use crate::sandbox::{CREATE_TIMEOUT, ExecUser, QUICK_TIMEOUT, Sandbox, SandboxError, SandboxSpec, TRANSFER_TIMEOUT};
 use crate::store::{StationAttempt, Store};
 
@@ -43,7 +43,7 @@ const CLAUDE_BACKSTOP_SLACK_SECS: u64 = 60;
 /// How much of a reason, an error or a note is kept in the attempt row.
 const DETAIL_MAX_CHARS: usize = 200;
 /// Where a writing station's commits are bundled inside its sandbox, and read from. A full file path.
-const BUNDLE_PATH: &str = "/tmp/out.bundle";
+pub(crate) const BUNDLE_PATH: &str = "/tmp/out.bundle";
 
 /// What one station run came to. `result` is set only for a `Succeeded` run, and has passed the station's validator.
 #[derive(Debug, Clone, PartialEq)]
@@ -593,7 +593,7 @@ fn execute(
             let mut body = interpret(job, check, output.status, &output.stdout, parse);
             // A provisioned station's answer and commits are scanned for the model's credential before anything leaves; the commit
             // that was scanned is the one that is exported.
-            let mut scanned: Option<String> = None;
+            let mut scanned = ScanResult::NoExport;
             if job.provision.is_some()
                 && let Some(result) = &body.result
             {
@@ -615,8 +615,15 @@ fn execute(
                     }
                 }
             }
+            if job.provision.is_some() {
+                // The scan made the bundle itself (as root) and verified it; here it is only read out.
+                return match scanned {
+                    ScanResult::Bundle => read_bundle(sandbox, job, name, body),
+                    ScanResult::NoExport | ScanResult::NoCommits => body,
+                };
+            }
             match &job.export_from {
-                Some(base) => export_bundle(sandbox, cfg, job, name, &clone, &env, base, scanned.as_deref(), body),
+                Some(base) => export_bundle(sandbox, cfg, job, name, &clone, &env, base, body),
                 None => body,
             }
         }
@@ -665,31 +672,18 @@ fn export_bundle(
     clone: &str,
     env: &[(String, String)],
     base: &str,
-    scanned: Option<&str>,
     mut body: Body,
 ) -> Body {
     let answered = body.outcome == Outcome::Succeeded && body.result.as_ref().is_some_and(|v| v.get("question").is_none());
     if !answered {
         return body;
     }
-    let steps = export_steps(base, scanned, BUNDLE_PATH);
-    let run = |argv: &[String]| sandbox.exec(name, ExecUser::Uid(cfg.restricted_uid), env, Some(clone), argv, STEP_TIMEOUT);
-    // A scanned commit is pinned first: HEAD is then exactly what was scanned, whatever has moved it since.
-    if let Some(pin) = &steps.pin {
-        match run(pin) {
-            Ok(output) if output.status == 0 => {}
-            Err(SandboxError::Interrupted) => {
-                let (reason, detail) = interrupted_run();
-                body.fail(reason, detail);
-                return body;
-            }
-            _ => {
-                body.fail("the scanned commit could not be pinned in the sandbox", "the scanned commit could not be pinned");
-                return body;
-            }
-        }
-    }
-    let counted = match run(&steps.count) {
+    let range = format!("{base}..HEAD");
+    let run = |argv: &[&str]| {
+        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
+        sandbox.exec(name, ExecUser::Uid(cfg.restricted_uid), env, Some(clone), &argv, STEP_TIMEOUT)
+    };
+    let counted = match run(&["git", "rev-list", "--count", &range]) {
         Ok(output) if output.status == 0 => output.stdout.trim().parse::<u64>().ok(),
         Err(SandboxError::Interrupted) => {
             let (reason, detail) = interrupted_run();
@@ -701,24 +695,28 @@ fn export_bundle(
     match counted {
         None => body.fail("the commits could not be counted in the sandbox", "the commits could not be counted"),
         Some(0) => {}
-        Some(_) => match run(&steps.bundle) {
-            Ok(output) if output.status == 0 => match sandbox.get_file(name, BUNDLE_PATH, job.max_bundle_bytes) {
-                Ok(bytes) => body.bundle = Some(bytes),
-                Err(SandboxError::Interrupted) => {
-                    let (reason, detail) = interrupted_run();
-                    body.fail(reason, detail);
-                }
-                Err(e) => body.fail(
-                    format!("the commit bundle could not be read from the sandbox: {}", clip(&describe(&e), job.secrets)),
-                    "the commit bundle could not be read",
-                ),
-            },
+        Some(_) => match run(&["git", "bundle", "create", BUNDLE_PATH, &range]) {
+            Ok(output) if output.status == 0 => body = read_bundle(sandbox, job, name, body),
             Err(SandboxError::Interrupted) => {
                 let (reason, detail) = interrupted_run();
                 body.fail(reason, detail);
             }
             _ => body.fail("the commits could not be bundled in the sandbox", "the commits could not be bundled"),
         },
+    }
+    body
+}
+
+/// Reads the finished bundle out of the sandbox, at most `max_bundle_bytes`.
+fn read_bundle(sandbox: &dyn Sandbox, job: &StationJob, name: &str, mut body: Body) -> Body {
+    match sandbox.get_file(name, BUNDLE_PATH, job.max_bundle_bytes) {
+        Ok(bytes) => body.bundle = Some(bytes),
+        Err(SandboxError::Interrupted) => {
+            let (reason, detail) = interrupted_run();
+            body.fail(reason, detail);
+        }
+        Err(e) => body
+            .fail(format!("the commit bundle could not be read from the sandbox: {}", clip(&describe(&e), job.secrets)), "the commit bundle could not be read"),
     }
     body
 }

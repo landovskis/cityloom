@@ -10,6 +10,7 @@
 use std::time::Duration;
 
 use crate::gate_sandbox::CLONE;
+use crate::runner::BUNDLE_PATH;
 use crate::sandbox::{ExecUser, Sandbox, SandboxError};
 
 pub(crate) const SCAN_DIR: &str = "/opt/treadle/scan";
@@ -59,9 +60,23 @@ with os.fdopen(descriptor, "w") as handle:
     handle.write("\n".join(sorted(f for f in forms if len(f) >= 16)) + "\n")
 "#;
 
-/// `sh -c` script run as root: `$1` the base, `$2` the repository, `$3` and `$5` the two lists, `$4` the scan directory.
-///
-/// With the replace refs off (`--no-replace-objects`: `refs/replace/*` would otherwise make the scan walk other commits than the
+/// The start of every root script: `$1` the base, `$2` the repository (its `.git` is the git directory), `$3` and `$5` the two lists,
+/// `$4` the scan directory; every `GIT_*` variable dropped and the system and global configuration off; `g` is git against the
+/// clone with the replace refs off and every option that could name a program to run set to nothing.
+macro_rules! prelude {
+    () => {
+        r#"base="$1"; repo="$2"; list="$3"; dir="$4"; list_after="$5"
+for name in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_TERMINAL_PROMPT=0 HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent
+g() {
+  git --no-replace-objects --git-dir="$repo/.git" -c safe.directory='*' -c core.fsmonitor= -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null \
+      -c core.alternateRefsCommand= -c core.pager=cat -c core.sshCommand=false -c gpg.program=false -c credential.helper= "$@"
+}
+"#
+    };
+}
+
+/// `sh -c` script run as root: the object scan. With the replace refs off (`--no-replace-objects`: `refs/replace/*` would otherwise make the scan walk other commits than the
 /// export holds). On a clean result it prints the commit it scanned, which the export bundles.
 ///
 /// An OBJECT scan, not a diff: it runs no diff, textconv, attribute, filter or hook machinery. `rev-list --objects HEAD ^BASE` names
@@ -71,15 +86,10 @@ with os.fdopen(descriptor, "w") as handle:
 /// configuration off, every `GIT_*` variable dropped, and the options that could run a program named empty (`-c` beats the repository's
 /// own `.git/config`, the one file this cannot switch off; see RULING 13 in the report for why no key left in it runs anything for
 /// `rev-parse`, `rev-list` and `cat-file`). Exit 0: a value is in it; 1: none; 2: grep failed; 3: a git step failed.
-pub(crate) const OBJECT_SCRIPT: &str = r#"base="$1"; repo="$2"; list="$3"; dir="$4"; list_after="$5"
-for name in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
-export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_TERMINAL_PROMPT=0 HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent
-ids="$dir/ids.txt"; names="$dir/names.txt"; dump="$dir/objects.txt"
+pub(crate) const OBJECT_SCRIPT: &str = concat!(
+    prelude!(),
+    r#"ids="$dir/ids.txt"; names="$dir/names.txt"; dump="$dir/objects.txt"
 clean() { rm -f "$ids" "$names" "$dump"; }
-g() {
-  git --no-replace-objects --git-dir="$repo/.git" -c safe.directory='*' -c core.fsmonitor= -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null \
-      -c core.alternateRefsCommand= -c core.pager=cat -c core.sshCommand=false -c gpg.program=false -c credential.helper= "$@"
-}
 head=$(g rev-parse --verify --end-of-options "HEAD^{commit}") || { clean; exit 3; }
 g rev-list --objects --end-of-options "$head" "^$base" > "$names" || { clean; exit 3; }
 sed 's/ .*//' "$names" > "$ids" || { clean; exit 3; }
@@ -89,7 +99,64 @@ status=$?
 clean
 # Clean: the commit that was scanned, for the export to bundle exactly it.
 if [ "$status" -eq 1 ]; then printf '%s\n' "$head"; fi
-exit $status"#;
+exit $status"#
+);
+
+/// `sh -c` script run as root, after a clean object scan: `$1`..`$5` as above and `$6` the scanned commit (full hex). Pins `HEAD` to
+/// it (root git, hooks off, replace refs off: no program of the repository runs) and bundles `BASE..HEAD` into `$4/out.bundle`, a
+/// directory only root can enter. Exit 0: bundled; 4: no commits in the range (nothing to export); anything else: failure.
+pub(crate) const BUNDLE_SCRIPT: &str = concat!(
+    prelude!(),
+    r#"head="$6"; out="$dir/out.bundle"
+case "$head" in ""|*[!0-9a-f]*) exit 3;; esac
+if [ "${#head}" -ne 40 ] && [ "${#head}" -ne 64 ]; then exit 3; fi
+rm -f "$out"
+g update-ref --no-deref HEAD "$head" || exit 3
+count=$(g rev-list --count --end-of-options "$head" "^$base") || exit 3
+case "$count" in ""|*[!0-9]*) exit 3;; esac
+[ "$count" -gt 0 ] || exit 4
+g bundle create "$out" "$base..HEAD" > /dev/null 2>&1 || { rm -f "$out"; exit 3; }"#
+);
+
+/// `sh -c` script run as root on the FINISHED bundle (`$4/out.bundle`; arguments as for the bundle script): the bundle must have
+/// exactly one head, `<scanned> HEAD`; it is unbundled into a fresh scratch repository (which borrows the clone's objects for the
+/// prerequisites only) and every object of the bundle's own pack, reachable or not, is scanned with both lists. Exit 0: verified;
+/// 5: the head is not the scanned commit; 6: a value is in the bundle; anything else: failure.
+pub(crate) const VERIFY_SCRIPT: &str = concat!(
+    prelude!(),
+    r#"head="$6"; out="$dir/out.bundle"; scratch="$dir/scratch.git"; idx="$dir/bundle-idx.txt"; ids="$dir/bundle-ids.txt"; dump="$dir/bundle-objects.txt"
+clean() { rm -rf "$scratch" "$idx" "$ids" "$dump"; }
+case "$head" in ""|*[!0-9a-f]*) exit 3;; esac
+rm -rf "$scratch"
+git init --bare -q --template= "$scratch" || { clean; exit 3; }
+printf '%s\n' "$repo/.git/objects" > "$scratch/objects/info/alternates" || { clean; exit 3; }
+s() { git --no-replace-objects --git-dir="$scratch" -c core.hooksPath=/dev/null "$@"; }
+heads=$(s bundle list-heads "$out") || { clean; exit 5; }
+[ "$heads" = "$head HEAD" ] || { clean; exit 5; }
+s bundle unbundle "$out" > /dev/null || { clean; exit 3; }
+: > "$ids"
+for pack in "$scratch"/objects/pack/pack-*.idx; do
+  [ -f "$pack" ] || { clean; exit 3; }
+  s show-index < "$pack" > "$idx" || { clean; exit 3; }
+  sed 's/^[0-9]* \([0-9a-f]*\).*/\1/' "$idx" >> "$ids" || { clean; exit 3; }
+done
+[ -s "$ids" ] || { clean; exit 3; }
+s cat-file --batch < "$ids" > "$dump" || { clean; exit 3; }
+grep -aFq -f "$list" -f "$list_after" "$dump"
+status=$?
+clean
+case "$status" in 0) exit 6;; 1) exit 0;; *) exit 2;; esac"#
+);
+
+/// `sh -c` script run as root last: `$1` the scan directory, `$2` where the host reads the bundle. Copies the verified bundle to a
+/// fresh file made next to the target (created exclusively, so a link planted at its name is not followed) and renames it over the
+/// target (atomic; a link at the target is replaced, not followed).
+pub(crate) const PUBLISH_SCRIPT: &str = r#"dir="$1"; target="$2"; out="$dir/out.bundle"
+[ -f "$out" ] || exit 3
+tmp=$(mktemp "$target.XXXXXX") || exit 3
+if cp "$out" "$tmp" && chmod 0644 "$tmp" && mv -f "$tmp" "$target"; then rm -f "$out"; exit 0; fi
+rm -f "$tmp"
+exit 3"#;
 
 /// Why a scan step stopped the run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -97,6 +164,17 @@ pub(crate) enum Refusal {
     Interrupted,
     /// Where: `list`, `answer` or `bundle`.
     At(&'static str),
+}
+
+/// What the scan left for the export.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ScanResult {
+    /// Nothing is exported (a station that exports nothing, or one that asked a question).
+    NoExport,
+    /// A station that exports made no commits: no bundle.
+    NoCommits,
+    /// The verified bundle is at `BUNDLE_PATH`.
+    Bundle,
 }
 
 const SCAN_TIMEOUT: Duration = Duration::from_secs(120);
@@ -146,7 +224,7 @@ const KILL_TRIES: u32 = 20;
 /// forks as fast as it is killed, or is stuck, refuses the run), makes the list of the credential's values again (a token the CLI
 /// refreshed during the run is in the files now; the first list stays too, in case the files were changed), then scans the answer
 /// and, when `export_base` is given, the objects of the commits about to be exported.
-pub(crate) fn scan_run(sandbox: &dyn Sandbox, uid: u32, name: &str, answer: &str, export_base: Option<&str>) -> Result<Option<String>, Refusal> {
+pub(crate) fn scan_run(sandbox: &dyn Sandbox, uid: u32, name: &str, answer: &str, export_base: Option<&str>) -> Result<ScanResult, Refusal> {
     let uid = uid.to_string();
     let mut none_left = false;
     for _ in 0..KILL_TRIES {
@@ -176,41 +254,40 @@ pub(crate) fn scan_run(sandbox: &dyn Sandbox, uid: u32, name: &str, answer: &str
     if root(sandbox, name, &args(&["grep", "-aFq", "-f", LIST_PATH, "-f", LIST_AFTER_PATH, ANSWER_PATH]), "answer")? != 1 {
         return Err(Refusal::At("answer"));
     }
-    let Some(base) = export_base else { return Ok(None) };
-    let (status, printed) = root_output(sandbox, name, &args(&["sh", "-c", OBJECT_SCRIPT, "sh", base, CLONE, LIST_PATH, SCAN_DIR, LIST_AFTER_PATH]), "bundle")?;
+    let Some(base) = export_base else { return Ok(ScanResult::NoExport) };
+    let script = |script: &str, extra: &[&str]| {
+        let mut argv = args(&["sh", "-c", script, "sh"]);
+        argv.extend(extra.iter().map(|a| a.to_string()));
+        argv
+    };
+    let git_args = |head: &str| [base, CLONE, LIST_PATH, SCAN_DIR, LIST_AFTER_PATH, head].map(String::from);
+    let (status, printed) = root_output(sandbox, name, &script(OBJECT_SCRIPT, &[base, CLONE, LIST_PATH, SCAN_DIR, LIST_AFTER_PATH]), "bundle")?;
     if status != 1 {
         return Err(Refusal::At("bundle"));
     }
     // The commit that was scanned: no commit printed is no scan.
-    printed_commit(&printed).map(Some).ok_or(Refusal::At("bundle"))
-}
-
-/// The git commands of the export, run by the restricted user in the clone.
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct ExportSteps {
-    /// Points `HEAD` at the scanned commit (detached); none for an export that was not scanned.
-    pub pin: Option<Vec<String>>,
-    pub count: Vec<String>,
-    pub bundle: Vec<String>,
-}
-
-/// The export of `BASE..HEAD` into `bundle_path`. With a scanned commit (`tip`), `HEAD` is first pinned to it and every git carries
-/// `--no-replace-objects`, so that what is bundled is the commit that was scanned (not what a replace ref or a moved `HEAD` says).
-/// The bundle's one ref stays `HEAD`, as the import requires. Without one, the plain commands the other stations have always had.
-pub(crate) fn export_steps(base: &str, tip: Option<&str>, bundle_path: &str) -> ExportSteps {
-    let range = format!("{base}..HEAD");
-    let Some(tip) = tip else {
-        return ExportSteps {
-            pin: None,
-            count: args(&["git", "rev-list", "--count", &range]),
-            bundle: args(&["git", "bundle", "create", bundle_path, &range]),
-        };
-    };
-    ExportSteps {
-        pin: Some(args(&["git", "--no-replace-objects", "update-ref", "--no-deref", "HEAD", tip])),
-        count: args(&["git", "--no-replace-objects", "rev-list", "--count", &range]),
-        bundle: args(&["git", "--no-replace-objects", "bundle", "create", bundle_path, &range]),
+    let head = printed_commit(&printed).ok_or(Refusal::At("bundle"))?;
+    let git_args = git_args(&head);
+    let git_args: Vec<&str> = git_args.iter().map(String::as_str).collect();
+    // From here to the end, root does everything: no code of the station's user runs after the scan. Root pins HEAD to the scanned
+    // commit and bundles it into its own directory, then the finished bundle is unbundled into a scratch repository and scanned
+    // again (what leaves is what was scanned), and only then, with nobody of the station's user left, it is put where the host reads.
+    match root(sandbox, name, &script(BUNDLE_SCRIPT, &git_args), "bundle")? {
+        0 => {}
+        // No commits to export: no bundle, as for any station.
+        4 => return Ok(ScanResult::NoCommits),
+        _ => return Err(Refusal::At("bundle")),
     }
+    if root(sandbox, name, &script(VERIFY_SCRIPT, &git_args), "bundle")? != 0 {
+        return Err(Refusal::At("bundle"));
+    }
+    if root(sandbox, name, &args(&["pgrep", "-u", &uid]), "bundle")? != 1 {
+        return Err(Refusal::At("bundle"));
+    }
+    if root(sandbox, name, &script(PUBLISH_SCRIPT, &[SCAN_DIR, BUNDLE_PATH]), "bundle")? != 0 {
+        return Err(Refusal::At("bundle"));
+    }
+    Ok(ScanResult::Bundle)
 }
 
 #[cfg(test)]
@@ -443,8 +520,27 @@ mod tests {
         assert_eq!(run_object_scan(&repo.path(), &repo.base, &repo.list(), &repo.scan_dir()), (0, String::new()));
     }
 
+    /// Runs one of the root scripts the way the runner does: `sh -c SCRIPT sh BASE REPO LIST DIR LIST_AFTER [HEAD]`.
+    fn run_script(script: &str, repo: &Repo, head: Option<&str>) -> (i32, String) {
+        let mut command = Command::new("sh");
+        command.args(["-c", script, "sh", &repo.base]).arg(repo.path()).arg(repo.list()).arg(repo.scan_dir()).arg(repo.list());
+        if let Some(head) = head {
+            command.arg(head);
+        }
+        let out = command.output().unwrap();
+        (out.status.code().unwrap(), String::from_utf8(out.stdout).unwrap())
+    }
+
+    fn out_bundle(repo: &Repo) -> std::path::PathBuf {
+        repo.scan_dir().join("out.bundle")
+    }
+
+    fn list_heads(repo: &Repo, bundle: &std::path::Path) -> String {
+        repo.git(&["bundle", "list-heads", &bundle.display().to_string()])
+    }
+
     /// A clean commit Y and a dirty commit X (adds the token) on top of the base, and `git replace X Y`.
-    fn replaced() -> (Repo, String, String) {
+    fn replaced() -> (Repo, String) {
         let repo = repo();
         repo.write("a.txt", b"one\nclean\n");
         repo.commit("clean");
@@ -454,34 +550,17 @@ mod tests {
         repo.commit("dirty");
         let dirty = repo.git(&["rev-parse", "HEAD"]);
         repo.git(&["replace", &dirty, &clean]);
-        (repo, dirty, clean)
-    }
-
-    fn run_steps(repo: &Repo, argv: &[String]) -> String {
-        let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
-        repo.git(&args)
+        (repo, dirty)
     }
 
     #[test]
     fn a_replace_ref_neither_hides_the_value_from_the_scan_nor_changes_what_is_bundled() {
-        let (repo, dirty, clean) = replaced();
-        // The replacement is honoured by a plain git: the clean commit is what HEAD shows.
-        assert_eq!(repo.git(&["rev-parse", "HEAD"]), dirty);
-        assert!(!repo.git(&["cat-file", "-p", &dirty]).contains("dirty"), "git shows the replacement");
+        let (repo, dirty) = replaced();
         let (code, printed) = run_object_scan(&repo.path(), &repo.base, &repo.list(), &repo.scan_dir());
         assert_eq!((code, printed.as_str()), (0, ""), "the value is found behind the replace ref");
-        // Had the scan been clean, the export is exactly the scanned commit, made with the replace refs off.
-        let steps = export_steps(&repo.base, Some(&dirty), "/unused");
-        assert!(steps.count.contains(&"--no-replace-objects".to_string()) && steps.bundle.contains(&"--no-replace-objects".to_string()));
-        assert!(steps.pin.as_ref().unwrap().contains(&"--no-replace-objects".to_string()));
-        assert!(steps.pin.as_ref().unwrap().contains(&dirty));
-        let bundle = repo.dir.path().join("out.bundle");
-        let mut bundle_steps = steps.bundle.clone();
-        *bundle_steps.iter_mut().find(|a| *a == "/unused").unwrap() = bundle.display().to_string();
-        let _ = clean;
-        run_steps(&repo, steps.pin.as_ref().unwrap());
-        run_steps(&repo, &bundle_steps);
-        assert_eq!(repo.git(&["bundle", "list-heads", &bundle.display().to_string()]), format!("{dirty} HEAD"));
+        // Had it been clean, the bundle is the commit that was scanned, whatever the replace ref says.
+        assert_eq!(run_script(BUNDLE_SCRIPT, &repo, Some(&dirty)).0, 0);
+        assert_eq!(list_heads(&repo, &out_bundle(&repo)), format!("{dirty} HEAD"));
     }
 
     #[test]
@@ -492,21 +571,145 @@ mod tests {
         let scanned = repo.git(&["rev-parse", "HEAD"]);
         let (code, printed) = run_object_scan(&repo.path(), &repo.base, &repo.list(), &repo.scan_dir());
         assert_eq!((code, printed.trim()), (1, scanned.as_str()));
-        // After the scan, a commit with the value is made and HEAD moves to it.
         repo.write("b.txt", format!("{TOKEN}\n").as_bytes());
         repo.commit("late");
         assert_ne!(repo.git(&["rev-parse", "HEAD"]), scanned);
-        let bundle = repo.dir.path().join("out.bundle").display().to_string();
-        let steps = export_steps(&repo.base, Some(&scanned), &bundle);
-        run_steps(&repo, steps.pin.as_ref().unwrap());
-        assert_eq!(run_steps(&repo, &steps.count), "1");
-        run_steps(&repo, &steps.bundle);
-        assert_eq!(repo.git(&["bundle", "list-heads", &bundle]), format!("{scanned} HEAD"));
-        // An export that was not scanned (the other stations) is the plain commands it always was.
-        let plain = export_steps(&repo.base, None, &bundle);
-        assert_eq!(plain.pin, None);
-        assert_eq!(plain.count, ["git", "rev-list", "--count", &format!("{}..HEAD", repo.base)]);
-        assert_eq!(plain.bundle, ["git", "bundle", "create", &bundle, &format!("{}..HEAD", repo.base)]);
+        assert_eq!(run_script(BUNDLE_SCRIPT, &repo, Some(&scanned)).0, 0);
+        assert_eq!(list_heads(&repo, &out_bundle(&repo)), format!("{scanned} HEAD"));
+        assert_eq!(run_script(VERIFY_SCRIPT, &repo, Some(&scanned)).0, 0, "the finished bundle verifies and is clean");
+    }
+
+    #[test]
+    fn no_hook_of_the_repository_runs_while_root_pins_and_bundles() {
+        let repo = repo();
+        repo.write("a.txt", b"one\ntwo\n");
+        repo.commit("scanned");
+        let scanned = repo.git(&["rev-parse", "HEAD"]);
+        let markers = repo.dir.path().join("markers");
+        std::fs::create_dir_all(&markers).unwrap();
+        let hooks = [repo.path().join(".git/hooks"), repo.dir.path().join("evil-hooks")];
+        for dir in &hooks {
+            std::fs::create_dir_all(dir).unwrap();
+            for hook in
+                ["reference-transaction", "pre-auto-gc", "post-checkout", "post-update", "update", "pre-push", "post-merge", "pre-rebase", "post-rewrite"]
+            {
+                let file = dir.join(hook);
+                std::fs::write(&file, format!("#!/bin/sh\ntouch {}/{hook}\n", markers.display())).unwrap();
+                std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+        }
+        // The repository's own configuration points at the planted hooks and at a program for every program setting.
+        let config = repo.path().join(".git/config");
+        let mut text = std::fs::read_to_string(&config).unwrap();
+        text.push_str(&format!("[core]\n\thooksPath = {}\n\tfsmonitor = {}/fsmonitor\n", hooks[1].display(), markers.display()));
+        std::fs::write(&config, text).unwrap();
+        assert_eq!(run_object_scan(&repo.path(), &repo.base, &repo.list(), &repo.scan_dir()).0, 1);
+        assert_eq!(run_script(BUNDLE_SCRIPT, &repo, Some(&scanned)).0, 0);
+        assert_eq!(run_script(VERIFY_SCRIPT, &repo, Some(&scanned)).0, 0);
+        assert_eq!(std::fs::read_dir(&markers).unwrap().count(), 0, "no hook or program of the repository ran");
+        // HEAD was pinned by root (the hook for refs did not run), and the bundle holds the scanned commit.
+        assert_eq!(list_heads(&repo, &out_bundle(&repo)), format!("{scanned} HEAD"));
+    }
+
+    #[test]
+    fn a_range_with_no_commits_is_exit_4_and_a_bad_head_is_exit_3() {
+        let repo = repo();
+        assert_eq!(run_script(BUNDLE_SCRIPT, &repo, Some(&repo.base)).0, 4);
+        assert!(!out_bundle(&repo).exists());
+        repo.write("a.txt", b"one\ntwo\n");
+        repo.commit("x");
+        for bad in ["", "not-hex", "ABCDEF", "0123456789abcdef", "0123456789abcdef0123456789abcdef01234567"] {
+            assert_eq!(run_script(BUNDLE_SCRIPT, &repo, Some(bad)).0, 3, "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn the_finished_bundle_is_scanned_again_and_must_have_exactly_the_scanned_head() {
+        let repo = repo();
+        repo.write("a.txt", b"one\ntwo\n");
+        repo.commit("clean");
+        let clean = repo.git(&["rev-parse", "HEAD"]);
+        assert_eq!(run_script(BUNDLE_SCRIPT, &repo, Some(&clean)).0, 0);
+        let good = std::fs::read(out_bundle(&repo)).unwrap();
+        // A bundle whose head is another commit than the scanned one (a swapped file): refused.
+        repo.write("b.txt", format!("{TOKEN}\n").as_bytes());
+        repo.commit("dirty");
+        let dirty = repo.git(&["rev-parse", "HEAD"]);
+        assert_eq!(run_script(BUNDLE_SCRIPT, &repo, Some(&dirty)).0, 0);
+        let swapped = std::fs::read(out_bundle(&repo)).unwrap();
+        assert_eq!(run_script(VERIFY_SCRIPT, &repo, Some(&clean)).0, 5, "the head is not the scanned commit");
+        // The same bundle with the dirty commit as the scanned one: its content is scanned and found.
+        assert_eq!(run_script(VERIFY_SCRIPT, &repo, Some(&dirty)).0, 6);
+        // The good bundle verifies.
+        std::fs::write(out_bundle(&repo), &good).unwrap();
+        assert_eq!(run_script(VERIFY_SCRIPT, &repo, Some(&clean)).0, 0);
+        assert_ne!(good, swapped);
+        // Not a bundle, or none at all.
+        std::fs::write(out_bundle(&repo), b"not a bundle").unwrap();
+        assert_ne!(run_script(VERIFY_SCRIPT, &repo, Some(&clean)).0, 0);
+        std::fs::remove_file(out_bundle(&repo)).unwrap();
+        assert_ne!(run_script(VERIFY_SCRIPT, &repo, Some(&clean)).0, 0);
+        assert_eq!(std::fs::read_dir(repo.scan_dir()).unwrap().count(), 0, "the scratch files are removed");
+    }
+
+    #[test]
+    fn a_value_in_the_bundles_pack_that_no_commit_reaches_is_found() {
+        let repo = repo();
+        repo.write("a.txt", b"one\ntwo\n");
+        repo.commit("clean");
+        let clean = repo.git(&["rev-parse", "HEAD"]);
+        // A bundle by hand: the clean commit's objects plus a blob with the value that nothing points at.
+        let blob = {
+            let mut child = Command::new("git")
+                .arg("-C")
+                .arg(repo.path())
+                .args(["hash-object", "-w", "--stdin"])
+                .stdin(std::process::Stdio::piped())
+                .stdout(std::process::Stdio::piped())
+                .spawn()
+                .unwrap();
+            std::io::Write::write_all(child.stdin.as_mut().unwrap(), format!("{TOKEN}\n").as_bytes()).unwrap();
+            String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap().trim().to_string()
+        };
+        let objects = repo.git(&["rev-list", "--objects", &clean, &format!("^{}", repo.base)]);
+        let ids: String = objects.lines().map(|l| l.split(' ').next().unwrap().to_string() + "\n").collect::<String>() + &blob + "\n";
+        let mut pack = Command::new("git")
+            .arg("-C")
+            .arg(repo.path())
+            .args(["pack-objects", "--stdout", "-q"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::io::Write::write_all(pack.stdin.as_mut().unwrap(), ids.as_bytes()).unwrap();
+        let pack = pack.wait_with_output().unwrap().stdout;
+        let mut bundle = format!("# v2 git bundle\n-{} base\n{clean} HEAD\n\n", repo.base).into_bytes();
+        bundle.extend(pack);
+        std::fs::write(out_bundle(&repo), bundle).unwrap();
+        assert_eq!(run_script(VERIFY_SCRIPT, &repo, Some(&clean)).0, 6);
+    }
+
+    #[test]
+    fn publishing_replaces_the_target_atomically_and_never_writes_through_a_link() {
+        let repo = repo();
+        std::fs::write(out_bundle(&repo), b"BUNDLE").unwrap();
+        let target = repo.dir.path().join("published");
+        let victim = repo.dir.path().join("victim");
+        std::fs::write(&victim, b"untouched").unwrap();
+        std::os::unix::fs::symlink(&victim, &target).unwrap();
+        // Another planted link where a temporary name would be guessed.
+        let status = Command::new("sh").args(["-c", PUBLISH_SCRIPT, "sh"]).arg(repo.scan_dir()).arg(&target).status().unwrap();
+        assert!(status.success());
+        assert_eq!(std::fs::read(&target).unwrap(), b"BUNDLE");
+        assert!(!std::fs::symlink_metadata(&target).unwrap().file_type().is_symlink());
+        assert_eq!(std::fs::read(&victim).unwrap(), b"untouched");
+        assert_eq!(std::fs::metadata(&target).unwrap().permissions().mode() & 0o777, 0o644);
+        let left: Vec<_> = std::fs::read_dir(repo.dir.path()).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        assert!(left.iter().all(|n| !n.starts_with("published.")), "{left:?}");
+        // No bundle to publish: a failure, nothing at the target.
+        std::fs::remove_file(&target).unwrap();
+        assert!(!Command::new("sh").args(["-c", PUBLISH_SCRIPT, "sh"]).arg(repo.scan_dir()).arg(&target).status().unwrap().success());
+        assert!(!target.exists());
     }
 
     #[test]

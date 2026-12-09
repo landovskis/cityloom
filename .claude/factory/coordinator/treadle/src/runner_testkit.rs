@@ -39,6 +39,10 @@ pub(crate) struct Fake {
     pub(crate) pgrep_status: i32,
     /// The commit the credential scan of a clean range prints.
     pub(crate) scan_head: String,
+    /// What the export scripts exit with, by name (`bundle`, `verify`, `publish`); 0 when not listed.
+    pub(crate) script_status: Vec<(&'static str, i32)>,
+    /// The next answers of `pgrep -u`, before `pgrep_status` is used.
+    pub(crate) pgrep_script: RefCell<Vec<i32>>,
     /// Index of a setup command that fails with this status.
     pub(crate) setup_fails_at: Option<(usize, i32)>,
     /// What `create` answers.
@@ -73,6 +77,8 @@ impl Fake {
             lists_what_is_asked: false,
             pkill_status: 0,
             pgrep_status: 1,
+            script_status: Vec::new(),
+            pgrep_script: RefCell::default(),
             scan_head: "89abcdef0123456789abcdef0123456789abcdef".to_string(),
             setup_fails_at: None,
             create: Ok(()),
@@ -147,9 +153,22 @@ impl Sandbox for Fake {
             }
             (ExecUser::Uid(_), "git") if matches!(git_command(argv), "bundle" | "update-ref") => ok,
             // The credential scan: grep exits 1 for no match, and so does the `sh` script that ends in it.
-            (ExecUser::Root, "sh") => Ok(ExecOutput { status: 1, stdout: format!("{}\n", self.scan_head), stderr: String::new() }),
+            (ExecUser::Root, "sh") if script_name(&argv[2]) == "object" => {
+                Ok(ExecOutput { status: 1, stdout: format!("{}\n", self.scan_head), stderr: String::new() })
+            }
+            (ExecUser::Root, "sh") => {
+                let status = self.script_status.iter().find(|(n, _)| *n == script_name(&argv[2])).map_or(0, |(_, s)| *s);
+                Ok(ExecOutput { status, stdout: String::new(), stderr: String::new() })
+            }
             (ExecUser::Root, "grep") => Ok(ExecOutput { status: 1, stdout: String::new(), stderr: String::new() }),
-            (ExecUser::Root, "pgrep") => Ok(ExecOutput { status: self.pgrep_status, stdout: String::new(), stderr: String::new() }),
+            (ExecUser::Root, "pgrep") => Ok(ExecOutput {
+                status: {
+                    let mut script = self.pgrep_script.borrow_mut();
+                    if script.is_empty() { self.pgrep_status } else { script.remove(0) }
+                },
+                stdout: String::new(),
+                stderr: String::new(),
+            }),
             (ExecUser::Root, "pkill") => Ok(ExecOutput { status: self.pkill_status, stdout: String::new(), stderr: String::new() }),
             (ExecUser::Root, _) => match self.setup_fails_at {
                 Some((i, status)) if i == setup_index => Ok(ExecOutput { status, stdout: String::new(), stderr: "boom".into() }),
@@ -259,4 +278,13 @@ pub(crate) const WORKSPACE: &str = "/work/clm-12";
 /// The git subcommand of an argument vector (after `git` and its global options).
 fn git_command(argv: &[String]) -> &str {
     argv.iter().skip(1).find(|a| !a.starts_with("--")).map_or("", String::as_str)
+}
+
+/// Which of the scan's root scripts an `sh -c` argument is.
+pub(crate) fn script_name(script: &str) -> &'static str {
+    use crate::runner_scan::{BUNDLE_SCRIPT, OBJECT_SCRIPT, PUBLISH_SCRIPT, VERIFY_SCRIPT};
+    [("object", OBJECT_SCRIPT), ("bundle", BUNDLE_SCRIPT), ("verify", VERIFY_SCRIPT), ("publish", PUBLISH_SCRIPT)]
+        .into_iter()
+        .find(|(_, text)| *text == script)
+        .map_or("unknown", |(name, _)| name)
 }
