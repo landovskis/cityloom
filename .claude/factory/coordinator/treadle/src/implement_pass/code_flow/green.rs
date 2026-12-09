@@ -30,8 +30,11 @@ use crate::source::IssueText;
 /// The step name of the green gate's lease.
 const GATE: &str = "green";
 
-/// The file of the implementer's notes under the issue's scratch folder.
-const NOTES: &str = "green-notes.txt";
+/// The file of the implementer's notes for the head it reported, under the issue's scratch folder: keyed by the head, so the notes
+/// of an earlier round (a file a kill left behind) are never recorded for a later head.
+fn notes_file(head: &str) -> String {
+    format!("green-notes-{head}.txt")
+}
 
 /// The two problems `gate.py green` words for a test or a guarded file that changed after the red commit
 /// (`Gate.green`: `<path>: changed since the red commit, and only the test-writer may change it` and
@@ -40,9 +43,15 @@ const NOTES: &str = "green-notes.txt";
 const CHANGED_WORDINGS: [&str; 2] =
     ["changed since the red commit, and only the test-writer may change it", "a #[cfg(test)] block changed since the red commit"];
 
-/// Whether the gate's output has a problem that says a test or a guarded file changed since the red commit.
+/// Whether the gate's output has a problem that says a test or a guarded file changed since the red commit: a line of the report's
+/// own form, `  problem: <path>: <wording>` (the path has no space), so that text only influenced by the branch (a failing test's name,
+/// a tool's error) cannot pass for it.
 pub(in crate::implement_pass) fn changed_since_red(output: &str) -> bool {
-    output.lines().any(|line| CHANGED_WORDINGS.iter().any(|wording| line.contains(wording)))
+    output.lines().filter_map(|line| line.trim_start().strip_prefix("problem: ")).any(|problem| {
+        CHANGED_WORDINGS.iter().any(|wording| {
+            problem.strip_suffix(wording).and_then(|path| path.strip_suffix(": ")).is_some_and(|path| !path.is_empty() && !path.contains(char::is_whitespace))
+        })
+    })
 }
 
 /// The newest counting red record's sha and the gate's report it holds (between its fences).
@@ -62,6 +71,29 @@ fn red_record(env: &ImplementEnv, cx: &Ctx) -> Option<(String, String)> {
     }
     let inner: Vec<&str> = lines.take_while(|l| l.trim() != fence).collect();
     Some((sha.clone(), inner.join("\n")))
+}
+
+/// The shas every counting red record names.
+fn red_shas(env: &ImplementEnv, cx: &Ctx) -> Vec<String> {
+    cx.facts
+        .records
+        .iter()
+        .filter(|r| env.trust.counts(r))
+        .filter_map(|r| if let RecordKind::Red { sha } = &r.kind { Some(sha.clone()) } else { None })
+        .collect()
+}
+
+/// The note of a green record on the red commit when it is not the one the newest red record names: after a rebase (no red record
+/// names it) it says the branch was rebased; a commit an older red record names (a rejection round's second red commit) is only named.
+fn red_note(env: &ImplementEnv, cx: &Ctx, red: &str) -> Option<String> {
+    let (newest, _) = red_record(env, cx)?;
+    if newest == red {
+        return None;
+    }
+    if red_shas(env, cx).iter().any(|sha| sha == red) {
+        return Some(format!("The red commit is {}.", red.chars().take(12).collect::<String>()));
+    }
+    Some(format!("The red commit is now {red}; the red record names {newest} (the branch was rebased)."))
 }
 
 /// The red commit as the history has it now, or the hand-back that says there is none.
@@ -90,7 +122,9 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
     };
     let brief = cx.brief();
     let given = RedCtx { sha: &red, report: &report };
-    let written = ask(env, cx.id, "implementer", || env.stations.implement(&brief, &given, problems))?;
+    // The gate's output is bounded before it goes into the implementer's prompt.
+    let problems = problems.map(capped);
+    let written = ask(env, cx.id, "implementer", || env.stations.implement(&brief, &given, problems.as_deref()))?;
     let done = match written.answer {
         ImplementAnswer::Dispute(dispute) => return handed(env, cx.id, label, None, &defused(&dispute_text(&dispute))),
         ImplementAnswer::Done(done) => done,
@@ -99,12 +133,18 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
         return handed(env, cx.id, label, None, &defused(&format!("The implementer made no commits. Its notes: {}", done.notes)));
     };
     // Kept before the import: a pass killed between the two asks the implementer again and keeps its newer notes.
-    save_notes(env, cx.id, NOTES, &capped(&done.notes))?;
+    save_notes(env, cx.id, &notes_file(&done.head), &capped(&done.notes))?;
     let ctx = ImportCtx { plan: &cx.plan, red_key: None };
     let imported = match env.git.import(&cx.ws.dir, Mode::Green, &bundle, &cx.head, &ctx) {
         Ok(imported) => imported,
         Err(ImportRefusal(reasons)) => {
-            return handed(env, cx.id, label, None, &format!("The implementer's commits were refused, so nothing was imported:\n- {}", reasons.join("\n- ")));
+            return handed(
+                env,
+                cx.id,
+                label,
+                None,
+                &defused(&format!("The implementer's commits were refused, so nothing was imported:\n- {}", reasons.join("\n- "))),
+            );
         }
     };
     if imported.commits.is_empty() {
@@ -177,16 +217,13 @@ pub(in crate::implement_pass) fn pass(env: &ImplementEnv, cx: &Ctx, report: &str
     if !recorded(env, cx, &now) {
         push(env, cx)?;
         interrupted(env)?;
-        let note = red_record(env, cx)
-            .map(|(sha, _)| sha)
-            .filter(|sha| sha != red)
-            .map(|sha| format!("The red commit is now {red}; the red record names {sha} (the branch was rebased)."));
-        let notes = load_notes(env, id, NOTES)?;
+        let note = red_note(env, cx, red);
+        let notes = load_notes(env, id, &notes_file(&cx.head))?;
         let body =
             implement_text::green_record(&cx.head, fixes, &redact(report, env.secrets), &redact(&notes, env.secrets), note.as_deref()).map_err(End::Failed)?;
         env.writer.post_comment(id, &redact(&body, env.secrets)).map_err(|e| End::Failed(format!("{id}: the green record could not be posted: {e}")))?;
     }
-    if let Ok(path) = notes_path(env, id, NOTES) {
+    if let Ok(path) = notes_path(env, id, &notes_file(&cx.head)) {
         // A leftover file only holds notes the next record would overwrite.
         let _ = std::fs::remove_file(path);
     }

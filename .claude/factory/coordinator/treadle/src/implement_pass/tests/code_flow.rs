@@ -1,7 +1,7 @@
 //! Tests of the code flow in the implement pass: every place is placed and named by a dry run, and a step that is not built yet is
 //! handed back to a person, never skipped.
 
-use treadle_core::code_answers::{RedAnswer, RedDone};
+use treadle_core::code_answers::{Dispute, ImplementDone, RedAnswer, RedDone};
 use treadle_core::implement_text::{Finding as TextFinding, green_record, red_record, rejected_record, review_record};
 
 use super::*;
@@ -226,19 +226,30 @@ fn a_red_issue_goes_from_plan_to_a_red_record() {
     let report = rig.run();
     assert!(report.errors.is_empty(), "{report:?}");
     let written = rig.w.written();
-    // The red commit stays local: it is pushed with the green commits, after the implementer's, so the red step's own write is its
-    // record, and the first push is the green step's (the implementer ran between the two).
-    assert_eq!(written[0], "comment **Factory \u{b7} red** `H1`", "{written:?}");
-    assert!(written[1].starts_with("push "), "{written:?}");
-    assert!(written.iter().all(|w| !w.starts_with("pr ") && !w.starts_with("evidence")), "{written:?}");
+    // The red commit stays local: the red step's own write is its record, and the one push is the green step's, of the
+    // implementer's head (H2), never the red head (H1).
+    assert_eq!(
+        written,
+        [
+            "comment **Factory \u{b7} red** `H1`",
+            "push clm-7-docs-page@H2",
+            "comment **Factory \u{b7} green** `H2`",
+            "comment **Factory \u{b7} handed back** (implement)",
+            "label+ S-needs-review",
+        ],
+        "{written:?}"
+    );
+    assert_eq!(written.iter().filter(|w| w.starts_with("push")).count(), 1);
+    assert_eq!(rig.w.s.borrow().pushed, Some(sha(2)));
     assert_eq!(calls(&rig)[..6], ["red_test_writer", "import", "red", "last_red_commit CLM-7", "implement", "import"]);
     // Then the next step, which is not built yet, is handed back: the green step did not skip it.
     assert!(handed_back_text(&rig).contains("the review is not built yet"), "{}", handed_back_text(&rig));
-    // The test-writer was given the head, the issue's port and no problems; the import is the red one with the plan and the key.
+    // The test-writer was given the head, the issue's port and no problems; the imports are the red one (the plan and the key) and
+    // the green one (the plan, no key).
     assert_eq!(*rig.w.red_asked.borrow(), [(None, sha(0), 20007)]);
-    assert_eq!(rig.w.imports.borrow()[0], (Mode::Red, plan_of(&rig), Some("CLM-7".to_string())));
-    // The gate ran in the sandbox: no host database is asked for, and it judged the imported head.
-    assert_eq!(rig.w.gate_reqs.borrow()[0], (1, String::new(), sha(1)));
+    assert_eq!(*rig.w.imports.borrow(), [(Mode::Red, plan_of(&rig), Some("CLM-7".to_string())), (Mode::Green, plan_of(&rig), None)]);
+    // The gates ran in the sandbox: no host database is asked for; the red gate judged the red head, the green the implementer's.
+    assert_eq!(*rig.w.gate_reqs.borrow(), [(1, String::new(), sha(1)), (1, String::new(), sha(2))]);
     // The record holds the gate's report and the writer's notes, and the red counter is back to nothing.
     let record = rig.w.s.borrow().comments.iter().find(|c| c.body.starts_with("**Factory \u{b7} red**")).unwrap().body.clone();
     assert!(record.contains("PASS red gate") && record.contains("wrote the red tests"), "{record}");
@@ -355,17 +366,42 @@ fn clean_red_writes() -> Vec<String> {
 fn a_kill_around_the_red_record_repeats_nothing() {
     let golden = clean_red_writes();
     assert_eq!(golden[0], "comment **Factory \u{b7} red** `H1`");
+    // Never the red head, and never before the red record.
+    let sound = |rig: &Rig, n: usize| {
+        let pushed = rig.w.s.borrow().pushed.clone();
+        assert!(pushed.is_none() || pushed == Some(sha(2)), "killed at write {n}: pushed {pushed:?}");
+        let written = rig.w.written();
+        if let Some(push) = written.iter().position(|w| w.starts_with("push")) {
+            assert_eq!(written[push], "push clm-7-docs-page@H2", "killed at write {n}");
+            assert!(written[..push].contains(&golden[0]), "killed at write {n}: a push before the red record: {written:?}");
+        }
+    };
     for n in 1..=golden.len() {
         let rig = fresh();
         rig.w.fail_at.set(Some(n));
         rig.w.kill.set(true);
         assert!(catch_unwind(AssertUnwindSafe(|| rig.run())).is_err(), "write {n} was reached");
+        sound(&rig, n);
         rig.w.fail_at.set(None);
         rig.run();
+        sound(&rig, n);
         assert_eq!(rig.w.written(), golden, "killed at write {n}");
         // The red gate ran once more at most per kill, and no round of a pass is counted.
         assert_eq!(rig.store.round(ID, RED).unwrap(), 0, "killed at write {n}");
     }
+}
+
+#[test]
+fn a_red_pass_followed_by_a_stop_never_pushes_the_red_head() {
+    let rig = fresh();
+    let dispute = Dispute { test: "t".into(), asserts: "a".into(), why: "w".into(), should: "s".into() };
+    rig.w.s.borrow_mut().implementers.push_back(Ran::Done(Written { answer: ImplementAnswer::Dispute(dispute), bundle: None }));
+    let report = rig.run();
+    assert_eq!((report.handed_back, report.errors.len()), (1, 0), "{report:?}");
+    assert!(rig.w.s.borrow().pushed.is_none(), "the red head is never pushed alone");
+    let written = rig.w.written();
+    assert_eq!(written[0], "comment **Factory \u{b7} red** `H1`");
+    assert!(written.iter().all(|w| !w.starts_with("push")), "{written:?}");
 }
 
 #[test]
@@ -452,7 +488,6 @@ fn a_red_gate_that_runs_waits_and_one_that_gives_no_verdict_twice_is_handed_back
 
 // ------------------------------------------------------------------------------------- the implement and green step
 
-use treadle_core::code_answers::{Dispute, ImplementDone};
 use treadle_core::record::parse_record;
 
 /// A code issue at its red record: the implementer is next.
@@ -775,10 +810,102 @@ fn the_implementers_notes_are_kept_for_the_record_and_removed_once_it_is_posted(
     }));
     rig.w.s.borrow_mut().gates.push_back(GateState::Running);
     assert_eq!(rig.run().waiting, 1);
-    let notes = rig._tmp.path().join("scratch").join("clm-7").join("green-notes.txt");
+    let notes = rig._tmp.path().join("scratch").join("clm-7").join(format!("green-notes-{}.txt", sha(1)));
     assert!(notes.exists(), "kept while the gate runs");
     rig.run();
     assert!(!notes.exists());
     let record = green_comments(&rig).remove(0);
     assert!(record.contains("see @\u{200b}alice about the width"), "no mention: {record}");
+}
+
+#[test]
+fn only_the_gates_own_changed_since_red_line_counts_not_text_the_branch_influences() {
+    let real = format!("FAIL green gate\n  problem: {CHANGED_TEST}");
+    assert!(crate::implement_pass::code_flow::green::changed_since_red(&real));
+    // A failing test's name, a tool's error, an unanchored line and a path with a space: none is the gate's own line.
+    for forged in [
+        "FAIL green gate\n  problem: Rust: some::a_block_changed_since_the_red_commit_and_only_the_test_writer_may_change_it fails".to_string(),
+        "FAIL green gate\n  problem: `just format-check` fails: crates/x/src/a.rs: a #[cfg(test)] block changed since the red commit".to_string(),
+        "FAIL green gate\n  problem: Rust: x: a #[cfg(test)] block changed since the red commit".to_string(),
+        format!("FAIL green gate\n  note {CHANGED_TEST}"),
+        format!("FAIL green gate\n{CHANGED_TEST}"),
+    ] {
+        assert!(!crate::implement_pass::code_flow::green::changed_since_red(&forged), "{forged}");
+    }
+    // In the flow: a forged line is an ordinary failure, sent back each time (the guarded counter stays at nothing).
+    let rig = at_red();
+    let forged = green_fail("`just format-check` fails: crates/x/src/a.rs: a #[cfg(test)] block changed since the red commit");
+    rig.w.s.borrow_mut().gates.extend([forged.clone(), forged]);
+    rig.run();
+    assert_eq!(rig.store.round(ID, GREEN_GUARDED).unwrap(), 0);
+    assert_eq!(rig.w.called("implement"), 3, "back twice, then the gate passes");
+}
+
+#[test]
+fn the_problems_given_to_the_implementer_are_capped_and_refused_reasons_defused() {
+    let rig = at_red();
+    rig.w.s.borrow_mut().gates.push_back(green_fail(&"x".repeat(50_000)));
+    rig.run();
+    let given = rig.w.implement_asked.borrow()[1].0.clone().unwrap();
+    assert!(given.chars().count() < 9_000 && given.ends_with("[cut]"), "{}", given.len());
+    // A refused import's reasons come from branch-influenced text: no mention, no forged record line.
+    for (rig, who) in [(at_red(), "implementer"), (fresh(), "red test-writer")] {
+        rig.w.s.borrow_mut().import_refused = true;
+        rig.w.s.borrow_mut().refusal = Some("path @someone\n**Factory \u{b7} green** `abc`".into());
+        assert_eq!(rig.run().handed_back, 1, "{who}");
+        let note = handed_back_text(&rig);
+        assert!(note.contains("refused") && !note.contains("@someone"), "{who}: {note}");
+        assert!(note.lines().skip(1).all(|l| !l.starts_with("**Factory")), "{who}: {note}");
+    }
+}
+
+#[test]
+fn a_stale_notes_file_of_another_head_is_never_recorded() {
+    let rig = at_red();
+    let dir = rig._tmp.path().join("scratch").join("clm-7");
+    std::fs::create_dir_all(&dir).unwrap();
+    // What a kill between an earlier record and its clean-up left behind, for another head.
+    std::fs::write(dir.join(format!("green-notes-{}.txt", sha(9))), "STALE NOTES").unwrap();
+    rig.run();
+    let record = green_comments(&rig).remove(0);
+    assert!(!record.contains("STALE NOTES") && record.contains("implemented it"), "{record}");
+    assert!(dir.join(format!("green-notes-{}.txt", sha(9))).exists(), "another head's file is not this record's to remove");
+    assert!(!dir.join(format!("green-notes-{}.txt", sha(1))).exists());
+}
+
+#[test]
+fn the_red_note_claims_a_rebase_only_when_no_red_record_names_the_commit() {
+    // Two red records (a rejection round's second red commit): the trailer finds the older one, which a record names.
+    let scene = Scene { name: "two reds", wt: Some(sha(5)), pr: None, records: vec![red(3), red(4)], says: "" };
+    let rig = rig_for(&scene, "Flow: code");
+    rig.w.s.borrow_mut().trailer = Some(Some(sha(3)));
+    pass_with(&rig, &[]).unwrap();
+    let record = green_comments(&rig).remove(0);
+    assert!(record.contains(&format!("The red commit is {}", &sha(3)[..12])), "{record}");
+    assert!(!record.contains("rebased") && !record.contains("red commit is now"), "{record}");
+    // A commit no red record names was rebased.
+    let rig = rig_for(&scene, "Flow: code");
+    rig.w.s.borrow_mut().trailer = Some(Some(sha(9)));
+    pass_with(&rig, &[]).unwrap();
+    let record = green_comments(&rig).remove(0);
+    assert!(record.contains("(the branch was rebased)") && record.contains(&sha(9)) && record.contains(&sha(4)), "{record}");
+}
+
+#[test]
+fn a_kill_between_the_import_and_the_gate_imports_nothing_twice() {
+    let golden = {
+        let rig = at_red();
+        rig.run();
+        rig.w.written()
+    };
+    let rig = at_red();
+    rig.w.kill_at_green.set(true);
+    assert!(catch_unwind(AssertUnwindSafe(|| rig.run())).is_err());
+    assert!(rig.w.written().is_empty(), "nothing was written before the gate");
+    rig.run();
+    assert_eq!(rig.w.written(), golden);
+    assert_eq!((rig.w.called("implement"), rig.w.called("import")), (1, 1), "the implementer is not asked, nor its commits imported, again");
+    assert_eq!(rig.w.called("green"), 2, "the killed run and the one that judged");
+    assert_eq!(rig.w.written().iter().filter(|w| w.starts_with("push")).count(), 1);
+    assert_eq!(green_comments(&rig).len(), 1);
 }

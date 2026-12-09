@@ -61,7 +61,7 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
                 cx.id,
                 label,
                 None,
-                &format!("The red test-writer's commits were refused, so nothing was imported:\n- {}", reasons.join("\n- ")),
+                &defused(&format!("The red test-writer's commits were refused, so nothing was imported:\n- {}", reasons.join("\n- "))),
             );
         }
     };

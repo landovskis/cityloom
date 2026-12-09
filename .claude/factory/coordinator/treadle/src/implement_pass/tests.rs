@@ -71,6 +71,8 @@ struct State {
     /// A push moves the open PR's head (GitHub's own doing).
     pr_follows_push: bool,
     import_refused: bool,
+    /// What a refused import says, when it is not `a symlink`.
+    refusal: Option<String>,
     read_fail: bool,
     worktree_fail: bool,
     open_prs: u32,
@@ -149,6 +151,8 @@ struct World {
     red_asked: RefCell<Vec<(Option<String>, String, u16)>>,
     /// What the implementer was asked: the problems it was sent back with, the red commit and the red gate's report it was given.
     implement_asked: RefCell<Vec<(Option<String>, String, String)>>,
+    /// Kills the pass at the next green gate call (once).
+    kill_at_green: Cell<bool>,
     /// The `--red` of each green gate run.
     green_reds: RefCell<Vec<String>>,
     /// Each import: its mode, the plan it was given and the red key.
@@ -218,6 +222,7 @@ impl World {
             red_asked: RefCell::default(),
             implement_asked: RefCell::default(),
             green_reds: RefCell::default(),
+            kill_at_green: Cell::new(false),
             imports: RefCell::default(),
             dir: dir.to_path_buf(),
         };
@@ -516,7 +521,7 @@ impl WorkGit for World {
         let mut s = self.s.borrow_mut();
         assert_eq!(s.wt.as_deref(), Some(expect_head));
         if s.import_refused {
-            return Err(ImportRefusal(vec!["a symlink".into()]));
+            return Err(ImportRefusal(vec![s.refusal.clone().unwrap_or_else(|| "a symlink".into())]));
         }
         s.made += 1;
         let head = sha(s.made);
@@ -626,6 +631,9 @@ impl Gates for World {
 
     fn green(&self, req: &GreenReq) -> GateState {
         self.call("green");
+        if self.kill_at_green.replace(false) {
+            panic!("killed at the green gate");
+        }
         self.green_reds.borrow_mut().push(req.red_sha.to_string());
         self.gate_reqs.borrow_mut().push((req.gate.round, req.gate.database_url.to_string(), req.gate.head.to_string()));
         self.s.borrow_mut().gates.pop_front().unwrap_or(GateState::Done { verdict: GateVerdict::Pass, report: "PASS green gate\n".into() })
