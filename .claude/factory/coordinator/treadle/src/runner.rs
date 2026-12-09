@@ -62,11 +62,12 @@ pub struct StationRun {
 
 /// Which form of a station a job asks for. The test-writer's red mode (a failing test on a stub, answered with
 /// `parse_red`) is the only one that differs; every other station has `Default`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum StationMode {
     #[default]
     Default,
+    // Chosen by the code flow's callers (later tasks); the validators and schemas are ready for it.
+    #[allow(dead_code)]
     Red,
 }
 
@@ -276,11 +277,16 @@ fn validator(station: Station, mode: StationMode) -> Option<Validator> {
 /// The schema the code flow's stations are asked to answer with, by station and mode (`None` for the others, whose caller
 /// names it). A job whose schema is not this one is refused: the answer would be checked against the wrong form.
 fn code_schema(station: Station, mode: StationMode) -> Option<&'static str> {
+    // No wildcard: a new station or mode must be placed here, or it does not compile.
     match (station, mode) {
-        (Station::Implement, _) => Some(code_answers::IMPLEMENT_SCHEMA),
-        (Station::ProductOwner, _) => Some(OWNER_SCHEMA),
+        (Station::Implement, StationMode::Default | StationMode::Red) => Some(code_answers::IMPLEMENT_SCHEMA),
+        (Station::ProductOwner, StationMode::Default | StationMode::Red) => Some(OWNER_SCHEMA),
         (Station::TestWriter, StationMode::Red) => Some(code_answers::RED_TEST_WRITER_SCHEMA),
-        _ => None,
+        (Station::TestWriter, StationMode::Default) => None,
+        (
+            Station::Triage | Station::Planner | Station::Writer | Station::Reviewer | Station::Capture | Station::EvidenceCheck | Station::Merge,
+            StationMode::Default | StationMode::Red,
+        ) => None,
     }
 }
 
@@ -1766,14 +1772,7 @@ mod tests {
 
     #[test]
     fn a_job_without_mode_still_parses_as_default() {
-        #[derive(serde::Deserialize)]
-        struct Probe {
-            #[serde(default)]
-            mode: StationMode,
-        }
-        assert_eq!(serde_json::from_str::<Probe>("{}").unwrap().mode, StationMode::Default);
-        assert_eq!(serde_json::from_str::<Probe>(r#"{"mode":"red"}"#).unwrap().mode, StationMode::Red);
-        assert!(serde_json::from_str::<Probe>(r#"{"mode":"green"}"#).is_err());
+        assert_eq!(StationMode::default(), StationMode::Default);
         let issue = key();
         assert_eq!(job(&issue, NONE).mode, StationMode::Default);
     }

@@ -89,7 +89,7 @@ pub const OWNER_SCHEMA: &str = r##"{
         "did": { "type": "string", "pattern": "\\S" },
         "saw": { "type": "string", "pattern": "\\S" },
         "screenshot": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9.-]*\\.png$" },
-        "script": { "type": "string", "pattern": "^(?!\\s*$)(?!/)(?!([\\s\\S]*[/\\\\])?\\.\\.([/\\\\]|$))" }
+        "script": { "type": "string", "pattern": "^([^\\s/\\\\.][^/\\\\]*|\\.([^\\s/\\\\.][^/\\\\]*)?|\\.\\.[^/\\\\]+)([/\\\\]([^/\\\\.][^/\\\\]*|\\.([^/\\\\.][^/\\\\]*)?|\\.\\.[^/\\\\]+)?)*$" }
       }
     },
     "finding": {

@@ -59,16 +59,14 @@ pub const WRITING_ALLOWED: [&str; 15] = [
 const WRITING_DENIED: [&str; 6] = ["NotebookEdit", "Bash(git push*)", "Bash(git -c*)", "Bash(git * --amend*)", "Bash(git rebase*)", "Bash(git reset --hard*)"];
 
 /// What the product owner may use: it reads the clone, runs the project's `just` recipes and `node`/`npx` scripts to
-/// exercise the app, looks at what listens (`lsof`) and fetches only from the loopback address. `Write` is for its
+/// exercise the app, and looks at what listens (`lsof`). No `curl`: loopback fetches go through `node`, and the sandbox's network policy is the boundary. `Write` is for its
 /// scratch folder (its screenshots and scripts); the agent's text forbids repository writes and the sandbox clone is
 /// disposable. No `git`: it judges, it never commits.
-pub const PRODUCT_OWNER_ALLOWED: [&str; 9] =
-    ["Read", "Glob", "Grep", "Bash(just *)", "Bash(node *)", "Bash(npx *)", "Bash(lsof *)", "Bash(curl http://127.0.0.1:*)", "Write"];
+pub const PRODUCT_OWNER_ALLOWED: [&str; 8] = ["Read", "Glob", "Grep", "Bash(just *)", "Bash(node *)", "Bash(npx *)", "Bash(lsof *)", "Write"];
 
 /// Denied to the product owner (deny wins over allow): the git write verbs [`WRITING_DENIED`] shuts and the commands that
-/// store a change, no repository edit, no web tool, and no `curl` that names another address (a second URL, a
-/// `user@host` form that makes the loopback prefix a user name, or any https address).
-const PRODUCT_OWNER_DENIED: [&str; 15] = [
+/// store a change, no repository edit and no web tool.
+const PRODUCT_OWNER_DENIED: [&str; 11] = [
     "NotebookEdit",
     "Edit",
     "WebFetch",
@@ -80,10 +78,6 @@ const PRODUCT_OWNER_DENIED: [&str; 15] = [
     "Bash(git reset --hard*)",
     "Bash(git add*)",
     "Bash(git commit*)",
-    "Bash(curl https://*)",
-    "Bash(curl * http://*)",
-    "Bash(curl * https://*)",
-    "Bash(curl *@*)",
 ];
 
 /// Whether a station only reads.
@@ -386,10 +380,10 @@ mod tests {
     fn product_owner_allows_just_and_node_but_not_git_commit() {
         assert!(!writes(Station::ProductOwner), "it exports nothing");
         let (allowed, denied) = tool_lists(Station::ProductOwner);
-        let expected = ["Read", "Glob", "Grep", "Bash(just *)", "Bash(node *)", "Bash(npx *)", "Bash(lsof *)", "Bash(curl http://127.0.0.1:*)", "Write"];
+        let expected = ["Read", "Glob", "Grep", "Bash(just *)", "Bash(node *)", "Bash(npx *)", "Bash(lsof *)", "Write"];
         assert_eq!(allowed, expected.map(s));
         assert_eq!(allowed_tools(Station::ProductOwner, &cfg()), allowed);
-        for tool in ["Edit", "NotebookEdit", "WebFetch", "WebSearch", "Bash", "Bash(git *)", "Bash(git commit *)", "Bash(curl https://*)", "Bash(curl *)"] {
+        for tool in ["Edit", "NotebookEdit", "WebFetch", "WebSearch", "Bash", "Bash(git *)", "Bash(git commit *)"] {
             assert!(!allowed.contains(&s(tool)), "allows {tool}");
         }
         for tool in [
@@ -404,22 +398,19 @@ mod tests {
             "Bash(git * --amend*)",
             "Bash(git rebase*)",
             "Bash(git reset --hard*)",
-            "Bash(curl https://*)",
-            "Bash(curl * http://*)",
-            "Bash(curl * https://*)",
-            "Bash(curl *@*)",
         ] {
             assert!(denied.contains(&s(tool)), "does not deny {tool}: {denied:?}");
         }
+        assert!(allowed.iter().all(|t| !t.contains("curl")), "no curl entry: {allowed:?}");
+        assert!(denied.iter().all(|t| !t.contains("curl")), "no curl rule either: {denied:?}");
         // Writing is for the scratch folder; the repository stays read-only by the agent's own rules, not by a tool the station lacks.
         assert!(!denied.contains(&s("Write")));
     }
 
     /// `--json-schema` is read by the Claude CLI; a regex that uses lookahead may be refused by a constrained-output
-    /// grammar. The red and implement schemas keep to the plain subset; the owner's only lookahead is the `script` path
-    /// (its pattern is also checked by `parse_owner_verdict`, which is the authority).
+    /// grammar. No code-flow schema uses one (the parsers are the authority on what a path may be).
     #[test]
-    fn schema_patterns_stay_in_the_plain_subset_but_for_the_owners_script() {
+    fn no_schema_pattern_uses_lookahead() {
         fn patterns(v: &serde_json::Value, path: &str, out: &mut Vec<(String, String)>) {
             match v {
                 serde_json::Value::Object(map) => {
@@ -437,6 +428,7 @@ mod tests {
         }
         let lookahead = |p: &str| ["(?=", "(?!", "(?<=", "(?<!"].iter().any(|l| p.contains(l)) || p.contains("\\1");
         for (name, text) in [("implement", treadle_core::code_answers::IMPLEMENT_SCHEMA), ("red", treadle_core::code_answers::RED_TEST_WRITER_SCHEMA)] {
+            // (the owner is checked below)
             let mut found = Vec::new();
             patterns(&serde_json::from_str(text).unwrap(), "", &mut found);
             assert!(!found.is_empty());
@@ -444,9 +436,8 @@ mod tests {
         }
         let mut found = Vec::new();
         patterns(&serde_json::from_str(treadle_core::accept_verdict::OWNER_SCHEMA).unwrap(), "", &mut found);
-        let risky: Vec<&str> = found.iter().filter(|(_, p)| lookahead(p)).map(|(path, _)| path.as_str()).collect();
-        assert_eq!(risky.len(), 1, "{risky:?}");
-        assert!(risky[0].ends_with("/script"), "{risky:?}");
+        assert!(found.iter().any(|(path, _)| path.ends_with("/script")));
+        assert!(found.iter().all(|(_, p)| !lookahead(p)), "owner: {found:?}");
     }
 
     #[test]

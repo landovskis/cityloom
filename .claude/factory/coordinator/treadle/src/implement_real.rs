@@ -624,6 +624,10 @@ impl Publisher for HostPub<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::fs::File;
+    use std::time::Duration;
+
     #[test]
     fn agent_names() {
         // The name each station's agent file carries in its front matter.
@@ -639,10 +643,6 @@ mod tests {
             assert_eq!(agent_name(station), name);
         }
     }
-
-    use std::cell::RefCell;
-    use std::fs::File;
-    use std::time::Duration;
 
     use treadle_core::implement_answers::MergeOutcome;
     use treadle_core::record::Comment;
