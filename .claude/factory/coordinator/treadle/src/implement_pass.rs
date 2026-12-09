@@ -207,6 +207,9 @@ pub struct GateReq<'a> {
     /// The issue's database, always given: a gate never inherits Treadle's own.
     pub database_url: &'a str,
     pub now: i64,
+    /// The revision the gate judges the branch's new tests from, when it is not `origin/<base>`: a rejection round's red gate judges
+    /// the tests added since the last head the gates passed (`factory-build` **A rejection round**).
+    pub base: Option<&'a str>,
 }
 
 /// The tests gate's request: the docs gate's, the plan's `## Faults` section and the head the proof was last made at.
@@ -818,7 +821,7 @@ fn gate(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
         String::new()
     };
     let round = round_of(env, id, GREEN)? + 1;
-    let req = GateReq { issue: id, dir: &cx.ws.dir, head: &cx.head, round, port: cx.ws.port, database_url: &database_url, now: (env.now)() };
+    let req = GateReq { issue: id, dir: &cx.ws.dir, head: &cx.head, round, port: cx.ws.port, database_url: &database_url, now: (env.now)(), base: None };
     let state = if tests { tests_flow::run_gate(env, cx, &req)? } else { env.gates.docs(&req) };
     let (verdict, report) = match state {
         GateState::Running => return Err(End::Waiting(format!("the {name} gate is running"))),

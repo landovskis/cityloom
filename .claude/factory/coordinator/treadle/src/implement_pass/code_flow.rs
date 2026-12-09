@@ -4,7 +4,7 @@
 //! skips a code step silently, and never ends an action as if the issue had moved when nothing was done.
 //!
 //! Built: the red step (`red`: the red test-writer and the red gate), the implement and green step (`green`: the implementer
-//! and the green gate), the review (`review`) and the evidence of the running app (`evidence`). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
+//! and the green gate), a rejection's round (`rejection`), the review (`review`) and the evidence of the running app (`evidence`). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
 //! the actions, and the push as the App (`push`), which the green step is the first to use: the red commit stays local, so origin
 //! first sees the branch at green and a plain push suffices (no leased force-push exists for a first push).
 //!
@@ -21,6 +21,7 @@ use crate::gate_cmd::GateVerdict;
 pub(super) mod evidence;
 pub(super) mod green;
 mod red;
+mod rejection;
 pub(super) mod review;
 
 /// The words of a step in a hand-back.
@@ -48,8 +49,9 @@ pub(super) fn act_code(env: &ImplementEnv, cx: &Ctx, step: Step) -> Result<Next,
         // The review's findings go to the implementer (unless one is against the red commit); an evidence gap or a rejection's text will too (later tasks pass them as `problems`).
         Step::ImplementBuild { findings: true } => return review::findings_back(env, cx),
         Step::ImplementBuild { findings: false } => return green::build(env, cx, None),
-        // Task 22 passes the rejections a round answers; an ordinary round answers none.
-        Step::GreenGate => return green::gate(env, cx, &[]),
+        // An ordinary gate run answers no rejection, and carries the `Fixes rejection:` lines of the branch's last green record on.
+        Step::GreenGate => return green::gate(env, cx, &rejection::carried(env, cx), None),
+        Step::Rejection { k } => return rejection::run(env, cx, k),
         Step::Review => return review::review(env, cx),
         Step::Evidence | Step::OpenOrEditPr => return evidence::run(env, cx),
         // Not built yet (it is handed back below), but the PR's record it would post is not left unposted by a kill.

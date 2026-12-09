@@ -214,6 +214,30 @@ fn defer(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, reason: &str, shots: &[(u32, 
     }
 }
 
+/// The deferral `factory-accept` step 0 makes when a rejection's build cannot go on (its **One case defers**): the findings cannot be
+/// read, were not built, or the limit of `rounds.accept` is reached. It is the same `deferred` record, posted by the same guarded write
+/// as any other deferral of the step. `Ok` means a `deferred` record of the head stands (posted now, or already there), after which the
+/// issue is placed for review; a PR a person has the say on, or a head that moved, is a hand-back, never a loop.
+pub(super) fn defer_rejection(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, reason: &str) -> Result<Next, End> {
+    let label = &env.cfg.needs_review_label;
+    match defer(env, cx, pr, reason, &[], None, None) {
+        Exit::Review => {
+            let (facts, _) = read_facts(env, cx.raw).map_err(End::Failed)?;
+            if facts.records.iter().any(|x| matches!(x.kind, RecordKind::Deferred { .. })) {
+                return Ok(Next::Again(format!("{} is deferred to a person: {}", cx.id, defused(&capped(reason)))));
+            }
+            Err(ends(
+                env,
+                cx.id,
+                label,
+                &format!("The PR could not be deferred ({reason}): a person has the say on it, or it is no longer ready for the step."),
+            ))
+        }
+        Exit::Moved(why) => Err(ends(env, cx.id, label, &format!("The PR could not be deferred ({reason}), because the head moved: {why}"))),
+        Exit::End(end) => Err(end),
+    }
+}
+
 fn void(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, what: &str) -> Result<(), Exit> {
     let body = judging_void_record(&cx.head, what).map_err(|e| failed(format!("{}: the judging void record cannot be made: {e}", cx.id)))?;
     let head = cx.head.clone();

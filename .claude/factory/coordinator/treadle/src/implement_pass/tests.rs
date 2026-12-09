@@ -173,6 +173,8 @@ struct World {
     red_asked: RefCell<Vec<(Option<String>, String, u16)>>,
     /// What the implementer was asked: the problems it was sent back with, the red commit and the red gate's report it was given.
     implement_asked: RefCell<Vec<(Option<String>, String, String)>>,
+    /// The `base` of each red gate request (`None` is the gate's own `origin/<base>`).
+    gate_bases: RefCell<Vec<Option<String>>>,
     /// Kills the pass at the next green gate call (once).
     kill_at_green: Cell<bool>,
     /// The `--red` of each green gate run.
@@ -264,6 +266,7 @@ impl World {
             red_asked: RefCell::default(),
             implement_asked: RefCell::default(),
             green_reds: RefCell::default(),
+            gate_bases: RefCell::default(),
             kill_at_green: Cell::new(false),
             imports: RefCell::default(),
             owner_asked: RefCell::default(),
@@ -758,6 +761,7 @@ impl Gates for World {
 
     fn red(&self, req: &GateReq) -> GateState {
         self.call("red");
+        self.gate_bases.borrow_mut().push(req.base.map(str::to_string));
         self.gate_reqs.borrow_mut().push((req.round, req.database_url.to_string(), req.head.to_string()));
         self.s.borrow_mut().gates.pop_front().unwrap_or(GateState::Done { verdict: GateVerdict::Pass, report: "PASS red gate\n".into() })
     }

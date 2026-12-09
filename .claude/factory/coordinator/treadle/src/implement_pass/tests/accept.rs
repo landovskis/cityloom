@@ -11,7 +11,7 @@ use super::*;
 const LABEL: &str = "C-enhancement \u{b7} am\u{e9}lioration";
 const FLOW: &str = "Flow: code\nFrom: Todo";
 
-fn head() -> String {
+pub(super) fn head() -> String {
     sha(7)
 }
 
@@ -38,7 +38,7 @@ fn accept_json() -> String {
     )
 }
 
-fn reject_json() -> String {
+pub(super) fn reject_json() -> String {
     format!(
         r#"{{"verdict":"reject","head":"{}","criteria":[{}],"findings":[{{"criterion":2,"observed":"nothing moved","steps":"click twice"}}]}}"#,
         head(),
@@ -62,7 +62,7 @@ fn run_of(raw: String) -> Ran<OwnerRun> {
 
 /// A code issue whose PR is ready and eligible: red, green and a clean review of the head, the label, the triage's `From:` line, the
 /// evidence published and linked.
-fn eligible() -> Rig {
+pub(super) fn eligible() -> Rig {
     let scene = Scene { name: "accept", wt: Some(sha(7)), pr: Some(sha(7)), records: vec![red(9), green(7), pass_at(7)], says: "" };
     let rig = rig_for(&scene, FLOW);
     {
@@ -75,7 +75,7 @@ fn eligible() -> Rig {
 }
 
 /// How `ready` ended.
-fn ready(rig: &Rig) -> String {
+pub(super) fn ready(rig: &Rig) -> String {
     rig.with_env(|env| {
         let raw = rig.w.raw();
         let (facts, text) = read_facts(env, &raw).unwrap();
@@ -124,7 +124,7 @@ fn golden_accept() -> Vec<String> {
 }
 
 /// The comments of the issue that begin with `**Factory · <kind>`.
-fn comments_of(rig: &Rig, kind: &str) -> Vec<String> {
+pub(super) fn comments_of(rig: &Rig, kind: &str) -> Vec<String> {
     let start = format!("**Factory \u{b7} {kind}");
     rig.w.s.borrow().comments.iter().filter(|c| c.body.starts_with(&start)).map(|c| c.body.clone()).collect()
 }
@@ -427,7 +427,7 @@ fn the_limit_round_is_deferred_not_rejected() {
     assert!(asked.contains("Rejection 1:") && asked.contains("Rejection 2:") && asked.contains("nothing moved"), "{asked}");
 }
 
-fn green_fixing(k: u32) -> String {
+pub(super) fn green_fixing(k: u32) -> String {
     treadle_core::implement_text::green_record(&head(), &[k], "PASS green gate", "built it", None).unwrap()
 }
 

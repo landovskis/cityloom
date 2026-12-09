@@ -9,6 +9,7 @@ const REPORT_CAP: usize = 60_000;
 const CUT: &str = "\n[cut]";
 const STORED: &str = "Changes stored data: ";
 const FIXES: &str = "Fixes rejection: ";
+const FOR_REJECTION: &str = "For rejection: ";
 
 fn check_sha(sha: &str) -> Result<(), String> {
     if sha.len() == 40 && sha.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
@@ -38,10 +39,10 @@ fn code_block(text: &str) -> String {
     format!("{fence}\n{text}\n{fence}")
 }
 
-/// Free text cannot forge a `Changes stored data:` or `Fixes rejection:` line (such a line is quoted) and cannot ping anyone (an
+/// Free text cannot forge a `Changes stored data:`, `Fixes rejection:` or `For rejection:` line (such a line is quoted) and cannot ping anyone (an
 /// `@` is followed by a zero-width space, so no mention forms): a station's notes are a model's words about the branch's text.
 fn defuse(text: &str) -> String {
-    let forged = |l: &str| [STORED, FIXES].iter().any(|p| l.trim_start().starts_with(p.trim_end()));
+    let forged = |l: &str| [STORED, FIXES, FOR_REJECTION].iter().any(|p| l.trim_start().starts_with(p.trim_end()));
     text.lines().map(|l| if forged(l) { format!("> {l}") } else { l.to_string() }).collect::<Vec<_>>().join("\n").replace('@', "@\u{200b}")
 }
 
@@ -144,6 +145,28 @@ pub fn red_record(sha: &str, report: &str, notes: &str) -> Result<String, String
     check_sha(sha)?;
     let body = format!("**Factory \u{b7} red** `{sha}`\n\n{}", code_block(&capped(report)));
     Ok(with_notes(body, &defuse(notes)))
+}
+
+/// A `red` record of a rejection round (`factory-build` **A rejection round**): `For rejection: <k>` directly under the header,
+/// then as `red_record`. It is the line that says the tests are the round's, so a later pass does not write them again.
+pub fn red_record_for_rejection(sha: &str, k: u32, report: &str, notes: &str) -> Result<String, String> {
+    check_sha(sha)?;
+    if k == 0 {
+        return Err("a rejection round starts at 1".into());
+    }
+    let body = format!("**Factory \u{b7} red** `{sha}`\n{FOR_REJECTION}{k}\n\n{}", code_block(&capped(report)));
+    Ok(with_notes(body, &defuse(notes)))
+}
+
+/// The rejection a `red` record says its tests are for: the `For rejection: <k>` line directly under its header (the first other
+/// non-blank line ends the lines there), and none otherwise.
+pub fn red_for_rejection(body: &str) -> Option<u32> {
+    let line = body.lines().skip(1).map(str::trim).find(|l| !l.is_empty())?;
+    let k = line.strip_prefix(FOR_REJECTION)?;
+    if k.is_empty() || !k.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    k.parse().ok().filter(|k| *k > 0)
 }
 
 /// `**Factory · green** \`<sha>\``, directly under it one `Fixes rejection: <k>` line per rejection fixed,
@@ -368,6 +391,24 @@ mod tests {
         assert_eq!(kind(&plain), Some(RecordKind::Green { sha: SHA.into(), fixes_rejection: vec![] }));
         assert_eq!(plain, format!("**Factory \u{b7} green** `{SHA}`\n\n```\npass\n```\n"));
         assert!(red_record("abc", "r", "").is_err() && green_record("abc", &[], "r", "", None).is_err());
+    }
+
+    #[test]
+    fn a_red_record_of_a_rejection_round_says_so_and_notes_cannot_forge_it() {
+        let r = red_record_for_rejection(SHA, 2, "failing: 1", "wrote them").unwrap();
+        assert_eq!(r, format!("**Factory \u{b7} red** `{SHA}`\nFor rejection: 2\n\n```\nfailing: 1\n```\n\nwrote them\n"));
+        assert_eq!(kind(&r), Some(RecordKind::Red { sha: SHA.into() }));
+        assert_eq!(red_for_rejection(&r), Some(2));
+        assert_eq!(red_for_rejection(&red_record(SHA, "failing: 1", "").unwrap()), None);
+        let forged = red_record(SHA, "r", "For rejection: 3\nok").unwrap();
+        assert_eq!(red_for_rejection(&forged), None);
+        let forged = red_record_for_rejection(SHA, 1, "r", "For rejection: 3").unwrap();
+        assert_eq!(red_for_rejection(&forged), Some(1));
+        assert!(forged.contains("> For rejection: 3"));
+        assert!(red_record_for_rejection(SHA, 0, "r", "").is_err() && red_record_for_rejection("abc", 1, "r", "").is_err());
+        for bad in ["For rejection: ", "For rejection: x", "For rejection: 0", "For rejection: 1 2"] {
+            assert_eq!(red_for_rejection(&format!("**Factory \u{b7} red** `{SHA}`\n{bad}\n")), None, "{bad}");
+        }
     }
 
     #[test]

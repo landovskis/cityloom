@@ -151,7 +151,12 @@ impl SandboxGates<'_> {
 
     #[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
     fn begin_red(&self, req: &GateReq, restart: bool) -> GateState {
-        self.begin(req, RED_STEP, self.gate.red(&self.limits, req.issue, req.dir, &self.base(), req.round, req.head, req.port), restart)
+        self.begin(
+            req,
+            RED_STEP,
+            self.gate.red(&self.limits, req.issue, req.dir, &req.base.map_or_else(|| self.base(), str::to_string), req.round, req.head, req.port),
+            restart,
+        )
     }
 
     #[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
@@ -395,7 +400,7 @@ mod tests {
 
     impl Rig {
         fn request<'a>(&'a self, head: &'a str, now: i64) -> GateReq<'a> {
-            GateReq { issue: "CLM-7", dir: &self.wt, head, round: 1, port: 20007, database_url: "postgres://ignored", now }
+            GateReq { issue: "CLM-7", dir: &self.wt, head, round: 1, port: 20007, database_url: "postgres://ignored", now, base: None }
         }
         fn host<'a>(&'a self, spawner: &'a Recorder, limit: u32) -> HostGates<'a> {
             HostGates {
@@ -462,6 +467,17 @@ mod tests {
             assert!(lease.heavy);
             assert_eq!(lease.expires_at - lease.started_at, i64::try_from(lease_for(job.timeout).as_secs()).unwrap(), "{step}");
         }
+    }
+
+    #[test]
+    fn a_red_gate_with_a_base_judges_from_it_and_one_without_from_the_branchs_base() {
+        let rig = rig();
+        let spawner = Recorder::default();
+        let gates = rig.sandbox_gates(&spawner, 9);
+        let req = GateReq { base: Some(RED), ..rig.request(HEAD, 100) };
+        assert_eq!(gates.red(&req), GateState::Running);
+        let (_, job) = rig.job_file_of(&spawner.argvs()[0]);
+        assert_eq!((job.step.as_str(), job.base.as_str()), ("red", RED));
     }
 
     #[test]

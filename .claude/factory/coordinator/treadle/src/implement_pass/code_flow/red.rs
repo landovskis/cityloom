@@ -18,6 +18,7 @@ use treadle_core::implement_text;
 use treadle_core::import_check::Mode;
 use treadle_core::record::RecordKind;
 
+use super::rejection::Round;
 use super::{Judged, capped, defused, judged, load_notes, notes_path, save_notes};
 use crate::implement_pass::{Ctx, End, GateReq, ImplementEnv, NO_VERDICT, Next, RED, ask, bump, handed, interrupted, reset, round_of};
 use crate::import::{ImportCtx, ImportRefusal};
@@ -84,12 +85,23 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
 /// Step 2: the red gate, in the gate sandbox. A pass is pushed and recorded; a failure goes back to the test-writer within
 /// `rounds.red`, with the gate's problems.
 pub(super) fn gate(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
+    gate_of(env, cx, None)
+}
+
+/// The red gate of a rejection round: it judges the tests added since the last head the gates passed (`round.base`), the record it
+/// posts says it is for the rejection, and a failure sends the test-writer back with the findings as well as the gate's report.
+pub(super) fn gate_for(env: &ImplementEnv, cx: &Ctx, round: &Round) -> Result<Next, End> {
+    gate_of(env, cx, Some(round))
+}
+
+fn gate_of(env: &ImplementEnv, cx: &Ctx, round: Option<&Round>) -> Result<Next, End> {
     let id = cx.id;
-    let round = round_of(env, id, RED)? + 1;
+    let n = round_of(env, id, RED)? + 1;
     // The red gate runs in the gate sandbox, which makes its own database: none is asked of the host.
-    let req = GateReq { issue: id, dir: &cx.ws.dir, head: &cx.head, round, port: cx.ws.port, database_url: "", now: (env.now)() };
+    let base = round.map(|r| r.base.as_str());
+    let req = GateReq { issue: id, dir: &cx.ws.dir, head: &cx.head, round: n, port: cx.ws.port, database_url: "", now: (env.now)(), base };
     match judged(env, id, GATE, env.gates.red(&req))? {
-        Judged::Pass(report) => pass(env, cx, &report),
+        Judged::Pass(report) => pass(env, cx, &report, round.map(|r| r.k)),
         Judged::Fail(out) => {
             let n = bump(env, id, RED)?;
             env.gates.release(id, GATE);
@@ -98,21 +110,29 @@ pub(super) fn gate(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
                 let why = format!("The red gate failed {n} times, which is past the {limit} rounds allowed. Its last report:\n{}", defused(&out));
                 return handed(env, id, &env.cfg.needs_review_label, Some(n), &why);
             }
-            // Round n of the fix: the test-writer gets the gate's problems.
-            build(env, cx, Some(&out))
+            // Round n of the fix: the test-writer gets the gate's problems (and, in a rejection round, the findings).
+            match round {
+                Some(r) => build(env, cx, Some(&format!("{}\n\nThe red gate's report:\n{}", r.for_tests, capped(&defused(&out))))),
+                None => build(env, cx, Some(&out)),
+            }
         }
     }
 }
 
 /// The gate passed: post the `red` record once. Nothing is pushed: the branch goes up with its green commits.
-fn pass(env: &ImplementEnv, cx: &Ctx, report: &str) -> Result<Next, End> {
+fn pass(env: &ImplementEnv, cx: &Ctx, report: &str, rejection: Option<u32>) -> Result<Next, End> {
     let id = cx.id;
     interrupted(env)?;
     // Read again: the record may be there (a pass killed after it), and then nothing is written.
     let now = env.reader.issue(id).map_err(|e| End::Failed(format!("{id} could not be read again: {e}")))?;
     if !recorded(env, cx, &now) {
         interrupted(env)?;
-        let body = implement_text::red_record(&cx.head, &redact(report, env.secrets), &load_notes(env, id, NOTES)?).map_err(End::Failed)?;
+        let (report, notes) = (redact(report, env.secrets), load_notes(env, id, NOTES)?);
+        let body = match rejection {
+            Some(k) => implement_text::red_record_for_rejection(&cx.head, k, &report, &notes),
+            None => implement_text::red_record(&cx.head, &report, &notes),
+        }
+        .map_err(End::Failed)?;
         env.writer.post_comment(id, &redact(&body, env.secrets)).map_err(|e| End::Failed(format!("{id}: the red record could not be posted: {e}")))?;
     }
     if let Ok(path) = notes_path(env, id, NOTES) {

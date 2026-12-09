@@ -60,7 +60,7 @@ impl ProjectChecks for GateChecks<'_> {
         } else {
             String::new()
         };
-        let req = GateReq { issue, dir: self.dir, head, round: 0, port: self.port, database_url: &database_url, now: (self.now)() };
+        let req = GateReq { issue, dir: self.dir, head, round: 0, port: self.port, database_url: &database_url, now: (self.now)(), base: None };
         let state = match self.flow {
             Flow::Docs => self.gates.docs(&req),
             // No proof is carried over to a fix: the gate proves it again, against the plan's faults.

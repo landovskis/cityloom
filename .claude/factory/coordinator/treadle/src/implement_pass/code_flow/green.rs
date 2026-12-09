@@ -64,7 +64,8 @@ fn red_record(env: &ImplementEnv, cx: &Ctx) -> Option<(String, String)> {
         .max_by_key(|r| (r.created_at, r.comment_id.clone()))?;
     let RecordKind::Red { sha } = &record.kind else { return None };
     let body = &cx.text.comments.iter().find(|c| c.id == record.comment_id)?.body;
-    let mut lines = body.lines().skip(1).skip_while(|l| l.trim().is_empty());
+    // A rejection round's record has its `For rejection:` line (`implement_text::red_record_for_rejection`) before the report.
+    let mut lines = body.lines().skip(1).skip_while(|l| l.trim().is_empty() || l.trim_start().starts_with("For rejection: "));
     let fence = lines.next()?.trim().to_string();
     if !fence.starts_with("```") {
         return None;
@@ -114,6 +115,15 @@ fn dispute_text(d: &Dispute) -> String {
 /// Step 3: the implementer, its commits through the import checks. `problems` is the green gate's report, or the round's findings
 /// (the review's, the evidence's gaps or a rejection's); `None` on the first round.
 pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Result<Next, End> {
+    build_round(env, cx, problems, None)
+}
+
+/// What a rejection round does when the implementer ends it with no new commit (the reply had no commits, or they changed nothing):
+/// the round's own answer, given the words that say how. The ordinary build hands the issue back.
+pub(super) type NoCommit<'a> = &'a dyn Fn(&str) -> Result<Next, End>;
+
+/// `build`, and in a rejection round `no_commit` answers an implementer that made no new commit.
+pub(super) fn build_round(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>, no_commit: Option<NoCommit>) -> Result<Next, End> {
     let label = &env.cfg.needs_review_label;
     interrupted(env)?;
     let red = red_commit(env, cx)?;
@@ -130,7 +140,11 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
         ImplementAnswer::Done(done) => done,
     };
     let Some(bundle) = written.bundle else {
-        return handed(env, cx.id, label, None, &defused(&format!("The implementer made no commits. Its notes: {}", done.notes)));
+        let text = defused(&format!("The implementer made no commits. Its notes: {}", done.notes));
+        return match no_commit {
+            Some(answer) => answer(&text),
+            None => handed(env, cx.id, label, None, &text),
+        };
     };
     // Kept before the import: a pass killed between the two asks the implementer again and keeps its newer notes.
     save_notes(env, cx.id, &notes_file(&done.head), &capped(&done.notes))?;
@@ -148,7 +162,11 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
         }
     };
     if imported.commits.is_empty() {
-        return handed(env, cx.id, label, None, &defused(&format!("The implementer's commits changed nothing. Its notes: {}", done.notes)));
+        let text = defused(&format!("The implementer's commits changed nothing. Its notes: {}", done.notes));
+        return match no_commit {
+            Some(answer) => answer(&text),
+            None => handed(env, cx.id, label, None, &text),
+        };
     }
     // The station's own word for where it stands must be where the host's worktree now is.
     if done.head != imported.head {
@@ -164,13 +182,15 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
 }
 
 /// Step 4: the green gate, in the gate sandbox. A pass is pushed and recorded; a failure goes back to the implementer within
-/// `rounds.green`, with the gate's problems. `fixes` are the rejections this round answers (`Fixes rejection:` lines).
-pub(super) fn gate(env: &ImplementEnv, cx: &Ctx, fixes: &[u32]) -> Result<Next, End> {
+/// `rounds.green`, with the gate's problems. `fixes` are the `Fixes rejection:` lines of the record: the rejections this round
+/// answers and those the branch's earlier green records carried. `lead` is what a rejection round says before the gate's problems
+/// when it sends the implementer back (its findings), so the implementer never sees the problems without them.
+pub(super) fn gate(env: &ImplementEnv, cx: &Ctx, fixes: &[u32], lead: Option<&str>) -> Result<Next, End> {
     let id = cx.id;
     let red = red_commit(env, cx)?;
     let round = round_of(env, id, GREEN)? + 1;
     // The green gate runs in the gate sandbox, which makes its own database: none is asked of the host.
-    let gate = GateReq { issue: id, dir: &cx.ws.dir, head: &cx.head, round, port: cx.ws.port, database_url: "", now: (env.now)() };
+    let gate = GateReq { issue: id, dir: &cx.ws.dir, head: &cx.head, round, port: cx.ws.port, database_url: "", now: (env.now)(), base: None };
     match judged(env, id, GATE, env.gates.green(&GreenReq { gate: &gate, red_sha: &red }))? {
         Judged::Pass(report) => pass(env, cx, &report, &red, fixes),
         Judged::Fail(out) => {
@@ -192,9 +212,18 @@ pub(super) fn gate(env: &ImplementEnv, cx: &Ctx, fixes: &[u32]) -> Result<Next, 
                 return handed(env, id, label, Some(n), &why);
             }
             // Round n of the fix: the implementer gets the gate's problems.
-            build(env, cx, Some(&out))
+            match lead {
+                Some(lead) => build(env, cx, Some(&format!("{lead}\n\nThe green gate's report:\n{}", defused(&out)))),
+                None => build(env, cx, Some(&out)),
+            }
         }
     }
+}
+
+/// Whether the implementer's notes of the head are kept: it reported this head and its commits were imported, and no green record
+/// has been posted for it yet (the record's own step removes the file).
+pub(super) fn implemented(env: &ImplementEnv, cx: &Ctx) -> Result<bool, End> {
+    Ok(notes_path(env, cx.id, &notes_file(&cx.head))?.is_file())
 }
 
 /// Whether a `green` record for the head is already posted.

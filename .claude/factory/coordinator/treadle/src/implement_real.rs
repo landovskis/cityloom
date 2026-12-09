@@ -841,7 +841,7 @@ mod tests {
     }
 
     fn request<'a>(rig: &'a Rig, head: &'a str, now: i64) -> GateReq<'a> {
-        GateReq { issue: "CLM-7", dir: &rig.wt, head, round: 1, port: 3107, database_url: "postgres://x/y", now }
+        GateReq { issue: "CLM-7", dir: &rig.wt, head, round: 1, port: 3107, database_url: "postgres://x/y", now, base: None }
     }
 
     fn database(_: &str, _: u16) -> Result<String, String> {
