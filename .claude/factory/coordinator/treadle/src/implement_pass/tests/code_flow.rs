@@ -1128,6 +1128,14 @@ fn any_wording_of_a_red_commit_finding_hands_back_and_never_dispatches() {
         ("Red-commit abc: hyphen", ok.1, ok.2),
         ("The red commit removes a line of main's", ok.1, ok.2),
         ("red_commit abc: underscore", ok.1, ok.2),
+        ("red\u{200b}commit abc: zero-width space", ok.1, ok.2),
+        ("red com\u{ad}mit abc: soft hyphen", ok.1, ok.2),
+        ("red\u{200d} commit abc: joiner", ok.1, ok.2),
+        ("\u{feff}red commit abc: byte order mark", ok.1, ok.2),
+        ("redcommit abc: no separator", ok.1, ok.2),
+        ("RED COMM\u{130}T abc: dotted capital I", ok.1, ok.2),
+        ("red\tcommit abc: tab", ok.1, ok.2),
+        ("bored commitment: over-refused by design", ok.1, ok.2),
         (ok.0, "the Red commit holds a placeholder", ok.2),
         (ok.0, ok.1, "rewrite the red\u{a0}commit"),
         (ok.0, ok.1, "fix the Factory-Red: trailer commit"),
@@ -1146,7 +1154,7 @@ fn any_wording_of_a_red_commit_finding_hands_back_and_never_dispatches() {
 #[test]
 fn an_ordinary_finding_still_goes_to_the_implementer() {
     let rig = at_green();
-    queue(&rig, [finding_with("the reducer is wrong", "the plan says so", "do it"), pass_answer()]);
+    queue(&rig, [finding_with("the reducer is wrong", "the plan says so", "reduce commit size"), pass_answer()]);
     rig.run();
     assert_eq!(rig.w.called("implement"), 1);
 }
@@ -1157,7 +1165,20 @@ fn a_red_commit_hand_back_names_the_three_options() {
     queue(&rig, [code_findings("Red commit abc: x")]);
     rig.run();
     let note = handed_back_text(&rig);
-    for part in ["Factory-Red:", "lease", "gate.py resolved", "take the PR over", "close the PR", "remove the label last"] {
+    for part in [
+        "Factory-Red:",
+        "lease",
+        "gate.py resolved",
+        "factory-build",
+        "R4",
+        "R5",
+        "conflict resolution",
+        "rounds",
+        "linear.states.working",
+        "take the PR over",
+        "close the PR",
+        "remove the label last",
+    ] {
         assert!(note.to_lowercase().contains(&part.to_lowercase()), "{part}: {note}");
     }
 }

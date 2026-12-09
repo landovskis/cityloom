@@ -13,14 +13,26 @@ use treadle_core::record::{RecordKind, Verdict};
 use super::{capped, defused, ends, green};
 use crate::implement_pass::{Ctx, End, ImplementEnv, Next, findings_text};
 
+/// Whether a character is dropped before the finding is compared: whitespace, control and format characters (zero-width, soft
+/// hyphen, joiners, bidi marks, variation selectors, byte order mark) and combining marks.
+fn invisible(c: char) -> bool {
+    c.is_whitespace()
+        || c.is_control()
+        || matches!(c, '\u{ad}' | '\u{34f}' | '\u{61c}' | '\u{115f}'..='\u{1160}' | '\u{17b4}'..='\u{17b5}' | '\u{180b}'..='\u{180e}'
+            | '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{fe00}'..='\u{fe0f}' | '\u{feff}'
+            | '\u{300}'..='\u{36f}')
+}
+
 /// Whether a review record holds a finding that may be against a red commit. Deliberately a superset of `factory-review`'s rule
-/// (a `defect` that begins `Red commit `): a reviewer's wording is not trusted, so a finding line of any wording (case, hyphen,
-/// underscore or odd spaces; the defect, the why or the fix) that names the red commit or its trailer is one. Over-refusing hands
-/// the issue to a person, which is safe; sending such a finding to the implementer, which may not change that commit, is not.
+/// (a `defect` that begins `Red commit `): a reviewer's wording is not trusted, so each finding line (the defect, the why and the
+/// fix) is reduced to its lowercase letters and digits, with invisible characters dropped, and refused when it holds `redcommit` or
+/// `factoryred` (so `red-commit`, `Red  commit`, `red\u{200b}commit` and a dotted capital I all count). Over-refusing (`bored
+/// commitment`) hands the issue to a person, which is safe; sending such a finding to the implementer, which may not change that
+/// commit, is not. Not covered: homoglyphs (a Cyrillic letter in the phrase); the reviewer is an agent of ours, not an adversary.
 pub(super) fn has_red_commit_finding(record: &str) -> bool {
     record.lines().filter(|l| l.starts_with("- `")).any(|line| {
-        let line = line.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-        ["red commit", "red-commit", "red_commit", "factory-red"].iter().any(|marker| line.contains(marker))
+        let squeezed: String = line.chars().filter(|c| !invisible(*c)).flat_map(char::to_lowercase).filter(|c| c.is_alphanumeric()).collect();
+        squeezed.contains("redcommit") || squeezed.contains("factoryred")
     })
 }
 
@@ -47,7 +59,7 @@ pub(super) fn findings_back(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     let findings = findings_text(env, cx)?;
     if has_red_commit_finding(&findings) {
         let why = format!(
-            "The review has a finding against the red commit, which the implementer may not change, so no implementer was dispatched. A person decides, and has three ways:\n1. Mend the red commit: in the issue's worktree rewrite the named commit so that the finding no longer holds, keeping its `Factory-Red:` line and rebasing the later commits onto it; run `gate.py resolved` and the red gate on the rewritten history before pushing; push the branch with a lease on the old head; remove the label last. A new commit on top mends nothing.\n2. Take the PR over (the finding is wrong, or the commit is accepted as it is): approve the PR's head on GitHub, move the issue to the review state, remove the label last.\n3. Drop it: close the PR, move the issue to Canceled, remove the label last (closing the PR alone is not enough).\nRemoving the label alone brings this hand-back again.\nThe review's findings:\n{}",
+            "The review has a finding against the red commit, which the implementer may not change, so no implementer was dispatched. A person decides, and has three ways:\n1. Mend the red commit: in the issue's worktree rewrite the named commit so that the finding no longer holds, keeping its `Factory-Red:` line and rebasing the later commits onto it; push the branch with a lease on the old head; remove the label last. Run `gate.py resolved` and the red gate on the rewritten history before the push, with the arguments `factory-build` R4 (with the old and new heads) and R5 give. The next pass has the new head reviewed as a conflict resolution, the rewritten red commits included; the review rounds keep counting, and past `rounds.review` it is handed back as not converging. A new commit on top mends nothing.\n2. Take the PR over (the finding is wrong, or the commit is accepted as it is): approve the PR's head on GitHub, move the issue to the review state, remove the label last. If the merge loop sends it back to `linear.states.working`, this hand-back comes again.\n3. Drop it: close the PR, move the issue to Canceled, remove the label last (closing the PR alone is not enough).\nRemoving the label alone brings this hand-back again.\nThe review's findings:\n{}",
             capped(&defused(&findings))
         );
         return Err(ends(env, cx.id, &env.cfg.needs_review_label, &why));
