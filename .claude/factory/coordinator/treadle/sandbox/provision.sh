@@ -24,7 +24,7 @@ case "$ROLE" in
 esac
 
 # Fixed locations. Task 9 and 12 create the sandbox with these in-sandbox paths.
-MAIN_MOUNT=/opt/treadle/main     # read-only mount of the main checkout: Cargo.lock, .claude/factory/gate.py
+MAIN_MOUNT=/opt/treadle/main     # read-only mount of the main checkout: Cargo.lock; gate.py runs from it
 TILES_MOUNT=/opt/treadle/tiles   # read-only mount of the metro tiles
 WORKSPACE_DIR=/work/repo         # the clone of the branch under test
 TOOLS_DIR=/opt/treadle/tools     # cargo-mutants and wasm-bindgen are installed here
@@ -96,6 +96,12 @@ log "system packages"
 apt-get update -qq >&2
 apt-get install -y -qq --no-install-recommends nodejs npm postgresql postgresql-client ca-certificates curl >&2
 
+# The toolchain Treadle pins the fetch to (RUSTUP_TOOLCHAIN in gate_sandbox.rs), so a branch cannot choose one.
+log "Rust toolchain"
+TOOLCHAIN=stable
+rustup toolchain install "$TOOLCHAIN" --profile minimal --component rustfmt --component clippy --target wasm32-unknown-unknown >&2
+rustup default "$TOOLCHAIN" >&2
+
 log "wasm-bindgen at the version the main checkout's Cargo.lock pins"
 WASM_BINDGEN_VERSION="$(awk '/^name = "wasm-bindgen"$/ { getline; gsub(/[^0-9.]/, "", $0); print; exit }' "$MAIN_MOUNT/Cargo.lock")"
 case "$WASM_BINDGEN_VERSION" in
@@ -121,8 +127,7 @@ log "Chromium for Playwright"
 PLAYWRIGHT_BROWSERS_PATH=/opt/treadle/browsers npx --yes playwright@latest install --with-deps chromium >&2
 chmod -R a+rX /opt/treadle/browsers
 
-log "trusted inputs: gate.py and the tiles"
-install -D -m 0755 "$MAIN_MOUNT/.claude/factory/gate.py" /opt/treadle/gate.py
+log "trusted inputs: the tiles (gate.py runs in place from $MAIN_MOUNT, next to the scripts it imports)"
 clone_dir "$WORKSPACE_DIR/web/data"
 clone_link "$TILES_MOUNT" "$WORKSPACE_DIR/web/data/metro"
 

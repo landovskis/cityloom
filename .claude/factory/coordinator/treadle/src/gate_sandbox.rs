@@ -19,8 +19,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::claude_cmd::new_nonce;
 use crate::config::{GateSandboxConfig, load};
+use crate::gate_cmd::{GateVerdict, verdict};
 use crate::runner::{HOME, describe, named};
-use crate::sandbox::{ExecUser, Network, Process, Sandbox, SandboxError, SandboxSpec, Sbx};
+use crate::sandbox::{ExecUser, Network, Process, Sandbox, SandboxError, SandboxSpec, Sbx, install_signal_handlers, interrupted};
 
 /// The prefix of every gate sandbox's name; the sweep at the start of a job removes the stale ones.
 pub const GATE_PREFIX: &str = "treadle-gate-";
@@ -28,7 +29,12 @@ pub const GATE_PREFIX: &str = "treadle-gate-";
 const CLONE: &str = "/work/repo";
 const MAIN_MOUNT: &str = "/opt/treadle/main";
 const TILES_MOUNT: &str = "/opt/treadle/tiles";
-const GATE_PY: &str = "/opt/treadle/gate.py";
+/// The trusted `gate.py`, run in place from the read-only main checkout: it imports `scripts/ci/ci_changes.py` and its own
+/// siblings (`accept`, `faults`) by path, so a one-file copy would not run.
+const GATE_PY: &str = "/opt/treadle/main/.claude/factory/gate.py";
+/// The toolchain the fetch is pinned to (provision.sh installs it), so a branch's `rust-toolchain.toml` cannot choose one.
+const TOOLCHAIN: &str = "stable";
+const TRUSTED_HOME: &str = "/opt/treadle/home";
 const PROVISION_PATH: &str = "/opt/treadle/provision.sh";
 const BROWSERS: &str = "/opt/treadle/browsers";
 /// Inputs the job gives the gate (the faults) and the folder the named outputs are read from.
@@ -95,9 +101,15 @@ fn plain_ref(value: &str) -> bool {
     !value.is_empty() && !value.starts_with('-') && !value.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
-/// An output name: `[A-Za-z0-9._-]{1,64}`, and not a dot name.
+/// The kinds of file a job may take out of a sandbox.
+const OUTPUT_EXTENSIONS: [&str; 5] = [".png", ".jpg", ".txt", ".json", ".log"];
+
+/// An output name: `[A-Za-z0-9._-]{1,64}`, not a dot name, ending in one of `OUTPUT_EXTENSIONS`.
 fn valid_output_name(name: &str) -> bool {
-    (1..=64).contains(&name.len()) && !name.starts_with('.') && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    (1..=64).contains(&name.len())
+        && !name.starts_with('.')
+        && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+        && OUTPUT_EXTENSIONS.iter().any(|ext| name.ends_with(ext) && name.len() > ext.len())
 }
 
 fn valid_job(job: &GateSandboxJob) -> Result<(), String> {
@@ -139,8 +151,11 @@ fn started_at(name: &str) -> Option<i64> {
 
 /// Removes the gate sandboxes a dead run left: older than the longest a job can take, or of an unknown name. A younger
 /// one may be another job's, running now, and is left alone (as the model stations' sweep does).
-fn remove_stale(sandbox: &dyn Sandbox, now: i64, job: &GateSandboxJob) {
-    let max_age = (job.timeout + PROVISION_TIMEOUT + FETCH_TIMEOUT + NETWORK_SLACK + Duration::from_secs(600)).as_secs();
+fn remove_stale(sandbox: &dyn Sandbox, now: i64, cfg: &GateSandboxConfig, job: &GateSandboxJob) {
+    // The longest any job may run, not this one's: another job, with a longer timeout, may be running now.
+    let configured = [cfg.red_timeout_min, cfg.green_timeout_min, cfg.app_timeout_min].into_iter().map(|m| Duration::from_secs(u64::from(m) * 60));
+    let longest = configured.fold(job.timeout, Duration::max);
+    let max_age = (longest + PROVISION_TIMEOUT + FETCH_TIMEOUT + NETWORK_SLACK + Duration::from_secs(600)).as_secs();
     let oldest_live = now.saturating_sub(i64::try_from(max_age).unwrap_or(i64::MAX));
     let Ok(names) = sandbox.list_named(GATE_PREFIX) else { return };
     for name in names.into_iter().filter(|n| n.starts_with(GATE_PREFIX)) {
@@ -160,6 +175,29 @@ impl Drop for Destroy<'_> {
     fn drop(&mut self) {
         let _ = self.sandbox.remove(&self.name);
     }
+}
+
+/// The environment of the fetch: `base_env` and the settings that a branch's configuration could otherwise change into a
+/// program to run. Residual (not neutralised): a `[source]`/`[patch]` in a `.cargo/config.toml` found above `/` (none), cargo's
+/// `[env]` and `[alias]` tables (a fetch uses no alias and builds nothing), and `rust-toolchain.toml` is overridden by
+/// `RUSTUP_TOOLCHAIN` only when `cargo` is a rustup proxy. The spelling of the cargo variables is from the cargo reference; not
+/// yet proven against a real cargo in a sandbox.
+fn fetch_env() -> Vec<(String, String)> {
+    let mut env = base_env();
+    for (key, value) in [
+        ("CARGO_BUILD_RUSTC", "rustc"),
+        ("CARGO_BUILD_RUSTC_WRAPPER", ""),
+        ("CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", ""),
+        ("CARGO_NET_GIT_FETCH_WITH_CLI", "false"),
+        ("CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS", "cargo:token"),
+        ("RUSTUP_TOOLCHAIN", TOOLCHAIN),
+        ("npm_config_git", "/usr/bin/git"),
+    ] {
+        env.push((key.to_string(), value.to_string()));
+    }
+    env.push(("npm_config_userconfig".to_string(), format!("{TRUSTED_HOME}/npmrc")));
+    env.push(("npm_config_globalconfig".to_string(), format!("{TRUSTED_HOME}/npmrc-global")));
+    env
 }
 
 fn argv(parts: &[&str]) -> Vec<String> {
@@ -182,13 +220,12 @@ fn database_url(stdout: &str) -> Option<String> {
 }
 
 fn has_magic(name: &str, bytes: &[u8]) -> bool {
-    let lower = name.to_ascii_lowercase();
-    if lower.ends_with(".png") {
+    if name.ends_with(".png") {
         bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
-    } else if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+    } else if name.ends_with(".jpg") {
         bytes.starts_with(&[0xff, 0xd8, 0xff])
     } else {
-        true
+        std::str::from_utf8(bytes).is_ok()
     }
 }
 
@@ -216,7 +253,7 @@ pub fn run_job(sandbox: &dyn Sandbox, cfg: &GateSandboxConfig, job: &GateSandbox
         return refused(&why);
     }
     let started = now();
-    remove_stale(sandbox, started, job);
+    remove_stale(sandbox, started, cfg, job);
     // Everything read from the host is read before the sandbox exists.
     let provision = match std::fs::read(&cfg.provision_script) {
         Ok(bytes) => bytes,
@@ -270,12 +307,18 @@ pub fn run_job(sandbox: &dyn Sandbox, cfg: &GateSandboxConfig, job: &GateSandbox
         vec!["chown".into(), owner.clone(), OUT_DIR.into()],
     ];
     for step in &setup {
+        if interrupted() {
+            return refused("interrupted");
+        }
         if let Err(why) = root(step, SETUP_TIMEOUT) {
             return refused(&format!("setup failed: {why}"));
         }
     }
     if let Err(e) = sandbox.put_file(name, PROVISION_PATH, &provision) {
         return refused(&format!("the provision script could not be placed: {}", describe(&e)));
+    }
+    if interrupted() {
+        return refused("interrupted");
     }
     let role = if job.step == "app" { "app" } else { "gate" };
     let url = match root(&["bash".into(), PROVISION_PATH.into(), role.into()], PROVISION_TIMEOUT) {
@@ -306,14 +349,30 @@ pub fn run_job(sandbox: &dyn Sandbox, cfg: &GateSandboxConfig, job: &GateSandbox
         }
     }
 
-    // Fetch step: no package code runs.
-    let fetch = [(CLONE.to_string(), argv(&["cargo", "fetch", "--locked"])), (format!("{CLONE}/tests/e2e"), argv(&["npm", "ci", "--ignore-scripts"]))];
-    for (dir, command) in &fetch {
-        if let Err(why) = must(sandbox, name, restricted, &env, Some(dir), command, FETCH_TIMEOUT) {
+    // Fetch step: no package code runs, and no configuration of the branch is read. The branch's own `.npmrc` files are
+    // deliberately ignored (removed here as root: a `git=` setting would run a program for a git dependency); cargo and
+    // rustup are cut off by the working directory (`/`, so nothing is found above it), the environment (which beats a
+    // project's configuration) and the manifest and prefix paths. See `fetch_env` for what stays.
+    let clean = vec!["find".to_string(), CLONE.to_string(), "-name".into(), ".npmrc".into(), "-delete".into()];
+    if let Err(why) = root(&clean, SETUP_TIMEOUT) {
+        return refused(&format!("setup failed: {why}"));
+    }
+    let fetch_env = fetch_env();
+    let manifest = format!("{CLONE}/Cargo.toml");
+    let prefix = format!("{CLONE}/tests/e2e");
+    let fetch = [argv(&["cargo", "fetch", "--locked", "--manifest-path", &manifest]), argv(&["npm", "ci", "--ignore-scripts", "--prefix", &prefix])];
+    for command in &fetch {
+        if interrupted() {
+            return refused("interrupted");
+        }
+        if let Err(why) = must(sandbox, name, restricted, &fetch_env, Some("/"), command, FETCH_TIMEOUT) {
             return refused(&format!("the fetch step failed: {why}"));
         }
     }
 
+    if interrupted() {
+        return refused("interrupted");
+    }
     // No network from here on. If this cannot be shown, nothing from the branch runs.
     if let Err(e) = sandbox.set_network(name, &Network::None) {
         return refused(&format!("the network could not be closed: {}", describe(&e)));
@@ -324,6 +383,9 @@ pub fn run_job(sandbox: &dyn Sandbox, cfg: &GateSandboxConfig, job: &GateSandbox
         return refused(&format!("the faults could not be placed: {}", describe(&e)));
     }
 
+    if interrupted() {
+        return refused("interrupted");
+    }
     // The gate's whole environment.
     let mut run_env = base_env();
     run_env.push(("DATABASE_URL".to_string(), url));
@@ -352,6 +414,11 @@ pub fn run_job(sandbox: &dyn Sandbox, cfg: &GateSandboxConfig, job: &GateSandbox
     if !(0..=255).contains(&output.status) {
         return refused("the gate was killed");
     }
+    // gate.py's contract (`gate_cmd::verdict`): PASS with 0, FAIL with 1, REFUSED with 2, on the first line. A Python
+    // traceback also exits 1 and must not read as a failing gate.
+    if job.command.is_none() && verdict(&output.stdout, output.status) == GateVerdict::NoVerdict {
+        return refused("no verdict");
+    }
 
     let (files, dropped) = read_outputs(sandbox, name, &job.outputs);
     JobResult { exit: output.status, out: output.stdout, files, dropped }
@@ -376,7 +443,7 @@ fn read_outputs(sandbox: &dyn Sandbox, name: &str, names: &[String]) -> (Vec<(St
         if size > MAX_FILE || total.saturating_add(size) > MAX_TOTAL {
             dropped.push(format!("{file}: too large"));
         } else if !has_magic(file, &bytes) {
-            dropped.push(format!("{file}: not the kind of picture its name says"));
+            dropped.push(format!("{file}: not what its name says (a picture, or UTF-8 text)"));
         } else {
             total += size;
             files.push((file.clone(), bytes));
@@ -426,27 +493,50 @@ fn write_files(dir: &Path, files: &[(String, Vec<u8>)]) -> Result<(), String> {
     Ok(())
 }
 
-/// `treadle gate-sandbox run`: gives the gate's own exit status as `Ok(true)` (0), `Ok(false)` (1) or an empty `Err` (2 and
-/// anything else), after the output is printed.
-pub fn run_cli(args: &[String]) -> Result<bool, String> {
+/// The job and the settings it runs with, from the command line. Any problem is a refusal.
+fn prepare(args: &[String]) -> Result<(GateSandboxJob, GateSandboxConfig), String> {
     let parsed = parse_cli(args)?;
     let text = std::fs::read_to_string(&parsed.job).map_err(|e| format!("{} cannot be read: {e}", parsed.job.display()))?;
     let job: GateSandboxJob = serde_json::from_str(&text).map_err(|e| format!("the job file is not a job: {e}"))?;
     let root = std::fs::canonicalize(&parsed.root).map_err(|e| format!("{} cannot be found: {e}", parsed.root.display()))?;
-    let cfg = load(&root, &parsed.config).map_err(|problems| problems.join("\n"))?;
+    let cfg = load(&root, &parsed.config).map_err(|problems| problems.join("; "))?;
     let gate = cfg.implement().map_err(|p| p.join("; "))?.gate_sandbox.clone().ok_or("[implement.gate_sandbox] is not configured")?;
+    Ok((job, gate))
+}
+
+/// What the command prints: the verdict text, the dropped outputs (for standard error) and the exit status. The files are
+/// written first; if they cannot be, the answer is a refusal instead of the verdict, since the outputs are part of it.
+fn finish(result: JobResult, out_dir: &Path) -> (String, Vec<String>, i32) {
+    if let Err(why) = write_files(out_dir, &result.files) {
+        return (refused(&format!("the outputs could not be written: {why}")).out, vec![], REFUSED);
+    }
+    (result.out, result.dropped.iter().map(|d| format!("dropped {d}")).collect(), result.exit)
+}
+
+/// `treadle gate-sandbox run`: gives the gate's own exit status as `Ok(true)` (0), `Ok(false)` (1) or an empty `Err` (2 and
+/// anything else), after the output is printed. A refusal before the sandbox exists is printed as the same
+/// `REFUSED gate sandbox:` line.
+///
+/// SIGINT and SIGTERM set a flag that `run_job` checks between its steps, and the sandbox is destroyed on the way out. A
+/// blocking `sbx exec` is not cut short (a station's `exec` is not either), so the stop takes effect when the running command
+/// ends or at its timeout; a second signal ends the process at once and leaves the sandbox to the next job's stale sweep.
+pub fn run_cli(args: &[String]) -> Result<bool, String> {
+    let (job, gate) = match prepare(args) {
+        Ok(prepared) => prepared,
+        Err(why) => {
+            print!("{}", refused(&why).out);
+            return Err(String::new());
+        }
+    };
+    install_signal_handlers();
     let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().and_then(|d| i64::try_from(d.as_secs()).ok()).unwrap_or(0);
     let result = run_job(&Sbx::new(Process), &gate, &job, &now);
-    if let Err(why) = write_files(&job.out_dir, &result.files) {
-        print!("{}", result.out);
-        eprintln!("{why}");
-        return Err(String::new());
+    let (stdout, stderr, exit) = finish(result, &job.out_dir);
+    print!("{stdout}");
+    for line in &stderr {
+        eprintln!("{line}");
     }
-    print!("{}", result.out);
-    for line in &result.dropped {
-        eprintln!("dropped {line}");
-    }
-    match result.exit {
+    match exit {
         0 => Ok(true),
         1 => Ok(false),
         _ => Err(String::new()),
@@ -468,7 +558,7 @@ mod tests {
         List(String),
         Create(SandboxSpec),
         SetNetwork(Network),
-        Exec { user: ExecUser, env: Vec<(String, String)>, argv: Vec<String> },
+        Exec { user: ExecUser, env: Vec<(String, String)>, workdir: Option<String>, argv: Vec<String> },
         Put(String),
         Get(String),
         Remove(String),
@@ -510,14 +600,24 @@ mod tests {
             self.calls.borrow_mut().push(Call::SetNetwork(network.clone()));
             if *network == Network::None { self.deny.clone() } else { Ok(()) }
         }
-        fn exec(&self, _: &str, user: ExecUser, env: &[(String, String)], _: Option<&str>, argv: &[String], _: Duration) -> Result<ExecOutput, SandboxError> {
-            self.calls.borrow_mut().push(Call::Exec { user, env: env.to_vec(), argv: argv.to_vec() });
+        fn exec(
+            &self,
+            _: &str,
+            user: ExecUser,
+            env: &[(String, String)],
+            workdir: Option<&str>,
+            argv: &[String],
+            _: Duration,
+        ) -> Result<ExecOutput, SandboxError> {
+            self.calls.borrow_mut().push(Call::Exec { user, env: env.to_vec(), workdir: workdir.map(String::from), argv: argv.to_vec() });
             let ok = |stdout: &str| Ok(ExecOutput { status: 0, stdout: stdout.into(), stderr: String::new() });
-            match argv[0].as_str() {
+            match argv.first().map(String::as_str).unwrap_or("") {
                 "bash" => ok(&self.provision_stdout),
-                "git" if argv[1] == "rev-parse" && argv[2] == "HEAD" => ok(&format!("{}\n", self.head)),
+                "git" if argv.get(1).map(String::as_str) == Some("rev-parse") && argv.get(2).map(String::as_str) == Some("HEAD") => {
+                    ok(&format!("{}\n", self.head))
+                }
                 "python3" => self.gate.clone(),
-                _ if argv[0] == "echo" => self.gate.clone(),
+                "echo" => self.gate.clone(),
                 _ => ok(""),
             }
         }
@@ -594,7 +694,7 @@ mod tests {
     }
 
     fn is_exec(call: &Call, first: &str) -> bool {
-        matches!(call, Call::Exec { argv, .. } if argv[0] == first)
+        matches!(call, Call::Exec { argv, .. } if argv.first().is_some_and(|a| a == first))
     }
 
     #[test]
@@ -641,7 +741,7 @@ mod tests {
         j.proved = Some("fedcba9".into());
         run(&fake, &env, &j);
         let calls = fake.calls();
-        let Some(Call::Exec { user, env: run_env, argv }) = calls.iter().find(|c| is_exec(c, "python3")) else { panic!("{calls:?}") };
+        let Some(Call::Exec { user, env: run_env, argv, .. }) = calls.iter().find(|c| is_exec(c, "python3")) else { panic!("{calls:?}") };
         assert_eq!(*user, ExecUser::Uid(2001));
         let mut keys: Vec<&str> = run_env.iter().map(|(k, _)| k.as_str()).collect();
         keys.sort();
@@ -656,7 +756,7 @@ mod tests {
         // Root runs only the setup, provision and the chown; every fetch and git command is the restricted user's.
         for c in &calls {
             if let Call::Exec { user: ExecUser::Root, argv, .. } = c {
-                assert!(["mkdir", "mv", "useradd", "git", "chown", "bash"].contains(&argv[0].as_str()), "{argv:?}");
+                assert!(["mkdir", "mv", "useradd", "git", "chown", "bash", "find"].contains(&argv[0].as_str()), "{argv:?}");
                 assert!(argv[0] != "git" || argv.contains(&"--file".to_string()), "root git only writes the user's gitconfig: {argv:?}");
             }
         }
@@ -832,5 +932,120 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&outside).unwrap(), "keep");
         assert_eq!(std::fs::read_to_string(out.join("a.txt")).unwrap(), "new");
         assert!(write_files(&out, &[("../b".into(), vec![])]).is_err());
+    }
+
+    #[test]
+    fn gate_py_runs_in_place_from_the_trusted_mount_and_is_not_copied() {
+        let (fake, env) = (Fake::new(), env());
+        run(&fake, &env, &job("red"));
+        let calls = fake.calls();
+        let Some(Call::Exec { argv, .. }) = calls.iter().find(|c| is_exec(c, "python3")) else { panic!("{calls:?}") };
+        assert_eq!(argv[1], "/opt/treadle/main/.claude/factory/gate.py", "next to scripts/ci and its sibling modules");
+        assert!(!calls.iter().any(|c| matches!(c, Call::Put(dest) if dest.ends_with("gate.py"))));
+        let provision = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/sandbox/provision.sh")).unwrap();
+        assert!(!provision.contains("/opt/treadle/gate.py") && !provision.contains("install -D"), "provision.sh no longer copies gate.py");
+    }
+
+    #[test]
+    fn exit_1_without_a_verdict_line_is_a_refusal_not_a_fail() {
+        let env = env();
+        for (status, stdout) in [(1, "Traceback (most recent call last):\nImportError\n"), (0, "all fine\n"), (1, "PASS\n"), (2, "oops\n"), (1, "")] {
+            let mut fake = Fake::new();
+            fake.gate = Ok(ExecOutput { status, stdout: stdout.into(), stderr: String::new() });
+            let result = run(&fake, &env, &job("red"));
+            assert_eq!((result.exit, result.out.as_str()), (2, "REFUSED gate sandbox: no verdict\n"), "{status} {stdout:?}");
+        }
+        // The app step has no verdict contract.
+        let mut fake = Fake::new();
+        fake.gate = Ok(ExecOutput { status: 1, stdout: "whatever".into(), stderr: String::new() });
+        let mut j = job("app");
+        j.command = Some(argv(&["echo"]));
+        assert_eq!(run(&fake, &env, &j).exit, 1);
+    }
+
+    #[test]
+    fn the_fetch_reads_no_configuration_of_the_branch() {
+        let (fake, env) = (Fake::new(), env());
+        run(&fake, &env, &job("red"));
+        let calls = fake.calls();
+        let first_fetch = index_of(&calls, |c| is_exec(c, "cargo"));
+        let clean = index_of(
+            &calls,
+            |c| matches!(c, Call::Exec { user: ExecUser::Root, argv, .. } if argv == &argv_of(&["find", CLONE, "-name", ".npmrc", "-delete"])),
+        );
+        assert!(clean < first_fetch, "root removes the branch's .npmrc files first: {calls:?}");
+        let fetches: Vec<&Call> = calls.iter().filter(|c| is_exec(c, "cargo") || is_exec(c, "npm")).collect();
+        assert_eq!(fetches.len(), 2);
+        let expected = [
+            ("CARGO_BUILD_RUSTC", "rustc"),
+            ("CARGO_BUILD_RUSTC_WRAPPER", ""),
+            ("CARGO_BUILD_RUSTC_WORKSPACE_WRAPPER", ""),
+            ("CARGO_NET_GIT_FETCH_WITH_CLI", "false"),
+            ("CARGO_REGISTRY_GLOBAL_CREDENTIAL_PROVIDERS", "cargo:token"),
+            ("RUSTUP_TOOLCHAIN", "stable"),
+            ("npm_config_git", "/usr/bin/git"),
+            ("npm_config_userconfig", "/opt/treadle/home/npmrc"),
+            ("npm_config_globalconfig", "/opt/treadle/home/npmrc-global"),
+            ("HOME", HOME),
+        ];
+        for call in &fetches {
+            let Call::Exec { user, env, workdir, .. } = call else { unreachable!() };
+            assert_eq!((*user, workdir.as_deref()), (ExecUser::Uid(2001), Some("/")), "no cwd inside the clone");
+            for (key, value) in expected {
+                assert!(env.contains(&(key.to_string(), value.to_string())), "{key} in {env:?}");
+            }
+            assert!(env.iter().all(|(k, _)| k != "DATABASE_URL"), "the fetch has no database");
+        }
+        let Call::Exec { argv, .. } = fetches[0] else { unreachable!() };
+        assert_eq!(argv, &argv_of(&["cargo", "fetch", "--locked", "--manifest-path", "/work/repo/Cargo.toml"]));
+        let Call::Exec { argv, .. } = fetches[1] else { unreachable!() };
+        assert_eq!(argv, &argv_of(&["npm", "ci", "--ignore-scripts", "--prefix", "/work/repo/tests/e2e"]));
+    }
+
+    fn argv_of(parts: &[&str]) -> Vec<String> {
+        argv(parts)
+    }
+
+    #[test]
+    fn the_stale_age_is_the_longest_job_not_this_ones() {
+        let (mut fake, mut env) = (Fake::new(), env());
+        env.cfg.green_timeout_min = 120;
+        let now = 1_800_000_000;
+        // This job's own timeout is 10 minutes, but a green job may run 2 hours: 3 hours old is still live.
+        let live = format!("{GATE_PREFIX}{}-aaaaaaaa", now - 3 * 3600);
+        let dead = format!("{GATE_PREFIX}{}-bbbbbbbb", now - 6 * 3600);
+        fake.listing = vec![live.clone(), dead.clone()];
+        run(&fake, &env, &job("red"));
+        let removed: Vec<Call> = fake.calls().into_iter().filter(|c| matches!(c, Call::Remove(n) if *n == live || *n == dead)).collect();
+        assert_eq!(removed, [Call::Remove(dead)]);
+    }
+
+    #[test]
+    fn text_outputs_must_be_utf8_and_names_need_a_known_extension() {
+        let (mut fake, env) = (Fake::new(), env());
+        fake.files.insert(format!("{OUT_DIR}/ok.json"), b"{}".to_vec());
+        fake.files.insert(format!("{OUT_DIR}/bin.log"), vec![0xff, 0xfe, 0x00]);
+        fake.files.insert(format!("{OUT_DIR}/bin.txt"), vec![0xc3, 0x28]);
+        let mut j = job("red");
+        j.outputs = ["ok.json", "bin.log", "bin.txt"].map(String::from).to_vec();
+        let result = run(&fake, &env, &j);
+        assert_eq!(result.files.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>(), ["ok.json"]);
+        assert_eq!(result.dropped.len(), 2);
+        for bad in ["run.sh", "noextension", "a.exe", ".png", "x.jpeg", "x.PNG"] {
+            let mut j = job("red");
+            j.outputs = vec![bad.to_string()];
+            assert_eq!(run(&Fake::new(), &env, &j).exit, 2, "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_refusal_is_printed_for_outputs_that_cannot_be_written_and_for_a_bad_command_line() {
+        let result = JobResult { exit: 0, out: "PASS\n".into(), files: vec![("a.txt".into(), b"x".to_vec())], dropped: vec!["b.txt: too large".into()] };
+        let (out, err, exit) = finish(result.clone(), Path::new("/nonexistent-treadle-dir"));
+        assert_eq!((exit, err.len()), (2, 0));
+        assert!(out.starts_with("REFUSED gate sandbox: the outputs could not be written"), "{out}");
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(finish(result, dir.path()), ("PASS\n".to_string(), vec!["dropped b.txt: too large".to_string()], 0));
+        assert!(prepare(&["gate-sandbox".to_string(), "run".to_string()]).unwrap_err().contains("--job"));
     }
 }

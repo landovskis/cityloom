@@ -740,7 +740,8 @@ pub fn remove_stale(sandbox: &dyn Sandbox, now: i64, max_age_secs: i64) -> Sweep
             return sweep;
         }
     };
-    for name in names.into_iter().filter(|n| n.starts_with(SANDBOX_PREFIX)) {
+    // A gate or app sandbox is another module's (`gate_sandbox`), which sweeps its own by its own, longer, age.
+    for name in names.into_iter().filter(|n| n.starts_with(SANDBOX_PREFIX) && !n.starts_with(crate::gate_sandbox::GATE_PREFIX)) {
         if started_at_of(&name).is_some_and(|started| started >= now.saturating_sub(max_age_secs)) {
             sweep.skipped.push(name);
             continue;
@@ -1244,6 +1245,15 @@ mod tests {
         assert_eq!(sweep.skipped, ["treadle-triage-9500-bbbbbbbb", "treadle-triage-8800-cccccccc"]);
         assert_eq!(fake.removed(), sweep.removed);
         assert_eq!(fake.calls()[0], Call::List("treadle-".into()));
+    }
+
+    #[test]
+    fn the_station_sweep_spares_a_gate_sandbox_of_any_age() {
+        let mut fake = Fake::answering(done(String::new()));
+        fake.listing = vec!["treadle-gate-1-aaaaaaaa".into(), "treadle-gate-odd".into(), "treadle-triage-1-bbbbbbbb".into()];
+        let sweep = remove_stale(&fake, 10_000_000, 1_200);
+        assert_eq!(sweep.removed, ["treadle-triage-1-bbbbbbbb"]);
+        assert!(sweep.skipped.is_empty());
     }
 
     #[test]
