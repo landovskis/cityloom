@@ -189,6 +189,7 @@ fn run_one(env: &Env, texts: &Texts, issue: &IssueText) -> (Result<Value, String
         issue_block: &block,
         agent_file_text: &texts.agent_file,
         schema: Some(TRIAGE_SCHEMA),
+        mode: crate::runner::StationMode::Default,
         secrets: env.secrets,
         workspace: None,
         export_from: None,

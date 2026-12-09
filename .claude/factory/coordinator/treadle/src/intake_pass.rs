@@ -688,6 +688,7 @@ impl ClaudeStations<'_> {
             secrets: self.secrets,
             workspace: None,
             export_from: None,
+            mode: crate::runner::StationMode::Default,
             max_bundle_bytes: 0,
             files: &[],
         };

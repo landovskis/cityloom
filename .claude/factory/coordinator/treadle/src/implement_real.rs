@@ -190,6 +190,7 @@ impl ClaudeImplementStations<'_> {
             issue_block: block,
             agent_file_text: &agent_file,
             schema,
+            mode: crate::runner::StationMode::Default,
             secrets: self.secrets,
             workspace: Some(brief.dir),
             export_from: writes.then(|| brief.head.to_string()),
@@ -234,6 +235,7 @@ fn merge_job<'a>(
         issue_block: given,
         agent_file_text: agent_file,
         schema: Some(answers::MERGE_STATION_SCHEMA),
+        mode: crate::runner::StationMode::Default,
         secrets,
         workspace: Some(dir),
         export_from: Some(head.to_string()),
@@ -279,7 +281,11 @@ fn agent_name(station: Station) -> &'static str {
         Station::EvidenceCheck => "evidence-check",
         Station::TestWriter => "test-writer",
         Station::Planner => "planner",
-        _ => "implement",
+        Station::Implement => "implement",
+        Station::ProductOwner => "product-owner",
+        Station::Triage => "triage",
+        Station::Merge => "merge",
+        Station::Capture => "capture",
     }
 }
 
@@ -368,6 +374,7 @@ impl ImplementStations for ClaudeImplementStations<'_> {
             issue_block: &block,
             agent_file_text: &instructions,
             schema: None,
+            mode: crate::runner::StationMode::Default,
             secrets: self.secrets,
             workspace: None,
             export_from: None,
@@ -617,6 +624,22 @@ impl Publisher for HostPub<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn agent_names() {
+        // The name each station's agent file carries in its front matter.
+        for (station, name) in [
+            (Station::ProductOwner, "product-owner"),
+            (Station::Implement, "implement"),
+            (Station::TestWriter, "test-writer"),
+            (Station::Writer, "writer"),
+            (Station::Reviewer, "reviewer"),
+            (Station::EvidenceCheck, "evidence-check"),
+            (Station::Planner, "planner"),
+        ] {
+            assert_eq!(agent_name(station), name);
+        }
+    }
+
     use std::cell::RefCell;
     use std::fs::File;
     use std::time::Duration;
