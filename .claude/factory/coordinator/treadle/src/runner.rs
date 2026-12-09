@@ -434,7 +434,14 @@ pub(crate) fn provision(sandbox: &dyn Sandbox, cfg: &RunnerConfig, name: &str, s
 
 /// `provision` for a sandbox cloned from `source`: its own copy of that directory, at the same path.
 fn provision_from(sandbox: &dyn Sandbox, cfg: &RunnerConfig, source: &Path, name: &str, secrets: &[String]) -> Result<(), (String, String)> {
-    let spec = SandboxSpec { name: name.to_string(), source_repo: source.to_path_buf(), cpus: cfg.cpus, memory: cfg.memory.clone() };
+    let spec = SandboxSpec {
+        name: name.to_string(),
+        source_repo: source.to_path_buf(),
+        cpus: cfg.cpus,
+        memory: cfg.memory.clone(),
+        network: Default::default(),
+        read_only_mounts: vec![],
+    };
     if let Err(e) = sandbox.create(&spec) {
         if e == SandboxError::Interrupted {
             return Err(interrupted_run());
