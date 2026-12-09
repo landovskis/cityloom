@@ -120,6 +120,13 @@ impl<R: CommandRunner> Sbx<R> {
         self.registries.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    /// The sandbox is gone or closed for good: nothing is known of its registries any more.
+    pub(super) fn forget(&self, name: &str) {
+        let mut state = self.state();
+        state.created.remove(name);
+        state.allowed.remove(name);
+    }
+
     /// Called once a sandbox was created.
     pub(super) fn note_created(&self, spec: &SandboxSpec) {
         if matches!(spec.network, Network::Registries(_)) {
@@ -136,7 +143,8 @@ impl<R: CommandRunner> Sbx<R> {
             if !state.created.remove(name) {
                 return Err(SandboxError::Failed("the provider-only network is set only on a sandbox created with registries".into()));
             }
-            state.allowed.remove(name).unwrap_or_default()
+            // Allowed to this sandbox by this process, or it is not one whose registries are known to be the ones to remove.
+            state.allowed.remove(name).ok_or_else(|| SandboxError::Failed("no registries were allowed to this sandbox".into()))?
         };
         let rules = self.scoped_rules(name)?;
         let ours = |rule: &&serde_json::Value| {
@@ -192,6 +200,9 @@ impl<R: CommandRunner> Sbx<R> {
                 if hosts.is_empty() || !hosts.iter().all(|h| valid_host(h)) {
                     return Err(SandboxError::Failed("the registry hosts must be host or host:port names of at least two labels (no wildcards)".into()));
                 }
+                if self.state().allowed.contains_key(name) {
+                    return Err(SandboxError::Failed("registries are allowed to a sandbox once".into()));
+                }
                 // Registries is only as strict as the GLOBAL default: sbx has no per-sandbox default mode, so the allow
                 // rules add to whatever the global policy and the sandbox's kit (provider) rules already let through.
                 // Those stay during the fetch. Without a deny-by-default global policy this would not be "only these
@@ -204,6 +215,8 @@ impl<R: CommandRunner> Sbx<R> {
                 Ok(())
             }
             Network::None => {
+                // Closed for good: the transition to the provider is no longer open to it, whatever follows.
+                self.forget(name);
                 let rules = self.scoped_rules(name)?;
                 let denied_all = |protocol: &str| {
                     rules.iter().any(|r| {
@@ -626,5 +639,44 @@ mod tests {
         let sbx = Sbx::new(&fake);
         assert!(sbx.create(&spec(registries())).is_err());
         assert!(sbx.set_network("g1", &Network::Provider).is_err());
+    }
+
+    #[test]
+    fn a_created_sandbox_whose_registries_were_never_allowed_is_refused_the_provider() {
+        let fake = Fake::new(vec![out(0, "")]);
+        let sbx = Sbx::new(&fake);
+        sbx.create(&spec(registries())).unwrap();
+        assert!(sbx.set_network("g1", &Network::Provider).is_err());
+        assert_eq!(fake.calls.borrow().len(), 1, "refused before any policy call");
+    }
+
+    #[test]
+    fn registries_cannot_be_allowed_twice_for_one_sandbox() {
+        let fake = Fake::new(vec![out(0, ""), out(0, DENIED), out(0, "")]);
+        let sbx = Sbx::new(&fake);
+        made_with_registries(&sbx);
+        let before = fake.calls.borrow().len();
+        assert!(sbx.set_network("g1", &Network::Registries(vec!["crates.io".into()])).is_err());
+        assert_eq!(fake.calls.borrow().len(), before, "refused before any policy call");
+    }
+
+    #[test]
+    fn removing_or_closing_a_sandbox_forgets_what_was_known_of_its_registries() {
+        // remove
+        let fake = Fake::new(vec![out(0, ""), out(0, DENIED), out(0, ""), out(0, "")]);
+        let sbx = Sbx::new(&fake);
+        made_with_registries(&sbx);
+        sbx.remove("g1").unwrap();
+        assert!(sbx.set_network("g1", &Network::Provider).is_err());
+        // none
+        let mut answers = vec![out(0, ""), out(0, DENIED), out(0, ""), out(0, RULES), out(0, ""), out(0, "")];
+        answers.extend(all_denied());
+        let fake = Fake::new(answers);
+        let sbx = Sbx::new(&fake);
+        made_with_registries(&sbx);
+        sbx.set_network("g1", &Network::None).unwrap();
+        let before = fake.calls.borrow().len();
+        assert!(sbx.set_network("g1", &Network::Provider).is_err());
+        assert_eq!(fake.calls.borrow().len(), before);
     }
 }

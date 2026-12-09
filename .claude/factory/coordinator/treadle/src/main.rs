@@ -32,6 +32,9 @@ mod merge_station;
 mod projects;
 mod runner;
 mod runner_provision;
+mod runner_scan;
+#[cfg(test)]
+mod runner_testkit;
 mod sandbox;
 mod selfcheck;
 mod shadow;

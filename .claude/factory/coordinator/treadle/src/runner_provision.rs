@@ -4,17 +4,22 @@
 //! taken away again so that the provider is the only site left (RULING 12 of the task 12 report: `set_network(Provider)` from a
 //! sandbox created with registries). Only then does the model run.
 //!
-//! The model's credential is copied in AFTER that point (`setup_commands`' credential steps), so that neither provisioning nor the fetch
-//! ever has it in reach. A provisioning step that fails is a `REFUSED provisioning: <why>` failure, never a station answer.
+//! The model's credential is copied into the restricted user's home AFTER that point (`setup_commands`' credential steps), so the
+//! restricted user's fetch never has a copy in its home. The source files (`/home/agent/...`) belong to the sandbox image and exist
+//! from `sbx create` on: provisioning, which is trusted root code, could read them, and the fetch user's access to them is not
+//! checked here (a live check before first use: see the task 12 report). Once the model runs, its own user and every tool it starts
+//! can read its copy; `runner_scan` looks for the values in what leaves. A provisioning step that fails is a `REFUSED provisioning: <why>` failure, never a station answer.
 
 use std::path::Path;
 use std::time::Duration;
 
 use crate::config::{GateSandboxConfig, RunnerConfig};
+use crate::gate_sandbox::Stop;
 use crate::gate_sandbox::{
     BROWSERS, CLONE, MAIN_MOUNT, PROVISION_PATH, PROVISION_TIMEOUT, SETUP_TIMEOUT, TILES_MOUNT, argv, database_url, fetch_dependencies, must,
 };
 use crate::runner::{HOME, StationJob, clip, describe, interrupted_run, setup_commands};
+use crate::runner_scan::{Refusal, build_list};
 use crate::sandbox::{ExecUser, Network, Sandbox, SandboxError, SandboxSpec, interrupted};
 
 /// The role `provision.sh` is given: which throwaway database role and which tools the sandbox gets.
@@ -61,6 +66,14 @@ fn refuse(step: &str, why: &str, secrets: &[String]) -> (String, String) {
     (format!("REFUSED provisioning: {}", clip(why, secrets)), format!("provisioning failed at {step}"))
 }
 
+/// A command that had to succeed did not: Treadle's own interrupt is the interrupted outcome, anything else a refusal.
+fn stopped_or_refused(step: &str, why: Stop, secrets: &[String]) -> (String, String) {
+    match why {
+        Stop::Interrupted => interrupted_run(),
+        Stop::Failed(why) => refuse(step, &why, secrets),
+    }
+}
+
 /// Which of the user-setup steps of a station run before the fetch: the user and its git settings. The others (the model's
 /// credential files and the permissions on them) run only after the registries are gone.
 fn before_the_fetch(step: &[String]) -> bool {
@@ -100,7 +113,7 @@ pub(crate) fn provision_model_sandbox(sandbox: &dyn Sandbox, cfg: &RunnerConfig,
         if interrupted() {
             return Err(interrupted_run());
         }
-        must(sandbox, name, ExecUser::Root, &[], None, command, timeout).map_err(|why| refuse(step, &why, secrets))
+        must(sandbox, name, ExecUser::Root, &[], None, command, timeout).map_err(|why| stopped_or_refused(step, why, secrets))
     };
     // The clone lands at the workspace's own path; provision.sh knows it at CLONE.
     let (early, late): (Vec<_>, Vec<_>) = setup_commands(uid, CLONE).into_iter().partition(|step| before_the_fetch(step));
@@ -116,7 +129,7 @@ pub(crate) fn provision_model_sandbox(sandbox: &dyn Sandbox, cfg: &RunnerConfig,
     let url = database_url(&output).ok_or_else(|| refuse("provision.sh", "provisioning gave no DATABASE_URL line", secrets))?;
     // The clone belongs to the restricted user from here (links are not followed).
     root("the clone's owner", &["chown".to_string(), "-R".into(), "-h".into(), owner, CLONE.to_string()], SETUP_TIMEOUT)?;
-    fetch_dependencies(sandbox, name, uid).map_err(|why| if why == "interrupted" { interrupted_run() } else { refuse("the fetch", &why, secrets) })?;
+    fetch_dependencies(sandbox, name, uid).map_err(|why| stopped_or_refused("the fetch", why, secrets))?;
     if interrupted() {
         return Err(interrupted_run());
     }
@@ -126,7 +139,7 @@ pub(crate) fn provision_model_sandbox(sandbox: &dyn Sandbox, cfg: &RunnerConfig,
             stopped(&e).unwrap_or_else(|| refuse("the network", &format!("the network could not be limited to the provider: {}", describe(&e)), secrets))
         );
     }
-    // The model's own sign-in, as every station has it, but only now.
+    // The model's own sign-in is copied to its home, as for every station, but only now that the registries are gone.
     for (index, step) in late.iter().enumerate() {
         root(&format!("credential step {index}"), step, SETUP_TIMEOUT)?;
     }
@@ -136,14 +149,19 @@ pub(crate) fn provision_model_sandbox(sandbox: &dyn Sandbox, cfg: &RunnerConfig,
         ("DATABASE_URL".to_string(), url),
         ("PLAYWRIGHT_BROWSERS_PATH".to_string(), BROWSERS.to_string()),
     ];
+    // The list of the credential's values the scan looks for, made now: from here the model's own user can change the files.
+    build_list(sandbox, name).map_err(|r| match r {
+        Refusal::Interrupted => interrupted_run(),
+        Refusal::At(place) => (format!("REFUSED credential scan: {place}"), format!("credential scan failed at {place}")),
+    })?;
     Ok(Provisioned { clone: CLONE.to_string(), env })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::runner::tests::{Call, Fake, NONE, WORKSPACE, cfg, done, job as base_job, key, new_store, reason, stream};
     use crate::runner::{StationRun, run_station};
+    use crate::runner_testkit::{Call, Fake, NONE, WORKSPACE, cfg, done, job as base_job, key, new_store, reason, stream};
     use crate::store::Store;
     use std::cell::RefCell;
     use treadle_core::accept_verdict::OWNER_SCHEMA;
@@ -464,17 +482,233 @@ mod tests {
         }
     }
 
+    const RED: &str = "fedcba9876543210fedcba9876543210fedcba98";
+
     #[test]
-    fn every_code_flow_station_with_its_schema_is_accepted_by_prepare() {
+    fn every_code_flow_station_with_its_schema_is_accepted_and_its_valid_answer_succeeds() {
         let (_dir, store) = new_store();
-        for (station, role) in [(Station::Implement, Role::Gate), (Station::ProductOwner, Role::App), (Station::TestWriter, Role::Gate)] {
-            let fake = Fake::answering(done(stream("{}", "[]", false, "ok")));
+        let answers = [
+            (Station::Implement, Role::Gate, format!(r#"{{"head":"{HEAD}","commits":["{HEAD} Make it"],"checks":"ok","notes":""}}"#)),
+            (Station::ProductOwner, Role::App, format!(r#"{{"verdict":"cannot-judge","head":"{HEAD}","reason":"the app does not start"}}"#)),
+            (Station::TestWriter, Role::Gate, format!(r#"{{"red":"{RED}","tests":["a_test"],"stubs":[],"notes":""}}"#)),
+        ];
+        for (station, role, answer) in answers {
+            let fake = Fake::answering(done(stream(&answer, "[]", false, "ok")));
             let run = run_provisioned(&fake, &store, station, role);
-            // Prepared and run: a sandbox was made, and the refusal (if any) is not about the job's form.
-            assert!(fake.calls().iter().any(|c| matches!(c, Call::Create(_))), "{station:?}");
-            if let Outcome::Failed { reason } = &run.outcome {
-                assert!(!reason.contains("schema") && !reason.contains("REFUSED"), "{station:?}: {reason}");
-            }
+            assert_eq!(run.outcome, Outcome::Succeeded, "{station:?}");
+            assert!(run.result.is_some(), "{station:?}");
         }
+    }
+
+    #[test]
+    fn the_role_goes_with_the_station_or_the_job_is_refused() {
+        let (_dir, store) = new_store();
+        let dir = tempfile::tempdir().unwrap();
+        let gate = gate_cfg(dir.path());
+        let issue = key();
+        let settings = Provisioning { gate: &gate, main: Path::new("/srv/main"), port: 20007 };
+        use crate::runner::StationMode::{Default, Red};
+        let ok = |station, mode, role: Option<Role>, with_settings: bool| -> Result<(), String> {
+            let schema = match (station, mode) {
+                (Station::Implement, _) => IMPLEMENT_SCHEMA,
+                (Station::ProductOwner, _) => OWNER_SCHEMA,
+                (Station::TestWriter, Red) => RED_TEST_WRITER_SCHEMA,
+                (Station::TestWriter, Default) => treadle_core::implement_answers::TEST_WRITER_SCHEMA,
+                _ => treadle_core::implement_answers::REVIEWER_SCHEMA,
+            };
+            let job = StationJob {
+                station,
+                mode,
+                schema: Some(schema),
+                workspace: Some(Path::new(WORKSPACE)),
+                provision: role,
+                provisioning: with_settings.then_some(settings),
+                ..base_job(&issue, NONE)
+            };
+            let fake = implementer_fake();
+            let run = run_station(&fake, &store, &cfg(), &job, &|| 100);
+            match &run.outcome {
+                Outcome::Failed { reason } if reason.starts_with("REFUSED provisioning: ") && fake.calls().is_empty() => Err(reason.clone()),
+                _ => Ok(()),
+            }
+        };
+        let (gate_role, app_role) = (Some(Role::Gate), Some(Role::App));
+        // The right pairs are prepared.
+        assert!(ok(Station::Implement, Default, gate_role, true).is_ok());
+        assert!(ok(Station::TestWriter, Red, gate_role, true).is_ok());
+        assert!(ok(Station::ProductOwner, Default, app_role, true).is_ok());
+        assert!(ok(Station::Reviewer, Default, None, false).is_ok());
+        assert!(ok(Station::TestWriter, Default, None, false).is_ok());
+        // Every other pairing is refused before any sandbox exists.
+        let refused = [
+            (Station::Implement, Default, None, true),
+            (Station::Implement, Default, app_role, true),
+            (Station::TestWriter, Red, None, true),
+            (Station::TestWriter, Red, app_role, true),
+            (Station::TestWriter, Default, gate_role, true),
+            (Station::ProductOwner, Default, None, true),
+            (Station::ProductOwner, Default, gate_role, true),
+            (Station::Reviewer, Default, gate_role, true),
+            (Station::Reviewer, Default, None, true),
+            (Station::Triage, Default, app_role, true),
+        ];
+        for (station, mode, role, with_settings) in refused {
+            assert!(ok(station, mode, role, with_settings).is_err(), "{station:?} {mode:?} {role:?} {with_settings}");
+        }
+    }
+
+    #[test]
+    fn an_interrupt_during_provisioning_is_the_interrupted_outcome_not_a_refusal() {
+        let (_dir, store) = new_store();
+        for command in ["mv", "bash", "cargo", "npm", "chown", "cp"] {
+            let mut fake = implementer_fake();
+            fake.exec_error = Some((command.into(), SandboxError::Interrupted));
+            let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+            assert_eq!(reason(&run), crate::runner::INTERRUPTED_REASON, "{command}");
+            assert!(!labels(&fake).contains(&"user claude".to_string()), "{command}");
+            assert_eq!(labels(&fake).last().map(String::as_str), Some("remove"));
+        }
+    }
+
+    // ---- the credential scan
+
+    const TOKEN: &str = "sk-ant-oat01-LEAKEDVALUE0123456789abcdef";
+
+    fn scan_labels(list: &[String]) -> Vec<String> {
+        list.iter()
+            .filter(|l| ["root python3", "root pkill", "root grep", "root sh"].contains(&l.as_str()) || l.starts_with("put /opt/treadle/scan"))
+            .cloned()
+            .collect()
+    }
+
+    #[test]
+    fn a_clean_bundle_and_answer_pass_the_scan_in_order() {
+        let (_dir, store) = new_store();
+        let fake = implementer_fake();
+        let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+        assert_eq!(run.outcome, Outcome::Succeeded);
+        assert!(run.bundle.is_some());
+        let list = labels(&fake);
+        // The list is made before the station runs, after the credential is in place; the scan after it ran and before the export.
+        let (cred, make, claude) =
+            (position(&list, "root cp /home/agent/.claude/.credentials.json"), position(&list, "root python3"), position(&list, "user claude"));
+        assert!(cred < make && make < claude, "{list:#?}");
+        assert_eq!(scan_labels(&list[claude..]), ["root pkill", "put /opt/treadle/scan/answer.txt", "root grep", "root sh"], "{list:#?}");
+        let (sh, count) = (position(&list, "root sh"), position(&list, "user git rev-list"));
+        assert!(claude < sh && sh < count, "the bundle scan is before the export: {list:#?}");
+        // The answer file is the answer; the scan commands take no value from the sandbox's contents.
+        let put = fake
+            .calls()
+            .into_iter()
+            .find_map(|c| if let Call::Put { dest, bytes, .. } = c { (dest == "/opt/treadle/scan/answer.txt").then_some(bytes) } else { None });
+        assert!(String::from_utf8(put.unwrap()).unwrap().contains(HEAD));
+        let args = |first: &str| {
+            fake.calls().into_iter().find_map(|c| if let Call::Exec { argv, .. } = c { (argv[0] == first).then_some(argv) } else { None }).unwrap()
+        };
+        assert_eq!(args("python3")[..3], ["python3".to_string(), "-I".to_string(), "-c".to_string()]);
+        assert_eq!(args("python3")[3], crate::runner_scan::LIST_SNIPPET);
+        assert_eq!(
+            args("python3")[4..],
+            ["/home/station/.claude/.credentials.json", "/home/station/.claude.json", "/opt/treadle/scan/secrets"].map(String::from)
+        );
+        let bundle_scan = args("sh");
+        assert_eq!(bundle_scan[..3], ["sh".to_string(), "-c".to_string(), crate::runner_scan::DIFF_SCRIPT.to_string()]);
+        assert_eq!(bundle_scan[4..], [BASE.to_string(), CLONE.to_string(), "/opt/treadle/scan/secrets".to_string(), "/opt/treadle/scan".to_string()]);
+        assert_eq!(args("grep"), ["grep", "-aFq", "-f", "/opt/treadle/scan/secrets", "/opt/treadle/scan/answer.txt"]);
+    }
+
+    fn leaking(station_answer: &str) -> Fake {
+        Fake::answering(done(stream(station_answer, "[]", false, "ok")))
+    }
+
+    #[test]
+    fn a_token_value_in_the_diff_refuses_and_nothing_is_exported() {
+        let (_dir, store) = new_store();
+        let mut fake = implementer_fake();
+        fake.exec_fails = Some(("sh".into(), 0));
+        let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+        assert_eq!(reason(&run), "REFUSED credential scan: bundle");
+        assert!(run.result.is_none() && run.bundle.is_none());
+        let list = labels(&fake);
+        assert!(!list.contains(&"user git rev-list".to_string()) && !list.contains(&"get".to_string()), "{list:#?}");
+        assert_eq!(list.last().map(String::as_str), Some("remove"));
+    }
+
+    #[test]
+    fn a_token_value_in_the_answer_refuses_and_the_refusal_never_shows_it() {
+        let (_dir, store) = new_store();
+        let mut fake = leaking(&format!(r#"{{"head":"{HEAD}","commits":["{HEAD} {TOKEN}"],"checks":"ok","notes":""}}"#));
+        fake.exec_fails = Some(("grep".into(), 0));
+        let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+        assert_eq!(reason(&run), "REFUSED credential scan: answer");
+        assert!(run.result.is_none() && run.bundle.is_none());
+        let list = labels(&fake);
+        assert!(!list.contains(&"user git rev-list".to_string()) && !list.contains(&"get".to_string()), "{list:#?}");
+        // Nowhere the run reports: the outcome, the result, the row, the sandbox's own name.
+        assert!(!format!("{run:?}").contains(TOKEN));
+        let row = store.attempts();
+        assert!(!format!("{row:?}").contains(TOKEN) && format!("{row:?}").contains("credential scan"), "{row:?}");
+    }
+
+    #[test]
+    fn a_scan_that_cannot_run_refuses_the_run() {
+        let (_dir, store) = new_store();
+        // The list cannot be made: the station never runs.
+        for status in [1, 3] {
+            let mut fake = implementer_fake();
+            fake.exec_fails = Some(("python3".into(), status));
+            let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+            assert_eq!(reason(&run), "REFUSED credential scan: list");
+            assert!(!labels(&fake).contains(&"user claude".to_string()));
+        }
+        // After the station: grep's own failure (2), the diff script's (2, 3), the answer that cannot be placed, pkill failing.
+        type Breaks = Box<dyn Fn(&mut Fake)>;
+        let cases: Vec<(&str, Breaks, &str)> = vec![
+            ("grep 2", Box::new(|f| f.exec_fails = Some(("grep".into(), 2))), "answer"),
+            ("grep killed", Box::new(|f| f.exec_fails = Some(("grep".into(), -1))), "answer"),
+            ("sh 2", Box::new(|f| f.exec_fails = Some(("sh".into(), 2))), "bundle"),
+            ("sh 3", Box::new(|f| f.exec_fails = Some(("sh".into(), 3))), "bundle"),
+            ("put", Box::new(|f| f.put_fails_at = Some("/opt/treadle/scan/answer.txt".into())), "answer"),
+            ("pkill", Box::new(|f| f.pkill_status = 2), "answer"),
+            ("error", Box::new(|f| f.exec_error = Some(("grep".into(), SandboxError::TimedOut))), "answer"),
+        ];
+        for (what, set, place) in cases {
+            let mut fake = implementer_fake();
+            set(&mut fake);
+            let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+            assert_eq!(reason(&run), format!("REFUSED credential scan: {place}"), "{what}");
+            assert!(run.bundle.is_none() && run.result.is_none(), "{what}");
+            assert!(!labels(&fake).contains(&"get".to_string()), "{what}");
+        }
+        // An interrupt is the interrupted outcome.
+        let mut fake = implementer_fake();
+        fake.exec_error = Some(("grep".into(), SandboxError::Interrupted));
+        let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+        assert_eq!(reason(&run), crate::runner::INTERRUPTED_REASON);
+    }
+
+    #[test]
+    fn a_station_that_exports_nothing_scans_only_its_answer_and_a_question_has_no_bundle_scan() {
+        let (_dir, store) = new_store();
+        let fake = Fake::answering(done(stream(&format!(r#"{{"verdict":"cannot-judge","head":"{HEAD}","reason":"r"}}"#), "[]", false, "ok")));
+        run_provisioned(&fake, &store, Station::ProductOwner, Role::App);
+        let scans = scan_labels(&labels(&fake));
+        assert_eq!(scans[scans.len() - 3..], ["root pkill", "put /opt/treadle/scan/answer.txt", "root grep"]);
+    }
+
+    #[test]
+    fn a_station_that_is_not_provisioned_makes_no_scan_calls() {
+        let (_dir, store) = new_store();
+        let fake = Fake::answering(done(stream(r#"{"verdict":"approve","findings":[],"summary":"fine"}"#, "[]", false, "ok")));
+        let issue = key();
+        let job = StationJob {
+            station: Station::Reviewer,
+            schema: Some(treadle_core::implement_answers::REVIEWER_SCHEMA),
+            workspace: Some(Path::new(WORKSPACE)),
+            ..base_job(&issue, NONE)
+        };
+        run_station(&fake, &store, &cfg(), &job, &|| 100);
+        assert!(scan_labels(&labels(&fake)).is_empty(), "{:#?}", labels(&fake));
+        assert!(!fake.calls().iter().any(|c| matches!(c, Call::Put { .. })));
     }
 }

@@ -362,6 +362,7 @@ impl<R: CommandRunner> Sandbox for Sbx<R> {
     }
 
     fn remove(&self, name: &str) -> Result<(), SandboxError> {
+        self.forget(name);
         let error = match self.succeeds(&["rm", "--force", name], QUICK_TIMEOUT, false) {
             Ok(()) => return Ok(()),
             Err(error @ (SandboxError::Failed(_) | SandboxError::TimedOut)) => error,

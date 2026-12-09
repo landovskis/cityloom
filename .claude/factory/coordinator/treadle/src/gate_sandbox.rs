@@ -244,8 +244,24 @@ fn has_magic(name: &str, bytes: &[u8]) -> bool {
     }
 }
 
-/// Runs a root or restricted command that must exit 0; the reason names the command's first word and its status only
-/// (its output is the sandbox's, never repeated).
+/// Why a command that had to succeed did not: Treadle's own interrupt (not a failure of the command), or the reason (the command's
+/// first word and its status; its output is the sandbox's, never repeated).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Stop {
+    Interrupted,
+    Failed(String),
+}
+
+impl std::fmt::Display for Stop {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Stop::Interrupted => f.write_str("interrupted"),
+            Stop::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
+/// Runs a root or restricted command that must exit 0.
 pub(crate) fn must(
     sandbox: &dyn Sandbox,
     name: &str,
@@ -254,11 +270,12 @@ pub(crate) fn must(
     workdir: Option<&str>,
     command: &[String],
     timeout: Duration,
-) -> Result<String, String> {
+) -> Result<String, Stop> {
     match sandbox.exec(name, user, env, workdir, command, timeout) {
         Ok(output) if output.status == 0 => Ok(output.stdout),
-        Ok(output) => Err(format!("{} exited {}", command[0], output.status)),
-        Err(e) => Err(format!("{}: {}", command[0], describe(&e))),
+        Ok(output) => Err(Stop::Failed(format!("{} exited {}", command[0], output.status))),
+        Err(SandboxError::Interrupted) => Err(Stop::Interrupted),
+        Err(e) => Err(Stop::Failed(format!("{}: {}", command[0], describe(&e)))),
     }
 }
 
@@ -267,18 +284,24 @@ pub(crate) fn must(
 /// a git dependency); cargo and rustup are cut off by the working directory (`/`, so nothing is found above it), the environment
 /// (which beats a project's configuration) and the manifest and prefix paths. See `fetch_env` for what stays. The error is the
 /// refusal's reason.
-pub(crate) fn fetch_dependencies(sandbox: &dyn Sandbox, name: &str, uid: u32) -> Result<(), String> {
+pub(crate) fn fetch_dependencies(sandbox: &dyn Sandbox, name: &str, uid: u32) -> Result<(), Stop> {
     let clean = vec!["find".to_string(), CLONE.to_string(), "-name".into(), ".npmrc".into(), "-delete".into()];
-    must(sandbox, name, ExecUser::Root, &[], None, &clean, SETUP_TIMEOUT).map_err(|why| format!("setup failed: {why}"))?;
+    must(sandbox, name, ExecUser::Root, &[], None, &clean, SETUP_TIMEOUT).map_err(|why| match why {
+        Stop::Failed(why) => Stop::Failed(format!("setup failed: {why}")),
+        interrupted => interrupted,
+    })?;
     let fetch_env = fetch_env();
     let manifest = format!("{CLONE}/Cargo.toml");
     let prefix = format!("{CLONE}/tests/e2e");
     let fetch = [argv(&["cargo", "fetch", "--locked", "--manifest-path", &manifest]), argv(&["npm", "ci", "--ignore-scripts", "--prefix", &prefix])];
     for command in &fetch {
         if interrupted() {
-            return Err("interrupted".into());
+            return Err(Stop::Interrupted);
         }
-        must(sandbox, name, ExecUser::Uid(uid), &fetch_env, Some("/"), command, FETCH_TIMEOUT).map_err(|why| format!("the fetch step failed: {why}"))?;
+        must(sandbox, name, ExecUser::Uid(uid), &fetch_env, Some("/"), command, FETCH_TIMEOUT).map_err(|why| match why {
+            Stop::Failed(why) => Stop::Failed(format!("the fetch step failed: {why}")),
+            interrupted => interrupted,
+        })?;
     }
     Ok(())
 }
@@ -386,7 +409,7 @@ pub fn run_job(sandbox: &dyn Sandbox, cfg: &GateSandboxConfig, job: &GateSandbox
     }
 
     if let Err(why) = fetch_dependencies(sandbox, name, uid) {
-        return refused(&why);
+        return refused(&why.to_string());
     }
 
     if interrupted() {
