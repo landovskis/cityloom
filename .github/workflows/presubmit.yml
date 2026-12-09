@@ -192,6 +192,9 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: ${{ needs.images.outputs.registry }}cityloom-rust:${{ needs.images.outputs.tag }}
+      # A job container's PID 1 does not reap orphans, so a killed process group stays a zombie and still "exists";
+      # Treadle's tests of its verified kill look for it to be gone. --init puts a reaper in front, as a host has.
+      options: --init
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
