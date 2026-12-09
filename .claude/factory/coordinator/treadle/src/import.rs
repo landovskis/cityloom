@@ -245,6 +245,15 @@ pub fn import_bundle(
             }
         }
         Mode::Green => {
+            // The red point of the green gate is the last commit with the trailer: the implementer may not make one.
+            match git.commit_messages(&format!("{expect_head}..{import_ref}")) {
+                Ok(commits) => {
+                    for commit in commits.iter().filter(|c| c.message.lines().any(|l| l.trim_start().starts_with("Factory-Red:"))) {
+                        faults.push(format!("{}: a green commit carries a `Factory-Red:` line, which only the test-writer's red commit may", commit.sha));
+                    }
+                }
+                Err(e) => faults.push(format!("import failed: reading the commit messages: {e}")),
+            }
             let changed: Vec<String> = entries.iter().filter(|e| is_manifest_or_lock(&e.path)).map(|e| e.path.clone()).collect();
             let version = version_line_changed(git, &entries, expect_head, &import_ref).unwrap_or_else(|why| {
                 faults.push(why);
@@ -876,11 +885,17 @@ mod tests {
 
     #[test]
     fn a_red_bundle_that_rewrites_a_file_over_several_commits_is_judged_against_the_base() {
-        // The first commit adds a stub, the second turns it into behaviour: only the whole change against the base counts.
+        // The first commit changes behaviour, the second only adds a stub: judged against the previous commit the second would
+        // pass, against the base (the worktree's head) the whole change does not.
         let w = World::new();
-        commit_file(&w.station, "src/lib.rs", "pub fn f() {}\n\npub fn g() -> bool {\n    todo!()\n}\n", RED);
-        commit_file(&w.station, "src/lib.rs", "pub fn f() {}\n\npub fn g() -> bool {\n    std::process::exit(1)\n}\n", "behaviour");
+        commit_file(&w.station, "src/lib.rs", "pub fn f() { std::process::exit(1) }\n", RED);
+        commit_file(&w.station, "src/lib.rs", "pub fn f() { std::process::exit(1) }\n\npub fn g() -> bool {\n    todo!()\n}\n", "a stub");
         assert!(mentions(&w.refused_with(Mode::Red, &w.bundle(), &w.base, &red("CLM-12")), "src/lib.rs"));
+        // Behaviour added and taken out again nets to a stub: judged against the base it imports.
+        let w = World::new();
+        commit_file(&w.station, "src/lib.rs", "pub fn f() {}\n\npub fn g() -> bool {\n    std::process::exit(1)\n}\n", RED);
+        commit_file(&w.station, "src/lib.rs", "pub fn f() {}\n\npub fn g() -> bool {\n    todo!()\n}\n", "back to a stub");
+        w.import_with(Mode::Red, &w.bundle(), &w.base, &red("CLM-12")).unwrap();
     }
 
     const GUARD: &str = "const ALLOWED: &[&str] = &[\n    \"street\",\n];\n";
@@ -922,6 +937,18 @@ mod tests {
         let w = World::new();
         let tip = commit_file(&w.station, "src/lib.rs", "pub fn f() -> u8 {\n    7\n}\n", "green");
         assert_eq!(w.import_with(Mode::Green, &w.bundle(), &w.base, &green("")).unwrap().head, tip);
+    }
+
+    #[test]
+    fn a_green_commit_may_not_carry_a_red_trailer() {
+        let w = World::new();
+        commit_file(&w.station, "src/lib.rs", "pub fn f() -> u8 {\n    7\n}\n", "green one");
+        let late = commit_file(&w.station, "src/lib.rs", "pub fn f() -> u8 {\n    8\n}\n", "green two\n\nFactory-Red: CLM-12");
+        let faults = w.refused_with(Mode::Green, &w.bundle(), &w.base, &green(""));
+        assert!(mentions(&faults, &late) && mentions(&faults, "Factory-Red"), "{faults:?}");
+        let w = World::new();
+        commit_file(&w.station, "src/lib.rs", "pub fn f() -> u8 {\n    7\n}\n", "green\n\nFactory-Red: CLM-99");
+        assert!(mentions(&w.refused_with(Mode::Green, &w.bundle(), &w.base, &green("")), "Factory-Red"), "any key");
     }
 
     #[test]

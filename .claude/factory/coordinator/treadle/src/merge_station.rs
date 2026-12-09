@@ -705,10 +705,13 @@ mod tests {
     struct FakeImporter {
         result: RefCell<Result<Imported, ImportRefusal>>,
         calls: RefCell<Vec<(Flow, String)>>,
+        /// The mode and the context each import was asked with: (mode, plan, red key).
+        modes: RefCell<Vec<(Mode, String, Option<String>)>>,
     }
 
     impl Importer for FakeImporter {
-        fn import(&self, mode: Mode, _: &[u8], expect_head: &str, _: &ImportCtx) -> Result<Imported, ImportRefusal> {
+        fn import(&self, mode: Mode, _: &[u8], expect_head: &str, ctx: &ImportCtx) -> Result<Imported, ImportRefusal> {
+            self.modes.borrow_mut().push((mode, ctx.plan.to_string(), ctx.red_key.map(str::to_string)));
             let flow = match mode {
                 Mode::Docs => Flow::Docs,
                 Mode::Tests => Flow::Tests,
@@ -782,6 +785,7 @@ mod tests {
                 importer: FakeImporter {
                     result: RefCell::new(Ok(Imported { head: NEW_HEAD.into(), commits: vec![NEW_HEAD.into()] })),
                     calls: RefCell::default(),
+                    modes: RefCell::default(),
                 },
                 station: FakeStation { answers: RefCell::default(), givens: RefCell::default() },
                 checks: FakeChecks(RefCell::new(CheckState::Passed), RefCell::default()),
@@ -959,6 +963,7 @@ mod tests {
             assert!(given.contains(want), "{want} in {given}");
         }
         assert_eq!(*rig.importer.calls.borrow(), vec![(Flow::Docs, rig.world.head.clone())]);
+        assert_eq!(*rig.importer.modes.borrow(), vec![(Mode::Docs, String::new(), None)]);
         assert_eq!(*rig.checks.1.borrow(), vec![NEW_HEAD.to_string()], "the project's checks run on the imported head");
     }
 
@@ -1029,6 +1034,16 @@ mod tests {
     }
 
     #[test]
+    fn a_code_flow_fix_is_imported_under_the_green_rules_with_an_empty_context() {
+        let mut rig = Rig::new();
+        rig.flow = Flow::Code;
+        *rig.sonar.0.borrow_mut() = Ok(issue_report());
+        rig.station.answers.borrow_mut().push(fixed());
+        rig.run();
+        assert_eq!(*rig.importer.modes.borrow(), vec![(Mode::Green, String::new(), None)]);
+    }
+
+    #[test]
     fn a_tests_flow_fix_that_needs_product_code_is_a_stop() {
         // The import refuses it (a guarded path or one the flow bars): nothing imported, checked or pushed.
         let mut rig = Rig::new();
@@ -1039,6 +1054,7 @@ mod tests {
         let text = handed_back(rig.run());
         assert!(text.contains("refused") && text.contains("guarded path") && text.contains("nothing was imported or pushed"), "{text}");
         assert_eq!(*rig.importer.calls.borrow(), vec![(Flow::Tests, rig.world.head.clone())], "the tests flow's rules judge it");
+        assert_eq!(*rig.importer.modes.borrow(), vec![(Mode::Tests, String::new(), None)]);
         assert!(rig.checks.1.borrow().is_empty() && rig.pusher.calls.borrow().is_empty());
 
         // The import takes it (product code in an ordinary file) and the tests gate refuses it: not pushed.

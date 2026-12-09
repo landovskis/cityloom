@@ -6,6 +6,8 @@ use std::process::Command;
 
 use treadle_core::facts::WorktreeFacts;
 
+use crate::git_host::GitHost;
+use crate::shell::RealShell;
 use crate::source::{GitSource, SourceError};
 
 pub struct GitFacts {
@@ -21,20 +23,15 @@ impl GitFacts {
 impl GitFacts {
     /// The last commit on `<base>..HEAD` in `dir` (the issue's own worktree) whose message has the line
     /// `Factory-Red: <key>`: the red commit as it is after any rebase, which gives it a new sha. `None` when there is none
-    /// or `key` is not `CLM-<digits>` or `base` is not a plain revision (the key goes into a pattern, so it is checked first).
+    /// or `key` is not `CLM-<digits>` or `base` is not a plain revision.
     #[allow(dead_code)] // the code flow's green gate passes it to `--red` (a later task of phase 2f)
     pub fn last_red_commit(&self, dir: &Path, key: &str, base: &str) -> Option<String> {
-        let digits = key.strip_prefix("CLM-")?;
-        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        if base.is_empty() || base.starts_with(['-', '+']) || base.contains(['\0', '\n', ' ']) {
             return None;
         }
-        if base.is_empty() || base.starts_with('-') || base.contains(['\0', '\n', ' ']) {
-            return None;
-        }
-        let pattern = format!("^Factory-Red: {key}$");
-        let range = format!("{base}..HEAD");
-        let sha = git(dir, &["log", "-1", "--format=%H", "--grep", &pattern, &range]).ok()?;
-        (!sha.is_empty()).then_some(sha)
+        // Through `GitHost`, whose allow-list pins the shape and the pattern (an invalid key is refused there).
+        let shell = RealShell { interrupted: || false };
+        GitHost { shell: &shell, repo: dir.to_path_buf() }.last_red_commit(key, base).ok().flatten()
     }
 }
 
@@ -170,6 +167,8 @@ mod tests {
         git(&dir, &["commit", "-q", "--allow-empty", "-m", "second\n\nFactory-Red: CLM-12"]);
         let second = git(&dir, &["rev-parse", "HEAD"]);
         git(&dir, &["commit", "-q", "--allow-empty", "-m", "other\n\nFactory-Red: CLM-123\nfoo Factory-Red: CLM-12 bar"]);
+        // Messages a metacharacter key would match if it reached the pattern unchecked.
+        git(&dir, &["commit", "-q", "--allow-empty", "-m", "meta\n\nFactory-Red: CLM-1|2\nFactory-Red: CLM-1x\nFactory-Red: CLM-1\nFactory-Red: CLM-2"]);
         let facts = GitFacts::new(worktrees);
         assert_eq!(facts.last_red_commit(&dir, "CLM-12", &base), Some(second));
         assert_eq!(facts.last_red_commit(&dir, "CLM-99", &base), None);

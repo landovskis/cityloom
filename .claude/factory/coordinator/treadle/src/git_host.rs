@@ -151,6 +151,14 @@ fn tracking_refspec(refspec: &str) -> bool {
 /// `git log --format` for `commit_messages`: sha, NUL, the raw message, NUL.
 const COMMIT_MESSAGE_FORMAT: &str = "--format=%H%x00%B%x00";
 
+/// `^Factory-Red: CLM-<digits>$`, the one `--grep` pattern the host runs.
+fn red_pattern(pattern: &str) -> bool {
+    pattern
+        .strip_prefix("^Factory-Red: CLM-")
+        .and_then(|rest| rest.strip_suffix('$'))
+        .is_some_and(|digits| !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// `<rev>:<path>`: a revision that is data (not an option), a path that is not empty.
 fn blob_object(object: &str) -> bool {
     plain(object) && object.split_once(':').is_some_and(|(rev, path)| !rev.is_empty() && !path.is_empty())
@@ -219,6 +227,8 @@ fn check(args: &[String]) -> Result<()> {
         ["rev-list", "--reverse", range] => plain(range),
         // The messages of a range, oldest first (`commit_messages` only): NUL-separated, signatures never shown.
         ["log", "--reverse", "--no-show-signature", COMMIT_MESSAGE_FORMAT, range] => plain(range) && range.contains(".."),
+        // The red commit by its trailer (`last_red_commit` only): the pattern is exactly `^Factory-Red: CLM-<digits>$`.
+        ["log", "-1", "--format=%H", "--grep", pattern, range] => red_pattern(pattern) && plain(range) && range.contains(".."),
         // One blob by `<rev>:<path>` (`blob_size`, `blob_text`): never `git show`, whose textconv could run a driver.
         ["cat-file", "-s" | "blob", object] => blob_object(object),
         ["update-ref", "-d", name] => plain(name) && name.starts_with("refs/treadle/"),
@@ -419,6 +429,14 @@ impl GitHost<'_> {
             return Err(GitError("git log: the commits listed are not the commits of the range".to_string()));
         }
         Ok(commits)
+    }
+
+    /// The last commit of `<base>..HEAD` whose message has the line `Factory-Red: <key>` (`None` when there is none). An
+    /// error when `key` is not `CLM-<digits>`: the key goes into a pattern, which the allow-list pins.
+    pub fn last_red_commit(&self, key: &str, base: &str) -> Result<Option<String>> {
+        let pattern = format!("^Factory-Red: {key}$");
+        let sha = self.git(&["log", "-1", "--format=%H", "--grep", &pattern, &format!("{base}..HEAD")])?;
+        Ok(Some(sha.trim().to_string()).filter(|s| !s.is_empty()))
     }
 
     /// The size in bytes of the file `path` at `rev`.
@@ -1357,6 +1375,12 @@ mod tests {
         assert!(!ok(&["log", "--reverse", "--no-show-signature", "--format=%H%x00%B%x00", "--output=/x..y"]));
         assert!(!ok(&["log", "--reverse", "--format=%H%x00%B%x00", "a..b"]));
         assert!(!ok(&["log", "-p", "a..b"]));
+        assert!(ok(&["log", "-1", "--format=%H", "--grep", "^Factory-Red: CLM-12$", "abc1234..HEAD"]));
+        for pattern in ["^Factory-Red: CLM-$", "^Factory-Red: CLM-1|2$", "^Factory-Red: CLM-1.$", "Factory-Red: CLM-1", ".*", "^Factory-Red: CLM-1\n$"] {
+            assert!(!ok(&["log", "-1", "--format=%H", "--grep", pattern, "a..HEAD"]), "{pattern:?}");
+        }
+        assert!(!ok(&["log", "-1", "--format=%H", "--grep", "^Factory-Red: CLM-1$", "HEAD"]));
+        assert!(!ok(&["log", "-1", "--format=%H", "--grep", "^Factory-Red: CLM-1$", "--all..HEAD"]));
         for bad in [
             &["cat-file", "-p", "a:b"][..],
             &["cat-file", "--textconv", "a:b"],
@@ -1425,11 +1449,8 @@ mod tests {
         git(&dir, &["update-ref", "refs/heads/forged", &sha]);
         let (shell, repo) = real_host(&dir);
         let g = GitHost { shell: &shell, repo };
-        // Git cuts the message at the NUL (so nothing is forged) or the listing is refused; never a second commit.
-        if let Ok(commits) = g.commit_messages(&format!("{base}..refs/heads/forged")) {
-            assert_eq!(commits.len(), 1);
-            assert_eq!(commits[0].sha, sha);
-            assert!(!commits[0].message.contains("Factory-Red"), "{commits:?}");
-        }
+        // Git stops the message at the NUL, so nothing is forged: exactly the one commit, with the cut message.
+        let commits = g.commit_messages(&format!("{base}..refs/heads/forged")).unwrap();
+        assert_eq!(commits, vec![CommitInfo { sha, message: "x".to_string() }]);
     }
 }
