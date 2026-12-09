@@ -9,7 +9,10 @@ use regex::Regex;
 
 use crate::record::Flow;
 
-pub use crate::import_rules::{CommitInfo, check_green_extras, check_red_commits, is_additions_only, is_fluent_additions, is_red_change, is_stub_diff};
+pub use crate::import_rules::{
+    CommitInfo, check_green_extras, check_red_commits, is_additions_only, is_fluent_additions, is_guard_table_additions, is_json_additions, is_red_change,
+    is_stub_diff,
+};
 
 /// Only the test-writer writes these (`gate.py` `TEST_FILES`).
 pub const TEST_FILES: &[&str] =

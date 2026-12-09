@@ -8,80 +8,252 @@ pub struct CommitInfo {
     pub message: String,
 }
 
-/// Whether `new` is `old` plus stubs: no line of `old` is removed or changed, and every added line is a signature,
-/// a `todo!()` body or a placeholder value. Line-based and strict: a line it does not recognise is not a stub, so
-/// the red commit is refused (fail closed) and the test-writer writes the stub in the plain forms its brief shows.
-pub fn is_stub_diff(old: &str, new: &str) -> bool {
+/// `new`'s lines, each with whether `old` does not account for it; `None` if an old line was removed or changed.
+/// (Which of equal lines counts as the added one does not matter: the added lines are the same multiset either way.)
+fn align<'a>(old: &str, new: &'a str) -> Option<Vec<(&'a str, bool)>> {
     let mut old_lines = old.lines().peekable();
+    let mut out = Vec::new();
     for line in new.lines() {
         if old_lines.peek() == Some(&line) {
             old_lines.next();
+            out.push((line, false));
+        } else {
+            out.push((line, true));
+        }
+    }
+    old_lines.next().is_none().then_some(out)
+}
+
+/// Whether `new` is `old` plus stubs: no line of `old` is removed or changed, and every added line is a signature,
+/// a `todo!()` body or a placeholder value. Line-based and strict: a line it does not recognise is not a stub, so
+/// the red commit is refused (fail closed) and the test-writer writes the stub in the plain forms its brief shows.
+/// A bare `#[cfg(test)]` is a stub only on the line before an added `mod name;`: before an old item it would make
+/// that item test-only.
+pub fn is_stub_diff(old: &str, new: &str) -> bool {
+    let Some(lines) = align(old, new) else { return false };
+    let mut i = 0;
+    while i < lines.len() {
+        let (line, added) = lines[i];
+        i += 1;
+        if !added {
+            continue;
+        }
+        if line.trim() == "#[cfg(test)]" {
+            match lines.get(i) {
+                Some((next, true)) if is_mod_declaration(next.trim()) => i += 1,
+                _ => return false,
+            }
         } else if !is_stub_line(line) {
             return false;
         }
     }
-    // Every old line was kept, in order: none was removed or changed. (Which of equal lines counts as the added one
-    // does not matter: the added lines are the same multiset either way.)
-    old_lines.next().is_none()
+    true
 }
 
-/// Whether `new` is `old` with lines added and none removed or changed (a table of a guard gains an entry).
+/// `mod name;`, with or without `pub`.
+fn is_mod_declaration(t: &str) -> bool {
+    let t = t.strip_prefix("pub ").unwrap_or(t);
+    t.strip_prefix("mod ").and_then(|r| r.strip_suffix(';')).is_some_and(is_ident)
+}
+
+/// Whether `new` is `old` with lines added and none removed or changed.
 pub fn is_additions_only(old: &str, new: &str) -> bool {
-    added_lines(old, new).is_some()
+    align(old, new).is_some()
 }
 
-/// The lines of `new` that `old` does not account for, in order, each with whether the line before it in `new` is also
-/// added; `None` if an old line was removed or changed.
-/// An added line, with the line before it in `new` and whether that one is added too.
-type Added<'a> = (&'a str, Option<(&'a str, bool)>);
+/// The id of a Fluent message or term head (`id = text`, `-term = text`), as a line of a file gives it.
+fn fluent_head(line: &str) -> Option<&str> {
+    if line.starts_with([' ', '\t', '#']) {
+        return None;
+    }
+    let (id, _) = line.split_once('=')?;
+    let id = id.trim_end();
+    let bare = id.strip_prefix('-').unwrap_or(id);
+    let ok = bare.starts_with(|c: char| c.is_ascii_alphabetic()) && bare.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    ok.then_some(id)
+}
 
-fn added_lines<'a>(old: &str, new: &'a str) -> Option<Vec<Added<'a>>> {
-    let mut old_lines = old.lines().peekable();
-    let mut added = Vec::new();
+/// Whether `new` is the Fluent file `old` plus new messages, judged by lines. Every added line is blank, a `#`
+/// comment, a message head whose id is in neither the old file nor an earlier added line, or an indented line directly
+/// after an added head or continuation (not after a blank or comment line, nor after an old line: that would join
+/// an old message). The old line after an added line must not be indented, or the insertion would split an old
+/// message; a head right after an old line ending in `=` would cut its value off.
+pub fn is_fluent_additions(old: &str, new: &str) -> bool {
+    let Some(lines) = align(old, new) else { return false };
+    let mut ids: std::collections::HashSet<&str> = old.lines().filter_map(fluent_head).collect();
     let mut previous: Option<(&str, bool)> = None;
-    for line in new.lines() {
-        if old_lines.peek() == Some(&line) {
-            old_lines.next();
-            previous = Some((line, false));
+    let mut in_message = false; // the previous line is an added head or the continuation of one
+    for &(line, added) in &lines {
+        let indented = line.starts_with([' ', '\t']);
+        if added {
+            let t = line.trim();
+            if t.is_empty() || t.starts_with('#') {
+                in_message = false;
+            } else if indented {
+                if !in_message {
+                    return false;
+                }
+            } else if let Some(id) = fluent_head(line) {
+                if !ids.insert(id) || previous.is_some_and(|(p, was_added)| !was_added && p.trim_end().ends_with('=')) {
+                    return false;
+                }
+                in_message = true;
+            } else {
+                return false;
+            }
         } else {
-            added.push((line, previous));
-            previous = Some((line, true));
+            if indented && previous.is_some_and(|(_, was_added)| was_added) {
+                return false;
+            }
+            in_message = false;
+        }
+        previous = Some((line, added));
+    }
+    true
+}
+
+/// `text` with each string literal replaced by `S`; `None` when a literal is not closed.
+fn mask_strings(text: &str) -> Option<String> {
+    let mut out = String::new();
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '"' {
+            out.push(c);
+            continue;
+        }
+        loop {
+            match chars.next()? {
+                '\\' => {
+                    chars.next()?;
+                }
+                '"' => break,
+                _ => {}
+            }
+        }
+        out.push('S');
+    }
+    Some(out)
+}
+
+/// The shapes of the entries of the tables of `dependency_guard.rs` (`ALLOWED`, `EXCEPTIONS`, `SLICES`) and
+/// `i18n_guard.rs` (`MIGRATED`, `ALLOWED`, `ALLOWED_LITERALS`, `NOT_MESSAGE_IDS`), with each string masked as `S`:
+/// `S,` / `(S, S),` / `(S, include_str!(S)),` / `Entry { by: &[S, ..], uses: &[S, ..], why: S },`, and that entry or
+/// tuple spread over lines (`Entry {`, `by: &[..],`, `uses: &[..],`, `why: S,`, `},`, `(`, `),`).
+fn is_table_entry_line(masked: &str) -> bool {
+    use std::sync::LazyLock;
+    static SHAPES: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| {
+        let list = r"&\[(?:S(?:, S)*,?)?\]";
+        [
+            "S,".to_string(),
+            r"\(S, (?:S|include_str!\(S\))\),".to_string(),
+            r"\(".to_string(),
+            r"\),".to_string(),
+            r"Entry \{".to_string(),
+            r"\},".to_string(),
+            format!("by: {list},"),
+            format!("uses: {list},"),
+            "why: S,".to_string(),
+            format!(r"Entry \{{ by: {list}, uses: {list}, why: S \}},"),
+        ]
+        .iter()
+        .map(|p| regex::Regex::new(&format!("^{p}$")).expect("a fixed pattern"))
+        .collect()
+    });
+    SHAPES.iter().any(|r| r.is_match(masked))
+}
+
+/// Whether `new` is the Rust guard file `old` plus table entries: every added line is a `//` comment or exactly
+/// one of the shapes of `is_table_entry_line`, and the added lines close every bracket they open. Nothing that
+/// could run (`return`, `=>`, `];`, `if`, `let`) has a shape, so none is accepted.
+pub fn is_guard_table_additions(old: &str, new: &str) -> bool {
+    let Some(lines) = align(old, new) else { return false };
+    let (mut round, mut curly) = (0i32, 0i32);
+    for (line, _) in lines.into_iter().filter(|(_, added)| *added) {
+        let t = line.trim();
+        if t.starts_with("//") {
+            continue;
+        }
+        let Some(masked) = mask_strings(t) else { return false };
+        if !is_table_entry_line(&masked) {
+            return false;
+        }
+        round += masked.matches('(').count() as i32 - masked.matches(')').count() as i32;
+        curly += masked.matches('{').count() as i32 - masked.matches('}').count() as i32;
+    }
+    round == 0 && curly == 0
+}
+
+/// Every key and value of `old` is in `new`, unchanged: objects gain keys, arrays gain items (an item may itself gain).
+fn json_contains(new: &serde_json::Value, old: &serde_json::Value) -> bool {
+    use serde_json::Value::{Array, Object};
+    match (new, old) {
+        (Object(n), Object(o)) => o.iter().all(|(k, v)| n.get(k).is_some_and(|nv| json_contains(nv, v))),
+        (Array(n), Array(o)) => {
+            let mut at = n.iter();
+            o.iter().all(|v| at.any(|nv| json_contains(nv, v)))
+        }
+        _ => new == old,
+    }
+}
+
+/// Whether a JSON text repeats a key within one object (a parser keeps one of them, and says nothing).
+fn has_duplicate_key(raw: &str) -> bool {
+    // One frame per open container: its keys when it is an object, and whether the next string is a key.
+    let mut stack: Vec<Option<(std::collections::HashSet<String>, bool)>> = Vec::new();
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '{' => stack.push(Some((Default::default(), true))),
+            '[' => stack.push(None),
+            '}' | ']' => {
+                stack.pop();
+            }
+            ',' => {
+                if let Some(Some((_, expect_key))) = stack.last_mut() {
+                    *expect_key = true;
+                }
+            }
+            '"' => {
+                let mut s = String::new();
+                while let Some(c) = chars.next() {
+                    match c {
+                        '\\' => {
+                            s.push('\\');
+                            s.extend(chars.next());
+                        }
+                        '"' => break,
+                        c => s.push(c),
+                    }
+                }
+                if let Some(Some((keys, expect_key))) = stack.last_mut()
+                    && std::mem::take(expect_key)
+                    && !keys.insert(s)
+                {
+                    return true;
+                }
+            }
+            _ => {}
         }
     }
-    old_lines.next().is_none().then_some(added)
+    false
 }
 
-/// Whether `new` is the Fluent file `old` plus new messages: every added line is blank, a `#` comment, a message or
-/// term head `id = text`, or an indented continuation (attribute, variant, text) of an added message. An indented line
-/// right after an old line would change an old message, and a head right after an old line ending in `=` would cut
-/// its value off, so both are refused.
-pub fn is_fluent_additions(old: &str, new: &str) -> bool {
-    let Some(added) = added_lines(old, new) else { return false };
-    added.iter().all(|(line, previous)| {
-        let t = line.trim();
-        if t.is_empty() || t.starts_with('#') {
-            return true;
-        }
-        if line.starts_with([' ', '\t']) {
-            return previous.is_some_and(|(_, was_added)| was_added);
-        }
-        let Some((id, _)) = line.split_once('=') else { return false };
-        let id = id.trim_end();
-        let id = id.strip_prefix('-').unwrap_or(id);
-        let head = id.starts_with(|c: char| c.is_ascii_alphabetic()) && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
-        head && !previous.is_some_and(|(p, was_added)| !was_added && p.trim_end().ends_with('='))
-    })
+/// Whether `new` is the JSON file `old` with keys and array items added and nothing else changed, and has no
+/// repeated key in its text.
+pub fn is_json_additions(old: &str, new: &str) -> bool {
+    let (Ok(old), Ok(parsed)) = (serde_json::from_str(old), serde_json::from_str(new)) else { return false };
+    !has_duplicate_key(new) && json_contains(&parsed, &old)
 }
 
 /// What the red commit may do to `path`, from its old and new content: the one proof the host hands `check_import` as
-/// `stub_only`. Guard tables, the feature list and Fluent files take additions; every other file takes stubs only.
+/// `stub_only`. Guard tables, the feature list and Fluent files take additions of their own shapes; every other file
+/// takes stubs only.
 pub fn is_red_change(path: &str, old: &str, new: &str) -> bool {
-    if crate::import_check::RED_ADDITIONS.contains(&path) {
-        is_additions_only(old, new)
-    } else if path.ends_with(".ftl") {
-        is_fluent_additions(old, new)
-    } else {
-        is_stub_diff(old, new)
+    match path {
+        "crates/cityloom_editor/src/dependency_guard.rs" | "crates/cityloom_editor/src/i18n_guard.rs" => is_guard_table_additions(old, new),
+        "scripts/ci/features.json" => is_json_additions(old, new),
+        _ if path.ends_with(".ftl") => is_fluent_additions(old, new),
+        _ => is_stub_diff(old, new),
     }
 }
 
@@ -114,11 +286,14 @@ const ITEM_WORDS: &[&str] = &["fn", "struct", "enum", "trait", "impl", "type", "
 
 fn is_stub_line(line: &str) -> bool {
     let t = line.trim();
-    let t = t.strip_prefix("#[cfg(test)] ").unwrap_or(t).trim_start();
+    let t = match t.strip_prefix("#[cfg(test)] ") {
+        Some(rest) if is_mod_declaration(rest.trim()) => rest.trim(),
+        _ => t,
+    };
     if t.is_empty() || t.starts_with("//") || matches!(t, "}" | "};" | "}," | ")" | "),") || is_placeholder(t) {
         return true;
     }
-    if t == "#[cfg(test)]" || (t.starts_with("#[derive(") && t.ends_with(")]")) {
+    if t.starts_with("#[derive(") && t.ends_with(")]") {
         return true;
     }
     // Strip a visibility and the qualifiers of an item, then see if it is one.
@@ -185,7 +360,7 @@ fn is_type(s: &str) -> bool {
     let mut before: Option<char> = None; // the last character that is not a space
     for c in s.chars() {
         match c {
-            '(' if before.is_some_and(|b| b.is_ascii_alphanumeric() || b == '_' || b == '>') => return false,
+            '(' if before.is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, '_' | '>' | ')' | ']')) => return false,
             '(' => depth += 1,
             ')' => depth -= 1,
             _ => {}
@@ -335,10 +510,97 @@ mod tests {
         assert!(!is_fluent_additions("a =\n    v\n", "a =\nb = x\n    v\n"), "cuts an old value");
         assert!(!is_fluent_additions(old, "hello = Hi\nbye = Bye\nnot a message\n"));
         assert!(!is_fluent_additions(old, "hello = Hi\nbye = Bye\n1x = y\n"));
-        assert!(is_red_change("crates/cityloom_editor/src/dependency_guard.rs", "a\n", "a\nb\n"));
-        assert!(!is_red_change("crates/cityloom_editor/src/dependency_guard.rs", "a\nb\n", "a\n"));
+        assert!(!is_red_change("crates/cityloom_editor/src/dependency_guard.rs", "    \"a\",\n    \"b\",\n", "    \"a\",\n"));
         assert!(!is_red_change("crates/x/src/i18n/en.ftl", "a = b\n", "a = c\n"));
         assert!(!is_red_change("crates/x/src/lib.rs", "", "fn f() { evil() }\n"));
+    }
+    #[test]
+    fn fluent_additions_cannot_reach_an_old_message() {
+        // (a) an indented line after an added blank or comment line joins the old message above
+        assert!(!is_fluent_additions("a = Hi\n", "a = Hi\n\n    extra\n"));
+        assert!(!is_fluent_additions("a = Hi\n", "a = Hi\n# c\n    extra\n"));
+        assert!(!is_fluent_additions("a = Hi\n", "a = Hi\n    extra\n"));
+        // (b) an insertion between an old message and its continuation steals the continuation
+        assert!(!is_fluent_additions("a = x\n    v\n", "a = x\nb = y\n    v\n"));
+        assert!(!is_fluent_additions("a = x\n    v\n", "a = x\n\n    v\n"));
+        // (c) a repeated id overrides or is overridden
+        assert!(!is_fluent_additions("hello = Hi\n", "hello = Hi\nhello = Evil\n"));
+        assert!(!is_fluent_additions("hello = Hi\n", "hello = Evil\nhello = Hi\n"));
+        assert!(!is_fluent_additions("a = 1\n", "a = 1\nb = 2\nb = 3\n"));
+        assert!(!is_fluent_additions("-t = 1\n", "-t = 1\n-t = 2\n"));
+        // positive: a new multi-line message, one between two old messages, a comment and a blank line
+        assert!(is_fluent_additions("a = 1\nb = 2\n", "a = 1\n\n# new\nc = 3\n    .title = T\n    more\n\nb = 2\n"));
+        assert!(is_fluent_additions("a = 1\nb = 2\n", "a = 1\nn =\n    multi\n    line\nb = 2\n"));
+        assert!(is_fluent_additions("a = 1\n    x\nb = 2\n", "a = 1\n    x\nn = 3\nb = 2\n"));
+    }
+    #[test]
+    fn guard_table_additions_are_entry_shaped_and_nothing_else() {
+        let old = "const ALLOWED: &[Entry] = &[\n    Entry { by: &[ANY], uses: &[\"*::model\"], why: \"x.\" },\n];\n";
+        let with = |added: &str| old.replace("];\n", &format!("{added}];\n"));
+        for ok in [
+            "    Entry { by: &[\"street\"], uses: &[\"standards::store\", \"a::b\"], why: \"The street page reads it.\" },\n",
+            "    Entry {\n        by: &[\"shell\"],\n        uses: &[\"project::copies::fork\"],\n        why: \"Makes a copy; Unforked is what fork refuses with.\",\n    },\n",
+            "    \"Escape\",\n",
+            "    (\"hint archive-error\", \"two CSS classes of the design archive's refusal line\"),\n",
+            "    (\"src/x/a.rs\", include_str!(\"x/a.rs\")),\n",
+            "    (\n        \"Shift+ArrowLeft\",\n        \"the keys of the street plan's point\",\n    ),\n",
+            "    // A comment, with return and => in it.\n",
+            "    (\"return;\", \"a string that says return; and => and ];\"),\n",
+        ] {
+            assert!(is_guard_table_additions(old, &with(ok)), "{ok}");
+        }
+        for bad in [
+            "    return;\n",
+            "    ];\n    const X: &[&str] = &[\n",
+            "    _ => true,\n",
+            "    }\n",
+            "    if x { }\n",
+            "    let a = 1;\n",
+            "    fn f() {}\n",
+            "    Entry {\n",
+            "    ),\n",
+            "    \"unterminated,\n",
+            "    \"a\" => 1,\n",
+            "    (\"a\", f()),\n",
+        ] {
+            assert!(!is_guard_table_additions(old, &with(bad)), "{bad}");
+        }
+        assert!(!is_guard_table_additions(old, &old.replace("x.", "y.")), "a changed entry");
+        assert!(is_red_change("crates/cityloom_editor/src/i18n_guard.rs", old, &with("    \"Escape\",\n")));
+        assert!(!is_red_change("crates/cityloom_editor/src/i18n_guard.rs", old, &with("    return;\n")));
+    }
+    #[test]
+    fn features_json_additions_only() {
+        let old = r#"{"limit": 19.4, "features": [{"id": "a", "specs": ["x.spec.ts"]}]}"#;
+        assert!(is_json_additions(old, r#"{"limit": 19.4, "features": [{"id": "a", "specs": ["x.spec.ts", "y.spec.ts"], "new": 1}, {"id": "b"}]}"#));
+        assert!(is_json_additions(old, old));
+        assert!(!is_json_additions(old, r#"{"limit": 25, "features": [{"id": "a", "specs": ["x.spec.ts"]}]}"#), "a changed value");
+        assert!(!is_json_additions(old, r#"{"limit": 19.4, "features": []}"#), "a removed item");
+        assert!(!is_json_additions(old, r#"{"features": [{"id": "a", "specs": ["x.spec.ts"]}]}"#), "a removed key");
+        assert!(!is_json_additions(old, r#"{"limit": 19.4, "limit": 99, "features": [{"id": "a", "specs": ["x.spec.ts"]}]}"#), "a duplicate key");
+        assert!(!is_json_additions(old, r#"{"limit": 19.4, "features": [{"id": "a", "id": "z", "specs": ["x.spec.ts"]}]}"#), "a nested duplicate key");
+        assert!(!is_json_additions(old, "{ not json"));
+        // the same key in two different objects is no duplicate
+        assert!(is_json_additions(old, r#"{"limit": 19.4, "features": [{"id": "a", "specs": ["x.spec.ts"]}, {"id": "b"}]}"#));
+        assert!(is_red_change("scripts/ci/features.json", old, old));
+    }
+    #[test]
+    fn a_call_through_a_group_is_no_type() {
+        for line in ["    x: (evil)(),", "    x: [evil][0](),", "    x: f()(),"] {
+            assert!(!is_stub_diff("", &format!("{line}\n")), "{line}");
+        }
+        assert!(is_stub_diff("", "    x: ((u8, u8), String),\n"));
+    }
+    #[test]
+    fn a_bare_cfg_test_needs_an_added_mod_after_it() {
+        assert!(is_stub_diff("fn a() {}\n", "fn a() {}\n#[cfg(test)]\nmod tests;\n"));
+        assert!(is_stub_diff("fn a() {}\n", "fn a() {}\n#[cfg(test)]\npub mod t;\n"));
+        assert!(is_stub_diff("fn a() {}\n", "fn a() {}\n#[cfg(test)] mod tests;\n"));
+        assert!(!is_stub_diff("fn a() {}\n", "#[cfg(test)]\nfn a() {}\n"), "before an old item");
+        assert!(!is_stub_diff("", "#[cfg(test)]\n"));
+        assert!(!is_stub_diff("mod tests;\n", "#[cfg(test)]\nmod tests;\n"), "before an old mod");
+        assert!(!is_stub_diff("", "#[cfg(test)]\nfn f() {}\n"));
+        assert!(!is_stub_diff("", "#[cfg(test)] mod x { evil() }\n"));
     }
     #[test]
     fn a_malformed_key_is_refused() {
