@@ -6,7 +6,7 @@
 
 use serde_json::{Map, Value};
 
-use crate::implement_answers::{filled_field, object, parse_text, sha_field, shown, strings_field};
+use crate::implement_answers::{filled_field, object, parse_text, sha_field, shown};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OwnerKind {
@@ -55,7 +55,7 @@ pub const OWNER_SCHEMA: &str = r##"{
     "criteria": { "type": "array", "items": { "$ref": "#/definitions/criterion" } },
     "findings": { "type": "array", "items": { "$ref": "#/definitions/finding" } },
     "reason": { "type": "string", "pattern": "\\S" },
-    "ideas": { "type": "array", "items": { "type": "string", "pattern": "\\S" } }
+    "ideas": { "type": "array", "items": { "type": "string" } }
   },
   "allOf": [
     {
@@ -174,8 +174,10 @@ pub fn parse_owner_verdict(raw: &str) -> Result<OwnerVerdict, String> {
         _ => return Err("`verdict` must be `accept`, `reject` or `cannot-judge`".to_string()),
     };
     let head = sha_field(&value, "head")?;
-    if map.contains_key("ideas") {
-        strings_field(&value, "ideas")?;
+    if let Some(ideas) = list(&value, "ideas")?
+        && ideas.iter().any(|i| !i.is_string())
+    {
+        return Err("`ideas` must hold strings".to_string());
     }
     let reason = match (verdict, map.contains_key("reason")) {
         (OwnerKind::CannotJudge, _) => Some(filled_field(&value, "reason")?),
@@ -319,6 +321,14 @@ mod tests {
         assert!(parse_owner_verdict(&text(&without(accept(), "ideas"))).is_ok());
         err(parse_owner_verdict(&text(&with(accept(), "ideas", json!("x")))), "ideas");
         err(parse_owner_verdict(&text(&with(accept(), "ideas", json!([1])))), "ideas");
+    }
+
+    #[test]
+    fn ideas_may_be_any_strings_blank_included() {
+        let v = with(accept(), "ideas", json!(["", " ", "a map"]));
+        assert!(parse_owner_verdict(&text(&v)).is_ok());
+        assert!(schema_accepts(&v));
+        assert!(schema_accepts(&with(accept(), "ideas", json!([]))));
     }
 
     #[test]
