@@ -4,7 +4,8 @@
 //! skips a code step silently, and never ends an action as if the issue had moved when nothing was done.
 //!
 //! Built: the red step (`red`: the red test-writer and the red gate). What the steps share is here: how a gate's state is
-//! judged (`judged`) and the push as the App (`push`).
+//! judged (`judged`) and the push as the App (`push`), which the green step is the first to use: the red commit stays local, so
+//! origin first sees the branch at green and a plain push suffices (no leased force-push exists for a first push).
 //!
 //! A code step never owes the workspace's setup again: that would run the BRANCH's `justfile` on the host (`just setup`), and
 //! the host never runs branch code. A gate that is refused for a site that is not set up is handed back with its own words.
@@ -12,7 +13,7 @@
 use treadle_core::implement::Step;
 
 use super::{Ctx, End, GateState, ImplementEnv, NO_VERDICT, Next, PushOutcome, bump, hand_back, shown};
-use crate::gate_cmd::{GateVerdict, needs_setup};
+use crate::gate_cmd::GateVerdict;
 
 mod red;
 
@@ -44,6 +45,13 @@ pub(super) fn act_code(env: &ImplementEnv, cx: &Ctx, step: Step) -> Result<Next,
     hand_back(env, cx.id, &env.cfg.needs_review_label, None, &why).map(|()| Next::End(End::HandedBack(why)))
 }
 
+/// Text of a gate's output that cannot forge a factory record line or ping anyone: a line that opens a record is quoted and an `@`
+/// is followed by a zero-width space.
+fn defused(text: &str) -> String {
+    let lines: Vec<String> = text.lines().map(|l| if l.trim_start().starts_with("**Factory") { format!("> {l}") } else { l.to_string() }).collect();
+    lines.join("\n").replace('@', "@\u{200b}")
+}
+
 /// Hands the issue back to a person and says how the action ends: as a hand-back, or as the failure of the hand-back itself.
 pub(super) fn ends(env: &ImplementEnv, id: &str, label: &str, text: &str) -> End {
     match hand_back(env, id, label, None, text) {
@@ -62,8 +70,7 @@ pub(super) enum Judged {
 /// or ends the issue, one that is done says `Pass` or `Fail`. A refusal and a missing verdict end here, and a finished gate's
 /// lease is collected.
 ///
-/// A refusal is never answered by owing the workspace's setup again (see the module's words): a missing tool is handed back with
-/// its install command under the setup label, anything else, "just setup" included, with the gate's own refusal.
+/// A refusal is never answered by owing the workspace's setup again (see the module's words): it is handed back, whatever it says.
 pub(super) fn judged(env: &ImplementEnv, id: &str, name: &str, state: GateState) -> Result<Judged, End> {
     let label = &env.cfg.needs_review_label;
     match state {
@@ -76,14 +83,10 @@ pub(super) fn judged(env: &ImplementEnv, id: &str, name: &str, state: GateState)
         GateState::Done { verdict: GateVerdict::Pass, report } => Ok(Judged::Pass(report)),
         GateState::Done { verdict: GateVerdict::Fail(out), .. } => Ok(Judged::Fail(out)),
         GateState::Done { verdict: GateVerdict::Refused(why), .. } => {
+            // Every refusal goes to a person for review with the gate's own words, defused: the gate's output is branch-influenced
+            // text, never a command to paste (no setup label, no install command lifted from it).
             env.gates.release(id, name);
-            let (label, text) = match needs_setup(&why) {
-                Some(command) => {
-                    (&env.cfg.needs_setup_label, format!("The {name} gate was refused and needs a tool installed. Install it with: {command}\n{why}"))
-                }
-                None => (label, format!("The {name} gate was refused:\n{why}")),
-            };
-            Err(ends(env, id, label, &text))
+            Err(ends(env, id, label, &defused(&format!("The {name} gate was refused:\n{why}"))))
         }
         GateState::Done { verdict: GateVerdict::NoVerdict, .. } => {
             env.gates.release(id, name);
@@ -102,6 +105,7 @@ pub(super) fn judged(env: &ImplementEnv, id: &str, name: &str, state: GateState)
 
 /// Pushes the branch as the App unless origin already has the head (a pass killed after the push). A rejected push is handed
 /// back: it is never forced.
+#[allow(dead_code)] // the green step pushes (a later task of phase 2f); the red step does not
 pub(super) fn push(env: &ImplementEnv, cx: &Ctx) -> Result<(), End> {
     match env.pubr.remote_head(&cx.ws.dir, &cx.raw.branch) {
         Ok(Some(head)) if head == cx.head => Ok(()),

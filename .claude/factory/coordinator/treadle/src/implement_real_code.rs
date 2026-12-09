@@ -220,7 +220,11 @@ mod tests {
 
     #[test]
     fn a_red_reply_that_is_not_valid_is_a_bad_reply_the_pass_asks_again_about() {
-        let (ran, _) = run_red(r#"{"red":"nope","tests":[],"stubs":[],"notes":""}"#, true);
+        let (ran, fake) = run_red(r#"{"red":"nope","tests":[],"stubs":[],"notes":""}"#, true);
         assert!(matches!(ran, Ran::Bad(_)), "{ran:?}");
+        // It was the red, provisioned run whose reply was refused (the runner's validator for `Red`), not some other job's.
+        let calls = fake.calls();
+        assert!(calls.iter().any(|c| matches!(c, Call::SetNetwork(_, Network::Registries(_)))), "provisioned with the gate's registries");
+        assert!(calls.iter().any(|c| matches!(c, Call::Exec { user: ExecUser::Uid(_), argv, .. } if argv[0] == "timeout")), "the model ran");
     }
 }

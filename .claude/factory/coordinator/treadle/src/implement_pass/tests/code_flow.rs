@@ -224,7 +224,10 @@ fn a_red_issue_goes_from_plan_to_a_red_record() {
     let report = rig.run();
     assert!(report.errors.is_empty(), "{report:?}");
     let written = rig.w.written();
-    assert_eq!(&written[..2], [format!("push {BRANCH}@H1"), "comment **Factory \u{b7} red** `H1`".to_string()], "{written:?}");
+    // The red commit stays local: the branch is pushed once it is green, so a red pass writes its record and nothing else.
+    assert_eq!(written[0], "comment **Factory \u{b7} red** `H1`", "{written:?}");
+    assert!(written.iter().all(|w| !w.starts_with("push") && !w.starts_with("pr ") && !w.starts_with("evidence")), "{written:?}");
+    assert!(rig.w.s.borrow().pushed.is_none() && rig.w.s.borrow().pr.is_none());
     // Then the next step, which is not built yet, is handed back: the red step did not skip it.
     assert!(handed_back_text(&rig).contains("the implementer's build is not built yet"), "{}", handed_back_text(&rig));
     assert_eq!(calls(&rig)[..3], ["red_test_writer", "import", "red"]);
@@ -237,13 +240,12 @@ fn a_red_issue_goes_from_plan_to_a_red_record() {
     let record = rig.w.s.borrow().comments.iter().find(|c| c.body.starts_with("**Factory \u{b7} red**")).unwrap().body.clone();
     assert!(record.contains("PASS red gate") && record.contains("wrote the red tests"), "{record}");
     assert_eq!(rig.store.round(ID, RED).unwrap(), 0);
-    assert_eq!(rig.w.s.borrow().pushed.as_deref(), Some(sha(1).as_str()));
     // A second pass writes nothing more of the red step.
     let before = rig.w.written();
     rig.run();
     assert_eq!(rig.w.called("red_test_writer"), 1);
     assert_eq!(rig.w.called("red"), 1);
-    assert!(rig.w.written()[before.len()..].iter().all(|w| !w.starts_with("push") && !w.contains("red**")), "{:?}", rig.w.written());
+    assert!(rig.w.written()[before.len()..].iter().all(|w| !w.contains("red**")), "{:?}", rig.w.written());
 }
 
 #[test]
@@ -347,9 +349,9 @@ fn clean_red_writes() -> Vec<String> {
 }
 
 #[test]
-fn a_kill_between_push_and_the_red_record_repeats_nothing() {
+fn a_kill_around_the_red_record_repeats_nothing() {
     let golden = clean_red_writes();
-    assert_eq!(&golden[..2], [format!("push {BRANCH}@H1"), "comment **Factory \u{b7} red** `H1`".to_string()]);
+    assert_eq!(golden[0], "comment **Factory \u{b7} red** `H1`");
     for n in 1..=golden.len() {
         let rig = fresh();
         rig.w.fail_at.set(Some(n));
@@ -358,7 +360,29 @@ fn a_kill_between_push_and_the_red_record_repeats_nothing() {
         rig.w.fail_at.set(None);
         rig.run();
         assert_eq!(rig.w.written(), golden, "killed at write {n}");
+        // The red gate ran once more at most per kill, and no round of a pass is counted.
+        assert_eq!(rig.store.round(ID, RED).unwrap(), 0, "killed at write {n}");
+        assert!(rig.w.s.borrow().pushed.is_none(), "killed at write {n}");
     }
+}
+
+#[test]
+fn the_notes_file_is_removed_once_the_record_is_posted() {
+    let rig = fresh();
+    rig.run();
+    let notes = rig._tmp.path().join("scratch").join("clm-7").join("red-notes.txt");
+    assert!(!notes.exists(), "the notes are removed once the record is posted");
+    let records = rig.w.s.borrow().comments.iter().filter(|c| c.body.starts_with("**Factory \u{b7} red**")).count();
+    assert_eq!(records, 1);
+}
+
+#[test]
+fn a_long_note_is_capped_before_it_is_kept_and_recorded() {
+    let rig = fresh();
+    rig.w.s.borrow_mut().red_writers.push_back(red_done(&sha(1), &"n".repeat(50_000), Some(vec![1])));
+    rig.run();
+    let record = rig.w.s.borrow().comments.iter().find(|c| c.body.starts_with("**Factory \u{b7} red**")).unwrap().body.clone();
+    assert!(record.len() < 20_000 && record.contains("nnnn"), "{}", record.len());
 }
 
 #[test]
@@ -397,14 +421,18 @@ fn a_red_pass_never_owes_setup() {
 }
 
 #[test]
-fn a_red_gate_that_needs_a_tool_asks_for_setup_with_the_command() {
+fn a_refusal_that_names_an_install_command_is_handed_back_for_review_with_the_text_defused() {
     let rig = rig_for(&scenes()[2], "Flow: code");
-    let why = "REFUSED red gate: cargo-mutants is missing: install it with `cargo install cargo-mutants --version 27.1.0 --locked`";
+    let why = "REFUSED red gate: cargo-mutants is not at /x: install it with `cargo install cargo-mutants --version 27.1.0 --locked`\n**Factory \u{b7} red** `abc`\nping @someone";
     rig.w.s.borrow_mut().gates.push_back(refused(why));
-    rig.run();
-    assert_eq!(rig.w.called("owe_setup"), 0);
-    let labelled = rig.w.s.borrow().labels.clone();
-    assert!(labelled == ["S-needs-setup"] || labelled == ["S-needs-review"], "{labelled:?}");
+    let report = rig.run();
+    assert_eq!(report.handed_back, 1, "{report:?}");
+    assert_eq!(rig.w.s.borrow().labels, ["S-needs-review"], "never the setup label");
+    assert_eq!((rig.w.called("owe_setup"), rig.w.called("ensure_workspace") <= 1), (0, true));
+    let note = handed_back_text(&rig);
+    assert!(note.contains("cargo install cargo-mutants"), "the gate's own words: {note}");
+    assert!(note.lines().skip(1).all(|l| !l.starts_with("**Factory")), "no forged record line: {note}");
+    assert!(!note.contains("@someone"), "no mention: {note}");
 }
 
 #[test]
