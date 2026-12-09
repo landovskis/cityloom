@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use treadle_core::code_answers::RedAnswer;
 use treadle_core::facts::IssueKey;
 use treadle_core::implement_answers::{self as answers, EvidenceAnswer, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
 use treadle_core::import_check::{ImportLimits, Mode, parse_raw_diff};
@@ -147,6 +148,9 @@ fn evidence_block(brief: &Brief, base: &str, captured: &Captured) -> String {
 }
 
 // ------------------------------------------------------------------------------------------------------ stations
+
+#[path = "implement_real_code.rs"]
+mod code;
 
 /// The production stations: each runs in a disposable sandbox through `run_station`.
 pub struct ClaudeImplementStations<'a> {
@@ -393,6 +397,10 @@ impl ImplementStations for ClaudeImplementStations<'_> {
             Reply { value: Err(Failure::Failed(why)), .. } => Ran::Failed(why),
             Reply { value: Err(Failure::Stop(stop)), .. } => Ran::Stop(stop),
         }
+    }
+
+    fn red_test_writer(&self, brief: &Brief, problems: Option<&str>) -> Ran<Written<RedAnswer>> {
+        self.red(brief, problems)
     }
 }
 
@@ -893,7 +901,7 @@ mod tests {
     fn a_station_is_never_shown_the_factorys_own_records_and_the_writer_is_shown_what_to_fix() {
         let text = issue_with_records();
         let dir = PathBuf::from("/w/clm-7");
-        let brief = Brief { issue: &text, plan: "## Change\nx", flow: Flow::Docs, dir: &dir, head: "abc" };
+        let brief = Brief { issue: &text, plan: "## Change\nx", flow: Flow::Docs, dir: &dir, head: "abc", port: 20007 };
         let block = writer_block(&brief, "main", Some("FAIL page a.md"));
         assert!(block.contains("a person says hello") && block.contains("## Change"));
         assert!(!block.contains("the implementer's notes") && !block.contains("the plan\n"), "{block}");
@@ -970,7 +978,7 @@ mod tests {
     fn the_evidence_check_is_given_each_step_with_the_path_its_file_has_in_the_sandbox() {
         let text = issue_with_records();
         let dir = PathBuf::from("/w/clm-7");
-        let brief = Brief { issue: &text, plan: "p", flow: Flow::Docs, dir: &dir, head: "abc" };
+        let brief = Brief { issue: &text, plan: "p", flow: Flow::Docs, dir: &dir, head: "abc", port: 20007 };
         let captured = Captured {
             dir: PathBuf::from("/s"),
             shots: vec![Shot { n: 1, caption: "The page".to_string(), file: "page-1.png".to_string(), text: None }],

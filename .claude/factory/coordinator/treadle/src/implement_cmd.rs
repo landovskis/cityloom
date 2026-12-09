@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use treadle_core::approval::Review;
+use treadle_core::code_answers::RedAnswer;
 use treadle_core::implement_answers::{EvidenceAnswer, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
 use treadle_core::import_check::{ImportLimits, Mode};
 use treadle_core::pr_text::PrInput;
@@ -545,6 +546,9 @@ impl ImplementStations for Idle {
         Ran::Failed(IDLE.to_string())
     }
     fn replan(&self, _: &Brief, _: &str) -> Ran<String> {
+        Ran::Failed(IDLE.to_string())
+    }
+    fn red_test_writer(&self, _: &Brief, _: Option<&str>) -> Ran<Written<RedAnswer>> {
         Ran::Failed(IDLE.to_string())
     }
 }

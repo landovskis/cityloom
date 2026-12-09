@@ -24,6 +24,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use treadle_core::claude::redact;
+use treadle_core::code_answers::RedAnswer;
 use treadle_core::facts::{IssueFacts, RawIssue};
 use treadle_core::implement::{RoundK, Step, issue_flow, latest_plan, latest_review, next_step, review_round};
 use treadle_core::implement_answers::{EvidenceAnswer, EvidenceVerdict, ReviewVerdict, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
@@ -101,6 +102,8 @@ pub struct Brief<'a> {
     /// The issue's worktree on the host (a station gets its own copy, never this path).
     pub dir: &'a Path,
     pub head: &'a str,
+    /// The issue's port (`E2E_PORT`): a provisioned station's sandbox serves the app on it.
+    pub port: u16,
 }
 
 /// A captured step of the evidence, as the evidence-check station and the PR see it.
@@ -135,6 +138,9 @@ pub trait ImplementStations {
     /// The planner, asked to replace the plan's `## Faults` once: `brief.plan` is the whole plan and `full_report` the tests
     /// gate's full report. Answers the plan text (or `QUESTION: ...`).
     fn replan(&self, brief: &Brief, full_report: &str) -> Ran<String>;
+    /// The code flow's red test-writer: writes the failing tests and their stubs as the red commit (`Factory-Red: <key>`).
+    /// `problems` is the red gate's report, `None` on the first round.
+    fn red_test_writer(&self, brief: &Brief, problems: Option<&str>) -> Ran<Written<RedAnswer>>;
 }
 
 /// The issue's worktree and what comes out of a station's bundle.
@@ -194,7 +200,6 @@ pub trait Gates {
     /// Starts, finds or collects the docs gate for the head. The finished step's lease stays until `release`.
     fn docs(&self, req: &GateReq) -> GateState;
     /// The red gate (the code flow's failing tests), as `docs` but in the gate sandbox. `req.database_url` is ignored.
-    #[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
     fn red(&self, req: &GateReq) -> GateState;
     /// The green gate, as `red`, against `red_sha`.
     #[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
@@ -569,7 +574,7 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     fn brief(&self) -> Brief<'_> {
-        Brief { issue: self.text, plan: &self.plan, flow: self.flow, dir: &self.ws.dir, head: &self.head }
+        Brief { issue: self.text, plan: &self.plan, flow: self.flow, dir: &self.ws.dir, head: &self.head, port: self.ws.port }
     }
 
     /// The name of the flow's gate: its lease's step name and its words.

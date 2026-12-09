@@ -5,6 +5,7 @@ use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use treadle_core::approval::Review;
+use treadle_core::code_answers::{RedAnswer, RedDone};
 use treadle_core::facts::{IssueKey, PrFacts, WorktreeFacts};
 use treadle_core::implement_answers::{Bug, Finding as AnswerFinding, Proof, TestWriterDone, WriterDone};
 use treadle_core::record::Comment;
@@ -80,6 +81,8 @@ struct State {
     // The tests flow.
     test_writers: VecDeque<Ran<Written<TestWriterAnswer>>>,
     replans: VecDeque<Ran<String>>,
+    /// The code flow's red test-writer.
+    red_writers: VecDeque<Ran<Written<RedAnswer>>>,
     faults: VecDeque<FaultsOutcome>,
     /// The full report the tests gate keeps in its file.
     full_report: Option<String>,
@@ -136,6 +139,10 @@ struct World {
     /// What the planner was given to replace the faults.
     replan_seen: RefCell<Vec<String>>,
     plan_checked: RefCell<Vec<String>>,
+    /// What the red test-writer was asked: the problems it was sent back with, and the brief's head and port.
+    red_asked: RefCell<Vec<(Option<String>, String, u16)>>,
+    /// Each import: its mode, the plan it was given and the red key.
+    imports: RefCell<Vec<(Mode, String, Option<String>)>>,
     dir: std::path::PathBuf,
 }
 
@@ -198,6 +205,8 @@ impl World {
             handed: RefCell::default(),
             replan_seen: RefCell::default(),
             plan_checked: RefCell::default(),
+            red_asked: RefCell::default(),
+            imports: RefCell::default(),
             dir: dir.to_path_buf(),
         };
         w.add_comment("bot", &format!("**Factory \u{b7} triage: feasible**\n{flow_line}\nbuild it"));
@@ -427,6 +436,22 @@ impl ImplementStations for World {
         let revised = format!("**Factory \u{b7} plan**\n\nThe faults were revised.\n\n{}", tests_plan(&faults_json("REVISED-FAULT")));
         self.s.borrow_mut().replans.pop_front().unwrap_or(Ran::Done(revised))
     }
+
+    fn red_test_writer(&self, brief: &Brief, problems: Option<&str>) -> Ran<Written<RedAnswer>> {
+        self.call("red_test_writer");
+        self.red_asked.borrow_mut().push((problems.map(str::to_string), brief.head.to_string(), brief.port));
+        assert!(!brief.plan.is_empty());
+        let mut s = self.s.borrow_mut();
+        if let Some(run) = s.red_writers.pop_front() {
+            return run;
+        }
+        let next = sha(s.made + 1);
+        let red = if s.head_lie { sha(99) } else { next };
+        Ran::Done(Written {
+            answer: RedAnswer::Done(RedDone { red, tests: vec!["a_test".into()], stubs: vec!["fn a()".into()], notes: "wrote the red tests".into() }),
+            bundle: Some(vec![1, 2, 3]),
+        })
+    }
 }
 
 impl crate::faults_gate::FaultsCheck for World {
@@ -449,8 +474,9 @@ impl WorkGit for World {
         Ok(())
     }
 
-    fn import(&self, _: &Path, _: Mode, _: &[u8], expect_head: &str, _: &ImportCtx) -> Result<Imported, ImportRefusal> {
+    fn import(&self, _: &Path, mode: Mode, _: &[u8], expect_head: &str, ctx: &ImportCtx) -> Result<Imported, ImportRefusal> {
         self.call("import");
+        self.imports.borrow_mut().push((mode, ctx.plan.to_string(), ctx.red_key.map(str::to_string)));
         let mut s = self.s.borrow_mut();
         assert_eq!(s.wt.as_deref(), Some(expect_head));
         if s.import_refused {
