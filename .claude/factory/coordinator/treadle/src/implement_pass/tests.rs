@@ -713,6 +713,11 @@ impl Rig {
     }
 
     fn run_with(&self, opts: ImplementOpts) -> ImplementReport {
+        self.with_env(|env| implement_once(env, &opts))
+    }
+
+    /// Runs `f` over the rig's world as the pass sees it.
+    fn with_env<R>(&self, f: impl FnOnce(&ImplementEnv) -> R) -> R {
         let now = || self.now.get();
         let interrupted = || self.stop.get();
         let secrets = self.secrets.borrow().clone();
@@ -739,7 +744,7 @@ impl Rig {
             interrupted: &interrupted,
             secrets: &secrets,
         };
-        implement_once(&env, &opts)
+        f(&env)
     }
 
     fn run(&self) -> ImplementReport {
@@ -976,19 +981,6 @@ fn no_pr_opens_when_awaiting_approval_is_full() {
     rig.w.s.borrow_mut().open_prs = 2;
     rig.run();
     assert_eq!(rig.w.written(), golden());
-}
-
-#[test]
-fn an_issue_in_the_code_flow_is_never_touched() {
-    for flow in ["Flow: code", "no flow line"] {
-        let rig = Rig::with_flow(flow);
-        let report = rig.run();
-        assert!(rig.w.written().is_empty());
-        assert!(report.lines.is_empty() && report.errors.is_empty(), "{report:?}");
-        for call in ["ensure_workspace", "writer", "gate", "import", "capture"] {
-            assert_eq!(rig.w.called(call), 0, "{flow}: {call}");
-        }
-    }
 }
 
 #[test]
@@ -1461,5 +1453,6 @@ fn a_kill_after_the_evidence_was_published_and_before_its_mark_publishes_it_agai
     assert_eq!(w.last().unwrap(), &format!("comment **Factory \u{b7} PR** {PR_URL}"));
 }
 
+mod code_flow;
 mod flow;
 mod review_move;

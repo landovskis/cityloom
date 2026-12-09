@@ -65,8 +65,12 @@ const SITE_SETUP: &str = "site-setup";
 const NO_VERDICT: &str = "gate-noverdict";
 /// Tests flow: the gate failures of a new test that catches no fault (the writer once, then the planner once, then a person).
 const NOCATCH: &str = "tests-nocatch";
+/// Code flow: the failing red gates sent back to the test-writer (`rounds.red`).
+pub const RED: &str = "red";
+/// Code flow: the product owner's rejections (`rounds.accept`); a third one is deferred to a person.
+pub const ACCEPT: &str = "accept";
 /// Every counter a person's "continue" resets (the merge station's included).
-const COUNTERS: [&str; 9] = [GREEN, EVIDENCE, SITE_SETUP, NO_VERDICT, NOCATCH, "merge-fix", "merge-main", "merge-rerun", "merge-wait"];
+const COUNTERS: [&str; 11] = [GREEN, EVIDENCE, SITE_SETUP, NO_VERDICT, NOCATCH, RED, ACCEPT, "merge-fix", "merge-main", "merge-rerun", "merge-wait"];
 
 // ------------------------------------------------------------------------------------------------------- the seams
 
@@ -443,7 +447,7 @@ fn dry_line(env: &ImplementEnv, raw: &RawIssue) -> Result<Option<String>, String
     let (facts, _) = read_facts(env, raw)?;
     let id = &raw.key.identifier;
     let flow = issue_flow(&facts, env.trust);
-    Ok(next_step(&facts, &env.cfg.place, env.trust).filter(|_| flow != Flow::Code).map(|step| format!("{id}: would {}", describe(step, flow))))
+    Ok(next_step(&facts, &env.cfg.place, env.trust).map(|step| format!("{id}: would {}", describe(step, flow))))
 }
 
 fn describe(step: Step, flow: Flow) -> String {
@@ -496,9 +500,6 @@ fn work_issue(env: &ImplementEnv, raw: &RawIssue) -> (End, Vec<String>) {
             return (End::Skipped("not the implement loop's".to_string()), actions);
         };
         let flow = issue_flow(&facts, env.trust);
-        if flow == Flow::Code {
-            return (End::Skipped("the code flow is not this loop's".to_string()), actions);
-        }
         // A `tests` record that is older than the newest plan was made under other faults: the gate runs again.
         let step =
             if flow == Flow::Tests && matches!(step, Step::Review | Step::Evidence | Step::OpenOrEditPr | Step::Prepare) && tests_flow::stale(env, &facts) {
@@ -603,6 +604,10 @@ fn act_inner(env: &ImplementEnv, raw: &RawIssue, facts: &IssueFacts, text: &Issu
     if !matches!(step, Step::Gate | Step::Prepare) {
         env.gates.release(id, cx.gate_name());
     }
+    // The code flow's steps are its own: none of the docs or tests flows' stations runs for a code issue.
+    if flow == Flow::Code {
+        return code_flow::act_code(env, &cx, step);
+    }
     match step {
         Step::Build { findings } => {
             let problems = if findings { Some(findings_text(env, &cx)?) } else { None };
@@ -617,7 +622,7 @@ fn act_inner(env: &ImplementEnv, raw: &RawIssue, facts: &IssueFacts, text: &Issu
         Step::Evidence | Step::OpenOrEditPr => evidence(env, &cx),
         Step::Prepare => prepare(env, &cx),
         Step::RedBuild | Step::RedGate | Step::ImplementBuild { .. } | Step::GreenGate | Step::Rejection { .. } => {
-            Err(End::Failed("a code-flow step reached the pass before the code flow is wired".to_string()))
+            Err(End::Failed("a code-flow step reached a station of another flow".to_string()))
         }
         Step::CreateWorkspace | Step::Skip(_) | Step::HandBack(_) => unreachable!("handled above"),
     }
@@ -764,11 +769,14 @@ fn gate(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     let id = cx.id;
     let name = cx.gate_name();
     let tests = cx.flow == Flow::Tests;
-    // The tests gate runs in the sandbox, which makes its own database: the host's is asked for only by the gates that use it.
-    let database_url = if tests {
-        String::new()
-    } else {
+    if cx.flow == Flow::Code {
+        return failed("the code flow has no docs gate: its gates are the red and the green gate");
+    }
+    // Only the docs gate uses the host's database; the gates of the sandbox make their own.
+    let database_url = if cx.flow == Flow::Docs {
         env.gates.database_url(id, cx.ws.port).map_err(|e| End::Failed(format!("the issue's database cannot be had: {e}")))?
+    } else {
+        String::new()
     };
     let round = round_of(env, id, GREEN)? + 1;
     let req = GateReq { issue: id, dir: &cx.ws.dir, head: &cx.head, round, port: cx.ws.port, database_url: &database_url, now: (env.now)() };
@@ -1347,6 +1355,7 @@ pub fn render_report(r: &ImplementReport, dry_run: bool) -> (String, bool) {
     (out, r.errors.is_empty())
 }
 
+mod code_flow;
 mod tests_flow;
 pub mod to_review;
 
