@@ -55,7 +55,7 @@ pub fn plan_code(changed: &[String], port: u16, dir: &Path) -> Plan {
     for path in changed {
         if web_asset_of(path).is_some() {
             // `AppCapturer` swaps every asset a page loads for its pages: one left is loaded by none.
-            gaps.push(Capture::Gap(format!("{path}: no page of the app loads it, so it cannot be shown (a person decides; a font, a glyph file or any file no page names literally in its text is one)")));
+            gaps.push(Capture::Gap(format!("{path}: no page of the app loads it, so it cannot be shown (a person decides; a file that is not at the top level of web/, such as a font or a glyph file, or any file no page names literally in its text, is a case)")));
             continue;
         }
         let Some(name) = path.strip_prefix("web/").and_then(|rest| rest.strip_suffix(".html")) else { continue };
@@ -145,14 +145,19 @@ const MAX_LISTED: usize = 2000;
 fn read_site(root: &Path) -> Site {
     let mut site = Site { limit: None, pages: Vec::new(), refs: BTreeMap::new() };
     let web = root.join("web");
-    if !std::fs::symlink_metadata(&web).is_ok_and(|m| m.is_dir()) {
-        return site;
+    match std::fs::symlink_metadata(&web) {
+        Ok(m) if m.is_dir() => {}
+        Ok(m) if m.file_type().is_symlink() => {
+            site.limit = Some("web/ is a link, not a folder, so nothing in it is read".into());
+            return site;
+        }
+        _ => return site,
     }
     let Ok(entries) = std::fs::read_dir(&web) else { return site };
     let mut all: Vec<String> = Vec::new();
-    for entry in entries.flatten() {
-        if all.len() >= MAX_LISTED {
-            site.limit = Some(format!("web/ lists more than {MAX_LISTED} names: too many files to read"));
+    for (listed, entry) in entries.flatten().enumerate() {
+        if listed >= MAX_LISTED {
+            site.limit = Some(format!("web/ lists more than {MAX_LISTED} entries: too many files to read"));
             return site;
         }
         if entry.path().symlink_metadata().is_ok_and(|m| m.is_file())
@@ -168,19 +173,24 @@ fn read_site(root: &Path) -> Site {
         site.limit = Some(format!("web/ holds {} pages, scripts and style sheets, more than {MAX_FILES}: too many files to read", readable.len()));
         return site;
     }
+    let known: BTreeSet<&String> = all.iter().collect();
     let mut total = 0usize;
     for name in readable {
-        // A file that cannot be read names nothing: what only it loads is then no page's, which is a gap.
+        // A file that cannot be read as text may name anything: no change can be mapped to pages, so every one is a gap.
         let text = evidence::read_worktree_file(root, &format!("web/{name}")).ok().and_then(|b| {
             total += b.len();
             String::from_utf8(b).ok()
         });
+        let Some(text) = text else {
+            site.limit = Some(format!("web/{name} could not be read as text"));
+            return site;
+        };
         if total > MAX_BYTES {
             site.limit = Some(format!("web/'s pages, scripts and style sheets hold more than {MAX_BYTES} bytes: too large to read"));
             return site;
         }
         // A page's links to other pages are not what it loads.
-        let refs = text.map(|t| quoted_paths(&t)).unwrap_or_default().into_iter().filter(|r| !r.ends_with(".html") && all.contains(r)).collect();
+        let refs = quoted_paths(&text).into_iter().filter(|r| !r.ends_with(".html") && known.contains(r)).collect();
         if name.ends_with(".html") {
             site.pages.push(name.clone());
         }
@@ -656,8 +666,43 @@ mod tests {
         std::os::unix::fs::symlink(&elsewhere, w.wt.join("web")).unwrap();
         let runner = fake(pictures);
         let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &paths(&["web/junction.js"]), "r")));
-        assert!(why.contains("no page of the app loads it"), "{why}");
+        assert!(why.contains("is a link"), "{why}");
         assert!(runner.jobs.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_page_that_cannot_be_read_as_text_makes_every_changed_web_file_a_gap() {
+        let cases: [(&str, Vec<u8>); 2] = [("too large", vec![b'a'; 1_100_000]), ("not text", vec![0xff, 0xfe, 0x00, 0xc3, 0x28])];
+        for (name, bytes) in cases {
+            let w = world();
+            site(&w);
+            // intersection.html loads city.js through junction.js, as street.html does through app.js: the readable page alone would
+            // be the only page of the change.
+            std::fs::write(w.wt.join("web/intersection.html"), bytes).unwrap();
+            let runner = fake(pictures);
+            let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &paths(&["web/city.js"]), "r")));
+            assert!(why.contains("web/intersection.html could not be read as text"), "{name}: {why}");
+            assert!(runner.jobs.borrow().is_empty(), "{name}");
+        }
+        // The same for a script or a style sheet.
+        let w = world();
+        site(&w);
+        std::fs::write(w.wt.join("web/junction.js"), [0xffu8, 0xfe]).unwrap();
+        let runner = fake(pictures);
+        let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &paths(&["web/app.css"]), "r")));
+        assert!(why.contains("web/junction.js could not be read as text"), "{why}");
+    }
+
+    #[test]
+    fn a_web_folder_listing_more_than_the_name_cap_is_a_gap() {
+        let w = world();
+        site(&w);
+        for n in 0..=MAX_LISTED {
+            std::fs::write(w.wt.join(format!("web/n{n}.txt")), "").unwrap();
+        }
+        let runner = fake(pictures);
+        let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &paths(&["web/junction.js"]), "r")));
+        assert!(why.contains("lists more than 2000 entries"), "{why}");
     }
 
     #[test]
