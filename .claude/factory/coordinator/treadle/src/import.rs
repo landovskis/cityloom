@@ -8,7 +8,7 @@ use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 
-use treadle_core::import_check::{ImportLimits, RawEntry, check_import, parse_raw_diff};
+use treadle_core::import_check::{ImportLimits, Mode, RawEntry, check_import, parse_raw_diff};
 use treadle_core::record::Flow;
 
 use crate::git_host::GitHost;
@@ -150,8 +150,11 @@ pub fn import_bundle(git: &GitHost, flow: Flow, bundle: &[u8], expect_head: &str
     }
     // The size of the incoming bundle is the size the limit speaks of; the commits must start at the worktree's head.
     let bytes = bundle.len() as u64;
+    // Until the host chooses red or green for the code flow (Treadle 2f, task 6), `Flow::Code` is held to the green
+    // rules, which are today's code-flow rules; `stub_only` is never true, so no red-only allowance applies.
+    let mode = Mode::of(flow).unwrap_or(Mode::Green);
     let parent_ok = header.prerequisites.as_slice() == [expect_head.to_string()];
-    check_import(flow, &[], bytes, parent_ok, limits).map_err(ImportRefusal)?;
+    check_import(mode, &[], bytes, parent_ok, limits, &|_| false).map_err(ImportRefusal)?;
 
     std::fs::create_dir_all(scratch).map_err(failed("scratch directory"))?;
     let dir = tempfile::Builder::new().prefix("import-").rand_bytes(16).tempdir_in(scratch).map_err(failed("scratch directory"))?;
@@ -192,7 +195,7 @@ pub fn import_bundle(git: &GitHost, flow: Flow, bundle: &[u8], expect_head: &str
     let entries = parse_raw_diff(&raw).map_err(|why| ImportRefusal(vec![format!("the change cannot be read: {why}")]))?;
     let tracked = git.ls_tree(expect_head).map_err(failed("listing the tracked paths"))?;
     let mut faults = case_collisions(&tracked, &entries);
-    if let Err(more) = check_import(flow, &entries, bytes, parent_ok, limits) {
+    if let Err(more) = check_import(mode, &entries, bytes, parent_ok, limits, &|_| false) {
         faults.extend(more);
     }
     if !faults.is_empty() {
