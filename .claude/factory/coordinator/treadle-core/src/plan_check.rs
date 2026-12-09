@@ -62,6 +62,18 @@ fn sections(plan: &str) -> (Vec<Section<'_>>, bool) {
     (found, in_fence)
 }
 
+/// The body of the plan's one `## Change` section (outside code fences), up to the next `## ` heading. `None` when the plan has
+/// no such section or more than one: what cannot be read cleanly is not guessed at.
+pub fn change_section(plan: &str) -> Option<String> {
+    let (found, _) = sections(plan);
+    let mut changes = found.iter().filter(|s| s.heading == "Change");
+    let section = changes.next()?;
+    if changes.next().is_some() {
+        return None;
+    }
+    Some(section.body.join("\n"))
+}
+
 /// The line without its list marker (`-`, `*`, `+` or `1.`, then a space), or
 /// the line itself.
 fn strip_marker(line: &str) -> &str {

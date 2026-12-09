@@ -1,0 +1,808 @@
+//! The product owner's say on a feature, as `factory-accept` has it: who may judge, what follows a verdict, and what the
+//! judge is shown. Pure: the caller makes the reads (the PR, the reviews, the gate's report) and posts the records.
+//!
+//! Step 0 of the skill (the issue's state, the PR, the heads, `CLEAN` and green checks, a green record, the published
+//! evidence) is `implement_pass::to_review::step_zero`'s, read from the host in the `treadle` crate, which this crate cannot
+//! call: it holds before `eligibility` is asked and is not read a second time here. Steps 1 and 2 are `eligibility`, and
+//! step 3's reading of the review is its last rule. Step 4 (earlier judgments, an unbuilt rejection) is the driver's.
+
+use std::collections::BTreeSet;
+
+use crate::accept_verdict::{OwnerKind, OwnerVerdict};
+use crate::approval::{Approval, Review, Wait, approval};
+use crate::facts::IssueFacts;
+use crate::implement_text::parse_changes_stored_data;
+use crate::plan_check::change_section;
+use crate::record::{Comment, Flow, Record, RecordKind, Verdict};
+use crate::trust::Trust;
+
+/// The one category label an issue may carry for the product owner to judge it.
+const CATEGORY: &str = "C-enhancement \u{b7} am\u{e9}lioration";
+const HEADER: &str = "**Factory \u{b7} ";
+/// The longest piece of text a station input embeds, in characters (as `implement_text`'s reports).
+const TEXT_CAP: usize = 60_000;
+const CUT: &str = "\n[cut]";
+
+/// What `eligibility` reads, every piece of it a fresh read made by the caller.
+pub struct AcceptFacts<'a> {
+    pub issue: &'a IssueFacts,
+    /// Every comment of the issue (every page): the `deferred` and `judging` headers stop a judgment from anyone.
+    pub comments: &'a [Comment],
+    pub trust: &'a Trust,
+    pub reviews: &'a [Review],
+    /// The PR's author login: a person's approval is never its author's.
+    pub pr_author: &'a str,
+    /// The full sha being judged.
+    pub head: &'a str,
+    /// `gate.py accept-scope` printed `PASS`.
+    pub scope_ok: bool,
+    /// `batch.py past-conflict` printed `none` and exited 0 (the branch never got past a real conflict with `main`).
+    pub no_past_conflict: bool,
+    /// The issue's labels, read now.
+    pub labels: &'a [String],
+    pub flow: Flow,
+    pub rounds_accept: u32,
+    /// The body of the review record that counts and names `head`, when there is one.
+    pub review_body: Option<&'a str>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Eligibility {
+    Eligible,
+    NotEligible(&'static str),
+    /// The judgment is given to the person, with this reason in the `deferred` record.
+    Deferred(String),
+    /// A `deferred` record, a person's approval or a person's request for changes: judge nothing, post nothing.
+    PersonHasSay,
+}
+
+/// Whether the body begins with the `<name>` record header, read loosely: a header that does not parse as a record still stops.
+fn begins_with(body: &str, name: &str) -> bool {
+    let Some(rest) = body.trim_start().strip_prefix(HEADER).and_then(|r| r.strip_prefix(name)) else {
+        return false;
+    };
+    !rest.starts_with(char::is_alphanumeric) && !(name == "judging" && rest.starts_with(" void"))
+}
+
+fn key(r: &Record) -> (i64, &str) {
+    (r.created_at, r.comment_id.as_str())
+}
+
+/// The oldest `judging` record that nothing resolved: its head, `None` inside when the header named no valid one.
+fn unresolved_judging<'a>(f: &'a AcceptFacts) -> Option<&'a str> {
+    let by_id = |id: &str| f.issue.records.iter().find(|r| r.comment_id == id);
+    // (key, sha); a header that is not a record is unresolved for good, with no head.
+    let mut judging: Vec<((i64, &str), &str)> = f
+        .comments
+        .iter()
+        .filter(|c| begins_with(&c.body, "judging"))
+        .map(|c| match by_id(&c.id) {
+            Some(r @ Record { kind: RecordKind::Judging { sha }, .. }) => (key(r), sha.as_str()),
+            _ => ((c.created_at, c.id.as_str()), ""),
+        })
+        .collect();
+    judging.sort();
+    let counted = || f.issue.records.iter().filter(|r| f.trust.counts(r));
+    let mut voided: BTreeSet<usize> = BTreeSet::new();
+    let mut voids: Vec<&Record> = counted().filter(|r| matches!(r.kind, RecordKind::JudgingVoid { .. })).collect();
+    voids.sort_by_key(|r| key(r));
+    for void in voids {
+        let RecordKind::JudgingVoid { sha } = &void.kind else { continue };
+        if let Some(at) = (0..judging.len()).rev().find(|&i| !voided.contains(&i) && judging[i].1 == sha && judging[i].0 < key(void)) {
+            voided.insert(at);
+        }
+    }
+    let resolved_by_record = |(k, sha): &((i64, &str), &str)| {
+        !sha.is_empty()
+            && counted().any(|r| match &r.kind {
+                RecordKind::Accepted { sha: s } | RecordKind::Rejected { sha: s, .. } | RecordKind::Deferred { sha: s } => s == sha && key(r) > *k,
+                _ => false,
+            })
+    };
+    judging.iter().enumerate().find(|(i, j)| !voided.contains(i) && !resolved_by_record(j)).map(|(_, j)| j.1)
+}
+
+/// Whether a record whose header must count, from an author whose records do not.
+fn uncounted_header(f: &AcceptFacts) -> bool {
+    f.issue.records.iter().any(|r| {
+        matches!(
+            r.kind,
+            RecordKind::TriageFeasible { .. }
+                | RecordKind::Plan
+                | RecordKind::Green { .. }
+                | RecordKind::Review { .. }
+                | RecordKind::Accepted { .. }
+                | RecordKind::Rejected { .. }
+                | RecordKind::JudgingVoid { .. }
+        ) && !f.trust.counts(r)
+    })
+}
+
+/// Steps 1 to 3 of `factory-accept`, over fresh reads, in the skill's order. Fails closed: whatever cannot be told is not eligible.
+pub fn eligibility(f: &AcceptFacts) -> Eligibility {
+    let deferred = f.comments.iter().any(|c| begins_with(&c.body, "deferred")) || f.issue.records.iter().any(|r| matches!(r.kind, RecordKind::Deferred { .. }));
+    if deferred {
+        return Eligibility::PersonHasSay;
+    }
+    if let Some(head) = unresolved_judging(f) {
+        let head = if head.is_empty() { "no valid head" } else { head };
+        return Eligibility::Deferred(format!("a judgment was started and never recorded ({head})"));
+    }
+    match approval(f.reviews, f.head, f.pr_author) {
+        Approval::Person { .. } | Approval::Waits(Wait::ChangesRequested(_)) => return Eligibility::PersonHasSay,
+        Approval::Waits(Wait::NoApprovalOfThisHead) => {}
+    }
+    if uncounted_header(f) {
+        return Eligibility::NotEligible("a record header on the issue is from an author whose records do not count");
+    }
+    if f.flow != Flow::Code {
+        return Eligibility::NotEligible("the flow is not code");
+    }
+    if !f.labels.iter().any(|l| l == CATEGORY) {
+        return Eligibility::NotEligible("the issue does not carry the label C-enhancement \u{b7} am\u{e9}lioration");
+    }
+    if f.labels.iter().any(|l| l.to_lowercase().starts_with("c-") && l != CATEGORY || l.eq_ignore_ascii_case("bug")) {
+        return Eligibility::NotEligible("the issue carries another category label or Bug");
+    }
+    if !f.scope_ok {
+        return Eligibility::NotEligible("the change is outside what may be accepted (the accept-scope gate did not pass)");
+    }
+    if !f.no_past_conflict {
+        return Eligibility::NotEligible("the branch got past a conflict with main, or that could not be told");
+    }
+    let reviewed =
+        f.issue.records.iter().any(|r| matches!(&r.kind, RecordKind::Review { verdict: Verdict::Pass, sha, .. } if sha == f.head) && f.trust.counts(r));
+    if !reviewed {
+        return Eligibility::NotEligible("no review that counts passed this head");
+    }
+    let names_head = |body: &str| body.lines().next().is_some_and(|first| first.contains(&format!("`{}`", f.head)));
+    match f.review_body.filter(|b| names_head(b)).and_then(parse_changes_stored_data) {
+        Some(false) => Eligibility::Eligible,
+        Some(true) => Eligibility::NotEligible("the review says the change alters stored data"),
+        None => Eligibility::NotEligible("the review's Changes stored data line cannot be read, which is read as changing stored data"),
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Accepted,
+    Rejected(u32),
+    Deferred(String),
+}
+
+/// What follows a verdict that passed the gate, from `factory-accept` step 9's table. `k` is one more than the `rejected` records
+/// that count; a reject at `rounds_accept` or above is deferred, as the product owner never rejects the limit's round.
+pub fn outcome(v: &OwnerVerdict, k: u32, rounds_accept: u32) -> Outcome {
+    match v.verdict {
+        OwnerKind::Accept => Outcome::Accepted,
+        OwnerKind::Reject if k >= 1 && k < rounds_accept => Outcome::Rejected(k),
+        OwnerKind::Reject => Outcome::Deferred(format!("rejected {k} times, the limit (rounds.accept)")),
+        OwnerKind::CannotJudge => Outcome::Deferred(format!("cannot-judge: {}", v.reason.as_deref().unwrap_or("no reason given"))),
+    }
+}
+
+/// The text cut to `TEXT_CAP` characters, with a visible marker when it was cut.
+fn capped(text: &str) -> String {
+    let text = text.trim_end();
+    match text.char_indices().nth(TEXT_CAP) {
+        Some((at, _)) => format!("{}{CUT}", &text[..at]),
+        None => text.to_string(),
+    }
+}
+
+/// `YYYY-MM-DD` of milliseconds since the Unix epoch (UTC).
+fn utc_date(ms: i64) -> String {
+    let days = ms.div_euclid(1000).div_euclid(86_400);
+    // Civil from days (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// The issue's own text.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerIssue {
+    pub key: String,
+    pub title: String,
+    pub description: String,
+}
+
+/// A comment of a person: never a factory record, a bot's or an integration's, nor one whose author is unclear.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PersonComment {
+    author: String,
+    created_at: i64,
+    body: String,
+}
+
+impl PersonComment {
+    /// `None` for a comment that begins with a `**Factory ·` header, whose author is blank or one of `machine_authors` (the
+    /// factory's own account, bots, integrations and syncs: the caller's list).
+    pub fn from_comment(c: &Comment, machine_authors: &[String]) -> Option<PersonComment> {
+        let author = c.author.trim();
+        if author.is_empty() || machine_authors.iter().any(|m| m.trim() == author) || c.body.trim_start().starts_with(HEADER) {
+            return None;
+        }
+        Some(PersonComment { author: author.to_string(), created_at: c.created_at, body: c.body.clone() })
+    }
+}
+
+/// The plan's `## Change` section and nothing else of the plan.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangeSection(String);
+
+impl ChangeSection {
+    pub fn from_plan(plan: &str) -> Result<ChangeSection, String> {
+        change_section(plan).map(ChangeSection).ok_or_else(|| "the plan has no single `## Change` section to give the product owner".to_string())
+    }
+}
+
+/// The findings of one earlier rejection and nothing else of its verdict.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RejectionFindings {
+    k: u32,
+    /// Each finding's criterion, what was observed and the steps.
+    findings: Vec<(u32, String, String)>,
+}
+
+impl RejectionFindings {
+    /// The findings of rejection `k`, from a verdict that rejected.
+    pub fn from_verdict(k: u32, v: &OwnerVerdict) -> Result<RejectionFindings, String> {
+        if k == 0 || v.verdict != OwnerKind::Reject || v.findings.is_empty() {
+            return Err(format!("rejection {k} has no findings to hand on"));
+        }
+        Ok(RejectionFindings { k, findings: v.findings.iter().map(|f| (f.criterion, f.observed.clone(), f.steps.clone())).collect() })
+    }
+}
+
+/// Everything the product owner is given about the feature, built only from the pieces above: no implementer, reviewer or
+/// evidence text has a type to be carried in.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerInputs {
+    issue: OwnerIssue,
+    comments: Vec<PersonComment>,
+    change: ChangeSection,
+    rejections: Vec<RejectionFindings>,
+}
+
+impl OwnerInputs {
+    /// The text handed to the agent as the issue block.
+    pub fn render(&self) -> String {
+        let mut out = format!(
+            "Key: {}\nTitle: {}\n\nDescription:\n{}\n\nComments:\n",
+            capped(&self.issue.key),
+            capped(&self.issue.title),
+            capped(&self.issue.description)
+        );
+        if self.comments.is_empty() {
+            out.push_str("(none)\n");
+        }
+        for c in &self.comments {
+            out.push_str(&format!("--- author {} on {} ---\n{}\n", capped(&c.author), utc_date(c.created_at), capped(&c.body)));
+        }
+        out.push_str(&format!("\nThe change:\n{}\n\nEarlier rejections:\n", capped(&self.change.0)));
+        if self.rejections.is_empty() {
+            out.push_str("(none)\n");
+        }
+        for r in &self.rejections {
+            out.push_str(&format!("Rejection {}:\n", r.k));
+            for (criterion, observed, steps) in &r.findings {
+                out.push_str(&format!("- criterion {criterion}: {}\n  Steps: {}\n", capped(observed), capped(steps)));
+            }
+        }
+        out
+    }
+}
+
+/// The product owner's inputs (`factory-accept` step 6). Takes every comment of the issue and keeps those of people; the plan is
+/// cut to its `## Change`; each earlier rejection is `(k, its verdict)`. `Err` when the plan has no single `## Change` section
+/// or a rejection has no findings to hand on.
+pub fn product_owner_inputs(
+    issue: &OwnerIssue,
+    comments: &[Comment],
+    machine_authors: &[String],
+    plan: &str,
+    rejections: &[(u32, &OwnerVerdict)],
+) -> Result<OwnerInputs, String> {
+    Ok(OwnerInputs {
+        issue: issue.clone(),
+        comments: comments.iter().filter_map(|c| PersonComment::from_comment(c, machine_authors)).collect(),
+        change: ChangeSection::from_plan(plan)?,
+        rejections: rejections.iter().map(|(k, v)| RejectionFindings::from_verdict(*k, v)).collect::<Result<_, _>>()?,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::accept_verdict::parse_owner_verdict;
+    use crate::approval::ReviewState;
+    use crate::facts::IssueKey;
+    use crate::record::parse_record;
+
+    const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const OLD: &str = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+    const LABEL: &str = "C-enhancement \u{b7} am\u{e9}lioration";
+    const REVIEW_PASS: &str = "**Factory \u{b7} review 1: pass** `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`\nChanges stored data: false\n";
+
+    struct Fx {
+        comments: Vec<Comment>,
+        issue: IssueFacts,
+        trust: Trust,
+        reviews: Vec<Review>,
+        labels: Vec<String>,
+        scope_ok: bool,
+        no_past_conflict: bool,
+        flow: Flow,
+        review_body: Option<String>,
+    }
+
+    impl Fx {
+        fn new() -> Fx {
+            let issue = IssueFacts {
+                key: IssueKey { repo: "r".into(), identifier: "CLM-1".into() },
+                state: "In Progress".into(),
+                labels: vec![],
+                records: vec![],
+                worktree: None,
+                pr: None,
+                merged_pr: false,
+            };
+            let mut fx = Fx {
+                comments: vec![],
+                issue,
+                trust: Trust::new(["bot".to_string()]),
+                reviews: vec![],
+                labels: vec![LABEL.to_string()],
+                scope_ok: true,
+                no_past_conflict: true,
+                flow: Flow::Code,
+                review_body: Some(REVIEW_PASS.to_string()),
+            };
+            fx.said("bot", 1, &format!("**Factory \u{b7} review 1: pass** `{HEAD}`\nChanges stored data: false\n"));
+            fx
+        }
+        fn said(&mut self, author: &str, at: i64, body: &str) -> &mut Fx {
+            let c = Comment { id: format!("c{}", self.comments.len()), author: author.into(), created_at: at, body: body.into() };
+            if let Some(r) = parse_record(&c) {
+                self.issue.records.push(r);
+            }
+            self.comments.push(c);
+            self
+        }
+        fn label(&mut self, l: &str) -> &mut Fx {
+            self.labels.push(l.to_string());
+            self
+        }
+        fn only_label(&mut self, l: &str) -> &mut Fx {
+            self.labels = vec![l.to_string()];
+            self
+        }
+        fn review(&mut self, state: ReviewState, commit: &str) -> &mut Fx {
+            self.reviews.push(Review {
+                user_id: 7,
+                login: "alex".into(),
+                user_type: "User".into(),
+                association: "OWNER".into(),
+                state,
+                commit_id: commit.into(),
+                submitted_at: 100,
+            });
+            self
+        }
+        fn verdict(&self) -> Eligibility {
+            eligibility(&AcceptFacts {
+                issue: &self.issue,
+                comments: &self.comments,
+                trust: &self.trust,
+                reviews: &self.reviews,
+                pr_author: "factory-app",
+                head: HEAD,
+                scope_ok: self.scope_ok,
+                no_past_conflict: self.no_past_conflict,
+                labels: &self.labels,
+                flow: self.flow,
+                rounds_accept: 3,
+                review_body: self.review_body.as_deref(),
+            })
+        }
+    }
+
+    fn not_eligible(e: Eligibility) -> &'static str {
+        match e {
+            Eligibility::NotEligible(why) => why,
+            other => panic!("expected NotEligible, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn a_clean_enhancement_is_eligible() {
+        assert_eq!(Fx::new().verdict(), Eligibility::Eligible);
+    }
+
+    #[test]
+    fn a_deferred_comment_from_anyone_gives_the_person_the_say() {
+        for (author, body) in [
+            ("mallory", format!("**Factory \u{b7} deferred** `{HEAD}`")),
+            ("bot", "**Factory \u{b7} deferred**\nReason: x".to_string()),
+            ("mallory", "**Factory \u{b7} deferred because I said so".to_string()),
+        ] {
+            let mut fx = Fx::new();
+            fx.said(author, 5, &body);
+            assert_eq!(fx.verdict(), Eligibility::PersonHasSay, "{body}");
+        }
+    }
+
+    #[test]
+    fn an_unresolved_judging_record_defers_naming_its_head() {
+        let mut fx = Fx::new();
+        fx.said("bot", 5, &format!("**Factory \u{b7} judging** `{OLD}`"));
+        assert_eq!(fx.verdict(), Eligibility::Deferred(format!("a judgment was started and never recorded ({OLD})")));
+        // From anyone, since it only stops.
+        let mut fx = Fx::new();
+        fx.said("mallory", 5, &format!("**Factory \u{b7} judging** `{HEAD}`"));
+        assert_eq!(fx.verdict(), Eligibility::Deferred(format!("a judgment was started and never recorded ({HEAD})")));
+    }
+
+    #[test]
+    fn a_judging_record_with_no_valid_head_is_unresolved_and_unknown() {
+        let mut fx = Fx::new();
+        fx.said("mallory", 5, "**Factory \u{b7} judging**");
+        assert_eq!(fx.verdict(), Eligibility::Deferred("a judgment was started and never recorded (no valid head)".to_string()));
+        let mut fx = Fx::new();
+        fx.said("mallory", 5, "**Factory \u{b7} judging `abc");
+        assert!(matches!(fx.verdict(), Eligibility::Deferred(_)));
+    }
+
+    #[test]
+    fn a_judging_record_is_resolved_by_a_later_record_naming_its_head() {
+        let mut fx = Fx::new();
+        fx.said("bot", 5, &format!("**Factory \u{b7} judging** `{OLD}`"));
+        fx.said("bot", 6, &format!("**Factory \u{b7} rejected 1** `{OLD}`\nfindings"));
+        assert_eq!(fx.verdict(), Eligibility::Eligible);
+        // Another head's record, an earlier record, or an untrusted author's resolves nothing.
+        for (author, at, body) in [
+            ("bot", 6, format!("**Factory \u{b7} rejected 1** `{HEAD}`")),
+            ("bot", 4, format!("**Factory \u{b7} rejected 1** `{OLD}`")),
+            ("mallory", 6, format!("**Factory \u{b7} rejected 1** `{OLD}`")),
+        ] {
+            let mut fx = Fx::new();
+            fx.said("bot", 5, &format!("**Factory \u{b7} judging** `{OLD}`"));
+            fx.said(author, at, &body);
+            let e = fx.verdict();
+            assert!(matches!(e, Eligibility::Deferred(_) | Eligibility::NotEligible(_)), "{body}: {e:?}");
+        }
+    }
+
+    #[test]
+    fn a_counting_judging_void_resolves_only_the_newest_earlier_judging_of_its_head() {
+        let mut fx = Fx::new();
+        fx.said("bot", 5, &format!("**Factory \u{b7} judging** `{OLD}`"));
+        fx.said("bot", 6, &format!("**Factory \u{b7} judging void** `{OLD}`"));
+        assert_eq!(fx.verdict(), Eligibility::Eligible);
+        // Two judgments, one void: the older one is still unresolved.
+        let mut fx = Fx::new();
+        fx.said("bot", 5, &format!("**Factory \u{b7} judging** `{OLD}`"));
+        fx.said("bot", 6, &format!("**Factory \u{b7} judging** `{OLD}`"));
+        fx.said("bot", 7, &format!("**Factory \u{b7} judging void** `{OLD}`"));
+        assert!(matches!(fx.verdict(), Eligibility::Deferred(_)));
+        // A void of another head resolves nothing.
+        let mut fx = Fx::new();
+        fx.said("bot", 5, &format!("**Factory \u{b7} judging** `{OLD}`"));
+        fx.said("bot", 6, &format!("**Factory \u{b7} judging void** `{HEAD}`"));
+        assert!(matches!(fx.verdict(), Eligibility::Deferred(_)));
+    }
+
+    #[test]
+    fn a_persons_approval_of_the_head_gives_the_person_the_say() {
+        let mut fx = Fx::new();
+        fx.review(ReviewState::Approved, HEAD);
+        assert_eq!(fx.verdict(), Eligibility::PersonHasSay);
+        // An approval of an older head says nothing about this one.
+        let mut fx = Fx::new();
+        fx.review(ReviewState::Approved, OLD);
+        assert_eq!(fx.verdict(), Eligibility::Eligible);
+    }
+
+    #[test]
+    fn a_persons_request_for_changes_gives_the_person_the_say_on_any_head() {
+        let mut fx = Fx::new();
+        fx.review(ReviewState::ChangesRequested, OLD);
+        assert_eq!(fx.verdict(), Eligibility::PersonHasSay);
+    }
+
+    #[test]
+    fn the_skills_order_a_deferred_comment_then_an_unfinished_judgment_then_the_reviews() {
+        let mut fx = Fx::new();
+        fx.said("bot", 5, &format!("**Factory \u{b7} judging** `{OLD}`"));
+        fx.review(ReviewState::Approved, HEAD);
+        assert!(matches!(fx.verdict(), Eligibility::Deferred(_)));
+        let mut fx = Fx::new();
+        fx.said("bot", 5, &format!("**Factory \u{b7} judging** `{OLD}`"));
+        fx.said("mallory", 6, "**Factory \u{b7} deferred**");
+        assert_eq!(fx.verdict(), Eligibility::PersonHasSay);
+    }
+
+    #[test]
+    fn a_flow_other_than_code_is_not_eligible() {
+        for flow in [Flow::Docs, Flow::Tests] {
+            let mut fx = Fx::new();
+            fx.flow = flow;
+            not_eligible(fx.verdict());
+        }
+    }
+
+    #[test]
+    fn the_category_label_must_be_exactly_the_enhancement_one() {
+        for wrong in [
+            "C-enhancement",
+            "C-Enhancement \u{b7} am\u{e9}lioration",
+            "C-enhancement \u{b7} amelioration",
+            "C-enhancement - am\u{e9}lioration",
+            "C-enhancement \u{2022} am\u{e9}lioration",
+            "C-enhancement  \u{b7} am\u{e9}lioration",
+            "C-enhancement \u{b7} am\u{e9}lioration ",
+            "enhancement",
+            "",
+        ] {
+            let mut fx = Fx::new();
+            fx.only_label(wrong);
+            not_eligible(fx.verdict());
+        }
+        let mut fx = Fx::new();
+        fx.labels = vec![];
+        not_eligible(fx.verdict());
+    }
+
+    #[test]
+    fn another_category_label_or_bug_makes_it_not_eligible() {
+        for other in
+            ["C-bug \u{b7} bogue", "C-drawn-wrong \u{b7} mal dessin\u{e9}", "C-unsafe-check \u{b7} v\u{e9}rification erron\u{e9}e", "c-bug", "Bug", "bug"]
+        {
+            let mut fx = Fx::new();
+            fx.label(other);
+            not_eligible(fx.verdict());
+        }
+        let mut fx = Fx::new();
+        fx.label("Improvement").label("area: street");
+        assert_eq!(fx.verdict(), Eligibility::Eligible);
+    }
+
+    #[test]
+    fn a_change_outside_the_accepted_scope_is_not_eligible() {
+        let mut fx = Fx::new();
+        fx.scope_ok = false;
+        not_eligible(fx.verdict());
+    }
+
+    #[test]
+    fn a_branch_that_got_past_a_conflict_or_whose_history_is_untold_is_not_eligible() {
+        let mut fx = Fx::new();
+        fx.no_past_conflict = false;
+        not_eligible(fx.verdict());
+    }
+
+    #[test]
+    fn a_review_that_says_it_changes_stored_data_is_not_eligible() {
+        let mut fx = Fx::new();
+        fx.review_body = Some(REVIEW_PASS.replace("false", "true"));
+        not_eligible(fx.verdict());
+    }
+
+    #[test]
+    fn a_missing_or_garbled_stored_data_line_is_read_as_changing_data() {
+        for body in [
+            format!("**Factory \u{b7} review 1: pass** `{HEAD}`\n"),
+            format!("**Factory \u{b7} review 1: pass** `{HEAD}`\nChanges stored data: maybe\n"),
+            format!("**Factory \u{b7} review 1: pass** `{HEAD}`\nChanges stored data:false\n"),
+            format!("**Factory \u{b7} review 1: pass** `{HEAD}`\nnotes\nChanges stored data: false\n"),
+            format!("**Factory \u{b7} review 1: pass** `{HEAD}`\nChanges stored data: false\n\nChanges stored data: false\n"),
+            format!("**Factory \u{b7} review 1: pass** `{HEAD}`\nChanges stored data: false\nChanges stored data: true\n"),
+            String::new(),
+        ] {
+            let mut fx = Fx::new();
+            fx.review_body = Some(body.clone());
+            not_eligible(fx.verdict());
+        }
+    }
+
+    #[test]
+    fn no_counting_pass_review_of_this_head_is_not_eligible() {
+        // No body read.
+        let mut fx = Fx::new();
+        fx.review_body = None;
+        not_eligible(fx.verdict());
+        // The only review names an older head, or is findings, or is from an author whose records do not count.
+        for body in [
+            format!("**Factory \u{b7} review 1: pass** `{OLD}`\nChanges stored data: false\n"),
+            format!("**Factory \u{b7} review 1: findings** `{HEAD}`\nChanges stored data: false\n"),
+        ] {
+            let mut fx = Fx::new();
+            fx.issue.records.clear();
+            fx.comments.clear();
+            fx.said("bot", 1, &body);
+            not_eligible(fx.verdict());
+        }
+        let mut fx = Fx::new();
+        fx.issue.records.clear();
+        fx.comments.clear();
+        fx.said("mallory", 1, REVIEW_PASS);
+        not_eligible(fx.verdict());
+    }
+
+    #[test]
+    fn a_record_header_from_an_author_whose_records_do_not_count_is_not_eligible() {
+        for header in [
+            format!("**Factory \u{b7} accepted** `{OLD}`"),
+            format!("**Factory \u{b7} rejected 1** `{OLD}`"),
+            format!("**Factory \u{b7} judging void** `{OLD}`"),
+            "**Factory \u{b7} plan**\n## Change\nx".to_string(),
+            format!("**Factory \u{b7} green** `{OLD}`"),
+            format!("**Factory \u{b7} review 2: pass** `{OLD}`\nChanges stored data: false"),
+            "**Factory \u{b7} triage: feasible**\nFlow: code\nFrom: x".to_string(),
+        ] {
+            let mut fx = Fx::new();
+            fx.said("mallory", 9, &header);
+            not_eligible(fx.verdict());
+        }
+        // The same records from a trusted author do not.
+        let mut fx = Fx::new();
+        fx.said("bot", 9, &format!("**Factory \u{b7} green** `{OLD}`"));
+        assert_eq!(fx.verdict(), Eligibility::Eligible);
+    }
+
+    // The outcome table.
+
+    fn verdict(json: &str) -> OwnerVerdict {
+        parse_owner_verdict(json).unwrap()
+    }
+
+    fn criterion(id: u32) -> String {
+        format!(r#"{{"id":{id},"did":"d","saw":"s","screenshot":"c{id}.png","script":"s{id}.mjs"}}"#)
+    }
+
+    fn accept() -> OwnerVerdict {
+        verdict(&format!(r#"{{"verdict":"accept","head":"{HEAD}","criteria":[{}],"findings":[]}}"#, (1..=4).map(criterion).collect::<Vec<_>>().join(",")))
+    }
+
+    fn reject() -> OwnerVerdict {
+        verdict(&format!(
+            r#"{{"verdict":"reject","head":"{HEAD}","criteria":[{}],"findings":[{{"criterion":2,"observed":"the line is red","steps":"open the page"}}]}}"#,
+            criterion(2)
+        ))
+    }
+
+    fn cannot() -> OwnerVerdict {
+        verdict(&format!(r#"{{"verdict":"cannot-judge","head":"{HEAD}","reason":"the app does not start"}}"#))
+    }
+
+    #[test]
+    fn accept_is_accepted() {
+        assert_eq!(outcome(&accept(), 1, 3), Outcome::Accepted);
+        // Even when the round count is at the limit: only a reject depends on it.
+        assert_eq!(outcome(&accept(), 3, 3), Outcome::Accepted);
+    }
+
+    #[test]
+    fn reject_below_the_limit_is_rejected_k() {
+        assert_eq!(outcome(&reject(), 1, 3), Outcome::Rejected(1));
+        assert_eq!(outcome(&reject(), 2, 3), Outcome::Rejected(2));
+    }
+
+    #[test]
+    fn reject_at_or_above_the_limit_is_deferred() {
+        let deferred = |k| Outcome::Deferred(format!("rejected {k} times, the limit (rounds.accept)"));
+        assert_eq!(outcome(&reject(), 3, 3), deferred(3));
+        assert_eq!(outcome(&reject(), 4, 3), deferred(4));
+        assert_eq!(outcome(&reject(), 1, 1), deferred(1));
+        assert_eq!(outcome(&reject(), 1, 0), deferred(1));
+    }
+
+    #[test]
+    fn reject_with_no_round_number_is_deferred() {
+        assert!(matches!(outcome(&reject(), 0, 3), Outcome::Deferred(_)));
+    }
+
+    #[test]
+    fn cannot_judge_is_deferred_with_its_reason() {
+        assert_eq!(outcome(&cannot(), 1, 3), Outcome::Deferred("cannot-judge: the app does not start".to_string()));
+        assert_eq!(outcome(&cannot(), 9, 3), Outcome::Deferred("cannot-judge: the app does not start".to_string()));
+    }
+
+    // The product owner's inputs.
+
+    fn issue() -> OwnerIssue {
+        OwnerIssue { key: "CLM-7".into(), title: "A title".into(), description: "A description".into() }
+    }
+
+    fn comment(author: &str, at: i64, body: &str) -> Comment {
+        Comment { id: format!("c{at}"), author: author.into(), created_at: at, body: body.into() }
+    }
+
+    const PLAN: &str = "**Factory \u{b7} plan**\n\n## Change\nShow the street name.\n\n```\n## Not a heading\n```\n\n## Where\nsrc/secret_path.rs\n\n## Tests\n- model: IMPLEMENTER_NOTE\n\n## Out of scope\nNothing\n";
+
+    #[test]
+    fn inputs_exclude_factory_records_and_bots() {
+        let comments = [
+            comment("alex", 1_700_000_000_000, "Please make the name bigger."),
+            comment("treadle", 2, "plain words from the factory account"),
+            comment("github", 3, "PR body synced from GitHub"),
+            comment("bob", 4, "**Factory \u{b7} green** `abc`\nimplementer says IMPLEMENTER_NOTE"),
+            comment("bob", 5, "  \n**Factory \u{b7} review 1: pass** `abc`\nREVIEWER_NOTE"),
+            comment("", 6, "from nobody"),
+            comment("   ", 7, "from a blank"),
+            comment("carol", 1_700_086_400_000, "I would like it in French too."),
+        ];
+        let machines = ["treadle".to_string(), "github".to_string()];
+        let inputs = product_owner_inputs(&issue(), &comments, &machines, PLAN, &[]).unwrap();
+        let text = inputs.render();
+        for kept in ["Please make the name bigger.", "I would like it in French too.", "alex", "carol", "2023-11-14", "2023-11-15"] {
+            assert!(text.contains(kept), "{kept} missing: {text}");
+        }
+        for dropped in ["plain words", "PR body synced", "IMPLEMENTER_NOTE", "REVIEWER_NOTE", "from nobody", "from a blank", "**Factory"] {
+            assert!(!text.contains(dropped), "{dropped} present: {text}");
+        }
+    }
+
+    #[test]
+    fn inputs_contain_only_the_change_section_of_the_plan() {
+        let text = product_owner_inputs(&issue(), &[], &[], PLAN, &[]).unwrap().render();
+        assert!(text.contains("Show the street name."));
+        assert!(text.contains("## Not a heading"), "a fenced heading stays in the section");
+        for dropped in ["secret_path", "IMPLEMENTER_NOTE", "## Where", "## Tests", "Out of scope", "Factory"] {
+            assert!(!text.contains(dropped), "{dropped} present: {text}");
+        }
+        assert!(text.contains("CLM-7") && text.contains("A title") && text.contains("A description"));
+    }
+
+    #[test]
+    fn a_plan_without_exactly_one_change_section_gives_no_inputs() {
+        for plan in ["## Where\nx\n", "## Change\na\n\n## Change\nb\n", "```\n## Change\nx\n```\n", ""] {
+            assert!(product_owner_inputs(&issue(), &[], &[], plan, &[]).is_err(), "{plan:?}");
+        }
+    }
+
+    #[test]
+    fn inputs_carry_each_earlier_rejections_findings_and_nothing_else_of_its_verdict() {
+        let first = verdict(&format!(
+            r#"{{"verdict":"reject","head":"{OLD}","criteria":[{{"id":2,"did":"DID_TEXT","saw":"SAW_TEXT","screenshot":"shot.png","script":"s.mjs"}}],"findings":[{{"criterion":2,"observed":"the line is red","steps":"open the page"}}]}}"#
+        ));
+        let text = product_owner_inputs(&issue(), &[], &[], PLAN, &[(1, &first), (2, &first)]).unwrap().render();
+        assert!(text.contains("Rejection 1") && text.contains("Rejection 2"), "{text}");
+        assert!(text.contains("the line is red") && text.contains("open the page") && text.contains("criterion 2"), "{text}");
+        for dropped in ["DID_TEXT", "SAW_TEXT", "shot.png", "s.mjs", OLD] {
+            assert!(!text.contains(dropped), "{dropped} present: {text}");
+        }
+        // A verdict that is not a reject carries no findings to hand on.
+        assert!(product_owner_inputs(&issue(), &[], &[], PLAN, &[(1, &accept())]).is_err());
+        assert!(product_owner_inputs(&issue(), &[], &[], PLAN, &[(0, &reject())]).is_err());
+    }
+
+    #[test]
+    fn inputs_are_capped_like_the_other_station_inputs() {
+        let long = "x".repeat(70_000);
+        let comments = [comment("alex", 1, &long)];
+        let issue = OwnerIssue { key: "CLM-7".into(), title: long.clone(), description: long.clone() };
+        let plan = format!("## Change\n{long}\n");
+        let text = product_owner_inputs(&issue, &comments, &[], &plan, &[]).unwrap().render();
+        assert!(text.len() < 4 * 61_000, "{}", text.len());
+        assert_eq!(text.matches("[cut]").count(), 4);
+    }
+
+    #[test]
+    fn the_inputs_are_the_same_whatever_else_the_issue_says_elsewhere() {
+        // Only what the typed pieces hold reaches the text: the same pieces, the same text.
+        let a = product_owner_inputs(&issue(), &[comment("alex", 1, "hi")], &[], PLAN, &[]).unwrap().render();
+        let b = product_owner_inputs(&issue(), &[comment("alex", 1, "hi"), comment("bot-x", 2, "**Factory \u{b7} PR** https://x/1")], &[], PLAN, &[])
+            .unwrap()
+            .render();
+        assert_eq!(a, b);
+    }
+}
