@@ -24,6 +24,7 @@ use treadle_core::triage;
 
 use crate::claude_cmd::{StationCommand, UNSET_ENV, allowed_tools, build, new_nonce, station_prompt, writes};
 use crate::config::RunnerConfig;
+use crate::runner_provision::{Provisioning, Role, provision_model_sandbox};
 use crate::sandbox::{CREATE_TIMEOUT, ExecUser, QUICK_TIMEOUT, Sandbox, SandboxError, SandboxSpec, TRANSFER_TIMEOUT};
 use crate::store::{StationAttempt, Store};
 
@@ -83,6 +84,11 @@ pub struct StationJob<'a> {
     pub schema: Option<&'a str>,
     /// The form of the station (see [`StationMode`]); picks the validator and, for the code flow, the schema.
     pub mode: StationMode,
+    /// Whether the model's sandbox is provisioned like a gate or app sandbox (registries, fetch, a database, then the provider
+    /// alone) and with which role; `None` for every station that does not run the project's code.
+    pub provision: Option<Role>,
+    /// What provisioning needs (the settings, the main checkout, the port); required with `provision`.
+    pub provisioning: Option<Provisioning<'a>>,
     /// Values the run knows it handed to Claude; each is redacted from a failure reason.
     pub secrets: &'a [String],
     /// The issue's worktree on the host. `sbx create --clone` makes the sandbox's own copy of it (at the same path); the host
@@ -118,6 +124,8 @@ impl TestWriterJob {
             agent_file_text: &self.agent_file_text,
             schema: Some(answers::TEST_WRITER_SCHEMA),
             mode: StationMode::Default,
+            provision: None,
+            provisioning: None,
             secrets: &self.secrets,
             workspace: Some(&self.workspace),
             export_from: Some(self.base.clone()),
@@ -299,7 +307,7 @@ pub(crate) fn describe(error: &SandboxError) -> String {
     }
 }
 
-fn clip(text: &str, secrets: &[String]) -> String {
+pub(crate) fn clip(text: &str, secrets: &[String]) -> String {
     sanitise(text, secrets).chars().take(DETAIL_MAX_CHARS).collect()
 }
 
@@ -411,6 +419,14 @@ fn prepare(cfg: &RunnerConfig, job: &StationJob, started_at: i64) -> Result<(Str
     {
         return Err(format!("the {} station is run with its own schema only", station_name(job.station)));
     }
+    if job.provision.is_some() {
+        if job.provisioning.is_none() {
+            return Err("REFUSED provisioning: no gate sandbox settings are configured".to_string());
+        }
+        if job.workspace.is_none() {
+            return Err("REFUSED provisioning: a provisioned station works in its issue's workspace".to_string());
+        }
+    }
     if writes(job.station) && job.workspace.is_none() {
         return Err(format!("the {} station needs a workspace: it never works in the source repository", station_name(job.station)));
     }
@@ -466,7 +482,7 @@ fn claude_argv(command: &StationCommand, timeout_seconds: u64) -> Vec<String> {
 pub(crate) const INTERRUPTED_REASON: &str = "the station was interrupted";
 
 /// The reason and the fixed detail of a run that Treadle's own interrupt ended.
-fn interrupted_run() -> (String, String) {
+pub(crate) fn interrupted_run() -> (String, String) {
     (INTERRUPTED_REASON.to_string(), "interrupted".to_string())
 }
 
@@ -516,10 +532,23 @@ fn execute(
 ) -> Body {
     // The issue's worktree, when there is one: the sandbox clones that, never the coordinator's source clone.
     let source = job.workspace.unwrap_or(&cfg.source_repo);
-    if let Err((reason, detail)) = provision_from(sandbox, cfg, source, name, job.secrets) {
-        return Body::failed(reason, detail);
-    }
-    let clone = source.to_string_lossy();
+    // A provisioned station gets a different sandbox (registries, fetch, database, then the provider alone) and the clone's place
+    // that `provision.sh` expects; every other station is made as always.
+    let mut extra_env: Vec<(String, String)> = Vec::new();
+    let clone = if job.provision.is_some() {
+        match provision_model_sandbox(sandbox, cfg, job, name) {
+            Ok(provisioned) => {
+                extra_env = provisioned.env;
+                provisioned.clone
+            }
+            Err((reason, detail)) => return Body::failed(reason, detail),
+        }
+    } else {
+        if let Err((reason, detail)) = provision_from(sandbox, cfg, source, name, job.secrets) {
+            return Body::failed(reason, detail);
+        }
+        source.to_string_lossy().into_owned()
+    };
     for (dest, bytes) in job.files {
         match sandbox.put_file(name, dest, bytes) {
             Ok(()) => {}
@@ -539,8 +568,9 @@ fn execute(
 
     let mut env = command.env.clone();
     env.push(("HOME".to_string(), HOME.to_string()));
+    env.extend(extra_env);
     let timeout = Duration::from_secs(cfg.timeout_seconds);
-    match sandbox.exec(name, ExecUser::Uid(cfg.restricted_uid), &env, Some(&clone), &claude_argv(command, cfg.timeout_seconds), timeout) {
+    match sandbox.exec(name, ExecUser::Uid(cfg.restricted_uid), &env, Some(clone.as_str()), &claude_argv(command, cfg.timeout_seconds), timeout) {
         Ok(output) => {
             let body = interpret(job, check, output.status, &output.stdout, parse);
             match &job.export_from {
@@ -797,15 +827,16 @@ pub fn remove_stale(sandbox: &dyn Sandbox, now: i64, max_age_secs: i64) -> Sweep
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
-    use crate::sandbox::ExecOutput;
+    use crate::sandbox::{ExecOutput, Network};
     use std::cell::RefCell;
     use std::path::{Path, PathBuf};
 
     #[derive(Debug, Clone, PartialEq)]
-    enum Call {
+    pub(crate) enum Call {
         Create(SandboxSpec),
+        SetNetwork(String, Network),
         Exec { name: String, user: ExecUser, env: Vec<(String, String)>, workdir: Option<String>, argv: Vec<String> },
         Remove(String),
         List(String),
@@ -815,7 +846,7 @@ mod tests {
 
     /// A scripted sandbox: setup commands succeed, `claude` and `pkill` answer what the test set, and every call is
     /// recorded in order.
-    struct Fake {
+    pub(crate) struct Fake {
         calls: RefCell<Vec<Call>>,
         claude: Result<ExecOutput, SandboxError>,
         remove: Result<(), SandboxError>,
@@ -827,7 +858,7 @@ mod tests {
         /// Index of a setup command that fails with this status.
         setup_fails_at: Option<(usize, i32)>,
         /// What `create` answers.
-        create: Result<(), SandboxError>,
+        pub(crate) create: Result<(), SandboxError>,
         /// How many commands came through `exec_shielded`.
         shielded: RefCell<Vec<String>>,
         /// What `get_file` answers.
@@ -835,11 +866,17 @@ mod tests {
         /// What `git rev-list --count` prints.
         commits: String,
         /// What `put_file` answers.
-        put: Result<(), SandboxError>,
+        pub(crate) put: Result<(), SandboxError>,
+        /// What `provision.sh` prints.
+        pub(crate) provision_stdout: String,
+        /// The networks `set_network` refuses.
+        pub(crate) network_fails: Vec<Network>,
+        /// A command (by its first word) that exits with this status, whoever runs it.
+        pub(crate) exec_fails: Option<(String, i32)>,
     }
 
     impl Fake {
-        fn answering(output: Result<ExecOutput, SandboxError>) -> Fake {
+        pub(crate) fn answering(output: Result<ExecOutput, SandboxError>) -> Fake {
             Fake {
                 calls: RefCell::default(),
                 claude: output,
@@ -853,9 +890,12 @@ mod tests {
                 bundle: Ok(b"BUNDLE".to_vec()),
                 commits: "2".to_string(),
                 put: Ok(()),
+                provision_stdout: "installing\nDATABASE_URL=postgres://treadle_gate@localhost/cityloom?host=/run/treadle-pg\n".to_string(),
+                network_fails: Vec::new(),
+                exec_fails: None,
             }
         }
-        fn calls(&self) -> Vec<Call> {
+        pub(crate) fn calls(&self) -> Vec<Call> {
             self.calls.borrow().clone()
         }
         fn removed(&self) -> Vec<String> {
@@ -867,6 +907,10 @@ mod tests {
         fn create(&self, spec: &SandboxSpec) -> Result<(), SandboxError> {
             self.calls.borrow_mut().push(Call::Create(spec.clone()));
             self.create.clone()
+        }
+        fn set_network(&self, name: &str, network: &Network) -> Result<(), SandboxError> {
+            self.calls.borrow_mut().push(Call::SetNetwork(name.into(), network.clone()));
+            if self.network_fails.contains(network) { Err(SandboxError::Failed("sbx said no".into())) } else { Ok(()) }
         }
         fn exec_shielded(
             &self,
@@ -892,7 +936,14 @@ mod tests {
             let setup_index = self.calls.borrow().iter().filter(|c| matches!(c, Call::Exec { user: ExecUser::Root, argv, .. } if argv[0] != "pkill")).count();
             self.calls.borrow_mut().push(Call::Exec { name: name.into(), user, env: env.to_vec(), workdir: workdir.map(str::to_string), argv: argv.to_vec() });
             let ok = Ok(ExecOutput { status: 0, stdout: String::new(), stderr: String::new() });
+            if let Some((command, status)) = &self.exec_fails
+                && *command == argv[0]
+            {
+                return Ok(ExecOutput { status: *status, stdout: String::new(), stderr: "boom".into() });
+            }
             match (user, argv[0].as_str()) {
+                (ExecUser::Root, "bash") => Ok(ExecOutput { status: 0, stdout: self.provision_stdout.clone(), stderr: String::new() }),
+                (ExecUser::Uid(_), "cargo" | "npm") => ok,
                 (ExecUser::Uid(_), "timeout") => self.claude.clone(),
                 (ExecUser::Uid(_), "git") if argv[1] == "rev-list" => {
                     Ok(ExecOutput { status: 0, stdout: format!("{}\n", self.commits), stderr: String::new() })
@@ -929,7 +980,7 @@ mod tests {
         }
     }
 
-    fn cfg() -> RunnerConfig {
+    pub(crate) fn cfg() -> RunnerConfig {
         RunnerConfig {
             model: "claude-sonnet-5-5".to_string(),
             cpus: 2,
@@ -943,12 +994,12 @@ mod tests {
         }
     }
 
-    const VALID: &str = r#"{"verdict":"feasible","flow":"code","howToBuild":"b","howToTest":"t","howToExercise":"e"}"#;
+    pub(crate) const VALID: &str = r#"{"verdict":"feasible","flow":"code","howToBuild":"b","howToTest":"t","howToExercise":"e"}"#;
     const PROMPT_TEXT: &str = "PROMPT-SENTINEL-do-the-thing";
-    const NONE: &[String] = &[];
+    pub(crate) const NONE: &[String] = &[];
     const SECRET: &str = "sk-ant-oat01-ABCDEFGHIJKLMNOP";
 
-    fn stream(structured: &str, denials: &str, is_error: bool, text: &str) -> String {
+    pub(crate) fn stream(structured: &str, denials: &str, is_error: bool, text: &str) -> String {
         format!(
             "{{\"type\":\"system\",\"subtype\":\"init\",\"model\":\"claude-sonnet-5-5\"}}\n\
              {{\"type\":\"result\",\"is_error\":{is_error},\"result\":{},\"structured_output\":{structured},\"permission_denials\":{denials},\
@@ -957,15 +1008,15 @@ mod tests {
         )
     }
 
-    fn done(stdout: String) -> Result<ExecOutput, SandboxError> {
+    pub(crate) fn done(stdout: String) -> Result<ExecOutput, SandboxError> {
         Ok(ExecOutput { status: 0, stdout, stderr: String::new() })
     }
 
-    fn key() -> IssueKey {
+    pub(crate) fn key() -> IssueKey {
         IssueKey { repo: "o/r".into(), identifier: "CLM-12".into() }
     }
 
-    fn job<'a>(issue: &'a IssueKey, secrets: &'a [String]) -> StationJob<'a> {
+    pub(crate) fn job<'a>(issue: &'a IssueKey, secrets: &'a [String]) -> StationJob<'a> {
         StationJob {
             station: Station::Triage,
             issue,
@@ -973,6 +1024,8 @@ mod tests {
             agent_file_text: "---\nname: triage\n---\nJudge the issue.\n",
             schema: Some(triage::TRIAGE_SCHEMA),
             mode: StationMode::Default,
+            provision: None,
+            provisioning: None,
             secrets,
             workspace: None,
             export_from: None,
@@ -981,7 +1034,7 @@ mod tests {
         }
     }
 
-    fn new_store() -> (tempfile::TempDir, Store) {
+    pub(crate) fn new_store() -> (tempfile::TempDir, Store) {
         let dir = tempfile::tempdir().unwrap();
         let store = Store::open(&dir.path().join("t.db")).unwrap();
         (dir, store)
@@ -997,14 +1050,14 @@ mod tests {
         run_station(fake, store, &cfg(), &job(&issue, secrets), &clock)
     }
 
-    fn reason(run: &StationRun) -> String {
+    pub(crate) fn reason(run: &StationRun) -> String {
         match &run.outcome {
             Outcome::Failed { reason } => reason.clone(),
             other => panic!("not failed: {other:?}"),
         }
     }
 
-    fn execs_of(fake: &Fake, user: ExecUser) -> Vec<Vec<String>> {
+    pub(crate) fn execs_of(fake: &Fake, user: ExecUser) -> Vec<Vec<String>> {
         fake.calls().into_iter().filter_map(|c| if let Call::Exec { user: u, argv, .. } = c { (u == user).then_some(argv) } else { None }).collect()
     }
 
@@ -1497,7 +1550,7 @@ mod tests {
 
     const BASE: &str = "0123456789abcdef0123456789abcdef01234567";
     const HEAD: &str = "89abcdef0123456789abcdef0123456789abcdef";
-    const WORKSPACE: &str = "/work/clm-12";
+    pub(crate) const WORKSPACE: &str = "/work/clm-12";
 
     fn writer_done() -> String {
         format!(r#"{{"head":"{HEAD}","commits":["{HEAD} Explain it"],"pages":[],"checks":"ok","notes":""}}"#)

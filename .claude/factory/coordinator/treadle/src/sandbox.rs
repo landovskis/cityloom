@@ -83,7 +83,8 @@ pub fn install_signal_handlers() {
 
 pub trait Sandbox {
     fn create(&self, spec: &SandboxSpec) -> Result<(), SandboxError>;
-    /// Changes what a sandbox can reach, after the fetch step (`Network::None`) or for it (`Network::Registries`).
+    /// Changes what a sandbox can reach, after the fetch step (`Network::None`, or `Network::Provider` for a model sandbox created with
+    /// registries: RULING 12) or for it (`Network::Registries`).
     /// An `Err` means the network may be open: the caller must not run branch code in the sandbox. The default
     /// refuses, so an implementation that cannot do it fails closed.
     #[allow(dead_code)] // the code flow's gate and app sandboxes call it (a later task of phase 2f)
@@ -267,11 +268,13 @@ fn failure(verb: &str, output: &ExecOutput) -> String {
 
 pub struct Sbx<R: CommandRunner> {
     runner: R,
+    /// Which sandboxes this process created with `Network::Registries`, and the hosts allowed to them (RULING 12).
+    registries: Mutex<net::RegistryState>,
 }
 
 impl<R: CommandRunner> Sbx<R> {
     pub fn new(runner: R) -> Sbx<R> {
-        Sbx { runner }
+        Sbx { runner, registries: Mutex::default() }
     }
 
     fn sbx(&self, args: &[&str], timeout: Duration) -> Result<ExecOutput, SandboxError> {
@@ -325,7 +328,9 @@ impl<R: CommandRunner> Sandbox for Sbx<R> {
         // No `--publish`: a sandbox never opens a port on the host.
         let args = net::create_args(spec)?;
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        self.succeeds(&args, CREATE_TIMEOUT, true)
+        self.succeeds(&args, CREATE_TIMEOUT, true)?;
+        self.note_created(spec);
+        Ok(())
     }
 
     fn set_network(&self, name: &str, network: &Network) -> Result<(), SandboxError> {

@@ -26,25 +26,25 @@ use crate::sandbox::{ExecUser, Network, Process, Sandbox, SandboxError, SandboxS
 /// The prefix of every gate sandbox's name; the sweep at the start of a job removes the stale ones.
 pub const GATE_PREFIX: &str = "treadle-gate-";
 /// Where the clone is inside the sandbox: the path `provision.sh` expects.
-const CLONE: &str = "/work/repo";
-const MAIN_MOUNT: &str = "/opt/treadle/main";
-const TILES_MOUNT: &str = "/opt/treadle/tiles";
+pub(crate) const CLONE: &str = "/work/repo";
+pub(crate) const MAIN_MOUNT: &str = "/opt/treadle/main";
+pub(crate) const TILES_MOUNT: &str = "/opt/treadle/tiles";
 /// The trusted `gate.py`, run in place from the read-only main checkout: it imports `scripts/ci/ci_changes.py` and its own
 /// siblings (`accept`, `faults`) by path, so a one-file copy would not run.
 const GATE_PY: &str = "/opt/treadle/main/.claude/factory/gate.py";
 /// The toolchain the fetch is pinned to (provision.sh installs it), so a branch's `rust-toolchain.toml` cannot choose one.
 const TOOLCHAIN: &str = "stable";
 const TRUSTED_HOME: &str = "/opt/treadle/home";
-const PROVISION_PATH: &str = "/opt/treadle/provision.sh";
-const BROWSERS: &str = "/opt/treadle/browsers";
+pub(crate) const PROVISION_PATH: &str = "/opt/treadle/provision.sh";
+pub(crate) const BROWSERS: &str = "/opt/treadle/browsers";
 /// Inputs the job gives the gate (the faults) and the folder the named outputs are read from.
 const IN_DIR: &str = "/tmp/gate-in";
 const OUT_DIR: &str = "/tmp/gate-out";
 const FAULTS_PATH: &str = "/tmp/gate-in/faults.json";
 
-const SETUP_TIMEOUT: Duration = Duration::from_secs(60);
+pub(crate) const SETUP_TIMEOUT: Duration = Duration::from_secs(60);
 /// Provisioning installs packages and compiles tools; fetching downloads the locks' crates and packages.
-const PROVISION_TIMEOUT: Duration = Duration::from_secs(1800);
+pub(crate) const PROVISION_TIMEOUT: Duration = Duration::from_secs(1800);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(1800);
 const NETWORK_SLACK: Duration = Duration::from_secs(300);
 pub const MAX_FILE: u64 = 8 * 1024 * 1024;
@@ -215,17 +215,17 @@ fn fetch_env() -> Vec<(String, String)> {
     env
 }
 
-fn argv(parts: &[&str]) -> Vec<String> {
+pub(crate) fn argv(parts: &[&str]) -> Vec<String> {
     parts.iter().map(|s| s.to_string()).collect()
 }
 
 /// The environment of the fetch and of the run: in-sandbox constants only, never a host value.
-fn base_env() -> Vec<(String, String)> {
+pub(crate) fn base_env() -> Vec<(String, String)> {
     vec![("HOME".to_string(), HOME.to_string()), ("PLAYWRIGHT_BROWSERS_PATH".to_string(), BROWSERS.to_string())]
 }
 
 /// The last line of provision's output, strictly `DATABASE_URL=postgres://...` with no space, quote or control character.
-fn database_url(stdout: &str) -> Option<String> {
+pub(crate) fn database_url(stdout: &str) -> Option<String> {
     let line = stdout.lines().rev().find(|l| !l.trim().is_empty())?;
     let url = line.strip_prefix("DATABASE_URL=")?;
     (url.starts_with("postgres://")
@@ -246,7 +246,7 @@ fn has_magic(name: &str, bytes: &[u8]) -> bool {
 
 /// Runs a root or restricted command that must exit 0; the reason names the command's first word and its status only
 /// (its output is the sandbox's, never repeated).
-fn must(
+pub(crate) fn must(
     sandbox: &dyn Sandbox,
     name: &str,
     user: ExecUser,
@@ -260,6 +260,27 @@ fn must(
         Ok(output) => Err(format!("{} exited {}", command[0], output.status)),
         Err(e) => Err(format!("{}: {}", command[0], describe(&e))),
     }
+}
+
+/// The fetch step, shared with the provisioned model sandboxes: no package code runs, and no configuration of the branch is
+/// read. The branch's own `.npmrc` files are deliberately ignored (removed here as root: a `git=` setting would run a program for
+/// a git dependency); cargo and rustup are cut off by the working directory (`/`, so nothing is found above it), the environment
+/// (which beats a project's configuration) and the manifest and prefix paths. See `fetch_env` for what stays. The error is the
+/// refusal's reason.
+pub(crate) fn fetch_dependencies(sandbox: &dyn Sandbox, name: &str, uid: u32) -> Result<(), String> {
+    let clean = vec!["find".to_string(), CLONE.to_string(), "-name".into(), ".npmrc".into(), "-delete".into()];
+    must(sandbox, name, ExecUser::Root, &[], None, &clean, SETUP_TIMEOUT).map_err(|why| format!("setup failed: {why}"))?;
+    let fetch_env = fetch_env();
+    let manifest = format!("{CLONE}/Cargo.toml");
+    let prefix = format!("{CLONE}/tests/e2e");
+    let fetch = [argv(&["cargo", "fetch", "--locked", "--manifest-path", &manifest]), argv(&["npm", "ci", "--ignore-scripts", "--prefix", &prefix])];
+    for command in &fetch {
+        if interrupted() {
+            return Err("interrupted".into());
+        }
+        must(sandbox, name, ExecUser::Uid(uid), &fetch_env, Some("/"), command, FETCH_TIMEOUT).map_err(|why| format!("the fetch step failed: {why}"))?;
+    }
+    Ok(())
 }
 
 /// Runs one job. Every step is a call of `sandbox`; see the module's text for the order.
@@ -364,25 +385,8 @@ pub fn run_job(sandbox: &dyn Sandbox, cfg: &GateSandboxConfig, job: &GateSandbox
         }
     }
 
-    // Fetch step: no package code runs, and no configuration of the branch is read. The branch's own `.npmrc` files are
-    // deliberately ignored (removed here as root: a `git=` setting would run a program for a git dependency); cargo and
-    // rustup are cut off by the working directory (`/`, so nothing is found above it), the environment (which beats a
-    // project's configuration) and the manifest and prefix paths. See `fetch_env` for what stays.
-    let clean = vec!["find".to_string(), CLONE.to_string(), "-name".into(), ".npmrc".into(), "-delete".into()];
-    if let Err(why) = root(&clean, SETUP_TIMEOUT) {
-        return refused(&format!("setup failed: {why}"));
-    }
-    let fetch_env = fetch_env();
-    let manifest = format!("{CLONE}/Cargo.toml");
-    let prefix = format!("{CLONE}/tests/e2e");
-    let fetch = [argv(&["cargo", "fetch", "--locked", "--manifest-path", &manifest]), argv(&["npm", "ci", "--ignore-scripts", "--prefix", &prefix])];
-    for command in &fetch {
-        if interrupted() {
-            return refused("interrupted");
-        }
-        if let Err(why) = must(sandbox, name, restricted, &fetch_env, Some("/"), command, FETCH_TIMEOUT) {
-            return refused(&format!("the fetch step failed: {why}"));
-        }
+    if let Err(why) = fetch_dependencies(sandbox, name, uid) {
+        return refused(&why);
     }
 
     if interrupted() {

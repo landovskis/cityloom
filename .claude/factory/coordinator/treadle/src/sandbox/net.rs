@@ -10,7 +10,10 @@
 //! * `Network::Registries(hosts)`: sandbox-scoped allow rules for the hosts. Only sound while the global default
 //!   denies, so `set_network` first checks that an unlisted canary host is denied for the sandbox and refuses
 //!   otherwise.
-//! * `Network::Provider`: whatever a station sandbox has (the provider's own kit rules); no extra flag.
+//! * `Network::Provider`: whatever a station sandbox has (the provider's own kit rules); no extra flag. As a
+//!   `set_network` target it is the one transition RULING 12 defines: from a sandbox this process created with
+//!   `Registries`, remove exactly the registry allow rules and prove that every registry is denied and the provider
+//!   is still allowed. Used by the model sandboxes that are provisioned (they must reach their provider, not the registries).
 
 use super::{CommandRunner, ExecOutput, QUICK_TIMEOUT, SandboxError, SandboxSpec, Sbx, failure};
 
@@ -19,10 +22,9 @@ use super::{CommandRunner, ExecOutput, QUICK_TIMEOUT, SandboxError, SandboxSpec,
 pub enum Network {
     /// Nothing (a sandbox-scoped deny of every host).
     None,
-    #[allow(dead_code)] // built by the code flow's fetch step (a later task of phase 2f)
     /// Exactly these package-registry hosts (`host` or `host:port`), for the fetch step.
     Registries(Vec<String>),
-    /// The model provider only, as the station sandboxes have it.
+    /// The model provider only, as the station sandboxes have it. As a `set_network` target: see the module's text (RULING 12).
     #[default]
     Provider,
 }
@@ -103,7 +105,62 @@ fn surviving_targets(rules: &[serde_json::Value]) -> Vec<String> {
     targets
 }
 
+/// What this process knows about the sandboxes it made with registries (the state RULING 12's transition needs; it is
+/// never inferred from what `sbx` lists).
+#[derive(Debug, Default)]
+pub(super) struct RegistryState {
+    /// Created with `Network::Registries`, and not yet moved on to the provider.
+    created: std::collections::HashSet<String>,
+    /// The hosts `set_network(Registries)` allowed, by sandbox.
+    allowed: std::collections::HashMap<String, Vec<String>>,
+}
+
 impl<R: CommandRunner> Sbx<R> {
+    fn state(&self) -> std::sync::MutexGuard<'_, RegistryState> {
+        self.registries.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Called once a sandbox was created.
+    pub(super) fn note_created(&self, spec: &SandboxSpec) {
+        if matches!(spec.network, Network::Registries(_)) {
+            self.state().created.insert(spec.name.clone());
+        }
+    }
+
+    /// RULING 12: from a sandbox created with registries to the provider alone. The registry allow rules (those whose every
+    /// resource is a host this process allowed) are removed by id; then every registry host must be denied over tcp and udp
+    /// and the provider allowed, or this is an error and the caller destroys the sandbox. One try only.
+    fn registries_to_provider(&self, name: &str) -> Result<(), SandboxError> {
+        let hosts = {
+            let mut state = self.state();
+            if !state.created.remove(name) {
+                return Err(SandboxError::Failed("the provider-only network is set only on a sandbox created with registries".into()));
+            }
+            state.allowed.remove(name).unwrap_or_default()
+        };
+        let rules = self.scoped_rules(name)?;
+        let ours = |rule: &&serde_json::Value| {
+            rule["decision"] == "allow"
+                && rule["editable"] == true
+                && rule["resources"].as_array().is_some_and(|l| !l.is_empty() && l.iter().all(|r| r.as_str().is_some_and(|r| hosts.iter().any(|h| h == r))))
+        };
+        for rule in rules.iter().filter(ours) {
+            let id = rule["id"].as_str().ok_or_else(|| SandboxError::Failed("a policy rule has no id".into()))?;
+            self.ok(&["policy", "rm", "network", "--sandbox", name, "--id", id])?;
+        }
+        for host in &hosts {
+            for protocol in ["tcp", "udp"] {
+                if self.host_allowed_on(name, host, protocol)? {
+                    return Err(SandboxError::Failed(format!("the sandbox can still reach {host} over {protocol} after the registries were removed")));
+                }
+            }
+        }
+        if !self.host_allowed_on(name, PROVIDER_HOST, "tcp")? {
+            return Err(SandboxError::Failed(format!("the sandbox cannot reach {PROVIDER_HOST} after the registries were removed")));
+        }
+        Ok(())
+    }
+
     fn ok(&self, args: &[&str]) -> Result<ExecOutput, SandboxError> {
         let output = self.sbx(args, QUICK_TIMEOUT)?;
         if output.status == 0 { Ok(output) } else { Err(SandboxError::Failed(failure(args[0], &output))) }
@@ -130,7 +187,7 @@ impl<R: CommandRunner> Sbx<R> {
 
     pub(super) fn apply_network(&self, name: &str, network: &Network) -> Result<(), SandboxError> {
         match network {
-            Network::Provider => Err(SandboxError::Failed("a sandbox's network can be set to none or to registries, not back to the provider".into())),
+            Network::Provider => self.registries_to_provider(name),
             Network::Registries(hosts) => {
                 if hosts.is_empty() || !hosts.iter().all(|h| valid_host(h)) {
                     return Err(SandboxError::Failed("the registry hosts must be host or host:port names of at least two labels (no wildcards)".into()));
@@ -142,7 +199,9 @@ impl<R: CommandRunner> Sbx<R> {
                 if self.host_allowed(name, CANARY_UNLISTED)? {
                     return Err(SandboxError::Failed("the global network policy does not deny by default: no registries-only sandbox".into()));
                 }
-                self.ok(&["policy", "allow", "network", "--sandbox", name, &hosts.join(",")]).map(|_| ())
+                self.ok(&["policy", "allow", "network", "--sandbox", name, &hosts.join(",")])?;
+                self.state().allowed.insert(name.to_string(), hosts.clone());
+                Ok(())
             }
             Network::None => {
                 let rules = self.scoped_rules(name)?;
@@ -308,7 +367,7 @@ mod tests {
         assert!(Sbx::new(&Fake::new(vec![out(0, "not json")])).set_network("g1", &Network::None).is_err());
         assert!(Sbx::new(&Fake::new(vec![out(0, RULES), out(0, ""), out(0, ""), out(0, "{}")])).set_network("g1", &Network::None).is_err());
         assert_eq!(Sbx::new(&Fake::new(vec![Err(SandboxError::TimedOut)])).set_network("g1", &Network::None), Err(SandboxError::TimedOut));
-        // The provider is not a state a running sandbox can be put back into.
+        // The provider is not a state a sandbox never created with registries can be put into (RULING 12).
         assert!(Sbx::new(&Fake::new(vec![])).set_network("g1", &Network::Provider).is_err());
     }
 
@@ -461,5 +520,111 @@ mod tests {
         names.sort();
         assert_eq!(names, [".cargo", ".npmrc"], "nothing was added to the directory");
         assert_eq!(std::fs::read_to_string(&config).unwrap(), "[build]\nrustc-wrapper = \"/nonexistent/hostile\"\n");
+    }
+
+    // ---- RULING 12: Registries -> Provider, for the model sandboxes that are provisioned.
+
+    const REG_RULES: &str = r#"{"rules": [
+      {"id": "kit1", "scope": "sandbox:g1", "resource_type": "network", "decision": "allow", "editable": false, "resources": ["api.anthropic.com:443"]},
+      {"id": "reg1", "scope": "sandbox:g1", "resource_type": "network", "decision": "allow", "editable": true, "resources": ["registry.npmjs.org", "crates.io:443"]},
+      {"id": "other", "scope": "sandbox:g1", "resource_type": "network", "decision": "allow", "editable": true, "resources": ["example.org"]}]}"#;
+
+    /// A sandbox created with registries whose rules were allowed, as the provisioned model sandbox is.
+    fn with_registries(rest: Vec<Result<ExecOutput, SandboxError>>) -> Fake {
+        let mut answers = vec![out(0, ""), out(0, DENIED), out(0, "")];
+        answers.extend(rest);
+        Fake::new(answers)
+    }
+    fn registries() -> Network {
+        Network::Registries(vec!["registry.npmjs.org".into(), "crates.io:443".into()])
+    }
+    fn made_with_registries(sbx: &Sbx<&Fake>) {
+        sbx.create(&spec(registries())).unwrap();
+        sbx.set_network("g1", &registries()).unwrap();
+    }
+
+    #[test]
+    fn set_network_provider_from_registries_removes_only_the_registry_rules_and_proves_it() {
+        // ls, rm reg1 only, then every registry host denied on tcp and udp, then the provider allowed.
+        let fake = with_registries(vec![out(0, REG_RULES), out(0, ""), out(0, DENIED), out(0, DENIED), out(0, DENIED), out(0, DENIED), out(0, ALLOWED)]);
+        let sbx = Sbx::new(&fake);
+        made_with_registries(&sbx);
+        let before = fake.calls.borrow().len();
+        sbx.set_network("g1", &Network::Provider).unwrap();
+        let argv = fake.argv();
+        assert_eq!(
+            argv[before..],
+            [
+                "policy ls g1 --json --type network".to_string(),
+                "policy rm network --sandbox g1 --id reg1".to_string(),
+                format!("{CHECK} tcp registry.npmjs.org"),
+                format!("{CHECK} udp registry.npmjs.org"),
+                format!("{CHECK} tcp crates.io:443"),
+                format!("{CHECK} udp crates.io:443"),
+                format!("{CHECK} tcp api.anthropic.com:443"),
+            ]
+        );
+        // No deny is added (the provider must stay reachable), and neither the kit's rule nor an unrelated one is removed.
+        assert!(!argv[before..].iter().any(|a| a.contains("policy deny") || a.contains("kit1") || a.contains("other")));
+        // The transition happens once.
+        assert!(sbx.set_network("g1", &Network::Provider).is_err());
+    }
+
+    #[test]
+    fn set_network_provider_fails_closed_when_a_registry_stays_reachable() {
+        // Over tcp, or over udp only, on the first or the second host.
+        for (at, host) in [(0, "registry.npmjs.org"), (1, "registry.npmjs.org"), (2, "crates.io:443"), (3, "crates.io:443")] {
+            let checks: Vec<_> = (0..4).map(|i| out(0, if i == at { ALLOWED } else { DENIED })).collect();
+            let fake = with_registries([vec![out(0, REG_RULES), out(0, "")], checks, vec![out(0, ALLOWED)]].concat());
+            let sbx = Sbx::new(&fake);
+            made_with_registries(&sbx);
+            let err = sbx.set_network("g1", &Network::Provider).unwrap_err();
+            assert!(matches!(&err, SandboxError::Failed(m) if m.contains(host)), "{at}: {err:?}");
+            // A failed transition cannot be retried into success.
+            assert!(sbx.set_network("g1", &Network::Provider).is_err());
+        }
+        // A rule that cannot be removed, an unreadable listing and a timeout are errors as well.
+        for answers in [vec![out(0, REG_RULES), out(1, "")], vec![out(0, "not json")], vec![Err(SandboxError::TimedOut)]] {
+            let fake = with_registries(answers);
+            let sbx = Sbx::new(&fake);
+            made_with_registries(&sbx);
+            assert!(sbx.set_network("g1", &Network::Provider).is_err());
+        }
+    }
+
+    #[test]
+    fn set_network_provider_fails_closed_when_the_provider_is_blocked() {
+        let fake = with_registries(vec![out(0, REG_RULES), out(0, ""), out(0, DENIED), out(0, DENIED), out(0, DENIED), out(0, DENIED), out(0, DENIED)]);
+        let sbx = Sbx::new(&fake);
+        made_with_registries(&sbx);
+        let err = sbx.set_network("g1", &Network::Provider).unwrap_err();
+        assert!(matches!(&err, SandboxError::Failed(m) if m.contains("api.anthropic.com")), "{err:?}");
+        // An answer that says neither way is not a yes.
+        let fake = with_registries(vec![out(0, REG_RULES), out(0, ""), out(0, DENIED), out(0, DENIED), out(0, DENIED), out(0, DENIED), out(0, "{}")]);
+        let sbx = Sbx::new(&fake);
+        made_with_registries(&sbx);
+        assert!(sbx.set_network("g1", &Network::Provider).is_err());
+    }
+
+    #[test]
+    fn set_network_provider_from_any_other_sandbox_is_refused() {
+        // Never created here.
+        let fake = Fake::new(vec![]);
+        assert!(Sbx::new(&fake).set_network("g1", &Network::Provider).is_err());
+        assert!(fake.calls.borrow().is_empty(), "nothing is asked of sbx");
+        // Created as a station sandbox, as a none sandbox, or with registries under another name.
+        for network in [Network::Provider, Network::None, registries()] {
+            let fake = Fake::new(vec![out(0, ""), out(0, DENIED), out(0, "")]);
+            let sbx = Sbx::new(&fake);
+            sbx.create(&SandboxSpec { name: if network == registries() { "other".into() } else { "g1".into() }, ..spec(network) }).unwrap();
+            let before = fake.calls.borrow().len();
+            assert!(sbx.set_network("g1", &Network::Provider).is_err());
+            assert_eq!(fake.calls.borrow().len(), before, "refused before any call");
+        }
+        // A create that failed leaves nothing to transition.
+        let fake = Fake::new(vec![out(1, "")]);
+        let sbx = Sbx::new(&fake);
+        assert!(sbx.create(&spec(registries())).is_err());
+        assert!(sbx.set_network("g1", &Network::Provider).is_err());
     }
 }
