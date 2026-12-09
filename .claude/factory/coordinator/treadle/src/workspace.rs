@@ -356,6 +356,7 @@ mod tests {
             gate_tests_timeout_min: 60,
             max_import_bytes: 5 << 20,
             sonar: None,
+            gate_sandbox: None,
         });
         World { db: root.join("treadle.db"), cfg, root, _tmp: tmp }
     }

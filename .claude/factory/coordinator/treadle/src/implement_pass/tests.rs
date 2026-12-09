@@ -680,6 +680,7 @@ impl Rig {
             gate_tests_timeout_min: 60,
             max_import_bytes: 1 << 20,
             sonar: Some(SonarConfig { base_url: "https://sonarcloud.io".into(), project_key: "k".into(), token_file: None }),
+            gate_sandbox: None,
         });
         let store = Store::open(&tmp.path().join("t.db")).unwrap();
         Rig {

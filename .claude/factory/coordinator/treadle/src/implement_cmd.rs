@@ -83,7 +83,7 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
 
 /// Why a command may not run, or `Ok`. A live pass needs `owners.json` to give the implement loop to Treadle, `[implement]
 /// enabled = true`, `[implement.sonar]` (the merge station reads Sonar for the head: without it a PR could be ready on CI
-/// alone) and `[runner]`, so the skill and Treadle never both act; a dry run needs none of them (it writes nothing).
+/// alone), `[implement.gate_sandbox]` and `[runner]`, so the skill and Treadle never both act; a dry run needs none of them (it writes nothing).
 pub fn implement_refusal(root: &Path, cfg: &Config, dry_run: bool) -> Result<(), String> {
     if dry_run {
         return Ok(());
@@ -103,6 +103,12 @@ pub fn implement_refusal(root: &Path, cfg: &Config, dry_run: bool) -> Result<(),
     if implement.sonar.is_none() {
         return Err(
             "the pass is refused: [implement.sonar] is required while the implement loop is enabled (the merge station reads Sonar for the head)".to_string()
+        );
+    }
+    if implement.gate_sandbox.is_none() {
+        return Err(
+            "the pass is refused: [implement.gate_sandbox] is required while the implement loop is enabled (the code flow's gates run branch code only in the sandbox)"
+                .to_string(),
         );
     }
     cfg.runner().map_err(|problems| format!("the pass is refused: the [runner] section has problems: {}", problems.join("; ")))?;
@@ -692,6 +698,16 @@ mod tests {
             gate_tests_timeout_min: 60,
             max_import_bytes: 1 << 20,
             sonar: sonar.then(|| config::SonarConfig { base_url: "https://sonarcloud.io".into(), project_key: "k".into(), token_file: None }),
+            gate_sandbox: Some(config::GateSandboxConfig {
+                cpus: 4,
+                memory: "8g".into(),
+                red_timeout_min: 30,
+                green_timeout_min: 90,
+                app_timeout_min: 45,
+                provision_script: tmp.join("provision.sh"),
+                tiles_dir: tmp.join("tiles"),
+                registries: vec!["index.crates.io".into()],
+            }),
         }
     }
 
@@ -837,6 +853,8 @@ mod tests {
         bad.cfg.implement = Err(vec!["rounds.green is missing".to_string()]);
         let mut no_sonar = Fixture::new(Some("treadle"));
         no_sonar.cfg.implement = Ok(implement_config(&no_sonar.base(), false));
+        let mut no_sandbox = Fixture::new(Some("treadle"));
+        no_sandbox.cfg.implement = Ok(config::ImplementConfig { gate_sandbox: None, ..implement_config(&no_sandbox.base(), true) });
         let mut no_runner = Fixture::new(Some("treadle"));
         no_runner.cfg.runner = Err(vec!["[runner] model is missing".to_string()]);
         let no_owner = Fixture::new(None);
@@ -846,6 +864,7 @@ mod tests {
             (&disabled, "[implement] enabled is not true"),
             (&bad, "rounds.green is missing"),
             (&no_sonar, "[implement.sonar] is required"),
+            (&no_sandbox, "[implement.gate_sandbox] is required"),
             (&no_runner, "[runner] model is missing"),
             (&no_owner, "owners.json"),
         ];
@@ -862,6 +881,21 @@ mod tests {
             assert!(probe.shell.calls.borrow().is_empty());
             assert_eq!((probe.handlers.get(), probe.hosts.get(), probe.lives.get()), (0, 0, 0));
         }
+    }
+
+    #[test]
+    fn a_live_implement_refuses_without_gate_sandbox_settings() {
+        let mut f = Fixture::new(Some("treadle"));
+        f.cfg.implement = Ok(config::ImplementConfig { gate_sandbox: None, ..implement_config(&f.base(), true) });
+        let why = implement_refusal(&f.root, &f.cfg, false).unwrap_err();
+        assert!(why.contains("[implement.gate_sandbox] is required"), "{why}");
+    }
+
+    #[test]
+    fn dry_run_needs_no_gate_sandbox_settings() {
+        let mut f = Fixture::new(Some("skill"));
+        f.cfg.implement = Ok(config::ImplementConfig { gate_sandbox: None, ..implement_config(&f.base(), false) });
+        assert_eq!(implement_refusal(&f.root, &f.cfg, true), Ok(()));
     }
 
     // ---------------------------------------------------------------------------------------------------- dry run
