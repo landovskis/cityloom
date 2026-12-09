@@ -665,6 +665,9 @@ fn parse_prs(text: &str, repo: &str) -> Result<(Vec<PrRef>, Vec<PrRef>), String>
     Ok((found, forks))
 }
 
+#[path = "github_write_owner.rs"]
+mod owner;
+
 #[cfg(test)]
 mod tests {
     use super::*;

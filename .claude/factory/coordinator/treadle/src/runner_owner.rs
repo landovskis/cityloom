@@ -56,11 +56,14 @@ pub(crate) fn make_dir(sandbox: &dyn Sandbox, name: &str, uid: u32, dir: &str) -
     Ok(())
 }
 
-/// A picture's name: letters, digits, `-` and `.` only, ending `.png`, starting with a letter or a digit, no `..`.
-pub(crate) fn plain_png(name: &str) -> bool {
+/// An output's name: letters, digits, `-` and `.` only, ending `.png` (a picture) or `.cjs` (a script), starting with a letter or a
+/// digit, no `..`.
+pub(crate) fn plain_output(name: &str) -> bool {
     name.len() <= 64
-        && name.strip_suffix(".png").is_some_and(|stem| {
-            stem.starts_with(|c: char| c.is_ascii_alphanumeric()) && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        && [".png", ".cjs"].iter().any(|ext| {
+            name.strip_suffix(ext).is_some_and(|stem| {
+                stem.starts_with(|c: char| c.is_ascii_alphanumeric()) && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+            })
         })
         && !name.contains("..")
 }
@@ -86,7 +89,7 @@ pub(crate) fn take(sandbox: &dyn Sandbox, name: &str, dir: &str) -> Result<Vec<(
         return Err(Refused::At("listing"));
     }
     let prefix = format!("{dir}/");
-    let mut names: Vec<&str> = listed.stdout.lines().filter_map(|l| l.strip_prefix(prefix.as_str())).filter(|n| plain_png(n)).collect();
+    let mut names: Vec<&str> = listed.stdout.lines().filter_map(|l| l.strip_prefix(prefix.as_str())).filter(|n| plain_output(n)).collect();
     names.sort_unstable();
     names.dedup();
     if names.len() > MAX_FILES {
@@ -100,7 +103,7 @@ pub(crate) fn take(sandbox: &dyn Sandbox, name: &str, dir: &str) -> Result<Vec<(
             Err(_) => return Err(Refused::At("reading a file")),
         };
         total += bytes.len() as u64;
-        if !bytes.starts_with(&PNG_MAGIC) || total > MAX_TOTAL {
+        if (file.ends_with(".png") && !bytes.starts_with(&PNG_MAGIC)) || total > MAX_TOTAL {
             return Err(Refused::At("a file that is not a picture within the caps"));
         }
         files.push((file.to_string(), bytes));
@@ -137,8 +140,8 @@ mod tests {
     fn fake() -> Fake {
         let structured = format!(r#"{{"verdict":"cannot-judge","head":"{HEAD}","reason":"the app did not start"}}"#);
         let mut fake = Fake::answering(done(stream(&structured, "[]", false, &reply_text())));
-        fake.find_stdout = format!("{DIR}/b.png\n{DIR}/a.png\n{DIR}/notes.txt\n{DIR}/.hidden.png\n");
-        fake.files = vec![(format!("{DIR}/a.png"), png(b"a")), (format!("{DIR}/b.png"), png(b"b"))];
+        fake.find_stdout = format!("{DIR}/b.png\n{DIR}/a.png\n{DIR}/notes.txt\n{DIR}/.hidden.png\n{DIR}/drive.cjs\n");
+        fake.files = vec![(format!("{DIR}/a.png"), png(b"a")), (format!("{DIR}/b.png"), png(b"b")), (format!("{DIR}/drive.cjs"), b"run()".to_vec())];
         fake
     }
 
@@ -177,8 +180,8 @@ mod tests {
         let fake = fake();
         let run = judge(&fake);
         assert_eq!(run.outcome, Outcome::Succeeded, "{run:?}");
-        // Only the plain .png files directly in the folder, by name, in order.
-        assert_eq!(run.files, [("a.png".to_string(), png(b"a")), ("b.png".to_string(), png(b"b"))]);
+        // Only the plain .png and .cjs files directly in the folder, by name, in order.
+        assert_eq!(run.files, [("a.png".to_string(), png(b"a")), ("b.png".to_string(), png(b"b")), ("drive.cjs".to_string(), b"run()".to_vec())]);
         let root = argvs(&fake, ExecUser::Root);
         let at = |what: &str| root.iter().position(|a| a.starts_with(what)).unwrap_or_else(|| panic!("no {what}: {root:#?}"));
         let calls = fake.calls();
@@ -194,8 +197,8 @@ mod tests {
         assert!(claude < scan && scan < list && list < first_get, "{claude} {scan} {list} {first_get}");
         // Only the two pictures were read, by their full path, within the cap.
         let gets: Vec<&Call> = calls.iter().filter(|c| matches!(c, Call::Get { .. })).collect();
-        assert_eq!(gets.len(), 2, "{gets:?}");
-        assert!(gets.iter().all(|g| matches!(g, Call::Get { src, max, .. } if src.starts_with("/tmp/owner-1/") && src.ends_with(".png") && *max == MAX_FILE)));
+        assert_eq!(gets.len(), 3, "{gets:?}");
+        assert!(gets.iter().all(|g| matches!(g, Call::Get { src, max, .. } if src.starts_with("/tmp/owner-1/") && *max == MAX_FILE)));
         // The listing never follows a link or enters a folder.
         assert!(root.iter().any(|a| a == &format!("find {DIR} -mindepth 1 -maxdepth 1 -type f")), "{root:#?}");
     }
@@ -252,11 +255,11 @@ mod tests {
         for bad in ["/tmp", "/tmp/", "/etc/x", "/tmp/../etc", "/tmp/a//b", "/tmp/a b", "tmp/x", "/tmp/a\nb"] {
             assert!(!valid_dir(bad), "{bad}");
         }
-        for ok in ["a.png", "1-shot.en.png"] {
-            assert!(plain_png(ok), "{ok}");
+        for ok in ["a.png", "1-shot.en.png", "drive.cjs"] {
+            assert!(plain_output(ok), "{ok}");
         }
-        for bad in [".png", "-a.png", "a..png", "a b.png", "a.PNG", "a.jpg", "a/b.png", &format!("{}.png", "a".repeat(70))] {
-            assert!(!plain_png(bad), "{bad}");
+        for bad in [".png", "-a.png", "a..png", "a b.png", "a.PNG", "a.jpg", "a.sh", "a/b.png", &format!("{}.png", "a".repeat(70))] {
+            assert!(!plain_output(bad), "{bad}");
         }
     }
 }

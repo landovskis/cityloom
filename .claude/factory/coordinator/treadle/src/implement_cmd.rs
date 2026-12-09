@@ -13,6 +13,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use treadle_core::accept::OwnerInputs;
 use treadle_core::approval::Review;
 use treadle_core::code_answers::{ImplementAnswer, RedAnswer};
 use treadle_core::implement_answers::{EvidenceAnswer, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
@@ -26,7 +27,8 @@ use crate::config::{Config, RunnerConfig};
 use crate::evidence::{self, Timing};
 use crate::evidence_app::{AppCapturer, RoutedCapturer, SandboxRunner};
 use crate::faults_gate::{FaultsCheck, FaultsOutcome, GateFaults};
-use crate::gate_cmd::GateCmd;
+use crate::gate_cmd::{GateCmd, GateVerdict};
+use crate::gate_cmd_accept::{AcceptGates, HostAccept};
 use crate::gate_cmd_sandbox::{Invocation, Steps, real_gates};
 use crate::git_host::GitHost;
 use crate::gitfacts::GitFacts;
@@ -36,7 +38,7 @@ use crate::implement_gh::AppGh;
 use crate::implement_pass::to_review::{PrReading, ReviewReads};
 use crate::implement_pass::{
     Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, GreenReq, ImplementEnv, ImplementOpts, ImplementReport, ImplementStations,
-    PrepareReq, Preparer, Publisher, Ran, RedCtx, TestsReq, WorkGit, Written, implement_once, render_report,
+    OwnerRun, PrepareReq, Preparer, Publisher, Ran, RedCtx, TestsReq, WorkGit, Written, implement_once, render_report,
 };
 use crate::implement_real::{ClaudeImplementStations, HostCapturer, HostPub, HostWork};
 use crate::import::{ImportCtx, ImportRefusal, Imported};
@@ -380,6 +382,7 @@ fn dry_pass<R: GhRunner>(
         capture: &idle,
         prepare: &idle,
         accept: &idle,
+        accept_gates: &idle,
         open_prs: &prs,
         store: &store,
         now: &*deps.now,
@@ -483,6 +486,7 @@ pub fn live_pass(live: &Live, config_file: &Path) -> Result<ImplementReport, Str
     let trust = Trust::new(cfg.allowed_authors.iter().cloned());
     let prs = GitHub::new(cfg.repo.clone(), ShellGh { shell });
     let facts = GitFacts::new(cfg.worktrees.clone());
+    let accept_gates = HostAccept { main: live.root.to_path_buf(), parent_env: std::env::vars().collect(), shell };
     let env = ImplementEnv {
         cfg,
         trust: &trust,
@@ -500,6 +504,7 @@ pub fn live_pass(live: &Live, config_file: &Path) -> Result<ImplementReport, Str
         capture: &capture,
         prepare: &prepare,
         accept: &app,
+        accept_gates: &accept_gates,
         open_prs: &prs,
         store: live.store,
         now: live.now,
@@ -569,6 +574,21 @@ impl ImplementStations for Idle {
     fn implement(&self, _: &Brief, _: &RedCtx, _: Option<&str>) -> Ran<Written<ImplementAnswer>> {
         Ran::Failed(IDLE.to_string())
     }
+    fn product_owner(&self, _: &OwnerInputs, _: &str, _: u16, _: &Path, _: &Path) -> Ran<OwnerRun> {
+        Ran::Failed(IDLE.to_string())
+    }
+}
+
+impl AcceptGates for Idle {
+    fn accept_scope(&self, _: &str, _: &Path, _: &str) -> GateVerdict {
+        GateVerdict::NoVerdict
+    }
+    fn verdict(&self, _: &Path, _: &Path, _: &Path) -> GateVerdict {
+        GateVerdict::NoVerdict
+    }
+    fn no_past_conflict(&self, _: &Path, _: &str, _: &str, _: &[String]) -> bool {
+        false
+    }
 }
 
 impl WorkGit for Idle {
@@ -586,6 +606,9 @@ impl WorkGit for Idle {
     }
     fn last_red_commit(&self, _: &Path, _: &str) -> Option<String> {
         None
+    }
+    fn merge_base(&self, _: &Path) -> Result<String, String> {
+        idle()
     }
 }
 
@@ -640,6 +663,9 @@ impl Publisher for Idle {
         Err(PrError::Failed(IDLE.to_string()))
     }
     fn edit_pr(&self, _: u64, _: &PrInput) -> Result<(), PrError> {
+        Err(PrError::Failed(IDLE.to_string()))
+    }
+    fn set_owner_block(&self, _: u64, _: Option<&str>) -> Result<(), PrError> {
         Err(PrError::Failed(IDLE.to_string()))
     }
 }

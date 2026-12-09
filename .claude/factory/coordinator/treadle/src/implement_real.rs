@@ -12,6 +12,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use treadle_core::accept::OwnerInputs;
 use treadle_core::code_answers::{ImplementAnswer, RedAnswer};
 use treadle_core::facts::IssueKey;
 use treadle_core::implement_answers::{self as answers, EvidenceAnswer, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
@@ -28,8 +29,8 @@ use crate::gate_cmd_sandbox::Steps;
 use crate::git_host::GitHost;
 use crate::github_write::{Found, PrError, PrWrite, Pub, PushOutcome};
 use crate::implement_pass::{
-    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, GreenReq, ImplementStations, Publisher, Ran, RedCtx, Shot, TestsReq,
-    WorkGit, Written,
+    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, GreenReq, ImplementStations, OwnerRun, Publisher, Ran, RedCtx, Shot,
+    TestsReq, WorkGit, Written,
 };
 use crate::import::{ImportCtx, ImportRefusal, Imported, import_bundle};
 use crate::intake_pass::{STOP_LIMIT, STOP_LOGIN, Stop, is_bad_answer};
@@ -151,6 +152,8 @@ fn evidence_block(brief: &Brief, base: &str, captured: &Captured) -> String {
 
 #[path = "implement_real_code.rs"]
 mod code;
+#[path = "implement_real_owner.rs"]
+mod owner;
 
 /// The production stations: each runs in a disposable sandbox through `run_station`.
 pub struct ClaudeImplementStations<'a> {
@@ -406,6 +409,10 @@ impl ImplementStations for ClaudeImplementStations<'_> {
     fn implement(&self, brief: &Brief, red: &RedCtx, problems: Option<&str>) -> Ran<Written<ImplementAnswer>> {
         self.green(brief, red, problems)
     }
+
+    fn product_owner(&self, inputs: &OwnerInputs, head: &str, port: u16, scratch: &Path, dir: &Path) -> Ran<OwnerRun> {
+        self.owner(inputs, head, port, scratch, dir)
+    }
 }
 
 // --------------------------------------------------------------------------------------------------------- gates
@@ -531,6 +538,11 @@ impl WorkGit for HostWork<'_> {
         let base = format!("origin/{}", self.cfg.github_base);
         crate::gitfacts::GitFacts::new(self.cfg.worktrees.clone()).last_red_commit(dir, key, &base)
     }
+
+    fn merge_base(&self, dir: &Path) -> Result<String, String> {
+        let git = GitHost { shell: self.shell, repo: dir.to_path_buf() };
+        git.merge_base(&format!("origin/{}", self.cfg.github_base), "HEAD").map_err(|e| e.to_string())
+    }
 }
 
 // --------------------------------------------------------------------------------------------------------- evidence
@@ -644,6 +656,10 @@ impl Publisher for HostPub<'_> {
 
     fn edit_pr(&self, number: u64, input: &PrInput) -> Result<(), PrError> {
         self.publisher.edit_pr(number, input)
+    }
+
+    fn set_owner_block(&self, number: u64, block: Option<&str>) -> Result<(), PrError> {
+        self.publisher.set_owner_block(number, block)
     }
 }
 

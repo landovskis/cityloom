@@ -19,12 +19,14 @@ pub const ACCEPT_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// What the acceptance station asks of the gates. `GateVerdict::NoVerdict` is the error case (a wrong invocation, a crash, a
 /// timeout, a spawn error, text that is not a report): nothing is known and no result is to be recorded.
-#[allow(dead_code)] // Called by the acceptance station (Task 21).
 pub trait AcceptGates {
     /// `gate.py accept-scope` for the issue's worktree `wt`, `base` being `git merge-base HEAD origin/main`.
     fn accept_scope(&self, issue: &str, wt: &Path, base: &str) -> GateVerdict;
     /// `gate.py verdict` for the product owner's verdict file and its scratch `folder` (data, outside `wt`).
     fn verdict(&self, wt: &Path, verdict_file: &Path, folder: &Path) -> GateVerdict;
+    /// `batch.py past-conflict`: whether the branch never got past a real conflict with `origin/<base>`. Only `true` when the
+    /// script printed `none` and exited 0; whatever else it did (a conflict, a refusal, a crash, a timeout) is `false`.
+    fn no_past_conflict(&self, wt: &Path, main_rev: &str, head: &str, reviewed: &[String]) -> bool;
 }
 
 /// The real commands: the main checkout's `gate.py`, run through `shell`.
@@ -37,7 +39,6 @@ pub struct HostAccept<'a> {
 }
 
 /// Whether a refusal says the verdict file is not JSON (or cannot be read): the skill's "deferred" case, whatever the reply was.
-#[allow(dead_code)] // Read by the acceptance station (Task 21).
 pub fn unreadable_json(refused: &str) -> bool {
     refused.starts_with("REFUSED verdict gate: the verdict cannot be read as JSON")
 }
@@ -95,6 +96,23 @@ impl AcceptGates for HostAccept<'_> {
 
     fn verdict(&self, wt: &Path, verdict_file: &Path, folder: &Path) -> GateVerdict {
         self.run(self.verdict_cmd(wt, verdict_file, folder), "verdict")
+    }
+
+    fn no_past_conflict(&self, wt: &Path, main_rev: &str, head: &str, reviewed: &[String]) -> bool {
+        let sha = |s: &str| matches!(s.len(), 40 | 64) && s.bytes().all(|b| b.is_ascii_hexdigit());
+        if reviewed.is_empty() || !wt.is_absolute() || !plain_ref(main_rev) || !sha(head) || !reviewed.iter().all(|r| sha(r)) {
+            return false;
+        }
+        let script = self.main.join(".claude/factory/batch.py").to_string_lossy().into_owned();
+        let mut args = vec![script, "past-conflict".into(), "--repo".into(), wt.to_string_lossy().into_owned(), "--main".into(), main_rev.into()];
+        args.extend(["--head".to_string(), head.to_string()]);
+        for r in reviewed {
+            args.extend(["--reviewed".to_string(), r.clone()]);
+        }
+        let mut cmd = self.cmd(wt, Vec::new());
+        cmd.args = args;
+        let out = self.shell.run(&cmd);
+        out.status == Some(0) && out.stdout.trim() == "none"
     }
 }
 
@@ -210,6 +228,45 @@ mod tests {
         assert!(unreadable_json(&text));
         assert!(!unreadable_json("REFUSED verdict gate: --folder is not a directory: /x"));
         assert!(!unreadable_json("FAIL verdict gate"));
+    }
+
+    #[test]
+    fn past_conflict_is_only_clear_when_the_script_says_none_and_exits_0() {
+        const A: &str = "0123456789abcdef0123456789abcdef01234567";
+        const B: &str = "89abcdef0123456789abcdef0123456789abcdef";
+        let ask = |out: &str, status| {
+            let shell = fake(out, status);
+            let clear = host(&shell).no_past_conflict(Path::new(WT), "origin/main", A, &[A.to_string(), B.to_string()]);
+            (clear, shell)
+        };
+        let (clear, shell) = ask("none\n", Some(0));
+        assert!(clear);
+        let calls = shell.calls.borrow();
+        assert_eq!(
+            calls[0].args,
+            ["/m/.claude/factory/batch.py", "past-conflict", "--repo", WT, "--main", "origin/main", "--head", A, "--reviewed", A, "--reviewed", B]
+        );
+        assert_eq!(calls[0].cwd.as_deref(), Some(Path::new(WT)));
+        drop(calls);
+        for (out, status) in [
+            ("none", Some(1)),
+            ("none", None),
+            ("abc conflicts with def: a.rs\n", Some(1)),
+            ("REFUSED x\n", Some(2)),
+            ("", Some(0)),
+            ("Traceback\nnone", Some(0)),
+            ("none extra", Some(0)),
+        ] {
+            assert!(!ask(out, status).0, "{out:?} {status:?}");
+        }
+        // A malformed argument runs nothing.
+        let shell = fake("none", Some(0));
+        let h = host(&shell);
+        assert!(!h.no_past_conflict(Path::new(WT), "--evil", A, &[A.to_string()]));
+        assert!(!h.no_past_conflict(Path::new(WT), "origin/main", "nothex", &[A.to_string()]));
+        assert!(!h.no_past_conflict(Path::new(WT), "origin/main", A, &[]));
+        assert!(!h.no_past_conflict(Path::new(WT), "origin/main", A, &["x".to_string()]));
+        assert!(shell.calls.borrow().is_empty());
     }
 
     #[test]

@@ -9,23 +9,23 @@ use super::*;
 const SETUP_LABEL: &str = "label+ S-needs-review";
 
 /// What the code flow's places look like in the world: the head, the PR, the records, and what a dry run says of it.
-struct Scene {
-    name: &'static str,
-    wt: Option<String>,
-    pr: Option<String>,
-    records: Vec<String>,
-    says: &'static str,
+pub(super) struct Scene {
+    pub(super) name: &'static str,
+    pub(super) wt: Option<String>,
+    pub(super) pr: Option<String>,
+    pub(super) records: Vec<String>,
+    pub(super) says: &'static str,
 }
 
 fn finding() -> TextFinding {
     TextFinding { file: "crates/x/src/a.rs".into(), line: Some(3), defect: "wrong".into(), why: "because".into(), fix: "right it".into() }
 }
 
-fn red(n: u32) -> String {
+pub(super) fn red(n: u32) -> String {
     red_record(&sha(n), "FAIL red gate", "wrote the tests").unwrap()
 }
 
-fn green(n: u32) -> String {
+pub(super) fn green(n: u32) -> String {
     green_record(&sha(n), &[], "PASS green gate", "built it", None).unwrap()
 }
 
@@ -33,7 +33,7 @@ fn findings_at(n: u32) -> String {
     review_record(1, treadle_core::record::Verdict::Findings, &sha(n), false, &[finding()], "").unwrap()
 }
 
-fn pass_at(n: u32) -> String {
+pub(super) fn pass_at(n: u32) -> String {
     review_record(1, treadle_core::record::Verdict::Pass, &sha(n), false, &[], "").unwrap()
 }
 
@@ -61,7 +61,7 @@ fn scenes() -> Vec<Scene> {
     ]
 }
 
-fn rig_for(scene: &Scene, flow_line: &str) -> Rig {
+pub(super) fn rig_for(scene: &Scene, flow_line: &str) -> Rig {
     let rig = Rig::with_flow(flow_line);
     {
         let mut s = rig.w.s.borrow_mut();
@@ -142,7 +142,7 @@ fn a_code_issue_without_a_worktree_gets_its_workspace_and_then_the_hand_back() {
     assert!(handed_back_text(&rig).contains("is not built yet"));
 }
 
-fn handed_back_text(rig: &Rig) -> String {
+pub(super) fn handed_back_text(rig: &Rig) -> String {
     rig.w.s.borrow().comments.iter().rev().find(|c| c.body.starts_with("**Factory \u{b7} handed back**")).map(|c| c.body.clone()).unwrap_or_default()
 }
 

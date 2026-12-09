@@ -23,6 +23,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use treadle_core::accept::OwnerInputs;
 use treadle_core::claude::redact;
 use treadle_core::code_answers::{ImplementAnswer, RedAnswer};
 use treadle_core::facts::{IssueFacts, RawIssue};
@@ -37,6 +38,7 @@ use treadle_core::trust::Trust;
 use crate::config::Config;
 use crate::faults_gate::FaultsCheck;
 use crate::gate_cmd::{GateVerdict, needs_setup};
+use crate::gate_cmd_accept::AcceptGates;
 use crate::github_write::{Found, PrError, PrRef, PrWrite, PushOutcome};
 use crate::import::{ImportCtx, ImportRefusal, Imported};
 use crate::intake_pass::Stop;
@@ -109,6 +111,14 @@ pub struct Brief<'a> {
     pub port: u16,
 }
 
+/// What the product owner's station left: its reply as the validator read it (saved unedited as the verdict file) and the files of its
+/// scratch folder: plain `.png` and `.cjs` names with their bytes. Data only: nothing here is ever run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerRun {
+    pub raw: String,
+    pub files: Vec<(String, Vec<u8>)>,
+}
+
 /// A captured step of the evidence, as the evidence-check station and the PR see it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shot {
@@ -147,6 +157,9 @@ pub trait ImplementStations {
     /// The code flow's implementer (green): fills in the red commit's stubs. `problems` is the green gate's report or the round's
     /// findings (the review's, the evidence's gaps or a rejection's), `None` on the first round.
     fn implement(&self, brief: &Brief, red: &RedCtx, problems: Option<&str>) -> Ran<Written<ImplementAnswer>>;
+    /// The code flow's product owner (`factory-accept` step 6): runs the app built from `head` in a sandbox, on `port`, and writes
+    /// into `scratch`, a NEW folder inside that sandbox. `dir` is the issue's worktree. It is given `inputs` and nothing else.
+    fn product_owner(&self, inputs: &OwnerInputs, head: &str, port: u16, scratch: &Path, dir: &Path) -> Ran<OwnerRun>;
 }
 
 /// What the implementer is given of the red step: the red commit and the red gate's report on it.
@@ -166,6 +179,8 @@ pub trait WorkGit {
     /// The last commit of the branch (after `origin/<base>`) whose message has the line `Factory-Red: <key>`: the red commit as it is
     /// after any rebase. `None` when the history has none.
     fn last_red_commit(&self, dir: &Path, key: &str) -> Option<String>;
+    /// `git merge-base HEAD origin/<base>` of the worktree (the accept-scope gate's `--base`).
+    fn merge_base(&self, dir: &Path) -> Result<String, String>;
 }
 
 /// A gate's state this pass.
@@ -259,11 +274,12 @@ pub trait Publisher {
     fn push_branch(&self, dir: &Path, branch: &str) -> PushOutcome;
     fn publish_evidence(&self, key: &str, head: &str, folder: &Path, names: &[String]) -> Result<Vec<String>, String>;
     /// The acceptance screenshots `names` of `folder`, under `accept-<k>/` next to the evidence of `head`.
-    #[allow(dead_code)] // Called by the acceptance station (Task 21).
     fn publish_accept(&self, key: &str, head: &str, k: u32, folder: &Path, names: &[String]) -> Result<Vec<String>, String>;
     fn find_pr(&self, branch: &str) -> Result<Found, PrError>;
     fn open_or_edit_pr(&self, branch: &str, what: &str, input: &PrInput) -> Result<PrWrite, PrError>;
     fn edit_pr(&self, number: u64, input: &PrInput) -> Result<(), PrError>;
+    /// Sets (`Some`) or removes (`None`) the PR body's `### Product owner` block and changes nothing else of the body.
+    fn set_owner_block(&self, number: u64, block: Option<&str>) -> Result<(), PrError>;
 }
 
 pub struct PrepareReq<'a> {
@@ -306,6 +322,8 @@ pub struct ImplementEnv<'a> {
     pub prepare: &'a dyn Preparer,
     /// The fresh reads of the step-0 checks before an issue moves to review.
     pub accept: &'a dyn ReviewReads,
+    /// The acceptance station's two host gates and the past-conflict check.
+    pub accept_gates: &'a dyn AcceptGates,
     pub open_prs: &'a dyn OpenPrs,
     pub store: &'a Store,
     /// Seconds since the Unix epoch.
@@ -1056,9 +1074,9 @@ fn flat_names(shots: &[Shot]) -> Result<Vec<String>, String> {
 }
 
 /// The names of the acceptance screenshots in `folder`: every entry must be a plain `.png` name the publisher takes
-/// (letters, digits, `.` and `-`, starting with a letter or digit, no `..`), sorted. Any other entry (a folder, a link, a
-/// hidden file, another kind of file) is an error: nothing is published past it.
-#[allow(dead_code)] // Wired by the acceptance station (Task 21).
+/// (letters, digits, `.` and `-`, starting with a letter or digit, no `..`) or, as the scripts the gate checks beside them, a plain
+/// `.cjs` one; the `.png` names are returned, sorted. Any other entry (a folder, a link, a hidden file, another kind of file) is an
+/// error: nothing is published past it.
 fn accept_names(folder: &Path) -> Result<Vec<String>, String> {
     let entries = std::fs::read_dir(folder).map_err(|e| format!("the acceptance folder {} cannot be read: {e}", folder.display()))?;
     let mut names = Vec::new();
@@ -1067,17 +1085,21 @@ fn accept_names(folder: &Path) -> Result<Vec<String>, String> {
         let Some(name) = entry.file_name().to_str().map(str::to_string) else {
             return Err(format!("the acceptance folder holds a name that is not text: {:?}", entry.file_name()));
         };
-        let plain = name.strip_suffix(".png").is_some_and(|stem| {
-            stem.starts_with(|c: char| c.is_ascii_alphanumeric()) && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        let plain = [".png", ".cjs"].iter().any(|ext| {
+            name.strip_suffix(ext).is_some_and(|stem| {
+                stem.starts_with(|c: char| c.is_ascii_alphanumeric()) && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+            })
         }) && !name.contains("..");
         if !plain {
-            return Err(format!("the acceptance folder holds {name:?}, which is not a plain .png name"));
+            return Err(format!("the acceptance folder holds {name:?}, which is not a plain .png or .cjs name"));
         }
         let meta = entry.metadata().map_err(|e| format!("{name:?} cannot be read: {e}"))?;
         if !meta.file_type().is_file() {
             return Err(format!("{name:?} in the acceptance folder is not a regular file"));
         }
-        names.push(name);
+        if name.ends_with(".png") {
+            names.push(name);
+        }
     }
     names.sort();
     Ok(names)
@@ -1421,6 +1443,7 @@ pub fn render_report(r: &ImplementReport, dry_run: bool) -> (String, bool) {
     (out, r.errors.is_empty())
 }
 
+mod accept;
 mod code_flow;
 mod tests_flow;
 pub mod to_review;

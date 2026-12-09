@@ -316,6 +316,11 @@ pub struct OwnerInputs {
 }
 
 impl OwnerInputs {
+    /// The issue's key, as the station is run for it.
+    pub fn key(&self) -> &str {
+        &self.issue.key
+    }
+
     /// The text handed to the agent as the issue block.
     pub fn render(&self) -> String {
         let mut out = format!(

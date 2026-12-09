@@ -21,12 +21,28 @@ pub fn verdict_in_record(body: &str) -> Option<String> {
     None
 }
 
+/// The links a record lists under its `Screenshots:` header, in order (`- <n>: <url>` lines up to the first blank line).
+pub fn screenshots_in_record(body: &str) -> Vec<String> {
+    let mut lines = body.lines();
+    if lines.by_ref().all(|l| l.trim_end() != "Screenshots:") {
+        return Vec::new();
+    }
+    lines.take_while(|l| !l.trim().is_empty()).filter_map(|l| l.strip_prefix("- ")?.split_once(": ").map(|(_, url)| url.trim().to_string())).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::implement_text::{deferred_record, rejected_record};
 
     const SHA: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    #[test]
+    fn the_screenshot_links_of_a_record_are_read_back_in_order() {
+        let body = crate::implement_text::accepted_record(SHA, &[(1, "https://x/a.png".into()), (2, "https://x/b.png".into())], "{}").unwrap();
+        assert_eq!(screenshots_in_record(&body), ["https://x/a.png", "https://x/b.png"]);
+        assert!(screenshots_in_record(&crate::implement_text::accepted_record(SHA, &[], "{}").unwrap()).is_empty());
+    }
 
     #[test]
     fn the_verdict_a_record_was_written_with_is_read_back_whole() {

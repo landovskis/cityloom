@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use treadle_core::accept::OwnerInputs;
 use treadle_core::approval::Review;
 use treadle_core::code_answers::{ImplementAnswer, ImplementDone, RedAnswer, RedDone};
 use treadle_core::facts::{IssueKey, PrFacts, WorktreeFacts};
@@ -14,6 +15,8 @@ use super::to_review::{PrReading, RollupCheck};
 use super::*;
 use crate::config::{ImplementConfig, SonarConfig};
 use crate::faults_gate::FaultsOutcome;
+use crate::gate_cmd::GateVerdict;
+use crate::gate_cmd_accept::AcceptGates;
 use crate::intake_queue::OpenPrs;
 use crate::source::SourceError;
 use crate::testutil::{config, project};
@@ -123,6 +126,16 @@ struct State {
     snapshot: Option<PrReading>,
     reviews: Vec<Review>,
     review_reads_fail: bool,
+    // The acceptance step.
+    /// What the product owner answers, in turn.
+    owners: VecDeque<Ran<OwnerRun>>,
+    /// What `gate.py accept-scope` and `gate.py verdict` say, in turn (a pass when none is left).
+    scopes: VecDeque<GateVerdict>,
+    verdicts: VecDeque<GateVerdict>,
+    /// `batch.py past-conflict` found a conflict that was got past.
+    past_conflict: bool,
+    /// The merge base cannot be read.
+    merge_base_fails: bool,
 }
 
 type Hook = Box<dyn Fn(&World)>;
@@ -166,6 +179,16 @@ struct World {
     green_reds: RefCell<Vec<String>>,
     /// Each import: its mode, the plan it was given and the red key.
     imports: RefCell<Vec<(Mode, String, Option<String>)>>,
+    /// What the product owner was asked: the inputs as text, the head, the port and the scratch folder in its sandbox.
+    owner_asked: RefCell<Vec<(String, String, u16, PathBuf)>>,
+    /// Runs when the product owner has answered: what changes in the world while it was judging.
+    on_owner: RefCell<Option<Hook>>,
+    /// What the verdict gate was given: the file's text and the folder's file names, read when it ran.
+    verdict_seen: RefCell<Vec<(String, Vec<String>)>>,
+    /// An `accepted` record was posted while no verdict gate had passed.
+    accepted_early: Cell<bool>,
+    /// The verdict gate has said `PASS` at least once.
+    gate_passed: Cell<bool>,
     dir: std::path::PathBuf,
 }
 
@@ -239,6 +262,11 @@ impl World {
             green_reds: RefCell::default(),
             kill_at_green: Cell::new(false),
             imports: RefCell::default(),
+            owner_asked: RefCell::default(),
+            on_owner: RefCell::default(),
+            verdict_seen: RefCell::default(),
+            accepted_early: Cell::new(false),
+            gate_passed: Cell::new(false),
             dir: dir.to_path_buf(),
         };
         w.add_comment("bot", &format!("**Factory \u{b7} triage: feasible**\n{flow_line}\nbuild it"));
@@ -362,6 +390,9 @@ impl IssueWriter for World {
     fn post_comment(&self, _: &str, body: &str) -> Result<(), SourceError> {
         let first = body.lines().next().unwrap_or_default();
         self.write(&format!("comment {first}")).map_err(SourceError::Command)?;
+        if body.starts_with("**Factory \u{b7} accepted**") && !self.gate_passed.get() {
+            self.accepted_early.set(true);
+        }
         self.add_comment("bot", body);
         self.after_write();
         Ok(())
@@ -512,6 +543,47 @@ impl ImplementStations for World {
             bundle: Some(vec![1, 2, 3]),
         })
     }
+
+    fn product_owner(&self, inputs: &OwnerInputs, head: &str, port: u16, scratch: &Path, dir: &Path) -> Ran<OwnerRun> {
+        self.call("product_owner");
+        assert_eq!(dir, self.dir, "the owner is run on the issue's worktree");
+        self.owner_asked.borrow_mut().push((inputs.render(), head.to_string(), port, scratch.to_path_buf()));
+        let run = self.s.borrow_mut().owners.pop_front().unwrap_or_else(|| Ran::Failed("no product owner was scripted".into()));
+        if let Some(hook) = self.on_owner.borrow().as_ref() {
+            hook(self);
+        }
+        run
+    }
+}
+
+impl AcceptGates for World {
+    fn accept_scope(&self, issue: &str, wt: &Path, base: &str) -> GateVerdict {
+        self.call("accept_scope");
+        assert_eq!((issue, wt, base), (ID, self.dir.as_path(), sha(0).as_str()));
+        self.s.borrow_mut().scopes.pop_front().unwrap_or(GateVerdict::Pass)
+    }
+
+    fn verdict(&self, wt: &Path, verdict_file: &Path, folder: &Path) -> GateVerdict {
+        self.call("accept_verdict");
+        assert_eq!(wt, self.dir);
+        assert!(verdict_file.is_absolute() && folder.is_absolute() && !folder.starts_with(wt) && !verdict_file.starts_with(wt));
+        let text = std::fs::read_to_string(verdict_file).expect("the verdict file is saved before the gate runs");
+        let mut names: Vec<String> = std::fs::read_dir(folder).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        self.verdict_seen.borrow_mut().push((text, names));
+        let said = self.s.borrow_mut().verdicts.pop_front().unwrap_or(GateVerdict::Pass);
+        if said == GateVerdict::Pass {
+            self.gate_passed.set(true);
+        }
+        said
+    }
+
+    fn no_past_conflict(&self, wt: &Path, main_rev: &str, head: &str, reviewed: &[String]) -> bool {
+        self.call("no_past_conflict");
+        assert_eq!((wt, main_rev), (self.dir.as_path(), "origin/main"));
+        assert!(reviewed.iter().all(|r| r.len() == 40) && !reviewed.is_empty() && head.len() == 40);
+        !self.s.borrow().past_conflict
+    }
 }
 
 impl crate::faults_gate::FaultsCheck for World {
@@ -550,6 +622,13 @@ impl WorkGit for World {
 
     fn changed_files(&self, _: &Path) -> Result<Vec<String>, String> {
         Ok(vec!["website/docs/a.md".into()])
+    }
+
+    fn merge_base(&self, _: &Path) -> Result<String, String> {
+        if self.s.borrow().merge_base_fails {
+            return Err("git cannot find a merge base".into());
+        }
+        Ok(sha(0))
     }
 
     fn last_red_commit(&self, _: &Path, key: &str) -> Option<String> {
@@ -593,8 +672,11 @@ impl Publisher for World {
         Ok(names.iter().map(|n| format!("https://x/{n}")).collect())
     }
 
-    fn publish_accept(&self, key: &str, head: &str, k: u32, _: &Path, names: &[String]) -> Result<Vec<String>, String> {
+    fn publish_accept(&self, key: &str, head: &str, k: u32, folder: &Path, names: &[String]) -> Result<Vec<String>, String> {
+        self.write(&format!("accept {head} {k} {}", names.join(",")))?;
+        assert!(names.iter().all(|n| folder.join(n).is_file()), "every published name is a file of the folder");
         self.s.borrow_mut().accepted.push((key.to_string(), head.to_string(), k, names.to_vec()));
+        self.after_write();
         Ok(names.iter().map(|n| format!("https://x/accept-{k}/{n}")).collect())
     }
 
@@ -631,6 +713,19 @@ impl Publisher for World {
             let wt = s.wt.clone().unwrap();
             s.linked.push(wt);
         }
+        Ok(())
+    }
+
+    fn set_owner_block(&self, number: u64, block: Option<&str>) -> Result<(), PrError> {
+        assert_eq!(number, 9);
+        let held = self.s.borrow().body_extra.clone();
+        // Taking out a block that is not there writes nothing, and neither does setting the one that is.
+        if block.unwrap_or_default() == held {
+            return Ok(());
+        }
+        self.write(if block.is_some() { "owner block set" } else { "owner block removed" }).map_err(PrError::Failed)?;
+        self.s.borrow_mut().body_extra = block.unwrap_or_default().to_string();
+        self.after_write();
         Ok(())
     }
 }
@@ -850,6 +945,7 @@ impl Rig {
             capture: &self.w,
             prepare: &self.w,
             accept: &self.w,
+            accept_gates: &self.w,
             open_prs: &self.w,
             store: &self.store,
             now: &now,
@@ -884,6 +980,7 @@ impl Rig {
             capture: &self.w,
             prepare,
             accept: &self.w,
+            accept_gates: &self.w,
             open_prs: &self.w,
             store: &self.store,
             now: &now,
@@ -1382,6 +1479,7 @@ fn an_interrupt_before_the_push_pushes_nothing() {
         capture: &rig.w,
         prepare: &rig.w,
         accept: &rig.w,
+        accept_gates: &rig.w,
         open_prs: &rig.w,
         store: &rig.store,
         now: &now,
@@ -1452,6 +1550,7 @@ fn an_interrupt_between_issues_exits_130_and_no_irreversible_step_starts_after_i
         capture: &rig.w,
         prepare: &rig.w,
         accept: &rig.w,
+        accept_gates: &rig.w,
         open_prs: &rig.w,
         store: &rig.store,
         now: &now,
@@ -1565,6 +1664,7 @@ fn a_kill_after_the_evidence_was_published_and_before_its_mark_publishes_it_agai
     assert_eq!(w.last().unwrap(), &format!("comment **Factory \u{b7} PR** {PR_URL}"));
 }
 
+mod accept;
 mod code_flow;
 mod flow;
 mod review_move;
@@ -1576,6 +1676,10 @@ fn accept_names_lists_plain_png_names_sorted_and_refuses_anything_else() {
         std::fs::write(dir.path().join(n), b"x").unwrap();
     }
     assert_eq!(super::accept_names(dir.path()).unwrap(), ["a-1.v2.png", "b.png"]);
+    // A plain script beside the pictures is the gate's to read: allowed, never named for publishing.
+    std::fs::write(dir.path().join("drive.cjs"), b"x").unwrap();
+    assert_eq!(super::accept_names(dir.path()).unwrap(), ["a-1.v2.png", "b.png"]);
+    std::fs::remove_file(dir.path().join("drive.cjs")).unwrap();
     for (bad, link) in [("notes.txt", false), (".hidden.png", false), ("a_b.png", false), ("sub", false), ("l.png", true)] {
         let d = tempfile::tempdir().unwrap();
         std::fs::write(d.path().join("ok.png"), b"x").unwrap();

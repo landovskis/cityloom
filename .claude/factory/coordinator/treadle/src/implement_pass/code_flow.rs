@@ -64,7 +64,7 @@ pub(super) fn act_code(env: &ImplementEnv, cx: &Ctx, step: Step) -> Result<Next,
 const NOTES_CAP: usize = 8 * 1024;
 
 /// The station's notes cut to `NOTES_CAP` characters.
-fn capped(notes: &str) -> String {
+pub(super) fn capped(notes: &str) -> String {
     match notes.char_indices().nth(NOTES_CAP) {
         Some((at, _)) => format!("{}\n[cut]", &notes[..at]),
         None => notes.to_string(),
@@ -72,7 +72,7 @@ fn capped(notes: &str) -> String {
 }
 
 /// Where a station's notes of its last round are kept between the actions, because the record is posted by a later one.
-fn notes_path(env: &ImplementEnv, id: &str, file: &str) -> Result<PathBuf, End> {
+pub(super) fn notes_path(env: &ImplementEnv, id: &str, file: &str) -> Result<PathBuf, End> {
     let implement = env.cfg.implement().map_err(|p| End::Failed(format!("[implement] does not load: {}", p.join("; "))))?;
     let number = crate::workspace::issue_number(id).ok_or_else(|| End::Failed(format!("{id} has no issue number")))?;
     Ok(implement.scratch_dir.join(format!("clm-{number}")).join(file))
@@ -99,7 +99,7 @@ fn save_notes(env: &ImplementEnv, id: &str, file: &str, notes: &str) -> Result<(
 
 /// Text of a gate's output that cannot forge a factory record line or ping anyone: a line that opens a record is quoted and an `@`
 /// is followed by a zero-width space.
-fn defused(text: &str) -> String {
+pub(super) fn defused(text: &str) -> String {
     let lines: Vec<String> = text.lines().map(|l| if l.trim_start().starts_with("**Factory") { format!("> {l}") } else { l.to_string() }).collect();
     lines.join("\n").replace('@', "@\u{200b}")
 }
