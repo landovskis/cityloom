@@ -15,9 +15,8 @@ use std::time::Duration;
 
 use treadle_core::approval::Review;
 use treadle_core::implement_answers::{EvidenceAnswer, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
-use treadle_core::import_check::ImportLimits;
+use treadle_core::import_check::{ImportLimits, Mode};
 use treadle_core::pr_text::PrInput;
-use treadle_core::record::Flow;
 use treadle_core::trust::Trust;
 
 use crate::batch_cmd::BatchPy;
@@ -37,7 +36,7 @@ use crate::implement_pass::{
     PrepareReq, Preparer, Publisher, Ran, TestsReq, WorkGit, Written, implement_once, render_report,
 };
 use crate::implement_real::{ClaudeImplementStations, HostCapturer, HostGates, HostPub, HostWork};
-use crate::import::{ImportRefusal, Imported};
+use crate::import::{ImportCtx, ImportRefusal, Imported};
 use crate::linear::{LINEAR_URL, LinearClient};
 use crate::merge_real::RealPreparer;
 use crate::merge_station::PrepOutcome;
@@ -546,7 +545,7 @@ impl WorkGit for Idle {
     fn owe_setup(&self, _: &WorkIssue, _: &Path) -> Result<(), String> {
         idle()
     }
-    fn import(&self, _: &Path, _: Flow, _: &[u8], _: &str) -> Result<Imported, ImportRefusal> {
+    fn import(&self, _: &Path, _: Mode, _: &[u8], _: &str, _: &ImportCtx) -> Result<Imported, ImportRefusal> {
         Err(ImportRefusal(vec![IDLE.to_string()]))
     }
     fn changed_files(&self, _: &Path) -> Result<Vec<String>, String> {

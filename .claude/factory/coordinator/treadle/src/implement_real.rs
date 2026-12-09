@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use treadle_core::facts::IssueKey;
 use treadle_core::implement_answers::{self as answers, EvidenceAnswer, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
-use treadle_core::import_check::{ImportLimits, parse_raw_diff};
+use treadle_core::import_check::{ImportLimits, Mode, parse_raw_diff};
 use treadle_core::pr_text::PrInput;
 use treadle_core::provider::{Outcome, Station};
 use treadle_core::record::Flow;
@@ -28,7 +28,7 @@ use crate::github_write::{Found, PrError, PrWrite, Pub, PushOutcome};
 use crate::implement_pass::{
     Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, ImplementStations, Publisher, Ran, Shot, TestsReq, WorkGit, Written,
 };
-use crate::import::{ImportRefusal, Imported, import_bundle};
+use crate::import::{ImportCtx, ImportRefusal, Imported, import_bundle};
 use crate::intake_pass::{STOP_LIMIT, STOP_LOGIN, Stop, is_bad_answer};
 use crate::merge_real::MergeRunner;
 use crate::merge_station::{Halt, StationResult};
@@ -545,9 +545,9 @@ impl WorkGit for HostWork<'_> {
         workspace::owe_setup(self.cfg, &issue.key, dir).map_err(|p| format!("{p:?}"))
     }
 
-    fn import(&self, dir: &Path, flow: Flow, bundle: &[u8], expect_head: &str) -> Result<Imported, ImportRefusal> {
+    fn import(&self, dir: &Path, mode: Mode, bundle: &[u8], expect_head: &str, ctx: &ImportCtx) -> Result<Imported, ImportRefusal> {
         let git = GitHost { shell: self.shell, repo: dir.to_path_buf() };
-        import_bundle(&git, flow, bundle, expect_head, &self.limits, self.scratch)
+        import_bundle(&git, mode, bundle, expect_head, &self.limits, self.scratch, ctx)
     }
 
     fn changed_files(&self, dir: &Path) -> Result<Vec<String>, String> {

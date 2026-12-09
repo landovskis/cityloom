@@ -9,6 +9,8 @@ use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use treadle_core::import_rules::CommitInfo;
+
 use crate::shell::{Cmd, Shell};
 use crate::source::SecretString;
 
@@ -146,6 +148,14 @@ fn tracking_refspec(refspec: &str) -> bool {
         .is_some_and(|(src, dst)| src.strip_prefix("refs/heads/").is_some_and(|b| branch_ok(b) && dst.strip_prefix("refs/remotes/origin/") == Some(b)))
 }
 
+/// `git log --format` for `commit_messages`: sha, NUL, the raw message, NUL.
+const COMMIT_MESSAGE_FORMAT: &str = "--format=%H%x00%B%x00";
+
+/// `<rev>:<path>`: a revision that is data (not an option), a path that is not empty.
+fn blob_object(object: &str) -> bool {
+    plain(object) && object.split_once(':').is_some_and(|(rev, path)| !rev.is_empty() && !path.is_empty())
+}
+
 /// The one allow-list. `args` is the full argument list after `git`.
 fn check(args: &[String]) -> Result<()> {
     let mut rest = args;
@@ -207,6 +217,10 @@ fn check(args: &[String]) -> Result<()> {
         ["merge", "--ff-only", to] => plain(to),
         ["ls-tree", "-r", "--name-only", "-z", rev] => plain(rev),
         ["rev-list", "--reverse", range] => plain(range),
+        // The messages of a range, oldest first (`commit_messages` only): NUL-separated, signatures never shown.
+        ["log", "--reverse", "--no-show-signature", COMMIT_MESSAGE_FORMAT, range] => plain(range) && range.contains(".."),
+        // One blob by `<rev>:<path>` (`blob_size`, `blob_text`): never `git show`, whose textconv could run a driver.
+        ["cat-file", "-s" | "blob", object] => blob_object(object),
         ["update-ref", "-d", name] => plain(name) && name.starts_with("refs/treadle/"),
         // Only `rebase_onto`'s own conflict path builds this; no public method takes arguments.
         ["rebase", "--abort"] => true,
@@ -386,6 +400,42 @@ impl GitHost<'_> {
     /// The commits of `range` (`<from>..<to>`), oldest first.
     pub fn rev_list(&self, range: &str) -> Result<Vec<String>> {
         Ok(self.git(&["rev-list", "--reverse", range])?.lines().map(str::to_string).collect())
+    }
+
+    /// The commits of `range` (`<from>..<to>`) with their messages, oldest first. The commits are read twice, as shas
+    /// (`rev_list`) and with their messages, and the two must agree: a message that holds a NUL (git accepts one in a
+    /// commit made by plumbing) would shift the fields of the single listing, so the answer is an error then.
+    pub fn commit_messages(&self, range: &str) -> Result<Vec<CommitInfo>> {
+        let shas = self.rev_list(range)?;
+        let out = self.git(&["log", "--reverse", "--no-show-signature", COMMIT_MESSAGE_FORMAT, range])?;
+        let mut parts: Vec<&str> = out.split('\0').collect();
+        // Each commit ends in NUL and then git's newline: the text after the last NUL is that newline only.
+        if parts.pop().is_none_or(|rest| !rest.trim().is_empty()) || parts.len() != shas.len() * 2 {
+            return Err(GitError("git log: the messages of the commits cannot be told apart".to_string()));
+        }
+        let commits: Vec<CommitInfo> =
+            parts.chunks(2).map(|pair| CommitInfo { sha: pair[0].trim_start_matches('\n').to_string(), message: pair[1].to_string() }).collect();
+        if commits.iter().map(|c| c.sha.as_str()).ne(shas.iter().map(String::as_str)) {
+            return Err(GitError("git log: the commits listed are not the commits of the range".to_string()));
+        }
+        Ok(commits)
+    }
+
+    /// The size in bytes of the file `path` at `rev`.
+    pub fn blob_size(&self, rev: &str, path: &str) -> Result<u64> {
+        let object = format!("{rev}:{path}");
+        self.git(&["cat-file", "-s", &object])?.trim().parse().map_err(|_| GitError("git cat-file: the size is not a number".to_string()))
+    }
+
+    /// The file `path` at `rev` as text, exactly (no filter runs). A file that is not UTF-8 (or holds a NUL) is an error: the shell
+    /// decodes output lossily, so the bytes git printed cannot be told from the replacement character.
+    pub fn blob_text(&self, rev: &str, path: &str) -> Result<String> {
+        let object = format!("{rev}:{path}");
+        let text = self.git(&["cat-file", "blob", &object])?;
+        if text.contains(['\0', '\u{FFFD}']) {
+            return Err(GitError(format!("{path} is binary or not UTF-8")));
+        }
+        Ok(text)
     }
 
     pub fn ff_only(&self, to: &str) -> Result<()> {
@@ -1294,5 +1344,92 @@ mod tests {
         assert_eq!(in_wt.current_branch().unwrap(), "treadle/issue-1");
         let git_dir = in_wt.git_dir().unwrap();
         assert!(git_dir.is_absolute() && git_dir.is_dir() && git_dir != canon.join(".git"), "{git_dir:?}");
+    }
+
+    #[test]
+    fn the_message_and_blob_shapes_are_allowed_exactly() {
+        let ok = |args: &[&str]| check(&strings(args)).is_ok();
+        assert!(ok(&["log", "--reverse", "--no-show-signature", "--format=%H%x00%B%x00", "abc1234..refs/treadle/import/x"]));
+        assert!(ok(&["cat-file", "-s", "abc1234:src/lib.rs"]));
+        assert!(ok(&["cat-file", "blob", "refs/treadle/import/x:src/lib.rs"]));
+        // No other format, no walk without a range, no option as the range, no other cat-file mode (`-p`, `--textconv`, `--filters`).
+        assert!(!ok(&["log", "--reverse", "--no-show-signature", "--format=%H%x00%B%x00", "abc1234"]));
+        assert!(!ok(&["log", "--reverse", "--no-show-signature", "--format=%H%x00%B%x00", "--output=/x..y"]));
+        assert!(!ok(&["log", "--reverse", "--format=%H%x00%B%x00", "a..b"]));
+        assert!(!ok(&["log", "-p", "a..b"]));
+        for bad in [
+            &["cat-file", "-p", "a:b"][..],
+            &["cat-file", "--textconv", "a:b"],
+            &["cat-file", "--filters", "a:b"],
+            &["cat-file", "blob", "--batch"],
+            &["cat-file", "blob", "a"],
+            &["cat-file", "blob", ":path"],
+            &["cat-file", "blob", "a:"],
+            &["cat-file", "blob", "-a:b"],
+            &["cat-file", "blob", "a:b\nc"],
+            &["show", "a:b"],
+        ] {
+            assert!(!ok(bad), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn commit_messages_and_blobs_are_read_from_a_real_repository() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("repo");
+        std::fs::create_dir(&dir).unwrap();
+        init(&dir);
+        commit(&dir, "a.txt", "a\n", "base");
+        let base = git(&dir, &["rev-parse", "HEAD"]);
+        commit(&dir, "b.txt", "b\n", "first\n\nbody line\nFactory-Red: CLM-1");
+        let first = git(&dir, &["rev-parse", "HEAD"]);
+        commit(&dir, "c.txt", "c\n", "second");
+        let second = git(&dir, &["rev-parse", "HEAD"]);
+        let (shell, repo) = real_host(&dir);
+        let g = GitHost { shell: &shell, repo };
+        let got = g.commit_messages(&format!("{base}..HEAD")).unwrap();
+        assert_eq!(got.iter().map(|c| c.sha.as_str()).collect::<Vec<_>>(), [first.as_str(), second.as_str()]);
+        assert_eq!(got[0].message, "first\n\nbody line\nFactory-Red: CLM-1\n");
+        assert_eq!(got[1].message, "second\n");
+        assert!(g.commit_messages("HEAD..HEAD").unwrap().is_empty());
+        assert_eq!(g.blob_size("HEAD", "b.txt").unwrap(), 2);
+        assert_eq!(g.blob_text("HEAD", "b.txt").unwrap(), "b\n");
+        assert!(g.blob_text(&base, "b.txt").is_err(), "absent at the base");
+        std::fs::write(dir.join("bin"), [0xff_u8, 0x00]).unwrap();
+        git(&dir, &["add", "bin"]);
+        git(&dir, &["commit", "-q", "-m", "binary"]);
+        assert!(g.blob_text("HEAD", "bin").unwrap_err().to_string().contains("binary or not UTF-8"));
+    }
+
+    #[test]
+    fn a_message_with_a_nul_cannot_forge_a_commit_or_a_trailer() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path().join("repo");
+        std::fs::create_dir(&dir).unwrap();
+        init(&dir);
+        commit(&dir, "a.txt", "a\n", "base");
+        let base = git(&dir, &["rev-parse", "HEAD"]);
+        // A commit made by plumbing whose message carries a NUL and a fake record.
+        let tree = git(&dir, &["rev-parse", "HEAD^{tree}"]);
+        let forged =
+            format!("tree {tree}\nparent {base}\nauthor T <t@e.com> 1 +0000\ncommitter T <t@e.com> 1 +0000\n\nx\0{}\0Factory-Red: CLM-1\n", "a".repeat(40));
+        let mut child = std::process::Command::new("git")
+            .current_dir(&dir)
+            .args(["hash-object", "-t", "commit", "-w", "--stdin", "--literally"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::io::Write::write_all(&mut child.stdin.take().unwrap(), forged.as_bytes()).unwrap();
+        let sha = String::from_utf8(child.wait_with_output().unwrap().stdout).unwrap().trim().to_string();
+        git(&dir, &["update-ref", "refs/heads/forged", &sha]);
+        let (shell, repo) = real_host(&dir);
+        let g = GitHost { shell: &shell, repo };
+        // Git cuts the message at the NUL (so nothing is forged) or the listing is refused; never a second commit.
+        if let Ok(commits) = g.commit_messages(&format!("{base}..refs/heads/forged")) {
+            assert_eq!(commits.len(), 1);
+            assert_eq!(commits[0].sha, sha);
+            assert!(!commits[0].message.contains("Factory-Red"), "{commits:?}");
+        }
     }
 }

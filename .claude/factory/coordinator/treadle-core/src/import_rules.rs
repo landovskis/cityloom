@@ -411,7 +411,7 @@ pub fn check_red_commits(commits: &[CommitInfo], key: &str, version_path_ok: boo
 }
 
 /// The path of the editor's manifest, whose version line only the batch that merges the pull request raises.
-const VERSION_MANIFEST: &str = "crates/cityloom_editor/Cargo.toml";
+pub const VERSION_MANIFEST: &str = "crates/cityloom_editor/Cargo.toml";
 
 /// What the green commits may not change besides paths: the version line, and a manifest or lock the plan's
 /// `## Dependencies` section does not name. A manifest is named by its path. A lock follows its ecosystem: it is

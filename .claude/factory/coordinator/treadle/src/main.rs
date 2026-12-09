@@ -17,6 +17,7 @@ mod implement_gh;
 mod implement_pass;
 mod implement_real;
 mod import;
+mod import_modes;
 mod intake_pass;
 mod intake_queue;
 mod integrate;

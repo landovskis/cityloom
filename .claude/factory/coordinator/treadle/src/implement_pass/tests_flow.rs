@@ -294,7 +294,7 @@ pub(super) fn build_tests(env: &ImplementEnv, cx: &Ctx, back: Back) -> Result<Ne
     let Some(bundle) = written.bundle else {
         return handed(env, id, label, None, &format!("The test-writer made no commits. Its notes: {}", done.notes));
     };
-    let imported = match env.git.import(&cx.ws.dir, Flow::Tests, &bundle, &cx.head) {
+    let imported = match env.git.import(&cx.ws.dir, Mode::Tests, &bundle, &cx.head, &ImportCtx { plan: &cx.plan, red_key: None }) {
         Ok(imported) => imported,
         Err(ImportRefusal(reasons)) => {
             return handed(env, id, label, None, &format!("The test-writer's commits were refused, so nothing was imported:\n- {}", reasons.join("\n- ")));

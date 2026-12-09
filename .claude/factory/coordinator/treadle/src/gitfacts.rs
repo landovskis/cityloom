@@ -18,6 +18,26 @@ impl GitFacts {
     }
 }
 
+impl GitFacts {
+    /// The last commit on `<base>..HEAD` in `dir` (the issue's own worktree) whose message has the line
+    /// `Factory-Red: <key>`: the red commit as it is after any rebase, which gives it a new sha. `None` when there is none
+    /// or `key` is not `CLM-<digits>` or `base` is not a plain revision (the key goes into a pattern, so it is checked first).
+    #[allow(dead_code)] // the code flow's green gate passes it to `--red` (a later task of phase 2f)
+    pub fn last_red_commit(&self, dir: &Path, key: &str, base: &str) -> Option<String> {
+        let digits = key.strip_prefix("CLM-")?;
+        if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        if base.is_empty() || base.starts_with('-') || base.contains(['\0', '\n', ' ']) {
+            return None;
+        }
+        let pattern = format!("^Factory-Red: {key}$");
+        let range = format!("{base}..HEAD");
+        let sha = git(dir, &["log", "-1", "--format=%H", "--grep", &pattern, &range]).ok()?;
+        (!sha.is_empty()).then_some(sha)
+    }
+}
+
 impl GitSource for GitFacts {
     fn worktree(&self, identifier: &str) -> Result<Option<WorktreeFacts>, SourceError> {
         // The identifier names a directory; refuse anything that is not one name.
@@ -120,5 +140,42 @@ mod tests {
         git(&dir, &["commit", "-q", "--allow-empty", "-m", "Red\n\nFactory-Red: CLM-13"]);
         let wt = GitFacts::new(worktrees).worktree("CLM-12").unwrap().unwrap();
         assert!(!wt.red_trailer);
+    }
+
+    #[test]
+    fn last_red_commit_finds_the_rebased_red_commit() {
+        let (_tmp, worktrees, base) = setup();
+        let dir = worktrees.join("clm-12");
+        git(&dir, &["commit", "-q", "--allow-empty", "-m", "Add the red tests\n\nFactory-Red: CLM-12"]);
+        let original = git(&dir, &["rev-parse", "HEAD"]);
+        git(&dir, &["commit", "-q", "--allow-empty", "-m", "green"]);
+        // The base moves on; rebasing gives the red commit a new sha.
+        git(&dir, &["checkout", "-q", "-b", "main2", &base]);
+        git(&dir, &["commit", "-q", "--allow-empty", "-m", "main moved"]);
+        let new_base = git(&dir, &["rev-parse", "HEAD"]);
+        git(&dir, &["checkout", "-q", "work"]);
+        git(&dir, &["rebase", "-q", &new_base]);
+        let facts = GitFacts::new(worktrees);
+        let found = facts.last_red_commit(&dir, "CLM-12", &new_base).unwrap();
+        assert_ne!(found, original, "the rebase made a new commit");
+        assert_eq!(found, git(&dir, &["rev-parse", "HEAD~1"]));
+        assert!(facts.last_red_commit(&dir, "CLM-12", &git(&dir, &["rev-parse", "HEAD"])).is_none(), "nothing on an empty range");
+    }
+
+    #[test]
+    fn last_red_commit_is_the_last_and_matches_the_whole_line_and_a_valid_key_only() {
+        let (_tmp, worktrees, base) = setup();
+        let dir = worktrees.join("clm-12");
+        git(&dir, &["commit", "-q", "--allow-empty", "-m", "first\n\nFactory-Red: CLM-12"]);
+        git(&dir, &["commit", "-q", "--allow-empty", "-m", "second\n\nFactory-Red: CLM-12"]);
+        let second = git(&dir, &["rev-parse", "HEAD"]);
+        git(&dir, &["commit", "-q", "--allow-empty", "-m", "other\n\nFactory-Red: CLM-123\nfoo Factory-Red: CLM-12 bar"]);
+        let facts = GitFacts::new(worktrees);
+        assert_eq!(facts.last_red_commit(&dir, "CLM-12", &base), Some(second));
+        assert_eq!(facts.last_red_commit(&dir, "CLM-99", &base), None);
+        for key in ["", "CLM-", "CLM-1.", "CLM-1\n", "clm-12", "CLM-12 x", "--all", "CLM-1|2"] {
+            assert_eq!(facts.last_red_commit(&dir, key, &base), None, "{key:?}");
+        }
+        assert_eq!(facts.last_red_commit(&dir, "CLM-12", "--all"), None);
     }
 }

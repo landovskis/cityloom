@@ -28,6 +28,7 @@ use treadle_core::facts::{IssueFacts, RawIssue};
 use treadle_core::implement::{RoundK, Step, issue_flow, latest_plan, latest_review, next_step, review_round};
 use treadle_core::implement_answers::{EvidenceAnswer, EvidenceVerdict, ReviewVerdict, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
 use treadle_core::implement_text::{self, Finding};
+use treadle_core::import_check::Mode;
 use treadle_core::pr_text::{PrInput, ProofItem, Release, RiskLevel, evidence_url};
 use treadle_core::record::{Flow, RecordKind, Verdict, parse_record};
 use treadle_core::trust::Trust;
@@ -36,7 +37,7 @@ use crate::config::Config;
 use crate::faults_gate::FaultsCheck;
 use crate::gate_cmd::{GateVerdict, needs_setup};
 use crate::github_write::{Found, PrError, PrRef, PrWrite, PushOutcome};
-use crate::import::{ImportRefusal, Imported};
+use crate::import::{ImportCtx, ImportRefusal, Imported};
 use crate::intake_pass::Stop;
 use crate::intake_queue::OpenPrs;
 use crate::integrate::pr_number_of;
@@ -137,7 +138,7 @@ pub trait WorkGit {
     fn ensure_workspace(&self, issue: &WorkIssue, now: i64) -> Result<Workspace, WorkspaceProblem>;
     /// Owes the workspace's setup again (a gate found the site not set up).
     fn owe_setup(&self, issue: &WorkIssue, dir: &Path) -> Result<(), String>;
-    fn import(&self, dir: &Path, flow: Flow, bundle: &[u8], expect_head: &str) -> Result<Imported, ImportRefusal>;
+    fn import(&self, dir: &Path, mode: Mode, bundle: &[u8], expect_head: &str, ctx: &ImportCtx) -> Result<Imported, ImportRefusal>;
     /// The paths the branch changes against `origin/<base>` that exist at the head: a deleted path is not in it.
     fn changed_files(&self, dir: &Path) -> Result<Vec<String>, String>;
 }
@@ -702,7 +703,11 @@ fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Result<Next, E
     let Some(bundle) = written.bundle else {
         return handed(env, cx.id, &env.cfg.needs_review_label, None, &format!("The writer made no commits. Its notes: {}", done.notes));
     };
-    let imported = match env.git.import(&cx.ws.dir, cx.flow, &bundle, &cx.head) {
+    // The code flow has two stations (red, green) and is not this loop's; no flow reaches an import without a mode.
+    let Some(mode) = Mode::of(cx.flow) else {
+        return Err(End::Failed(format!("the {:?} flow has no single import mode", cx.flow)));
+    };
+    let imported = match env.git.import(&cx.ws.dir, mode, &bundle, &cx.head, &ImportCtx { plan: &cx.plan, red_key: None }) {
         Ok(imported) => imported,
         Err(ImportRefusal(reasons)) => {
             return handed(

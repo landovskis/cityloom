@@ -447,7 +447,7 @@ impl WorkGit for World {
         Ok(())
     }
 
-    fn import(&self, _: &Path, _: Flow, _: &[u8], expect_head: &str) -> Result<Imported, ImportRefusal> {
+    fn import(&self, _: &Path, _: Mode, _: &[u8], expect_head: &str, _: &ImportCtx) -> Result<Imported, ImportRefusal> {
         self.call("import");
         let mut s = self.s.borrow_mut();
         assert_eq!(s.wt.as_deref(), Some(expect_head));

@@ -17,12 +17,12 @@ use treadle_core::ci::{self, CiState, FailedCheck, MISSING_CHECK_WAITS};
 use treadle_core::claude::redact;
 use treadle_core::gates::CheckLine;
 use treadle_core::implement_answers::{MergeAnswer, MergeOutcome};
-use treadle_core::import_check::{ImportLimits, parse_raw_diff};
+use treadle_core::import_check::{ImportLimits, Mode, parse_raw_diff};
 use treadle_core::record::Flow;
 
 use crate::git_host::{GitHost, RebaseOutcome};
 use crate::github_write::{Pub, PushOutcome};
-use crate::import::{ImportRefusal, Imported, import_bundle};
+use crate::import::{ImportCtx, ImportRefusal, Imported, import_bundle};
 use crate::intake_pass::Stop;
 use crate::merge_github::PrState;
 use crate::sonar::{SonarReads, SonarReport};
@@ -86,9 +86,19 @@ impl Pusher for BranchPusher<'_> {
     }
 }
 
+/// The import rules a flow's merge-station fix is held to. Written out flow by flow, with no fallback: a new flow must
+/// choose here.
+fn import_mode(flow: Flow) -> Mode {
+    match flow {
+        Flow::Docs => Mode::Docs,
+        Flow::Tests => Mode::Tests,
+        Flow::Code => Mode::Green,
+    }
+}
+
 /// Takes the station's commits into the worktree through the import checks, never by hand.
 pub trait Importer {
-    fn import(&self, flow: Flow, bundle: &[u8], expect_head: &str) -> Result<Imported, ImportRefusal>;
+    fn import(&self, mode: Mode, bundle: &[u8], expect_head: &str, ctx: &ImportCtx) -> Result<Imported, ImportRefusal>;
 }
 
 pub struct BundleImporter<'a> {
@@ -98,8 +108,8 @@ pub struct BundleImporter<'a> {
 }
 
 impl Importer for BundleImporter<'_> {
-    fn import(&self, flow: Flow, bundle: &[u8], expect_head: &str) -> Result<Imported, ImportRefusal> {
-        import_bundle(self.git, flow, bundle, expect_head, &self.limits, self.scratch)
+    fn import(&self, mode: Mode, bundle: &[u8], expect_head: &str, ctx: &ImportCtx) -> Result<Imported, ImportRefusal> {
+        import_bundle(self.git, mode, bundle, expect_head, &self.limits, self.scratch, ctx)
     }
 }
 
@@ -497,7 +507,9 @@ fn fix(env: &PrepEnv, issue: &str, pr: u64, head: &str, failing: &str, summary: 
             let round_now = bump(env, issue, KIND_FIX)?;
             // Only through the import checks, with the flow's rules: a refusal is the stop (a tests-flow fix that needs product code
             // or a guarded path, a symlink, an oversize change).
-            let imported = match env.importer.import(env.flow, &bundle, head) {
+            // The merge station's fix to a code PR may change product code, never tests: the green rules. No plan reaches
+            // here, so a manifest or lock change is refused (the empty text names no dependency).
+            let imported = match env.importer.import(import_mode(env.flow), &bundle, head, &ImportCtx { plan: "", red_key: None }) {
                 Ok(imported) => imported,
                 Err(ImportRefusal(reasons)) => {
                     return hand_back(env, pr, &format!("the fix of round {round_now} was refused, so nothing was imported or pushed: {}", reasons.join("; ")));
@@ -696,7 +708,12 @@ mod tests {
     }
 
     impl Importer for FakeImporter {
-        fn import(&self, flow: Flow, _: &[u8], expect_head: &str) -> Result<Imported, ImportRefusal> {
+        fn import(&self, mode: Mode, _: &[u8], expect_head: &str, _: &ImportCtx) -> Result<Imported, ImportRefusal> {
+            let flow = match mode {
+                Mode::Docs => Flow::Docs,
+                Mode::Tests => Flow::Tests,
+                Mode::Red | Mode::Green => Flow::Code,
+            };
             self.calls.borrow_mut().push((flow, expect_head.to_string()));
             self.result.borrow().clone()
         }
