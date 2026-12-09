@@ -183,6 +183,10 @@ struct World {
     owner_asked: RefCell<Vec<(String, String, u16, PathBuf)>>,
     /// Runs when the product owner has answered: what changes in the world while it was judging.
     on_owner: RefCell<Option<Hook>>,
+    /// Runs when the verdict gate has answered, and when the screenshots have been published: the world changes between the
+    /// gate and the record.
+    on_gate: RefCell<Option<Hook>>,
+    on_publish: RefCell<Option<Hook>>,
     /// What the verdict gate was given: the file's text and the folder's file names, read when it ran.
     verdict_seen: RefCell<Vec<(String, Vec<String>)>>,
     /// An `accepted` record was posted while no verdict gate had passed.
@@ -264,6 +268,8 @@ impl World {
             imports: RefCell::default(),
             owner_asked: RefCell::default(),
             on_owner: RefCell::default(),
+            on_gate: RefCell::default(),
+            on_publish: RefCell::default(),
             verdict_seen: RefCell::default(),
             accepted_early: Cell::new(false),
             gate_passed: Cell::new(false),
@@ -575,6 +581,9 @@ impl AcceptGates for World {
         if said == GateVerdict::Pass {
             self.gate_passed.set(true);
         }
+        if let Some(hook) = self.on_gate.borrow().as_ref() {
+            hook(self);
+        }
         said
     }
 
@@ -677,6 +686,9 @@ impl Publisher for World {
         assert!(names.iter().all(|n| folder.join(n).is_file()), "every published name is a file of the folder");
         self.s.borrow_mut().accepted.push((key.to_string(), head.to_string(), k, names.to_vec()));
         self.after_write();
+        if let Some(hook) = self.on_publish.borrow().as_ref() {
+            hook(self);
+        }
         Ok(names.iter().map(|n| format!("https://x/accept-{k}/{n}")).collect())
     }
 

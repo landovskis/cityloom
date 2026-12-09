@@ -45,6 +45,7 @@ impl From<End> for Exit {
 }
 
 /// Everything read afresh for one decision.
+#[derive(Clone)]
 struct Reads {
     facts: IssueFacts,
     text: IssueText,
@@ -62,6 +63,71 @@ pub(super) fn run(env: &ImplementEnv, cx: &Ctx, pr: &PrRef) -> Result<Option<Nex
         }
         Err(Exit::Moved(why)) => Err(End::Waiting(why)),
         Err(Exit::End(end)) => Err(end),
+    }
+}
+
+/// What was there when the judgment began (skill step 8): the `judging` records of the head (their comment ids), the `accepted` and
+/// `rejected` ones, and how many of each this run has posted since.
+struct Watch {
+    judging: usize,
+    accepted: usize,
+    rejected: usize,
+    ids: Vec<String>,
+    own: std::cell::Cell<usize>,
+    own_accepted: std::cell::Cell<usize>,
+}
+
+impl Watch {
+    fn at_start(env: &ImplementEnv, cx: &Ctx, r: &Reads) -> Watch {
+        let ids = r.facts.records.iter().filter(|x| matches!(&x.kind, RecordKind::Judging { sha } if *sha == cx.head)).map(|x| x.comment_id.clone()).collect();
+        Watch {
+            judging: judging_at(env, &r.facts, &cx.head),
+            accepted: at_head(env, &r.facts, &cx.head, |k| matches!(k, RecordKind::Accepted { .. })),
+            rejected: at_head(env, &r.facts, &cx.head, |k| matches!(k, RecordKind::Rejected { .. })),
+            ids,
+            own: std::cell::Cell::new(0),
+            own_accepted: std::cell::Cell::new(0),
+        }
+    }
+}
+
+fn at_head(env: &ImplementEnv, facts: &IssueFacts, head: &str, pick: impl Fn(&RecordKind) -> bool) -> usize {
+    facts
+        .records
+        .iter()
+        .filter(|r| env.trust.counts(r) && pick(&r.kind))
+        .filter(|r| matches!(&r.kind, RecordKind::Accepted { sha } | RecordKind::Rejected { sha, .. } if sha == head))
+        .count()
+}
+
+/// The check before a write that depends on the judgment (skill step 8): the records of this head are the ones seen at the start and
+/// this run's own, and the issue is still `Eligible` on fresh reads when this run's own `judging` records are not counted as unresolved.
+/// A record nobody here wrote stops the step with a hand-back; anything but `Eligible` sends the issue to review.
+fn strict(env: &ImplementEnv, cx: &Ctx, r: &Reads, w: &Watch) -> Result<(), Exit> {
+    let (own, own_accepted) = (w.own.get(), w.own_accepted.get());
+    if judging_at(env, &r.facts, &cx.head) != w.judging + own
+        || at_head(env, &r.facts, &cx.head, |k| matches!(k, RecordKind::Accepted { .. })) != w.accepted + own_accepted
+        || at_head(env, &r.facts, &cx.head, |k| matches!(k, RecordKind::Rejected { .. })) != w.rejected
+    {
+        return Err(hand(
+            env,
+            cx,
+            "A judging, accepted or rejected record of this head appeared that this run did not write, so nothing more was recorded: a person looks.",
+        ));
+    }
+    let mut fresh = r.clone();
+    let own_ids: Vec<String> = r
+        .facts
+        .records
+        .iter()
+        .filter(|x| matches!(&x.kind, RecordKind::Judging { sha } if *sha == cx.head) && !w.ids.contains(&x.comment_id))
+        .map(|x| x.comment_id.clone())
+        .collect();
+    fresh.facts.records.retain(|x| !own_ids.contains(&x.comment_id));
+    fresh.text.comments.retain(|c| !own_ids.contains(&c.id));
+    match eligible(env, cx, &fresh) {
+        Eligibility::Eligible => Ok(()),
+        _ => Err(Exit::Review),
     }
 }
 
@@ -110,10 +176,13 @@ fn newest_body<'a>(env: &ImplementEnv, r: &'a Reads, pick: impl Fn(&RecordKind) 
 
 /// Posts one comment as the Treadle account, once: afresh read and guard, the write, and a read that sees it (`pick` names its
 /// kind). A record that cannot be seen afterwards stops the step before anything depends on it.
-fn post(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, body: &str, what: &str, pick: &dyn Fn(&RecordKind) -> bool) -> Result<Reads, Exit> {
+fn post(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, body: &str, what: &str, w: Option<&Watch>, pick: &dyn Fn(&RecordKind) -> bool) -> Result<Reads, Exit> {
     interrupted(env)?;
     let before = reads(env, cx, pr)?;
     guard(env, cx, &before)?;
+    if let Some(w) = w {
+        strict(env, cx, &before, w)?;
+    }
     let seen = count(env, &before.facts, pick);
     env.writer.post_comment(cx.id, body).map_err(|e| End::Failed(format!("{}: the {what} record could not be posted: {e}", cx.id)))?;
     let after = reads(env, cx, pr)?;
@@ -132,14 +201,14 @@ fn failed(why: String) -> Exit {
 }
 
 /// A `deferred` record (with the screenshots and verdict of a verdict that passed the gate, when there is one), then the move.
-fn defer(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, reason: &str, shots: &[(u32, String)], verdict: Option<&str>) -> Exit {
+fn defer(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, reason: &str, shots: &[(u32, String)], verdict: Option<&str>, w: Option<&Watch>) -> Exit {
     let reason = defused(&capped(reason));
     let body = match deferred_record(&cx.head, &reason, shots, verdict) {
         Ok(body) => body,
         Err(e) => return failed(format!("{}: the deferred record cannot be made: {e}", cx.id)),
     };
     let head = cx.head.clone();
-    match post(env, cx, pr, &body, "deferred", &|k| matches!(k, RecordKind::Deferred { sha } if *sha == head)) {
+    match post(env, cx, pr, &body, "deferred", w, &|k| matches!(k, RecordKind::Deferred { sha } if *sha == head)) {
         Ok(_) => Exit::Review,
         Err(exit) => exit,
     }
@@ -148,7 +217,7 @@ fn defer(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, reason: &str, shots: &[(u32, 
 fn void(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, what: &str) -> Result<(), Exit> {
     let body = judging_void_record(&cx.head, what).map_err(|e| failed(format!("{}: the judging void record cannot be made: {e}", cx.id)))?;
     let head = cx.head.clone();
-    post(env, cx, pr, &body, "judging void", &|k| matches!(k, RecordKind::JudgingVoid { sha } if *sha == head)).map(drop)
+    post(env, cx, pr, &body, "judging void", None, &|k| matches!(k, RecordKind::JudgingVoid { sha } if *sha == head)).map(drop)
 }
 
 /// The block is taken out of the PR's body unless the head's own accepted record stands behind it.
@@ -205,7 +274,7 @@ fn judge(env: &ImplementEnv, cx: &Ctx, pr: &PrRef) -> Result<Option<Next>, Exit>
         Eligibility::Eligible => {}
         Eligibility::NotEligible(_) | Eligibility::PersonHasSay => return Err(Exit::Review),
         Eligibility::NeedsReview => return Err(Exit::End(End::Waiting(format!("no review that counts names {}: the review runs first", cx.head)))),
-        Eligibility::Deferred(reason) => return Err(defer(env, cx, pr, &reason, &[], None)),
+        Eligibility::Deferred(reason) => return Err(defer(env, cx, pr, &reason, &[], None, None)),
     }
     // Step 4: this head judged already.
     if let Some(body) = newest_body(env, &r, |k| matches!(k, RecordKind::Accepted { sha } if *sha == cx.head)) {
@@ -226,14 +295,15 @@ fn judge(env: &ImplementEnv, cx: &Ctx, pr: &PrRef) -> Result<Option<Next>, Exit>
     }
     let rejections = match earlier_rejections(env, &r) {
         Ok(found) => found,
-        Err(why) => return Err(defer(env, cx, pr, &why, &[], None)),
+        Err(why) => return Err(defer(env, cx, pr, &why, &[], None, None)),
     };
     let inputs = match owner_inputs(env, cx, &r, &rejections) {
         Ok(inputs) => inputs,
-        Err(why) => return Err(defer(env, cx, pr, &why, &[], None)),
+        Err(why) => return Err(defer(env, cx, pr, &why, &[], None, None)),
     };
     let k = count(env, &r.facts, |kind| matches!(kind, RecordKind::Rejected { .. })) as u32 + 1;
-    dispatch(env, cx, pr, &inputs, judging_at(env, &r.facts, &cx.head), k)
+    let w = Watch::at_start(env, cx, &r);
+    dispatch(env, cx, pr, &inputs, &w, k)
 }
 
 /// The block and the move of a head the product owner accepted already (a pass killed between the record and the edit).
@@ -243,14 +313,17 @@ fn finish_accepted(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, body: &str) -> Resu
     };
     let block = owner_block(&cx.head, &screenshots_in_record(body), &verdict)
         .map_err(|e| hand(env, cx, &format!("The accepted record's block cannot be made: {e}")))?;
-    set_block(env, cx, pr, &block)
+    set_block(env, cx, pr, &block, None)
 }
 
 /// Writes the PR's block after a read that checks the world is as it was.
-fn set_block(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, block: &str) -> Result<(), Exit> {
+fn set_block(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, block: &str, w: Option<&Watch>) -> Result<(), Exit> {
     interrupted(env)?;
     let r = reads(env, cx, pr)?;
     guard(env, cx, &r)?;
+    if let Some(w) = w {
+        strict(env, cx, &r, w)?;
+    }
     env.pubr.set_owner_block(pr.number, Some(block)).map_err(|e| Exit::End(pr_end(&e)))
 }
 
@@ -325,7 +398,8 @@ fn secret_in(env: &ImplementEnv, owner: &OwnerRun) -> Option<&'static str> {
 
 /// The dispatches: at most two judgings of a head, each with its own record and folder, and the verdict gate between the reply and
 /// anything recorded.
-fn dispatch(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, inputs: &OwnerInputs, mut n: usize, k: u32) -> Result<Option<Next>, Exit> {
+fn dispatch(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, inputs: &OwnerInputs, w: &Watch, k: u32) -> Result<Option<Next>, Exit> {
+    let mut n = w.judging;
     let (owner, folder) = loop {
         if n >= 2 {
             return Err(defer(
@@ -335,11 +409,13 @@ fn dispatch(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, inputs: &OwnerInputs, mut 
                 "the product owner's verdict failed the proof gate twice, or two judgments of this head were started already",
                 &[],
                 None,
+                Some(w),
             ));
         }
         let body = judging_record(&cx.head).map_err(|e| failed(format!("{}: the judging record cannot be made: {e}", cx.id)))?;
         let head = cx.head.clone();
-        post(env, cx, pr, &body, "judging", &|kind| matches!(kind, RecordKind::Judging { sha } if *sha == head))?;
+        post(env, cx, pr, &body, "judging", Some(w), &|kind| matches!(kind, RecordKind::Judging { sha } if *sha == head))?;
+        w.own.set(w.own.get() + 1);
         n += 1;
         interrupted(env)?;
         let scratch = sandbox_folder(cx, n);
@@ -387,20 +463,26 @@ fn dispatch(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, inputs: &OwnerInputs, mut 
             }
         }
     };
-    outcome_of(env, cx, pr, &owner, &folder, k)
+    // A head that moved before the outcome is recorded is a hand-back, with the judging left unresolved.
+    outcome_of(env, cx, pr, &owner, &folder, k, w).map_err(|exit| match exit {
+        Exit::Moved(why) => {
+            hand(env, cx, &format!("The head moved before the outcome was recorded ({why}). Nothing was recorded and the judging is left unresolved."))
+        }
+        other => other,
+    })
 }
 
 /// What a verdict that passed the proof gate comes to. The gate says the proof is there, not that the feature is accepted.
-fn outcome_of(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, owner: &OwnerRun, folder: &Path, k: u32) -> Result<Option<Next>, Exit> {
+fn outcome_of(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, owner: &OwnerRun, folder: &Path, k: u32, w: &Watch) -> Result<Option<Next>, Exit> {
     let v = match parse_owner_verdict(&owner.raw) {
         Ok(v) => v,
-        Err(e) => return Err(defer(env, cx, pr, &format!("the verdict passed the proof gate but cannot be read: {e}"), &[], None)),
+        Err(e) => return Err(defer(env, cx, pr, &format!("the verdict passed the proof gate but cannot be read: {e}"), &[], None, Some(w))),
     };
     if v.head != cx.head {
-        return Err(defer(env, cx, pr, &format!("the verdict is about another head ({})", v.head), &[], None));
+        return Err(defer(env, cx, pr, &format!("the verdict is about another head ({})", v.head), &[], None, Some(w)));
     }
     let Ok(vjson) = verdict_for_record(&owner.raw) else {
-        return Err(defer(env, cx, pr, "the verdict cannot be put in a record", &[], None));
+        return Err(defer(env, cx, pr, "the verdict cannot be put in a record", &[], None, Some(w)));
     };
     // The screenshots the verdict names, each a plain `.png` file of the folder: published under `accept-<k>/`.
     let mut names: Vec<String> = Vec::new();
@@ -439,18 +521,19 @@ fn outcome_of(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, owner: &OwnerRun, folder
     match outcome(&v, k, env.cfg.rounds_accept) {
         Outcome::Accepted if v.verdict == OwnerKind::Accept => {
             let body = accepted_record(&cx.head, &shots, &vjson).map_err(|e| failed(format!("{}: the accepted record cannot be made: {e}", cx.id)))?;
-            post(env, cx, pr, &body, "accepted", &|kind| matches!(kind, RecordKind::Accepted { sha } if *sha == head))?;
+            post(env, cx, pr, &body, "accepted", Some(w), &|kind| matches!(kind, RecordKind::Accepted { sha } if *sha == head))?;
+            w.own_accepted.set(1);
             let block = owner_block(&cx.head, &urls, &vjson).map_err(|e| failed(format!("{}: the PR's block cannot be made: {e}", cx.id)))?;
-            set_block(env, cx, pr, &block)?;
+            set_block(env, cx, pr, &block, Some(w))?;
             Ok(None)
         }
-        Outcome::Accepted => Err(defer(env, cx, pr, "the verdict was read as accepted but is not an accept", &shots, Some(&vjson))),
+        Outcome::Accepted => Err(defer(env, cx, pr, "the verdict was read as accepted but is not an accept", &shots, Some(&vjson), Some(w))),
         Outcome::Rejected(round) => {
             let body = rejected_record(round, &cx.head, &shots, &vjson).map_err(|e| failed(format!("{}: the rejected record cannot be made: {e}", cx.id)))?;
-            post(env, cx, pr, &body, "rejected", &|kind| matches!(kind, RecordKind::Rejected { k: n, sha } if *n == round && *sha == head))?;
+            post(env, cx, pr, &body, "rejected", Some(w), &|kind| matches!(kind, RecordKind::Rejected { k: n, sha } if *n == round && *sha == head))?;
             env.pubr.set_owner_block(pr.number, None).map_err(|e| Exit::End(pr_end(&e)))?;
             Ok(Some(Next::Again(format!("the product owner rejected {} (round {round}); the next pass builds the fixes", cx.head))))
         }
-        Outcome::Deferred(reason) => Err(defer(env, cx, pr, &reason, &shots, Some(&vjson))),
+        Outcome::Deferred(reason) => Err(defer(env, cx, pr, &reason, &shots, Some(&vjson), Some(w))),
     }
 }
