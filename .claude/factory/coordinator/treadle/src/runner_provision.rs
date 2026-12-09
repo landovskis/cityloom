@@ -594,7 +594,7 @@ mod tests {
             (position(&list, "root cp /home/agent/.claude/.credentials.json"), position(&list, "root python3"), position(&list, "user claude"));
         assert!(cred < make && make < claude, "{list:#?}");
         assert_eq!(scan_labels(&list[claude..]), ["root pkill", "root python3", "put /opt/treadle/scan/answer.txt", "root grep", "root sh"], "{list:#?}");
-        let (sh, count) = (position(&list, "root sh"), position(&list, "user git rev-list"));
+        let (sh, count) = (position(&list, "root sh"), position(&list, "user git --no-replace-objects"));
         assert!(claude < sh && sh < count, "the bundle scan is before the export: {list:#?}");
         // The answer file is the answer; the scan commands take no value from the sandbox's contents.
         let put = fake
@@ -635,7 +635,7 @@ mod tests {
         assert_eq!(reason(&run), "REFUSED credential scan: bundle");
         assert!(run.result.is_none() && run.bundle.is_none());
         let list = labels(&fake);
-        assert!(!list.contains(&"user git rev-list".to_string()) && !list.contains(&"get".to_string()), "{list:#?}");
+        assert!(!list.contains(&"user git --no-replace-objects".to_string()) && !list.contains(&"get".to_string()), "{list:#?}");
         assert_eq!(list.last().map(String::as_str), Some("remove"));
     }
 
@@ -648,7 +648,7 @@ mod tests {
         assert_eq!(reason(&run), "REFUSED credential scan: answer");
         assert!(run.result.is_none() && run.bundle.is_none());
         let list = labels(&fake);
-        assert!(!list.contains(&"user git rev-list".to_string()) && !list.contains(&"get".to_string()), "{list:#?}");
+        assert!(!list.contains(&"user git --no-replace-objects".to_string()) && !list.contains(&"get".to_string()), "{list:#?}");
         // Nowhere the run reports: the outcome, the result, the row, the sandbox's own name.
         assert!(!format!("{run:?}").contains(TOKEN));
         let row = store.attempts();
@@ -704,6 +704,42 @@ mod tests {
         let list = labels(&fake);
         assert_eq!(list.iter().filter(|l| *l == "root pkill").count(), 20);
         assert!(!list.iter().any(|l| l == "root grep" || l == "root sh" || l == "get"), "{list:#?}");
+    }
+
+    #[test]
+    fn the_export_bundles_exactly_the_scanned_commit_with_the_replace_refs_off() {
+        let (_dir, store) = new_store();
+        let mut fake = implementer_fake();
+        let scanned = "0123456789abcdef0123456789abcdef01234567".to_string();
+        fake.scan_head = scanned.clone();
+        let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+        assert_eq!(run.outcome, Outcome::Succeeded);
+        let gits: Vec<Vec<String>> = fake
+            .calls()
+            .into_iter()
+            .filter_map(|c| if let Call::Exec { argv, user: ExecUser::Uid(_), .. } = c { (argv[0] == "git").then_some(argv) } else { None })
+            .collect();
+        let range = format!("{BASE}..HEAD");
+        let expected: Vec<Vec<String>> = [
+            vec!["git", "--no-replace-objects", "update-ref", "--no-deref", "HEAD", &scanned],
+            vec!["git", "--no-replace-objects", "rev-list", "--count", &range],
+            vec!["git", "--no-replace-objects", "bundle", "create", "/tmp/out.bundle", &range],
+        ]
+        .iter()
+        .map(|c| c.iter().map(|a| a.to_string()).collect())
+        .collect();
+        assert_eq!(gits, expected, "every git of the export, as the restricted user, carries --no-replace-objects");
+        // The pin comes after the scan and before the count.
+        let list = labels(&fake);
+        assert!(position(&list, "root sh") < position(&list, "user git --no-replace-objects"), "{list:#?}");
+        // A scan that prints no commit (or something else) is no scan: no export.
+        for printed in ["", "not-a-sha", "ABCDEF0123456789abcdef0123456789abcdef01", "0123456789abcdef"] {
+            let mut fake = implementer_fake();
+            fake.scan_head = printed.into();
+            let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+            assert_eq!(reason(&run), "REFUSED credential scan: bundle", "{printed:?}");
+            assert!(!labels(&fake).iter().any(|l| l.starts_with("user git") || l == "get"));
+        }
     }
 
     #[test]

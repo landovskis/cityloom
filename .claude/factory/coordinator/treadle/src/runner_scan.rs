@@ -61,6 +61,9 @@ with os.fdopen(descriptor, "w") as handle:
 
 /// `sh -c` script run as root: `$1` the base, `$2` the repository, `$3` and `$5` the two lists, `$4` the scan directory.
 ///
+/// With the replace refs off (`--no-replace-objects`: `refs/replace/*` would otherwise make the scan walk other commits than the
+/// export holds). On a clean result it prints the commit it scanned, which the export bundles.
+///
 /// An OBJECT scan, not a diff: it runs no diff, textconv, attribute, filter or hook machinery. `rev-list --objects HEAD ^BASE` names
 /// every commit, tree and blob the export adds (a merge's own objects included, which a diff of a merge does not show), and
 /// `cat-file --batch` prints each object raw: a commit's every header (committer, extra headers) and message, a tree's file names,
@@ -74,7 +77,7 @@ export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/
 ids="$dir/ids.txt"; names="$dir/names.txt"; dump="$dir/objects.txt"
 clean() { rm -f "$ids" "$names" "$dump"; }
 g() {
-  git --git-dir="$repo/.git" -c safe.directory='*' -c core.fsmonitor= -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null \
+  git --no-replace-objects --git-dir="$repo/.git" -c safe.directory='*' -c core.fsmonitor= -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null \
       -c core.alternateRefsCommand= -c core.pager=cat -c core.sshCommand=false -c gpg.program=false -c credential.helper= "$@"
 }
 head=$(g rev-parse --verify --end-of-options "HEAD^{commit}") || { clean; exit 3; }
@@ -84,6 +87,8 @@ g cat-file --batch < "$ids" > "$dump" || { clean; exit 3; }
 grep -aFq -f "$list" -f "$list_after" "$dump"
 status=$?
 clean
+# Clean: the commit that was scanned, for the export to bundle exactly it.
+if [ "$status" -eq 1 ]; then printf '%s\n' "$head"; fi
 exit $status"#;
 
 /// Why a scan step stopped the run.
@@ -103,6 +108,21 @@ fn root(sandbox: &dyn Sandbox, name: &str, argv: &[String], place: &'static str)
         Err(SandboxError::Interrupted) => Err(Refusal::Interrupted),
         Err(_) => Err(Refusal::At(place)),
     }
+}
+
+/// `root` for a command whose standard output is read too.
+fn root_output(sandbox: &dyn Sandbox, name: &str, argv: &[String], place: &'static str) -> Result<(i32, String), Refusal> {
+    match sandbox.exec(name, ExecUser::Root, &[], None, argv, SCAN_TIMEOUT) {
+        Ok(output) => Ok((output.status, output.stdout)),
+        Err(SandboxError::Interrupted) => Err(Refusal::Interrupted),
+        Err(_) => Err(Refusal::At(place)),
+    }
+}
+
+/// A full commit id on a line of its own: what the object scan prints.
+fn printed_commit(stdout: &str) -> Option<String> {
+    let line = stdout.lines().rev().find(|l| !l.trim().is_empty())?.trim();
+    (matches!(line.len(), 40 | 64) && line.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))).then(|| line.to_string())
 }
 
 fn args(parts: &[&str]) -> Vec<String> {
@@ -126,7 +146,7 @@ const KILL_TRIES: u32 = 20;
 /// forks as fast as it is killed, or is stuck, refuses the run), makes the list of the credential's values again (a token the CLI
 /// refreshed during the run is in the files now; the first list stays too, in case the files were changed), then scans the answer
 /// and, when `export_base` is given, the objects of the commits about to be exported.
-pub(crate) fn scan_run(sandbox: &dyn Sandbox, uid: u32, name: &str, answer: &str, export_base: Option<&str>) -> Result<(), Refusal> {
+pub(crate) fn scan_run(sandbox: &dyn Sandbox, uid: u32, name: &str, answer: &str, export_base: Option<&str>) -> Result<Option<String>, Refusal> {
     let uid = uid.to_string();
     let mut none_left = false;
     for _ in 0..KILL_TRIES {
@@ -156,12 +176,41 @@ pub(crate) fn scan_run(sandbox: &dyn Sandbox, uid: u32, name: &str, answer: &str
     if root(sandbox, name, &args(&["grep", "-aFq", "-f", LIST_PATH, "-f", LIST_AFTER_PATH, ANSWER_PATH]), "answer")? != 1 {
         return Err(Refusal::At("answer"));
     }
-    if let Some(base) = export_base
-        && root(sandbox, name, &args(&["sh", "-c", OBJECT_SCRIPT, "sh", base, CLONE, LIST_PATH, SCAN_DIR, LIST_AFTER_PATH]), "bundle")? != 1
-    {
+    let Some(base) = export_base else { return Ok(None) };
+    let (status, printed) = root_output(sandbox, name, &args(&["sh", "-c", OBJECT_SCRIPT, "sh", base, CLONE, LIST_PATH, SCAN_DIR, LIST_AFTER_PATH]), "bundle")?;
+    if status != 1 {
         return Err(Refusal::At("bundle"));
     }
-    Ok(())
+    // The commit that was scanned: no commit printed is no scan.
+    printed_commit(&printed).map(Some).ok_or(Refusal::At("bundle"))
+}
+
+/// The git commands of the export, run by the restricted user in the clone.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct ExportSteps {
+    /// Points `HEAD` at the scanned commit (detached); none for an export that was not scanned.
+    pub pin: Option<Vec<String>>,
+    pub count: Vec<String>,
+    pub bundle: Vec<String>,
+}
+
+/// The export of `BASE..HEAD` into `bundle_path`. With a scanned commit (`tip`), `HEAD` is first pinned to it and every git carries
+/// `--no-replace-objects`, so that what is bundled is the commit that was scanned (not what a replace ref or a moved `HEAD` says).
+/// The bundle's one ref stays `HEAD`, as the import requires. Without one, the plain commands the other stations have always had.
+pub(crate) fn export_steps(base: &str, tip: Option<&str>, bundle_path: &str) -> ExportSteps {
+    let range = format!("{base}..HEAD");
+    let Some(tip) = tip else {
+        return ExportSteps {
+            pin: None,
+            count: args(&["git", "rev-list", "--count", &range]),
+            bundle: args(&["git", "bundle", "create", bundle_path, &range]),
+        };
+    };
+    ExportSteps {
+        pin: Some(args(&["git", "--no-replace-objects", "update-ref", "--no-deref", "HEAD", tip])),
+        count: args(&["git", "--no-replace-objects", "rev-list", "--count", &range]),
+        bundle: args(&["git", "--no-replace-objects", "bundle", "create", bundle_path, &range]),
+    }
 }
 
 #[cfg(test)]
@@ -207,7 +256,13 @@ mod tests {
     }
 
     fn run_diff(repo: &std::path::Path, base: &str, list: &std::path::Path, scan: &std::path::Path) -> i32 {
-        Command::new("sh").args(["-c", OBJECT_SCRIPT, "sh", base]).arg(repo).arg(list).arg(scan).arg(list).output().unwrap().status.code().unwrap()
+        run_object_scan(repo, base, list, scan).0
+    }
+
+    /// The script's exit status and what it printed on standard output.
+    fn run_object_scan(repo: &std::path::Path, base: &str, list: &std::path::Path, scan: &std::path::Path) -> (i32, String) {
+        let out = Command::new("sh").args(["-c", OBJECT_SCRIPT, "sh", base]).arg(repo).arg(list).arg(scan).arg(list).output().unwrap();
+        (out.status.code().unwrap(), String::from_utf8(out.stdout).unwrap())
     }
 
     /// A throwaway repository with one base commit; `git` runs a command in it as a fixed identity.
@@ -374,6 +429,84 @@ mod tests {
         repo.git(&["update-ref", "HEAD", &sha]);
         assert!(!repo.git(&["log", "-1", "--format=%B"]).contains(TOKEN));
         repo
+    }
+
+    #[test]
+    fn a_clean_scan_prints_the_scanned_commit_and_nothing_else_and_a_hit_prints_nothing() {
+        let repo = repo();
+        repo.write("a.txt", b"one\ntwo\n");
+        repo.commit("clean");
+        let head = repo.git(&["rev-parse", "HEAD"]);
+        assert_eq!(run_object_scan(&repo.path(), &repo.base, &repo.list(), &repo.scan_dir()), (1, format!("{head}\n")));
+        repo.write("b.txt", format!("{TOKEN}\n").as_bytes());
+        repo.commit("dirty");
+        assert_eq!(run_object_scan(&repo.path(), &repo.base, &repo.list(), &repo.scan_dir()), (0, String::new()));
+    }
+
+    /// A clean commit Y and a dirty commit X (adds the token) on top of the base, and `git replace X Y`.
+    fn replaced() -> (Repo, String, String) {
+        let repo = repo();
+        repo.write("a.txt", b"one\nclean\n");
+        repo.commit("clean");
+        let clean = repo.git(&["rev-parse", "HEAD"]);
+        repo.git(&["reset", "-q", "--hard", &repo.base]);
+        repo.write("b.txt", format!("{TOKEN}\n").as_bytes());
+        repo.commit("dirty");
+        let dirty = repo.git(&["rev-parse", "HEAD"]);
+        repo.git(&["replace", &dirty, &clean]);
+        (repo, dirty, clean)
+    }
+
+    fn run_steps(repo: &Repo, argv: &[String]) -> String {
+        let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
+        repo.git(&args)
+    }
+
+    #[test]
+    fn a_replace_ref_neither_hides_the_value_from_the_scan_nor_changes_what_is_bundled() {
+        let (repo, dirty, clean) = replaced();
+        // The replacement is honoured by a plain git: the clean commit is what HEAD shows.
+        assert_eq!(repo.git(&["rev-parse", "HEAD"]), dirty);
+        assert!(!repo.git(&["cat-file", "-p", &dirty]).contains("dirty"), "git shows the replacement");
+        let (code, printed) = run_object_scan(&repo.path(), &repo.base, &repo.list(), &repo.scan_dir());
+        assert_eq!((code, printed.as_str()), (0, ""), "the value is found behind the replace ref");
+        // Had the scan been clean, the export is exactly the scanned commit, made with the replace refs off.
+        let steps = export_steps(&repo.base, Some(&dirty), "/unused");
+        assert!(steps.count.contains(&"--no-replace-objects".to_string()) && steps.bundle.contains(&"--no-replace-objects".to_string()));
+        assert!(steps.pin.as_ref().unwrap().contains(&"--no-replace-objects".to_string()));
+        assert!(steps.pin.as_ref().unwrap().contains(&dirty));
+        let bundle = repo.dir.path().join("out.bundle");
+        let mut bundle_steps = steps.bundle.clone();
+        *bundle_steps.iter_mut().find(|a| *a == "/unused").unwrap() = bundle.display().to_string();
+        let _ = clean;
+        run_steps(&repo, steps.pin.as_ref().unwrap());
+        run_steps(&repo, &bundle_steps);
+        assert_eq!(repo.git(&["bundle", "list-heads", &bundle.display().to_string()]), format!("{dirty} HEAD"));
+    }
+
+    #[test]
+    fn what_is_bundled_is_the_scanned_commit_even_if_head_moves_after_the_scan() {
+        let repo = repo();
+        repo.write("a.txt", b"one\ntwo\n");
+        repo.commit("scanned");
+        let scanned = repo.git(&["rev-parse", "HEAD"]);
+        let (code, printed) = run_object_scan(&repo.path(), &repo.base, &repo.list(), &repo.scan_dir());
+        assert_eq!((code, printed.trim()), (1, scanned.as_str()));
+        // After the scan, a commit with the value is made and HEAD moves to it.
+        repo.write("b.txt", format!("{TOKEN}\n").as_bytes());
+        repo.commit("late");
+        assert_ne!(repo.git(&["rev-parse", "HEAD"]), scanned);
+        let bundle = repo.dir.path().join("out.bundle").display().to_string();
+        let steps = export_steps(&repo.base, Some(&scanned), &bundle);
+        run_steps(&repo, steps.pin.as_ref().unwrap());
+        assert_eq!(run_steps(&repo, &steps.count), "1");
+        run_steps(&repo, &steps.bundle);
+        assert_eq!(repo.git(&["bundle", "list-heads", &bundle]), format!("{scanned} HEAD"));
+        // An export that was not scanned (the other stations) is the plain commands it always was.
+        let plain = export_steps(&repo.base, None, &bundle);
+        assert_eq!(plain.pin, None);
+        assert_eq!(plain.count, ["git", "rev-list", "--count", &format!("{}..HEAD", repo.base)]);
+        assert_eq!(plain.bundle, ["git", "bundle", "create", &bundle, &format!("{}..HEAD", repo.base)]);
     }
 
     #[test]

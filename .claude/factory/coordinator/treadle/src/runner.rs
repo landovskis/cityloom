@@ -25,7 +25,7 @@ use treadle_core::triage;
 use crate::claude_cmd::{StationCommand, UNSET_ENV, allowed_tools, build, new_nonce, station_prompt, writes};
 use crate::config::RunnerConfig;
 use crate::runner_provision::{Provisioning, Role, provision_model_sandbox};
-use crate::runner_scan::{Refusal, scan_run};
+use crate::runner_scan::{Refusal, export_steps, scan_run};
 use crate::sandbox::{CREATE_TIMEOUT, ExecUser, QUICK_TIMEOUT, Sandbox, SandboxError, SandboxSpec, TRANSFER_TIMEOUT};
 use crate::store::{StationAttempt, Store};
 
@@ -591,7 +591,9 @@ fn execute(
     match sandbox.exec(name, ExecUser::Uid(cfg.restricted_uid), &env, Some(clone.as_str()), &claude_argv(command, cfg.timeout_seconds), timeout) {
         Ok(output) => {
             let mut body = interpret(job, check, output.status, &output.stdout, parse);
-            // A provisioned station's answer and commits are scanned for the model's credential before anything leaves.
+            // A provisioned station's answer and commits are scanned for the model's credential before anything leaves; the commit
+            // that was scanned is the one that is exported.
+            let mut scanned: Option<String> = None;
             if job.provision.is_some()
                 && let Some(result) = &body.result
             {
@@ -600,19 +602,21 @@ fn execute(
                     other => other.to_string(),
                 };
                 let base = job.export_from.as_deref().filter(|_| result.get("question").is_none());
-                if let Err(refusal) = scan_run(sandbox, cfg.restricted_uid, name, &answer, base) {
-                    match refusal {
-                        Refusal::Interrupted => {
-                            let (reason, detail) = interrupted_run();
-                            body.fail(reason, detail);
-                        }
-                        Refusal::At(place) => body.fail(format!("REFUSED credential scan: {place}"), format!("credential scan refused the {place}")),
+                match scan_run(sandbox, cfg.restricted_uid, name, &answer, base) {
+                    Ok(tip) => scanned = tip,
+                    Err(Refusal::Interrupted) => {
+                        let (reason, detail) = interrupted_run();
+                        body.fail(reason, detail);
+                        return body;
                     }
-                    return body;
+                    Err(Refusal::At(place)) => {
+                        body.fail(format!("REFUSED credential scan: {place}"), format!("credential scan refused the {place}"));
+                        return body;
+                    }
                 }
             }
             match &job.export_from {
-                Some(base) => export_bundle(sandbox, cfg, job, name, &clone, &env, base, body),
+                Some(base) => export_bundle(sandbox, cfg, job, name, &clone, &env, base, scanned.as_deref(), body),
                 None => body,
             }
         }
@@ -661,18 +665,31 @@ fn export_bundle(
     clone: &str,
     env: &[(String, String)],
     base: &str,
+    scanned: Option<&str>,
     mut body: Body,
 ) -> Body {
     let answered = body.outcome == Outcome::Succeeded && body.result.as_ref().is_some_and(|v| v.get("question").is_none());
     if !answered {
         return body;
     }
-    let range = format!("{base}..HEAD");
-    let run = |argv: &[&str]| {
-        let argv: Vec<String> = argv.iter().map(|a| a.to_string()).collect();
-        sandbox.exec(name, ExecUser::Uid(cfg.restricted_uid), env, Some(clone), &argv, STEP_TIMEOUT)
-    };
-    let counted = match run(&["git", "rev-list", "--count", &range]) {
+    let steps = export_steps(base, scanned, BUNDLE_PATH);
+    let run = |argv: &[String]| sandbox.exec(name, ExecUser::Uid(cfg.restricted_uid), env, Some(clone), argv, STEP_TIMEOUT);
+    // A scanned commit is pinned first: HEAD is then exactly what was scanned, whatever has moved it since.
+    if let Some(pin) = &steps.pin {
+        match run(pin) {
+            Ok(output) if output.status == 0 => {}
+            Err(SandboxError::Interrupted) => {
+                let (reason, detail) = interrupted_run();
+                body.fail(reason, detail);
+                return body;
+            }
+            _ => {
+                body.fail("the scanned commit could not be pinned in the sandbox", "the scanned commit could not be pinned");
+                return body;
+            }
+        }
+    }
+    let counted = match run(&steps.count) {
         Ok(output) if output.status == 0 => output.stdout.trim().parse::<u64>().ok(),
         Err(SandboxError::Interrupted) => {
             let (reason, detail) = interrupted_run();
@@ -684,7 +701,7 @@ fn export_bundle(
     match counted {
         None => body.fail("the commits could not be counted in the sandbox", "the commits could not be counted"),
         Some(0) => {}
-        Some(_) => match run(&["git", "bundle", "create", BUNDLE_PATH, &range]) {
+        Some(_) => match run(&steps.bundle) {
             Ok(output) if output.status == 0 => match sandbox.get_file(name, BUNDLE_PATH, job.max_bundle_bytes) {
                 Ok(bytes) => body.bundle = Some(bytes),
                 Err(SandboxError::Interrupted) => {

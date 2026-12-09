@@ -37,6 +37,8 @@ pub(crate) struct Fake {
     pub(crate) pkill_status: i32,
     /// What `pgrep -u` exits with: 1 finds nobody, 0 finds a survivor.
     pub(crate) pgrep_status: i32,
+    /// The commit the credential scan of a clean range prints.
+    pub(crate) scan_head: String,
     /// Index of a setup command that fails with this status.
     pub(crate) setup_fails_at: Option<(usize, i32)>,
     /// What `create` answers.
@@ -71,6 +73,7 @@ impl Fake {
             lists_what_is_asked: false,
             pkill_status: 0,
             pgrep_status: 1,
+            scan_head: "89abcdef0123456789abcdef0123456789abcdef".to_string(),
             setup_fails_at: None,
             create: Ok(()),
             shielded: RefCell::default(),
@@ -139,10 +142,13 @@ impl Sandbox for Fake {
             (ExecUser::Root, "bash") => Ok(ExecOutput { status: 0, stdout: self.provision_stdout.clone(), stderr: String::new() }),
             (ExecUser::Uid(_), "cargo" | "npm") => ok,
             (ExecUser::Uid(_), "timeout") => self.claude.clone(),
-            (ExecUser::Uid(_), "git") if argv[1] == "rev-list" => Ok(ExecOutput { status: 0, stdout: format!("{}\n", self.commits), stderr: String::new() }),
-            (ExecUser::Uid(_), "git") if argv[1] == "bundle" => ok,
+            (ExecUser::Uid(_), "git") if git_command(argv) == "rev-list" => {
+                Ok(ExecOutput { status: 0, stdout: format!("{}\n", self.commits), stderr: String::new() })
+            }
+            (ExecUser::Uid(_), "git") if matches!(git_command(argv), "bundle" | "update-ref") => ok,
             // The credential scan: grep exits 1 for no match, and so does the `sh` script that ends in it.
-            (ExecUser::Root, "grep" | "sh") => Ok(ExecOutput { status: 1, stdout: String::new(), stderr: String::new() }),
+            (ExecUser::Root, "sh") => Ok(ExecOutput { status: 1, stdout: format!("{}\n", self.scan_head), stderr: String::new() }),
+            (ExecUser::Root, "grep") => Ok(ExecOutput { status: 1, stdout: String::new(), stderr: String::new() }),
             (ExecUser::Root, "pgrep") => Ok(ExecOutput { status: self.pgrep_status, stdout: String::new(), stderr: String::new() }),
             (ExecUser::Root, "pkill") => Ok(ExecOutput { status: self.pkill_status, stdout: String::new(), stderr: String::new() }),
             (ExecUser::Root, _) => match self.setup_fails_at {
@@ -249,3 +255,8 @@ pub(crate) fn execs_of(fake: &Fake, user: ExecUser) -> Vec<Vec<String>> {
 }
 
 pub(crate) const WORKSPACE: &str = "/work/clm-12";
+
+/// The git subcommand of an argument vector (after `git` and its global options).
+fn git_command(argv: &[String]) -> &str {
+    argv.iter().skip(1).find(|a| !a.starts_with("--")).map_or("", String::as_str)
+}
