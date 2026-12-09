@@ -8,6 +8,7 @@ mod deploy_pass;
 mod evidence;
 mod faults_gate;
 mod gate_cmd;
+mod gate_sandbox;
 mod git_host;
 mod gitfacts;
 mod github;
@@ -935,6 +936,10 @@ fn run_intake(args: &Args, opts: &intake_pass::IntakeOpts) -> Result<bool, Strin
 fn run(args: &[String]) -> Result<bool, String> {
     if args.first().map(String::as_str) == Some("implement") {
         return implement_cmd::run(args);
+    }
+    if args.first().map(String::as_str) == Some("gate-sandbox") {
+        // Hidden: run by the code flow's steps, never by a person. Exit 0 and 1 are the gate's own; anything else is 2.
+        return gate_sandbox::run_cli(args);
     }
     let args = parse(args)?;
     if let Some(opts) = &args.intake {
