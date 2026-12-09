@@ -99,7 +99,7 @@ fn hex(value: &str) -> bool {
 }
 
 /// A base the gate takes as a revision: not empty, not an option, no space or control character.
-fn plain_ref(value: &str) -> bool {
+pub(crate) fn plain_ref(value: &str) -> bool {
     !value.is_empty() && !value.starts_with('-') && !value.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 

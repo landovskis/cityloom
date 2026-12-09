@@ -9,6 +9,7 @@ mod evidence;
 mod evidence_app;
 mod faults_gate;
 mod gate_cmd;
+mod gate_cmd_accept;
 mod gate_cmd_sandbox;
 mod gate_sandbox;
 mod git_host;
