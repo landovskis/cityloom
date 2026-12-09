@@ -3,18 +3,22 @@
 //! Each step of the flow is built by its own task of phase 2f. Until it is, it is a hand-back to a person: the pass never
 //! skips a code step silently, and never ends an action as if the issue had moved when nothing was done.
 //!
-//! Built: the red step (`red`: the red test-writer and the red gate). What the steps share is here: how a gate's state is
-//! judged (`judged`) and the push as the App (`push`), which the green step is the first to use: the red commit stays local, so
-//! origin first sees the branch at green and a plain push suffices (no leased force-push exists for a first push).
+//! Built: the red step (`red`: the red test-writer and the red gate) and the implement and green step (`green`: the implementer
+//! and the green gate). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
+//! the actions, and the push as the App (`push`), which the green step is the first to use: the red commit stays local, so origin
+//! first sees the branch at green and a plain push suffices (no leased force-push exists for a first push).
 //!
 //! A code step never owes the workspace's setup again: that would run the BRANCH's `justfile` on the host (`just setup`), and
 //! the host never runs branch code. A gate that is refused for a site that is not set up is handed back with its own words.
 
+use std::path::PathBuf;
+
 use treadle_core::implement::Step;
 
-use super::{Ctx, End, GateState, ImplementEnv, NO_VERDICT, Next, PushOutcome, bump, hand_back, shown};
+use super::{Ctx, End, GateState, ImplementEnv, NO_VERDICT, Next, PushOutcome, bump, failed, findings_text, hand_back, shown};
 use crate::gate_cmd::GateVerdict;
 
+pub(super) mod green;
 mod red;
 
 /// The words of a step in a hand-back.
@@ -39,10 +43,54 @@ pub(super) fn act_code(env: &ImplementEnv, cx: &Ctx, step: Step) -> Result<Next,
     match step {
         Step::RedBuild => return red::build(env, cx, None),
         Step::RedGate => return red::gate(env, cx),
+        // The review's findings go to the implementer; an evidence gap or a rejection's text will too (later tasks pass them as `problems`).
+        Step::ImplementBuild { findings } => {
+            let problems = if findings { Some(findings_text(env, cx)?) } else { None };
+            return green::build(env, cx, problems.as_deref());
+        }
+        // Task 22 passes the rejections a round answers; an ordinary round answers none.
+        Step::GreenGate => return green::gate(env, cx, &[]),
         _ => {}
     }
     let why = format!("code flow: {} is not built yet", name(step));
     hand_back(env, cx.id, &env.cfg.needs_review_label, None, &why).map(|()| Next::End(End::HandedBack(why)))
+}
+
+/// The most of a station's notes that are kept and recorded, in characters.
+const NOTES_CAP: usize = 8 * 1024;
+
+/// The station's notes cut to `NOTES_CAP` characters.
+fn capped(notes: &str) -> String {
+    match notes.char_indices().nth(NOTES_CAP) {
+        Some((at, _)) => format!("{}\n[cut]", &notes[..at]),
+        None => notes.to_string(),
+    }
+}
+
+/// Where a station's notes of its last round are kept between the actions, because the record is posted by a later one.
+fn notes_path(env: &ImplementEnv, id: &str, file: &str) -> Result<PathBuf, End> {
+    let implement = env.cfg.implement().map_err(|p| End::Failed(format!("[implement] does not load: {}", p.join("; "))))?;
+    let number = crate::workspace::issue_number(id).ok_or_else(|| End::Failed(format!("{id} has no issue number")))?;
+    Ok(implement.scratch_dir.join(format!("clm-{number}")).join(file))
+}
+
+/// The notes kept in `file` (none when it left none).
+fn load_notes(env: &ImplementEnv, id: &str, file: &str) -> Result<String, End> {
+    let path = notes_path(env, id, file)?;
+    match std::fs::read_to_string(&path) {
+        Ok(text) => Ok(text),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(e) => failed(format!("{} cannot be read: {e}", path.display())),
+    }
+}
+
+fn save_notes(env: &ImplementEnv, id: &str, file: &str, notes: &str) -> Result<(), End> {
+    let path = notes_path(env, id, file)?;
+    let fail = |e: &dyn std::fmt::Display| End::Failed(format!("{} cannot be written: {e}", path.display()));
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| fail(&e))?;
+    }
+    crate::implement_real::write_private(&path, notes).map_err(|e| fail(&e))
 }
 
 /// Text of a gate's output that cannot forge a factory record line or ping anyone: a line that opens a record is quoted and an `@`
@@ -76,9 +124,12 @@ pub(super) fn judged(env: &ImplementEnv, id: &str, name: &str, state: GateState)
     match state {
         GateState::Running => Err(End::Waiting(format!("the {name} gate is running"))),
         GateState::Busy => Err(End::Waiting("the heavy steps are at their limit; the gate starts next pass".to_string())),
-        GateState::Unverified(why) => {
-            Err(ends(env, id, label, &format!("The {name} gate's old process cannot be shown to be Treadle's own, so nothing was stopped or started: {why}")))
-        }
+        GateState::Unverified(why) => Err(ends(
+            env,
+            id,
+            label,
+            &format!("The {name} gate's old process cannot be shown to be Treadle's own, so nothing was stopped or started: {}", defused(&why)),
+        )),
         GateState::Error(why) => Err(End::Failed(format!("the {name} gate: {why}"))),
         GateState::Done { verdict: GateVerdict::Pass, report } => Ok(Judged::Pass(report)),
         GateState::Done { verdict: GateVerdict::Fail(out), .. } => Ok(Judged::Fail(out)),
@@ -105,7 +156,6 @@ pub(super) fn judged(env: &ImplementEnv, id: &str, name: &str, state: GateState)
 
 /// Pushes the branch as the App unless origin already has the head (a pass killed after the push). A rejected push is handed
 /// back: it is never forced.
-#[allow(dead_code)] // the green step pushes (a later task of phase 2f); the red step does not
 pub(super) fn push(env: &ImplementEnv, cx: &Ctx) -> Result<(), End> {
     match env.pubr.remote_head(&cx.ws.dir, &cx.raw.branch) {
         Ok(Some(head)) if head == cx.head => Ok(()),

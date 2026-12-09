@@ -12,7 +12,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
-use treadle_core::code_answers::RedAnswer;
+use treadle_core::code_answers::{ImplementAnswer, RedAnswer};
 use treadle_core::facts::IssueKey;
 use treadle_core::implement_answers::{self as answers, EvidenceAnswer, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
 use treadle_core::import_check::{ImportLimits, Mode, parse_raw_diff};
@@ -28,8 +28,8 @@ use crate::gate_cmd_sandbox::Steps;
 use crate::git_host::GitHost;
 use crate::github_write::{Found, PrError, PrWrite, Pub, PushOutcome};
 use crate::implement_pass::{
-    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, GreenReq, ImplementStations, Publisher, Ran, Shot, TestsReq, WorkGit,
-    Written,
+    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, GreenReq, ImplementStations, Publisher, Ran, RedCtx, Shot, TestsReq,
+    WorkGit, Written,
 };
 use crate::import::{ImportCtx, ImportRefusal, Imported, import_bundle};
 use crate::intake_pass::{STOP_LIMIT, STOP_LOGIN, Stop, is_bad_answer};
@@ -402,6 +402,10 @@ impl ImplementStations for ClaudeImplementStations<'_> {
     fn red_test_writer(&self, brief: &Brief, problems: Option<&str>) -> Ran<Written<RedAnswer>> {
         self.red(brief, problems)
     }
+
+    fn implement(&self, brief: &Brief, red: &RedCtx, problems: Option<&str>) -> Ran<Written<ImplementAnswer>> {
+        self.green(brief, red, problems)
+    }
 }
 
 // --------------------------------------------------------------------------------------------------------- gates
@@ -521,6 +525,11 @@ impl WorkGit for HostWork<'_> {
         let fork = git.merge_base(&base, "HEAD").map_err(|e| e.to_string())?;
         let raw = git.diff_raw(&fork, "HEAD").map_err(|e| e.to_string())?;
         existing_changed(&raw)
+    }
+
+    fn last_red_commit(&self, dir: &Path, key: &str) -> Option<String> {
+        let base = format!("origin/{}", self.cfg.github_base);
+        crate::gitfacts::GitFacts::new(self.cfg.worktrees.clone()).last_red_commit(dir, key, &base)
     }
 }
 

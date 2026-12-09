@@ -24,7 +24,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use treadle_core::claude::redact;
-use treadle_core::code_answers::RedAnswer;
+use treadle_core::code_answers::{ImplementAnswer, RedAnswer};
 use treadle_core::facts::{IssueFacts, RawIssue};
 use treadle_core::implement::{RoundK, Step, issue_flow, latest_plan, latest_review, next_step, review_round};
 use treadle_core::implement_answers::{EvidenceAnswer, EvidenceVerdict, ReviewVerdict, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
@@ -70,8 +70,11 @@ const NOCATCH: &str = "tests-nocatch";
 pub const RED: &str = "red";
 /// Code flow: the product owner's rejections (`rounds.accept`); a third one is deferred to a person.
 pub const ACCEPT: &str = "accept";
+/// Code flow: green gate failures that say a test or a guarded file changed since the red commit (sent back once, then handed back).
+pub const GREEN_GUARDED: &str = "green-guarded";
 /// Every counter a person's "continue" resets (the merge station's included).
-const COUNTERS: [&str; 11] = [GREEN, EVIDENCE, SITE_SETUP, NO_VERDICT, NOCATCH, RED, ACCEPT, "merge-fix", "merge-main", "merge-rerun", "merge-wait"];
+const COUNTERS: [&str; 12] =
+    [GREEN, EVIDENCE, SITE_SETUP, NO_VERDICT, NOCATCH, RED, ACCEPT, GREEN_GUARDED, "merge-fix", "merge-main", "merge-rerun", "merge-wait"];
 
 // ------------------------------------------------------------------------------------------------------- the seams
 
@@ -141,6 +144,15 @@ pub trait ImplementStations {
     /// The code flow's red test-writer: writes the failing tests and their stubs as the red commit (`Factory-Red: <key>`).
     /// `problems` is the red gate's report, `None` on the first round.
     fn red_test_writer(&self, brief: &Brief, problems: Option<&str>) -> Ran<Written<RedAnswer>>;
+    /// The code flow's implementer (green): fills in the red commit's stubs. `problems` is the green gate's report or the round's
+    /// findings (the review's, the evidence's gaps or a rejection's), `None` on the first round.
+    fn implement(&self, brief: &Brief, red: &RedCtx, problems: Option<&str>) -> Ran<Written<ImplementAnswer>>;
+}
+
+/// What the implementer is given of the red step: the red commit and the red gate's report on it.
+pub struct RedCtx<'a> {
+    pub sha: &'a str,
+    pub report: &'a str,
 }
 
 /// The issue's worktree and what comes out of a station's bundle.
@@ -151,6 +163,9 @@ pub trait WorkGit {
     fn import(&self, dir: &Path, mode: Mode, bundle: &[u8], expect_head: &str, ctx: &ImportCtx) -> Result<Imported, ImportRefusal>;
     /// The paths the branch changes against `origin/<base>` that exist at the head: a deleted path is not in it.
     fn changed_files(&self, dir: &Path) -> Result<Vec<String>, String>;
+    /// The last commit of the branch (after `origin/<base>`) whose message has the line `Factory-Red: <key>`: the red commit as it is
+    /// after any rebase. `None` when the history has none.
+    fn last_red_commit(&self, dir: &Path, key: &str) -> Option<String>;
 }
 
 /// A gate's state this pass.
@@ -189,7 +204,6 @@ pub struct TestsReq<'a> {
 }
 
 /// The green gate's request: the red gate's, and the red commit it is run against (`--red`).
-#[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
 pub struct GreenReq<'a> {
     pub gate: &'a GateReq<'a>,
     pub red_sha: &'a str,
@@ -202,7 +216,6 @@ pub trait Gates {
     /// The red gate (the code flow's failing tests), as `docs` but in the gate sandbox. `req.database_url` is ignored.
     fn red(&self, req: &GateReq) -> GateState;
     /// The green gate, as `red`, against `red_sha`.
-    #[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
     fn green(&self, req: &GreenReq) -> GateState;
     /// The tests gate, as `docs`. A `Done` report is the gate's BRIEF report (no fault named); the full one is `full_report`.
     fn tests(&self, req: &TestsReq) -> GateState;

@@ -24,7 +24,6 @@ impl GitFacts {
     /// The last commit on `<base>..HEAD` in `dir` (the issue's own worktree) whose message has the line
     /// `Factory-Red: <key>`: the red commit as it is after any rebase, which gives it a new sha. `None` when there is none
     /// or `key` is not `CLM-<digits>` or `base` is not a plain revision.
-    #[allow(dead_code)] // the code flow's green gate passes it to `--red` (a later task of phase 2f)
     pub fn last_red_commit(&self, dir: &Path, key: &str, base: &str) -> Option<String> {
         if base.is_empty() || base.starts_with(['-', '+']) || base.contains(['\0', '\n', ' ']) {
             return None;

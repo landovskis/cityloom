@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use treadle_core::approval::Review;
-use treadle_core::code_answers::RedAnswer;
+use treadle_core::code_answers::{ImplementAnswer, RedAnswer};
 use treadle_core::implement_answers::{EvidenceAnswer, ReviewerAnswer, TestWriterAnswer, WriterAnswer};
 use treadle_core::import_check::{ImportLimits, Mode};
 use treadle_core::pr_text::PrInput;
@@ -35,7 +35,7 @@ use crate::implement_gh::AppGh;
 use crate::implement_pass::to_review::{PrReading, ReviewReads};
 use crate::implement_pass::{
     Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, GreenReq, ImplementEnv, ImplementOpts, ImplementReport, ImplementStations,
-    PrepareReq, Preparer, Publisher, Ran, TestsReq, WorkGit, Written, implement_once, render_report,
+    PrepareReq, Preparer, Publisher, Ran, RedCtx, TestsReq, WorkGit, Written, implement_once, render_report,
 };
 use crate::implement_real::{ClaudeImplementStations, HostCapturer, HostPub, HostWork};
 use crate::import::{ImportCtx, ImportRefusal, Imported};
@@ -551,6 +551,9 @@ impl ImplementStations for Idle {
     fn red_test_writer(&self, _: &Brief, _: Option<&str>) -> Ran<Written<RedAnswer>> {
         Ran::Failed(IDLE.to_string())
     }
+    fn implement(&self, _: &Brief, _: &RedCtx, _: Option<&str>) -> Ran<Written<ImplementAnswer>> {
+        Ran::Failed(IDLE.to_string())
+    }
 }
 
 impl WorkGit for Idle {
@@ -565,6 +568,9 @@ impl WorkGit for Idle {
     }
     fn changed_files(&self, _: &Path) -> Result<Vec<String>, String> {
         idle()
+    }
+    fn last_red_commit(&self, _: &Path, _: &str) -> Option<String> {
+        None
     }
 }
 

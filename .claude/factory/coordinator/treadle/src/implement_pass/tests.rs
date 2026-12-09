@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 use treadle_core::approval::Review;
-use treadle_core::code_answers::{RedAnswer, RedDone};
+use treadle_core::code_answers::{ImplementAnswer, ImplementDone, RedAnswer, RedDone};
 use treadle_core::facts::{IssueKey, PrFacts, WorktreeFacts};
 use treadle_core::implement_answers::{Bug, Finding as AnswerFinding, Proof, TestWriterDone, WriterDone};
 use treadle_core::record::Comment;
@@ -68,6 +68,8 @@ struct State {
     pr_url: Option<String>,
     body_pending: bool,
     push_rejected: bool,
+    /// A push moves the open PR's head (GitHub's own doing).
+    pr_follows_push: bool,
     import_refused: bool,
     read_fail: bool,
     worktree_fail: bool,
@@ -83,6 +85,10 @@ struct State {
     replans: VecDeque<Ran<String>>,
     /// The code flow's red test-writer.
     red_writers: VecDeque<Ran<Written<RedAnswer>>>,
+    /// The code flow's implementer.
+    implementers: VecDeque<Ran<Written<ImplementAnswer>>>,
+    /// What the history says of the red commit by its trailer: `None` is the newest red record's sha, `Some(None)` is no such commit.
+    trailer: Option<Option<String>>,
     faults: VecDeque<FaultsOutcome>,
     /// The full report the tests gate keeps in its file.
     full_report: Option<String>,
@@ -141,6 +147,10 @@ struct World {
     plan_checked: RefCell<Vec<String>>,
     /// What the red test-writer was asked: the problems it was sent back with, and the brief's head and port.
     red_asked: RefCell<Vec<(Option<String>, String, u16)>>,
+    /// What the implementer was asked: the problems it was sent back with, the red commit and the red gate's report it was given.
+    implement_asked: RefCell<Vec<(Option<String>, String, String)>>,
+    /// The `--red` of each green gate run.
+    green_reds: RefCell<Vec<String>>,
     /// Each import: its mode, the plan it was given and the red key.
     imports: RefCell<Vec<(Mode, String, Option<String>)>>,
     dir: std::path::PathBuf,
@@ -206,6 +216,8 @@ impl World {
             replan_seen: RefCell::default(),
             plan_checked: RefCell::default(),
             red_asked: RefCell::default(),
+            implement_asked: RefCell::default(),
+            green_reds: RefCell::default(),
             imports: RefCell::default(),
             dir: dir.to_path_buf(),
         };
@@ -312,11 +324,14 @@ impl GitSource for World {
         if s.worktree_fail {
             return Err(SourceError::Command("not a repository".into()));
         }
+        // The commits of red records are in the history (the red commit stays in the branch), and then it has the trailer too.
+        let reds: Vec<String> =
+            s.comments.iter().filter_map(parse_record).filter_map(|r| if let RecordKind::Red { sha } = r.kind { Some(sha) } else { None }).collect();
         Ok(s.wt.as_ref().map(|head| WorktreeFacts {
             head: head.clone(),
             commits_after_base: *head != sha(0),
-            history: [head.clone()].into(),
-            red_trailer: false,
+            history: std::iter::once(head.clone()).chain(reds.iter().cloned()).collect(),
+            red_trailer: !reds.is_empty(),
         }))
     }
 }
@@ -452,6 +467,27 @@ impl ImplementStations for World {
             bundle: Some(vec![1, 2, 3]),
         })
     }
+
+    fn implement(&self, brief: &Brief, red: &RedCtx, problems: Option<&str>) -> Ran<Written<ImplementAnswer>> {
+        self.call("implement");
+        self.implement_asked.borrow_mut().push((problems.map(str::to_string), red.sha.to_string(), red.report.to_string()));
+        assert!(!brief.plan.is_empty());
+        let mut s = self.s.borrow_mut();
+        if let Some(run) = s.implementers.pop_front() {
+            return run;
+        }
+        let next = sha(s.made + 1);
+        let head = if s.head_lie { sha(99) } else { next.clone() };
+        Ran::Done(Written {
+            answer: ImplementAnswer::Done(ImplementDone {
+                head,
+                commits: vec![format!("{next} Make it")],
+                checks: "just test: ok".into(),
+                notes: "implemented it".into(),
+            }),
+            bundle: Some(vec![1, 2, 3]),
+        })
+    }
 }
 
 impl crate::faults_gate::FaultsCheck for World {
@@ -491,6 +527,15 @@ impl WorkGit for World {
     fn changed_files(&self, _: &Path) -> Result<Vec<String>, String> {
         Ok(vec!["website/docs/a.md".into()])
     }
+
+    fn last_red_commit(&self, _: &Path, key: &str) -> Option<String> {
+        self.call(&format!("last_red_commit {key}"));
+        let s = self.s.borrow();
+        if let Some(found) = &s.trailer {
+            return found.clone();
+        }
+        s.comments.iter().filter_map(parse_record).filter_map(|r| if let RecordKind::Red { sha } = r.kind { Some(sha) } else { None }).next_back()
+    }
 }
 
 impl Publisher for World {
@@ -506,7 +551,14 @@ impl Publisher for World {
         if let Err(e) = self.write(&format!("push {branch}@{head}")) {
             return PushOutcome::Rejected(e);
         }
-        self.s.borrow_mut().pushed = Some(head);
+        let mut s = self.s.borrow_mut();
+        // An open PR follows its branch, when the test says so.
+        if s.pr_follows_push
+            && let Some(pr) = s.pr.as_mut()
+        {
+            pr.head = head.clone();
+        }
+        s.pushed = Some(head);
         PushOutcome::Pushed
     }
 
@@ -574,6 +626,7 @@ impl Gates for World {
 
     fn green(&self, req: &GreenReq) -> GateState {
         self.call("green");
+        self.green_reds.borrow_mut().push(req.red_sha.to_string());
         self.gate_reqs.borrow_mut().push((req.gate.round, req.gate.database_url.to_string(), req.gate.head.to_string()));
         self.s.borrow_mut().gates.pop_front().unwrap_or(GateState::Done { verdict: GateVerdict::Pass, report: "PASS green gate\n".into() })
     }

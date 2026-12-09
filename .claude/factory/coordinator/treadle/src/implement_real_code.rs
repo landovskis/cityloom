@@ -7,11 +7,11 @@
 
 use std::path::Path;
 
-use treadle_core::code_answers::{self, RedAnswer};
+use treadle_core::code_answers::{self, ImplementAnswer, RedAnswer};
 use treadle_core::facts::IssueKey;
 use treadle_core::provider::Station;
 
-use super::{Brief, ClaudeImplementStations, Ran, Written, agent_name, brief_block, ran};
+use super::{Brief, ClaudeImplementStations, Ran, RedCtx, Written, agent_name, brief_block, ran};
 use crate::config::GateSandboxConfig;
 use crate::runner::{StationJob, StationMode};
 use crate::runner_provision::{Provisioning, Role};
@@ -24,6 +24,47 @@ fn red_block(brief: &Brief, base: &str, problems: Option<&str>) -> String {
         block.push_str(&format!("\nThe red gate's problems with your previous attempt; fix them and report again:\n{problems}\n"));
     }
     block
+}
+
+/// What the implementer is given: the brief, the issue's port, the red commit and the red gate's report on it, and on a later
+/// round the green gate's problems or the round's findings.
+fn implement_block(brief: &Brief, base: &str, red: &RedCtx, problems: Option<&str>) -> String {
+    let mut block = brief_block(brief, base);
+    block.push_str(&format!("\nE2E_PORT: {}\nRed commit: {}\n\nThe red gate's report:\n{}\n", brief.port, red.sha, red.report));
+    if let Some(problems) = problems {
+        block.push_str(&format!("\nReturned with these problems; fix exactly those and report again:\n{problems}\n"));
+    }
+    block
+}
+
+/// The job of the implementer: a writing station on the issue's worktree, in the default mode, provisioned with the gate's role
+/// (it compiles and runs the branch's code), whose commits after the head come back as a bundle.
+#[allow(clippy::too_many_arguments)]
+fn implement_job<'a>(
+    key: &'a IssueKey,
+    block: &'a str,
+    agent_file: &'a str,
+    brief: &'a Brief,
+    gate: &'a GateSandboxConfig,
+    main: &'a Path,
+    max_bundle_bytes: u64,
+    secrets: &'a [String],
+) -> StationJob<'a> {
+    StationJob {
+        station: Station::Implement,
+        issue: key,
+        issue_block: block,
+        agent_file_text: agent_file,
+        schema: Some(code_answers::IMPLEMENT_SCHEMA),
+        mode: StationMode::Default,
+        provision: Some(Role::Gate),
+        provisioning: Some(Provisioning { gate, main, port: brief.port }),
+        secrets,
+        workspace: Some(brief.dir),
+        export_from: Some(brief.head.to_string()),
+        max_bundle_bytes,
+        files: &[],
+    }
 }
 
 /// The job of the red test-writer: a writing station, in `Red` mode, provisioned with the gate's role, whose commits after the
@@ -75,6 +116,26 @@ impl ClaudeImplementStations<'_> {
         let key = IssueKey { repo: self.cfg.repo.clone(), identifier: brief.issue.identifier.clone() };
         let job = red_job(&key, &block, &agent_file, brief, gate, self.root, implement.max_import_bytes, self.secrets);
         ran(self.exec(&job), code_answers::parse_red)
+    }
+
+    /// The code flow's implementer (`ImplementStations::implement`).
+    pub(super) fn green(&self, brief: &Brief, red: &RedCtx, problems: Option<&str>) -> Ran<Written<ImplementAnswer>> {
+        let agent = format!(".claude/agents/{}.md", agent_name(Station::Implement));
+        let agent_file = match std::fs::read_to_string(self.root.join(&agent)) {
+            Ok(text) => text,
+            Err(e) => return Ran::Failed(format!("{agent} cannot be read: {e}")),
+        };
+        let implement = match self.cfg.implement() {
+            Ok(implement) => implement,
+            Err(problems) => return Ran::Failed(format!("[implement] does not load: {}", problems.join("; "))),
+        };
+        let Some(gate) = implement.gate_sandbox.as_ref() else {
+            return Ran::Failed("[implement.gate_sandbox] is required: the implementer runs the branch's code in a gate sandbox".to_string());
+        };
+        let block = implement_block(brief, &self.cfg.github_base, red, problems);
+        let key = IssueKey { repo: self.cfg.repo.clone(), identifier: brief.issue.identifier.clone() };
+        let job = implement_job(&key, &block, &agent_file, brief, gate, self.root, implement.max_import_bytes, self.secrets);
+        ran(self.exec(&job), code_answers::parse_implement)
     }
 }
 
@@ -145,25 +206,32 @@ mod tests {
         assert!(again.contains("previous attempt") && again.contains("FAIL red gate: a_test passes"), "{again}");
     }
 
-    /// The red test-writer run on the scripted sandbox: provisioned like a gate, answering `reply`.
-    fn run_red(reply: &str, with_gate_settings: bool) -> (Ran<Written<RedAnswer>>, Fake) {
-        let tmp = tempfile::tempdir().unwrap();
-        let root = tmp.path().join("main");
+    /// The config and the main checkout of a station run: the agents' files, and the gate sandbox's settings unless `without`.
+    fn setup(tmp: &Path, with_gate_settings: bool) -> (crate::config::Config, PathBuf) {
+        let root = tmp.join("main");
         std::fs::create_dir_all(root.join(".claude/agents")).unwrap();
         std::fs::write(root.join(".claude/agents/test-writer.md"), "---\nname: test-writer\n---\nWrite the red tests.\n").unwrap();
+        std::fs::write(root.join(".claude/agents/implement.md"), "---\nname: implement\n---\nFill in the stubs.\n").unwrap();
         let mut config = config(vec![project("p1", false)]);
         config.implement = Ok(ImplementConfig {
             enabled: true,
-            scratch_dir: tmp.path().join("scratch"),
-            logs_dir: tmp.path().join("logs"),
-            tools_dir: tmp.path().join("tools"),
+            scratch_dir: tmp.join("scratch"),
+            logs_dir: tmp.join("logs"),
+            tools_dir: tmp.join("tools"),
             heavy_limit: 5,
             gate_docs_timeout_min: 30,
             gate_tests_timeout_min: 60,
             max_import_bytes: 1 << 20,
             sonar: Some(SonarConfig { base_url: "https://sonarcloud.io".into(), project_key: "k".into(), token_file: None }),
-            gate_sandbox: with_gate_settings.then(|| gate_settings(tmp.path())),
+            gate_sandbox: with_gate_settings.then(|| gate_settings(tmp)),
         });
+        (config, root)
+    }
+
+    /// The red test-writer run on the scripted sandbox: provisioned like a gate, answering `reply`.
+    fn run_red(reply: &str, with_gate_settings: bool) -> (Ran<Written<RedAnswer>>, Fake) {
+        let tmp = tempfile::tempdir().unwrap();
+        let (config, root) = setup(tmp.path(), with_gate_settings);
         let (_dir, store) = new_store();
         let fake = Fake::answering(done(stream(reply, "[]", false, "ok")));
         let runner = cfg();
@@ -174,6 +242,91 @@ mod tests {
         let stations = ClaudeImplementStations { cfg: &config, runner: &runner, root: &root, sandbox: &fake, store: &store, now: &clock, secrets: &[] };
         let ran = stations.red(&brief, Some("FAIL red gate: x"));
         (ran, fake)
+    }
+
+    /// The implementer run on the scripted sandbox, as the red test-writer is.
+    fn run_implement(reply: &str, with_gate_settings: bool) -> (Ran<Written<ImplementAnswer>>, Fake) {
+        let tmp = tempfile::tempdir().unwrap();
+        let (config, root) = setup(tmp.path(), with_gate_settings);
+        let (_dir, store) = new_store();
+        let fake = Fake::answering(done(stream(reply, "[]", false, "ok")));
+        let runner = cfg();
+        let text = issue();
+        let work = PathBuf::from("/work/clm-12");
+        let brief = Brief { issue: &text, plan: "## Change\nx", flow: Flow::Code, dir: &work, head: BASE, port: 20012 };
+        let clock = || 100;
+        let stations = ClaudeImplementStations { cfg: &config, runner: &runner, root: &root, sandbox: &fake, store: &store, now: &clock, secrets: &[] };
+        let red = RedCtx { sha: RED, report: "FAIL red gate: a_test" };
+        let ran = stations.green(&brief, &red, Some("FAIL green gate: b_test"));
+        (ran, fake)
+    }
+
+    #[test]
+    fn the_implementer_job_is_provisioned_with_the_gate_role() {
+        let dir = tempfile::tempdir().unwrap();
+        let gate = gate_settings(dir.path());
+        let key = IssueKey { repo: "o/r".into(), identifier: "CLM-12".into() };
+        let text = issue();
+        let work = PathBuf::from("/work/clm-12");
+        let brief = Brief { issue: &text, plan: "## Change\nx", flow: Flow::Code, dir: &work, head: BASE, port: 20012 };
+        let red = RedCtx { sha: RED, report: "FAIL red gate: a_test" };
+        let block = implement_block(&brief, "main", &red, None);
+        let secrets = vec!["s3cret".to_string()];
+        let job = implement_job(&key, &block, "AGENT", &brief, &gate, Path::new("/srv/main"), 4096, &secrets);
+        assert_eq!((job.station, job.mode, job.provision), (Station::Implement, StationMode::Default, Some(Role::Gate)));
+        let provisioning = job.provisioning.expect("the settings provisioning needs");
+        assert_eq!((provisioning.main, provisioning.port), (Path::new("/srv/main"), 20012));
+        assert_eq!(job.schema, Some(code_answers::IMPLEMENT_SCHEMA));
+        assert_eq!(job.workspace, Some(work.as_path()));
+        assert_eq!((job.export_from.as_deref(), job.max_bundle_bytes), (Some(BASE), 4096));
+        assert_eq!(job.secrets, &secrets[..]);
+        // The block holds the brief, the port, the red commit and the red gate's report, and no problems on the first round.
+        assert!(block.contains("Flow: code") && block.contains("E2E_PORT: 20012"), "{block}");
+        assert!(block.contains(&format!("Red commit: {RED}")) && block.contains("FAIL red gate: a_test"), "{block}");
+        assert!(!block.contains("Returned with"), "{block}");
+        let again = implement_block(&brief, "main", &red, Some("FAIL green gate: b_test"));
+        assert!(again.contains("Returned with these problems") && again.contains("FAIL green gate: b_test"), "{again}");
+    }
+
+    #[test]
+    fn the_implementer_runs_in_a_provisioned_sandbox_and_its_answer_is_the_validated_implement_answer() {
+        let reply = format!(r#"{{"head":"{RED}","commits":["{RED} Make it"],"checks":"all pass","notes":"n"}}"#);
+        let (ran, fake) = run_implement(&reply, true);
+        let Ran::Done(written) = ran else { panic!("not done: {ran:?}") };
+        assert_eq!(
+            written.answer,
+            ImplementAnswer::Done(treadle_core::code_answers::ImplementDone {
+                head: RED.into(),
+                commits: vec![format!("{RED} Make it")],
+                checks: "all pass".into(),
+                notes: "n".into()
+            })
+        );
+        assert!(written.bundle.is_some());
+        let calls = fake.calls();
+        let networks: Vec<&Network> = calls.iter().filter_map(|c| if let Call::SetNetwork(_, n) = c { Some(n) } else { None }).collect();
+        assert!(matches!(networks.first(), Some(Network::Registries(_))) && networks.last() == Some(&&Network::Provider), "{networks:?}");
+        let claude = calls
+            .iter()
+            .find_map(|c| match c {
+                Call::Exec { user: ExecUser::Uid(_), argv, .. } if argv[0] == "timeout" => Some(argv.join(" ")),
+                _ => None,
+            })
+            .expect("the model ran");
+        assert!(claude.contains("Fill in the stubs.") && claude.contains("FAIL green gate: b_test") && claude.contains("FAIL red gate: a_test"), "{claude}");
+        // A dispute is an answer too.
+        let dispute = r#"{"dispute":{"test":"t","asserts":"a","why":"w","should":"s"}}"#;
+        let (ran, _) = run_implement(dispute, true);
+        let Ran::Done(written) = ran else { panic!("{ran:?}") };
+        assert!(matches!(written.answer, ImplementAnswer::Dispute(_)));
+    }
+
+    #[test]
+    fn an_implementer_without_gate_sandbox_settings_runs_nothing() {
+        let (ran, fake) = run_implement("{}", false);
+        let Ran::Failed(why) = ran else { panic!("{ran:?}") };
+        assert!(why.contains("[implement.gate_sandbox]"), "{why}");
+        assert!(fake.calls().is_empty());
     }
 
     #[test]

@@ -12,56 +12,22 @@
 //! The host never runs the branch's code: the writer and the gate both run in sandboxes, and the host only imports the
 //! writer's commits (`Mode::Red`, which refuses anything but tests, their stubs and the guard tables) and compares heads.
 
-use std::path::PathBuf;
-
 use treadle_core::claude::redact;
 use treadle_core::code_answers::RedAnswer;
 use treadle_core::implement_text;
 use treadle_core::import_check::Mode;
 use treadle_core::record::RecordKind;
 
-use super::{Judged, judged};
-use crate::implement_pass::{Ctx, End, GateReq, ImplementEnv, NO_VERDICT, Next, RED, ask, bump, failed, handed, interrupted, reset, round_of};
+use super::{Judged, capped, defused, judged, load_notes, notes_path, save_notes};
+use crate::implement_pass::{Ctx, End, GateReq, ImplementEnv, NO_VERDICT, Next, RED, ask, bump, handed, interrupted, reset, round_of};
 use crate::import::{ImportCtx, ImportRefusal};
 use crate::source::IssueText;
 
 /// The step name of the red gate's lease.
 const GATE: &str = "red";
 
-fn notes_path(env: &ImplementEnv, id: &str) -> Result<PathBuf, End> {
-    let implement = env.cfg.implement().map_err(|p| End::Failed(format!("[implement] does not load: {}", p.join("; "))))?;
-    let number = crate::workspace::issue_number(id).ok_or_else(|| End::Failed(format!("{id} has no issue number")))?;
-    Ok(implement.scratch_dir.join(format!("clm-{number}")).join("red-notes.txt"))
-}
-
-/// The most of the writer's notes that are kept and recorded, in characters.
-const NOTES_CAP: usize = 8 * 1024;
-
-fn capped(notes: &str) -> String {
-    match notes.char_indices().nth(NOTES_CAP) {
-        Some((at, _)) => format!("{}\n[cut]", &notes[..at]),
-        None => notes.to_string(),
-    }
-}
-
-/// The test-writer's notes of its last round, as the record will hold them (none when it left none).
-fn load_notes(env: &ImplementEnv, id: &str) -> Result<String, End> {
-    let path = notes_path(env, id)?;
-    match std::fs::read_to_string(&path) {
-        Ok(text) => Ok(text),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
-        Err(e) => failed(format!("{} cannot be read: {e}", path.display())),
-    }
-}
-
-fn save_notes(env: &ImplementEnv, id: &str, notes: &str) -> Result<(), End> {
-    let path = notes_path(env, id)?;
-    let fail = |e: &dyn std::fmt::Display| End::Failed(format!("{} cannot be written: {e}", path.display()));
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| fail(&e))?;
-    }
-    crate::implement_real::write_private(&path, notes).map_err(|e| fail(&e))
-}
+/// The file of the test-writer's notes under the issue's scratch folder.
+const NOTES: &str = "red-notes.txt";
 
 /// Whether a `red` record for the head is already posted.
 fn recorded(env: &ImplementEnv, cx: &Ctx, now: &IssueText) -> bool {
@@ -85,7 +51,7 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
         return handed(env, cx.id, label, None, &format!("The red test-writer made no commits. Its notes: {}", done.notes));
     };
     // Kept before the import: a pass killed between the two asks the writer again and keeps its newer notes.
-    save_notes(env, cx.id, &capped(&done.notes))?;
+    save_notes(env, cx.id, NOTES, &capped(&done.notes))?;
     let ctx = ImportCtx { plan: &cx.plan, red_key: Some(cx.id) };
     let imported = match env.git.import(&cx.ws.dir, Mode::Red, &bundle, &cx.head, &ctx) {
         Ok(imported) => imported,
@@ -129,7 +95,7 @@ pub(super) fn gate(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
             env.gates.release(id, GATE);
             if n > env.cfg.rounds_red {
                 let limit = env.cfg.rounds_red;
-                let why = format!("The red gate failed {n} times, which is past the {limit} rounds allowed. Its last report:\n{out}");
+                let why = format!("The red gate failed {n} times, which is past the {limit} rounds allowed. Its last report:\n{}", defused(&out));
                 return handed(env, id, &env.cfg.needs_review_label, Some(n), &why);
             }
             // Round n of the fix: the test-writer gets the gate's problems.
@@ -146,10 +112,10 @@ fn pass(env: &ImplementEnv, cx: &Ctx, report: &str) -> Result<Next, End> {
     let now = env.reader.issue(id).map_err(|e| End::Failed(format!("{id} could not be read again: {e}")))?;
     if !recorded(env, cx, &now) {
         interrupted(env)?;
-        let body = implement_text::red_record(&cx.head, &redact(report, env.secrets), &load_notes(env, id)?).map_err(End::Failed)?;
+        let body = implement_text::red_record(&cx.head, &redact(report, env.secrets), &load_notes(env, id, NOTES)?).map_err(End::Failed)?;
         env.writer.post_comment(id, &redact(&body, env.secrets)).map_err(|e| End::Failed(format!("{id}: the red record could not be posted: {e}")))?;
     }
-    if let Ok(path) = notes_path(env, id) {
+    if let Ok(path) = notes_path(env, id, NOTES) {
         // A leftover file only holds notes the next record would overwrite.
         let _ = std::fs::remove_file(path);
     }

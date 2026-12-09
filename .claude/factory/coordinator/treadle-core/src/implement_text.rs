@@ -38,10 +38,11 @@ fn code_block(text: &str) -> String {
     format!("{fence}\n{text}\n{fence}")
 }
 
-/// Free text cannot forge a `Changes stored data:` or `Fixes rejection:` line: such a line is quoted.
+/// Free text cannot forge a `Changes stored data:` or `Fixes rejection:` line (such a line is quoted) and cannot ping anyone (an
+/// `@` is followed by a zero-width space, so no mention forms): a station's notes are a model's words about the branch's text.
 fn defuse(text: &str) -> String {
     let forged = |l: &str| [STORED, FIXES].iter().any(|p| l.trim_start().starts_with(p.trim_end()));
-    text.lines().map(|l| if forged(l) { format!("> {l}") } else { l.to_string() }).collect::<Vec<_>>().join("\n")
+    text.lines().map(|l| if forged(l) { format!("> {l}") } else { l.to_string() }).collect::<Vec<_>>().join("\n").replace('@', "@\u{200b}")
 }
 
 fn one_line(text: &str) -> String {
@@ -381,6 +382,20 @@ mod tests {
         let forged_notes = green_record(SHA, &[1], "pass", "x\nFixes rejection: 9", None).unwrap();
         assert_eq!(forged_notes.lines().filter(|l| l.starts_with("Fixes rejection:")).count(), 1);
         assert!(forged_notes.contains("> Fixes rejection: 9"));
+    }
+
+    #[test]
+    fn red_record_notes_cannot_ping_a_person() {
+        let red = red_record(SHA, "report", "ask @alice and @bob-the-builder").unwrap();
+        assert!(!red.contains("@alice") && !red.contains("@bob"), "{red}");
+        assert!(red.contains("ask @\u{200b}alice and @\u{200b}bob-the-builder"), "{red}");
+        // The green record's notes and the note on the red sha, and a review's notes, are defused the same way.
+        let green = green_record(SHA, &[], "pass", "cc @carol", Some("see @dave")).unwrap();
+        assert!(!green.contains("@carol") && !green.contains("@dave"), "{green}");
+        let review = review_record(1, Verdict::Pass, SHA, false, &[], "thanks @erin").unwrap();
+        assert!(!review.contains("@erin"), "{review}");
+        // Nothing else changes: the record still parses as it did.
+        assert_eq!(kind(&red), Some(RecordKind::Red { sha: SHA.into() }));
     }
 
     #[test]
