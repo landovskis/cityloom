@@ -630,6 +630,9 @@ impl Publisher for Idle {
     fn publish_evidence(&self, _: &str, _: &str, _: &Path, _: &[String]) -> Result<Vec<String>, String> {
         idle()
     }
+    fn publish_accept(&self, _: &str, _: &str, _: u32, _: &Path, _: &[String]) -> Result<Vec<String>, String> {
+        idle()
+    }
     fn find_pr(&self, _: &str) -> Result<Found, PrError> {
         Err(PrError::Failed(IDLE.to_string()))
     }

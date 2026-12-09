@@ -630,6 +630,10 @@ impl Publisher for HostPub<'_> {
         self.publisher.publish_evidence(key, head, folder, names)
     }
 
+    fn publish_accept(&self, key: &str, head: &str, k: u32, folder: &Path, names: &[String]) -> Result<Vec<String>, String> {
+        self.publisher.publish_accept(key, head, k, folder, names)
+    }
+
     fn find_pr(&self, branch: &str) -> Result<Found, PrError> {
         self.publisher.find_pr(branch)
     }

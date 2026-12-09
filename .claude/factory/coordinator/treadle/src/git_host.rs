@@ -138,7 +138,18 @@ fn scratch_branch(name: &str) -> bool {
 
 /// `clm-<digits>`: the one folder the evidence publisher stages.
 fn evidence_folder(name: &str) -> bool {
-    name.strip_prefix("clm-").is_some_and(|n| !n.is_empty() && n.len() <= 9 && n.bytes().all(|b| b.is_ascii_digit()))
+    let issue = |n: &str| n.strip_prefix("clm-").is_some_and(|n| !n.is_empty() && n.len() <= 9 && n.bytes().all(|b| b.is_ascii_digit()));
+    match name.split('/').collect::<Vec<_>>().as_slice() {
+        [n] => issue(n),
+        // An acceptance folder: `clm-<n>/<head>/accept-<k>`.
+        [n, head, round] => {
+            issue(n)
+                && matches!(head.len(), 40 | 64)
+                && head.bytes().all(|b| b.is_ascii_hexdigit())
+                && round.strip_prefix("accept-").is_some_and(|k| !k.is_empty() && k.len() <= 9 && !k.starts_with('0') && k.bytes().all(|b| b.is_ascii_digit()))
+        }
+        _ => false,
+    }
 }
 
 /// `refs/heads/<b>:refs/remotes/origin/<b>`: a fetch of one branch into its remote-tracking ref, never forced.
@@ -211,8 +222,13 @@ fn check(args: &[String]) -> Result<()> {
         // Empties the index only (the working tree is never touched): an orphan branch starts with no files.
         ["rm", "-r", "-q", "--cached", "--", "."] => hooks_off,
         ["add", "--", folder] => hooks_off && evidence_folder(folder),
+        // An acceptance folder already on the branch goes first, from the index and the disk of the scratch worktree.
+        ["rm", "-r", "-q", "--", folder] => hooks_off && folder.contains("/accept-") && evidence_folder(folder),
         ["commit", "--no-verify", "-q", "-m", message] => {
-            hooks_off && message.starts_with("Evidence for CLM-") && !message.contains(['\n', '\0']) && message.len() <= 200
+            hooks_off
+                && (message.starts_with("Evidence for CLM-") || message.starts_with("Acceptance "))
+                && !message.contains(['\n', '\0'])
+                && message.len() <= 200
         }
         ["fetch", "-q", "origin", refspec] => tracking_refspec(refspec),
         ["worktree", "list", "--porcelain"] => true,
@@ -534,6 +550,12 @@ impl GitHost<'_> {
     pub fn add_evidence_folder(&self, folder: &str) -> Result<()> {
         self.scratch_only()?;
         self.git_no_hooks(&["add", "--", folder]).map(drop)
+    }
+
+    /// Removes one folder of the scratch worktree, from the index and the disk (`git rm -r`).
+    pub fn remove_folder(&self, folder: &str) -> Result<()> {
+        self.scratch_only()?;
+        self.git_no_hooks(&["rm", "-r", "-q", "--", folder]).map(drop)
     }
 
     /// Commits what is staged, with the fixed identity and no hooks (the scratch worktree shares the main checkout's).
@@ -960,6 +982,26 @@ mod tests {
             assert!(g.push_head("factory-evidence", &token).is_err(), "{repo}");
         }
         assert!(shell.calls.borrow().is_empty(), "something reached the shell");
+    }
+
+    #[test]
+    fn only_an_evidence_or_acceptance_folder_can_be_staged_or_removed() {
+        let h = "0123456789abcdef0123456789abcdef01234567";
+        for good in ["clm-7".to_string(), format!("clm-7/{h}/accept-2")] {
+            assert!(evidence_folder(&good), "{good}");
+        }
+        for bad in [
+            format!("clm-7/{h}"),
+            format!("clm-7/{h}/accept-0"),
+            format!("clm-7/{h}/accept-"),
+            format!("clm-7/{h}/accept-1/x"),
+            format!("../{h}/accept-1"),
+            "clm-7/../accept-1".to_string(),
+            "clm-7/abc/accept-1".to_string(),
+            format!("clm-7/{h}/other"),
+        ] {
+            assert!(!evidence_folder(&bad), "{bad}");
+        }
     }
 
     #[test]

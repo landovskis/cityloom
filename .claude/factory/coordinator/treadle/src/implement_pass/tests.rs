@@ -107,6 +107,9 @@ struct State {
     prepares: VecDeque<PrepOutcome>,
     /// The heads whose evidence is on the evidence branch, and those the PR's body links.
     published: Vec<String>,
+    /// The acceptance screenshots published: key, head, round and names.
+    #[allow(dead_code)] // Read by the acceptance station's tests (Tasks 20-21).
+    accepted: Vec<(String, String, u32, Vec<String>)>,
     linked: Vec<String>,
     /// An edit of the PR that changes nothing (the body never gets its link).
     edit_noop: bool,
@@ -588,6 +591,11 @@ impl Publisher for World {
         self.s.borrow_mut().published.push(head.to_string());
         self.after_write();
         Ok(names.iter().map(|n| format!("https://x/{n}")).collect())
+    }
+
+    fn publish_accept(&self, key: &str, head: &str, k: u32, _: &Path, names: &[String]) -> Result<Vec<String>, String> {
+        self.s.borrow_mut().accepted.push((key.to_string(), head.to_string(), k, names.to_vec()));
+        Ok(names.iter().map(|n| format!("https://x/accept-{k}/{n}")).collect())
     }
 
     fn find_pr(&self, _: &str) -> Result<Found, PrError> {
@@ -1560,3 +1568,24 @@ fn a_kill_after_the_evidence_was_published_and_before_its_mark_publishes_it_agai
 mod code_flow;
 mod flow;
 mod review_move;
+
+#[test]
+fn accept_names_lists_plain_png_names_sorted_and_refuses_anything_else() {
+    let dir = tempfile::tempdir().unwrap();
+    for n in ["b.png", "a-1.v2.png"] {
+        std::fs::write(dir.path().join(n), b"x").unwrap();
+    }
+    assert_eq!(super::accept_names(dir.path()).unwrap(), ["a-1.v2.png", "b.png"]);
+    for (bad, link) in [("notes.txt", false), (".hidden.png", false), ("a_b.png", false), ("sub", false), ("l.png", true)] {
+        let d = tempfile::tempdir().unwrap();
+        std::fs::write(d.path().join("ok.png"), b"x").unwrap();
+        let p = d.path().join(bad);
+        match (bad, link) {
+            ("sub", _) => std::fs::create_dir(&p).unwrap(),
+            (_, true) => std::os::unix::fs::symlink(d.path().join("ok.png"), &p).unwrap(),
+            _ => std::fs::write(&p, b"x").unwrap(),
+        }
+        assert!(super::accept_names(d.path()).is_err(), "{bad}");
+    }
+    assert!(super::accept_names(&dir.path().join("missing")).is_err());
+}

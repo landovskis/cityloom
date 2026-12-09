@@ -258,6 +258,9 @@ pub trait Publisher {
     fn remote_head(&self, dir: &Path, branch: &str) -> Result<Option<String>, String>;
     fn push_branch(&self, dir: &Path, branch: &str) -> PushOutcome;
     fn publish_evidence(&self, key: &str, head: &str, folder: &Path, names: &[String]) -> Result<Vec<String>, String>;
+    /// The acceptance screenshots `names` of `folder`, under `accept-<k>/` next to the evidence of `head`.
+    #[allow(dead_code)] // Called by the acceptance station (Task 21).
+    fn publish_accept(&self, key: &str, head: &str, k: u32, folder: &Path, names: &[String]) -> Result<Vec<String>, String>;
     fn find_pr(&self, branch: &str) -> Result<Found, PrError>;
     fn open_or_edit_pr(&self, branch: &str, what: &str, input: &PrInput) -> Result<PrWrite, PrError>;
     fn edit_pr(&self, number: u64, input: &PrInput) -> Result<(), PrError>;
@@ -1050,6 +1053,34 @@ fn flat_names(shots: &[Shot]) -> Result<Vec<String>, String> {
         seen.push(lower);
     }
     Ok(shots.iter().map(|s| s.file.clone()).collect())
+}
+
+/// The names of the acceptance screenshots in `folder`: every entry must be a plain `.png` name the publisher takes
+/// (letters, digits, `.` and `-`, starting with a letter or digit, no `..`), sorted. Any other entry (a folder, a link, a
+/// hidden file, another kind of file) is an error: nothing is published past it.
+#[allow(dead_code)] // Wired by the acceptance station (Task 21).
+fn accept_names(folder: &Path) -> Result<Vec<String>, String> {
+    let entries = std::fs::read_dir(folder).map_err(|e| format!("the acceptance folder {} cannot be read: {e}", folder.display()))?;
+    let mut names = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(|e| format!("the acceptance folder cannot be listed: {e}"))?;
+        let Some(name) = entry.file_name().to_str().map(str::to_string) else {
+            return Err(format!("the acceptance folder holds a name that is not text: {:?}", entry.file_name()));
+        };
+        let plain = name.strip_suffix(".png").is_some_and(|stem| {
+            stem.starts_with(|c: char| c.is_ascii_alphanumeric()) && stem.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-'))
+        }) && !name.contains("..");
+        if !plain {
+            return Err(format!("the acceptance folder holds {name:?}, which is not a plain .png name"));
+        }
+        let meta = entry.metadata().map_err(|e| format!("{name:?} cannot be read: {e}"))?;
+        if !meta.file_type().is_file() {
+            return Err(format!("{name:?} in the acceptance folder is not a regular file"));
+        }
+        names.push(name);
+    }
+    names.sort();
+    Ok(names)
 }
 
 /// Every evidence step the station names is a step that was captured.
