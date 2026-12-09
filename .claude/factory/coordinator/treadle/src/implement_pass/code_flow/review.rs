@@ -13,13 +13,15 @@ use treadle_core::record::{RecordKind, Verdict};
 use super::{capped, defused, ends, green};
 use crate::implement_pass::{Ctx, End, ImplementEnv, Next, findings_text};
 
-/// What a finding of a red commit's looks like in a review record: the list item's place, then the defect, which begins
-/// `Red commit `. Matched anywhere in an item's line, so that a file name with a backtick in it cannot hide the tag.
-const RED_COMMIT_FINDING: &str = "`: Red commit ";
-
-/// Whether a review record holds a finding against a red commit.
+/// Whether a review record holds a finding that may be against a red commit. Deliberately a superset of `factory-review`'s rule
+/// (a `defect` that begins `Red commit `): a reviewer's wording is not trusted, so a finding line of any wording (case, hyphen,
+/// underscore or odd spaces; the defect, the why or the fix) that names the red commit or its trailer is one. Over-refusing hands
+/// the issue to a person, which is safe; sending such a finding to the implementer, which may not change that commit, is not.
 pub(super) fn has_red_commit_finding(record: &str) -> bool {
-    record.lines().any(|l| l.starts_with("- `") && l.contains(RED_COMMIT_FINDING))
+    record.lines().filter(|l| l.starts_with("- `")).any(|line| {
+        let line = line.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
+        ["red commit", "red-commit", "red_commit", "factory-red"].iter().any(|marker| line.contains(marker))
+    })
 }
 
 /// The fenced report of the newest counting record of a kind (between its fences), and nothing else of the record: what the
@@ -45,7 +47,7 @@ pub(super) fn findings_back(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     let findings = findings_text(env, cx)?;
     if has_red_commit_finding(&findings) {
         let why = format!(
-            "The review has a finding against the red commit, which the implementer may not change, so no implementer was dispatched. A person decides: mend the red commit and push it, take the PR over, or drop the issue. The review's findings:\n{}",
+            "The review has a finding against the red commit, which the implementer may not change, so no implementer was dispatched. A person decides, and has three ways:\n1. Mend the red commit: in the issue's worktree rewrite the named commit so that the finding no longer holds, keeping its `Factory-Red:` line and rebasing the later commits onto it; run `gate.py resolved` and the red gate on the rewritten history before pushing; push the branch with a lease on the old head; remove the label last. A new commit on top mends nothing.\n2. Take the PR over (the finding is wrong, or the commit is accepted as it is): approve the PR's head on GitHub, move the issue to the review state, remove the label last.\n3. Drop it: close the PR, move the issue to Canceled, remove the label last (closing the PR alone is not enough).\nRemoving the label alone brings this hand-back again.\nThe review's findings:\n{}",
             capped(&defused(&findings))
         );
         return Err(ends(env, cx.id, &env.cfg.needs_review_label, &why));

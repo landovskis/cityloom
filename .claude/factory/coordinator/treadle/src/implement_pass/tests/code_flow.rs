@@ -1111,3 +1111,64 @@ fn review_rounds_reset_after_a_rejection() {
     assert_eq!(rig.w.reviewer_seen.borrow()[0].0, 1, "the round starts again at 1");
     assert!(rig.w.written().contains(&"comment **Factory \u{b7} review 1: pass** `H2`".to_string()), "{:?}", rig.w.written());
 }
+
+fn finding_with(defect: &str, why: &str, fix: &str) -> ReviewerAnswer {
+    let mut answer = code_findings(defect);
+    answer.findings[0].why = why.into();
+    answer.findings[0].fix = fix.into();
+    answer
+}
+
+#[test]
+fn any_wording_of_a_red_commit_finding_hands_back_and_never_dispatches() {
+    let ok = ("plain defect", "the plan says otherwise", "do what the plan says");
+    let cases = [
+        ("red commit abc: lower case", ok.1, ok.2),
+        ("Red Commit abc: mixed case", ok.1, ok.2),
+        ("Red-commit abc: hyphen", ok.1, ok.2),
+        ("The red commit removes a line of main's", ok.1, ok.2),
+        ("red_commit abc: underscore", ok.1, ok.2),
+        (ok.0, "the Red commit holds a placeholder", ok.2),
+        (ok.0, ok.1, "rewrite the red\u{a0}commit"),
+        (ok.0, ok.1, "fix the Factory-Red: trailer commit"),
+    ];
+    for (defect, why, fix) in cases {
+        let rig = at_green();
+        queue(&rig, [finding_with(defect, why, fix), pass_answer()]);
+        let report = rig.run();
+        assert_eq!((report.handed_back, report.errors.len()), (1, 0), "{defect}|{why}|{fix}: {report:?}");
+        for call in ["implement", "green", "import"] {
+            assert_eq!(rig.w.called(call), 0, "{defect}|{why}|{fix}: {call}");
+        }
+    }
+}
+
+#[test]
+fn an_ordinary_finding_still_goes_to_the_implementer() {
+    let rig = at_green();
+    queue(&rig, [finding_with("the reducer is wrong", "the plan says so", "do it"), pass_answer()]);
+    rig.run();
+    assert_eq!(rig.w.called("implement"), 1);
+}
+
+#[test]
+fn a_red_commit_hand_back_names_the_three_options() {
+    let rig = at_green();
+    queue(&rig, [code_findings("Red commit abc: x")]);
+    rig.run();
+    let note = handed_back_text(&rig);
+    for part in ["Factory-Red:", "lease", "gate.py resolved", "take the PR over", "close the PR", "remove the label last"] {
+        assert!(note.to_lowercase().contains(&part.to_lowercase()), "{part}: {note}");
+    }
+}
+
+#[test]
+fn a_kill_after_the_review_record_posts_one() {
+    let rig = at_green();
+    rig.w.kill_after.set(Some(1));
+    assert!(catch_unwind(AssertUnwindSafe(|| rig.run())).is_err());
+    assert_eq!(reviews(&rig).len(), 1, "the record is in");
+    rig.w.kill_after.set(None);
+    rig.run();
+    assert_eq!((reviews(&rig).len(), rig.w.called("reviewer")), (1, 1), "no second review of the same head");
+}

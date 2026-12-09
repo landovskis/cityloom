@@ -349,6 +349,7 @@ impl IssueWriter for World {
         let first = body.lines().next().unwrap_or_default();
         self.write(&format!("comment {first}")).map_err(SourceError::Command)?;
         self.add_comment("bot", body);
+        self.after_write();
         Ok(())
     }
 
