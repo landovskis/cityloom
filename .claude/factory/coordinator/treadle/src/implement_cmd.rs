@@ -24,6 +24,7 @@ use crate::batch_cmd::BatchPy;
 use crate::bgstep::RealSpawner;
 use crate::config::{Config, RunnerConfig};
 use crate::evidence::{self, Timing};
+use crate::evidence_app::{AppCapturer, RoutedCapturer, SandboxRunner};
 use crate::faults_gate::{FaultsCheck, FaultsOutcome, GateFaults};
 use crate::gate_cmd::GateCmd;
 use crate::gate_cmd_sandbox::{Invocation, Steps, real_gates};
@@ -446,7 +447,21 @@ pub fn live_pass(live: &Live, config_file: &Path) -> Result<ImplementReport, Str
         secrets: live.secrets.to_vec(),
         timing: Timing::default(),
     };
-    let capture = HostCapturer { gate: &gate, env: &evidence_env, store: live.store, heavy_limit: implement.heavy_limit };
+    let host_capture = HostCapturer { gate: &gate, env: &evidence_env, store: live.store, heavy_limit: implement.heavy_limit };
+    // The code flow's evidence is the running app, captured in the app sandbox: the host never runs the branch's code or the app.
+    let app_runner = SandboxRunner { sandbox: &sandbox, cfg: sandbox_cfg, now: live.now };
+    let app_capture = AppCapturer {
+        gate: &gate,
+        runner: &app_runner,
+        store: live.store,
+        heavy_limit: implement.heavy_limit,
+        main: live.root.to_path_buf(),
+        base: format!("origin/{}", cfg.github_base),
+        restricted_uid: runner.restricted_uid,
+        timeout: Duration::from_secs(u64::from(sandbox_cfg.app_timeout_min) * 60),
+        secrets: live.secrets.to_vec(),
+    };
+    let capture = RoutedCapturer { host: &host_capture, app: &app_capture };
     let publisher = Pub { git: main_git(), shell, token: &token, repo: &cfg.repo, base: &cfg.github_base, evidence_branch: &cfg.evidence_branch };
     let pubr = HostPub { publisher: &publisher };
     let app = AppGh { shell, token: &token, repo: &cfg.repo, evidence_branch: &cfg.evidence_branch, main: main_git() };

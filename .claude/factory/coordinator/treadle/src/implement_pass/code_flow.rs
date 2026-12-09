@@ -4,7 +4,7 @@
 //! skips a code step silently, and never ends an action as if the issue had moved when nothing was done.
 //!
 //! Built: the red step (`red`: the red test-writer and the red gate), the implement and green step (`green`: the implementer
-//! and the green gate) and the review (`review`). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
+//! and the green gate), the review (`review`) and the evidence of the running app (`evidence`). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
 //! the actions, and the push as the App (`push`), which the green step is the first to use: the red commit stays local, so origin
 //! first sees the branch at green and a plain push suffices (no leased force-push exists for a first push).
 //!
@@ -18,6 +18,7 @@ use treadle_core::implement::Step;
 use super::{Ctx, End, GateState, ImplementEnv, NO_VERDICT, Next, PushOutcome, bump, failed, hand_back, shown};
 use crate::gate_cmd::GateVerdict;
 
+pub(super) mod evidence;
 pub(super) mod green;
 mod red;
 pub(super) mod review;
@@ -50,6 +51,9 @@ pub(super) fn act_code(env: &ImplementEnv, cx: &Ctx, step: Step) -> Result<Next,
         // Task 22 passes the rejections a round answers; an ordinary round answers none.
         Step::GreenGate => return green::gate(env, cx, &[]),
         Step::Review => return review::review(env, cx),
+        Step::Evidence | Step::OpenOrEditPr => return evidence::run(env, cx),
+        // Not built yet (it is handed back below), but the PR's record it would post is not left unposted by a kill.
+        Step::Prepare => evidence::record_pr(env, cx)?,
         _ => {}
     }
     let why = format!("code flow: {} is not built yet", name(step));

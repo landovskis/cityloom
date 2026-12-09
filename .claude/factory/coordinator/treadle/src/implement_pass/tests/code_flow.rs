@@ -108,7 +108,7 @@ fn dry_run_for_every_code_place_runs_nothing_and_writes_nothing() {
 
 #[test]
 fn a_code_step_not_built_yet_is_handed_back_not_skipped() {
-    // The red steps, the implementer, the green gate and the review are built (see the tests below): the evidence, the merge station's
+    // The red steps, the implementer, the green gate, the review and the evidence are built (see the tests below): the merge station's
     // preparation and a rejection's build are not.
     let built = |says: &str| {
         says.starts_with("write the red")
@@ -116,6 +116,7 @@ fn a_code_step_not_built_yet_is_handed_back_not_skipped() {
             || says.contains("implementer")
             || says.contains("green gate")
             || says.contains("reviewer")
+            || says.starts_with("capture the evidence")
     };
     for scene in scenes().into_iter().filter(|s| s.wt.is_some() && !built(s.says)) {
         let rig = rig_for(&scene, "Flow: code");
@@ -241,6 +242,9 @@ fn a_red_issue_goes_from_plan_to_a_red_record() {
             "push clm-7-docs-page@H2",
             "comment **Factory \u{b7} green** `H2`",
             "comment **Factory \u{b7} review 1: pass** `H2`",
+            "evidence H2",
+            "pr open",
+            "comment **Factory \u{b7} PR** https://github.com/o/r/pull/9",
             "comment **Factory \u{b7} handed back** (implement)",
             "label+ S-needs-review",
         ],
@@ -249,8 +253,8 @@ fn a_red_issue_goes_from_plan_to_a_red_record() {
     assert_eq!(written.iter().filter(|w| w.starts_with("push")).count(), 1);
     assert_eq!(rig.w.s.borrow().pushed, Some(sha(2)));
     assert_eq!(calls(&rig)[..6], ["red_test_writer", "import", "red", "last_red_commit CLM-7", "implement", "import"]);
-    // Then the next step, which is not built yet, is handed back: the green step did not skip it.
-    assert!(handed_back_text(&rig).contains("the evidence and the PR is not built yet"), "{}", handed_back_text(&rig));
+    // The evidence and the PR came next, and the step after them, which is not built yet, is handed back: none was skipped.
+    assert!(handed_back_text(&rig).contains("the merge station's preparation is not built yet"), "{}", handed_back_text(&rig));
     // The test-writer was given the head, the issue's port and no problems; the imports are the red one (the plan and the key) and
     // the green one (the plan, no key).
     assert_eq!(*rig.w.red_asked.borrow(), [(None, sha(0), 20007)]);
@@ -522,7 +526,8 @@ fn an_implemented_issue_reaches_a_green_record_and_a_push() {
     // The first push of the branch (the red commit stays local until now), then the record, once.
     assert_eq!(written[0], "push clm-7-docs-page@H1", "{written:?}");
     assert_eq!(written[1], "comment **Factory \u{b7} green** `H1`", "{written:?}");
-    assert!(written.iter().all(|w| !w.starts_with("pr ") && !w.starts_with("evidence")), "{written:?}");
+    // The review and the evidence follow in the same pass; the green step itself pushes once and records once.
+    assert_eq!(written.iter().filter(|w| w.starts_with("push") || w.contains("Factory \u{b7} green")).count(), 2, "{written:?}");
     let steps: Vec<String> = calls(&rig).into_iter().filter(|c| !c.starts_with("last_red_commit")).collect();
     assert_eq!(steps[..3], ["implement", "import", "green"], "{steps:?}");
     // The implementer was given the red commit and the red gate's report; the import is the green one with the plan, no red key.
@@ -536,8 +541,8 @@ fn an_implemented_issue_reaches_a_green_record_and_a_push() {
     assert!(!record.contains("Fixes rejection:") && !record.contains("red commit is now"), "{record}");
     assert_eq!(rig.w.s.borrow().pushed, Some(sha(1)));
     assert_eq!(rig.store.round(ID, GREEN).unwrap(), 0);
-    // The review follows and passes; the next step, the evidence, is not built yet; and a second pass writes no second record or push.
-    assert!(handed_back_text(&rig).contains("the evidence and the PR is not built yet"), "{}", handed_back_text(&rig));
+    // The review and the evidence follow; the next step, the preparation, is not built yet; and a second pass writes no second record or push.
+    assert!(handed_back_text(&rig).contains("the merge station's preparation is not built yet"), "{}", handed_back_text(&rig));
     let before = rig.w.written().len();
     rig.run();
     assert_eq!((green_comments(&rig).len(), rig.w.called("implement"), rig.w.called("green")), (1, 1, 1));
@@ -961,8 +966,8 @@ fn a_green_issue_is_reviewed_and_the_record_is_posted() {
         assert_eq!(rig.w.called(call), 0, "{call}");
     }
     assert!(rig.w.s.borrow().pushed.is_none());
-    // The next step, the evidence, is not built yet; a second pass over the same world reviews nothing again.
-    assert!(handed_back_text(&rig).contains("the evidence and the PR is not built yet"), "{}", handed_back_text(&rig));
+    // The next step is the evidence: it ran in the same pass, and a second pass reviews nothing again.
+    assert_eq!(rig.w.called("capture"), 1);
     rig.w.s.borrow_mut().labels.clear();
     rig.run();
     assert_eq!((rig.w.called("reviewer"), reviews(&rig).len()), (1, 1));
@@ -1192,4 +1197,127 @@ fn a_kill_after_the_review_record_posts_one() {
     rig.w.kill_after.set(None);
     rig.run();
     assert_eq!((reviews(&rig).len(), rig.w.called("reviewer")), (1, 1), "no second review of the same head");
+}
+
+// ---------------------------------------------------------------------------------------------------- the evidence
+
+/// A reviewed head with its red and green records, no PR yet: what the evidence is owed on.
+fn at_evidence() -> Rig {
+    evidence_with(pass_at(7))
+}
+
+fn evidence_with(review: String) -> Rig {
+    rig_for(&Scene { name: "evidence", wt: Some(sha(7)), pr: None, records: vec![red(9), green(7), review], says: "" }, "Flow: code")
+}
+
+fn writes_of(rig: &Rig, what: &str) -> usize {
+    rig.w.written().iter().filter(|w| w.starts_with(what)).count()
+}
+
+/// The plan with its `## Release` section replaced (or removed).
+fn release_as(rig: &Rig, section: &str) {
+    let mut s = rig.w.s.borrow_mut();
+    let plan = s.comments.iter_mut().find(|c| c.body.starts_with("**Factory \u{b7} plan**")).unwrap();
+    plan.body = plan.body.replace("## Release\nminor, a feature\n\n", section);
+}
+
+#[test]
+fn the_pr_body_has_the_red_and_green_reports_and_the_release_line() {
+    let rig = at_evidence();
+    let report = rig.run();
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert!(handed_back_text(&rig).contains("preparation"), "only the unbuilt step after the evidence is handed back: {}", handed_back_text(&rig));
+    // The capture was asked for the red and the green gate's reports, and for no host database.
+    let seen = rig.w.capture_seen.borrow().clone();
+    assert_eq!(seen.len(), 1);
+    let (flow, database, gate_report) = &seen[0];
+    assert_eq!((*flow, database.as_str()), (Flow::Code, ""));
+    assert!(gate_report.contains("FAIL red gate") && gate_report.contains("PASS green gate"), "{gate_report}");
+    assert!(!gate_report.contains("wrote the tests") && !gate_report.contains("built it"), "{gate_report}");
+    // The evidence is published once and the PR opened, with the reports first, the shots, and the plan's level on a line of its own.
+    assert_eq!((rig.w.s.borrow().published.clone(), writes_of(&rig, "pr open")), (vec![sha(7)], 1));
+    let bodies = rig.w.bodies.borrow().clone();
+    let body = &bodies[0];
+    assert!(body.contains("FAIL red gate") && body.contains("PASS green gate"), "{body}");
+    assert!(body.find("FAIL red gate") < body.find("02-page-en.png"), "the reports come first: {body}");
+    assert_eq!(body.lines().filter(|l| *l == "Release: minor").count(), 1, "{body}");
+    assert!(body.contains("the red and green gates passed"), "{body}");
+    assert!(rig.w.written().iter().any(|w| w.contains("Factory \u{b7} PR")), "{:?}", rig.w.written());
+}
+
+#[test]
+fn the_release_line_is_the_plans_level_and_the_review_notes_are_shown() {
+    let review = review_record(1, treadle_core::record::Verdict::Pass, &sha(7), true, &[], "mind the cache").unwrap();
+    let rig = evidence_with(review);
+    release_as(&rig, "## Release\npatch, a fix\n\n");
+    rig.run();
+    let body = rig.w.bodies.borrow()[0].clone();
+    assert_eq!(body.lines().filter(|l| *l == "Release: patch").count(), 1, "{body}");
+    assert!(body.contains("mind the cache"), "the reviewer's notes: {body}");
+    assert!(body.to_lowercase().contains("stored data"), "the review's stored-data line: {body}");
+}
+
+#[test]
+fn a_down_host_database_does_not_stop_code_evidence() {
+    let rig = at_evidence();
+    rig.w.s.borrow_mut().database_fails = true;
+    let report = rig.run();
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert!(handed_back_text(&rig).contains("preparation"), "{}", handed_back_text(&rig));
+    assert_eq!(rig.w.called("capture"), 1);
+    assert_eq!(rig.w.s.borrow().published, vec![sha(7)]);
+}
+
+#[test]
+fn a_missing_release_line_is_handed_back() {
+    for section in ["", "## Release\nnone\n\n", "## Release\nmajor, a break\n\n", "## Release\nthis is big\n\n"] {
+        let rig = at_evidence();
+        release_as(&rig, section);
+        let report = rig.run();
+        assert_eq!((report.handed_back, report.errors.len()), (1, 0), "{section:?}: {report:?}");
+        assert!(handed_back_text(&rig).contains("## Release"), "{section:?}: {}", handed_back_text(&rig));
+        // Nothing was captured, published or opened.
+        assert_eq!(rig.w.called("capture"), 0, "{section:?}");
+        assert!(rig.w.s.borrow().published.is_empty() && writes_of(&rig, "pr open") == 0, "{section:?}");
+    }
+}
+
+#[test]
+fn a_capture_gap_hands_back_and_publishes_nothing() {
+    let rig = at_evidence();
+    rig.w.s.borrow_mut().captures.push_back(Err(CaptureError::Gap("the evidence was not published: 02-page-en.png holds a GitHub token".into())));
+    let report = rig.run();
+    assert_eq!((report.handed_back, report.errors.len()), (1, 0), "{report:?}");
+    let note = handed_back_text(&rig);
+    assert!(note.contains("cannot be had") && note.contains("holds a GitHub token"), "{note}");
+    assert!(rig.w.s.borrow().published.is_empty() && writes_of(&rig, "pr open") == 0);
+    assert_eq!(rig.w.called("evidence_check"), 0, "a gap is never shown to the evidence check");
+}
+
+#[test]
+fn a_code_issue_with_no_gate_report_is_handed_back_at_the_evidence() {
+    // Green and passed, but no red record: there is no red report to show.
+    let rig = rig_for(&scenes()[9], "Flow: code");
+    let report = rig.run();
+    assert_eq!((report.handed_back, report.errors.len()), (1, 0), "{report:?}");
+    assert!(handed_back_text(&rig).contains("gate report"), "{}", handed_back_text(&rig));
+    assert_eq!(rig.w.called("capture"), 0);
+}
+
+#[test]
+fn the_code_evidence_is_published_once_after_a_kill() {
+    for kill_after in 1..=3 {
+        let rig = at_evidence();
+        rig.w.kill_after.set(Some(kill_after));
+        assert!(catch_unwind(AssertUnwindSafe(|| rig.run())).is_err(), "{kill_after}");
+        rig.w.kill_after.set(None);
+        rig.run();
+        // A kill right after the files were put up may put them up again (the same head, the same files); never another head.
+        assert!(rig.w.s.borrow().published.iter().all(|h| *h == sha(7)), "{kill_after}");
+        assert_eq!(writes_of(&rig, "pr open"), 1, "{kill_after}");
+        let records = rig.w.written().iter().filter(|w| w.contains("Factory \u{b7} PR")).count();
+        assert_eq!(records, 1, "{kill_after}: {:?}", rig.w.written());
+        assert_eq!(rig.w.called("capture"), 1, "{kill_after}: one capture, one evidence record");
+        assert_eq!(rig.w.called("evidence_check"), 1, "{kill_after}");
+    }
 }

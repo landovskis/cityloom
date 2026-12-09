@@ -142,6 +142,10 @@ struct World {
     /// A kill that fires right AFTER write n was applied (the write is in, the pass's bookkeeping is not).
     kill_after: Cell<Option<usize>>,
     inputs: RefCell<Vec<String>>,
+    /// The PR bodies written (opened or edited), as GitHub would show them.
+    bodies: RefCell<Vec<String>>,
+    /// What each capture was asked: the flow, the database it was given and the gate report.
+    capture_seen: RefCell<Vec<(Flow, String, String)>>,
     /// What the tests gate was asked, each time.
     tests_reqs: RefCell<Vec<TestsSeen>>,
     /// Everything handed to the test-writer, as text: the pieces, the job built from them and its command line.
@@ -174,6 +178,9 @@ struct TestsSeen {
 const FAULT_MARKER: &str = "FAULT-SECRET-91bc";
 /// A word only the tests gate's full report carries.
 const FULL_MARKER: &str = "FULL-REPORT-ONLY-7d2e";
+
+/// The code flow's plan: it names its release.
+const CODE_PLAN: &str = "**Factory \u{b7} plan**\n\n## Change\nDocument the page.\n\n## Where\nwebsite/docs/a.md\n\n## Release\nminor, a feature\n\n## Out of scope\nNothing else.\n";
 
 /// A tests-flow plan whose `## Faults` holds `faults`.
 fn tests_plan(faults: &str) -> String {
@@ -218,6 +225,8 @@ impl World {
             kill: Cell::new(false),
             kill_after: Cell::new(None),
             inputs: RefCell::default(),
+            bodies: RefCell::default(),
+            capture_seen: RefCell::default(),
             tests_reqs: RefCell::default(),
             handed: RefCell::default(),
             replan_seen: RefCell::default(),
@@ -232,8 +241,10 @@ impl World {
         w.add_comment("bot", &format!("**Factory \u{b7} triage: feasible**\n{flow_line}\nbuild it"));
         if flow_line == "Flow: tests" {
             w.add_comment("bot", &format!("**Factory \u{b7} plan**\n\n{}", tests_plan(&faults_json(FAULT_MARKER))));
-        } else {
+        } else if flow_line == "Flow: docs" {
             w.add_comment("bot", "**Factory \u{b7} plan**\n\n## Change\nDocument the page.\n\n## Where\nwebsite/docs/a.md\n\n## Out of scope\nNothing else.\n");
+        } else {
+            w.add_comment("bot", CODE_PLAN);
         }
         w
     }
@@ -590,8 +601,9 @@ impl Publisher for World {
     fn open_or_edit_pr(&self, _: &str, _: &str, input: &PrInput) -> Result<PrWrite, PrError> {
         self.write("pr open").map_err(PrError::Failed)?;
         self.inputs.borrow_mut().push(format!("{input:?}"));
+        self.bodies.borrow_mut().push(treadle_core::pr_text::pr_body(input));
         let mut s = self.s.borrow_mut();
-        let head = s.pushed.clone().unwrap();
+        let head = s.pushed.clone().or_else(|| s.wt.clone()).unwrap();
         let url = s.pr_url.clone().unwrap_or_else(|| PR_URL.to_string());
         s.pr = Some(PrRef { number: 9, url: url.clone(), head, author_is_bot: true });
         let wt = s.wt.clone().unwrap();
@@ -604,6 +616,7 @@ impl Publisher for World {
 
     fn edit_pr(&self, number: u64, input: &PrInput) -> Result<(), PrError> {
         self.inputs.borrow_mut().push(format!("{input:?}"));
+        self.bodies.borrow_mut().push(treadle_core::pr_text::pr_body(input));
         self.write(&format!("pr edit #{number}")).map_err(PrError::Failed)?;
         let mut s = self.s.borrow_mut();
         if !s.edit_noop {
@@ -676,17 +689,16 @@ impl Gates for World {
 impl Capturer for World {
     fn capture(&self, req: &CaptureReq) -> Result<Captured, CaptureError> {
         self.call("capture");
-        assert_eq!(req.database_url, "postgres://issue7");
+        // The code flow's capture runs in the app sandbox, which makes its own database: it is given none.
+        assert_eq!(req.database_url, if req.flow == Flow::Code { "" } else { "postgres://issue7" });
         assert!(req.gate_report.contains("PASS "));
+        self.capture_seen.borrow_mut().push((req.flow, req.database_url.to_string(), req.gate_report.to_string()));
         if let Some(canned) = self.s.borrow_mut().captures.pop_front() {
             return canned;
         }
         let shot = |n: u32, file: &str, text: Option<&str>| Shot { n, caption: format!("step {n}"), file: file.into(), text: text.map(str::to_string) };
-        Ok(Captured {
-            dir: self.dir.clone(),
-            shots: vec![shot(1, "01-gate-report.txt", Some("PASS docs gate")), shot(2, "02-page-en.png", None)],
-            skipped: vec![],
-        })
+        let report = if req.flow == Flow::Code { req.gate_report } else { "PASS docs gate" };
+        Ok(Captured { dir: self.dir.clone(), shots: vec![shot(1, "01-gate-report.txt", Some(report)), shot(2, "02-page-en.png", None)], skipped: vec![] })
     }
 }
 

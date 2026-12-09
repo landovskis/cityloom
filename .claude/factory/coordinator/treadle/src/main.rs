@@ -6,6 +6,7 @@ mod config;
 mod deploy_github;
 mod deploy_pass;
 mod evidence;
+mod evidence_app;
 mod faults_gate;
 mod gate_cmd;
 mod gate_cmd_sandbox;

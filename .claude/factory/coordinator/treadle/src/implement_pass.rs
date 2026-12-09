@@ -1081,7 +1081,12 @@ fn capture_and_check(env: &ImplementEnv, cx: &Ctx, path: &Path) -> Result<Result
     let id = cx.id;
     let report = report_of(env, cx).ok_or_else(|| End::Failed(format!("the {} record at the head holds no report to show", cx.gate_name())))?;
     let changed = env.git.changed_files(&cx.ws.dir).map_err(|e| End::Failed(format!("the changed files cannot be read: {e}")))?;
-    let database_url = env.gates.database_url(id, cx.ws.port).map_err(|e| End::Failed(format!("the issue's database cannot be had: {e}")))?;
+    // The code flow's capture runs in the app sandbox, which makes its own database: the host's is never asked for.
+    let database_url = if cx.flow == Flow::Code {
+        String::new()
+    } else {
+        env.gates.database_url(id, cx.ws.port).map_err(|e| End::Failed(format!("the issue's database cannot be had: {e}")))?
+    };
     interrupted(env)?;
     let req = CaptureReq {
         issue: id,
@@ -1283,6 +1288,13 @@ fn pr_input(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> Result<PrInput, End>
     let behaviours: Vec<String> = section(&cx.plan, "Change").iter().map(|b| r(b)).collect();
     let mut unknowns = Vec::new();
     let mut risk_surface = "Documentation pages only; no product code changes";
+    let (mut release, mut risk_level) = (Release::for_new(cx.flow).unwrap_or(Release::None), RiskLevel::Low);
+    if cx.flow == Flow::Code {
+        // The plan's level, the diff's surface and the review's notes.
+        let parts = code_flow::evidence::pr_parts(env, cx)?;
+        (release, risk_surface, risk_level) = (parts.release, parts.surface, RiskLevel::Ordinary);
+        unknowns.extend(parts.unknowns.iter().map(|u| r(u)));
+    }
     if cx.flow == Flow::Tests {
         // Test -> fault caught, the faults no new test caught, and the bugs the tests found.
         let extra = tests_flow::pr_extras(env, cx)?;
@@ -1309,10 +1321,10 @@ fn pr_input(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> Result<PrInput, End>
         behaviours: if behaviours.is_empty() { vec![r(&cx.text.title)] } else { behaviours },
         proof,
         risk_surface: risk_surface.to_string(),
-        risk_level: RiskLevel::Low,
+        risk_level,
         unknowns,
         out_of_scope: if out_of_scope.is_empty() { "Nothing else is changed.".to_string() } else { out_of_scope },
-        release: Release::for_new(cx.flow).unwrap_or(Release::None),
+        release,
         pr_number_hint: None,
     })
 }
