@@ -151,24 +151,40 @@ fn read_site(root: &Path) -> Site {
             site.limit = Some("web/ is a link, not a folder, so nothing in it is read".into());
             return site;
         }
-        _ => return site,
+        // No `web/` at all names no page.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return site,
+        _ => {
+            site.limit = Some("web/ could not be listed".into());
+            return site;
+        }
     }
-    let Ok(entries) = std::fs::read_dir(&web) else { return site };
+    let Ok(entries) = std::fs::read_dir(&web) else {
+        site.limit = Some("web/ could not be listed".into());
+        return site;
+    };
     let mut all: Vec<String> = Vec::new();
-    for (listed, entry) in entries.flatten().enumerate() {
+    for (listed, entry) in entries.enumerate() {
         if listed >= MAX_LISTED {
             site.limit = Some(format!("web/ lists more than {MAX_LISTED} entries: too many files to read"));
             return site;
         }
-        if entry.path().symlink_metadata().is_ok_and(|m| m.is_file())
-            && let Ok(name) = entry.file_name().into_string()
-            && plain_segment(&name)
-        {
+        let Ok(entry) = entry else {
+            site.limit = Some("a web entry could not be listed".into());
+            return site;
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let plain_file = entry.path().symlink_metadata().map(|m| m.is_file());
+        if is_code(&name) && !(plain_file.as_ref().is_ok_and(|f| *f) && plain_segment(&name)) {
+            // A link, a folder, an odd name or an entry that cannot be examined may be a page or a script that names anything.
+            site.limit = Some(format!("web/{name} could not be read as a plain file"));
+            return site;
+        }
+        if plain_file.is_ok_and(|f| f) && plain_segment(&name) {
             all.push(name);
         }
     }
     all.sort();
-    let readable: Vec<&String> = all.iter().filter(|n| [".html", ".js", ".css"].iter().any(|ext| n.ends_with(ext))).collect();
+    let readable: Vec<&String> = all.iter().filter(|n| is_code(n)).collect();
     if readable.len() > MAX_FILES {
         site.limit = Some(format!("web/ holds {} pages, scripts and style sheets, more than {MAX_FILES}: too many files to read", readable.len()));
         return site;
@@ -191,12 +207,18 @@ fn read_site(root: &Path) -> Site {
         }
         // A page's links to other pages are not what it loads.
         let refs = quoted_paths(&text).into_iter().filter(|r| !r.ends_with(".html") && known.contains(r)).collect();
-        if name.ends_with(".html") {
+        if name.to_ascii_lowercase().ends_with(".html") {
             site.pages.push(name.clone());
         }
         site.refs.insert(name.clone(), refs);
     }
     site
+}
+
+/// A page, script or style sheet by its name, whatever the case.
+fn is_code(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    [".html", ".js", ".css"].iter().any(|ext| lower.ends_with(ext))
 }
 
 impl Site {
@@ -667,6 +689,47 @@ mod tests {
         let runner = fake(pictures);
         let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &paths(&["web/junction.js"]), "r")));
         assert!(why.contains("is a link"), "{why}");
+        assert!(runner.jobs.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_web_entry_that_is_not_a_plain_file_makes_every_changed_web_file_a_gap() {
+        // (what replaces the entry, the entry, the changed file, the part of the gap naming it)
+        let cases = [
+            ("a linked script", "junction.js", "web/city.js", "web/junction.js"),
+            ("a linked page", "intersection.html", "web/city.js", "web/intersection.html"),
+            ("a folder named like a script", "boot.js", "web/app.css", "web/boot.js"),
+            ("a name that is not plain", "cafe\u{301}.js", "web/city.js", "cafe"),
+        ];
+        for (what, entry, changed, named) in cases {
+            let w = world();
+            site(&w);
+            let path = w.wt.join("web").join(entry);
+            let _ = std::fs::remove_file(&path);
+            match what {
+                "a linked script" | "a linked page" => {
+                    std::fs::write(w.wt.join("elsewhere"), "x").unwrap();
+                    std::os::unix::fs::symlink(w.wt.join("elsewhere"), &path).unwrap();
+                }
+                "a folder named like a script" => std::fs::create_dir(&path).unwrap(),
+                _ => std::fs::write(&path, "x").unwrap(),
+            }
+            let runner = fake(pictures);
+            let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &paths(&[changed]), "r")));
+            assert!(why.contains(named) && why.contains("could not be read as a plain file"), "{what}: {why}");
+            assert!(runner.jobs.borrow().is_empty(), "{what}");
+        }
+    }
+
+    #[test]
+    fn a_web_that_is_a_file_cannot_be_listed() {
+        let w = world();
+        site(&w);
+        std::fs::remove_dir_all(w.wt.join("web")).unwrap();
+        std::fs::write(w.wt.join("web"), "x").unwrap();
+        let runner = fake(pictures);
+        let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &paths(&["web/junction.js"]), "r")));
+        assert!(why.contains("web/ could not be listed"), "{why}");
         assert!(runner.jobs.borrow().is_empty());
     }
 
