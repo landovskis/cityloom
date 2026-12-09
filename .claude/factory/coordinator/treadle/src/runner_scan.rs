@@ -14,6 +14,7 @@ use crate::sandbox::{ExecUser, Sandbox, SandboxError};
 
 pub(crate) const SCAN_DIR: &str = "/opt/treadle/scan";
 pub(crate) const LIST_PATH: &str = "/opt/treadle/scan/secrets";
+pub(crate) const LIST_AFTER_PATH: &str = "/opt/treadle/scan/secrets-after";
 pub(crate) const ANSWER_PATH: &str = "/opt/treadle/scan/answer.txt";
 pub(crate) const CREDENTIAL_FILES: [&str; 2] = ["/home/station/.claude/.credentials.json", "/home/station/.claude.json"];
 
@@ -58,14 +59,31 @@ with os.fdopen(descriptor, "w") as handle:
     handle.write("\n".join(sorted(f for f in forms if len(f) >= 16)) + "\n")
 "#;
 
-/// `sh -c` script run as root: `$1` the base, `$2` the repository, `$3` the list, `$4` the scan directory. It writes the full
-/// diff (`log -p --text`: binary files as text, commit messages too) of `$1..HEAD` to a file there and greps it for the list.
-/// Exit 0: a value is in it; 1: none; 2: grep failed; 3: the log could not be made.
-pub(crate) const DIFF_SCRIPT: &str = r#"base="$1"; repo="$2"; list="$3"; out="$4/diff.txt"
-if ! git -c "safe.directory=$repo" -C "$repo" log -p --text --no-color "$base..HEAD" > "$out"; then rm -f "$out"; exit 3; fi
-grep -aFq -f "$list" "$out"
+/// `sh -c` script run as root: `$1` the base, `$2` the repository, `$3` and `$5` the two lists, `$4` the scan directory.
+///
+/// An OBJECT scan, not a diff: it runs no diff, textconv, attribute, filter or hook machinery. `rev-list --objects HEAD ^BASE` names
+/// every commit, tree and blob the export adds (a merge's own objects included, which a diff of a merge does not show), and
+/// `cat-file --batch` prints each object raw: a commit's every header (committer, extra headers) and message, a tree's file names,
+/// a blob's bytes (binary too, `grep -a`). The commands run against the clone's git directory with the system and global
+/// configuration off, every `GIT_*` variable dropped, and the options that could run a program named empty (`-c` beats the repository's
+/// own `.git/config`, the one file this cannot switch off; see RULING 13 in the report for why no key left in it runs anything for
+/// `rev-parse`, `rev-list` and `cat-file`). Exit 0: a value is in it; 1: none; 2: grep failed; 3: a git step failed.
+pub(crate) const OBJECT_SCRIPT: &str = r#"base="$1"; repo="$2"; list="$3"; dir="$4"; list_after="$5"
+for name in $(env | sed -n 's/^\(GIT_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$name"; done
+export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GIT_TERMINAL_PROMPT=0 HOME=/nonexistent XDG_CONFIG_HOME=/nonexistent
+ids="$dir/ids.txt"; names="$dir/names.txt"; dump="$dir/objects.txt"
+clean() { rm -f "$ids" "$names" "$dump"; }
+g() {
+  git --git-dir="$repo/.git" -c safe.directory='*' -c core.fsmonitor= -c core.hooksPath=/dev/null -c core.attributesFile=/dev/null \
+      -c core.alternateRefsCommand= -c core.pager=cat -c core.sshCommand=false -c gpg.program=false -c credential.helper= "$@"
+}
+head=$(g rev-parse --verify --end-of-options "HEAD^{commit}") || { clean; exit 3; }
+g rev-list --objects --end-of-options "$head" "^$base" > "$names" || { clean; exit 3; }
+sed 's/ .*//' "$names" > "$ids" || { clean; exit 3; }
+g cat-file --batch < "$ids" > "$dump" || { clean; exit 3; }
+grep -aFq -f "$list" -f "$list_after" "$dump"
 status=$?
-rm -f "$out"
+clean
 exit $status"#;
 
 /// Why a scan step stopped the run.
@@ -92,33 +110,54 @@ fn args(parts: &[&str]) -> Vec<String> {
 }
 
 /// Lists the credential's values (before the station runs). Only the exit status is read; the command prints nothing.
-pub(crate) fn build_list(sandbox: &dyn Sandbox, name: &str) -> Result<(), Refusal> {
+pub(crate) fn build_list(sandbox: &dyn Sandbox, name: &str, out: &str) -> Result<(), Refusal> {
     let mut argv = args(&["python3", "-I", "-c", LIST_SNIPPET]);
-    argv.extend(CREDENTIAL_FILES.iter().chain([&LIST_PATH]).map(|p| p.to_string()));
+    argv.extend(CREDENTIAL_FILES.iter().chain([&out]).map(|p| p.to_string()));
     match root(sandbox, name, &argv, "list")? {
         0 => Ok(()),
         _ => Err(Refusal::At("list")),
     }
 }
 
-/// After the station answered and before anything leaves: stops what the model's user left running (so nothing can change the
-/// files under the scan), then scans the answer and, when `export_base` is given, the diff of the commits about to be exported.
+/// How often the model's processes are killed before the scan gives up on there being none left.
+const KILL_TRIES: u32 = 20;
+
+/// After the station answered and before anything leaves: kills every process of the model's user until none is left (a process that
+/// forks as fast as it is killed, or is stuck, refuses the run), makes the list of the credential's values again (a token the CLI
+/// refreshed during the run is in the files now; the first list stays too, in case the files were changed), then scans the answer
+/// and, when `export_base` is given, the objects of the commits about to be exported.
 pub(crate) fn scan_run(sandbox: &dyn Sandbox, uid: u32, name: &str, answer: &str, export_base: Option<&str>) -> Result<(), Refusal> {
-    // pkill exits 1 when nothing matched.
-    if !matches!(root(sandbox, name, &args(&["pkill", "-KILL", "-u", &uid.to_string()]), "answer")?, 0 | 1) {
+    let uid = uid.to_string();
+    let mut none_left = false;
+    for _ in 0..KILL_TRIES {
+        // pkill exits 1 when nothing matched; pgrep exits 1 when nobody is left.
+        if !matches!(root(sandbox, name, &args(&["pkill", "-KILL", "-u", &uid]), "answer")?, 0 | 1) {
+            return Err(Refusal::At("answer"));
+        }
+        match root(sandbox, name, &args(&["pgrep", "-u", &uid]), "answer")? {
+            1 => {
+                none_left = true;
+                break;
+            }
+            0 => {}
+            _ => return Err(Refusal::At("answer")),
+        }
+    }
+    if !none_left {
         return Err(Refusal::At("answer"));
     }
+    build_list(sandbox, name, LIST_AFTER_PATH)?;
     match sandbox.put_file(name, ANSWER_PATH, answer.as_bytes()) {
         Ok(()) => {}
         Err(SandboxError::Interrupted) => return Err(Refusal::Interrupted),
         Err(_) => return Err(Refusal::At("answer")),
     }
     // grep: 0 a value was found, 1 none, anything else the scan itself failed. Only a clean 1 passes.
-    if root(sandbox, name, &args(&["grep", "-aFq", "-f", LIST_PATH, ANSWER_PATH]), "answer")? != 1 {
+    if root(sandbox, name, &args(&["grep", "-aFq", "-f", LIST_PATH, "-f", LIST_AFTER_PATH, ANSWER_PATH]), "answer")? != 1 {
         return Err(Refusal::At("answer"));
     }
     if let Some(base) = export_base
-        && root(sandbox, name, &args(&["sh", "-c", DIFF_SCRIPT, "sh", base, CLONE, LIST_PATH, SCAN_DIR]), "bundle")? != 1
+        && root(sandbox, name, &args(&["sh", "-c", OBJECT_SCRIPT, "sh", base, CLONE, LIST_PATH, SCAN_DIR, LIST_AFTER_PATH]), "bundle")? != 1
     {
         return Err(Refusal::At("bundle"));
     }
@@ -168,54 +207,173 @@ mod tests {
     }
 
     fn run_diff(repo: &std::path::Path, base: &str, list: &std::path::Path, scan: &std::path::Path) -> i32 {
-        Command::new("sh").args(["-c", DIFF_SCRIPT, "sh", base]).arg(repo).arg(list).arg(scan).output().unwrap().status.code().unwrap()
+        Command::new("sh").args(["-c", OBJECT_SCRIPT, "sh", base]).arg(repo).arg(list).arg(scan).arg(list).output().unwrap().status.code().unwrap()
+    }
+
+    /// A throwaway repository with one base commit; `git` runs a command in it as a fixed identity.
+    struct Repo {
+        dir: tempfile::TempDir,
+        base: String,
+    }
+
+    impl Repo {
+        fn path(&self) -> std::path::PathBuf {
+            self.dir.path().join("repo")
+        }
+        fn scan_dir(&self) -> std::path::PathBuf {
+            self.dir.path().join("scan")
+        }
+        fn list(&self) -> std::path::PathBuf {
+            self.dir.path().join("secrets")
+        }
+        fn git_env(&self, env: &[(&str, &str)], args: &[&str]) -> String {
+            let out = Command::new("git")
+                .arg("-C")
+                .arg(self.path())
+                .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", "-c", "protocol.file.allow=always"])
+                .args(args)
+                .envs(env.iter().copied())
+                .output()
+                .unwrap();
+            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
+            String::from_utf8(out.stdout).unwrap().trim().to_string()
+        }
+        fn git(&self, args: &[&str]) -> String {
+            self.git_env(&[], args)
+        }
+        fn write(&self, name: &str, bytes: &[u8]) {
+            std::fs::write(self.path().join(name), bytes).unwrap();
+        }
+        fn commit(&self, message: &str) {
+            self.git(&["add", "-A"]);
+            self.git(&["commit", "-q", "-m", message]);
+        }
+        fn scan(&self) -> i32 {
+            run_diff(&self.path(), &self.base, &self.list(), &self.scan_dir())
+        }
+    }
+
+    fn repo() -> Repo {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("repo")).unwrap();
+        std::fs::create_dir_all(dir.path().join("scan")).unwrap();
+        std::fs::write(dir.path().join("secrets"), format!("{TOKEN}\n")).unwrap();
+        let mut repo = Repo { dir, base: String::new() };
+        repo.git(&["init", "-q", "-b", "main"]);
+        repo.write("a.txt", b"one\n");
+        repo.commit("base");
+        repo.base = repo.git(&["rev-parse", "HEAD"]);
+        repo
     }
 
     #[test]
-    fn the_diff_script_finds_a_value_in_any_added_line_or_message_and_otherwise_says_clean() {
-        let dir = tempfile::tempdir().unwrap();
-        let (repo, scan) = (dir.path().join("repo"), dir.path().join("scan"));
-        std::fs::create_dir_all(&repo).unwrap();
-        std::fs::create_dir_all(&scan).unwrap();
-        let list = dir.path().join("secrets");
-        std::fs::write(&list, format!("{TOKEN}\n")).unwrap();
-        let git = |args: &[&str]| {
-            let out = Command::new("git").arg("-C").arg(&repo).args(["-c", "user.name=t", "-c", "user.email=t@t"]).args(args).output().unwrap();
-            assert!(out.status.success(), "{args:?}: {}", String::from_utf8_lossy(&out.stderr));
-            String::from_utf8(out.stdout).unwrap().trim().to_string()
-        };
-        git(&["init", "-q", "-b", "main"]);
-        std::fs::write(repo.join("a.txt"), "one\n").unwrap();
-        git(&["add", "."]);
-        git(&["commit", "-q", "-m", "base"]);
-        let base = git(&["rev-parse", "HEAD"]);
-        // Nothing new, then a clean commit.
-        assert_eq!(run_diff(&repo, &base, &list, &scan), 1);
-        std::fs::write(repo.join("a.txt"), "one\ntwo\n").unwrap();
-        git(&["commit", "-q", "-am", "clean"]);
-        assert_eq!(run_diff(&repo, &base, &list, &scan), 1);
-        // A value in an added line of a text file, in a binary file, and in a message each count.
-        type Write<'a> = Box<dyn Fn() + 'a>;
-        let cases: [(&str, Write); 3] = [
-            ("text", Box::new(|| std::fs::write(repo.join("b.txt"), format!("x {TOKEN} y\n")).unwrap())),
-            ("binary", Box::new(|| std::fs::write(repo.join("b.bin"), [&[0u8, 1, 2][..], TOKEN.as_bytes(), &[0u8, 255][..]].concat()).unwrap())),
-            ("message", Box::new(|| std::fs::write(repo.join("c.txt"), "c\n").unwrap())),
-        ];
-        for (what, write) in cases {
-            git(&["reset", "-q", "--hard", "HEAD"]);
-            let head = git(&["rev-parse", "HEAD"]);
-            write();
-            git(&["add", "."]);
-            let message = if what == "message" { format!("note {TOKEN}") } else { "add".to_string() };
-            git(&["commit", "-q", "-m", &message]);
-            assert_eq!(run_diff(&repo, &base, &list, &scan), 0, "{what}");
-            git(&["reset", "-q", "--hard", &head]);
-        }
-        // It leaves nothing behind in the scan directory.
-        assert_eq!(std::fs::read_dir(&scan).unwrap().count(), 0);
+    fn a_clean_range_and_an_empty_one_pass_and_nothing_is_left_behind() {
+        let repo = repo();
+        assert_eq!(repo.scan(), 1);
+        repo.write("a.txt", b"one\ntwo\n");
+        repo.commit("clean");
+        assert_eq!(repo.scan(), 1);
+        assert_eq!(std::fs::read_dir(repo.scan_dir()).unwrap().count(), 0);
         // An unusable base or list is an error (not "clean").
-        assert_eq!(run_diff(&repo, "0123456789abcdef0123456789abcdef01234567", &list, &scan), 3);
-        assert_eq!(run_diff(&repo, &base, &dir.path().join("missing"), &scan), 2);
+        assert_eq!(run_diff(&repo.path(), "0123456789abcdef0123456789abcdef01234567", &repo.list(), &repo.scan_dir()), 3);
+        assert_eq!(run_diff(&repo.path(), &repo.base, &repo.dir.path().join("missing"), &repo.scan_dir()), 2);
+        assert_eq!(std::fs::read_dir(repo.scan_dir()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_value_in_a_text_blob_a_binary_blob_a_message_or_a_file_name_is_found() {
+        for what in ["text", "binary", "message", "name"] {
+            let repo = repo();
+            let mut message = "add".to_string();
+            match what {
+                "text" => repo.write("b.txt", format!("x {TOKEN} y\n").as_bytes()),
+                "binary" => repo.write("b.bin", &[&[0u8, 1, 2][..], TOKEN.as_bytes(), &[0u8, 255][..]].concat()),
+                "message" => {
+                    repo.write("c.txt", b"c\n");
+                    message = format!("note {TOKEN}");
+                }
+                _ => repo.write(TOKEN, b"c\n"),
+            }
+            repo.commit(&message);
+            assert_eq!(repo.scan(), 0, "{what}");
+        }
+    }
+
+    #[test]
+    fn a_textconv_driver_of_the_repository_neither_hides_the_value_nor_runs() {
+        let repo = repo();
+        repo.write(".gitattributes", b"* diff=ev\n");
+        repo.write("b.txt", format!("x {TOKEN} y\n").as_bytes());
+        repo.commit("add");
+        // The branch's own configuration: a textconv that prints nothing and leaves a marker if it ever runs.
+        let marker = repo.dir.path().join("marker");
+        let helper = repo.dir.path().join("textconv.sh");
+        std::fs::write(&helper, format!("#!/bin/sh\ntouch {}\n", marker.display())).unwrap();
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let config = repo.path().join(".git/config");
+        let mut text = std::fs::read_to_string(&config).unwrap();
+        text.push_str(&format!("[diff \"ev\"]\n\ttextconv = {}\n[core]\n\tfsmonitor = {}\n\thooksPath = /nonexistent\n", helper.display(), helper.display()));
+        std::fs::write(&config, text).unwrap();
+        assert_eq!(repo.scan(), 0, "the value is found whatever the textconv prints");
+        assert!(!marker.exists(), "no program of the repository's configuration ran");
+        // The global and system configuration and the attributes do not matter either (the scan is run as root there).
+        assert_eq!(std::fs::read_dir(repo.scan_dir()).unwrap().count(), 0);
+    }
+
+    #[test]
+    fn a_value_added_only_by_an_evil_merge_is_found() {
+        let repo = repo();
+        repo.git(&["checkout", "-q", "-b", "left"]);
+        repo.write("l.txt", b"l\n");
+        repo.commit("left");
+        repo.git(&["checkout", "-q", "-b", "right", &repo.base]);
+        repo.write("r.txt", b"r\n");
+        repo.commit("right");
+        repo.git(&["merge", "-q", "--no-ff", "--no-commit", "left"]);
+        repo.write("evil.txt", format!("{TOKEN}\n").as_bytes());
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-q", "-m", "merge"]);
+        // Plain `git log -p` prints no diff for this merge; the scan does not depend on diffs.
+        assert!(!repo.git(&["log", "-p", "-1", "--format="]).contains(TOKEN));
+        assert_eq!(repo.scan(), 0);
+    }
+
+    #[test]
+    fn a_value_in_the_committer_or_an_extra_commit_header_is_found() {
+        let repo = repo();
+        repo.write("c.txt", b"c\n");
+        repo.git(&["add", "-A"]);
+        repo.git_env(&[("GIT_COMMITTER_NAME", TOKEN), ("GIT_COMMITTER_EMAIL", "c@c")], &["commit", "-q", "-m", "x"]);
+        assert!(!repo.git(&["log", "-1"]).contains(TOKEN), "the default format does not show the committer");
+        assert_eq!(repo.scan(), 0, "committer");
+        // An extra header, written into the commit object itself.
+        let repo = repo_with_extra_header();
+        assert_eq!(repo.scan(), 0, "extra header");
+    }
+
+    fn repo_with_extra_header() -> Repo {
+        let repo = repo();
+        repo.write("c.txt", b"c\n");
+        repo.git(&["add", "-A"]);
+        repo.git(&["commit", "-q", "-m", "x"]);
+        let raw = repo.git(&["cat-file", "commit", "HEAD"]);
+        let (headers, message) = raw.split_once("\n\n").unwrap();
+        let forged = format!("{headers}\nx-evil {TOKEN}\n\n{message}\n");
+        let mut child = Command::new("git")
+            .arg("-C")
+            .arg(repo.path())
+            .args(["hash-object", "-t", "commit", "-w", "--stdin"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        std::io::Write::write_all(child.stdin.as_mut().unwrap(), forged.as_bytes()).unwrap();
+        let out = child.wait_with_output().unwrap();
+        let sha = String::from_utf8(out.stdout).unwrap().trim().to_string();
+        assert_eq!(sha.len(), 40);
+        repo.git(&["update-ref", "HEAD", &sha]);
+        assert!(!repo.git(&["log", "-1", "--format=%B"]).contains(TOKEN));
+        repo
     }
 
     #[test]

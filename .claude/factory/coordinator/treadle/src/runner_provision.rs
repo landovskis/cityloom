@@ -150,7 +150,7 @@ pub(crate) fn provision_model_sandbox(sandbox: &dyn Sandbox, cfg: &RunnerConfig,
         ("PLAYWRIGHT_BROWSERS_PATH".to_string(), BROWSERS.to_string()),
     ];
     // The list of the credential's values the scan looks for, made now: from here the model's own user can change the files.
-    build_list(sandbox, name).map_err(|r| match r {
+    build_list(sandbox, name, crate::runner_scan::LIST_PATH).map_err(|r| match r {
         Refusal::Interrupted => interrupted_run(),
         Refusal::At(place) => (format!("REFUSED credential scan: {place}"), format!("credential scan failed at {place}")),
     })?;
@@ -593,7 +593,7 @@ mod tests {
         let (cred, make, claude) =
             (position(&list, "root cp /home/agent/.claude/.credentials.json"), position(&list, "root python3"), position(&list, "user claude"));
         assert!(cred < make && make < claude, "{list:#?}");
-        assert_eq!(scan_labels(&list[claude..]), ["root pkill", "put /opt/treadle/scan/answer.txt", "root grep", "root sh"], "{list:#?}");
+        assert_eq!(scan_labels(&list[claude..]), ["root pkill", "root python3", "put /opt/treadle/scan/answer.txt", "root grep", "root sh"], "{list:#?}");
         let (sh, count) = (position(&list, "root sh"), position(&list, "user git rev-list"));
         assert!(claude < sh && sh < count, "the bundle scan is before the export: {list:#?}");
         // The answer file is the answer; the scan commands take no value from the sandbox's contents.
@@ -612,9 +612,14 @@ mod tests {
             ["/home/station/.claude/.credentials.json", "/home/station/.claude.json", "/opt/treadle/scan/secrets"].map(String::from)
         );
         let bundle_scan = args("sh");
-        assert_eq!(bundle_scan[..3], ["sh".to_string(), "-c".to_string(), crate::runner_scan::DIFF_SCRIPT.to_string()]);
-        assert_eq!(bundle_scan[4..], [BASE.to_string(), CLONE.to_string(), "/opt/treadle/scan/secrets".to_string(), "/opt/treadle/scan".to_string()]);
-        assert_eq!(args("grep"), ["grep", "-aFq", "-f", "/opt/treadle/scan/secrets", "/opt/treadle/scan/answer.txt"]);
+        assert_eq!(bundle_scan[..3], ["sh".to_string(), "-c".to_string(), crate::runner_scan::OBJECT_SCRIPT.to_string()]);
+        assert_eq!(bundle_scan[4..], [BASE, CLONE, "/opt/treadle/scan/secrets", "/opt/treadle/scan", "/opt/treadle/scan/secrets-after"].map(String::from));
+        assert_eq!(args("grep"), ["grep", "-aFq", "-f", "/opt/treadle/scan/secrets", "-f", "/opt/treadle/scan/secrets-after", "/opt/treadle/scan/answer.txt"]);
+        // The list is made again after the model's processes are gone, to a second file (the first stays: the files may have been changed).
+        let pythons: Vec<Vec<String>> =
+            fake.calls().into_iter().filter_map(|c| if let Call::Exec { argv, .. } = c { (argv[0] == "python3").then_some(argv) } else { None }).collect();
+        assert_eq!(pythons.len(), 2);
+        assert_eq!(pythons[1].last().map(String::as_str), Some("/opt/treadle/scan/secrets-after"));
     }
 
     fn leaking(station_answer: &str) -> Fake {
@@ -670,6 +675,8 @@ mod tests {
             ("sh 3", Box::new(|f| f.exec_fails = Some(("sh".into(), 3))), "bundle"),
             ("put", Box::new(|f| f.put_fails_at = Some("/opt/treadle/scan/answer.txt".into())), "answer"),
             ("pkill", Box::new(|f| f.pkill_status = 2), "answer"),
+            ("pgrep fails", Box::new(|f| f.pgrep_status = 2), "answer"),
+            ("the list after the kill", Box::new(|f| f.exec_fails = Some(("python3".into(), 3))), "list"),
             ("error", Box::new(|f| f.exec_error = Some(("grep".into(), SandboxError::TimedOut))), "answer"),
         ];
         for (what, set, place) in cases {
@@ -688,12 +695,24 @@ mod tests {
     }
 
     #[test]
+    fn a_process_that_survives_every_kill_refuses_the_run_after_a_bounded_number_of_tries() {
+        let (_dir, store) = new_store();
+        let mut fake = implementer_fake();
+        fake.pgrep_status = 0;
+        let run = run_provisioned(&fake, &store, Station::Implement, Role::Gate);
+        assert_eq!(reason(&run), "REFUSED credential scan: answer");
+        let list = labels(&fake);
+        assert_eq!(list.iter().filter(|l| *l == "root pkill").count(), 20);
+        assert!(!list.iter().any(|l| l == "root grep" || l == "root sh" || l == "get"), "{list:#?}");
+    }
+
+    #[test]
     fn a_station_that_exports_nothing_scans_only_its_answer_and_a_question_has_no_bundle_scan() {
         let (_dir, store) = new_store();
         let fake = Fake::answering(done(stream(&format!(r#"{{"verdict":"cannot-judge","head":"{HEAD}","reason":"r"}}"#), "[]", false, "ok")));
         run_provisioned(&fake, &store, Station::ProductOwner, Role::App);
         let scans = scan_labels(&labels(&fake));
-        assert_eq!(scans[scans.len() - 3..], ["root pkill", "put /opt/treadle/scan/answer.txt", "root grep"]);
+        assert_eq!(scans[scans.len() - 4..], ["root pkill", "root python3", "put /opt/treadle/scan/answer.txt", "root grep"]);
     }
 
     #[test]

@@ -35,6 +35,8 @@ pub(crate) struct Fake {
     pub(crate) lists_what_is_asked: bool,
     /// What `pkill` exits with.
     pub(crate) pkill_status: i32,
+    /// What `pgrep -u` exits with: 1 finds nobody, 0 finds a survivor.
+    pub(crate) pgrep_status: i32,
     /// Index of a setup command that fails with this status.
     pub(crate) setup_fails_at: Option<(usize, i32)>,
     /// What `create` answers.
@@ -68,6 +70,7 @@ impl Fake {
             listing: Vec::new(),
             lists_what_is_asked: false,
             pkill_status: 0,
+            pgrep_status: 1,
             setup_fails_at: None,
             create: Ok(()),
             shielded: RefCell::default(),
@@ -140,6 +143,7 @@ impl Sandbox for Fake {
             (ExecUser::Uid(_), "git") if argv[1] == "bundle" => ok,
             // The credential scan: grep exits 1 for no match, and so does the `sh` script that ends in it.
             (ExecUser::Root, "grep" | "sh") => Ok(ExecOutput { status: 1, stdout: String::new(), stderr: String::new() }),
+            (ExecUser::Root, "pgrep") => Ok(ExecOutput { status: self.pgrep_status, stdout: String::new(), stderr: String::new() }),
             (ExecUser::Root, "pkill") => Ok(ExecOutput { status: self.pkill_status, stdout: String::new(), stderr: String::new() }),
             (ExecUser::Root, _) => match self.setup_fails_at {
                 Some((i, status)) if i == setup_index => Ok(ExecOutput { status, stdout: String::new(), stderr: "boom".into() }),
