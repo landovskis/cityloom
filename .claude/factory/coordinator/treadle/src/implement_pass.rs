@@ -445,6 +445,12 @@ fn describe(step: Step, flow: Flow) -> String {
         Step::Prepare => "prepare the PR with the merge station".to_string(),
         Step::Skip(why) => format!("leave it ({why})"),
         Step::HandBack(why) => format!("hand it back ({why})"),
+        Step::RedBuild => "write the red tests".to_string(),
+        Step::RedGate => "run the red gate".to_string(),
+        Step::ImplementBuild { findings: false } => "run the implementer".to_string(),
+        Step::ImplementBuild { findings: true } => "send the review's findings to the implementer".to_string(),
+        Step::GreenGate => "run the green gate".to_string(),
+        Step::Rejection { k } => format!("build the fixes of rejection {k}"),
     }
 }
 
@@ -597,6 +603,9 @@ fn act_inner(env: &ImplementEnv, raw: &RawIssue, facts: &IssueFacts, text: &Issu
         Step::Review => review(env, &cx),
         Step::Evidence | Step::OpenOrEditPr => evidence(env, &cx),
         Step::Prepare => prepare(env, &cx),
+        Step::RedBuild | Step::RedGate | Step::ImplementBuild { .. } | Step::GreenGate | Step::Rejection { .. } => {
+            Err(End::Failed("a code-flow step reached the pass before the code flow is wired".to_string()))
+        }
         Step::CreateWorkspace | Step::Skip(_) | Step::HandBack(_) => unreachable!("handled above"),
     }
 }
