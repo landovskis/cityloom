@@ -8,13 +8,14 @@
 //! whole capture a gap: nothing is published, and the folder is removed. Pages that were planned and gave no screenshot are a gap.
 //!
 //! The pages shown are the ones of the app the branch changes: a changed `web/<page>.html`, and the page of a changed
-//! `web/<page>.js` or `.css` when `web/<page>.html` exists. A branch that changes no page has nothing a person could see (server,
+//! file below `web/` a page loads (its script or style sheet, an imported script, a picture: read from the pages' own references). A branch that changes no page has nothing a person could see (server,
 //! model): its evidence is the red and green gate reports alone, no app job is run, and the PR says so (`factory-evidence` 1.3).
 //!
 //! The screenshots are the INITIAL loads of the changed pages, not the feature exercised: their captions and the PR say so. A page
 //! that needs a project opens as a redirect to `index.html?missing=1` when cold; the capture cannot tell (carried: live, the capture
 //! should run the plan's named spec or a seeded project).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -36,6 +37,8 @@ const CAPTURE_STEP: &str = "capture";
 const TEXT_SHOWN: usize = 8000;
 /// The longest an output name may be (`gate_sandbox`'s rule).
 const NAME_MAX: usize = 64;
+/// The most pages one capture shows.
+const MAX_PAGES: usize = 6;
 const MAX_FILE: usize = 8 * 1024 * 1024;
 const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
 
@@ -48,12 +51,21 @@ pub fn plan_code(changed: &[String], port: u16, dir: &Path) -> Plan {
     let mut caps = vec![Capture::Text { caption, file: file_name(1, "gate-report", "txt"), source: TextSource::GateReport }];
     let (mut pages, mut gaps): (Vec<&str>, Vec<Capture>) = (Vec::new(), Vec::new());
     for path in changed {
+        if web_asset_of(path).is_some() {
+            // `AppCapturer` swaps every asset a page loads for its pages: one left is loaded by none.
+            gaps.push(Capture::Gap(format!("{path}: no page of the app loads it, so it cannot be shown (a person decides)")));
+            continue;
+        }
         let Some(name) = path.strip_prefix("web/").and_then(|rest| rest.strip_suffix(".html")) else { continue };
         if !plain_segment(name) {
             gaps.push(Capture::Gap(format!("{path}: not a plain page name, so it is not served or shown")));
         } else if !pages.contains(&name) {
             pages.push(name);
         }
+    }
+    if pages.len() > MAX_PAGES {
+        gaps.push(Capture::Gap(format!("the branch changes more than {MAX_PAGES} pages of the app ({}): too many to show", pages.len())));
+        pages.clear();
     }
     for page in pages {
         for (label, lang, tag) in [("English", "en-CA", "en"), ("fr-CA", "fr-CA", "fr-CA")] {
@@ -64,7 +76,7 @@ pub fn plan_code(changed: &[String], port: u16, dir: &Path) -> Plan {
                 break;
             }
             caps.push(Capture::Screenshot {
-                caption: format!("Full-page screenshot of the initial load of the {label} page {url} in the running app (the page as first opened, not the feature exercised)"),
+                caption: format!("Full-page screenshot of the initial load of the requested URL {url} ({label}) in the running app (the page as first opened, which may be a redirect page; not the feature exercised)"),
                 out: dir.join(&file),
                 spec: spec("npx", &["playwright", "screenshot", "--full-page", "--lang", lang, &url, &file], "tests/e2e"),
                 file,
@@ -74,6 +86,102 @@ pub fn plan_code(changed: &[String], port: u16, dir: &Path) -> Plan {
     }
     caps.extend(gaps);
     Plan { captures: caps, skipped: Vec::new() }
+}
+
+/// The pages (`web/<page>.html`) and what each page, script and style sheet of the folder names, read from the worktree: a bounded
+/// read of a few files as text, never a link followed and nothing run. A page that loads a script, or a script that imports one, names
+/// it in a quoted string (`src="boot.js"`, `href="v/{{build}}/app.css"`, `from "./city.js"`), so the strings are the references.
+struct Site {
+    /// The names of the folder's pages (`index.html`).
+    pages: Vec<String>,
+    /// For each page, script and style sheet of the folder (by its name), the paths its strings name.
+    refs: BTreeMap<String, BTreeSet<String>>,
+}
+
+/// The longest a quoted string may be to count as a path.
+const PATH_MAX: usize = 200;
+
+/// The paths a text names in quotes, relative to the web folder: the build's template prefix, a query, a fragment and `./` are dropped;
+/// an address with a scheme or a host and a path that goes above the folder are not paths of it.
+fn quoted_paths(text: &str) -> BTreeSet<String> {
+    let mut found = BTreeSet::new();
+    let mut chars = text.char_indices();
+    while let Some((start, quote)) = chars.next() {
+        if quote != '"' && quote != '\'' {
+            continue;
+        }
+        let rest = &text[start + 1..];
+        let Some(end) = rest.find([quote, '\n']) else { break };
+        if rest[end..].starts_with(quote) {
+            let raw = &rest[..end];
+            if raw.len() <= PATH_MAX {
+                let path = raw.split(['?', '#']).next().unwrap_or_default();
+                let path = path.strip_prefix("v/{{build}}/").unwrap_or(path);
+                let path = path.trim_start_matches("./").trim_start_matches('/');
+                if !path.is_empty() && !path.contains("://") && !path.starts_with("../") && !path.contains("/../") {
+                    found.insert(path.to_string());
+                }
+            }
+            // Skip the string, so its closing quote does not open another.
+            for _ in 0..rest[..=end].chars().count() {
+                chars.next();
+            }
+        }
+    }
+    found
+}
+
+fn read_site(root: &Path) -> Site {
+    let mut site = Site { pages: Vec::new(), refs: BTreeMap::new() };
+    let Ok(entries) = std::fs::read_dir(root.join("web")) else { return site };
+    let mut names: Vec<String> = entries
+        .flatten()
+        .filter(|e| e.path().symlink_metadata().is_ok_and(|m| m.is_file()))
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| [".html", ".js", ".css"].iter().any(|ext| n.ends_with(ext)) && plain_segment(n))
+        .collect();
+    names.sort();
+    for name in names {
+        // A file that cannot be read names nothing: what only it loads is then no page's, which is a gap.
+        let refs = evidence::read_worktree_file(root, &format!("web/{name}"))
+            .ok()
+            .and_then(|b| String::from_utf8(b).ok())
+            .map(|t| quoted_paths(&t))
+            .unwrap_or_default();
+        if name.ends_with(".html") {
+            site.pages.push(name.clone());
+        }
+        site.refs.insert(name, refs);
+    }
+    site
+}
+
+impl Site {
+    /// The pages that load `rel` (a path below `web/`), directly or through the scripts and style sheets they load.
+    fn pages_of(&self, rel: &str) -> Vec<String> {
+        self.pages
+            .iter()
+            .filter(|page| {
+                let (mut seen, mut queue) = (BTreeSet::new(), vec![page.as_str()]);
+                while let Some(file) = queue.pop() {
+                    for reference in self.refs.get(file).into_iter().flatten() {
+                        if seen.insert(reference.as_str()) {
+                            queue.push(reference.as_str());
+                        }
+                    }
+                }
+                seen.contains(rel)
+            })
+            .cloned()
+            .collect()
+    }
+}
+
+/// A file below `web/` that a page may load, as its path below `web/`: not a page, and not what is vendored, built or data.
+fn web_asset_of(path: &str) -> Option<&str> {
+    let rel = path.strip_prefix("web/")?;
+    let outside = ["vendor/", "pkg/", "data/"].iter().any(|dir| rel.starts_with(dir));
+    (!rel.ends_with(".html") && !outside).then_some(rel)
 }
 
 /// What the script is given for one screenshot.
@@ -183,18 +291,27 @@ impl AppCapturer<'_> {
         result
     }
 
-    /// The changed paths and the page of each changed script or style sheet of a page that exists (a plain file, no link followed).
+    /// The changed paths with each script, style sheet or picture a page loads swapped for the pages that load it (what no page loads
+    /// stays, and the plan makes it a gap).
     fn changed_with_pages(&self, req: &CaptureReq) -> Vec<String> {
-        let mut all = req.changed.to_vec();
-        for path in req.changed {
-            let page = path.strip_prefix("web/").and_then(|r| r.strip_suffix(".js").or_else(|| r.strip_suffix(".css")));
-            let Some(page) = page.filter(|p| plain_segment(p)) else { continue };
-            let html = format!("web/{page}.html");
-            if !all.contains(&html) && std::fs::symlink_metadata(req.dir.join(&html)).is_ok_and(|m| m.is_file()) {
-                all.push(html);
+        let (mut out, mut site) = (Vec::<String>::new(), None);
+        let mut add = |path: String| {
+            if !out.contains(&path) {
+                out.push(path);
             }
+        };
+        for path in req.changed {
+            let Some(rel) = web_asset_of(path) else {
+                add(path.clone());
+                continue;
+            };
+            let pages = site.get_or_insert_with(|| read_site(req.dir)).pages_of(rel);
+            if pages.is_empty() {
+                add(path.clone());
+            }
+            pages.into_iter().for_each(|page| add(format!("web/{page}")));
         }
-        all
+        out
     }
 
     fn in_sandbox(&self, req: &CaptureReq, dir: &Path) -> Result<Captured, CaptureError> {
@@ -249,8 +366,7 @@ impl AppCapturer<'_> {
         if result.files.is_empty() {
             return Err(gap("the capture has no screenshot of the running app: the sandbox returned none"));
         }
-        let mut steps =
-            vec![evidence::Step { n: 1, caption: plan_caption(&plan), file: report_file(&plan).ok_or_else(|| gap("the plan has no gate report"))? }];
+        let mut steps = vec![evidence::Step { n: 1, caption, file: report }];
         write_new(&dir.join(&steps[0].file), req.gate_report.as_bytes()).map_err(|g| gap(g.0))?;
         for shot in &shots {
             let bytes = result
@@ -384,6 +500,102 @@ mod tests {
         CaptureReq { issue: "CLM-7", dir: &w.wt, head: HEAD, port: 20007, flow: Flow::Code, changed, gate_report: report, database_url: "", now: 1_800_000_000 }
     }
 
+    /// A small site: pages that load a script and style sheets (some by the build's template path), scripts that import others.
+    fn site(w: &World) {
+        let web = w.wt.join("web");
+        let files = [
+            ("index.html", "<script src=\"v/{{build}}/home.js\"></script><link href=\"v/{{build}}/home.css\" rel=\"stylesheet\">"),
+            (
+                "street.html",
+                "<script src=\"boot.js\"></script><script src=\"v/{{build}}/app.js\"></script><link href=\"v/{{build}}/app.css\"><link href=\"v/{{build}}/editor.css\">",
+            ),
+            ("intersection.html", "<script src=\"boot.js\"></script><script src=\"v/{{build}}/junction.js\"></script><link href=\"v/{{build}}/app.css\">"),
+            ("map.html", "<script src='map.js'></script><link href=\"app.css\">"),
+            ("app.js", "import { placeParam } from \"./city.js\";\n"),
+            ("junction.js", "import { placeParam } from \"./city.js\";\n"),
+            ("map.js", "import { createMapCanvas } from \"./mapcanvas.js\";\n"),
+            ("city.js", ""),
+            ("home.js", ""),
+            ("boot.js", ""),
+            ("mapcanvas.js", ""),
+            ("app.css", ""),
+            ("editor.css", ""),
+            ("home.css", ""),
+            ("orphan.js", "nothing loads me"),
+        ];
+        for (name, text) in files {
+            std::fs::write(web.join(name), text).unwrap();
+        }
+    }
+
+    /// The pages the job was given, in order, for one change.
+    fn pages_for(changed: &[&str]) -> Result<Vec<String>, String> {
+        let w = world();
+        site(&w);
+        let runner = fake(pictures);
+        let changed = paths(changed);
+        match capturer(&w, &runner, 5, vec![]).capture(&req(&w, &changed, "r")) {
+            Ok(_) => {
+                let jobs = runner.jobs.borrow();
+                let urls: Vec<String> = jobs.iter().flat_map(|j| j.command.clone().unwrap()).filter(|a| a.starts_with("http://")).collect();
+                let mut pages: Vec<String> = urls.iter().map(|u| u.rsplit('/').next().unwrap().to_string()).collect();
+                pages.dedup();
+                Ok(pages)
+            }
+            Err(e) => Err(format!("{e:?}")),
+        }
+    }
+
+    #[test]
+    fn a_page_script_or_style_sheet_is_shown_by_the_pages_that_load_it() {
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        assert_eq!(pages_for(&["web/junction.js"]), Ok(s(&["intersection.html"])));
+        assert_eq!(pages_for(&["web/app.js"]), Ok(s(&["street.html"])));
+        assert_eq!(pages_for(&["web/home.js", "web/home.css"]), Ok(s(&["index.html"])));
+        // A style sheet several pages load plans each of them; an imported script is the pages' that load its importers.
+        assert_eq!(pages_for(&["web/app.css"]), Ok(s(&["intersection.html", "map.html", "street.html"])));
+        assert_eq!(pages_for(&["web/city.js"]), Ok(s(&["intersection.html", "street.html"])));
+        assert_eq!(pages_for(&["web/mapcanvas.js"]), Ok(s(&["map.html"])));
+        assert_eq!(pages_for(&["web/boot.js", "web/street.html"]), Ok(s(&["intersection.html", "street.html"])));
+    }
+
+    #[test]
+    fn a_web_file_no_page_loads_is_a_gap_never_a_skip() {
+        for changed in [&["web/orphan.js"][..], &["web/icon-192.png"], &["web/fonts/x.woff2"], &["crates/x/a.rs", "web/nothing.css"]] {
+            let why = pages_for(changed).unwrap_err();
+            assert!(why.contains("no page of the app loads it"), "{changed:?}: {why}");
+        }
+        // Vendored code, the built module and the data are not the branch's pages.
+        for changed in [&["web/vendor/maplibre.js"][..], &["web/pkg/x.js"], &["web/data/metro/a.json"]] {
+            assert_eq!(pages_for(changed), Ok(vec![]), "{changed:?}");
+        }
+    }
+
+    #[test]
+    fn more_than_six_pages_is_a_gap() {
+        let plan =
+            plan_code(&paths(&["web/a.html", "web/b.html", "web/c.html", "web/d.html", "web/e.html", "web/f.html", "web/g.html"]), 20007, Path::new("/e"));
+        assert!(plan.captures.iter().any(|c| matches!(c, Capture::Gap(why) if why.contains("more than 6"))));
+        assert!(!plan.captures.iter().any(|c| matches!(c, Capture::Screenshot { .. })));
+        let six = plan_code(&paths(&["web/a.html", "web/b.html", "web/c.html", "web/d.html", "web/e.html", "web/f.html"]), 20007, Path::new("/e"));
+        assert!(!six.captures.iter().any(|c| matches!(c, Capture::Gap(_))));
+    }
+
+    #[test]
+    fn every_script_and_style_sheet_of_the_real_web_folder_has_a_page() {
+        // The mapping is read from the pages' own references, so it cannot rot; this fails when a file of web/ is loaded by nothing.
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let web = root.join("web");
+        let mut loose = Vec::new();
+        for entry in std::fs::read_dir(&web).unwrap().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if entry.path().is_file() && (name.ends_with(".js") || name.ends_with(".css")) && read_site(&root).pages_of(&name).is_empty() {
+                loose.push(name);
+            }
+        }
+        assert!(loose.is_empty(), "files of web/ no page loads: {loose:?}");
+    }
+
     fn paths(p: &[&str]) -> Vec<String> {
         p.iter().map(|s| s.to_string()).collect()
     }
@@ -397,7 +609,7 @@ mod tests {
 
     #[test]
     fn the_plan_has_the_reports_then_both_languages_per_page_and_gaps_for_the_rest() {
-        let plan = plan_code(&paths(&["crates/x/src/a.rs", "web/map.html", "web/map.js", "web/about.html"]), 20007, Path::new("/e"));
+        let plan = plan_code(&paths(&["crates/x/src/a.rs", "web/map.html", "web/about.html"]), 20007, Path::new("/e"));
         let files: Vec<&str> = plan
             .captures
             .iter()
@@ -411,13 +623,13 @@ mod tests {
         assert_eq!(url, "http://127.0.0.1:20007/map.html");
         assert!(spec.args.windows(2).any(|w| w == ["--lang", "fr-CA"]), "{spec:?}");
         // A branch with no page of the app has the gate reports alone: nothing to show is no gap.
-        for none in [paths(&["crates/x/src/a.rs"]), paths(&["web/map.js"]), paths(&[])] {
+        for none in [paths(&["crates/x/src/a.rs"]), paths(&["web/vendor/m.js", "web/pkg/a.wasm"]), paths(&[])] {
             let plan = plan_code(&none, 20007, Path::new("/e"));
             assert!(matches!(plan.captures.as_slice(), [Capture::Text { .. }]), "{none:?}: {plan:?}");
         }
         // The pictures say what they are: the first load of the page, not the feature exercised.
         let Capture::Screenshot { caption, .. } = &plan.captures[1] else { panic!() };
-        assert!(caption.contains("initial load") && caption.contains("not the feature exercised"), "{caption}");
+        assert!(caption.contains("initial load") && caption.contains("requested URL") && caption.contains("not the feature exercised"), "{caption}");
         let hostile = plan_code(&paths(&["web/a b.html", "web/../x.html"]), 20007, Path::new("/e"));
         assert_eq!(hostile.captures.iter().filter(|c| matches!(c, Capture::Gap(_))).count(), 2);
         assert!(!hostile.captures.iter().any(|c| matches!(c, Capture::Screenshot { .. })));
@@ -433,7 +645,7 @@ mod tests {
     #[test]
     fn the_code_flow_captures_in_the_app_sandbox_never_on_the_host() {
         let w = world();
-        std::fs::write(w.wt.join("web/map.html"), "x").unwrap();
+        site(&w);
         let during = RefCell::new(None);
         let runner = fake(|job| {
             *during.borrow_mut() = Some(w.store.running_heavy(1_800_000_000).unwrap());
@@ -575,7 +787,7 @@ mod tests {
     fn a_branch_with_no_page_is_evidenced_by_the_gate_reports_alone() {
         let w = world();
         let runner = fake(pictures);
-        let backend = paths(&["crates/x/src/a.rs", "web/map.js"]);
+        let backend = paths(&["crates/cityloom_server/src/a.rs", "Cargo.lock"]);
         let captured = capturer(&w, &runner, 5, vec![]).capture(&req(&w, &backend, "red\n\ngreen")).unwrap();
         assert!(runner.jobs.borrow().is_empty(), "no app job is started");
         assert_eq!(captured.shots.len(), 1);

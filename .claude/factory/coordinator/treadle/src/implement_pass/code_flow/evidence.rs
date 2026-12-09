@@ -60,7 +60,7 @@ pub(in crate::implement_pass) fn pr_parts(env: &ImplementEnv, cx: &Ctx, shots: &
     if shots.iter().any(|s| s.file.ends_with(".png")) {
         unknowns.push("The screenshots are the initial loads of the changed pages, not the feature exercised.".to_string());
     } else {
-        unknowns.push("Nothing to see in the app; evidenced by the red and green gate reports.".to_string());
+        unknowns.push("No screenshot: this change touches no page script or stylesheet of the app; it is evidenced by the red and green gate reports (a change to the Rust editor's drawing is seen only by its tests here).".to_string());
     }
     if !notes.is_empty() {
         unknowns.push(format!("The reviewer's notes: {notes}"));

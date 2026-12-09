@@ -1336,7 +1336,10 @@ fn a_branch_with_no_page_is_evidenced_by_the_gate_reports_alone() {
     // The evidence check still judges it, and the PR says plainly what the evidence is.
     assert_eq!((rig.w.called("capture"), rig.w.called("evidence_check")), (1, 1));
     let body = rig.w.bodies.borrow()[0].clone();
-    assert!(body.contains("Nothing to see in the app; evidenced by the red and green gate reports"), "{body}");
+    assert!(
+        body.contains("No screenshot: this change touches no page script or stylesheet of the app; it is evidenced by the red and green gate reports"),
+        "{body}"
+    );
     assert!(!body.contains("initial loads"), "{body}");
     assert_eq!(rig.w.s.borrow().published, vec![sha(7)]);
 }

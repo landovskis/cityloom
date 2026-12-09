@@ -685,7 +685,7 @@ fn read_inside(worktree: &Path, rel: &str, limit: usize, cut: bool) -> Result<Ve
     Ok(bytes)
 }
 
-fn read_worktree_file(worktree: &Path, rel: &str) -> Result<Vec<u8>, Gap> {
+pub(crate) fn read_worktree_file(worktree: &Path, rel: &str) -> Result<Vec<u8>, Gap> {
     read_inside(worktree, rel, MAX_TEXT, false)
 }
 
