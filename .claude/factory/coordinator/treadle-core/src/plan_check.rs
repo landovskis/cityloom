@@ -63,9 +63,12 @@ fn sections(plan: &str) -> (Vec<Section<'_>>, bool) {
 }
 
 /// The body of the plan's one `## Change` section (outside code fences), up to the next `## ` heading. `None` when the plan has
-/// no such section or more than one: what cannot be read cleanly is not guessed at.
+/// no such section, more than one, or a code fence left open: what cannot be read cleanly is not guessed at.
 pub fn change_section(plan: &str) -> Option<String> {
-    let (found, _) = sections(plan);
+    let (found, open_fence) = sections(plan);
+    if open_fence {
+        return None;
+    }
     let mut changes = found.iter().filter(|s| s.heading == "Change");
     let section = changes.next()?;
     if changes.next().is_some() {
@@ -581,5 +584,13 @@ mod tests {
         ] {
             assert!(!names_a_file(text), "{text}");
         }
+    }
+
+    #[test]
+    fn change_section_is_none_for_an_open_fence_none_or_two() {
+        assert_eq!(change_section("## Change\nx\n\n## Where\ny\n").as_deref(), Some("x\n"));
+        assert_eq!(change_section("## Change\nx\n```\nopen\n"), None);
+        assert_eq!(change_section("## Where\ny\n"), None);
+        assert_eq!(change_section("## Change\nx\n## Change\ny\n"), None);
     }
 }
