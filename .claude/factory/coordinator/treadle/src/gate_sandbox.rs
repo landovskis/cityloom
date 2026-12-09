@@ -74,6 +74,8 @@ pub struct GateSandboxJob {
     pub restricted_uid: u32,
     /// The files to read out of the sandbox's output folder, by name.
     pub outputs: Vec<String>,
+    /// The tests gate's: the output (one of `outputs`) its full report is written to (`--brief --report`); no other step has one.
+    pub report: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -112,7 +114,7 @@ fn valid_output_name(name: &str) -> bool {
         && OUTPUT_EXTENSIONS.iter().any(|ext| name.ends_with(ext) && name.len() > ext.len())
 }
 
-fn valid_job(job: &GateSandboxJob) -> Result<(), String> {
+pub(crate) fn valid_job(job: &GateSandboxJob) -> Result<(), String> {
     if !job.issue.strip_prefix("CLM-").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
         return Err("the issue is not a CLM number".into());
     }
@@ -137,10 +139,23 @@ fn valid_job(job: &GateSandboxJob) -> Result<(), String> {
     if job.outputs.iter().any(|n| !valid_output_name(n)) {
         return Err("an output name is not [A-Za-z0-9._-]{1,64}".into());
     }
+    match (&job.report, job.step.as_str()) {
+        (Some(report), "tests") if job.outputs.contains(report) => {}
+        (Some(_), "tests") => return Err("the report is not one of the outputs".into()),
+        (None, "tests") => return Err("the tests gate needs a report output".into()),
+        (Some(_), _) => return Err("only the tests gate takes a report".into()),
+        _ => {}
+    }
     if job.timeout.is_zero() || !job.workspace.is_absolute() || !job.main.is_absolute() {
         return Err("the timeout, the workspace or the main checkout is not usable".into());
     }
     Ok(())
+}
+
+/// How long a whole job may take when its gate may run `gate_timeout`: the provisioning, the fetch and the closing of the network come
+/// first. The caller's step lease must last this long, or a job still provisioning would read as dead and be started again.
+pub fn lease_for(gate_timeout: Duration) -> Duration {
+    gate_timeout + PROVISION_TIMEOUT + FETCH_TIMEOUT + NETWORK_SLACK + Duration::from_secs(600)
 }
 
 /// The start time inside a gate sandbox's name (`treadle-gate-<epoch>-<fragment>`); `None` for any other.
@@ -155,7 +170,7 @@ fn remove_stale(sandbox: &dyn Sandbox, now: i64, cfg: &GateSandboxConfig, job: &
     // The longest any job may run, not this one's: another job, with a longer timeout, may be running now.
     let configured = [cfg.red_timeout_min, cfg.green_timeout_min, cfg.app_timeout_min].into_iter().map(|m| Duration::from_secs(u64::from(m) * 60));
     let longest = configured.fold(job.timeout, Duration::max);
-    let max_age = (longest + PROVISION_TIMEOUT + FETCH_TIMEOUT + NETWORK_SLACK + Duration::from_secs(600)).as_secs();
+    let max_age = lease_for(longest).as_secs();
     let oldest_live = now.saturating_sub(i64::try_from(max_age).unwrap_or(i64::MAX));
     let Ok(names) = sandbox.list_named(GATE_PREFIX) else { return };
     for name in names.into_iter().filter(|n| n.starts_with(GATE_PREFIX)) {
@@ -399,6 +414,10 @@ pub fn run_job(sandbox: &dyn Sandbox, cfg: &GateSandboxConfig, job: &GateSandbox
             }
             if faults.is_some() {
                 c.extend(["--faults".to_string(), FAULTS_PATH.to_string()]);
+            }
+            // The report on standard output names no fault; the full one is an output, which the host reads once the gate ends.
+            if let Some(report) = &job.report {
+                c.extend(["--brief".to_string(), "--report".to_string(), format!("{OUT_DIR}/{report}")]);
             }
             if let Some(proved) = &job.proved {
                 c.extend(["--proved".to_string(), proved.clone()]);
@@ -678,11 +697,13 @@ mod tests {
             command: None,
             restricted_uid: 2001,
             outputs: vec![],
+            report: None,
         }
     }
 
     fn tests_job(env: &Env) -> GateSandboxJob {
-        GateSandboxJob { faults_file: Some(env.dir.path().join("faults.json")), ..job("tests") }
+        let report = "full-report.txt".to_string();
+        GateSandboxJob { faults_file: Some(env.dir.path().join("faults.json")), outputs: vec![report.clone()], report: Some(report), ..job("tests") }
     }
 
     fn run(fake: &Fake, env: &Env, job: &GateSandboxJob) -> JobResult {
@@ -822,6 +843,24 @@ mod tests {
         let result = run(&fake, &env, &job("red"));
         assert_eq!(result.exit, 2);
         assert!(result.out.starts_with("REFUSED gate sandbox:"), "a gate killed by a signal has no verdict");
+    }
+
+    #[test]
+    fn the_tests_gate_writes_its_full_report_to_an_output_and_prints_the_brief_one() {
+        let (fake, env) = (Fake::new(), env());
+        let t = tests_job(&env);
+        std::fs::write(t.faults_file.as_ref().unwrap(), "{}").unwrap();
+        run(&fake, &env, &t);
+        let calls = fake.calls();
+        let Some(Call::Exec { argv, .. }) = calls.iter().find(|c| is_exec(c, "python3")) else { panic!("{calls:?}") };
+        assert!(argv.contains(&"--brief".to_string()), "{argv:?}");
+        assert!(argv.windows(2).any(|w| w == ["--report", &format!("{OUT_DIR}/full-report.txt")]), "{argv:?}");
+        // Only the tests gate has a report, and it must be an output.
+        assert!(valid_job(&GateSandboxJob { report: Some("x.txt".into()), ..job("red") }).is_err());
+        assert!(valid_job(&GateSandboxJob { report: None, ..tests_job(&env) }).is_err());
+        assert!(valid_job(&GateSandboxJob { outputs: vec![], ..tests_job(&env) }).is_err());
+        let red = run(&Fake::new(), &env, &job("red"));
+        assert_eq!(red.exit, 0);
     }
 
     #[test]

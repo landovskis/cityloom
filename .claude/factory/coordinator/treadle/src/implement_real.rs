@@ -19,14 +19,16 @@ use treadle_core::pr_text::PrInput;
 use treadle_core::provider::{Outcome, Station};
 use treadle_core::record::Flow;
 
-use crate::bgstep::{self, Spawner, StepError, StepState};
+use crate::bgstep::{self, Spawner};
 use crate::config::{Config, RunnerConfig};
 use crate::evidence::{self, Env as EvidenceEnv, NewTest, Request as EvidenceRequest, plan_capture, read_page_facts};
 use crate::gate_cmd::{GateCmd, verdict};
+use crate::gate_cmd_sandbox::Steps;
 use crate::git_host::GitHost;
 use crate::github_write::{Found, PrError, PrWrite, Pub, PushOutcome};
 use crate::implement_pass::{
-    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, ImplementStations, Publisher, Ran, Shot, TestsReq, WorkGit, Written,
+    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, GreenReq, ImplementStations, Publisher, Ran, Shot, TestsReq, WorkGit,
+    Written,
 };
 use crate::import::{ImportCtx, ImportRefusal, Imported, import_bundle};
 use crate::intake_pass::{STOP_LIMIT, STOP_LOGIN, Stop, is_bad_answer};
@@ -396,33 +398,15 @@ pub struct HostGates<'a> {
     pub database: &'a dyn Fn(&str, u16) -> Result<String, String>,
 }
 
-fn step_failed(e: StepError) -> GateState {
-    match e {
-        StepError::Busy => GateState::Busy,
-        StepError::Unverified(why) => GateState::Unverified(why),
-        other => GateState::Error(format!("{other:?}")),
-    }
-}
-
 impl HostGates<'_> {
-    /// Starts (or, for a dead step, restarts) the lease's command; `Running` when it is on its way.
-    fn launch(&self, req: &GateReq, run: &crate::gate_cmd::GateRun, restart: bool) -> GateState {
-        // `run.cmd.cwd` is the issue's worktree: a restart looks for the dead step's children there.
-        let started = if restart {
-            bgstep::restart(self.spawner, self.store, req.issue, run.step, req.head, &run.cmd, &run.files, true, self.heavy_limit, req.now)
-        } else {
-            bgstep::start(self.spawner, self.store, req.issue, run.step, req.head, &run.cmd, &run.files, true, self.heavy_limit, req.now)
-        };
-        match started {
-            Ok(()) => GateState::Running,
-            Err(e) => step_failed(e),
-        }
+    fn steps(&self) -> Steps<'_> {
+        Steps { store: self.store, spawner: self.spawner, heavy_limit: self.heavy_limit }
     }
 
     fn begin(&self, req: &GateReq, restart: bool) -> GateState {
         let base = format!("origin/{}", self.cfg.github_base);
         match self.gate.docs(req.issue, req.dir, &base, req.round, req.head, req.port, Some(req.database_url)) {
-            Ok(run) => self.launch(req, &run, restart),
+            Ok(run) => self.steps().launch(req, &run, restart),
             Err(e) => GateState::Error(format!("the docs gate cannot be made ready: {e:?}")),
         }
     }
@@ -440,41 +424,14 @@ impl HostGates<'_> {
             return GateState::Error(format!("the plan's faults cannot be written for the gate: {e}"));
         }
         match self.gate.tests(g.issue, g.dir, &base, g.round, g.head, &faults_file, &report_file, req.proved, g.port, Some(g.database_url)) {
-            Ok(run) => self.launch(g, &run, restart),
+            Ok(run) => self.steps().launch(g, &run, restart),
             Err(e) => GateState::Error(format!("the tests gate cannot be made ready: {e:?}")),
-        }
-    }
-
-    fn out_of(&self, exit_path: &str) -> String {
-        std::fs::read_to_string(Path::new(exit_path).with_extension("out")).unwrap_or_default()
-    }
-
-    /// Polls the lease `step` and starts, restarts or reads it; `begin` starts the command.
-    fn drive(&self, req: &GateReq, step: &str, begin: &dyn Fn(bool) -> GateState) -> GateState {
-        let lease = match self.store.step(req.issue, step) {
-            Ok(lease) => lease,
-            Err(e) => return GateState::Error(e.to_string()),
-        };
-        match bgstep::poll(self.store, req.issue, step, req.now) {
-            Err(e) => step_failed(e),
-            Ok(StepState::Absent) => begin(false),
-            Ok(StepState::Running) => GateState::Running,
-            Ok(StepState::Dead) => begin(true),
-            Ok(StepState::Finished { exit }) => match lease {
-                // Another head's verdict says nothing about this one: collect it and run the gate again.
-                Some(l) if l.head != req.head => match self.store.finish_step(req.issue, step) {
-                    Ok(_) => begin(false),
-                    Err(e) => GateState::Error(e.to_string()),
-                },
-                Some(l) => finished_state(exit, &self.out_of(l.verdict_path.as_deref().unwrap_or_default())),
-                None => GateState::Error("the gate finished and its lease is gone".to_string()),
-            },
         }
     }
 }
 
 /// A new file only the user can read, replacing any older one (written whole, then moved into place).
-fn write_private(path: &Path, text: &str) -> Result<(), String> {
+pub(crate) fn write_private(path: &Path, text: &str) -> Result<(), String> {
     use std::io::Write;
     use std::os::unix::fs::OpenOptionsExt;
     let temp = path.with_extension("tmp");
@@ -486,7 +443,7 @@ fn write_private(path: &Path, text: &str) -> Result<(), String> {
 
 /// Collects the lease of a gate that has finished (its exit file is written), and only that: a running gate's lease holds the pid
 /// the sweep and the next poll need, and deleting it would leave the process unleased, uncounted and the gate started again.
-fn release_finished(store: &Store, issue: &str, step: &str) {
+pub(crate) fn release_finished(store: &Store, issue: &str, step: &str) {
     let Ok(Some(lease)) = store.step(issue, step) else { return };
     let finished = lease.verdict_path.as_deref().and_then(|path| std::fs::read_to_string(path).ok()).is_some_and(|text| text.trim().parse::<i32>().is_ok());
     if finished {
@@ -500,11 +457,19 @@ impl Gates for HostGates<'_> {
     }
 
     fn docs(&self, req: &GateReq) -> GateState {
-        self.drive(req, DOCS_STEP, &|restart| self.begin(req, restart))
+        self.steps().drive(req, DOCS_STEP, &|restart| self.begin(req, restart))
+    }
+
+    fn red(&self, _: &GateReq) -> GateState {
+        GateState::Error("the red gate runs only in the gate sandbox, never on the host".to_string())
+    }
+
+    fn green(&self, _: &GreenReq) -> GateState {
+        GateState::Error("the green gate runs only in the gate sandbox, never on the host".to_string())
     }
 
     fn tests(&self, req: &TestsReq) -> GateState {
-        self.drive(req.gate, TESTS_STEP, &|restart| self.begin_tests(req, restart))
+        self.steps().drive(req.gate, TESTS_STEP, &|restart| self.begin_tests(req, restart))
     }
 
     fn full_report(&self, req: &GateReq) -> Result<String, String> {

@@ -25,6 +25,7 @@ use crate::config::{Config, RunnerConfig};
 use crate::evidence::{self, Timing};
 use crate::faults_gate::{FaultsCheck, FaultsOutcome, GateFaults};
 use crate::gate_cmd::GateCmd;
+use crate::gate_cmd_sandbox::{Invocation, RoutedGates, SandboxGates, Steps};
 use crate::git_host::GitHost;
 use crate::gitfacts::GitFacts;
 use crate::github::{GhRunner, GitHub, ShellGh};
@@ -32,7 +33,7 @@ use crate::github_write::{Found, PrError, PrWrite, Pub, PushOutcome};
 use crate::implement_gh::AppGh;
 use crate::implement_pass::to_review::{PrReading, ReviewReads};
 use crate::implement_pass::{
-    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, ImplementEnv, ImplementOpts, ImplementReport, ImplementStations,
+    Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, GreenReq, ImplementEnv, ImplementOpts, ImplementReport, ImplementStations,
     PrepareReq, Preparer, Publisher, Ran, TestsReq, WorkGit, Written, implement_once, render_report,
 };
 use crate::implement_real::{ClaudeImplementStations, HostCapturer, HostGates, HostPub, HostWork};
@@ -393,7 +394,7 @@ fn dry_pass<R: GhRunner>(
 
 /// The real parts of the pass, assembled: stations in the sandbox, gates as detached host processes, the worktree, the
 /// captures, the App's pushes and PR writes, the merge station and its GitHub reads, Sonar and the faults gate.
-pub fn live_pass(live: &Live) -> Result<ImplementReport, String> {
+pub fn live_pass(live: &Live, config_file: &Path) -> Result<ImplementReport, String> {
     let cfg = live.cfg;
     let shell = live.shell;
     let implement = cfg.implement().map_err(|problems| problems.join("; "))?;
@@ -418,7 +419,17 @@ pub fn live_pass(live: &Live) -> Result<ImplementReport, String> {
     let stations = ClaudeImplementStations { cfg, runner, root: live.root, sandbox: &sandbox, store: live.store, now: live.now, secrets: live.secrets };
     let just_db = JustDb { shell, dir: live.root, url: RefCell::new(None) };
     let database = |issue: &str, port: u16| just_db.url(issue, port);
-    let gates = HostGates { cfg, gate: &gate, store: live.store, spawner: &RealSpawner, heavy_limit: implement.heavy_limit, database: &database };
+    let host_gates = HostGates { cfg, gate: &gate, store: live.store, spawner: &RealSpawner, heavy_limit: implement.heavy_limit, database: &database };
+    // Branch code runs only in the gate sandbox: `SandboxGates` cannot be had without its settings, and the docs gate stays on the host.
+    let sandbox_cfg = implement.gate_sandbox.as_ref().ok_or("[implement.gate_sandbox] is required")?;
+    let invocation = Invocation {
+        exe: std::env::current_exe().map_err(|e| format!("Treadle's own executable cannot be found: {e}"))?,
+        config_file: config_file.to_path_buf(),
+        root: live.root.to_path_buf(),
+    };
+    let steps = Steps { store: live.store, spawner: &RealSpawner, heavy_limit: implement.heavy_limit };
+    let sandbox_gates = SandboxGates::new(cfg, &gate, sandbox_cfg, runner.restricted_uid, steps, invocation);
+    let gates = RoutedGates { host: &host_gates, sandbox: &sandbox_gates };
     let git = HostWork {
         cfg,
         main_git: main_git(),
@@ -489,6 +500,8 @@ pub fn live_pass(live: &Live) -> Result<ImplementReport, String> {
 pub fn run(args: &[String]) -> Result<bool, String> {
     let parsed = parse(args)?;
     let root = std::fs::canonicalize(&parsed.root).map_err(|e| format!("the repository {} cannot be found: {e}", parsed.root.display()))?;
+    // Absolute: the gate sandbox subcommand is started in another directory.
+    let config_file = std::fs::canonicalize(&parsed.config).map_err(|e| format!("the configuration {} cannot be found: {e}", parsed.config.display()))?;
     let cfg = config::load(&root, &parsed.config).map_err(|problems| problems.join("\n"))?;
     let now = || std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok().and_then(|d| i64::try_from(d.as_secs()).ok()).unwrap_or(0);
     // Every command goes through the one shell, so each has a time limit and an interrupt ends it.
@@ -502,7 +515,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
         interrupted: Box::new(sandbox::interrupted),
         now: Box::new(now),
         prepare_host: Box::new(|runner, err| triage_cmd::prepare_host(runner, &sbx, &Process, &now, err)),
-        live: Box::new(live_pass),
+        live: Box::new(|live| live_pass(live, &config_file)),
     };
     let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
     run_with(&cfg, &root, &parsed.opts, &deps, &mut out, &mut err)
@@ -558,6 +571,12 @@ impl Gates for Idle {
         idle()
     }
     fn docs(&self, _: &GateReq) -> GateState {
+        GateState::Error(IDLE.to_string())
+    }
+    fn red(&self, _: &GateReq) -> GateState {
+        GateState::Error(IDLE.to_string())
+    }
+    fn green(&self, _: &GreenReq) -> GateState {
         GateState::Error(IDLE.to_string())
     }
     fn tests(&self, _: &TestsReq) -> GateState {

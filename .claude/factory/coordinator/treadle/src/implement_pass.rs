@@ -178,10 +178,23 @@ pub struct TestsReq<'a> {
     pub proved: Option<&'a str>,
 }
 
+/// The green gate's request: the red gate's, and the red commit it is run against (`--red`).
+#[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
+pub struct GreenReq<'a> {
+    pub gate: &'a GateReq<'a>,
+    pub red_sha: &'a str,
+}
+
 pub trait Gates {
     fn database_url(&self, issue: &str, port: u16) -> Result<String, String>;
     /// Starts, finds or collects the docs gate for the head. The finished step's lease stays until `release`.
     fn docs(&self, req: &GateReq) -> GateState;
+    /// The red gate (the code flow's failing tests), as `docs` but in the gate sandbox. `req.database_url` is ignored.
+    #[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
+    fn red(&self, req: &GateReq) -> GateState;
+    /// The green gate, as `red`, against `red_sha`.
+    #[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
+    fn green(&self, req: &GreenReq) -> GateState;
     /// The tests gate, as `docs`. A `Done` report is the gate's BRIEF report (no fault named); the full one is `full_report`.
     fn tests(&self, req: &TestsReq) -> GateState;
     /// The full report of the tests gate's run for this head, kept under the scratch folder, never the logs.

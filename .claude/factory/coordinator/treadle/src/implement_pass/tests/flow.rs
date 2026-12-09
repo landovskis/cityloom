@@ -594,6 +594,12 @@ impl Gates for Shared<'_> {
     fn docs(&self, _: &GateReq) -> GateState {
         self.1.check()
     }
+    fn red(&self, req: &GateReq) -> GateState {
+        self.0.red(req)
+    }
+    fn green(&self, req: &GreenReq) -> GateState {
+        self.0.green(req)
+    }
     fn tests(&self, req: &TestsReq) -> GateState {
         self.0.tests(req)
     }

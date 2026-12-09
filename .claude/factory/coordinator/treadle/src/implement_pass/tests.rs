@@ -535,6 +535,18 @@ impl Gates for World {
         self.s.borrow_mut().gates.pop_front().unwrap_or(GateState::Done { verdict: GateVerdict::Pass, report: "PASS docs gate\n2 pages".into() })
     }
 
+    fn red(&self, req: &GateReq) -> GateState {
+        self.call("red");
+        self.gate_reqs.borrow_mut().push((req.round, req.database_url.to_string(), req.head.to_string()));
+        self.s.borrow_mut().gates.pop_front().unwrap_or(GateState::Done { verdict: GateVerdict::Pass, report: "PASS red gate\n".into() })
+    }
+
+    fn green(&self, req: &GreenReq) -> GateState {
+        self.call("green");
+        self.gate_reqs.borrow_mut().push((req.gate.round, req.gate.database_url.to_string(), req.gate.head.to_string()));
+        self.s.borrow_mut().gates.pop_front().unwrap_or(GateState::Done { verdict: GateVerdict::Pass, report: "PASS green gate\n".into() })
+    }
+
     fn tests(&self, req: &TestsReq) -> GateState {
         self.call("gate");
         self.gate_reqs.borrow_mut().push((req.gate.round, req.gate.database_url.to_string(), req.gate.head.to_string()));
@@ -1221,6 +1233,12 @@ fn an_interrupt_before_the_push_pushes_nothing() {
             let state = self.0.w.docs(req);
             self.0.stop.set(true);
             state
+        }
+        fn red(&self, req: &GateReq) -> GateState {
+            self.0.w.red(req)
+        }
+        fn green(&self, req: &GreenReq) -> GateState {
+            self.0.w.green(req)
         }
         fn tests(&self, req: &TestsReq) -> GateState {
             self.0.w.tests(req)

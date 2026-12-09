@@ -8,6 +8,7 @@ mod deploy_pass;
 mod evidence;
 mod faults_gate;
 mod gate_cmd;
+mod gate_cmd_sandbox;
 mod gate_sandbox;
 mod git_host;
 mod gitfacts;

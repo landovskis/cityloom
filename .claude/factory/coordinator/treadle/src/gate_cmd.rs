@@ -12,8 +12,9 @@ use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use crate::bgstep::StepFiles;
-use crate::config::Config;
+use crate::config::{Config, GateSandboxConfig};
 use crate::faults_gate;
+use crate::gate_sandbox::{GateSandboxJob, valid_job};
 use crate::shell::Cmd;
 use crate::workspace::{host_env, issue_number, lies_inside};
 
@@ -39,6 +40,29 @@ pub struct GateRun {
     pub step: &'static str,
     pub cmd: Cmd,
     pub files: StepFiles,
+}
+
+/// A gate to run in the gate sandbox: the lease's step name, the validated job the subcommand takes and the files its output goes to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SandboxRun {
+    pub step: &'static str,
+    pub job: GateSandboxJob,
+    pub files: StepFiles,
+}
+
+/// What the sandboxed gates take from `[implement.gate_sandbox]` and `[runner]`: the minutes each may run and the restricted user's id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SandboxLimits {
+    pub red_timeout: Duration,
+    pub green_timeout: Duration,
+    pub restricted_uid: u32,
+}
+
+impl SandboxLimits {
+    pub fn new(cfg: &GateSandboxConfig, restricted_uid: u32) -> SandboxLimits {
+        let minutes = |m: u32| Duration::from_secs(u64::from(m) * 60);
+        SandboxLimits { red_timeout: minutes(cfg.red_timeout_min), green_timeout: minutes(cfg.green_timeout_min), restricted_uid }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -131,10 +155,7 @@ impl GateCmd {
         let dir = self.issue_dir(&self.scratch_dir, &name, wt)?;
         let mut flags = Vec::new();
         for (flag, file) in [("--faults", faults_file), ("--report", report_file)] {
-            let clean = file.is_absolute() && file.starts_with(&dir) && file.components().all(|c| !matches!(c, Component::ParentDir | Component::CurDir));
-            if !clean {
-                return Err(GateError::Unsafe(format!("{flag} {} is not under {}", file.display(), dir.display())));
-            }
+            under(&dir, flag, file)?;
             flags.push(flag.to_string());
             flags.push(lossless(file)?);
         }
@@ -146,6 +167,106 @@ impl GateCmd {
         }
         let files = free_files(&dir, "tests", round, head)?;
         Ok(self.run("tests", wt, base, flags, files, self.tests_timeout, port, database_url))
+    }
+
+    /// The red gate for the issue's worktree `wt` at `head`, as a job for the gate sandbox; logs under `<logs_dir>/clm-<n>/`. The issue's
+    /// database is not an argument: the sandbox makes its own.
+    #[allow(clippy::too_many_arguments, dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
+    pub fn red(&self, limits: &SandboxLimits, issue: &str, wt: &Path, base: &str, round: u32, head: &str, port: u16) -> Result<SandboxRun, GateError> {
+        self.sandbox_run("red", limits, issue, wt, base, round, head, port, None, None)
+    }
+
+    /// The green gate, as `red`, against the red commit `red_sha`.
+    #[allow(clippy::too_many_arguments, dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
+    pub fn green(
+        &self,
+        limits: &SandboxLimits,
+        issue: &str,
+        wt: &Path,
+        base: &str,
+        round: u32,
+        head: &str,
+        red_sha: &str,
+        port: u16,
+    ) -> Result<SandboxRun, GateError> {
+        self.sandbox_run("green", limits, issue, wt, base, round, head, port, Some(red_sha), None)
+    }
+
+    /// The tests gate as a job for the gate sandbox: its logs, the plan's faults (`faults_file`, under `<scratch_dir>/clm-<n>/`, as for
+    /// the host gate) and the full report, which the sandbox hands back as the output `full-report-<head>.txt` of that folder (`tests_files`).
+    #[allow(clippy::too_many_arguments)]
+    pub fn sandbox_tests(
+        &self,
+        limits: &SandboxLimits,
+        issue: &str,
+        wt: &Path,
+        base: &str,
+        round: u32,
+        head: &str,
+        faults_file: &Path,
+        proved: Option<&str>,
+        port: u16,
+    ) -> Result<SandboxRun, GateError> {
+        self.sandbox_run("tests", limits, issue, wt, base, round, head, port, None, Some((faults_file, proved)))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn sandbox_run(
+        &self,
+        step: &'static str,
+        limits: &SandboxLimits,
+        issue: &str,
+        wt: &Path,
+        base: &str,
+        round: u32,
+        head: &str,
+        port: u16,
+        red: Option<&str>,
+        tests: Option<(&Path, Option<&str>)>,
+    ) -> Result<SandboxRun, GateError> {
+        let name = self.check(issue, base, head)?;
+        if red.is_some_and(|r| !hex(r)) {
+            return Err(invalid("the red commit", red.unwrap_or_default()));
+        }
+        if let Some((_, Some(proved))) = tests
+            && !hex(proved)
+        {
+            return Err(invalid("the proved head", proved));
+        }
+        let parent = if tests.is_some() { &self.scratch_dir } else { &self.logs_dir };
+        let dir = self.issue_dir(parent, &name, wt)?;
+        let (faults_file, proved, report) = match tests {
+            Some((faults, proved)) => {
+                under(&dir, "--faults", faults)?;
+                (Some(faults.to_path_buf()), proved.map(str::to_string), Some(format!("full-report-{head}.txt")))
+            }
+            None => (None, None, None),
+        };
+        let timeout = match step {
+            "red" => limits.red_timeout,
+            "green" => limits.green_timeout,
+            _ => self.tests_timeout,
+        };
+        let job = GateSandboxJob {
+            issue: issue.to_string(),
+            step: step.to_string(),
+            workspace: wt.to_path_buf(),
+            main: self.main.clone(),
+            head: head.to_string(),
+            base: base.to_string(),
+            red: red.map(str::to_string),
+            port,
+            faults_file,
+            proved,
+            out_dir: dir.clone(),
+            timeout,
+            command: None,
+            restricted_uid: limits.restricted_uid,
+            outputs: report.iter().cloned().collect(),
+            report,
+        };
+        valid_job(&job).map_err(GateError::Invalid)?;
+        Ok(SandboxRun { step, job, files: free_files(&dir, step, round, head)? })
     }
 
     /// The two files of one tests-gate run, both under `<scratch_dir>/clm-<n>/` (made if need be): the plan's faults the gate
@@ -208,6 +329,12 @@ impl GateCmd {
         cmd.env_only = Some(host_env(self.parent_env.iter().cloned(), &extra));
         GateRun { step, cmd, files }
     }
+}
+
+/// `file` is an absolute path of `dir` with no `.` or `..` in it.
+fn under(dir: &Path, flag: &str, file: &Path) -> Result<(), GateError> {
+    let clean = file.is_absolute() && file.starts_with(dir) && file.components().all(|c| !matches!(c, Component::ParentDir | Component::CurDir));
+    if clean { Ok(()) } else { Err(GateError::Unsafe(format!("{flag} {} is not under {}", file.display(), dir.display()))) }
 }
 
 /// The first of `<name>`, `<name>-2`, `<name>-3`, … none of whose three files exists, where `<name>` is

@@ -128,6 +128,7 @@ mod tests {
 
     use super::*;
     use crate::batch_cmd::Secret;
+    use crate::implement_pass::GreenReq;
     use crate::merge_github::PrState;
     use crate::shell::RealShell;
     use crate::sonar::{SonarIssue, SonarReport};
@@ -155,6 +156,12 @@ mod tests {
         fn docs(&self, req: &GateReq) -> GateState {
             self.docs_reqs.borrow_mut().push((req.issue.into(), req.dir.to_path_buf(), req.head.into(), req.port, req.database_url.into()));
             self.state.borrow().clone().unwrap()
+        }
+        fn red(&self, _: &GateReq) -> GateState {
+            GateState::Error("not asked".into())
+        }
+        fn green(&self, _: &GreenReq) -> GateState {
+            GateState::Error("not asked".into())
         }
         fn tests(&self, req: &TestsReq) -> GateState {
             self.tests_reqs.borrow_mut().push((req.faults.to_string(), req.proved.map(str::to_string)));
