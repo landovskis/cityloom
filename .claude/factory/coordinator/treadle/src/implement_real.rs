@@ -318,7 +318,7 @@ impl ImplementStations for ClaudeImplementStations<'_> {
     }
 
     fn reviewer(&self, brief: &Brief, k: u32, report: &str) -> Ran<ReviewerAnswer> {
-        let block = reviewer_block(brief, &self.cfg.github_base, k, report);
+        let block = code::reviewer_block(brief, &self.cfg.github_base, k, report);
         match ran(self.run(Station::Reviewer, brief, &block, Some(answers::REVIEWER_SCHEMA), false, &[]), answers::parse_reviewer) {
             Ran::Done(written) => Ran::Done(written.answer),
             Ran::Bad(why) => Ran::Bad(why),

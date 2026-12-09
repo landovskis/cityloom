@@ -131,6 +131,8 @@ struct World {
     calls: RefCell<Vec<String>>,
     gate_reqs: RefCell<Vec<(u32, String, String)>>,
     problems_seen: RefCell<Vec<Option<String>>>,
+    /// The round and the gate report each reviewer call was given.
+    reviewer_seen: RefCell<Vec<(u32, String)>>,
     prepared: RefCell<Vec<u32>>,
     /// Runs when the merge station answers `Ready`: what changes in the world between that answer and the pass's fresh reads.
     on_ready: RefCell<Option<Hook>>,
@@ -208,6 +210,7 @@ impl World {
             calls: RefCell::default(),
             gate_reqs: RefCell::default(),
             problems_seen: RefCell::default(),
+            reviewer_seen: RefCell::default(),
             prepared: RefCell::default(),
             on_ready: RefCell::default(),
             nwrites: Cell::new(0),
@@ -401,8 +404,9 @@ impl ImplementStations for World {
         })
     }
 
-    fn reviewer(&self, _: &Brief, _: u32, _: &str) -> Ran<ReviewerAnswer> {
+    fn reviewer(&self, _: &Brief, k: u32, report: &str) -> Ran<ReviewerAnswer> {
         self.call("reviewer");
+        self.reviewer_seen.borrow_mut().push((k, report.to_string()));
         self.s.borrow_mut().reviewers.pop_front().unwrap_or(Ran::Done(pass_answer()))
     }
 

@@ -108,9 +108,15 @@ fn dry_run_for_every_code_place_runs_nothing_and_writes_nothing() {
 
 #[test]
 fn a_code_step_not_built_yet_is_handed_back_not_skipped() {
-    // The red steps, the implementer and the green gate are built (see the tests below): the review, the evidence, the merge station's
+    // The red steps, the implementer, the green gate and the review are built (see the tests below): the evidence, the merge station's
     // preparation and a rejection's build are not.
-    let built = |says: &str| says.starts_with("write the red") || says.contains("the red gate") || says.contains("implementer") || says.contains("green gate");
+    let built = |says: &str| {
+        says.starts_with("write the red")
+            || says.contains("the red gate")
+            || says.contains("implementer")
+            || says.contains("green gate")
+            || says.contains("reviewer")
+    };
     for scene in scenes().into_iter().filter(|s| s.wt.is_some() && !built(s.says)) {
         let rig = rig_for(&scene, "Flow: code");
         let report = rig.run();
@@ -234,6 +240,7 @@ fn a_red_issue_goes_from_plan_to_a_red_record() {
             "comment **Factory \u{b7} red** `H1`",
             "push clm-7-docs-page@H2",
             "comment **Factory \u{b7} green** `H2`",
+            "comment **Factory \u{b7} review 1: pass** `H2`",
             "comment **Factory \u{b7} handed back** (implement)",
             "label+ S-needs-review",
         ],
@@ -243,7 +250,7 @@ fn a_red_issue_goes_from_plan_to_a_red_record() {
     assert_eq!(rig.w.s.borrow().pushed, Some(sha(2)));
     assert_eq!(calls(&rig)[..6], ["red_test_writer", "import", "red", "last_red_commit CLM-7", "implement", "import"]);
     // Then the next step, which is not built yet, is handed back: the green step did not skip it.
-    assert!(handed_back_text(&rig).contains("the review is not built yet"), "{}", handed_back_text(&rig));
+    assert!(handed_back_text(&rig).contains("the evidence and the PR is not built yet"), "{}", handed_back_text(&rig));
     // The test-writer was given the head, the issue's port and no problems; the imports are the red one (the plan and the key) and
     // the green one (the plan, no key).
     assert_eq!(*rig.w.red_asked.borrow(), [(None, sha(0), 20007)]);
@@ -529,8 +536,8 @@ fn an_implemented_issue_reaches_a_green_record_and_a_push() {
     assert!(!record.contains("Fixes rejection:") && !record.contains("red commit is now"), "{record}");
     assert_eq!(rig.w.s.borrow().pushed, Some(sha(1)));
     assert_eq!(rig.store.round(ID, GREEN).unwrap(), 0);
-    // The next step, the review, is not built yet; and a second pass writes no second record or push.
-    assert!(handed_back_text(&rig).contains("the review is not built yet"), "{}", handed_back_text(&rig));
+    // The review follows and passes; the next step, the evidence, is not built yet; and a second pass writes no second record or push.
+    assert!(handed_back_text(&rig).contains("the evidence and the PR is not built yet"), "{}", handed_back_text(&rig));
     let before = rig.w.written().len();
     rig.run();
     assert_eq!((green_comments(&rig).len(), rig.w.called("implement"), rig.w.called("green")), (1, 1, 1));
@@ -908,4 +915,199 @@ fn a_kill_between_the_import_and_the_gate_imports_nothing_twice() {
     assert_eq!(rig.w.called("green"), 2, "the killed run and the one that judged");
     assert_eq!(rig.w.written().iter().filter(|w| w.starts_with("push")).count(), 1);
     assert_eq!(green_comments(&rig).len(), 1);
+}
+
+// ------------------------------------------------------------------------------------------------------ the review
+
+/// A green head with its red record: what the review is owed on.
+fn at_green() -> Rig {
+    rig_for(&Scene { name: "green", wt: Some(sha(7)), pr: None, records: vec![red(9), green(7)], says: "" }, "Flow: code")
+}
+
+fn code_findings(defect: &str) -> ReviewerAnswer {
+    ReviewerAnswer {
+        verdict: ReviewVerdict::Findings,
+        findings: vec![AnswerFinding {
+            file: "crates/x/src/a.rs".into(),
+            line: 4,
+            defect: defect.into(),
+            why: "the plan says otherwise".into(),
+            fix: "do what the plan says".into(),
+        }],
+        test_notes: String::new(),
+        changes_stored_data: false,
+    }
+}
+
+fn reviews(rig: &Rig) -> Vec<String> {
+    rig.w.s.borrow().comments.iter().filter(|c| c.body.starts_with("**Factory \u{b7} review")).map(|c| c.body.clone()).collect()
+}
+
+fn queue(rig: &Rig, answers: impl IntoIterator<Item = ReviewerAnswer>) {
+    rig.w.s.borrow_mut().reviewers.extend(answers.into_iter().map(Ran::Done));
+}
+
+#[test]
+fn a_green_issue_is_reviewed_and_the_record_is_posted() {
+    let rig = at_green();
+    let report = rig.run();
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert_eq!(rig.w.called("reviewer"), 1);
+    assert!(rig.w.written().contains(&format!("comment **Factory \u{b7} review 1: pass** `{}`", sha(7))), "{:?}", rig.w.written());
+    let record = reviews(&rig).remove(0);
+    assert_eq!(record.lines().nth(1), Some("Changes stored data: false"), "{record}");
+    // The reviewer is a station of its own: neither the implementer nor a gate ran, and nothing was pushed.
+    for call in ["implement", "green", "red", "test_writer", "writer"] {
+        assert_eq!(rig.w.called(call), 0, "{call}");
+    }
+    assert!(rig.w.s.borrow().pushed.is_none());
+    // The next step, the evidence, is not built yet; a second pass over the same world reviews nothing again.
+    assert!(handed_back_text(&rig).contains("the evidence and the PR is not built yet"), "{}", handed_back_text(&rig));
+    rig.w.s.borrow_mut().labels.clear();
+    rig.run();
+    assert_eq!((rig.w.called("reviewer"), reviews(&rig).len()), (1, 1));
+}
+
+#[test]
+fn a_kill_around_the_review_record_posts_one() {
+    let rig = at_green();
+    rig.w.fail_at.set(Some(1));
+    rig.w.kill.set(true);
+    assert!(catch_unwind(AssertUnwindSafe(|| rig.run())).is_err());
+    rig.w.fail_at.set(None);
+    rig.run();
+    assert_eq!(reviews(&rig).len(), 1);
+}
+
+#[test]
+fn the_reviewer_sees_the_red_and_green_records() {
+    let rig = at_green();
+    rig.run();
+    let seen = rig.w.reviewer_seen.borrow().clone();
+    assert_eq!(seen.len(), 1);
+    let (k, report) = &seen[0];
+    assert_eq!(*k, 1);
+    assert!(report.contains("FAIL red gate") && report.contains("PASS green gate"), "{report}");
+    // What the writers said of their own work is not the reviewer's to read.
+    assert!(!report.contains("wrote the tests") && !report.contains("built it"), "{report}");
+}
+
+#[test]
+fn a_review_that_changes_stored_data_carries_the_line() {
+    let rig = at_green();
+    queue(&rig, [ReviewerAnswer { changes_stored_data: true, ..pass_answer() }]);
+    rig.run();
+    let record = reviews(&rig).remove(0);
+    assert_eq!(record.lines().nth(1), Some("Changes stored data: true"), "{record}");
+    assert_eq!(treadle_core::implement_text::parse_changes_stored_data(&record), Some(true));
+}
+
+#[test]
+fn findings_send_the_implementer_back_within_rounds_review() {
+    let rig = at_green();
+    queue(&rig, [code_findings("wrong"), pass_answer()]);
+    let report = rig.run();
+    assert!(report.errors.is_empty(), "{report:?}");
+    // The implementer got the review's findings, the fix was gated and pushed, and the new head was reviewed again (round 2).
+    let asked = rig.w.implement_asked.borrow().clone();
+    assert_eq!(asked.len(), 1);
+    assert!(asked[0].0.as_deref().is_some_and(|p| p.contains("crates/x/src/a.rs") && p.contains("do what the plan says")), "{asked:?}");
+    assert_eq!((asked[0].1.clone(), asked[0].2.clone()), (sha(9), "FAIL red gate".to_string()));
+    assert_eq!(rig.w.called("reviewer"), 2);
+    let seen = rig.w.reviewer_seen.borrow().clone();
+    assert_eq!(seen.iter().map(|s| s.0).collect::<Vec<_>>(), [1, 2]);
+    let written = rig.w.written();
+    assert!(written.contains(&format!("comment **Factory \u{b7} review 1: findings** `{}`", sha(7))), "{written:?}");
+    assert!(written.contains(&"comment **Factory \u{b7} review 2: pass** `H1`".to_string()), "{written:?}");
+    assert_eq!(rig.w.s.borrow().pushed, Some(sha(1)));
+}
+
+#[test]
+fn findings_over_the_limit_hand_back() {
+    let rig = at_green();
+    queue(&rig, (0..10).map(|_| code_findings("wrong")));
+    let report = rig.run();
+    assert_eq!((report.handed_back, report.errors.len()), (1, 0), "{report:?}");
+    assert_eq!(rig.w.called("reviewer"), 3, "rounds.review is 3");
+    assert_eq!(rig.w.called("implement"), 3, "the implementer fixes the findings of each of the three rounds; the fourth review is refused");
+    assert!(handed_back_text(&rig).contains("did not converge"), "{}", handed_back_text(&rig));
+}
+
+#[test]
+fn a_red_commit_finding_hands_back_and_never_dispatches() {
+    let rig = at_green();
+    queue(&rig, [code_findings("Red commit 0000000000000000000000000000000000000003: the test asserts nothing"), pass_answer()]);
+    let report = rig.run();
+    assert_eq!((report.handed_back, report.errors.len()), (1, 0), "{report:?}");
+    assert_eq!(rig.w.called("reviewer"), 1);
+    for call in ["implement", "green", "red", "import"] {
+        assert_eq!(rig.w.called(call), 0, "{call}");
+    }
+    // The findings record is posted, then the hand-back names the finding, defused.
+    assert_eq!(reviews(&rig).len(), 1);
+    let note = handed_back_text(&rig);
+    assert!(note.contains("Red commit") && note.contains("the test asserts nothing"), "{note}");
+    assert_eq!(rig.w.written().last().map(String::as_str), Some(SETUP_LABEL), "{:?}", rig.w.written());
+    // A person who only removes the label brings the same hand-back again, and still no implementer.
+    rig.w.s.borrow_mut().labels.clear();
+    let report = rig.run();
+    assert_eq!(report.handed_back, 1, "{report:?}");
+    // The hand-back is the same comment (it is not posted twice), and the label is back.
+    assert_eq!((handed_back_count(&rig), rig.w.written().last().map(String::as_str)), (1, Some(SETUP_LABEL)));
+    for call in ["implement", "green", "red", "import"] {
+        assert_eq!(rig.w.called(call), 0, "{call}");
+    }
+    assert_eq!((rig.w.called("reviewer"), reviews(&rig).len()), (1, 1));
+}
+
+#[test]
+fn a_red_commit_finding_among_others_hands_back_too_and_is_defused() {
+    let rig = at_green();
+    let mut answer = code_findings("plain defect");
+    answer.findings.push(AnswerFinding {
+        file: "tests/e2e/tests/a.spec.ts".into(),
+        line: 1,
+        defect: "Red commit abc: ping @someone".into(),
+        why: "w".into(),
+        fix: "f".into(),
+    });
+    queue(&rig, [answer]);
+    rig.run();
+    assert_eq!(rig.w.called("implement"), 0);
+    let note = handed_back_text(&rig);
+    assert!(note.contains("Red commit abc") && !note.contains("@someone"), "{note}");
+}
+
+fn handed_back_count(rig: &Rig) -> usize {
+    rig.w.s.borrow().comments.iter().filter(|c| c.body.starts_with("**Factory \u{b7} handed back**")).count()
+}
+
+#[test]
+fn review_rounds_reset_after_a_rejection() {
+    // Three findings at rounds.review = 3 would end the review; a rejection between them and the new green head starts the count again.
+    let findings = |k: u32| review_record(k, treadle_core::record::Verdict::Findings, &sha(1), false, &[finding()], "").unwrap();
+    let rejected = rejected_record(1, &sha(1), &[], "{}").unwrap();
+    let rig = rig_for(
+        &Scene {
+            name: "rejected and rebuilt",
+            wt: Some(sha(2)),
+            pr: None,
+            records: vec![
+                red(3),
+                green(1),
+                findings(1),
+                findings(2),
+                findings(3),
+                rejected,
+                green_record(&sha(2), &[1], "PASS green gate", "built", None).unwrap(),
+            ],
+            says: "",
+        },
+        "Flow: code",
+    );
+    let report = rig.run();
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert_eq!(rig.w.called("reviewer"), 1, "{report:?}");
+    assert_eq!(rig.w.reviewer_seen.borrow()[0].0, 1, "the round starts again at 1");
+    assert!(rig.w.written().contains(&"comment **Factory \u{b7} review 1: pass** `H2`".to_string()), "{:?}", rig.w.written());
 }

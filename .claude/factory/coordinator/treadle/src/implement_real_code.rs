@@ -10,6 +10,7 @@ use std::path::Path;
 use treadle_core::code_answers::{self, ImplementAnswer, RedAnswer};
 use treadle_core::facts::IssueKey;
 use treadle_core::provider::Station;
+use treadle_core::record::Flow;
 
 use super::{Brief, ClaudeImplementStations, Ran, RedCtx, Written, agent_name, brief_block, ran};
 use crate::config::GateSandboxConfig;
@@ -36,6 +37,28 @@ fn implement_block(brief: &Brief, base: &str, red: &RedCtx, problems: Option<&st
     }
     block
 }
+
+/// What the reviewer is given: the other flows' block, or for the code flow: the review's brief, and what a review of code (`factory-review`) is asked for beyond the
+/// reviewer's agent file. The gate report holds the red gate's report and the green gate's, and nothing the test-writer or the
+/// implementer said of their work.
+pub(super) fn reviewer_block(brief: &Brief, base: &str, k: u32, report: &str) -> String {
+    if brief.flow != Flow::Code {
+        return super::reviewer_block(brief, base, k, report);
+    }
+    let mut block = brief_block(brief, base);
+    block.push_str(&format!("\nReview round: {k}\n\nGate reports:\n{report}\n\n{CODE_REVIEW}"));
+    block
+}
+
+/// The questions of a review of the code flow.
+const CODE_REVIEW: &str = "\
+This is a review of the code flow: the red commit (the commit with the `Factory-Red:` trailer) holds the tests and stubs, the later commits the implementation.
+Besides the usual checks:
+- Slice dependencies: hold every new `ALLOWED` or `EXCEPTIONS` entry of `dependency_guard.rs` and every new cross-slice use against the plan's `## Slice dependencies`. Is it named there? Does the code use it for the reason it gives, as narrowly as that (the file rather than the slice, the item rather than the module)? Could the change do without it?
+- The red commit's tests against the plan: does each behaviour of the plan's `## Change` have a test that fails without it and checks what the plan says? The implementer may not change tests, so a weak test is a `testNotes` line for a person, not a finding.
+- A finding about what the red commit holds (it removes, replaces or bypasses behaviour of `main`'s, or leaves out a `mod` line or a target) begins its `defect` with `Red commit <sha>:`. No implementer can mend it: a person decides. Use that beginning for no other finding.
+- Stored data: give `changesStoredData` as `true` or `false`, and `true` when unsure.
+";
 
 /// The job of the implementer: a writing station on the issue's worktree, in the default mode, provisioned with the gate's role
 /// (it compiles and runs the branch's code), whose commits after the head come back as a bundle.
@@ -147,6 +170,7 @@ mod tests {
 
     use super::*;
     use crate::config::{ImplementConfig, SonarConfig};
+    use crate::implement_pass::ImplementStations;
     use crate::runner_testkit::{Call, Fake, cfg, done, new_store, stream};
     use crate::sandbox::{ExecUser, Network};
     use crate::source::IssueText;
@@ -211,6 +235,7 @@ mod tests {
         let root = tmp.join("main");
         std::fs::create_dir_all(root.join(".claude/agents")).unwrap();
         std::fs::write(root.join(".claude/agents/test-writer.md"), "---\nname: test-writer\n---\nWrite the red tests.\n").unwrap();
+        std::fs::write(root.join(".claude/agents/reviewer.md"), "---\nname: reviewer\n---\nReview the change.\n").unwrap();
         std::fs::write(root.join(".claude/agents/implement.md"), "---\nname: implement\n---\nFill in the stubs.\n").unwrap();
         let mut config = config(vec![project("p1", false)]);
         config.implement = Ok(ImplementConfig {
@@ -319,6 +344,41 @@ mod tests {
         let (ran, _) = run_implement(dispute, true);
         let Ran::Done(written) = ran else { panic!("{ran:?}") };
         assert!(matches!(written.answer, ImplementAnswer::Dispute(_)));
+    }
+
+    #[test]
+    fn the_code_reviewer_is_given_both_gate_reports_and_the_red_commit_rule() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (config, root) = setup(tmp.path(), true);
+        let (_dir, store) = new_store();
+        let reply = r#"{"verdict":"pass","findings":[],"testNotes":"","changesStoredData":false}"#;
+        let fake = Fake::answering(done(stream(reply, "[]", false, "ok")));
+        let runner = cfg();
+        let text = issue();
+        let work = PathBuf::from("/work/clm-12");
+        let brief = Brief { issue: &text, plan: "## Change\nx", flow: Flow::Code, dir: &work, head: BASE, port: 20012 };
+        let clock = || 100;
+        let stations = ClaudeImplementStations { cfg: &config, runner: &runner, root: &root, sandbox: &fake, store: &store, now: &clock, secrets: &[] };
+        let ran = stations.reviewer(&brief, 2, "The red gate's report:\nFAIL red gate: a_test\n\nThe green gate's report at the head:\nPASS green gate");
+        assert!(matches!(ran, Ran::Done(_)), "{ran:?}");
+        let claude = fake
+            .calls()
+            .iter()
+            .find_map(|c| match c {
+                Call::Exec { user: ExecUser::Uid(_), argv, .. } if argv[0] == "timeout" => Some(argv.join(" ")),
+                _ => None,
+            })
+            .expect("the model ran");
+        assert!(claude.contains("Review the change.") && claude.contains("Review round: 2") && claude.contains("Flow: code"), "{claude}");
+        assert!(claude.contains("FAIL red gate: a_test") && claude.contains("PASS green gate"), "{claude}");
+        // What a review of code asks, `factory-review`'s: the red commit rule, the slice dependencies, the red tests, stored data.
+        for asked in ["`Red commit <sha>:`", "Slice dependencies", "`## Slice dependencies`", "red commit's tests against the plan", "changesStoredData"] {
+            assert!(claude.contains(asked), "{asked}: {claude}");
+        }
+        // The other flows' reviewer is not told any of it.
+        let docs = Brief { flow: Flow::Docs, ..brief };
+        assert!(!reviewer_block(&docs, "main", 1, "r").contains("Red commit"));
+        assert!(!reviewer_block(&Brief { flow: Flow::Tests, ..brief }, "main", 1, "r").contains("Slice dependencies"));
     }
 
     #[test]

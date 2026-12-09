@@ -938,7 +938,7 @@ fn review(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
         }
     };
     interrupted(env)?;
-    let report = gate_report(cx).unwrap_or_default();
+    let report = report_of(env, cx).unwrap_or_default();
     let brief = cx.brief();
     let answer = ask(env, id, "reviewer", || env.stations.reviewer(&brief, k, &report))?;
     let verdict = match answer.verdict {
@@ -970,6 +970,11 @@ fn review(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
         env.writer.post_comment(id, &body).map_err(|e| End::Failed(format!("{id}: the review record could not be posted: {e}")))?;
     }
     Ok(Next::Again(format!("review {k}: {}", if verdict == Verdict::Pass { "pass" } else { "findings" })))
+}
+
+/// What the gate(s) of the issue's flow said, for the reviewer and the evidence: the code flow's is both its gates' (red and green).
+fn report_of(env: &ImplementEnv, cx: &Ctx) -> Option<String> {
+    if cx.flow == Flow::Code { code_flow::review::gate_report(env, cx) } else { gate_report(cx) }
 }
 
 /// The gate's report as the newest `docs` (or, in the tests flow, `tests`) record at the head holds it (between its fences).
@@ -1074,7 +1079,7 @@ fn evidence(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
 /// Capture, then the evidence-check station. `Err(next)` leaves the step for this action (gaps, a wait, a hand-back).
 fn capture_and_check(env: &ImplementEnv, cx: &Ctx, path: &Path) -> Result<Result<Saved, Next>, End> {
     let id = cx.id;
-    let report = gate_report(cx).ok_or_else(|| End::Failed(format!("the {} record at the head holds no report to show", cx.gate_name())))?;
+    let report = report_of(env, cx).ok_or_else(|| End::Failed(format!("the {} record at the head holds no report to show", cx.gate_name())))?;
     let changed = env.git.changed_files(&cx.ws.dir).map_err(|e| End::Failed(format!("the changed files cannot be read: {e}")))?;
     let database_url = env.gates.database_url(id, cx.ws.port).map_err(|e| End::Failed(format!("the issue's database cannot be had: {e}")))?;
     interrupted(env)?;

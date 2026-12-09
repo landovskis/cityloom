@@ -3,8 +3,8 @@
 //! Each step of the flow is built by its own task of phase 2f. Until it is, it is a hand-back to a person: the pass never
 //! skips a code step silently, and never ends an action as if the issue had moved when nothing was done.
 //!
-//! Built: the red step (`red`: the red test-writer and the red gate) and the implement and green step (`green`: the implementer
-//! and the green gate). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
+//! Built: the red step (`red`: the red test-writer and the red gate), the implement and green step (`green`: the implementer
+//! and the green gate) and the review (`review`). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
 //! the actions, and the push as the App (`push`), which the green step is the first to use: the red commit stays local, so origin
 //! first sees the branch at green and a plain push suffices (no leased force-push exists for a first push).
 //!
@@ -15,11 +15,12 @@ use std::path::PathBuf;
 
 use treadle_core::implement::Step;
 
-use super::{Ctx, End, GateState, ImplementEnv, NO_VERDICT, Next, PushOutcome, bump, failed, findings_text, hand_back, shown};
+use super::{Ctx, End, GateState, ImplementEnv, NO_VERDICT, Next, PushOutcome, bump, failed, hand_back, shown};
 use crate::gate_cmd::GateVerdict;
 
 pub(super) mod green;
 mod red;
+pub(super) mod review;
 
 /// The words of a step in a hand-back.
 fn name(step: Step) -> &'static str {
@@ -43,13 +44,12 @@ pub(super) fn act_code(env: &ImplementEnv, cx: &Ctx, step: Step) -> Result<Next,
     match step {
         Step::RedBuild => return red::build(env, cx, None),
         Step::RedGate => return red::gate(env, cx),
-        // The review's findings go to the implementer; an evidence gap or a rejection's text will too (later tasks pass them as `problems`).
-        Step::ImplementBuild { findings } => {
-            let problems = if findings { Some(findings_text(env, cx)?) } else { None };
-            return green::build(env, cx, problems.as_deref());
-        }
+        // The review's findings go to the implementer (unless one is against the red commit); an evidence gap or a rejection's text will too (later tasks pass them as `problems`).
+        Step::ImplementBuild { findings: true } => return review::findings_back(env, cx),
+        Step::ImplementBuild { findings: false } => return green::build(env, cx, None),
         // Task 22 passes the rejections a round answers; an ordinary round answers none.
         Step::GreenGate => return green::gate(env, cx, &[]),
+        Step::Review => return review::review(env, cx),
         _ => {}
     }
     let why = format!("code flow: {} is not built yet", name(step));
