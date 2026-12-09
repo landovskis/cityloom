@@ -71,7 +71,7 @@ pub fn review_round(facts: &IssueFacts, trust: &Trust, rounds_review: u32) -> Ro
     if k > rounds_review { RoundK::Exhausted } else { RoundK::K(k) }
 }
 
-/// What a pass does next for an issue of the docs or tests flow.
+/// What a pass does next for an issue of any flow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     CreateWorkspace,
@@ -157,7 +157,11 @@ fn code_step(facts: &IssueFacts, trust: &Trust, place: Place, head: Option<&str>
             Some(_) => Step::GreenGate,
             None => Step::HandBack("the worktree is missing"),
         },
-        Place::FindingsAtHead => Step::ImplementBuild { findings: true },
+        // Findings are judged at the PR's head: a worktree ahead of it holds the implementer's fix, which is gated and pushed first.
+        Place::FindingsAtHead => match (head, facts.pr.as_ref()) {
+            (Some(h), Some(pr)) if h != pr.head => Step::GreenGate,
+            _ => Step::ImplementBuild { findings: true },
+        },
         Place::RejectedNotBuilt { k } => Step::Rejection { k },
         Place::Review => Step::Review,
         Place::EvidenceAndPr => Step::Evidence,
@@ -354,6 +358,15 @@ mod tests {
             ("green for an old head", with_history(base("In Progress", c, Some(true), false, vec![red(OLD), code_green(OLD)]), &[OLD, HEAD]), Step::GreenGate),
             ("evidence and pr", base("In Progress", c, Some(true), false, vec![code_green(HEAD), review("r", 11, Verdict::Pass, HEAD)]), Step::Evidence),
             ("findings at head", base("In Progress", c, Some(true), true, findings()), Step::ImplementBuild { findings: true }),
+            (
+                "findings at the pr head, worktree ahead of the pr",
+                {
+                    let mut f = base("In Progress", c, Some(true), true, findings());
+                    f.worktree.as_mut().unwrap().head = "other".into();
+                    f
+                },
+                Step::GreenGate,
+            ),
             ("rejected not built", base("In Progress", c, Some(true), true, vec![rejected()]), Step::Rejection { k: 2 }),
             (
                 "a deferred comment from the user blocks the rejection",
@@ -377,6 +390,11 @@ mod tests {
         }
         for (name, f) in [
             ("closed", base("Done", c, Some(true), false, vec![])),
+            ("waiting for a person", {
+                let mut w = base("In Progress", c, Some(true), false, vec![]);
+                w.labels = vec!["needsReview".into()];
+                w
+            }),
             ("in review", base("In Review", c, Some(true), true, vec![])),
             ("triage queue", {
                 let mut q = base("Todo", c, None, false, vec![]);
