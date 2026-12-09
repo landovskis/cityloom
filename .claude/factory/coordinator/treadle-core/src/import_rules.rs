@@ -1,7 +1,7 @@
 //! The rules of the code flow that are not about one path: what a stub is, the red commit's trailer, and what the
 //! implementer may change in manifests. Pure functions: the host reads git and the plan, and hands the facts here.
 
-/// One commit of a station's bundle, as `git log` gives it.
+/// One commit of a station's bundle, as `git log` gives it. Lists of them are OLDEST FIRST.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommitInfo {
     pub sha: String,
@@ -23,6 +23,66 @@ pub fn is_stub_diff(old: &str, new: &str) -> bool {
     // Every old line was kept, in order: none was removed or changed. (Which of equal lines counts as the added one
     // does not matter: the added lines are the same multiset either way.)
     old_lines.next().is_none()
+}
+
+/// Whether `new` is `old` with lines added and none removed or changed (a table of a guard gains an entry).
+pub fn is_additions_only(old: &str, new: &str) -> bool {
+    added_lines(old, new).is_some()
+}
+
+/// The lines of `new` that `old` does not account for, in order, each with whether the line before it in `new` is also
+/// added; `None` if an old line was removed or changed.
+/// An added line, with the line before it in `new` and whether that one is added too.
+type Added<'a> = (&'a str, Option<(&'a str, bool)>);
+
+fn added_lines<'a>(old: &str, new: &'a str) -> Option<Vec<Added<'a>>> {
+    let mut old_lines = old.lines().peekable();
+    let mut added = Vec::new();
+    let mut previous: Option<(&str, bool)> = None;
+    for line in new.lines() {
+        if old_lines.peek() == Some(&line) {
+            old_lines.next();
+            previous = Some((line, false));
+        } else {
+            added.push((line, previous));
+            previous = Some((line, true));
+        }
+    }
+    old_lines.next().is_none().then_some(added)
+}
+
+/// Whether `new` is the Fluent file `old` plus new messages: every added line is blank, a `#` comment, a message or
+/// term head `id = text`, or an indented continuation (attribute, variant, text) of an added message. An indented line
+/// right after an old line would change an old message, and a head right after an old line ending in `=` would cut
+/// its value off, so both are refused.
+pub fn is_fluent_additions(old: &str, new: &str) -> bool {
+    let Some(added) = added_lines(old, new) else { return false };
+    added.iter().all(|(line, previous)| {
+        let t = line.trim();
+        if t.is_empty() || t.starts_with('#') {
+            return true;
+        }
+        if line.starts_with([' ', '\t']) {
+            return previous.is_some_and(|(_, was_added)| was_added);
+        }
+        let Some((id, _)) = line.split_once('=') else { return false };
+        let id = id.trim_end();
+        let id = id.strip_prefix('-').unwrap_or(id);
+        let head = id.starts_with(|c: char| c.is_ascii_alphabetic()) && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+        head && !previous.is_some_and(|(p, was_added)| !was_added && p.trim_end().ends_with('='))
+    })
+}
+
+/// What the red commit may do to `path`, from its old and new content: the one proof the host hands `check_import` as
+/// `stub_only`. Guard tables, the feature list and Fluent files take additions; every other file takes stubs only.
+pub fn is_red_change(path: &str, old: &str, new: &str) -> bool {
+    if crate::import_check::RED_ADDITIONS.contains(&path) {
+        is_additions_only(old, new)
+    } else if path.ends_with(".ftl") {
+        is_fluent_additions(old, new)
+    } else {
+        is_stub_diff(old, new)
+    }
 }
 
 /// A body that adds no behaviour: `todo!()`, or the smallest value that compiles (`test-writer.md`).
@@ -54,10 +114,11 @@ const ITEM_WORDS: &[&str] = &["fn", "struct", "enum", "trait", "impl", "type", "
 
 fn is_stub_line(line: &str) -> bool {
     let t = line.trim();
+    let t = t.strip_prefix("#[cfg(test)] ").unwrap_or(t).trim_start();
     if t.is_empty() || t.starts_with("//") || matches!(t, "}" | "};" | "}," | ")" | "),") || is_placeholder(t) {
         return true;
     }
-    if t.starts_with("#[derive(") && t.ends_with(")]") {
+    if t == "#[cfg(test)]" || (t.starts_with("#[derive(") && t.ends_with(")]")) {
         return true;
     }
     // Strip a visibility and the qualifiers of an item, then see if it is one.
@@ -98,7 +159,9 @@ fn is_item_line(item: &str) -> bool {
     opens == 1 && (body.trim().is_empty() || is_placeholder(body))
 }
 
-/// `name: Type,` (a field or parameter), `&self,`, `Variant,` or `Variant(Type),`.
+/// `name: Type,` (a field or parameter) or `name: placeholder,` (a new field in a literal), `&self,`, `Variant,` or
+/// `Variant(Type),`. What follows a colon or a bracket is type syntax or a placeholder, never a call or a path of
+/// behaviour: `x: evil(),` and `Some(evil()),` are code.
 fn is_field_or_variant(t: &str) -> bool {
     let Some(body) = t.strip_suffix(',') else { return false };
     if matches!(body, "self" | "&self" | "&mut self" | "mut self") {
@@ -106,10 +169,35 @@ fn is_field_or_variant(t: &str) -> bool {
     }
     if let Some((name, ty)) = body.split_once(':') {
         let name = name.trim().trim_start_matches("pub ").trim();
-        return is_ident(name) && !ty.is_empty() && !ty.contains(['=', ';', '{', '}']);
+        return is_ident(name) && (is_placeholder(ty) || is_type(ty));
     }
-    let (name, tail) = body.split_once('(').map_or((body, ""), |(n, r)| (n, r));
-    is_ident(name) && name.starts_with(|c: char| c.is_ascii_uppercase()) && (tail.is_empty() || (tail.ends_with(')') && !tail.contains(['=', ';', '{', '}'])))
+    let (name, tail) = body.split_once('(').map_or((body, None), |(n, r)| (n, Some(r)));
+    is_ident(name) && name.starts_with(|c: char| c.is_ascii_uppercase()) && tail.is_none_or(|r| r.strip_suffix(')').is_some_and(is_type))
+}
+
+/// Type syntax only: names, `::`, `<>`, `&`, `[]`, lifetimes, tuples; no `name(` (a call), no operators, no literals.
+fn is_type(s: &str) -> bool {
+    let s = s.trim();
+    if s.is_empty() || !s.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '<' | '>' | '&' | '[' | ']' | '\'' | '(' | ')' | ',' | ' ')) {
+        return false;
+    }
+    let mut depth = 0i32;
+    let mut before: Option<char> = None; // the last character that is not a space
+    for c in s.chars() {
+        match c {
+            '(' if before.is_some_and(|b| b.is_ascii_alphanumeric() || b == '_' || b == '>') => return false,
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            _ => {}
+        }
+        if depth < 0 {
+            return false;
+        }
+        if c != ' ' {
+            before = Some(c);
+        }
+    }
+    depth == 0 && s.chars().any(|c| c.is_ascii_alphanumeric() || c == '(')
 }
 
 fn is_ident(s: &str) -> bool {
@@ -121,13 +209,17 @@ fn is_signature_close(t: &str) -> bool {
     t.starts_with(')') && (t.ends_with('{') && t.matches('{').count() == 1 || t.ends_with(';') && !t.contains('{'))
 }
 
-/// The first new commit carries the `Factory-Red: <key>` line; later ones need not. `version_path_ok` is the host's
+/// `commits` are OLDEST FIRST. The first new commit carries the `Factory-Red: <key>` line; later ones need not. `version_path_ok` is the host's
 /// word that the commits are on the path the import accepts. The line is read as `gate.py` reads it (a whole line of
 /// the message, anywhere in it), not as git's own trailer block, which a blank line before it would hide.
 pub fn check_red_commits(commits: &[CommitInfo], key: &str, version_path_ok: bool) -> Result<(), Vec<String>> {
     let mut faults = Vec::new();
     if !version_path_ok {
         faults.push("the red commits are not on the path the import accepts".to_string());
+    }
+    if !key.strip_prefix("CLM-").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())) {
+        faults.push(format!("the issue key {key:?} is not CLM-<digits>"));
+        return Err(faults);
     }
     let want = format!("Factory-Red: {key}");
     match commits.first() {
@@ -207,6 +299,53 @@ mod tests {
         assert!(!is_stub_diff("", "#[allow(dead_code)]\n"));
         assert!(!is_stub_diff("", "#[ignore]\n"));
         assert!(!is_stub_diff("", "pub const X: u8 = compute();\n"));
+    }
+    #[test]
+    fn a_call_in_a_field_or_variant_line_is_no_stub() {
+        let old = "let a = S {\n    y: 1,\n};\n";
+        for line in ["    x: evil(),", "    x: self.secret(),", "    Some(evil()),", "    x: a + b,", "    x: Foo::new(1),", "    X(f(1)),"] {
+            let new = format!("let a = S {{\n    y: 1,\n{line}\n}};\n");
+            assert!(!is_stub_diff(old, &new), "{line}");
+        }
+        for line in [
+            "    x: u32,",
+            "    pub x: Vec<(u8, String)>,",
+            "    x: &'a [u8],",
+            "    x: Vec::new(),",
+            "    x: None,",
+            "    V(Vec<u8>),",
+            "    V(u8, String),",
+            "    V,",
+        ] {
+            let new = format!("pub enum E {{\n    y: 1,\n{line}\n}}\n");
+            assert!(is_stub_diff("pub enum E {\n    y: 1,\n}\n", &new), "{line}");
+        }
+    }
+    #[test]
+    fn additions_only_and_fluent_additions() {
+        assert!(is_additions_only("a\nb\n", "a\nx\nb\ny\n"));
+        assert!(!is_additions_only("a\nb\n", "a\nc\n"));
+        assert!(!is_additions_only("a\nb\n", "a\n"));
+        let old = "hello = Hi\nbye = Bye\n";
+        assert!(is_fluent_additions(old, "hello = Hi\nbye = Bye\n\n# new\nnew-one = N { $n }\n    .title = T\n"));
+        assert!(is_fluent_additions(old, "hello = Hi\nnew =\n    multi\n    line\nbye = Bye\n"));
+        assert!(!is_fluent_additions(old, "hello = Hello\nbye = Bye\n"), "a changed message");
+        assert!(!is_fluent_additions(old, "bye = Bye\n"), "a removed message");
+        assert!(!is_fluent_additions(old, "hello = Hi\n    extra\nbye = Bye\n"), "a continuation of an old message");
+        assert!(!is_fluent_additions("a =\n    v\n", "a =\nb = x\n    v\n"), "cuts an old value");
+        assert!(!is_fluent_additions(old, "hello = Hi\nbye = Bye\nnot a message\n"));
+        assert!(!is_fluent_additions(old, "hello = Hi\nbye = Bye\n1x = y\n"));
+        assert!(is_red_change("crates/cityloom_editor/src/dependency_guard.rs", "a\n", "a\nb\n"));
+        assert!(!is_red_change("crates/cityloom_editor/src/dependency_guard.rs", "a\nb\n", "a\n"));
+        assert!(!is_red_change("crates/x/src/i18n/en.ftl", "a = b\n", "a = c\n"));
+        assert!(!is_red_change("crates/x/src/lib.rs", "", "fn f() { evil() }\n"));
+    }
+    #[test]
+    fn a_malformed_key_is_refused() {
+        for key in ["", "CLM-", "clm-1", "CLM-1x", "CLM-1\nx", "42"] {
+            let c = [commit(&format!("Factory-Red: {key}\n"))];
+            assert!(check_red_commits(&c, key, true).is_err(), "{key:?}");
+        }
     }
     #[test]
     fn an_unchanged_file_is_a_stub_diff_of_nothing() {

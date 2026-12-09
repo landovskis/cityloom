@@ -9,7 +9,7 @@ use regex::Regex;
 
 use crate::record::Flow;
 
-pub use crate::import_rules::{CommitInfo, check_green_extras, check_red_commits, is_stub_diff};
+pub use crate::import_rules::{CommitInfo, check_green_extras, check_red_commits, is_additions_only, is_fluent_additions, is_red_change, is_stub_diff};
 
 /// Only the test-writer writes these (`gate.py` `TEST_FILES`).
 pub const TEST_FILES: &[&str] =
@@ -89,6 +89,15 @@ pub fn is_documentation(path: &str) -> bool {
 
 fn is_site_configuration(path: &str) -> bool {
     any_glob(SITE_CONFIGURATION, path)
+}
+
+/// Guarded files the red commit may add to, and only add to (`test-writer.md` step 2: the tables the new code's guards
+/// need, and the feature list a new test file goes in): the caller proves the additions with `stub_only`.
+pub const RED_ADDITIONS: &[&str] = &["crates/cityloom_editor/src/dependency_guard.rs", "crates/cityloom_editor/src/i18n_guard.rs", "scripts/ci/features.json"];
+
+/// A Fluent resource of a slice: a new message goes in both languages, additions only.
+fn is_fluent_resource(path: &str) -> bool {
+    glob("crates/**/i18n/*.ftl", path)
 }
 
 /// A guarded path that is not a test file: a check or the factory's own file.
@@ -197,6 +206,14 @@ fn decide(mode: Mode, path: &str, deleted: bool, stub_only: &dyn Fn(&str) -> boo
         Mode::Red => {
             if TEST_FILES.contains(&path) {
                 deleted.then_some("a test file, which the red commit may add to but not delete")
+            } else if RED_ADDITIONS.contains(&path) || is_fluent_resource(path) {
+                if deleted {
+                    Some("a guard table, feature list or message file, which the red commit may add to but not delete")
+                } else if stub_only(path) {
+                    None
+                } else {
+                    Some("a guard table, feature list or message file changed beyond additions, which the red commit may only add to")
+                }
             } else if is_check(path) {
                 Some("a check or the factory's own file, which the red commit may not change")
             } else if is_test_file(path) {
@@ -431,14 +448,12 @@ mod tests {
         assert_eq!(red(&[gone], &|_| true).unwrap_err().len(), 1);
     }
     #[test]
-    fn red_refuses_guarded_non_test_paths() {
+    fn red_still_refuses_github_claude_scripts_and_layout_guard() {
         for path in [
             ".github/workflows/x.yml",
             "scripts/x.py",
-            "scripts/ci/features.json",
             ".claude/x",
-            "crates/cityloom_editor/src/i18n_guard.rs",
-            "crates/cityloom_editor/src/dependency_guard.rs",
+            "crates/cityloom_editor/src/layout_guard.rs",
             "crates/cityloom_editor/src/shared/contrast.rs",
             "scripts/include/tests/x.py",
         ] {
@@ -446,6 +461,40 @@ mod tests {
             assert_eq!(faults.len(), 1, "{path}: {faults:?}");
             assert!(faults[0].contains(path) && faults[0].contains("red commit"), "{faults:?}");
         }
+    }
+    #[test]
+    fn red_allows_additions_to_the_dependency_guard() {
+        let paths = ["crates/cityloom_editor/src/dependency_guard.rs", "crates/cityloom_editor/src/i18n_guard.rs", "scripts/ci/features.json"];
+        let entries: Vec<RawEntry> = paths.iter().map(|p| modified(p)).collect();
+        assert_eq!(red(&entries, &|p| paths.contains(&p)), Ok(()));
+    }
+    #[test]
+    fn red_refuses_a_removed_guard_entry() {
+        for path in ["crates/cityloom_editor/src/dependency_guard.rs", "scripts/ci/features.json"] {
+            // The caller found more than additions: refused, with the path and the rule.
+            let faults = red(&[modified(path)], &|_| false).unwrap_err();
+            assert!(faults[0].contains(path) && faults[0].contains("additions"), "{faults:?}");
+            assert_eq!(red(&[entry("100644", "000000", 'D', path)], &|_| true).unwrap_err().len(), 1);
+        }
+    }
+    #[test]
+    fn red_allows_new_fluent_messages_in_both_languages() {
+        let both = ["crates/cityloom_editor/src/street/i18n/en.ftl", "crates/cityloom_editor/src/street/i18n/fr.ftl"];
+        let entries = [modified(both[0]), modified(both[1])];
+        assert_eq!(red(&entries, &|p| both.contains(&p)), Ok(()));
+    }
+    #[test]
+    fn red_refuses_a_changed_fluent_message() {
+        let path = "crates/cityloom_editor/src/street/i18n/en.ftl";
+        let faults = red(&[modified(path)], &|_| false).unwrap_err();
+        assert!(faults[0].contains(path), "{faults:?}");
+    }
+    #[test]
+    fn red_allows_cfg_test_mod_tests() {
+        let path = "crates/x/src/lib.rs";
+        assert_eq!(red(&[modified(path)], &|_| true), Ok(()));
+        assert!(is_stub_diff("fn a() {}\n", "fn a() {}\n#[cfg(test)]\nmod tests;\n"));
+        assert!(is_stub_diff("", "#[cfg(test)] mod tests;\n"));
     }
     #[test]
     fn red_refuses_deleting_a_test() {
