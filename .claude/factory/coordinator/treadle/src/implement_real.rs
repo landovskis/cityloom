@@ -44,8 +44,6 @@ use crate::workspace::{self, WorkIssue, Workspace, WorkspaceProblem, issue_numbe
 
 /// The step name of the docs gate's lease (the pass names it the same).
 pub const DOCS_STEP: &str = "docs";
-/// The step name of the tests gate's lease.
-pub const TESTS_STEP: &str = "tests";
 /// The step name of an evidence capture's lease (a heavy step held by the pass itself, never spawned).
 pub const CAPTURE_STEP: &str = "capture";
 /// How long a capture holds its heavy slot before the lease may be swept.
@@ -410,24 +408,6 @@ impl HostGates<'_> {
             Err(e) => GateState::Error(format!("the docs gate cannot be made ready: {e:?}")),
         }
     }
-
-    /// The tests gate: the plan's faults go to a file under the issue's scratch folder (never the logs, never the worktree),
-    /// and the gate writes its full report beside it.
-    fn begin_tests(&self, req: &TestsReq, restart: bool) -> GateState {
-        let base = format!("origin/{}", self.cfg.github_base);
-        let g = req.gate;
-        let (faults_file, report_file) = match self.gate.tests_files(g.issue, g.dir, g.head) {
-            Ok(files) => files,
-            Err(e) => return GateState::Error(format!("the tests gate's files cannot be made ready: {e:?}")),
-        };
-        if let Err(e) = write_private(&faults_file, req.faults) {
-            return GateState::Error(format!("the plan's faults cannot be written for the gate: {e}"));
-        }
-        match self.gate.tests(g.issue, g.dir, &base, g.round, g.head, &faults_file, &report_file, req.proved, g.port, Some(g.database_url)) {
-            Ok(run) => self.steps().launch(g, &run, restart),
-            Err(e) => GateState::Error(format!("the tests gate cannot be made ready: {e:?}")),
-        }
-    }
 }
 
 /// A new file only the user can read, replacing any older one (written whole, then moved into place).
@@ -468,13 +448,12 @@ impl Gates for HostGates<'_> {
         GateState::Error("the green gate runs only in the gate sandbox, never on the host".to_string())
     }
 
-    fn tests(&self, req: &TestsReq) -> GateState {
-        self.steps().drive(req.gate, TESTS_STEP, &|restart| self.begin_tests(req, restart))
+    fn tests(&self, _: &TestsReq) -> GateState {
+        GateState::Error("the tests gate runs only in the gate sandbox, never on the host".to_string())
     }
 
-    fn full_report(&self, req: &GateReq) -> Result<String, String> {
-        let (_, report) = self.gate.tests_files(req.issue, req.dir, req.head).map_err(|e| format!("{e:?}"))?;
-        std::fs::read_to_string(&report).map_err(|e| format!("{}: {e}", report.display()))
+    fn full_report(&self, _: &GateReq) -> Result<String, String> {
+        Err("the host has no tests gate, so no report of one".to_string())
     }
 
     fn release(&self, issue: &str, step: &str) {
@@ -640,7 +619,6 @@ impl Publisher for HostPub<'_> {
 mod tests {
     use std::cell::RefCell;
     use std::fs::File;
-    use std::os::unix::fs::PermissionsExt;
     use std::time::Duration;
 
     use treadle_core::implement_answers::MergeOutcome;
@@ -852,44 +830,19 @@ mod tests {
         assert_eq!(gates.docs(&request(&rig, &same, 100)), GateState::Done { verdict: GateVerdict::Pass, report: "PASS\n".to_string() });
     }
 
-    struct Args(RefCell<Vec<String>>);
-
-    impl Spawner for Args {
-        fn spawn(&self, wrapper: &Cmd, _out: File, _err: File) -> Result<u32, String> {
-            self.0.borrow_mut().push(wrapper.args.join(" "));
-            Ok(std::os::unix::process::parent_id())
-        }
-    }
-
     #[test]
-    fn the_tests_gate_full_report_is_not_under_logs() {
+    fn the_host_gates_run_no_tests_gate_and_start_nothing() {
         let rig = rig();
-        let spawner = Args(RefCell::default());
+        let spawner = Recording { cwds: RefCell::default() };
         let gates = HostGates { cfg: &rig.cfg, gate: &rig.gate, store: &rig.store, spawner: &spawner, heavy_limit: 2, database: &database };
         let head = "c".repeat(40);
         let gate = request(&rig, &head, 100);
-        let faults = "## Faults\n```json\n{\"rust\":[]}\n```\n".to_string();
-        let req = TestsReq { gate: &gate, faults: &faults, proved: Some("abc123") };
-        assert_eq!(gates.tests(&req), GateState::Running);
-        let scratch = rig.gate.scratch_dir.join("clm-7");
-        let (faults_file, report_file) = (scratch.join(format!("faults-{head}.md")), scratch.join(format!("full-report-{head}.txt")));
-        let argv = spawner.0.borrow()[0].clone();
-        // The gate prints the brief report and writes the full one, and both files are in the issue's scratch folder.
-        assert!(argv.contains("--brief") && argv.contains("--proved abc123"), "{argv}");
-        assert!(argv.contains(&format!("--report {}", report_file.display())) && argv.contains(&format!("--faults {}", faults_file.display())), "{argv}");
-        let lease = rig.store.step("CLM-7", TESTS_STEP).unwrap().unwrap();
-        assert!(Path::new(lease.verdict_path.as_deref().unwrap()).starts_with(&scratch), "{lease:?}");
-        assert!(!argv.contains(&rig.gate.logs_dir.display().to_string()), "{argv}");
-        assert!(!rig.gate.logs_dir.exists(), "nothing of the tests gate is made under the logs");
-        // The faults are in a file only the user reads, and the report is read from its file once the gate wrote it.
-        assert_eq!(std::fs::read_to_string(&faults_file).unwrap(), faults);
-        assert_eq!(std::fs::metadata(&faults_file).unwrap().permissions().mode() & 0o777, 0o600);
-        assert!(gates.full_report(&gate).is_err(), "no report before the gate wrote one");
-        std::fs::write(&report_file, "PASS tests gate\n  full\n").unwrap();
-        assert_eq!(gates.full_report(&gate).unwrap(), "PASS tests gate\n  full\n");
-        // Polled again within its lease: running, nothing started a second time, the faults file untouched.
-        assert_eq!(gates.tests(&req), GateState::Running);
-        assert_eq!(spawner.0.borrow().len(), 1);
+        let req = TestsReq { gate: &gate, faults: "## Faults\n", proved: Some("abc123") };
+        assert!(matches!(gates.tests(&req), GateState::Error(_)));
+        assert!(gates.full_report(&gate).is_err());
+        assert!(spawner.cwds.borrow().is_empty());
+        assert!(rig.store.step("CLM-7", "tests").unwrap().is_none(), "no lease either");
+        assert!(!rig.gate.scratch_dir.exists(), "and no faults file is written");
     }
 
     fn issue_with_records() -> IssueText {

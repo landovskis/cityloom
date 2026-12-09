@@ -764,7 +764,12 @@ fn gate(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     let id = cx.id;
     let name = cx.gate_name();
     let tests = cx.flow == Flow::Tests;
-    let database_url = env.gates.database_url(id, cx.ws.port).map_err(|e| End::Failed(format!("the issue's database cannot be had: {e}")))?;
+    // The tests gate runs in the sandbox, which makes its own database: the host's is asked for only by the gates that use it.
+    let database_url = if tests {
+        String::new()
+    } else {
+        env.gates.database_url(id, cx.ws.port).map_err(|e| End::Failed(format!("the issue's database cannot be had: {e}")))?
+    };
     let round = round_of(env, id, GREEN)? + 1;
     let req = GateReq { issue: id, dir: &cx.ws.dir, head: &cx.head, round, port: cx.ws.port, database_url: &database_url, now: (env.now)() };
     let state = if tests { tests_flow::run_gate(env, cx, &req)? } else { env.gates.docs(&req) };

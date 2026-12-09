@@ -51,9 +51,14 @@ pub struct GateChecks<'a> {
 
 impl ProjectChecks for GateChecks<'_> {
     fn run(&self, issue: &str, head: &str) -> CheckState {
-        let database_url = match self.gates.database_url(issue, self.port) {
-            Ok(url) => url,
-            Err(e) => return CheckState::Failed(format!("the issue's database cannot be had, so the gate was not run: {e}")),
+        // Only the docs gate uses the host's database; the tests gate's sandbox makes its own.
+        let database_url = if self.flow == Flow::Tests {
+            String::new()
+        } else {
+            match self.gates.database_url(issue, self.port) {
+                Ok(url) => url,
+                Err(e) => return CheckState::Failed(format!("the issue's database cannot be had, so the gate was not run: {e}")),
+            }
         };
         let req = GateReq { issue, dir: self.dir, head, round: 0, port: self.port, database_url: &database_url, now: (self.now)() };
         let state = match self.flow {
@@ -224,6 +229,16 @@ mod tests {
         *gates.database.borrow_mut() = Some(Err("docker is down".into()));
         let CheckState::Failed(text) = checks(&gates, Flow::Docs, None, &now).run("CLM-7", HEAD) else { panic!("database") };
         assert!(text.contains("docker is down"), "{text}");
+    }
+
+    #[test]
+    fn a_down_host_database_does_not_stop_the_tests_check() {
+        let now = || 100;
+        let gates = FakeGates::default();
+        *gates.database.borrow_mut() = Some(Err("docker is down".into()));
+        *gates.state.borrow_mut() = Some(GateState::Done { verdict: GateVerdict::Pass, report: "PASS\n".into() });
+        assert_eq!(checks(&gates, Flow::Tests, Some("## Faults\n"), &now).run("CLM-7", HEAD), CheckState::Passed);
+        assert!(matches!(checks(&gates, Flow::Docs, None, &now).run("CLM-7", HEAD), CheckState::Failed(_)), "the docs gate still needs it");
     }
 
     #[test]

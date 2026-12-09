@@ -25,7 +25,7 @@ use crate::config::{Config, RunnerConfig};
 use crate::evidence::{self, Timing};
 use crate::faults_gate::{FaultsCheck, FaultsOutcome, GateFaults};
 use crate::gate_cmd::GateCmd;
-use crate::gate_cmd_sandbox::{Invocation, RoutedGates, SandboxGates, Steps};
+use crate::gate_cmd_sandbox::{Invocation, Steps, real_gates};
 use crate::git_host::GitHost;
 use crate::gitfacts::GitFacts;
 use crate::github::{GhRunner, GitHub, ShellGh};
@@ -36,7 +36,7 @@ use crate::implement_pass::{
     Brief, CaptureError, CaptureReq, Captured, Capturer, GateReq, GateState, Gates, GreenReq, ImplementEnv, ImplementOpts, ImplementReport, ImplementStations,
     PrepareReq, Preparer, Publisher, Ran, TestsReq, WorkGit, Written, implement_once, render_report,
 };
-use crate::implement_real::{ClaudeImplementStations, HostCapturer, HostGates, HostPub, HostWork};
+use crate::implement_real::{ClaudeImplementStations, HostCapturer, HostPub, HostWork};
 use crate::import::{ImportCtx, ImportRefusal, Imported};
 use crate::linear::{LINEAR_URL, LinearClient};
 use crate::merge_real::RealPreparer;
@@ -419,8 +419,7 @@ pub fn live_pass(live: &Live, config_file: &Path) -> Result<ImplementReport, Str
     let stations = ClaudeImplementStations { cfg, runner, root: live.root, sandbox: &sandbox, store: live.store, now: live.now, secrets: live.secrets };
     let just_db = JustDb { shell, dir: live.root, url: RefCell::new(None) };
     let database = |issue: &str, port: u16| just_db.url(issue, port);
-    let host_gates = HostGates { cfg, gate: &gate, store: live.store, spawner: &RealSpawner, heavy_limit: implement.heavy_limit, database: &database };
-    // Branch code runs only in the gate sandbox: `SandboxGates` cannot be had without its settings, and the docs gate stays on the host.
+    // Branch code runs only in the gate sandbox: its gates cannot be had without its settings, and the docs gate stays on the host.
     let sandbox_cfg = implement.gate_sandbox.as_ref().ok_or("[implement.gate_sandbox] is required")?;
     let invocation = Invocation {
         exe: std::env::current_exe().map_err(|e| format!("Treadle's own executable cannot be found: {e}"))?,
@@ -428,8 +427,7 @@ pub fn live_pass(live: &Live, config_file: &Path) -> Result<ImplementReport, Str
         root: live.root.to_path_buf(),
     };
     let steps = Steps { store: live.store, spawner: &RealSpawner, heavy_limit: implement.heavy_limit };
-    let sandbox_gates = SandboxGates::new(cfg, &gate, sandbox_cfg, runner.restricted_uid, steps, invocation);
-    let gates = RoutedGates { host: &host_gates, sandbox: &sandbox_gates };
+    let gates = real_gates(cfg, &gate, steps, &database, sandbox_cfg, runner.restricted_uid, invocation);
     let git = HostWork {
         cfg,
         main_git: main_git(),

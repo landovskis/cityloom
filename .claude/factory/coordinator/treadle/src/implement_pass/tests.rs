@@ -85,6 +85,8 @@ struct State {
     full_report: Option<String>,
     /// The full report cannot be read.
     full_report_fails: bool,
+    /// The host's database cannot be had (docker is down).
+    database_fails: bool,
     /// Bugs filed so far: title and identifier.
     bugs: Vec<(String, String)>,
     // The move to review.
@@ -526,6 +528,9 @@ impl Publisher for World {
 
 impl Gates for World {
     fn database_url(&self, _: &str, _: u16) -> Result<String, String> {
+        if self.s.borrow().database_fails {
+            return Err("docker is down".to_string());
+        }
         Ok("postgres://issue7".into())
     }
 

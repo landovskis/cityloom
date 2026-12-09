@@ -15,7 +15,7 @@ use crate::config::{Config, GateSandboxConfig};
 use crate::gate_cmd::{GateCmd, GateError, GateRun, SandboxLimits, SandboxRun};
 use crate::gate_sandbox::lease_for;
 use crate::implement_pass::{GateReq, GateState, Gates, GreenReq, TestsReq};
-use crate::implement_real::{DOCS_STEP, finished_state, release_finished, sweep_expired, write_private};
+use crate::implement_real::{DOCS_STEP, HostGates, finished_state, release_finished, sweep_expired, write_private};
 use crate::shell::Cmd;
 use crate::store::Store;
 use crate::workspace::{host_env, issue_number};
@@ -136,7 +136,15 @@ impl SandboxGates<'_> {
             Err(e) => return GateState::Error(format!("the {step} gate cannot be made ready: {e:?}")),
         };
         match self.ready(run) {
-            Ok(run) => self.steps.launch(req, &run, restart),
+            Ok(run) => {
+                let state = self.steps.launch(req, &run, restart);
+                // A job file belongs to a step that was started: one that was not (the heavy limit, a refusal) leaves none, so
+                // asking again every pass does not pile files up.
+                if state != GateState::Running {
+                    let _ = std::fs::remove_file(run.files.out.with_extension("job"));
+                }
+                state
+            }
             Err(e) => GateState::Error(format!("the {step} gate cannot be made ready: {e}")),
         }
     }
@@ -238,11 +246,64 @@ impl Gates for RoutedGates<'_> {
     }
 }
 
+/// The gates of the real pass: `RoutedGates` over the host gates and the sandbox gates it owns.
+pub struct RealGates<'a> {
+    host: HostGates<'a>,
+    sandbox: SandboxGates<'a>,
+}
+
+impl RealGates<'_> {
+    fn routed(&self) -> RoutedGates<'_> {
+        RoutedGates { host: &self.host, sandbox: &self.sandbox }
+    }
+}
+
+/// The one place the real pass's gates are assembled: the docs gate on the host, red, green and tests in the sandbox. A pass that
+/// is given anything else is a pass whose gates are not these, and the tests on this function are what says so.
+pub fn real_gates<'a>(
+    cfg: &'a Config,
+    gate: &'a GateCmd,
+    steps: Steps<'a>,
+    database: &'a dyn Fn(&str, u16) -> Result<String, String>,
+    sandbox: &GateSandboxConfig,
+    restricted_uid: u32,
+    invocation: Invocation,
+) -> RealGates<'a> {
+    let host = HostGates { cfg, gate, store: steps.store, spawner: steps.spawner, heavy_limit: steps.heavy_limit, database };
+    RealGates { host, sandbox: SandboxGates::new(cfg, gate, sandbox, restricted_uid, steps, invocation) }
+}
+
+impl Gates for RealGates<'_> {
+    fn database_url(&self, issue: &str, port: u16) -> Result<String, String> {
+        self.routed().database_url(issue, port)
+    }
+    fn docs(&self, req: &GateReq) -> GateState {
+        self.routed().docs(req)
+    }
+    fn red(&self, req: &GateReq) -> GateState {
+        self.routed().red(req)
+    }
+    fn green(&self, req: &GreenReq) -> GateState {
+        self.routed().green(req)
+    }
+    fn tests(&self, req: &TestsReq) -> GateState {
+        self.routed().tests(req)
+    }
+    fn full_report(&self, req: &GateReq) -> Result<String, String> {
+        self.routed().full_report(req)
+    }
+    fn release(&self, issue: &str, step: &str) {
+        self.routed().release(issue, step)
+    }
+    fn sweep(&self, now: i64) -> Vec<String> {
+        self.routed().sweep(now)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::gate_sandbox::GateSandboxJob;
-    use crate::implement_real::HostGates;
     use crate::store::Step;
     use std::cell::RefCell;
     use std::fs::File;
@@ -257,13 +318,19 @@ mod tests {
     #[derive(Default)]
     struct Recorder {
         started: RefCell<Vec<Cmd>>,
+        /// The pids the next spawns answer (a pid of 0 is no process); the test runner's parent, which lives, when none is queued.
+        pids: RefCell<Vec<u32>>,
     }
 
     impl Spawner for Recorder {
         fn spawn(&self, wrapper: &Cmd, _out: File, _err: File) -> Result<u32, String> {
             self.started.borrow_mut().push(wrapper.clone());
             // A pid that lives (the test runner's parent), so the next poll finds the step running.
-            Ok(std::os::unix::process::parent_id())
+            let queued = {
+                let mut pids = self.pids.borrow_mut();
+                if pids.is_empty() { None } else { Some(pids.remove(0)) }
+            };
+            Ok(queued.unwrap_or_else(std::os::unix::process::parent_id))
         }
     }
 
@@ -356,22 +423,6 @@ mod tests {
         TestsReq { gate, faults: "## Faults\n```json\n{\"rust\":[]}\n```\n", proved: Some("abc123") }
     }
 
-    /// A lease that ran out with no exit file: dead.
-    fn dead_lease(rig: &Rig, step: &str) {
-        rig.store
-            .begin_step(&Step {
-                issue: "CLM-7".into(),
-                step: step.into(),
-                head: HEAD.into(),
-                pid: 0,
-                started_at: 1,
-                expires_at: 50,
-                heavy: true,
-                verdict_path: None,
-            })
-            .unwrap();
-    }
-
     #[test]
     fn red_and_green_and_tests_start_the_sandbox_subcommand_not_gate_py() {
         let rig = rig();
@@ -406,11 +457,10 @@ mod tests {
         assert_eq!((jobs[2].proved.as_deref(), jobs[2].timeout, jobs[2].out_dir.clone()), (Some("abc123"), Duration::from_secs(7200), scratch));
         assert_eq!((jobs[2].outputs.clone(), jobs[2].report.clone()), (vec![report.clone()], Some(report)));
         // Every lease outlasts the gate it holds: the provisioning and fetch come first.
-        for step in ["red", "green", "tests"] {
+        for (step, job) in ["red", "green", "tests"].into_iter().zip(&jobs) {
             let lease = rig.store.step("CLM-7", step).unwrap().unwrap();
             assert!(lease.heavy);
-            assert!(lease.expires_at - lease.started_at > i64::try_from(jobs[2].timeout.as_secs()).unwrap() || step != "tests");
-            assert!(lease.expires_at - lease.started_at >= i64::try_from(lease_for(Duration::from_secs(30 * 60)).as_secs()).unwrap());
+            assert_eq!(lease.expires_at - lease.started_at, i64::try_from(lease_for(job.timeout).as_secs()).unwrap(), "{step}");
         }
     }
 
@@ -449,13 +499,24 @@ mod tests {
         let rig = rig();
         let spawner = Recorder::default();
         let gates = rig.sandbox_gates(&spawner, 9);
-        dead_lease(&rig, "red");
+        // The first start leaves no process (pid 0); once its lease has run out it is dead and is started again, once.
+        spawner.pids.borrow_mut().push(0);
         assert_eq!(gates.red(&rig.request(HEAD, 100)), GateState::Running);
-        assert_eq!(spawner.count(), 1);
-        assert_eq!(spawner.started.borrow()[0].cwd, Some(rig.wt.clone()), "the restart runs in, and looks for the old step in, the worktree");
+        let later = 100 + 10_000_000;
+        assert_eq!(gates.red(&rig.request(HEAD, later)), GateState::Running);
+        assert_eq!(spawner.count(), 2);
+        assert_eq!(spawner.started.borrow()[1].cwd, Some(rig.wt.clone()), "the restart runs in, and looks for the old step in, the worktree");
+        // The restarted job has a job file and a log of its own: the first run's are not reused.
+        let (first, second) = (spawner.argvs()[0].clone(), spawner.argvs()[1].clone());
+        let (a, b) = (rig.job_file_of(&first).0, rig.job_file_of(&second).0);
+        assert_ne!(a, b);
+        assert!(a.exists() && b.exists() && b.to_string_lossy().ends_with("-2.job"), "{a:?} {b:?}");
+        let lease = rig.store.step("CLM-7", "red").unwrap().unwrap();
+        assert!(lease.verdict_path.unwrap().ends_with("-2.exit"));
         // The restarted step is within its new lease: not restarted again.
-        assert_eq!(gates.red(&rig.request(HEAD, 101)), GateState::Running);
-        assert_eq!(spawner.count(), 1);
+        assert_eq!(gates.red(&rig.request(HEAD, later + 1)), GateState::Running);
+        assert_eq!(spawner.count(), 2);
+        rig.store.finish_step("CLM-7", "red").unwrap();
         // A dead one whose process cannot be shown to be ours is left for a person, exactly as for a host gate.
         rig.store.finish_step("CLM-7", "red").unwrap();
         rig.store
@@ -465,7 +526,7 @@ mod tests {
             })
             .unwrap();
         assert!(matches!(gates.red(&rig.request(HEAD, 200)), GateState::Unverified(_)));
-        assert_eq!(spawner.count(), 1);
+        assert_eq!(spawner.count(), 2);
     }
 
     #[test]
@@ -477,6 +538,11 @@ mod tests {
         let req = rig.request(HEAD, 100);
         assert_eq!(routed.docs(&req), GateState::Running);
         assert_eq!(routed.red(&req), GateState::Busy, "the docs gate holds the one heavy slot");
+        let job_files =
+            |dir: &Path| std::fs::read_dir(dir).map(|d| d.flatten().filter(|e| e.path().extension().is_some_and(|x| x == "job")).count()).unwrap_or(0);
+        assert_eq!(job_files(&rig.gate.logs_dir.join("clm-7")), 0, "a gate that was not started leaves no job file, however often it is asked");
+        assert_eq!(routed.red(&req), GateState::Busy);
+        assert_eq!(job_files(&rig.gate.logs_dir.join("clm-7")), 0);
         assert_eq!(routed.tests(&tests_req(&req)), GateState::Busy);
         assert_eq!(spawner.count(), 1);
         // A finished docs gate frees its slot once collected; then red holds it against docs.
@@ -501,11 +567,43 @@ mod tests {
         assert_eq!(spawner.count(), 0);
         assert_eq!(routed.red(&req), GateState::Running);
         assert_eq!(routed.green(&GreenReq { gate: &req, red_sha: RED }), GateState::Running);
+        assert_eq!(routed.tests(&tests_req(&req)), GateState::Running);
+        assert_eq!(spawner.count(), 3);
+        // The host gates alone cannot run any of the three either: nothing is started.
+        assert!(matches!(host.tests(&tests_req(&req)), GateState::Error(_)));
+        assert_eq!(spawner.count(), 3);
         for argv in spawner.argvs() {
             assert_ne!(argv[0], "python3", "{argv:?}");
             assert!(argv.iter().all(|a| !a.contains("gate.py")), "{argv:?}");
         }
-        assert_eq!(spawner.count(), 2);
+    }
+
+    #[test]
+    fn the_real_pass_gates_route_docs_to_the_host_and_the_rest_to_the_sandbox_even_with_the_host_database_down() {
+        let rig = rig();
+        let spawner = Recorder::default();
+        let invocation = Invocation { exe: "/opt/treadle/bin/treadle".into(), config_file: "/etc/treadle.toml".into(), root: rig.root.join("main") };
+        let down = |_: &str, _: u16| Err("docker is down".to_string());
+        let steps = Steps { store: &rig.store, spawner: &spawner, heavy_limit: 9 };
+        let gates = real_gates(&rig.cfg, &rig.gate, steps, &down, &rig.sandbox, 2001, invocation);
+        let req = rig.request(HEAD, 100);
+        // The code and tests gates start without the host's database; the docs gate and the capture are the ones that ask for it.
+        assert_eq!(gates.red(&req), GateState::Running);
+        assert_eq!(gates.green(&GreenReq { gate: &req, red_sha: RED }), GateState::Running);
+        assert_eq!(gates.tests(&tests_req(&req)), GateState::Running);
+        assert_eq!(gates.database_url("CLM-7", 20007), Err("docker is down".to_string()));
+        assert_eq!(gates.docs(&req), GateState::Running);
+        let argvs = spawner.argvs();
+        assert_eq!(argvs.len(), 4);
+        for argv in &argvs[..3] {
+            assert_eq!(argv[1..3], ["gate-sandbox", "run"], "{argv:?}");
+        }
+        assert_eq!(argvs[3][0], "python3");
+        assert!(argvs[3][1].ends_with("gate.py") && argvs[3][2] == "docs", "{:?}", argvs[3]);
+        // `gate.py red|green|tests` was never started, by any of them.
+        for argv in &argvs {
+            assert!(!argv.iter().any(|a| a.ends_with("gate.py") && argv.iter().any(|b| ["red", "green", "tests"].contains(&b.as_str()))), "{argv:?}");
+        }
     }
 
     #[test]
