@@ -3,7 +3,8 @@
 # (`/work/repo`), with no network. FIXED and TRUSTED: it is read from the read-only main checkout (/opt/treadle/main), never from the
 # branch. It builds the app, serves it on the issue's port, and takes one full-page screenshot for each `<lang> <url> <file>` it is
 # given, writing `<file>` into /tmp/gate-out (the only folder Treadle reads from). Its exit status is 0 only when every screenshot
-# was made; nothing it prints is evidence.
+# was made; nothing it prints is evidence. The pictures are INITIAL loads of the pages (a cold load, not the feature exercised; a page that needs
+# a project may land on index.html?missing=1, which this script cannot tell).
 #
 #   capture-app.sh <port> <lang> <url> <file> [<lang> <url> <file> ...]
 set -eu

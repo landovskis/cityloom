@@ -1291,7 +1291,7 @@ fn pr_input(env: &ImplementEnv, cx: &Ctx, saved: &Saved) -> Result<PrInput, End>
     let (mut release, mut risk_level) = (Release::for_new(cx.flow).unwrap_or(Release::None), RiskLevel::Low);
     if cx.flow == Flow::Code {
         // The plan's level, the diff's surface and the review's notes.
-        let parts = code_flow::evidence::pr_parts(env, cx)?;
+        let parts = code_flow::evidence::pr_parts(env, cx, &saved.shots)?;
         (release, risk_surface, risk_level) = (parts.release, parts.surface, RiskLevel::Ordinary);
         unknowns.extend(parts.unknowns.iter().map(|u| r(u)));
     }

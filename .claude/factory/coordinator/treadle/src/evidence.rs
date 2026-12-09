@@ -1176,8 +1176,8 @@ mod tests {
         let tests = [NewTest::Browser { spec: "street.spec.ts".into(), line: 12 }];
         let caps = plan_of(Flow::Tests, &changed(&["tests/e2e/tests/other.spec.ts"]), &tests, &dir());
         assert!(matches!(&caps[1], Capture::Gap(_)));
-        // The code flow's plan is `evidence_app`'s: with no page changed it holds a gap.
-        assert!(plan_of(Flow::Code, &[], &[], &dir()).iter().any(|c| matches!(c, Capture::Gap(_))));
+        // The code flow's plan is `evidence_app`'s: with no page changed it holds the gate report alone.
+        assert!(matches!(plan_of(Flow::Code, &[], &[], &dir()).as_slice(), [Capture::Text { .. }]));
     }
 
     // ---- the folder

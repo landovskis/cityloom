@@ -13,7 +13,7 @@ use treadle_core::pr_text::Release;
 use treadle_core::record::RecordKind;
 
 use super::ends;
-use crate::implement_pass::{Ctx, End, ImplementEnv, Next, report_of, section};
+use crate::implement_pass::{Ctx, End, ImplementEnv, Next, Shot, report_of, section};
 
 /// The most of the review's notes the PR shows, in characters.
 const NOTES_CAP: usize = 1000;
@@ -53,10 +53,15 @@ fn review_words(env: &ImplementEnv, cx: &Ctx) -> (String, bool) {
     (notes, parse_changes_stored_data(body) == Some(true))
 }
 
-pub(in crate::implement_pass) fn pr_parts(env: &ImplementEnv, cx: &Ctx) -> Result<Parts, End> {
+pub(in crate::implement_pass) fn pr_parts(env: &ImplementEnv, cx: &Ctx, shots: &[Shot]) -> Result<Parts, End> {
     let release = release_of(&cx.plan).ok_or_else(|| End::Failed("the plan names no release level, so the PR's Release line is not known".to_string()))?;
     let (notes, stores_data) = review_words(env, cx);
     let mut unknowns = Vec::new();
+    if shots.iter().any(|s| s.file.ends_with(".png")) {
+        unknowns.push("The screenshots are the initial loads of the changed pages, not the feature exercised.".to_string());
+    } else {
+        unknowns.push("Nothing to see in the app; evidenced by the red and green gate reports.".to_string());
+    }
     if !notes.is_empty() {
         unknowns.push(format!("The reviewer's notes: {notes}"));
     }

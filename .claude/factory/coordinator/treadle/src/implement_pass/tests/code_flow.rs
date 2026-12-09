@@ -1242,6 +1242,8 @@ fn the_pr_body_has_the_red_and_green_reports_and_the_release_line() {
     assert!(body.find("FAIL red gate") < body.find("02-page-en.png"), "the reports come first: {body}");
     assert_eq!(body.lines().filter(|l| *l == "Release: minor").count(), 1, "{body}");
     assert!(body.contains("the red and green gates passed"), "{body}");
+    assert!(body.contains("initial loads of the changed pages, not the feature exercised"), "{body}");
+    assert!(!body.contains("Nothing to see in the app"), "{body}");
     assert!(rig.w.written().iter().any(|w| w.contains("Factory \u{b7} PR")), "{:?}", rig.w.written());
 }
 
@@ -1320,4 +1322,21 @@ fn the_code_evidence_is_published_once_after_a_kill() {
         assert_eq!(rig.w.called("capture"), 1, "{kill_after}: one capture, one evidence record");
         assert_eq!(rig.w.called("evidence_check"), 1, "{kill_after}");
     }
+}
+
+#[test]
+fn a_branch_with_no_page_is_evidenced_by_the_gate_reports_alone() {
+    let rig = at_evidence();
+    let shot = Shot { n: 1, caption: "gate reports".into(), file: "01-gate-report.txt".into(), text: Some("FAIL red gate\nPASS green gate".into()) };
+    rig.w.s.borrow_mut().captures.push_back(Ok(Captured { dir: rig.w.dir.clone(), shots: vec![shot], skipped: vec![] }));
+    let proof = Proof { behaviour: "the tests".into(), steps: vec![1] };
+    rig.w.s.borrow_mut().evidence.push_back(Ran::Done(EvidenceAnswer { verdict: EvidenceVerdict::Pass, gaps: vec![], proof: vec![proof] }));
+    let report = rig.run();
+    assert!(report.errors.is_empty(), "{report:?}");
+    // The evidence check still judges it, and the PR says plainly what the evidence is.
+    assert_eq!((rig.w.called("capture"), rig.w.called("evidence_check")), (1, 1));
+    let body = rig.w.bodies.borrow()[0].clone();
+    assert!(body.contains("Nothing to see in the app; evidenced by the red and green gate reports"), "{body}");
+    assert!(!body.contains("initial loads"), "{body}");
+    assert_eq!(rig.w.s.borrow().published, vec![sha(7)]);
 }

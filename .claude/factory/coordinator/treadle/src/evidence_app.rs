@@ -5,12 +5,15 @@
 //! What comes back is what `run_job` lets out of a sandbox (an allow-listed name, a size cap, the picture's magic bytes) and
 //! nothing else: a screenshot that was not asked for is ignored, one that was asked for and did not come is a gap. Everything the
 //! evidence folder ends up holding is scanned for secrets (`evidence::sweep`), and a secret found deletes the file and makes the
-//! whole capture a gap: nothing is published, and the folder is removed. A capture with no screenshot is a gap, never an
-//! evidence of nothing.
+//! whole capture a gap: nothing is published, and the folder is removed. Pages that were planned and gave no screenshot are a gap.
 //!
 //! The pages shown are the ones of the app the branch changes: a changed `web/<page>.html`, and the page of a changed
-//! `web/<page>.js` or `.css` when `web/<page>.html` exists. A branch that changes no page has nothing a person could be shown,
-//! which is a gap for a person to decide (the evidence of such a change is its tests, which the PR cannot then claim to show).
+//! `web/<page>.js` or `.css` when `web/<page>.html` exists. A branch that changes no page has nothing a person could see (server,
+//! model): its evidence is the red and green gate reports alone, no app job is run, and the PR says so (`factory-evidence` 1.3).
+//!
+//! The screenshots are the INITIAL loads of the changed pages, not the feature exercised: their captions and the PR say so. A page
+//! that needs a project opens as a redirect to `index.html?missing=1` when cold; the capture cannot tell (carried: live, the capture
+//! should run the plan's named spec or a seeded project).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -54,26 +57,20 @@ pub fn plan_code(changed: &[String], port: u16, dir: &Path) -> Plan {
     }
     for page in pages {
         for (label, lang, tag) in [("English", "en-CA", "en"), ("fr-CA", "fr-CA", "fr-CA")] {
-            let url = format!("http://localhost:{port}/{page}.html");
+            let url = format!("http://127.0.0.1:{port}/{page}.html");
             let file = file_name(caps.len() + 1, &format!("{page}-{tag}"), "png");
             if file.len() > NAME_MAX {
                 gaps.push(Capture::Gap(format!("web/{page}.html: its screenshot's file name is longer than {NAME_MAX} characters")));
                 break;
             }
             caps.push(Capture::Screenshot {
-                caption: format!("Full-page screenshot of the {label} page {url} in the running app, as a person sees it"),
+                caption: format!("Full-page screenshot of the initial load of the {label} page {url} in the running app (the page as first opened, not the feature exercised)"),
                 out: dir.join(&file),
                 spec: spec("npx", &["playwright", "screenshot", "--full-page", "--lang", lang, &url, &file], "tests/e2e"),
                 file,
                 url,
             });
         }
-    }
-    if caps.len() == 1 && gaps.is_empty() {
-        gaps.push(Capture::Gap(
-            "the branch changes no page of the app (no web/<page>.html, nor the .js or .css of one that exists), so there is no running app to show a person"
-                .to_string(),
-        ));
     }
     caps.extend(gaps);
     Plan { captures: caps, skipped: Vec::new() }
@@ -91,7 +88,7 @@ fn shown_of(cap: &Capture, port: u16) -> Result<Option<Shown>, Gap> {
     let Capture::Screenshot { caption, file, url, spec, .. } = cap else { return Ok(None) };
     let lang = spec.args.iter().position(|a| a == "--lang").and_then(|i| spec.args.get(i + 1)).cloned().unwrap_or_default();
     let plain = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
-    let url_ok = url.strip_prefix(&format!("http://localhost:{port}/")).is_some_and(plain);
+    let url_ok = url.strip_prefix(&format!("http://127.0.0.1:{port}/")).is_some_and(plain);
     if !(plain(&lang) && plain(file) && file.ends_with(".png") && url_ok) {
         return Err(Gap(format!("the plan for {file} is not one the app sandbox takes")));
     }
@@ -210,8 +207,14 @@ impl AppCapturer<'_> {
         for cap in &plan.captures {
             shots.extend(shown_of(cap, req.port).map_err(|g| gap(g.0))?);
         }
+        let caption = plan_caption(&plan);
+        let report = report_file(&plan).ok_or_else(|| gap("the plan has no gate report"))?;
         if shots.is_empty() {
-            return Err(gap("the capture has no screenshot of the running app"));
+            // Nothing a person sees: the gate reports alone, and no app job.
+            write_new(&dir.join(&report), req.gate_report.as_bytes()).map_err(|g| gap(g.0))?;
+            sweep(dir, &self.secrets).map_err(|g| gap(g.0))?;
+            let shot = Shot { n: 1, caption, file: report, text: Some(req.gate_report.chars().take(TEXT_SHOWN).collect()) };
+            return Ok(Captured { dir: dir.to_path_buf(), shots: vec![shot], skipped: plan.skipped });
         }
         let mut command: Vec<String> = ["sh", APP_SCRIPT, &req.port.to_string()].map(String::from).to_vec();
         for shot in &shots {
@@ -240,7 +243,8 @@ impl AppCapturer<'_> {
             return Err(gap(format!("the app could not be captured in its sandbox (exit {}): {}", result.exit, excerpt(&result.out, &self.secrets))));
         }
         if !result.dropped.is_empty() {
-            return Err(gap(format!("the app sandbox's outputs were refused: {}", result.dropped.join("; "))));
+            let named: Vec<String> = result.dropped.iter().map(|d| excerpt(d, &self.secrets)).collect();
+            return Err(gap(format!("the app sandbox's outputs were refused: {}", named.join("; "))));
         }
         if result.files.is_empty() {
             return Err(gap("the capture has no screenshot of the running app: the sandbox returned none"));
@@ -404,12 +408,16 @@ mod tests {
             .collect();
         assert_eq!(files, ["01-gate-report.txt", "02-map-en.png", "03-map-fr-CA.png", "04-about-en.png", "05-about-fr-CA.png"]);
         let Capture::Screenshot { url, spec, .. } = &plan.captures[2] else { panic!() };
-        assert_eq!(url, "http://localhost:20007/map.html");
+        assert_eq!(url, "http://127.0.0.1:20007/map.html");
         assert!(spec.args.windows(2).any(|w| w == ["--lang", "fr-CA"]), "{spec:?}");
-        for none in [paths(&["crates/x/src/a.rs"]), paths(&["web/map.js"])] {
+        // A branch with no page of the app has the gate reports alone: nothing to show is no gap.
+        for none in [paths(&["crates/x/src/a.rs"]), paths(&["web/map.js"]), paths(&[])] {
             let plan = plan_code(&none, 20007, Path::new("/e"));
-            assert!(plan.captures.iter().any(|c| matches!(c, Capture::Gap(_))), "{none:?}");
+            assert!(matches!(plan.captures.as_slice(), [Capture::Text { .. }]), "{none:?}: {plan:?}");
         }
+        // The pictures say what they are: the first load of the page, not the feature exercised.
+        let Capture::Screenshot { caption, .. } = &plan.captures[1] else { panic!() };
+        assert!(caption.contains("initial load") && caption.contains("not the feature exercised"), "{caption}");
         let hostile = plan_code(&paths(&["web/a b.html", "web/../x.html"]), 20007, Path::new("/e"));
         assert_eq!(hostile.captures.iter().filter(|c| matches!(c, Capture::Gap(_))).count(), 2);
         assert!(!hostile.captures.iter().any(|c| matches!(c, Capture::Screenshot { .. })));
@@ -440,7 +448,7 @@ mod tests {
         assert_eq!((job.step.as_str(), job.workspace.as_path(), job.head.as_str(), job.port), ("app", w.wt.as_path(), HEAD, 20007));
         let command = job.command.clone().unwrap();
         assert_eq!(command[..3], ["sh", APP_SCRIPT, "20007"]);
-        assert_eq!(command[3..], ["en-CA", "http://localhost:20007/map.html", "02-map-en.png", "fr-CA", "http://localhost:20007/map.html", "03-map-fr-CA.png"]);
+        assert_eq!(command[3..], ["en-CA", "http://127.0.0.1:20007/map.html", "02-map-en.png", "fr-CA", "http://127.0.0.1:20007/map.html", "03-map-fr-CA.png"]);
         assert_eq!(job.outputs, ["02-map-en.png", "03-map-fr-CA.png"]);
         assert!(job.red.is_none() && job.faults_file.is_none() && job.report.is_none());
         crate::gate_sandbox::valid_job(job).unwrap();
@@ -549,14 +557,42 @@ mod tests {
         assert!(gap_of(capturer(&w, &wrong, 5, vec![]).capture(&req(&w, &changed, "r"))).contains("picture"));
         let failing = fake(|job| JobResult { exit: 2, out: "REFUSED gate sandbox: x\n".into(), ..pictures(job) });
         assert!(gap_of(capturer(&w, &failing, 5, vec![]).capture(&req(&w, &changed, "r"))).contains("exit 2"));
-        // A branch that changes no page has none to show: the sandbox is not even started.
-        let untouched = fake(pictures);
-        let backend = paths(&["crates/x/src/a.rs"]);
-        assert!(gap_of(capturer(&w, &untouched, 5, vec![]).capture(&req(&w, &backend, "r"))).contains("no page"));
-        assert!(untouched.jobs.borrow().is_empty());
         // No gap leaves a folder or a lease behind.
         assert_eq!(w.store.running_heavy(1_800_000_000).unwrap(), 0);
         assert!(std::fs::read_dir(w.gate.scratch_dir.join("clm-7")).unwrap().next().is_none());
+    }
+
+    #[test]
+    fn a_planned_page_with_no_screenshot_is_a_gap() {
+        let w = world();
+        let none = fake(|_| JobResult { exit: 0, out: String::new(), files: vec![], dropped: vec![] });
+        let why = gap_of(capturer(&w, &none, 5, vec![]).capture(&req(&w, &paths(&["web/map.html"]), "r")));
+        assert!(why.contains("no screenshot"), "{why}");
+        assert_eq!(none.jobs.borrow().len(), 1);
+    }
+
+    #[test]
+    fn a_branch_with_no_page_is_evidenced_by_the_gate_reports_alone() {
+        let w = world();
+        let runner = fake(pictures);
+        let backend = paths(&["crates/x/src/a.rs", "web/map.js"]);
+        let captured = capturer(&w, &runner, 5, vec![]).capture(&req(&w, &backend, "red\n\ngreen")).unwrap();
+        assert!(runner.jobs.borrow().is_empty(), "no app job is started");
+        assert_eq!(captured.shots.len(), 1);
+        assert_eq!((captured.shots[0].file.as_str(), captured.shots[0].text.as_deref()), ("01-gate-report.txt", Some("red\n\ngreen")));
+        assert_eq!(std::fs::read_to_string(captured.dir.join("01-gate-report.txt")).unwrap(), "red\n\ngreen");
+        assert_eq!(w.store.running_heavy(1_800_000_000).unwrap(), 0);
+        // The report is still scanned.
+        let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &backend, TOKEN)));
+        assert!(why.contains("not published") && !why.contains(TOKEN), "{why}");
+    }
+
+    #[test]
+    fn what_the_runner_dropped_is_scanned_before_it_is_shown() {
+        let w = world();
+        let runner = fake(|job| JobResult { dropped: vec![format!("02-map-en.png: {TOKEN} @all")], ..pictures(job) });
+        let why = gap_of(capturer(&w, &runner, 5, vec![]).capture(&req(&w, &paths(&["web/map.html"]), "r")));
+        assert!(!why.contains(TOKEN) && !why.contains("@all") && why.contains("withheld"), "{why}");
     }
 
     #[test]
