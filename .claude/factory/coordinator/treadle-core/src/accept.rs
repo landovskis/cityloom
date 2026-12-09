@@ -42,7 +42,12 @@ pub struct AcceptFacts<'a> {
     /// `gate.py accept-scope` printed `PASS`.
     pub scope_ok: bool,
     /// `batch.py past-conflict` printed `none` and exited 0 (the branch never got past a real conflict with `main`).
+    /// Computed by the driver with the review records: while NO counting review names `head` it passes `true`, so that the
+    /// review step is reached (`NeedsReview`); with `false` here a first pass would be `NotEligible` before any review.
     pub no_past_conflict: bool,
+    /// The configured intake state's name as Linear spells it (`config.json` `linear.intake`): what a triage record's `From:`
+    /// line says. Blank means none is configured, and nothing is eligible.
+    pub intake: &'a str,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -117,12 +122,16 @@ fn newest<'a>(f: &'a AcceptFacts, pick: impl Fn(&RecordKind) -> bool) -> Option<
     Some((r, body))
 }
 
-/// A triage record that says `Flow: code` on its second non-blank line and `From: linear.intake` on its third, exactly.
-pub fn triage_is_intake_code(body: &str) -> bool {
+/// A triage record that says `Flow: code` on its second non-blank line and `From: <intake>` on its third (`intake` is the configured state's name), exactly.
+pub fn triage_is_intake_code(body: &str, intake: &str) -> bool {
+    if intake.trim().is_empty() {
+        return false;
+    }
+    let from = format!("From: {intake}");
     let mut lines = body.lines().filter(|l| !l.trim().is_empty()).map(str::trim_end);
     matches!(
         (lines.next(), lines.next(), lines.next()),
-        (Some(h), Some("Flow: code"), Some("From: linear.intake")) if h.trim_start().starts_with("**Factory \u{b7} triage: feasible**")
+        (Some(h), Some("Flow: code"), Some(l)) if l == from && h.trim_start().starts_with("**Factory \u{b7} triage: feasible**")
     )
 }
 
@@ -144,8 +153,8 @@ pub fn eligibility(f: &AcceptFacts) -> Eligibility {
         return Eligibility::NotEligible("a record header on the issue is from an author whose records do not count");
     }
     match newest(f, |k| matches!(k, RecordKind::TriageFeasible { .. })) {
-        Some((_, body)) if triage_is_intake_code(body) => {}
-        Some(_) => return Eligibility::NotEligible("the triage record does not say `Flow: code` and `From: linear.intake`"),
+        Some((_, body)) if triage_is_intake_code(body, f.intake) => {}
+        Some(_) => return Eligibility::NotEligible("the triage record does not say `Flow: code` and `From: <the intake state>`"),
         None => return Eligibility::NotEligible("no triage record that counts"),
     }
     let labels = &f.issue.labels;
@@ -173,6 +182,16 @@ pub fn eligibility(f: &AcceptFacts) -> Eligibility {
     };
     if !matches!(record.kind, RecordKind::Review { verdict: Verdict::Pass, .. }) {
         return Eligibility::NotEligible("the review of this head has findings");
+    }
+    // `factory-review`: ANY review of this head (pass or findings) that does not say `false` makes it not eligible.
+    let all_false = f
+        .issue
+        .records
+        .iter()
+        .filter(|r| f.trust.counts(r) && at_head(&r.kind))
+        .all(|r| f.comments.iter().find(|c| c.id == r.comment_id).is_some_and(|c| parse_changes_stored_data(&c.body) == Some(false)));
+    if !all_false {
+        return Eligibility::NotEligible("a review of this head says it changes stored data, or its Changes stored data line cannot be read");
     }
     match parse_changes_stored_data(body) {
         Some(false) => Eligibility::Eligible,
@@ -363,9 +382,10 @@ mod tests {
         reviews: Vec<Review>,
         scope_ok: bool,
         no_past_conflict: bool,
+        intake: String,
     }
 
-    const TRIAGE: &str = "**Factory \u{b7} triage: feasible**\nFlow: code\nFrom: linear.intake\n\n## How to build\nx\n";
+    const TRIAGE: &str = "**Factory \u{b7} triage: feasible**\nFlow: code\nFrom: Todo\n\n## How to build\nx\n";
 
     impl Fx {
         /// Everything but the review.
@@ -379,7 +399,15 @@ mod tests {
                 pr: None,
                 merged_pr: false,
             };
-            let mut fx = Fx { comments: vec![], issue, trust: Trust::new(["bot".to_string()]), reviews: vec![], scope_ok: true, no_past_conflict: true };
+            let mut fx = Fx {
+                comments: vec![],
+                issue,
+                trust: Trust::new(["bot".to_string()]),
+                reviews: vec![],
+                scope_ok: true,
+                no_past_conflict: true,
+                intake: "Todo".into(),
+            };
             fx.said("bot", 1, TRIAGE);
             fx
         }
@@ -426,6 +454,7 @@ mod tests {
                 head: HEAD,
                 scope_ok: self.scope_ok,
                 no_past_conflict: self.no_past_conflict,
+                intake: &self.intake,
             })
         }
     }
@@ -559,21 +588,76 @@ mod tests {
         let h = "**Factory \u{b7} triage: feasible**";
         for body in [
             format!("{h}\nFlow: code\n\n## How to build\nx"),
-            format!("{h}\nFlow: code\nFrom: linear.triage\n"),
-            format!("{h}\nFlow: code\nFrom: linear.backlog\n"),
-            format!("{h}\nFlow: code\nFrom: linear.intake extra\n"),
-            format!("{h}\nFrom: linear.intake\n"),
-            format!("{h}\nFlow: docs\nFrom: linear.intake\n"),
-            format!("{h}\nFlow: tests\nFrom: linear.intake\n"),
-            format!("{h}\nFlow: code and more\nFrom: linear.intake\n"),
-            format!("{h}\nFlow:code\nFrom: linear.intake\n"),
-            format!("{h}\nFrom: linear.intake\nFlow: code\n"),
-            format!("{h}\nhow to build\nFlow: code\nFrom: linear.intake\n"),
+            format!("{h}\nFlow: code\nFrom: Triage\n"),
+            format!("{h}\nFlow: code\nFrom: todo\n"),
+            format!("{h}\nFlow: code\nFrom: linear.intake\n"),
+            format!("{h}\nFlow: code\nFrom: Backlog\n"),
+            format!("{h}\nFlow: code\nFrom: Todo extra\n"),
+            format!("{h}\nFrom: Todo\n"),
+            format!("{h}\nFlow: docs\nFrom: Todo\n"),
+            format!("{h}\nFlow: tests\nFrom: Todo\n"),
+            format!("{h}\nFlow: code and more\nFrom: Todo\n"),
+            format!("{h}\nFlow:code\nFrom: Todo\n"),
+            format!("{h}\nFrom: Todo\nFlow: code\n"),
+            format!("{h}\nhow to build\nFlow: code\nFrom: Todo\n"),
             format!("{h}\nhow to build\n"),
         ] {
             not_eligible(with_triage(&body).verdict());
         }
-        assert_eq!(with_triage(&format!("{h}\n\nFlow: code\nFrom: linear.intake\n")).verdict(), Eligibility::Eligible);
+        assert_eq!(with_triage(&format!("{h}\n\nFlow: code\nFrom: Todo\n")).verdict(), Eligibility::Eligible);
+    }
+
+    #[test]
+    fn the_from_line_is_the_configured_intake_states_name_exactly() {
+        let mut fx = Fx::new();
+        fx.intake = "Backlog".into();
+        not_eligible(fx.verdict());
+        let mut fx = with_triage("**Factory \u{b7} triage: feasible**\nFlow: code\nFrom: Backlog\n");
+        fx.intake = "Backlog".into();
+        assert_eq!(fx.verdict(), Eligibility::Eligible);
+        // Exact: case and surrounding blanks are not forgiven, and no intake configured fails closed.
+        for intake in ["todo", "Todo ", "", "  "] {
+            let mut fx = Fx::new();
+            fx.intake = intake.into();
+            not_eligible(fx.verdict());
+        }
+        let mut fx = with_triage("**Factory \u{b7} triage: feasible**\nFlow: code\nFrom: \n");
+        fx.intake = String::new();
+        not_eligible(fx.verdict());
+    }
+
+    #[test]
+    fn any_review_of_this_head_that_does_not_say_false_is_not_eligible() {
+        let pass = |k: u32, line: &str| format!("**Factory \u{b7} review {k}: pass** `{HEAD}`\n{line}\n");
+        let findings = format!("**Factory \u{b7} review 1: findings** `{HEAD}`\nChanges stored data: false\n\n- `a.rs`: x. Why: y. Fix: z\n");
+        let build = |bodies: &[String]| {
+            let mut fx = Fx::bare();
+            for (i, b) in bodies.iter().enumerate() {
+                fx.said("bot", 2 + i as i64, b);
+            }
+            fx
+        };
+        let falsy = "Changes stored data: false";
+        // An older `true`, or garbled, or missing line, under a newer pass of `false`.
+        for old in [pass(1, "Changes stored data: true"), pass(1, "Changes stored data: maybe"), pass(1, "no such line"), findings.replace("false", "true")] {
+            not_eligible(build(&[old, pass(2, falsy)]).verdict());
+        }
+        // Older findings that say `false`, or two passes of `false`: eligible.
+        assert_eq!(build(&[findings.clone(), pass(2, falsy)]).verdict(), Eligibility::Eligible);
+        assert_eq!(build(&[pass(1, falsy), pass(2, falsy)]).verdict(), Eligibility::Eligible);
+        // A review of another head does not count against it.
+        let mut fx = build(&[pass(1, falsy)]);
+        fx.said("bot", 9, &format!("**Factory \u{b7} review 1: pass** `{OLD}`\nChanges stored data: true\n"));
+        assert_eq!(fx.verdict(), Eligibility::Eligible);
+    }
+
+    #[test]
+    fn with_no_review_and_a_conflict_the_conflict_comes_first_so_the_driver_passes_true_until_a_review_exists() {
+        let mut fx = Fx::bare();
+        fx.no_past_conflict = false;
+        not_eligible(fx.verdict());
+        fx.no_past_conflict = true;
+        assert_eq!(fx.verdict(), Eligibility::NeedsReview);
     }
 
     #[test]
@@ -588,7 +672,7 @@ mod tests {
     #[test]
     fn a_persons_forged_triage_record_is_ignored() {
         // Forged beside a real triage that says docs: the real one decides (and the forgery makes it not eligible anyway).
-        let mut fx = with_triage("**Factory \u{b7} triage: feasible**\nFlow: docs\nFrom: linear.intake\n");
+        let mut fx = with_triage("**Factory \u{b7} triage: feasible**\nFlow: docs\nFrom: Todo\n");
         fx.said("mallory", 9, TRIAGE);
         not_eligible(fx.verdict());
         // Forged alone: nothing counts.
@@ -602,11 +686,11 @@ mod tests {
 
     #[test]
     fn the_newest_counting_triage_decides() {
-        let mut fx = with_triage("**Factory \u{b7} triage: feasible**\nFlow: docs\nFrom: linear.intake\n");
+        let mut fx = with_triage("**Factory \u{b7} triage: feasible**\nFlow: docs\nFrom: Todo\n");
         fx.said("bot", 5, TRIAGE);
         assert_eq!(fx.verdict(), Eligibility::Eligible);
         let mut fx = with_triage(TRIAGE);
-        fx.said("bot", 5, "**Factory \u{b7} triage: feasible**\nFlow: docs\nFrom: linear.intake\n");
+        fx.said("bot", 5, "**Factory \u{b7} triage: feasible**\nFlow: docs\nFrom: Todo\n");
         not_eligible(fx.verdict());
     }
 
