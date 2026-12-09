@@ -142,7 +142,9 @@ fn mask_strings(text: &str) -> Option<String> {
 fn is_table_entry_line(masked: &str) -> bool {
     use std::sync::LazyLock;
     static SHAPES: LazyLock<Vec<regex::Regex>> = LazyLock::new(|| {
+        // `by` may also name `ANY` (any slice, a constant of dependency_guard.rs); `uses` holds strings only.
         let list = r"&\[(?:S(?:, S)*,?)?\]";
+        let by_list = r"&\[(?:(?:S|ANY)(?:, (?:S|ANY))*,?)?\]";
         [
             "S,".to_string(),
             r"\(S, (?:S|include_str!\(S\))\),".to_string(),
@@ -150,10 +152,10 @@ fn is_table_entry_line(masked: &str) -> bool {
             r"\),".to_string(),
             r"Entry \{".to_string(),
             r"\},".to_string(),
-            format!("by: {list},"),
+            format!("by: {by_list},"),
             format!("uses: {list},"),
             "why: S,".to_string(),
-            format!(r"Entry \{{ by: {list}, uses: {list}, why: S \}},"),
+            format!(r"Entry \{{ by: {by_list}, uses: {list}, why: S \}},"),
         ]
         .iter()
         .map(|p| regex::Regex::new(&format!("^{p}$")).expect("a fixed pattern"))
@@ -249,11 +251,12 @@ pub fn is_json_additions(old: &str, new: &str) -> bool {
 /// `stub_only`. Guard tables, the feature list and Fluent files take additions of their own shapes; every other file
 /// takes stubs only.
 pub fn is_red_change(path: &str, old: &str, new: &str) -> bool {
-    match path {
-        "crates/cityloom_editor/src/dependency_guard.rs" | "crates/cityloom_editor/src/i18n_guard.rs" => is_guard_table_additions(old, new),
-        "scripts/ci/features.json" => is_json_additions(old, new),
-        _ if path.ends_with(".ftl") => is_fluent_additions(old, new),
-        _ => is_stub_diff(old, new),
+    if crate::import_check::RED_ADDITIONS.contains(&path) {
+        if path.ends_with(".json") { is_json_additions(old, new) } else { is_guard_table_additions(old, new) }
+    } else if path.ends_with(".ftl") {
+        is_fluent_additions(old, new)
+    } else {
+        is_stub_diff(old, new)
     }
 }
 
@@ -568,6 +571,29 @@ mod tests {
         assert!(!is_guard_table_additions(old, &old.replace("x.", "y.")), "a changed entry");
         assert!(is_red_change("crates/cityloom_editor/src/i18n_guard.rs", old, &with("    \"Escape\",\n")));
         assert!(!is_red_change("crates/cityloom_editor/src/i18n_guard.rs", old, &with("    return;\n")));
+    }
+    #[test]
+    fn guard_tables_take_any_in_by_only() {
+        let old = "const ALLOWED: &[Entry] = &[\n];\n";
+        let with = |added: &str| old.replace("];\n", &format!("{added}];\n"));
+        for ok in [
+            "    Entry { by: &[ANY], uses: &[\"sync::hub\"], why: \"A slice reaches the sync through its hub.\" },\n",
+            "    Entry { by: &[ANY, \"street\"], uses: &[\"a::b\"], why: \"w\" },\n",
+            "    Entry {\n        by: &[ANY],\n        uses: &[\"city::store\", \"city::edits\"],\n        why: \"Any slice may use them.\",\n    },\n",
+        ] {
+            assert!(is_guard_table_additions(old, &with(ok)), "{ok}");
+        }
+        assert!(is_guard_table_additions("a\n", "a\n        by: &[ANY],\n"));
+        for bad in [
+            "    Entry { by: &[\"a\"], uses: &[ANY], why: \"w\" },\n",
+            "    Entry { by: &[evil], uses: &[\"a\"], why: \"w\" },\n",
+            "    Entry { by: &[ANY.f()], uses: &[\"a\"], why: \"w\" },\n",
+            "        uses: &[ANY],\n",
+            "        by: &[evil],\n",
+            "    ANY,\n",
+        ] {
+            assert!(!is_guard_table_additions("a\n", &format!("a\n{bad}")), "{bad}");
+        }
     }
     #[test]
     fn features_json_additions_only() {
