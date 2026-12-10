@@ -394,7 +394,7 @@ from the daemon, never both. Only `/hooks/github` and `/hooks/linear` answer, ea
 
 ### Set-up, in order
 
-Every step but 4 and 5 is yours; nothing here is done for you.
+You run every step; `treadle daemon check` sends nothing.
 
 1. **Tunnel.** Create a Cloudflare named tunnel and a DNS hostname for it (`cloudflared tunnel create <name>`,
    `cloudflared tunnel route dns <name> <public hostname>`). Copy `cloudflared.example.yml` to the tunnel's config, fill in
@@ -413,7 +413,7 @@ Every step but 4 and 5 is yours; nothing here is done for you.
 4. **Check.** `treadle daemon check --config <treadle.toml> --root <main checkout>`. It sends nothing. It reads the
    `[daemon]` and `[hooks]` settings, the two secret files (there, mode 0600, not empty), whether `127.0.0.1:<port>` can be
    bound (it binds and drops it), `owners.json` (which loops the daemon would run and which it would not), and whether another
-   process holds a loop's lock. It then lists the steps still yours. Exit 0 when every check passed, 1 when one failed.
+   process holds a loop's lock. It then lists the steps still yours. Exit 0 when every local check passed, 1 when one failed, 2 when the config cannot be loaded.
 5. **Dry run.** `treadle daemon --dry-run --config <treadle.toml> --root <main checkout>` and watch its output. All four
    loops run in their own dry-run mode, whoever owns them, so nothing is written to Linear, GitHub or git. Trigger a few
    events (comment on an issue, push a branch) and read the `hook ...` lines. Stop it with Ctrl-C or SIGTERM.
@@ -422,9 +422,12 @@ Every step but 4 and 5 is yours; nothing here is done for you.
    them with `treadle/tests/fixtures/hooks/`. If a real payload has a different shape from its fixture, the event map must change
    first: do not flip any owner until then. Then set `capture` back to `false`.
 7. **The switch.** One loop at a time, in this order for each: (a) unload that loop's old launchd job
-   (`launchctl bootout gui/$(id -u)/app.cityloom.treadle.<loop>`); (b) flip its entry in `owners.json` to `treadle` (merge
+   (`launchctl bootout gui/$(id -u)/app.cityloom.treadle.<loop>`) and confirm its process has exited (for example
+   `pgrep -f 'treadle .* once'` shows none, or its log is quiet); (b) flip its entry in `owners.json` to `treadle` (merge
    first, then implement; Treadle never flips an owner itself); (c) load the daemon job (`launchctl bootstrap gui/$(id -u)
-   <file>`; for the second and later loop, restart it so it reads the new owners). Never leave both running for the same loop.
+   <file>`). If the daemon is already running, restart it with `launchctl kickstart -k gui/$(id -u)/app.cityloom.treadle.daemon`
+   (or `bootout` then `bootstrap`): a stop lets a running pass finish for `grace_secs` (60), and a loop whose owner was still
+   `skill` is picked up only after that restart. Never leave both running for the same loop.
 
 ### Watching it
 
