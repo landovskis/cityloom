@@ -13,9 +13,9 @@ use serde::de::DeserializeOwned;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Request, RequestCache, RequestInit, Response, VisibilityState};
+use web_sys::{Headers, Request, RequestCache, RequestInit, Response, VisibilityState};
 
-use crate::shared::api::{Api, ApiFailure};
+use crate::shared::api::{Api, ApiFailure, bearer_header};
 use crate::shared::feed::{Feed, POLL_SECS, Schedule};
 use crate::shared::ports::{Clock, Visibility};
 use crate::shared::router::Route;
@@ -30,19 +30,33 @@ pub struct BrowserApi;
 
 impl Api for BrowserApi {
     async fn get_json(&self, path: &str) -> Result<String, ApiFailure> {
-        let window = web_sys::window().ok_or(ApiFailure::Unreachable)?;
-        let init = RequestInit::new();
-        init.set_method("GET");
-        init.set_cache(RequestCache::NoStore);
-        let request = Request::new_with_str_and_init(path, &init).map_err(|_| ApiFailure::Unreachable)?;
-        let response = JsFuture::from(window.fetch_with_request(&request)).await.map_err(|_| ApiFailure::Unreachable)?;
-        let response: Response = response.dyn_into().map_err(|_| ApiFailure::Malformed)?;
-        if !response.ok() {
-            return Err(ApiFailure::from_status(response.status()));
-        }
-        let body = JsFuture::from(response.text().map_err(|_| ApiFailure::Malformed)?).await.map_err(|_| ApiFailure::Unreachable)?;
-        body.as_string().ok_or(ApiFailure::Malformed)
+        fetch_text(path, None).await
     }
+
+    async fn get_json_with_bearer(&self, path: &str, token: &str) -> Result<String, ApiFailure> {
+        fetch_text(path, Some(token)).await
+    }
+}
+
+/// One GET; a secret goes only in the `Authorization` request header, never in the URL.
+async fn fetch_text(path: &str, token: Option<&str>) -> Result<String, ApiFailure> {
+    let window = web_sys::window().ok_or(ApiFailure::Unreachable)?;
+    let init = RequestInit::new();
+    init.set_method("GET");
+    init.set_cache(RequestCache::NoStore);
+    if let Some(token) = token {
+        let headers = Headers::new().map_err(|_| ApiFailure::Unreachable)?;
+        headers.set("Authorization", &bearer_header(token)).map_err(|_| ApiFailure::Unreachable)?;
+        init.set_headers(&headers);
+    }
+    let request = Request::new_with_str_and_init(path, &init).map_err(|_| ApiFailure::Unreachable)?;
+    let response = JsFuture::from(window.fetch_with_request(&request)).await.map_err(|_| ApiFailure::Unreachable)?;
+    let response: Response = response.dyn_into().map_err(|_| ApiFailure::Malformed)?;
+    if !response.ok() {
+        return Err(ApiFailure::from_status(response.status()));
+    }
+    let body = JsFuture::from(response.text().map_err(|_| ApiFailure::Malformed)?).await.map_err(|_| ApiFailure::Unreachable)?;
+    body.as_string().ok_or(ApiFailure::Malformed)
 }
 
 pub struct BrowserClock;

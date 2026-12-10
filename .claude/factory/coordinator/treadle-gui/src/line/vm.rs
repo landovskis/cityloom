@@ -116,7 +116,7 @@ fn heading(column: Column) -> &'static str {
     }
 }
 
-fn owner(owner: Owner) -> &'static str {
+pub(crate) fn owner(owner: Owner) -> &'static str {
     match owner {
         Owner::Intake => "Intake loop",
         Owner::Implement => "Implement loop",

@@ -9,7 +9,7 @@ use std::task::{Context, Poll, Waker};
 use leptos::prelude::*;
 use leptos::tachys::view::RenderHtml;
 
-use crate::shared::api::{Api, ApiFailure};
+use crate::shared::api::{Api, ApiFailure, bearer_header};
 use crate::shared::ports::{Clock, Visibility};
 
 /// A view drawn to an HTML string.
@@ -55,11 +55,20 @@ pub fn block_on<F: Future>(future: F) -> F::Output {
 pub struct FakeApi {
     pub answers: RefCell<VecDeque<Result<String, ApiFailure>>>,
     pub asked: RefCell<Vec<String>>,
+    /// Test only: the path and the `Authorization` value of each bearer call, in order.
+    pub bearer_calls: RefCell<Vec<(String, String)>>,
 }
 
 impl Api for FakeApi {
     fn get_json(&self, path: &str) -> impl Future<Output = Result<String, ApiFailure>> {
         self.asked.borrow_mut().push(path.to_string());
+        let answer = self.answers.borrow_mut().pop_front().unwrap_or(Err(ApiFailure::Unreachable));
+        std::future::ready(answer)
+    }
+
+    fn get_json_with_bearer(&self, path: &str, token: &str) -> impl Future<Output = Result<String, ApiFailure>> {
+        self.asked.borrow_mut().push(path.to_string());
+        self.bearer_calls.borrow_mut().push((path.to_string(), bearer_header(token)));
         let answer = self.answers.borrow_mut().pop_front().unwrap_or(Err(ApiFailure::Unreachable));
         std::future::ready(answer)
     }

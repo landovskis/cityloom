@@ -1,0 +1,596 @@
+//! The Issue markup: thin functions over the view-model that bind and decide nothing. Every stored
+//! string goes through `shared::text::show`. The token typed into the field is read once, the field
+//! is emptied at once, and the value is handed on as the argument of one call.
+
+use leptos::ev::SubmitEvent;
+use leptos::prelude::*;
+use leptos::task::spawn_local;
+use treadle_api::{HiddenTestsAccess, Issue};
+
+use crate::issue::vm::{
+    ATTEMPT_COLUMNS, AttemptRow, HIDDEN_UNAVAILABLE, HiddenState, IssuePage, IssueState, IssueVm, NO_SUCH_ISSUE, PanelVm, can_submit, hidden_access,
+    issue_path, page, panel, request_report,
+};
+use crate::shared::browser::{BrowserApi, use_feed};
+use crate::shared::text::show;
+use crate::shared::widgets::{FreshnessLine, Notice};
+
+const FIRST_READING: &str = "Waiting for the first reading from the line.";
+const NO_HISTORY: &str = "No place history yet.";
+const NO_DEPLOY: &str = "No deploy actions yet.";
+const NO_ATTEMPTS: &str = "No attempts recorded.";
+
+#[component]
+pub fn IssueScreen(key: String) -> impl IntoView {
+    let feed = use_feed::<Issue>(issue_path(&key));
+    let current = Memo::new(move |_| feed.with(page));
+    let access = Memo::new(move |_| feed.with(hidden_access));
+    view! {
+        {move || view! { <IssueView page=current.get() /> }}
+        <HiddenSection key=key access=access />
+    }
+}
+
+#[component]
+pub fn IssueView(page: IssuePage) -> AnyView {
+    let body = match page.state {
+        IssueState::Ready(vm) => view! { <IssueBody vm=*vm /> }.into_any(),
+        IssueState::NotFound { back } => view! {
+            <p>{NO_SUCH_ISSUE}</p>
+            <p>
+                <a href=back>"Back to the overview"</a>
+            </p>
+        }
+        .into_any(),
+        IssueState::Loading => view! { <p class="muted">{FIRST_READING}</p> }.into_any(),
+    };
+    view! {
+        <section aria-labelledby="issue-title">
+            <Notice text=page.notice />
+            {body}
+        </section>
+    }
+    .into_any()
+}
+
+#[component]
+fn IssueBody(vm: IssueVm) -> impl IntoView {
+    // With no title the key is the heading and is not said again.
+    let (heading, key_line) = match vm.title {
+        Some(title) => (title, Some(vm.key)),
+        None => (vm.key, None),
+    };
+    let key_line = key_line.map(|key| view! { <p class="mono key">{show(&key)}</p> });
+    view! {
+        <h1 id="issue-title" class="title">
+            {show(&heading)}
+        </h1>
+        {key_line}
+        <p class="row">
+            <a class="issue-link title" href=vm.project_href>
+                {show(&vm.project)}
+            </a>
+            <span class="chip mono">{show(&vm.state)}</span>
+        </p>
+        <FreshnessLine freshness=vm.freshness />
+        <h2>"Place history"</h2>
+        <p class="muted">"Times are UTC."</p>
+        <HistoryList items=vm.history empty=NO_HISTORY />
+        <h2>"Attempts"</h2>
+        <AttemptsTable rows=vm.attempts />
+        <h2>"Deploy actions"</h2>
+        <HistoryList items=vm.deploy empty=NO_DEPLOY />
+        <p class="note">{show(&vm.records_note)}</p>
+    }
+}
+
+#[component]
+fn HistoryList(items: Vec<String>, empty: &'static str) -> impl IntoView {
+    if items.is_empty() {
+        view! { <p class="muted">{empty}</p> }.into_any()
+    } else {
+        view! {
+            <ul class="stack">
+                {items.into_iter().map(|item| view! { <li class="detail">{show(&item)}</li> }).collect_view()}
+            </ul>
+        }
+        .into_any()
+    }
+}
+
+#[component]
+fn AttemptsTable(rows: Vec<AttemptRow>) -> impl IntoView {
+    if rows.is_empty() {
+        return view! { <p class="muted">{NO_ATTEMPTS}</p> }.into_any();
+    }
+    view! {
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>{ATTEMPT_COLUMNS.into_iter().map(|name| view! { <th scope="col">{name}</th> }).collect_view()}</tr>
+                </thead>
+                <tbody>{rows.into_iter().map(|row| view! { <AttemptRowView row=row /> }).collect_view()}</tbody>
+            </table>
+        </div>
+    }
+    .into_any()
+}
+
+#[component]
+fn AttemptRowView(row: AttemptRow) -> impl IntoView {
+    let note = row.note.map(|note| view! { " " <span class="note">{note}</span> });
+    view! {
+        <tr>
+            <td class="mono">{show(&row.time)}</td>
+            <td class="key">{show(&row.station)}</td>
+            <td class="key">{show(&row.provider)}</td>
+            <td class="key">{show(&row.model)}</td>
+            <td>{row.outcome}</td>
+            <td class="detail">{show(&row.detail)} {note}</td>
+        </tr>
+    }
+}
+
+/// The hidden-test part of the screen. It sits beside the polled data, not inside it, so a poll
+/// neither opens it, closes it nor loses what is typed.
+#[component]
+pub fn HiddenSection(key: String, access: Memo<Option<HiddenTestsAccess>>) -> AnyView {
+    let body = move || match access.get() {
+        None => ().into_any(),
+        Some(HiddenTestsAccess::Unavailable) => view! {
+            <section aria-labelledby="hidden-title">
+                <h2 id="hidden-title">"Hidden tests"</h2>
+                <p class="muted">{HIDDEN_UNAVAILABLE}</p>
+            </section>
+        }
+        .into_any(),
+        // The panel's state is made here, so it starts closed each time a token is needed.
+        Some(HiddenTestsAccess::NeedsToken) => view! {
+            <section aria-labelledby="hidden-title">
+                <h2 id="hidden-title">"Hidden tests"</h2>
+                <TokenPanel key=key.clone() />
+            </section>
+        }
+        .into_any(),
+    };
+    body.into_any()
+}
+
+/// The closed-until-asked panel and the one request it can make.
+#[component]
+fn TokenPanel(key: String) -> impl IntoView {
+    let state = RwSignal::new(HiddenState::Closed);
+    // Leaving the screen drops any report held.
+    on_cleanup(move || {
+        let _ = state.try_set(HiddenState::Closed);
+    });
+    let current = Memo::new(move |_| state.with(panel));
+    let on_open = Callback::new(move |()| state.update(HiddenState::open));
+    let on_close = Callback::new(move |()| state.update(HiddenState::close));
+    let on_submit = Callback::new(move |token: String| {
+        if !can_submit(&token) {
+            return;
+        }
+        if !state.try_update(HiddenState::begin).unwrap_or(false) {
+            return;
+        }
+        let key = key.clone();
+        spawn_local(async move {
+            // The token lives in this future and the call below, and nowhere else.
+            let result = request_report(&BrowserApi, &key, &token).await;
+            drop(token);
+            let _ = state.try_update(|s| s.finish(result));
+        });
+    });
+    move || view! { <HiddenPanelView panel=current.get() on_open=on_open on_close=on_close on_submit=on_submit /> }
+}
+
+#[component]
+pub fn HiddenPanelView(panel: PanelVm, on_open: Callback<()>, on_close: Callback<()>, on_submit: Callback<String>) -> AnyView {
+    let open = panel.open.map(|label| view! { <button type="button" class="tap" on:click=move |_| on_open.run(())>{label}</button> });
+    let close = panel.close.map(|label| view! { <button type="button" class="tap" on:click=move |_| on_close.run(())>{label}</button> });
+    let busy = panel.busy.map(|text| view! { <p class="muted" role="status">{text}</p> });
+    let message = panel.message.map(|text| view! { <p class="notice" role="status">{text}</p> });
+    let form = panel.form.map(|form| view! { <TokenForm label=form.label submit=form.submit on_submit=on_submit /> });
+    let report = panel.report.map(|report| {
+        view! {
+            <p class="warning" role="note">{report.warning}</p>
+            <pre class="report">{show(&report.text)}</pre>
+        }
+    });
+    view! {
+        <div class="hidden-panel">{open} {busy} {message} {form} {report} {close}</div>
+    }
+    .into_any()
+}
+
+/// The token field. It is read once on submit and emptied before anything else happens.
+#[component]
+fn TokenForm(label: &'static str, submit: &'static str, on_submit: Callback<String>) -> impl IntoView {
+    let field = NodeRef::<leptos::html::Input>::new();
+    let send = move |event: SubmitEvent| {
+        event.prevent_default();
+        if let Some(input) = field.get() {
+            let token = input.value();
+            input.set_value("");
+            on_submit.run(token);
+        }
+    };
+    view! {
+        <form class="token-form" on:submit=send>
+            <label for="hidden-token">{label}</label>
+            <input id="hidden-token" class="field mono" type="password" autocomplete="off" spellcheck="false" required node_ref=field />
+            <button type="submit" class="tap">
+                {submit}
+            </button>
+        </form>
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::issue::sample::{self, HOSTILE, TOKEN};
+    use crate::issue::vm::{HiddenState, panel, request_report};
+    use crate::shared::api::ApiFailure;
+    use crate::shared::feed::Feed;
+    use crate::shared::testing::{FakeApi, attr, block_on, html, said, tags};
+    use crate::shared::theme::rule_for;
+
+    fn render_page(feed: &Feed<Issue>) -> String {
+        let page = page(feed);
+        html(move || view! { <IssueView page=page /> }.into_any())
+    }
+
+    fn render(issue: &Issue) -> String {
+        let mut feed = Feed::<Issue>::default();
+        feed.apply(Ok(serde_json::to_string(issue).unwrap()), 1_709_214_800);
+        render_page(&feed)
+    }
+
+    fn hrefs(h: &str) -> Vec<&str> {
+        tags(h, "a").iter().filter_map(|t| attr(t, "href")).collect()
+    }
+
+    /// The text of each `<name ...>...</name>` cell, in order (`th` is not `thead`).
+    fn cells(h: &str, name: &str) -> Vec<String> {
+        h.split(&format!("<{name}"))
+            .skip(1)
+            .filter(|part| part.starts_with([' ', '>']))
+            .map(|part| said(&format!("<{name}{}", &part[..part.find(&format!("</{name}>")).unwrap()])))
+            .collect()
+    }
+
+    fn panel_html(state: &HiddenState) -> String {
+        let vm = panel(state);
+        html(move || {
+            view! { <HiddenPanelView panel=vm on_open=Callback::new(|_| {}) on_close=Callback::new(|_| {}) on_submit=Callback::new(|_: String| {}) /> }
+                .into_any()
+        })
+    }
+
+    fn section_html(access: Option<HiddenTestsAccess>) -> String {
+        html(move || {
+            let access = Memo::new(move |_| access);
+            view! { <HiddenSection key="CLM-904".to_string() access=access /> }.into_any()
+        })
+    }
+
+    #[test]
+    fn the_header_shows_title_key_project_link_state_chip_and_freshness() {
+        let h = render(&sample::issue());
+        let text = said(&h);
+        for want in ["Widen the street editor", "CLM-904", "cityloom", "implementing", "Last recorded 13:52"] {
+            assert!(text.contains(want), "{want}: {text}");
+        }
+        assert!(hrefs(&h).contains(&"#/line/cityloom"), "{h}");
+        assert!(tags(&h, "span").iter().any(|t| attr(t, "class").is_some_and(|c| c.contains("chip"))), "{h}");
+    }
+
+    #[test]
+    fn an_untitled_issue_shows_its_key_once_and_an_unknown_state_says_so() {
+        let mut i = sample::issue();
+        i.title = None;
+        i.state = None;
+        let text = said(&render(&i));
+        assert_eq!(text.matches("CLM-904").count(), 1, "{text}");
+        assert!(text.contains("unknown"));
+    }
+
+    #[test]
+    fn place_history_is_a_list_newest_first() {
+        let h = render(&sample::issue());
+        let items = cells(h.split("Place history").nth(1).unwrap().split("</ul>").next().unwrap(), "li");
+        assert_eq!(
+            items,
+            ["2024-02-29 13:40 - Implement loop - to build", "2024-02-29 13:06 - Intake loop - triaged, to plan", "2024-02-29 12:33 - Intake loop - to triage"]
+        );
+        assert!(said(&h).contains("Times are UTC."));
+    }
+
+    #[test]
+    fn attempts_table_has_time_station_provider_model_outcome() {
+        let h = render(&sample::issue());
+        assert_eq!(cells(&h, "th"), ["Time", "Station", "Provider", "Model", "Outcome", "Detail"]);
+        assert!(tags(&h, "th").iter().all(|t| attr(t, "scope") == Some("col")));
+        let body = cells(&h, "td");
+        assert_eq!(body.len(), 5 * 6);
+        assert_eq!(&body[..6], ["2024-02-29 13:40", "implement", "claude", "sonnet", "Succeeded", "built"]);
+        assert_eq!(&body[6..12], ["2024-02-29 13:41", "implement", "codex", "not recorded", "Limit reached", "weekly limit"]);
+        assert_eq!(body[16], "Login error");
+        assert_eq!(body[22], "Failed");
+    }
+
+    #[test]
+    fn a_wide_table_scrolls_inside_its_wrapper_not_the_page() {
+        let h = render(&sample::issue());
+        assert!(tags(&h, "div").iter().any(|t| attr(t, "class") == Some("table-wrap")), "{h}");
+        assert!(rule_for("table-wrap").expect("a .table-wrap rule").replace(' ', "").contains("overflow-x:auto"));
+    }
+
+    #[test]
+    fn a_no_result_judging_run_says_no_result_with_reason_and_try_and_is_not_labelled_failed() {
+        let mut i = sample::issue();
+        i.attempts.retain(|a| a.outcome == treadle_api::AttemptOutcome::NoResult);
+        let h = render(&i);
+        let text = said(&h);
+        let row = cells(&h, "td");
+        assert_eq!(row[4], "No result");
+        assert_eq!(row[5], "the judge gave no result (timed out), try 2 of 3 Not counted as a failed test.");
+        assert!(!text.contains("Failed"), "{text}");
+        assert!(!text.to_lowercase().contains("failed test") || text.contains("Not counted as a failed test."));
+    }
+
+    #[test]
+    fn a_failed_row_carries_no_note_and_no_failed_test_count_is_shown() {
+        let text = said(&render(&sample::issue()));
+        assert_eq!(text.matches("Not counted as a failed test.").count(), 1);
+        assert!(!text.to_lowercase().contains("failed test count") && !text.to_lowercase().contains("failed tests"), "{text}");
+    }
+
+    #[test]
+    fn records_and_logs_note_is_shown_as_not_stored() {
+        let h = render(&sample::issue());
+        let notes: Vec<_> = tags(&h, "p").into_iter().filter(|t| attr(t, "class") == Some("note")).collect();
+        assert_eq!(notes.len(), 1, "{h}");
+        assert!(said(&h).contains("Records and logs for this issue are not stored here."));
+    }
+
+    #[test]
+    fn deploy_actions_are_listed() {
+        let h = render(&sample::issue());
+        assert!(said(&h).contains("2024-02-29 13:48 - watch - deploy to staging"));
+        let mut i = sample::issue();
+        i.deploy_actions.clear();
+        assert!(said(&render(&i)).contains("No deploy actions yet."));
+    }
+
+    #[test]
+    fn an_unknown_issue_says_so_with_a_link_to_the_overview() {
+        let mut feed = Feed::<Issue>::default();
+        feed.apply(Err(ApiFailure::Status(404)), 1);
+        let h = render_page(&feed);
+        assert!(said(&h).contains("No issue is called that."), "{h}");
+        assert_eq!(hrefs(&h), ["#/overview"]);
+    }
+
+    #[test]
+    fn loading_and_a_poll_failure_with_the_last_data() {
+        assert!(said(&render_page(&Feed::default())).contains("Waiting for the first reading from the line."));
+        let mut feed = Feed::<Issue>::default();
+        feed.apply(Ok(serde_json::to_string(&sample::issue()).unwrap()), 1_709_214_720);
+        feed.apply(Err(ApiFailure::Unreachable), 1_709_214_725);
+        let text = said(&render_page(&feed));
+        assert!(text.contains("Could not reach the line's store. Showing the last data from 13:52."), "{text}");
+        assert!(text.contains("Widen the street editor"));
+    }
+
+    #[test]
+    fn hostile_strings_render_as_text_and_the_page_has_no_buttons_or_forms() {
+        let mut i = sample::issue();
+        i.title = Some(HOSTILE.into());
+        i.project = "<script>alert(1)</script>".into();
+        i.state = Some("<b onclick=x>s</b>".into());
+        i.attempts[0].station = "<svg onload=x>".into();
+        i.attempts[0].detail = HOSTILE.into();
+        i.deploy_actions[0].detail = HOSTILE.into();
+        i.records_note = HOSTILE.into();
+        let h = render(&i);
+        assert!(h.contains("&lt;img src=x onerror=alert(1)&gt;"), "{h}");
+        for tag in ["img", "script", "svg", "b", "iframe"] {
+            assert!(tags(&h, tag).is_empty(), "{tag}: {h}");
+        }
+        assert!(hrefs(&h).iter().all(|h| h.starts_with("#/line/")), "{h}");
+        assert_eq!(tags(&h, "button").len() + tags(&h, "form").len() + tags(&h, "input").len(), 0);
+        assert!(tags(&h, "a").iter().all(|t| attr(t, "rel").is_none() && attr(t, "target").is_none()));
+    }
+
+    #[test]
+    fn the_hidden_tests_panel_is_closed_until_asked() {
+        // Loading the screen and polling make no request to the hidden-test path: only the issue's.
+        let api = FakeApi::default();
+        let h = section_html(Some(HiddenTestsAccess::NeedsToken));
+        assert!(api.asked.borrow().iter().all(|p| !p.contains("hidden-tests")));
+        assert!(api.bearer_calls.borrow().is_empty());
+        assert_eq!(tags(&h, "button").len(), 1, "{h}");
+        assert_eq!(said(&h).matches("Show hidden-test details").count(), 1, "{h}");
+        assert!(tags(&h, "input").is_empty() && tags(&h, "pre").is_empty() && tags(&h, "form").is_empty(), "{h}");
+        assert_eq!(attr(tags(&h, "button")[0], "type"), Some("button"));
+        assert!(!said(&h).contains("not available"));
+    }
+
+    #[test]
+    fn without_hidden_tests_the_panel_says_so_and_has_no_button() {
+        let h = section_html(Some(HiddenTestsAccess::Unavailable));
+        assert!(said(&h).contains("Hidden-test details are not available for this issue."), "{h}");
+        assert!(tags(&h, "button").is_empty() && tags(&h, "input").is_empty());
+        let none = section_html(None);
+        assert!(tags(&none, "section").is_empty() && !none.contains("Hidden"), "{none}");
+    }
+
+    #[test]
+    fn the_token_field_is_a_labelled_password_input_that_is_not_remembered() {
+        let h = panel_html(&HiddenState::Asking { message: None });
+        let input = tags(&h, "input");
+        assert_eq!(input.len(), 1, "{h}");
+        let input = input[0];
+        assert_eq!(attr(input, "type"), Some("password"));
+        assert_eq!(attr(input, "autocomplete"), Some("off"));
+        assert_eq!(attr(input, "spellcheck"), Some("false"));
+        assert!(attr(input, "value").is_none() && attr(input, "name").is_none_or(|n| !n.is_empty()));
+        let id = attr(input, "id").expect("an id for the label");
+        assert!(tags(&h, "label").iter().any(|t| attr(t, "for") == Some(id)), "{h}");
+        assert!(said(&h).contains("Hidden-test token"));
+        assert_eq!(tags(&h, "form").len(), 1);
+        assert!(tags(&h, "button").iter().any(|t| attr(t, "type") == Some("submit")));
+        assert!(h.contains(">Show<"), "{h}");
+        assert!(tags(&h, "form").iter().all(|t| attr(t, "action").is_none() && attr(t, "method").is_none()));
+    }
+
+    #[test]
+    fn the_buttons_and_the_field_are_44px_targets() {
+        for class in ["tap", "field"] {
+            let css = rule_for(class).unwrap_or_else(|| panic!("a .{class} rule")).replace(' ', "");
+            assert!(css.contains("min-height:var(--target)"), "{class}: {css}");
+        }
+    }
+
+    #[test]
+    fn entering_a_token_requests_with_a_bearer_header_and_shows_the_report_as_text() {
+        let api = FakeApi::default();
+        let report = format!("line one\n{HOSTILE}\n  indented");
+        api.answers.borrow_mut().push_back(Ok(serde_json::json!({ "report": report }).to_string()));
+        let mut state = HiddenState::default();
+        state.open();
+        assert!(state.begin());
+        state.finish(block_on(request_report(&api, "CLM-904", TOKEN)));
+        assert_eq!(*api.bearer_calls.borrow(), [("/api/issue/CLM-904/hidden-tests".to_string(), format!("Bearer {TOKEN}"))]);
+        let h = panel_html(&state);
+        let pre = tags(&h, "pre");
+        assert_eq!(pre.len(), 1, "{h}");
+        assert_eq!(attr(pre[0], "class"), Some("report"));
+        assert!(h.contains("line one\n&lt;img src=x onerror=alert(1)&gt;\n  indented"), "{h}");
+        assert!(tags(&h, "img").is_empty());
+        assert!(rule_for("report").expect("a .report rule").replace(' ', "").contains("white-space:pre-wrap"));
+        assert!(rule_for("report").unwrap().replace(' ', "").contains("overflow-wrap:anywhere"));
+    }
+
+    #[test]
+    fn the_exposure_warning_is_shown_beside_the_report() {
+        let h = panel_html(&HiddenState::Showing("secret findings".into()));
+        let text = said(&h);
+        assert!(text.contains("This is the judge's private report. Do not paste it into the writer's context or share it."), "{text}");
+        assert!(text.contains("secret findings"));
+        assert!(h.find("This is the judge's").unwrap() < h.find("<pre").unwrap(), "the warning comes first: {h}");
+        assert!(text.contains("Hide hidden-test details"));
+        // Closing drops it.
+        let closed = panel_html(&HiddenState::Closed);
+        assert!(!closed.contains("secret findings") && !closed.contains("private report"), "{closed}");
+    }
+
+    #[test]
+    fn a_401_asks_for_the_token_again_without_showing_the_report() {
+        let api = FakeApi::default();
+        api.answers.borrow_mut().push_back(Err(ApiFailure::Status(401)));
+        let mut state = HiddenState::default();
+        state.open();
+        assert!(state.begin());
+        state.finish(block_on(request_report(&api, "CLM-904", TOKEN)));
+        let h = panel_html(&state);
+        assert!(said(&h).contains("That token was not accepted."), "{h}");
+        assert_eq!(tags(&h, "input").len(), 1, "the field is back, empty: {h}");
+        assert!(attr(tags(&h, "input")[0], "value").is_none());
+        assert!(tags(&h, "pre").is_empty() && !said(&h).contains("private report"));
+        assert!(!h.contains(TOKEN));
+    }
+
+    #[test]
+    fn a_404_a_network_failure_and_other_statuses_each_say_their_own_words() {
+        let say = |failure: ApiFailure| {
+            let mut state = HiddenState::default();
+            state.open();
+            assert!(state.begin());
+            state.finish(Err(failure));
+            panel_html(&state)
+        };
+        let none = say(ApiFailure::Status(404));
+        assert!(said(&none).contains("No hidden-test report for this issue.") && tags(&none, "input").is_empty(), "{none}");
+        let down = say(ApiFailure::Unreachable);
+        assert!(said(&down).contains("Could not reach the line's store."), "{down}");
+        assert_eq!(tags(&down, "input").len(), 1, "the panel stays open: {down}");
+        let other = say(ApiFailure::Status(500));
+        assert!(said(&other).contains("Could not read the hidden-test details."), "{other}");
+        assert_eq!(tags(&other, "input").len(), 1);
+    }
+
+    #[test]
+    fn while_checking_there_is_no_field_to_submit_again() {
+        let mut state = HiddenState::default();
+        state.open();
+        assert!(state.begin());
+        let h = panel_html(&state);
+        assert!(said(&h).contains("Checking the token."), "{h}");
+        assert!(tags(&h, "input").is_empty() && tags(&h, "form").is_empty() && tags(&h, "button").is_empty(), "{h}");
+        assert_eq!(attr(tags(&h, "p").iter().find(|t| attr(t, "role").is_some()).expect("a status"), "role"), Some("status"));
+    }
+
+    #[test]
+    fn the_token_is_not_kept_in_storage_url_or_dom() {
+        let api = FakeApi::default();
+        api.answers.borrow_mut().push_back(Err(ApiFailure::Status(401)));
+        api.answers.borrow_mut().push_back(Ok(serde_json::json!({ "report": "findings" }).to_string()));
+        let mut state = HiddenState::default();
+        let mut seen = vec![panel_html(&state)];
+        state.open();
+        seen.push(panel_html(&state));
+        // A wrong try, then the right one: before, during and after each.
+        for _ in 0..2 {
+            assert!(state.begin());
+            seen.push(panel_html(&state));
+            state.finish(block_on(request_report(&api, "CLM-904", TOKEN)));
+            seen.push(panel_html(&state));
+            seen.push(format!("{state:?} {:?}", panel(&state)));
+        }
+        seen.push(html(|| view! { <IssueView page=page(&Feed::default()) /> }.into_any()));
+        for text in &seen {
+            assert!(!text.contains(TOKEN), "{text}");
+        }
+        // The only trace is the header the fake saw, test-side.
+        assert_eq!(api.bearer_calls.borrow().len(), 2);
+        // The URLs and links never hold it.
+        for url in
+            [crate::issue::vm::hidden_path("CLM-904"), crate::issue::vm::issue_path("CLM-904"), crate::shared::router::Route::Issue("CLM-904".into()).href()]
+        {
+            assert!(!url.contains(TOKEN));
+        }
+        // The crate has nowhere to keep it: no web storage, cookie or console in any source or feature.
+        let words = [
+            ["local", "Storage"].concat(),
+            ["session", "Storage"].concat(),
+            ["document", ".cookie"].concat(),
+            ["web_sys::", "console"].concat(),
+            ["dbg", "!("].concat(),
+        ];
+        let mut hits = Vec::new();
+        fn walk(dir: &std::path::Path, words: &[String], hits: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, words, hits);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let text = std::fs::read_to_string(&path).unwrap();
+                    for word in words {
+                        if text.contains(word.as_str()) {
+                            hits.push(format!("{}: {word}", path.display()));
+                        }
+                    }
+                }
+            }
+        }
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        walk(&root.join("src"), &words, &mut hits);
+        assert!(hits.is_empty(), "{hits:?}");
+        let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
+        assert!(!manifest.contains("\"Storage\"") && !manifest.contains("\"Console\""), "{manifest}");
+    }
+}

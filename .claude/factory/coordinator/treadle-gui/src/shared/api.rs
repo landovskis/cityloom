@@ -29,4 +29,24 @@ impl ApiFailure {
 /// the port is too); tests use a fake that answers at once.
 pub trait Api {
     fn get_json(&self, path: &str) -> impl Future<Output = Result<String, ApiFailure>>;
+
+    /// The same GET with the secret presented as `Authorization: Bearer <token>` (see
+    /// `bearer_header`). The token is only this call's argument: implementations must not keep it,
+    /// log it or put it in the URL.
+    fn get_json_with_bearer(&self, path: &str, token: &str) -> impl Future<Output = Result<String, ApiFailure>>;
+}
+
+/// The value of the `Authorization` header that presents `token`.
+pub fn bearer_header(token: &str) -> String {
+    format!("Bearer {token}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_bearer_header_is_the_scheme_a_space_and_the_token() {
+        assert_eq!(bearer_header("abc 123"), "Bearer abc 123");
+    }
 }
