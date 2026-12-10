@@ -1251,6 +1251,14 @@ mod tests {
     }
 
     #[test]
+    fn the_launchd_example_waits_longer_than_the_grace_period_before_it_kills() {
+        let plist = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../treadle.daemon.plist.example")).unwrap();
+        let after = plist.split("<key>ExitTimeOut</key>").nth(1).expect("the plist sets ExitTimeOut");
+        let secs: u64 = after.split("<integer>").nth(1).and_then(|r| r.split("</integer>").next()).and_then(|n| n.trim().parse().ok()).expect("an integer");
+        assert!(secs > DaemonConfig::default().grace_secs, "launchd would SIGKILL the daemon before its grace period ends");
+    }
+
+    #[test]
     fn the_age_of_a_time_is_said_in_one_unit() {
         assert_eq!(when(None, 100), "never");
         assert_eq!(when(Some(100), 100), "0s ago");

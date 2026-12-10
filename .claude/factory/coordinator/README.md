@@ -426,7 +426,7 @@ You run every step; `treadle daemon check` sends nothing.
    `pgrep -f 'treadle .* once'` shows none, or its log is quiet); (b) flip its entry in `owners.json` to `treadle` (merge
    first, then implement; Treadle never flips an owner itself); (c) load the daemon job (`launchctl bootstrap gui/$(id -u)
    <file>`). If the daemon is already running, restart it with `launchctl kickstart -k gui/$(id -u)/app.cityloom.treadle.daemon`
-   (or `bootout` then `bootstrap`): a stop lets a running pass finish for `grace_secs` (60), and a loop whose owner was still
+   (or `bootout` then `bootstrap`): a stop lets a running pass finish for `grace_secs` (60; the plist's `ExitTimeOut` (120) must stay above `grace_secs` plus a clean-up margin, or launchd kills the daemon first and orphans sandboxes), and a loop whose owner was still
    `skill` is picked up only after that restart. Never leave both running for the same loop.
 
 ### Watching it

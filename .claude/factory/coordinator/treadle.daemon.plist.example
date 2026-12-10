@@ -36,6 +36,10 @@
   <true/>
   <key>ThrottleInterval</key>
   <integer>10</integer>
+  <!-- launchd SIGKILLs a job this many seconds after SIGTERM (default 20). The daemon lets a pass finish for [daemon] grace_secs
+       (default 60), then interrupts it and cleans up its sandboxes: keep this above grace_secs plus a clean-up margin. -->
+  <key>ExitTimeOut</key>
+  <integer>120</integer>
   <key>WorkingDirectory</key>
   <string>/path/to/cityloom</string>
   <key>StandardOutPath</key>
