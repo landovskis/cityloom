@@ -24,7 +24,17 @@ pub trait Runner: Send + Sync {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Running {
     pub kind: LoopKind,
+    /// Wall-clock seconds when it began (for status and records).
     pub started: i64,
+    /// Milliseconds on the monotonic clock when it began. The watchdog judges the deadline on this, because the wall
+    /// clock jumps when the machine sleeps and a healthy run would look overdue.
+    pub started_mono: u64,
+}
+
+/// The real monotonic clock in milliseconds: it does not count system sleep (see `scheduler::SystemClock`).
+pub fn real_mono_ms() -> u64 {
+    static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+    u64::try_from(START.get_or_init(std::time::Instant::now).elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
 /// How many worker attempts are in flight, from before a row is taken until its outcome is written. The shutdown
@@ -135,6 +145,7 @@ pub fn run_one(
     slots: &Slots,
     inflight: &InFlight,
     clock: &dyn Fn() -> i64,
+    mono_ms: u64,
 ) -> Result<Ran, StoreError> {
     // Held over the whole attempt: from before the row is taken until its outcome is written (or an error returns).
     let _attempt = inflight.guard();
@@ -143,7 +154,7 @@ pub fn run_one(
     }
     let Some((id, wake)) = store.take_due(kind, now)? else { return Ok(Ran::Idle) };
     store.record_run_start(kind, now)?;
-    lock(slots)[slot(kind)] = Some(Running { kind, started: now });
+    lock(slots)[slot(kind)] = Some(Running { kind, started: now, started_mono: mono_ms });
     let result = catch_unwind(AssertUnwindSafe(|| runner.run(kind, &wake)));
     lock(slots)[slot(kind)] = None;
     let ended = clock();
@@ -196,6 +207,7 @@ pub fn spawn_workers(
     slots: Slots,
     inflight: InFlight,
     now: fn() -> i64,
+    mono: fn() -> u64,
 ) -> Vec<JoinHandle<()>> {
     let mut distinct: Vec<LoopKind> = Vec::new();
     for &k in kinds {
@@ -208,7 +220,7 @@ pub fn spawn_workers(
         .map(|kind| {
             let (db_path, runner, cfg, notify, stop, slots, inflight) =
                 (db_path.clone(), runner.clone(), cfg.clone(), notify.clone(), stop.clone(), slots.clone(), inflight.clone());
-            std::thread::spawn(move || work(&db_path, kind, &*runner, &cfg, &notify, &stop, &slots, &inflight, now))
+            std::thread::spawn(move || work(&db_path, kind, &*runner, &cfg, &notify, &stop, &slots, &inflight, now, mono))
         })
         .collect()
 }
@@ -224,6 +236,7 @@ fn work(
     slots: &Slots,
     inflight: &InFlight,
     now: fn() -> i64,
+    mono: fn() -> u64,
 ) {
     let mut store: Option<Store> = None;
     loop {
@@ -236,7 +249,7 @@ fn work(
         // Read before the queue is looked at: a notify that lands during a run makes the next wait return at once.
         let seen = notify.epoch();
         let result = match &store {
-            Some(s) => run_one(s, runner, kind, now(), cfg, slots, inflight, &now),
+            Some(s) => run_one(s, runner, kind, now(), cfg, slots, inflight, &now, mono()),
             None => match Store::open(db_path) {
                 Ok(s) => {
                     store = Some(s);
@@ -320,7 +333,7 @@ mod tests {
     }
 
     fn step(store: &Store, r: &dyn Runner, kind: LoopKind, now: i64, slots: &Slots) -> Ran {
-        run_one(store, r, kind, now, &DaemonConfig::default(), slots, &InFlight::new(), &|| now).unwrap()
+        run_one(store, r, kind, now, &DaemonConfig::default(), slots, &InFlight::new(), &|| now, 7).unwrap()
     }
 
     fn real_now() -> i64 {
@@ -367,7 +380,7 @@ mod tests {
             LoopOutcome::Ok { changed: false }
         });
         step(&s, &r, LoopKind::Intake, 50, &slots);
-        assert_eq!(*lock(&seen), Some(Some(Running { kind: LoopKind::Intake, started: 50 })));
+        assert_eq!(*lock(&seen), Some(Some(Running { kind: LoopKind::Intake, started: 50, started_mono: 7 })));
         assert_eq!(*lock(&slots), [None; 4]);
     }
 
@@ -475,7 +488,8 @@ mod tests {
     impl Spawned {
         fn start(path: PathBuf, kinds: &[LoopKind], runner: Arc<dyn Runner>) -> Spawned {
             let (stop, notify) = (Arc::new(AtomicBool::new(false)), Arc::new(Notify::new()));
-            let handles = spawn_workers(path, kinds, runner, DaemonConfig::default(), notify.clone(), stop.clone(), new_slots(), InFlight::new(), real_now);
+            let handles =
+                spawn_workers(path, kinds, runner, DaemonConfig::default(), notify.clone(), stop.clone(), new_slots(), InFlight::new(), real_now, real_mono_ms);
             Spawned { handles, stop, notify }
         }
 
@@ -545,7 +559,7 @@ mod tests {
         enqueue(&s, LoopKind::Merge, None, 0);
         let r = Arc::new(fake(|_, _| panic!("a stopped worker must not run")));
         let (stop, notify) = (Arc::new(AtomicBool::new(true)), Arc::new(Notify::new()));
-        let handles = spawn_workers(path, &[LoopKind::Merge], r, DaemonConfig::default(), notify, stop, new_slots(), InFlight::new(), real_now);
+        let handles = spawn_workers(path, &[LoopKind::Merge], r, DaemonConfig::default(), notify, stop, new_slots(), InFlight::new(), real_now, real_mono_ms);
         for h in handles {
             h.join().unwrap();
         }
@@ -613,7 +627,7 @@ mod tests {
     }
 
     fn attempt(store: &Store, r: &dyn Runner, inflight: &InFlight) -> Result<Ran, StoreError> {
-        run_one(store, r, LoopKind::Merge, 100, &DaemonConfig::default(), &new_slots(), inflight, &|| 100)
+        run_one(store, r, LoopKind::Merge, 100, &DaemonConfig::default(), &new_slots(), inflight, &|| 100, 0)
     }
 
     #[test]
@@ -673,6 +687,7 @@ mod tests {
             new_slots(),
             inflight.clone(),
             real_now,
+            real_mono_ms,
         );
         std::thread::sleep(Duration::from_millis(300));
         assert_eq!(inflight.count(), 0);

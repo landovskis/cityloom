@@ -361,7 +361,18 @@ mod tests {
         let loops = [LoopKind::Deploy, LoopKind::Merge, LoopKind::Intake];
         let runner = Arc::new(Recorder(Mutex::new(Vec::new())));
         let (stop, notify) = (Arc::new(AtomicBool::new(false)), Arc::new(Notify::new()));
-        let workers = spawn_workers(path.clone(), &loops, runner.clone(), cfg(), notify.clone(), stop.clone(), new_slots(), InFlight::new(), real_now);
+        let workers = spawn_workers(
+            path.clone(),
+            &loops,
+            runner.clone(),
+            cfg(),
+            notify.clone(),
+            stop.clone(),
+            new_slots(),
+            InFlight::new(),
+            real_now,
+            crate::daemon::worker::real_mono_ms,
+        );
         let scheduler = spawn_scheduler(path, loops.to_vec(), cfg(), Arc::new(SystemClock::new()), notify.clone(), stop.clone());
 
         wait_until("a run of every loop", || runner.0.lock().unwrap().len() >= 3);

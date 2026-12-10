@@ -139,6 +139,7 @@ fn run_daemon(config: &Path, root: &Path, dry_run: bool) -> Result<bool, String>
         runner: Arc::new(RealRunner { args: LoopArgs { config: config.to_path_buf(), root: root.to_path_buf() }, mode, loops: Loops::REAL }),
         clock: Arc::new(SystemClock::new()),
         now: real_now,
+        mono: crate::daemon::worker::real_mono_ms,
         exit: Arc::new(|code| std::process::exit(code)),
         signals: stop_signals,
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -267,6 +268,8 @@ pub struct AssembleOpts {
     pub runner: Arc<dyn Runner>,
     pub clock: Arc<dyn Clock>,
     pub now: fn() -> i64,
+    /// Monotonic milliseconds, for the watchdog's deadlines.
+    pub mono: fn() -> u64,
     /// What both the supervisor (0) and the watchdog (70) call to end the process.
     pub exit: Arc<dyn Fn(i32) + Send + Sync>,
     pub signals: fn() -> u32,
@@ -344,7 +347,7 @@ fn read_secrets(h: &HooksConfig) -> Result<Secrets, String> {
 /// once ahead of the start sweep), the start record, the held-lock warning, the secrets, the receiver, the scheduler,
 /// the workers, the watchdog and the supervisor. A secret that cannot be used stops the receiver only: the loops run.
 pub fn assemble(opts: AssembleOpts) -> Result<Daemon, StartError> {
-    let AssembleOpts { db_path, kinds, daemon: cfg, hooks, runner, clock, now, exit, signals, version, pid, log } = opts;
+    let AssembleOpts { db_path, kinds, daemon: cfg, hooks, runner, clock, now, mono, exit, signals, version, pid, log } = opts;
     if let Some(parent) = db_path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent).map_err(|e| StartError::Other(format!("{} cannot be created: {e}", parent.display())))?;
     }
@@ -394,9 +397,10 @@ pub fn assemble(opts: AssembleOpts) -> Result<Daemon, StartError> {
     let slots = new_slots();
     let inflight = InFlight::new();
     let scheduler = scheduler::spawn_scheduler(db_path.clone(), kinds.clone(), cfg.clone(), clock, notify.clone(), stop.clone());
-    let workers = spawn_workers(db_path.clone(), &kinds, runner, cfg.clone(), notify.clone(), stop.clone(), slots.clone(), inflight.clone(), now);
+    let workers = spawn_workers(db_path.clone(), &kinds, runner, cfg.clone(), notify.clone(), stop.clone(), slots.clone(), inflight.clone(), now, mono);
     let watchdog_exit = exit.clone();
-    let watchdog = watchdog::spawn_watchdog(db_path, slots.clone(), cfg.deadlines.clone(), now, disarm.clone(), Box::new(move |code| watchdog_exit(code)));
+    let watchdog =
+        watchdog::spawn_watchdog(db_path, slots.clone(), cfg.deadlines.clone(), now, mono, disarm.clone(), Box::new(move |code| watchdog_exit(code)));
     let drained_inflight = inflight.clone();
     let supervisor_exit = exit;
     let supervisor = shutdown::spawn_supervisor(
@@ -686,6 +690,7 @@ mod tests {
                 runner,
                 clock: Arc::new(SystemClock::new()),
                 now: real_now,
+                mono: crate::daemon::worker::real_mono_ms,
                 exit: Arc::new(move |code| exits.lock().unwrap().push(code)),
                 signals: no_signals,
                 version: "9.9.9".to_string(),
@@ -995,10 +1000,19 @@ mod tests {
     #[test]
     fn the_watchdog_still_fires_after_the_shutdown_flag_is_set() {
         let rig = Rig::new();
-        let daemon = start(&rig, &[LoopKind::Deploy], Recorder::ok());
+        // A monotonic fake ten hours on: a run that began at 0 is far past any deadline.
+        fn ten_hours_on() -> u64 {
+            36_000_000
+        }
+        let mut opts = rig.opts(&[LoopKind::Deploy], Recorder::ok());
+        opts.mono = ten_hours_on;
+        let daemon = match assemble(opts) {
+            Ok(d) => d,
+            Err(e) => panic!("the daemon did not start: {e:?}"),
+        };
         // A run that began at the epoch: far past any deadline.
         daemon.slots.lock().unwrap()[crate::daemon::worker::slot(LoopKind::Deploy)] =
-            Some(crate::daemon::worker::Running { kind: LoopKind::Deploy, started: 0 });
+            Some(crate::daemon::worker::Running { kind: LoopKind::Deploy, started: 0, started_mono: 0 });
         // What the supervisor does on the first signal: set the shutdown flag.
         daemon.stop.store(true, Ordering::SeqCst);
         daemon.notify.notify();

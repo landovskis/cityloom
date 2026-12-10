@@ -225,6 +225,7 @@ fn base_opts(
         runner,
         clock: Arc::new(SystemClock::new()),
         now: real_now,
+        mono: crate::daemon::worker::real_mono_ms,
         exit: Arc::new(move |code| exit_sink.lock().unwrap().push(code)),
         signals: no_signals,
         version: "9.9.9".to_string(),
