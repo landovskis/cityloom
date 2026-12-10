@@ -160,7 +160,9 @@ fn needs_review_at_ready_goes_to_the_review_step() {
     // The next action finds the review and the product owner is asked.
     rig.w.s.borrow_mut().owners.push_back(run_of(accept_json().replace(&head(), &sha(8))));
     let said = ready(&rig);
-    assert!(said.starts_with("moved: ") || rig.w.called("product_owner") == 1, "{said}");
+    assert!(said.starts_with("moved: "), "{said}");
+    assert_eq!(rig.w.called("product_owner"), 1);
+    assert_eq!(rig.w.called("reviewer"), 1, "the head is reviewed once");
 }
 
 #[test]

@@ -525,9 +525,14 @@ fn fix(env: &PrepEnv, issue: &str, pr: u64, head: &str, failing: &str, summary: 
 
 /// The worktree is at `local`, ahead of the PR by the station's imported commits: the project's checks, then a plain push.
 fn finish_fix(env: &PrepEnv, issue: &str, pr: u64, local: &str) -> Step<PrepOutcome> {
+    let before = env.git.rev_parse("HEAD").ok();
     match env.checks.run(issue, local) {
         CheckState::Running => Ok(PrepOutcome::Waiting(format!("PR #{pr}: the project's checks run on the fix {local}"))),
         CheckState::Failed(text) => hand_back(env, pr, &format!("the fix {local} fails the project's checks, so it was not pushed:\n{text}")),
+        // The push sends HEAD: it must be the commit the checks judged.
+        CheckState::Passed if before.is_none() || env.git.rev_parse("HEAD").ok() != before => {
+            hand_back(env, pr, &format!("the worktree's head moved while the checks of the fix {local} ran, so it was not pushed"))
+        }
         CheckState::Passed => match env.pusher.push(None) {
             PushOutcome::Pushed => {
                 reset_wait(env, issue);
@@ -752,6 +757,8 @@ mod tests {
         }
     }
 
+    const NEW_HEAD: &str = "1111111111111111111111111111111111111111";
+
     /// Everything a pass touches, with fakes, over a real worktree.
     struct Rig {
         world: World,
@@ -766,8 +773,6 @@ mod tests {
         flow: Flow,
         minutes_waited: u32,
     }
-
-    const NEW_HEAD: &str = "1111111111111111111111111111111111111111";
 
     impl Rig {
         fn new() -> Rig {
@@ -1159,6 +1164,42 @@ mod tests {
         assert_eq!(*rig.pusher.calls.borrow(), vec![None]);
         assert_eq!(*rig.checks.1.borrow(), vec![fix.clone(), fix]);
         assert_eq!(rig.station_calls(), 0);
+    }
+
+    /// Checks that pass, and move the worktree's HEAD while they run.
+    struct MovingChecks(std::path::PathBuf);
+
+    impl ProjectChecks for MovingChecks {
+        fn run(&self, _: &str, _: &str) -> CheckState {
+            commit_file(&self.0, "src/c.rs", "pub fn c() {}\n");
+            CheckState::Passed
+        }
+    }
+
+    #[test]
+    fn a_head_that_moved_while_the_checks_ran_is_not_pushed() {
+        let rig = Rig::new();
+        commit_file(&rig.world.work, "src/b.rs", "pub fn b() {}\n");
+        let checks = MovingChecks(rig.world.work.clone());
+        let shell = RealShell { interrupted: || false };
+        let git = GitHost { shell: &shell, repo: rig.world.work.clone() };
+        let env = PrepEnv {
+            git: &git,
+            pr: &rig.pr,
+            sonar: Some(&rig.sonar),
+            pusher: &rig.pusher,
+            importer: &rig.importer,
+            station: &rig.station,
+            checks: &checks,
+            store: &rig.store,
+            flow: rig.flow,
+            base: "main",
+            secrets: &[],
+            minutes_waited: 0,
+        };
+        let text = handed_back(prepare_pr(&env, SHA_WORD, 7));
+        assert!(text.contains("moved while") && text.contains("not pushed"), "{text}");
+        assert!(rig.pusher.calls.borrow().is_empty(), "nothing is pushed for a head the checks did not judge");
     }
 
     #[test]
