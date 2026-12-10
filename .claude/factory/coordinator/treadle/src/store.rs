@@ -158,6 +158,13 @@ impl fmt::Display for StoreError {
 
 impl std::error::Error for StoreError {}
 
+impl StoreError {
+    /// An error that did not come from SQLite: a row the daemon cannot read back.
+    pub(crate) fn new(message: impl Into<String>) -> StoreError {
+        StoreError(message.into())
+    }
+}
+
 impl From<rusqlite::Error> for StoreError {
     fn from(e: rusqlite::Error) -> StoreError {
         StoreError(e.to_string())
@@ -165,7 +172,7 @@ impl From<rusqlite::Error> for StoreError {
 }
 
 pub struct Store {
-    db: Connection,
+    pub(crate) db: Connection,
 }
 
 /// How long a write waits for a lock another pass holds (rusqlite's own default is 5 s; this is set on purpose).
