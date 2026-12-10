@@ -196,4 +196,26 @@ mod tests {
         assert_eq!(v["waiting"][0]["key"], "CLM-1");
         assert_eq!(v["waiting"][0]["title"], json!(null));
     }
+
+    #[test]
+    fn an_unknown_place_with_an_owner_counts_as_in_flight() {
+        let dir = TempDir::new();
+        let db = db(&dir);
+        put(&db, "p1", "CLM-1", "Banana", "implement", 100, None);
+        put(&db, "p1", "CLM-2", "Banana", "—", 100, None);
+        let o = body(&app(&dir));
+        assert_eq!(o.projects[0].in_flight, 1);
+        assert_eq!(o.projects[0].now, vec!["unknown place".to_string()]);
+    }
+
+    #[test]
+    fn a_decision_of_an_unconfigured_project_produces_no_waiting_row() {
+        let dir = TempDir::new();
+        let db = db(&dir);
+        put(&db, "other", "CLM-1", "WaitingForPerson", "implement", 100, Some("t"));
+        put(&db, "other", "CLM-2", "InReview", "merge", 100, Some("t"));
+        let o = body(&app(&dir));
+        assert!(o.waiting.is_empty());
+        assert_eq!(o.limits.in_flight.used + o.limits.prs_awaiting.used, 0);
+    }
 }

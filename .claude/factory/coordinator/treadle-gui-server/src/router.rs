@@ -86,8 +86,12 @@ fn route_key(raw: &str) -> Option<String> {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' {
-            let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
+            let hex = bytes.get(i + 1..i + 3)?;
+            // Exactly two hex digits: `from_str_radix` alone would take a leading `+`.
+            if !hex.iter().all(u8::is_ascii_hexdigit) {
+                return None;
+            }
+            out.push(u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok()?);
             i += 3;
         } else {
             out.push(bytes[i]);
@@ -163,6 +167,7 @@ pub(crate) mod support {
 
 #[cfg(test)]
 mod tests {
+    use super::route_key;
     use super::support::*;
     use crate::testdb::TempDir;
 
@@ -182,6 +187,61 @@ mod tests {
         }
         // A project name with a space, percent-encoded, still routes.
         assert_eq!(get(&app, "/api/line/my%20site").0, 200);
+    }
+
+    #[test]
+    fn route_key_decodes_once_and_validates() {
+        let hundred = "k".repeat(100);
+        let accepted = [("CLM-1", "CLM-1"), ("CLM%2D1", "CLM-1"), ("my%20site", "my site"), ("a.b_c", "a.b_c"), (hundred.as_str(), hundred.as_str())];
+        for (raw, want) in accepted {
+            assert_eq!(route_key(raw).as_deref(), Some(want), "{raw}");
+        }
+        // `%2541` decodes once to `%41`, whose `%` is not allowed.
+        let long = "k".repeat(101);
+        let huge = "k".repeat(5000);
+        for raw in [
+            "",
+            "%2e%2e",
+            "%2E%2E",
+            ".",
+            "..",
+            "%00",
+            "%2F",
+            "%2f",
+            "%5C",
+            "%FF",
+            "%C3%A9",
+            "%4",
+            "%",
+            "%zz",
+            "%+4",
+            "%-4",
+            "% 4",
+            "%2541",
+            "'",
+            "%27",
+            "a/b",
+            long.as_str(),
+            huge.as_str(),
+        ] {
+            assert_eq!(route_key(raw), None, "{raw:.20}");
+        }
+    }
+
+    #[test]
+    fn a_key_matching_only_after_a_naive_decode_is_refused_by_the_router() {
+        let dir = TempDir::new();
+        let db = db(&dir);
+        for key in ["a/b", "..", "a b'c", "x\u{0}y"] {
+            put(&db, "p1", key, "Plan", "intake", 100, Some("t"));
+        }
+        db.execute("INSERT INTO decisions (repo, project_id, identifier, place, owner, at) VALUES (?1, 'p1', 'a/b', 'Plan', 'intake', 101)", [REPO]).unwrap();
+        let app = app(&dir);
+        assert_eq!(get(&app, "/api/issue/a%2Fb").0, 404);
+        assert_eq!(get(&app, "/api/issue/a%2fb").0, 404);
+        assert_eq!(get(&app, "/api/issue/%2e%2e").0, 404);
+        assert_eq!(get(&app, "/api/issue/a%20b%27c").0, 404);
+        assert_eq!(get(&app, "/api/issue/x%00y").0, 404);
     }
 
     #[test]
