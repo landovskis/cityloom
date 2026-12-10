@@ -77,10 +77,19 @@ fn refuse_unknown(table: &toml::Table, section: &str, known: &[&str], problems: 
     }
 }
 
-/// A whole number above 0, or the default when the key is absent.
-fn whole(table: &toml::Table, section: &str, key: &str, default: u64, problems: &mut Vec<String>) -> u64 {
+/// The longest any duration setting may be: a day. A larger value is a typo, and would overflow the wake-up arithmetic.
+const MAX_SECS: u64 = 86_400;
+/// The most lock retries a wake-up may have.
+const MAX_RETRIES: u64 = 1000;
+
+/// A whole number above 0 and not above `max`, or the default when the key is absent.
+fn whole(table: &toml::Table, section: &str, key: &str, default: u64, max: u64, problems: &mut Vec<String>) -> u64 {
     match table.get(key) {
         None => default,
+        Some(toml::Value::Integer(n)) if *n > max as i64 => {
+            problems.push(format!("{section}.{key} must not be above {max}"));
+            default
+        }
         Some(toml::Value::Integer(n)) if *n > 0 => *n as u64,
         Some(_) => {
             problems.push(format!("{section}.{key} must be a whole number above 0"));
@@ -110,13 +119,13 @@ pub fn parse_daemon(section: Option<&toml::Value>) -> Result<DaemonConfig, Vec<S
     let d = DaemonConfig::default();
     let mut problems = Vec::new();
     refuse_unknown(table, "daemon", &DAEMON_KEYS, &mut problems);
-    let mut w = |key: &str, default: u64| whole(table, "daemon", key, default, &mut problems);
+    let lock_retry_max = whole(table, "daemon", "lock_retry_max", u64::from(d.lock_retry_max), MAX_RETRIES, &mut problems);
+    let mut w = |key: &str, default: u64| whole(table, "daemon", key, default, MAX_SECS, &mut problems);
     let sweep_secs = w("sweep_secs", d.sweep_secs);
     let merge_window_secs = w("merge_window_secs", d.merge_window_secs);
     let merge_window_cap_secs = w("merge_window_cap_secs", d.merge_window_cap_secs);
     let grace_secs = w("grace_secs", d.grace_secs);
     let lock_retry_secs = w("lock_retry_secs", d.lock_retry_secs);
-    let lock_retry_max = w("lock_retry_max", u64::from(d.lock_retry_max));
     let deadlines = Deadlines {
         deploy: w("deadline_deploy_secs", d.deadlines.deploy),
         merge: w("deadline_merge_secs", d.deadlines.merge),
@@ -174,7 +183,7 @@ pub fn parse_hooks(section: Option<&toml::Value>, root: &Path) -> Result<Option<
             "main".to_string()
         }
     };
-    let silent_secs = whole(table, "hooks", "silent_secs", 1800, &mut problems);
+    let silent_secs = whole(table, "hooks", "silent_secs", 1800, MAX_SECS, &mut problems);
     let capture = match table.get("capture") {
         None => false,
         Some(toml::Value::Boolean(b)) => *b,
@@ -251,6 +260,20 @@ mod tests {
         assert_eq!((set.sweep_secs, set.lock_retry_max, set.deadlines.merge, set.deadlines.deploy), (5, 2, 9, 1800));
         let hooks = parse_hooks(Some(&table(GOOD_HOOKS)), Path::new("/r")).unwrap().unwrap();
         assert_eq!((hooks.listen_port, hooks.silent_secs, hooks.default_branch.as_str(), hooks.capture), (8731, 1800, "main", false));
+    }
+
+    #[test]
+    fn huge_values_are_refused() {
+        assert_eq!(parse_daemon(Some(&table("sweep_secs = 86401\n"))).unwrap_err(), ["daemon.sweep_secs must not be above 86400"]);
+        assert_eq!(
+            parse_daemon(Some(&table("deadline_merge_secs = 9223372036854775807\n"))).unwrap_err(),
+            ["daemon.deadline_merge_secs must not be above 86400"]
+        );
+        assert_eq!(parse_daemon(Some(&table("lock_retry_max = 1001\n"))).unwrap_err(), ["daemon.lock_retry_max must not be above 1000"]);
+        let ok = parse_daemon(Some(&table("sweep_secs = 86400\nlock_retry_max = 1000\ndeadline_implement_secs = 86400\n"))).unwrap();
+        assert_eq!((ok.sweep_secs, ok.lock_retry_max, ok.deadlines.implement), (86_400, 1000, 86_400));
+        let hooks = format!("{GOOD_HOOKS}silent_secs = 86401\n");
+        assert_eq!(parse_hooks(Some(&table(&hooks)), Path::new("/r")).unwrap_err(), ["hooks.silent_secs must not be above 86400"]);
     }
 
     #[test]

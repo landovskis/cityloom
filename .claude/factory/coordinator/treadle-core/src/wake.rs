@@ -110,7 +110,7 @@ pub fn merge_into(queue: &[Pending], new: Wake, now: i64, w: Window) -> (Vec<Pen
     let mut out = queue.to_vec();
 
     if let Some(row) = out.iter_mut().find(|p| p.wake.same_key(&new)) {
-        let moved = (now + w.delay).min(row.queued_at + w.cap);
+        let moved = now.saturating_add(w.delay).min(row.queued_at.saturating_add(w.cap));
         row.not_before = row.not_before.max(moved);
         let updated = row.clone();
         return (out, Merge::Updated(updated));
@@ -121,7 +121,7 @@ pub fn merge_into(queue: &[Pending], new: Wake, now: i64, w: Window) -> (Vec<Pen
     let before = out.len();
     out.retain(|p| !new.covers(&p.wake));
     let absorbed = out.len() != before;
-    let row = Pending { wake: new, queued_at: now, not_before: now + w.delay };
+    let row = Pending { wake: new, queued_at: now, not_before: now.saturating_add(w.delay) };
     out.push(row.clone());
     (out, if absorbed { Merge::Absorbed } else { Merge::Added(row) })
 }
@@ -239,6 +239,18 @@ mod tests {
 
     fn feed(queue: Vec<Pending>, w: Wake, now: i64) -> (Vec<Pending>, Merge) {
         merge_into(&queue, w, now, W)
+    }
+
+    #[test]
+    fn a_window_of_i64_max_does_not_overflow() {
+        let huge = Window { delay: i64::MAX, cap: i64::MAX };
+        let w = wake(LoopKind::Intake, Some("p"), None);
+        let (q, m) = merge_into(&[], w.clone(), i64::MAX, huge);
+        assert!(matches!(m, Merge::Added(ref p) if p.not_before == i64::MAX));
+        let (_, m) = merge_into(&q, w, i64::MAX - 1, huge);
+        assert!(matches!(m, Merge::Updated(_)));
+        let (_, m) = merge_into(&[], wake(LoopKind::Merge, None, None), 5, huge);
+        assert!(matches!(m, Merge::Added(ref p) if p.not_before == i64::MAX));
     }
 
     #[test]
