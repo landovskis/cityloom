@@ -160,9 +160,69 @@ pub fn woke_from_sleep(prev_wall: i64, prev_mono_ms: u64, wall: i64, mono_ms: u6
     wall_ms - mono_ms > i128::from(slack_secs) * 1000
 }
 
+/// Whether a webhook source counts as silent: a sweep found changes (so something happened that a delivery should
+/// have announced) yet the source has been quiet for more than `silent_secs`. The quiet time runs from its last
+/// delivery, or from `started_at` when it never delivered (never heard counts from start-up). A clock behind the last
+/// delivery is not silence.
+pub fn silent(last_delivery: Option<i64>, started_at: i64, sweep_found_changes: bool, now: i64, silent_secs: u64) -> bool {
+    let since = last_delivery.unwrap_or(started_at);
+    // i128 holds any difference of two i64 and any u64, so nothing here overflows.
+    sweep_found_changes && i128::from(now) - i128::from(since) > i128::from(silent_secs)
+}
+
+/// Whether to warn about a silent source now: never warned, or a full `silent_secs` since the last warning (once per
+/// window). A clock stepped back past the window also warns, so a bad clock never silences the warning for good.
+pub fn should_warn(last_warned: Option<i64>, now: i64, silent_secs: u64) -> bool {
+    let Some(last) = last_warned else { return true };
+    let elapsed = i128::from(now) - i128::from(last);
+    let window = i128::from(silent_secs);
+    elapsed >= window || -elapsed > window
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn silent_table() {
+        // (last_delivery, started_at, found, now, secs, want)
+        let rows: [(Option<i64>, i64, bool, i64, u64, bool); 8] = [
+            (Some(100), 0, true, 1100, 900, true),
+            (Some(100), 0, true, 1000, 900, false), // exactly the window is not yet silent
+            (Some(100), 0, false, 5000, 900, false),
+            (None, 0, true, 901, 900, true),
+            (None, 0, true, 900, 900, false),
+            (Some(5000), 0, true, 100, 900, false), // clock behind the last delivery
+            (Some(100), 0, true, 100, 0, false),
+            (Some(100), 0, true, 101, 0, true),
+        ];
+        for (ld, st, f, now, secs, want) in rows {
+            assert_eq!(silent(ld, st, f, now, secs), want, "{ld:?} {st} {f} {now} {secs}");
+        }
+    }
+
+    #[test]
+    fn should_warn_table() {
+        assert!(should_warn(None, 10, 900));
+        assert!(!should_warn(Some(100), 999, 900));
+        assert!(should_warn(Some(100), 1000, 900));
+        assert!(!should_warn(Some(100), 50, 900)); // a small step back stays quiet
+        assert!(should_warn(Some(5000), 100, 900)); // a step back past the window warns
+    }
+
+    #[test]
+    fn silent_never_panics_on_extreme_values() {
+        for a in [i64::MIN, -1, 0, 1, i64::MAX] {
+            for b in [i64::MIN, 0, i64::MAX] {
+                for secs in [0, 1, u64::MAX] {
+                    let _ = silent(Some(a), b, true, a, secs);
+                    let _ = silent(None, b, true, a, secs);
+                    let _ = should_warn(Some(a), b, secs);
+                    let _ = should_warn(None, b, secs);
+                }
+            }
+        }
+    }
 
     #[test]
     fn backoff_secs_table() {
