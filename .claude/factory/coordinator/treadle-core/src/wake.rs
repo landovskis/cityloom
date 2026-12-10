@@ -1,0 +1,253 @@
+//! The daemon's wake-up queue rules: what a new wake-up does to the rows that
+//! are queued and not yet taken. No I/O and no clock; time is seconds passed in.
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LoopKind {
+    Deploy,
+    Merge,
+    Intake,
+    Implement,
+}
+
+impl LoopKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            LoopKind::Deploy => "deploy",
+            LoopKind::Merge => "merge",
+            LoopKind::Intake => "intake",
+            LoopKind::Implement => "implement",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<LoopKind> {
+        match s {
+            "deploy" => Some(LoopKind::Deploy),
+            "merge" => Some(LoopKind::Merge),
+            "intake" => Some(LoopKind::Intake),
+            "implement" => Some(LoopKind::Implement),
+            _ => None,
+        }
+    }
+
+    /// Deploy and merge run once for every project.
+    pub fn is_global(self) -> bool {
+        matches!(self, LoopKind::Deploy | LoopKind::Merge)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    Sweep,
+    Linear,
+    Github,
+    Start,
+    Manual,
+}
+
+/// A request to run a loop: the whole loop (`issue` None), for one project or
+/// for every project (`project` None).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Wake {
+    pub kind: LoopKind,
+    pub project: Option<String>,
+    pub issue: Option<String>,
+    pub reason: Reason,
+}
+
+impl Wake {
+    /// Global kinds drop their project and issue.
+    pub fn normalised(mut self) -> Wake {
+        if self.kind.is_global() {
+            self.project = None;
+            self.issue = None;
+        }
+        self
+    }
+
+    fn same_key(&self, other: &Wake) -> bool {
+        self.kind == other.kind && self.project == other.project && self.issue == other.issue
+    }
+
+    /// Whether this whole-loop wake makes `other` redundant: same kind, this
+    /// one names no issue, and its project is `None` or `other`'s.
+    fn covers(&self, other: &Wake) -> bool {
+        self.kind == other.kind && self.issue.is_none() && (self.project.is_none() || self.project == other.project)
+    }
+}
+
+/// A queued row that no worker has taken.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pending {
+    pub wake: Wake,
+    pub queued_at: i64,
+    pub not_before: i64,
+}
+
+/// The merge window: the delay a wake-up waits for company, and the most it
+/// may be pushed from its first queueing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Window {
+    pub delay: i64,
+    pub cap: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Merge {
+    /// A whole-loop row was added and replaced queued rows it covers.
+    Absorbed,
+    /// The row with the same key moved its `not_before`.
+    Updated(Pending),
+    /// A new row was queued.
+    Added(Pending),
+    /// A queued whole-loop row already covers the wake-up.
+    Dropped,
+}
+
+/// The queue after `new` arrives at `now`, and what happened. `queue` holds
+/// only rows not yet taken; a taken row never absorbs or delays a wake-up.
+pub fn merge_into(queue: &[Pending], new: Wake, now: i64, w: Window) -> (Vec<Pending>, Merge) {
+    let new = new.normalised();
+    let mut out = queue.to_vec();
+
+    if let Some(row) = out.iter_mut().find(|p| p.wake.same_key(&new)) {
+        let moved = (now + w.delay).min(row.queued_at + w.cap);
+        row.not_before = row.not_before.max(moved);
+        let updated = row.clone();
+        return (out, Merge::Updated(updated));
+    }
+    if out.iter().any(|p| p.wake.covers(&new)) {
+        return (out, Merge::Dropped);
+    }
+    let before = out.len();
+    out.retain(|p| !new.covers(&p.wake));
+    let absorbed = out.len() != before;
+    let row = Pending { wake: new, queued_at: now, not_before: now + w.delay };
+    out.push(row.clone());
+    (out, if absorbed { Merge::Absorbed } else { Merge::Added(row) })
+}
+
+/// The index of the oldest-queued row of `kind` that is due at `now`.
+pub fn next_due(queue: &[Pending], kind: LoopKind, now: i64) -> Option<usize> {
+    queue.iter().enumerate().filter(|(_, p)| p.wake.kind == kind && p.not_before <= now).min_by_key(|(_, p)| p.queued_at).map(|(i, _)| i)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const W: Window = Window { delay: 3, cap: 30 };
+
+    fn wake(kind: LoopKind, project: Option<&str>, issue: Option<&str>) -> Wake {
+        Wake { kind, project: project.map(String::from), issue: issue.map(String::from), reason: Reason::Linear }
+    }
+
+    fn feed(queue: Vec<Pending>, w: Wake, now: i64) -> (Vec<Pending>, Merge) {
+        merge_into(&queue, w, now, W)
+    }
+
+    #[test]
+    fn kind_names_round_trip() {
+        for k in [LoopKind::Deploy, LoopKind::Merge, LoopKind::Intake, LoopKind::Implement] {
+            assert_eq!(LoopKind::parse(k.name()), Some(k));
+        }
+        assert_eq!(LoopKind::parse("other"), None);
+    }
+
+    #[test]
+    fn same_issue_moves_not_before_but_never_past_cap() {
+        let w = wake(LoopKind::Implement, Some("p"), Some("CLM-1"));
+        let (q, m) = feed(vec![], w.clone(), 100);
+        assert!(matches!(m, Merge::Added(ref p) if p.not_before == 103));
+        let (q, m) = feed(q, w.clone(), 102);
+        assert!(matches!(m, Merge::Updated(ref p) if p.not_before == 105 && p.queued_at == 100));
+        let (q, m) = feed(q, w.clone(), 125);
+        assert!(matches!(m, Merge::Updated(ref p) if p.not_before == 128));
+        let (q, m) = feed(q, w, 129);
+        assert!(matches!(m, Merge::Updated(ref p) if p.not_before == 130));
+        assert_eq!(q.len(), 1);
+    }
+
+    #[test]
+    fn a_burst_of_100_events_for_one_issue_is_one_row() {
+        let w = wake(LoopKind::Intake, Some("p"), Some("CLM-1"));
+        let mut q = vec![];
+        for i in 0..100 {
+            q = feed(q, w.clone(), 1000 + i / 10).0;
+        }
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0].queued_at, 1000);
+    }
+
+    #[test]
+    fn whole_loop_row_absorbs_queued_issue_rows() {
+        let mut q = vec![];
+        for i in ["CLM-1", "CLM-2"] {
+            q = feed(q, wake(LoopKind::Implement, Some("p"), Some(i)), 10).0;
+        }
+        let (q, m) = feed(q, wake(LoopKind::Implement, Some("p"), None), 11);
+        assert_eq!(m, Merge::Absorbed);
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0].wake.issue, None);
+    }
+
+    #[test]
+    fn issue_arriving_under_a_whole_loop_row_is_dropped() {
+        let (q, _) = feed(vec![], wake(LoopKind::Implement, Some("p"), None), 10);
+        let (q2, m) = feed(q.clone(), wake(LoopKind::Implement, Some("p"), Some("CLM-1")), 11);
+        assert_eq!(m, Merge::Dropped);
+        assert_eq!(q2, q);
+    }
+
+    #[test]
+    fn a_whole_loop_row_for_one_project_leaves_other_projects_alone() {
+        let (q, _) = feed(vec![], wake(LoopKind::Implement, Some("p"), None), 10);
+        let (q, m) = feed(q, wake(LoopKind::Implement, Some("q"), Some("CLM-1")), 11);
+        assert!(matches!(m, Merge::Added(_)));
+        let (q, m) = feed(q, wake(LoopKind::Intake, Some("p"), Some("CLM-2")), 12);
+        assert!(matches!(m, Merge::Added(_)));
+        assert_eq!(q.len(), 3);
+        let (q, _) = feed(q, wake(LoopKind::Implement, Some("p"), None), 13);
+        assert_eq!(q.len(), 3);
+    }
+
+    #[test]
+    fn a_null_project_row_covers_every_project() {
+        let (q, _) = feed(vec![], wake(LoopKind::Intake, Some("p"), Some("CLM-1")), 10);
+        let (q, _) = feed(q, wake(LoopKind::Implement, Some("p"), Some("CLM-9")), 10);
+        let (q, m) = feed(q, wake(LoopKind::Intake, None, None), 11);
+        assert_eq!(m, Merge::Absorbed);
+        assert_eq!(q.len(), 2);
+        let (q, m) = feed(q, wake(LoopKind::Intake, Some("z"), Some("CLM-3")), 12);
+        assert_eq!(m, Merge::Dropped);
+        let (_, m) = feed(q, wake(LoopKind::Intake, Some("z"), None), 12);
+        assert_eq!(m, Merge::Dropped);
+    }
+
+    #[test]
+    fn global_kinds_drop_project_and_issue() {
+        let w = wake(LoopKind::Merge, Some("p"), Some("CLM-1")).normalised();
+        assert_eq!((w.project.clone(), w.issue.clone()), (None, None));
+        let kept = wake(LoopKind::Intake, Some("p"), Some("CLM-1")).normalised();
+        assert_eq!(kept.project.as_deref(), Some("p"));
+        let (q, _) = feed(vec![], wake(LoopKind::Deploy, Some("p"), Some("CLM-1")), 10);
+        let (q, m) = feed(q, wake(LoopKind::Deploy, Some("r"), None), 11);
+        assert!(matches!(m, Merge::Updated(_)));
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0].wake.project, None);
+    }
+
+    #[test]
+    fn next_due_skips_rows_not_yet_due_and_other_kinds() {
+        let row = |kind, issue, queued_at, not_before| Pending { wake: wake(kind, Some("p"), Some(issue)), queued_at, not_before };
+        let q = vec![
+            row(LoopKind::Intake, "a", 5, 100),
+            row(LoopKind::Implement, "b", 1, 10),
+            row(LoopKind::Intake, "c", 20, 30),
+            row(LoopKind::Intake, "d", 10, 30),
+        ];
+        assert_eq!(next_due(&q, LoopKind::Intake, 29), None);
+        assert_eq!(next_due(&q, LoopKind::Intake, 30), Some(3));
+        assert_eq!(next_due(&q, LoopKind::Implement, 30), Some(1));
+        assert_eq!(next_due(&q, LoopKind::Merge, 30), None);
+    }
+}
