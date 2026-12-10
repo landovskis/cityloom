@@ -20,6 +20,11 @@ pub trait Clock: Send + Sync {
     fn wall(&self) -> i64;
     /// Milliseconds on a monotonic clock that does not count system sleep.
     fn mono_ms(&self) -> u64;
+    /// Both readings as one pair. The scheduler uses this, so a clock that can read them together never shows it
+    /// a wall time and a monotonic time from different moments.
+    fn now_pair(&self) -> (i64, u64) {
+        (self.wall(), self.mono_ms())
+    }
 }
 
 /// The real clocks. `Instant` is the monotonic clock that does not advance while the machine sleeps (on macOS it
@@ -84,7 +89,7 @@ fn schedule(db_path: &Path, loops: &[LoopKind], cfg: &DaemonConfig, clock: &dyn 
     let window = Window { delay: i64::try_from(cfg.merge_window_secs).unwrap_or(i64::MAX), cap: i64::try_from(cfg.merge_window_cap_secs).unwrap_or(i64::MAX) };
     let mut store: Option<Store> = None;
     let mut started = false;
-    let mut prev = (clock.wall(), clock.mono_ms());
+    let mut prev = clock.now_pair();
     while !stop.load(Ordering::SeqCst) {
         let Some(s) = &store else {
             match Store::open(db_path) {
@@ -93,7 +98,7 @@ fn schedule(db_path: &Path, loops: &[LoopKind], cfg: &DaemonConfig, clock: &dyn 
             }
             continue;
         };
-        let now = (clock.wall(), clock.mono_ms());
+        let now = clock.now_pair();
         let result = if started { tick(s, loops, cfg, now, prev, window) } else { sweep(s, loops, now.0, window, Reason::Start).map(|()| true) };
         match result {
             Ok(swept) => {
@@ -150,7 +155,7 @@ fn pause(stop: &AtomicBool, total: Duration) {
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;
-    use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+    use std::sync::atomic::Ordering;
     use std::time::Instant;
 
     use super::*;
@@ -159,35 +164,38 @@ mod tests {
 
     const NOW: Window = Window { delay: 0, cap: 0 };
 
-    struct FakeClock {
-        wall: AtomicI64,
-        mono: AtomicU64,
-    }
+    /// Wall and monotonic time under one lock, so a tick never sees one moved without the other.
+    struct FakeClock(Mutex<(i64, u64)>);
 
     impl FakeClock {
         fn new(wall: i64) -> Arc<FakeClock> {
-            Arc::new(FakeClock { wall: AtomicI64::new(wall), mono: AtomicU64::new(0) })
+            Arc::new(FakeClock(Mutex::new((wall, 0))))
         }
 
         /// Time passes normally: both clocks move.
         fn advance(&self, secs: i64) {
-            self.wall.fetch_add(secs, Ordering::SeqCst);
-            self.mono.fetch_add(u64::try_from(secs).unwrap() * 1000, Ordering::SeqCst);
+            let mut t = self.0.lock().unwrap();
+            t.0 += secs;
+            t.1 += u64::try_from(secs).unwrap() * 1000;
         }
 
         /// The machine slept: only the wall clock moves.
         fn sleep(&self, secs: i64) {
-            self.wall.fetch_add(secs, Ordering::SeqCst);
+            self.0.lock().unwrap().0 += secs;
         }
     }
 
     impl Clock for FakeClock {
         fn wall(&self) -> i64 {
-            self.wall.load(Ordering::SeqCst)
+            self.0.lock().unwrap().0
         }
 
         fn mono_ms(&self) -> u64 {
-            self.mono.load(Ordering::SeqCst)
+            self.0.lock().unwrap().1
+        }
+
+        fn now_pair(&self) -> (i64, u64) {
+            *self.0.lock().unwrap()
         }
     }
 
@@ -286,9 +294,26 @@ mod tests {
         let clock = FakeClock::new(1000);
         let r = Running::start(&path, &[LoopKind::Merge], clock.clone());
         wait_until("the start-up sweep", || s.last_sweep(LoopKind::Merge).unwrap() == Some(1000));
+        let (_, first) = s.take_due(LoopKind::Merge, 1000).unwrap().unwrap();
+        assert_eq!(first.reason, Reason::Start);
         // 300 s of wall time with no monotonic time: past the 60 s slack, short of the 600 s interval.
         clock.sleep(300);
         wait_until("the wake sweep", || s.last_sweep(LoopKind::Merge).unwrap() == Some(1300));
+        r.stop();
+        let (_, woken) = s.take_due(LoopKind::Merge, 1300).unwrap().unwrap();
+        assert_eq!(woken.reason, Reason::Sweep);
+    }
+
+    #[test]
+    fn one_wake_from_sleep_sweeps_once_not_every_tick() {
+        let (_d, path, s) = open();
+        let clock = FakeClock::new(1000);
+        let r = Running::start(&path, &[LoopKind::Merge], clock.clone());
+        wait_until("the start-up sweep", || r.notify.epoch() >= 1);
+        clock.sleep(300);
+        wait_until("the wake sweep", || r.notify.epoch() >= 2 && s.last_sweep(LoopKind::Merge).unwrap() == Some(1300));
+        std::thread::sleep(Duration::from_millis(3500)); // several ticks with the clocks steady
+        assert_eq!(r.notify.epoch(), 2, "start-up and the one wake, nothing since");
         r.stop();
     }
 
