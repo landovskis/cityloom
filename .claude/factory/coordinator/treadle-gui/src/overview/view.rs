@@ -4,8 +4,9 @@
 use leptos::prelude::*;
 use treadle_api::Overview;
 
-use crate::overview::vm::{LimitsVm, OverviewPage, OverviewVm, ProjectCard, WaitingItem, page};
+use crate::overview::vm::{OverviewPage, OverviewVm, ProjectCard, WaitingItem, page};
 use crate::shared::browser::use_feed;
+use crate::shared::limits::LimitsRow;
 use crate::shared::text::show;
 use crate::shared::widgets::{FreshnessLine, Notice};
 
@@ -69,26 +70,6 @@ fn ProjectCardView(card: ProjectCard) -> impl IntoView {
             <h4>"Now"</h4>
             {now}
         </li>
-    }
-}
-
-#[component]
-fn LimitsRow(limits: LimitsVm) -> impl IntoView {
-    let reason = (!limits.merging_reason.is_empty()).then(|| view! { <span class="detail">{show(&limits.merging_reason)}</span> });
-    view! {
-        <dl class="limits card">
-            <dt>"In flight"</dt>
-            <dd class="mono">{limits.in_flight}</dd>
-            <dt>"PRs awaiting"</dt>
-            <dd class="mono">{limits.prs_awaiting}</dd>
-            <dt>"Merging"</dt>
-            <dd>
-                <span class="chip mono">{limits.merging}</span>
-                {reason}
-            </dd>
-            <dt>"Heavy builds"</dt>
-            <dd class="mono">{limits.heavy_builds}</dd>
-        </dl>
     }
 }
 

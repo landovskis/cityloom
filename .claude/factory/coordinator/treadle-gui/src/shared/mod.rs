@@ -5,6 +5,7 @@ pub mod app;
 pub mod banner;
 pub mod browser;
 pub mod feed;
+pub mod limits;
 pub mod nav;
 pub mod ports;
 pub mod router;

@@ -4,12 +4,11 @@ use treadle_api::{Counted, Overview, Waiting};
 
 use crate::shared::banner::{Freshness, freshness};
 use crate::shared::feed::Feed;
+use crate::shared::limits::{LimitsVm, limits_vm};
 use crate::shared::router::Route;
 
 /// Shown on rows that wait for an approval. Plain text: nothing here approves anything.
 pub const APPROVE_ON_GITHUB: &str = "Approve on GitHub";
-
-const NOT_RECORDED: &str = "Not recorded yet";
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct OverviewPage {
@@ -42,16 +41,6 @@ pub struct ProjectCard {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct LimitsVm {
-    pub in_flight: String,
-    pub prs_awaiting: String,
-    /// "Held", "Clear" or "Not recorded yet".
-    pub merging: &'static str,
-    pub merging_reason: String,
-    pub heavy_builds: String,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct WaitingItem {
     pub key: String,
     /// The title, or the key when there is none.
@@ -76,13 +65,8 @@ fn ratio(c: Counted) -> String {
 
 impl OverviewVm {
     pub fn from_api(overview: &Overview) -> OverviewVm {
-        let limits = &overview.limits;
         // Each project's loops count against the shared in-flight limit.
-        let of = limits.in_flight.of;
-        let (merging, merging_reason) = match &limits.merging {
-            Some(note) => (if note.held { "Held" } else { "Clear" }, note.reason.clone()),
-            None => (NOT_RECORDED, String::new()),
-        };
+        let of = overview.limits.in_flight.of;
         OverviewVm {
             freshness: freshness(&overview.fresh),
             projects: overview
@@ -98,13 +82,7 @@ impl OverviewVm {
                     now: p.now.clone(),
                 })
                 .collect(),
-            limits: LimitsVm {
-                in_flight: ratio(limits.in_flight),
-                prs_awaiting: ratio(limits.prs_awaiting),
-                merging,
-                merging_reason,
-                heavy_builds: limits.heavy_builds.map_or_else(|| NOT_RECORDED.to_string(), ratio),
-            },
+            limits: limits_vm(&overview.limits),
             waiting: overview
                 .waiting
                 .iter()
