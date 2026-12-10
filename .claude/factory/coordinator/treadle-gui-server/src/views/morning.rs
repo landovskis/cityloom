@@ -17,7 +17,8 @@ fn attempt_text(outcome: &str) -> &'static str {
         "succeeded" => "succeeded",
         "limit_reached" => "hit a usage limit",
         "login_error" => "could not log in",
-        _ => "failed",
+        "failed" => "failed",
+        _ => "ended with an outcome this version does not know",
     }
 }
 
@@ -134,5 +135,31 @@ mod tests {
         let db = db(&dir);
         put(&db, "p1", "CLM-1", "WaitingForPerson", "implement", 9_900, None);
         assert_eq!(body(&app(&dir)).summary, "1 thing needs you before the line moves again.");
+    }
+
+    #[test]
+    fn each_known_outcome_has_its_words_and_an_unknown_one_is_not_called_failed() {
+        let dir = TempDir::new();
+        let db = db(&dir);
+        for (n, outcome) in ["succeeded", "limit_reached", "login_error", "failed", "banana"].iter().enumerate() {
+            db.execute(
+                "INSERT INTO station_attempts (repo, issue, station, provider, sandbox, outcome, detail, started_at, ended_at) VALUES (?1, 'CLM-1', 'build', 'claude', 'x', ?2, '', 1, ?3)",
+                params![REPO, outcome, 100 + n as i64],
+            )
+            .unwrap();
+        }
+        let m = body(&app(&dir));
+        let texts: Vec<_> = m.since.iter().rev().map(|e| e.text.as_str()).collect();
+        assert_eq!(
+            texts,
+            [
+                "CLM-1 build with claude succeeded.",
+                "CLM-1 build with claude hit a usage limit.",
+                "CLM-1 build with claude could not log in.",
+                "CLM-1 build with claude failed.",
+                "CLM-1 build with claude ended with an outcome this version does not know.",
+            ]
+        );
+        assert!(!texts[4].contains("banana"));
     }
 }
