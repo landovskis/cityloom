@@ -191,23 +191,30 @@ pub fn parse_hooks(section: Option<&toml::Value>, root: &Path) -> Result<Option<
     }
 }
 
-/// Reads a secret file for the receiver: refuses a file that is missing, unreadable, empty (after one trailing newline)
+/// Reads a secret file for the receiver: refuses a file that is missing, unreadable, empty (after one trailing newline, `\n` or `\r\n`)
 /// or that group or others can reach. An error names the path and never the contents.
 #[cfg_attr(not(test), expect(dead_code))] // the receiver (a later task) reads the secrets; remove this then
 pub fn read_secret_0600(path: &Path) -> Result<Vec<u8>, String> {
+    use std::io::Read;
     use std::os::unix::fs::PermissionsExt;
     let shown = path.display();
-    let meta = std::fs::metadata(path).map_err(|e| match e.kind() {
+    // Open first and judge the handle, so the file checked is the file read.
+    let mut file = std::fs::File::open(path).map_err(|e| match e.kind() {
         std::io::ErrorKind::NotFound => format!("secret file {shown} is missing"),
         _ => format!("secret file {shown} cannot be read: {e}"),
     })?;
+    let meta = file.metadata().map_err(|e| format!("secret file {shown} cannot be read: {e}"))?;
     let mode = meta.permissions().mode() & 0o777;
     if mode & 0o077 != 0 {
         return Err(format!("secret file {shown} must have mode 0600, not {mode:04o}"));
     }
-    let mut bytes = std::fs::read(path).map_err(|e| format!("secret file {shown} cannot be read: {e}"))?;
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(|e| format!("secret file {shown} cannot be read: {e}"))?;
     if bytes.last() == Some(&b'\n') {
         bytes.pop();
+        if bytes.last() == Some(&b'\r') {
+            bytes.pop();
+        }
     }
     if bytes.is_empty() {
         return Err(format!("secret file {shown} is empty"));
@@ -313,6 +320,14 @@ mod tests {
         fs::write(&path, b"\n").unwrap();
         assert!(read_secret_0600(&path).unwrap_err().contains("empty"));
         assert!(read_secret_0600(&dir.path().join("missing")).unwrap_err().contains("missing"));
+    }
+
+    #[test]
+    fn secret_file_of_only_a_crlf_is_empty() {
+        let (_dir, path) = secret(0o600, b"\r\n");
+        assert!(read_secret_0600(&path).unwrap_err().contains("empty"));
+        let (_dir, path) = secret(0o600, b"abc\r\n");
+        assert_eq!(read_secret_0600(&path).unwrap(), b"abc");
     }
 
     #[test]
