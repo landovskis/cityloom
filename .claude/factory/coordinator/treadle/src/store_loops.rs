@@ -9,7 +9,6 @@ use crate::store::{Store, StoreError};
 
 /// How a run ended, as the loop's state records it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[cfg_attr(not(test), expect(dead_code))] // the daemon's workers use it
 pub enum Recorded {
     Ok,
     Errors,
@@ -31,7 +30,6 @@ impl Recorded {
 }
 
 /// One `daemon_loops` row; `None` fields were never set.
-#[cfg_attr(not(test), expect(dead_code))] // the daemon's workers and status read it
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoopState {
     pub consecutive_timeouts: u32,
@@ -49,7 +47,6 @@ fn until(now: i64, streak: u32) -> i64 {
 
 impl Store {
     /// The loop's persisted state, or `None` when it never ran.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's workers and status call it
     pub fn loop_state(&self, kind: LoopKind) -> Result<Option<LoopState>, StoreError> {
         let state = self
             .db
@@ -74,7 +71,6 @@ impl Store {
     }
 
     /// Notes that `kind` was swept at `now`.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's scheduler calls it
     pub fn record_sweep(&self, kind: LoopKind, now: i64) -> Result<(), StoreError> {
         self.db.execute(
             "INSERT INTO daemon_loops (kind, last_sweep) VALUES (?1, ?2)
@@ -85,14 +81,12 @@ impl Store {
     }
 
     /// When `kind` was last swept; `None` until the first sweep.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's scheduler calls it
     pub fn last_sweep(&self, kind: LoopKind) -> Result<Option<i64>, StoreError> {
         let last = self.db.query_row("SELECT last_sweep FROM daemon_loops WHERE kind = ?1", [kind.name()], |r| r.get(0)).optional()?;
         Ok(last.flatten())
     }
 
     /// Notes that a run of `kind` began at `now`.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's workers call it
     pub fn record_run_start(&self, kind: LoopKind, now: i64) -> Result<(), StoreError> {
         self.db.execute(
             "INSERT INTO daemon_loops (kind, last_run_started) VALUES (?1, ?2)
@@ -104,7 +98,6 @@ impl Store {
 
     /// Notes that a run of `kind` ended at `now`. A clean run (`Ok`, `Errors`, `Refused`) resets both streaks and
     /// clears the back-off; a panic extends the panic streak and backs the loop off; a busy lock changes neither.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's workers call it
     pub fn record_run_end(&self, kind: LoopKind, now: i64, how: Recorded) -> Result<(), StoreError> {
         let tx = rusqlite::Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         tx.execute("INSERT OR IGNORE INTO daemon_loops (kind) VALUES (?1)", [kind.name()])?;
@@ -134,7 +127,6 @@ impl Store {
 
     /// Counts one more timeout in a row for `kind` and backs it off. Returns the streak. The watchdog calls it
     /// before the daemon exits, so the next start still knows.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's watchdog calls it
     pub fn bump_timeouts(&self, kind: LoopKind, now: i64) -> Result<u32, StoreError> {
         let tx = rusqlite::Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         tx.execute("INSERT OR IGNORE INTO daemon_loops (kind) VALUES (?1)", [kind.name()])?;

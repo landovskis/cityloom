@@ -87,7 +87,6 @@ fn parse_reason(s: &str) -> Result<Reason, StoreError> {
 impl Store {
     /// Queues `wake`, merging it with the queued rows of its kind (see `merge_into`) and writing the result back
     /// in one immediate transaction, so the receiver and the scheduler cannot interleave.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's receiver and scheduler call it
     pub fn enqueue(&self, wake: Wake, now: i64, w: Window) -> Result<Merge, StoreError> {
         let wake = wake.normalised();
         let kind = wake.kind;
@@ -146,7 +145,6 @@ impl Store {
 
     /// Takes the oldest-queued due row of `kind` and marks it taken. One immediate transaction, so two workers
     /// never take the same row.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's workers call it
     pub fn take_due(&self, kind: LoopKind, now: i64) -> Result<Option<(i64, Wake)>, StoreError> {
         let tx = rusqlite::Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let row = tx
@@ -166,7 +164,6 @@ impl Store {
     }
 
     /// Marks a taken row done.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's workers call it
     pub fn finish(&self, id: i64, now: i64) -> Result<(), StoreError> {
         self.db.execute("UPDATE wakeups SET done_at = ?1 WHERE id = ?2", params![now, id])?;
         Ok(())
@@ -174,7 +171,6 @@ impl Store {
 
     /// Puts a taken row back, to run `retry_secs` from `now`, because the loop's lock was busy. Returns `false`,
     /// with the row done, when this would be the `max`th attempt.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's workers call it
     pub fn requeue_busy(&self, id: i64, now: i64, retry_secs: u64, max: u32) -> Result<bool, StoreError> {
         let tx = rusqlite::Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let attempts: i64 = tx.query_row("SELECT attempts FROM wakeups WHERE id = ?1", [id], |r| r.get(0))?;
@@ -191,7 +187,6 @@ impl Store {
 
     /// At daemon start: each row a dead daemon had taken but not finished runs again once, at once. A row already
     /// requeued by an earlier start-up (`restarts` >= 1) is marked done instead. Returns how many were requeued.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon calls it at start-up
     pub fn requeue_taken_at_start(&self, now: i64) -> Result<u32, StoreError> {
         let tx = rusqlite::Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         tx.execute("UPDATE wakeups SET done_at = ?1 WHERE taken_at IS NOT NULL AND done_at IS NULL AND restarts >= 1", [now])?;
@@ -202,7 +197,6 @@ impl Store {
     }
 
     /// Deletes done wake-ups finished, and delivery keys received, before `cutoff`. Returns the rows deleted.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's sweep calls it
     pub fn purge_older_than(&self, cutoff: i64) -> Result<u32, StoreError> {
         let tx = rusqlite::Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;
         let wakeups = tx.execute("DELETE FROM wakeups WHERE done_at IS NOT NULL AND done_at < ?1", [cutoff])?;
@@ -213,13 +207,11 @@ impl Store {
 
     /// Whether `source` has already delivered `id` (read-only: the receiver records the id only after it has queued the
     /// wake-ups, so a failed attempt leaves the sender's retry free to succeed).
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's receiver calls it
     pub fn has_delivery(&self, source: Source, id: &str) -> Result<bool, StoreError> {
         Ok(self.db.prepare("SELECT 1 FROM deliveries WHERE source = ?1 AND id = ?2")?.exists(params![source.name(), id])?)
     }
 
     /// Notes that `source` delivered something at `now` (`hook_sources.last_delivery`).
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's receiver calls it
     pub fn touch_hook_source(&self, source: Source, now: i64) -> Result<(), StoreError> {
         self.db.execute(
             "INSERT INTO hook_sources (source, last_delivery) VALUES (?1, ?2) ON CONFLICT(source) DO UPDATE SET last_delivery = excluded.last_delivery",
@@ -229,7 +221,6 @@ impl Store {
     }
 
     /// Notes a webhook delivery; `true` when it is new, `false` when the source sent that id before.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon's receiver calls it
     pub fn record_delivery(&self, source: Source, id: &str, now: i64) -> Result<bool, StoreError> {
         let changed = self.db.execute("INSERT OR IGNORE INTO deliveries (source, id, received_at) VALUES (?1, ?2, ?3)", params![source.name(), id, now])?;
         Ok(changed == 1)

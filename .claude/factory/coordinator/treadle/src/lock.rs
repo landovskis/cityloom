@@ -18,7 +18,6 @@ pub fn deploy_lock_path(db_path: &Path) -> std::path::PathBuf {
 }
 
 /// The daemon's lock sits beside the database: one daemon per database.
-#[cfg_attr(not(test), expect(dead_code))] // the daemon's start (a later task) takes it; remove this then
 pub fn daemon_lock_path(db_path: &Path) -> std::path::PathBuf {
     db_path.with_file_name("daemon.lock")
 }

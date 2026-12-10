@@ -5,6 +5,7 @@ mod cleanup;
 mod config;
 mod config_daemon;
 mod daemon;
+mod daemon_cmd;
 mod deploy_github;
 mod deploy_pass;
 mod evidence;
@@ -88,7 +89,10 @@ const USAGE: &str = "usage:
   treadle intake once [--max <N>] [--dry-run] [--project <linear-project-id>] [--issue <KEY>] --config <treadle.toml> [--root <repository>]
   treadle merge once [--dry-run] --config <treadle.toml> [--root <repository>]
   treadle merge clear --config <treadle.toml> [--root <repository>]
-  treadle implement once [--max <N>] [--dry-run] [--project <linear-project-id>] [--issue <KEY>] --config <treadle.toml> [--root <repository>]";
+  treadle implement once [--max <N>] [--dry-run] [--project <linear-project-id>] [--issue <KEY>] --config <treadle.toml> [--root <repository>]
+  treadle daemon [--dry-run] --config <treadle.toml> [--root <repository>]
+  treadle daemon status --config <treadle.toml> [--root <repository>]
+  treadle daemon check --config <treadle.toml> [--root <repository>]";
 
 /// The exit code of a station command that Ctrl-C or SIGTERM ended (128 + SIGINT, as a shell reports it).
 const EXIT_INTERRUPTED: u8 = 130;
@@ -565,6 +569,9 @@ fn answer(outcome: loops::LoopOutcome) -> Result<bool, String> {
 }
 
 fn run(args: &[String]) -> Result<bool, String> {
+    if args.first().map(String::as_str) == Some("daemon") {
+        return daemon_cmd::run(args);
+    }
     if args.first().map(String::as_str) == Some("implement") {
         return run_implement(args);
     }

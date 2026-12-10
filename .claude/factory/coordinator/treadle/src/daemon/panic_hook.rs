@@ -20,7 +20,6 @@ pub fn describe(thread: Option<&str>, file: &str, line: u32, payload_type: &str)
 }
 
 /// Replaces the default hook, which prints the payload text, with one that prints [`describe`].
-#[cfg_attr(test, expect(dead_code))] // a test would replace the hook of the whole test process; the daemon command calls it
 pub fn install() {
     std::panic::set_hook(Box::new(|info| {
         let thread = std::thread::current();

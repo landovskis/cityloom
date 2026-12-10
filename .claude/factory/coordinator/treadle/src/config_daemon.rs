@@ -193,7 +193,6 @@ pub fn parse_hooks(section: Option<&toml::Value>, root: &Path) -> Result<Option<
 
 /// Reads a secret file for the receiver: refuses a file that is missing, unreadable, empty (after one trailing newline, `\n` or `\r\n`)
 /// or that group or others can reach. An error names the path and never the contents.
-#[cfg_attr(not(test), expect(dead_code))] // the receiver (a later task) reads the secrets; remove this then
 pub fn read_secret_0600(path: &Path) -> Result<Vec<u8>, String> {
     use std::io::Read;
     use std::os::unix::fs::PermissionsExt;

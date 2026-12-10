@@ -87,13 +87,11 @@ pub struct StateNames {
 
 impl Config {
     /// The `[daemon]` settings, defaults applied, or one problem per bad key.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon (a later task) reads it; remove this then
     pub fn daemon(&self) -> Result<&DaemonConfig, &[String]> {
         self.daemon.as_ref().map_err(Vec::as_slice)
     }
 
     /// The `[hooks]` settings (`Ok(None)` when the receiver is not configured), or one problem per bad key.
-    #[cfg_attr(not(test), expect(dead_code))] // the daemon (a later task) reads it; remove this then
     pub fn hooks(&self) -> Result<Option<&HooksConfig>, &[String]> {
         self.hooks.as_ref().map(Option::as_ref).map_err(Vec::as_slice)
     }

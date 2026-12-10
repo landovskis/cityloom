@@ -70,6 +70,7 @@ pub struct Receiver {
 }
 
 impl Receiver {
+    #[cfg_attr(not(test), expect(dead_code))] // the daemon drops it; only the tests stop it by name
     pub fn stop(self) {
         drop(self);
     }
