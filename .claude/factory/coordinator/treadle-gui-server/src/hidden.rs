@@ -68,7 +68,7 @@ pub enum TokenError {
     Unreadable,
     /// A group or other permission bit is set.
     TooPermissive,
-    /// It holds nothing (after one trailing newline is dropped).
+    /// It holds nothing, or only whitespace (after one trailing newline is dropped).
     Empty,
 }
 
@@ -100,7 +100,7 @@ pub fn load_token(path: &Path) -> Result<Token, TokenError> {
     let mut text = String::new();
     file.read_to_string(&mut text).map_err(|_| TokenError::Unreadable)?;
     let text = text.strip_suffix('\n').unwrap_or(&text);
-    if text.is_empty() {
+    if text.trim().is_empty() {
         return Err(TokenError::Empty);
     }
     Ok(Token(text.as_bytes().to_vec()))
@@ -314,6 +314,12 @@ mod tests {
         assert!(t.matches("abc"));
         assert_eq!(load_token(&token_file(&dir, "c", 0o600, "")).err(), Some(TokenError::Empty));
         assert_eq!(load_token(&token_file(&dir, "d", 0o600, "\n")).err(), Some(TokenError::Empty));
+        // Only whitespace after the one trailing newline is gone: no usable token.
+        for (name, content) in [("e", "   \n"), ("f", "\t"), ("g", "\n\n"), ("h", " \r\n"), ("i", "  ")] {
+            assert_eq!(load_token(&token_file(&dir, name, 0o600, content)).err(), Some(TokenError::Empty), "{content:?}");
+        }
+        // A token with inner or edge whitespace is otherwise kept as written.
+        assert!(load_token(&token_file(&dir, "j", 0o600, " a b \n")).unwrap().matches(" a b "));
     }
 
     #[test]
