@@ -36,6 +36,8 @@ For the **tests** flow the diff is new tests of code that already works, written
 - **The repository's rules** for tests: the level the plan says (a native test before a browser one), the slice's own test module, the helpers of `shared/testing.rs`, names that say the behaviour, a spec in exactly one tier and spec-map group, a new test file in `scripts/ci/features.json`, the version line untouched and the plan's release level there (patch).
 - **Scope**: a test the plan does not name, or any change that is not a test.
 
+Your findings go back to the test-writer, who must never learn the faults: in this flow name the test and the behaviour it fails to check, never a fault (not its name, its function or its mutation), even though the report lists them.
+
 In this flow a weak test is a finding (it goes back to the test-writer), not a `testNotes` line; `testNotes` is for what the person should know about the faults no test caught.
 
 Report only defects a reviewer would block or ask to change, each one you can point at; no style preference the formatter or the repository does not ask for, no praise. In the code flow, a test you think is weak is a finding about the tests, but the implementer may not change tests: say it in `testNotes` instead, for a person.

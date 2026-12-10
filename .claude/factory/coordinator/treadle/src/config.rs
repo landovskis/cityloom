@@ -1,8 +1,11 @@
 //! Treadle's configuration: the factory's `config.json` and Treadle's own TOML.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::config_daemon::{DaemonConfig, HooksConfig, parse_daemon, parse_hooks};
 use treadle_core::place::PlaceConfig;
+use treadle_core::provider::Station;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProjectConfig {
@@ -43,9 +46,56 @@ pub struct Config {
     pub intake: Result<IntakeConfig, Vec<String>>,
     /// The optional `[merge]` section, held the same way as `intake`: only the merge loop asks for it.
     pub merge: Result<MergeConfig, Vec<String>>,
+    /// `rounds.red`: how many times the implement loop sends a failing red gate back (0 when the key is missing, as below).
+    pub rounds_red: u32,
+    /// `rounds.green`: how many times the implement loop sends a failing gate back. Needed only by the implement loop:
+    /// when the key is missing this is 0 and [`Config::implement`] reports it.
+    pub rounds_green: u32,
+    /// `rounds.review`: how many review rounds the implement loop allows (0 when the key is missing, as above).
+    pub rounds_review: u32,
+    /// `rounds.evidence`: how many evidence rounds the implement loop allows (0 when the key is missing, as above).
+    pub rounds_evidence: u32,
+    /// `github.base`, the branch pull requests target (blank when the key is missing).
+    pub github_base: String,
+    /// `github.evidenceBranch`, where evidence is pushed (blank when the key is missing).
+    pub evidence_branch: String,
+    /// `linear.team` (blank when the key is missing).
+    pub linear_team: String,
+    /// `linear.states.*` and the triage state (blank when a name is missing).
+    pub states: StateNames,
+    /// The optional `[implement]` section together with the factory keys the implement loop needs, held the same way
+    /// as `merge`: only the implement loop asks for it, so a problem in either never stops another command loading.
+    pub implement: Result<ImplementConfig, Vec<String>>,
+    /// `[daemon]`, defaults applied. Held like `merge`: only the daemon asks, so a bad key never stops another command loading.
+    pub daemon: Result<DaemonConfig, Vec<String>>,
+    /// `[hooks]`, `None` when the section is absent (no receiver).
+    pub hooks: Result<Option<HooksConfig>, Vec<String>>,
+}
+
+/// The Linear state names the implement loop moves issues between.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StateNames {
+    /// `linear.states.working`.
+    pub working: String,
+    /// `linear.states.review`.
+    pub review: String,
+    /// The first of `linear.fallback`: where an issue that is not ready goes back to (the factory names no separate key).
+    pub triage: String,
+    /// `linear.states.done`.
+    pub done: String,
 }
 
 impl Config {
+    /// The `[daemon]` settings, defaults applied, or one problem per bad key.
+    pub fn daemon(&self) -> Result<&DaemonConfig, &[String]> {
+        self.daemon.as_ref().map_err(Vec::as_slice)
+    }
+
+    /// The `[hooks]` settings (`Ok(None)` when the receiver is not configured), or one problem per bad key.
+    pub fn hooks(&self) -> Result<Option<&HooksConfig>, &[String]> {
+        self.hooks.as_ref().map(Option::as_ref).map_err(Vec::as_slice)
+    }
+
     /// The `[runner]` settings, or one problem per missing or bad key.
     pub fn runner(&self) -> Result<&RunnerConfig, &[String]> {
         self.runner.as_ref().map_err(Vec::as_slice)
@@ -60,6 +110,71 @@ impl Config {
     pub fn merge(&self) -> Result<&MergeConfig, &[String]> {
         self.merge.as_ref().map_err(Vec::as_slice)
     }
+
+    /// The `[implement]` settings and the factory keys the loop needs, or one problem per bad or missing key.
+    pub fn implement(&self) -> Result<&ImplementConfig, &[String]> {
+        self.implement.as_ref().map_err(Vec::as_slice)
+    }
+}
+
+/// The implement loop's settings (`[implement]` in Treadle's TOML).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImplementConfig {
+    /// Whether the implement loop runs. Absent means off, so the off switch needs no key.
+    pub enabled: bool,
+    /// Where each issue's sandbox imports and captures are staged. Default: `<main checkout>/../worktrees/implement-scratch`.
+    pub scratch_dir: PathBuf,
+    /// Where gate and capture logs are kept. Default: `<main checkout>/../worktrees/implement-logs`.
+    pub logs_dir: PathBuf,
+    /// The `.tools` directory whose `bin/` holds `cargo-mutants` (what the intake loop's `tools_dir` also names; `gate.py`
+    /// finds it as `<main checkout>/.tools`). Default: `<main checkout>/.tools`. `gate.py` itself is found from the worktree.
+    pub tools_dir: PathBuf,
+    /// How many heavy steps (site build, tests gate, evidence capture builds) run at once.
+    pub heavy_limit: u32,
+    /// How long the docs gate may run, in minutes.
+    pub gate_docs_timeout_min: u32,
+    /// How long the tests gate may run, in minutes.
+    pub gate_tests_timeout_min: u32,
+    /// The most a station's commit bundle may add, in bytes.
+    pub max_import_bytes: u64,
+    /// Where to read SonarCloud's findings. Required while the loop is enabled (a live pass refuses without it: the merge station reads
+    /// Sonar for the PR's head); a dry run needs none.
+    pub sonar: Option<SonarConfig>,
+    /// The sandbox the gates run in. Required while the loop is enabled (a live pass refuses without it: the code flow's gates
+    /// run branch code, which only the sandbox may); a dry run needs none.
+    pub gate_sandbox: Option<GateSandboxConfig>,
+}
+
+/// The sandbox the code flow's gates run in (`[implement.gate_sandbox]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GateSandboxConfig {
+    /// CPUs the gate sandbox gets.
+    pub cpus: u32,
+    /// Its memory, as `sbx --memory` takes it (`8g`).
+    pub memory: String,
+    /// How long the red gate may run, in minutes.
+    pub red_timeout_min: u32,
+    /// How long the green gate may run, in minutes.
+    pub green_timeout_min: u32,
+    /// How long a run of the app (the product owner's, the evidence capture's) may take, in minutes.
+    pub app_timeout_min: u32,
+    /// The trusted script that provisions the sandbox once its network is closed (an absolute path).
+    pub provision_script: PathBuf,
+    /// The network tiles the app's tests read (an absolute path).
+    pub tiles_dir: PathBuf,
+    /// The registry hosts (`index.crates.io`, no scheme or path) the sandbox may reach over https while it fetches, and only then.
+    pub registries: Vec<String>,
+}
+
+/// Where the implement loop reads SonarCloud (`[implement.sonar]`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SonarConfig {
+    /// The Sonar host. Default `https://sonarcloud.io`, the one `merge.md` calls.
+    pub base_url: String,
+    /// The project's key (`componentKeys` and `projectKey` in the calls). No default: it is the operator's.
+    pub project_key: String,
+    /// A file holding a Sonar token, if the host needs one. The calls `merge.md` makes are unauthenticated GETs, so it is optional.
+    pub token_file: Option<PathBuf>,
 }
 
 /// The merge loop's settings (`[merge]` in Treadle's TOML).
@@ -101,6 +216,107 @@ pub struct RunnerConfig {
     pub restricted_uid: u32,
     /// `--allowedTools` for a station that only reads: in headless mode a tool outside this list is denied.
     pub claude_allowed_tools: Vec<String>,
+    /// Settings that differ for one station (`[runner.stations.<station>]`), keyed by [`station_key`].
+    pub per_station: BTreeMap<String, StationOverride>,
+}
+
+/// What one station changes in the shared `[runner]` settings; a key left out keeps the shared value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StationOverride {
+    pub model: Option<String>,
+    pub memory: Option<String>,
+    pub timeout_seconds: Option<u64>,
+}
+
+impl RunnerConfig {
+    /// The settings for one station: the shared values with that station's override on top.
+    pub fn for_station(&self, station: Station) -> RunnerConfig {
+        let mut config = self.clone();
+        if let Some(o) = self.per_station.get(station_key(station)) {
+            if let Some(model) = &o.model {
+                config.model = model.clone();
+            }
+            if let Some(memory) = &o.memory {
+                config.memory = memory.clone();
+            }
+            if let Some(timeout) = o.timeout_seconds {
+                config.timeout_seconds = timeout;
+            }
+        }
+        config
+    }
+}
+
+const STATIONS: [Station; 10] = [
+    Station::Triage,
+    Station::Planner,
+    Station::TestWriter,
+    Station::Implement,
+    Station::Writer,
+    Station::Reviewer,
+    Station::Capture,
+    Station::EvidenceCheck,
+    Station::Merge,
+    Station::ProductOwner,
+];
+
+/// The name a station goes by in `[runner.stations.<name>]`.
+pub fn station_key(station: Station) -> &'static str {
+    match station {
+        Station::Triage => "triage",
+        Station::Planner => "planner",
+        Station::TestWriter => "test_writer",
+        Station::Implement => "implement",
+        Station::Writer => "writer",
+        Station::Reviewer => "reviewer",
+        Station::Capture => "capture",
+        Station::EvidenceCheck => "evidence_check",
+        Station::Merge => "merge",
+        Station::ProductOwner => "product_owner",
+    }
+}
+
+/// `4g`, `512m`: a whole number above 0 and a unit, as `sbx --memory` takes it.
+fn valid_memory(m: &str) -> bool {
+    m.len() > 1 && m[..m.len() - 1].bytes().all(|b| b.is_ascii_digit()) && m.ends_with(['m', 'g']) && !m.starts_with('0')
+}
+
+/// Reads `[runner.stations.*]`: one problem per unknown station, unknown key or bad value.
+fn parse_stations(table: &toml::Table, problems: &mut Vec<String>) -> BTreeMap<String, StationOverride> {
+    let mut out = BTreeMap::new();
+    let stations = match table.get("stations") {
+        None => return out,
+        Some(toml::Value::Table(t)) => t,
+        Some(_) => {
+            problems.push("runner.stations must be a table".to_string());
+            return out;
+        }
+    };
+    for (name, value) in stations {
+        let path = format!("runner.stations.{name}");
+        if !STATIONS.iter().any(|s| station_key(*s) == name) {
+            problems.push(format!("{path} is not a station"));
+            continue;
+        }
+        let toml::Value::Table(t) = value else {
+            problems.push(format!("{path} must be a table"));
+            continue;
+        };
+        let mut o = StationOverride { model: None, memory: None, timeout_seconds: None };
+        for (key, v) in t {
+            match (key.as_str(), v) {
+                ("model", toml::Value::String(s)) if !s.trim().is_empty() => o.model = Some(s.clone()),
+                ("model", _) => problems.push(format!("{path}.model must be a text that is not blank")),
+                ("memory", toml::Value::String(s)) if valid_memory(s) => o.memory = Some(s.clone()),
+                ("memory", _) => problems.push(format!("{path}.memory must be a whole number followed by m or g, such as 4g")),
+                ("timeout_seconds", toml::Value::Integer(n)) if *n > 0 => o.timeout_seconds = Some(*n as u64),
+                ("timeout_seconds", _) => problems.push(format!("{path}.timeout_seconds must be a whole number from 1 to {}", i64::MAX)),
+                _ => problems.push(format!("{path}.{key} is not a setting")),
+            }
+        }
+        out.insert(name.clone(), o);
+    }
+    out
 }
 
 /// What a read-only station may use unless `claude_allowed_tools` says otherwise: reading, searching and a few read-only
@@ -139,6 +355,9 @@ struct RawToml {
     runner: Option<toml::Value>,
     intake: Option<toml::Value>,
     merge: Option<toml::Value>,
+    implement: Option<toml::Value>,
+    daemon: Option<toml::Value>,
+    hooks: Option<toml::Value>,
     #[serde(default)]
     projects: Vec<RawProject>,
 }
@@ -225,7 +444,7 @@ fn parse_runner(section: Option<&toml::Value>) -> Result<RunnerConfig, Vec<Strin
     };
     let model = text("model", &mut problems);
     let memory = text("memory", &mut problems).filter(|m| {
-        let ok = m.len() > 1 && m[..m.len() - 1].bytes().all(|b| b.is_ascii_digit()) && m.ends_with(['m', 'g']) && !m.starts_with('0');
+        let ok = valid_memory(m);
         if !ok {
             problems.push("runner.memory must be a whole number followed by m or g, such as 4g".to_string());
         }
@@ -291,6 +510,7 @@ fn parse_runner(section: Option<&toml::Value>) -> Result<RunnerConfig, Vec<Strin
             None
         }
     };
+    let per_station = parse_stations(table, &mut problems);
     match (model, cpus, memory, timeout_seconds, source_repo, source_remote, restricted_uid, claude_allowed_tools) {
         (
             Some(model),
@@ -310,6 +530,7 @@ fn parse_runner(section: Option<&toml::Value>) -> Result<RunnerConfig, Vec<Strin
             source_remote,
             restricted_uid,
             claude_allowed_tools,
+            per_station,
         }),
         _ => Err(problems),
     }
@@ -399,6 +620,209 @@ fn parse_merge(section: Option<&toml::Value>, main_checkout: &Path) -> Result<Me
     if problems.is_empty() { Ok(MergeConfig { enabled, integration_dir, test_timeout_minutes }) } else { Err(problems) }
 }
 
+/// The docs gate's default patience, in minutes (a site build and its checks).
+const DEFAULT_GATE_DOCS_TIMEOUT_MIN: u32 = 30;
+/// The tests gate's default patience, in minutes (the whole suite).
+const DEFAULT_GATE_TESTS_TIMEOUT_MIN: u32 = 120;
+/// The largest commit bundle a station may hand back, by default.
+const DEFAULT_MAX_IMPORT_BYTES: u64 = 5 * 1024 * 1024;
+
+/// A bare host name: dot-separated labels of letters, digits and hyphens, none empty, none starting or ending with a hyphen,
+/// with at least one dot. No scheme, port, path, credentials or wildcard.
+pub(crate) fn valid_host(h: &str) -> bool {
+    h.contains('.')
+        && h.split('.').all(|l| !l.is_empty() && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+}
+
+/// Reads `[implement.gate_sandbox]`: every key is required, one problem per missing or bad key.
+fn parse_gate_sandbox(t: &toml::Table, problems: &mut Vec<String>) -> Option<GateSandboxConfig> {
+    let before = problems.len();
+    let whole = |key: &str, problems: &mut Vec<String>| match t.get(key) {
+        Some(toml::Value::Integer(n)) if *n > 0 && *n <= i64::from(u32::MAX) => Some(*n as u32),
+        None => {
+            problems.push(format!("implement.gate_sandbox.{key} is missing"));
+            None
+        }
+        Some(_) => {
+            problems.push(format!("implement.gate_sandbox.{key} must be a whole number above 0"));
+            None
+        }
+    };
+    let absolute = |key: &str, problems: &mut Vec<String>| match t.get(key) {
+        Some(toml::Value::String(s)) if !s.trim().is_empty() && Path::new(s).is_absolute() => Some(PathBuf::from(s)),
+        Some(toml::Value::String(s)) if !s.trim().is_empty() => {
+            problems.push(format!("implement.gate_sandbox.{key} must be an absolute path"));
+            None
+        }
+        None => {
+            problems.push(format!("implement.gate_sandbox.{key} is missing"));
+            None
+        }
+        Some(_) => {
+            problems.push(format!("implement.gate_sandbox.{key} must be a text that is not blank"));
+            None
+        }
+    };
+    let cpus = whole("cpus", problems);
+    let memory = match t.get("memory") {
+        Some(toml::Value::String(s)) if valid_memory(s) => Some(s.clone()),
+        None => {
+            problems.push("implement.gate_sandbox.memory is missing".to_string());
+            None
+        }
+        Some(_) => {
+            problems.push("implement.gate_sandbox.memory must be a whole number followed by m or g, such as 4g".to_string());
+            None
+        }
+    };
+    let red_timeout_min = whole("red_timeout_min", problems);
+    let green_timeout_min = whole("green_timeout_min", problems);
+    let app_timeout_min = whole("app_timeout_min", problems);
+    let provision_script = absolute("provision_script", problems);
+    let tiles_dir = absolute("tiles_dir", problems);
+    let registries = match t.get("registries") {
+        None => {
+            problems.push("implement.gate_sandbox.registries is missing".to_string());
+            None
+        }
+        Some(toml::Value::Array(a)) if a.is_empty() => {
+            problems.push("implement.gate_sandbox.registries must hold at least one host".to_string());
+            None
+        }
+        Some(toml::Value::Array(a)) => {
+            let hosts: Vec<String> = a.iter().filter_map(|v| v.as_str().filter(|h| valid_host(h)).map(str::to_string)).collect();
+            if hosts.len() == a.len() {
+                Some(hosts)
+            } else {
+                problems.push("implement.gate_sandbox.registries must be a list of host names".to_string());
+                None
+            }
+        }
+        Some(_) => {
+            problems.push("implement.gate_sandbox.registries must be a list of host names".to_string());
+            None
+        }
+    };
+    if problems.len() > before {
+        return None;
+    }
+    Some(GateSandboxConfig {
+        cpus: cpus?,
+        memory: memory?,
+        red_timeout_min: red_timeout_min?,
+        green_timeout_min: green_timeout_min?,
+        app_timeout_min: app_timeout_min?,
+        provision_script: provision_script?,
+        tiles_dir: tiles_dir?,
+        registries: registries?,
+    })
+}
+
+/// Reads `[implement]`: every key is optional, one problem per bad key, whatever the others hold.
+pub fn parse_implement(section: Option<&toml::Value>, main_checkout: &Path) -> Result<ImplementConfig, Vec<String>> {
+    let mut problems = Vec::new();
+    let empty = toml::Table::new();
+    let table = match section {
+        None => &empty,
+        Some(toml::Value::Table(t)) => t,
+        Some(_) => return Err(vec!["implement must be a table".to_string()]),
+    };
+    let enabled = match table.get("enabled") {
+        None => false,
+        Some(toml::Value::Boolean(b)) => *b,
+        Some(_) => {
+            problems.push("implement.enabled must be true or false".to_string());
+            false
+        }
+    };
+    // An absolute path, or the default when the key is absent.
+    let path = |table: &toml::Table, section: &str, key: &str, default: PathBuf, problems: &mut Vec<String>| match table.get(key) {
+        None => default,
+        Some(toml::Value::String(s)) if !s.trim().is_empty() => {
+            if Path::new(s).is_absolute() {
+                return PathBuf::from(s);
+            }
+            problems.push(format!("{section}.{key} must be an absolute path"));
+            default
+        }
+        Some(_) => {
+            problems.push(format!("{section}.{key} must be a text that is not blank"));
+            default
+        }
+    };
+    let scratch_dir = path(table, "implement", "scratch_dir", main_checkout.join("..").join("worktrees").join("implement-scratch"), &mut problems);
+    let logs_dir = path(table, "implement", "logs_dir", main_checkout.join("..").join("worktrees").join("implement-logs"), &mut problems);
+    let tools_dir = path(table, "implement", "tools_dir", main_checkout.join(".tools"), &mut problems);
+    // A whole number above 0 (and within `max`), or the default when the key is absent.
+    let number = |key: &str, default: u64, max: u64, problems: &mut Vec<String>| match table.get(key) {
+        None => default,
+        Some(toml::Value::Integer(n)) if *n > 0 && (*n as u64) <= max => *n as u64,
+        Some(_) => {
+            problems.push(format!("implement.{key} must be a whole number above 0"));
+            default
+        }
+    };
+    let limit = u32::MAX.into();
+    let heavy_limit = number("heavy_limit", 5, limit, &mut problems) as u32;
+    let gate_docs_timeout_min = number("gate_docs_timeout_min", DEFAULT_GATE_DOCS_TIMEOUT_MIN.into(), limit, &mut problems) as u32;
+    let gate_tests_timeout_min = number("gate_tests_timeout_min", DEFAULT_GATE_TESTS_TIMEOUT_MIN.into(), limit, &mut problems) as u32;
+    let max_import_bytes = number("max_import_bytes", DEFAULT_MAX_IMPORT_BYTES, i64::MAX as u64, &mut problems);
+    let sonar = match table.get("sonar") {
+        None => None,
+        Some(toml::Value::Table(t)) => {
+            let text = |key: &str, default: Option<&str>, problems: &mut Vec<String>| match t.get(key) {
+                None => {
+                    match default {
+                        Some(d) => return Some(d.to_string()),
+                        None => problems.push(format!("implement.sonar.{key} is missing")),
+                    }
+                    None
+                }
+                Some(toml::Value::String(s)) if !s.trim().is_empty() => Some(s.clone()),
+                Some(_) => {
+                    problems.push(format!("implement.sonar.{key} must be a text that is not blank"));
+                    None
+                }
+            };
+            let base_url = text("base_url", Some("https://sonarcloud.io"), &mut problems);
+            let project_key = text("project_key", None, &mut problems);
+            let token_file = t.get("token_file").map(|_| path(t, "implement.sonar", "token_file", PathBuf::new(), &mut problems));
+            match (base_url, project_key) {
+                (Some(base_url), Some(project_key)) => Some(SonarConfig { base_url, project_key, token_file }),
+                _ => None,
+            }
+        }
+        Some(_) => {
+            problems.push("implement.sonar must be a table".to_string());
+            None
+        }
+    };
+    let gate_sandbox = match table.get("gate_sandbox") {
+        None => None,
+        Some(toml::Value::Table(t)) => parse_gate_sandbox(t, &mut problems),
+        Some(_) => {
+            problems.push("implement.gate_sandbox must be a table".to_string());
+            None
+        }
+    };
+    if problems.is_empty() {
+        Ok(ImplementConfig {
+            enabled,
+            scratch_dir,
+            logs_dir,
+            tools_dir,
+            heavy_limit,
+            gate_docs_timeout_min,
+            gate_tests_timeout_min,
+            max_import_bytes,
+            sonar,
+            gate_sandbox,
+        })
+    } else {
+        Err(problems)
+    }
+}
+
 /// Reads the factory's configuration under `root` and Treadle's own TOML.
 /// Returns every problem found, not the first.
 pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
@@ -445,6 +869,21 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
     let caps_awaiting_approval = count(f, "caps.awaitingApproval", &mut problems);
     let rounds_accept = count(f, "rounds.accept", &mut problems);
 
+    // What only the implement loop needs: a missing key is a problem for that loop, not for every command.
+    let mut implement_keys = Vec::new();
+    let rounds_red = count(f, "rounds.red", &mut implement_keys);
+    let rounds_green = count(f, "rounds.green", &mut implement_keys);
+    let rounds_review = count(f, "rounds.review", &mut implement_keys);
+    let rounds_evidence = count(f, "rounds.evidence", &mut implement_keys);
+    let github_base = text(f, "github.base", &mut implement_keys);
+    let evidence_branch = text(f, "github.evidenceBranch", &mut implement_keys);
+    let linear_team = text(f, "linear.team", &mut implement_keys);
+    let triage = fallback.first().cloned().unwrap_or_default();
+    if triage.is_empty() {
+        implement_keys.push("linear.fallback must name the triage state first".to_string());
+    }
+    let states = StateNames { working: working.clone(), review: review.clone(), triage, done: done_state.clone() };
+
     let raw: Option<RawToml> = match std::fs::read_to_string(treadle_toml) {
         Err(e) => {
             problems.push(format!("{} cannot be read: {e}", treadle_toml.display()));
@@ -466,10 +905,23 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
     let mut runner = Err(Vec::new());
     let mut intake_section = Err(Vec::new());
     let mut merge_section = Err(Vec::new());
+    let mut implement_section = Err(Vec::new());
+    let mut daemon = Err(Vec::new());
+    let mut hooks = Err(Vec::new());
     if let Some(raw) = raw {
         runner = parse_runner(raw.runner.as_ref());
         intake_section = parse_intake(raw.intake.as_ref());
         merge_section = parse_merge(raw.merge.as_ref(), root);
+        implement_section = match (parse_implement(raw.implement.as_ref(), root), implement_keys.is_empty()) {
+            (Ok(section), true) => Ok(section),
+            (Ok(_), false) => Err(implement_keys),
+            (Err(mut problems), _) => {
+                problems.extend(implement_keys);
+                Err(problems)
+            }
+        };
+        daemon = parse_daemon(raw.daemon.as_ref());
+        hooks = parse_hooks(raw.hooks.as_ref(), root);
         match raw.allowed_authors {
             Some(a) if a.is_empty() => problems.push("allowed_authors must list at least one Linear user id".to_string()),
             Some(a) if a.iter().any(|x| x.trim().is_empty()) => problems.push("allowed_authors must be a list of texts that are not blank".to_string()),
@@ -535,6 +987,17 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
         runner,
         intake: intake_section,
         merge: merge_section,
+        rounds_red,
+        rounds_green,
+        rounds_review,
+        rounds_evidence,
+        github_base,
+        evidence_branch,
+        linear_team,
+        states,
+        implement: implement_section,
+        daemon,
+        hooks,
     })
 }
 
@@ -942,5 +1405,301 @@ mod tests {
         let toml = toml_for(dir.path(), &format!("runner = 3\n{}", good_toml(&token)));
         let cfg = load(dir.path(), &toml).expect("loads");
         assert_eq!(cfg.runner().unwrap_err(), ["runner must be a table"]);
+    }
+
+    fn implement_toml(token: &Path, implement: &str) -> String {
+        format!("{}\n[implement]\n{implement}", good_toml(token))
+    }
+
+    fn implement_of(body: &str) -> Result<ImplementConfig, Vec<String>> {
+        let (dir, token) = setup();
+        let toml = toml_for(dir.path(), &implement_toml(&token, body));
+        let cfg = load(dir.path(), &toml).expect("a bad [implement] never stops the other commands loading");
+        cfg.implement().cloned().map_err(<[String]>::to_vec)
+    }
+
+    #[test]
+    fn an_absent_implement_section_is_off_with_defaults() {
+        let (dir, token) = setup();
+        let toml = toml_for(dir.path(), &good_toml(&token));
+        let cfg = load(dir.path(), &toml).expect("loads");
+        let i = cfg.implement().expect("implement");
+        assert!(!i.enabled);
+        assert_eq!(i.heavy_limit, 5);
+        assert_eq!(i.max_import_bytes, 5 * 1024 * 1024);
+        assert_eq!((i.gate_docs_timeout_min, i.gate_tests_timeout_min), (30, 120));
+        assert_eq!(i.scratch_dir, dir.path().join("../worktrees/implement-scratch"));
+        assert_eq!(i.logs_dir, dir.path().join("../worktrees/implement-logs"));
+        assert_eq!(i.tools_dir, dir.path().join(".tools"));
+        assert_eq!(i.sonar, None);
+    }
+
+    #[test]
+    fn a_good_implement_section_is_read() {
+        let i = implement_of(
+            "enabled = true\nscratch_dir = \"/s\"\nlogs_dir = \"/l\"\ntools_dir = \"/t\"\nheavy_limit = 2\n\
+             gate_docs_timeout_min = 7\ngate_tests_timeout_min = 9\nmax_import_bytes = 1000\n\
+             [implement.sonar]\nbase_url = \"https://sonar.example\"\nproject_key = \"k\"\ntoken_file = \"/etc/sonar\"\n",
+        )
+        .expect("good");
+        assert!(i.enabled);
+        assert_eq!((i.scratch_dir, i.logs_dir, i.tools_dir), (PathBuf::from("/s"), PathBuf::from("/l"), PathBuf::from("/t")));
+        assert_eq!((i.heavy_limit, i.gate_docs_timeout_min, i.gate_tests_timeout_min, i.max_import_bytes), (2, 7, 9, 1000));
+        let sonar = i.sonar.expect("sonar");
+        assert_eq!((sonar.base_url.as_str(), sonar.project_key.as_str(), sonar.token_file), ("https://sonar.example", "k", Some(PathBuf::from("/etc/sonar"))));
+    }
+
+    #[test]
+    fn a_sonar_section_needs_only_a_project_key_and_defaults_to_the_public_host_without_a_token() {
+        let i = implement_of("[implement.sonar]\nproject_key = \"alandovskis_cityloom\"\n").expect("good");
+        let sonar = i.sonar.expect("sonar");
+        assert_eq!((sonar.base_url.as_str(), sonar.token_file), ("https://sonarcloud.io", None));
+        assert_eq!(implement_of("[implement.sonar]\n").unwrap_err(), ["implement.sonar.project_key is missing"]);
+    }
+
+    #[test]
+    fn each_bad_implement_key_is_one_named_problem() {
+        for (body, problem) in [
+            ("scratch_dir = \"rel\"", "implement.scratch_dir must be an absolute path"),
+            ("logs_dir = \"rel\"", "implement.logs_dir must be an absolute path"),
+            ("tools_dir = \"rel\"", "implement.tools_dir must be an absolute path"),
+            ("tools_dir = 3", "implement.tools_dir must be a text that is not blank"),
+            ("enabled = \"yes\"", "implement.enabled must be true or false"),
+            ("heavy_limit = 0", "implement.heavy_limit must be a whole number above 0"),
+            ("heavy_limit = \"5\"", "implement.heavy_limit must be a whole number above 0"),
+            ("gate_docs_timeout_min = 0", "implement.gate_docs_timeout_min must be a whole number above 0"),
+            ("gate_tests_timeout_min = -1", "implement.gate_tests_timeout_min must be a whole number above 0"),
+            ("max_import_bytes = 0", "implement.max_import_bytes must be a whole number above 0"),
+            ("[implement.sonar]\nproject_key = \"k\"\ntoken_file = \"rel\"", "implement.sonar.token_file must be an absolute path"),
+            ("[implement.sonar]\nproject_key = \"k\"\nbase_url = \"  \"", "implement.sonar.base_url must be a text that is not blank"),
+        ] {
+            assert_eq!(implement_of(body).unwrap_err(), [problem], "{body}");
+        }
+    }
+
+    #[test]
+    fn an_implement_that_is_not_a_table_is_one_problem_and_does_not_stop_loading() {
+        let (dir, token) = setup();
+        let toml = toml_for(dir.path(), &format!("implement = 3\n{}", good_toml(&token)));
+        let cfg = load(dir.path(), &toml).expect("loads");
+        assert_eq!(cfg.implement().unwrap_err(), ["implement must be a table"]);
+        assert!(cfg.merge().is_ok());
+    }
+
+    #[test]
+    fn the_rounds_and_names_the_implement_loop_needs_come_from_the_factory_config() {
+        let (dir, token) = setup();
+        let toml = toml_for(dir.path(), &good_toml(&token));
+        let cfg = load(dir.path(), &toml).expect("loads");
+        assert!(cfg.implement().is_ok());
+        assert_eq!((cfg.rounds_green, cfg.rounds_review, cfg.rounds_evidence), (3, 3, 3));
+        assert_eq!((cfg.github_base.as_str(), cfg.evidence_branch.as_str(), cfg.linear_team.as_str()), ("main", "factory-evidence", "Cityloom"));
+        assert_eq!(cfg.states, StateNames { working: "In Progress".into(), review: "In Review".into(), triage: "Triage".into(), done: "Done".into() });
+    }
+
+    #[test]
+    fn a_missing_rounds_green_is_one_problem_for_the_implement_loop_only() {
+        let (dir, token) = setup();
+        fs::write(dir.path().join(".claude/factory/config.json"), FIXTURE.replace("\"green\": 3, ", "")).unwrap();
+        let toml = toml_for(dir.path(), &good_toml(&token));
+        let cfg = load(dir.path(), &toml).expect("the other commands still load");
+        assert_eq!(cfg.implement().unwrap_err(), ["rounds.green is missing"]);
+        assert_eq!(cfg.rounds_accept, 3);
+    }
+
+    const GOOD_SANDBOX: &str = "[implement.gate_sandbox]\ncpus = 4\nmemory = \"8g\"\nred_timeout_min = 30\ngreen_timeout_min = 90\napp_timeout_min = 45\n\
+                                provision_script = \"/opt/treadle/provision.sh\"\ntiles_dir = \"/srv/cityloom/tiles\"\n\
+                                registries = [\"index.crates.io\", \"static.crates.io\", \"registry.npmjs.org\"]\n";
+
+    #[test]
+    fn rounds_red_is_read_from_the_factory_config() {
+        let (dir, token) = setup();
+        let toml = toml_for(dir.path(), &good_toml(&token));
+        let cfg = load(dir.path(), &toml).expect("loads");
+        assert!(cfg.implement().is_ok());
+        assert_eq!(cfg.rounds_red, 3);
+    }
+
+    #[test]
+    fn a_missing_rounds_red_is_reported() {
+        let (dir, token) = setup();
+        fs::write(dir.path().join(".claude/factory/config.json"), FIXTURE.replace("\"red\": 3, ", "")).unwrap();
+        let toml = toml_for(dir.path(), &good_toml(&token));
+        let cfg = load(dir.path(), &toml).expect("the other commands still load");
+        assert_eq!(cfg.implement().unwrap_err(), ["rounds.red is missing"]);
+        assert_eq!(cfg.rounds_accept, 3);
+    }
+
+    #[test]
+    fn gate_sandbox_settings_parse() {
+        let i = implement_of(GOOD_SANDBOX).expect("good");
+        let g = i.gate_sandbox.expect("gate_sandbox");
+        assert_eq!((g.cpus, g.memory.as_str()), (4, "8g"));
+        assert_eq!((g.red_timeout_min, g.green_timeout_min, g.app_timeout_min), (30, 90, 45));
+        assert_eq!((g.provision_script, g.tiles_dir), (PathBuf::from("/opt/treadle/provision.sh"), PathBuf::from("/srv/cityloom/tiles")));
+        assert_eq!(g.registries, ["index.crates.io", "static.crates.io", "registry.npmjs.org"]);
+    }
+
+    #[test]
+    fn an_absent_gate_sandbox_is_none_and_each_bad_key_is_one_named_problem() {
+        assert_eq!(implement_of("").expect("good").gate_sandbox, None);
+        let p = |key: &str, value: &str| {
+            GOOD_SANDBOX
+                .lines()
+                .map(|l| if l.starts_with(&format!("{key} = ")) { format!("{key} = {value}") } else { l.to_string() })
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
+        for (body, problem) in [
+            (p("cpus", "0"), "implement.gate_sandbox.cpus must be a whole number above 0"),
+            (p("cpus", "\"4\""), "implement.gate_sandbox.cpus must be a whole number above 0"),
+            (p("memory", "\"8\""), "implement.gate_sandbox.memory must be a whole number followed by m or g, such as 4g"),
+            (p("memory", "\"0g\""), "implement.gate_sandbox.memory must be a whole number followed by m or g, such as 4g"),
+            (p("red_timeout_min", "0"), "implement.gate_sandbox.red_timeout_min must be a whole number above 0"),
+            (p("green_timeout_min", "-1"), "implement.gate_sandbox.green_timeout_min must be a whole number above 0"),
+            (p("app_timeout_min", "0"), "implement.gate_sandbox.app_timeout_min must be a whole number above 0"),
+            (p("provision_script", "\"rel.sh\""), "implement.gate_sandbox.provision_script must be an absolute path"),
+            (p("tiles_dir", "\"rel\""), "implement.gate_sandbox.tiles_dir must be an absolute path"),
+            (p("tiles_dir", "3"), "implement.gate_sandbox.tiles_dir must be a text that is not blank"),
+            (p("registries", "[]"), "implement.gate_sandbox.registries must hold at least one host"),
+            (p("registries", "\"index.crates.io\""), "implement.gate_sandbox.registries must be a list of host names"),
+            (p("registries", "[\"https://index.crates.io\"]"), "implement.gate_sandbox.registries must be a list of host names"),
+            (p("registries", "[\"index.crates.io/x\"]"), "implement.gate_sandbox.registries must be a list of host names"),
+            (p("registries", "[\"http://index.crates.io\"]"), "implement.gate_sandbox.registries must be a list of host names"),
+            (p("registries", "[\"\"]"), "implement.gate_sandbox.registries must be a list of host names"),
+        ] {
+            assert_eq!(implement_of(&body).unwrap_err(), [problem], "{body}");
+        }
+        let missing = GOOD_SANDBOX.lines().filter(|l| !l.starts_with("cpus")).collect::<Vec<_>>().join("\n");
+        assert_eq!(implement_of(&missing).unwrap_err(), ["implement.gate_sandbox.cpus is missing"]);
+        assert_eq!(implement_of("gate_sandbox = 3").unwrap_err(), ["implement.gate_sandbox must be a table"]);
+    }
+
+    #[test]
+    fn a_bad_section_and_a_missing_key_are_both_reported() {
+        let (dir, token) = setup();
+        fs::write(dir.path().join(".claude/factory/config.json"), FIXTURE.replace("\"evidenceBranch\": \"factory-evidence\"", "\"x\": 1")).unwrap();
+        let toml = toml_for(dir.path(), &implement_toml(&token, "heavy_limit = 0\n"));
+        let cfg = load(dir.path(), &toml).expect("loads");
+        assert_eq!(cfg.implement().unwrap_err(), ["implement.heavy_limit must be a whole number above 0", "github.evidenceBranch is missing"]);
+    }
+
+    #[test]
+    fn the_committed_config_has_what_the_implement_loop_needs() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+        let (dir, token) = setup();
+        let toml = toml_for(dir.path(), &good_toml(&token));
+        let cfg = load(&root, &toml).expect("loads");
+        assert!(cfg.implement().is_ok(), "{:?}", cfg.implement());
+        assert_eq!((cfg.github_base.as_str(), cfg.states.triage.as_str()), ("main", "Triage"));
+    }
+
+    fn runner_with(extra: &str) -> Result<RunnerConfig, Vec<String>> {
+        let (dir, token) = setup();
+        let toml = toml_for(dir.path(), &runner_toml(&token, &format!("{GOOD_RUNNER}{extra}")));
+        let cfg = load(dir.path(), &toml).expect("loads");
+        cfg.runner().cloned().map_err(<[String]>::to_vec)
+    }
+
+    #[test]
+    fn a_station_without_an_override_gets_the_shared_runner_values() {
+        let runner = runner_with("").expect("runner");
+        assert!(runner.per_station.is_empty());
+        assert_eq!(runner.for_station(Station::Merge), runner);
+    }
+
+    #[test]
+    fn a_station_override_replaces_only_the_keys_it_gives() {
+        let runner = runner_with("[runner.stations.merge]\nmodel = \"claude-opus-5\"\ntimeout_seconds = 3600\n").expect("runner");
+        let merge = runner.for_station(Station::Merge);
+        assert_eq!((merge.model.as_str(), merge.memory.as_str(), merge.timeout_seconds, merge.cpus), ("claude-opus-5", "4g", 3600, 2));
+        assert_eq!(runner.for_station(Station::Reviewer), runner);
+        let tw = runner_with("[runner.stations.test_writer]\nmemory = \"8g\"\n").expect("runner").for_station(Station::TestWriter);
+        assert_eq!((tw.memory.as_str(), tw.model.as_str()), ("8g", "claude-sonnet-5-5"));
+    }
+
+    #[test]
+    fn a_bad_station_override_is_one_named_problem() {
+        for (extra, problem) in [
+            ("[runner.stations.mege]\nmodel = \"m\"\n", "runner.stations.mege is not a station"),
+            ("[runner.stations.merge]\nmodel = \" \"\n", "runner.stations.merge.model must be a text that is not blank"),
+            ("[runner.stations.merge]\nmemory = \"0g\"\n", "runner.stations.merge.memory must be a whole number followed by m or g, such as 4g"),
+            ("[runner.stations.merge]\ntimeout_seconds = 0\n", "runner.stations.merge.timeout_seconds must be a whole number from 1 to 9223372036854775807"),
+            ("[runner.stations.merge]\ncolour = 1\n", "runner.stations.merge.colour is not a setting"),
+        ] {
+            assert_eq!(runner_with(extra).unwrap_err(), [problem], "{extra}");
+        }
+    }
+
+    /// The shipped example with its commented settings switched on: `# [header]`, `# key = value` and continuation lines.
+    fn example_uncommented() -> String {
+        let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../treadle.example.toml")).unwrap();
+        let mut on = false;
+        text.lines()
+            .map(|line| {
+                let rest = line.strip_prefix("# ").unwrap_or("");
+                let setting = rest.starts_with('[') || rest.contains(" = ") || rest.starts_with(' ');
+                if rest.starts_with('[') {
+                    on = true;
+                }
+                if line.is_empty() {
+                    on = false;
+                }
+                if on && setting { rest.to_string() } else { line.to_string() }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn the_shipped_example_loads_with_its_commented_settings_switched_on() {
+        let (dir, token) = setup();
+        let example = example_uncommented().replace("/etc/treadle/linear-token", &token.display().to_string());
+        let toml = toml_for(dir.path(), &example);
+        let cfg = load(dir.path(), &toml).expect("the example loads");
+        let i = cfg.implement().expect("implement");
+        assert!(i.enabled);
+        assert_eq!((i.heavy_limit, i.gate_docs_timeout_min, i.gate_tests_timeout_min, i.max_import_bytes), (5, 30, 120, 5_242_880));
+        assert_eq!(i.tools_dir, Path::new("/srv/cityloom/.tools"));
+        assert_eq!(i.sonar.as_ref().map(|s| s.project_key.as_str()), Some("alandovskis_cityloom"));
+        let g = i.gate_sandbox.as_ref().expect("gate_sandbox");
+        assert_eq!((g.cpus, g.memory.as_str(), g.red_timeout_min, g.green_timeout_min, g.app_timeout_min), (4, "8g", 30, 90, 45));
+        assert_eq!(g.registries.len(), 3);
+        let merge = cfg.runner().expect("runner").for_station(Station::Merge);
+        assert_eq!((merge.model.as_str(), merge.timeout_seconds), ("claude-opus-5", 3600));
+        assert!(cfg.intake().is_ok() && cfg.merge().is_ok());
+        assert_eq!(cfg.daemon().expect("daemon").sweep_secs, 600);
+        let hooks = cfg.hooks().expect("hooks ok").expect("hooks");
+        assert_eq!((hooks.listen_port, hooks.public_host.as_str(), hooks.capture), (8731, "hooks.example.com", false));
+    }
+
+    #[test]
+    fn daemon_and_hooks_load_with_defaults() {
+        let (dir, token) = setup();
+        let plain = load(dir.path(), &toml_for(dir.path(), &good_toml(&token))).expect("loads");
+        assert_eq!(plain.daemon().expect("daemon").sweep_secs, 600);
+        assert_eq!(plain.hooks(), Ok(None));
+    }
+
+    #[test]
+    fn a_bad_daemon_key_does_not_stop_load_but_daemon_returns_the_problems() {
+        let (dir, token) = setup();
+        let body = format!("{}\n[daemon]\nsweep_secs = 0\ncolour = 1\n", good_toml(&token));
+        let cfg = load(dir.path(), &toml_for(dir.path(), &body)).expect("load still succeeds");
+        let problems = cfg.daemon().unwrap_err();
+        assert!(problems.contains(&"daemon.sweep_secs must be a whole number above 0".to_string()), "{problems:?}");
+        assert!(problems.contains(&"daemon.colour is not a setting".to_string()), "{problems:?}");
+        assert!(cfg.hooks().is_ok() && cfg.merge().is_ok());
+    }
+
+    #[test]
+    fn a_bad_hooks_key_does_not_stop_load_but_hooks_returns_the_problems() {
+        let (dir, token) = setup();
+        // A typo in [hooks] must not stop what `treadle <loop> once` needs: load succeeds.
+        let body = format!("{}\n[hooks]\nlisten = \"0.0.0.0\"\n", good_toml(&token));
+        let cfg = load(dir.path(), &toml_for(dir.path(), &body)).expect("load still succeeds");
+        let problems = cfg.hooks().unwrap_err();
+        assert!(problems.iter().any(|p| p.contains("hooks.listen")) && problems.contains(&"hooks.public_host is missing".to_string()), "{problems:?}");
+        assert!(cfg.daemon().is_ok());
     }
 }

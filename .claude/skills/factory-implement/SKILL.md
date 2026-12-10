@@ -13,6 +13,8 @@ One pass of the factory's implement loop (README, **Four loops**): every planned
 
 README, **Before a pass**, steps 1 to 5: the configuration, the App's token, `git fetch` and the database, Linear, and Node.
 
+If `.claude/factory/owners.json` says `"implement": "treadle"`, Treadle owns all three flows of the implement loop (docs, tests and code; README, **One owner per loop**): say so, leave every issue alone, and stop this pass. Their issues are placed, built, gated, reviewed, evidenced, judged (the code flow's product owner, `factory-accept`'s steps, as code) and moved to `linear.states.review` by `treadle implement once`, which does not run `factory-accept` (a deliberate departure from "only `factory-accept` moves state to review"). Treadle's live pass refuses unless `"merge"` is `"treadle"` too, since `factory-merge` merges on an `accepted` record in a person's place. The product owner's `accepted` there is advice: Treadle's merge loop merges only on a person's approval of the head (README, **One owner per loop**).
+
 ## 1. Read where everything is
 
 List the team's issues in `linear.states.working` that have a `**Factory · plan**` record. For each, read its labels and comments and its worktree, and place it by README **Where an issue is** (steps 2 to 8), with what section 2 adds about a conflict with `main` (**The trial merge**, and the resolution review). Leave alone those waiting for a person (step 2). Write the list down before acting: key, worktree, port, place, what it waits for.
@@ -96,6 +98,7 @@ The table of every issue: key, title, where it is, what it waits for and what th
 | "This doc issue also needs a small code change" | Then it is the code flow's. The docs flow changes only documentation. |
 | "This test caught no fault; the faults are wrong, I'll pass it" | Only the tests gate's `PASS` goes on. The planner may revise the faults once; after that it is a hand-back. |
 | "The PR is open, I'll move the issue to review now" | Only `factory-accept` moves it, run once the `merge` agent has handed it back green and `CLEAN` (`factory-evidence` step 5): the state tells the merge loop it may take it. |
+| "The product owner accepted it, so it can merge" | An `accepted` record does not move an issue to review by itself: the PR moves to review through the pass (`factory-accept`, or Treadle's pass), and under Treadle's merge loop `accepted` is advice and a person approves the head. |
 | "It was rejected, but the rebase made a new head, so I'll prepare it and have it judged" | A rejection holds on every head until its findings are built: they go to the build first. |
 | "The conflict is two lines, I'll resolve it myself" | The `resolve` agent resolves, and only the gates' `PASS` pushes it. |
 | "This issue has no plan yet, I'll plan it here" | Triage and plan are the intake loop's. |

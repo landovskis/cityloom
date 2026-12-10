@@ -157,7 +157,9 @@ Unproven until the first live pass (2b's live acceptance was skipped, and this i
 real): the `pkill` pattern on the `timeout ... claude` command line; Ctrl-C removing the sandbox; `timeout` in the
 sandbox image; `claude --json-schema` accepting the triage schema and the planner's output shape; deny-glob and
 compound-command behaviour; the Linear GraphQL fields for children and inverse relations; `sbx exec` passing argv
-intact; `sbx create --clone` cloning HEAD; `selfcheck.sh`. The planner may also be denied `cargo mutants` in the tests
+intact; `sbx create --clone` cloning HEAD; `selfcheck.sh`; `sbx cp` moving a file in and out of a sandbox
+(`Sandbox::put_file` and `get_file`; the fake-runner tests pass, and `TREADLE_LIVE_SANDBOX=<name> cargo test sbx_file_round_trip_live
+-- --ignored` is the live check, not yet run; the `sbx cp` stderr wording that makes a missing file `NotFound` is unproven until then). The planner may also be denied `cargo mutants` in the tests
 flow, in which case that run fails and writes nothing.
 
 ## Running the merge loop
@@ -284,3 +286,253 @@ runs and hidden-test reports show as unavailable until a source is wired.
 
 The titles, states and pull requests of issues come from the store's new nullable columns. Rows written before those
 columns existed show their keys only.
+
+## Running the implement loop
+
+`treadle implement once [--dry-run] [--max N] --config <treadle.toml> --root <repository>` runs one pass of the implement
+loop for **all three flows** (docs, tests and code; the `factory-implement` skill's job, with its stations'
+runbooks as code): it places every planned issue, and moves each on by as many stations as it can, side by side, from the
+worktree through the writer or test-writer, the gate, review, evidence and the PR to `linear.states.review`, posting the
+skill's records in the skill's shapes. The model stations (`planner`, `test_writer`, `writer`, `reviewer`, `evidence_check`
+and the `merge` station) run as `claude -p` in 2b's sandbox; their commits come back as a git bundle through the import
+checks. The docs gate (`gate.py docs`, `just db`, Docusaurus, Playwright), pushes and PRs run on the host; branch code (the tests
+gate with `cargo-mutants`, and the code flow's red and green gates, evidence capture and product owner) runs only in
+sandboxes (below). With `"implement": "treadle"` the skill skips all three flows.
+
+### The code flow
+
+For an issue whose triage record says `Flow: code`, one pass takes the issue as far as it can, in this order, and a later
+pass goes on from the records, the branch and the PR it finds: the `test-writer` writes the failing tests as a **red
+commit** (kept local to the worktree); the **red gate** (`gate.py red`, in a gate sandbox) must pass; the `implement`
+station writes the code; the **green gate** (`gate.py green`, in a gate sandbox) must pass, and only then the branch is
+pushed as the GitHub App; the `reviewer` reads it; the evidence of the running app is captured in an app sandbox
+(`.claude/factory/capture-app.sh`); the PR is opened or edited; the `merge` station brings it up to date and green; the
+product owner (`factory-accept`'s steps) judges the feature by using the running app and posts `accepted`, `rejected <k>`
+or `deferred`; the issue moves to `linear.states.review`. A rejection runs a **rejection round** in the same pass (a
+test-writer first when a finding needs a new test, then the implementer, green gate, review and evidence again) up to
+`rounds.accept`; a third rejection is a deferral to a person. The records are in the skill's shapes, so the merge and
+deploy loops read them unchanged.
+
+- **Sandboxes.** Each gate job and each evidence capture gets its own `sbx` sandbox, `treadle-gate-<epoch>-<id>`, with its own
+  throwaway Postgres (a non-superuser role on a socket), provisioned by `treadle/sandbox/provision.sh` (a fixed script a
+  station cannot change) while the network allows only `[implement.gate_sandbox] registries`; the branch's dependencies
+  are fetched, then the network is closed for good before anything of the branch runs, as a restricted uid. The sandbox
+  holds no GitHub or Linear credential and, for the gates, no provider credential; the branch is cloned in, and only the main checkout and the tiles are mounted, read-only. The host never runs branch
+  code or the app for the code flow, and a test proves the host gate path is closed to it. The sandboxes are counted
+  against `heavy_limit` (gates and the app capture; a station's model run is not a heavy step and runs alone under the pass
+  lock). The product owner's app run is not one of these: it happens in the model station's sandbox (below).
+- **Provisioned stations.** The code flow's stations (`test_writer` red, `implement`, `product_owner`) run in the model
+  sandbox with the gate or app role provisioned (offline inputs, a database) after the provider credential is copied in.
+  **Accept and scan:** one uid holds the credential and the branch's code, so before anything leaves the sandbox Treadle
+  scans the exported bundle and the answer for the credential's token values (and their reversed, hex and aligned base64
+  forms) and the run fails if one is there. The limit is real: a plain or simply encoded copy is caught; a split,
+  encrypted or re-aligned value, one inside compressed data, or a token the branch renders into the app that the product
+  owner then screenshots (the screenshots are published to the evidence branch) is not. Branch code can also still read the
+  file inside the sandbox and spend the provider's quota. The user accepted this over a split judge and app sandbox.
+- **Start-up sweep.** A live pass first removes the stale `treadle-gate-*` sandboxes a crashed pass left (older than the longest
+  job can run, or of an unreadable name; a younger one may be another pass's gate, still running). Only names with that
+  prefix are touched; a failed listing or removal is logged and never aborts the pass. The model stations' sweep leaves
+  these alone.
+- **Switches.** All of these must hold for a live pass, else it refuses (exit 2): `owners.json` `"merge": "treadle"` **and**
+  `"implement": "treadle"` (the skill's merge loop merges on a product owner's `accepted` record in a person's place, so
+  Treadle's accept would deploy with no person; give the merge loop to Treadle first, then the implement loop),
+  `[implement] enabled = true`, `[implement.sonar]` and `[implement.gate_sandbox]` (every key required;
+  `treadle.example.toml`), and `[runner]`. A dry run needs none. The product owner's step
+  reads `linear.intake`, `rounds.accept` and `allowed_authors` (a comment from anyone else is a machine's) from the
+  configuration, and it sees comments only from `allowed_authors`.
+- **`accepted` is advice.** Treadle's merge pass (required above) merges only on a person's approval at the head; an
+  `accepted` record never merges anything. If acceptance-based merging is ever added, a `deferred` record must win over an `accepted` one there.
+
+- It is **live by default**. It refuses (exit 2) unless `.claude/factory/owners.json` says `"implement": "treadle"` and
+  `"merge": "treadle"` (the skill's merge loop would merge on `accepted`), the
+  configuration has `[implement] enabled = true`, and `[implement.sonar]` and `[runner]` are set; a bad key refuses too,
+  naming it. The refusals are checked first, before the token, the lock or any file. `owners.json` stays
+  `"implement": "skill"` until the person switches it after the first watched pass.
+- `--max N` limits how many issues a pass works on. `--dry-run` needs neither the owner nor `enabled`, may run from a linked
+  worktree, takes no lock, opens no database, and runs no station, gate, build, push or write: it prints placement and the
+  intended action per issue. It still reads Linear and GitHub.
+- A live pass must be run with `--root` set to the **main checkout** (the worktrees, the gates and the factory scripts are
+  found from it); a linked worktree is refused (exit 2). Before work it checks the host, in this order: the GitHub App's
+  key yields a token, `gh auth status` succeeds as the person (without `GH_TOKEN`), `just`, `npm`, `npx` and `python3`
+  answer `--version`, `docker info` succeeds (a running daemon), `lsof` is on `PATH`, and the file
+  `<tools_dir>/bin/cargo-mutants` exists (`PATH` does not satisfy this one); the first failure refuses with exit 2.
+- `allowed_authors` must include **your own Linear user id** (and the Linear key's own user). The loop hands an issue back to
+  a person by a comment and a label, and only a comment from a listed author counts: without your id, your `continue`
+  after a hand-back is ignored and the issue stays handed back.
+- `[implement]` (see `treadle.example.toml`): `enabled` (default off), `scratch_dir` (default
+  `<main checkout>/../worktrees/implement-scratch`), `logs_dir` (default `<main checkout>/../worktrees/implement-logs`),
+  `tools_dir` (the `.tools` directory whose `bin/` holds `cargo-mutants`; default `<main checkout>/.tools`), `heavy_limit`
+  (default 5), `gate_docs_timeout_min` (30), `gate_tests_timeout_min` (120) and `max_import_bytes` (5 MiB).
+  **`[implement.sonar]` is required while the loop is enabled** (`base_url`, `project_key`, optional `token_file`): the
+  merge station reads SonarCloud for the PR's head, and without it a PR could be ready on CI alone, so the pass refuses.
+  The loop also reads `rounds.*`, `github.base`, `github.evidenceBranch`, `linear.team` and `linear.states.*` from
+  `.claude/factory/config.json`.
+- **Per-station runner overrides**: `[runner.stations.<station>]` with `model`, `memory` and `timeout_seconds`, for
+  `triage`, `planner`, `test_writer`, `implement`, `writer`, `reviewer`, `capture`, `evidence_check`, `merge` and
+  `product_owner`. A station without one gets the shared `[runner]` values; the merge station is meant for Opus.
+- **`Waiting`**: an issue that needs nothing from a person but is not ready (a gate or build still running, CI pending, the
+  PR not yet `CLEAN`, the heavy-step limit reached, the pass interrupted) is reported `waiting: <why>` and left for the next
+  pass, which reads Linear, GitHub and the store again; nothing is written for it. A gate runs as a detached host
+  process that a later pass polls and collects.
+- One pass at a time: `implement.lock` beside the database; a pass that finds it held prints `another pass is running` and
+  exits 0. Each live pass records a row in the database and prints an `Implement:` line (`N advanced, N handed back, N
+  waiting`).
+- Exit codes (`implement once`): 0 the pass finished (waiting issues included) or another pass holds the lock; 1 an error,
+  or a stop (a Claude login, limit or interrupt in a station, a failed write); 2 refused (the owner, `[implement]`,
+  `[implement.sonar]`, `[runner]`, the configuration, a linked worktree as `--root`, a missing host tool, usage); 130
+  stopped by Ctrl-C or SIGTERM, between issues or before the next irreversible step.
+- A pass killed at any step is resumable: every end state is a record, a PR, a branch or a store row the next pass
+  recognises, and a repeat pushes, opens, comments and labels nothing twice. The pushes, `gh pr create|edit` and the
+  evidence-branch push are the only effects that cannot be undone, each preceded by a fresh read.
+- The gate's child environment is an allow-list (`PATH`, `HOME`, `LANG`, `E2E_PORT`, `DATABASE_URL`, `NODE_*`, `CARGO_*`,
+  `RUSTUP_*`, `TMPDIR`): no Linear key, no App token, no `GH_TOKEN`. The docs gate is the one gate left on the host (it runs no
+  branch code); the tests gate, with its `build.rs`, proc macros and tests, runs in a gate sandbox.
+
+First live pass: run `--dry-run` against the real issues, then (with the merge loop already Treadle's) set the owner and `[implement] enabled = true` and run
+`treadle implement once --max 1`, watched, from the main checkout. A failure there is a bug to fix, not a reason to build
+by hand around it. Roll back by setting `"implement": "skill"` again, between passes, before `"merge"` (the merge loop stays Treadle's while any
+Treadle-judged PR is open).
+
+Schedule it with launchd (`treadle.implement.plist.example`, every 600 seconds) or cron, for example (`just`, `npm`,
+`npx`, `docker`, `python3` and `lsof` must be on that `PATH`, `cargo-mutants` must be the file
+`<tools_dir>/bin/cargo-mutants` (`tools_dir` defaults to `<main checkout>/.tools`), and `gh` logged in as the person):
+
+```
+*/10 * * * * cd /path/to/cityloom && PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin /path/to/treadle implement once --config /path/to/treadle.toml --root /path/to/cityloom >> /path/to/treadle-implement.log 2>&1
+```
+
+**Unproven until the first live pass.** The real adapters were only tested through fakes. In particular: the bundle
+import under a real `sbx` (`sbx cp` in and out, and a bundle fetched out of a sandbox); a writing station under the guard
+inside the sandbox; `gate.py docs` and `gate.py tests` run from a launchd or cron environment (database, Node, Chromium,
+`cargo-mutants`); Docusaurus serve and Playwright screenshots under Treadle; the App-token push from a credential helper;
+PR-body parity with the skill's; five issues at once with the heavy-step limit; killing a pass mid-gate; and `gh`
+reaching its credential (keychain) under launchd.
+
+**Unproven until the first live code-flow pass.** Everything above, plus, from the design: Postgres, Cargo, Playwright and
+Chromium inside an `sbx` sandbox with no network after the fetch step; the non-superuser database role; `gate.py
+red|green|tests` from inside a sandbox (paths, `cargo-mutants`); the product owner driving the app in its sandbox;
+screenshots coming out as data; two or more gate sandboxes in parallel under the heavy-step limit; killing a pass mid-gate
+leaving no sandbox or database behind. And these known gaps:
+
+- `.claude/factory/capture-app.sh` has never run, and lives only on the branch until it is merged: the code flow cannot
+  capture before it is on `main`.
+- The capture is a cold initial load. A page that needs a project (map, street, intersection) may be the redirect page
+  `index.html?missing=1`; the named spec or a seeded project is not exercised.
+- Sandbox commands only exercised by scripted fakes: `mkdir -m 0700` and `chown`, `grep -raFq` with list files, the output
+  format of `find`, the `get_file` size cap, `/usr/bin/node` and the Playwright browsers for the restricted uid, the app and
+  Postgres on the port, `sbx cp` into and out of the sandbox, `--clone` with read-only mounts, the shape of `sbx policy`
+  output, and `provision.sh` itself.
+- The product owner sees comments only from `allowed_authors`.
+- After a rebase the START hand-back of a rejection round may mis-place the newest green commit; a `git cherry` fallback is
+  a follow-up before the first live batch. Carried `Fixes rejection:` lines dropped after a rebase are cosmetic.
+- The PR's checks are not re-read after the product owner has judged (skill step 9): only the step-0 checks cover them.
+- The red-commit finding detection over-refuses (it matches the words "red commit" in any spelling, and so
+  "required commit" and the like: a hand-back to a person); homoglyphs are an uncovered residual.
+- `just setup` runs once at worktree creation, on the host, from `origin/<base>`'s justfile.
+- The conflict-resolution review for rewritten red commits (`resolve`) is not covered by the code-flow reviewer block: a
+  conflict beyond the version line stays a hand-back.
+- The keyword heuristic that decides a rejection "needs a new test" can misjudge a finding.
+- `.claude/agents/product-owner.md`, "The environment", still describes the host (`just db`/Docker, `just serve`, `lsof`); in the
+  sandbox `DATABASE_URL` is given and there is no Docker, so the product owner may return `cannot-judge` until that section
+  is adapted (a follow-up: the file is shared with the skill flow and was not changed here). The first live pass may hand
+  back or defer every code issue until the provisioning (`provision.sh`: `just`, `git`, `python3` 3.11 or newer, `lsof`,
+  Chromium, the root and `tests/e2e` `npm ci`) is verified live.
+- `capture-app.sh` is only read, not run: it needs the root `node_modules` that the fetch's root `npm ci` now installs, and
+  a static read cannot show it finds everything else.
+- Heavy steps: the model stations (test-writer, implementer, reviewer, product owner) and their builds are not counted
+  against `heavy_limit`; only the gate sandboxes and the app capture are, so a station can run beside five heavy steps.
+
+## Running the daemon and the webhooks
+
+`treadle daemon --config <treadle.toml> --root <main checkout>` is one long-running process, run by one launchd job
+(`treadle.daemon.plist.example`). It holds a queue of wake-ups, a sweep that runs every loop on a timer (`[daemon]
+sweep_secs`, default 600) and, when `[hooks]` is set, a webhook receiver on `127.0.0.1` that turns GitHub and Linear events
+into wake-ups for the loops. It runs the same passes `treadle <loop> once` runs, and only the loops `.claude/factory/owners.json`
+gives to Treadle (`--dry-run` runs all four, each dry, whoever owns them). Without `[hooks]`, or while the tunnel is down, the
+sweep alone still moves work. The `once` commands and the per-loop plists keep working; a loop must run from one of them or
+from the daemon, never both. Only `/hooks/github` and `/hooks/linear` answer, each checked against its secret's signature.
+
+### Set-up, in order
+
+You run every step; `treadle daemon check` sends nothing.
+
+1. **Tunnel.** Create a Cloudflare named tunnel and a DNS hostname for it (`cloudflared tunnel create <name>`,
+   `cloudflared tunnel route dns <name> <public hostname>`). Copy `cloudflared.example.yml` to the tunnel's config, fill in
+   the tunnel id, credentials file and hostname, and run `cloudflared tunnel run <name>`. Its own launchd job is yours to set up.
+2. **Two secrets.** Make one random secret per source, each in its own file with mode 0600, never pasted into a chat, an
+   issue, a log or a command line:
+   `openssl rand -hex 32 > /path/to/github-webhook-secret && chmod 600 /path/to/github-webhook-secret` (the same for the
+   Linear file; `umask 077` first avoids a window with a wider mode). In `treadle.toml` add `[hooks]` with `public_host` (the
+   hostname from step 1), `github_secret_file`, `linear_secret_file` and `linear_org`; `treadle.example.toml` lists every key
+   and its default.
+3. **Register the webhooks.**
+   - GitHub: the factory GitHub App's webhook. URL `https://<public hostname>/hooks/github`, the GitHub secret, events:
+     pull request, pull request review, pull request review comment, check suite, workflow run, push.
+   - Linear: a webhook for the team Cityloom. URL `https://<public hostname>/hooks/linear`, the Linear secret, resources:
+     issues and comments.
+4. **Check.** `treadle daemon check --config <treadle.toml> --root <main checkout>`. It sends nothing. It reads the
+   `[daemon]` and `[hooks]` settings, the two secret files (there, mode 0600, not empty), whether `127.0.0.1:<port>` can be
+   bound (it binds and drops it), `owners.json` (which loops the daemon would run and which it would not), and whether another
+   process holds a loop's lock. It then lists the steps still yours. Exit 0 when every local check passed, 1 when one failed, 2 when the config cannot be loaded.
+5. **Dry run.** `treadle daemon --dry-run --config <treadle.toml> --root <main checkout>` and watch its output. All four
+   loops run in their own dry-run mode, whoever owns them, so nothing is written to Linear, GitHub or git. Trigger a few
+   events (comment on an issue, push a branch) and read the `hook ...` lines. Stop it with Ctrl-C or SIGTERM.
+6. **Capture, once.** Set `capture = true` in `[hooks]` and restart the dry run. The receiver keeps the latest verified body of
+   each source and event type in `hook-capture/`, beside the database file (`<source>-<event>.json`, mode 0600). Compare
+   them with `treadle/tests/fixtures/hooks/`. If a real payload has a different shape from its fixture, the event map must change
+   first: do not flip any owner until then. Then set `capture` back to `false`.
+7. **The switch.** One loop at a time, in this order for each: (a) unload that loop's old launchd job
+   (`launchctl bootout gui/$(id -u)/app.cityloom.treadle.<loop>`) and confirm its process has exited (for example
+   `pgrep -f 'treadle .* once'` shows none, or its log is quiet); (b) flip its entry in `owners.json` to `treadle` (merge
+   first, then implement; Treadle never flips an owner itself); (c) load the daemon job (`launchctl bootstrap gui/$(id -u)
+   <file>`). If the daemon is already running, restart it with `launchctl kickstart -k gui/$(id -u)/app.cityloom.treadle.daemon`
+   (or `bootout` then `bootstrap`): a stop lets a running pass finish for `grace_secs` (60; the plist's `ExitTimeOut` (120) must stay above `grace_secs` plus a clean-up margin, or launchd kills the daemon first and orphans sandboxes), and a loop whose owner was still
+   `skill` is picked up only after that restart. Never leave both running for the same loop.
+
+### Watching it
+
+`treadle daemon status --config <treadle.toml> [--root <repository>]` reads the daemon's database and works with the daemon
+stopped. It shows when the daemon last started (pid, version), and per loop the last run and its outcome, the last sweep, the
+number of unfinished wake-ups, any run of timeouts or panics and a back-off still running, and per webhook source the last
+delivery, whether it is silent as of the last sweep and when it was last warned about. Exit 1 only when the database cannot
+be read.
+
+The log (`treadle-daemon.log` in the plist) holds lines that start `treadle daemon:`:
+
+- `hook <source> <event> <id> -> <outcome>`: one delivery and what became of it (queued, nothing to queue, or why it was refused).
+  No secret, address or payload is logged.
+- `the <loop> loop is not run: <reason>` (at start-up): its owner is not `treadle`, or it is disabled in `treadle.toml`.
+- `the <loop> loop was refused: ...`: the pass itself refused to run (the same refusals as `once`).
+- `warning: no GitHub webhook delivery for N min although sweeps found changes; check the webhook and the tunnel`: see below.
+- `info: no Linear webhook delivery ...`: the same for Linear, information only.
+- `panic in thread ...`, `loop <loop> exceeded its deadline; exiting`: see below.
+
+**Silent source.** A source is silent when it has delivered nothing for `[hooks] silent_secs` (default 1800) while a sweep
+found changes (a run that acted). A source not heard since the daemon started counts from the start. It is logged once per
+window, and the time survives a restart. GitHub's is a `warning`. Linear's is only an `info`, because whether Linear sends
+events for the factory identity's own changes is not confirmed.
+
+**Kill, sleep, hang.** A killed daemon restarts through KeepAlive (10 s apart), starts a pass again from the records, and
+repeats no write. A pass that panics is recorded and the other loops and the receiver keep going; the loop is backed off
+(60 s, doubling to 10 minutes, back to nothing after a success) and the sweep brings its work back. A pass past its deadline
+(`deadline_<loop>_secs`) makes the daemon exit 70, and launchd restarts it; the timeout is recorded and counts toward the
+loop's back-off. After a sleep the daemon notices the clock jump and runs a sweep. SIGTERM lets a running pass finish for
+`grace_secs` (default 60), then interrupts it.
+
+**Journal mode (a deliberate deviation).** The design asked for SQLite's WAL journal. The store keeps the default rollback
+journal instead, with short `IMMEDIATE` transactions and a 10 s `busy_timeout`, because `treadle daemon status`
+(`Store::open_read_only`) and the phase 4 GUI's read-only reader must work without depending on `-wal` and `-shm` files
+(a read-only open of a WAL database needs them, and cannot create them).
+
+**Config.** `[daemon]` (sweep, merge window and cap, grace, lock retry, per-loop deadlines) and `[hooks]` (port, public host,
+two secret files, Linear organisation, default branch, silent window, capture) are in `treadle.example.toml`, every key with
+its default. A bad key stops the daemon from starting. A missing, empty or group- or world-readable secret file stops the
+receiver only; the loops keep running on the sweep.
+
+### Unproven
+
+- Real payload shapes (the fixtures come from the published schemas, not from deliveries).
+- Linear delivery for the factory identity's own changes.
+- Wake-from-sleep behaviour.
+- Tunnel behaviour across sleep.
+- Everything not watched live.

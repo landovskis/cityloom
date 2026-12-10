@@ -24,19 +24,35 @@ pub struct LinearClient {
     base_url: String,
     token: SecretString,
     repo: String,
+    /// The name of the team's Triage state.
+    triage_state: String,
     agent: ureq::Agent,
 }
 
 impl LinearClient {
     pub fn new(base_url: String, token: SecretString) -> LinearClient {
         let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(Duration::from_secs(30))).build().into();
-        LinearClient { base_url, token, repo: String::new(), agent }
+        LinearClient { base_url, token, repo: String::new(), triage_state: "Triage".to_string(), agent }
     }
 
     /// The repository the issues belong to; it keys what is saved.
     pub fn with_repo(mut self, repo: String) -> LinearClient {
         self.repo = repo;
         self
+    }
+
+    /// The name of the state bugs are filed in (`Triage` unless the team renamed it).
+    pub fn with_triage_state(mut self, name: String) -> LinearClient {
+        self.triage_state = name;
+        self
+    }
+
+    pub(crate) fn triage_state(&self) -> &str {
+        &self.triage_state
+    }
+
+    pub(crate) fn secret(&self) -> &str {
+        self.token.expose()
     }
 
     pub(crate) fn query(&self, query: &str, variables: Value) -> Result<Value, SourceError> {
@@ -51,7 +67,12 @@ impl LinearClient {
         let body: Value = response.body_mut().read_json().map_err(|e| SourceError::Malformed(e.to_string()))?;
         if let Some(errors) = body.get("errors") {
             let messages: Vec<&str> = errors.as_array().into_iter().flatten().filter_map(|e| e.get("message")?.as_str()).collect();
-            return Err(SourceError::Malformed(format!("GraphQL errors: {}", messages.join("; "))));
+            // A server may echo the request, so the key is cut out of what it says.
+            let mut said = messages.join("; ");
+            if !self.token.expose().is_empty() {
+                said = said.replace(self.token.expose(), "<redacted>");
+            }
+            return Err(SourceError::Malformed(format!("GraphQL errors: {said}")));
         }
         body.get("data").cloned().ok_or_else(|| SourceError::Malformed("no data in the answer".to_string()))
     }
@@ -274,6 +295,7 @@ fn candidate_of(node: &Value) -> Result<Candidate, SourceError> {
         status: text("/state/name")?,
         priority: node.get("priority").and_then(Value::as_u64).and_then(|p| u8::try_from(p).ok()).ok_or_else(|| missing("priority"))?,
         labels: label_names(node),
+        project_id: node.pointer("/project/id").and_then(Value::as_str).map(str::to_string),
         created_at: parse_time(&text("/createdAt")?)?,
         has_sub_issues: !sub_issues.is_empty(),
         open_blockers,
@@ -284,7 +306,7 @@ fn candidate_of(node: &Value) -> Result<Candidate, SourceError> {
 impl QueueSource for LinearClient {
     fn candidates(&self, team: &str, state: &str) -> Result<Vec<Candidate>, SourceError> {
         let fields = format!(
-            "identifier title priority createdAt branchName state {{ name }} labels {{ nodes {{ name }} }} \
+            "identifier title priority createdAt branchName state {{ name }} labels {{ nodes {{ name }} }} project {{ id }} \
              {SUB_ISSUES_FIELD}(first: 1) {{ nodes {{ id }} }} \
              {RELATIONS_FIELD}(first: {PAGE}) {{ nodes {{ type issue {{ identifier state {{ type }} }} }} pageInfo {{ hasNextPage }} }}"
         );
@@ -292,12 +314,17 @@ impl QueueSource for LinearClient {
     }
 
     fn working_issues(&self, team: &str, working_state: &str) -> Result<Vec<WorkingIssue>, SourceError> {
-        let nodes = self.issues_in_state(team, working_state, "identifier branchName labels { nodes { name } }")?;
+        let nodes = self.issues_in_state(team, working_state, "identifier branchName labels { nodes { name } } project { id }")?;
         nodes
             .iter()
             .map(|n| {
                 let text = |p: &str| n.get(p).and_then(Value::as_str).map(str::to_string).ok_or_else(|| missing(p));
-                Ok(WorkingIssue { identifier: text("identifier")?, branch: text("branchName")?, labels: label_names(n) })
+                Ok(WorkingIssue {
+                    identifier: text("identifier")?,
+                    branch: text("branchName")?,
+                    labels: label_names(n),
+                    project_id: n.pointer("/project/id").and_then(Value::as_str).map(str::to_string),
+                })
             })
             .collect()
     }
@@ -315,7 +342,7 @@ fn missing(what: &str) -> SourceError {
 /// The cursor of the next page after `pages_read` pages, given the cursor
 /// that fetched the page just read; `None` on the last page. A cursor that
 /// does not advance, or too many pages, is an error: it would never end.
-fn next_cursor(page: &Value, previous: Option<&str>, pages_read: usize) -> Result<Option<String>, SourceError> {
+pub(crate) fn next_cursor(page: &Value, previous: Option<&str>, pages_read: usize) -> Result<Option<String>, SourceError> {
     match page.pointer("/pageInfo/hasNextPage").and_then(Value::as_bool) {
         Some(false) => return Ok(None),
         Some(true) => {}
@@ -480,6 +507,22 @@ mod tests {
     }
 
     #[test]
+    fn the_queue_reads_the_project_of_candidates_and_working_issues() {
+        let mut with = queue_node("CLM-31", "Todo", json!([]), json!([]));
+        with["project"] = json!({"id": "proj-1"});
+        let mut none = queue_node("CLM-32", "Todo", json!([]), json!([]));
+        none["project"] = json!(null);
+        let url = serve(move |_, req| {
+            assert!(req["query"].as_str().unwrap().contains("project { id }"), "{}", req["query"]);
+            (200, page(vec![with.clone(), none.clone(), queue_node("CLM-33", "Todo", json!([]), json!([]))], None))
+        });
+        let got = client(url.clone()).candidates("Cityloom", "Todo").unwrap();
+        assert_eq!([got[0].project_id.as_deref(), got[1].project_id.as_deref(), got[2].project_id.as_deref()], [Some("proj-1"), None, None]);
+        let working = client(url).working_issues("Cityloom", "In Progress").unwrap();
+        assert_eq!(working[0].project_id.as_deref(), Some("proj-1"));
+    }
+
+    #[test]
     fn a_blocker_without_a_state_type_is_unreadable() {
         let relations = json!([{"type": "blocks", "issue": {"identifier": "CLM-30", "state": {}}}]);
         let url = serve(move |_, _| (200, page(vec![queue_node("CLM-31", "Todo", relations.clone(), json!([]))], None)));
@@ -518,7 +561,7 @@ mod tests {
             (200, page(vec![node], None))
         });
         let got = client(url).working_issues("Cityloom", "In Progress").unwrap();
-        assert_eq!(got, [WorkingIssue { identifier: "CLM-5".into(), branch: "alex/clm-5".into(), labels: vec!["S-blocked".into()] }]);
+        assert_eq!(got, [WorkingIssue { identifier: "CLM-5".into(), branch: "alex/clm-5".into(), labels: vec!["S-blocked".into()], project_id: None }]);
     }
 
     #[test]

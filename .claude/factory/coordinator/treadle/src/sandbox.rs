@@ -11,6 +11,9 @@ use std::sync::{Arc, Mutex, mpsc};
 use std::thread;
 use std::time::{Duration, Instant};
 
+mod net;
+pub use net::Network;
+
 /// What a sandbox is created from and with.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SandboxSpec {
@@ -18,6 +21,9 @@ pub struct SandboxSpec {
     pub source_repo: PathBuf,
     pub cpus: u32,
     pub memory: String,
+    pub network: Network,
+    /// Host path -> in-sandbox path, mounted read-only (`HOST:TARGET:ro`) next to the primary workspace.
+    pub read_only_mounts: Vec<(PathBuf, String)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +58,11 @@ pub fn interrupted() -> bool {
     INTERRUPTED.load(Ordering::SeqCst)
 }
 
+/// Asks in-flight passes to stop and clean up, as Ctrl-C does. For the daemon, which handles its own signals.
+pub fn request_interrupt() {
+    INTERRUPTED.store(true, Ordering::SeqCst);
+}
+
 /// The handler: only an atomic store (async-signal-safe). A second signal restores the default action and raises
 /// itself again, so a Treadle stuck outside a command (waiting on the network) still dies on the second Ctrl-C.
 extern "C" fn on_signal(signal: libc::c_int) {
@@ -64,10 +75,23 @@ extern "C" fn on_signal(signal: libc::c_int) {
     }
 }
 
+/// Set once by the daemon, which installs its own handlers and sets this flag itself (`request_interrupt`) when its
+/// grace period ends or a second signal arrives.
+static DAEMON_OWNS_SIGNALS: AtomicBool = AtomicBool::new(false);
+
+/// From now on [`install_signal_handlers`] installs nothing: the passes the daemon runs call it, and it must not
+/// replace the daemon's handlers. The once-commands never call this, so they behave as before.
+pub fn set_daemon_owns_signals() {
+    DAEMON_OWNS_SIGNALS.store(true, Ordering::SeqCst);
+}
+
 /// Makes SIGINT and SIGTERM set the flag instead of ending the process, so a running station's sandbox is removed on
 /// the way out. `sbx` runs in its own process group, so the terminal's SIGINT reaches only Treadle, and without a
 /// handler no `Drop` runs and Claude keeps running in the sandbox. Call only for commands that run stations.
 pub fn install_signal_handlers() {
+    if DAEMON_OWNS_SIGNALS.load(Ordering::SeqCst) {
+        return;
+    }
     for signal in [libc::SIGINT, libc::SIGTERM] {
         // SAFETY: installs a handler that only stores to an atomic.
         unsafe { libc::signal(signal, on_signal as *const () as libc::sighandler_t) };
@@ -76,6 +100,13 @@ pub fn install_signal_handlers() {
 
 pub trait Sandbox {
     fn create(&self, spec: &SandboxSpec) -> Result<(), SandboxError>;
+    /// Changes what a sandbox can reach, after the fetch step (`Network::None`, or `Network::Provider` for a model sandbox created with
+    /// registries: RULING 12) or for it (`Network::Registries`).
+    /// An `Err` means the network may be open: the caller must not run branch code in the sandbox. The default
+    /// refuses, so an implementation that cannot do it fails closed.
+    fn set_network(&self, _name: &str, _network: &Network) -> Result<(), SandboxError> {
+        Err(SandboxError::Failed("this sandbox cannot change its network".into()))
+    }
     /// Runs `argv` in the sandbox. `env` values are visible in the host process
     /// list for the lifetime of the `sbx` process; that is acceptable only
     /// because callers pass non-secret variables (such as `HOME`). A secret must never
@@ -105,6 +136,11 @@ pub trait Sandbox {
     /// Removes a sandbox; one that is already gone is not an error.
     fn remove(&self, name: &str) -> Result<(), SandboxError>;
     fn list_named(&self, prefix: &str) -> Result<Vec<String>, SandboxError>;
+    /// Writes `bytes` to the absolute path `dest` inside the sandbox. The content is never in an argument vector,
+    /// a log or an error text.
+    fn put_file(&self, name: &str, dest: &str, bytes: &[u8]) -> Result<(), SandboxError>;
+    /// Reads the file at the absolute path `src` inside the sandbox; one larger than `max` bytes is refused.
+    fn get_file(&self, name: &str, src: &str, max: u64) -> Result<Vec<u8>, SandboxError>;
 }
 
 /// Runs a program with an argument vector (no shell) and a hard timeout.
@@ -248,11 +284,13 @@ fn failure(verb: &str, output: &ExecOutput) -> String {
 
 pub struct Sbx<R: CommandRunner> {
     runner: R,
+    /// Which sandboxes this process created with `Network::Registries`, and the hosts allowed to them (RULING 12).
+    registries: Mutex<net::RegistryState>,
 }
 
 impl<R: CommandRunner> Sbx<R> {
     pub fn new(runner: R) -> Sbx<R> {
-        Sbx { runner }
+        Sbx { runner, registries: Mutex::default() }
     }
 
     fn sbx(&self, args: &[&str], timeout: Duration) -> Result<ExecOutput, SandboxError> {
@@ -303,26 +341,16 @@ fn exec_answer(output: ExecOutput) -> Result<ExecOutput, SandboxError> {
 
 impl<R: CommandRunner> Sandbox for Sbx<R> {
     fn create(&self, spec: &SandboxSpec) -> Result<(), SandboxError> {
-        let (cpus, source) = (spec.cpus.to_string(), spec.source_repo.to_string_lossy());
         // No `--publish`: a sandbox never opens a port on the host.
-        let args = [
-            "create",
-            "claude",
-            &source,
-            "--clone",
-            "--name",
-            &spec.name,
-            "--skills",
-            "off",
-            "--static-mcp",
-            "none",
-            "--cpus",
-            &cpus,
-            "--memory",
-            &spec.memory,
-            "--no-progress",
-        ];
-        self.succeeds(&args, CREATE_TIMEOUT, true)
+        let args = net::create_args(spec)?;
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        self.succeeds(&args, CREATE_TIMEOUT, true)?;
+        self.note_created(spec);
+        Ok(())
+    }
+
+    fn set_network(&self, name: &str, network: &Network) -> Result<(), SandboxError> {
+        self.apply_network(name, network)
     }
 
     fn exec(
@@ -350,6 +378,7 @@ impl<R: CommandRunner> Sandbox for Sbx<R> {
     }
 
     fn remove(&self, name: &str) -> Result<(), SandboxError> {
+        self.forget(name);
         let error = match self.succeeds(&["rm", "--force", name], QUICK_TIMEOUT, false) {
             Ok(()) => return Ok(()),
             Err(error @ (SandboxError::Failed(_) | SandboxError::TimedOut)) => error,
@@ -375,6 +404,86 @@ impl<R: CommandRunner> Sandbox for Sbx<R> {
         };
         Ok(listing.iter().filter_map(|s| s["name"].as_str()).filter(|n| n.starts_with(prefix)).map(str::to_string).collect())
     }
+    fn put_file(&self, name: &str, dest: &str, bytes: &[u8]) -> Result<(), SandboxError> {
+        check_transfer(name, dest)?;
+        let dir = private_dir()?;
+        let host = dir.path().join(HOST_FILE);
+        std::fs::write(&host, bytes).map_err(|e| SandboxError::Failed(format!("cannot stage the file for the sandbox: {e}")))?;
+        let target = format!("{name}:{dest}");
+        let output = self.copy(&host.to_string_lossy(), &target)?;
+        // Never NotFound: a failed upload is not evidence about any file, and "no such file" may be a missing directory or a dead daemon.
+        if output.status == 0 { Ok(()) } else { Err(SandboxError::Failed(failure("cp", &output))) }
+    }
+
+    fn get_file(&self, name: &str, src: &str, max: u64) -> Result<Vec<u8>, SandboxError> {
+        check_transfer(name, src)?;
+        let dir = private_dir()?;
+        let host = dir.path().join(HOST_FILE);
+        let output = self.copy(&format!("{name}:{src}"), &host.to_string_lossy())?;
+        if output.status != 0 {
+            // Only the source path itself being absent is NotFound. Any other "no such file" (the daemon's socket, a missing
+            // `sbx`) is an outage and stays Failed. The wording is unproven until the live test has run.
+            let stderr = output.stderr.to_lowercase();
+            if stderr.contains(&src.to_lowercase()) && (stderr.contains("no such file") || stderr.contains("not found")) {
+                return Err(SandboxError::NotFound);
+            }
+            return Err(SandboxError::Failed(failure("cp", &output)));
+        }
+        read_regular(&host, src, max)
+    }
+}
+
+/// The name of the staging file inside the private directory: fixed, never taken from the caller.
+const HOST_FILE: &str = "payload";
+
+/// A file copy may take a while (a git bundle), unlike `ls` and `rm`.
+pub(crate) const TRANSFER_TIMEOUT: Duration = Duration::from_secs(300);
+
+/// A fresh directory only this user can enter (mode 0700); it and what is in it are removed on drop.
+fn private_dir() -> Result<tempfile::TempDir, SandboxError> {
+    tempfile::Builder::new().prefix("treadle-cp-").tempdir().map_err(|e| SandboxError::Failed(format!("cannot make a private directory: {e}")))
+}
+
+/// Refuses a sandbox name or path that `sbx cp` could read as a flag or as another `SANDBOX:PATH` split.
+fn check_transfer(name: &str, path: &str) -> Result<(), SandboxError> {
+    let odd = |text: &str| text.chars().any(|c| c == '\0' || c == '\n' || c == '\r');
+    if name.is_empty() || name.starts_with('-') || name.contains(':') || odd(name) {
+        return Err(SandboxError::Failed("the sandbox name cannot be used for a file copy".into()));
+    }
+    // `sbx cp` takes only an absolute sandbox path, which also rules out a leading `-`.
+    if !path.starts_with('/') || odd(path) {
+        return Err(SandboxError::Failed("the sandbox path must be absolute and on one line".into()));
+    }
+    Ok(())
+}
+
+impl<R: CommandRunner> Sbx<R> {
+    /// `sbx cp from to`, where one side is `SANDBOX:PATH`. A non-zero status is returned as data for the caller to judge.
+    fn copy(&self, from: &str, to: &str) -> Result<ExecOutput, SandboxError> {
+        self.sbx(&["cp", from, to], TRANSFER_TIMEOUT)
+    }
+}
+
+/// Reads what `sbx cp` left at `host`, which the untrusted sandbox influenced: only a regular file (not a symlink to a host
+/// file, a directory or a FIFO, judged before opening so nothing blocks), and at most `max` bytes, the cap and the read in one step.
+fn read_regular(host: &Path, src: &str, max: u64) -> Result<Vec<u8>, SandboxError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let meta = std::fs::symlink_metadata(host).map_err(|e| SandboxError::Failed(format!("sbx cp left no file: {e}")))?;
+    if !meta.file_type().is_file() {
+        return Err(SandboxError::Failed(format!("{src} is not a regular file")));
+    }
+    // O_NOFOLLOW and O_NONBLOCK close the gap between the check and the open.
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(host)
+        .map_err(|e| SandboxError::Failed(format!("cannot read the copied file: {e}")))?;
+    let mut bytes = Vec::new();
+    file.take(max.saturating_add(1)).read_to_end(&mut bytes).map_err(|e| SandboxError::Failed(format!("cannot read the copied file: {e}")))?;
+    if bytes.len() as u64 > max {
+        return Err(SandboxError::Failed(format!("{src} is too large: the limit is {max} bytes")));
+    }
+    Ok(bytes)
 }
 
 #[cfg(test)]
@@ -383,8 +492,22 @@ mod tests {
     use std::cell::RefCell;
     use std::collections::VecDeque;
 
-    /// The two tests that touch the process-wide flag take this, so they never interleave.
-    static PROCESS_FLAG: Mutex<()> = Mutex::new(());
+    /// Runs `body` in a child copy of this test binary that runs only the test `name`. The two tests that set the
+    /// process-wide interrupt flag need the real global, and every `RealShell` and `Process` command in the other tests
+    /// reads it, so setting it in the shared test process fails unrelated tests that happen to run at that moment. In
+    /// the child the flag belongs to that one test. The parent fails unless the child ran the test and it passed.
+    fn in_own_process(name: &str, body: impl FnOnce()) {
+        const CHILD: &str = "TREADLE_TEST_OWN_PROCESS";
+        if std::env::var_os(CHILD).is_some() {
+            body();
+            return;
+        }
+        let path = format!("sandbox::tests::{name}");
+        let out =
+            std::process::Command::new(std::env::current_exe().unwrap()).args([path.as_str(), "--exact", "--test-threads=1"]).env(CHILD, "1").output().unwrap();
+        let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+        assert!(out.status.success() && text.contains("1 passed"), "child test {path} did not pass:\n{text}");
+    }
 
     /// Program, arguments and stdin of one call.
     type Call = (String, Vec<String>, Option<String>);
@@ -434,7 +557,14 @@ mod tests {
     #[test]
     fn create_uses_the_fixed_flags_and_never_publishes_a_port() {
         let fake = Fake::new(vec![out(0, "", "")]);
-        let spec = SandboxSpec { name: "treadle-clm-12".into(), source_repo: "/src/repo".into(), cpus: 4, memory: "8g".into() };
+        let spec = SandboxSpec {
+            name: "treadle-clm-12".into(),
+            source_repo: "/src/repo".into(),
+            cpus: 4,
+            memory: "8g".into(),
+            network: Network::default(),
+            read_only_mounts: vec![],
+        };
         Sbx::new(&fake).create(&spec).unwrap();
         let calls = fake.calls.borrow();
         assert_eq!(calls[0].0, "sbx");
@@ -464,7 +594,8 @@ mod tests {
     #[test]
     fn a_failing_create_is_failed_with_the_error_text() {
         let fake = Fake::new(vec![out(1, "", "no space\n")]);
-        let spec = SandboxSpec { name: "n".into(), source_repo: "/r".into(), cpus: 1, memory: "1g".into() };
+        let spec =
+            SandboxSpec { name: "n".into(), source_repo: "/r".into(), cpus: 1, memory: "1g".into(), network: Network::default(), read_only_mounts: vec![] };
         assert_eq!(Sbx::new(&fake).create(&spec), Err(SandboxError::Failed("sbx create exited 1: no space".into())));
     }
 
@@ -495,7 +626,8 @@ mod tests {
         let ok = || out(0, "[]", "");
         let fake = Fake::new(vec![ok(), ok(), ok(), ok(), ok()]);
         let sbx = Sbx::new(&fake);
-        let spec = SandboxSpec { name: "n".into(), source_repo: "/r".into(), cpus: 1, memory: "1g".into() };
+        let spec =
+            SandboxSpec { name: "n".into(), source_repo: "/r".into(), cpus: 1, memory: "1g".into(), network: Network::default(), read_only_mounts: vec![] };
         sbx.create(&spec).unwrap();
         sbx.exec("n", ExecUser::Root, &[], None, &strings(&["id"]), Duration::from_secs(1)).unwrap();
         sbx.exec_shielded("n", ExecUser::Root, &[], None, &strings(&["pkill"]), Duration::from_secs(1)).unwrap();
@@ -561,7 +693,8 @@ mod tests {
 
     #[test]
     fn a_failure_names_the_verb_and_status_even_without_stderr() {
-        let spec = SandboxSpec { name: "n".into(), source_repo: "/r".into(), cpus: 1, memory: "1g".into() };
+        let spec =
+            SandboxSpec { name: "n".into(), source_repo: "/r".into(), cpus: 1, memory: "1g".into(), network: Network::default(), read_only_mounts: vec![] };
         assert_eq!(Sbx::new(&Fake::new(vec![out(2, "", "")])).create(&spec), Err(SandboxError::Failed("sbx create exited 2".into())));
         assert_eq!(Sbx::new(&Fake::new(vec![out(2, "", " bad\n")])).create(&spec), Err(SandboxError::Failed("sbx create exited 2: bad".into())));
     }
@@ -579,6 +712,187 @@ mod tests {
     fn list_named_rejects_output_that_is_not_a_listing() {
         let fake = Fake::new(vec![out(0, "not json", "")]);
         assert!(matches!(Sbx::new(&fake).list_named("t"), Err(SandboxError::Failed(_))));
+    }
+
+    /// What a download leaves at the host path.
+    type Leave = Box<dyn Fn(&Path)>;
+
+    /// A stand-in for `sbx cp` over an in-memory sandbox: `SANDBOX:/path` on one side, a host path on the other.
+    /// Records every argument vector, and what the host file held when the copy ran.
+    #[derive(Default)]
+    struct CpFake {
+        files: RefCell<std::collections::HashMap<String, Vec<u8>>>,
+        argvs: RefCell<Vec<Vec<String>>>,
+        host_paths: RefCell<Vec<PathBuf>>,
+        /// When set, every copy fails with this stderr.
+        fail: RefCell<Option<(i32, String)>>,
+        /// When set, a download leaves what this makes at the host path instead of the file's bytes.
+        leave: RefCell<Option<Leave>>,
+    }
+
+    impl CommandRunner for &CpFake {
+        fn run(&self, program: &str, args: &[String], stdin: Option<&str>, _timeout: Duration) -> Result<ExecOutput, SandboxError> {
+            assert_eq!((program, args[0].as_str(), stdin), ("sbx", "cp", None));
+            self.argvs.borrow_mut().push(args.to_vec());
+            if let Some((status, stderr)) = self.fail.borrow().clone() {
+                return out(status, "", &stderr);
+            }
+            let (from, to) = (&args[1], &args[2]);
+            if let Some((_, path)) = to.split_once(":/") {
+                let host = PathBuf::from(from);
+                self.host_paths.borrow_mut().push(host.clone());
+                self.files.borrow_mut().insert(format!("/{path}"), std::fs::read(host).unwrap());
+                return out(0, "", "");
+            }
+            let (_, path) = from.split_once(":/").expect("one side is a sandbox path");
+            match self.files.borrow().get(&format!("/{path}")) {
+                Some(bytes) => {
+                    self.host_paths.borrow_mut().push(PathBuf::from(to));
+                    match &*self.leave.borrow() {
+                        Some(leave) => leave(Path::new(to)),
+                        None => std::fs::write(to, bytes).unwrap(),
+                    }
+                    out(0, "", "")
+                }
+                None => out(1, "", &format!("Error: stat /{path}: no such file or directory")),
+            }
+        }
+    }
+
+    #[test]
+    fn get_file_returns_the_bytes_and_refuses_over_the_cap() {
+        let fake = CpFake::default();
+        fake.files.borrow_mut().insert("/work/out.bundle".into(), b"0123456789".to_vec());
+        let sbx = Sbx::new(&fake);
+        assert_eq!(sbx.get_file("n", "/work/out.bundle", 10), Ok(b"0123456789".to_vec()));
+        let args = fake.argvs.borrow()[0].clone();
+        assert_eq!((args[0].as_str(), args[1].as_str()), ("cp", "n:/work/out.bundle"));
+        let refused = sbx.get_file("n", "/work/out.bundle", 9);
+        assert!(matches!(&refused, Err(SandboxError::Failed(text)) if text.contains("too large") && text.contains('9')), "{refused:?}");
+        // The temporary host file is gone on both paths.
+        for path in fake.host_paths.borrow().iter() {
+            assert!(!path.exists(), "{path:?} was left behind");
+            assert!(!path.parent().unwrap().exists(), "{path:?}'s directory was left behind");
+        }
+    }
+
+    #[test]
+    fn put_file_writes_without_the_content_in_the_logs_or_errors() {
+        let secret = b"SECRET-TOKEN-0451";
+        let fake = CpFake::default();
+        let sbx = Sbx::new(&fake);
+        sbx.put_file("n", "/work/in.txt", secret).unwrap();
+        assert_eq!(fake.files.borrow()["/work/in.txt"], secret.to_vec());
+        *fake.fail.borrow_mut() = Some((1, "Error: permission denied".into()));
+        let error = sbx.put_file("n", "/work/in.txt", secret).unwrap_err();
+        assert_eq!(error, SandboxError::Failed("sbx cp exited 1: Error: permission denied".into()));
+        for argv in fake.argvs.borrow().iter() {
+            assert_eq!(argv.len(), 3);
+            for arg in argv {
+                assert!(!arg.contains("SECRET"), "{arg}");
+            }
+        }
+        assert!(!format!("{error:?}").contains("SECRET"));
+        // The host file is removed after a failure too, and its name came from nowhere the caller controls.
+        for path in fake.host_paths.borrow().iter() {
+            assert!(!path.exists(), "{path:?} was left behind");
+        }
+        assert!(fake.argvs.borrow().iter().all(|argv| !argv[1].contains("in.txt")));
+    }
+
+    #[test]
+    fn a_binary_file_survives_the_round_trip() {
+        let bytes: Vec<u8> = (0..=255u8).chain((0..=255u8).rev()).collect();
+        let fake = CpFake::default();
+        let sbx = Sbx::new(&fake);
+        sbx.put_file("n", "/tmp/blob.bin", &bytes).unwrap();
+        assert_eq!(sbx.get_file("n", "/tmp/blob.bin", 4096), Ok(bytes));
+        assert_eq!(sbx.get_file("n", "/tmp/empty", 4096), Err(SandboxError::NotFound));
+    }
+
+    #[test]
+    fn a_missing_source_file_is_not_found_and_nothing_else_is() {
+        let fake = CpFake::default();
+        assert_eq!(Sbx::new(&fake).get_file("n", "/work/none", 10), Err(SandboxError::NotFound));
+        // Outages that also say "no such file" or "not found" stay Failed, for get and for put.
+        let outages = [
+            "Error: dial unix /Users/a/.sbx/sandboxd.sock: connect: no such file or directory",
+            "sh: sbx: command not found",
+            "Error: sandbox \"n\" not found",
+            "Error: stat /work/out: no such file or directory",
+        ];
+        for text in outages {
+            let fake = Fake::new(vec![out(1, "", text), out(1, "", text)]);
+            let sbx = Sbx::new(&fake);
+            let wanted = SandboxError::Failed(format!("sbx cp exited 1: {text}"));
+            // The last text names /work/out, not the file asked for.
+            assert_eq!(sbx.get_file("n", "/work/none", 10), Err(wanted.clone()), "{text}");
+            assert_eq!(sbx.put_file("n", "/work/none", b"x"), Err(wanted), "{text}");
+        }
+        // A put into a missing sandbox-side directory is Failed even when the text names the path.
+        let fake = Fake::new(vec![out(1, "", "Error: stat /missing/dir/f: no such file or directory")]);
+        assert!(matches!(Sbx::new(&fake).put_file("n", "/missing/dir/f", b"x"), Err(SandboxError::Failed(_))));
+        let fake = Fake::new(vec![out(1, "", "disk full")]);
+        assert_eq!(Sbx::new(&fake).get_file("n", "/work/none", 10), Err(SandboxError::Failed("sbx cp exited 1: disk full".into())));
+    }
+
+    #[test]
+    fn get_file_reads_only_a_regular_file() {
+        let outside = tempfile::tempdir().unwrap();
+        let target = outside.path().join("host-secret");
+        std::fs::write(&target, b"HOST SECRET").unwrap();
+        let fake = CpFake::default();
+        fake.files.borrow_mut().insert("/work/f".into(), b"x".to_vec());
+        let sbx = Sbx::new(&fake);
+        let link = target.clone();
+        *fake.leave.borrow_mut() = Some(Box::new(move |to| std::os::unix::fs::symlink(&link, to).unwrap()));
+        let refused = sbx.get_file("n", "/work/f", 100);
+        assert!(matches!(&refused, Err(SandboxError::Failed(t)) if t.contains("not a regular file")), "{refused:?}");
+        assert!(!format!("{refused:?}").contains("SECRET"));
+        *fake.leave.borrow_mut() = Some(Box::new(|to| std::fs::create_dir(to).unwrap()));
+        assert!(matches!(sbx.get_file("n", "/work/f", 100), Err(SandboxError::Failed(t)) if t.contains("not a regular file")));
+        // A FIFO is judged before it is opened, so this returns instead of waiting for a writer.
+        *fake.leave.borrow_mut() = Some(Box::new(|to| {
+            let path = std::ffi::CString::new(to.to_str().unwrap()).unwrap();
+            // SAFETY: mkfifo(3) on a NUL-terminated path in our own temp directory.
+            assert_eq!(unsafe { libc::mkfifo(path.as_ptr(), 0o600) }, 0);
+        }));
+        assert!(matches!(sbx.get_file("n", "/work/f", 100), Err(SandboxError::Failed(t)) if t.contains("not a regular file")));
+        // The link's target is untouched, and an over-cap file is refused by the bounded read.
+        assert_eq!(std::fs::read(&target).unwrap(), b"HOST SECRET");
+        *fake.leave.borrow_mut() = Some(Box::new(|to| std::fs::write(to, vec![7u8; 11]).unwrap()));
+        let big = sbx.get_file("n", "/work/f", 10);
+        assert!(matches!(&big, Err(SandboxError::Failed(t)) if t.contains("too large")), "{big:?}");
+        assert_eq!(sbx.get_file("n", "/work/f", 11), Ok(vec![7u8; 11]));
+    }
+
+    #[test]
+    fn file_transfer_refuses_names_and_paths_sbx_could_misread() {
+        let fake = CpFake::default();
+        let sbx = Sbx::new(&fake);
+        for bad in ["", "-n", "a:b", "a\nb", "a\0b"] {
+            assert!(matches!(sbx.put_file(bad, "/x", b""), Err(SandboxError::Failed(_))), "name {bad:?}");
+            assert!(matches!(sbx.get_file(bad, "/x", 1), Err(SandboxError::Failed(_))), "name {bad:?}");
+        }
+        for bad in ["", "x", "-x", "/a\nb", "/a\0b"] {
+            assert!(matches!(sbx.put_file("n", bad, b""), Err(SandboxError::Failed(_))), "path {bad:?}");
+            assert!(matches!(sbx.get_file("n", bad, 1), Err(SandboxError::Failed(_))), "path {bad:?}");
+        }
+        assert!(fake.argvs.borrow().is_empty(), "nothing is run for a refused name");
+    }
+
+    /// Needs a real `sbx` and a running sandbox named by TREADLE_LIVE_SANDBOX; unproven until run by hand:
+    /// `TREADLE_LIVE_SANDBOX=<name> cargo test sbx_file_round_trip_live -- --ignored`.
+    #[test]
+    #[ignore]
+    fn sbx_file_round_trip_live() {
+        let name = std::env::var("TREADLE_LIVE_SANDBOX").expect("TREADLE_LIVE_SANDBOX names a running sandbox");
+        let sbx = Sbx::new(Process);
+        let bytes: Vec<u8> = (0..=255u8).collect();
+        sbx.put_file(&name, "/tmp/treadle-round-trip.bin", &bytes).unwrap();
+        assert_eq!(sbx.get_file(&name, "/tmp/treadle-round-trip.bin", 1024).unwrap(), bytes);
+        assert!(matches!(sbx.get_file(&name, "/tmp/treadle-round-trip.bin", 10), Err(SandboxError::Failed(_))));
+        assert_eq!(sbx.get_file(&name, "/tmp/treadle-does-not-exist", 10), Err(SandboxError::NotFound));
     }
 
     #[test]
@@ -681,31 +995,57 @@ mod tests {
         let result = Process.run_polling("sh", &strings(&["-c", "exit 0"]), None, Duration::from_secs(5), &|| false).unwrap();
         assert_eq!(result.status, 0);
         // `run` (rm, ls, the shielded exec) passes a flag that is never set.
-        let _guard = PROCESS_FLAG.lock().unwrap_or_else(|e| e.into_inner());
-        INTERRUPTED.store(true, Ordering::SeqCst);
-        let plain = Process.run("sh", &strings(&["-c", "exit 4"]), None, Duration::from_secs(5));
-        let interruptible = Process.run_interruptible("sh", &strings(&["-c", "exit 4"]), None, Duration::from_secs(5));
-        INTERRUPTED.store(false, Ordering::SeqCst);
-        assert_eq!(plain.unwrap().status, 4);
-        assert_eq!(interruptible, Err(SandboxError::Interrupted));
+        in_own_process("plain_run_ignores_the_interrupt_flag_so_cleanup_can_still_run", || {
+            INTERRUPTED.store(true, Ordering::SeqCst);
+            let plain = Process.run("sh", &strings(&["-c", "exit 4"]), None, Duration::from_secs(5));
+            let interruptible = Process.run_interruptible("sh", &strings(&["-c", "exit 4"]), None, Duration::from_secs(5));
+            INTERRUPTED.store(false, Ordering::SeqCst);
+            assert_eq!(plain.unwrap().status, 4);
+            assert_eq!(interruptible, Err(SandboxError::Interrupted));
+        });
     }
 
     #[test]
     fn sigterm_and_sigint_set_the_flag_through_the_installed_handlers() {
-        let _guard = PROCESS_FLAG.lock().unwrap_or_else(|e| e.into_inner());
-        install_signal_handlers();
-        for signal in [libc::SIGTERM, libc::SIGINT] {
+        in_own_process("sigterm_and_sigint_set_the_flag_through_the_installed_handlers", || {
+            install_signal_handlers();
+            for signal in [libc::SIGTERM, libc::SIGINT] {
+                INTERRUPTED.store(false, Ordering::SeqCst);
+                // SAFETY: raise(3) to this process, whose handler only stores to the atomic.
+                unsafe { libc::raise(signal) };
+                assert!(interrupted(), "signal {signal}");
+            }
             INTERRUPTED.store(false, Ordering::SeqCst);
+        });
+    }
+
+    #[test]
+    fn install_signal_handlers_is_a_no_op_once_the_daemon_owns_signals() {
+        in_own_process("install_signal_handlers_is_a_no_op_once_the_daemon_owns_signals", || {
+            set_daemon_owns_signals();
+            crate::daemon::shutdown::install();
+            install_signal_handlers();
+            // SAFETY: raise(3) to this process, whose handler only increments an atomic.
+            unsafe { libc::raise(libc::SIGTERM) };
+            assert_eq!(crate::daemon::shutdown::signals(), 1);
+            assert!(!interrupted(), "the pass's handler replaced the daemon's");
+            unsafe { libc::raise(libc::SIGTERM) };
+            assert_eq!(crate::daemon::shutdown::signals(), 2, "a second signal must not kill the process");
+            assert!(!interrupted());
+        });
+    }
+
+    #[test]
+    fn install_signal_handlers_still_installs_when_the_daemon_does_not_own_signals() {
+        in_own_process("install_signal_handlers_still_installs_when_the_daemon_does_not_own_signals", || {
+            crate::daemon::shutdown::install();
+            install_signal_handlers();
             // SAFETY: raise(3) to this process, whose handler only stores to the atomic.
-            unsafe { libc::raise(signal) };
-            assert!(interrupted(), "signal {signal}");
-        }
-        INTERRUPTED.store(false, Ordering::SeqCst);
-        // Put the default back, so a later signal in this test process is not swallowed.
-        for signal in [libc::SIGTERM, libc::SIGINT] {
-            // SAFETY: restores the default action.
-            unsafe { libc::signal(signal, libc::SIG_DFL) };
-        }
+            unsafe { libc::raise(libc::SIGTERM) };
+            assert!(interrupted());
+            assert_eq!(crate::daemon::shutdown::signals(), 0);
+            INTERRUPTED.store(false, Ordering::SeqCst);
+        });
     }
 
     #[test]

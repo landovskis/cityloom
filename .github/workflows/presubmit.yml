@@ -192,6 +192,9 @@ jobs:
     runs-on: ubuntu-26.04
     container:
       image: ${{ needs.images.outputs.registry }}cityloom-rust:${{ needs.images.outputs.tag }}
+      # A job container's PID 1 does not reap orphans, so a killed process group stays a zombie and still "exists";
+      # Treadle's tests of its verified kill look for it to be gone. --init puts a reaper in front, as a host has.
+      options: --init
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -209,8 +212,10 @@ jobs:
         with:
           workspaces: .claude/factory/coordinator
       # The image has no git (rust:slim), and Treadle's tests make small git repositories. The job runs as root.
-      - name: Install git
-        run: apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+      # Nor does it have ps or lsof (procps, lsof): Treadle's background steps and their tests use them to find a
+      # process group's own members.
+      - name: Install git, ps and lsof
+        run: apt-get update && apt-get install -y --no-install-recommends git procps lsof && rm -rf /var/lib/apt/lists/*
       - run: cargo fmt --check
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo test
