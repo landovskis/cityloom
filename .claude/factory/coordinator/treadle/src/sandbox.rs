@@ -58,6 +58,11 @@ pub fn interrupted() -> bool {
     INTERRUPTED.load(Ordering::SeqCst)
 }
 
+/// Asks in-flight passes to stop and clean up, as Ctrl-C does. For the daemon, which handles its own signals.
+pub fn request_interrupt() {
+    INTERRUPTED.store(true, Ordering::SeqCst);
+}
+
 /// The handler: only an atomic store (async-signal-safe). A second signal restores the default action and raises
 /// itself again, so a Treadle stuck outside a command (waiting on the network) still dies on the second Ctrl-C.
 extern "C" fn on_signal(signal: libc::c_int) {
