@@ -140,6 +140,26 @@ pub fn backoff_secs(streak: u32) -> u64 {
     (60u64 << (streak - 1).min(5)).min(600)
 }
 
+/// Whether a loop's sweep is due: never swept, a full `sweep_secs` since the last, or the wall clock is behind the
+/// last sweep by more than `sweep_secs` (it stepped back), so a bad clock never silences the sweep.
+pub fn sweep_due(last_sweep: Option<i64>, now: i64, sweep_secs: u64) -> bool {
+    let Some(last) = last_sweep else { return true };
+    // i128 holds any difference of two i64 and any u64, so nothing here overflows.
+    let elapsed = i128::from(now) - i128::from(last);
+    let interval = i128::from(sweep_secs);
+    elapsed >= interval || -elapsed > interval
+}
+
+/// Whether the machine slept between two ticks: the wall clock advanced more than the monotonic clock by over
+/// `slack_secs`. The monotonic clock must be one that stops during system sleep (on macOS `Instant` is, being
+/// `CLOCK_UPTIME_RAW`-like), so a sleep shows as wall time the monotonic clock never counted. Clocks that go backwards
+/// count as no advance.
+pub fn woke_from_sleep(prev_wall: i64, prev_mono_ms: u64, wall: i64, mono_ms: u64, slack_secs: u64) -> bool {
+    let wall_ms = (i128::from(wall) - i128::from(prev_wall)) * 1000;
+    let mono_ms = i128::from(mono_ms.saturating_sub(prev_mono_ms));
+    wall_ms - mono_ms > i128::from(slack_secs) * 1000
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,5 +285,48 @@ mod tests {
         assert_eq!(next_due(&q, LoopKind::Intake, 30), Some(3));
         assert_eq!(next_due(&q, LoopKind::Implement, 30), Some(1));
         assert_eq!(next_due(&q, LoopKind::Merge, 30), None);
+    }
+
+    #[test]
+    fn sweep_is_due_after_ten_minutes_not_before() {
+        assert!(!sweep_due(Some(1000), 1000, 600));
+        assert!(!sweep_due(Some(1000), 1599, 600));
+        assert!(sweep_due(Some(1000), 1600, 600));
+        assert!(sweep_due(Some(1000), 5000, 600));
+    }
+
+    #[test]
+    fn sweep_is_due_when_never_swept() {
+        assert!(sweep_due(None, 0, 600));
+        assert!(sweep_due(None, i64::MIN, u64::MAX));
+    }
+
+    #[test]
+    fn sweep_is_due_when_the_clock_stepped_back_past_the_interval() {
+        assert!(!sweep_due(Some(10_000), 9_500, 600), "a small step back is not due");
+        assert!(!sweep_due(Some(10_000), 9_400, 600), "exactly the interval back is not yet due");
+        assert!(sweep_due(Some(10_000), 9_399, 600));
+        assert!(sweep_due(Some(i64::MAX), i64::MIN, 600), "extreme values do not overflow");
+    }
+
+    #[test]
+    fn a_clock_jump_without_monotonic_advance_is_a_wake_from_sleep() {
+        // one hour of wall time, one second of monotonic time
+        assert!(woke_from_sleep(1000, 5_000, 4600, 6_000, 60));
+    }
+
+    #[test]
+    fn a_normal_tick_is_not_a_wake_from_sleep() {
+        assert!(!woke_from_sleep(1000, 5_000, 1001, 6_000, 60));
+        assert!(!woke_from_sleep(1000, 5_000, 1000, 5_000, 60));
+        assert!(!woke_from_sleep(1000, 5_000, 1000, 9_000, 60), "mono ahead of wall is not a sleep");
+        assert!(!woke_from_sleep(1000, 9_000, 1001, 5_000, 60), "a backwards monotonic clock is no advance");
+    }
+
+    #[test]
+    fn a_small_wall_drift_under_the_slack_is_not_a_wake_from_sleep() {
+        assert!(!woke_from_sleep(1000, 0, 1060, 0, 60), "exactly the slack is not a wake");
+        assert!(woke_from_sleep(1000, 0, 1061, 0, 60));
+        assert!(!woke_from_sleep(i64::MIN, 0, i64::MAX, u64::MAX, u64::MAX));
     }
 }
