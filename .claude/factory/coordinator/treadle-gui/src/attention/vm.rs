@@ -29,7 +29,7 @@ pub struct GroupVm {
 }
 
 pub fn page(feed: &Feed<Attention>) -> AttentionPage {
-    AttentionPage { notice: feed.notice(), data: feed.data().map(AttentionVm::from_api) }
+    AttentionPage { notice: feed.notice(), data: feed.data().map(|a| AttentionVm::from_api(a).aged(feed.aged())) }
 }
 
 const NOTHING_HERE: &str = "Nothing here.";
@@ -39,6 +39,12 @@ fn group(name: &str, rows: &[AttentionRow], key_fallback: bool) -> GroupVm {
 }
 
 impl AttentionVm {
+    /// The same page, stale when the feed has gone too long without a good poll.
+    pub fn aged(mut self, aged: bool) -> AttentionVm {
+        self.freshness = self.freshness.aged(aged);
+        self
+    }
+
     pub fn from_api(attention: &Attention) -> AttentionVm {
         AttentionVm {
             freshness: freshness(&attention.fresh),
@@ -113,5 +119,16 @@ mod tests {
         let p = page(&feed);
         assert!(p.notice.is_some());
         assert_eq!(titles(&p.data.unwrap()), ["Decide (2)", "Check (0)", "No action (1)"]);
+    }
+
+    #[test]
+    fn an_aged_feed_shows_the_stale_warning_though_the_server_said_fresh() {
+        use crate::shared::banner::STALE_WARNING;
+        use crate::shared::feed::POLL_STALE_SECS;
+        let mut feed = Feed::default();
+        feed.apply(Ok(serde_json::to_string(&sample::attention()).unwrap()), 1_000);
+        assert_eq!(page(&feed).data.unwrap().freshness.warning, None);
+        feed.age(1_000 + POLL_STALE_SECS + 1);
+        assert_eq!(page(&feed).data.unwrap().freshness.warning, Some(STALE_WARNING));
     }
 }

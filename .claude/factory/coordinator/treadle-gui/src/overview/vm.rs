@@ -60,7 +60,7 @@ pub struct WaitingItem {
 
 /// What the screen shows for the feed's current state.
 pub fn page(feed: &Feed<Overview>) -> OverviewPage {
-    OverviewPage { notice: feed.notice(), overview: feed.data().map(OverviewVm::from_api) }
+    OverviewPage { notice: feed.notice(), overview: feed.data().map(|o| OverviewVm::from_api(o).aged(feed.aged())) }
 }
 
 fn ratio(c: Counted) -> String {
@@ -68,6 +68,12 @@ fn ratio(c: Counted) -> String {
 }
 
 impl OverviewVm {
+    /// The same page, stale when the feed has gone too long without a good poll.
+    pub fn aged(mut self, aged: bool) -> OverviewVm {
+        self.freshness = self.freshness.aged(aged);
+        self
+    }
+
     pub fn from_api(overview: &Overview) -> OverviewVm {
         // Each project's loops count against the shared in-flight limit.
         let of = overview.limits.in_flight.of;
@@ -225,5 +231,16 @@ mod tests {
         assert_eq!(after.overview, before.overview);
         assert_eq!(after.notice.as_deref(), Some("Could not reach the line's store. Showing the last data from 2024-02-29 13:53 UTC."));
         assert_eq!(*api.asked.borrow(), ["/api/overview", "/api/overview"]);
+    }
+
+    #[test]
+    fn an_aged_feed_shows_the_stale_warning_though_the_server_said_fresh() {
+        use crate::shared::banner::STALE_WARNING;
+        use crate::shared::feed::POLL_STALE_SECS;
+        let mut feed = Feed::default();
+        feed.apply(Ok(serde_json::to_string(&sample::overview()).unwrap()), 1_000);
+        assert_eq!(page(&feed).overview.unwrap().freshness.warning, None);
+        feed.age(1_000 + POLL_STALE_SECS + 1);
+        assert_eq!(page(&feed).overview.unwrap().freshness.warning, Some(STALE_WARNING));
     }
 }

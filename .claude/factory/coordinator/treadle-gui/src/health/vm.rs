@@ -58,7 +58,7 @@ pub struct JudgingVm {
 }
 
 pub fn page(feed: &Feed<Health>) -> HealthPage {
-    HealthPage { notice: feed.notice(), data: feed.data().map(HealthVm::from_api) }
+    HealthPage { notice: feed.notice(), data: feed.data().map(|h| HealthVm::from_api(h).aged(feed.aged())) }
 }
 
 fn utc(at: i64) -> String {
@@ -89,6 +89,12 @@ fn panel(health: &Health, heading: &'static str, items: Vec<ItemVm>, empty: &'st
 }
 
 impl HealthVm {
+    /// The same page, stale when the feed has gone too long without a good poll.
+    pub fn aged(mut self, aged: bool) -> HealthVm {
+        self.freshness = self.freshness.aged(aged);
+        self
+    }
+
     pub fn from_api(health: &Health) -> HealthVm {
         let providers = health
             .providers
@@ -252,5 +258,16 @@ mod tests {
         feed.apply(Err(crate::shared::api::ApiFailure::Busy), 1_709_214_805);
         let p = page(&feed);
         assert!(p.notice.is_some() && p.data.is_some());
+    }
+
+    #[test]
+    fn an_aged_feed_shows_the_stale_warning_though_the_server_said_fresh() {
+        use crate::shared::banner::STALE_WARNING;
+        use crate::shared::feed::POLL_STALE_SECS;
+        let mut feed = Feed::default();
+        feed.apply(Ok(serde_json::to_string(&sample::recorded()).unwrap()), 1_000);
+        assert_eq!(page(&feed).data.unwrap().freshness.warning, None);
+        feed.age(1_000 + POLL_STALE_SECS + 1);
+        assert_eq!(page(&feed).data.unwrap().freshness.warning, Some(STALE_WARNING));
     }
 }

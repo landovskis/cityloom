@@ -87,7 +87,7 @@ pub fn line_path(project: &str) -> String {
 
 pub fn page(feed: &Feed<Line>) -> LinePage {
     let state = match feed.data() {
-        Some(line) => LineState::Ready(LineVm::from_api(line)),
+        Some(line) => LineState::Ready(LineVm::from_api(line).aged(feed.aged())),
         None if feed.not_found() => LineState::NotFound { back: Route::Line(String::new()).href() },
         None => LineState::Loading,
     };
@@ -98,7 +98,7 @@ pub fn page(feed: &Feed<Line>) -> LinePage {
 
 pub fn choose_page(feed: &Feed<Overview>) -> ChoosePage {
     let choose = feed.data().map(|overview| ChooseVm {
-        freshness: freshness(&overview.fresh),
+        freshness: freshness(&overview.fresh).aged(feed.aged()),
         projects: overview.projects.iter().map(|p| ProjectLink { name: p.name.clone(), href: Route::Line(p.name.clone()).href() }).collect(),
     });
     ChoosePage { notice: feed.notice(), choose }
@@ -131,6 +131,12 @@ fn count(n: usize) -> String {
 }
 
 impl LineVm {
+    /// The same page, stale when the feed has gone too long without a good poll.
+    pub fn aged(mut self, aged: bool) -> LineVm {
+        self.freshness = self.freshness.aged(aged);
+        self
+    }
+
     pub fn from_api(line: &Line) -> LineVm {
         LineVm {
             project: line.project.clone(),
@@ -321,5 +327,41 @@ mod tests {
         feed.apply(Ok(serde_json::to_string(&o).unwrap()), 1);
         let href = choose_page(&feed).choose.unwrap().projects[0].href.clone();
         assert!(href.starts_with("#/line/%3Cimg"), "{href}");
+    }
+
+    #[test]
+    fn an_aged_feed_shows_the_stale_warning_though_the_server_said_fresh() {
+        use crate::shared::banner::STALE_WARNING;
+        use crate::shared::feed::POLL_STALE_SECS;
+        let mut feed = Feed::default();
+        feed.apply(Ok(serde_json::to_string(&sample::line()).unwrap()), 1_000);
+        assert_eq!(
+            match page(&feed).state {
+                LineState::Ready(vm) => vm.freshness,
+                other => panic!("{other:?}"),
+            }
+            .warning,
+            None
+        );
+        feed.age(1_000 + POLL_STALE_SECS + 1);
+        assert_eq!(
+            match page(&feed).state {
+                LineState::Ready(vm) => vm.freshness,
+                other => panic!("{other:?}"),
+            }
+            .warning,
+            Some(STALE_WARNING)
+        );
+    }
+
+    #[test]
+    fn an_aged_feed_also_warns_on_the_project_chooser() {
+        use crate::overview::sample as overview_sample;
+        use crate::shared::feed::POLL_STALE_SECS;
+        let mut feed = Feed::<Overview>::default();
+        feed.apply(Ok(serde_json::to_string(&overview_sample::overview()).unwrap()), 1_000);
+        assert_eq!(choose_page(&feed).choose.unwrap().freshness.warning, None);
+        feed.age(1_000 + POLL_STALE_SECS + 1);
+        assert_eq!(choose_page(&feed).choose.unwrap().freshness.warning, Some(STALE_WARNING));
     }
 }

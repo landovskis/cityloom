@@ -13,10 +13,10 @@ use serde::de::DeserializeOwned;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
-use web_sys::{Headers, Request, RequestCache, RequestInit, Response, VisibilityState};
+use web_sys::{AbortController, Headers, Request, RequestCache, RequestInit, Response, VisibilityState};
 
 use crate::shared::api::{Api, ApiFailure, bearer_header};
-use crate::shared::feed::{Feed, POLL_SECS, Schedule};
+use crate::shared::feed::{FETCH_TIMEOUT_SECS, Feed, POLL_SECS, Schedule, Ticket};
 use crate::shared::ports::{Clock, Visibility};
 use crate::shared::router::Route;
 
@@ -38,18 +38,46 @@ impl Api for BrowserApi {
     }
 }
 
-/// One GET; a secret goes only in the `Authorization` request header, never in the URL.
+/// An abort timer for one request: cancelled when dropped, so a request that settles in time is
+/// never aborted afterwards.
+struct AbortTimer {
+    window: web_sys::Window,
+    handle: i32,
+    _callback: Closure<dyn FnMut()>,
+}
+
+impl AbortTimer {
+    fn start(window: &web_sys::Window, controller: AbortController) -> Result<AbortTimer, ApiFailure> {
+        let callback = Closure::<dyn FnMut()>::new(move || controller.abort());
+        let handle = window
+            .set_timeout_with_callback_and_timeout_and_arguments_0(callback.as_ref().unchecked_ref(), (FETCH_TIMEOUT_SECS * 1000) as i32)
+            .map_err(|_| ApiFailure::Unreachable)?;
+        Ok(AbortTimer { window: window.clone(), handle, _callback: callback })
+    }
+}
+
+impl Drop for AbortTimer {
+    fn drop(&mut self) {
+        self.window.clear_timeout_with_handle(self.handle);
+    }
+}
+
+/// One GET; a secret goes only in the `Authorization` request header, never in the URL. The request
+/// (including reading the body) is aborted after `FETCH_TIMEOUT_SECS`; an abort is `Unreachable`.
 async fn fetch_text(path: &str, token: Option<&str>) -> Result<String, ApiFailure> {
     let window = web_sys::window().ok_or(ApiFailure::Unreachable)?;
+    let controller = AbortController::new().map_err(|_| ApiFailure::Unreachable)?;
     let init = RequestInit::new();
     init.set_method("GET");
     init.set_cache(RequestCache::NoStore);
+    init.set_signal(Some(&controller.signal()));
     if let Some(token) = token {
         let headers = Headers::new().map_err(|_| ApiFailure::Unreachable)?;
         headers.set("Authorization", &bearer_header(token)).map_err(|_| ApiFailure::Unreachable)?;
         init.set_headers(&headers);
     }
     let request = Request::new_with_str_and_init(path, &init).map_err(|_| ApiFailure::Unreachable)?;
+    let _timer = AbortTimer::start(&window, controller)?;
     let response = JsFuture::from(window.fetch_with_request(&request)).await.map_err(|_| ApiFailure::Unreachable)?;
     let response: Response = response.dyn_into().map_err(|_| ApiFailure::Malformed)?;
     if !response.ok() {
@@ -111,28 +139,37 @@ where
 
     let fetch = {
         let schedule = schedule.clone();
-        Rc::new(move || {
+        Rc::new(move |ticket: Ticket| {
             let schedule = schedule.clone();
             let path = path.clone();
             spawn_local(async move {
                 let body = BrowserApi.get_json(&path).await;
-                // The screen may have gone while the request ran: then there is nowhere to put it.
-                let _ = feed.try_update(|f| f.apply(body, BrowserClock.now_secs()));
-                schedule.borrow_mut().finished();
+                // An abandoned fetch answering late is ignored. The screen may also have gone while the
+                // request ran: then there is nowhere to put it.
+                if schedule.borrow_mut().finished(ticket) {
+                    let _ = feed.try_update(|f| f.apply(body, BrowserClock.now_secs()));
+                }
             });
         })
     };
 
-    if schedule.borrow_mut().on_visible(&BrowserPage) {
-        fetch();
+    let first = schedule.borrow_mut().on_visible(&BrowserPage, BrowserClock.now_secs());
+    if let Some(ticket) = first {
+        fetch(ticket);
     }
 
     let window = web_sys::window().expect("a browser window");
     let tick = {
         let (schedule, fetch) = (schedule.clone(), fetch.clone());
         Closure::<dyn FnMut()>::new(move || {
-            if schedule.borrow_mut().on_tick(&BrowserPage) {
-                fetch();
+            let now = BrowserClock.now_secs();
+            // The page goes stale by itself when polls stop succeeding.
+            if feed.try_with_untracked(|f| f.is_aged_at(now) != f.aged()).unwrap_or(false) {
+                let _ = feed.try_update(|f| f.age(now));
+            }
+            let started = schedule.borrow_mut().on_tick(&BrowserPage, now);
+            if let Some(ticket) = started {
+                fetch(ticket);
             }
         })
     };
@@ -142,8 +179,9 @@ where
     let visible_again = {
         let (schedule, fetch) = (schedule, fetch);
         Closure::<dyn FnMut()>::new(move || {
-            if schedule.borrow_mut().on_visible(&BrowserPage) {
-                fetch();
+            let started = schedule.borrow_mut().on_visible(&BrowserPage, BrowserClock.now_secs());
+            if let Some(ticket) = started {
+                fetch(ticket);
             }
         })
     };

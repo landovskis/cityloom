@@ -12,6 +12,15 @@ use crate::shared::time;
 /// Seconds between polls while the page is visible.
 pub const POLL_SECS: u32 = 5;
 
+/// Seconds after which the browser gives up on one `fetch` (the abort counts as unreachable).
+pub const FETCH_TIMEOUT_SECS: u32 = 10;
+
+/// Seconds after which a fetch that has not settled is abandoned by the next tick or return to the page.
+pub const FETCH_ABANDON_SECS: i64 = 15;
+
+/// Seconds after the last good poll when the page counts as stale, whatever the server said.
+pub const POLL_STALE_SECS: i64 = 60;
+
 /// What the person is told when a poll fails.
 pub const UNREACHABLE: &str = "Could not reach the line's store.";
 
@@ -23,11 +32,13 @@ pub struct Feed<T> {
     fetched_at: Option<i64>,
     /// Why the newest poll failed, `None` after a good one.
     failure: Option<ApiFailure>,
+    /// Whether `fetched_at` is older than `POLL_STALE_SECS` as of the latest `age`.
+    aged: bool,
 }
 
 impl<T> Default for Feed<T> {
     fn default() -> Self {
-        Feed { data: None, fetched_at: None, failure: None }
+        Feed { data: None, fetched_at: None, failure: None, aged: false }
     }
 }
 
@@ -36,7 +47,7 @@ impl<T: DeserializeOwned> Feed<T> {
     /// notice; a failure (including a body that is not the expected JSON) keeps the last data.
     pub fn apply(&mut self, body: Result<String, ApiFailure>, now: i64) {
         match body.and_then(|text| serde_json::from_str::<T>(&text).map_err(|_| ApiFailure::Malformed)) {
-            Ok(data) => *self = Feed { data: Some(data), fetched_at: Some(now), failure: None },
+            Ok(data) => *self = Feed { data: Some(data), fetched_at: Some(now), failure: None, aged: false },
             Err(failure) => self.failure = Some(failure),
         }
     }
@@ -45,6 +56,22 @@ impl<T: DeserializeOwned> Feed<T> {
 impl<T> Feed<T> {
     pub fn data(&self) -> Option<&T> {
         self.data.as_ref()
+    }
+
+    /// Whether the data was fetched more than `POLL_STALE_SECS` before `now`. Nothing loaded is never aged.
+    pub fn is_aged_at(&self, now: i64) -> bool {
+        self.fetched_at.is_some_and(|at| now - at > POLL_STALE_SECS)
+    }
+
+    /// Takes `now` from the clock: remembers whether the data has aged.
+    pub fn age(&mut self, now: i64) {
+        self.aged = self.is_aged_at(now);
+    }
+
+    /// True when the data is older than `POLL_STALE_SECS` as of the latest `age`: the page is stale
+    /// whatever the server said.
+    pub fn aged(&self) -> bool {
+        self.aged
     }
 
     /// True when the newest poll got a 404 (the thing asked for does not exist).
@@ -62,39 +89,62 @@ impl<T> Feed<T> {
     }
 }
 
+/// A started fetch. Its result counts only while it is still the one the schedule is waiting for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Ticket(u64);
+
+#[derive(Debug)]
+struct Running {
+    ticket: Ticket,
+    /// When it started (Unix seconds).
+    since: i64,
+}
+
 /// Decides when a tick or a return to the page fetches.
 #[derive(Debug, Default)]
 pub struct Schedule {
-    in_flight: bool,
+    generation: u64,
+    running: Option<Running>,
 }
 
 impl Schedule {
-    /// A timer tick: true when a fetch should start now (page visible, none still running).
-    pub fn on_tick(&mut self, page: &impl Visibility) -> bool {
-        self.start_if(page.is_visible())
+    /// A timer tick at `now`: a ticket when a fetch should start now (page visible, none still
+    /// running, or the running one older than `FETCH_ABANDON_SECS`, which is abandoned).
+    pub fn on_tick(&mut self, page: &impl Visibility, now: i64) -> Option<Ticket> {
+        self.start_if(page.is_visible(), now)
     }
 
     /// The page became visible again: fetch at once rather than wait for the next tick.
-    pub fn on_visible(&mut self, page: &impl Visibility) -> bool {
-        self.start_if(page.is_visible())
+    pub fn on_visible(&mut self, page: &impl Visibility, now: i64) -> Option<Ticket> {
+        self.start_if(page.is_visible(), now)
     }
 
-    /// The fetch that `on_tick`/`on_visible` started has finished, either way.
-    pub fn finished(&mut self) {
-        self.in_flight = false;
+    /// The fetch of `ticket` has finished, either way. True when its result is still wanted; false
+    /// when it was abandoned (a newer fetch started), in which case nothing changes.
+    pub fn finished(&mut self, ticket: Ticket) -> bool {
+        if self.running.as_ref().is_some_and(|r| r.ticket == ticket) {
+            self.running = None;
+            return true;
+        }
+        false
     }
 
-    fn start_if(&mut self, visible: bool) -> bool {
-        let start = visible && !self.in_flight;
-        self.in_flight |= start;
-        start
+    fn start_if(&mut self, visible: bool, now: i64) -> Option<Ticket> {
+        if !visible || self.running.as_ref().is_some_and(|r| now - r.since <= FETCH_ABANDON_SECS) {
+            return None;
+        }
+        self.generation += 1;
+        let ticket = Ticket(self.generation);
+        self.running = Some(Running { ticket, since: now });
+        Some(ticket)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::testing::FakePage;
+    use crate::shared::ports::Clock;
+    use crate::shared::testing::{FakeClock, FakePage};
 
     #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
     struct Sample {
@@ -164,25 +214,100 @@ mod tests {
     #[test]
     fn a_tick_fetches_only_while_the_page_is_visible() {
         let mut schedule = Schedule::default();
-        assert!(!schedule.on_tick(&FakePage(false)));
-        assert!(schedule.on_tick(&FakePage(true)));
+        assert!(schedule.on_tick(&FakePage(false), 100).is_none());
+        assert!(schedule.on_tick(&FakePage(true), 100).is_some());
     }
 
     #[test]
     fn a_tick_does_not_start_a_second_fetch_while_one_runs() {
         let mut schedule = Schedule::default();
-        assert!(schedule.on_tick(&FakePage(true)));
-        assert!(!schedule.on_tick(&FakePage(true)));
-        schedule.finished();
-        assert!(schedule.on_tick(&FakePage(true)));
+        let first = schedule.on_tick(&FakePage(true), 100).unwrap();
+        assert!(schedule.on_tick(&FakePage(true), 105).is_none());
+        assert!(schedule.finished(first));
+        assert!(schedule.on_tick(&FakePage(true), 110).is_some());
     }
 
     #[test]
     fn coming_back_to_the_page_fetches_at_once_unless_still_hidden_or_busy() {
         let mut schedule = Schedule::default();
-        assert!(!schedule.on_visible(&FakePage(false)));
-        assert!(schedule.on_visible(&FakePage(true)));
-        assert!(!schedule.on_visible(&FakePage(true)));
+        assert!(schedule.on_visible(&FakePage(false), 100).is_none());
+        assert!(schedule.on_visible(&FakePage(true), 100).is_some());
+        assert!(schedule.on_visible(&FakePage(true), 101).is_none());
+    }
+
+    #[test]
+    fn a_fetch_that_never_settles_does_not_block_polling_for_good() {
+        let mut schedule = Schedule::default();
+        let stuck = schedule.on_tick(&FakePage(true), 100).unwrap();
+        // Still within the allowed time: no second fetch.
+        assert!(schedule.on_tick(&FakePage(true), 100 + FETCH_ABANDON_SECS).is_none());
+        // Older than that: the next tick abandons it and starts a new one.
+        let next = schedule.on_tick(&FakePage(true), 100 + FETCH_ABANDON_SECS + 1).expect("a new fetch");
+        assert_ne!(next, stuck);
+        // Only one fetch counts as running now.
+        assert!(schedule.on_tick(&FakePage(true), 100 + FETCH_ABANDON_SECS + 2).is_none());
+    }
+
+    #[test]
+    fn the_late_result_of_an_abandoned_fetch_is_ignored() {
+        let mut schedule = Schedule::default();
+        let stuck = schedule.on_tick(&FakePage(true), 100).unwrap();
+        let next = schedule.on_tick(&FakePage(true), 200).unwrap();
+        // The abandoned one answers late, while the new one is still running: ignored, and it must not
+        // free the slot of the new fetch.
+        assert!(!schedule.finished(stuck));
+        assert!(schedule.on_tick(&FakePage(true), 201).is_none());
+        assert!(schedule.finished(next));
+        // And after the new one finished, a still later answer of the old one is ignored too.
+        assert!(!schedule.finished(stuck));
+        assert!(schedule.on_tick(&FakePage(true), 205).is_some());
+    }
+
+    #[test]
+    fn coming_back_to_the_page_also_abandons_a_stuck_fetch() {
+        let mut schedule = Schedule::default();
+        let stuck = schedule.on_tick(&FakePage(true), 100).unwrap();
+        let again = schedule.on_visible(&FakePage(true), 100 + FETCH_ABANDON_SECS + 1);
+        assert!(again.is_some_and(|t| t != stuck));
+    }
+
+    #[test]
+    fn the_browser_gives_up_on_a_fetch_before_the_schedule_does() {
+        assert_eq!(FETCH_TIMEOUT_SECS, 10);
+        assert_eq!(FETCH_ABANDON_SECS, 15);
+        assert!(i64::from(FETCH_TIMEOUT_SECS) < FETCH_ABANDON_SECS);
+    }
+
+    #[test]
+    fn data_older_than_the_poll_stale_age_is_aged_but_the_boundary_is_not() {
+        assert_eq!(POLL_STALE_SECS, 60);
+        let mut feed = Feed::<Sample>::default();
+        let clock = FakeClock(1_000);
+        feed.apply(Ok("{\"n\":1}".into()), clock.now_secs());
+        assert!(!feed.is_aged_at(1_000 + POLL_STALE_SECS));
+        assert!(feed.is_aged_at(1_000 + POLL_STALE_SECS + 1));
+        feed.age(1_000 + POLL_STALE_SECS + 1);
+        assert!(feed.aged());
+    }
+
+    #[test]
+    fn a_good_poll_clears_aging_and_a_failed_poll_does_not_refresh_the_age() {
+        let mut feed = Feed::<Sample>::default();
+        feed.apply(Ok("{\"n\":1}".into()), 1_000);
+        feed.age(1_100);
+        assert!(feed.aged());
+        // A failure keeps the data's real age.
+        feed.apply(Err(ApiFailure::Unreachable), 1_101);
+        assert!(feed.aged());
+        feed.apply(Ok("{\"n\":2}".into()), 1_102);
+        assert!(!feed.aged());
+    }
+
+    #[test]
+    fn nothing_loaded_is_never_aged() {
+        let mut feed = Feed::<Sample>::default();
+        feed.age(1_000_000);
+        assert!(!feed.aged());
     }
 
     #[test]

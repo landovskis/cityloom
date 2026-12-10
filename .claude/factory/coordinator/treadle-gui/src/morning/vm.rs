@@ -48,7 +48,7 @@ pub struct TimelineItem {
 }
 
 pub fn page(feed: &Feed<Morning>) -> MorningPage {
-    MorningPage { notice: feed.notice(), data: feed.data().map(MorningVm::from_api) }
+    MorningPage { notice: feed.notice(), data: feed.data().map(|m| MorningVm::from_api(m).aged(feed.aged())) }
 }
 
 fn timeline(entries: &[TimelineEntry]) -> Vec<TimelineItem> {
@@ -56,6 +56,12 @@ fn timeline(entries: &[TimelineEntry]) -> Vec<TimelineItem> {
 }
 
 impl MorningVm {
+    /// The same page, stale when the feed has gone too long without a good poll.
+    pub fn aged(mut self, aged: bool) -> MorningVm {
+        self.freshness = self.freshness.aged(aged);
+        self
+    }
+
     pub fn from_api(morning: &Morning) -> MorningVm {
         // The server already orders `since`; sorting here is a guarantee. The sort is stable, so ties keep its order.
         let mut since = morning.since.clone();
@@ -139,5 +145,16 @@ mod tests {
         feed.apply(Err(crate::shared::api::ApiFailure::Busy), 1_709_214_805);
         let p = page(&feed);
         assert!(p.notice.is_some() && p.data.is_some());
+    }
+
+    #[test]
+    fn an_aged_feed_shows_the_stale_warning_though_the_server_said_fresh() {
+        use crate::shared::banner::STALE_WARNING;
+        use crate::shared::feed::POLL_STALE_SECS;
+        let mut feed = Feed::default();
+        feed.apply(Ok(serde_json::to_string(&sample::morning()).unwrap()), 1_000);
+        assert_eq!(page(&feed).data.unwrap().freshness.warning, None);
+        feed.age(1_000 + POLL_STALE_SECS + 1);
+        assert_eq!(page(&feed).data.unwrap().freshness.warning, Some(STALE_WARNING));
     }
 }

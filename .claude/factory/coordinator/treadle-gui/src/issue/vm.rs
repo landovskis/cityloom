@@ -92,7 +92,7 @@ pub fn hidden_path(key: &str) -> String {
 
 pub fn page(feed: &Feed<Issue>) -> IssuePage {
     let state = match feed.data() {
-        Some(issue) => IssueState::Ready(Box::new(IssueVm::from_api(issue))),
+        Some(issue) => IssueState::Ready(Box::new(IssueVm::from_api(issue).aged(feed.aged()))),
         None if feed.not_found() => IssueState::NotFound { back: Route::Overview.href() },
         None => IssueState::Loading,
     };
@@ -117,6 +117,12 @@ fn outcome(outcome: AttemptOutcome) -> &'static str {
 }
 
 impl IssueVm {
+    /// The same page, stale when the feed has gone too long without a good poll.
+    pub fn aged(mut self, aged: bool) -> IssueVm {
+        self.freshness = self.freshness.aged(aged);
+        self
+    }
+
     pub fn from_api(issue: &Issue) -> IssueVm {
         let mut places: Vec<_> = issue.place_history.iter().collect();
         places.sort_by_key(|p| std::cmp::Reverse(p.at));
@@ -645,5 +651,30 @@ mod tests {
         block_on(submit(&api, "CLM-904", &state, || TOKEN.to_string()));
         assert_eq!(*state.borrow(), HiddenState::Showing("findings".into()));
         assert_eq!(api.bearer_calls.borrow()[1].1, format!("Bearer {TOKEN}"));
+    }
+
+    #[test]
+    fn an_aged_feed_shows_the_stale_warning_though_the_server_said_fresh() {
+        use crate::shared::banner::STALE_WARNING;
+        use crate::shared::feed::POLL_STALE_SECS;
+        let mut feed = Feed::default();
+        feed.apply(Ok(serde_json::to_string(&sample::issue()).unwrap()), 1_000);
+        assert_eq!(
+            match page(&feed).state {
+                IssueState::Ready(vm) => vm.freshness,
+                other => panic!("{other:?}"),
+            }
+            .warning,
+            None
+        );
+        feed.age(1_000 + POLL_STALE_SECS + 1);
+        assert_eq!(
+            match page(&feed).state {
+                IssueState::Ready(vm) => vm.freshness,
+                other => panic!("{other:?}"),
+            }
+            .warning,
+            Some(STALE_WARNING)
+        );
     }
 }
