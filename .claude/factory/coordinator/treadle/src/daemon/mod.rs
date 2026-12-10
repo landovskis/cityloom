@@ -14,3 +14,6 @@ pub mod watchdog;
 
 #[cfg_attr(not(test), expect(dead_code))] // the daemon command (a later task) uses it; remove this then
 pub mod shutdown;
+
+#[cfg_attr(not(test), expect(dead_code))] // the daemon command (a later task) uses it; remove this then
+pub mod panic_hook;
