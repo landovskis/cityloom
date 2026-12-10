@@ -1,10 +1,10 @@
 //! `GET /api/overview`.
 
-use treadle_api::{Counted, Limits, MergingNote, Overview, PlaceName, ProjectSummary, WaitingRow, fresh, waits_for_person};
+use treadle_api::{Overview, PlaceName, ProjectSummary, WaitingRow, fresh, waits_for_person};
 
-use super::{in_flight, waiting_detail};
+use super::{in_flight, limits, waiting_detail};
 use crate::reader::ReadError;
-use crate::router::{App, IN_FLIGHT_LIMIT, PR_LIMIT};
+use crate::router::App;
 
 pub fn overview(app: &App) -> Result<Overview, ReadError> {
     let rows = app.reader.latest_decisions(&app.config.repo)?;
@@ -36,17 +36,7 @@ pub fn overview(app: &App) -> Result<Overview, ReadError> {
             });
         }
     }
-    let merging = match app.reader.open_merge_stop()? {
-        Some(stop) => Some(MergingNote { held: true, reason: stop.reason }),
-        None if !app.reader.merge_passes(1)?.is_empty() => Some(MergingNote { held: false, reason: String::new() }),
-        None => None,
-    };
-    let limits = Limits {
-        in_flight: Counted { used: projects.iter().map(|p| p.in_flight).sum(), of: IN_FLIGHT_LIMIT },
-        prs_awaiting: Counted { used: projects.iter().map(|p| p.prs_awaiting).sum(), of: PR_LIMIT },
-        merging,
-        heavy_builds: app.config.heavy_builds.map(|used| Counted { used, of: IN_FLIGHT_LIMIT }),
-    };
+    let limits = limits(app, projects.iter().map(|p| p.in_flight).sum(), projects.iter().map(|p| p.prs_awaiting).sum())?;
     let newest = app.reader.newest_decision_at(&app.config.repo)?;
     Ok(Overview { fresh: fresh(newest, app.now(), app.config.stale_after_secs), projects, limits, waiting })
 }

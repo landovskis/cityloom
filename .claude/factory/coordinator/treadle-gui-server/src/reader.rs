@@ -212,6 +212,46 @@ impl Reader {
         })
     }
 
+    /// The newest `limit` attempts of any issue of `repo`, newest first.
+    pub fn recent_attempts(&self, repo: &str, limit: usize) -> Result<Vec<AttemptRow>, ReadError> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        self.read(|db| {
+            let mut stmt = db.prepare(
+                "SELECT id, repo, issue, station, provider, model, sandbox, outcome, detail, started_at, ended_at \
+                 FROM station_attempts WHERE repo = ?1 ORDER BY ended_at DESC, id DESC LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![repo, limit], |r| {
+                Ok(AttemptRow {
+                    id: r.get(0)?,
+                    repo: r.get(1)?,
+                    issue: r.get(2)?,
+                    station: r.get(3)?,
+                    provider: r.get(4)?,
+                    model: r.get(5)?,
+                    sandbox: r.get(6)?,
+                    outcome: r.get(7)?,
+                    detail: r.get(8)?,
+                    started_at: r.get(9)?,
+                    ended_at: r.get(10)?,
+                })
+            })?;
+            rows.collect()
+        })
+    }
+
+    /// The newest `limit` deploy actions of any issue of `repo`, newest first.
+    pub fn recent_deploy_actions(&self, repo: &str, limit: usize) -> Result<Vec<DeployRow>, ReadError> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        self.read(|db| {
+            let mut stmt =
+                db.prepare("SELECT repo, identifier, merge_sha, action, detail, at FROM deploy_actions WHERE repo = ?1 ORDER BY at DESC, rowid DESC LIMIT ?2")?;
+            let rows = stmt.query_map(params![repo, limit], |r| {
+                Ok(DeployRow { repo: r.get(0)?, identifier: r.get(1)?, merge_sha: r.get(2)?, action: r.get(3)?, detail: r.get(4)?, at: r.get(5)? })
+            })?;
+            rows.collect()
+        })
+    }
+
     pub fn deploy_actions(&self, repo: &str, key: &str) -> Result<Vec<DeployRow>, ReadError> {
         self.read(|db| {
             let mut stmt = db
@@ -311,6 +351,8 @@ mod tests {
         assert_eq!(reader.decision_history("o/r", "CLM-1"), Ok(vec![]));
         assert_eq!(reader.attempts("o/r", "CLM-1"), Ok(vec![]));
         assert_eq!(reader.deploy_actions("o/r", "CLM-1"), Ok(vec![]));
+        assert_eq!(reader.recent_attempts("o/r", 5), Ok(vec![]));
+        assert_eq!(reader.recent_deploy_actions("o/r", 5), Ok(vec![]));
         assert_eq!(reader.intake_passes(5), Ok(vec![]));
         assert_eq!(reader.merge_passes(5), Ok(vec![]));
         assert_eq!(reader.open_merge_stop(), Ok(None));
@@ -355,6 +397,29 @@ mod tests {
         assert_eq!(rows[1].identifier, "CLM-2");
         assert_eq!(rows[1].pr, None);
         assert_eq!(Reader::open(&dir.db()).newest_decision_at("o/r"), Ok(Some(300)));
+    }
+
+    #[test]
+    fn recent_attempts_and_deploys_are_newest_first_limited_and_of_one_repo() {
+        let dir = TempDir::new();
+        let db = testdb::full(&dir.db());
+        for (repo, issue, ended) in [("o/r", "CLM-1", 10), ("o/r", "CLM-2", 30), ("o/r", "CLM-1", 20), ("o/other", "CLM-9", 99)] {
+            db.execute(
+                "INSERT INTO station_attempts (repo, issue, station, provider, sandbox, outcome, detail, started_at, ended_at) VALUES (?1, ?2, 's', 'p', 'x', 'succeeded', 'd', 1, ?3)",
+                params![repo, issue, ended],
+            )
+            .unwrap();
+            db.execute(
+                "INSERT INTO deploy_actions (repo, identifier, merge_sha, action, detail, at) VALUES (?1, ?2, 'sha', 'watch', 'd', ?3)",
+                params![repo, issue, ended],
+            )
+            .unwrap();
+        }
+        let reader = Reader::open(&dir.db());
+        let attempts = reader.recent_attempts("o/r", 2).unwrap();
+        assert_eq!(attempts.iter().map(|a| a.ended_at).collect::<Vec<_>>(), vec![30, 20]);
+        let deploys = reader.recent_deploy_actions("o/r", 10).unwrap();
+        assert_eq!(deploys.iter().map(|d| d.at).collect::<Vec<_>>(), vec![30, 20, 10]);
     }
 
     #[test]

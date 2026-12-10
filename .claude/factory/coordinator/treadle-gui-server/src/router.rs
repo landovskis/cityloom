@@ -4,6 +4,7 @@ use serde::Serialize;
 use treadle_api::ApiError;
 
 use crate::http::{Guard, Req, Resp};
+use crate::judging::{JudgingSource, Unavailable};
 use crate::reader::{ReadError, Reader};
 use crate::views;
 
@@ -33,13 +34,20 @@ pub struct App {
     pub(crate) config: GuiConfig,
     guard: Guard,
     now: Box<dyn Fn() -> i64 + Send + Sync>,
+    pub(crate) judging: Box<dyn JudgingSource>,
     /// Whether a hidden-tests source exists (wired in a later task).
     pub hidden_available: bool,
 }
 
 impl App {
     pub fn new(reader: Reader, config: GuiConfig, port: u16, now: Box<dyn Fn() -> i64 + Send + Sync>) -> App {
-        App { reader, config, guard: Guard { port }, now, hidden_available: false }
+        App { reader, config, guard: Guard { port }, now, judging: Box::new(Unavailable), hidden_available: false }
+    }
+
+    /// Reads judging runs from `judging` instead of reporting none.
+    pub fn with_judging(mut self, judging: Box<dyn JudgingSource>) -> App {
+        self.judging = judging;
+        self
     }
 
     pub(crate) fn now(&self) -> i64 {
@@ -54,6 +62,9 @@ impl App {
         let parts: Vec<&str> = path.split('/').collect();
         match parts.as_slice() {
             ["", "api", "overview"] => self.respond(views::overview::overview(self).map(Some)),
+            ["", "api", "attention"] => self.respond(views::attention::attention(self).map(Some)),
+            ["", "api", "morning"] => self.respond(views::morning::morning(self).map(Some)),
+            ["", "api", "health"] => self.respond(views::health::health(self).map(Some)),
             ["", "api", "line", raw] => match route_key(raw) {
                 Some(project) => self.respond(views::line::line(self, &project)),
                 None => not_found(),
@@ -150,6 +161,15 @@ pub(crate) mod support {
             "INSERT INTO decisions (repo, project_id, identifier, place, owner, at, title, state, pr_number, pr_head) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 'Todo', NULL, NULL)",
             rusqlite::params![REPO, project, key, place, owner, at, title],
+        )
+        .unwrap();
+    }
+
+    pub fn put_attempt(db: &rusqlite::Connection, issue: &str, outcome: &str, ended: i64) {
+        db.execute(
+            "INSERT INTO station_attempts (repo, issue, station, provider, model, sandbox, outcome, detail, started_at, ended_at) \
+             VALUES (?1, ?2, 'build', 'claude', 'm1', 'x', ?3, 'redacted note', ?4, ?4)",
+            rusqlite::params![REPO, issue, outcome, ended],
         )
         .unwrap();
     }
