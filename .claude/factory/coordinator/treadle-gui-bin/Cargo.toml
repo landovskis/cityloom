@@ -1,0 +1,8 @@
+[package]
+name = "treadle-gui-bin"
+version = "0.1.0"
+edition = "2024"
+
+[[bin]]
+name = "treadle-gui"
+path = "src/main.rs"
