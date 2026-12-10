@@ -1,0 +1,40 @@
+//! The application root: route in, screen out. Screens added by later tasks hook in at `screen`.
+
+use leptos::prelude::*;
+
+use crate::overview::view::OverviewScreen;
+use crate::shared::browser::use_route;
+use crate::shared::nav::nav_items;
+use crate::shared::router::Route;
+use crate::shared::shell::Shell;
+
+#[component]
+pub fn App() -> impl IntoView {
+    let route = use_route();
+    let nav = Signal::derive(move || nav_items(&route.get()));
+    view! {
+        <Shell nav=nav>{move || screen(&route.get())}</Shell>
+    }
+}
+
+/// The screen for a route. Tasks 11-13 replace the placeholders here, one arm each.
+pub fn screen(route: &Route) -> AnyView {
+    match route {
+        Route::Overview => view! { <OverviewScreen /> }.into_any(),
+        Route::Morning => placeholder("Morning"),
+        Route::Attention => placeholder("Attention"),
+        Route::Line(_) => placeholder("Line"),
+        Route::Issue(_) => placeholder("Issue"),
+        Route::Health => placeholder("Health"),
+    }
+}
+
+fn placeholder(name: &'static str) -> AnyView {
+    view! {
+        <section>
+            <h1>{name}</h1>
+            <p class="muted">"This screen is not built yet."</p>
+        </section>
+    }
+    .into_any()
+}

@@ -1,0 +1,218 @@
+//! The Overview view-model: plain strings and flags, no DOM.
+
+use treadle_api::{Counted, Overview, Waiting};
+
+use crate::shared::banner::{Freshness, freshness};
+use crate::shared::feed::Feed;
+use crate::shared::router::Route;
+
+/// Shown on rows that wait for an approval. Plain text: nothing here approves anything.
+pub const APPROVE_ON_GITHUB: &str = "Approve on GitHub";
+
+const NOT_RECORDED: &str = "Not recorded yet";
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OverviewPage {
+    /// The poll-failure notice, if the newest poll failed.
+    pub notice: Option<String>,
+    /// `None` until the first good poll.
+    pub overview: Option<OverviewVm>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OverviewVm {
+    pub freshness: Freshness,
+    pub projects: Vec<ProjectCard>,
+    pub limits: LimitsVm,
+    pub waiting: Vec<WaitingItem>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProjectCard {
+    pub name: String,
+    /// "Active" or "Paused", always written.
+    pub state: &'static str,
+    /// "2/5".
+    pub loops_in_flight: String,
+    pub prs_awaiting: String,
+    pub waiting: String,
+    pub now: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LimitsVm {
+    pub in_flight: String,
+    pub prs_awaiting: String,
+    /// "Held", "Clear" or "Not recorded yet".
+    pub merging: &'static str,
+    pub merging_reason: String,
+    pub heavy_builds: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct WaitingItem {
+    pub key: String,
+    /// The title, or the key when there is none.
+    pub title: String,
+    pub href: String,
+    pub project: String,
+    /// "Decide" or "Approve".
+    pub kind: &'static str,
+    pub detail: String,
+    /// `Some("Approve on GitHub")` on approve rows.
+    pub approve_note: Option<&'static str>,
+}
+
+/// What the screen shows for the feed's current state.
+pub fn page(feed: &Feed<Overview>) -> OverviewPage {
+    OverviewPage { notice: feed.notice(), overview: feed.data().map(OverviewVm::from_api) }
+}
+
+fn ratio(c: Counted) -> String {
+    format!("{}/{}", c.used, c.of)
+}
+
+impl OverviewVm {
+    pub fn from_api(overview: &Overview) -> OverviewVm {
+        let limits = &overview.limits;
+        // Each project's loops count against the shared in-flight limit.
+        let of = limits.in_flight.of;
+        let (merging, merging_reason) = match &limits.merging {
+            Some(note) => (if note.held { "Held" } else { "Clear" }, note.reason.clone()),
+            None => (NOT_RECORDED, String::new()),
+        };
+        OverviewVm {
+            freshness: freshness(&overview.fresh),
+            projects: overview
+                .projects
+                .iter()
+                .map(|p| ProjectCard {
+                    name: p.name.clone(),
+                    state: if p.paused { "Paused" } else { "Active" },
+                    loops_in_flight: ratio(Counted { used: p.in_flight, of }),
+                    prs_awaiting: p.prs_awaiting.to_string(),
+                    waiting: p.waiting.to_string(),
+                    now: p.now.clone(),
+                })
+                .collect(),
+            limits: LimitsVm {
+                in_flight: ratio(limits.in_flight),
+                prs_awaiting: ratio(limits.prs_awaiting),
+                merging,
+                merging_reason,
+                heavy_builds: limits.heavy_builds.map_or_else(|| NOT_RECORDED.to_string(), ratio),
+            },
+            waiting: overview
+                .waiting
+                .iter()
+                .map(|row| WaitingItem {
+                    key: row.key.clone(),
+                    title: row.title.clone().unwrap_or_else(|| row.key.clone()),
+                    href: Route::Issue(row.key.clone()).href(),
+                    project: row.project.clone(),
+                    kind: match row.what {
+                        Waiting::Decide => "Decide",
+                        Waiting::Approve => "Approve",
+                    },
+                    detail: row.detail.clone(),
+                    approve_note: (row.what == Waiting::Approve).then_some(APPROVE_ON_GITHUB),
+                })
+                .collect(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::overview::sample::{self, HOSTILE};
+    use crate::shared::api::Api;
+    use crate::shared::api::ApiFailure;
+    use crate::shared::banner::STALE_WARNING;
+    use crate::shared::ports::Clock;
+    use crate::shared::testing::{FakeApi, FakeClock, block_on};
+
+    #[test]
+    fn overview_vm_shows_loops_limits_and_waiting() {
+        let vm = OverviewVm::from_api(&sample::overview());
+        assert_eq!(vm.freshness.text, "Last recorded 13:52");
+        assert_eq!(vm.freshness.warning, None);
+
+        let names: Vec<_> = vm.projects.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["cityloom", "forge", "tools"]);
+        let city = &vm.projects[0];
+        assert_eq!((city.state, city.loops_in_flight.as_str(), city.prs_awaiting.as_str()), ("Active", "2/5", "1"));
+        assert_eq!(city.now, ["building CLM-904", "reviewing CLM-901"]);
+        assert_eq!(vm.projects[1].state, "Paused");
+        assert_eq!(vm.projects[1].loops_in_flight, "0/5");
+
+        assert_eq!(vm.limits.in_flight, "3/5");
+        assert_eq!(vm.limits.prs_awaiting, "4/5");
+        assert_eq!((vm.limits.merging, vm.limits.merging_reason.as_str()), ("Held", "deploy pending"));
+        assert_eq!(vm.limits.heavy_builds, "1/2");
+
+        assert_eq!(vm.waiting.len(), 3);
+        let first = &vm.waiting[0];
+        assert_eq!((first.title.as_str(), first.href.as_str(), first.kind), ("Widen the street editor", "#/issue/CLM-904", "Decide"));
+        assert_eq!(first.detail, "Handed back: needs a decision");
+        assert_eq!(first.approve_note, None);
+        let untitled = &vm.waiting[1];
+        assert_eq!(untitled.title, "CLM-901");
+        assert_eq!((untitled.kind, untitled.approve_note), ("Approve", Some("Approve on GitHub")));
+        assert_eq!(vm.waiting[2].title, HOSTILE);
+    }
+
+    #[test]
+    fn limits_that_are_not_recorded_say_so() {
+        let mut overview = sample::overview();
+        overview.limits.merging = None;
+        overview.limits.heavy_builds = None;
+        let vm = OverviewVm::from_api(&overview);
+        assert_eq!(vm.limits.merging, "Not recorded yet");
+        assert_eq!(vm.limits.heavy_builds, "Not recorded yet");
+        overview.limits.merging = Some(treadle_api::MergingNote { held: false, reason: String::new() });
+        assert_eq!(OverviewVm::from_api(&overview).limits.merging, "Clear");
+    }
+
+    #[test]
+    fn issue_links_are_encoded_so_a_hostile_key_cannot_break_out() {
+        let mut overview = sample::overview();
+        overview.waiting[0].key = "\"><script>x".into();
+        let vm = OverviewVm::from_api(&overview);
+        assert_eq!(vm.waiting[0].href, "#/issue/%22%3E%3Cscript%3Ex");
+    }
+
+    #[test]
+    fn a_stale_overview_shows_the_warning() {
+        let mut overview = sample::overview();
+        overview.fresh.stale = true;
+        let vm = OverviewVm::from_api(&overview);
+        assert_eq!(vm.freshness.warning, Some(STALE_WARNING));
+    }
+
+    #[test]
+    fn nothing_before_the_first_poll() {
+        let page = page(&Feed::default());
+        assert_eq!(page, OverviewPage { notice: None, overview: None });
+    }
+
+    #[test]
+    fn a_failed_poll_keeps_the_last_data_and_shows_a_notice() {
+        let api = FakeApi::default();
+        let clock = FakeClock(1_709_214_800);
+        let mut feed = Feed::<Overview>::default();
+        let good = serde_json::to_string(&sample::overview()).unwrap();
+        api.answers.borrow_mut().extend([Ok(good), Err(ApiFailure::Busy)]);
+
+        feed.apply(block_on(api.get_json("/api/overview")), clock.now_secs());
+        let before = page(&feed);
+        assert_eq!(before.notice, None);
+        assert!(before.overview.is_some());
+
+        feed.apply(block_on(api.get_json("/api/overview")), clock.now_secs() + 5);
+        let after = page(&feed);
+        assert_eq!(after.overview, before.overview);
+        assert_eq!(after.notice.as_deref(), Some("Could not reach the line's store. Showing the last data from 13:53."));
+        assert_eq!(*api.asked.borrow(), ["/api/overview", "/api/overview"]);
+    }
+}

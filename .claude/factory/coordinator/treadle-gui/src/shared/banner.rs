@@ -1,0 +1,50 @@
+//! The freshness banner every screen shows from its `Fresh`.
+
+use treadle_api::Fresh;
+
+use crate::shared::time;
+
+/// The warning shown when the line has recorded nothing for a while.
+pub const STALE_WARNING: &str = "The line has not recorded anything for a while. What you see may be old.";
+
+/// What the banner says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Freshness {
+    /// "Last recorded 13:52" (UTC) or "Nothing recorded yet".
+    pub text: String,
+    /// Present when the data is stale.
+    pub warning: Option<&'static str>,
+}
+
+pub fn freshness(fresh: &Fresh) -> Freshness {
+    let text = match fresh.as_of {
+        Some(at) => format!("Last recorded {}", time::hhmm(at)),
+        None => "Nothing recorded yet".to_string(),
+    };
+    Freshness { text, warning: fresh.stale.then_some(STALE_WARNING) }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_data_says_when_it_was_last_recorded() {
+        let f = freshness(&Fresh { as_of: Some(1_709_214_720), stale: false });
+        assert_eq!(f, Freshness { text: "Last recorded 13:52".into(), warning: None });
+    }
+
+    #[test]
+    fn stale_data_adds_the_warning() {
+        let f = freshness(&Fresh { as_of: Some(1_709_214_720), stale: true });
+        assert_eq!(f.text, "Last recorded 13:52");
+        assert_eq!(f.warning, Some(STALE_WARNING));
+    }
+
+    #[test]
+    fn nothing_recorded_is_stale_and_says_so() {
+        let f = freshness(&Fresh { as_of: None, stale: true });
+        assert_eq!(f.text, "Nothing recorded yet");
+        assert_eq!(f.warning, Some(STALE_WARNING));
+    }
+}
