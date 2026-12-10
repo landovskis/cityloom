@@ -10,7 +10,7 @@ use crate::deploy_github::{DeployReads, LocalGit};
 use crate::deploy_pass::{Action, LocalWorktrees, Reads, Writes, deploy_once};
 use crate::site::Site;
 use crate::source::SecretString;
-use crate::{MergeCmd, batch_cmd, github, integrate, linear, merge_github, merge_pass, open_store, render_pass, sandbox, shell, status, store};
+use crate::{MergeCmd, batch_cmd, github, integrate, linear, lock, merge_github, merge_pass, open_store, render_pass, sandbox, shell, status, store};
 
 /// Whether a run acts or only looks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,8 +26,8 @@ pub enum Mode {
 pub enum LoopOutcome {
     /// The pass finished without errors; `changed` when it took an action or changed a placement.
     Ok { changed: bool },
-    /// The pass had errors, or stopped a batch.
-    Errors,
+    /// The pass had errors, or stopped a batch; `changed` as for `Ok`: it may have acted before it failed.
+    Errors { changed: bool },
     /// Another pass holds the loop's lock (said so on `out`).
     LockBusy,
     /// The run was refused or could not start (owner, configuration, key, tooling); the message, with no payload text.
@@ -323,9 +323,7 @@ pub(crate) fn merge_pass_once<R: github::GhRunner>(
     let ended_at = (deps.now)();
     let log = store.as_ref().map(|st| st as &dyn MergeLog);
     let ok = finish_merge_pass(&report, dry_run, (now, ended_at), (deps.interrupted)(), log, out, err);
-    // Whether the pass changed anything: a dispatch, a merge, a record, a hand back or a send back. A dry run changes nothing.
-    let changed =
-        !dry_run && (report.dispatched || report.merged > 0 || !report.records.is_empty() || !report.hand_backs.is_empty() || !report.sent_back.is_empty());
+    let changed = merge_changed(&report, dry_run);
     refused_or(&report, ok).map(|ok| MergeEnd::Done { ok, changed })
 }
 
@@ -412,7 +410,7 @@ pub fn run_merge_loop(args: &LoopArgs, mode: Mode, out: &mut dyn Write, err: &mu
     match with_real_deps(args, |cfg, root, deps| merge_once_with(cfg, root, dry_run, deps, out, err)).and_then(|r| r) {
         Ok(MergeEnd::LockBusy) => LoopOutcome::LockBusy,
         Ok(MergeEnd::Done { ok: true, changed }) => LoopOutcome::Ok { changed },
-        Ok(MergeEnd::Done { ok: false, .. }) => LoopOutcome::Errors,
+        Ok(MergeEnd::Done { ok: false, changed }) => LoopOutcome::Errors { changed },
         Err(message) => LoopOutcome::Refused(message),
     }
 }
@@ -457,13 +455,14 @@ pub(crate) fn refused_or(report: &merge_pass::MergeReport, ok: bool) -> Result<b
 /// `changed` is true when a live pass took an action other than waiting.
 pub fn run_deploy_loop(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Write, _err: &mut dyn Write) -> LoopOutcome {
     match deploy_pass_once(args, mode, apply, out) {
-        Ok((true, changed)) => LoopOutcome::Ok { changed },
-        Ok((false, _)) => LoopOutcome::Errors,
+        Ok(DeployEnd::LockBusy) => LoopOutcome::LockBusy,
+        Ok(DeployEnd::Done { ok: true, changed }) => LoopOutcome::Ok { changed },
+        Ok(DeployEnd::Done { ok: false, changed }) => LoopOutcome::Errors { changed },
         Err(message) => LoopOutcome::Refused(message),
     }
 }
 
-fn deploy_pass_once(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Write) -> Result<(bool, bool), String> {
+fn deploy_pass_once(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Write) -> Result<DeployEnd, String> {
     let dry_run = match mode {
         Mode::DryRun => true,
         Mode::Live => crate::deploy_dry_run(&args.root, apply)?,
@@ -471,13 +470,22 @@ fn deploy_pass_once(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Writ
     let cfg = config::load(&args.root, &args.config).map_err(|problems| problems.join("\n"))?;
     let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
     let linear = linear::LinearClient::new(linear::LINEAR_URL.to_string(), token).with_repo(cfg.repo.clone());
+    // A dry run takes no lock and opens no database. A live pass takes the lock first, then opens the database, then
+    // checks that its key may write.
+    let (_lock, store) = if dry_run {
+        (None, open_store(&cfg.db_path, true)?)
+    } else {
+        match crate::begin_live_pass_with(&lock::deploy_lock_path(&cfg.db_path), &cfg.db_path, out)? {
+            Some((l, st)) => (Some(l), Some(st)),
+            None => return Ok(DeployEnd::LockBusy),
+        }
+    };
     if !dry_run {
         crate::require_allowed_writer(&linear, &cfg.allowed_authors)?;
     }
     let prs = github::GitHub::new(cfg.repo.clone(), github::Gh);
     let deploys = DeployReads::new(cfg.repo.clone(), github::Gh, LocalGit::new(cfg.main_checkout.clone()));
     let site = Site::new(crate::SITE.to_string());
-    let store = open_store(&cfg.db_path, dry_run)?;
     let worktrees = LocalWorktrees { main_checkout: cfg.main_checkout.clone(), worktrees: cfg.worktrees.clone() };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_secs();
     let now = i64::try_from(now).map_err(|e| e.to_string())?;
@@ -486,8 +494,23 @@ fn deploy_pass_once(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Writ
     let report = deploy_once(&reads, &writes, dry_run, now);
     let (text, ok) = render_pass(&report, dry_run);
     let _ = write!(out, "{text}");
-    let changed = !dry_run && report.plan.actions.iter().any(|a| !matches!(a, Action::Wait { .. }));
-    Ok((ok, changed))
+    Ok(DeployEnd::Done { ok, changed: deploy_changed(&report, dry_run) })
+}
+
+/// How a deploy pass ended, when it was not refused.
+enum DeployEnd {
+    LockBusy,
+    Done { ok: bool, changed: bool },
+}
+
+/// Whether a deploy pass did something: a live pass with an action other than waiting.
+fn deploy_changed(report: &crate::deploy_pass::PassReport, dry_run: bool) -> bool {
+    !dry_run && report.plan.actions.iter().any(|a| !matches!(a, Action::Wait { .. }))
+}
+
+/// Whether a merge pass did something: a live pass that dispatched, merged, recorded, handed back or sent back.
+fn merge_changed(report: &merge_pass::MergeReport, dry_run: bool) -> bool {
+    !dry_run && (report.dispatched || report.merged > 0 || !report.records.is_empty() || !report.hand_backs.is_empty() || !report.sent_back.is_empty())
 }
 
 #[cfg(test)]
@@ -577,13 +600,71 @@ mod tests {
 
     #[test]
     fn dry_run_mode_takes_no_lock_and_opens_no_database() {
-        // The owner is the skill: a dry run needs neither the owner nor `enabled`. It goes as far as the self-check,
-        // which fails here (the root is no git repository), so nothing was fetched or written.
+        // The owner is the skill: a dry run needs neither the owner nor `enabled`, so it is not refused for them. Where
+        // it stops after that depends on the machine's git, so only what it leaves behind is asserted.
         let w = World::new("skill");
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let message = refused(run_merge_loop(&w.args, Mode::DryRun, &mut out, &mut err));
-        assert!(message.contains("git worktree list"), "{message}");
+        if let LoopOutcome::Refused(message) = run_merge_loop(&w.args, Mode::DryRun, &mut out, &mut err) {
+            assert!(!message.contains("owners.json") && !message.contains("enabled"), "{message}");
+        }
         assert!(!w.state().exists(), "no lock file, database or folder");
+    }
+
+    #[test]
+    fn deploy_loop_reports_lock_busy_when_the_lock_is_held() {
+        let w = World::new("treadle");
+        std::fs::create_dir_all(w.state()).unwrap();
+        let held = lock::try_lock(&lock::deploy_lock_path(&w.state().join("treadle.db"))).unwrap().unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(run_deploy_loop(&w.args, Mode::Live, true, &mut out, &mut err), LoopOutcome::LockBusy);
+        assert_eq!(String::from_utf8(out).unwrap(), "another pass is running\n");
+        assert!(err.is_empty());
+        assert!(!w.state().join("treadle.db").exists(), "a busy lock opens no database");
+        drop(held);
+    }
+
+    #[test]
+    fn deploy_dry_run_ignores_a_held_lock() {
+        // The pass stops at the missing configuration, which a dry run reaches whatever holds the lock; it never
+        // answers LockBusy and never creates the database.
+        let w = World::new("treadle");
+        std::fs::remove_file(w.args.root.join(".claude/factory/config.json")).unwrap();
+        std::fs::create_dir_all(w.state()).unwrap();
+        let _held = lock::try_lock(&lock::deploy_lock_path(&w.state().join("treadle.db"))).unwrap().unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let outcome = run_deploy_loop(&w.args, Mode::DryRun, false, &mut out, &mut err);
+        assert!(matches!(outcome, LoopOutcome::Refused(_)), "{outcome:?}");
+        assert!(out.is_empty() && !w.state().join("treadle.db").exists());
+    }
+
+    #[test]
+    fn a_pass_that_acted_and_erred_reports_changed_on_errors() {
+        // The pure derivation: the live pass's `changed` does not depend on its errors, which the outcome keeps.
+        let merged = merge_pass::MergeReport { merged: 2, errors: vec!["boom".into()], ..Default::default() };
+        assert!(merge_changed(&merged, false));
+        let deploy = crate::deploy_pass::PassReport {
+            plan: crate::deploy_pass::Plan {
+                actions: vec![Action::Finish { identifier: "CLM-1".into(), branch: "factory/clm-1".into(), merge_sha: "abc".into() }],
+                errors: vec!["boom".into()],
+            },
+            failures: vec![],
+        };
+        assert!(deploy_changed(&deploy, false));
+        assert_eq!(LoopOutcome::Errors { changed: true }, LoopOutcome::Errors { changed: merge_changed(&merged, false) });
+    }
+
+    #[test]
+    fn changed_is_false_for_a_dry_run() {
+        let merged = merge_pass::MergeReport { dispatched: true, merged: 2, records: vec!["r".into()], ..Default::default() };
+        assert!(!merge_changed(&merged, true));
+        let deploy = crate::deploy_pass::PassReport {
+            plan: crate::deploy_pass::Plan {
+                actions: vec![Action::Finish { identifier: "CLM-1".into(), branch: "factory/clm-1".into(), merge_sha: "abc".into() }],
+                errors: vec![],
+            },
+            failures: vec![],
+        };
+        assert!(!deploy_changed(&deploy, true));
     }
 
     #[test]

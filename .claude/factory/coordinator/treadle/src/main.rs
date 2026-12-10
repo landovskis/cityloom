@@ -331,7 +331,7 @@ fn run_deploy(args: &Args) -> Result<bool, String> {
     let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
     match loops::run_deploy_loop(&largs, loops::Mode::Live, args.apply, &mut out, &mut err) {
         loops::LoopOutcome::Ok { .. } | loops::LoopOutcome::LockBusy => Ok(true),
-        loops::LoopOutcome::Errors => Ok(false),
+        loops::LoopOutcome::Errors { .. } => Ok(false),
         loops::LoopOutcome::Refused(message) => Err(message),
     }
 }
@@ -405,7 +405,7 @@ fn run_merge(args: &Args, command: MergeCmd) -> Result<bool, String> {
     let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
     match loops::run_merge_loop(&largs, mode, &mut out, &mut err) {
         loops::LoopOutcome::Ok { .. } | loops::LoopOutcome::LockBusy => Ok(true),
-        loops::LoopOutcome::Errors => Ok(false),
+        loops::LoopOutcome::Errors { .. } => Ok(false),
         loops::LoopOutcome::Refused(message) => Err(message),
     }
 }
