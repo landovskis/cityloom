@@ -3,6 +3,7 @@
 use leptos::prelude::*;
 
 use crate::attention::view::AttentionScreen;
+use crate::health::view::HealthScreen;
 use crate::issue::view::IssueScreen;
 use crate::line::view::LineScreen;
 use crate::morning::view::MorningScreen;
@@ -21,7 +22,7 @@ pub fn App() -> impl IntoView {
     }
 }
 
-/// The screen for a route. Task 13 replaces the placeholders here, one arm each.
+/// The screen for a route.
 pub fn screen(route: &Route) -> AnyView {
     match route {
         Route::Overview => view! { <OverviewScreen /> }.into_any(),
@@ -29,16 +30,6 @@ pub fn screen(route: &Route) -> AnyView {
         Route::Attention => view! { <AttentionScreen /> }.into_any(),
         Route::Line(project) => view! { <LineScreen project=project.clone() /> }.into_any(),
         Route::Issue(key) => view! { <IssueScreen key=key.clone() /> }.into_any(),
-        Route::Health => placeholder("Health"),
+        Route::Health => view! { <HealthScreen /> }.into_any(),
     }
-}
-
-fn placeholder(name: &'static str) -> AnyView {
-    view! {
-        <section>
-            <h1>{name}</h1>
-            <p class="muted">"This screen is not built yet."</p>
-        </section>
-    }
-    .into_any()
 }

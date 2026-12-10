@@ -7,6 +7,7 @@
 pub mod attention;
 pub mod issue;
 
+pub mod health;
 pub mod line;
 pub mod morning;
 
