@@ -29,9 +29,10 @@ mod tests {
 
     #[test]
     fn the_freshness_line_shows_the_text_and_only_a_stale_warning() {
-        let line = |warning| html(move || view! { <FreshnessLine freshness=Freshness { text: "Last recorded 13:52".into(), warning } /> }.into_any());
+        let line =
+            |warning| html(move || view! { <FreshnessLine freshness=Freshness { text: "Last recorded 2024-02-29 13:52 UTC".into(), warning } /> }.into_any());
         let fresh = line(None);
-        assert_eq!(said(&fresh), "Last recorded 13:52");
+        assert_eq!(said(&fresh), "Last recorded 2024-02-29 13:52 UTC");
         assert!(tags(&fresh, "p").iter().all(|t| attr(t, "class") != Some("warning")));
         assert!(said(&line(Some(STALE_WARNING))).contains(STALE_WARNING));
     }

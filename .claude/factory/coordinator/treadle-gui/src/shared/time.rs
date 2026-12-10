@@ -41,9 +41,20 @@ pub fn date_hhmm(secs: i64) -> String {
     format!("{:04}-{:02}-{:02} {:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute)
 }
 
+/// "2024-02-29 13:52 UTC": the one way any screen shows a moment.
+pub fn utc_text(secs: i64) -> String {
+    format!("{} UTC", date_hhmm(secs))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_moment_is_shown_with_its_date_and_the_word_utc() {
+        assert_eq!(utc_text(1_709_214_720), "2024-02-29 13:52 UTC");
+        assert_eq!(utc_text(0), "1970-01-01 00:00 UTC");
+    }
 
     #[test]
     fn leap_day_midnight_and_the_epoch() {

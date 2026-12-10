@@ -290,7 +290,7 @@ mod tests {
     fn the_header_shows_title_key_project_link_state_chip_and_freshness() {
         let h = render(&sample::issue());
         let text = said(&h);
-        for want in ["Widen the street editor", "CLM-904", "cityloom", "implementing", "Last recorded 13:52"] {
+        for want in ["Widen the street editor", "CLM-904", "cityloom", "implementing", "Last recorded 2024-02-29 13:52 UTC"] {
             assert!(text.contains(want), "{want}: {text}");
         }
         assert!(hrefs(&h).contains(&"#/line/cityloom"), "{h}");
@@ -313,7 +313,11 @@ mod tests {
         let items = cells(h.split("Place history").nth(1).unwrap().split("</ul>").next().unwrap(), "li");
         assert_eq!(
             items,
-            ["2024-02-29 13:40 - Implement loop - to build", "2024-02-29 13:06 - Intake loop - triaged, to plan", "2024-02-29 12:33 - Intake loop - to triage"]
+            [
+                "2024-02-29 13:40 UTC - Implement loop - to build",
+                "2024-02-29 13:06 UTC - Intake loop - triaged, to plan",
+                "2024-02-29 12:33 UTC - Intake loop - to triage"
+            ]
         );
         assert!(said(&h).contains("Times are UTC."));
     }
@@ -325,8 +329,8 @@ mod tests {
         assert!(tags(&h, "th").iter().all(|t| attr(t, "scope") == Some("col")));
         let body = cells(&h, "td");
         assert_eq!(body.len(), 5 * 6);
-        assert_eq!(&body[..6], ["2024-02-29 13:40", "implement", "claude", "sonnet", "Succeeded", "built"]);
-        assert_eq!(&body[6..12], ["2024-02-29 13:41", "implement", "codex", "not recorded", "Limit reached", "weekly limit"]);
+        assert_eq!(&body[..6], ["2024-02-29 13:40 UTC", "implement", "claude", "sonnet", "Succeeded", "built"]);
+        assert_eq!(&body[6..12], ["2024-02-29 13:41 UTC", "implement", "codex", "not recorded", "Limit reached", "weekly limit"]);
         assert_eq!(body[16], "Login error");
         assert_eq!(body[22], "Failed");
     }
@@ -369,7 +373,7 @@ mod tests {
     #[test]
     fn deploy_actions_are_listed() {
         let h = render(&sample::issue());
-        assert!(said(&h).contains("2024-02-29 13:48 - watch - deploy to staging"));
+        assert!(said(&h).contains("2024-02-29 13:48 UTC - watch - deploy to staging"));
         let mut i = sample::issue();
         i.deploy_actions.clear();
         assert!(said(&render(&i)).contains("No deploy actions yet."));
@@ -391,7 +395,7 @@ mod tests {
         feed.apply(Ok(serde_json::to_string(&sample::issue()).unwrap()), 1_709_214_720);
         feed.apply(Err(ApiFailure::Unreachable), 1_709_214_725);
         let text = said(&render_page(&feed));
-        assert!(text.contains("Could not reach the line's store. Showing the last data from 13:52."), "{text}");
+        assert!(text.contains("Could not reach the line's store. Showing the last data from 2024-02-29 13:52 UTC."), "{text}");
         assert!(text.contains("Widen the street editor"));
     }
 

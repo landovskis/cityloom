@@ -63,7 +63,7 @@ mod tests {
         assert_eq!(titles(&vm), ["Decide (2)", "Check (0)", "No action (1)"]);
         assert_eq!(vm.groups.iter().map(|g| g.rows.len()).collect::<Vec<_>>(), [2, 0, 1]);
         assert!(vm.groups.iter().all(|g| g.empty == "Nothing here."));
-        assert_eq!(vm.freshness.text, "Last recorded 13:52");
+        assert_eq!(vm.freshness.text, "Last recorded 2024-02-29 13:52 UTC");
     }
 
     #[test]

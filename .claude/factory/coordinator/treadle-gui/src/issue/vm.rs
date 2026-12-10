@@ -11,7 +11,7 @@ use crate::shared::api::{Api, ApiFailure};
 use crate::shared::banner::{Freshness, freshness};
 use crate::shared::feed::{Feed, UNREACHABLE};
 use crate::shared::router::{Route, encode};
-use crate::shared::time::date_hhmm;
+use crate::shared::time::utc_text;
 
 pub const NO_SUCH_ISSUE: &str = "No issue is called that.";
 pub const HIDDEN_UNAVAILABLE: &str = "Hidden-test details are not available for this issue.";
@@ -59,7 +59,7 @@ pub struct IssueVm {
     /// The state word, or "unknown".
     pub state: String,
     pub freshness: Freshness,
-    /// "2024-02-29 13:52 - Implement loop - to build", newest first (UTC).
+    /// "2024-02-29 13:52 UTC - Implement loop - to build", newest first (UTC).
     pub history: Vec<String>,
     pub attempts: Vec<AttemptRow>,
     pub deploy: Vec<String>,
@@ -127,12 +127,12 @@ impl IssueVm {
             project_href: Route::Line(issue.project.clone()).href(),
             state: issue.state.clone().unwrap_or_else(|| UNKNOWN_STATE.to_string()),
             freshness: freshness(&issue.fresh),
-            history: places.iter().map(|p| format!("{} - {} - {}", date_hhmm(p.at), owner(p.owner), p.place.phrase())).collect(),
+            history: places.iter().map(|p| format!("{} - {} - {}", utc_text(p.at), owner(p.owner), p.place.phrase())).collect(),
             attempts: issue
                 .attempts
                 .iter()
                 .map(|a| AttemptRow {
-                    time: date_hhmm(a.started_at),
+                    time: utc_text(a.started_at),
                     station: a.station.clone(),
                     provider: a.provider.clone(),
                     model: a.model.clone().unwrap_or_else(|| NOT_RECORDED.to_string()),
@@ -145,11 +145,7 @@ impl IssueVm {
                 .deploy_actions
                 .iter()
                 .map(|d| {
-                    if d.detail.is_empty() {
-                        format!("{} - {}", date_hhmm(d.at), d.action)
-                    } else {
-                        format!("{} - {} - {}", date_hhmm(d.at), d.action, d.detail)
-                    }
+                    if d.detail.is_empty() { format!("{} - {}", utc_text(d.at), d.action) } else { format!("{} - {} - {}", utc_text(d.at), d.action, d.detail) }
                 })
                 .collect(),
             records_note: issue.records_note.clone(),
@@ -368,7 +364,11 @@ mod tests {
         let vm = ready(&sample::issue());
         assert_eq!(
             vm.history,
-            ["2024-02-29 13:40 - Implement loop - to build", "2024-02-29 13:06 - Intake loop - triaged, to plan", "2024-02-29 12:33 - Intake loop - to triage"]
+            [
+                "2024-02-29 13:40 UTC - Implement loop - to build",
+                "2024-02-29 13:06 UTC - Intake loop - triaged, to plan",
+                "2024-02-29 12:33 UTC - Intake loop - to triage"
+            ]
         );
     }
 
@@ -377,7 +377,7 @@ mod tests {
         let vm = ready(&sample::issue());
         let outcomes: Vec<_> = vm.attempts.iter().map(|a| a.outcome).collect();
         assert_eq!(outcomes, ["Succeeded", "Limit reached", "Login error", "Failed", "No result"]);
-        assert_eq!(vm.attempts[0].time, "2024-02-29 13:40");
+        assert_eq!(vm.attempts[0].time, "2024-02-29 13:40 UTC");
         assert_eq!(vm.attempts[1].model, "not recorded");
         assert_eq!(vm.attempts[0].model, "sonnet");
         assert!(vm.attempts[..4].iter().all(|a| a.note.is_none()));
@@ -388,10 +388,10 @@ mod tests {
     #[test]
     fn deploy_actions_say_time_action_and_detail() {
         let vm = ready(&sample::issue());
-        assert_eq!(vm.deploy, ["2024-02-29 13:48 - watch - deploy to staging"]);
+        assert_eq!(vm.deploy, ["2024-02-29 13:48 UTC - watch - deploy to staging"]);
         let mut i = sample::issue();
         i.deploy_actions[0].detail.clear();
-        assert_eq!(ready(&i).deploy, ["2024-02-29 13:48 - watch"]);
+        assert_eq!(ready(&i).deploy, ["2024-02-29 13:48 UTC - watch"]);
     }
 
     #[test]

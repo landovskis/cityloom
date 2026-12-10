@@ -126,7 +126,7 @@ mod tests {
     #[test]
     fn overview_vm_shows_loops_limits_and_waiting() {
         let vm = OverviewVm::from_api(&sample::overview());
-        assert_eq!(vm.freshness.text, "Last recorded 13:52");
+        assert_eq!(vm.freshness.text, "Last recorded 2024-02-29 13:52 UTC");
         assert_eq!(vm.freshness.warning, None);
 
         let names: Vec<_> = vm.projects.iter().map(|p| p.name.as_str()).collect();
@@ -223,7 +223,7 @@ mod tests {
         feed.apply(block_on(api.get_json("/api/overview")), clock.now_secs() + 5);
         let after = page(&feed);
         assert_eq!(after.overview, before.overview);
-        assert_eq!(after.notice.as_deref(), Some("Could not reach the line's store. Showing the last data from 13:53."));
+        assert_eq!(after.notice.as_deref(), Some("Could not reach the line's store. Showing the last data from 2024-02-29 13:53 UTC."));
         assert_eq!(*api.asked.borrow(), ["/api/overview", "/api/overview"]);
     }
 }

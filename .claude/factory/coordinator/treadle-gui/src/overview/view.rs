@@ -228,7 +228,7 @@ mod tests {
         let mut o = sample::overview();
         o.fresh.stale = true;
         let text = said(&render(&o));
-        assert!(text.contains("Last recorded 13:52"));
+        assert!(text.contains("Last recorded 2024-02-29 13:52 UTC"));
         assert!(text.contains("The line has not recorded anything for a while. What you see may be old."));
         let fresh = said(&render(&sample::overview()));
         assert!(!fresh.contains("may be old"));
@@ -241,7 +241,7 @@ mod tests {
         feed.apply(Err(crate::shared::api::ApiFailure::Busy), 1_709_214_725);
         let page = page(&feed);
         let text = said(&html(move || view! { <OverviewView page=page /> }.into_any()));
-        assert!(text.contains("Could not reach the line's store. Showing the last data from 13:52."), "{text}");
+        assert!(text.contains("Could not reach the line's store. Showing the last data from 2024-02-29 13:52 UTC."), "{text}");
         assert!(text.contains("Widen the street editor"));
     }
 

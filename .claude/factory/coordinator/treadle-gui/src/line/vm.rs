@@ -187,7 +187,7 @@ mod tests {
     fn line_vm_has_one_column_per_known_column_with_counts() {
         let vm = vm();
         assert_eq!(vm.project, "cityloom");
-        assert_eq!(vm.freshness.text, "Last recorded 13:52");
+        assert_eq!(vm.freshness.text, "Last recorded 2024-02-29 13:52 UTC");
         let headings: Vec<_> = vm.columns.iter().map(|c| c.heading).collect();
         assert_eq!(headings, ["Triage", "Implement", "Review", "Merge", "Handed back", "Done", "Other"]);
         let counts: Vec<_> = vm.columns.iter().map(|c| c.count.as_str()).collect();
@@ -285,7 +285,7 @@ mod tests {
         feed.apply(Err(ApiFailure::Busy), 1_709_214_725);
         let after = page(&feed);
         assert_eq!(after.state, before.state);
-        assert_eq!(after.notice.as_deref(), Some("Could not reach the line's store. Showing the last data from 13:52."));
+        assert_eq!(after.notice.as_deref(), Some("Could not reach the line's store. Showing the last data from 2024-02-29 13:52 UTC."));
         // Even a 404 after data was shown keeps the data.
         feed.apply(Err(ApiFailure::Status(404)), 1_709_214_730);
         assert!(matches!(page(&feed).state, LineState::Ready(_)));
@@ -309,7 +309,7 @@ mod tests {
         let choose = choose_page(&feed).choose.unwrap();
         let links: Vec<_> = choose.projects.iter().map(|p| (p.name.as_str(), p.href.as_str())).collect();
         assert_eq!(links, [("cityloom", "#/line/cityloom"), ("forge", "#/line/forge"), ("tools", "#/line/tools")]);
-        assert_eq!(choose.freshness.text, "Last recorded 13:52");
+        assert_eq!(choose.freshness.text, "Last recorded 2024-02-29 13:52 UTC");
         assert_eq!(choose_page(&Feed::default()), ChoosePage { notice: None, choose: None });
     }
 
