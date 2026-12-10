@@ -65,9 +65,10 @@ mod tests {
     fn raw(port: u16, request: &str) -> String {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
         s.write_all(request.as_bytes()).unwrap();
-        let mut out = String::new();
-        s.read_to_string(&mut out).unwrap();
-        out
+        let mut out = Vec::new();
+        s.read_to_end(&mut out).unwrap();
+        // A .wasm body is not text; only the head and the text bodies are read.
+        String::from_utf8_lossy(&out).into_owned()
     }
 
     fn get(port: u16, host: &str, path: &str) -> String {
@@ -137,6 +138,37 @@ mod tests {
         assert!(r.starts_with("HTTP/1.1 404"), "{r}");
         let r = get(port, "evil.test", "/");
         assert!(r.starts_with("HTTP/1.1 403"), "{r}");
+        h.stop();
+    }
+
+    #[test]
+    fn serves_the_built_index_when_dist_exists() {
+        let dist = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../treadle-gui/dist");
+        let index_path = dist.join("index.html");
+        if !index_path.exists() {
+            eprintln!("skipped: {} is absent; run ./build-gui.sh first", index_path.display());
+            return;
+        }
+        let dir = TempDir::new();
+        testdb::full(&dir.db());
+        let port = free_port();
+        let mut c = config(&dir, port);
+        c.static_dir = dist.canonicalize().unwrap();
+        let app = build_app(&c, Box::new(|| 200)).unwrap();
+        let h = serve_on(bind_addr(&c), handler(app, c.static_dir.clone())).unwrap();
+        let host = format!("127.0.0.1:{port}");
+
+        let r = get(port, &host, "/");
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(r.to_ascii_lowercase().contains("content-type: text/html"), "{r}");
+        assert!(r.contains("<title>Treadle</title>"), "{r}");
+        assert!(r.contains(".js"), "index.html names no .js file: {r}");
+        // The wasm file index.html names: the first quoted string that ends in .wasm.
+        let wasm_name =
+            r.split(['"', '\'']).find(|s| s.ends_with(".wasm")).map(|s| s.trim_start_matches('/').to_string()).expect("index.html names no .wasm file");
+        let r = get(port, &host, &format!("/{wasm_name}"));
+        assert!(r.starts_with("HTTP/1.1 200"), "{r:.300}");
+        assert!(r.to_ascii_lowercase().contains("content-type: application/wasm"), "{:.300}", r);
         h.stop();
     }
 

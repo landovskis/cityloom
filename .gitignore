@@ -47,5 +47,8 @@ website/node_modules/
 website/build/
 website/.docusaurus/
 
+# The Treadle GUI's front end, built by .claude/factory/coordinator/build-gui.sh (trunk).
+.claude/factory/coordinator/treadle-gui/dist/
+
 # Python: the scripts' bytecode.
 __pycache__/
