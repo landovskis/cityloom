@@ -312,7 +312,12 @@ pub(crate) fn fetch_dependencies(sandbox: &dyn Sandbox, name: &str, uid: u32) ->
     let fetch_env = fetch_env();
     let manifest = format!("{CLONE}/Cargo.toml");
     let prefix = format!("{CLONE}/tests/e2e");
-    let fetch = [argv(&["cargo", "fetch", "--locked", "--manifest-path", &manifest]), argv(&["npm", "ci", "--ignore-scripts", "--prefix", &prefix])];
+    // The root's packages as well as the browser tests': `scripts/build.sh` needs the root's (maplibre-gl).
+    let fetch = [
+        argv(&["cargo", "fetch", "--locked", "--manifest-path", &manifest]),
+        argv(&["npm", "ci", "--ignore-scripts", "--prefix", &prefix]),
+        argv(&["npm", "ci", "--ignore-scripts", "--prefix", CLONE]),
+    ];
     for command in &fetch {
         if interrupted() {
             return Err(Stop::Interrupted);
@@ -1060,7 +1065,7 @@ mod tests {
         );
         assert!(clean < first_fetch, "root removes the branch's .npmrc files first: {calls:?}");
         let fetches: Vec<&Call> = calls.iter().filter(|c| is_exec(c, "cargo") || is_exec(c, "npm")).collect();
-        assert_eq!(fetches.len(), 2);
+        assert_eq!(fetches.len(), 3);
         let expected = [
             ("CARGO_BUILD_RUSTC", "rustc"),
             ("CARGO_BUILD_RUSTC_WRAPPER", ""),
@@ -1085,10 +1090,23 @@ mod tests {
         assert_eq!(argv, &argv_of(&["cargo", "fetch", "--locked", "--manifest-path", "/work/repo/Cargo.toml"]));
         let Call::Exec { argv, .. } = fetches[1] else { unreachable!() };
         assert_eq!(argv, &argv_of(&["npm", "ci", "--ignore-scripts", "--prefix", "/work/repo/tests/e2e"]));
+        // The root's packages too (`scripts/build.sh` needs maplibre-gl), hardened the same way.
+        let Call::Exec { argv, .. } = fetches[2] else { unreachable!() };
+        assert_eq!(argv, &argv_of(&["npm", "ci", "--ignore-scripts", "--prefix", "/work/repo"]));
     }
 
     fn argv_of(parts: &[&str]) -> Vec<String> {
         argv(parts)
+    }
+
+    #[test]
+    fn provisioning_installs_and_checks_the_tools_the_gates_run() {
+        let script = include_str!("../sandbox/provision.sh");
+        assert!(script.contains("git python3 lsof"), "installed from apt");
+        assert!(script.contains("cargo install just --locked"), "just: latest, as the other tools");
+        let check = script.rfind("for tool in just git python3 lsof").expect("a presence check");
+        assert!(check > script.find("PG_DATABASE} OWNER").unwrap(), "checked last, before the URL is printed");
+        assert!(script.contains("sys.version_info >= (3, 11)") && script.contains("exit 69"), "a version check that fails the provision");
     }
 
     #[test]

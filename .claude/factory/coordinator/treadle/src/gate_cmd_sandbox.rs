@@ -21,9 +21,7 @@ use crate::store::Store;
 use crate::workspace::{host_env, issue_number};
 
 /// The step names of the sandboxed gates' leases (the pass names them the same).
-#[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
 pub const RED_STEP: &str = "red";
-#[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
 pub const GREEN_STEP: &str = "green";
 pub const TESTS_STEP: &str = "tests";
 
@@ -149,7 +147,6 @@ impl SandboxGates<'_> {
         }
     }
 
-    #[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
     fn begin_red(&self, req: &GateReq, restart: bool) -> GateState {
         self.begin(
             req,
@@ -159,7 +156,6 @@ impl SandboxGates<'_> {
         )
     }
 
-    #[allow(dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
     fn begin_green(&self, req: &GreenReq, restart: bool) -> GateState {
         let g = req.gate;
         self.begin(g, GREEN_STEP, self.gate.green(&self.limits, g.issue, g.dir, &self.base(), g.round, g.head, req.red_sha, g.port), restart)

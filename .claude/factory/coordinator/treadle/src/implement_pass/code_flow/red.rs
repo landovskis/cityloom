@@ -49,7 +49,7 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
         RedAnswer::Done(done) => done,
     };
     let Some(bundle) = written.bundle else {
-        return handed(env, cx.id, label, None, &format!("The red test-writer made no commits. Its notes: {}", done.notes));
+        return handed(env, cx.id, label, None, &defused(&format!("The red test-writer made no commits. Its notes: {}", capped(&done.notes))));
     };
     // Kept before the import: a pass killed between the two asks the writer again and keeps its newer notes.
     save_notes(env, cx.id, NOTES, &capped(&done.notes))?;
@@ -67,7 +67,7 @@ pub(super) fn build(env: &ImplementEnv, cx: &Ctx, problems: Option<&str>) -> Res
         }
     };
     if imported.commits.is_empty() {
-        return handed(env, cx.id, label, None, &format!("The red test-writer's commits changed nothing. Its notes: {}", done.notes));
+        return handed(env, cx.id, label, None, &defused(&format!("The red test-writer's commits changed nothing. Its notes: {}", capped(&done.notes))));
     }
     // The station's own word for where it stands must be where the host's worktree now is.
     if done.red != imported.head {

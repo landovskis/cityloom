@@ -94,7 +94,7 @@ clone_link() {
 
 log "system packages"
 apt-get update -qq >&2
-apt-get install -y -qq --no-install-recommends nodejs npm postgresql postgresql-client ca-certificates curl >&2
+apt-get install -y -qq --no-install-recommends nodejs npm postgresql postgresql-client ca-certificates curl git python3 lsof >&2
 
 # The toolchain Treadle pins the fetch to (RUSTUP_TOOLCHAIN in gate_sandbox.rs), so a branch cannot choose one.
 log "Rust toolchain"
@@ -123,6 +123,11 @@ if [ "$ROLE" = gate ]; then
 fi
 ln -sf "$TOOLS_DIR/bin/wasm-bindgen" /usr/local/bin/wasm-bindgen
 
+# The gates and the app run `just` (not in apt everywhere): the latest release, built as the tools above are.
+log "just"
+cargo install just --locked --root "$TOOLS_DIR" >&2
+ln -sf "$TOOLS_DIR/bin/just" /usr/local/bin/just
+
 log "Chromium for Playwright"
 PLAYWRIGHT_BROWSERS_PATH=/opt/treadle/browsers npx --yes playwright@latest install --with-deps chromium >&2
 chmod -R a+rX /opt/treadle/browsers
@@ -149,5 +154,18 @@ psql_admin -c "DROP DATABASE IF EXISTS ${PG_DATABASE}" >&2
 psql_admin -c "DROP ROLE IF EXISTS ${PG_ROLE}" >&2
 psql_admin -c "CREATE ROLE ${PG_ROLE} LOGIN NOSUPERUSER NOCREATEROLE CREATEDB" >&2
 psql_admin -c "CREATE DATABASE ${PG_DATABASE} OWNER ${PG_ROLE}" >&2
+
+# The gates need these on PATH for the restricted user; a missing one fails here, not in the middle of a gate.
+log "checking the tools the gates run"
+for tool in just git python3 lsof node npm; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "provision.sh: $tool is not installed" >&2
+        exit 69
+    fi
+done
+if ! python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'; then
+    echo "provision.sh: python3 is older than 3.11 ($(python3 --version 2>&1)); gate.py needs 3.11 or newer" >&2
+    exit 69
+fi
 
 echo "DATABASE_URL=postgres://${PG_ROLE}@localhost/${PG_DATABASE}?host=${PG_SOCKET_DIR}"

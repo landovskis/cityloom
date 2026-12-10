@@ -253,32 +253,38 @@ test-writer first when a finding needs a new test, then the implementer, green g
 `rounds.accept`; a third rejection is a deferral to a person. The records are in the skill's shapes, so the merge and
 deploy loops read them unchanged.
 
-- **Sandboxes.** Each gate job and each app run gets its own `sbx` sandbox, `treadle-gate-<epoch>-<id>`, with its own
+- **Sandboxes.** Each gate job and each evidence capture gets its own `sbx` sandbox, `treadle-gate-<epoch>-<id>`, with its own
   throwaway Postgres (a non-superuser role on a socket), provisioned by `treadle/sandbox/provision.sh` (a fixed script a
   station cannot change) while the network allows only `[implement.gate_sandbox] registries`; the branch's dependencies
   are fetched, then the network is closed for good before anything of the branch runs, as a restricted uid. The sandbox
   holds no GitHub or Linear credential and, for the gates, no provider credential; the branch is cloned in, and only the main checkout and the tiles are mounted, read-only. The host never runs branch
   code or the app for the code flow, and a test proves the host gate path is closed to it. The sandboxes are counted
   against `heavy_limit` (gates and the app capture; a station's model run is not a heavy step and runs alone under the pass
-  lock).
+  lock). The product owner's app run is not one of these: it happens in the model station's sandbox (below).
 - **Provisioned stations.** The code flow's stations (`test_writer` red, `implement`, `product_owner`) run in the model
   sandbox with the gate or app role provisioned (offline inputs, a database) after the provider credential is copied in.
   **Accept and scan:** one uid holds the credential and the branch's code, so before anything leaves the sandbox Treadle
-  scans the exported bundle and the answer for the credential's token values and the run fails if one is there. This does
-  not stop branch code from reading the file inside the sandbox and spending the provider's quota; it stops it from
-  carrying the token out of the sandbox. The user accepted this over a split judge and app sandbox.
+  scans the exported bundle and the answer for the credential's token values (and their reversed, hex and aligned base64
+  forms) and the run fails if one is there. The limit is real: a plain or simply encoded copy is caught; a split,
+  encrypted or re-aligned value, one inside compressed data, or a token the branch renders into the app that the product
+  owner then screenshots (the screenshots are published to the evidence branch) is not. Branch code can also still read the
+  file inside the sandbox and spend the provider's quota. The user accepted this over a split judge and app sandbox.
 - **Start-up sweep.** A live pass first removes the stale `treadle-gate-*` sandboxes a crashed pass left (older than the longest
   job can run, or of an unreadable name; a younger one may be another pass's gate, still running). Only names with that
   prefix are touched; a failed listing or removal is logged and never aborts the pass. The model stations' sweep leaves
   these alone.
-- **Switches.** All three must hold for a live pass: `owners.json` `"implement": "treadle"`, `[implement] enabled = true`
-  and `[implement.gate_sandbox]` (every key required; `treadle.example.toml`). A dry run needs none. The product owner's step
+- **Switches.** All of these must hold for a live pass, else it refuses (exit 2): `owners.json` `"merge": "treadle"` **and**
+  `"implement": "treadle"` (the skill's merge loop merges on a product owner's `accepted` record in a person's place, so
+  Treadle's accept would deploy with no person; give the merge loop to Treadle first, then the implement loop),
+  `[implement] enabled = true`, `[implement.sonar]` and `[implement.gate_sandbox]` (every key required;
+  `treadle.example.toml`), and `[runner]`. A dry run needs none. The product owner's step
   reads `linear.intake`, `rounds.accept` and `allowed_authors` (a comment from anyone else is a machine's) from the
   configuration, and it sees comments only from `allowed_authors`.
-- **`accepted` is advice.** The merge pass merges only on a person's approval at the head; an `accepted` record never merges
-  anything. If acceptance-based merging is ever added, a `deferred` record must win over an `accepted` one there.
+- **`accepted` is advice.** Treadle's merge pass (required above) merges only on a person's approval at the head; an
+  `accepted` record never merges anything. If acceptance-based merging is ever added, a `deferred` record must win over an `accepted` one there.
 
-- It is **live by default**. It refuses (exit 2) unless `.claude/factory/owners.json` says `"implement": "treadle"`, the
+- It is **live by default**. It refuses (exit 2) unless `.claude/factory/owners.json` says `"implement": "treadle"` and
+  `"merge": "treadle"` (the skill's merge loop would merge on `accepted`), the
   configuration has `[implement] enabled = true`, and `[implement.sonar]` and `[runner]` are set; a bad key refuses too,
   naming it. The refusals are checked first, before the token, the lock or any file. `owners.json` stays
   `"implement": "skill"` until the person switches it after the first watched pass.
@@ -322,9 +328,10 @@ deploy loops read them unchanged.
   `RUSTUP_*`, `TMPDIR`): no Linear key, no App token, no `GH_TOKEN`. The docs gate is the one gate left on the host (it runs no
   branch code); the tests gate, with its `build.rs`, proc macros and tests, runs in a gate sandbox.
 
-First live pass: run `--dry-run` against the real issues, then set the owner and `[implement] enabled = true` and run
+First live pass: run `--dry-run` against the real issues, then (with the merge loop already Treadle's) set the owner and `[implement] enabled = true` and run
 `treadle implement once --max 1`, watched, from the main checkout. A failure there is a bug to fix, not a reason to build
-by hand around it. Roll back by setting `"implement": "skill"` again, between passes.
+by hand around it. Roll back by setting `"implement": "skill"` again, between passes, before `"merge"` (the merge loop stays Treadle's while any
+Treadle-judged PR is open).
 
 Schedule it with launchd (`treadle.implement.plist.example`, every 600 seconds) or cron, for example (`just`, `npm`,
 `npx`, `docker`, `python3` and `lsof` must be on that `PATH`, `cargo-mutants` must be the file
@@ -365,5 +372,12 @@ leaving no sandbox or database behind. And these known gaps:
 - The conflict-resolution review for rewritten red commits (`resolve`) is not covered by the code-flow reviewer block: a
   conflict beyond the version line stays a hand-back.
 - The keyword heuristic that decides a rejection "needs a new test" can misjudge a finding.
+- `.claude/agents/product-owner.md`, "The environment", still describes the host (`just db`/Docker, `just serve`, `lsof`); in the
+  sandbox `DATABASE_URL` is given and there is no Docker, so the product owner may return `cannot-judge` until that section
+  is adapted (a follow-up: the file is shared with the skill flow and was not changed here). The first live pass may hand
+  back or defer every code issue until the provisioning (`provision.sh`: `just`, `git`, `python3` 3.11 or newer, `lsof`,
+  Chromium, the root and `tests/e2e` `npm ci`) is verified live.
+- `capture-app.sh` is only read, not run: it needs the root `node_modules` that the fetch's root `npm ci` now installs, and
+  a static read cannot show it finds everything else.
 - Heavy steps: the model stations (test-writer, implementer, reviewer, product owner) and their builds are not counted
   against `heavy_limit`; only the gate sandboxes and the app capture are, so a station can run beside five heavy steps.

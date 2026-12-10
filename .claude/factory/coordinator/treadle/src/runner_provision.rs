@@ -24,8 +24,6 @@ use crate::sandbox::{ExecUser, Network, Sandbox, SandboxError, SandboxSpec, inte
 
 /// The role `provision.sh` is given: which throwaway database role and which tools the sandbox gets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-// Chosen by the code flow's callers (later tasks); the provisioning is ready for them.
-#[allow(dead_code)]
 pub enum Role {
     /// The implementer and the red test-writer: the gate's tools (including `cargo-mutants`).
     Gate,

@@ -13,7 +13,7 @@ One pass of the factory's implement loop (README, **Four loops**): every planned
 
 README, **Before a pass**, steps 1 to 5: the configuration, the App's token, `git fetch` and the database, Linear, and Node.
 
-If `.claude/factory/owners.json` says `"implement": "treadle"`, Treadle owns all three flows of the implement loop (docs, tests and code; README, **One owner per loop**): say so, leave every issue alone, and stop this pass. Their issues are placed, built, gated, reviewed, evidenced, judged (the code flow's product owner, `factory-accept`'s steps, as code) and moved to `linear.states.review` by `treadle implement once`, which does not run `factory-accept` (a deliberate departure from "only `factory-accept` moves state to review"). The product owner's `accepted` there is advice: Treadle's merge loop merges only on a person's approval of the head (README, **One owner per loop**).
+If `.claude/factory/owners.json` says `"implement": "treadle"`, Treadle owns all three flows of the implement loop (docs, tests and code; README, **One owner per loop**): say so, leave every issue alone, and stop this pass. Their issues are placed, built, gated, reviewed, evidenced, judged (the code flow's product owner, `factory-accept`'s steps, as code) and moved to `linear.states.review` by `treadle implement once`, which does not run `factory-accept` (a deliberate departure from "only `factory-accept` moves state to review"). Treadle's live pass refuses unless `"merge"` is `"treadle"` too, since `factory-merge` merges on an `accepted` record in a person's place. The product owner's `accepted` there is advice: Treadle's merge loop merges only on a person's approval of the head (README, **One owner per loop**).
 
 ## 1. Read where everything is
 

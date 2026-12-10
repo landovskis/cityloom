@@ -12,7 +12,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 mod net;
-#[allow(unused_imports)] // the code flow's gate and app sandboxes name it (a later task of phase 2f)
 pub use net::Network;
 
 /// What a sandbox is created from and with.
@@ -87,7 +86,6 @@ pub trait Sandbox {
     /// registries: RULING 12) or for it (`Network::Registries`).
     /// An `Err` means the network may be open: the caller must not run branch code in the sandbox. The default
     /// refuses, so an implementation that cannot do it fails closed.
-    #[allow(dead_code)] // the code flow's gate and app sandboxes call it (a later task of phase 2f)
     fn set_network(&self, _name: &str, _network: &Network) -> Result<(), SandboxError> {
         Err(SandboxError::Failed("this sandbox cannot change its network".into()))
     }

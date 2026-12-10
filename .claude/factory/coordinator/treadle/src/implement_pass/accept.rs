@@ -118,6 +118,9 @@ fn strict(env: &ImplementEnv, cx: &Ctx, r: &Reads, w: &Watch) -> Result<(), Exit
             "A judging, accepted or rejected record of this head appeared that this run did not write, so nothing more was recorded: a person looks.",
         ));
     }
+    if r.text.labels.iter().any(|l| env.cfg.place.wait_labels.contains(l)) {
+        return Err(Exit::Review);
+    }
     let mut fresh = r.clone();
     let own_ids: Vec<String> = r
         .facts
@@ -143,8 +146,8 @@ fn reads(env: &ImplementEnv, cx: &Ctx, pr: &PrRef) -> Result<Reads, End> {
     Ok(Reads { facts, text, reviews, wt_head, pr_head: reading.head })
 }
 
-/// Whether the world still lets the step go on: the head is the one judged, the issue is still in working, no `deferred` record and
-/// no person's approval or request for changes has appeared.
+/// Whether the world still lets the step go on: the head is the one judged, the issue is still in working, no `deferred` record, no
+/// waiting label and no person's approval or request for changes has appeared.
 fn guard(env: &ImplementEnv, cx: &Ctx, r: &Reads) -> Result<(), Exit> {
     if r.wt_head != cx.head || r.pr_head != cx.head {
         return Err(Exit::Moved(format!("the head moved from {} (worktree {}, PR {}); read again", cx.head, r.wt_head, r.pr_head)));
@@ -155,6 +158,10 @@ fn guard(env: &ImplementEnv, cx: &Ctx, r: &Reads) -> Result<(), Exit> {
         return Err(Exit::Review);
     }
     if !matches!(approval(&r.reviews, &cx.head, ""), Approval::Waits(Wait::NoApprovalOfThisHead)) {
+        return Err(Exit::Review);
+    }
+    // A person's label (`S-blocked`, `S-needs-review`, ...) that appeared during the judgment is a person's say too.
+    if r.text.labels.iter().any(|l| env.cfg.place.wait_labels.contains(l)) {
         return Err(Exit::Review);
     }
     match fresh_state(env, cx)? {
@@ -500,6 +507,9 @@ fn dispatch(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, inputs: &OwnerInputs, w: &
     };
     // A head that moved before the outcome is recorded is a hand-back, with the judging left unresolved.
     outcome_of(env, cx, pr, &owner, &folder, k, w).map_err(|exit| match exit {
+        Exit::Moved(why) if w.own_accepted.get() > 0 => {
+            hand(env, cx, &format!("The accepted record was posted for the old head; the head moved while the block was edited ({why}). A person decides."))
+        }
         Exit::Moved(why) => {
             hand(env, cx, &format!("The head moved before the outcome was recorded ({why}). Nothing was recorded and the judging is left unresolved."))
         }

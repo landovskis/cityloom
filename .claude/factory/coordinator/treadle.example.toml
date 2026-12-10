@@ -69,7 +69,7 @@ paused = false
 # test_timeout_minutes = 180
 
 # The implement loop (the docs, tests and code flows). Optional, and every key has a default: `treadle implement once` is live by
-# default and refuses unless owners.json says "implement": "treadle", enabled is true here, and the
+# default and refuses unless owners.json says "implement": "treadle" and "merge": "treadle", enabled is true here, and the
 # sections [implement.sonar], [implement.gate_sandbox] and [runner] are set. A live pass needs --root to be the main checkout (the worktrees, the gates and the factory scripts are found from it). The loop also reads
 # rounds.red, rounds.green, rounds.review, rounds.evidence, rounds.accept, github.base, github.evidenceBranch, linear.team and linear.states.* from
 # .claude/factory/config.json; a missing one is reported when the implement loop asks, and no other command minds. The product

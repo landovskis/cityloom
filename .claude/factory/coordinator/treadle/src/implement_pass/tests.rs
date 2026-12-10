@@ -197,6 +197,8 @@ struct World {
     /// gate and the record.
     on_gate: RefCell<Option<Hook>>,
     on_publish: RefCell<Option<Hook>>,
+    /// Runs right after the `accepted` record was posted: the world changes before the PR's block is written.
+    on_accepted: RefCell<Option<Hook>>,
     /// What the verdict gate was given: the file's text and the folder's file names, read when it ran.
     verdict_seen: RefCell<Vec<(String, Vec<String>)>>,
     /// An `accepted` record was posted while no verdict gate had passed.
@@ -283,6 +285,7 @@ impl World {
             on_owner: RefCell::default(),
             on_gate: RefCell::default(),
             on_publish: RefCell::default(),
+            on_accepted: RefCell::default(),
             verdict_seen: RefCell::default(),
             accepted_early: Cell::new(false),
             gate_passed: Cell::new(false),
@@ -415,6 +418,11 @@ impl IssueWriter for World {
             self.accepted_early.set(true);
         }
         self.add_comment("bot", body);
+        if body.starts_with("**Factory \u{b7} accepted**")
+            && let Some(hook) = self.on_accepted.borrow().as_ref()
+        {
+            hook(self);
+        }
         self.after_write();
         Ok(())
     }

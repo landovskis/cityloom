@@ -1,9 +1,9 @@
 //! The code flow's steps in the implement pass.
 //!
-//! Each step of the flow is built by its own task of phase 2f. Until it is, it is a hand-back to a person: the pass never
-//! skips a code step silently, and never ends an action as if the issue had moved when nothing was done.
+//! Every step of the flow is built, and the pass never skips a code step silently, nor ends an action as if the issue had moved
+//! when nothing was done.
 //!
-//! Built: the red step (`red`: the red test-writer and the red gate), the implement and green step (`green`: the implementer
+//! The steps: the red step (`red`: the red test-writer and the red gate), the implement and green step (`green`: the implementer
 //! and the green gate), a rejection's round (`rejection`), the review (`review`), the evidence of the running app (`evidence`) and
 //! the preparation (the pass's own, with the green gate again on a head the merge station moved). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
 //! the actions, and the push as the App (`push`), which the green step is the first to use: the red commit stays local, so origin
@@ -42,12 +42,12 @@ fn name(step: Step) -> &'static str {
     }
 }
 
-/// One action of the code flow, after the workspace is made. Every step is handed back until it is built.
+/// One action of the code flow, after the workspace is made. Each step is a module of this folder.
 pub(super) fn act_code(env: &ImplementEnv, cx: &Ctx, step: Step) -> Result<Next, End> {
     match step {
         Step::RedBuild => return red::build(env, cx, None),
         Step::RedGate => return red::gate(env, cx),
-        // The review's findings go to the implementer (unless one is against the red commit); an evidence gap or a rejection's text will too (later tasks pass them as `problems`).
+        // The review's findings go to the implementer (unless one is against the red commit); an evidence gap or a rejection's text go too (as `problems`).
         Step::ImplementBuild { findings: true } => return review::findings_back(env, cx),
         Step::ImplementBuild { findings: false } => return green::build(env, cx, None),
         Step::GreenGate => return regate(env, cx),

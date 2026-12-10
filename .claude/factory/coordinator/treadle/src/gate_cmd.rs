@@ -129,13 +129,13 @@ impl GateCmd {
 
     /// The red gate for the issue's worktree `wt` at `head`, as a job for the gate sandbox; logs under `<logs_dir>/clm-<n>/`. The issue's
     /// database is not an argument: the sandbox makes its own.
-    #[allow(clippy::too_many_arguments, dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
+    #[allow(clippy::too_many_arguments)] // a gate's whole request
     pub fn red(&self, limits: &SandboxLimits, issue: &str, wt: &Path, base: &str, round: u32, head: &str, port: u16) -> Result<SandboxRun, GateError> {
         self.sandbox_run("red", limits, issue, wt, base, round, head, port, None, None)
     }
 
     /// The green gate, as `red`, against the red commit `red_sha`.
-    #[allow(clippy::too_many_arguments, dead_code)] // the code flow's pass calls the red and green gates (a later task of phase 2f)
+    #[allow(clippy::too_many_arguments)] // a gate's whole request
     pub fn green(
         &self,
         limits: &SandboxLimits,

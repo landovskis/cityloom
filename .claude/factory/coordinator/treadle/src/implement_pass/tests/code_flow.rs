@@ -361,6 +361,18 @@ fn a_red_answer_with_no_commits_is_handed_back() {
 }
 
 #[test]
+fn the_red_writers_notes_in_a_hand_back_cannot_ping_or_run_on() {
+    let rig = fresh();
+    let long = format!("ping @alex {}", "x".repeat(20_000));
+    rig.w.s.borrow_mut().red_writers.push_back(red_done(&sha(1), &long, None));
+    let report = rig.run();
+    assert_eq!(report.handed_back, 1, "{report:?}");
+    let text = handed_back_text(&rig);
+    assert!(text.contains("no commits") && text.contains("@\u{200b}alex") && !text.contains("@alex"), "{text}");
+    assert!(text.chars().count() < 10_000, "{}", text.chars().count());
+}
+
+#[test]
 fn a_bad_red_reply_is_asked_once_more_and_then_handed_back() {
     let rig = fresh();
     rig.w.s.borrow_mut().red_writers.extend([Ran::Bad("invalid result: red".into()), Ran::Bad("invalid result: red".into())]);

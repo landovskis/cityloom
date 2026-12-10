@@ -73,8 +73,6 @@ pub struct StationRun {
 pub enum StationMode {
     #[default]
     Default,
-    // Chosen by the code flow's callers (later tasks); the validators and schemas are ready for it.
-    #[allow(dead_code)]
     Red,
 }
 

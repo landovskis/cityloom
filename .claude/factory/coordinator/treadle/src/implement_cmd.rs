@@ -86,7 +86,8 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
     Ok(Parsed { config, root, opts })
 }
 
-/// Why a command may not run, or `Ok`. A live pass needs `owners.json` to give the implement loop to Treadle, `[implement]
+/// Why a command may not run, or `Ok`. A live pass needs `owners.json` to give the implement loop and the merge loop to Treadle (the skill's
+/// merge loop merges on an `accepted` record), `[implement]
 /// enabled = true`, `[implement.sonar]` (the merge station reads Sonar for the head: without it a PR could be ready on CI
 /// alone), `[implement.gate_sandbox]` and `[runner]`, so the skill and Treadle never both act; a dry run needs none of them (it writes nothing).
 pub fn implement_refusal(root: &Path, cfg: &Config, dry_run: bool) -> Result<(), String> {
@@ -98,6 +99,20 @@ pub fn implement_refusal(root: &Path, cfg: &Config, dry_run: bool) -> Result<(),
         owner => {
             return Err(format!(
                 "the pass is refused: .claude/factory/owners.json gives the implement loop to \"{owner}\", not \"treadle\"; run with --dry-run, or change the owner at takeover"
+            ));
+        }
+    }
+    // The skill's merge loop merges on an `accepted` record in a person's place; only Treadle's needs a person's approval.
+    match config::owner(root, "merge") {
+        Ok(owner) if owner == "treadle" => {}
+        Ok(owner) => {
+            return Err(format!(
+                "the pass is refused: .claude/factory/owners.json gives the merge loop to \"{owner}\", not \"treadle\", and the skill's merge loop would merge on the product owner's `accepted` with no person's approval; give the merge loop to Treadle first"
+            ));
+        }
+        Err(e) => {
+            return Err(format!(
+                "the pass is refused: the merge loop's owner is not \"treadle\" (the skill's merge loop would merge on `accepted` with no person's approval): {e}"
             ));
         }
     }
@@ -836,7 +851,7 @@ mod tests {
             let root = std::fs::canonicalize(tmp.path()).unwrap().join("main");
             std::fs::create_dir_all(root.join(".claude/factory")).unwrap();
             if let Some(owner) = owner {
-                std::fs::write(root.join(".claude/factory/owners.json"), format!(r#"{{"implement": "{owner}"}}"#)).unwrap();
+                std::fs::write(root.join(".claude/factory/owners.json"), format!(r#"{{"implement": "{owner}", "merge": "treadle"}}"#)).unwrap();
             }
             let base = std::fs::canonicalize(tmp.path()).unwrap();
             let mut cfg = test_config(vec![project("p1", false)]);
@@ -1009,6 +1024,28 @@ mod tests {
         assert!(implement_refusal(&boxless.root, &boxless.cfg, false).unwrap_err().contains("[implement.gate_sandbox] is required"));
         let ready = Fixture::new(Some("treadle"));
         assert_eq!(implement_refusal(&ready.root, &ready.cfg, false), Ok(()));
+    }
+
+    #[test]
+    fn a_live_pass_refuses_unless_the_merge_loop_is_treadles_too() {
+        let write = |f: &Fixture, text: &str| std::fs::write(f.root.join(".claude/factory/owners.json"), text).unwrap();
+        // merge = skill: the skill would merge on an `accepted` record in a person's place.
+        let skill = Fixture::new(Some("treadle"));
+        write(&skill, r#"{"implement": "treadle", "merge": "skill"}"#);
+        let why = implement_refusal(&skill.root, &skill.cfg, false).unwrap_err();
+        assert!(why.contains("merge") && why.contains("\"skill\""), "{why}");
+        // The key missing, or not a value: fail closed.
+        for text in [r#"{"implement": "treadle"}"#, r#"{"implement": "treadle", "merge": 3}"#, r#"{"implement": "treadle", "merge": "other"}"#] {
+            let f = Fixture::new(Some("treadle"));
+            write(&f, text);
+            assert!(implement_refusal(&f.root, &f.cfg, false).unwrap_err().contains("merge"), "{text}");
+        }
+        let both = Fixture::new(Some("treadle"));
+        write(&both, r#"{"implement": "treadle", "merge": "treadle"}"#);
+        assert_eq!(implement_refusal(&both.root, &both.cfg, false), Ok(()));
+        // A dry run needs neither.
+        write(&skill, r#"{"implement": "skill", "merge": "skill"}"#);
+        assert_eq!(implement_refusal(&skill.root, &skill.cfg, true), Ok(()));
     }
 
     #[test]

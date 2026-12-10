@@ -37,10 +37,13 @@ pub(super) struct Round {
 const PRESENTATION: [&str; 14] =
     ["colour", "color", "contrast", "spacing", "padding", "margin", "alignment", "font", "typo", "spelling", "wording", "shadow", "border", "pixel"];
 
-/// Whether a finding is about how the app looks only.
+/// Whether a finding is about how the app looks only (its `observed` text; a finding with none of these words needs a test).
 fn looks_only(finding: &OwnerFinding) -> bool {
+    // Whole words, a plural too: `margin` is not `marginal`, nor `pixel` `pixelated`.
     let observed = finding.observed.to_lowercase();
-    PRESENTATION.iter().any(|word| observed.contains(word))
+    observed
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| PRESENTATION.iter().any(|kw| w == *kw || w.strip_suffix('s') == Some(kw) || w.strip_suffix("es") == Some(kw)))
 }
 
 /// Whether the round needs tests written: unless every finding is about how the app looks, it does.
@@ -228,4 +231,28 @@ pub(super) fn run(env: &ImplementEnv, cx: &Ctx, k: u32) -> Result<Next, End> {
         cx.head
     );
     Err(ends(env, cx.id, label, &why))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finding(observed: &str) -> OwnerFinding {
+        OwnerFinding { criterion: 1, observed: observed.into(), steps: "open the page".into() }
+    }
+
+    #[test]
+    fn a_presentation_word_is_matched_whole() {
+        assert!(looks_only(&finding("The Typo in the heading, and the colour is off.")));
+        assert!(looks_only(&finding("the borders and the fonts differ")));
+        assert!(!looks_only(&finding("the prototype page is missing")), "'typo' is not in 'prototype'");
+        assert!(!looks_only(&finding("a marginal gain is shown as a loss")), "'margin' is not in 'marginal'");
+        assert!(!looks_only(&finding("the pixelated map never loads")), "'pixel' is not in 'pixelated'");
+    }
+
+    #[test]
+    fn a_mixed_set_of_findings_still_needs_a_test() {
+        assert!(!needs_test(&[finding("the colour is wrong"), finding("wrong spelling")]));
+        assert!(needs_test(&[finding("the colour is wrong"), finding("the street cannot be deleted")]));
+    }
 }

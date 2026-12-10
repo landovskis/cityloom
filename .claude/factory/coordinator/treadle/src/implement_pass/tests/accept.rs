@@ -674,6 +674,7 @@ fn changes() -> Vec<(&'static str, Change, bool)> {
             },
             true,
         ),
+        ("a wait label", |w| w.s.borrow_mut().labels.push("S-needs-review".to_string()), true),
         ("a Bug label", |w| w.s.borrow_mut().labels.push("Bug".to_string()), true),
         ("the enhancement label removed", |w| w.s.borrow_mut().labels.retain(|l| l != LABEL), true),
         ("a foreign judging record", |w| foreign_record(w, judging_record(&sha(7)).unwrap()), false),
@@ -729,6 +730,32 @@ fn a_head_that_moves_before_the_accepted_record_is_a_hand_back_with_the_judging_
     }));
     assert!(ready(&rig).starts_with("handed back: "));
     assert!(comments_of(&rig, "judging void").is_empty() && comments_of(&rig, "accepted").is_empty());
+}
+
+#[test]
+fn a_head_that_moves_after_the_accepted_record_says_the_record_was_posted_for_the_old_head() {
+    let rig = eligible();
+    rig.w.s.borrow_mut().owners.push_back(run_of(accept_json()));
+    *rig.w.on_accepted.borrow_mut() = Some(Box::new(|w| {
+        let mut s = w.s.borrow_mut();
+        s.wt = Some(sha(8));
+        s.pr.as_mut().unwrap().head = sha(8);
+    }));
+    let said = ready(&rig);
+    assert!(said.starts_with("handed back: "), "{said}");
+    let hand_back = rig.w.s.borrow().comments.iter().map(|c| c.body.clone()).find(|b| b.contains("accepted record was posted")).unwrap_or_default();
+    assert!(hand_back.contains("for the old head") && hand_back.contains("A person decides"), "{hand_back}");
+    assert!(!hand_back.contains("Nothing was recorded"), "{hand_back}");
+    // Before the record the wording is the old one.
+    let rig = eligible();
+    rig.w.s.borrow_mut().owners.push_back(run_of(accept_json()));
+    *rig.w.on_publish.borrow_mut() = Some(Box::new(|w| {
+        let mut s = w.s.borrow_mut();
+        s.wt = Some(sha(8));
+        s.pr.as_mut().unwrap().head = sha(8);
+    }));
+    ready(&rig);
+    assert!(rig.w.s.borrow().comments.iter().any(|c| c.body.contains("Nothing was recorded")));
 }
 
 // ------------------------------------------------------------------------------------- more kill sweeps
