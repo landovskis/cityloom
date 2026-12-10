@@ -489,3 +489,113 @@ fn deploy_pass_once(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Writ
     let changed = !dry_run && report.plan.actions.iter().any(|a| !matches!(a, Action::Wait { .. }));
     Ok((ok, changed))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    /// A repository root with the committed factory config and an `owners.json`, a token file and a `treadle.toml`
+    /// whose database sits in `state/` (which is not created).
+    struct World {
+        dir: tempfile::TempDir,
+        args: LoopArgs,
+    }
+
+    impl World {
+        fn new(owner: &str) -> World {
+            let dir = tempfile::tempdir().unwrap();
+            let base = std::fs::canonicalize(dir.path()).unwrap();
+            let root = base.join("repo");
+            let factory = root.join(".claude/factory");
+            std::fs::create_dir_all(&factory).unwrap();
+            let committed = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../../.claude/factory/config.json");
+            std::fs::copy(committed, factory.join("config.json")).unwrap();
+            std::fs::write(factory.join("owners.json"), format!(r#"{{"deploy": "{owner}", "merge": "{owner}"}}"#)).unwrap();
+            let token = base.join("token");
+            std::fs::write(&token, "lin_api_key\n").unwrap();
+            std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
+            let config = base.join("treadle.toml");
+            std::fs::write(
+                &config,
+                format!(
+                    "allowed_authors = [\"u-1\"]\ndb_path = \"{}\"\nlinear_token_file = \"{}\"\n\n[merge]\nenabled = true\nintegration_dir = \"{}\"\n\n\
+                     [[projects]]\nname = \"cityloom\"\nlinear_project_id = \"p1\"\nteam = \"Cityloom\"\npaused = false\n",
+                    base.join("state/treadle.db").display(),
+                    token.display(),
+                    base.join("integration").display()
+                ),
+            )
+            .unwrap();
+            World { dir, args: LoopArgs { config, root } }
+        }
+
+        fn state(&self) -> PathBuf {
+            self.dir.path().join("state")
+        }
+    }
+
+    fn refused(outcome: LoopOutcome) -> String {
+        match outcome {
+            LoopOutcome::Refused(message) => message,
+            other => panic!("expected a refusal, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn deploy_loop_refuses_live_when_the_owner_is_skill() {
+        let w = World::new("skill");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let message = refused(run_deploy_loop(&w.args, Mode::Live, true, &mut out, &mut err));
+        assert!(message.contains("--apply is refused") && message.contains("\"skill\""), "{message}");
+        assert!(out.is_empty() && err.is_empty());
+        assert!(!w.state().exists(), "no database or folder");
+    }
+
+    #[test]
+    fn merge_loop_refuses_live_when_the_owner_is_skill() {
+        let w = World::new("skill");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let message = refused(run_merge_loop(&w.args, Mode::Live, &mut out, &mut err));
+        assert!(message.contains("owners.json") && message.contains("\"skill\"") && message.contains("merge loop"), "{message}");
+        assert!(out.is_empty() && err.is_empty());
+        assert!(!w.state().exists(), "no lock, database or folder");
+    }
+
+    #[test]
+    fn merge_loop_reports_lock_busy_when_the_lock_is_held() {
+        let w = World::new("treadle");
+        std::fs::create_dir_all(w.state()).unwrap();
+        let held = crate::lock::try_lock(&merge_lock_path(&w.state().join("treadle.db"))).unwrap().unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        assert_eq!(run_merge_loop(&w.args, Mode::Live, &mut out, &mut err), LoopOutcome::LockBusy);
+        assert_eq!(String::from_utf8(out).unwrap(), "another pass is running\n");
+        assert!(err.is_empty());
+        assert!(!w.state().join("treadle.db").exists(), "a busy lock opens no database");
+        drop(held);
+    }
+
+    #[test]
+    fn dry_run_mode_takes_no_lock_and_opens_no_database() {
+        // The owner is the skill: a dry run needs neither the owner nor `enabled`. It goes as far as the self-check,
+        // which fails here (the root is no git repository), so nothing was fetched or written.
+        let w = World::new("skill");
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let message = refused(run_merge_loop(&w.args, Mode::DryRun, &mut out, &mut err));
+        assert!(message.contains("git worktree list"), "{message}");
+        assert!(!w.state().exists(), "no lock file, database or folder");
+    }
+
+    #[test]
+    fn deploy_loop_in_dry_run_mode_ignores_the_owner() {
+        // No config.json: the pass stops at reading the configuration, after the owner check a live run makes first.
+        let w = World::new("skill");
+        std::fs::remove_file(w.args.root.join(".claude/factory/config.json")).unwrap();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let live = refused(run_deploy_loop(&w.args, Mode::Live, true, &mut out, &mut err));
+        assert!(live.contains("owners.json"), "{live}");
+        let dry = refused(run_deploy_loop(&w.args, Mode::DryRun, true, &mut out, &mut err));
+        assert!(dry.contains("config.json") && !dry.contains("owners.json"), "{dry}");
+        assert!(!w.state().exists());
+    }
+}
