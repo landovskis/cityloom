@@ -21,6 +21,8 @@ pub struct Decision {
     pub state: String,
     pub place: Place,
     pub owner: Loop,
+    /// The issue's open PR as `(number, head)`; `None` when it has none open.
+    pub pr: Option<(u64, String)>,
     pub at: i64,
 }
 
@@ -228,14 +230,32 @@ impl Store {
         if !has_rerun_at {
             db.execute_batch("ALTER TABLE merge_batches ADD COLUMN rerun_at INTEGER")?;
         }
+        // Additive: a database made before the decisions kept their title, state and open PR gets those columns.
+        for (name, sql_type) in [("title", "TEXT"), ("state", "TEXT"), ("pr_number", "INTEGER"), ("pr_head", "TEXT")] {
+            let has = db.prepare("SELECT 1 FROM pragma_table_info('decisions') WHERE name = ?1")?.exists([name])?;
+            if !has {
+                db.execute_batch(&format!("ALTER TABLE decisions ADD COLUMN {name} {sql_type}"))?;
+            }
+        }
         Ok(Store { db })
     }
 
     /// Records one decision. This is the only write the program makes.
     pub fn record(&self, d: &Decision) -> Result<(), StoreError> {
         self.db.execute(
-            "INSERT OR REPLACE INTO decisions (repo, project_id, identifier, place, owner, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![d.key.repo, d.project, d.key.identifier, format!("{:?}", d.place), loop_name(d.owner), d.at],
+            "INSERT OR REPLACE INTO decisions (repo, project_id, identifier, place, owner, at, title, state, pr_number, pr_head) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                d.key.repo,
+                d.project,
+                d.key.identifier,
+                format!("{:?}", d.place),
+                loop_name(d.owner),
+                d.at,
+                d.title,
+                d.state,
+                d.pr.as_ref().map(|(n, _)| pr_to_sql(*n)).transpose()?,
+                d.pr.as_ref().map(|(_, h)| h.as_str()),
+            ],
         )?;
         Ok(())
     }
@@ -443,6 +463,25 @@ impl Store {
         .collect()
     }
 
+    /// Each stored row's `(identifier, title, state, open PR)`, oldest first.
+    #[cfg(test)]
+    #[allow(clippy::type_complexity)]
+    pub fn decision_details(&self) -> Vec<(String, Option<String>, Option<String>, Option<(u64, String)>)> {
+        let mut stmt = self.db.prepare("SELECT identifier, title, state, pr_number, pr_head FROM decisions ORDER BY at, identifier").unwrap();
+        stmt.query_map([], |r| {
+            let number: Option<i64> = r.get(3)?;
+            let head: Option<String> = r.get(4)?;
+            let pr = match (number, head) {
+                (Some(n), Some(h)) => Some((pr_from_sql(n)?, h)),
+                _ => None,
+            };
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, pr))
+        })
+        .unwrap()
+        .map(Result::unwrap)
+        .collect()
+    }
+
     /// The stored rows as `(project_id, identifier, place, owner, at)`, oldest first.
     #[cfg(test)]
     pub fn rows(&self) -> Vec<(String, String, String, String, i64)> {
@@ -490,6 +529,7 @@ mod tests {
             state: "Todo".into(),
             place: Place::Plan,
             owner: Loop::Intake,
+            pr: None,
             at,
         }
     }
@@ -649,6 +689,39 @@ mod tests {
         // Opened again, with the column there already.
         let again = Store::open(&path).unwrap();
         assert_eq!(again.lineage_for(20).unwrap().unwrap().rerun_at, Some(555));
+    }
+
+    #[test]
+    fn an_old_decisions_table_gains_the_new_columns() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.db");
+        {
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(
+                "CREATE TABLE decisions (repo TEXT NOT NULL, project_id TEXT NOT NULL, identifier TEXT NOT NULL, place TEXT NOT NULL, owner TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (repo, project_id, identifier, at));
+                 INSERT INTO decisions VALUES ('o/r', 'p1', 'CLM-1', 'Plan', 'intake', 100);",
+            )
+            .unwrap();
+        }
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.decision_details(), vec![("CLM-1".to_string(), None, None, None)]);
+        let again = Store::open(&path).unwrap();
+        assert_eq!(again.decision_details(), vec![("CLM-1".to_string(), None, None, None)]);
+    }
+
+    #[test]
+    fn a_decision_keeps_its_title_state_and_pr() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("t.db")).unwrap();
+        let mut d = decision(1, 100);
+        d.title = "Sample".into();
+        d.state = "In Review".into();
+        d.pr = Some((1001, "4be19c2".into()));
+        store.record(&d).unwrap();
+        assert_eq!(
+            store.decision_details(),
+            vec![("CLM-1".to_string(), Some("Sample".to_string()), Some("In Review".to_string()), Some((1001, "4be19c2".to_string())))]
+        );
     }
 
     #[test]
