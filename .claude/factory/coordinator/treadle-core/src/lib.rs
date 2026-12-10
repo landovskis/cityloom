@@ -10,6 +10,7 @@ pub mod code_answers;
 pub mod deploy;
 pub mod facts;
 pub mod gates;
+pub mod hooks;
 pub mod implement;
 pub mod implement_answers;
 pub mod implement_text;
