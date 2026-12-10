@@ -6,6 +6,7 @@ pub mod judging;
 pub mod reader;
 pub mod router;
 pub mod serve;
-#[cfg(test)]
-mod testdb;
+pub mod static_files;
+#[cfg(any(test, feature = "test-support"))]
+pub mod testdb;
 pub mod views;

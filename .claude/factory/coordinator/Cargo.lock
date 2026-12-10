@@ -1941,6 +1941,12 @@ dependencies = [
 [[package]]
 name = "treadle-gui-bin"
 version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "toml",
+ "treadle-gui-server",
+]
 
 [[package]]
 name = "treadle-gui-server"

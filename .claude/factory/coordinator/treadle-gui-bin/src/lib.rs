@@ -1,0 +1,151 @@
+//! The `treadle-gui` program's parts: its configuration and the request handler it serves.
+
+pub mod config;
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use treadle_gui_server::hidden::load_token;
+use treadle_gui_server::http::{Req, Resp};
+use treadle_gui_server::reader::Reader;
+use treadle_gui_server::router::{App, GuiConfig, ProjectEntry};
+use treadle_gui_server::static_files::static_response;
+
+use config::{BIND_ADDRESS, Config};
+
+/// The address the server binds: loopback only, on the configured port.
+pub fn bind_addr(config: &Config) -> SocketAddr {
+    SocketAddr::from((BIND_ADDRESS, config.port))
+}
+
+/// Builds the app over the read-only store; a configured token file must load.
+pub fn build_app(config: &Config, now: Box<dyn Fn() -> i64 + Send + Sync>) -> Result<App, String> {
+    let gui = GuiConfig {
+        repo: config.repo.clone(),
+        projects: config
+            .projects
+            .iter()
+            .map(|p| ProjectEntry { name: p.name.clone(), linear_project_id: p.linear_project_id.clone(), paused: p.paused })
+            .collect(),
+        stale_after_secs: config.stale_after_secs,
+        heavy_builds: None,
+        hidden_token_file: config.hidden_token_file.clone(),
+    };
+    // The reader opens nothing here: a missing database reads as empty and is never created.
+    // Phase 3 (the daemon) supplies the real judging and hidden-test sources; until then the
+    // defaults (judging unavailable, no hidden reports) stay.
+    let mut app = App::new(Reader::open(&config.db_path), gui, config.port, now);
+    if let Some(file) = &config.hidden_token_file {
+        let token = load_token(file).map_err(|e| format!("hidden_token_file {}: {e}", file.display()))?;
+        app = app.with_hidden_token(token);
+    }
+    Ok(app)
+}
+
+/// `/api/` goes to the app; every other path is a file of `static_dir`.
+pub fn handler(app: App, static_dir: PathBuf) -> impl Fn(Req) -> Resp + Send + Sync + 'static {
+    move |req: Req| {
+        let path = req.path.split('?').next().unwrap_or("");
+        if path == "/api" || path.starts_with("/api/") { app.handle(&req) } else { static_response(&static_dir, &req.path) }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpStream;
+    use treadle_gui_server::serve::serve_on;
+    use treadle_gui_server::testdb::{self, TempDir};
+
+    fn free_port() -> u16 {
+        std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port()
+    }
+
+    fn raw(port: u16, request: &str) -> String {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.write_all(request.as_bytes()).unwrap();
+        let mut out = String::new();
+        s.read_to_string(&mut out).unwrap();
+        out
+    }
+
+    fn get(port: u16, host: &str, path: &str) -> String {
+        raw(port, &format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"))
+    }
+
+    fn config(dir: &TempDir, port: u16) -> Config {
+        Config {
+            db_path: dir.db(),
+            repo: "o/r".into(),
+            port,
+            static_dir: dir.path().join("site"),
+            hidden_token_file: None,
+            stale_after_secs: 1800,
+            projects: vec![],
+        }
+    }
+
+    #[test]
+    fn the_listener_is_always_loopback() {
+        let dir = TempDir::new();
+        let addr = bind_addr(&config(&dir, 8788));
+        assert!(addr.ip().is_loopback());
+        assert_eq!(addr.port(), 8788);
+    }
+
+    #[test]
+    fn a_configured_token_file_that_cannot_load_stops_the_start() {
+        let dir = TempDir::new();
+        let mut c = config(&dir, 1);
+        c.hidden_token_file = Some(dir.path().join("nope"));
+        let err = build_app(&c, Box::new(|| 0)).err().expect("must fail");
+        assert!(err.contains("nope"), "{err}");
+        assert!(err.contains("does not exist"), "{err}");
+    }
+
+    #[test]
+    fn end_to_end_over_a_real_socket() {
+        let dir = TempDir::new();
+        let db = testdb::full(&dir.db());
+        testdb::decision(&db, "o/r", "CLM-1", "Plan", "intake", 100);
+        std::fs::create_dir_all(dir.path().join("site")).unwrap();
+        std::fs::write(dir.path().join("site/index.html"), "<h1>fixture</h1>").unwrap();
+
+        let port = free_port();
+        let c = config(&dir, port);
+        let app = build_app(&c, Box::new(|| 200)).unwrap();
+        let h = serve_on(bind_addr(&c), handler(app, c.static_dir.clone())).unwrap();
+        assert_eq!(h.port(), port);
+        let host = format!("127.0.0.1:{port}");
+
+        let r = get(port, &host, "/api/overview");
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(r.to_ascii_lowercase().contains("content-type: application/json"), "{r}");
+        let body = r.split("\r\n\r\n").nth(1).unwrap();
+        serde_json::from_str::<serde_json::Value>(body).unwrap();
+
+        let r = get(port, "evil.test", "/api/overview");
+        assert!(r.starts_with("HTTP/1.1 403"), "{r}");
+
+        let r = get(port, &host, "/");
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(r.to_ascii_lowercase().contains("content-type: text/html"), "{r}");
+        assert!(r.ends_with("<h1>fixture</h1>"), "{r}");
+
+        let r = get(port, &host, "/../Cargo.toml");
+        assert!(r.starts_with("HTTP/1.1 404"), "{r}");
+        let r = get(port, "evil.test", "/");
+        assert!(r.starts_with("HTTP/1.1 403"), "{r}");
+        h.stop();
+    }
+
+    #[test]
+    fn a_missing_database_is_not_created() {
+        let dir = TempDir::new();
+        let c = config(&dir, 1);
+        let app = build_app(&c, Box::new(|| 0)).unwrap();
+        let _ = app;
+        assert!(!dir.db().exists());
+    }
+}

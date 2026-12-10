@@ -3,6 +3,10 @@ name = "treadle-gui-server"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+# Exposes the fixture databases to other crates' tests.
+test-support = []
+
 [dependencies]
 rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = "1.0.230"
