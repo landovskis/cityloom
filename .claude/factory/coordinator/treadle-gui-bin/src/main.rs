@@ -35,6 +35,6 @@ fn run(file: PathBuf) -> Result<(), String> {
     let now = Box::new(|| SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0));
     let app = build_app(&config, now)?;
     let addr = bind_addr(&config);
-    eprintln!("treadle-gui listening on http://127.0.0.1:{}/", config.port);
+    eprintln!("treadle-gui listening on http://{}:{}/", addr.ip(), addr.port());
     serve(addr, handler(app, config.static_dir)).map_err(|e| e.to_string())
 }
