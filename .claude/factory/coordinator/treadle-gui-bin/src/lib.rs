@@ -122,6 +122,9 @@ mod tests {
         }
         let example = Config::parse(include_str!("../../treadle-gui.example.toml")).unwrap();
         assert_eq!(example.port, 8788);
+        // The folder build-gui.sh writes, which the README names too.
+        assert!(example.static_dir.ends_with(".claude/factory/coordinator/treadle-gui/dist"), "{:?}", example.static_dir);
+        assert!(include_str!("../../build-gui.sh").contains("treadle-gui/dist"));
         let readme = include_str!("../../README.md");
         assert!(readme.contains("other than the webhook listener's"), "the README no longer says the API port differs from the webhook listener's");
         assert!(readme.contains("There is no bind option"), "the README no longer says there is no bind option");
