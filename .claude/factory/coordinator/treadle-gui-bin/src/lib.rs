@@ -96,6 +96,38 @@ mod tests {
     }
 
     #[test]
+    fn the_server_binds_127_0_0_1_and_nothing_else() {
+        let dir = TempDir::new();
+        let c = config(&dir, 0);
+        // The address the binary asks for, then the address the socket really holds.
+        assert_eq!(bind_addr(&c).ip(), std::net::IpAddr::from([127, 0, 0, 1]));
+        let app = build_app(&c, Box::new(|| 0)).unwrap();
+        let h = serve_on(bind_addr(&c), handler(app, c.static_dir.clone())).unwrap();
+        let bound = h.addr().expect("an IP listener");
+        assert_eq!(bound.ip(), std::net::IpAddr::from([127, 0, 0, 1]), "{bound}");
+        assert_eq!(bound.port(), h.port());
+        h.stop();
+    }
+
+    /// The webhook listener is a separate program of phase 3 that does not exist here yet, so there is no
+    /// port to compare with. What is checked: this program has no key that could make it listen for webhooks or
+    /// share a port, the shipped example uses one fixed port for the API only, and the README says the API
+    /// stays on a port other than the webhook listener's.
+    #[test]
+    fn the_api_has_its_own_port_and_no_key_offers_a_webhook_port() {
+        let minimal = "db_path = \"/d\"\nrepo = \"o/r\"\nport = 8788\nstatic_dir = \"/s\"\n";
+        for line in ["webhook_port = 8787", "webhook = true", "webhook_listener = \"127.0.0.1:8787\"", "listen = \"0.0.0.0:8787\"", "ports = [8788, 8787]"] {
+            let err = Config::parse(&format!("{minimal}{line}\n")).unwrap_err();
+            assert!(err.contains("unknown field"), "{line}: {err}");
+        }
+        let example = Config::parse(include_str!("../../treadle-gui.example.toml")).unwrap();
+        assert_eq!(example.port, 8788);
+        let readme = include_str!("../../README.md");
+        assert!(readme.contains("other than the webhook listener's"), "the README no longer says the API port differs from the webhook listener's");
+        assert!(readme.contains("There is no bind option"), "the README no longer says there is no bind option");
+    }
+
+    #[test]
     fn a_configured_token_file_that_cannot_load_stops_the_start() {
         let dir = TempDir::new();
         let mut c = config(&dir, 1);
@@ -138,6 +170,73 @@ mod tests {
         assert!(r.starts_with("HTTP/1.1 404"), "{r}");
         let r = get(port, "evil.test", "/");
         assert!(r.starts_with("HTTP/1.1 403"), "{r}");
+        h.stop();
+    }
+
+    /// The hidden-test report appears only on its own route with the token. Every other route this program
+    /// answers (all API routes, an unknown API path, and the static `/` with unknown files) never carries it.
+    #[test]
+    fn a_planted_hidden_report_is_in_no_response_but_its_own() {
+        use std::os::unix::fs::PermissionsExt;
+        use treadle_gui_server::hidden::HiddenSource;
+
+        const MARKER: &str = "PLANTED-HIDDEN-MARKER-91c";
+        const TOKEN: &str = "bin-test-token-value";
+        struct Planted;
+        impl HiddenSource for Planted {
+            fn report(&self, _key: &str) -> Option<String> {
+                Some(MARKER.into())
+            }
+            fn available(&self, _key: &str) -> bool {
+                true
+            }
+        }
+
+        let dir = TempDir::new();
+        let db = testdb::full(&dir.db());
+        testdb::decision(&db, "o/r", "CLM-1", "WaitingForPerson", "implement", 100);
+        std::fs::create_dir_all(dir.path().join("site")).unwrap();
+        std::fs::write(dir.path().join("site/index.html"), "<h1>fixture</h1>").unwrap();
+        let token_file = dir.path().join("token");
+        std::fs::write(&token_file, TOKEN).unwrap();
+        std::fs::set_permissions(&token_file, std::fs::Permissions::from_mode(0o600)).unwrap();
+
+        let port = free_port();
+        let mut c = config(&dir, port);
+        c.hidden_token_file = Some(token_file);
+        c.projects = vec![config::Project { name: "cityloom".into(), linear_project_id: "p1".into(), paused: false }];
+        let app = build_app(&c, Box::new(|| 200)).unwrap().with_hidden(Box::new(Planted));
+        let h = serve_on(bind_addr(&c), handler(app, c.static_dir.clone())).unwrap();
+        let host = format!("127.0.0.1:{port}");
+
+        let others = [
+            "/",
+            "/index.html",
+            "/api/overview",
+            "/api/attention",
+            "/api/morning",
+            "/api/health",
+            "/api/line/cityloom",
+            "/api/line/nothing",
+            "/api/issue/CLM-1",
+            "/api/issue/CLM-404",
+            "/api/nothing",
+            "/missing.js",
+        ];
+        for path in others {
+            let r = get(port, &host, path);
+            assert!(r.starts_with("HTTP/1.1 "), "{path}: {r}");
+            assert!(!r.contains(MARKER), "{path} leaks the planted report: {r}");
+            assert!(!r.contains(TOKEN), "{path} leaks the token: {r}");
+        }
+        // Its own route: refused without the token, given with it.
+        let r = get(port, &host, "/api/issue/CLM-1/hidden-tests");
+        assert!(r.starts_with("HTTP/1.1 401"), "{r}");
+        assert!(!r.contains(MARKER), "{r}");
+        let r = raw(port, &format!("GET /api/issue/CLM-1/hidden-tests HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {TOKEN}\r\nConnection: close\r\n\r\n"));
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+        assert!(r.contains(MARKER), "{r}");
+        assert!(r.to_ascii_lowercase().contains("cache-control: no-store"), "{r}");
         h.stop();
     }
 
