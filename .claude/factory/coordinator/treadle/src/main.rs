@@ -6,6 +6,8 @@ mod config;
 mod config_daemon;
 mod daemon;
 mod daemon_cmd;
+#[cfg(test)]
+mod daemon_equivalence_tests;
 mod deploy_github;
 mod deploy_pass;
 mod evidence;
