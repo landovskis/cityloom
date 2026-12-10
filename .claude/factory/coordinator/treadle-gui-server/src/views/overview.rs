@@ -83,6 +83,21 @@ mod tests {
     }
 
     #[test]
+    fn every_configured_project_loop_is_listed_even_with_no_issues_beside_the_shared_limits() {
+        let dir = TempDir::new();
+        let db = db(&dir);
+        // Only one of the three projects has any issue.
+        put(&db, "p1", "CLM-1", "BuildImplement", "implement", 100, Some("a"));
+        let o = body(&app(&dir));
+        let names: Vec<_> = o.projects.iter().map(|p| (p.name.as_str(), p.paused)).collect();
+        assert_eq!(names, [("cityloom", false), ("my site", true), ("third", false)]);
+        assert_eq!(o.projects[1].in_flight, 0);
+        assert_eq!(o.projects[2].in_flight, 0);
+        assert_eq!(o.limits.in_flight, treadle_api::Counted { used: 1, of: 5 });
+        assert_eq!(o.limits.prs_awaiting, treadle_api::Counted { used: 0, of: 5 });
+    }
+
+    #[test]
     fn waiting_lists_decide_and_approve_rows_and_no_others() {
         let places = [
             ("Closed", PlaceName::Closed),
