@@ -164,20 +164,39 @@ fn started_at(name: &str) -> Option<i64> {
     (!fragment.is_empty() && epoch.bytes().all(|b| b.is_ascii_digit())).then(|| epoch.parse().ok()).flatten()
 }
 
+/// What a sweep of the gate sandboxes did.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct GateSweep {
+    pub removed: Vec<String>,
+    /// The sandboxes that could not be removed, with why.
+    pub failed: Vec<(String, String)>,
+}
+
 /// Removes the gate sandboxes a dead run left: older than the longest a job can take, or of an unknown name. A younger
-/// one may be another job's, running now, and is left alone (as the model stations' sweep does).
-fn remove_stale(sandbox: &dyn Sandbox, now: i64, cfg: &GateSandboxConfig, job: &GateSandboxJob) {
-    // The longest any job may run, not this one's: another job, with a longer timeout, may be running now.
+/// one may be another job's, running now, and is left alone (as the model stations' sweep does). Only names with
+/// [`GATE_PREFIX`] are ever touched. `this_timeout` is the timeout of the job that asks (zero at start-up): the age is the
+/// longest any job may run, not this one's, since another job, with a longer timeout, may be running now. `Err` is a listing
+/// that failed: nothing was removed.
+pub fn sweep_stale(sandbox: &dyn Sandbox, now: i64, cfg: &GateSandboxConfig, this_timeout: Duration) -> Result<GateSweep, String> {
     let configured = [cfg.red_timeout_min, cfg.green_timeout_min, cfg.app_timeout_min].into_iter().map(|m| Duration::from_secs(u64::from(m) * 60));
-    let longest = configured.fold(job.timeout, Duration::max);
+    let longest = configured.fold(this_timeout, Duration::max);
     let max_age = lease_for(longest).as_secs();
     let oldest_live = now.saturating_sub(i64::try_from(max_age).unwrap_or(i64::MAX));
-    let Ok(names) = sandbox.list_named(GATE_PREFIX) else { return };
+    let names = sandbox.list_named(GATE_PREFIX).map_err(|e| describe(&e))?;
+    let mut sweep = GateSweep::default();
     for name in names.into_iter().filter(|n| n.starts_with(GATE_PREFIX)) {
         if started_at(&name).is_none_or(|t| t < oldest_live) {
-            let _ = sandbox.remove(&name);
+            match sandbox.remove(&name) {
+                Ok(()) => sweep.removed.push(name),
+                Err(e) => sweep.failed.push((name, describe(&e))),
+            }
         }
     }
+    Ok(sweep)
+}
+
+fn remove_stale(sandbox: &dyn Sandbox, now: i64, cfg: &GateSandboxConfig, job: &GateSandboxJob) {
+    let _ = sweep_stale(sandbox, now, cfg, job.timeout);
 }
 
 /// Removes the sandbox when it goes out of scope, a panic or an early return included.

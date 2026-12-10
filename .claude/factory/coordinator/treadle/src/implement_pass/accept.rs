@@ -5,7 +5,7 @@
 //!
 //! `run` is asked by `to_review::ready` once the step-0 checks hold and before the state moves. It answers `Ok(None)` when the
 //! issue is to move to review (accepted, deferred, or not for the product owner to judge), `Ok(Some(next))` when the action ends
-//! another way (a rejection: the next pass builds its fixes) and an `End` when the issue stays (a wait, a hand-back, a failure).
+//! another way (a rejection: the pass goes on in the same run, from the rejection round, as it does after any action) and an `End` when the issue stays (a wait, a hand-back, a failure).
 //!
 //! Order of the writes of an accepted run, each preceded by a fresh read that checks the head, the issue's state, any `deferred`
 //! record and any person's review, and each posted once: the `judging` record (and its sight again, before the station is asked),
@@ -567,7 +567,7 @@ fn outcome_of(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, owner: &OwnerRun, folder
             let body = rejected_record(round, &cx.head, &shots, &vjson).map_err(|e| failed(format!("{}: the rejected record cannot be made: {e}", cx.id)))?;
             post(env, cx, pr, &body, "rejected", Some(w), &|kind| matches!(kind, RecordKind::Rejected { k: n, sha } if *n == round && *sha == head))?;
             env.pubr.set_owner_block(pr.number, None).map_err(|e| Exit::End(pr_end(&e)))?;
-            Ok(Some(Next::Again(format!("the product owner rejected {} (round {round}); the next pass builds the fixes", cx.head))))
+            Ok(Some(Next::Again(format!("the product owner rejected {} (round {round}); the rejection round builds the fixes", cx.head))))
         }
         Outcome::Deferred(reason) => Err(defer(env, cx, pr, &reason, &shots, Some(&vjson), Some(w))),
     }

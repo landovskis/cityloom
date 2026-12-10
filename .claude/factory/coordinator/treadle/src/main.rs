@@ -1961,7 +1961,7 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
         let skill = std::fs::read_to_string(root.join(".claude/skills/factory-implement/SKILL.md")).expect("the implement skill is committed");
         assert!(skill.contains(r#"`.claude/factory/owners.json` says `"implement": "treadle"`"#), "the guard line names the owners.json key");
-        assert!(skill.contains("docs and tests flows"), "the guard line names the flows Treadle owns");
-        assert!(skill.contains("stop this pass for them"));
+        assert!(skill.contains("all three flows") && skill.contains("docs, tests and code"), "the guard line names the flows Treadle owns");
+        assert!(skill.contains("leave every issue alone, and stop this pass"));
     }
 }

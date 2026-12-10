@@ -23,13 +23,14 @@ use treadle_core::trust::Trust;
 
 use crate::batch_cmd::BatchPy;
 use crate::bgstep::RealSpawner;
-use crate::config::{Config, RunnerConfig};
+use crate::config::{Config, GateSandboxConfig, RunnerConfig};
 use crate::evidence::{self, Timing};
 use crate::evidence_app::{AppCapturer, RoutedCapturer, SandboxRunner};
 use crate::faults_gate::{FaultsCheck, FaultsOutcome, GateFaults};
 use crate::gate_cmd::{GateCmd, GateVerdict};
 use crate::gate_cmd_accept::{AcceptGates, HostAccept};
-use crate::gate_cmd_sandbox::{Invocation, Steps, real_gates};
+use crate::gate_cmd_sandbox::{Invocation, RealGates, Steps, real_gates};
+use crate::gate_sandbox::sweep_stale;
 use crate::git_host::GitHost;
 use crate::gitfacts::GitFacts;
 use crate::github::{GhRunner, GitHub, ShellGh};
@@ -45,7 +46,7 @@ use crate::import::{ImportCtx, ImportRefusal, Imported};
 use crate::linear::{LINEAR_URL, LinearClient};
 use crate::merge_real::RealPreparer;
 use crate::merge_station::PrepOutcome;
-use crate::sandbox::{self, Process, Sbx};
+use crate::sandbox::{self, Process, Sandbox, Sbx};
 use crate::shell::{Cmd, RealShell, Shell};
 use crate::sonar::SonarReads;
 use crate::source::{SecretString, SourceError};
@@ -395,6 +396,36 @@ fn dry_pass<R: GhRunner>(
     Ok(finish_pass(&report, true, (started_at, ended_at), (deps.interrupted)(), None, out, err))
 }
 
+/// The real pass's gates: the docs gate on the host, red, green and tests in the gate sandbox, all under one limit on heavy steps.
+/// Branch code never runs on the host.
+fn assemble_gates<'a>(
+    cfg: &'a Config,
+    gate: &'a GateCmd,
+    steps: Steps<'a>,
+    database: &'a dyn Fn(&str, u16) -> Result<String, String>,
+    sandbox_cfg: &GateSandboxConfig,
+    restricted_uid: u32,
+    invocation: Invocation,
+) -> RealGates<'a> {
+    real_gates(cfg, gate, steps, database, sandbox_cfg, restricted_uid, invocation)
+}
+
+/// Removes the gate sandboxes a crashed pass left (those of the Treadle prefix and old enough to be dead, as at the start of
+/// every gate job). A failure is written to `err` and goes no further: the next gate job sweeps again.
+fn start_up_sweep(sandbox: &dyn Sandbox, cfg: &GateSandboxConfig, now: i64, err: &mut dyn Write) {
+    match sweep_stale(sandbox, now, cfg, Duration::ZERO) {
+        Ok(sweep) => {
+            for (name, why) in &sweep.failed {
+                let _ = writeln!(err, "treadle: stale gate sandbox {name} was not removed: {why}");
+            }
+            let _ = writeln!(err, "stale gate sandboxes: {} removed, {} not removed", sweep.removed.len(), sweep.failed.len());
+        }
+        Err(why) => {
+            let _ = writeln!(err, "treadle: the gate sandboxes could not be listed, so none was swept: {why}");
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------------------- the live parts
 
 /// The real parts of the pass, assembled: stations in the sandbox, gates as detached host processes, the worktree, the
@@ -426,13 +457,14 @@ pub fn live_pass(live: &Live, config_file: &Path) -> Result<ImplementReport, Str
     let database = |issue: &str, port: u16| just_db.url(issue, port);
     // Branch code runs only in the gate sandbox: its gates cannot be had without its settings, and the docs gate stays on the host.
     let sandbox_cfg = implement.gate_sandbox.as_ref().ok_or("[implement.gate_sandbox] is required")?;
+    start_up_sweep(&sandbox, sandbox_cfg, (live.now)(), &mut std::io::stderr());
     let invocation = Invocation {
         exe: std::env::current_exe().map_err(|e| format!("Treadle's own executable cannot be found: {e}"))?,
         config_file: config_file.to_path_buf(),
         root: live.root.to_path_buf(),
     };
     let steps = Steps { store: live.store, spawner: &RealSpawner, heavy_limit: implement.heavy_limit };
-    let gates = real_gates(cfg, &gate, steps, &database, sandbox_cfg, runner.restricted_uid, invocation);
+    let gates = assemble_gates(cfg, &gate, steps, &database, sandbox_cfg, runner.restricted_uid, invocation);
     let git = HostWork {
         cfg,
         main_git: main_git(),
@@ -962,6 +994,113 @@ mod tests {
         f.cfg.implement = Ok(config::ImplementConfig { gate_sandbox: None, ..implement_config(&f.base(), true) });
         let why = implement_refusal(&f.root, &f.cfg, false).unwrap_err();
         assert!(why.contains("[implement.gate_sandbox] is required"), "{why}");
+    }
+
+    #[test]
+    fn a_live_pass_refuses_without_owner_enabled_and_gate_sandbox() {
+        // Each of the three alone is enough to refuse; the rest are as a live pass needs them.
+        let owner = Fixture::new(Some("skill"));
+        assert!(implement_refusal(&owner.root, &owner.cfg, false).unwrap_err().contains("gives the implement loop to \"skill\""));
+        let mut disabled = Fixture::new(Some("treadle"));
+        disabled.cfg.implement = Ok(config::ImplementConfig { enabled: false, ..implement_config(&disabled.base(), true) });
+        assert!(implement_refusal(&disabled.root, &disabled.cfg, false).unwrap_err().contains("enabled is not true"));
+        let mut boxless = Fixture::new(Some("treadle"));
+        boxless.cfg.implement = Ok(config::ImplementConfig { gate_sandbox: None, ..implement_config(&boxless.base(), true) });
+        assert!(implement_refusal(&boxless.root, &boxless.cfg, false).unwrap_err().contains("[implement.gate_sandbox] is required"));
+        let ready = Fixture::new(Some("treadle"));
+        assert_eq!(implement_refusal(&ready.root, &ready.cfg, false), Ok(()));
+    }
+
+    #[test]
+    fn dry_run_needs_none_of_them() {
+        let mut f = Fixture::new(Some("skill"));
+        f.cfg.implement = Ok(config::ImplementConfig { enabled: false, gate_sandbox: None, ..implement_config(&f.base(), false) });
+        assert_eq!(implement_refusal(&f.root, &f.cfg, true), Ok(()));
+        // No owners.json at all is no obstacle either.
+        let none = Fixture::new(None);
+        assert_eq!(implement_refusal(&none.root, &none.cfg, true), Ok(()));
+    }
+
+    /// Records what a gate starts; every start is a live process (the test runner's parent).
+    #[derive(Default)]
+    struct Spawns(RefCell<Vec<Vec<String>>>);
+
+    impl crate::bgstep::Spawner for Spawns {
+        fn spawn(&self, wrapper: &Cmd, _out: std::fs::File, _err: std::fs::File) -> Result<u32, String> {
+            self.0.borrow_mut().push(wrapper.args[4..].to_vec());
+            Ok(std::os::unix::process::parent_id())
+        }
+    }
+
+    #[test]
+    fn the_assembly_wires_sandbox_gates_not_host_gates_for_the_code_flow() {
+        use crate::implement_pass::{GateReq, GateState, Gates, GreenReq};
+        let f = Fixture::new(Some("treadle"));
+        let base = f.base();
+        let wt = base.join("worktrees/clm-7");
+        std::fs::create_dir_all(&wt).unwrap();
+        std::fs::create_dir_all(base.join("main")).unwrap();
+        let gate = GateCmd {
+            main: base.join("main"),
+            worktrees: base.join("worktrees"),
+            logs_dir: base.join("logs"),
+            scratch_dir: base.join("scratch"),
+            docs_timeout: Duration::from_secs(600),
+            tests_timeout: Duration::from_secs(7200),
+            parent_env: vec![("PATH".into(), "/usr/bin".into())],
+        };
+        let store = Store::open(&base.join("t.db")).unwrap();
+        let spawner = Spawns::default();
+        let implement = f.cfg.implement().unwrap();
+        let database = |_: &str, _: u16| Ok("postgres://issue7".to_string());
+        // The heavy limit is two: red and green hold it, so a third gate is Busy whatever it is.
+        let steps = Steps { store: &store, spawner: &spawner, heavy_limit: 2 };
+        let invocation = Invocation { exe: "/opt/treadle".into(), config_file: "/etc/treadle.toml".into(), root: base.join("main") };
+        let gates = assemble_gates(&f.cfg, &gate, steps, &database, implement.gate_sandbox.as_ref().unwrap(), 2001, invocation);
+        let head = "c".repeat(40);
+        let req = GateReq { issue: "CLM-7", dir: &wt, head: &head, round: 1, port: 20007, database_url: "postgres://ignored", now: 100, base: None };
+        assert_eq!(gates.red(&req), GateState::Running);
+        assert_eq!(gates.green(&GreenReq { gate: &req, red_sha: &"1".repeat(40) }), GateState::Running);
+        assert_eq!(gates.docs(&req), GateState::Busy, "the host gate shares the same two slots");
+        let started = spawner.0.borrow().clone();
+        assert_eq!(started.len(), 2);
+        for argv in &started {
+            assert_eq!(argv[1..3], ["gate-sandbox", "run"], "{argv:?}");
+            assert!(argv.iter().all(|a| !a.contains("gate.py")), "{argv:?}");
+        }
+        // Both code gates hold a heavy lease: that is what the limit counts.
+        assert_eq!(store.running_heavy(101).unwrap(), 2);
+        // The host's docs gate is still the host's.
+        assert_eq!(store.step("CLM-7", "red").unwrap().map(|s| s.heavy), Some(true));
+        assert_eq!(store.step("CLM-7", "green").unwrap().map(|s| s.heavy), Some(true));
+    }
+
+    #[test]
+    fn start_up_removes_stale_gate_sandboxes() {
+        use crate::runner_testkit::Fake;
+        use crate::sandbox::{ExecOutput, SandboxError};
+        let now = 1_800_000_000;
+        let ok = || Ok(ExecOutput { status: 0, stdout: String::new(), stderr: String::new() });
+        let mut fake = Fake::answering(ok());
+        let cfg = implement_config(Path::new("/x"), true).gate_sandbox.unwrap();
+        fake.listing = vec![
+            format!("treadle-gate-{}-aaaaaaaa", now - 100_000),
+            format!("treadle-gate-{}-bbbbbbbb", now - 30),
+            "treadle-gate-odd".into(),
+            "treadle-triage-1-cccccccc".into(),
+            "p0-claude".into(),
+        ];
+        let mut err = Vec::new();
+        start_up_sweep(&fake, &cfg, now, &mut err);
+        assert_eq!(fake.removed(), [format!("treadle-gate-{}-aaaaaaaa", now - 100_000), "treadle-gate-odd".to_string()]);
+        // A removal that fails is logged and the sweep goes on; a listing that fails aborts nothing.
+        let mut failing = Fake::answering(ok());
+        failing.remove = Err(SandboxError::Failed("busy".into()));
+        failing.listing = vec!["treadle-gate-1-aaaaaaaa".into(), "treadle-gate-2-bbbbbbbb".into()];
+        let mut err = Vec::new();
+        start_up_sweep(&failing, &cfg, now, &mut err);
+        assert_eq!(failing.removed().len(), 2, "the second is tried after the first failed");
+        assert!(String::from_utf8(err).unwrap().contains("not removed"));
     }
 
     #[test]
