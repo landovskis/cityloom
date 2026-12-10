@@ -31,13 +31,22 @@ pub fn overdue(running: &[Option<Running>], now: i64, d: &Deadlines) -> Option<L
     running.iter().flatten().find(|r| u64::try_from(now.saturating_sub(r.started)).is_ok_and(|age| age > deadline(r.kind, d))).map(|r| r.kind)
 }
 
-/// Checks the slots every second. On an overdue run it records the timeout (so the next start is backed off), logs
+/// Checks the slots every second. `disarm` ends the watchdog without an exit: it is a flag SEPARATE from the shutdown
+/// stop flag, set only by tests and final teardown, never by the signal supervisor, so a hung run during the
+/// shutdown drain is still killed. On an overdue run it records the timeout (so the next start is backed off), logs
 /// the loop's name only, calls `exit(EXIT_DEADLINE)` once and ends.
-pub fn spawn_watchdog(db_path: PathBuf, slots: Slots, d: Deadlines, now: fn() -> i64, stop: Arc<AtomicBool>, exit: Box<dyn Fn(i32) + Send>) -> JoinHandle<()> {
+pub fn spawn_watchdog(
+    db_path: PathBuf,
+    slots: Slots,
+    d: Deadlines,
+    now: fn() -> i64,
+    disarm: Arc<AtomicBool>,
+    exit: Box<dyn Fn(i32) + Send>,
+) -> JoinHandle<()> {
     std::thread::spawn(move || {
         loop {
             for _ in 0..10 {
-                if stop.load(Ordering::SeqCst) {
+                if disarm.load(Ordering::SeqCst) {
                     return;
                 }
                 std::thread::sleep(Duration::from_millis(100));
@@ -125,13 +134,29 @@ mod tests {
         let slots = new_slots();
         slots.lock().unwrap()[0] = running(LoopKind::Deploy, now());
         let (calls, exit) = recorder();
-        let stop = Arc::new(AtomicBool::new(false));
-        let handle = spawn_watchdog(db, slots, D, now, stop.clone(), exit);
+        let disarm = Arc::new(AtomicBool::new(false));
+        let handle = spawn_watchdog(db, slots, D, now, disarm.clone(), exit);
         std::thread::sleep(Duration::from_millis(1300)); // one full check has happened
         let began = Instant::now();
-        stop.store(true, Ordering::SeqCst);
+        disarm.store(true, Ordering::SeqCst);
         handle.join().unwrap();
-        assert!(began.elapsed() < Duration::from_millis(500), "stop is prompt");
+        assert!(began.elapsed() < Duration::from_millis(500), "disarm is prompt");
         assert!(calls.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_shutdown_stop_flag_does_not_disarm_the_watchdog() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("w.db");
+        let _store = Store::open(&db).unwrap();
+        let slots = new_slots();
+        slots.lock().unwrap()[crate::daemon::worker::slot(LoopKind::Implement)] = running(LoopKind::Implement, 0);
+        let shutdown_stop = Arc::new(AtomicBool::new(false));
+        shutdown_stop.store(true, Ordering::SeqCst); // the first SIGTERM already arrived
+        let (calls, exit) = recorder();
+        let handle = spawn_watchdog(db, slots, D, now, Arc::new(AtomicBool::new(false)), exit);
+        handle.join().unwrap();
+        assert_eq!(*calls.lock().unwrap(), vec![70], "a hung run during the drain is still killed");
+        assert!(shutdown_stop.load(Ordering::SeqCst));
     }
 }
