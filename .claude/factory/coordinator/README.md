@@ -459,6 +459,11 @@ repeats no write. A pass that panics is recorded and the other loops and the rec
 loop's back-off. After a sleep the daemon notices the clock jump and runs a sweep. SIGTERM lets a running pass finish for
 `grace_secs` (default 60), then interrupts it.
 
+**Journal mode (a deliberate deviation).** The design asked for SQLite's WAL journal. The store keeps the default rollback
+journal instead, with short `IMMEDIATE` transactions and a 10 s `busy_timeout`, because `treadle daemon status`
+(`Store::open_read_only`) and the phase 4 GUI's read-only reader must work without depending on `-wal` and `-shm` files
+(a read-only open of a WAL database needs them, and cannot create them).
+
 **Config.** `[daemon]` (sweep, merge window and cap, grace, lock retry, per-loop deadlines) and `[hooks]` (port, public host,
 two secret files, Linear organisation, default branch, silent window, capture) are in `treadle.example.toml`, every key with
 its default. A bad key stops the daemon from starting. A missing, empty or group- or world-readable secret file stops the
