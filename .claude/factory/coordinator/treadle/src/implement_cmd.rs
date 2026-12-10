@@ -610,6 +610,9 @@ impl WorkGit for Idle {
     fn merge_base(&self, _: &Path) -> Result<String, String> {
         idle()
     }
+    fn is_ancestor(&self, _: &Path, _: &str, _: &str) -> bool {
+        false
+    }
 }
 
 impl Gates for Idle {

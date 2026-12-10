@@ -68,7 +68,7 @@ pub(super) fn findings_back(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
 }
 
 /// The review step: findings already made at this head go back (never to a reviewer again), otherwise the reviewer is asked.
-pub(super) fn review(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
+pub(in crate::implement_pass) fn review(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     if let Some((_, Verdict::Findings, sha)) = latest_review(cx.facts, env.trust)
         && sha == cx.head
     {

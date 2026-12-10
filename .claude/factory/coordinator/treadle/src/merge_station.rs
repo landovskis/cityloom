@@ -1043,6 +1043,71 @@ mod tests {
         assert_eq!(*rig.importer.modes.borrow(), vec![(Mode::Green, String::new(), None)]);
     }
 
+    /// The station's bundle: `files` committed one by one on a clone of the PR's worktree, as the bundle of what is new.
+    fn station_bundle(rig: &Rig, files: &[(&str, &str)]) -> Vec<u8> {
+        let station = rig._dir.path().join("station");
+        git(rig._dir.path(), &["clone", "-q", rig.world.work.to_str().unwrap(), station.to_str().unwrap()]);
+        identify(&station);
+        for (file, content) in files {
+            commit_file(&station, file, content);
+        }
+        let bundle = rig._dir.path().join("station.bundle");
+        git(&station, &["bundle", "create", "-q", bundle.to_str().unwrap(), &format!("{}..HEAD", rig.world.head)]);
+        std::fs::read(bundle).unwrap()
+    }
+
+    /// One pass like `Rig::run`, but the station's fix goes through the real import checks.
+    fn run_with_real_import(rig: &Rig) -> PrepOutcome {
+        let shell = RealShell { interrupted: || false };
+        let git = GitHost { shell: &shell, repo: rig.world.work.clone() };
+        let scratch = rig._dir.path().join("scratch");
+        std::fs::create_dir_all(&scratch).unwrap();
+        let importer = BundleImporter { git: &git, limits: ImportLimits { max_bytes: 1 << 20, max_files: 500 }, scratch: &scratch };
+        let env = PrepEnv {
+            git: &git,
+            pr: &rig.pr,
+            sonar: Some(&rig.sonar),
+            pusher: &rig.pusher,
+            importer: &importer,
+            station: &rig.station,
+            checks: &rig.checks,
+            store: &rig.store,
+            flow: rig.flow,
+            base: "main",
+            secrets: &[],
+            minutes_waited: 0,
+        };
+        prepare_pr(&env, SHA_WORD, 7)
+    }
+
+    #[test]
+    fn the_merge_station_may_edit_source_but_not_tests() {
+        let fix = |bundle: Vec<u8>| StationResult { bundle: Some(bundle), ..fixed() };
+        // Product code: imported under the green rules, checked, then pushed plainly.
+        let mut rig = Rig::new();
+        rig.flow = Flow::Code;
+        *rig.sonar.0.borrow_mut() = Ok(issue_report());
+        let bundle = station_bundle(&rig, &[("src/lib.rs", "pub fn f() -> u8 {\n    7\n}\n")]);
+        rig.station.answers.borrow_mut().push(fix(bundle));
+        let outcome = run_with_real_import(&rig);
+        assert!(matches!(&outcome, PrepOutcome::Waiting(why) if why.contains("was pushed")), "{outcome:?}");
+        assert_ne!(rig.head(), rig.world.head, "the fix is in the worktree");
+        assert_eq!((rig.checks.1.borrow().len(), rig.pusher.calls.borrow().clone()), (1, vec![None]));
+
+        // A test, or a file that guards the tests: refused, so nothing is imported, checked or pushed.
+        for path in ["crates/x/src/tests.rs", "tests/e2e/tests/a.spec.ts", "crates/x/tests/a.rs"] {
+            let mut rig = Rig::new();
+            rig.flow = Flow::Code;
+            *rig.sonar.0.borrow_mut() = Ok(issue_report());
+            let bundle = station_bundle(&rig, &[("src/lib.rs", "pub fn f() {}\n"), (path, "fn t() {}\n")]);
+            rig.station.answers.borrow_mut().push(fix(bundle));
+            let text = handed_back(run_with_real_import(&rig));
+            assert!(text.contains("refused") && text.contains("test file") && text.contains(path), "{path}: {text}");
+            assert_eq!(rig.head(), rig.world.head, "{path}: nothing was imported");
+            assert!(rig.checks.1.borrow().is_empty() && rig.pusher.calls.borrow().is_empty(), "{path}");
+        }
+    }
+
     #[test]
     fn a_tests_flow_fix_that_needs_product_code_is_a_stop() {
         // The import refuses it (a guarded path or one the flow bars): nothing imported, checked or pushed.

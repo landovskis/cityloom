@@ -84,14 +84,3 @@ pub(super) fn run(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
     }
     crate::implement_pass::evidence(env, cx)
 }
-
-/// The PR's record, owed whenever the PR is open: a pass killed between the PR's opening and the record's posting finds the PR at
-/// the next action, whose step is the preparation, not the evidence. Until the preparation is built the record is posted here,
-/// once (`post_pr_record` reads the issue first); a PR the App did not open is left to the preparation to name.
-pub(super) fn record_pr(env: &ImplementEnv, cx: &Ctx) -> Result<(), End> {
-    let found = env.pubr.find_pr(&cx.raw.branch).map_err(|e| crate::implement_pass::pr_end(&e))?;
-    match found.pr {
-        Some(pr) if pr.author_is_bot => crate::implement_pass::post_pr_record(env, cx, pr.number, &pr.url),
-        _ => Ok(()),
-    }
-}

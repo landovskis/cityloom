@@ -181,6 +181,9 @@ pub trait WorkGit {
     fn last_red_commit(&self, dir: &Path, key: &str) -> Option<String>;
     /// `git merge-base HEAD origin/<base>` of the worktree (the accept-scope gate's `--base`).
     fn merge_base(&self, dir: &Path) -> Result<String, String>;
+    /// Whether `ancestor` is `descendant` or in its history. Fails closed: a commit that cannot be found, or a git that fails, is
+    /// `false`, so that "cannot tell" is never read as "kept".
+    fn is_ancestor(&self, dir: &Path, ancestor: &str, descendant: &str) -> bool;
 }
 
 /// A gate's state this pass.

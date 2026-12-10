@@ -81,7 +81,8 @@ pub(super) fn ready(env: &ImplementEnv, cx: &Ctx, pr: &PrRef) -> Result<Next, En
     }
     // A rebase made the record of the old head no proof of this one: the gate runs again (`--proved` for tests, as ever).
     if !green_at(&facts, env.trust, &head) || (cx.flow == Flow::Tests && tests_flow::stale(env, &facts)) {
-        return gate(env, cx);
+        // The code flow's gate is the green gate, run again in the gate sandbox against the red commit the history has now.
+        return if cx.flow == Flow::Code { code_flow::regate(env, cx) } else { gate(env, cx) };
     }
     // The same for the evidence: published for this head and linked from the body, else captured, checked, published and edited in.
     let files = env.accept.evidence_files(id, &head).map_err(|e| read_failed("the evidence branch", e))?;

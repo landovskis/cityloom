@@ -99,7 +99,9 @@ fn last_green(env: &ImplementEnv, cx: &Ctx) -> Option<String> {
 }
 
 /// The rejections the newest green record that counts carries: its `Fixes rejection:` lines, which every later green record of the
-/// branch carries on (`factory-build`, **The `Fixes rejection:` lines**, "Carried").
+/// branch carries on (`factory-build`, **The `Fixes rejection:` lines**, "Carried"), but only "as long as the branch keeps the fix
+/// commits": when that green record's head is neither the worktree's head nor in its history (a rebase rewrote it, or the history
+/// dropped a commit) or git cannot say, "a history that dropped one, or one where you cannot tell, gets none".
 pub(super) fn carried(env: &ImplementEnv, cx: &Ctx) -> Vec<u32> {
     let newest = cx
         .facts
@@ -108,7 +110,10 @@ pub(super) fn carried(env: &ImplementEnv, cx: &Ctx) -> Vec<u32> {
         .filter(|r| env.trust.counts(r) && matches!(r.kind, RecordKind::Green { .. }))
         .max_by_key(|r| (r.created_at, r.comment_id.clone()));
     match newest.map(|r| &r.kind) {
-        Some(RecordKind::Green { fixes_rejection, .. }) => fixes_rejection.clone(),
+        // No line to carry needs no question of git.
+        Some(RecordKind::Green { sha, fixes_rejection }) if !fixes_rejection.is_empty() && env.git.is_ancestor(&cx.ws.dir, sha, &cx.head) => {
+            fixes_rejection.clone()
+        }
         _ => Vec::new(),
     }
 }
@@ -184,6 +189,14 @@ pub(super) fn run(env: &ImplementEnv, cx: &Ctx, k: u32) -> Result<Next, End> {
     let Some(start) = last_green(env, cx) else {
         return Err(ends(env, cx.id, label, &format!("Rejection {k} is to be built, but no green record that counts names the head the gates last passed.")));
     };
+    // `START` is the worktree's HEAD or in its history: else the new tests cannot be told from the old, and a person looks.
+    if start != cx.head && !env.git.is_ancestor(&cx.ws.dir, &start, &cx.head) {
+        let why = format!(
+            "Rejection {k} is to be built, but {start}, the head the gates last passed, is neither the worktree's head nor in its history ({}): the history was rewritten or dropped it, so nothing was built.",
+            cx.head
+        );
+        return Err(ends(env, cx.id, label, &why));
+    }
     let round = Round::new(k, &start, &findings);
     let tests_written = red_for(env, cx, k);
     if needs_test(&findings) && !tests_written {

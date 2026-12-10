@@ -1,5 +1,5 @@
-//! Tests of the code flow in the implement pass: every place is placed and named by a dry run, and a step that is not built yet is
-//! handed back to a person, never skipped.
+//! Tests of the code flow in the implement pass: every place is placed and named by a dry run, and every step is built: none is
+//! skipped, and the last one is the merge station's preparation.
 
 use treadle_core::code_answers::{Dispute, ImplementDone, RedAnswer, RedDone};
 use treadle_core::implement_text::{Finding as TextFinding, green_record, red_record, rejected_record, review_record};
@@ -107,9 +107,9 @@ fn dry_run_for_every_code_place_runs_nothing_and_writes_nothing() {
 }
 
 #[test]
-fn a_code_step_not_built_yet_is_handed_back_not_skipped() {
-    // The red steps, the implementer, the green gate, the review, the evidence and a rejection's build are built (see the tests below): the
-    // merge station's preparation is not.
+fn the_step_after_the_evidence_is_the_merge_stations_preparation() {
+    // Every other place is built (see the tests below); the PR that is open and owes nothing is the merge station's: it is asked,
+    // the PR's record is posted, and a station that says "wait" leaves the issue where it is, with nothing handed back or pushed.
     let built = |says: &str| {
         says.starts_with("build the fixes")
             || says.starts_with("write the red")
@@ -119,15 +119,16 @@ fn a_code_step_not_built_yet_is_handed_back_not_skipped() {
             || says.contains("reviewer")
             || says.starts_with("capture the evidence")
     };
-    for scene in scenes().into_iter().filter(|s| s.wt.is_some() && !built(s.says)) {
+    let scenes: Vec<Scene> = scenes().into_iter().filter(|s| s.wt.is_some() && !built(s.says)).collect();
+    assert_eq!(scenes.len(), 1, "only the preparation is left");
+    for scene in scenes {
         let rig = rig_for(&scene, "Flow: code");
         let report = rig.run();
-        assert_eq!(report.handed_back, 1, "{}: {report:?}", scene.name);
+        assert_eq!((report.handed_back, report.waiting), (0, 1), "{}: {report:?}", scene.name);
         assert!(report.errors.is_empty(), "{}: {report:?}", scene.name);
-        let note = handed_back_text(&rig);
-        assert!(note.contains("code flow:") && note.contains("is not built yet"), "{}: {note}", scene.name);
-        assert_eq!(rig.w.written().last().map(String::as_str), Some(SETUP_LABEL), "{}: {:?}", scene.name, rig.w.written());
-        for call in ["writer", "test_writer", "gate", "red", "green", "import", "reviewer", "capture", "evidence_check", "prepare"] {
+        assert_eq!(rig.w.called("prepare"), 1, "{}", scene.name);
+        assert!(handed_back_text(&rig).is_empty(), "{}: {}", scene.name, handed_back_text(&rig));
+        for call in ["writer", "test_writer", "gate", "red", "green", "import", "reviewer", "capture", "evidence_check"] {
             assert_eq!(rig.w.called(call), 0, "{}: {call}", scene.name);
         }
         assert!(rig.w.s.borrow().pushed.is_none(), "{}: nothing is pushed", scene.name);
@@ -135,12 +136,12 @@ fn a_code_step_not_built_yet_is_handed_back_not_skipped() {
 }
 
 #[test]
-fn a_code_issue_without_a_worktree_gets_its_workspace_and_then_the_hand_back() {
+fn a_code_issue_without_a_worktree_gets_its_workspace_and_goes_on_to_the_merge_station() {
     let rig = rig_for(&scenes()[0], "Flow: code");
     let report = rig.run();
-    assert_eq!((report.advanced, report.handed_back), (1, 1), "{report:?}");
+    assert_eq!((report.advanced, report.handed_back, report.waiting), (1, 0, 1), "{report:?}");
     assert!(report.lines.iter().any(|l| l.contains("workspace ready")), "{report:?}");
-    assert!(handed_back_text(&rig).contains("is not built yet"));
+    assert_eq!(rig.w.called("prepare"), 1, "{report:?}");
 }
 
 pub(super) fn handed_back_text(rig: &Rig) -> String {
@@ -149,7 +150,9 @@ pub(super) fn handed_back_text(rig: &Rig) -> String {
 
 #[test]
 fn code_counters_are_reset_by_a_persons_continue() {
-    let rig = rig_for(&scenes()[3], "Flow: code");
+    // A PR that is not the App's is handed back by the preparation, as a person has to look at it.
+    let rig = rig_for(&scenes()[10], "Flow: code");
+    rig.w.s.borrow_mut().pr_bot = false;
     assert_eq!(rig.run().handed_back, 1);
     rig.w.s.borrow_mut().labels.clear();
     let kinds = [GREEN, EVIDENCE, "red", "accept", GREEN_GUARDED, "merge-fix", "merge-main", "merge-rerun", "merge-wait"];
@@ -246,16 +249,15 @@ fn a_red_issue_goes_from_plan_to_a_red_record() {
             "evidence H2",
             "pr open",
             "comment **Factory \u{b7} PR** https://github.com/o/r/pull/9",
-            "comment **Factory \u{b7} handed back** (implement)",
-            "label+ S-needs-review",
         ],
         "{written:?}"
     );
     assert_eq!(written.iter().filter(|w| w.starts_with("push")).count(), 1);
     assert_eq!(rig.w.s.borrow().pushed, Some(sha(2)));
     assert_eq!(calls(&rig)[..6], ["red_test_writer", "import", "red", "last_red_commit CLM-7", "implement", "import"]);
-    // The evidence and the PR came next, and the step after them, which is not built yet, is handed back: none was skipped.
-    assert!(handed_back_text(&rig).contains("the merge station's preparation is not built yet"), "{}", handed_back_text(&rig));
+    // The evidence and the PR came next, and then the merge station was asked (it says to wait): nothing was skipped or handed back.
+    assert!(handed_back_text(&rig).is_empty(), "{}", handed_back_text(&rig));
+    assert_eq!(rig.w.called("prepare"), 1);
     // The test-writer was given the head, the issue's port and no problems; the imports are the red one (the plan and the key) and
     // the green one (the plan, no key).
     assert_eq!(*rig.w.red_asked.borrow(), [(None, sha(0), 20007)]);
@@ -542,8 +544,9 @@ fn an_implemented_issue_reaches_a_green_record_and_a_push() {
     assert!(!record.contains("Fixes rejection:") && !record.contains("red commit is now"), "{record}");
     assert_eq!(rig.w.s.borrow().pushed, Some(sha(1)));
     assert_eq!(rig.store.round(ID, GREEN).unwrap(), 0);
-    // The review and the evidence follow; the next step, the preparation, is not built yet; and a second pass writes no second record or push.
-    assert!(handed_back_text(&rig).contains("the merge station's preparation is not built yet"), "{}", handed_back_text(&rig));
+    // The review and the evidence follow; the merge station is asked next; and a second pass writes no second record or push.
+    assert!(handed_back_text(&rig).is_empty(), "{}", handed_back_text(&rig));
+    assert_eq!(rig.w.called("prepare"), 1);
     let before = rig.w.written().len();
     rig.run();
     assert_eq!((green_comments(&rig).len(), rig.w.called("implement"), rig.w.called("green")), (1, 1, 1));
@@ -1227,7 +1230,8 @@ fn the_pr_body_has_the_red_and_green_reports_and_the_release_line() {
     let rig = at_evidence();
     let report = rig.run();
     assert!(report.errors.is_empty(), "{report:?}");
-    assert!(handed_back_text(&rig).contains("preparation"), "only the unbuilt step after the evidence is handed back: {}", handed_back_text(&rig));
+    assert!(handed_back_text(&rig).is_empty(), "nothing is handed back after the evidence: {}", handed_back_text(&rig));
+    assert_eq!(rig.w.called("prepare"), 1, "the merge station is asked next");
     // The capture was asked for the red and the green gate's reports, and for no host database.
     let seen = rig.w.capture_seen.borrow().clone();
     assert_eq!(seen.len(), 1);
@@ -1266,7 +1270,7 @@ fn a_down_host_database_does_not_stop_code_evidence() {
     rig.w.s.borrow_mut().database_fails = true;
     let report = rig.run();
     assert!(report.errors.is_empty(), "{report:?}");
-    assert!(handed_back_text(&rig).contains("preparation"), "{}", handed_back_text(&rig));
+    assert!(handed_back_text(&rig).is_empty(), "{}", handed_back_text(&rig));
     assert_eq!(rig.w.called("capture"), 1);
     assert_eq!(rig.w.s.borrow().published, vec![sha(7)]);
 }
@@ -1380,6 +1384,27 @@ fn deferred_comments(rig: &Rig) -> Vec<String> {
 
 fn index_of(written: &[String], what: &str) -> usize {
     written.iter().position(|w| w.contains(what)).unwrap_or_else(|| panic!("{what} was not written: {written:?}"))
+}
+
+#[test]
+fn a_rejection_round_whose_start_is_not_in_the_branch_is_handed_back() {
+    // The head the gates last passed (`START`) must be the worktree's HEAD or in its history, else the new tests cannot be told from
+    // the old: a history that dropped it is a person's, and nothing is built, gated or recorded.
+    let records = vec![red(11), green(10), pass_at(10), rejected_at(1, 10, BEHAVIOUR)];
+    let rig = rig_for(&Scene { name: "rejected", wt: Some(sha(12)), pr: Some(sha(10)), records, says: "" }, "Flow: code");
+    rig.w.s.borrow_mut().ancestor = Some(false);
+    let report = rig.run();
+    assert_eq!(report.handed_back, 1, "{report:?}");
+    assert!(handed_back_text(&rig).contains("neither the worktree's head nor in its history"), "{}", handed_back_text(&rig));
+    for station in ["red_test_writer", "implement", "import", "red", "green"] {
+        assert_eq!(rig.w.called(station), 0, "{station}");
+    }
+    assert_eq!(rig.w.s.borrow().ancestors_asked, [(sha(10), sha(12))]);
+    // The same worktree with the history that holds START goes on to the red gate of the round's tests.
+    let records = vec![red(11), green(10), pass_at(10), rejected_at(1, 10, BEHAVIOUR)];
+    let rig = rig_for(&Scene { name: "rejected", wt: Some(sha(12)), pr: Some(sha(10)), records, says: "" }, "Flow: code");
+    rig.run();
+    assert!(rig.w.called("red") >= 1 && handed_back_text(&rig).is_empty(), "{:?}", rig.w.written());
 }
 
 #[test]

@@ -4,7 +4,8 @@
 //! skips a code step silently, and never ends an action as if the issue had moved when nothing was done.
 //!
 //! Built: the red step (`red`: the red test-writer and the red gate), the implement and green step (`green`: the implementer
-//! and the green gate), a rejection's round (`rejection`), the review (`review`) and the evidence of the running app (`evidence`). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
+//! and the green gate), a rejection's round (`rejection`), the review (`review`), the evidence of the running app (`evidence`) and
+//! the preparation (the pass's own, with the green gate again on a head the merge station moved). What the steps share is here: how a gate's state is judged (`judged`), the station's notes kept between
 //! the actions, and the push as the App (`push`), which the green step is the first to use: the red commit stays local, so origin
 //! first sees the branch at green and a plain push suffices (no leased force-push exists for a first push).
 //!
@@ -49,17 +50,23 @@ pub(super) fn act_code(env: &ImplementEnv, cx: &Ctx, step: Step) -> Result<Next,
         // The review's findings go to the implementer (unless one is against the red commit); an evidence gap or a rejection's text will too (later tasks pass them as `problems`).
         Step::ImplementBuild { findings: true } => return review::findings_back(env, cx),
         Step::ImplementBuild { findings: false } => return green::build(env, cx, None),
-        // An ordinary gate run answers no rejection, and carries the `Fixes rejection:` lines of the branch's last green record on.
-        Step::GreenGate => return green::gate(env, cx, &rejection::carried(env, cx), None),
+        Step::GreenGate => return regate(env, cx),
         Step::Rejection { k } => return rejection::run(env, cx, k),
         Step::Review => return review::review(env, cx),
         Step::Evidence | Step::OpenOrEditPr => return evidence::run(env, cx),
-        // Not built yet (it is handed back below), but the PR's record it would post is not left unposted by a kill.
-        Step::Prepare => evidence::record_pr(env, cx)?,
+        // The preparation is the pass's own (the PR's record, then the merge station), the same for every flow.
+        Step::Prepare => return super::prepare(env, cx),
         _ => {}
     }
     let why = format!("code flow: {} is not built yet", name(step));
     hand_back(env, cx.id, &env.cfg.needs_review_label, None, &why).map(|()| Next::End(End::HandedBack(why)))
+}
+
+/// The green gate on the head as it is, answering no rejection: it carries the `Fixes rejection:` lines of the branch's last green
+/// record on while the branch keeps the fix commits (`rejection::carried`). The ordinary gate step, and the gate again that a
+/// head the merge station moved (a rebase, a fix of its own) is owed before the move to review.
+pub(super) fn regate(env: &ImplementEnv, cx: &Ctx) -> Result<Next, End> {
+    green::gate(env, cx, &rejection::carried(env, cx), None)
 }
 
 /// The most of a station's notes that are kept and recorded, in characters.

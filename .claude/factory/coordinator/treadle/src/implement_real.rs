@@ -543,6 +543,10 @@ impl WorkGit for HostWork<'_> {
         let git = GitHost { shell: self.shell, repo: dir.to_path_buf() };
         git.merge_base(&format!("origin/{}", self.cfg.github_base), "HEAD").map_err(|e| e.to_string())
     }
+
+    fn is_ancestor(&self, dir: &Path, ancestor: &str, descendant: &str) -> bool {
+        GitHost { shell: self.shell, repo: dir.to_path_buf() }.is_ancestor(ancestor, descendant)
+    }
 }
 
 // --------------------------------------------------------------------------------------------------------- evidence

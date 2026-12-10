@@ -94,6 +94,10 @@ struct State {
     implementers: VecDeque<Ran<Written<ImplementAnswer>>>,
     /// What the history says of the red commit by its trailer: `None` is the newest red record's sha, `Some(None)` is no such commit.
     trailer: Option<Option<String>>,
+    /// What `is_ancestor` says of every pair (`None`: yes, the history is a line).
+    ancestor: Option<bool>,
+    /// The (ancestor, descendant) pairs asked.
+    ancestors_asked: Vec<(String, String)>,
     faults: VecDeque<FaultsOutcome>,
     /// The full report the tests gate keeps in its file.
     full_report: Option<String>,
@@ -641,6 +645,12 @@ impl WorkGit for World {
             return Err("git cannot find a merge base".into());
         }
         Ok(sha(0))
+    }
+
+    fn is_ancestor(&self, _: &Path, ancestor: &str, descendant: &str) -> bool {
+        let mut s = self.s.borrow_mut();
+        s.ancestors_asked.push((ancestor.to_string(), descendant.to_string()));
+        s.ancestor.unwrap_or(true)
     }
 
     fn last_red_commit(&self, _: &Path, key: &str) -> Option<String> {
@@ -1683,6 +1693,7 @@ fn a_kill_after_the_evidence_was_published_and_before_its_mark_publishes_it_agai
 mod accept;
 mod code_flow;
 mod flow;
+mod prepare;
 mod review_move;
 
 #[test]

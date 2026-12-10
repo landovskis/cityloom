@@ -211,6 +211,8 @@ fn check(args: &[String]) -> Result<()> {
         ["status", "--porcelain"] => true,
         ["rev-parse", "--verify", rev] => plain(rev),
         ["merge-base", x, y] => plain(x) && plain(y),
+        // `is_ancestor` only: the exit status is the answer (1 is "no"), so a failure of any kind reads as "no".
+        ["merge-base", "--is-ancestor", x, y] => plain(x) && plain(y),
         ["worktree", "add", "-b", branch, dir, start] => branch_ok(branch) && plain(dir) && plain(start),
         // The evidence publisher's scratch worktree: detached, in a directory named for it, removed again.
         ["worktree", "add", "--detach", dir, start] => hooks_off && scratch_dir(dir) && plain(start),
@@ -356,6 +358,12 @@ impl GitHost<'_> {
 
     pub fn merge_base(&self, a: &str, b: &str) -> Result<String> {
         Ok(self.git(&["merge-base", a, b])?.trim().to_string())
+    }
+
+    /// Whether `ancestor` is `descendant` or in its history. Anything git cannot answer (a missing commit, a failure) is `false`:
+    /// "cannot tell" is never "kept".
+    pub fn is_ancestor(&self, ancestor: &str, descendant: &str) -> bool {
+        self.git(&["merge-base", "--is-ancestor", ancestor, descendant]).is_ok()
     }
 
     pub fn worktree_add(&self, dir: &Path, branch: &str, start: &str) -> Result<()> {
@@ -1274,6 +1282,40 @@ mod tests {
 
     fn real_host(dir: &Path) -> (RealShell, std::path::PathBuf) {
         (RealShell { interrupted: || false }, dir.to_path_buf())
+    }
+
+    #[test]
+    fn an_ancestor_check_failure_carries_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        init(dir);
+        commit(dir, "a.txt", "a\n", "base");
+        let base = git(dir, &["rev-parse", "HEAD"]);
+        git(dir, &["checkout", "-q", "-b", "feat"]);
+        commit(dir, "f.txt", "f\n", "feature");
+        let fix = git(dir, &["rev-parse", "HEAD"]);
+        git(dir, &["checkout", "-q", "main"]);
+        commit(dir, "m.txt", "m\n", "main moves");
+        git(dir, &["checkout", "-q", "feat"]);
+        let (shell, repo) = real_host(dir);
+        let g = GitHost { shell: &shell, repo };
+        // Itself and an older commit are in the history; a commit beside it is not.
+        assert!(g.is_ancestor(&base, &fix) && g.is_ancestor(&fix, &fix));
+        assert!(!g.is_ancestor(&fix, &base), "a descendant is no ancestor");
+        let main = git(dir, &["rev-parse", "main"]);
+        assert!(!g.is_ancestor(&fix, &main) && !g.is_ancestor(&main, &fix), "commits on different lines");
+        // A rebase gives the fix a new sha: the old one is no longer in the history.
+        assert_eq!(g.rebase_onto("main").unwrap(), RebaseOutcome::Done);
+        assert!(!g.is_ancestor(&fix, "HEAD"), "the rewritten commit is not the old one");
+        // Everything git cannot answer is "no": a commit that does not exist, an option, an empty or a multi-line name.
+        let missing = "0123456789abcdef0123456789abcdef01234567";
+        for bad in [missing, "--all", "", "HEAD\nHEAD", "no-such-ref"] {
+            assert!(!g.is_ancestor(bad, "HEAD"), "{bad:?}");
+            assert!(!g.is_ancestor("HEAD", bad), "{bad:?}");
+        }
+        let elsewhere = tempfile::tempdir().unwrap();
+        let g = GitHost { shell: &shell, repo: elsewhere.path().to_path_buf() };
+        assert!(!g.is_ancestor("HEAD", "HEAD"), "not a repository");
     }
 
     #[test]

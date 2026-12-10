@@ -8,8 +8,8 @@ use treadle_core::implement_text::{deferred_record, judging_record, judging_void
 use super::code_flow::{Scene, green, handed_back_text, pass_at, red, rig_for};
 use super::*;
 
-const LABEL: &str = "C-enhancement \u{b7} am\u{e9}lioration";
-const FLOW: &str = "Flow: code\nFrom: Todo";
+pub(super) const LABEL: &str = "C-enhancement \u{b7} am\u{e9}lioration";
+pub(super) const FLOW: &str = "Flow: code\nFrom: Todo";
 
 pub(super) fn head() -> String {
     sha(7)
@@ -30,7 +30,7 @@ fn criteria(n: u32) -> String {
 }
 
 /// The reply as a model writes it: its own spacing, an `ideas` list, a trailing newline.
-fn accept_json() -> String {
+pub(super) fn accept_json() -> String {
     format!(
         "{{ \"verdict\" :  \"accept\",\n  \"head\": \"{}\",\n  \"criteria\": [{}], \"findings\": [],\n  \"ideas\": [\"a minimap\"] }}\n",
         head(),
@@ -51,7 +51,7 @@ fn cannot_json() -> String {
 }
 
 /// What the product owner left: the reply and the pictures and scripts its criteria name.
-fn run_of(raw: String) -> Ran<OwnerRun> {
+pub(super) fn run_of(raw: String) -> Ran<OwnerRun> {
     let mut files = Vec::new();
     for id in 1..=4u32 {
         files.push((format!("c{id}.png"), png(id as u8)));
@@ -551,9 +551,12 @@ fn a_review_that_does_not_name_the_head_is_owed_not_judged() {
     let rig = eligible();
     rig.w.s.borrow_mut().comments.retain(|c| !c.body.starts_with("**Factory \u{b7} review"));
     rig.w.add_comment("bot", &review_record(1, treadle_core::record::Verdict::Pass, &sha(6), false, &[], "").unwrap());
+    // The review is owed, so it is the next step's (not a wait for what nothing else makes): the reviewer is asked about the head and
+    // its record posted; the product owner waits for the next action.
     let said = ready(&rig);
-    assert!(said.starts_with("waiting: "), "{said}");
-    assert_eq!((owner_calls(&rig), writes(&rig)), (0, Vec::<String>::new()));
+    assert!(said.starts_with("again: review 1: pass"), "{said}");
+    assert_eq!(owner_calls(&rig), 0);
+    assert_eq!(writes(&rig), vec![format!("comment **Factory \u{b7} review 1: pass** `{}`", head())]);
 }
 
 #[test]

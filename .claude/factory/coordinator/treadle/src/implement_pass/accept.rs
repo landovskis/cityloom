@@ -35,6 +35,8 @@ enum Exit {
     Review,
     /// The head moved: the caller says what that means where it is.
     Moved(String),
+    /// The action ends with another step's work (the review of the head): `ready` hands it on as the action's own end.
+    Next(Next),
     End(End),
 }
 
@@ -62,6 +64,7 @@ pub(super) fn run(env: &ImplementEnv, cx: &Ctx, pr: &PrRef) -> Result<Option<Nex
             Ok(None)
         }
         Err(Exit::Moved(why)) => Err(End::Waiting(why)),
+        Err(Exit::Next(next)) => Ok(Some(next)),
         Err(Exit::End(end)) => Err(end),
     }
 }
@@ -234,6 +237,7 @@ pub(super) fn defer_rejection(env: &ImplementEnv, cx: &Ctx, pr: &PrRef, reason: 
             ))
         }
         Exit::Moved(why) => Err(ends(env, cx.id, label, &format!("The PR could not be deferred ({reason}), because the head moved: {why}"))),
+        Exit::Next(next) => Ok(next),
         Exit::End(end) => Err(end),
     }
 }
@@ -297,7 +301,14 @@ fn judge(env: &ImplementEnv, cx: &Ctx, pr: &PrRef) -> Result<Option<Next>, Exit>
     match eligible(env, cx, &r) {
         Eligibility::Eligible => {}
         Eligibility::NotEligible(_) | Eligibility::PersonHasSay => return Err(Exit::Review),
-        Eligibility::NeedsReview => return Err(Exit::End(End::Waiting(format!("no review that counts names {}: the review runs first", cx.head)))),
+        // No review that counts names the head (a rebase or a fix of the merge station moved it past the one that passed): the next
+        // step is the review's, never a wait for ever, since nothing but the review makes one.
+        Eligibility::NeedsReview => {
+            return Err(match super::code_flow::review::review(env, cx) {
+                Ok(next) => Exit::Next(next),
+                Err(end) => Exit::End(end),
+            });
+        }
         Eligibility::Deferred(reason) => return Err(defer(env, cx, pr, &reason, &[], None, None)),
     }
     // Step 4: this head judged already.

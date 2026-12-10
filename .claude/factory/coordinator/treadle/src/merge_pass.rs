@@ -1913,6 +1913,27 @@ mod tests {
     }
 
     #[test]
+    fn a_deferred_record_blocks_the_merge_route() {
+        // `deferred` wins: whatever else the issue holds (the product owner's `accepted`, here), a PR the step deferred to a person is
+        // merged only on that person's approval of its head. Nothing in the merge route reads a record as one: no dispatch, no write.
+        let head = World::head(1);
+        for deferred in [
+            format!("**Factory \u{b7} deferred** `{head}`\nReason: the feature cannot be judged"),
+            // The record of another head stands too: a `deferred` record anywhere on the issue is a person's to lift.
+            format!("**Factory \u{b7} deferred** `{}`\nReason: x", World::head(2)),
+        ] {
+            let mut w = World::new().with_pr(1);
+            w.prs.get_mut(&10).unwrap().reviews = Seq::new(vec![Ok(vec![])]);
+            w.edit_issue(1, |v| add_comment(v, &format!("**Factory \u{b7} accepted** `{head}`")));
+            w.edit_issue(1, |v| add_comment(v, &deferred));
+            let r = run(&w);
+            assert!(r.prs[0].what.contains("waits for a person"), "{:?}", r.prs);
+            assert!(w.calls.borrow().is_empty() && writes(&w).is_empty(), "{:?} {:?}", w.calls.borrow(), writes(&w));
+            assert!(r.errors.is_empty(), "{:?}", r.errors);
+        }
+    }
+
+    #[test]
     fn a_ghost_user_review_is_a_wait_for_that_pr_and_blocks_the_dispatch() {
         let mut w = World::new().with_pr(1);
         w.prs.get_mut(&10).unwrap().reviews = Seq::new(vec![Err(ReviewsError::Unparseable("review 0: no `user`".into()))]);
