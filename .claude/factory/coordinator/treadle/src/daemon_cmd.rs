@@ -69,9 +69,10 @@ pub fn parse(args: &[String]) -> Result<Cmd, String> {
 }
 
 /// The panic hook and the signal handlers the daemon owns. Called first thing: nothing before it can take long, and
-/// a signal that arrives during start-up is counted, not fatal. The daemon never calls
-/// `sandbox::install_signal_handlers`.
+/// a signal that arrives during start-up is counted, not fatal. The loops call `sandbox::install_signal_handlers` when a
+/// live pass starts; the flag set first makes that a no-op, so the daemon's handlers are never replaced.
 pub fn install_process_handlers() {
+    crate::sandbox::set_daemon_owns_signals();
     panic_hook::install();
     shutdown::install();
 }
@@ -160,12 +161,10 @@ fn run_daemon(config: &Path, root: &Path, dry_run: bool) -> Result<bool, String>
     }
 }
 
-/// The stop signals seen so far. The loops' own passes install `sandbox`'s handlers when they start, which replace the
-/// daemon's (a signal then sets the sandbox flag and not the daemon's count), so that flag counts too: a signal that
-/// reaches either handler stops the daemon taking rows, and the daemon's own interrupt (which sets the flag) only
-/// confirms a phase it is already in.
+/// The stop signals seen so far: the daemon owns the handlers (see [`install_process_handlers`]), so only its own count
+/// matters; the supervisor sets the sandbox interrupt flag itself when it is time.
 fn stop_signals() -> u32 {
-    shutdown::signals() + u32::from(crate::sandbox::interrupted())
+    shutdown::signals()
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -207,9 +206,6 @@ impl Runner for RealRunner {
             LoopKind::Intake => (self.loops.intake)(&self.args, self.mode, &restrict, None, &mut out, &mut err),
             LoopKind::Implement => (self.loops.implement)(&self.args, self.mode, &restrict, None, &mut out, &mut err),
         };
-        // A live pass of a loop that runs stations installs `sandbox`'s handlers, which replace the daemon's: put
-        // the daemon's back, so the next signal is the supervisor's to count.
-        shutdown::install();
         if let LoopOutcome::Refused(message) = &outcome {
             eprintln!("treadle daemon: the {} loop was refused: {}", kind.name(), message.lines().next().unwrap_or_default());
         }
@@ -1055,7 +1051,7 @@ mod tests {
     // --- the process-wide hook
 
     /// Runs `body` in a child copy of this test binary (it replaces the process's panic hook).
-    fn in_own_process(name: &str, body: impl FnOnce()) {
+    fn in_own_process(name: &str, expect_panic_line: bool, body: impl FnOnce()) {
         const CHILD: &str = "TREADLE_TEST_DAEMON_CMD_OWN_PROCESS";
         if std::env::var_os(CHILD).is_some() {
             body();
@@ -1069,16 +1065,45 @@ mod tests {
             .unwrap();
         let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
         assert!(out.status.success() && text.contains("1 passed"), "child test {path} did not pass:\n{text}");
-        assert!(text.contains("panic in thread"), "the daemon's hook line is missing:\n{text}");
+        assert!(!expect_panic_line || text.contains("panic in thread"), "the daemon's hook line is missing:\n{text}");
         assert!(!text.contains("TOKEN-IN-THE-PAYLOAD"), "the panic payload reached stderr:\n{text}");
     }
 
     #[test]
     fn the_daemons_handlers_replace_the_default_panic_hook() {
-        in_own_process("the_daemons_handlers_replace_the_default_panic_hook", || {
+        in_own_process("the_daemons_handlers_replace_the_default_panic_hook", true, || {
             install_process_handlers();
             let result = std::thread::Builder::new().name("worker-x".into()).spawn(|| panic!("TOKEN-IN-THE-PAYLOAD {}", 1)).unwrap().join();
             assert!(result.is_err());
+        });
+    }
+
+    #[test]
+    fn the_runner_does_not_reinstall_handlers_after_a_run() {
+        in_own_process("the_runner_does_not_reinstall_handlers_after_a_run", false, || {
+            fn merge(_: &LoopArgs, _: Mode, _: &mut dyn Write, _: &mut dyn Write) -> LoopOutcome {
+                // What every live pass does when it starts.
+                crate::sandbox::install_signal_handlers();
+                LoopOutcome::Ok { changed: false }
+            }
+            fn other(_: &LoopArgs, _: Mode, _: &Restrict, _: Option<u32>, _: &mut dyn Write, _: &mut dyn Write) -> LoopOutcome {
+                LoopOutcome::Ok { changed: false }
+            }
+            fn deploy(_: &LoopArgs, _: Mode, _: bool, _: &mut dyn Write, _: &mut dyn Write) -> LoopOutcome {
+                LoopOutcome::Ok { changed: false }
+            }
+            install_process_handlers();
+            let runner = RealRunner {
+                args: LoopArgs { config: "c".into(), root: ".".into() },
+                mode: Mode::Live,
+                loops: Loops { deploy, merge, intake: other, implement: other },
+            };
+            let wake = Wake { kind: LoopKind::Merge, project: None, issue: None, reason: Reason::Sweep };
+            runner.run(LoopKind::Merge, &wake);
+            // SAFETY: raise(3) to this process, whose handler only increments an atomic.
+            unsafe { libc::raise(libc::SIGTERM) };
+            assert_eq!(shutdown::signals(), 1, "the daemon's handler no longer owns SIGTERM");
+            assert!(!crate::sandbox::interrupted());
         });
     }
 
