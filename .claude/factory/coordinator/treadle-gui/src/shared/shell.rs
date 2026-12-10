@@ -72,6 +72,53 @@ mod tests {
         assert!(tags(&h, "button").is_empty());
     }
 
+    /// Every screen drawn inside the shell, from its sample data: the six routes, and the line's list of projects.
+    fn every_screen_in_its_shell() -> Vec<(&'static str, String)> {
+        use crate::shared::feed::Feed;
+
+        fn feed<T: serde::de::DeserializeOwned>(value: &impl serde::Serialize) -> Feed<T> {
+            let mut feed = Feed::<T>::default();
+            feed.apply(Ok(serde_json::to_string(value).unwrap()), 1_709_214_800);
+            feed
+        }
+        fn shell(route: &Route, content: AnyView) -> String {
+            let items = nav_items(route);
+            html(move || view! { <Shell nav=Signal::stored(items)>{content}</Shell> }.into_any())
+        }
+
+        let overview = crate::overview::sample::overview();
+        let overview_page = crate::overview::vm::page(&feed(&overview));
+        let choose_page = crate::line::vm::choose_page(&feed(&overview));
+        let line_page = crate::line::vm::page(&feed(&crate::line::sample::line()));
+        let issue_page = crate::issue::vm::page(&feed(&crate::issue::sample::issue()));
+        let attention_page = crate::attention::vm::page(&feed(&crate::attention::sample::attention()));
+        let morning_page = crate::morning::vm::page(&feed(&crate::morning::sample::morning()));
+        let health_page = crate::health::vm::page(&feed(&crate::health::sample::recorded()));
+        vec![
+            ("overview", shell(&Route::Overview, view! { <crate::overview::view::OverviewView page=overview_page /> }.into_any())),
+            ("line", shell(&Route::Line("cityloom".into()), view! { <crate::line::view::LineView page=line_page /> }.into_any())),
+            ("line choice", shell(&Route::Line(String::new()), view! { <crate::line::view::ChooseView page=choose_page /> }.into_any())),
+            ("issue", shell(&Route::Issue("CLM-904".into()), view! { <crate::issue::view::IssueView page=issue_page /> }.into_any())),
+            ("attention", shell(&Route::Attention, view! { <crate::attention::view::AttentionView page=attention_page /> }.into_any())),
+            ("morning", shell(&Route::Morning, view! { <crate::morning::view::MorningView page=morning_page /> }.into_any())),
+            ("health", shell(&Route::Health, view! { <crate::health::view::HealthView page=health_page /> }.into_any())),
+        ]
+    }
+
+    #[test]
+    fn no_screen_has_a_language_switch_or_any_french() {
+        let screens = every_screen_in_its_shell();
+        assert_eq!(screens.len(), 7);
+        for (name, page) in &screens {
+            // The page really holds the screen: more than the shell's own text.
+            assert!(said(page).len() > 100, "{name}: {page}");
+            assert!(!page.contains("lang-switch"), "{name}");
+            for word in ["lang=", "hreflang", "Aper\u{e7}u", "Cha\u{ee}ne", "Fran\u{e7}ais"] {
+                assert!(!page.contains(word), "{name} contains {word}");
+            }
+        }
+    }
+
     #[test]
     fn the_shell_has_a_skip_link_main_region_and_the_five_nav_links() {
         let h = render(&Route::Health);

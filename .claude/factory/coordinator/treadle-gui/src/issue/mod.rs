@@ -4,4 +4,4 @@ pub mod view;
 pub mod vm;
 
 #[cfg(test)]
-mod sample;
+pub(crate) mod sample;
