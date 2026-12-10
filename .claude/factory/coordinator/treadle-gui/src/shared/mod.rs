@@ -11,6 +11,7 @@ pub mod router;
 pub mod shell;
 pub mod text;
 pub mod time;
+pub mod widgets;
 
 #[cfg(test)]
 pub mod testing;

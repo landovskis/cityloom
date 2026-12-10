@@ -5,9 +5,9 @@ use leptos::prelude::*;
 use treadle_api::Overview;
 
 use crate::overview::vm::{LimitsVm, OverviewPage, OverviewVm, ProjectCard, WaitingItem, page};
-use crate::shared::banner::Freshness;
 use crate::shared::browser::use_feed;
 use crate::shared::text::show;
+use crate::shared::widgets::{FreshnessLine, Notice};
 
 /// The Overview screen: polls `/api/overview` and draws what the view-model says.
 #[component]
@@ -19,7 +19,6 @@ pub fn OverviewScreen() -> impl IntoView {
 
 #[component]
 pub fn OverviewView(page: OverviewPage) -> impl IntoView {
-    let notice = page.notice.map(|n| view! { <p class="notice" role="status">{show(&n)}</p> });
     let body = match page.overview {
         Some(vm) => view! { <OverviewBody vm=vm /> }.into_any(),
         None => view! { <p class="muted">"Waiting for the first reading from the line."</p> }.into_any(),
@@ -27,7 +26,7 @@ pub fn OverviewView(page: OverviewPage) -> impl IntoView {
     view! {
         <section aria-labelledby="overview-title">
             <h1 id="overview-title">"Overview"</h1>
-            {notice}
+            <Notice text=page.notice />
             {body}
         </section>
     }
@@ -43,15 +42,6 @@ fn OverviewBody(vm: OverviewVm) -> impl IntoView {
         <LimitsRow limits=vm.limits />
         <h2>"Waiting for you"</h2>
         <WaitingList items=vm.waiting />
-    }
-}
-
-#[component]
-pub fn FreshnessLine(freshness: Freshness) -> impl IntoView {
-    let warning = freshness.warning.map(|w| view! { <p class="warning" role="status">{w}</p> });
-    view! {
-        <p class="freshness mono">{show(&freshness.text)}</p>
-        {warning}
     }
 }
 
