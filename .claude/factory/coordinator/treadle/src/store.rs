@@ -960,12 +960,26 @@ mod tests {
             ("CLM-7", Some("t"), Some("Todo"), 100)
         );
         assert_eq!(latest[0].pr.as_ref().map(|p| (p.number, p.head.as_str())), Some((12, "abc")));
+        assert_eq!((latest[0].place.clone(), latest[0].owner), (treadle_gui_server::reader::PlaceName::InReview, treadle_gui_server::reader::Owner::Merge));
         assert_eq!(reader.decision_history("o/r", "CLM-7").unwrap().len(), 1);
-        assert_eq!(reader.attempts("o/r", "CLM-7").unwrap().len(), 1);
-        assert_eq!(reader.deploy_actions("o/r", "CLM-7").unwrap().len(), 1);
-        assert_eq!(reader.intake_passes(5).unwrap().len(), 1);
-        assert_eq!(reader.merge_passes(5).unwrap().len(), 1);
-        assert!(reader.open_merge_stop().unwrap().is_some());
+        let attempts = reader.attempts("o/r", "CLM-7").unwrap();
+        assert_eq!(attempts.len(), 1);
+        assert_eq!((attempts[0].station.as_str(), attempts[0].provider.as_str(), attempts[0].model.as_deref()), ("build", "claude", Some("m")));
+        assert_eq!((attempts[0].sandbox.as_str(), attempts[0].outcome.as_str(), attempts[0].started_at, attempts[0].ended_at), ("sb", "succeeded", 1, 2));
+        let deploys = reader.deploy_actions("o/r", "CLM-7").unwrap();
+        assert_eq!(deploys.len(), 1);
+        assert_eq!((deploys[0].merge_sha.as_str(), deploys[0].action.as_str(), deploys[0].detail.as_str(), deploys[0].at), ("sha", "deployed", "ok", 110));
+        let intake = reader.intake_passes(5).unwrap();
+        assert_eq!(intake.len(), 1);
+        assert_eq!((intake[0].taken, intake[0].planned, intake[0].handed_back, intake[0].stopped_on.clone()), (3, 2, 1, None));
+        let merges = reader.merge_passes(5).unwrap();
+        assert_eq!(merges.len(), 1);
+        assert_eq!((merges[0].outcome.as_str(), merges[0].dispatched, merges[0].merged, merges[0].records), ("merged", true, 2, 1));
+        let open = reader.open_merge_stop().unwrap().unwrap();
+        assert_eq!(
+            (open.step.as_str(), open.reason.as_str(), open.integration_pr, open.head.as_deref(), open.at),
+            ("5.1", "just db failed", Some(42), Some("abc"), 120)
+        );
         assert_eq!(reader.newest_decision_at("o/r").unwrap(), Some(100));
     }
 }

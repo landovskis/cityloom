@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags, params};
-use treadle_api::{Owner, PlaceName, PrRef};
+pub use treadle_api::{Owner, PlaceName, PrRef};
 
 /// How long a read waits for a writer's lock before it says the store is busy.
 const BUSY_TIMEOUT: Duration = Duration::from_millis(2000);
@@ -415,6 +415,16 @@ mod tests {
         assert!(started.elapsed() >= Duration::from_millis(1500), "waited {:?}", started.elapsed());
         db.execute_batch("ROLLBACK").unwrap();
         assert_eq!(Reader::open(&dir.db()).latest_decisions("o/r").unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_place_or_owner_this_build_does_not_know_is_kept_not_guessed() {
+        let dir = TempDir::new();
+        let db = testdb::full(&dir.db());
+        testdb::decision(&db, "o/r", "CLM-1", "Bogus", "somebody", 100);
+        let rows = Reader::open(&dir.db()).latest_decisions("o/r").unwrap();
+        assert_eq!(rows[0].place, PlaceName::Unknown("Bogus".into()));
+        assert_eq!(rows[0].owner, Owner::None);
     }
 
     #[test]
