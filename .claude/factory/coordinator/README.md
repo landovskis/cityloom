@@ -224,3 +224,55 @@ process whose environment holds the App token; `<main checkout>/../worktrees/int
 with a session that still uses it; under launchd, `gh` reaching its credential (keychain) from the agent's session. The integration-branch design has never been watched live on `main`, and Treadle
 ports it faithfully (a bug in the runbook is ported with it); the **Resume** path for an open batch has never run live.
 `Waiting` and Resume's re-proof recompute the batch on every pass, which costs minutes.
+
+## The GUI
+
+`treadle-gui` is a read-only view of the stored line: overview, morning report, attention list, a line, an issue and
+health. It reads Treadle's database and writes nothing, not to the database, Linear, GitHub or git. Its crates are
+`treadle-api` (the shared types), `treadle-gui-server`, `treadle-gui-bin` (the `treadle-gui` command) and `treadle-gui`
+(the Leptos front end, compiled to WebAssembly).
+
+Build the front end (once: `cargo install trunk --locked`), from `.claude/factory/coordinator/`:
+
+```
+./build-gui.sh
+```
+
+The bundle is written to `treadle-gui/dist` and is not committed. Prefix the script with
+`RUSTUP_TOOLCHAIN=stable-aarch64-apple-darwin` on a Mac whose default rustup host is x86_64.
+
+Configure: copy `treadle-gui.example.toml` to a private path, for example `~/.config/treadle/treadle-gui.toml`. Keys:
+`db_path` (Treadle's database; a missing file reads as empty and is never created), `repo` (`owner/name`), `port`,
+`static_dir` (the built `dist`; nothing outside it is served), `[[projects]]` (`name`, `linear_project_id`, `paused`),
+and optionally `hidden_token_file` and `stale_after_secs` (default 1800). The server listens on 127.0.0.1 only, on a port
+other than the webhook listener's. There is no bind option, and a `bind` key is refused.
+
+Run:
+
+```
+cargo run -p treadle-gui-bin --release -- --config ~/.config/treadle/treadle-gui.toml
+```
+
+or keep it running with launchd (`treadle.gui.plist.example`; copy it to `~/Library/LaunchAgents/`, replace the
+placeholders):
+
+```
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/app.cityloom.treadle.gui.plist
+launchctl bootout gui/$(id -u)/app.cityloom.treadle.gui
+```
+
+Then open `http://127.0.0.1:<port>/`.
+
+Security:
+
+- Loopback only; the `Host` and `Origin` headers are checked, and a request with another one is refused.
+- GET only, and the answers are text only.
+- The details of hidden tests are behind a separate bearer token, kept in `hidden_token_file` (mode 0600, refused
+  otherwise). Leave the key out to turn them off. The page holds the token in memory only, never in storage or a URL.
+- Never tunnel or forward the port, and never log the token.
+
+Not recorded yet: providers, the queue, webhooks and the sweep show as unavailable until phase 3 (the daemon). Judging
+runs and hidden-test reports show as unavailable until a source is wired.
+
+The titles, states and pull requests of issues come from the store's new nullable columns. Rows written before those
+columns existed show their keys only.
