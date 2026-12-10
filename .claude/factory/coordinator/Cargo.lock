@@ -1947,6 +1947,7 @@ name = "treadle-gui-server"
 version = "0.1.0"
 dependencies = [
  "rusqlite",
+ "serde",
  "serde_json",
  "tiny_http",
  "treadle-api",

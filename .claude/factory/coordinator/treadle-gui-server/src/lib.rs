@@ -2,6 +2,8 @@
 
 pub mod http;
 pub mod reader;
+pub mod router;
 pub mod serve;
 #[cfg(test)]
 mod testdb;
+pub mod views;
