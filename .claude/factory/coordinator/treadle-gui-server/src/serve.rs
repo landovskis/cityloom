@@ -63,6 +63,8 @@ pub fn serve(addr: SocketAddr, handler: impl Fn(Req) -> Resp + Send + Sync + 'st
     Ok(())
 }
 
+/// The first header of that name wins (names are case-insensitive). That is
+/// safe because the handler sees only the reduced `Req`, never the raw headers.
 fn header(request: &tiny_http::Request, name: &'static str) -> Option<String> {
     request.headers().iter().find(|h| h.field.equiv(name)).map(|h| h.value.as_str().to_string())
 }
@@ -103,17 +105,21 @@ mod tests {
 
     #[test]
     fn serve_refuses_a_non_loopback_address() {
-        assert!(serve("0.0.0.0:0".parse().unwrap(), ok).is_err());
-        assert!(serve("192.168.1.10:0".parse().unwrap(), ok).is_err());
+        // serve_on only: serve would block forever if the check regressed.
         assert!(serve_on("0.0.0.0:0".parse().unwrap(), ok).is_err());
+        assert!(serve_on("192.168.1.10:0".parse().unwrap(), ok).is_err());
     }
 
-    fn get(port: u16, host: &str) -> String {
+    fn raw(port: u16, request: &str) -> String {
         let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        write!(s, "GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n").unwrap();
+        s.write_all(request.as_bytes()).unwrap();
         let mut out = String::new();
         s.read_to_string(&mut out).unwrap();
         out
+    }
+
+    fn get(port: u16, host: &str) -> String {
+        raw(port, &format!("GET / HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"))
     }
 
     #[test]
@@ -126,6 +132,32 @@ mod tests {
         let good = get(port, &format!("127.0.0.1:{port}"));
         assert!(good.starts_with("HTTP/1.1 200"), "{good}");
         assert!(good.ends_with("hello"));
+        h.stop();
+    }
+
+    #[test]
+    fn socket_level_header_cases() {
+        let h = serve_on("127.0.0.1:0".parse().unwrap(), ok).unwrap();
+        let p = h.port();
+        let host = format!("localhost:{p}");
+
+        let r = raw(p, &format!("GET / HTTP/1.1\r\nHost: {host}\r\nOrigin: https://evil.test\r\nConnection: close\r\n\r\n"));
+        assert!(r.starts_with("HTTP/1.1 403"), "{r}");
+        assert!(!r.contains("evil"));
+
+        let r = raw(p, &format!("POST / HTTP/1.1\r\nHost: {host}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+        assert!(r.starts_with("HTTP/1.1 405"), "{r}");
+        assert!(r.to_ascii_lowercase().contains("allow: get"), "{r}");
+
+        let r = raw(p, "GET / HTTP/1.0\r\n\r\n");
+        assert!(r.starts_with("HTTP/1.0 403") || r.starts_with("HTTP/1.1 403"), "{r}");
+
+        let r = raw(p, &format!("GET / HTTP/1.1\r\nhost: {host}\r\nConnection: close\r\n\r\n"));
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
+
+        // Duplicate Host: the first wins (current behaviour).
+        let r = raw(p, &format!("GET / HTTP/1.1\r\nHost: {host}\r\nHost: evil.test\r\nConnection: close\r\n\r\n"));
+        assert!(r.starts_with("HTTP/1.1 200"), "{r}");
         h.stop();
     }
 }
