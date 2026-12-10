@@ -29,6 +29,11 @@ impl Handle {
         self.port
     }
 
+    /// The address the listener is bound to.
+    pub fn addr(&self) -> Option<SocketAddr> {
+        self.server.server_addr().to_ip()
+    }
+
     pub fn stop(self) {
         self.server.unblock();
         let _ = self.thread.join();
