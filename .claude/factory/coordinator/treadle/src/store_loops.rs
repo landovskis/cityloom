@@ -73,6 +73,24 @@ impl Store {
         Ok(state)
     }
 
+    /// Notes that `kind` was swept at `now`.
+    #[cfg_attr(not(test), expect(dead_code))] // the daemon's scheduler calls it
+    pub fn record_sweep(&self, kind: LoopKind, now: i64) -> Result<(), StoreError> {
+        self.db.execute(
+            "INSERT INTO daemon_loops (kind, last_sweep) VALUES (?1, ?2)
+             ON CONFLICT (kind) DO UPDATE SET last_sweep = excluded.last_sweep",
+            params![kind.name(), now],
+        )?;
+        Ok(())
+    }
+
+    /// When `kind` was last swept; `None` until the first sweep.
+    #[cfg_attr(not(test), expect(dead_code))] // the daemon's scheduler calls it
+    pub fn last_sweep(&self, kind: LoopKind) -> Result<Option<i64>, StoreError> {
+        let last = self.db.query_row("SELECT last_sweep FROM daemon_loops WHERE kind = ?1", [kind.name()], |r| r.get(0)).optional()?;
+        Ok(last.flatten())
+    }
+
     /// Notes that a run of `kind` began at `now`.
     #[cfg_attr(not(test), expect(dead_code))] // the daemon's workers call it
     pub fn record_run_start(&self, kind: LoopKind, now: i64) -> Result<(), StoreError> {

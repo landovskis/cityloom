@@ -5,3 +5,6 @@ pub mod start;
 
 #[cfg_attr(not(test), expect(dead_code))] // the daemon command (a later task) uses it; remove this then
 pub mod worker;
+
+#[cfg_attr(not(test), expect(dead_code))] // the daemon command (a later task) uses it; remove this then
+pub mod scheduler;
