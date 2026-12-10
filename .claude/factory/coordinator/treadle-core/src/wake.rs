@@ -131,9 +131,25 @@ pub fn next_due(queue: &[Pending], kind: LoopKind, now: i64) -> Option<usize> {
     queue.iter().enumerate().filter(|(_, p)| p.wake.kind == kind && p.not_before <= now).min_by_key(|(_, p)| p.queued_at).map(|(i, _)| i)
 }
 
+/// How long a loop stays off after `streak` panics or timeouts in a row: 0 for none, then 60 s doubling to 600 s.
+pub fn backoff_secs(streak: u32) -> u64 {
+    if streak == 0 {
+        return 0;
+    }
+    // 60 * 2^5 = 1920 is already past the cap, so the shift never needs to grow beyond 5.
+    (60u64 << (streak - 1).min(5)).min(600)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn backoff_secs_table() {
+        let got: Vec<u64> = (0..=6).map(backoff_secs).collect();
+        assert_eq!(got, [0, 60, 120, 240, 480, 600, 600]);
+        assert_eq!(backoff_secs(u32::MAX), 600);
+    }
 
     const W: Window = Window { delay: 3, cap: 30 };
 
