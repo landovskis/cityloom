@@ -170,8 +170,10 @@ fn TokenPanel(key: String) -> impl IntoView {
     let on_open = Callback::new(move |()| state.update(HiddenState::open));
     let on_close = Callback::new(move |()| state.update(HiddenState::close));
     let on_submit = Callback::new(move |input: NodeRef<leptos::html::Input>| {
+        // Read and empty the field here, in the handler, before anything is spawned.
+        let token = take_from(input)();
         let key = key.clone();
-        spawn_local(async move { submit(&BrowserApi, &key, &state, take_from(input)).await });
+        spawn_local(async move { submit(&BrowserApi, &key, &state, move || token).await });
     });
     move || view! { <HiddenPanelView panel=current.get() on_open=on_open on_close=on_close on_submit=on_submit /> }
 }
@@ -636,12 +638,13 @@ mod tests {
             ["dbg", "!("].concat(),
         ];
         let mut hits = Vec::new();
-        fn walk(dir: &std::path::Path, words: &[String], hits: &mut Vec<String>) {
+        fn walk(dir: &std::path::Path, words: &[String], hits: &mut Vec<String>, files: &mut Vec<String>) {
             for entry in std::fs::read_dir(dir).unwrap() {
                 let path = entry.unwrap().path();
                 if path.is_dir() {
-                    walk(&path, words, hits);
+                    walk(&path, words, hits, files);
                 } else if path.extension().is_some_and(|e| e == "rs") {
+                    files.push(path.display().to_string());
                     let text = std::fs::read_to_string(&path).unwrap();
                     for word in words {
                         if text.contains(word.as_str()) {
@@ -652,7 +655,13 @@ mod tests {
             }
         }
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-        walk(&root.join("src"), &words, &mut hits);
+        let mut files = Vec::new();
+        walk(&root.join("src"), &words, &mut hits, &mut files);
+        // The scan must have looked at the crate: a wrong root would find nothing and pass.
+        assert!(files.len() >= 10, "scanned only {files:?}");
+        for must in ["issue/vm.rs", "issue/view.rs", "shared/browser.rs"] {
+            assert!(files.iter().any(|f| f.ends_with(must)), "{must} not scanned: {files:?}");
+        }
         assert!(hits.is_empty(), "{hits:?}");
         let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
         assert!(!manifest.contains("\"Storage\"") && !manifest.contains("\"Console\"") && !manifest.contains("tracing"), "{manifest}");

@@ -24,12 +24,13 @@ mod tests {
 
     #[test]
     fn no_source_file_writes_html_from_data() {
-        fn walk(dir: &std::path::Path, hits: &mut Vec<String>) {
+        fn walk(dir: &std::path::Path, hits: &mut Vec<String>, files: &mut usize) {
             for entry in std::fs::read_dir(dir).unwrap() {
                 let path = entry.unwrap().path();
                 if path.is_dir() {
-                    walk(&path, hits);
+                    walk(&path, hits, files);
                 } else if path.extension().is_some_and(|e| e == "rs") {
+                    *files += 1;
                     let text = std::fs::read_to_string(&path).unwrap();
                     // Built from pieces so this test does not match itself.
                     for word in [["inner", "_html"].concat(), ["inner", "HTML"].concat()] {
@@ -41,7 +42,10 @@ mod tests {
             }
         }
         let mut hits = Vec::new();
-        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut hits);
+        let mut files = 0;
+        walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut hits, &mut files);
+        // A wrong root would find nothing and pass.
+        assert!(files >= 10, "scanned only {files} files");
         assert!(hits.is_empty(), "{hits:?}");
     }
 }
