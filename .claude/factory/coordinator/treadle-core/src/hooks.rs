@@ -34,7 +34,7 @@ mod signature {
     }
 
     /// How far a Linear timestamp may be from now, in either direction.
-    const FRESHNESS_MS: i64 = 60_000;
+    const FRESHNESS_MS: u64 = 60_000;
 
     fn hex_digit(c: u8) -> Option<u8> {
         match c {
@@ -55,6 +55,9 @@ mod signature {
 
     /// Constant-time check of a hex HMAC-SHA256 of `body`.
     fn check(secret: &[u8], body: &[u8], hex: &str) -> Result<(), Reject> {
+        if secret.is_empty() {
+            return Err(Reject::BadSignature);
+        }
         let want = decode_hex(hex).ok_or(Reject::BadSignature)?;
         let mut mac = HmacSha256::new_from_slice(secret).map_err(|_| Reject::BadSignature)?;
         mac.update(body);
@@ -75,7 +78,7 @@ mod signature {
         let ts =
             serde_json::from_slice::<serde_json::Value>(body).ok().and_then(|v| v.get("webhookTimestamp").and_then(|t| t.as_i64())).ok_or(Reject::BadBody)?;
         match now_ms.checked_sub(ts) {
-            Some(d) if d.abs() <= FRESHNESS_MS => Ok(()),
+            Some(d) if d.unsigned_abs() <= FRESHNESS_MS => Ok(()),
             _ => Err(Reject::Stale),
         }
     }
@@ -176,6 +179,52 @@ mod signature {
         #[test]
         fn signature_is_checked_before_the_timestamp_is_parsed() {
             assert_eq!(verify_linear(b"lin", b"not json", Some(&"00".repeat(32)), 0), Err(Reject::BadSignature));
+        }
+
+        #[test]
+        fn extreme_timestamps_are_stale_not_overflow() {
+            assert_eq!(linear_check(i64::MAX, -1), Err(Reject::Stale));
+            assert_eq!(linear_check(i64::MIN, 1), Err(Reject::Stale));
+            assert_eq!(linear_check(i64::MIN, i64::MAX), Err(Reject::Stale));
+            assert_eq!(linear_check(i64::MAX, i64::MIN), Err(Reject::Stale));
+        }
+
+        #[test]
+        fn empty_secret_is_rejected_even_with_a_matching_mac() {
+            let h = format!("sha256={}", sign_hex(b"", b"x"));
+            assert_eq!(verify_github(b"", b"x", Some(&h)), Err(Reject::BadSignature));
+            let body = b"{\"webhookTimestamp\":5}";
+            let sig = sign_hex(b"", body);
+            assert_eq!(verify_linear(b"", body, Some(&sig), 5), Err(Reject::BadSignature));
+        }
+
+        #[test]
+        fn linear_wrong_secret_or_tampered_body_is_bad_signature() {
+            let body = b"{\"webhookTimestamp\":5}";
+            let sig = sign_hex(b"lin", body);
+            assert_eq!(verify_linear(b"other", body, Some(&sig), 5), Err(Reject::BadSignature));
+            assert_eq!(verify_linear(b"lin", b"{\"webhookTimestamp\":6}", Some(&sig), 5), Err(Reject::BadSignature));
+        }
+
+        #[test]
+        fn malformed_headers_are_bad_signature() {
+            let good = sign_hex(b"k", b"x");
+            let truncated = &good[..good.len() - 2];
+            assert_eq!(verify_github(b"k", b"x", Some(&format!("sha256={truncated}"))), Err(Reject::BadSignature));
+            assert_eq!(verify_github(b"k", b"x", Some(&format!("sha1={good}"))), Err(Reject::BadSignature));
+            for h in [format!(" sha256={good}"), format!("sha256={good} "), format!("sha256= {good}")] {
+                assert_eq!(verify_github(b"k", b"x", Some(&h)), Err(Reject::BadSignature));
+            }
+            assert_eq!(verify_linear(b"k", b"{}", Some(""), 0), Err(Reject::BadSignature));
+            assert_eq!(verify_linear(b"k", b"{}", Some(&format!(" {good}")), 0), Err(Reject::BadSignature));
+        }
+
+        /// Pinned: hex is case-insensitive, so an uppercase MAC is accepted
+        /// (the comparison is on decoded bytes, still constant time).
+        #[test]
+        fn uppercase_hex_is_accepted() {
+            let h = format!("sha256={}", sign_hex(b"k", b"x").to_uppercase());
+            assert_eq!(verify_github(b"k", b"x", Some(&h)), Ok(()));
         }
     }
 }
