@@ -14,40 +14,35 @@ pub struct Eligibility {
     pub skipped: Vec<(LoopKind, String)>,
 }
 
-/// Which loops the daemon runs. A dry run runs all four; a live daemon runs those whose owner is `"treadle"` and whose
-/// section allows it. An owners file that cannot be read is an error (fail closed), never "no loops".
+/// Which loops the daemon runs. A dry run runs all four. A live daemon runs a loop only when `treadle <loop> once` would
+/// not refuse it: each loop's own refusal function decides, so the two cannot drift apart, and its first message line
+/// is the reason a loop is skipped. An owners file that cannot be read is an error (fail closed), never "no loops".
 pub fn eligible_loops(root: &Path, cfg: &Config, dry_run: bool) -> Result<Eligibility, String> {
+    let kinds = [LoopKind::Deploy, LoopKind::Merge, LoopKind::Implement, LoopKind::Intake];
+    if dry_run {
+        return Ok(Eligibility { run: kinds.to_vec(), skipped: Vec::new() });
+    }
+    for kind in kinds {
+        config::owner(root, kind.name())?;
+    }
     let mut out = Eligibility { run: Vec::new(), skipped: Vec::new() };
-    for kind in [LoopKind::Deploy, LoopKind::Merge, LoopKind::Implement, LoopKind::Intake] {
-        if dry_run {
-            out.run.push(kind);
-            continue;
-        }
-        let owner = config::owner(root, kind.name())?;
-        if owner != "treadle" {
-            out.skipped.push((kind, format!("owner is {owner}")));
-            continue;
-        }
-        match section_allows(kind, cfg) {
+    for kind in kinds {
+        match refusal(kind, root, cfg) {
             Ok(()) => out.run.push(kind),
-            Err(reason) => out.skipped.push((kind, reason)),
+            Err(message) => out.skipped.push((kind, message.lines().next().unwrap_or_default().to_string())),
         }
     }
     Ok(out)
 }
 
-/// Whether the loop's configuration section lets it run; the reason when it does not.
-fn section_allows(kind: LoopKind, cfg: &Config) -> Result<(), String> {
-    let invalid = |name: &str, problems: &[String]| format!("[{name}] is invalid: {}", problems.join("; "));
+/// Why `treadle <loop> once` would refuse to run live, by the loop's own check.
+fn refusal(kind: LoopKind, root: &Path, cfg: &Config) -> Result<(), String> {
     match kind {
-        LoopKind::Deploy => Ok(()),
-        LoopKind::Merge => cfg.merge().map(|_| ()).map_err(|p| invalid("merge", p)),
-        LoopKind::Intake => cfg.intake().map(|_| ()).map_err(|p| invalid("intake", p)),
-        LoopKind::Implement => match cfg.implement() {
-            Ok(i) if i.enabled => Ok(()),
-            Ok(_) => Err("[implement] enabled = false".to_string()),
-            Err(p) => Err(invalid("implement", p)),
-        },
+        // `--apply` is the live deploy pass: it needs the owner to be Treadle and nothing else.
+        LoopKind::Deploy => crate::deploy_dry_run(root, true).map(|_| ()),
+        LoopKind::Merge => crate::loops::merge_refusal(cfg, root, false),
+        LoopKind::Intake => crate::intake_refusal(root, cfg, false),
+        LoopKind::Implement => crate::implement_cmd::implement_refusal(root, cfg, false),
     }
 }
 
@@ -96,9 +91,24 @@ mod tests {
         root_with_owners(r#"{"deploy":"treadle","merge":"treadle","intake":"treadle","implement":"treadle"}"#)
     }
 
-    fn implement(enabled: bool) -> config::ImplementConfig {
-        config::ImplementConfig {
-            enabled,
+    /// A configuration whose sections are all valid and every one of them enabled except as `on` says.
+    struct Sections {
+        intake: bool,
+        merge: bool,
+        implement: bool,
+        sonar: bool,
+        sandbox: bool,
+        runner: bool,
+    }
+
+    const ALL_ON: Sections = Sections { intake: true, merge: true, implement: true, sonar: true, sandbox: true, runner: true };
+
+    fn cfg_with(s: &Sections) -> Config {
+        let mut cfg = testutil::config(vec![]);
+        cfg.intake = Ok(config::IntakeConfig { enabled: s.intake, tools_dir: "t".into() });
+        cfg.merge = Ok(config::MergeConfig { enabled: s.merge, integration_dir: "i".into(), test_timeout_minutes: 180 });
+        cfg.implement = Ok(config::ImplementConfig {
+            enabled: s.implement,
             scratch_dir: "s".into(),
             logs_dir: "l".into(),
             tools_dir: "t".into(),
@@ -106,25 +116,51 @@ mod tests {
             gate_docs_timeout_min: 30,
             gate_tests_timeout_min: 60,
             max_import_bytes: 1 << 20,
-            sonar: None,
-            gate_sandbox: None,
+            sonar: s.sonar.then(|| config::SonarConfig { base_url: "https://sonarcloud.io".into(), project_key: "k".into(), token_file: None }),
+            gate_sandbox: s.sandbox.then(|| config::GateSandboxConfig {
+                cpus: 4,
+                memory: "8g".into(),
+                red_timeout_min: 30,
+                green_timeout_min: 90,
+                app_timeout_min: 45,
+                provision_script: "p".into(),
+                tiles_dir: "t".into(),
+                registries: vec![],
+            }),
+        });
+        if s.runner {
+            cfg.runner = Ok(config::RunnerConfig {
+                model: "m".into(),
+                cpus: 2,
+                memory: "4g".into(),
+                timeout_seconds: 60,
+                source_repo: "r".into(),
+                source_remote: "origin".into(),
+                restricted_uid: 1000,
+                claude_allowed_tools: vec![],
+                per_station: Default::default(),
+            });
         }
+        cfg
     }
 
-    fn cfg_all_sections(implement_enabled: bool) -> Config {
-        let mut cfg = testutil::config(vec![]);
-        cfg.intake = Ok(config::IntakeConfig { enabled: true, tools_dir: "t".into() });
-        cfg.merge = Ok(config::MergeConfig { enabled: true, integration_dir: "i".into(), test_timeout_minutes: 180 });
-        cfg.implement = Ok(implement(implement_enabled));
-        cfg
+    fn owners(deploy: &str, merge: &str, implement: &str, intake: &str) -> tempfile::TempDir {
+        root_with_owners(&format!(r#"{{"deploy":"{deploy}","merge":"{merge}","implement":"{implement}","intake":"{intake}"}}"#))
+    }
+
+    fn run_of(root: &Path, cfg: &Config) -> Vec<LoopKind> {
+        eligible_loops(root, cfg, false).unwrap().run
     }
 
     #[test]
     fn a_skill_owned_loop_is_not_eligible() {
-        let root = root_with_owners(r#"{"deploy":"treadle","merge":"skill","intake":"treadle","implement":"treadle"}"#);
-        let got = eligible_loops(root.path(), &cfg_all_sections(true), false).unwrap();
-        assert_eq!(got.run, vec![LoopKind::Deploy, LoopKind::Implement, LoopKind::Intake]);
-        assert_eq!(got.skipped, vec![(LoopKind::Merge, "owner is skill".to_string())]);
+        let root = owners("treadle", "skill", "treadle", "treadle");
+        let got = eligible_loops(root.path(), &cfg_with(&ALL_ON), false).unwrap();
+        // Implement also needs the merge loop to be Treadle's, so it goes with it.
+        assert_eq!(got.run, vec![LoopKind::Deploy, LoopKind::Intake]);
+        assert_eq!(got.skipped.iter().map(|(k, _)| *k).collect::<Vec<_>>(), vec![LoopKind::Merge, LoopKind::Implement]);
+        assert!(got.skipped[0].1.contains("merge loop to \"skill\""), "{:?}", got.skipped);
+        assert!(!got.skipped[0].1.contains('\n'));
     }
 
     #[test]
@@ -137,25 +173,81 @@ mod tests {
 
     #[test]
     fn a_disabled_implement_section_is_not_eligible() {
-        let got = eligible_loops(all_treadle().path(), &cfg_all_sections(false), false).unwrap();
+        let got = eligible_loops(all_treadle().path(), &cfg_with(&Sections { implement: false, ..ALL_ON }), false).unwrap();
         assert_eq!(got.run, vec![LoopKind::Deploy, LoopKind::Merge, LoopKind::Intake]);
-        assert_eq!(got.skipped, vec![(LoopKind::Implement, "[implement] enabled = false".to_string())]);
+        assert_eq!(got.skipped.len(), 1);
+        assert!(got.skipped[0].1.contains("[implement] enabled"), "{:?}", got.skipped);
+    }
+
+    #[test]
+    fn intake_with_enabled_false_is_skipped() {
+        let run = run_of(all_treadle().path(), &cfg_with(&Sections { intake: false, ..ALL_ON }));
+        assert_eq!(run, vec![LoopKind::Deploy, LoopKind::Merge, LoopKind::Implement]);
+    }
+
+    #[test]
+    fn merge_with_enabled_false_is_skipped() {
+        let run = run_of(all_treadle().path(), &cfg_with(&Sections { merge: false, ..ALL_ON }));
+        assert_eq!(run, vec![LoopKind::Deploy, LoopKind::Implement, LoopKind::Intake]);
+    }
+
+    #[test]
+    fn implement_is_skipped_when_the_merge_owner_is_skill() {
+        let root = owners("treadle", "skill", "treadle", "treadle");
+        assert!(!run_of(root.path(), &cfg_with(&ALL_ON)).contains(&LoopKind::Implement));
+    }
+
+    #[test]
+    fn implement_is_skipped_without_sonar_or_gate_sandbox_or_runner() {
+        for s in [Sections { sonar: false, ..ALL_ON }, Sections { sandbox: false, ..ALL_ON }, Sections { runner: false, ..ALL_ON }] {
+            let got = eligible_loops(all_treadle().path(), &cfg_with(&s), false).unwrap();
+            assert_eq!(got.run, vec![LoopKind::Deploy, LoopKind::Merge, LoopKind::Intake]);
+            assert_eq!(got.skipped[0].0, LoopKind::Implement);
+        }
+    }
+
+    #[test]
+    fn eligibility_equals_the_refusals() {
+        let owner_sets = [("treadle", "treadle", "treadle", "treadle"), ("skill", "treadle", "skill", "treadle"), ("treadle", "skill", "treadle", "skill")];
+        let section_sets = [
+            ALL_ON,
+            Sections { intake: false, ..ALL_ON },
+            Sections { merge: false, ..ALL_ON },
+            Sections { sonar: false, ..ALL_ON },
+            Sections { runner: false, ..ALL_ON },
+        ];
+        for (d, m, i, n) in owner_sets {
+            let root = owners(d, m, i, n);
+            for s in &section_sets {
+                let cfg = cfg_with(s);
+                let run = run_of(root.path(), &cfg);
+                for (kind, refused) in [
+                    (LoopKind::Deploy, crate::deploy_dry_run(root.path(), true).map(|_| ())),
+                    (LoopKind::Merge, crate::loops::merge_refusal(&cfg, root.path(), false)),
+                    (LoopKind::Implement, crate::implement_cmd::implement_refusal(root.path(), &cfg, false)),
+                    (LoopKind::Intake, crate::intake_refusal(root.path(), &cfg, false)),
+                ] {
+                    assert_eq!(run.contains(&kind), refused.is_ok(), "{kind:?} with owners {d}/{m}/{i}/{n}");
+                }
+            }
+        }
     }
 
     #[test]
     fn an_invalid_section_is_skipped_with_its_problem() {
-        let mut cfg = cfg_all_sections(true);
+        let mut cfg = cfg_with(&ALL_ON);
         cfg.merge = Err(vec!["bad key".to_string()]);
         let got = eligible_loops(all_treadle().path(), &cfg, false).unwrap();
-        assert_eq!(got.skipped, vec![(LoopKind::Merge, "[merge] is invalid: bad key".to_string())]);
+        assert_eq!(got.skipped[0].0, LoopKind::Merge);
+        assert!(got.skipped[0].1.contains("[merge] section has problems: bad key"), "{:?}", got.skipped);
     }
 
     #[test]
     fn an_invalid_owners_file_is_an_error_not_an_empty_list() {
         let root = root_with_owners("not json");
-        assert!(eligible_loops(root.path(), &cfg_all_sections(true), false).unwrap_err().contains("not valid JSON"));
+        assert!(eligible_loops(root.path(), &cfg_with(&ALL_ON), false).unwrap_err().contains("not valid JSON"));
         let missing = tempfile::tempdir().unwrap();
-        assert!(eligible_loops(missing.path(), &cfg_all_sections(true), false).is_err());
+        assert!(eligible_loops(missing.path(), &cfg_with(&ALL_ON), false).is_err());
     }
 
     #[test]

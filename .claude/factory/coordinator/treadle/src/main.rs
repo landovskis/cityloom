@@ -260,7 +260,7 @@ fn once_result(report: &ShadowReport, cfg: &Config) -> (String, bool) {
 /// Whether this run is a dry run: always, unless `--apply` was given and
 /// `owners.json` gives the deploy loop to Treadle. `--apply` without that is
 /// refused, so the skill and Treadle never both act.
-fn deploy_dry_run(root: &Path, apply: bool) -> Result<bool, String> {
+pub(crate) fn deploy_dry_run(root: &Path, apply: bool) -> Result<bool, String> {
     if !apply {
         return Ok(true);
     }
@@ -379,7 +379,7 @@ fn run_triage(args: &Args, command: &triage_cmd::TriageCmd) -> Result<u8, String
 
 /// Why a pass may not run, or `Ok`. A live pass needs `owners.json` to give the intake loop to Treadle and
 /// `[intake] enabled = true`, so the skill and Treadle never both act; a dry run needs neither (it writes nothing).
-fn intake_refusal(root: &Path, cfg: &Config, dry_run: bool) -> Result<(), String> {
+pub(crate) fn intake_refusal(root: &Path, cfg: &Config, dry_run: bool) -> Result<(), String> {
     if dry_run {
         return Ok(());
     }
