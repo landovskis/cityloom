@@ -339,10 +339,14 @@ pub struct ImplementEnv<'a> {
     pub secrets: &'a [String],
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ImplementOpts {
     pub max: Option<u32>,
     pub dry_run: bool,
+    /// Only the issues of the project with this Linear project id.
+    pub project: Option<String>,
+    /// Only this issue (its identifier, in either case).
+    pub issue: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

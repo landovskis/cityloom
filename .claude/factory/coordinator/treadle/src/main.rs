@@ -29,6 +29,7 @@ mod integrate;
 mod linear;
 mod lock;
 mod loops;
+mod loops_work;
 mod merge_github;
 mod merge_pass;
 mod merge_real;
@@ -156,7 +157,7 @@ fn parse_intake(args: &[String]) -> Result<Args, String> {
         return Err(USAGE.to_string());
     }
     let mut rest = args.iter().skip(2);
-    let (mut config, mut root, mut opts) = (None, PathBuf::from("."), intake_pass::IntakeOpts { max: None, dry_run: false });
+    let (mut config, mut root, mut opts) = (None, PathBuf::from("."), intake_pass::IntakeOpts::default());
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--config" => config = Some(PathBuf::from(rest.next().ok_or("--config needs a file")?)),
@@ -532,72 +533,35 @@ impl faults_gate::FaultsCheck for NoStation {
 /// `treadle intake once`: Ok(true) when the pass finished (or another one runs), Ok(false) when an error stopped
 /// it, Err for a refusal (configuration, owner, self-check, refresh, usage).
 fn run_intake(args: &Args, opts: &intake_pass::IntakeOpts) -> Result<bool, String> {
-    let cfg = config::load(&args.root, &args.config).map_err(|problems| problems.join("\n"))?;
-    intake_refusal(&args.root, &cfg, opts.dry_run)?;
-    let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
-    let secrets = vec![token.expose().to_string()];
-    let linear = linear::LinearClient::new(linear::LINEAR_URL.to_string(), token).with_repo(cfg.repo.clone());
-    let now = || SystemTime::now().duration_since(UNIX_EPOCH).ok().and_then(|d| i64::try_from(d.as_secs()).ok()).unwrap_or(0);
+    let largs = loops::LoopArgs { config: args.config.clone(), root: args.root.clone() };
+    let mode = if opts.dry_run { loops::Mode::DryRun } else { loops::Mode::Live };
+    let restrict = loops_work::Restrict { project: opts.project.clone(), issue: opts.issue.clone() };
     let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+    answer(loops_work::run_intake_loop(&largs, mode, &restrict, opts.max, &mut out, &mut err))
+}
 
-    // A dry run opens no database and takes no lock: it leaves nothing behind. A live pass takes the lock, then
-    // opens the database.
-    let (mut _lock, mut store) = (None, None);
-    if !opts.dry_run {
-        match begin_live_pass(&cfg.db_path, &mut out)? {
-            Some((l, st)) => (_lock, store) = (Some(l), Some(st)),
-            None => return Ok(true),
-        }
+/// `treadle implement once`: the same answers as `run_intake`.
+fn run_implement(args: &[String]) -> Result<bool, String> {
+    let parsed = implement_cmd::parse(args)?;
+    let largs = loops::LoopArgs { config: parsed.config, root: parsed.root };
+    let mode = if parsed.opts.dry_run { loops::Mode::DryRun } else { loops::Mode::Live };
+    let restrict = loops_work::Restrict { project: parsed.opts.project, issue: parsed.opts.issue };
+    let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+    answer(loops_work::run_implement_loop(&largs, mode, &restrict, parsed.opts.max, &mut out, &mut err))
+}
+
+/// A loop's outcome as the command answers it: another pass holding the lock is no failure.
+fn answer(outcome: loops::LoopOutcome) -> Result<bool, String> {
+    match outcome {
+        loops::LoopOutcome::Ok { .. } | loops::LoopOutcome::LockBusy => Ok(true),
+        loops::LoopOutcome::Errors { .. } => Ok(false),
+        loops::LoopOutcome::Refused(message) => Err(message),
     }
-
-    let sbx = sandbox::Sbx::new(sandbox::Process);
-    let (mut claude, mut gate) = (None, None);
-    if let Some(store) = &store {
-        let runner = station_config_refusal(&cfg).map_err(|(_, problems)| problems)?;
-        let intake = cfg.intake().map_err(|problems| problems.join("; "))?;
-        require_allowed_writer(&linear, &cfg.allowed_authors)?;
-        // Stations run sandboxes: an interrupt must end the running one and remove it, not leave Claude running.
-        sandbox::install_signal_handlers();
-        triage_cmd::prepare_host(runner, &sbx, &sandbox::Process, &now, &mut err)?;
-        claude = Some(intake_pass::ClaudeStations { cfg: &cfg, runner, root: &args.root, sandbox: &sbx, store, now: &now, secrets: &secrets });
-        gate = Some(faults_gate::GateFaults {
-            runner: &sandbox::Process,
-            clone: runner.source_repo.clone(),
-            tools_dir: intake.tools_dir.clone(),
-            scratch: cfg.db_path.with_file_name("intake-plans"),
-        });
-    }
-    let idle = NoStation;
-    let stations: &dyn intake_pass::Stations = claude.as_ref().map_or(&idle, |c| c);
-    let faults: &dyn faults_gate::FaultsCheck = gate.as_ref().map_or(&idle, |g| g);
-
-    let trust = Trust::new(cfg.allowed_authors.iter().cloned());
-    let env = intake_pass::IntakeEnv {
-        cfg: &cfg,
-        trust: &trust,
-        issues: &linear,
-        writer: &linear,
-        stations,
-        faults,
-        interrupted: &sandbox::interrupted,
-        secrets: &secrets,
-        dry_run: opts.dry_run,
-    };
-    let prs = github::GitHub::new(cfg.repo.clone(), github::Gh);
-    let work =
-        github::LocalWork::new(cfg.worktrees.clone(), github::GitHub::new(cfg.repo.clone(), github::Gh), github::OriginGit::new(cfg.main_checkout.clone()));
-    let sources = intake_pass::IntakeSources { queue: &linear, prs: &prs, open: &prs, elsewhere: &work };
-
-    let started_at = now();
-    let report = intake_pass::intake_once(&env, &sources, opts);
-    let ended_at = now();
-    let log = store.as_ref().map(|st| st as &dyn PassLog);
-    Ok(finish_pass(&report, opts.dry_run, (started_at, ended_at), sandbox::interrupted(), log, &mut out, &mut err))
 }
 
 fn run(args: &[String]) -> Result<bool, String> {
     if args.first().map(String::as_str) == Some("implement") {
-        return implement_cmd::run(args);
+        return run_implement(args);
     }
     if args.first().map(String::as_str) == Some("gate-sandbox") {
         // Hidden: run by the code flow's steps, never by a person. Exit 0 and 1 are the gate's own; anything else is 2.

@@ -345,10 +345,14 @@ fn post_plan(env: &IntakeEnv, id: &str, plan: &str) -> PlanEnd {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Default)]
 pub struct IntakeOpts {
     pub max: Option<u32>,
     pub dry_run: bool,
+    /// Only the issues of the project with this Linear project id.
+    pub project: Option<String>,
+    /// Only this issue (its identifier, in either case).
+    pub issue: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -1725,7 +1729,7 @@ mod tests {
             dry_run,
         };
         let src = IntakeSources { queue: &queue, prs: &NoPrs, open: &NoPrs, elsewhere: &NoPrs };
-        let report = intake_once(&env, &src, &IntakeOpts { max, dry_run });
+        let report = intake_once(&env, &src, &IntakeOpts { max, dry_run, ..Default::default() });
         let writes = writer.calls.borrow().clone();
         let calls = stations.calls.borrow().clone();
         let queue_asks = *queue.asks.borrow();
@@ -1909,7 +1913,7 @@ mod tests {
             dry_run: false,
         };
         let src = IntakeSources { queue: &queue, prs: &NoPrs, open: &NoPrs, elsewhere: &NoPrs };
-        let report = intake_once(&env, &src, &IntakeOpts { max: None, dry_run: false });
+        let report = intake_once(&env, &src, &IntakeOpts::default());
         assert_eq!((report.taken, report.planned), (1, 1), "{report:?}");
         assert!(writer.calls.borrow().iter().all(|w| w.contains("CLM-1")), "{:?}", writer.calls.borrow());
     }

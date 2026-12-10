@@ -1003,7 +1003,7 @@ impl Rig {
     }
 
     fn run(&self) -> ImplementReport {
-        self.run_with(ImplementOpts { max: None, dry_run: false })
+        self.run_with(ImplementOpts::default())
     }
 
     /// One pass over the world, with other gates and another merge station than the world's own.
@@ -1039,7 +1039,7 @@ impl Rig {
             interrupted: &interrupted,
             secrets: &[],
         };
-        implement_once(&env, &ImplementOpts { max: None, dry_run: false })
+        implement_once(&env, &ImplementOpts::default())
     }
 }
 
@@ -1455,14 +1455,14 @@ fn the_pass_refuses_without_the_sonar_section_and_a_dry_run_does_not() {
     let report = rig.run();
     assert!(report.errors.iter().any(|e| e.contains("[implement.sonar]")), "{report:?}");
     assert!(rig.w.calls.borrow().is_empty() && rig.w.written().is_empty(), "nothing is read, run or written");
-    let dry = rig.run_with(ImplementOpts { max: None, dry_run: true });
+    let dry = rig.run_with(ImplementOpts { dry_run: true, ..Default::default() });
     assert!(dry.errors.is_empty(), "{dry:?}");
 }
 
 #[test]
 fn a_dry_run_says_what_it_would_do_and_does_nothing() {
     let rig = Rig::new();
-    let report = rig.run_with(ImplementOpts { max: None, dry_run: true });
+    let report = rig.run_with(ImplementOpts { dry_run: true, ..Default::default() });
     assert_eq!(report.lines, ["CLM-7: would make the workspace"]);
     assert!(rig.w.calls.borrow().is_empty() && rig.w.written().is_empty());
 }
@@ -1474,7 +1474,7 @@ fn max_and_an_interrupt_bound_the_pass() {
     rig.run();
     assert!(rig.w.calls.borrow().iter().all(|c| c == "sweep"), "{:?}", rig.w.calls.borrow());
     let rig = Rig::new();
-    let report = rig.run_with(ImplementOpts { max: Some(0), dry_run: false });
+    let report = rig.run_with(ImplementOpts { max: Some(0), ..Default::default() });
     assert!(report.lines.is_empty() && rig.w.written().is_empty());
 }
 
@@ -1538,7 +1538,7 @@ fn an_interrupt_before_the_push_pushes_nothing() {
         interrupted: &interrupted,
         secrets: &[],
     };
-    implement_once(&env, &ImplementOpts { max: None, dry_run: false });
+    implement_once(&env, &ImplementOpts::default());
     assert!(rig.w.written().is_empty(), "{:?}", rig.w.written());
 }
 
@@ -1609,7 +1609,7 @@ fn an_interrupt_between_issues_exits_130_and_no_irreversible_step_starts_after_i
         interrupted: &interrupted,
         secrets: &[],
     };
-    let report = implement_once(&env, &ImplementOpts { max: None, dry_run: false });
+    let report = implement_once(&env, &ImplementOpts::default());
     assert_eq!(rig.w.written(), golden(), "the first issue is done as when alone, and the second has no write");
     assert_eq!((report.advanced, report.errors.is_empty(), report.stopped), (1, true, None));
     assert!(report.lines.iter().all(|l| l.starts_with("CLM-7")), "{:?}", report.lines);
