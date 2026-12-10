@@ -44,16 +44,29 @@ type LogFn = Arc<dyn Fn(String) + Send + Sync>;
 const BODY_LIMIT: usize = 1024 * 1024;
 /// Handler threads behind the front door.
 const HANDLERS: usize = 4;
-/// Connections served at once; more are dropped unanswered.
-const MAX_CONNECTIONS: usize = 64;
-/// A connection is closed after this long however it behaves.
-const CONNECTION_LIFETIME: Duration = Duration::from_secs(60);
+/// The limits the front door puts on a connection.
+#[derive(Clone, Copy)]
+struct Limits {
+    /// Longest wait for one read.
+    read: Duration,
+    /// The whole connection, both directions, is closed after this however it behaves.
+    lifetime: Duration,
+    /// Connections served at once; more are dropped unanswered.
+    max_conns: usize,
+}
+
+impl Limits {
+    /// Deliveries are tiny, so ten seconds is generous.
+    const DEFAULT: Limits = Limits { read: Duration::from_secs(5), lifetime: Duration::from_secs(10), max_conns: 64 };
+}
 
 /// A running receiver. Dropping it (or `stop`) ends its threads.
 pub struct Receiver {
     pub addr: SocketAddr,
     stop: Arc<AtomicBool>,
     threads: Vec<JoinHandle<()>>,
+    #[cfg(test)]
+    ctx: Arc<Ctx>,
 }
 
 impl Receiver {
@@ -63,10 +76,12 @@ impl Receiver {
 }
 
 impl Drop for Receiver {
+    /// Sets the stop flag and joins. Nothing here blocks on the network: the front door polls a non-blocking listener,
+    /// every relay loop checks the flag at each read tick (at most `Limits::read`), and a handler stuck on a stalled
+    /// client is freed when that client's relay closes. Worst case: one read timeout (5 s), and never past the
+    /// connection lifetime (10 s).
     fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
-        // Wake the front door out of `accept`.
-        let _ = TcpStream::connect_timeout(&self.addr, Duration::from_secs(1));
         for t in self.threads.drain(..) {
             let _ = t.join();
         }
@@ -87,7 +102,7 @@ impl Drop for Receiver {
 /// delivery only collapse into one row.)
 pub fn start(cfg: &HooksConfig, secrets: Secrets, store_path: &Path, notify: Arc<Notify>, clock: Arc<dyn Clock>, accept: Accept) -> Result<Receiver, String> {
     let log: LogFn = Arc::new(|line| eprintln!("{line}"));
-    start_with(cfg, secrets, store_path, notify, clock, accept, log, Duration::from_secs(5))
+    start_with(cfg, secrets, store_path, notify, clock, accept, log, Limits::DEFAULT)
 }
 
 struct Ctx {
@@ -100,6 +115,9 @@ struct Ctx {
     notify: Arc<Notify>,
     clock: Arc<dyn Clock>,
     log: LogFn,
+    /// Test-only fault switch: the next request panics inside `process`.
+    #[cfg(test)]
+    panic_next: AtomicBool,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -111,7 +129,7 @@ fn start_with(
     clock: Arc<dyn Clock>,
     accept: Accept,
     log: LogFn,
-    io_timeout: Duration,
+    limits: Limits,
 ) -> Result<Receiver, String> {
     let front = TcpListener::bind(("127.0.0.1", cfg.listen_port)).map_err(|e| format!("cannot listen on 127.0.0.1:{}: {e}", cfg.listen_port))?;
     let addr = front.local_addr().map_err(|e| format!("cannot read the listening address: {e}"))?;
@@ -128,6 +146,8 @@ fn start_with(
         notify,
         clock,
         log,
+        #[cfg(test)]
+        panic_next: AtomicBool::new(false),
     });
     let stop = Arc::new(AtomicBool::new(false));
     let mut threads = Vec::new();
@@ -139,9 +159,15 @@ fn start_with(
     }
     let front_stop = stop.clone();
     threads.push(std::thread::spawn(move || {
-        front_door(&front, inner_addr, &front_stop, io_timeout);
+        front_door(&front, inner_addr, &front_stop, limits);
     }));
-    Ok(Receiver { addr, stop, threads })
+    Ok(Receiver {
+        addr,
+        stop,
+        threads,
+        #[cfg(test)]
+        ctx,
+    })
 }
 
 fn handler_loop(ctx: &Ctx, store: &Store, server: &tiny_http::Server, stop: &AtomicBool) {
@@ -154,81 +180,100 @@ fn handler_loop(ctx: &Ctx, store: &Store, server: &tiny_http::Server, stop: &Ato
     }
 }
 
-/// Accepts connections and serves each on its own thread.
-fn front_door(listener: &TcpListener, inner: SocketAddr, stop: &Arc<AtomicBool>, io_timeout: Duration) {
+/// Accepts connections and serves each on its own thread. The listener is non-blocking and polled, so `stop` is seen
+/// within a tick and an accept error (e.g. out of descriptors) cannot spin.
+fn front_door(listener: &TcpListener, inner: SocketAddr, stop: &Arc<AtomicBool>, limits: Limits) {
     let live = Arc::new(AtomicUsize::new(0));
-    for conn in listener.incoming() {
-        if stop.load(Ordering::SeqCst) {
-            break;
+    if listener.set_nonblocking(true).is_err() {
+        return;
+    }
+    while !stop.load(Ordering::SeqCst) {
+        let client = match listener.accept() {
+            Ok((client, _)) => client,
+            Err(_) => {
+                std::thread::sleep(Duration::from_millis(50));
+                continue;
+            }
+        };
+        // Some systems hand on the listener's non-blocking mode.
+        if client.set_nonblocking(false).is_err() {
+            continue;
         }
-        let Ok(client) = conn else { continue };
-        if live.fetch_add(1, Ordering::SeqCst) >= MAX_CONNECTIONS {
+        if live.fetch_add(1, Ordering::SeqCst) >= limits.max_conns {
             live.fetch_sub(1, Ordering::SeqCst);
             continue; // dropped: closed without an answer
         }
         let (live, stop) = (live.clone(), stop.clone());
         std::thread::spawn(move || {
-            relay(client, inner, stop, io_timeout);
+            relay(client, inner, &stop, limits);
             live.fetch_sub(1, Ordering::SeqCst);
         });
     }
 }
 
-/// Copies one connection to the HTTP server and back. Every read has `io_timeout`; the whole connection has
-/// `CONNECTION_LIFETIME`. Either limit closes both ends, which unblocks the server's read of a stalled client.
-fn relay(client: TcpStream, inner: SocketAddr, stop: Arc<AtomicBool>, io_timeout: Duration) {
+enum Got {
+    Data(usize),
+    /// The peer finished sending.
+    Eof,
+    /// A timeout, an error, the deadline or the stop flag: the connection ends.
+    Cut,
+}
+
+/// Reads once with a timeout of `read` or what is left of the lifetime, whichever is shorter.
+fn read_within(from: &mut TcpStream, buf: &mut [u8], read: Duration, deadline: Instant, stop: &AtomicBool) -> Got {
+    let Some(left) = deadline.checked_duration_since(Instant::now()).filter(|d| !d.is_zero()) else { return Got::Cut };
+    if stop.load(Ordering::SeqCst) || from.set_read_timeout(Some(read.min(left))).is_err() {
+        return Got::Cut;
+    }
+    match from.read(buf) {
+        Ok(0) => Got::Eof,
+        Ok(n) => Got::Data(n),
+        Err(_) => Got::Cut,
+    }
+}
+
+/// Copies one connection to the HTTP server and back. Every read has `limits.read`, every write 5 s, and the whole
+/// connection (both directions, the response included) `limits.lifetime`. Any end closes both sockets, which
+/// unblocks the server's read of a stalled client.
+fn relay(client: TcpStream, inner: SocketAddr, stop: &Arc<AtomicBool>, limits: Limits) {
     let Ok(upstream) = TcpStream::connect_timeout(&inner, Duration::from_secs(1)) else { return };
-    let deadline = Instant::now() + CONNECTION_LIFETIME;
-    let _ = client.set_read_timeout(Some(io_timeout));
-    let _ = upstream.set_read_timeout(Some(io_timeout.max(Duration::from_secs(30))));
-    let close_all = |a: &TcpStream, b: &TcpStream| {
-        let _ = a.shutdown(Shutdown::Both);
-        let _ = b.shutdown(Shutdown::Both);
+    let write_timeout = Some(Duration::from_secs(5));
+    let _ = client.set_write_timeout(write_timeout);
+    let _ = upstream.set_write_timeout(write_timeout);
+    let deadline = Instant::now() + limits.lifetime;
+    let (Ok(mut client_r), Ok(mut upstream_w), Ok(client_w), Ok(upstream_r)) =
+        (client.try_clone(), upstream.try_clone(), client.try_clone(), upstream.try_clone())
+    else {
+        return;
     };
-    // Client to server on a helper thread.
-    let (c2, u2) = (client.try_clone(), upstream.try_clone());
-    let inward_stop = stop.clone();
-    let inward = match (c2, u2) {
-        (Ok(mut from), Ok(mut to)) => Some(std::thread::spawn(move || {
-            let mut buf = [0u8; 8192];
-            loop {
-                if inward_stop.load(Ordering::SeqCst) || Instant::now() > deadline {
-                    break;
+    // Client to server on a helper thread. A client that finishes sending only half-closes the server's side.
+    let (inward_stop, read) = (stop.clone(), limits.read);
+    let inward = std::thread::spawn(move || {
+        let mut buf = [0u8; 8192];
+        loop {
+            match read_within(&mut client_r, &mut buf, read, deadline, &inward_stop) {
+                Got::Data(n) if upstream_w.write_all(&buf[..n]).is_ok() => {}
+                Got::Eof => {
+                    let _ = upstream_w.shutdown(Shutdown::Write); // the response path stays open
+                    return;
                 }
-                match from.read(&mut buf) {
-                    Ok(0) => {
-                        let _ = to.shutdown(Shutdown::Write); // the client is done sending
-                        return;
-                    }
-                    Ok(n) => {
-                        if to.write_all(&buf[..n]).is_err() {
-                            break;
-                        }
-                    }
-                    Err(_) => break, // a timeout or a reset: cut it off
-                }
-            }
-            let _ = from.shutdown(Shutdown::Both);
-            let _ = to.shutdown(Shutdown::Both);
-        })),
-        _ => None,
-    };
-    let (mut from, mut to) = (upstream, client);
-    let mut buf = [0u8; 8192];
-    while Instant::now() <= deadline {
-        match from.read(&mut buf) {
-            Ok(0) | Err(_) => break,
-            Ok(n) => {
-                if to.write_all(&buf[..n]).is_err() {
-                    break;
-                }
+                _ => break,
             }
         }
+        let _ = upstream_w.shutdown(Shutdown::Both);
+        let _ = client_r.shutdown(Shutdown::Both);
+    });
+    // Server to client; the answer may take a moment, so it waits at least 5 s per read.
+    let (mut from, mut to) = (upstream_r, client_w);
+    let mut buf = [0u8; 8192];
+    while let Got::Data(n) = read_within(&mut from, &mut buf, limits.read.max(Duration::from_secs(5)), deadline, stop) {
+        if to.write_all(&buf[..n]).is_err() {
+            break;
+        }
     }
-    close_all(&to, &from);
-    if let Some(t) = inward {
-        let _ = t.join();
-    }
+    let _ = to.shutdown(Shutdown::Both);
+    let _ = from.shutdown(Shutdown::Both);
+    let _ = inward.join();
 }
 
 /// One request's outcome: the status, and for a hook route the words for the log line.
@@ -277,7 +322,13 @@ fn clean_id(s: Option<&str>) -> Option<&str> {
 }
 
 fn handle(ctx: &Ctx, store: &Store, mut req: tiny_http::Request) {
-    let answer = process(ctx, store, &mut req);
+    let source = if req.url() == "/hooks/linear" { Source::Linear } else { Source::Github };
+    // A panic on hostile input must not take the handler thread with it: answer 500 and say only that it happened.
+    let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process(ctx, store, &mut req))).unwrap_or_else(|_| Answer {
+        status: 500,
+        log: Some((source, "?".to_string(), "?".to_string(), "panic")),
+        close: false,
+    });
     if let Some((source, event, id, outcome)) = &answer.log {
         (ctx.log)(format!("treadle daemon: hook {} {event} {id} -> {outcome}", source.name()));
     }
@@ -291,6 +342,10 @@ fn handle(ctx: &Ctx, store: &Store, mut req: tiny_http::Request) {
 }
 
 fn process(ctx: &Ctx, store: &Store, req: &mut tiny_http::Request) -> Answer {
+    #[cfg(test)]
+    if ctx.panic_next.swap(false, Ordering::SeqCst) {
+        panic!("injected fault");
+    }
     let host = header(req, "Host").map(host_of);
     let host_ok = host.is_some_and(|h| h.eq_ignore_ascii_case(&ctx.public_host) || matches!(h, "127.0.0.1" | "localhost" | "[::1]"));
     let source = match req.url() {
@@ -327,10 +382,6 @@ fn process(ctx: &Ctx, store: &Store, req: &mut tiny_http::Request) -> Answer {
         Source::Github => verify_github(&ctx.secrets.github, &body, sig_header),
         Source::Linear => verify_linear(&ctx.secrets.linear, &body, sig_header, now.saturating_mul(1000)),
     };
-    let event = match source {
-        Source::Github => clean_event(github_event),
-        Source::Linear => clean_event(serde_json::from_slice::<serde_json::Value>(&body).ok().as_ref().and_then(|v| v.get("type")).and_then(|t| t.as_str())),
-    };
     match verified {
         Ok(()) => {}
         Err(Reject::MissingSignature) => return refuse(401, "?", "no signature"),
@@ -338,6 +389,11 @@ fn process(ctx: &Ctx, store: &Store, req: &mut tiny_http::Request) -> Answer {
         Err(Reject::Stale) => return refuse(401, "?", "stale"),
         Err(Reject::BadBody) => return refuse(400, "?", "bad body"),
     }
+    // Only now, with the signature good, is the body parsed.
+    let event = match source {
+        Source::Github => clean_event(github_event),
+        Source::Linear => clean_event(serde_json::from_slice::<serde_json::Value>(&body).ok().as_ref().and_then(|v| v.get("type")).and_then(|t| t.as_str())),
+    };
     if let Some(dir) = &ctx.capture_dir
         && capture(dir, source, &event, &body).is_err()
     {
@@ -375,6 +431,7 @@ fn process(ctx: &Ctx, store: &Store, req: &mut tiny_http::Request) -> Answer {
 fn capture(dir: &Path, source: Source, event: &str, body: &[u8]) -> std::io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
     std::fs::DirBuilder::new().recursive(true).mode(0o700).create(dir)?;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?; // a folder that already existed too
     let path = dir.join(format!("{}-{event}.json", source.name()));
     let mut file = std::fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&path)?;
     file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
@@ -390,7 +447,7 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::sync::Mutex;
-    use std::sync::atomic::{AtomicI64, Ordering};
+    use std::sync::atomic::AtomicI64;
     use treadle_core::hooks::Source;
 
     const GH_SECRET: &[u8] = b"gh-secret-value-1";
@@ -436,10 +493,10 @@ mod tests {
 
     impl Harness {
         fn new(capture: bool) -> Harness {
-            Harness::with_timeout(capture, Duration::from_secs(5))
+            Harness::with_limits(capture, Limits::DEFAULT)
         }
 
-        fn with_timeout(capture: bool, io_timeout: Duration) -> Harness {
+        fn with_limits(capture: bool, limits: Limits) -> Harness {
             let dir = tempfile::tempdir().unwrap();
             let db = dir.path().join("state").join("t.db");
             crate::store::Store::open(&db).unwrap();
@@ -460,7 +517,7 @@ mod tests {
             let log: LogFn = Arc::new(move |l| sink.lock().unwrap().push(l));
             let accept = Accept { repo: "landovskis/cityloom".to_string(), linear_projects: vec!["proj-1".to_string()], window: W };
             let secrets = Secrets { github: GH_SECRET.to_vec(), linear: LIN_SECRET.to_vec() };
-            let rx = start_with(&cfg, secrets, &db, notify.clone(), clock.clone(), accept, log, io_timeout).unwrap();
+            let rx = start_with(&cfg, secrets, &db, notify.clone(), clock.clone(), accept, log, limits).unwrap();
             let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
             Harness { _dir: dir, db, rx: Some(rx), clock, notify, logs, agent }
         }
@@ -635,7 +692,7 @@ mod tests {
 
     #[test]
     fn a_slow_client_is_cut_off_and_does_not_block_the_next() {
-        let h = Harness::with_timeout(false, Duration::from_millis(400));
+        let h = Harness::with_limits(false, Limits { read: Duration::from_millis(400), lifetime: Duration::from_secs(5), max_conns: 64 });
         // One client stops in the middle of its headers, another in the middle of its body.
         let mut a = TcpStream::connect(h.addr()).unwrap();
         a.write_all(b"POST /hooks/github HTTP/1.1\r\nHost: 127.0.0.1\r\nX-GitHub-Ev").unwrap();
@@ -730,6 +787,76 @@ mod tests {
         for bad in [marker, "gh-secret", "lin-secret", "sha256"] {
             assert!(!dump.contains(bad), "the rows hold {bad}");
         }
+    }
+
+    /// Opens a connection whose request has complete headers (a body of 100 bytes) and then trickles the body.
+    fn trickler(addr: SocketAddr, stop: Arc<AtomicBool>) -> std::thread::JoinHandle<()> {
+        std::thread::spawn(move || {
+            let Ok(mut s) = TcpStream::connect(addr) else { return };
+            if s.write_all(b"POST /hooks/github HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 100\r\n\r\n").is_err() {
+                return;
+            }
+            while !stop.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(300));
+                if s.write_all(b"x").is_err() {
+                    return; // cut off by the receiver
+                }
+            }
+        })
+    }
+
+    #[test]
+    fn a_trickling_client_is_cut_off_at_the_lifetime_and_frees_the_handler() {
+        // Each byte arrives well inside the read timeout, so only the lifetime can end these connections.
+        let h = Harness::with_limits(false, Limits { read: Duration::from_secs(2), lifetime: Duration::from_millis(1500), max_conns: 64 });
+        let done = Arc::new(AtomicBool::new(false));
+        let tricklers: Vec<_> = (0..HANDLERS).map(|_| trickler(h.addr(), done.clone())).collect();
+        std::thread::sleep(Duration::from_millis(300)); // all four handlers are now waiting on a body
+        let started = Instant::now();
+        assert_eq!(h.github("push", "after-trickle", PUSH_MAIN), 200);
+        assert!(started.elapsed() < Duration::from_secs(15), "answered after {:?}", started.elapsed());
+        done.store(true, Ordering::SeqCst);
+        for t in tricklers {
+            t.join().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_panic_in_the_handler_answers_500_and_the_receiver_keeps_serving() {
+        let h = Harness::new(false);
+        h.rx.as_ref().unwrap().ctx.panic_next.store(true, Ordering::SeqCst);
+        assert_eq!(h.github("push", "boom", PUSH_MAIN), 500);
+        assert_eq!(h.log_lines(), vec!["treadle daemon: hook github ? ? -> panic".to_string()]);
+        assert_eq!(h.count("deliveries"), 0);
+        // All four handlers still work: more requests than handlers, in a row.
+        for i in 0..(HANDLERS * 2) {
+            assert_eq!(h.github("push", &format!("ok-{i}"), PUSH_MAIN), 200);
+        }
+    }
+
+    #[test]
+    fn stop_returns_promptly_even_with_a_stalled_client() {
+        let h = Harness::with_limits(false, Limits { read: Duration::from_millis(400), lifetime: Duration::from_secs(30), max_conns: 64 });
+        let mut stalled = TcpStream::connect(h.addr()).unwrap();
+        stalled.write_all(b"POST /hooks/github HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 500\r\n\r\n{").unwrap();
+        std::thread::sleep(Duration::from_millis(150));
+        let mut h = h;
+        let rx = h.rx.take().unwrap();
+        let started = Instant::now();
+        rx.stop();
+        assert!(started.elapsed() < Duration::from_secs(5), "stop took {:?}", started.elapsed());
+        drop(stalled);
+    }
+
+    #[test]
+    fn an_existing_capture_folder_with_a_loose_mode_is_tightened() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let cap = dir.path().join("hook-capture");
+        std::fs::create_dir(&cap).unwrap();
+        std::fs::set_permissions(&cap, std::fs::Permissions::from_mode(0o755)).unwrap();
+        capture(&cap, Source::Github, "push", b"{}").unwrap();
+        assert_eq!(std::fs::metadata(&cap).unwrap().permissions().mode() & 0o777, 0o700);
     }
 
     #[test]
