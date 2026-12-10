@@ -375,7 +375,10 @@ pub fn assemble(opts: AssembleOpts) -> Result<Daemon, StartError> {
             Err(why) => log(&format!("the webhook receiver is not started: {why}; the loops still run on the sweep")),
             Ok(secrets) => {
                 let accept = Accept { repo: h.repo, linear_projects: h.linear_projects, window };
-                match receiver::start(&h.cfg, secrets, &db_path, notify.clone(), clock.clone(), accept) {
+                // The receiver's lines already name the daemon; the log adds its own prefix.
+                let receiver_log = log.clone();
+                let rx_log: receiver::LogFn = Arc::new(move |line| receiver_log(line.strip_prefix("treadle daemon: ").unwrap_or(&line)));
+                match receiver::start(&h.cfg, secrets, &db_path, notify.clone(), clock.clone(), accept, rx_log) {
                     Ok(r) => {
                         log(&format!("the webhook receiver listens on {}", r.addr));
                         receiver = Some(r);

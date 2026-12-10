@@ -38,7 +38,8 @@ pub struct Accept {
     pub window: Window,
 }
 
-type LogFn = Arc<dyn Fn(String) + Send + Sync>;
+/// Where the receiver's one line per delivery goes. The daemon passes its own log, so a test can read every line.
+pub type LogFn = Arc<dyn Fn(String) + Send + Sync>;
 
 /// The longest body taken.
 const BODY_LIMIT: usize = 1024 * 1024;
@@ -101,8 +102,15 @@ impl Drop for Receiver {
 /// recorded, so a store error answers 500 with the id still unseen and the sender's retry succeeds; a repeat after
 /// success is a 200 that does nothing. (Queueing is idempotent under the merge window, so two racing copies of one
 /// delivery only collapse into one row.)
-pub fn start(cfg: &HooksConfig, secrets: Secrets, store_path: &Path, notify: Arc<Notify>, clock: Arc<dyn Clock>, accept: Accept) -> Result<Receiver, String> {
-    let log: LogFn = Arc::new(|line| eprintln!("{line}"));
+pub fn start(
+    cfg: &HooksConfig,
+    secrets: Secrets,
+    store_path: &Path,
+    notify: Arc<Notify>,
+    clock: Arc<dyn Clock>,
+    accept: Accept,
+    log: LogFn,
+) -> Result<Receiver, String> {
     start_with(cfg, secrets, store_path, notify, clock, accept, log, Limits::DEFAULT)
 }
 
@@ -876,7 +884,7 @@ mod tests {
         };
         let accept = Accept { repo: "a/b".to_string(), linear_projects: vec![], window: W };
         let secrets = Secrets { github: b"g".to_vec(), linear: b"l".to_vec() };
-        let rx = start(&cfg, secrets, &db, Arc::new(Notify::new()), Arc::new(FakeClock(AtomicI64::new(NOW))), accept).unwrap();
+        let rx = start(&cfg, secrets, &db, Arc::new(Notify::new()), Arc::new(FakeClock(AtomicI64::new(NOW))), accept, Arc::new(|_| {})).unwrap();
         let addr = rx.addr;
         assert!(addr.ip().is_loopback() && addr.port() != 0);
         assert!(TcpStream::connect(addr).is_ok());
