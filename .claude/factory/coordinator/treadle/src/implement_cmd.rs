@@ -276,7 +276,7 @@ fn require_main_checkout(shell: &dyn Shell, root: &Path) -> Result<(), String> {
     if listed.status != Some(0) {
         return Err(format!("`git worktree list` failed in {}: {}", root.display(), listed.stderr.trim()));
     }
-    let main_dir = crate::main_dir_from(&listed.stdout)?;
+    let main_dir = crate::loops::main_dir_from(&listed.stdout)?;
     if std::fs::canonicalize(&main_dir).unwrap_or_else(|_| main_dir.clone()) != root {
         return Err(format!(
             "a live pass must be run with --root set to the main checkout {} (it was given {}): the worktrees and the gates are derived from it",
