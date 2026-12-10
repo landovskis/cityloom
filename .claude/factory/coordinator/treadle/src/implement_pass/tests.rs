@@ -168,6 +168,10 @@ struct World {
     capture_seen: RefCell<Vec<(Flow, String, String)>>,
     /// What the tests gate was asked, each time.
     tests_reqs: RefCell<Vec<TestsSeen>>,
+    /// Every call and every applied write, in order (`C:` and `W:`): what whole-pass tests read the order of.
+    trace: RefCell<Vec<String>>,
+    /// How often the host's database was asked for (code gates never ask).
+    database_asked: Cell<usize>,
     /// Everything handed to the test-writer, as text: the pieces, the job built from them and its command line.
     handed: RefCell<Vec<String>>,
     /// What the planner was given to replace the faults.
@@ -264,6 +268,8 @@ impl World {
             bodies: RefCell::default(),
             capture_seen: RefCell::default(),
             tests_reqs: RefCell::default(),
+            trace: RefCell::default(),
+            database_asked: Cell::new(0),
             handed: RefCell::default(),
             replan_seen: RefCell::default(),
             plan_checked: RefCell::default(),
@@ -312,6 +318,7 @@ impl World {
             return Err(format!("write {n} failed"));
         }
         self.writes.borrow_mut().push(what.replace(&sha(1), "H1").replace(&sha(2), "H2").replace(&sha(3), "H3"));
+        self.trace.borrow_mut().push(format!("W:{what}"));
         Ok(())
     }
 
@@ -323,6 +330,7 @@ impl World {
     }
 
     fn call(&self, what: &str) {
+        self.trace.borrow_mut().push(format!("C:{what}"));
         self.calls.borrow_mut().push(what.to_string());
     }
 
@@ -684,6 +692,8 @@ impl Publisher for World {
             pr.head = head.clone();
         }
         s.pushed = Some(head);
+        drop(s);
+        self.after_write();
         PushOutcome::Pushed
     }
 
@@ -738,6 +748,8 @@ impl Publisher for World {
             let wt = s.wt.clone().unwrap();
             s.linked.push(wt);
         }
+        drop(s);
+        self.after_write();
         Ok(())
     }
 
@@ -757,6 +769,7 @@ impl Publisher for World {
 
 impl Gates for World {
     fn database_url(&self, _: &str, _: u16) -> Result<String, String> {
+        self.database_asked.set(self.database_asked.get() + 1);
         if self.s.borrow().database_fails {
             return Err("docker is down".to_string());
         }
@@ -987,6 +1000,11 @@ impl Rig {
 
     /// One pass over the world, with other gates and another merge station than the world's own.
     fn run_over(&self, gates: &dyn Gates, prepare: &dyn Preparer) -> ImplementReport {
+        self.run_over_all(gates, prepare, &self.w)
+    }
+
+    /// One pass over the world, with the gates, the merge station and the acceptance gates of the caller.
+    fn run_over_all(&self, gates: &dyn Gates, prepare: &dyn Preparer, accept_gates: &dyn AcceptGates) -> ImplementReport {
         let now = || self.now.get();
         let interrupted = || self.stop.get();
         let env = ImplementEnv {
@@ -1006,7 +1024,7 @@ impl Rig {
             capture: &self.w,
             prepare,
             accept: &self.w,
-            accept_gates: &self.w,
+            accept_gates,
             open_prs: &self.w,
             store: &self.store,
             now: &now,
@@ -1692,6 +1710,7 @@ fn a_kill_after_the_evidence_was_published_and_before_its_mark_publishes_it_agai
 
 mod accept;
 mod code_flow;
+mod code_pass;
 mod flow;
 mod prepare;
 mod review_move;
