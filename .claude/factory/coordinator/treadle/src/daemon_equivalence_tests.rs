@@ -11,6 +11,15 @@
 //! passes read GitHub and Linear before they write). The harness sets a fact when it "sends" the event, whether or not
 //! the webhook for it is then delivered; only a delivery or a sweep wakes the pass that acts on it. The world lives in
 //! files, so it outlives a killed daemon process.
+//!
+//! What rests on unit tests, not on this module: that the receiver records a delivery id only after it has queued the
+//! wake-ups (`receiver::tests::a_store_error_is_500_and_the_id_is_not_recorded`), and the lock-busy requeue (a busy
+//! loop lock puts the row back, 30 s later, at most 20 times: `worker::tests::lock_busy_requeues_30s_and_drops_after_20`,
+//! and `daemon_cmd::tests::daemon_and_a_running_once_command_never_run_a_loop_twice` for the daemon beside a `once`).
+//!
+//! The idempotence assumption: the fake world is idempotent because every fake pass reads state before it writes. The
+//! real passes' own kill-safety is proved by their per-pass kill-sweep tests, not re-proved here; these tests prove what
+//! the daemon adds (no wake-up lost, none run forever, a taken row requeued once, the same end state as a clean run).
 
 use std::collections::BTreeSet;
 use std::fs::{File, OpenOptions};
@@ -593,7 +602,8 @@ fn with_the_receiver_off_and_the_tunnel_down_the_sweep_moves_an_issue() {
     assert_eq!(webhook_driven, expected_writes());
 
     // The world has changed (every event happened), and no delivery ever arrives: no receiver at all, a receiver
-    // that is up but never reached (the tunnel is down), and a receiver that could not start (a bad secret file).
+    // that is up but never reached (the tunnel is down; to the daemon that is the same as the receiver being off, since
+    // nothing ever arrives, so this also covers a tunnel outage), and a receiver that could not start (a bad secret file).
     for (what, hooks) in
         [("no [hooks]", Hooks::Off), ("receiver up, tunnel down", Hooks::On { capture: false }), ("receiver refused its secret", Hooks::BadSecret)]
     {
@@ -634,8 +644,21 @@ enum Point {
     MidRun,
     /// The pass has returned; the worker has recorded no outcome and not finished the row.
     AfterRunner,
+    /// The pass returned and the worker recorded the outcome (`record_run_end`); the row is not finished.
+    AfterRunEnd,
     /// The row is finished.
     AfterFinish,
+}
+
+/// Kills its child process when dropped (also while a panic unwinds), so a failed test never leaves a daemon holding
+/// the database and its locks.
+struct Guarded(std::process::Child);
+
+impl Drop for Guarded {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
 }
 
 const CHILD: &str = "TREADLE_EQUIV_KILL_CHILD";
@@ -684,41 +707,48 @@ fn kill_at(rig: &Rig, point: Point) {
     match point {
         // The state is the whole of what a process leaves behind (its memory is gone), and the worker's steps up to
         // the pass are store calls: nothing is observable between them, so the rows are made with the same calls.
-        Point::AfterTake | Point::AfterRunStart => {
+        Point::AfterTake | Point::AfterRunStart | Point::AfterRunEnd => {
             let store = Store::open(&rig.db()).unwrap();
             let now = real_now();
             store.enqueue(Wake { kind: LoopKind::Implement, project: None, issue: None, reason: Reason::Start }, now, w).unwrap();
             assert!(store.take_due(LoopKind::Implement, now).unwrap().is_some());
-            if point == Point::AfterRunStart {
+            if matches!(point, Point::AfterRunStart | Point::AfterRunEnd) {
                 store.record_run_start(LoopKind::Implement, now).unwrap();
+            }
+            if point == Point::AfterRunEnd {
+                // The pass ran to its end (its writes are in the world) and the outcome was recorded; `finish` was not.
+                let wake = Wake { kind: LoopKind::Implement, project: None, issue: None, reason: Reason::Start };
+                PassRunner::new(&rig.world, None).run(LoopKind::Implement, &wake);
+                store.record_run_end(LoopKind::Implement, now, crate::store_loops::Recorded::Ok).unwrap();
             }
             assert_eq!(store.unfinished_wakeups(LoopKind::Implement).unwrap(), 1, "left taken");
         }
         // A real process, killed for real (`_exit` from inside the pass; SIGKILL from here).
         Point::MidRun | Point::AfterRunner | Point::AfterFinish => {
-            let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-                .args(["daemon_equivalence_tests::a_daemon_killed_at_every_point_of_a_run_repeats_no_write", "--exact", "--test-threads=1", "--nocapture"])
-                .env(CHILD, format!("{point:?}|{}", rig.dir.path().display()))
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .spawn()
-                .unwrap();
+            let mut child = Guarded(
+                std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["daemon_equivalence_tests::a_daemon_killed_at_every_point_of_a_run_repeats_no_write", "--exact", "--test-threads=1", "--nocapture"])
+                    .env(CHILD, format!("{point:?}|{}", rig.dir.path().display()))
+                    .stdout(std::process::Stdio::null())
+                    .stderr(std::process::Stdio::null())
+                    .spawn()
+                    .unwrap(),
+            );
             if point == Point::AfterFinish {
                 wait_until("the child's row to be done", || {
-                    std::fs::metadata(rig.db()).is_ok()
-                        && rig.store().last_sweep(LoopKind::Implement).unwrap().is_some()
-                        && rig.unfinished(&[LoopKind::Implement]) == 0
+                    // The child is still creating the database: any error here means not yet.
+                    let Ok(store) = Store::open_read_only(&rig.db()) else { return false };
+                    store.last_sweep(LoopKind::Implement).ok().flatten().is_some() && store.unfinished_wakeups(LoopKind::Implement).ok() == Some(0)
                 });
-                child.kill().unwrap();
-                child.wait().unwrap();
+                child.0.kill().unwrap();
+                child.0.wait().unwrap();
             } else {
                 let started = Instant::now();
                 let status = loop {
-                    if let Some(s) = child.try_wait().unwrap() {
+                    if let Some(s) = child.0.try_wait().unwrap() {
                         break s;
                     }
                     if started.elapsed() > Duration::from_secs(30) {
-                        let _ = child.kill();
                         panic!("the child daemon never reached {point:?}");
                     }
                     std::thread::sleep(Duration::from_millis(10));
@@ -753,14 +783,16 @@ fn a_daemon_killed_at_every_point_of_a_run_repeats_no_write() {
     // finished (MidRun, AfterRunner: the restart requeues the taken row once). Every other repeat is the restart's own
     // start sweep, which wakes the loop whole again and finds nothing to write. No window may repeat a WRITE: the
     // passes read before they write, so a pass run again finds its work done. A kill before the pass was called
-    // (AfterTake, AfterRunStart) loses nothing: the row is requeued and runs. A restart that races its own sweep
-    // against the requeued row (the worker may take the requeued row before the sweep arrives) runs the loop once
-    // or twice, hence the ranges.
-    let cases: [(Point, std::ops::RangeInclusive<usize>, i64); 5] = [
+    // (AfterTake, AfterRunStart) loses nothing: the row is requeued and runs. AfterRunEnd (outcome recorded, row not
+    // finished) is a repeat too: the row is taken, so it is requeued. The ranges are for the cases that restart with a
+    // requeued row: the start sweep may merge into it (one run) or arrive after the worker took it (a second run),
+    // and which happens is a race. AfterFinish has no requeued row, so only the start sweep runs: exactly one more.
+    let cases: [(Point, std::ops::RangeInclusive<usize>, i64); 6] = [
         (Point::AfterTake, 1..=2, 1),
         (Point::AfterRunStart, 1..=2, 1),
         (Point::MidRun, 2..=3, 1),
         (Point::AfterRunner, 2..=3, 1),
+        (Point::AfterRunEnd, 2..=3, 1),
         (Point::AfterFinish, 2..=2, 0),
     ];
     for (point, runs, restarts) in cases {
@@ -773,7 +805,9 @@ fn a_daemon_killed_at_every_point_of_a_run_repeats_no_write() {
         match point {
             Point::AfterTake | Point::AfterRunStart => assert!(at_death.is_empty() && rig.world.calls().is_empty(), "{point:?}: the pass had not run"),
             Point::MidRun => assert_eq!(at_death, ["implement:branch:CLM-12"], "killed between the two writes"),
-            Point::AfterRunner | Point::AfterFinish => assert_eq!(at_death, golden.writes_in_order, "{point:?}: the pass had finished its writes"),
+            Point::AfterRunner | Point::AfterRunEnd | Point::AfterFinish => {
+                assert_eq!(at_death, golden.writes_in_order, "{point:?}: the pass had finished its writes")
+            }
         }
 
         // The restart: a new assembly on the same database.
@@ -920,4 +954,26 @@ fn no_secret_appears_in_any_table_log_or_status() {
         }
     }
     booted.daemon.stop_and_join();
+}
+
+#[test]
+fn a_failed_parent_does_not_orphan_the_child() {
+    let pid = std::sync::atomic::AtomicI32::new(0);
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let child = Guarded(std::process::Command::new("sleep").arg("60").spawn().unwrap());
+        pid.store(i32::try_from(child.0.id()).unwrap(), std::sync::atomic::Ordering::SeqCst);
+        panic!("the parent fails while its child runs");
+    }));
+    assert!(result.is_err());
+    let pid = pid.load(std::sync::atomic::Ordering::SeqCst);
+    assert!(pid > 0);
+    let gone = (0..200).any(|_| {
+        // SAFETY: signal 0 only checks that the process exists.
+        let alive = unsafe { libc::kill(pid, 0) } == 0;
+        if alive {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        !alive
+    });
+    assert!(gone, "the child {pid} outlived the failed parent");
 }
