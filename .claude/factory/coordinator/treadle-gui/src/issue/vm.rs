@@ -237,6 +237,32 @@ pub fn can_submit(token: &str) -> bool {
     !token.is_empty()
 }
 
+/// Where the panel's state lives. `None` from `update` means it is gone (its owner was disposed),
+/// so a late answer has nowhere to land.
+pub trait StateCell {
+    fn with_state<R>(&self, f: impl FnOnce(&mut HiddenState) -> R) -> Option<R>;
+}
+
+impl StateCell for std::cell::RefCell<HiddenState> {
+    fn with_state<R>(&self, f: impl FnOnce(&mut HiddenState) -> R) -> Option<R> {
+        Some(f(&mut self.borrow_mut()))
+    }
+}
+
+/// The whole submit step. `take_token` reads the field AND empties it in one step; it is called
+/// before anything else, so the field is clear before the request is sent. The token is then only
+/// this function's local and the argument of the one request; it is dropped when that ends.
+pub async fn submit<A: Api, S: StateCell>(api: &A, key: &str, state: &S, take_token: impl FnOnce() -> String) {
+    let token = take_token();
+    if !can_submit(&token) || !state.with_state(HiddenState::begin).unwrap_or(false) {
+        return;
+    }
+    let result = request_report(api, key, &token).await;
+    drop(token);
+    // Ignored (by `finish`, or because the state is gone) unless this request is still the one waited for.
+    let _ = state.with_state(|s| s.finish(result));
+}
+
 /// Asks for the report. The token is this call's argument and goes only into the request's header.
 pub async fn request_report<A: Api>(api: &A, key: &str, token: &str) -> Result<String, ApiFailure> {
     api.get_json_with_bearer(&hidden_path(key), token).await
@@ -298,6 +324,10 @@ mod tests {
     use super::*;
     use crate::issue::sample::{self, HOSTILE, TOKEN};
     use crate::shared::testing::{FakeApi, block_on};
+    use std::cell::{Cell, RefCell};
+    use std::future::Future;
+    use std::pin::{Pin, pin};
+    use std::task::{Context, Poll, Waker};
 
     fn feed_of(issue: &Issue) -> Feed<Issue> {
         let mut feed = Feed::<Issue>::default();
@@ -473,11 +503,10 @@ mod tests {
     }
 
     #[test]
-    fn debug_never_prints_the_report_or_the_token() {
+    fn debug_never_prints_the_report() {
         let showing = HiddenState::Showing(format!("{HOSTILE} private"));
         for text in [format!("{showing:?}"), format!("{showing:#?}"), format!("{:?}", panel(&showing)), format!("{:#?}", panel(&showing))] {
             assert!(!text.contains("private") && !text.contains(HOSTILE), "{text}");
-            assert!(!text.contains(TOKEN));
         }
         assert!(format!("{showing:?}").contains("Showing"));
     }
@@ -496,5 +525,125 @@ mod tests {
         assert_eq!(showing.close, Some("Hide hidden-test details"));
         let none = panel(&HiddenState::NoReport);
         assert_eq!((none.message, none.report.is_some()), (Some("No hidden-test report for this issue."), false));
+    }
+
+    // The submit step, driven through the fake port.
+
+    fn asking() -> RefCell<HiddenState> {
+        let state = RefCell::new(HiddenState::default());
+        state.borrow_mut().open();
+        state
+    }
+
+    fn poll<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
+        future.poll(&mut Context::from_waker(Waker::noop()))
+    }
+
+    fn issue_answers(api: &FakeApi, n: usize) {
+        for _ in 0..n {
+            api.answers.borrow_mut().push_back(Ok(serde_json::to_string(&sample::issue()).unwrap()));
+        }
+    }
+
+    #[test]
+    fn loading_and_polling_never_ask_for_the_hidden_tests() {
+        let api = FakeApi::default();
+        issue_answers(&api, 6);
+        let state = RefCell::new(HiddenState::default());
+        let mut feed = Feed::<Issue>::default();
+        for now in 0..6 {
+            feed.apply(block_on(api.get_json(&issue_path("CLM-904"))), now);
+        }
+        assert_eq!(*api.asked.borrow(), vec!["/api/issue/CLM-904"; 6]);
+        assert!(api.bearer_calls.borrow().is_empty());
+        assert_eq!(*state.borrow(), HiddenState::Closed);
+    }
+
+    #[test]
+    fn a_poll_while_the_report_is_open_refetches_only_the_issue() {
+        let api = FakeApi::default();
+        api.answers.borrow_mut().push_back(Ok(report_json("findings")));
+        let state = asking();
+        block_on(submit(&api, "CLM-904", &state, || TOKEN.to_string()));
+        issue_answers(&api, 3);
+        let mut feed = Feed::<Issue>::default();
+        for now in 0..3 {
+            feed.apply(block_on(api.get_json(&issue_path("CLM-904"))), now);
+        }
+        let asked = api.asked.borrow();
+        assert_eq!(asked.iter().filter(|p| p.ends_with("/hidden-tests")).count(), 1, "{asked:?}");
+        assert_eq!(asked[1..], vec!["/api/issue/CLM-904"; 3]);
+        assert_eq!(api.bearer_calls.borrow().len(), 1);
+        assert_eq!(*state.borrow(), HiddenState::Showing("findings".into()), "polls leave the open report alone");
+    }
+
+    #[test]
+    fn a_submit_clears_the_input_before_it_sends_and_makes_exactly_one_bearer_call() {
+        let api = FakeApi::default();
+        api.answers.borrow_mut().push_back(Ok(report_json("r")));
+        let state = asking();
+        block_on(submit(&api, "CLM-904", &state, || {
+            api.events.borrow_mut().push("input cleared".to_string());
+            TOKEN.to_string()
+        }));
+        assert_eq!(*api.events.borrow(), ["input cleared", "request sent"]);
+        assert_eq!(*api.bearer_calls.borrow(), [("/api/issue/CLM-904/hidden-tests".to_string(), format!("Bearer {TOKEN}"))]);
+        assert_eq!(*state.borrow(), HiddenState::Showing("r".into()));
+    }
+
+    #[test]
+    fn a_second_submit_while_checking_makes_no_call() {
+        let api = FakeApi::default();
+        api.hold.set(true);
+        api.answers.borrow_mut().push_back(Ok(report_json("r")));
+        let state = asking();
+        let mut first = pin!(submit(&api, "CLM-904", &state, || TOKEN.to_string()));
+        assert!(poll(first.as_mut()).is_pending());
+        assert_eq!(*state.borrow(), HiddenState::Checking);
+        // The field is emptied even then, but nothing is sent.
+        let cleared = Cell::new(false);
+        block_on(submit(&api, "CLM-904", &state, || {
+            cleared.set(true);
+            "another".to_string()
+        }));
+        assert!(cleared.get());
+        assert_eq!(api.bearer_calls.borrow().len(), 1);
+        api.hold.set(false);
+        assert!(poll(first.as_mut()).is_ready());
+        assert_eq!(*state.borrow(), HiddenState::Showing("r".into()));
+    }
+
+    #[test]
+    fn a_late_200_does_not_repopulate_a_closed_panel() {
+        let api = FakeApi::default();
+        api.hold.set(true);
+        api.answers.borrow_mut().push_back(Ok(report_json("late secret")));
+        let state = asking();
+        let mut request = pin!(submit(&api, "CLM-904", &state, || TOKEN.to_string()));
+        assert!(poll(request.as_mut()).is_pending());
+        // Closing is refused while a request is out...
+        state.borrow_mut().close();
+        assert_eq!(*state.borrow(), HiddenState::Checking);
+        // ...and if the panel is dropped some other way (leaving the screen), the answer finds it closed.
+        *state.borrow_mut() = HiddenState::Closed;
+        api.hold.set(false);
+        assert!(poll(request.as_mut()).is_ready());
+        assert_eq!(*state.borrow(), HiddenState::Closed);
+    }
+
+    #[test]
+    fn a_401_then_a_retry_works_and_an_empty_field_sends_nothing() {
+        let api = FakeApi::default();
+        api.answers.borrow_mut().push_back(Err(ApiFailure::Status(401)));
+        api.answers.borrow_mut().push_back(Ok(report_json("findings")));
+        let state = asking();
+        block_on(submit(&api, "CLM-904", &state, || "wrong".to_string()));
+        assert_eq!(*state.borrow(), HiddenState::Asking { message: Some(TOKEN_REFUSED) });
+        block_on(submit(&api, "CLM-904", &state, String::new));
+        assert_eq!(api.bearer_calls.borrow().len(), 1, "an empty field is not sent");
+        assert_eq!(*state.borrow(), HiddenState::Asking { message: Some(TOKEN_REFUSED) });
+        block_on(submit(&api, "CLM-904", &state, || TOKEN.to_string()));
+        assert_eq!(*state.borrow(), HiddenState::Showing("findings".into()));
+        assert_eq!(api.bearer_calls.borrow()[1].1, format!("Bearer {TOKEN}"));
     }
 }

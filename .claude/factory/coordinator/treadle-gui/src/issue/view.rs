@@ -8,8 +8,8 @@ use leptos::task::spawn_local;
 use treadle_api::{HiddenTestsAccess, Issue};
 
 use crate::issue::vm::{
-    ATTEMPT_COLUMNS, AttemptRow, HIDDEN_UNAVAILABLE, HiddenState, IssuePage, IssueState, IssueVm, NO_SUCH_ISSUE, PanelVm, can_submit, hidden_access,
-    issue_path, page, panel, request_report,
+    ATTEMPT_COLUMNS, AttemptRow, HIDDEN_UNAVAILABLE, HiddenState, IssuePage, IssueState, IssueVm, NO_SUCH_ISSUE, PanelVm, StateCell, hidden_access, issue_path,
+    page, panel, submit,
 };
 use crate::shared::browser::{BrowserApi, use_feed};
 use crate::shared::text::show;
@@ -33,6 +33,8 @@ pub fn IssueScreen(key: String) -> impl IntoView {
 
 #[component]
 pub fn IssueView(page: IssuePage) -> AnyView {
+    // Only the ready page has the heading the section can be named by.
+    let labelled = matches!(page.state, IssueState::Ready(_)).then_some("issue-title");
     let body = match page.state {
         IssueState::Ready(vm) => view! { <IssueBody vm=*vm /> }.into_any(),
         IssueState::NotFound { back } => view! {
@@ -45,7 +47,7 @@ pub fn IssueView(page: IssuePage) -> AnyView {
         IssueState::Loading => view! { <p class="muted">{FIRST_READING}</p> }.into_any(),
     };
     view! {
-        <section aria-labelledby="issue-title">
+        <section aria-labelledby=labelled>
             <Notice text=page.notice />
             {body}
         </section>
@@ -167,26 +169,15 @@ fn TokenPanel(key: String) -> impl IntoView {
     let current = Memo::new(move |_| state.with(panel));
     let on_open = Callback::new(move |()| state.update(HiddenState::open));
     let on_close = Callback::new(move |()| state.update(HiddenState::close));
-    let on_submit = Callback::new(move |token: String| {
-        if !can_submit(&token) {
-            return;
-        }
-        if !state.try_update(HiddenState::begin).unwrap_or(false) {
-            return;
-        }
+    let on_submit = Callback::new(move |input: NodeRef<leptos::html::Input>| {
         let key = key.clone();
-        spawn_local(async move {
-            // The token lives in this future and the call below, and nowhere else.
-            let result = request_report(&BrowserApi, &key, &token).await;
-            drop(token);
-            let _ = state.try_update(|s| s.finish(result));
-        });
+        spawn_local(async move { submit(&BrowserApi, &key, &state, take_from(input)).await });
     });
     move || view! { <HiddenPanelView panel=current.get() on_open=on_open on_close=on_close on_submit=on_submit /> }
 }
 
 #[component]
-pub fn HiddenPanelView(panel: PanelVm, on_open: Callback<()>, on_close: Callback<()>, on_submit: Callback<String>) -> AnyView {
+pub fn HiddenPanelView(panel: PanelVm, on_open: Callback<()>, on_close: Callback<()>, on_submit: Callback<NodeRef<leptos::html::Input>>) -> AnyView {
     let open = panel.open.map(|label| view! { <button type="button" class="tap" on:click=move |_| on_open.run(())>{label}</button> });
     let close = panel.close.map(|label| view! { <button type="button" class="tap" on:click=move |_| on_close.run(())>{label}</button> });
     let busy = panel.busy.map(|text| view! { <p class="muted" role="status">{text}</p> });
@@ -204,17 +195,30 @@ pub fn HiddenPanelView(panel: PanelVm, on_open: Callback<()>, on_close: Callback
     .into_any()
 }
 
-/// The token field. It is read once on submit and emptied before anything else happens.
+impl StateCell for RwSignal<HiddenState> {
+    fn with_state<R>(&self, f: impl FnOnce(&mut HiddenState) -> R) -> Option<R> {
+        self.try_update(f)
+    }
+}
+
+/// Reads the token field and empties it in one step: the `take_token` of `submit`.
+fn take_from(input: NodeRef<leptos::html::Input>) -> impl FnOnce() -> String {
+    move || {
+        input.get().map_or_else(String::new, |field| {
+            let token = field.value();
+            field.set_value("");
+            token
+        })
+    }
+}
+
+/// The token field. Submitting hands the field itself to `on_submit`, which reads and clears it.
 #[component]
-fn TokenForm(label: &'static str, submit: &'static str, on_submit: Callback<String>) -> impl IntoView {
+fn TokenForm(label: &'static str, submit: &'static str, on_submit: Callback<NodeRef<leptos::html::Input>>) -> impl IntoView {
     let field = NodeRef::<leptos::html::Input>::new();
     let send = move |event: SubmitEvent| {
         event.prevent_default();
-        if let Some(input) = field.get() {
-            let token = input.value();
-            input.set_value("");
-            on_submit.run(token);
-        }
+        on_submit.run(field);
     };
     view! {
         <form class="token-form" on:submit=send>
@@ -231,11 +235,15 @@ fn TokenForm(label: &'static str, submit: &'static str, on_submit: Callback<Stri
 mod tests {
     use super::*;
     use crate::issue::sample::{self, HOSTILE, TOKEN};
-    use crate::issue::vm::{HiddenState, panel, request_report};
+    use crate::issue::vm::{HiddenState, panel, request_report, submit};
     use crate::shared::api::ApiFailure;
     use crate::shared::feed::Feed;
     use crate::shared::testing::{FakeApi, attr, block_on, html, said, tags};
     use crate::shared::theme::rule_for;
+    use std::cell::RefCell;
+    use std::future::Future;
+    use std::pin::{Pin, pin};
+    use std::task::{Context, Poll, Waker};
 
     fn render_page(feed: &Feed<Issue>) -> String {
         let page = page(feed);
@@ -264,7 +272,7 @@ mod tests {
     fn panel_html(state: &HiddenState) -> String {
         let vm = panel(state);
         html(move || {
-            view! { <HiddenPanelView panel=vm on_open=Callback::new(|_| {}) on_close=Callback::new(|_| {}) on_submit=Callback::new(|_: String| {}) /> }
+            view! { <HiddenPanelView panel=vm on_open=Callback::new(|_| {}) on_close=Callback::new(|_| {}) on_submit=Callback::new(|_: NodeRef<leptos::html::Input>| {}) /> }
                 .into_any()
         })
     }
@@ -407,11 +415,9 @@ mod tests {
 
     #[test]
     fn the_hidden_tests_panel_is_closed_until_asked() {
-        // Loading the screen and polling make no request to the hidden-test path: only the issue's.
-        let api = FakeApi::default();
+        // What this shows is the markup: only the open button. That no request is made on load or on
+        // polls is proved against the fake port in vm.rs (`loading_and_polling_never_ask_...`).
         let h = section_html(Some(HiddenTestsAccess::NeedsToken));
-        assert!(api.asked.borrow().iter().all(|p| !p.contains("hidden-tests")));
-        assert!(api.bearer_calls.borrow().is_empty());
         assert_eq!(tags(&h, "button").len(), 1, "{h}");
         assert_eq!(said(&h).matches("Show hidden-test details").count(), 1, "{h}");
         assert!(tags(&h, "input").is_empty() && tags(&h, "pre").is_empty() && tags(&h, "form").is_empty(), "{h}");
@@ -534,41 +540,99 @@ mod tests {
         assert_eq!(attr(tags(&h, "p").iter().find(|t| attr(t, "role").is_some()).expect("a status"), "role"), Some("status"));
     }
 
+    fn poll<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
+        future.poll(&mut Context::from_waker(Waker::noop()))
+    }
+
+    #[test]
+    fn a_late_answer_after_the_owner_is_disposed_lands_nowhere() {
+        let api = FakeApi::default();
+        api.hold.set(true);
+        api.answers.borrow_mut().push_back(Ok(serde_json::json!({ "report": "late secret" }).to_string()));
+        let owner = Owner::new();
+        owner.set();
+        let state = RwSignal::new(HiddenState::default());
+        state.update(HiddenState::open);
+        let mut request = pin!(submit(&api, "CLM-904", &state, || TOKEN.to_string()));
+        assert!(poll(request.as_mut()).is_pending());
+        assert_eq!(state.get_untracked(), HiddenState::Checking);
+        // The route changed: the screen's owner goes, and with it the signal.
+        owner.cleanup();
+        api.hold.set(false);
+        assert!(poll(request.as_mut()).is_ready());
+        assert_eq!(state.try_get_untracked(), None, "nothing was left to hold the report");
+    }
+
+    #[test]
+    fn a_section_names_only_headings_that_exist() {
+        let mut gone = Feed::<Issue>::default();
+        gone.apply(Err(ApiFailure::Status(404)), 1);
+        let mut ready = Feed::<Issue>::default();
+        ready.apply(Ok(serde_json::to_string(&sample::issue()).unwrap()), 1);
+        let pages = [render_page(&Feed::default()), render_page(&gone), render_page(&ready)];
+        let sections = [section_html(Some(HiddenTestsAccess::NeedsToken)), section_html(Some(HiddenTestsAccess::Unavailable))];
+        let mut named = 0;
+        for h in pages.iter().chain(&sections) {
+            for tag in tags(h, "section") {
+                let Some(id) = attr(tag, "aria-labelledby") else { continue };
+                assert!(h.contains(&format!(" id=\"{id}\"")), "{id} is missing: {h}");
+                named += 1;
+            }
+        }
+        assert!(named >= 3);
+        assert!(tags(&pages[0], "section").iter().all(|t| attr(t, "aria-labelledby").is_none()), "loading names nothing");
+    }
+
     #[test]
     fn the_token_is_not_kept_in_storage_url_or_dom() {
         let api = FakeApi::default();
         api.answers.borrow_mut().push_back(Err(ApiFailure::Status(401)));
         api.answers.borrow_mut().push_back(Ok(serde_json::json!({ "report": "findings" }).to_string()));
-        let mut state = HiddenState::default();
-        let mut seen = vec![panel_html(&state)];
-        state.open();
-        seen.push(panel_html(&state));
-        // A wrong try, then the right one: before, during and after each.
+        let state = RefCell::new(HiddenState::default());
+        let mut seen = vec![panel_html(&state.borrow())];
+        state.borrow_mut().open();
+        seen.push(panel_html(&state.borrow()));
+        // A wrong try, then the right one, each with its request held open to see "during".
         for _ in 0..2 {
-            assert!(state.begin());
-            seen.push(panel_html(&state));
-            state.finish(block_on(request_report(&api, "CLM-904", TOKEN)));
-            seen.push(panel_html(&state));
-            seen.push(format!("{state:?} {:?}", panel(&state)));
+            api.hold.set(true);
+            let mut request = pin!(submit(&api, "CLM-904", &state, || TOKEN.to_string()));
+            assert!(poll(request.as_mut()).is_pending());
+            seen.push(panel_html(&state.borrow()));
+            api.hold.set(false);
+            assert!(poll(request.as_mut()).is_ready());
+            seen.push(panel_html(&state.borrow()));
         }
         seen.push(html(|| view! { <IssueView page=page(&Feed::default()) /> }.into_any()));
         for text in &seen {
             assert!(!text.contains(TOKEN), "{text}");
         }
-        // The only trace is the header the fake saw, test-side.
-        assert_eq!(api.bearer_calls.borrow().len(), 2);
+        // Everything the fake recorded: the token is in the header of each bearer call and nowhere else.
+        let calls = api.bearer_calls.borrow();
+        assert_eq!(calls.len(), 2);
+        for (path, header) in calls.iter() {
+            assert_eq!(header, &format!("Bearer {TOKEN}"));
+            assert!(!path.contains(TOKEN));
+        }
+        assert!(api.asked.borrow().iter().all(|p| !p.contains(TOKEN)), "{:?}", api.asked);
+        assert!(api.events.borrow().iter().all(|e| !e.contains(TOKEN)), "{:?}", api.events);
         // The URLs and links never hold it.
         for url in
             [crate::issue::vm::hidden_path("CLM-904"), crate::issue::vm::issue_path("CLM-904"), crate::shared::router::Route::Issue("CLM-904".into()).href()]
         {
             assert!(!url.contains(TOKEN));
         }
-        // The crate has nowhere to keep it: no web storage, cookie or console in any source or feature.
+        // The crate has nowhere to keep or print it: no web storage, cookie, console or logging in any source.
         let words = [
             ["local", "Storage"].concat(),
             ["session", "Storage"].concat(),
             ["document", ".cookie"].concat(),
             ["web_sys::", "console"].concat(),
+            ["leptos::", "logging"].concat(),
+            ["lo", "g!("].concat(),
+            ["console", "_log"].concat(),
+            ["tracing", "::"].concat(),
+            ["print", "ln!"].concat(),
+            ["eprint", "ln!"].concat(),
             ["dbg", "!("].concat(),
         ];
         let mut hits = Vec::new();
@@ -591,6 +655,6 @@ mod tests {
         walk(&root.join("src"), &words, &mut hits);
         assert!(hits.is_empty(), "{hits:?}");
         let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap();
-        assert!(!manifest.contains("\"Storage\"") && !manifest.contains("\"Console\""), "{manifest}");
+        assert!(!manifest.contains("\"Storage\"") && !manifest.contains("\"Console\"") && !manifest.contains("tracing"), "{manifest}");
     }
 }

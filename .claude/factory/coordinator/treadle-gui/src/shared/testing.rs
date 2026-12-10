@@ -1,9 +1,10 @@
 //! Helpers for the tests: draw a view to HTML on the host and read it, plus fakes for the ports.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::future::Future;
 use std::pin::pin;
+use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
 use leptos::prelude::*;
@@ -57,6 +58,10 @@ pub struct FakeApi {
     pub asked: RefCell<Vec<String>>,
     /// Test only: the path and the `Authorization` value of each bearer call, in order.
     pub bearer_calls: RefCell<Vec<(String, String)>>,
+    /// Test only: what happened, in order ("request sent", plus whatever a test pushes).
+    pub events: RefCell<Vec<String>>,
+    /// While true a bearer call does not answer (its future stays pending).
+    pub hold: Rc<Cell<bool>>,
 }
 
 impl Api for FakeApi {
@@ -69,8 +74,10 @@ impl Api for FakeApi {
     fn get_json_with_bearer(&self, path: &str, token: &str) -> impl Future<Output = Result<String, ApiFailure>> {
         self.asked.borrow_mut().push(path.to_string());
         self.bearer_calls.borrow_mut().push((path.to_string(), bearer_header(token)));
-        let answer = self.answers.borrow_mut().pop_front().unwrap_or(Err(ApiFailure::Unreachable));
-        std::future::ready(answer)
+        self.events.borrow_mut().push("request sent".to_string());
+        let mut answer = Some(self.answers.borrow_mut().pop_front().unwrap_or(Err(ApiFailure::Unreachable)));
+        let hold = self.hold.clone();
+        std::future::poll_fn(move |_| if hold.get() { Poll::Pending } else { Poll::Ready(answer.take().expect("polled after it answered")) })
     }
 }
 
