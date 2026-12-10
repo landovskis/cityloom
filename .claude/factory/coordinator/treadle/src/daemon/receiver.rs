@@ -243,6 +243,14 @@ fn read_within(from: &mut TcpStream, buf: &mut [u8], read: Duration, deadline: I
     }
 }
 
+/// The most the first line of a request may take before the front door gives up on it.
+const HEAD_LIMIT: usize = 8192;
+
+/// Whether `head` has a line ended by LF alone: such a request is refused, never forwarded.
+fn bare_lf(head: &[u8]) -> bool {
+    head.iter().position(|b| *b == b'\n').is_some_and(|i| i == 0 || head[i - 1] != b'\r')
+}
+
 /// `head` with a `Connection: close` header line added after its first line (the request line or the status line); `None`
 /// when that line is not complete in `head`, which is then passed on unchanged.
 fn with_connection_close(head: &[u8]) -> Option<Vec<u8>> {
@@ -275,16 +283,36 @@ fn relay(client: TcpStream, inner: SocketAddr, stop: &Arc<AtomicBool>, limits: L
     let (inward_stop, read) = (stop.clone(), limits.read);
     let inward = std::thread::spawn(move || {
         let mut buf = [0u8; 8192];
-        let mut first = true;
+        // The request line is held back until it is whole (at most `HEAD_LIMIT` bytes, within the read timeout), so
+        // `Connection: close` is always injected after it. A client that sends none, or an LF without its CR, is cut
+        // off with nothing forwarded.
+        let mut head: Vec<u8> = Vec::new();
+        let mut injected = false;
         loop {
             match read_within(&mut client_r, &mut buf, read, deadline, &inward_stop) {
-                Got::Data(n) => {
-                    let chunk = if std::mem::take(&mut first) { with_connection_close(&buf[..n]) } else { None };
-                    if upstream_w.write_all(chunk.as_deref().unwrap_or(&buf[..n])).is_err() {
+                Got::Data(n) if injected => {
+                    if upstream_w.write_all(&buf[..n]).is_err() {
                         break;
                     }
                 }
-                Got::Eof => {
+                Got::Data(n) => {
+                    head.extend_from_slice(&buf[..n]);
+                    if bare_lf(&head) {
+                        break;
+                    }
+                    match with_connection_close(&head) {
+                        Some(out) => {
+                            if upstream_w.write_all(&out).is_err() {
+                                break;
+                            }
+                            injected = true;
+                            head = Vec::new();
+                        }
+                        None if head.len() >= HEAD_LIMIT => break,
+                        None => {}
+                    }
+                }
+                Got::Eof if injected => {
                     let _ = upstream_w.shutdown(Shutdown::Write); // the response path stays open
                     return;
                 }
@@ -696,7 +724,18 @@ mod tests {
     fn an_oversized_body_is_413() {
         let h = Harness::new(false);
         let big = vec![b'a'; 1024 * 1024 + 1];
-        assert_eq!(h.send("POST", "/hooks/github", &[("X-GitHub-Event", "push"), ("X-GitHub-Delivery", "d1")], &big), 413);
+        // The connection now closes right after the 413, so a client still sending its megabyte may see a reset
+        // instead of the answer: either way nothing was taken.
+        let request = ureq::http::Request::builder()
+            .method("POST")
+            .uri(format!("http://{}/hooks/github", h.addr()))
+            .header("X-GitHub-Event", "push")
+            .header("X-GitHub-Delivery", "d1")
+            .body(big)
+            .unwrap();
+        if let Ok(resp) = h.agent.run(request) {
+            assert_eq!(resp.status().as_u16(), 413);
+        }
         assert_eq!(h.count("deliveries"), 0);
         // A lying Content-Length cannot get past the cap either: the read itself is bounded.
         let mut s = TcpStream::connect(h.addr()).unwrap();
@@ -733,6 +772,109 @@ mod tests {
             assert!(reply.starts_with(&format!("HTTP/1.1 {status}")), "{reply:?}");
             assert!(reply.to_ascii_lowercase().contains("connection: close"), "{status} does not close the connection: {reply:?}");
         }
+    }
+
+    /// Writes each part (with a pause between), then reads until the receiver ends the connection. Returns what came
+    /// back, how long it took, and whether the read ended by EOF (not by a timeout or an error).
+    fn exchange(h: &Harness, parts: &[&[u8]]) -> (String, Duration, bool) {
+        let started = Instant::now();
+        let mut s = TcpStream::connect(h.addr()).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(8))).unwrap();
+        for part in parts {
+            let _ = s.write_all(part);
+            std::thread::sleep(Duration::from_millis(200));
+        }
+        let (mut reply, mut buf, mut eof) = (Vec::new(), [0u8; 4096], false);
+        loop {
+            match s.read(&mut buf) {
+                Ok(0) => {
+                    eof = true;
+                    break;
+                }
+                Ok(n) => reply.extend_from_slice(&buf[..n]),
+                // A reset after the answer is the peer closing: the answer is what counts.
+                Err(e) if e.kind() == std::io::ErrorKind::ConnectionReset => {
+                    eof = true;
+                    break;
+                }
+                Err(_) => break,
+            }
+        }
+        (String::from_utf8_lossy(&reply).to_string(), started.elapsed(), eof)
+    }
+
+    /// A signed `POST /hooks/github` for delivery `id`, with `extra` header lines (each ending in CRLF).
+    fn signed_post(id: &str, extra: &str) -> Vec<u8> {
+        let sig = format!("sha256={}", sign(GH_SECRET, PUSH_MAIN.as_bytes()));
+        format!(
+            "POST /hooks/github HTTP/1.1\r\nHost: hooks.example.com\r\nX-GitHub-Event: push\r\nX-GitHub-Delivery: {id}\r\nX-Hub-Signature-256: {sig}\r\n{extra}Content-Length: {}\r\n\r\n{PUSH_MAIN}",
+            PUSH_MAIN.len()
+        )
+        .into_bytes()
+    }
+
+    fn answers(reply: &str) -> usize {
+        reply.matches("HTTP/1.1 ").count()
+    }
+
+    #[test]
+    fn a_client_sent_keep_alive_or_upgrade_cannot_keep_the_connection_open() {
+        let h = Harness::new(false);
+        for (id, extra) in [("k-1", "Connection: keep-alive\r\n"), ("k-2", "Upgrade: websocket\r\nConnection: Upgrade\r\n")] {
+            let (reply, took, eof) = exchange(&h, &[&signed_post(id, extra)]);
+            assert!(reply.starts_with("HTTP/1.1 200"), "{extra:?}: {reply:?}");
+            assert!(reply.to_ascii_lowercase().contains("connection: close"), "{extra:?}: {reply:?}");
+            assert!(eof && took < Duration::from_secs(3), "{extra:?}: ended by eof={eof} after {took:?}");
+        }
+        assert_eq!(h.count("deliveries"), 2);
+    }
+
+    #[test]
+    fn two_pipelined_requests_get_exactly_one_answer() {
+        let h = Harness::new(false);
+        let mut both = signed_post("p-1", "");
+        both.extend(signed_post("p-2", ""));
+        let (reply, took, eof) = exchange(&h, &[&both]);
+        assert_eq!(answers(&reply), 1, "{reply:?}");
+        assert!(eof && took < Duration::from_secs(3), "eof={eof} after {took:?}");
+        assert_eq!(h.count("deliveries"), 1, "the second request was served");
+    }
+
+    #[test]
+    fn a_bare_lf_request_is_refused_or_closed_without_injecting_into_the_body() {
+        let h = Harness::new(false);
+        let lf = "POST /hooks/github HTTP/1.1\nHost: hooks.example.com\nX-GitHub-Event: push\nX-GitHub-Delivery: lf-1\nContent-Length: 2\n\n{}";
+        let (reply, took, eof) = exchange(&h, &[lf.as_bytes()]);
+        assert_eq!(answers(&reply), 0, "a bare-LF request was forwarded: {reply:?}");
+        assert!(eof && took < Duration::from_secs(3), "eof={eof} after {took:?}");
+        assert_eq!((h.count("deliveries"), h.count("wakeups")), (0, 0));
+        // The same without any CR in the first chunk but a body that holds a CRLF: still not forwarded.
+        let sneaky = "POST /hooks/github HTTP/1.1\nHost: x\n\nbody\r\n";
+        let (reply, _, eof) = exchange(&h, &[sneaky.as_bytes()]);
+        assert_eq!(answers(&reply), 0, "{reply:?}");
+        assert!(eof);
+        assert_eq!(h.count("deliveries"), 0);
+    }
+
+    #[test]
+    fn a_request_line_split_across_writes_still_closes() {
+        let h = Harness::new(false);
+        let whole = signed_post("s-1", "");
+        let (first, rest) = whole.split_at(14); // inside the request line
+        let (reply, took, eof) = exchange(&h, &[first, rest]);
+        assert!(reply.starts_with("HTTP/1.1 200"), "{reply:?}");
+        assert_eq!(answers(&reply), 1);
+        assert!(reply.to_ascii_lowercase().contains("connection: close"), "{reply:?}");
+        assert!(eof && took < Duration::from_secs(3), "eof={eof} after {took:?}");
+        assert_eq!(h.count("deliveries"), 1);
+    }
+
+    #[test]
+    fn a_request_line_that_never_ends_is_cut_off_with_nothing_forwarded() {
+        let h = Harness::new(false);
+        let (reply, took, eof) = exchange(&h, &[&vec![b'a'; HEAD_LIMIT + 1]]);
+        assert_eq!(answers(&reply), 0, "{reply:?}");
+        assert!(eof && took < Duration::from_secs(3), "eof={eof} after {took:?}");
     }
 
     #[test]

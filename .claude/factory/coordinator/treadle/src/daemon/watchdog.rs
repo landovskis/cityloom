@@ -99,7 +99,10 @@ mod tests {
         // The wall clock jumped 10 hours over a sleep; the monotonic clock says the run is 5 s old.
         let run = Some(Running { kind: LoopKind::Deploy, started: 1_000, started_mono: 100_000 });
         assert_eq!(overdue(&[run], 105_000, &D), None);
-        assert!(1_000 + 36_000 > 1_000 + i64::try_from(D.deploy).unwrap(), "the wall age would have been past the deadline");
+        // The same run judged by wall time (10 h later) would be far past its deadline: that is the bug this prevents.
+        let wall_age = 36_000_i64;
+        assert!(wall_age > i64::try_from(D.deploy).unwrap());
+        assert_eq!(overdue(&[run], 100_000 + 36_000_000, &D), Some(LoopKind::Deploy), "and the same age on the monotonic clock is overdue");
     }
 
     #[test]
