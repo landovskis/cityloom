@@ -296,6 +296,7 @@ impl Store {
         if !has_rerun_at {
             db.execute_batch("ALTER TABLE merge_batches ADD COLUMN rerun_at INTEGER")?;
         }
+        crate::store_daemon::create_tables(&db)?;
         Ok(Store { db })
     }
 

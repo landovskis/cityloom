@@ -49,6 +49,7 @@ mod source;
 mod source_repo;
 mod status;
 mod store;
+mod store_daemon;
 #[cfg(test)]
 mod testutil;
 mod triage_cmd;
