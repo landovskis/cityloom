@@ -16,6 +16,16 @@ pub struct Resp {
     pub body: Vec<u8>,
 }
 
+/// Adds the headers every response carries, whoever built it: no framing by any page. Idempotent.
+pub fn harden(mut resp: Resp) -> Resp {
+    for (name, value) in [("X-Frame-Options", "DENY"), ("Content-Security-Policy", "frame-ancestors 'none'")] {
+        if !resp.headers.iter().any(|(k, _)| k.eq_ignore_ascii_case(name)) {
+            resp.headers.push((name.to_string(), value.to_string()));
+        }
+    }
+    resp
+}
+
 /// Checks every request first: Host, Origin, then method.
 pub struct Guard {
     pub port: u16,
@@ -44,7 +54,11 @@ impl Guard {
 
 /// A fixed JSON error that echoes nothing from the request.
 fn fixed(status: u16, error: &str, extra: &[(&str, &str)]) -> Resp {
-    let mut headers = vec![("Content-Type".to_string(), "application/json".to_string())];
+    let mut headers = vec![
+        ("Content-Type".to_string(), "application/json".to_string()),
+        ("X-Content-Type-Options".to_string(), "nosniff".to_string()),
+        ("Cache-Control".to_string(), "no-store".to_string()),
+    ];
     headers.extend(extra.iter().map(|(k, v)| (k.to_string(), v.to_string())));
     Resp { status, headers, body: format!("{{\"error\":\"{error}\"}}").into_bytes() }
 }
@@ -125,5 +139,29 @@ mod tests {
             assert!(!body.contains("POST"));
             assert!(body.starts_with("{\"error\":"));
         }
+    }
+
+    #[test]
+    fn the_guards_errors_forbid_caching_and_sniffing() {
+        let g = Guard { port: PORT };
+        let bad_host = g.check(&req("GET", Some("evil.test:4321"), None)).err().unwrap();
+        let bad_method = g.check(&req("POST", Some("localhost:4321"), None)).err().unwrap();
+        for r in [bad_host, bad_method] {
+            assert!(r.headers.iter().any(|(k, v)| k == "Cache-Control" && v == "no-store"));
+            assert!(r.headers.iter().any(|(k, v)| k == "X-Content-Type-Options" && v == "nosniff"));
+        }
+    }
+
+    #[test]
+    fn hardening_adds_the_anti_framing_headers_once_to_any_response() {
+        let plain = Resp { status: 200, headers: vec![("Content-Type".into(), "text/html".into())], body: vec![] };
+        let h = harden(plain);
+        let count = |name: &str, value: &str| h.headers.iter().filter(|(k, v)| k == name && v == value).count();
+        assert_eq!(count("X-Frame-Options", "DENY"), 1);
+        assert_eq!(count("Content-Security-Policy", "frame-ancestors 'none'"), 1);
+        assert_eq!(count("Content-Type", "text/html"), 1);
+        // Hardening twice does not repeat a header.
+        let twice = harden(h);
+        assert_eq!(twice.headers.iter().filter(|(k, _)| k == "X-Frame-Options").count(), 1);
     }
 }

@@ -3,7 +3,7 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
 
-use crate::http::{Guard, Req, Resp};
+use crate::http::{Guard, Req, Resp, harden};
 
 /// Why the server could not start.
 #[derive(Debug)]
@@ -82,10 +82,11 @@ fn handle(guard: &Guard, handler: &impl Fn(Req) -> Resp, request: &tiny_http::Re
         origin: header(request, "Origin"),
         authorization: header(request, "Authorization"),
     };
-    match guard.check(&req) {
+    // The one place every response passes, whoever built it.
+    harden(match guard.check(&req) {
         Ok(()) => handler(req),
         Err(resp) => resp,
-    }
+    })
 }
 
 fn to_tiny(resp: Resp) -> tiny_http::Response<std::io::Cursor<Vec<u8>>> {
@@ -137,6 +138,24 @@ mod tests {
         let good = get(port, &format!("127.0.0.1:{port}"));
         assert!(good.starts_with("HTTP/1.1 200"), "{good}");
         assert!(good.ends_with("hello"));
+        h.stop();
+    }
+
+    #[test]
+    fn every_response_of_a_real_server_forbids_framing() {
+        let h = serve_on("127.0.0.1:0".parse().unwrap(), ok).unwrap();
+        let p = h.port();
+        let host = format!("localhost:{p}");
+        let responses = [
+            ("200", get(p, &host)),
+            ("403", get(p, "evil.test")),
+            ("405", raw(p, &format!("POST / HTTP/1.1\r\nHost: {host}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"))),
+        ];
+        for (what, r) in responses {
+            let head = r.split("\r\n\r\n").next().unwrap().to_ascii_lowercase();
+            assert!(head.contains("x-frame-options: deny"), "{what}: {head}");
+            assert!(head.contains("content-security-policy: frame-ancestors 'none'"), "{what}: {head}");
+        }
         h.stop();
     }
 

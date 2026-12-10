@@ -173,6 +173,46 @@ mod tests {
         h.stop();
     }
 
+    /// The head of a raw response, lowercased, as lines.
+    fn head(response: &str) -> Vec<String> {
+        response.split("\r\n\r\n").next().unwrap().to_ascii_lowercase().lines().map(str::to_string).collect()
+    }
+
+    #[test]
+    fn every_route_class_forbids_framing_and_the_api_forbids_sniffing() {
+        let dir = TempDir::new();
+        let db = testdb::full(&dir.db());
+        testdb::decision(&db, "o/r", "CLM-1", "Plan", "intake", 100);
+        std::fs::create_dir_all(dir.path().join("site")).unwrap();
+        std::fs::write(dir.path().join("site/index.html"), "<h1>fixture</h1>").unwrap();
+        let port = free_port();
+        let c = config(&dir, port);
+        let app = build_app(&c, Box::new(|| 200)).unwrap();
+        let h = serve_on(bind_addr(&c), handler(app, c.static_dir.clone())).unwrap();
+        let host = format!("127.0.0.1:{port}");
+
+        let responses = [
+            ("api 200", get(port, &host, "/api/overview"), "200"),
+            ("api 404", get(port, &host, "/api/nope"), "404"),
+            ("static 200", get(port, &host, "/"), "200"),
+            ("static 404", get(port, &host, "/nope.js"), "404"),
+            ("guard 403", get(port, "evil.test", "/api/overview"), "403"),
+            ("guard 403 static", get(port, "evil.test", "/"), "403"),
+            ("guard 405", raw(port, &format!("POST /api/overview HTTP/1.1\r\nHost: {host}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")), "405"),
+        ];
+        for (what, r, status) in &responses {
+            assert!(r.starts_with(&format!("HTTP/1.1 {status}")), "{what}: {r}");
+            let lines = head(r);
+            assert!(lines.contains(&"x-frame-options: deny".to_string()), "{what}: {lines:?}");
+            assert!(lines.contains(&"content-security-policy: frame-ancestors 'none'".to_string()), "{what}: {lines:?}");
+            assert!(lines.contains(&"x-content-type-options: nosniff".to_string()), "{what}: {lines:?}");
+            if *status == "403" || *status == "405" {
+                assert!(lines.contains(&"cache-control: no-store".to_string()), "{what}: {lines:?}");
+            }
+        }
+        h.stop();
+    }
+
     /// The hidden-test report appears only on its own route with the token. Every other route this program
     /// answers (all API routes, an unknown API path, and the static `/` with unknown files) never carries it.
     #[test]

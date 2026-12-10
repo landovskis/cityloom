@@ -134,7 +134,11 @@ pub(crate) fn route_key(raw: &str) -> Option<String> {
 }
 
 pub(crate) fn json(status: u16, body: Vec<u8>) -> Resp {
-    Resp { status, headers: vec![("Content-Type".to_string(), "application/json".to_string())], body }
+    Resp {
+        status,
+        headers: vec![("Content-Type".to_string(), "application/json".to_string()), ("X-Content-Type-Options".to_string(), "nosniff".to_string())],
+        body,
+    }
 }
 
 pub(crate) fn error(status: u16, message: &str) -> Resp {
