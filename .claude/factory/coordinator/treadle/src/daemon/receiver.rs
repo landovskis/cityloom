@@ -243,7 +243,21 @@ fn read_within(from: &mut TcpStream, buf: &mut [u8], read: Duration, deadline: I
     }
 }
 
-/// Copies one connection to the HTTP server and back. Every read has `limits.read`, every write 5 s, and the whole
+/// `head` with a `Connection: close` header line added after its first line (the request line or the status line); `None`
+/// when that line is not complete in `head`, which is then passed on unchanged.
+fn with_connection_close(head: &[u8]) -> Option<Vec<u8>> {
+    let end = head.windows(2).position(|w| w == b"\r\n")? + 2;
+    let mut out = Vec::with_capacity(head.len() + 19);
+    out.extend_from_slice(&head[..end]);
+    out.extend_from_slice(b"Connection: close\r\n");
+    out.extend_from_slice(&head[end..]);
+    Some(out)
+}
+
+/// Copies one connection to the HTTP server and back. Every connection serves one request: the request gets a
+/// `Connection: close` header, which makes `tiny_http` close after answering (it ignores the header on a response), and
+/// so does the answer, which tells the client. Otherwise a client that pools connections (cloudflared does) could send
+/// a delivery on one this side had just closed, get a 502 and the sender would not redeliver. Every read has `limits.read`, every write 5 s, and the whole
 /// connection (both directions, the response included) `limits.lifetime`. Any end closes both sockets, which
 /// unblocks the server's read of a stalled client.
 fn relay(client: TcpStream, inner: SocketAddr, stop: &Arc<AtomicBool>, limits: Limits) {
@@ -261,9 +275,15 @@ fn relay(client: TcpStream, inner: SocketAddr, stop: &Arc<AtomicBool>, limits: L
     let (inward_stop, read) = (stop.clone(), limits.read);
     let inward = std::thread::spawn(move || {
         let mut buf = [0u8; 8192];
+        let mut first = true;
         loop {
             match read_within(&mut client_r, &mut buf, read, deadline, &inward_stop) {
-                Got::Data(n) if upstream_w.write_all(&buf[..n]).is_ok() => {}
+                Got::Data(n) => {
+                    let chunk = if std::mem::take(&mut first) { with_connection_close(&buf[..n]) } else { None };
+                    if upstream_w.write_all(chunk.as_deref().unwrap_or(&buf[..n])).is_err() {
+                        break;
+                    }
+                }
                 Got::Eof => {
                     let _ = upstream_w.shutdown(Shutdown::Write); // the response path stays open
                     return;
@@ -277,8 +297,10 @@ fn relay(client: TcpStream, inner: SocketAddr, stop: &Arc<AtomicBool>, limits: L
     // Server to client; the answer may take a moment, so it waits at least 5 s per read.
     let (mut from, mut to) = (upstream_r, client_w);
     let mut buf = [0u8; 8192];
+    let mut first = true;
     while let Got::Data(n) = read_within(&mut from, &mut buf, limits.read.max(Duration::from_secs(5)), deadline, stop) {
-        if to.write_all(&buf[..n]).is_err() {
+        let chunk = if std::mem::take(&mut first) { with_connection_close(&buf[..n]) } else { None };
+        if to.write_all(chunk.as_deref().unwrap_or(&buf[..n])).is_err() {
             break;
         }
     }
@@ -291,11 +313,10 @@ fn relay(client: TcpStream, inner: SocketAddr, stop: &Arc<AtomicBool>, limits: L
 struct Answer {
     status: u16,
     log: Option<(Source, String, String, &'static str)>, // source, event, delivery id, outcome
-    close: bool,
 }
 
 fn plain(status: u16) -> Answer {
-    Answer { status, log: None, close: false }
+    Answer { status, log: None }
 }
 
 fn status_text(status: u16) -> &'static str {
@@ -335,20 +356,13 @@ fn clean_id(s: Option<&str>) -> Option<&str> {
 fn handle(ctx: &Ctx, store: &Store, mut req: tiny_http::Request) {
     let source = if req.url() == "/hooks/linear" { Source::Linear } else { Source::Github };
     // A panic on hostile input must not take the handler thread with it: answer 500 and say only that it happened.
-    let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process(ctx, store, &mut req))).unwrap_or_else(|_| Answer {
-        status: 500,
-        log: Some((source, "?".to_string(), "?".to_string(), "panic")),
-        close: false,
-    });
+    let answer = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| process(ctx, store, &mut req)))
+        .unwrap_or_else(|_| Answer { status: 500, log: Some((source, "?".to_string(), "?".to_string(), "panic")) });
     if let Some((source, event, id, outcome)) = &answer.log {
         (ctx.log)(format!("treadle daemon: hook {} {event} {id} -> {outcome}", source.name()));
     }
-    let mut response = tiny_http::Response::from_string(status_text(answer.status)).with_status_code(answer.status);
-    if answer.close
-        && let Ok(h) = tiny_http::Header::from_bytes("Connection", "close")
-    {
-        response = response.with_header(h);
-    }
+    let response = tiny_http::Response::from_string(status_text(answer.status)).with_status_code(answer.status);
+    // (tiny_http ignores a `Connection` header set on a response: the front door adds it, see `relay`.)
     let _ = req.respond(response);
 }
 
@@ -370,7 +384,7 @@ fn process(ctx: &Ctx, store: &Store, req: &mut tiny_http::Request) -> Answer {
     if *req.method() != tiny_http::Method::Post {
         return plain(405);
     }
-    let too_big = Answer { close: true, ..plain(413) };
+    let too_big = plain(413);
     if req.body_length().is_some_and(|n| n > BODY_LIMIT) {
         return too_big;
     }
@@ -386,8 +400,7 @@ fn process(ctx: &Ctx, store: &Store, req: &mut tiny_http::Request) -> Answer {
     let sig_header = header(req, if source == Source::Github { "X-Hub-Signature-256" } else { "Linear-Signature" });
     let github_event = header(req, "X-GitHub-Event");
     let id_for_log = clean_id(id_header).unwrap_or("?").to_string();
-    let refuse =
-        |status: u16, event: &str, outcome: &'static str| Answer { status, log: Some((source, event.to_string(), id_for_log.clone(), outcome)), close: false };
+    let refuse = |status: u16, event: &str, outcome: &'static str| Answer { status, log: Some((source, event.to_string(), id_for_log.clone(), outcome)) };
 
     let verified = match source {
         Source::Github => verify_github(&ctx.secrets.github, &body, sig_header),
@@ -698,6 +711,28 @@ mod tests {
         let mut reply = String::new();
         let _ = s.read_to_string(&mut reply);
         assert!(reply.starts_with("HTTP/1.1 413"), "{reply:?}");
+    }
+
+    #[test]
+    fn every_answer_closes_the_connection() {
+        let h = Harness::new(false);
+        let raw = |head: &str, body: &str| -> String {
+            let mut s = TcpStream::connect(h.addr()).unwrap();
+            s.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            write!(s, "{head}Host: hooks.example.com\r\nContent-Length: {}\r\n\r\n{body}", if body.is_empty() { 2_000_000 } else { body.len() }).unwrap();
+            let mut reply = String::new();
+            let _ = s.read_to_string(&mut reply);
+            reply
+        };
+        let sig = format!("sha256={}", sign(GH_SECRET, PUSH_MAIN.as_bytes()));
+        let ok = raw(&format!("POST /hooks/github HTTP/1.1\r\nX-GitHub-Event: push\r\nX-GitHub-Delivery: c-1\r\nX-Hub-Signature-256: {sig}\r\n"), PUSH_MAIN);
+        let bad = raw("POST /hooks/github HTTP/1.1\r\nX-GitHub-Event: push\r\nX-GitHub-Delivery: c-2\r\nX-Hub-Signature-256: sha256=00\r\n", "{}");
+        let missing = raw("POST /nope HTTP/1.1\r\n", "{}");
+        let big = raw("POST /hooks/github HTTP/1.1\r\nX-GitHub-Event: push\r\nX-GitHub-Delivery: c-3\r\n", "");
+        for (reply, status) in [(ok, "200"), (bad, "401"), (missing, "404"), (big, "413")] {
+            assert!(reply.starts_with(&format!("HTTP/1.1 {status}")), "{reply:?}");
+            assert!(reply.to_ascii_lowercase().contains("connection: close"), "{status} does not close the connection: {reply:?}");
+        }
     }
 
     #[test]
