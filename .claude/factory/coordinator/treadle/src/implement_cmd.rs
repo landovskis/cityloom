@@ -63,7 +63,7 @@ pub struct Parsed {
     pub opts: ImplementOpts,
 }
 
-/// `implement once [--dry-run] [--max N] --config <file> [--root <dir>]`.
+/// `implement once [--dry-run] [--max N] [--project ID] [--issue KEY] --config <file> [--root <dir>]`.
 pub fn parse(args: &[String]) -> Result<Parsed, String> {
     if !matches!((args.first().map(String::as_str), args.get(1).map(String::as_str)), (Some("implement"), Some("once"))) {
         return Err(crate::USAGE.to_string());
@@ -74,6 +74,8 @@ pub fn parse(args: &[String]) -> Result<Parsed, String> {
         match arg.as_str() {
             "--config" => config = Some(PathBuf::from(rest.next().ok_or("--config needs a file")?)),
             "--root" => root = PathBuf::from(rest.next().ok_or("--root needs a folder")?),
+            "--project" => opts.project = Some(rest.next().ok_or("--project needs a Linear project id")?.clone()),
+            "--issue" => opts.issue = Some(rest.next().ok_or("--issue needs an issue identifier such as CLM-12")?.clone()),
             "--dry-run" => opts.dry_run = true,
             "--max" => {
                 let n = rest.next().ok_or("--max needs a number")?;

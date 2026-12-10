@@ -58,6 +58,8 @@ fn evidence_gaps() -> EvidenceAnswer {
 
 #[derive(Default)]
 struct State {
+    /// Other working issues the team read answers besides the world's own (CLM-7): the restriction tests' candidates.
+    extra: Vec<RawIssue>,
     labels: Vec<String>,
     comments: Vec<Comment>,
     clock: i64,
@@ -361,7 +363,9 @@ impl World {
 
 impl IssueSource for World {
     fn issues_for_team(&self, _: &str, _: &[String], _: &str, _: i64) -> Result<Vec<RawIssue>, SourceError> {
-        Ok(vec![self.raw()])
+        let mut all = vec![self.raw()];
+        all.extend(self.s.borrow().extra.clone());
+        Ok(all)
     }
 }
 
@@ -1746,4 +1750,83 @@ fn accept_names_lists_plain_png_names_sorted_and_refuses_anything_else() {
         assert!(super::accept_names(d.path()).is_err(), "{bad}");
     }
     assert!(super::accept_names(&dir.path().join("missing")).is_err());
+}
+
+// ------------------------------------------------------------------------------------------ the restriction
+
+/// A working issue of the project `project` besides CLM-7 (which is in `p1`).
+fn other_issue(n: u32, project: &str) -> RawIssue {
+    RawIssue {
+        key: IssueKey { repo: "o/r".into(), identifier: format!("CLM-{n}") },
+        title: format!("Other {n}"),
+        project_id: Some(project.into()),
+        ..crate::testutil::issue(n, "In Progress", None)
+    }
+}
+
+fn rig_with_others() -> Rig {
+    let mut rig = Rig::new();
+    rig.cfg.projects.push(project("p2", false));
+    rig.w.s.borrow_mut().extra = vec![other_issue(8, "p1"), other_issue(9, "p2")];
+    rig
+}
+
+fn dry(rig: &Rig, project: Option<&str>, issue: Option<&str>) -> Vec<String> {
+    let opts = ImplementOpts { dry_run: true, project: project.map(str::to_string), issue: issue.map(str::to_string), ..Default::default() };
+    let report = rig.run_with(opts);
+    assert!(report.errors.is_empty(), "{report:?}");
+    report.lines
+}
+
+#[test]
+fn implement_restricted_to_one_issue_leaves_the_others_untouched() {
+    let rig = rig_with_others();
+    assert_eq!(dry(&rig, None, None), ["CLM-7: would make the workspace", "CLM-8: would make the workspace", "CLM-9: would make the workspace"]);
+    // The key's case does not matter, as in Linear's identifiers.
+    assert_eq!(dry(&rig, None, Some("clm-8")), ["CLM-8: would make the workspace"]);
+    // A live pass works that issue alone: nothing is read or written for the others.
+    let opts = ImplementOpts { issue: Some("CLM-9".into()), ..Default::default() };
+    let report = rig.run_with(opts);
+    assert!(report.errors.is_empty(), "{report:?}");
+    assert!(report.advanced == 1 && report.lines.iter().all(|l| l.starts_with("CLM-9:")), "{report:?}");
+    // The start-up sweep of the gates is not the restriction's: it still ran.
+    assert_eq!(rig.w.called("sweep"), 1);
+}
+
+#[test]
+fn implement_restricted_to_a_project_considers_only_its_issues() {
+    let rig = rig_with_others();
+    assert_eq!(dry(&rig, Some("p1"), None), ["CLM-7: would make the workspace", "CLM-8: would make the workspace"]);
+    assert_eq!(dry(&rig, Some("p2"), None), ["CLM-9: would make the workspace"]);
+    assert_eq!(dry(&rig, Some("p2"), Some("CLM-8")), Vec::<String>::new(), "both restrictions must hold");
+}
+
+#[test]
+fn an_unknown_issue_key_is_a_no_op_not_an_error() {
+    let rig = rig_with_others();
+    assert!(dry(&rig, None, Some("NOPE-1")).is_empty());
+    assert!(dry(&rig, Some("ghost"), None).is_empty());
+    let report = rig.run_with(ImplementOpts { issue: Some("NOPE-1".into()), ..Default::default() });
+    assert!(report.errors.is_empty() && report.lines.is_empty() && report.advanced == 0, "{report:?}");
+    assert!(rig.w.written().is_empty());
+}
+
+#[test]
+fn unrestricted_pass_is_unchanged() {
+    // The golden pass of the rig with the restriction written out as the default: the same report and the same writes.
+    let a = Rig::new();
+    let plain = a.run();
+    let b = Rig::new();
+    let explicit = b.run_with(ImplementOpts { max: None, dry_run: false, project: None, issue: None });
+    // What the pass reported before the restriction existed (the workspace's path differs from rig to rig).
+    for report in [&plain, &explicit] {
+        assert_eq!((report.advanced, report.handed_back, report.waiting, report.stopped.clone()), (1, 0, 1, None), "{report:?}");
+        assert!(report.errors.is_empty(), "{report:?}");
+        assert!(report.lines[0].starts_with("CLM-7: workspace ready at "), "{report:?}");
+        assert_eq!(report.lines.len(), 6, "{report:?}");
+        assert_eq!(report.lines.last().unwrap(), "CLM-7: waiting: a check is still pending");
+    }
+    assert_eq!(plain.lines[1..], explicit.lines[1..]);
+    assert_eq!(a.w.written(), b.w.written());
+    assert_eq!(a.w.written(), golden());
 }

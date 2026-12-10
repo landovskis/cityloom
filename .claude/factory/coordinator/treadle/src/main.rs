@@ -82,10 +82,10 @@ const USAGE: &str = "usage:
   treadle deploy once [--apply] --config <treadle.toml> [--root <repository>]
   treadle station run triage <ISSUE> --config <treadle.toml> [--root <repository>]
   treadle triage compare [--limit <N>] --config <treadle.toml> [--root <repository>]
-  treadle intake once [--max <N>] [--dry-run] --config <treadle.toml> [--root <repository>]
+  treadle intake once [--max <N>] [--dry-run] [--project <linear-project-id>] [--issue <KEY>] --config <treadle.toml> [--root <repository>]
   treadle merge once [--dry-run] --config <treadle.toml> [--root <repository>]
   treadle merge clear --config <treadle.toml> [--root <repository>]
-  treadle implement once [--max <N>] [--dry-run] --config <treadle.toml> [--root <repository>]";
+  treadle implement once [--max <N>] [--dry-run] [--project <linear-project-id>] [--issue <KEY>] --config <treadle.toml> [--root <repository>]";
 
 /// The exit code of a station command that Ctrl-C or SIGTERM ended (128 + SIGINT, as a shell reports it).
 const EXIT_INTERRUPTED: u8 = 130;
@@ -151,7 +151,7 @@ fn parse_triage(args: &[String]) -> Result<Args, String> {
     Ok(Args { status_file: None, config, root, deploy: false, apply: false, triage: Some(triage), intake: None, merge: None })
 }
 
-/// `intake once [--max N] [--dry-run]`.
+/// `intake once [--max N] [--dry-run] [--project ID] [--issue KEY]`.
 fn parse_intake(args: &[String]) -> Result<Args, String> {
     if !matches!((args.first().map(String::as_str), args.get(1).map(String::as_str)), (Some("intake"), Some("once"))) {
         return Err(USAGE.to_string());
@@ -162,6 +162,8 @@ fn parse_intake(args: &[String]) -> Result<Args, String> {
         match arg.as_str() {
             "--config" => config = Some(PathBuf::from(rest.next().ok_or("--config needs a file")?)),
             "--root" => root = PathBuf::from(rest.next().ok_or("--root needs a folder")?),
+            "--project" => opts.project = Some(rest.next().ok_or("--project needs a Linear project id")?.clone()),
+            "--issue" => opts.issue = Some(rest.next().ok_or("--issue needs an issue identifier such as CLM-12")?.clone()),
             "--dry-run" => opts.dry_run = true,
             "--max" => {
                 let n = rest.next().ok_or("--max needs a number")?;
@@ -845,6 +847,37 @@ mod tests {
         assert!(parse(&v(&["intake", "--config", "t.toml"])).is_err());
         assert!(parse(&v(&["intake", "once", "--bogus", "--config", "t.toml"])).is_err());
         assert!(parse(&v(&["intake", "once"])).unwrap_err().contains("--config is required"));
+    }
+
+    #[test]
+    fn once_parses_project_and_issue_options() {
+        let intake = parse(&v(&["intake", "once", "--project", "p-1", "--issue", "CLM-12", "--max", "2", "--config", "t.toml"])).unwrap().intake.unwrap();
+        assert_eq!((intake.project.as_deref(), intake.issue.as_deref(), intake.max, intake.dry_run), (Some("p-1"), Some("CLM-12"), Some(2), false));
+        let only_issue = parse(&v(&["intake", "once", "--issue", "clm-3", "--dry-run", "--config", "t.toml"])).unwrap().intake.unwrap();
+        assert_eq!((only_issue.project, only_issue.issue.as_deref(), only_issue.dry_run), (None, Some("clm-3"), true));
+        let none = parse(&v(&["intake", "once", "--config", "t.toml"])).unwrap().intake.unwrap();
+        assert_eq!((none.project, none.issue), (None, None));
+        assert!(parse(&v(&["intake", "once", "--project"])).unwrap_err().contains("--project needs"));
+
+        let p = implement_cmd::parse(&v(&["implement", "once", "--issue", "CLM-4", "--project", "p-2", "--config", "t.toml"])).unwrap();
+        assert_eq!((p.opts.project.as_deref(), p.opts.issue.as_deref(), p.opts.max, p.opts.dry_run), (Some("p-2"), Some("CLM-4"), None, false));
+        let none = implement_cmd::parse(&v(&["implement", "once", "--config", "t.toml"])).unwrap();
+        assert_eq!((none.opts.project, none.opts.issue), (None, None));
+        assert!(implement_cmd::parse(&v(&["implement", "once", "--issue"])).unwrap_err().contains("--issue needs"));
+        assert!(USAGE.contains("treadle intake once") && USAGE.matches("[--project <linear-project-id>] [--issue <KEY>]").count() == 2);
+    }
+
+    #[test]
+    fn deploy_and_merge_once_reject_issue_and_project() {
+        for command in [&["deploy", "once"][..], &["merge", "once"][..], &["merge", "clear"][..], &["shadow", "once"][..]] {
+            for option in [["--issue", "CLM-1"], ["--project", "p-1"]] {
+                let mut args: Vec<&str> = command.to_vec();
+                args.extend(option);
+                args.extend(["--config", "t.toml"]);
+                let e = parse(&v(&args)).unwrap_err();
+                assert!(e.contains(&format!("unexpected argument {}", option[0])), "{args:?}: {e}");
+            }
+        }
     }
 
     #[test]
