@@ -3,6 +3,7 @@ mod bgstep;
 mod claude_cmd;
 mod cleanup;
 mod config;
+mod config_daemon;
 mod deploy_github;
 mod deploy_pass;
 mod evidence;

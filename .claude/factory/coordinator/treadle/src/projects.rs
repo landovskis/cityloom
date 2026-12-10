@@ -80,6 +80,8 @@ mod tests {
                 done: "Done".to_string(),
             },
             implement: Err(Vec::new()),
+            daemon: Default::default(),
+            hooks: None,
         }
     }
 

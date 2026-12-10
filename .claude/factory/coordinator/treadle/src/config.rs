@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use crate::config_daemon::{DaemonConfig, HooksConfig, parse_daemon, parse_hooks};
 use treadle_core::place::PlaceConfig;
 use treadle_core::provider::Station;
 
@@ -65,6 +66,10 @@ pub struct Config {
     /// The optional `[implement]` section together with the factory keys the implement loop needs, held the same way
     /// as `merge`: only the implement loop asks for it, so a problem in either never stops another command loading.
     pub implement: Result<ImplementConfig, Vec<String>>,
+    /// `[daemon]`, defaults applied. A bad key is a problem for `load`: the daemon refuses to start with one.
+    pub daemon: DaemonConfig,
+    /// `[hooks]`, `None` when the section is absent (no receiver).
+    pub hooks: Option<HooksConfig>,
 }
 
 /// The Linear state names the implement loop moves issues between.
@@ -81,6 +86,18 @@ pub struct StateNames {
 }
 
 impl Config {
+    /// The `[daemon]` settings, defaults applied.
+    #[cfg_attr(not(test), expect(dead_code))] // the daemon (a later task) reads it; remove this then
+    pub fn daemon(&self) -> &DaemonConfig {
+        &self.daemon
+    }
+
+    /// The `[hooks]` settings, or `None` when the receiver is not configured.
+    #[cfg_attr(not(test), expect(dead_code))] // the daemon (a later task) reads it; remove this then
+    pub fn hooks(&self) -> Option<&HooksConfig> {
+        self.hooks.as_ref()
+    }
+
     /// The `[runner]` settings, or one problem per missing or bad key.
     pub fn runner(&self) -> Result<&RunnerConfig, &[String]> {
         self.runner.as_ref().map_err(Vec::as_slice)
@@ -341,6 +358,8 @@ struct RawToml {
     intake: Option<toml::Value>,
     merge: Option<toml::Value>,
     implement: Option<toml::Value>,
+    daemon: Option<toml::Value>,
+    hooks: Option<toml::Value>,
     #[serde(default)]
     projects: Vec<RawProject>,
 }
@@ -612,7 +631,7 @@ const DEFAULT_MAX_IMPORT_BYTES: u64 = 5 * 1024 * 1024;
 
 /// A bare host name: dot-separated labels of letters, digits and hyphens, none empty, none starting or ending with a hyphen,
 /// with at least one dot. No scheme, port, path, credentials or wildcard.
-fn valid_host(h: &str) -> bool {
+pub(crate) fn valid_host(h: &str) -> bool {
     h.contains('.')
         && h.split('.').all(|l| !l.is_empty() && !l.starts_with('-') && !l.ends_with('-') && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
 }
@@ -889,6 +908,8 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
     let mut intake_section = Err(Vec::new());
     let mut merge_section = Err(Vec::new());
     let mut implement_section = Err(Vec::new());
+    let mut daemon = DaemonConfig::default();
+    let mut hooks = None;
     if let Some(raw) = raw {
         runner = parse_runner(raw.runner.as_ref());
         intake_section = parse_intake(raw.intake.as_ref());
@@ -901,6 +922,14 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
                 Err(problems)
             }
         };
+        match parse_daemon(raw.daemon.as_ref()) {
+            Ok(d) => daemon = d,
+            Err(p) => problems.extend(p),
+        }
+        match parse_hooks(raw.hooks.as_ref(), root) {
+            Ok(h) => hooks = h,
+            Err(p) => problems.extend(p),
+        }
         match raw.allowed_authors {
             Some(a) if a.is_empty() => problems.push("allowed_authors must list at least one Linear user id".to_string()),
             Some(a) if a.iter().any(|x| x.trim().is_empty()) => problems.push("allowed_authors must be a list of texts that are not blank".to_string()),
@@ -975,6 +1004,8 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
         linear_team,
         states,
         implement: implement_section,
+        daemon,
+        hooks,
     })
 }
 
@@ -1645,5 +1676,20 @@ mod tests {
         let merge = cfg.runner().expect("runner").for_station(Station::Merge);
         assert_eq!((merge.model.as_str(), merge.timeout_seconds), ("claude-opus-5", 3600));
         assert!(cfg.intake().is_ok() && cfg.merge().is_ok());
+        assert_eq!(cfg.daemon().sweep_secs, 600);
+        let hooks = cfg.hooks().expect("hooks");
+        assert_eq!((hooks.listen_port, hooks.public_host.as_str(), hooks.capture), (8731, "hooks.example.com", false));
+    }
+
+    #[test]
+    fn daemon_and_hooks_load_with_defaults_and_report_bad_keys() {
+        let (dir, token) = setup();
+        let plain = load(dir.path(), &toml_for(dir.path(), &good_toml(&token))).expect("loads");
+        assert_eq!((plain.daemon().sweep_secs, plain.hooks().is_none()), (600, true));
+        let body = format!("{}\n[daemon]\nsweep_secs = 0\ncolour = 1\n\n[hooks]\nlisten = \"0.0.0.0\"\n", good_toml(&token));
+        let problems = load(dir.path(), &toml_for(dir.path(), &body)).unwrap_err();
+        assert!(problems.contains(&"daemon.sweep_secs must be a whole number above 0".to_string()), "{problems:?}");
+        assert!(problems.contains(&"daemon.colour is not a setting".to_string()), "{problems:?}");
+        assert!(problems.iter().any(|p| p.contains("hooks.listen")) && problems.contains(&"hooks.public_host is missing".to_string()), "{problems:?}");
     }
 }
