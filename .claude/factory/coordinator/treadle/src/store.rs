@@ -898,4 +898,74 @@ mod tests {
         assert!(b.clear_stop(200).unwrap());
         assert!(a.record_stop(&stop(300)).is_ok());
     }
+
+    /// The GUI server reads this file with its own SQL; renaming or dropping a column it needs fails here.
+    #[test]
+    fn the_gui_reader_still_understands_the_store() {
+        use treadle_gui_server::reader::Reader;
+
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("t.db");
+        let store = Store::open(&path).unwrap();
+        let mut d = decision(7, 100);
+        d.place = Place::InReview;
+        d.owner = Loop::Merge;
+        d.pr = Some((12, "abc".into()));
+        store.record(&d).unwrap();
+        store
+            .record_deploy_action(&DeployAction {
+                repo: "o/r".into(),
+                identifier: "CLM-7".into(),
+                merge_sha: "sha".into(),
+                action: "deployed".into(),
+                detail: "ok".into(),
+                at: 110,
+            })
+            .unwrap();
+        store
+            .record_attempt(&StationAttempt {
+                repo: "o/r".into(),
+                issue: "CLM-7".into(),
+                station: "build".into(),
+                provider: "claude".into(),
+                model: Some("m".into()),
+                sandbox: "sb".into(),
+                outcome: "succeeded".into(),
+                detail: "d".into(),
+                started_at: 1,
+                ended_at: 2,
+            })
+            .unwrap();
+        store.record_intake_pass(&IntakePass { started_at: 1, ended_at: 2, taken: 3, planned: 2, handed_back: 1, stopped_on: None }).unwrap();
+        store
+            .record_merge_pass(&MergePass {
+                started_at: 1,
+                ended_at: 2,
+                outcome: "merged".into(),
+                dispatched: true,
+                merged: 2,
+                records: 1,
+                handed_back: 0,
+                errors: 0,
+                stopped_on: None,
+            })
+            .unwrap();
+        store.record_stop(&stop(120)).unwrap();
+
+        let reader = Reader::open(&path);
+        let latest = reader.latest_decisions("o/r").unwrap();
+        assert_eq!(latest.len(), 1);
+        assert_eq!(
+            (latest[0].identifier.as_str(), latest[0].title.as_deref(), latest[0].state.as_deref(), latest[0].at),
+            ("CLM-7", Some("t"), Some("Todo"), 100)
+        );
+        assert_eq!(latest[0].pr.as_ref().map(|p| (p.number, p.head.as_str())), Some((12, "abc")));
+        assert_eq!(reader.decision_history("o/r", "CLM-7").unwrap().len(), 1);
+        assert_eq!(reader.attempts("o/r", "CLM-7").unwrap().len(), 1);
+        assert_eq!(reader.deploy_actions("o/r", "CLM-7").unwrap().len(), 1);
+        assert_eq!(reader.intake_passes(5).unwrap().len(), 1);
+        assert_eq!(reader.merge_passes(5).unwrap().len(), 1);
+        assert!(reader.open_merge_stop().unwrap().is_some());
+        assert_eq!(reader.newest_decision_at("o/r").unwrap(), Some(100));
+    }
 }

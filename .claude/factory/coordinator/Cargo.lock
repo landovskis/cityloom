@@ -1875,6 +1875,7 @@ dependencies = [
  "tempfile",
  "toml",
  "treadle-core",
+ "treadle-gui-server",
  "ureq",
 ]
 
