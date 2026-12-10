@@ -1,0 +1,137 @@
+//! The watchdog: a run that outlives its loop's deadline cannot be stopped from inside (it may be stuck in a
+//! syscall), so the process records the timeout and exits; the service manager restarts it and the loop starts
+//! backed off.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use treadle_core::wake::LoopKind;
+
+use crate::config_daemon::Deadlines;
+use crate::daemon::worker::{Running, Slots};
+use crate::store::Store;
+
+/// The exit status after a run overran its deadline (EX_SOFTWARE).
+pub const EXIT_DEADLINE: i32 = 70;
+
+fn deadline(kind: LoopKind, d: &Deadlines) -> u64 {
+    match kind {
+        LoopKind::Deploy => d.deploy,
+        LoopKind::Merge => d.merge,
+        LoopKind::Intake => d.intake,
+        LoopKind::Implement => d.implement,
+    }
+}
+
+/// The first running loop whose run has lasted longer than its own deadline.
+pub fn overdue(running: &[Option<Running>], now: i64, d: &Deadlines) -> Option<LoopKind> {
+    running.iter().flatten().find(|r| u64::try_from(now.saturating_sub(r.started)).is_ok_and(|age| age > deadline(r.kind, d))).map(|r| r.kind)
+}
+
+/// Checks the slots every second. On an overdue run it records the timeout (so the next start is backed off), logs
+/// the loop's name only, calls `exit(EXIT_DEADLINE)` once and ends.
+pub fn spawn_watchdog(db_path: PathBuf, slots: Slots, d: Deadlines, now: fn() -> i64, stop: Arc<AtomicBool>, exit: Box<dyn Fn(i32) + Send>) -> JoinHandle<()> {
+    std::thread::spawn(move || {
+        loop {
+            for _ in 0..10 {
+                if stop.load(Ordering::SeqCst) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            let overdue = {
+                let guard = slots.lock().unwrap_or_else(|e| e.into_inner());
+                overdue(&*guard, now(), &d)
+            };
+            let Some(kind) = overdue else { continue };
+            // Record first so the next start is backed off; if that fails the exit still happens.
+            let _ = Store::open(&db_path).and_then(|store| store.bump_timeouts(kind, now()));
+            eprintln!("treadle daemon: loop {} exceeded its deadline; exiting", kind.name());
+            exit(EXIT_DEADLINE);
+            return;
+        }
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, Mutex};
+    use std::time::Instant;
+
+    use super::*;
+    use crate::daemon::worker::new_slots;
+
+    const D: Deadlines = Deadlines { deploy: 10, merge: 20, intake: 30, implement: 40 };
+
+    fn running(kind: LoopKind, started: i64) -> Option<Running> {
+        Some(Running { kind, started })
+    }
+
+    #[test]
+    fn a_run_past_its_deadline_is_overdue_and_one_within_is_not() {
+        assert_eq!(overdue(&[running(LoopKind::Deploy, 100)], 111, &D), Some(LoopKind::Deploy));
+        assert_eq!(overdue(&[running(LoopKind::Deploy, 100)], 110, &D), None);
+        assert_eq!(overdue(&[None, None], 1_000_000, &D), None);
+        assert_eq!(overdue(&[running(LoopKind::Deploy, 100)], 50, &D), None, "a clock that went back is not overdue");
+        assert_eq!(overdue(&[running(LoopKind::Deploy, i64::MIN)], i64::MAX, &D), Some(LoopKind::Deploy), "no overflow");
+    }
+
+    #[test]
+    fn the_overdue_check_uses_each_loops_own_deadline() {
+        let all = [running(LoopKind::Deploy, 0), running(LoopKind::Merge, 0), running(LoopKind::Intake, 0), running(LoopKind::Implement, 0)];
+        assert_eq!(overdue(&all, 10, &D), None);
+        assert_eq!(overdue(&all, 11, &D), Some(LoopKind::Deploy));
+        assert_eq!(overdue(&all[1..], 20, &D), None);
+        assert_eq!(overdue(&all[1..], 21, &D), Some(LoopKind::Merge));
+        assert_eq!(overdue(&all[2..], 31, &D), Some(LoopKind::Intake));
+        assert_eq!(overdue(&all[3..], 40, &D), None);
+        assert_eq!(overdue(&all[3..], 41, &D), Some(LoopKind::Implement));
+    }
+
+    type Calls = Arc<Mutex<Vec<i32>>>;
+
+    fn recorder() -> (Calls, Box<dyn Fn(i32) + Send>) {
+        let calls = Arc::new(Mutex::new(Vec::new()));
+        let c = calls.clone();
+        (calls, Box::new(move |code| c.lock().unwrap().push(code)))
+    }
+
+    fn now() -> i64 {
+        1_000_000
+    }
+
+    #[test]
+    fn the_watchdog_calls_exit_70_and_records_the_timeout() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("w.db");
+        let store = Store::open(&db).unwrap();
+        let slots = new_slots();
+        slots.lock().unwrap()[crate::daemon::worker::slot(LoopKind::Merge)] = running(LoopKind::Merge, 0);
+        let (calls, exit) = recorder();
+        let handle = spawn_watchdog(db, slots, D, now, Arc::new(AtomicBool::new(false)), exit);
+        handle.join().unwrap(); // it ends by itself after the exit
+        assert_eq!(*calls.lock().unwrap(), vec![70]);
+        assert_eq!(store.loop_state(LoopKind::Merge).unwrap().unwrap().consecutive_timeouts, 1);
+    }
+
+    #[test]
+    fn the_watchdog_does_not_exit_for_a_run_within_its_deadline() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("w.db");
+        let _store = Store::open(&db).unwrap();
+        let slots = new_slots();
+        slots.lock().unwrap()[0] = running(LoopKind::Deploy, now());
+        let (calls, exit) = recorder();
+        let stop = Arc::new(AtomicBool::new(false));
+        let handle = spawn_watchdog(db, slots, D, now, stop.clone(), exit);
+        std::thread::sleep(Duration::from_millis(1300)); // one full check has happened
+        let began = Instant::now();
+        stop.store(true, Ordering::SeqCst);
+        handle.join().unwrap();
+        assert!(began.elapsed() < Duration::from_millis(500), "stop is prompt");
+        assert!(calls.lock().unwrap().is_empty());
+    }
+}
