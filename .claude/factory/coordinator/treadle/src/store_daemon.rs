@@ -211,6 +211,23 @@ impl Store {
         Ok(u32::try_from(wakeups + deliveries).unwrap_or(u32::MAX))
     }
 
+    /// Whether `source` has already delivered `id` (read-only: the receiver records the id only after it has queued the
+    /// wake-ups, so a failed attempt leaves the sender's retry free to succeed).
+    #[cfg_attr(not(test), expect(dead_code))] // the daemon's receiver calls it
+    pub fn has_delivery(&self, source: Source, id: &str) -> Result<bool, StoreError> {
+        Ok(self.db.prepare("SELECT 1 FROM deliveries WHERE source = ?1 AND id = ?2")?.exists(params![source.name(), id])?)
+    }
+
+    /// Notes that `source` delivered something at `now` (`hook_sources.last_delivery`).
+    #[cfg_attr(not(test), expect(dead_code))] // the daemon's receiver calls it
+    pub fn touch_hook_source(&self, source: Source, now: i64) -> Result<(), StoreError> {
+        self.db.execute(
+            "INSERT INTO hook_sources (source, last_delivery) VALUES (?1, ?2) ON CONFLICT(source) DO UPDATE SET last_delivery = excluded.last_delivery",
+            params![source.name(), now],
+        )?;
+        Ok(())
+    }
+
     /// Notes a webhook delivery; `true` when it is new, `false` when the source sent that id before.
     #[cfg_attr(not(test), expect(dead_code))] // the daemon's receiver calls it
     pub fn record_delivery(&self, source: Source, id: &str, now: i64) -> Result<bool, StoreError> {

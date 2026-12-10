@@ -13,3 +13,7 @@ tiny_http = "0.12.0"
 toml = "1.2.3"
 treadle-core = { version = "0.1.0", path = "../treadle-core" }
 ureq = { version = "3.5.2", features = ["json"] }
+
+[dev-dependencies]
+hmac = "0.13.0"
+sha2 = "0.11.3"
