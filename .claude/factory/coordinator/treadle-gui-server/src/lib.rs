@@ -1,5 +1,7 @@
 //! The Treadle GUI server: reads the coordinator store and answers the browser.
 
+pub mod http;
 pub mod reader;
+pub mod serve;
 #[cfg(test)]
 mod testdb;
