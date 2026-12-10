@@ -5,6 +5,7 @@ use leptos::prelude::*;
 use crate::attention::view::AttentionScreen;
 use crate::issue::view::IssueScreen;
 use crate::line::view::LineScreen;
+use crate::morning::view::MorningScreen;
 use crate::overview::view::OverviewScreen;
 use crate::shared::browser::use_route;
 use crate::shared::nav::nav_items;
@@ -24,7 +25,7 @@ pub fn App() -> impl IntoView {
 pub fn screen(route: &Route) -> AnyView {
     match route {
         Route::Overview => view! { <OverviewScreen /> }.into_any(),
-        Route::Morning => placeholder("Morning"),
+        Route::Morning => view! { <MorningScreen /> }.into_any(),
         Route::Attention => view! { <AttentionScreen /> }.into_any(),
         Route::Line(project) => view! { <LineScreen project=project.clone() /> }.into_any(),
         Route::Issue(key) => view! { <IssueScreen key=key.clone() /> }.into_any(),
