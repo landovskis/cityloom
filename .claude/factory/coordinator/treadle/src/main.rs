@@ -54,6 +54,7 @@ mod status;
 mod store;
 mod store_daemon;
 mod store_loops;
+mod store_status;
 #[cfg(test)]
 mod testutil;
 mod triage_cmd;

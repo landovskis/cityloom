@@ -20,3 +20,9 @@ pub mod panic_hook;
 
 #[cfg_attr(not(test), expect(dead_code))] // the daemon command (a later task) uses it; remove this then
 pub mod receiver;
+
+#[cfg_attr(not(test), expect(dead_code))] // the daemon command (a later task) uses it; remove this then
+pub mod silent;
+
+#[cfg_attr(not(test), expect(dead_code))] // the daemon command (a later task) uses it; remove this then
+pub mod status;
