@@ -3,7 +3,7 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::Duration;
@@ -25,6 +25,35 @@ pub trait Runner: Send + Sync {
 pub struct Running {
     pub kind: LoopKind,
     pub started: i64,
+}
+
+/// How many worker attempts are in flight, from before a row is taken until its outcome is written. The shutdown
+/// supervisor exits only when this is zero, so the process never stops between taking a row and finishing it.
+#[derive(Debug, Clone, Default)]
+pub struct InFlight(Arc<AtomicUsize>);
+
+impl InFlight {
+    pub fn new() -> InFlight {
+        InFlight::default()
+    }
+
+    /// Counts one attempt until the guard is dropped (also when unwinding).
+    pub fn guard(&self) -> InFlightGuard {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        InFlightGuard(self.0.clone())
+    }
+
+    pub fn count(&self) -> usize {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+pub struct InFlightGuard(Arc<AtomicUsize>);
+
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 /// One slot per loop kind (see [`slot`]), set while that loop runs.
@@ -96,6 +125,7 @@ pub enum Ran {
 /// ended. While the loop is backed off no row is taken. A panic in the run is caught; its payload is dropped unread,
 /// so nothing the run held reaches the store or a log. The panicked row is finished, not requeued: the same wake
 /// would panic again, and the sweep brings the work back once the back-off ends.
+#[allow(clippy::too_many_arguments)]
 pub fn run_one(
     store: &Store,
     runner: &dyn Runner,
@@ -103,8 +133,11 @@ pub fn run_one(
     now: i64,
     cfg: &DaemonConfig,
     slots: &Slots,
+    inflight: &InFlight,
     clock: &dyn Fn() -> i64,
 ) -> Result<Ran, StoreError> {
+    // Held over the whole attempt: from before the row is taken until its outcome is written (or an error returns).
+    let _attempt = inflight.guard();
     if store.loop_state(kind)?.and_then(|s| s.backoff_until).is_some_and(|until| until > now) {
         return Ok(Ran::BackedOff);
     }
@@ -161,6 +194,7 @@ pub fn spawn_workers(
     notify: Arc<Notify>,
     stop: Arc<AtomicBool>,
     slots: Slots,
+    inflight: InFlight,
     now: fn() -> i64,
 ) -> Vec<JoinHandle<()>> {
     let mut distinct: Vec<LoopKind> = Vec::new();
@@ -172,8 +206,9 @@ pub fn spawn_workers(
     distinct
         .into_iter()
         .map(|kind| {
-            let (db_path, runner, cfg, notify, stop, slots) = (db_path.clone(), runner.clone(), cfg.clone(), notify.clone(), stop.clone(), slots.clone());
-            std::thread::spawn(move || work(&db_path, kind, &*runner, &cfg, &notify, &stop, &slots, now))
+            let (db_path, runner, cfg, notify, stop, slots, inflight) =
+                (db_path.clone(), runner.clone(), cfg.clone(), notify.clone(), stop.clone(), slots.clone(), inflight.clone());
+            std::thread::spawn(move || work(&db_path, kind, &*runner, &cfg, &notify, &stop, &slots, &inflight, now))
         })
         .collect()
 }
@@ -187,14 +222,21 @@ fn work(
     notify: &Notify,
     stop: &AtomicBool,
     slots: &Slots,
+    inflight: &InFlight,
     now: fn() -> i64,
 ) {
     let mut store: Option<Store> = None;
-    while !stop.load(Ordering::SeqCst) {
+    loop {
+        // Counted before `stop` is read: the supervisor sets `stop` and then reads the count, so a worker that saw
+        // `stop` unset is already counted when the supervisor looks.
+        let attempt = inflight.guard();
+        if stop.load(Ordering::SeqCst) {
+            break;
+        }
         // Read before the queue is looked at: a notify that lands during a run makes the next wait return at once.
         let seen = notify.epoch();
         let result = match &store {
-            Some(s) => run_one(s, runner, kind, now(), cfg, slots, &now),
+            Some(s) => run_one(s, runner, kind, now(), cfg, slots, inflight, &now),
             None => match Store::open(db_path) {
                 Ok(s) => {
                     store = Some(s);
@@ -203,6 +245,7 @@ fn work(
                 Err(e) => Err(e),
             },
         };
+        drop(attempt);
         match result {
             Ok(Ran::Idle | Ran::BackedOff) => {
                 notify.wait_since(seen, POLL);
@@ -277,7 +320,7 @@ mod tests {
     }
 
     fn step(store: &Store, r: &dyn Runner, kind: LoopKind, now: i64, slots: &Slots) -> Ran {
-        run_one(store, r, kind, now, &DaemonConfig::default(), slots, &|| now).unwrap()
+        run_one(store, r, kind, now, &DaemonConfig::default(), slots, &InFlight::new(), &|| now).unwrap()
     }
 
     fn real_now() -> i64 {
@@ -432,7 +475,7 @@ mod tests {
     impl Spawned {
         fn start(path: PathBuf, kinds: &[LoopKind], runner: Arc<dyn Runner>) -> Spawned {
             let (stop, notify) = (Arc::new(AtomicBool::new(false)), Arc::new(Notify::new()));
-            let handles = spawn_workers(path, kinds, runner, DaemonConfig::default(), notify.clone(), stop.clone(), new_slots(), real_now);
+            let handles = spawn_workers(path, kinds, runner, DaemonConfig::default(), notify.clone(), stop.clone(), new_slots(), InFlight::new(), real_now);
             Spawned { handles, stop, notify }
         }
 
@@ -502,7 +545,7 @@ mod tests {
         enqueue(&s, LoopKind::Merge, None, 0);
         let r = Arc::new(fake(|_, _| panic!("a stopped worker must not run")));
         let (stop, notify) = (Arc::new(AtomicBool::new(true)), Arc::new(Notify::new()));
-        let handles = spawn_workers(path, &[LoopKind::Merge], r, DaemonConfig::default(), notify, stop, new_slots(), real_now);
+        let handles = spawn_workers(path, &[LoopKind::Merge], r, DaemonConfig::default(), notify, stop, new_slots(), InFlight::new(), real_now);
         for h in handles {
             h.join().unwrap();
         }
@@ -567,5 +610,76 @@ mod tests {
         let start = Instant::now();
         w.stop();
         assert!(start.elapsed() < Duration::from_millis(300), "{:?}", start.elapsed());
+    }
+
+    fn attempt(store: &Store, r: &dyn Runner, inflight: &InFlight) -> Result<Ran, StoreError> {
+        run_one(store, r, LoopKind::Merge, 100, &DaemonConfig::default(), &new_slots(), inflight, &|| 100)
+    }
+
+    #[test]
+    fn the_in_flight_guard_covers_take_through_finish() {
+        let (_d, _p, s) = open();
+        let inflight = InFlight::new();
+        assert_eq!(inflight.count(), 0);
+
+        // During the run, and back to zero once run_one returns.
+        enqueue(&s, LoopKind::Merge, None, 100);
+        let (during, i2) = (Arc::new(AtomicUsize::new(99)), inflight.clone());
+        let d2 = during.clone();
+        let r = fake(move |_, _| {
+            d2.store(i2.count(), Ordering::SeqCst);
+            LoopOutcome::Ok { changed: false }
+        });
+        assert_eq!(attempt(&s, &r, &inflight).unwrap(), Ran::Done);
+        assert_eq!(during.load(Ordering::SeqCst), 1);
+        assert_eq!(inflight.count(), 0);
+
+        // After a panicking run.
+        enqueue(&s, LoopKind::Merge, None, 100);
+        let r = fake(|_, _| panic!("boom"));
+        assert_eq!(attempt(&s, &r, &inflight).unwrap(), Ran::Panicked);
+        assert_eq!(inflight.count(), 0);
+
+        // After a store error while recording the outcome: the runner breaks the table the outcome is written to.
+        // (A fresh store: the panic above backed the loop off.)
+        let (_d2, path, s) = open();
+        enqueue(&s, LoopKind::Merge, None, 100);
+        let r = fake(move |_, _| {
+            let db = rusqlite::Connection::open(&path).unwrap();
+            db.execute_batch("ALTER TABLE daemon_loops RENAME TO daemon_loops_gone").unwrap();
+            LoopOutcome::Ok { changed: false }
+        });
+        assert!(attempt(&s, &r, &inflight).is_err());
+        assert_eq!(inflight.count(), 0, "an error path releases the guard");
+    }
+
+    #[test]
+    fn an_idle_worker_does_not_hold_the_guard_for_long() {
+        let (_d, _p, s) = open();
+        let inflight = InFlight::new();
+        let r = fake(|_, _| panic!("no row, no run"));
+        assert_eq!(attempt(&s, &r, &inflight).unwrap(), Ran::Idle);
+        assert_eq!(inflight.count(), 0);
+        // And a worker thread that is waiting on an empty queue holds nothing.
+        let (_d2, path, _s2) = open();
+        let (stop, inflight) = (Arc::new(AtomicBool::new(false)), InFlight::new());
+        let handles = spawn_workers(
+            path,
+            &[LoopKind::Merge],
+            Arc::new(fake(|_, _| LoopOutcome::Ok { changed: false })),
+            DaemonConfig::default(),
+            Arc::new(Notify::new()),
+            stop.clone(),
+            new_slots(),
+            inflight.clone(),
+            real_now,
+        );
+        std::thread::sleep(Duration::from_millis(300));
+        assert_eq!(inflight.count(), 0);
+        stop.store(true, Ordering::SeqCst);
+        for h in handles {
+            h.join().unwrap();
+        }
+        assert_eq!(inflight.count(), 0);
     }
 }

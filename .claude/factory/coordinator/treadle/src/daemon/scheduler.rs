@@ -159,7 +159,7 @@ mod tests {
     use std::time::Instant;
 
     use super::*;
-    use crate::daemon::worker::{Runner, new_slots, spawn_workers};
+    use crate::daemon::worker::{InFlight, Runner, new_slots, spawn_workers};
     use crate::loops::LoopOutcome;
 
     const NOW: Window = Window { delay: 0, cap: 0 };
@@ -361,7 +361,7 @@ mod tests {
         let loops = [LoopKind::Deploy, LoopKind::Merge, LoopKind::Intake];
         let runner = Arc::new(Recorder(Mutex::new(Vec::new())));
         let (stop, notify) = (Arc::new(AtomicBool::new(false)), Arc::new(Notify::new()));
-        let workers = spawn_workers(path.clone(), &loops, runner.clone(), cfg(), notify.clone(), stop.clone(), new_slots(), real_now);
+        let workers = spawn_workers(path.clone(), &loops, runner.clone(), cfg(), notify.clone(), stop.clone(), new_slots(), InFlight::new(), real_now);
         let scheduler = spawn_scheduler(path, loops.to_vec(), cfg(), Arc::new(SystemClock::new()), notify.clone(), stop.clone());
 
         wait_until("a run of every loop", || runner.0.lock().unwrap().len() >= 3);

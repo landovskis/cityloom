@@ -141,11 +141,13 @@ mod tests {
     #[test]
     fn stopping_stops_taking_rows_but_lets_a_run_finish() {
         static SIG: AtomicU32 = AtomicU32::new(0);
-        static BUSY: AtomicBool = AtomicBool::new(true);
+        let inflight = crate::daemon::worker::InFlight::new();
+        let guard = inflight.guard();
         let stop = Arc::new(AtomicBool::new(false));
         let notify = Arc::new(Notify::new());
         let (calls, exit) = recorder();
-        let drained: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(|| !BUSY.load(Ordering::SeqCst));
+        let i2 = inflight.clone();
+        let drained: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || i2.count() == 0);
         let handle = spawn_supervisor(stop.clone(), notify.clone(), Duration::from_secs(3600), exit, || SIG.load(Ordering::SeqCst), drained);
         std::thread::sleep(Duration::from_millis(250));
         assert!(!stop.load(Ordering::SeqCst), "nothing happens before a signal");
@@ -155,7 +157,7 @@ mod tests {
         std::thread::sleep(Duration::from_millis(300));
         assert!(calls.lock().unwrap().is_empty(), "the run in progress is not cut short");
         assert!(!sandbox::interrupted(), "one signal does not interrupt");
-        BUSY.store(false, Ordering::SeqCst);
+        drop(guard);
         handle.join().unwrap();
         assert_eq!(*calls.lock().unwrap(), vec![0]);
     }
@@ -204,6 +206,30 @@ mod tests {
         assert_eq!(*calls.lock().unwrap(), vec![0]);
         assert!(stop.load(Ordering::SeqCst));
         assert!(!sandbox::interrupted(), "a clean stop never interrupts");
+    }
+
+    #[test]
+    fn a_clean_stop_waits_for_the_guard_not_just_the_slot() {
+        use crate::daemon::worker::{InFlight, new_slots};
+        let slots = new_slots(); // every slot is empty throughout
+        let inflight = InFlight::new();
+        let guard = inflight.guard();
+        let (calls, exit) = recorder();
+        let i2 = inflight.clone();
+        let s2 = slots.clone();
+        let drained: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || {
+            let _ = &s2; // the slots are not what drained reads
+            i2.count() == 0
+        });
+        let stop = Arc::new(AtomicBool::new(false));
+        let handle = spawn_supervisor(stop.clone(), Arc::new(Notify::new()), Duration::from_secs(3600), exit, || 1, drained);
+        wait_until("stop", || stop.load(Ordering::SeqCst));
+        std::thread::sleep(Duration::from_millis(350));
+        assert!(slots.lock().unwrap().iter().all(Option::is_none));
+        assert!(calls.lock().unwrap().is_empty(), "a run is in flight, so the process stays");
+        drop(guard);
+        handle.join().unwrap();
+        assert_eq!(*calls.lock().unwrap(), vec![0]);
     }
 
     #[test]
