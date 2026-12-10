@@ -11,7 +11,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use treadle_core::hooks::{Expect, Reject, Source, map_github, map_linear, verify_github, verify_linear};
-use treadle_core::wake::{Reason, Window};
+use treadle_core::wake::{LoopKind, Reason, Window};
 
 use crate::config_daemon::HooksConfig;
 use crate::daemon::scheduler::Clock;
@@ -36,6 +36,8 @@ pub struct Accept {
     pub repo: String,
     pub linear_projects: Vec<String>,
     pub window: Window,
+    /// The loops the daemon runs. A wake-up for any other loop (a skill-owned one) is dropped: it is never woken.
+    pub kinds: Vec<LoopKind>,
 }
 
 /// Where the receiver's one line per delivery goes. The daemon passes its own log, so a test can read every line.
@@ -421,6 +423,8 @@ fn process(ctx: &Ctx, store: &Store, req: &mut tiny_http::Request) -> Answer {
         Source::Linear => map_linear(&body, &expect),
     };
     let reason = if source == Source::Github { Reason::Github } else { Reason::Linear };
+    // Still a 200 with the delivery recorded: only the wake-ups of loops this daemon does not run are dropped.
+    let wakes: Vec<_> = wakes.into_iter().filter(|w| ctx.accept.kinds.contains(&w.kind)).collect();
     let queued = !wakes.is_empty();
     let stored = wakes
         .into_iter()
@@ -464,6 +468,7 @@ mod tests {
     const NOW: i64 = 1_796_904_000; // the fixtures' webhookTimestamp, in seconds
     const W: Window = Window { delay: 3, cap: 30 };
 
+    const ALL: [LoopKind; 4] = [LoopKind::Deploy, LoopKind::Merge, LoopKind::Intake, LoopKind::Implement];
     const PUSH_MAIN: &str = include_str!("../../tests/fixtures/hooks/github_push_main.json");
     const PR: &str = include_str!("../../tests/fixtures/hooks/github_pull_request.json");
     const L_COMMENT: &str = include_str!("../../tests/fixtures/hooks/linear_comment_create.json");
@@ -506,6 +511,10 @@ mod tests {
         }
 
         fn with_limits(capture: bool, limits: Limits) -> Harness {
+            Harness::with_setup(capture, limits, ALL.to_vec())
+        }
+
+        fn with_setup(capture: bool, limits: Limits, kinds: Vec<LoopKind>) -> Harness {
             let dir = tempfile::tempdir().unwrap();
             let db = dir.path().join("state").join("t.db");
             crate::store::Store::open(&db).unwrap();
@@ -524,7 +533,7 @@ mod tests {
             let logs = Arc::new(Mutex::new(Vec::new()));
             let sink = logs.clone();
             let log: LogFn = Arc::new(move |l| sink.lock().unwrap().push(l));
-            let accept = Accept { repo: "landovskis/cityloom".to_string(), linear_projects: vec!["proj-1".to_string()], window: W };
+            let accept = Accept { repo: "landovskis/cityloom".to_string(), linear_projects: vec!["proj-1".to_string()], window: W, kinds };
             let secrets = Secrets { github: GH_SECRET.to_vec(), linear: LIN_SECRET.to_vec() };
             let rx = start_with(&cfg, secrets, &db, notify.clone(), clock.clone(), accept, log, limits).unwrap();
             let agent: ureq::Agent = ureq::Agent::config_builder().http_status_as_error(false).build().into();
@@ -615,6 +624,25 @@ mod tests {
         assert_eq!(h.count("deliveries"), 1);
         assert_eq!(h.notify.epoch(), seen);
         assert!(h.log_lines()[1].ends_with("-> duplicate"));
+    }
+
+    #[test]
+    fn a_wake_for_a_loop_not_run_is_dropped_but_the_delivery_is_recorded() {
+        // A push to main wakes merge, deploy and implement; this daemon runs only merge.
+        let h = Harness::with_setup(false, Limits::DEFAULT, vec![LoopKind::Merge]);
+        assert_eq!(h.github("push", "d-1", PUSH_MAIN), 200);
+        assert_eq!(h.count("deliveries"), 1);
+        let kinds: Vec<String> =
+            Connection::open(&h.db).unwrap().prepare("SELECT kind FROM wakeups").unwrap().query_map([], |r| r.get(0)).unwrap().map(Result::unwrap).collect();
+        assert_eq!(kinds, vec!["merge".to_string()], "only the loop the daemon runs was woken");
+        // A delivery that wakes only loops not run queues nothing, still 200 and recorded.
+        let h = Harness::with_setup(false, Limits::DEFAULT, vec![LoopKind::Deploy]);
+        let seen = h.notify.epoch();
+        assert_eq!(h.linear("l-1", L_COMMENT), 200);
+        assert_eq!(h.count("wakeups"), 0);
+        assert_eq!(h.count("deliveries"), 1);
+        assert_eq!(h.notify.epoch(), seen, "nothing to wake");
+        assert!(h.log_lines().last().unwrap().ends_with("-> nothing to queue"));
     }
 
     #[test]
@@ -882,7 +910,7 @@ mod tests {
             silent_secs: 1800,
             capture: false,
         };
-        let accept = Accept { repo: "a/b".to_string(), linear_projects: vec![], window: W };
+        let accept = Accept { repo: "a/b".to_string(), linear_projects: vec![], window: W, kinds: ALL.to_vec() };
         let secrets = Secrets { github: b"g".to_vec(), linear: b"l".to_vec() };
         let rx = start(&cfg, secrets, &db, Arc::new(Notify::new()), Arc::new(FakeClock(AtomicI64::new(NOW))), accept, Arc::new(|_| {})).unwrap();
         let addr = rx.addr;

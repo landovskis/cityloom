@@ -196,6 +196,19 @@ impl Store {
         Ok(u32::try_from(requeued).unwrap_or(u32::MAX))
     }
 
+    /// At daemon start: marks done every unfinished row (queued or taken) of the loops the daemon does not run, such as
+    /// one whose owner went back to the skill, so it is never run or woken. Other kinds' rows are untouched. Returns
+    /// how many were retired.
+    pub fn retire_unrun(&self, run: &[LoopKind], now: i64) -> Result<u32, StoreError> {
+        let mut retired = 0usize;
+        for kind in [LoopKind::Deploy, LoopKind::Merge, LoopKind::Intake, LoopKind::Implement] {
+            if !run.contains(&kind) {
+                retired += self.db.execute("UPDATE wakeups SET done_at = ?1 WHERE kind = ?2 AND done_at IS NULL", params![now, kind.name()])?;
+            }
+        }
+        Ok(u32::try_from(retired).unwrap_or(u32::MAX))
+    }
+
     /// Deletes done wake-ups finished, and delivery keys received, before `cutoff`. Returns the rows deleted.
     pub fn purge_older_than(&self, cutoff: i64) -> Result<u32, StoreError> {
         let tx = rusqlite::Transaction::new_unchecked(&self.db, TransactionBehavior::Immediate)?;

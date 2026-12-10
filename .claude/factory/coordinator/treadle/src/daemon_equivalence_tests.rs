@@ -560,8 +560,8 @@ fn clean_duplicated_and_dropped_deliveries_reach_the_same_end_state() {
     // Dropped: 4 start + 2 (the PR) + 2 (Linear) + 4 for the sweep.
     assert_eq!(dropped.runs, 12);
 
-    // A loop the daemon does not run (skill-owned) can still be woken by the receiver: its row sits untaken and is
-    // never run, and the loops that do run reach the same end state without it.
+    // A loop the daemon does not run (skill-owned) is never woken: the receiver queues nothing for it, and the loops
+    // that do run reach the same end state without it.
     let rig = Rig::new();
     let kinds = [LoopKind::Merge, LoopKind::Implement, LoopKind::Intake];
     let booted = rig.boot(&kinds, Hooks::On { capture: false });
@@ -574,7 +574,7 @@ fn clean_duplicated_and_dropped_deliveries_reach_the_same_end_state() {
     }
     std::thread::sleep(Duration::from_millis(1500));
     assert_eq!(rig.world.runs_of(LoopKind::Deploy), 0, "a loop without a worker never runs");
-    assert_eq!(rig.store().unfinished_wakeups(LoopKind::Deploy).unwrap(), 1, "its row waits, untaken");
+    assert_eq!(rig.store().unfinished_wakeups(LoopKind::Deploy).unwrap(), 0, "no row is queued for it");
     assert!(!rig.world.writes().contains(&"deploy:main".to_string()));
     let mut want = expected_writes();
     want.remove("deploy:main");

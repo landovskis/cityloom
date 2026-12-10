@@ -359,6 +359,10 @@ pub fn assemble(opts: AssembleOpts) -> Result<Daemon, StartError> {
     if requeued > 0 {
         log(&format!("{requeued} wake-up(s) a stopped daemon had taken run again, once"));
     }
+    let retired = store.retire_unrun(&kinds, started)?;
+    if retired > 0 {
+        log(&format!("{retired} queued wake-up(s) of loops this daemon does not run were retired"));
+    }
     store.purge_older_than(started.saturating_sub(KEEP_SECS))?;
     store.record_daemon_start(started, &version, pid)?;
     drop(store);
@@ -377,7 +381,7 @@ pub fn assemble(opts: AssembleOpts) -> Result<Daemon, StartError> {
         match read_secrets(&h.cfg) {
             Err(why) => log(&format!("the webhook receiver is not started: {why}; the loops still run on the sweep")),
             Ok(secrets) => {
-                let accept = Accept { repo: h.repo, linear_projects: h.linear_projects, window };
+                let accept = Accept { repo: h.repo, linear_projects: h.linear_projects, window, kinds: kinds.clone() };
                 // The receiver's lines already name the daemon; the log adds its own prefix.
                 let receiver_log = log.clone();
                 let rx_log: receiver::LogFn = Arc::new(move |line| receiver_log(line.strip_prefix("treadle daemon: ").unwrap_or(&line)));
@@ -411,9 +415,7 @@ pub fn assemble(opts: AssembleOpts) -> Result<Daemon, StartError> {
         signals,
         Arc::new(move || drained_inflight.count() == 0),
     );
-    let mut distinct = kinds;
-    distinct.dedup();
-    let loops_running = ALL.iter().filter(|k| distinct.contains(k)).count();
+    let loops_running = ALL.iter().filter(|k| kinds.contains(k)).count();
     Ok(Daemon { stop, disarm, notify, slots, receiver, loops_running, workers, scheduler, watchdog, _supervisor: supervisor, _lock: lock })
 }
 
@@ -843,18 +845,42 @@ mod tests {
         assert_eq!(eligibility.run, vec![LoopKind::Deploy]);
         assert_eq!(eligibility.skipped.len(), 3);
 
-        let runner = Recorder::ok();
-        let daemon = start(&rig, &eligibility.run, runner.clone());
-        // A webhook-style wake for a skill-owned loop is queued by the receiver, and no worker exists to take it.
+        // A row left from when the skill did not yet own the merge loop: retired at start, never run.
         let store = Store::open(&rig.db()).unwrap();
         let wake = |kind| Wake { kind, project: None, issue: None, reason: Reason::Github };
         store.enqueue(wake(LoopKind::Merge), real_now(), Window { delay: 0, cap: 0 }).unwrap();
+        let runner = Recorder::ok();
+        let daemon = start(&rig, &eligibility.run, runner.clone());
         daemon.notify.notify();
         wait_until("the deploy loop to run", || runner.count(LoopKind::Deploy) == 1);
         std::thread::sleep(Duration::from_millis(1500));
         assert_eq!(runner.kinds(), vec![LoopKind::Deploy]);
-        assert_eq!(store.unfinished_wakeups(LoopKind::Merge).unwrap(), 1, "the woken row is left alone");
+        assert_eq!(store.unfinished_wakeups(LoopKind::Merge).unwrap(), 0, "no row is queued for a loop the daemon does not run");
         assert_eq!(store.unfinished_wakeups(LoopKind::Intake).unwrap(), 0, "the sweep never queued the skill's loops");
+        daemon.stop_and_join();
+    }
+
+    #[test]
+    fn rows_for_loops_not_run_are_retired_at_start() {
+        let rig = Rig::new();
+        let now = real_now();
+        let w = Window { delay: 0, cap: 0 };
+        let wake = |kind| Wake { kind, project: None, issue: None, reason: Reason::Manual };
+        {
+            let store = Store::open(&rig.db()).unwrap();
+            store.enqueue(wake(LoopKind::Merge), now, w).unwrap(); // queued
+            store.enqueue(wake(LoopKind::Intake), now, w).unwrap();
+            assert!(store.take_due(LoopKind::Intake, now).unwrap().is_some()); // taken
+            store.enqueue(wake(LoopKind::Deploy), now, w).unwrap(); // a loop that runs
+        }
+        let runner = Recorder::ok();
+        let daemon = start(&rig, &[LoopKind::Deploy], runner.clone());
+        assert!(rig.log().contains("2 queued wake-up(s) of loops this daemon does not run were retired"), "{}", rig.log());
+        let store = Store::open_read_only(&rig.db()).unwrap();
+        assert_eq!(store.unfinished_wakeups(LoopKind::Merge).unwrap(), 0);
+        assert_eq!(store.unfinished_wakeups(LoopKind::Intake).unwrap(), 0);
+        wait_until("the deploy row to run", || runner.count(LoopKind::Deploy) >= 1);
+        assert_eq!(runner.reasons(LoopKind::Deploy)[0], Reason::Manual, "the running loop's own row was kept");
         daemon.stop_and_join();
     }
 
