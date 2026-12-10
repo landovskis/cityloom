@@ -263,6 +263,14 @@ launchctl bootout gui/$(id -u)/app.cityloom.treadle.gui
 
 Then open `http://127.0.0.1:<port>/`.
 
+To look at the GUI without a real store, write a fixture database and a matching config (it refuses to overwrite a file,
+reads nothing real, and `--stale` makes the newest decision two hours old):
+
+```
+cargo run -p treadle-gui-server --example make_fixture --features test-support -- /path/fixture.db
+treadle-gui --config /path/treadle-gui.fixture.toml
+```
+
 Security:
 
 - Loopback only; the `Host` and `Origin` headers are checked, and a request with another one is refused.
