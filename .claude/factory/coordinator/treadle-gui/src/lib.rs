@@ -4,6 +4,7 @@
 //! is a folder (`overview`, later `line`, `issue`, ...) with its own `vm` (DOM-free, tested natively)
 //! and `view` (thin Leptos functions over the view-model that decide nothing).
 
+pub mod line;
 pub mod overview;
 pub mod shared;
 

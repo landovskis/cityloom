@@ -2,6 +2,7 @@
 
 use leptos::prelude::*;
 
+use crate::line::view::LineScreen;
 use crate::overview::view::OverviewScreen;
 use crate::shared::browser::use_route;
 use crate::shared::nav::nav_items;
@@ -17,13 +18,13 @@ pub fn App() -> impl IntoView {
     }
 }
 
-/// The screen for a route. Tasks 11-13 replace the placeholders here, one arm each.
+/// The screen for a route. Tasks 12-13 replace the placeholders here, one arm each.
 pub fn screen(route: &Route) -> AnyView {
     match route {
         Route::Overview => view! { <OverviewScreen /> }.into_any(),
         Route::Morning => placeholder("Morning"),
         Route::Attention => placeholder("Attention"),
-        Route::Line(_) => placeholder("Line"),
+        Route::Line(project) => view! { <LineScreen project=project.clone() /> }.into_any(),
         Route::Issue(_) => placeholder("Issue"),
         Route::Health => placeholder("Health"),
     }

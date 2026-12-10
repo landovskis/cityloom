@@ -87,10 +87,11 @@ pub fn use_route() -> RwSignal<Route> {
 
 /// Polls `path` every `POLL_SECS` while the page is visible, and at once when it becomes visible.
 /// The timer and listener stop when the calling screen is torn down.
-pub fn use_feed<T>(path: &'static str) -> RwSignal<Feed<T>>
+pub fn use_feed<T>(path: impl Into<String>) -> RwSignal<Feed<T>>
 where
     T: DeserializeOwned + Send + Sync + 'static,
 {
+    let path: String = path.into();
     let feed = RwSignal::new(Feed::<T>::default());
     let schedule = Rc::new(RefCell::new(Schedule::default()));
 
@@ -98,8 +99,9 @@ where
         let schedule = schedule.clone();
         Rc::new(move || {
             let schedule = schedule.clone();
+            let path = path.clone();
             spawn_local(async move {
-                let body = BrowserApi.get_json(path).await;
+                let body = BrowserApi.get_json(&path).await;
                 // The screen may have gone while the request ran: then there is nowhere to put it.
                 let _ = feed.try_update(|f| f.apply(body, BrowserClock.now_secs()));
                 schedule.borrow_mut().finished();

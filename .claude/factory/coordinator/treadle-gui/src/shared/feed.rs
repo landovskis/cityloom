@@ -21,12 +21,13 @@ pub struct Feed<T> {
     data: Option<T>,
     /// When `data` was fetched (Unix seconds).
     fetched_at: Option<i64>,
-    failed: bool,
+    /// Why the newest poll failed, `None` after a good one.
+    failure: Option<ApiFailure>,
 }
 
 impl<T> Default for Feed<T> {
     fn default() -> Self {
-        Feed { data: None, fetched_at: None, failed: false }
+        Feed { data: None, fetched_at: None, failure: None }
     }
 }
 
@@ -35,8 +36,8 @@ impl<T: DeserializeOwned> Feed<T> {
     /// notice; a failure (including a body that is not the expected JSON) keeps the last data.
     pub fn apply(&mut self, body: Result<String, ApiFailure>, now: i64) {
         match body.and_then(|text| serde_json::from_str::<T>(&text).map_err(|_| ApiFailure::Malformed)) {
-            Ok(data) => *self = Feed { data: Some(data), fetched_at: Some(now), failed: false },
-            Err(_) => self.failed = true,
+            Ok(data) => *self = Feed { data: Some(data), fetched_at: Some(now), failure: None },
+            Err(failure) => self.failure = Some(failure),
         }
     }
 }
@@ -46,11 +47,14 @@ impl<T> Feed<T> {
         self.data.as_ref()
     }
 
+    /// True when the newest poll got a 404 (the thing asked for does not exist).
+    pub fn not_found(&self) -> bool {
+        self.failure == Some(ApiFailure::Status(404))
+    }
+
     /// The notice for the newest failed poll, `None` after a good one.
     pub fn notice(&self) -> Option<String> {
-        if !self.failed {
-            return None;
-        }
+        self.failure.as_ref()?;
         Some(match self.fetched_at {
             Some(at) => format!("{UNREACHABLE} Showing the last data from {}.", time::hhmm(at)),
             None => format!("{UNREACHABLE} Nothing has loaded yet."),
@@ -142,6 +146,19 @@ mod tests {
         feed.apply(Err(ApiFailure::Unreachable), 100);
         assert_eq!(feed.data(), None);
         assert_eq!(feed.notice().as_deref(), Some("Could not reach the line's store. Nothing has loaded yet."));
+    }
+
+    #[test]
+    fn a_404_is_remembered_until_a_good_poll() {
+        let mut feed = Feed::<Sample>::default();
+        assert!(!feed.not_found());
+        feed.apply(Err(ApiFailure::Status(404)), 100);
+        assert!(feed.not_found());
+        feed.apply(Err(ApiFailure::Status(500)), 105);
+        assert!(!feed.not_found());
+        feed.apply(Err(ApiFailure::Status(404)), 110);
+        feed.apply(Ok("{\"n\":1}".into()), 115);
+        assert!(!feed.not_found());
     }
 
     #[test]

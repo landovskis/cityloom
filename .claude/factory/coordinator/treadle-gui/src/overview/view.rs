@@ -54,7 +54,9 @@ fn ProjectCardView(card: ProjectCard) -> impl IntoView {
     };
     view! {
         <li class="card">
-            <h3 class="title">{show(&card.name)}</h3>
+            <h3 class="title">
+                <a href=card.href.clone()>{show(&card.name)}</a>
+            </h3>
             <span class="chip mono">{card.state}</span>
             <dl class="facts">
                 <dt>"Loops in flight"</dt>
@@ -190,6 +192,13 @@ mod tests {
     }
 
     #[test]
+    fn each_project_name_links_to_its_line() {
+        let h = render(&sample::overview());
+        let hrefs: Vec<_> = tags(&h, "a").iter().filter_map(|t| attr(t, "href")).filter(|h| h.starts_with("#/line/")).collect();
+        assert_eq!(hrefs, ["#/line/cityloom", "#/line/forge", "#/line/tools"]);
+    }
+
+    #[test]
     fn each_project_card_shows_its_numbers_and_what_is_running() {
         let h = render(&sample::overview());
         assert_eq!(tags(&h, "li").iter().filter(|t| attr(t, "class") == Some("card")).count(), 3);
@@ -210,7 +219,7 @@ mod tests {
     #[test]
     fn waiting_rows_link_to_the_issue_and_show_title_or_key() {
         let h = render(&sample::overview());
-        let hrefs: Vec<_> = tags(&h, "a").iter().filter_map(|t| attr(t, "href")).collect();
+        let hrefs: Vec<_> = tags(&h, "a").iter().filter_map(|t| attr(t, "href")).filter(|h| h.starts_with("#/issue/")).collect();
         assert_eq!(hrefs, ["#/issue/CLM-904", "#/issue/CLM-901", "#/issue/TOOLS-6"]);
         let titles = texts(&h, "span", "title");
         assert!(titles.contains(&"Widen the street editor".to_string()));
@@ -223,8 +232,8 @@ mod tests {
         let h = render(&sample::overview());
         assert_eq!(h.matches("Approve on GitHub").count(), 2);
         assert_eq!(tags(&h, "button").len() + tags(&h, "form").len() + tags(&h, "input").len(), 0);
-        // Every link is an in-app issue link; none leads away.
-        assert!(tags(&h, "a").iter().all(|t| attr(t, "href").is_some_and(|h| h.starts_with("#/issue/"))));
+        // Every link is an in-app link (an issue or a project's line); none leads away.
+        assert!(tags(&h, "a").iter().all(|t| attr(t, "href").is_some_and(|h| h.starts_with("#/issue/") || h.starts_with("#/line/"))));
         let notes = texts(&h, "span", "note mono");
         assert_eq!(notes, ["Approve on GitHub", "Approve on GitHub"]);
     }
