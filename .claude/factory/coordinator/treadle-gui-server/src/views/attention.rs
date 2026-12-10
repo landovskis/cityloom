@@ -2,7 +2,7 @@
 
 use treadle_api::{Attention, AttentionRow, Link, Owner, PlaceName, Waiting, fresh, waits_for_person};
 
-use super::{project_name, utc, waiting_detail};
+use super::{project_name, unlisted_issues, utc, waiting_detail};
 use crate::reader::{DecisionRow, ReadError};
 use crate::router::App;
 
@@ -53,6 +53,19 @@ pub fn attention(app: &App) -> Result<Attention, ReadError> {
             key: Some(run.key.clone()),
             title: "Hidden-test judging has no result".into(),
             detail: format!("{}; try {} of {}", run.reason, run.attempt, run.of),
+            link: link("Open health", "#/health".into()),
+        });
+    }
+    let unlisted = unlisted_issues(app)?;
+    if unlisted > 0 {
+        check.push(AttentionRow {
+            key: None,
+            title: "Issues in a project this GUI is not set up for".into(),
+            detail: if unlisted == 1 {
+                "1 issue belongs to a project that is not listed in treadle-gui.toml. It is not shown anywhere else.".into()
+            } else {
+                format!("{unlisted} issues belong to a project that is not listed in treadle-gui.toml. They are not shown anywhere else.")
+            },
             link: link("Open health", "#/health".into()),
         });
     }
@@ -164,12 +177,34 @@ mod tests {
     }
 
     #[test]
-    fn a_row_of_an_unconfigured_project_is_not_listed() {
+    fn issues_of_an_unconfigured_project_are_not_listed_but_one_check_row_counts_them() {
         let dir = TempDir::new();
         let db = db(&dir);
-        put(&db, "other", "CLM-1", "WaitingForPerson", "implement", 9_900, None);
+        put(&db, "other", "CLM-1", "WaitingForPerson", "implement", 9_900, Some("secret title"));
         put(&db, "other", "CLM-2", "Banana", "intake", 9_900, None);
         let a = body(&app(&dir));
-        assert!(a.decide.is_empty() && a.check.is_empty() && a.no_action.is_empty());
+        assert!(a.decide.is_empty() && a.no_action.is_empty());
+        assert_eq!(a.check.len(), 1);
+        let row = &a.check[0];
+        assert_eq!(row.title, "Issues in a project this GUI is not set up for");
+        assert_eq!(row.detail, "2 issues belong to a project that is not listed in treadle-gui.toml. They are not shown anywhere else.");
+        assert_eq!((row.key.as_deref(), row.link.href.as_str()), (None, "#/health"));
+        let text = serde_json::to_string(&a).unwrap();
+        assert!(!text.contains("other") && !text.contains("secret title") && !text.contains("CLM-1"), "{text}");
+    }
+
+    #[test]
+    fn one_unlisted_issue_is_singular_and_none_adds_no_row() {
+        let dir = TempDir::new();
+        let db = db(&dir);
+        put(&db, "p1", "CLM-9", "WaitingForPerson", "implement", 9_900, None);
+        assert!(body(&app(&dir)).check.is_empty());
+        put(&db, "other", "CLM-1", "Plan", "intake", 9_900, None);
+        // An older row of the same issue must not count twice.
+        put(&db, "other", "CLM-1", "Plan", "intake", 9_000, None);
+        let a = body(&app(&dir));
+        assert_eq!(a.check.len(), 1);
+        assert_eq!(a.check[0].detail, "1 issue belongs to a project that is not listed in treadle-gui.toml. It is not shown anywhere else.");
+        assert_eq!(a.decide.len(), 1, "waiting rows of configured projects stay");
     }
 }

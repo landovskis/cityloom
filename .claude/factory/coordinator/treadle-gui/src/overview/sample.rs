@@ -43,5 +43,6 @@ pub fn overview() -> Overview {
                 detail: "PR 9 is awaiting approval".into(),
             },
         ],
+        unlisted_issues: 0,
     }
 }

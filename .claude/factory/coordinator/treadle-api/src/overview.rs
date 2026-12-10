@@ -10,6 +10,9 @@ pub struct Overview {
     pub projects: Vec<ProjectSummary>,
     pub limits: Limits,
     pub waiting: Vec<WaitingRow>,
+    /// Issues of projects the GUI configuration does not list. Older JSON without it reads as 0.
+    #[serde(default)]
+    pub unlisted_issues: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

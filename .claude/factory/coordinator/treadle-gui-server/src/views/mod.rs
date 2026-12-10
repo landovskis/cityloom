@@ -45,6 +45,12 @@ pub(crate) fn project_name<'a>(app: &'a App, row: &DecisionRow) -> Option<&'a st
     app.config.projects.iter().find(|p| p.linear_project_id == row.project_id).map(|p| p.name.as_str())
 }
 
+/// How many issues (latest decision of each) belong to a project this GUI is not set up for.
+pub(crate) fn unlisted_issues(app: &App) -> Result<u32, ReadError> {
+    let rows = app.reader.latest_decisions(&app.config.repo)?;
+    Ok(rows.iter().filter(|r| project_name(app, r).is_none()).count() as u32)
+}
+
 /// A moment as `YYYY-MM-DD HH:MM UTC`.
 pub(crate) fn utc(at: i64) -> String {
     let days = at.div_euclid(86_400);

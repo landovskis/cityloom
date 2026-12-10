@@ -24,6 +24,10 @@ pub struct OverviewVm {
     pub projects: Vec<ProjectCard>,
     pub limits: LimitsVm,
     pub waiting: Vec<WaitingItem>,
+    /// Said when issues belong to projects the GUI configuration does not list.
+    pub unlisted: Option<String>,
+    /// Said when no project is configured.
+    pub no_projects: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -68,6 +72,12 @@ impl OverviewVm {
         // Each project's loops count against the shared in-flight limit.
         let of = overview.limits.in_flight.of;
         OverviewVm {
+            unlisted: match overview.unlisted_issues {
+                0 => None,
+                1 => Some("1 issue is in a project this GUI is not set up for.".to_string()),
+                n => Some(format!("{n} issues are in projects this GUI is not set up for.")),
+            },
+            no_projects: overview.projects.is_empty().then_some("No projects are set up in treadle-gui.toml."),
             freshness: freshness(&overview.fresh),
             projects: overview
                 .projects
@@ -142,6 +152,25 @@ mod tests {
         assert_eq!(untitled.title, "CLM-901");
         assert_eq!((untitled.kind, untitled.approve_note), ("Approve", Some("Approve on GitHub")));
         assert_eq!(vm.waiting[2].title, HOSTILE);
+    }
+
+    #[test]
+    fn issues_of_unlisted_projects_get_a_note_and_none_gets_none() {
+        let mut overview = sample::overview();
+        assert_eq!(OverviewVm::from_api(&overview).unlisted, None);
+        overview.unlisted_issues = 1;
+        assert_eq!(OverviewVm::from_api(&overview).unlisted.as_deref(), Some("1 issue is in a project this GUI is not set up for."));
+        overview.unlisted_issues = 3;
+        assert_eq!(OverviewVm::from_api(&overview).unlisted.as_deref(), Some("3 issues are in projects this GUI is not set up for."));
+    }
+
+    #[test]
+    fn no_projects_say_so() {
+        let mut overview = sample::overview();
+        overview.projects.clear();
+        let vm = OverviewVm::from_api(&overview);
+        assert_eq!(vm.no_projects, Some("No projects are set up in treadle-gui.toml."));
+        assert_eq!(OverviewVm::from_api(&sample::overview()).no_projects, None);
     }
 
     #[test]

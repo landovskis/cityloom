@@ -57,12 +57,21 @@ mod tests {
     }
 
     #[test]
+    fn an_overview_without_unlisted_issues_still_parses_as_zero() {
+        let mut v = serde_json::to_value(Overview { fresh: fresh_sample(), projects: vec![], limits: limits(), waiting: vec![], unlisted_issues: 4 }).unwrap();
+        v.as_object_mut().unwrap().remove("unlisted_issues");
+        let back: Overview = serde_json::from_value(v).unwrap();
+        assert_eq!(back.unlisted_issues, 0);
+    }
+
+    #[test]
     fn every_type_round_trips_through_json() {
         round_trips(Overview {
             fresh: fresh_sample(),
             projects: vec![ProjectSummary { name: "cityloom".into(), paused: false, in_flight: 1, prs_awaiting: 2, waiting: 3, now: vec!["CLM-1".into()] }],
             limits: limits(),
             waiting: vec![WaitingRow { key: "CLM-2".into(), project: "cityloom".into(), title: None, what: Waiting::Decide, detail: "x".into() }],
+            unlisted_issues: 2,
         });
         round_trips(Line {
             fresh: fresh_sample(),

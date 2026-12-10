@@ -15,8 +15,12 @@ pub fn overview(app: &App) -> Result<Overview, ReadError> {
         .map(|p| ProjectSummary { name: p.name.clone(), paused: p.paused, in_flight: 0, prs_awaiting: 0, waiting: 0, now: Vec::new() })
         .collect();
     let mut waiting = Vec::new();
+    let mut unlisted_issues = 0;
     for row in &rows {
-        let Some(i) = app.config.projects.iter().position(|p| p.linear_project_id == row.project_id) else { continue };
+        let Some(i) = app.config.projects.iter().position(|p| p.linear_project_id == row.project_id) else {
+            unlisted_issues += 1;
+            continue;
+        };
         let summary = &mut projects[i];
         if in_flight(row) {
             summary.in_flight += 1;
@@ -38,7 +42,7 @@ pub fn overview(app: &App) -> Result<Overview, ReadError> {
     }
     let limits = limits(app, projects.iter().map(|p| p.in_flight).sum(), projects.iter().map(|p| p.prs_awaiting).sum())?;
     let newest = app.reader.newest_decision_at(&app.config.repo)?;
-    Ok(Overview { fresh: fresh(newest, app.now(), app.config.stale_after_secs), projects, limits, waiting })
+    Ok(Overview { fresh: fresh(newest, app.now(), app.config.stale_after_secs), projects, limits, waiting, unlisted_issues })
 }
 
 #[cfg(test)]
@@ -222,5 +226,14 @@ mod tests {
         let o = body(&app(&dir));
         assert!(o.waiting.is_empty());
         assert_eq!(o.limits.in_flight.used + o.limits.prs_awaiting.used, 0);
+        assert_eq!(o.unlisted_issues, 2);
+    }
+
+    #[test]
+    fn configured_projects_only_leave_no_unlisted_issues() {
+        let dir = TempDir::new();
+        let db = db(&dir);
+        put(&db, "p1", "CLM-1", "Plan", "intake", 100, None);
+        assert_eq!(body(&app(&dir)).unlisted_issues, 0);
     }
 }

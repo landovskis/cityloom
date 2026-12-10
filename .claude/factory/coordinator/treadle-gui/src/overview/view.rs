@@ -35,9 +35,13 @@ pub fn OverviewView(page: OverviewPage) -> impl IntoView {
 
 #[component]
 fn OverviewBody(vm: OverviewVm) -> impl IntoView {
+    let unlisted = vm.unlisted.map(|text| view! { <p class="note">{text}</p> });
+    let no_projects = vm.no_projects.map(|text| view! { <p class="muted">{text}</p> });
     view! {
         <FreshnessLine freshness=vm.freshness />
+        {unlisted}
         <h2>"Projects"</h2>
+        {no_projects}
         <ul class="cards">{vm.projects.into_iter().map(|p| view! { <ProjectCardView card=p /> }).collect_view()}</ul>
         <h2>"Limits"</h2>
         <LimitsRow limits=vm.limits />
@@ -239,6 +243,19 @@ mod tests {
         let text = said(&html(move || view! { <OverviewView page=page /> }.into_any()));
         assert!(text.contains("Could not reach the line's store. Showing the last data from 13:52."), "{text}");
         assert!(text.contains("Widen the street editor"));
+    }
+
+    #[test]
+    fn the_unlisted_note_and_the_no_projects_text_show_only_when_they_apply() {
+        let plain = said(&render(&sample::overview()));
+        assert!(!plain.contains("not set up for") && !plain.contains("No projects are set up"), "{plain}");
+        let mut o = sample::overview();
+        o.unlisted_issues = 2;
+        let text = said(&render(&o));
+        assert!(text.contains("2 issues are in projects this GUI is not set up for."), "{text}");
+        o.projects.clear();
+        let text = said(&render(&o));
+        assert!(text.contains("No projects are set up in treadle-gui.toml."), "{text}");
     }
 
     #[test]
