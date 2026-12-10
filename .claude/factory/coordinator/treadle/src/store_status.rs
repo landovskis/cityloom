@@ -2,7 +2,9 @@
 //! (`hook_sources`), the daemon's own facts (`daemon_meta`) and the count of unfinished wake-ups. Nothing here holds
 //! a payload, a secret or a webhook address.
 
-use rusqlite::{OptionalExtension, params};
+use std::path::Path;
+
+use rusqlite::{Connection, OpenFlags, OptionalExtension, params};
 use treadle_core::hooks::Source;
 use treadle_core::wake::LoopKind;
 
@@ -14,10 +16,23 @@ use crate::store::{Store, StoreError};
 pub struct HookSourceRow {
     pub last_delivery: Option<i64>,
     pub last_warned: Option<i64>,
+    /// Silent as of the last sweep: a sweep that found nothing clears it (`last_warned` is left alone).
     pub silent: bool,
 }
 
 impl Store {
+    /// Opens an existing database for reading only: it creates no folder or file, does no schema work and cannot
+    /// write. A missing file is an error. `treadle status` uses it, so it changes nothing, running daemon or not.
+    #[cfg_attr(not(test), expect(dead_code))] // `treadle status` (a later task) calls it
+    pub fn open_read_only(path: &Path) -> Result<Store, StoreError> {
+        if !path.is_file() {
+            return Err(StoreError::new(format!("no daemon database at {}", path.display())));
+        }
+        let db = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+        db.busy_timeout(crate::store::BUSY_TIMEOUT)?;
+        Ok(Store { db })
+    }
+
     /// The source's row; the default (never heard, never warned, not silent) when it has none.
     #[cfg_attr(not(test), expect(dead_code))] // the daemon's silent-source check and status call it
     pub fn hook_source(&self, source: Source) -> Result<HookSourceRow, StoreError> {

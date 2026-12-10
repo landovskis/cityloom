@@ -116,6 +116,18 @@ mod tests {
     }
 
     #[test]
+    fn a_flip_flop_of_found_nothing_found_warns_once_per_window() {
+        let (_d, _p, store) = open();
+        let first = run(&store, true, 2000, 0, 900);
+        assert_eq!(first.matches("GitHub").count(), 1, "{first}");
+        assert_eq!(run(&store, false, 2100, 0, 900), "");
+        let row = store.hook_source(Source::Github).unwrap();
+        assert_eq!((row.silent, row.last_warned), (false, Some(2000)));
+        assert_eq!(run(&store, true, 2200, 0, 900), "");
+        assert_eq!(store.hook_source(Source::Github).unwrap().last_warned, Some(2000));
+    }
+
+    #[test]
     fn a_delivering_source_is_not_silent() {
         let (_d, _p, store) = open();
         run(&store, true, 5000, 0, 900);

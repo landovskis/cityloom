@@ -176,7 +176,7 @@ pub struct Store {
 }
 
 /// How long a write waits for a lock another pass holds (rusqlite's own default is 5 s; this is set on purpose).
-const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(10_000);
+pub(crate) const BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(10_000);
 
 impl Store {
     /// Opens the database, creating it (and its folder) when it is missing.

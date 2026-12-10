@@ -24,6 +24,7 @@ pub struct LoopStatus {
 pub struct SourceStatus {
     pub source: String,
     pub last_delivery: Option<i64>,
+    /// Silent as of the last sweep: a sweep that found nothing clears it (`last_warned` is left alone).
     pub silent: bool,
     pub last_warned: Option<i64>,
 }
@@ -40,9 +41,9 @@ pub struct DaemonStatus {
     pub queue_depth: Vec<(String, u32)>,
 }
 
-/// Reads the status. It only reads: it never writes, and it does not start or need a daemon. The caller opens the
-/// `Store`; the `Store` API has no read-only open, so `treadle status` opens the existing database as any command does
-/// (it creates nothing but missing, empty tables).
+/// Reads the status. It only reads: it never writes, and it does not start or need a daemon. Callers should open the
+/// `Store` with `Store::open_read_only`, which creates and migrates nothing; a database from an older build that lacks
+/// a table this needs gives an error, never a panic or a write.
 pub fn read_status(store: &Store) -> Result<DaemonStatus, StoreError> {
     let meta_number = |k: &str| -> Result<Option<i64>, StoreError> { Ok(store.get_daemon_meta(k)?.and_then(|v| v.parse().ok())) };
     let mut loops = Vec::new();
@@ -167,6 +168,53 @@ mod tests {
         let s = read_status(&empty).unwrap();
         assert_eq!((s.started_at, s.version, s.pid), (None, None, None));
         assert_eq!((s.loops.len(), s.sources.len(), s.queue_depth.len()), (4, 2, 4));
+    }
+
+    fn bytes_and_mtime(p: &std::path::Path) -> (Vec<u8>, std::time::SystemTime) {
+        (std::fs::read(p).unwrap(), std::fs::metadata(p).unwrap().modified().unwrap())
+    }
+
+    #[test]
+    fn status_does_not_modify_the_database() {
+        let (_d, path, store) = open();
+        write_state(&store);
+        drop(store);
+        let before = bytes_and_mtime(&path);
+        let ro = Store::open_read_only(&path).unwrap();
+        check(&read_status(&ro).unwrap());
+        drop(ro);
+        assert_eq!(bytes_and_mtime(&path), before);
+        let listing: Vec<_> = std::fs::read_dir(path.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(listing.len(), 1, "no journal or side file: {listing:?}");
+    }
+
+    #[test]
+    fn status_on_a_missing_database_errors_and_creates_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("absent");
+        let path = folder.join("t.db");
+        let err = Store::open_read_only(&path).err().expect("a missing database is an error");
+        assert!(err.to_string().contains("no daemon database"), "{err}");
+        assert!(!path.exists() && !folder.exists());
+    }
+
+    #[test]
+    fn a_read_only_store_cannot_write() {
+        let (_d, path, store) = open();
+        write_state(&store);
+        drop(store);
+        let ro = Store::open_read_only(&path).unwrap();
+        assert!(ro.touch_hook_source(Source::Github, 9).is_err());
+        assert!(ro.record_daemon_start(1, "x", 1).is_err());
+    }
+
+    #[test]
+    fn an_old_database_without_the_daemon_tables_is_an_error_not_a_panic() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("old.db");
+        rusqlite::Connection::open(&path).unwrap().execute_batch("CREATE TABLE decisions (x INTEGER)").unwrap();
+        let ro = Store::open_read_only(&path).unwrap();
+        assert!(read_status(&ro).is_err());
     }
 
     #[test]
