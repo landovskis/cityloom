@@ -4,6 +4,7 @@ mod claude_cmd;
 mod cleanup;
 mod config;
 mod config_daemon;
+mod daemon;
 mod deploy_github;
 mod deploy_pass;
 mod evidence;
@@ -425,7 +426,7 @@ fn exit_code(result: &Result<bool, String>, interrupted: bool) -> u8 {
 }
 
 /// The intake lock sits beside the database.
-fn lock_path(db_path: &Path) -> PathBuf {
+pub(crate) fn lock_path(db_path: &Path) -> PathBuf {
     db_path.with_file_name("intake.lock")
 }
 

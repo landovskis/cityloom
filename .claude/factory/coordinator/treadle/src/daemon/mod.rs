@@ -1,0 +1,4 @@
+//! The daemon: one long-running process that wakes the loops Treadle owns.
+
+#[cfg_attr(not(test), expect(dead_code))] // the daemon command (a later task) uses it; remove this then
+pub mod start;
