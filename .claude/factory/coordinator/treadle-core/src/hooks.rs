@@ -1,5 +1,9 @@
 //! Webhook handling for the Treadle daemon: signatures and freshness (pure).
 
+#[path = "hooks_map.rs"]
+mod map;
+
+pub use map::{Expect, branch_issue, map_github, map_linear};
 pub use signature::{Reject, Source, verify_github, verify_linear};
 
 mod signature {
