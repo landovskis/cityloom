@@ -9,6 +9,7 @@ pub mod limits;
 pub mod nav;
 pub mod ports;
 pub mod router;
+pub mod rows;
 pub mod shell;
 pub mod text;
 pub mod time;
