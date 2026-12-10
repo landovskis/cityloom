@@ -1,8 +1,11 @@
 //! Routes `GET /api/...` to the views and turns read errors into fixed JSON errors.
 
+use std::path::PathBuf;
+
 use serde::Serialize;
 use treadle_api::ApiError;
 
+use crate::hidden::{self, HiddenSource, Token};
 use crate::http::{Guard, Req, Resp};
 use crate::judging::{JudgingSource, Unavailable};
 use crate::reader::{ReadError, Reader};
@@ -21,6 +24,8 @@ pub struct GuiConfig {
     /// Default 1800.
     pub stale_after_secs: i64,
     pub heavy_builds: Option<u32>,
+    /// Where the hidden-test token is read from; the binary calls `hidden::load_token` on it.
+    pub hidden_token_file: Option<PathBuf>,
 }
 
 pub struct ProjectEntry {
@@ -35,18 +40,30 @@ pub struct App {
     guard: Guard,
     now: Box<dyn Fn() -> i64 + Send + Sync>,
     pub(crate) judging: Box<dyn JudgingSource>,
-    /// Whether a hidden-tests source exists (wired in a later task).
-    pub hidden_available: bool,
+    pub(crate) hidden: Box<dyn HiddenSource>,
+    pub(crate) hidden_token: Option<Token>,
 }
 
 impl App {
     pub fn new(reader: Reader, config: GuiConfig, port: u16, now: Box<dyn Fn() -> i64 + Send + Sync>) -> App {
-        App { reader, config, guard: Guard { port }, now, judging: Box::new(Unavailable), hidden_available: false }
+        App { reader, config, guard: Guard { port }, now, judging: Box::new(Unavailable), hidden: Box::new(hidden::Unavailable), hidden_token: None }
     }
 
     /// Reads judging runs from `judging` instead of reporting none.
     pub fn with_judging(mut self, judging: Box<dyn JudgingSource>) -> App {
         self.judging = judging;
+        self
+    }
+
+    /// Reads hidden-test reports from `hidden` instead of reporting none.
+    pub fn with_hidden(mut self, hidden: Box<dyn HiddenSource>) -> App {
+        self.hidden = hidden;
+        self
+    }
+
+    /// Turns the hidden-test endpoint on, for requests that present `token`.
+    pub fn with_hidden_token(mut self, token: Token) -> App {
+        self.hidden_token = Some(token);
         self
     }
 
@@ -69,6 +86,7 @@ impl App {
                 Some(project) => self.respond(views::line::line(self, &project)),
                 None => not_found(),
             },
+            ["", "api", "issue", raw, "hidden-tests"] => hidden::respond(self, raw, req),
             ["", "api", "issue", raw] => match route_key(raw) {
                 Some(key) => self.respond(views::issue::issue(self, &key)),
                 None => not_found(),
@@ -91,7 +109,7 @@ impl App {
 }
 
 /// A path segment, percent-decoded once, if it is a plausible name or key.
-fn route_key(raw: &str) -> Option<String> {
+pub(crate) fn route_key(raw: &str) -> Option<String> {
     let bytes = raw.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -115,11 +133,11 @@ fn route_key(raw: &str) -> Option<String> {
     (ok && text != "." && text != "..").then_some(text)
 }
 
-fn json(status: u16, body: Vec<u8>) -> Resp {
+pub(crate) fn json(status: u16, body: Vec<u8>) -> Resp {
     Resp { status, headers: vec![("Content-Type".to_string(), "application/json".to_string())], body }
 }
 
-fn error(status: u16, message: &str) -> Resp {
+pub(crate) fn error(status: u16, message: &str) -> Resp {
     json(status, serde_json::to_vec(&ApiError { error: message.to_string() }).unwrap_or_default())
 }
 
@@ -145,6 +163,7 @@ pub(crate) mod support {
             ],
             stale_after_secs: 1800,
             heavy_builds: None,
+            hidden_token_file: None,
         }
     }
 

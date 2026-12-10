@@ -53,7 +53,7 @@ pub fn issue(app: &App, key: &str) -> Result<Option<Issue>, ReadError> {
         attempts,
         deploy_actions,
         records_note: RECORDS_NOTE.to_string(),
-        hidden_tests: if app.hidden_available { HiddenTestsAccess::NeedsToken } else { HiddenTestsAccess::Unavailable },
+        hidden_tests: if app.hidden_token.is_some() && app.hidden.available(key) { HiddenTestsAccess::NeedsToken } else { HiddenTestsAccess::Unavailable },
     }))
 }
 
@@ -137,14 +137,22 @@ mod tests {
     }
 
     #[test]
-    fn hidden_tests_access_is_needs_token_when_a_source_exists_else_unavailable() {
+    fn hidden_tests_access_is_needs_token_only_with_a_token_and_a_report() {
+        use crate::hidden::{Fixed, Token};
         let dir = TempDir::new();
         let db = db(&dir);
         put(&db, "p1", "CLM-1", "Plan", "intake", 100, None);
-        let mut a = app(&dir);
-        assert_eq!(issue(&a, "CLM-1").hidden_tests, HiddenTestsAccess::Unavailable);
-        a.hidden_available = true;
+        put(&db, "p1", "CLM-2", "Plan", "intake", 100, None);
+        let report = || Box::new(Fixed::new("CLM-1", "r"));
+        assert_eq!(issue(&app(&dir), "CLM-1").hidden_tests, HiddenTestsAccess::Unavailable);
+        // A source but no token.
+        assert_eq!(issue(&app(&dir).with_hidden(report()), "CLM-1").hidden_tests, HiddenTestsAccess::Unavailable);
+        // A token but no source.
+        assert_eq!(issue(&app(&dir).with_hidden_token(Token::for_test("t")), "CLM-1").hidden_tests, HiddenTestsAccess::Unavailable);
+        // Both: needs a token for the issue with a report, unavailable for another.
+        let a = app(&dir).with_hidden(report()).with_hidden_token(Token::for_test("t"));
         assert_eq!(issue(&a, "CLM-1").hidden_tests, HiddenTestsAccess::NeedsToken);
+        assert_eq!(issue(&a, "CLM-2").hidden_tests, HiddenTestsAccess::Unavailable);
     }
 
     #[test]
