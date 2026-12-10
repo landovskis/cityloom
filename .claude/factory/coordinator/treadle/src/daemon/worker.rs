@@ -44,28 +44,35 @@ pub fn new_slots() -> Slots {
     Arc::new(Mutex::new([None; 4]))
 }
 
-/// Wakes idle workers: the receiver and the scheduler `notify`, workers `wait` (with a timeout as the fallback).
+/// Wakes idle workers: the receiver and the scheduler `notify`, workers `wait_since` (with a timeout as the
+/// fallback). An epoch counter, not a flag: every waiter sees every notification, and none is lost while a worker
+/// is busy running.
 pub struct Notify {
-    flag: Mutex<bool>,
+    epoch: Mutex<u64>,
     cv: Condvar,
 }
 
 impl Notify {
     pub fn new() -> Notify {
-        Notify { flag: Mutex::new(false), cv: Condvar::new() }
+        Notify { epoch: Mutex::new(0), cv: Condvar::new() }
     }
 
     pub fn notify(&self) {
-        *lock(&self.flag) = true;
+        *lock(&self.epoch) += 1;
         self.cv.notify_all();
     }
 
-    /// Waits until notified or `timeout` passes; a notification sent before the wait counts. One notification
-    /// wakes every waiter that is waiting; the first to wake clears it.
-    pub fn wait(&self, timeout: Duration) {
-        let guard = lock(&self.flag);
-        let (mut guard, _) = self.cv.wait_timeout_while(guard, timeout, |notified| !*notified).unwrap_or_else(|e| e.into_inner());
-        *guard = false;
+    /// The number of notifications so far. A worker reads it before it looks at the queue.
+    pub fn epoch(&self) -> u64 {
+        *lock(&self.epoch)
+    }
+
+    /// Returns at once when the epoch is already past `seen`; otherwise waits for a notification or `timeout`.
+    /// Returns the current epoch, to pass as `seen` next time.
+    pub fn wait_since(&self, seen: u64, timeout: Duration) -> u64 {
+        let guard = lock(&self.epoch);
+        let (guard, _) = self.cv.wait_timeout_while(guard, timeout, |epoch| *epoch <= seen).unwrap_or_else(|e| e.into_inner());
+        *guard
     }
 }
 
@@ -184,6 +191,8 @@ fn work(
 ) {
     let mut store: Option<Store> = None;
     while !stop.load(Ordering::SeqCst) {
+        // Read before the queue is looked at: a notify that lands during a run makes the next wait return at once.
+        let seen = notify.epoch();
         let result = match &store {
             Some(s) => run_one(s, runner, kind, now(), cfg, slots, &now),
             None => match Store::open(db_path) {
@@ -195,7 +204,9 @@ fn work(
             },
         };
         match result {
-            Ok(Ran::Idle | Ran::BackedOff) => notify.wait(POLL),
+            Ok(Ran::Idle | Ran::BackedOff) => {
+                notify.wait_since(seen, POLL);
+            }
             Ok(_) => {}
             Err(e) => {
                 // The error text names the store, never a wake-up's contents.
@@ -499,14 +510,62 @@ mod tests {
     }
 
     #[test]
-    fn notify_wakes_a_waiter_and_a_timeout_returns() {
-        let n = Arc::new(Notify::new());
+    fn wait_since_times_out_without_a_notify() {
+        let n = Notify::new();
         let start = Instant::now();
-        n.wait(Duration::from_millis(50));
+        assert_eq!(n.wait_since(0, Duration::from_millis(50)), 0);
         assert!(start.elapsed() >= Duration::from_millis(40));
+    }
+
+    #[test]
+    fn a_notify_before_the_wait_is_remembered() {
+        let n = Notify::new();
         n.notify();
         let start = Instant::now();
-        n.wait(Duration::from_secs(5));
-        assert!(start.elapsed() < Duration::from_secs(1), "a notification before the wait is not lost");
+        assert_eq!(n.wait_since(0, Duration::from_secs(5)), 1);
+        assert!(start.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_notify_during_a_run_is_not_lost() {
+        let n = Notify::new();
+        let seen = n.epoch();
+        n.notify(); // lands after the worker read `seen`, before it waits
+        let start = Instant::now();
+        assert_eq!(n.wait_since(seen, Duration::from_secs(5)), seen + 1);
+        assert!(start.elapsed() < Duration::from_secs(1));
+        // having caught up, the next wait does wait
+        let start = Instant::now();
+        n.wait_since(seen + 1, Duration::from_millis(50));
+        assert!(start.elapsed() >= Duration::from_millis(40));
+    }
+
+    #[test]
+    fn a_notify_wakes_every_waiter_not_just_one() {
+        let n = Arc::new(Notify::new());
+        let start = Instant::now();
+        let waiters: Vec<_> = (0..4)
+            .map(|_| {
+                let n = n.clone();
+                std::thread::spawn(move || n.wait_since(0, Duration::from_secs(5)))
+            })
+            .collect();
+        std::thread::sleep(Duration::from_millis(50));
+        n.notify();
+        for w in waiters {
+            assert_eq!(w.join().unwrap(), 1);
+        }
+        assert!(start.elapsed() < Duration::from_millis(250));
+    }
+
+    #[test]
+    fn stopping_wakes_idle_workers_promptly() {
+        let (_d, path, _s) = open();
+        let r = Arc::new(fake(|_, _| LoopOutcome::Ok { changed: false }));
+        let w = Spawned::start(path, &[LoopKind::Deploy, LoopKind::Merge, LoopKind::Intake, LoopKind::Implement], r);
+        std::thread::sleep(Duration::from_millis(200)); // every worker is now waiting on an empty queue
+        let start = Instant::now();
+        w.stop();
+        assert!(start.elapsed() < Duration::from_millis(300), "{:?}", start.elapsed());
     }
 }
