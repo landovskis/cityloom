@@ -71,7 +71,7 @@ mod tests {
 
     fn with_team(paused: &[&str]) -> Config {
         let mut cfg = config(vec![]);
-        cfg.teams = vec![TeamConfig { name: "Cityloom".into(), paused_projects: paused.iter().map(|s| s.to_string()).collect() }];
+        cfg.teams = vec![TeamConfig { name: "Cityloom".into(), paused_projects: paused.iter().map(|s| s.to_string()).collect(), repo: None }];
         cfg
     }
 
