@@ -1092,7 +1092,8 @@ impl IntegrateRunner for RealIntegrate<'_> {
             return Progress::Idle { why };
         }
         let stopped = |why: String| Progress::Stopped(Stop { step: "Start".to_string(), why, state_left: "nothing was run or changed".to_string() });
-        let (log, mut work) = match (Store::open(&self.db_path), Store::open(&self.db_path)) {
+        let scoped = |s: Result<Store, crate::store::StoreError>| s.and_then(|s| s.scoped(self.repo));
+        let (log, mut work) = match (scoped(Store::open(&self.db_path)), scoped(Store::open(&self.db_path))) {
             (Ok(log), Ok(work)) => (log, work),
             (Err(e), _) | (_, Err(e)) => return stopped(format!("the database cannot be opened: {e}")),
         };

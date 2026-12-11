@@ -222,6 +222,7 @@ pub(crate) fn merge_clear<R: github::GhRunner>(cfg: &Config, deps: &MergeDeps<R>
         let _ = writeln!(err, "nothing was cleared: run `treadle merge clear` again when the pass has ended");
         return Ok(false);
     };
+    let store = store.scoped(&cfg.repo).map_err(|e| e.to_string())?;
     match store.open_stop().map_err(|e| e.to_string())? {
         None => {
             let _ = writeln!(out, "no open stop");
@@ -253,7 +254,7 @@ pub(crate) fn merge_pass_once<R: github::GhRunner>(
     let (mut _lock, mut store) = (None, None);
     if !dry_run {
         match crate::begin_live_pass_with(&merge_lock_path(&cfg.db_path), &cfg.db_path, out)? {
-            Some((l, st)) => (_lock, store) = (Some(l), Some(st)),
+            Some((l, st)) => (_lock, store) = (Some(l), Some(st.scoped(&cfg.repo).map_err(|e| e.to_string())?)),
             None => return Ok(MergeEnd::LockBusy),
         }
         crate::require_allowed_writer(&linear, &cfg.allowed_authors)?;

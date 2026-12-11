@@ -1393,6 +1393,19 @@ mod tests {
     }
 
     #[test]
+    fn merge_clear_leaves_the_stop_of_another_repository_open() {
+        let mut w = MergeWorld::new(Some("treadle"), true);
+        w.cfg.linear_token_file = w.root.join("no-such-token");
+        std::fs::create_dir_all(w.state()).unwrap();
+        let other = store::Store::open(&w.cfg.db_path).unwrap().scoped("o/other-repository").unwrap();
+        let row = store::MergeStop { id: 0, step: "step 7.1".into(), reason: "x".into(), integration_pr: Some(50), head: None, at: NOW - 60, cleared_at: None };
+        other.record_stop(&row).unwrap();
+        let ran = run_merge_in(&w, MergeCmd::Clear, vec![]);
+        assert_eq!(ran.out, "no open stop\n", "{}", ran.err);
+        assert!(other.open_stop().unwrap().is_some());
+    }
+
+    #[test]
     fn merge_clear_with_no_stop_says_so() {
         let mut w = MergeWorld::new(Some("treadle"), true);
         w.cfg.linear_token_file = w.root.join("no-such-token");
