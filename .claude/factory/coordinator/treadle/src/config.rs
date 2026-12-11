@@ -1840,10 +1840,22 @@ mod tests {
     }
 
     /// The shipped example with its commented settings switched on: `# [header]`, `# key = value` and continuation lines.
+    ///
+    /// The example's hand-listed `[[projects]]` block is dropped: a `[workspace]` refuses it.
     fn example_uncommented() -> String {
         let text = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../treadle.example.toml")).unwrap();
         let mut on = false;
+        let mut in_projects = false;
         text.lines()
+            .filter(|line| {
+                if line.starts_with("[[projects]]") {
+                    in_projects = true;
+                }
+                if line.is_empty() {
+                    in_projects = false;
+                }
+                !in_projects
+            })
             .map(|line| {
                 let rest = line.strip_prefix("# ").unwrap_or("");
                 let setting = rest.starts_with('[') || rest.contains(" = ") || rest.starts_with(' ');
@@ -1865,6 +1877,8 @@ mod tests {
         let example = example_uncommented().replace("/etc/treadle/linear-token", &token.display().to_string());
         let toml = toml_for(dir.path(), &example);
         let cfg = load(dir.path(), &toml).expect("the example loads");
+        assert_eq!(cfg.workspace.as_ref().map(|w| w.dir.as_path()), Some(Path::new("/srv/treadle/workspace")));
+        assert_eq!(cfg.teams[0].repo.as_deref(), Some("alandovskis/cityloom"));
         let i = cfg.implement().expect("implement");
         assert!(i.enabled);
         assert_eq!((i.heavy_limit, i.gate_docs_timeout_min, i.gate_tests_timeout_min, i.max_import_bytes), (5, 30, 120, 5_242_880));
