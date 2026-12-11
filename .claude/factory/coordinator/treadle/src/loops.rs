@@ -375,7 +375,7 @@ pub(crate) fn run_merge_with<R: github::GhRunner>(
 /// first: the merge loop runs git and `batch.py` from other directories.
 fn with_real_deps<T>(args: &LoopArgs, f: impl FnOnce(&Config, &Path, &MergeDeps<github::ShellGh<'_>>) -> T) -> Result<T, String> {
     let root = std::fs::canonicalize(&args.root).map_err(|e| format!("the repository {} cannot be found: {e}", args.root.display()))?;
-    let cfg = config::load(&root, &args.config).map_err(|problems| problems.join("\n"))?;
+    let cfg = crate::team_projects::load_resolved(&root, &args.config)?;
     let now = || SystemTime::now().duration_since(UNIX_EPOCH).ok().and_then(|d| i64::try_from(d.as_secs()).ok()).unwrap_or(0);
     // Every `gh` read and command goes through the one shell, so each has a time limit and an interrupt ends it.
     let real_shell = shell::RealShell { interrupted: sandbox::interrupted };
@@ -467,7 +467,7 @@ fn deploy_pass_once(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Writ
         Mode::DryRun => true,
         Mode::Live => crate::deploy_dry_run(&args.root, apply)?,
     };
-    let cfg = config::load(&args.root, &args.config).map_err(|problems| problems.join("\n"))?;
+    let cfg = crate::team_projects::load_resolved(&args.root, &args.config)?;
     let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
     let linear = linear::LinearClient::new(linear::LINEAR_URL.to_string(), token).with_repo(cfg.repo.clone());
     // A dry run takes no lock and opens no database. A live pass takes the lock first, then opens the database, then

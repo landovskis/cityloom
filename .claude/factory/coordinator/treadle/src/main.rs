@@ -58,6 +58,7 @@ mod store;
 mod store_daemon;
 mod store_loops;
 mod store_status;
+mod team_projects;
 #[cfg(test)]
 mod testutil;
 mod triage_cmd;
@@ -248,7 +249,7 @@ fn parse(args: &[String]) -> Result<Args, String> {
 /// Runs one pass against the real sources. The token is read only once the
 /// configuration, which checks the token file's mode, has loaded.
 fn run_pass(args: &Args) -> Result<(Config, ShadowReport), String> {
-    let cfg = config::load(&args.root, &args.config).map_err(|problems| problems.join("\n"))?;
+    let cfg = team_projects::load_resolved(&args.root, &args.config)?;
     let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
     let issues = linear::LinearClient::new(linear::LINEAR_URL.to_string(), token).with_repo(cfg.repo.clone());
     let prs = github::GitHub::new(cfg.repo.clone(), github::Gh);
@@ -355,7 +356,7 @@ fn station_config_refusal(cfg: &Config) -> Result<&config::RunnerConfig, (u8, St
 
 /// Runs a triage command against the real Linear, `sbx`, git and clock. Returns the exit code.
 fn run_triage(args: &Args, command: &triage_cmd::TriageCmd) -> Result<u8, String> {
-    let cfg = config::load(&args.root, &args.config).map_err(|problems| problems.join("\n"))?;
+    let cfg = team_projects::load_resolved(&args.root, &args.config)?;
     let runner = station_config_refusal(&cfg).map_err(|(_, problems)| problems)?;
     // The read-only key: Linear is only read.
     let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;

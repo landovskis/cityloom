@@ -15,7 +15,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use treadle_core::wake::{LoopKind, Reason, Wake, Window};
 
-use crate::config::{self, Config};
+use crate::config::Config;
 use crate::config_daemon::{DaemonConfig, HooksConfig, read_secret_0600};
 use crate::daemon::receiver::{self, Accept, Receiver, Secrets};
 use crate::daemon::scheduler::{self, Clock, SystemClock};
@@ -101,7 +101,7 @@ pub fn run(args: &[String]) -> Result<bool, String> {
 }
 
 fn load(root: &Path, config: &Path) -> Result<Config, String> {
-    config::load(root, config).map_err(|problems| problems.join("\n"))
+    crate::team_projects::load_resolved(root, config)
 }
 
 fn real_now() -> i64 {

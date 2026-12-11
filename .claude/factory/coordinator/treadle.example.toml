@@ -14,7 +14,15 @@ db_path = "/var/lib/treadle/treadle.db"
 # A read-only Linear API key, in a file with mode 0600 (chmod 600).
 linear_token_file = "/etc/treadle/linear-token"
 
-# One loop runs per Linear project; list each project once.
+# One loop runs per Linear project. Name a team and every project of that team gets a loop, found in Linear each time a
+# pass starts: a new project runs at once, and paused_projects stops one by name. A project can also be listed by hand
+# further down; one listed both ways keeps its hand-written entry. Use at least one of the two.
+# [[teams]]
+# name = "Cityloom"
+# Names of this team's projects (any case) that start no new steps. A name no project has is refused.
+# paused_projects = ["Docs"]
+
+# One project listed by hand; list each project once.
 [[projects]]
 name = "cityloom"
 linear_project_id = "00000000-0000-0000-0000-000000000000"

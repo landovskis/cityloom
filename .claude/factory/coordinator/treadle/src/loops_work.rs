@@ -15,7 +15,7 @@ use crate::linear::{LINEAR_URL, LinearClient};
 use crate::loops::{LoopArgs, LoopOutcome, Mode};
 use crate::shell::RealShell;
 use crate::source::SecretString;
-use crate::{config, faults_gate, github, sandbox, triage_cmd};
+use crate::{faults_gate, github, sandbox, triage_cmd};
 
 /// What a run of intake or implement may work on. Both `None` is every issue the loop reads, as the commands ran it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -53,7 +53,7 @@ pub fn run_intake_loop(args: &LoopArgs, mode: Mode, r: &Restrict, max: Option<u3
 }
 
 fn intake_pass_once(args: &LoopArgs, opts: &IntakeOpts, out: &mut dyn Write, err: &mut dyn Write) -> Result<IntakeEnd, String> {
-    let cfg = config::load(&args.root, &args.config).map_err(|problems| problems.join("\n"))?;
+    let cfg = crate::team_projects::load_resolved(&args.root, &args.config)?;
     crate::intake_refusal(&args.root, &cfg, opts.dry_run)?;
     let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
     let secrets = vec![token.expose().to_string()];
@@ -136,7 +136,7 @@ fn implement_pass_once(args: &LoopArgs, opts: &ImplementOpts, out: &mut dyn Writ
     let root = std::fs::canonicalize(&args.root).map_err(|e| format!("the repository {} cannot be found: {e}", args.root.display()))?;
     // Absolute: the gate sandbox subcommand is started in another directory.
     let config_file = std::fs::canonicalize(&args.config).map_err(|e| format!("the configuration {} cannot be found: {e}", args.config.display()))?;
-    let cfg = config::load(&root, &args.config).map_err(|problems| problems.join("\n"))?;
+    let cfg = crate::team_projects::load_resolved(&root, &args.config)?;
     let now = || SystemTime::now().duration_since(UNIX_EPOCH).ok().and_then(|d| i64::try_from(d.as_secs()).ok()).unwrap_or(0);
     // Every command goes through the one shell, so each has a time limit and an interrupt ends it.
     let real_shell = RealShell { interrupted: sandbox::interrupted };

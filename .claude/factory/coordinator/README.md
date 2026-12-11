@@ -30,8 +30,10 @@ Note: on a Mac whose default rustup host is x86_64, prefix them with `RUSTUP_TOO
    file. Never paste the key into a chat, an issue, a commit or a command line. Treadle refuses a token file whose mode is
    not 0600.
 3. Set `allowed_authors` (the Linear user ids whose comments count as a person's; at least one. Find yours by sending
-   `{ viewer { id } }` to the Linear API with your read-only key, never pasting the key anywhere), `db_path`, and one `[[projects]]` entry
-   per Linear project with its `linear_project_id`, `team` (the Linear team's name) and `paused`. The factory's own settings stay in
+   `{ viewer { id } }` to the Linear API with your read-only key, never pasting the key anywhere), `db_path`, and a `[[teams]]` entry
+   with the Linear team's `name` (every project of the team gets a loop, found in Linear each time a pass starts; a new one runs at
+   once, and `paused_projects` lists, by name, those that must not start new steps). A `[[projects]]` entry
+   (`name`, `linear_project_id`, `team`, `paused`) still names one project by hand and wins over the team's entry for it. The factory's own settings stay in
    `.claude/factory/config.json`, which Treadle reads too.
 4. Give `gh` a GitHub token for this run: `export GH_TOKEN=$(python3 .claude/factory/factory.py token)` (run from the
    repository root; the token lasts about an hour).
