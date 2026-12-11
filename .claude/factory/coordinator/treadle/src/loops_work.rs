@@ -43,6 +43,10 @@ pub(crate) fn intake_changed(report: &IntakeReport, dry_run: bool) -> bool {
 ///
 /// `changed` is true when a live pass took, planned or handed back an issue.
 pub fn run_intake_loop(args: &LoopArgs, mode: Mode, r: &Restrict, max: Option<u32>, out: &mut dyn Write, err: &mut dyn Write) -> LoopOutcome {
+    crate::repos::each(args, &crate::shell::RealShell { interrupted: sandbox::interrupted }, err, &mut |a, err| run_intake_loop_one(a, mode, r, max, out, err))
+}
+
+fn run_intake_loop_one(args: &LoopArgs, mode: Mode, r: &Restrict, max: Option<u32>, out: &mut dyn Write, err: &mut dyn Write) -> LoopOutcome {
     let opts = IntakeOpts { max, dry_run: mode == Mode::DryRun, project: r.project.clone(), issue: r.issue.clone() };
     match intake_pass_once(args, &opts, out, err) {
         Ok(IntakeEnd::LockBusy) => LoopOutcome::LockBusy,
@@ -122,6 +126,12 @@ fn intake_pass_once(args: &LoopArgs, opts: &IntakeOpts, out: &mut dyn Write, err
 ///
 /// `changed` is true when a live pass moved an issue at least one step or handed one back.
 pub fn run_implement_loop(args: &LoopArgs, mode: Mode, r: &Restrict, max: Option<u32>, out: &mut dyn Write, err: &mut dyn Write) -> LoopOutcome {
+    crate::repos::each(args, &crate::shell::RealShell { interrupted: sandbox::interrupted }, err, &mut |a, err| {
+        run_implement_loop_one(a, mode, r, max, out, err)
+    })
+}
+
+fn run_implement_loop_one(args: &LoopArgs, mode: Mode, r: &Restrict, max: Option<u32>, out: &mut dyn Write, err: &mut dyn Write) -> LoopOutcome {
     let opts = ImplementOpts { max, dry_run: mode == Mode::DryRun, project: r.project.clone(), issue: r.issue.clone() };
     match implement_pass_once(args, &opts, out, err) {
         Ok(ImplementEnd::LockBusy) => LoopOutcome::LockBusy,

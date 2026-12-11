@@ -406,6 +406,10 @@ pub(crate) fn run_merge_clear(args: &LoopArgs) -> Result<bool, String> {
 ///
 /// `changed` is true when a live pass dispatched an integration, merged, recorded, handed back or sent back.
 pub fn run_merge_loop(args: &LoopArgs, mode: Mode, out: &mut dyn Write, err: &mut dyn Write) -> LoopOutcome {
+    crate::repos::each(args, &crate::shell::RealShell { interrupted: sandbox::interrupted }, err, &mut |a, err| run_merge_loop_one(a, mode, out, err))
+}
+
+fn run_merge_loop_one(args: &LoopArgs, mode: Mode, out: &mut dyn Write, err: &mut dyn Write) -> LoopOutcome {
     let dry_run = mode == Mode::DryRun;
     match with_real_deps(args, |cfg, root, deps| merge_once_with(cfg, root, dry_run, deps, out, err)).and_then(|r| r) {
         Ok(MergeEnd::LockBusy) => LoopOutcome::LockBusy,
@@ -453,7 +457,11 @@ pub(crate) fn refused_or(report: &merge_pass::MergeReport, ok: bool) -> Result<b
 /// Treadle, and is refused otherwise.
 ///
 /// `changed` is true when a live pass took an action other than waiting.
-pub fn run_deploy_loop(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Write, _err: &mut dyn Write) -> LoopOutcome {
+pub fn run_deploy_loop(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Write, err: &mut dyn Write) -> LoopOutcome {
+    crate::repos::each(args, &crate::shell::RealShell { interrupted: sandbox::interrupted }, err, &mut |a, _err| run_deploy_loop_one(a, mode, apply, out))
+}
+
+fn run_deploy_loop_one(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Write) -> LoopOutcome {
     match deploy_pass_once(args, mode, apply, out) {
         Ok(DeployEnd::LockBusy) => LoopOutcome::LockBusy,
         Ok(DeployEnd::Done { ok: true, changed }) => LoopOutcome::Ok { changed },

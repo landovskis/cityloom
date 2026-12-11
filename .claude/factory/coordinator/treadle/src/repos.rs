@@ -106,7 +106,6 @@ pub fn ensure_clone(shell: &dyn Shell, dir: &Path, repo: &str) -> Result<PathBuf
 /// What to run a pass over: without a `[workspace]` the arguments as they are; with one, one `LoopArgs` per distinct
 /// paired repository, its root the clone's main checkout (cloned or fetched first). A repository whose clone fails is
 /// left out with one line on `err`; `Err` only when none remains.
-#[allow(dead_code)] // the commands that run a pass call this once they are wired to the workspace, which a later task does
 pub fn roots(args: &LoopArgs, shell: &dyn Shell, err: &mut dyn Write) -> Result<Vec<LoopArgs>, String> {
     let pairs = match pairings(&args.config).map_err(|problems| problems.join("\n"))? {
         None => return Ok(vec![args.clone()]),
@@ -126,7 +125,6 @@ pub fn roots(args: &LoopArgs, shell: &dyn Shell, err: &mut dyn Write) -> Result<
 
 /// One outcome for the passes over several repositories. A refusal counts only when every repository refused; `changed`
 /// is true when any pass that ran changed something; errors outrank a busy lock, which outranks success.
-#[allow(dead_code)] // the commands that run a pass call this once they are wired to the workspace, which a later task does
 pub fn combine(outcomes: Vec<LoopOutcome>) -> LoopOutcome {
     let mut changed = false;
     let (mut errors, mut busy, mut ran) = (false, false, false);
@@ -156,7 +154,6 @@ pub fn combine(outcomes: Vec<LoopOutcome>) -> LoopOutcome {
 
 /// Runs `f` once per `roots`, in order, and combines the outcomes. A repository that refused while another did not has
 /// its reason said on `err`.
-#[allow(dead_code)] // the commands that run a pass call this once they are wired to the workspace, which a later task does
 pub fn each(args: &LoopArgs, shell: &dyn Shell, err: &mut dyn Write, f: &mut dyn FnMut(&LoopArgs, &mut dyn Write) -> LoopOutcome) -> LoopOutcome {
     let all = match roots(args, shell, err) {
         Ok(all) => all,
