@@ -85,14 +85,14 @@ use loops::{
 };
 
 const USAGE: &str = "usage:
-  treadle shadow once --config <treadle.toml> [--root <repository>]
-  treadle shadow compare <status.md> --config <treadle.toml> [--root <repository>]
+  treadle shadow once --config <treadle.toml> [--root <repository>] [--repo <owner/name>]
+  treadle shadow compare <status.md> --config <treadle.toml> [--root <repository>] [--repo <owner/name>]
   treadle deploy once [--apply] --config <treadle.toml> [--root <repository>]
-  treadle station run triage <ISSUE> --config <treadle.toml> [--root <repository>]
-  treadle triage compare [--limit <N>] --config <treadle.toml> [--root <repository>]
+  treadle station run triage <ISSUE> --config <treadle.toml> [--root <repository>] [--repo <owner/name>]
+  treadle triage compare [--limit <N>] --config <treadle.toml> [--root <repository>] [--repo <owner/name>]
   treadle intake once [--max <N>] [--dry-run] [--project <linear-project-id>] [--issue <KEY>] --config <treadle.toml> [--root <repository>]
   treadle merge once [--dry-run] --config <treadle.toml> [--root <repository>]
-  treadle merge clear --config <treadle.toml> [--root <repository>]
+  treadle merge clear --config <treadle.toml> [--root <repository>] [--repo <owner/name>]
   treadle implement once [--max <N>] [--dry-run] [--project <linear-project-id>] [--issue <KEY>] --config <treadle.toml> [--root <repository>]
   treadle daemon [--dry-run] --config <treadle.toml> [--root <repository>]
   treadle daemon status --config <treadle.toml> [--root <repository>]
@@ -119,6 +119,8 @@ struct Args {
     intake: Option<intake_pass::IntakeOpts>,
     /// `merge once` or `merge clear`.
     merge: Option<MergeCmd>,
+    /// `--repo <owner/name>`: which paired repository a single-repository command works in.
+    repo: Option<String>,
 }
 
 /// The merge loop's commands.
@@ -140,11 +142,12 @@ fn parse_triage(args: &[String]) -> Result<Args, String> {
     };
     // `triage compare` has no further positional word, so the third word was already an option.
     let mut rest = args.iter().skip(if command.is_some() { 2 } else { 3 });
-    let (mut config, mut root, mut limit, mut identifier) = (None, PathBuf::from("."), command, None);
+    let (mut config, mut root, mut limit, mut identifier, mut repo) = (None, PathBuf::from("."), command, None, None);
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--config" => config = Some(PathBuf::from(rest.next().ok_or("--config needs a file")?)),
             "--root" => root = PathBuf::from(rest.next().ok_or("--root needs a folder")?),
+            "--repo" => repo = Some(rest.next().ok_or("--repo needs a repository (owner/name)")?.clone()),
             "--limit" if limit.is_some() => {
                 let n = rest.next().ok_or("--limit needs a number")?;
                 limit = Some(n.parse::<usize>().ok().filter(|n| *n > 0).ok_or_else(|| format!("--limit must be a whole number above 0, not {n}"))?);
@@ -159,7 +162,7 @@ fn parse_triage(args: &[String]) -> Result<Args, String> {
         _ => return Err(format!("station run triage needs an issue identifier such as CLM-12\n{USAGE}")),
     };
     let config = config.ok_or_else(|| format!("--config is required\n{USAGE}"))?;
-    Ok(Args { status_file: None, config, root, deploy: false, apply: false, triage: Some(triage), intake: None, merge: None })
+    Ok(Args { status_file: None, config, root, deploy: false, apply: false, triage: Some(triage), intake: None, merge: None, repo })
 }
 
 /// `intake once [--max N] [--dry-run] [--project ID] [--issue KEY]`.
@@ -184,7 +187,7 @@ fn parse_intake(args: &[String]) -> Result<Args, String> {
         }
     }
     let config = config.ok_or_else(|| format!("--config is required\n{USAGE}"))?;
-    Ok(Args { status_file: None, config, root, deploy: false, apply: false, triage: None, intake: Some(opts), merge: None })
+    Ok(Args { status_file: None, config, root, deploy: false, apply: false, triage: None, intake: Some(opts), merge: None, repo: None })
 }
 
 /// `merge once [--dry-run]` and `merge clear`.
@@ -195,18 +198,19 @@ fn parse_merge(args: &[String]) -> Result<Args, String> {
         _ => return Err(USAGE.to_string()),
     };
     let mut rest = args.iter().skip(2);
-    let (mut config, mut root, mut dry_run) = (None, PathBuf::from("."), false);
+    let (mut config, mut root, mut dry_run, mut repo) = (None, PathBuf::from("."), false, None);
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--config" => config = Some(PathBuf::from(rest.next().ok_or("--config needs a file")?)),
             "--root" => root = PathBuf::from(rest.next().ok_or("--root needs a folder")?),
+            "--repo" if !once => repo = Some(rest.next().ok_or("--repo needs a repository (owner/name)")?.clone()),
             "--dry-run" if once => dry_run = true,
             other => return Err(format!("unexpected argument {other}\n{USAGE}")),
         }
     }
     let config = config.ok_or_else(|| format!("--config is required\n{USAGE}"))?;
     let merge = if once { MergeCmd::Once { dry_run } } else { MergeCmd::Clear };
-    Ok(Args { status_file: None, config, root, deploy: false, apply: false, triage: None, intake: None, merge: Some(merge) })
+    Ok(Args { status_file: None, config, root, deploy: false, apply: false, triage: None, intake: None, merge: Some(merge), repo })
 }
 
 fn parse(args: &[String]) -> Result<Args, String> {
@@ -230,11 +234,12 @@ fn parse(args: &[String]) -> Result<Args, String> {
         (true, Some("once")) => "once".to_string(),
         _ => return Err(USAGE.to_string()),
     };
-    let (mut status_file, mut config, mut root, mut apply) = (None, None, PathBuf::from("."), false);
+    let (mut status_file, mut config, mut root, mut apply, mut repo) = (None, None, PathBuf::from("."), false, None);
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--config" => config = Some(PathBuf::from(rest.next().ok_or("--config needs a file")?)),
             "--root" => root = PathBuf::from(rest.next().ok_or("--root needs a folder")?),
+            "--repo" if !deploy => repo = Some(rest.next().ok_or("--repo needs a repository (owner/name)")?.clone()),
             "--apply" if deploy => apply = true,
             other if command == "compare" && status_file.is_none() && !other.starts_with("--") => status_file = Some(PathBuf::from(other)),
             other => return Err(format!("unexpected argument {other}\n{USAGE}")),
@@ -244,13 +249,20 @@ fn parse(args: &[String]) -> Result<Args, String> {
         return Err(format!("compare needs a status file\n{USAGE}"));
     }
     let config = config.ok_or_else(|| format!("--config is required\n{USAGE}"))?;
-    Ok(Args { status_file, config, root, deploy, apply, triage: None, intake: None, merge: None })
+    Ok(Args { status_file, config, root, deploy, apply, triage: None, intake: None, merge: None, repo })
+}
+
+/// The root of the one repository a single-repository command works in (`--repo`, see `repos::root_for`).
+fn single_root(args: &Args) -> Result<PathBuf, String> {
+    let shell = shell::RealShell { interrupted: sandbox::interrupted };
+    repos::root_for(&args.config, &args.root, args.repo.as_deref(), &shell, &mut std::io::stderr().lock())
 }
 
 /// Runs one pass against the real sources. The token is read only once the
 /// configuration, which checks the token file's mode, has loaded.
 fn run_pass(args: &Args) -> Result<(Config, ShadowReport), String> {
-    let cfg = team_projects::load_resolved(&args.root, &args.config)?;
+    let root = single_root(args)?;
+    let cfg = team_projects::load_resolved(&root, &args.config)?;
     let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
     let issues = linear::LinearClient::new(linear::LINEAR_URL.to_string(), token).with_repo(cfg.repo.clone());
     let prs = github::GitHub::new(cfg.repo.clone(), github::Gh);
@@ -357,7 +369,8 @@ fn station_config_refusal(cfg: &Config) -> Result<&config::RunnerConfig, (u8, St
 
 /// Runs a triage command against the real Linear, `sbx`, git and clock. Returns the exit code.
 fn run_triage(args: &Args, command: &triage_cmd::TriageCmd) -> Result<u8, String> {
-    let cfg = team_projects::load_resolved(&args.root, &args.config)?;
+    let root = single_root(args)?;
+    let cfg = team_projects::load_resolved(&root, &args.config)?;
     let runner = station_config_refusal(&cfg).map_err(|(_, problems)| problems)?;
     // The read-only key: Linear is only read.
     let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
@@ -371,7 +384,7 @@ fn run_triage(args: &Args, command: &triage_cmd::TriageCmd) -> Result<u8, String
     let env = triage_cmd::Env {
         cfg: &cfg,
         runner,
-        root: &args.root,
+        root: &root,
         issues: &linear,
         sandbox: &sbx,
         git: &sandbox::Process,
@@ -410,12 +423,15 @@ pub(crate) fn intake_refusal(root: &Path, cfg: &Config, dry_run: bool) -> Result
 
 /// `treadle merge once` and `treadle merge clear` against the real Linear, GitHub, git and clock.
 fn run_merge(args: &Args, command: MergeCmd) -> Result<bool, String> {
-    let largs = loops::LoopArgs { config: args.config.clone(), root: args.root.clone() };
     let mode = match command {
-        MergeCmd::Clear => return loops::run_merge_clear(&largs),
+        MergeCmd::Clear => {
+            let largs = loops::LoopArgs { config: args.config.clone(), root: single_root(args)? };
+            return loops::run_merge_clear(&largs);
+        }
         MergeCmd::Once { dry_run: true } => loops::Mode::DryRun,
         MergeCmd::Once { dry_run: false } => loops::Mode::Live,
     };
+    let largs = loops::LoopArgs { config: args.config.clone(), root: args.root.clone() };
     let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
     match loops::run_merge_loop(&largs, mode, &mut out, &mut err) {
         loops::LoopOutcome::Ok { .. } | loops::LoopOutcome::LockBusy => Ok(true),
@@ -648,6 +664,39 @@ mod tests {
         let (text, ok) = once_result(&report, &cfg);
         assert!(!ok);
         assert!(text.contains("| Issue |") && text.contains("Project name-p1 could not be read: CLM-12: boom"));
+    }
+
+    #[test]
+    fn repo_is_read_by_the_five_single_repository_commands_only() {
+        for cmd in
+            [&["shadow", "once"][..], &["shadow", "compare", "s.md"], &["station", "run", "triage", "CLM-12"], &["triage", "compare"], &["merge", "clear"]]
+        {
+            let mut a = v(cmd);
+            a.extend(v(&["--config", "t.toml", "--repo", "o/r"]));
+            assert_eq!(parse(&a).unwrap().repo.as_deref(), Some("o/r"), "{cmd:?}");
+            let mut a = v(cmd);
+            a.extend(v(&["--config", "t.toml"]));
+            assert_eq!(parse(&a).unwrap().repo, None, "{cmd:?}");
+            let mut a = v(cmd);
+            a.extend(v(&["--config", "t.toml", "--repo"]));
+            assert!(parse(&a).unwrap_err().contains("--repo needs"), "{cmd:?}");
+        }
+        for cmd in [&["deploy", "once"][..], &["merge", "once"], &["intake", "once"]] {
+            let mut a = v(cmd);
+            a.extend(v(&["--config", "t.toml", "--repo", "o/r"]));
+            assert!(parse(&a).unwrap_err().contains("unexpected argument --repo"), "{cmd:?}");
+        }
+        assert!(implement_cmd::parse(&v(&["implement", "once", "--config", "t.toml", "--repo", "o/r"])).is_err());
+    }
+
+    #[test]
+    fn usage_names_repo_on_exactly_the_five_commands() {
+        let with: Vec<&str> = USAGE.lines().filter(|l| l.contains("--repo")).collect();
+        assert_eq!(with.len(), 5, "{with:?}");
+        for l in with {
+            assert!(l.contains("[--repo <owner/name>]"), "{l}");
+            assert!(!["deploy", "intake", "implement", "daemon", "merge once"].iter().any(|w| l.contains(w)), "{l}");
+        }
     }
 
     #[test]
