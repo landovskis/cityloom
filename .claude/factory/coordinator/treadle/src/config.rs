@@ -15,6 +15,14 @@ pub struct ProjectConfig {
     pub paused: bool,
 }
 
+/// A Linear team whose projects Treadle runs a loop for, found when a pass starts (see `team_projects`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TeamConfig {
+    pub name: String,
+    /// Names of the team's projects that are paused; every other project of the team runs.
+    pub paused_projects: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub repo: String,
@@ -37,6 +45,8 @@ pub struct Config {
     /// `linear.labels.deployFailed`.
     pub deploy_failed_label: String,
     pub projects: Vec<ProjectConfig>,
+    /// The `[[teams]]`: their projects are added to `projects` by `team_projects::resolve`, not by `load`.
+    pub teams: Vec<TeamConfig>,
     pub db_path: PathBuf,
     pub linear_token_file: PathBuf,
     /// The optional `[runner]` section, checked as a whole: the commands that only read and report (the 2a ones) never
@@ -360,6 +370,15 @@ struct RawToml {
     hooks: Option<toml::Value>,
     #[serde(default)]
     projects: Vec<RawProject>,
+    #[serde(default)]
+    teams: Vec<RawTeam>,
+}
+
+#[derive(Deserialize)]
+struct RawTeam {
+    name: Option<String>,
+    #[serde(default)]
+    paused_projects: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -902,6 +921,7 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
     let mut db_path = PathBuf::new();
     let mut linear_token_file = PathBuf::new();
     let mut projects = Vec::new();
+    let mut teams = Vec::new();
     let mut runner = Err(Vec::new());
     let mut intake_section = Err(Vec::new());
     let mut merge_section = Err(Vec::new());
@@ -959,8 +979,22 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
             }
             projects.push(project);
         }
-        if projects.is_empty() {
-            problems.push("no [[projects]] are configured".to_string());
+        for (i, t) in raw.teams.into_iter().enumerate() {
+            let n = i + 1;
+            let name = t.name.filter(|v| !v.trim().is_empty()).unwrap_or_else(|| {
+                problems.push(format!("teams[{n}].name is missing or blank"));
+                String::new()
+            });
+            if t.paused_projects.iter().any(|x| x.trim().is_empty()) {
+                problems.push(format!("teams[{n}].paused_projects must be a list of texts that are not blank"));
+            }
+            if teams.iter().any(|q: &TeamConfig| q.name == name) && !name.is_empty() {
+                problems.push(format!("team {name} is listed more than once"));
+            }
+            teams.push(TeamConfig { name, paused_projects: t.paused_projects });
+        }
+        if projects.is_empty() && teams.is_empty() {
+            problems.push("no [[projects]] or [[teams]] are configured".to_string());
         }
     }
 
@@ -982,6 +1016,7 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
         needs_setup_label,
         deploy_failed_label,
         projects,
+        teams,
         db_path,
         linear_token_file,
         runner,
@@ -1118,6 +1153,29 @@ mod tests {
         let cfg = load(&root, &toml).expect("loads");
         assert_eq!(cfg.rounds_accept, 3);
         assert_eq!(cfg.caps_in_flight, 5);
+    }
+
+    #[test]
+    fn a_team_may_stand_in_place_of_projects() {
+        let (dir, token) = setup();
+        let body = format!(
+            "allowed_authors = [\"alex\"]\ndb_path = \"/var/treadle.db\"\nlinear_token_file = \"{}\"\n\n[[teams]]\nname = \"Cityloom\"\npaused_projects = [\"Docs\"]\n",
+            token.display()
+        );
+        let cfg = load(dir.path(), &toml_for(dir.path(), &body)).expect("loads");
+        assert!(cfg.projects.is_empty(), "load reads no Linear: resolving is a later step");
+        assert_eq!(cfg.teams, [TeamConfig { name: "Cityloom".into(), paused_projects: vec!["Docs".into()] }]);
+    }
+
+    #[test]
+    fn a_bad_team_is_refused_and_no_projects_at_all_still_is() {
+        let (dir, token) = setup();
+        let head = format!("allowed_authors = [\"alex\"]\ndb_path = \"/var/treadle.db\"\nlinear_token_file = \"{}\"\n", token.display());
+        let problems = |tail: &str| load(dir.path(), &toml_for(dir.path(), &format!("{head}{tail}"))).unwrap_err().join("\n");
+        assert!(problems("[[teams]]\nname = \" \"\n").contains("teams[1].name is missing or blank"));
+        assert!(problems("[[teams]]\nname = \"A\"\npaused_projects = [\"\"]\n").contains("teams[1].paused_projects"));
+        assert!(problems("[[teams]]\nname = \"A\"\n[[teams]]\nname = \"A\"\n").contains("team A is listed more than once"));
+        assert!(problems("").contains("no [[projects]] or [[teams]] are configured"));
     }
 
     #[test]
