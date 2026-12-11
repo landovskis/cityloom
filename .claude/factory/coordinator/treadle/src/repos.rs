@@ -22,7 +22,12 @@ pub fn repo_dirs(dir: &Path, repo: &str) -> (PathBuf, PathBuf) {
 /// The `owner/name` a clone's main path was made for: `<dir>/<owner>/<name>/main` is `owner/name`. `None` for any
 /// other path, including one outside `dir`.
 pub fn repo_of_root(dir: &Path, root: &Path) -> Option<String> {
-    let mut parts = root.strip_prefix(dir).ok()?.components();
+    // Both sides resolved when they exist: a `dir` through a symlink (macOS /tmp, /var) and a canonical `root` still match.
+    let (dir, root) = match (std::fs::canonicalize(dir), std::fs::canonicalize(root)) {
+        (Ok(d), Ok(r)) => (d, r),
+        _ => (dir.to_path_buf(), root.to_path_buf()),
+    };
+    let mut parts = root.strip_prefix(&dir).ok()?.components();
     let (owner, name, main) = (parts.next()?, parts.next()?, parts.next()?);
     if parts.next().is_some() || main.as_os_str() != "main" {
         return None;
@@ -301,6 +306,19 @@ mod tests {
     fn repo_dirs_are_main_and_worktrees_under_the_repo() {
         let (m, w) = repo_dirs(Path::new("/w"), "o/r");
         assert_eq!((m, w), (PathBuf::from("/w/o/r/main"), PathBuf::from("/w/o/r/worktrees")));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn repo_of_root_matches_through_a_symlinked_workspace_dir() {
+        let real = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(real.path().join("o/r/main")).unwrap();
+        let link_parent = tempfile::tempdir().unwrap();
+        let link = link_parent.path().join("ws");
+        std::os::unix::fs::symlink(real.path(), &link).unwrap();
+        let canonical_root = std::fs::canonicalize(link.join("o/r/main")).unwrap();
+        assert_eq!(repo_of_root(&link, &canonical_root), Some("o/r".to_string()));
+        assert_eq!(repo_of_root(&link, &link.join("o/r/main")), Some("o/r".to_string()));
     }
 
     #[test]
