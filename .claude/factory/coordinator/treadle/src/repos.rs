@@ -47,8 +47,12 @@ fn first_line(out: &CmdOut) -> String {
     if line.is_empty() { format!("exit status {:?}", out.status) } else { strip_userinfo(line) }
 }
 
+/// A `git` command that never asks for a password or a credential on a terminal: a misspelled or private repository
+/// must fail at once, not wait on /dev/tty until the timeout. `env` (not `env_only`) keeps the host's own credentials.
 fn git(args: &[&str], timeout: Duration) -> Cmd {
-    Cmd::new("git", args, timeout)
+    let mut cmd = Cmd::new("git", args, timeout);
+    cmd.env = vec![("GIT_TERMINAL_PROMPT".to_string(), "0".to_string()), ("GCM_INTERACTIVE".to_string(), "never".to_string())];
+    cmd
 }
 
 /// Whether `origin` names `repo` on GitHub, by one of the four accepted spellings, ignoring case.
@@ -70,6 +74,46 @@ fn shown_origin(origin: &str) -> String {
     format!("{host}/{}", path.trim_end_matches(".git"))
 }
 
+/// Fetches an existing clone and fast-forwards it to its branch on `origin`, so that what the factory reads from the
+/// working tree (`owners.json`, `config.json`, the gate scripts) is the repository's current state. Refuses, changing
+/// nothing, a checkout that is not the top of its own repository, is detached or dirty, or cannot fast-forward. Never
+/// resets or forces.
+pub fn refresh_clone(shell: &dyn Shell, main: &Path, repo: &str) -> Result<(), String> {
+    let main_arg = main.to_string_lossy().into_owned();
+    let query = |args: &[&str]| {
+        let mut full = vec!["-C", main_arg.as_str()];
+        full.extend_from_slice(args);
+        shell.run(&git(&full, QUERY_TIMEOUT))
+    };
+    let top = query(&["rev-parse", "--show-toplevel"]);
+    let same = top.status == Some(0) && matches!((std::fs::canonicalize(top.stdout.trim()), std::fs::canonicalize(main)), (Ok(a), Ok(b)) if a == b);
+    if !same {
+        return Err(format!("{} is not the top of its own git checkout (it is empty or inside another repository); left untouched", main.display()));
+    }
+    let out = shell.run(&git(&["-C", &main_arg, "fetch", "--prune", "origin"], FETCH_TIMEOUT));
+    if out.status != Some(0) {
+        return Err(format!("fetch of {repo} failed: {}", first_line(&out)));
+    }
+    let branch = query(&["symbolic-ref", "-q", "--short", "HEAD"]);
+    let branch = branch.stdout.trim();
+    if branch.is_empty() {
+        return Err(format!("{} is on a detached HEAD, not a branch; left untouched", main.display()));
+    }
+    let status = query(&["status", "--porcelain"]);
+    if status.status != Some(0) {
+        return Err(format!("cannot read the status of {}: {}", main.display(), first_line(&status)));
+    }
+    if !status.stdout.trim().is_empty() {
+        return Err(format!("{} has uncommitted changes (dirty); left untouched", main.display()));
+    }
+    let target = format!("origin/{branch}");
+    let out = shell.run(&git(&["-C", &main_arg, "merge", "--ff-only", &target], FETCH_TIMEOUT));
+    if out.status != Some(0) {
+        return Err(format!("{} cannot fast-forward to {target}: {}; left untouched", main.display(), first_line(&out)));
+    }
+    Ok(())
+}
+
 /// Makes sure `repo` is cloned at its main path and up to date: clones it when absent, else checks that its
 /// `origin` is the repository and fetches. Returns the main path.
 pub fn ensure_clone(shell: &dyn Shell, dir: &Path, repo: &str) -> Result<PathBuf, String> {
@@ -86,10 +130,7 @@ pub fn ensure_clone(shell: &dyn Shell, dir: &Path, repo: &str) -> Result<PathBuf
         if !origin_is(&out.stdout, repo) {
             return Err(format!("{} has origin {} instead of {repo}; left untouched", main.display(), shown_origin(&out.stdout)));
         }
-        let out = shell.run(&git(&["-C", &main_arg, "fetch", "--prune", "origin"], FETCH_TIMEOUT));
-        if out.status != Some(0) {
-            return Err(format!("fetch of {repo} failed: {}", first_line(&out)));
-        }
+        refresh_clone(shell, &main, repo)?;
         return Ok(main);
     }
     if let Some(parent) = main.parent() {
@@ -202,6 +243,16 @@ mod tests {
         CmdOut { stdout: String::new(), stderr: stderr.to_string(), status: Some(128) }
     }
 
+    fn prompts_off(cmd: &Cmd) -> bool {
+        let has = |k: &str, v: &str| cmd.env.iter().any(|(a, b)| a == k && b == v);
+        has("GIT_TERMINAL_PROMPT", "0") && has("GCM_INTERACTIVE", "never")
+    }
+
+    /// The answers of a healthy clone at `main` to the commands after `remote get-url`: top level, fetch, branch, status, merge.
+    fn healthy(main: &Path) -> Vec<CmdOut> {
+        vec![Recorder::ok(&format!("{}\n", main.display())), Recorder::ok(""), Recorder::ok("main\n"), Recorder::ok(""), Recorder::ok("Already up to date.")]
+    }
+
     fn strs(cmd: &Cmd) -> Vec<&str> {
         cmd.args.iter().map(String::as_str).collect()
     }
@@ -231,20 +282,117 @@ mod tests {
         assert_eq!(calls[0].program, "git");
         assert_eq!(strs(&calls[0]), ["clone", "https://github.com/o/r.git", main.to_str().unwrap()]);
         assert_eq!(calls[0].timeout, Duration::from_secs(600));
-        assert!(calls[0].env.is_empty() && calls[0].env_only.is_none());
+        assert!(calls[0].env_only.is_none(), "the host's credentials stay visible to git");
+        assert!(prompts_off(&calls[0]));
     }
 
     #[test]
     fn an_existing_clone_is_checked_and_fetched() {
         let (dir, main) = with_main();
-        let shell = Recorder::new(vec![Recorder::ok("https://github.com/o/r.git\n"), Recorder::ok("")]);
+        let mut script = vec![Recorder::ok("https://github.com/o/r.git\n")];
+        script.extend(healthy(&main));
+        let shell = Recorder::new(script);
         assert_eq!(ensure_clone(&shell, dir.path(), "o/r").unwrap(), main);
         let calls = shell.calls.borrow();
         let m = main.to_str().unwrap();
         assert_eq!(strs(&calls[0]), ["-C", m, "remote", "get-url", "origin"]);
-        assert_eq!(strs(&calls[1]), ["-C", m, "fetch", "--prune", "origin"]);
-        assert_eq!(calls[1].timeout, Duration::from_secs(120));
-        assert_eq!(calls.len(), 2);
+        assert_eq!(strs(&calls[1]), ["-C", m, "rev-parse", "--show-toplevel"]);
+        assert_eq!(strs(&calls[2]), ["-C", m, "fetch", "--prune", "origin"]);
+        assert_eq!(calls[2].timeout, Duration::from_secs(120));
+        assert_eq!(strs(&calls[3]), ["-C", m, "symbolic-ref", "-q", "--short", "HEAD"]);
+        assert_eq!(strs(&calls[4]), ["-C", m, "status", "--porcelain"]);
+        assert_eq!(strs(&calls[5]), ["-C", m, "merge", "--ff-only", "origin/main"]);
+        assert_eq!(calls.len(), 6);
+        assert!(calls.iter().all(prompts_off), "every git command runs with prompts off");
+    }
+
+    fn run_git(dir: &Path, args: &[&str]) -> String {
+        let out = std::process::Command::new("git")
+            .args(["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"])
+            .args(args)
+            .current_dir(dir)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    fn commit_owners(origin: &Path, owner: &str) {
+        let f = origin.join(".claude/factory");
+        std::fs::create_dir_all(&f).unwrap();
+        std::fs::write(f.join("owners.json"), format!("{{\"intake\": \"{owner}\"}}")).unwrap();
+        run_git(origin, &["add", "-A"]);
+        run_git(origin, &["commit", "-q", "-m", owner]);
+    }
+
+    /// A local origin with owners.json saying "skill", and a clone of it at `<tmp>/o/r/main`.
+    fn real_clone() -> (tempfile::TempDir, PathBuf, PathBuf) {
+        let dir = tempfile::tempdir().unwrap();
+        let origin = dir.path().join("origin");
+        std::fs::create_dir_all(&origin).unwrap();
+        run_git(&origin, &["init", "-q", "-b", "main"]);
+        commit_owners(&origin, "skill");
+        let (main, _) = repo_dirs(dir.path(), "o/r");
+        std::fs::create_dir_all(main.parent().unwrap()).unwrap();
+        run_git(dir.path(), &["clone", "-q", origin.to_str().unwrap(), main.to_str().unwrap()]);
+        (dir, origin, main)
+    }
+
+    fn real() -> crate::shell::RealShell {
+        crate::shell::RealShell { interrupted: || false }
+    }
+
+    #[test]
+    fn a_clone_moves_forward_so_a_new_owner_is_read() {
+        let (_dir, origin, main) = real_clone();
+        assert_eq!(crate::config::owner(&main, "intake"), Ok("skill".to_string()));
+        commit_owners(&origin, "treadle");
+        refresh_clone(&real(), &main, "o/r").unwrap();
+        assert_eq!(crate::config::owner(&main, "intake"), Ok("treadle".to_string()));
+    }
+
+    #[test]
+    fn a_dirty_clone_is_refused_and_left_as_it_is() {
+        let (_dir, origin, main) = real_clone();
+        commit_owners(&origin, "treadle");
+        std::fs::write(main.join("local.txt"), "mine").unwrap();
+        let err = refresh_clone(&real(), &main, "o/r").unwrap_err();
+        assert!(err.contains("uncommitted") || err.contains("dirty"), "{err}");
+        assert_eq!(crate::config::owner(&main, "intake"), Ok("skill".to_string()));
+        assert!(main.join("local.txt").exists());
+    }
+
+    #[test]
+    fn a_detached_clone_is_refused() {
+        let (_dir, origin, main) = real_clone();
+        commit_owners(&origin, "treadle");
+        run_git(&main, &["checkout", "-q", "--detach"]);
+        let err = refresh_clone(&real(), &main, "o/r").unwrap_err();
+        assert!(err.contains("detached"), "{err}");
+        assert_eq!(crate::config::owner(&main, "intake"), Ok("skill".to_string()));
+    }
+
+    #[test]
+    fn a_clone_that_cannot_fast_forward_is_refused_and_not_reset() {
+        let (_dir, origin, main) = real_clone();
+        std::fs::write(main.join("a.txt"), "local").unwrap();
+        run_git(&main, &["add", "-A"]);
+        run_git(&main, &["commit", "-q", "-m", "local"]);
+        commit_owners(&origin, "treadle");
+        let err = refresh_clone(&real(), &main, "o/r").unwrap_err();
+        assert!(err.contains("fast-forward"), "{err}");
+        assert!(main.join("a.txt").exists());
+        assert_eq!(crate::config::owner(&main, "intake"), Ok("skill".to_string()));
+    }
+
+    #[test]
+    fn a_main_inside_another_repository_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        run_git(dir.path(), &["init", "-q", "-b", "main"]);
+        let main = dir.path().join("o/r/main");
+        std::fs::create_dir_all(&main).unwrap();
+        let err = refresh_clone(&real(), &main, "o/r").unwrap_err();
+        assert!(err.contains("not the top"), "{err}");
     }
 
     #[test]
@@ -259,8 +407,10 @@ mod tests {
     #[test]
     fn origin_may_be_https_or_ssh_with_or_without_dot_git() {
         for origin in ["https://github.com/o/r", "https://github.com/o/r.git", "git@github.com:o/r.git", "git@github.com:o/r", "https://github.com/O/R.git"] {
-            let (dir, _) = with_main();
-            let shell = Recorder::new(vec![Recorder::ok(&format!("{origin}\n")), Recorder::ok("")]);
+            let (dir, main) = with_main();
+            let mut script = vec![Recorder::ok(&format!("{origin}\n"))];
+            script.extend(healthy(&main));
+            let shell = Recorder::new(script);
             assert!(ensure_clone(&shell, dir.path(), "o/r").is_ok(), "{origin}");
         }
         for origin in ["https://github.com/o/r.git/extra", "https://example.com/o/r.git", "https://token@github.com/o/r.git"] {
@@ -302,8 +452,8 @@ mod tests {
         let err = ensure_clone(&shell, dir.path(), "o/r").unwrap_err();
         assert!(err.contains("clone") && err.contains("auth failed") && !err.contains("SECOND"), "{err}");
 
-        let (dir, _) = with_main();
-        let shell = Recorder::new(vec![Recorder::ok("git@github.com:o/r.git"), fail("fatal: boom\nSECOND")]);
+        let (dir, main) = with_main();
+        let shell = Recorder::new(vec![Recorder::ok("git@github.com:o/r.git"), Recorder::ok(&format!("{}\n", main.display())), fail("fatal: boom\nSECOND")]);
         let err = ensure_clone(&shell, dir.path(), "o/r").unwrap_err();
         assert!(err.contains("fetch") && err.contains("boom") && !err.contains("SECOND"), "{err}");
     }
