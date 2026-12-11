@@ -63,20 +63,26 @@ fn prepare(root: &Path, treadle_toml: &Path) -> Result<Config, String> {
     Ok(cfg)
 }
 
-/// `prepare`, then the teams' projects from `lister`.
-#[allow(dead_code)] // `load_resolved` is the commands' entry; this is its network-free twin, which the tests use
-pub fn load_with(root: &Path, treadle_toml: &Path, lister: &dyn ProjectLister) -> Result<Config, String> {
-    resolve(prepare(root, treadle_toml)?, lister)
-}
+/// Builds the lister of a pass from its configuration.
+pub type MakeLister<'a> = dyn Fn(&Config) -> Result<Box<dyn ProjectLister>, String> + 'a;
 
-/// `config::load`, then the teams' projects from the real Linear. With no `[[teams]]` nothing is asked of Linear.
-pub fn load_resolved(root: &Path, treadle_toml: &Path) -> Result<Config, String> {
+/// `prepare`, then the teams' projects from the lister `make` builds. With no `[[teams]]` `make` is not called, so
+/// nothing is asked of Linear and no token file is read.
+pub fn load_with(root: &Path, treadle_toml: &Path, make: &MakeLister) -> Result<Config, String> {
     let cfg = prepare(root, treadle_toml)?;
     if cfg.teams.is_empty() {
         return Ok(cfg);
     }
-    let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
-    resolve(cfg, &LinearClient::new(LINEAR_URL.to_string(), token))
+    let lister = make(&cfg)?;
+    resolve(cfg, lister.as_ref())
+}
+
+/// `config::load`, then the teams' projects from the real Linear.
+pub fn load_resolved(root: &Path, treadle_toml: &Path) -> Result<Config, String> {
+    load_with(root, treadle_toml, &|cfg| {
+        let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
+        Ok(Box::new(LinearClient::new(LINEAR_URL.to_string(), token)))
+    })
 }
 
 #[cfg(test)]
@@ -131,6 +137,11 @@ mod tests {
         assert!(err.contains("projects of team Cityloom cannot be read") && err.contains("down"), "{err}");
     }
 
+    /// A `load_with` factory that hands out `fake`.
+    fn lister(fake: Fake) -> impl Fn(&Config) -> Result<Box<dyn ProjectLister>, String> {
+        move |_| Ok(Box::new(Fake(fake.0.clone())))
+    }
+
     const FACTORY: &str = r#"{
   "linear": {"team": "Cityloom", "intake": "Todo", "fallback": ["Triage", "Backlog"], "proposed": "Proposed",
     "states": {"working": "In Progress", "review": "In Review", "done": "Done"},
@@ -169,9 +180,21 @@ mod tests {
     fn load_resolved_keeps_only_the_teams_of_the_clones_repo() {
         let (dir, toml) = managed("../worktrees", &[("Mine", "Alandovskis/CityLoom"), ("Other", "o/other")]);
         let root = dir.path().join("ws/alandovskis/cityloom/main");
-        let cfg = load_with(&root, &toml, &found(&[("p1", "P")])).unwrap();
+        let cfg = load_with(&root, &toml, &lister(found(&[("p1", "P")]))).unwrap();
         assert_eq!(cfg.teams.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
         assert_eq!(cfg.projects.iter().map(|p| p.team.as_str()).collect::<Vec<_>>(), ["Mine"]);
+    }
+
+    #[test]
+    fn with_no_teams_no_lister_is_built() {
+        let (dir, toml) = managed("../worktrees", &[("Mine", "alandovskis/cityloom")]);
+        let body = std::fs::read_to_string(&toml).unwrap();
+        let teamless =
+            body.split("[[teams]]").next().unwrap().replace("[workspace]", "").replace(&format!("dir = \"{}\"\n", dir.path().join("ws").display()), "");
+        std::fs::write(&toml, teamless + "[[projects]]\nname = \"p\"\nlinear_project_id = \"p1\"\nteam = \"T\"\n").unwrap();
+        let root = dir.path().join("ws/alandovskis/cityloom/main");
+        let cfg = load_with(&root, &toml, &|_| panic!("no team: no lister")).unwrap();
+        assert_eq!(cfg.projects.len(), 1);
     }
 
     #[test]
@@ -181,7 +204,7 @@ mod tests {
         let elsewhere = dir.path().join("ws/o/other/main");
         std::fs::create_dir_all(elsewhere.join(".claude")).unwrap();
         std::fs::rename(dir.path().join("ws/alandovskis/cityloom/main/.claude/factory"), elsewhere.join(".claude/factory")).unwrap();
-        let err = load_with(&elsewhere, &toml, &found(&[])).unwrap_err();
+        let err = load_with(&elsewhere, &toml, &lister(found(&[]))).unwrap_err();
         assert!(err.contains("alandovskis/cityloom") && err.contains("o/other"), "{err}");
     }
 
@@ -191,21 +214,21 @@ mod tests {
         let outside = dir.path().join("elsewhere/main");
         std::fs::create_dir_all(&outside).unwrap();
         std::fs::rename(dir.path().join("ws/alandovskis/cityloom/main/.claude"), outside.join(".claude")).unwrap();
-        let err = load_with(&outside, &toml, &found(&[])).unwrap_err();
+        let err = load_with(&outside, &toml, &lister(found(&[]))).unwrap_err();
         assert!(err.contains("not a clone under the workspace"), "{err}");
     }
 
     #[test]
     fn a_clone_whose_factory_repo_pairs_no_team_is_refused() {
         let (dir, toml) = managed("../worktrees", &[("Other", "o/other")]);
-        let err = load_with(&dir.path().join("ws/alandovskis/cityloom/main"), &toml, &found(&[])).unwrap_err();
+        let err = load_with(&dir.path().join("ws/alandovskis/cityloom/main"), &toml, &lister(found(&[]))).unwrap_err();
         assert!(err.contains("alandovskis/cityloom"), "{err}");
     }
 
     #[test]
     fn a_managed_clone_must_keep_its_worktrees_beside_main() {
         let (dir, toml) = managed("../elsewhere", &[("Mine", "alandovskis/cityloom")]);
-        let err = load_with(&dir.path().join("ws/alandovskis/cityloom/main"), &toml, &found(&[])).unwrap_err();
+        let err = load_with(&dir.path().join("ws/alandovskis/cityloom/main"), &toml, &lister(found(&[]))).unwrap_err();
         assert!(err.contains("../worktrees"), "{err}");
     }
 }
