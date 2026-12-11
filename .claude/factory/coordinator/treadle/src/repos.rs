@@ -156,6 +156,15 @@ pub fn ensure_clone(shell: &dyn Shell, dir: &Path, repo: &str) -> Result<PathBuf
     Ok(main)
 }
 
+/// `pairings`; when it refuses, the problems `config::load` finds in the same files, which include its own and the
+/// factory configuration's, so a broken configuration reads the same with or without a `[workspace]`.
+pub fn paired(treadle_toml: &Path, root: &Path) -> Result<Option<crate::config::Pairings>, String> {
+    pairings(treadle_toml).map_err(|problems| match crate::config::load(root, treadle_toml) {
+        Err(full) => full.join("\n"),
+        Ok(_) => problems.join("\n"),
+    })
+}
+
 /// What to run a pass over: without a `[workspace]` the arguments as they are; with one, one `LoopArgs` per distinct
 /// paired repository, its root the clone's main checkout (cloned or fetched first). A repository whose clone fails is
 /// left out with one line on `err`; `Err` only when none remains.
@@ -168,7 +177,7 @@ pub type Skipped = (String, String);
 
 /// `roots`, and with it each repository left out and why.
 pub fn roots_and_skips(args: &LoopArgs, shell: &dyn Shell, err: &mut dyn Write) -> Result<(Vec<LoopArgs>, Vec<Skipped>), String> {
-    let pairs = match pairings(&args.config).map_err(|problems| problems.join("\n"))? {
+    let pairs = match paired(&args.config, &args.root)? {
         None => return Ok((vec![args.clone()], Vec::new())),
         Some(p) => p,
     };
@@ -191,7 +200,7 @@ pub fn root_for(config: &Path, root: &Path, repo: Option<&str>, shell: &dyn Shel
     if let Some(name) = repo.filter(|n| !valid_repo(n)) {
         return Err(format!("\"{name}\" is not a repository name (owner/name)"));
     }
-    let Some(pairs) = pairings(config).map_err(|problems| problems.join("\n"))? else {
+    let Some(pairs) = paired(config, root)? else {
         return Ok(root.to_path_buf());
     };
     let known = pairs.repos.join(", ");
@@ -660,6 +669,22 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(skipped.len(), 1);
         assert!(skipped[0].0 == "o/a" && skipped[0].1.contains("no such repository"), "{skipped:?}");
+    }
+
+    #[test]
+    fn a_broken_configuration_reports_every_problem_as_it_does_without_a_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        // The factory configuration of `root` is unreadable and the second team has no repo.
+        let args = args_with(
+            dir.path(),
+            &format!("[workspace]\ndir = \"{}\"\n[[teams]]\nname = \"A\"\nrepo = \"o/a\"\n[[teams]]\nname = \"B\"\n", dir.path().join("ws").display()),
+        );
+        let full = crate::config::load(&args.root, &args.config).unwrap_err().join("\n");
+        assert!(full.contains("config.json") && full.contains("teams[2].repo is required"), "{full}");
+        let shell = Recorder::new(vec![]);
+        assert_eq!(roots(&args, &shell, &mut Vec::new()).unwrap_err(), full);
+        assert_eq!(root_for(&args.config, &args.root, None, &shell, &mut Vec::new()).unwrap_err(), full);
+        assert!(shell.calls.borrow().is_empty());
     }
 
     #[test]
