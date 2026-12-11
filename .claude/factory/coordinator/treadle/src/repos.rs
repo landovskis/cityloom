@@ -201,7 +201,10 @@ pub fn root_for(config: &Path, root: &Path, repo: Option<&str>, shell: &dyn Shel
         return Err(format!("\"{name}\" is not a repository name (owner/name)"));
     }
     let Some(pairs) = paired(config, root)? else {
-        return Ok(root.to_path_buf());
+        return match repo {
+            Some(_) => Err("--repo needs [workspace]".to_string()),
+            None => Ok(root.to_path_buf()),
+        };
     };
     let known = pairs.repos.join(", ");
     let chosen = match (repo, pairs.repos.as_slice()) {
@@ -552,6 +555,16 @@ mod tests {
         let mut err = Vec::new();
         assert_eq!(root_for(&args.config, &args.root, None, &shell, &mut err), Ok(args.root.clone()));
         assert!(shell.calls.borrow().is_empty() && err.is_empty());
+    }
+
+    #[test]
+    fn root_for_with_a_repo_flag_and_no_workspace_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = args_with(dir.path(), "allowed_authors = []\n");
+        let shell = Recorder::new(vec![]);
+        let got = root_for(&args.config, &args.root, Some("o/r"), &shell, &mut Vec::new());
+        assert_eq!(got, Err("--repo needs [workspace]".to_string()));
+        assert!(shell.calls.borrow().is_empty());
     }
 
     #[test]

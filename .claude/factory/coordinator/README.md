@@ -68,8 +68,10 @@ example `status.md`; compare reads the table's `Issue` and `Loop` columns. Then:
 ## What it writes
 
 Only its own SQLite file, at `db_path` (its folder is created if missing). Each pass records the decisions there; nothing
-reads them back to place an issue, so deleting the file changes no placement. Shadow mode writes nothing to Linear,
-GitHub or git. The Linear key is read-only.
+reads them back to place an issue, so deleting the file changes no placement. Shadow mode writes nothing to Linear
+or GitHub, and nothing to git in the repository it is pointed at. With a `[workspace]` (see
+[Teams and repositories](#teams-and-repositories)) shadow mode and the other single-repository commands first clone the
+paired repository if it is missing and fast-forward the managed clone. The Linear key is read-only.
 
 ## Teams and repositories
 
@@ -95,17 +97,19 @@ site = "https://cityloom.app"
   `<dir>/<owner>/<repo>/worktrees` (issue worktrees, integration, scratch and logs). Each repository's
   `.claude/factory/config.json` must keep `"worktrees": "../worktrees"`.
 - Treadle makes the clone itself with `git clone https://github.com/<repo>.git` and runs `git fetch --prune origin` in it before
-  each pass. Both use the host's git credentials, so set them up once, for example with `gh auth setup-git`. A clone whose
+  each pass, then fast-forwards it (`git merge --ff-only origin/<branch>`) so the configuration, `owners.json` and gate scripts
+  it reads are current. A clone that is detached, has uncommitted changes, cannot fast-forward or is not the top of its own git
+  checkout is refused (that repository is skipped). Both use the host's git credentials, so set them up once, for example with `gh auth setup-git`. A clone whose
   `origin` is another repository is refused. Treadle never deletes or resets anything in a clone.
 - In workspace mode `--root` is ignored by the loops (`merge once`, `deploy once`, `intake once`, `implement once` and
   `daemon`), which run once per paired repository. A repository whose clone fails is skipped with a line on stderr; the pass
   is refused only if every repository failed.
 - The single-repository commands `shadow once`, `shadow compare`, `station run triage`, `triage compare` and `merge clear`
-  take `--repo <owner/name>`. It is optional when the workspace has one repository and required otherwise.
+  take `--repo <owner/name>`. It is optional when the workspace has one repository and required otherwise. Without a `[workspace]` `--repo` is refused.
 - Each repository's `.claude/factory/config.json` and `owners.json` are read from its clone, so owners are per repository: a
   repository whose loops are owned by the skill is simply skipped by Treadle's loops.
 - The webhook receiver accepts deliveries for every paired repository, and the daemon serves all of them. `daemon status`
-  and `daemon check` print one section per repository. The receiver learns a Linear project created after start-up only at
+  and `daemon check` print one section per repository, and exit 1 with a `FAIL` line for each paired repository that could not be cloned or loaded. The receiver learns a Linear project created after start-up only at
   the next daemon start; the sweep still covers it.
 - Per-repository `[runner]`, sandbox and Sonar overrides do not exist yet: those settings stay global.
 

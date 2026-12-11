@@ -239,7 +239,9 @@ impl LinearClient {
         let mut after: Option<String> = None;
         for pages in 1.. {
             let data = self.query(&query, json!({ "team": team, "after": after }))?;
-            let page = data.pointer("/teams/nodes/0/projects").ok_or_else(|| SourceError::Malformed(format!("there is no team named {team}")))?;
+            let page = data
+                .pointer("/teams/nodes/0/projects")
+                .ok_or_else(|| SourceError::NotFound(format!("there is no team named {team} (names are compared exactly)")))?;
             for node in page.get("nodes").and_then(Value::as_array).ok_or_else(|| missing("projects.nodes"))? {
                 let text = |key: &str| node.get(key).and_then(Value::as_str).map(str::to_string).ok_or_else(|| missing(&format!("project {key}")));
                 found.push((text("id")?, text("name")?));
@@ -478,7 +480,7 @@ mod tests {
     fn an_unknown_team_is_an_error() {
         let url = serve(|_, _| (200, json!({"data": {"teams": {"nodes": []}}}).to_string()));
         let err = client(url).team_projects("Nope").unwrap_err().to_string();
-        assert!(err.contains("no team named Nope"), "{err}");
+        assert_eq!(err, "there is no team named Nope (names are compared exactly)");
     }
 
     #[test]

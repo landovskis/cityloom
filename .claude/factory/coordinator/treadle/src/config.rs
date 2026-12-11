@@ -955,7 +955,7 @@ pub fn pairings(treadle_toml: &Path) -> Result<Option<Pairings>, Vec<String>> {
     Ok(workspace.map(|w| {
         let mut repos: Vec<String> = Vec::new();
         for r in teams.into_iter().filter_map(|t| t.repo) {
-            if !repos.contains(&r) {
+            if !repos.iter().any(|known| known.eq_ignore_ascii_case(&r)) {
                 repos.push(r);
             }
         }
@@ -1309,6 +1309,17 @@ mod tests {
         assert_eq!(p.dir, PathBuf::from("/srv/ws"));
         assert_eq!(p.repos, ["o/one", "o/two"]);
         assert!(pairings(&toml_for(dir.path(), "[[teams]]\nname = \"A\"\n")).unwrap().is_none());
+    }
+
+    #[test]
+    fn repositories_that_differ_only_in_case_are_one_and_keep_the_first_spelling() {
+        let dir = tempfile::tempdir().unwrap();
+        let body = format!(
+            "[workspace]\ndir = \"{}\"\n[[teams]]\nname = \"A\"\nrepo = \"Owner/Repo\"\n[[teams]]\nname = \"B\"\nrepo = \"owner/repo\"\n[[teams]]\nname = \"C\"\nrepo = \"o/other\"\n",
+            dir.path().display()
+        );
+        let p = pairings(&toml_for(dir.path(), &body)).unwrap().unwrap();
+        assert_eq!(p.repos, ["Owner/Repo", "o/other"]);
     }
 
     #[test]
