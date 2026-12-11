@@ -150,6 +150,9 @@ fn load_each(roots: &[LoopArgs], loader: &dyn Fn(&Path, &Path) -> Result<Config,
     load_each_failed(roots, loader, err).map(|(loaded, _)| loaded)
 }
 
+/// A root and its loaded configuration.
+type RootConfig = (PathBuf, Config);
+
 /// A root that could not be loaded, and the first line of why.
 type Unloaded = (PathBuf, String);
 
@@ -158,7 +161,7 @@ fn load_each_failed(
     roots: &[LoopArgs],
     loader: &dyn Fn(&Path, &Path) -> Result<Config, String>,
     err: &mut dyn Write,
-) -> Result<(Vec<(PathBuf, Config)>, Vec<Unloaded>), String> {
+) -> Result<(Vec<RootConfig>, Vec<Unloaded>), String> {
     let mut loaded = Vec::new();
     let mut failed = Vec::new();
     let mut first_error = None;
