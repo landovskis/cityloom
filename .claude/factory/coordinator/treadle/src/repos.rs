@@ -36,6 +36,17 @@ fn origin_is(origin: &str, repo: &str) -> bool {
         .contains(&origin)
 }
 
+/// An origin as an error may show it: host and path, never the userinfo (a token in the URL).
+fn shown_origin(origin: &str) -> String {
+    let origin = origin.trim();
+    let (authority, path) = match origin.split_once("://") {
+        Some((_, rest)) => rest.split_once('/').unwrap_or((rest, "")),
+        None => origin.split_once(':').unwrap_or((origin, "")),
+    };
+    let host = authority.rsplit('@').next().unwrap_or("");
+    format!("{host}/{}", path.trim_end_matches(".git"))
+}
+
 /// Makes sure `repo` is cloned at its main path and up to date: clones it when absent, else checks that its
 /// `origin` is the repository and fetches. Returns the main path.
 #[allow(dead_code)] // first used by the runner's repo provisioning (Task 3)
@@ -51,7 +62,7 @@ pub fn ensure_clone(shell: &dyn Shell, dir: &Path, repo: &str) -> Result<PathBuf
             return Err(format!("{} exists but is not a git checkout with an origin ({}); left untouched", main.display(), first_line(&out)));
         }
         if !origin_is(&out.stdout, repo) {
-            return Err(format!("{} has origin {} instead of {repo}; left untouched", main.display(), out.stdout.trim()));
+            return Err(format!("{} has origin {} instead of {repo}; left untouched", main.display(), shown_origin(&out.stdout)));
         }
         let out = shell.run(&git(&["-C", &main_arg, "fetch", "--prune", "origin"], FETCH_TIMEOUT));
         if out.status != Some(0) {
@@ -144,6 +155,21 @@ mod tests {
             let (dir, _) = with_main();
             let shell = Recorder::new(vec![Recorder::ok(&format!("{origin}\n"))]);
             assert!(ensure_clone(&shell, dir.path(), "o/r").is_err(), "{origin}");
+        }
+    }
+
+    #[test]
+    fn an_origin_error_never_shows_credentials_in_the_url() {
+        for origin in
+            ["https://x-access-token:ghs_SECRET@github.com/o/other.git", "ssh://deploy:ghs_SECRET@github.com/o/other.git", "git@github.com:o/other.git"]
+        {
+            let (dir, _) = with_main();
+            let shell = Recorder::new(vec![Recorder::ok(&format!("{origin}\n"))]);
+            let err = ensure_clone(&shell, dir.path(), "o/r").unwrap_err();
+            assert!(err.contains("o/r") && err.contains("o/other"), "{err}");
+            for secret in ["ghs_SECRET", "x-access-token", "deploy", "@"] {
+                assert!(!err.contains(secret), "{secret} in {err}");
+            }
         }
     }
 
