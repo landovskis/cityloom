@@ -4,6 +4,7 @@ use std::path::Path;
 
 use crate::config::{self, Config, ProjectConfig};
 use crate::linear::{LINEAR_URL, LinearClient};
+use crate::loops::lexically_normal;
 use crate::source::{SecretString, SourceError};
 
 /// Where a team's projects come from: Linear, or a stand-in in a test.
@@ -41,9 +42,31 @@ pub fn resolve(mut cfg: Config, lister: &dyn ProjectLister) -> Result<Config, St
     if problems.is_empty() { Ok(cfg) } else { Err(problems.join("\n")) }
 }
 
+/// `config::load`; with a `[workspace]` the clone's own repository's teams only, its worktrees beside its main checkout.
+fn prepare(root: &Path, treadle_toml: &Path) -> Result<Config, String> {
+    let mut cfg = config::load(root, treadle_toml).map_err(|problems| problems.join("\n"))?;
+    if cfg.workspace.is_some() {
+        let repo = cfg.repo.clone();
+        cfg.teams.retain(|t| t.repo.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(&repo)));
+        if cfg.teams.is_empty() {
+            return Err(format!("no [[teams]] of treadle.toml pairs the repository {repo} of this clone's factory configuration"));
+        }
+        if lexically_normal(&cfg.worktrees) != lexically_normal(&root.join("../worktrees")) {
+            return Err(format!("a clone managed by a [workspace] must keep its worktrees at ../worktrees (beside main), not {}", cfg.worktrees.display()));
+        }
+    }
+    Ok(cfg)
+}
+
+/// `prepare`, then the teams' projects from `lister`.
+#[allow(dead_code)] // `load_resolved` is the commands' entry; this is its network-free twin, which the tests use
+pub fn load_with(root: &Path, treadle_toml: &Path, lister: &dyn ProjectLister) -> Result<Config, String> {
+    resolve(prepare(root, treadle_toml)?, lister)
+}
+
 /// `config::load`, then the teams' projects from the real Linear. With no `[[teams]]` nothing is asked of Linear.
 pub fn load_resolved(root: &Path, treadle_toml: &Path) -> Result<Config, String> {
-    let cfg = config::load(root, treadle_toml).map_err(|problems| problems.join("\n"))?;
+    let cfg = prepare(root, treadle_toml)?;
     if cfg.teams.is_empty() {
         return Ok(cfg);
     }
@@ -101,5 +124,62 @@ mod tests {
     fn a_linear_failure_stops_the_pass_instead_of_using_an_old_list() {
         let err = resolve(with_team(&[]), &Fake(Err("down".into()))).unwrap_err();
         assert!(err.contains("projects of team Cityloom cannot be read") && err.contains("down"), "{err}");
+    }
+
+    const FACTORY: &str = r#"{
+  "linear": {"team": "Cityloom", "intake": "Todo", "fallback": ["Triage", "Backlog"], "proposed": "Proposed",
+    "states": {"working": "In Progress", "review": "In Review", "done": "Done"},
+    "labels": {"feasible": "f", "needsReview": "nr", "needsSetup": "ns", "deployFailed": "df", "blocked": "b"}},
+  "github": {"repo": "alandovskis/cityloom", "base": "main", "evidenceBranch": "factory-evidence"},
+  "worktrees": "WORKTREES",
+  "caps": {"inFlight": 5, "awaitingApproval": 5},
+  "rounds": {"red": 3, "green": 3, "review": 3, "evidence": 3, "accept": 3}
+}"#;
+
+    /// A root with a factory config whose `worktrees` is as given, and a treadle.toml with a workspace and `teams`
+    /// (name, repo).
+    fn managed(worktrees: &str, teams: &[(&str, &str)]) -> (tempfile::TempDir, std::path::PathBuf) {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("o/cityloom/main");
+        std::fs::create_dir_all(root.join(".claude/factory")).unwrap();
+        std::fs::write(root.join(".claude/factory/config.json"), FACTORY.replace("WORKTREES", worktrees)).unwrap();
+        let token = dir.path().join("token");
+        std::fs::write(&token, "secret").unwrap();
+        std::fs::set_permissions(&token, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let mut body = format!(
+            "allowed_authors = [\"alex\"]\ndb_path = \"/var/t.db\"\nlinear_token_file = \"{}\"\n[workspace]\ndir = \"{}\"\n",
+            token.display(),
+            dir.path().join("ws").display()
+        );
+        for (name, repo) in teams {
+            body.push_str(&format!("[[teams]]\nname = \"{name}\"\nrepo = \"{repo}\"\n"));
+        }
+        let toml = dir.path().join("treadle.toml");
+        std::fs::write(&toml, body).unwrap();
+        (dir, toml)
+    }
+
+    #[test]
+    fn load_resolved_keeps_only_the_teams_of_the_clones_repo() {
+        let (dir, toml) = managed("../worktrees", &[("Mine", "Alandovskis/CityLoom"), ("Other", "o/other")]);
+        let root = dir.path().join("o/cityloom/main");
+        let cfg = load_with(&root, &toml, &found(&[("p1", "P")])).unwrap();
+        assert_eq!(cfg.teams.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
+        assert_eq!(cfg.projects.iter().map(|p| p.team.as_str()).collect::<Vec<_>>(), ["Mine"]);
+    }
+
+    #[test]
+    fn a_clone_whose_factory_repo_pairs_no_team_is_refused() {
+        let (dir, toml) = managed("../worktrees", &[("Other", "o/other")]);
+        let err = load_with(&dir.path().join("o/cityloom/main"), &toml, &found(&[])).unwrap_err();
+        assert!(err.contains("alandovskis/cityloom"), "{err}");
+    }
+
+    #[test]
+    fn a_managed_clone_must_keep_its_worktrees_beside_main() {
+        let (dir, toml) = managed("../elsewhere", &[("Mine", "alandovskis/cityloom")]);
+        let err = load_with(&dir.path().join("o/cityloom/main"), &toml, &found(&[])).unwrap_err();
+        assert!(err.contains("../worktrees"), "{err}");
     }
 }

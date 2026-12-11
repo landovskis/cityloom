@@ -1,10 +1,12 @@
 //! A paired repository's clone under the workspace: `<dir>/<owner>/<name>/main` (the checkout) and
 //! `<dir>/<owner>/<name>/worktrees`. Nothing here deletes, resets or forces anything in a clone.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use crate::config::valid_repo;
+use crate::config::{pairings, valid_repo};
+use crate::loops::{LoopArgs, LoopOutcome};
 use crate::shell::{Cmd, CmdOut, Shell};
 
 const CLONE_TIMEOUT: Duration = Duration::from_secs(600);
@@ -12,16 +14,37 @@ const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
 const QUERY_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// (`<dir>/<repo>/main`, `<dir>/<repo>/worktrees`) for `repo` as `owner/name`.
-#[allow(dead_code)] // first used by the runner's repo provisioning (Task 3)
 pub fn repo_dirs(dir: &Path, repo: &str) -> (PathBuf, PathBuf) {
     let base = dir.join(repo);
     (base.join("main"), base.join("worktrees"))
 }
 
-/// The first line of git's standard error, the only part of it an error may carry.
+/// `line` without the userinfo of any URL in it: `scheme://user:token@host/p` is `scheme://host/p`, and a bare
+/// `user:token@host/p` is `host/p`. Git may echo the credentials of a URL it was given.
+fn strip_userinfo(line: &str) -> String {
+    line.split_whitespace()
+        .map(|word| match word.find("://") {
+            Some(i) => {
+                let (head, rest) = word.split_at(i + 3);
+                let authority_end = rest.find('/').unwrap_or(rest.len());
+                match rest[..authority_end].rfind('@') {
+                    Some(at) => format!("{head}{}", &rest[at + 1..]),
+                    None => word.to_string(),
+                }
+            }
+            None => match word.find('@') {
+                Some(at) if word[..at].contains(':') && !word[..at].contains('/') => word[at + 1..].to_string(),
+                _ => word.to_string(),
+            },
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// The first line of git's standard error, the only part of it an error may carry, without any credentials in a URL.
 fn first_line(out: &CmdOut) -> String {
     let line = out.stderr.lines().map(str::trim).find(|l| !l.is_empty()).unwrap_or("");
-    if line.is_empty() { format!("exit status {:?}", out.status) } else { line.to_string() }
+    if line.is_empty() { format!("exit status {:?}", out.status) } else { strip_userinfo(line) }
 }
 
 fn git(args: &[&str], timeout: Duration) -> Cmd {
@@ -49,7 +72,6 @@ fn shown_origin(origin: &str) -> String {
 
 /// Makes sure `repo` is cloned at its main path and up to date: clones it when absent, else checks that its
 /// `origin` is the repository and fetches. Returns the main path.
-#[allow(dead_code)] // first used by the runner's repo provisioning (Task 3)
 pub fn ensure_clone(shell: &dyn Shell, dir: &Path, repo: &str) -> Result<PathBuf, String> {
     if !valid_repo(repo) {
         return Err(format!("\"{repo}\" is not a repository name (owner/name)"));
@@ -79,6 +101,76 @@ pub fn ensure_clone(shell: &dyn Shell, dir: &Path, repo: &str) -> Result<PathBuf
         return Err(format!("clone of {repo} failed: {}", first_line(&out)));
     }
     Ok(main)
+}
+
+/// What to run a pass over: without a `[workspace]` the arguments as they are; with one, one `LoopArgs` per distinct
+/// paired repository, its root the clone's main checkout (cloned or fetched first). A repository whose clone fails is
+/// left out with one line on `err`; `Err` only when none remains.
+#[allow(dead_code)] // the commands that run a pass call this once they are wired to the workspace, which a later task does
+pub fn roots(args: &LoopArgs, shell: &dyn Shell, err: &mut dyn Write) -> Result<Vec<LoopArgs>, String> {
+    let pairs = match pairings(&args.config).map_err(|problems| problems.join("\n"))? {
+        None => return Ok(vec![args.clone()]),
+        Some(p) => p,
+    };
+    let mut found = Vec::new();
+    for repo in &pairs.repos {
+        match ensure_clone(shell, &pairs.dir, repo) {
+            Ok(main) => found.push(LoopArgs { config: args.config.clone(), root: main }),
+            Err(e) => {
+                let _ = writeln!(err, "repository {repo} skipped: {e}");
+            }
+        }
+    }
+    if found.is_empty() { Err("no paired repository could be prepared".to_string()) } else { Ok(found) }
+}
+
+/// One outcome for the passes over several repositories. A refusal counts only when every repository refused; `changed`
+/// is true when any pass that ran changed something; errors outrank a busy lock, which outranks success.
+#[allow(dead_code)] // the commands that run a pass call this once they are wired to the workspace, which a later task does
+pub fn combine(outcomes: Vec<LoopOutcome>) -> LoopOutcome {
+    let mut changed = false;
+    let (mut errors, mut busy, mut ran) = (false, false, false);
+    let mut first_refusal = None;
+    for outcome in outcomes {
+        match outcome {
+            LoopOutcome::Refused(m) => {
+                first_refusal.get_or_insert(m);
+                continue;
+            }
+            LoopOutcome::Ok { changed: c } => changed |= c,
+            LoopOutcome::Errors { changed: c } => {
+                changed |= c;
+                errors = true;
+            }
+            LoopOutcome::LockBusy => busy = true,
+        }
+        ran = true;
+    }
+    match (ran, errors, busy) {
+        (false, _, _) => LoopOutcome::Refused(first_refusal.unwrap_or_else(|| "no repository to run".to_string())),
+        (_, true, _) => LoopOutcome::Errors { changed },
+        (_, _, true) => LoopOutcome::LockBusy,
+        _ => LoopOutcome::Ok { changed },
+    }
+}
+
+/// Runs `f` once per `roots`, in order, and combines the outcomes. A repository that refused while another did not has
+/// its reason said on `err`.
+#[allow(dead_code)] // the commands that run a pass call this once they are wired to the workspace, which a later task does
+pub fn each(args: &LoopArgs, shell: &dyn Shell, err: &mut dyn Write, f: &mut dyn FnMut(&LoopArgs, &mut dyn Write) -> LoopOutcome) -> LoopOutcome {
+    let all = match roots(args, shell, err) {
+        Ok(all) => all,
+        Err(m) => return LoopOutcome::Refused(m),
+    };
+    let outcomes: Vec<LoopOutcome> = all.iter().map(|a| f(a, &mut *err)).collect();
+    if outcomes.iter().any(|o| !matches!(o, LoopOutcome::Refused(_))) {
+        for (a, o) in all.iter().zip(&outcomes) {
+            if let LoopOutcome::Refused(m) = o {
+                let _ = writeln!(err, "{} skipped: {m}", a.root.display());
+            }
+        }
+    }
+    combine(outcomes)
 }
 
 #[cfg(test)]
@@ -204,5 +296,123 @@ mod tests {
             assert!(ensure_clone(&shell, dir.path(), bad).is_err(), "{bad}");
             assert!(shell.calls.borrow().is_empty());
         }
+    }
+
+    #[test]
+    fn credentials_in_a_url_of_gits_error_are_dropped() {
+        for (line, shown) in [
+            ("fatal: unable to access 'https://x:ghs_SECRET@github.com/o/r.git/'", "fatal: unable to access 'https://github.com/o/r.git/'"),
+            ("fatal: bad ssh://deploy:ghs_SECRET@github.com/o/r", "fatal: bad ssh://github.com/o/r"),
+            ("fatal: cannot reach x-access-token:ghs_SECRET@github.com/o/r", "fatal: cannot reach github.com/o/r"),
+            ("fatal: git@github.com:o/r.git denied", "fatal: git@github.com:o/r.git denied"),
+        ] {
+            let got = first_line(&fail(line));
+            assert_eq!(got, shown);
+            assert!(!got.contains("ghs_SECRET"));
+        }
+    }
+
+    fn args_with(dir: &Path, toml: &str) -> LoopArgs {
+        let config = dir.join("treadle.toml");
+        std::fs::write(&config, toml).unwrap();
+        LoopArgs { config, root: dir.join("root") }
+    }
+
+    fn two_repos(dir: &Path) -> LoopArgs {
+        let ws = dir.join("ws");
+        args_with(
+            dir,
+            &format!(
+                "[workspace]\ndir = \"{}\"\n[[teams]]\nname = \"A\"\nrepo = \"o/a\"\n[[teams]]\nname = \"B\"\nrepo = \"o/b\"\n[[teams]]\nname = \"C\"\nrepo = \"o/a\"\n",
+                ws.display()
+            ),
+        )
+    }
+
+    #[test]
+    fn without_a_workspace_the_args_pass_through_unchanged() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = args_with(dir.path(), "allowed_authors = []\n");
+        let shell = Recorder::new(vec![]);
+        let mut err = Vec::new();
+        let got = roots(&args, &shell, &mut err).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!((&got[0].config, &got[0].root), (&args.config, &args.root));
+        assert!(shell.calls.borrow().is_empty() && err.is_empty());
+    }
+
+    #[test]
+    fn each_repo_gets_its_own_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = two_repos(dir.path());
+        let shell = Recorder::new(vec![Recorder::ok(""), Recorder::ok("")]);
+        let mut err = Vec::new();
+        let mut seen = Vec::new();
+        let out = each(&args, &shell, &mut err, &mut |a, _| {
+            seen.push(a.root.clone());
+            LoopOutcome::Ok { changed: true }
+        });
+        let ws = dir.path().join("ws");
+        assert_eq!(seen, [ws.join("o/a/main"), ws.join("o/b/main")], "teams A and C share a repo: one call");
+        assert_eq!(shell.calls.borrow().len(), 2);
+        assert_eq!(out, LoopOutcome::Ok { changed: true });
+    }
+
+    #[test]
+    fn a_repo_that_cannot_be_cloned_is_skipped_and_said_on_stderr() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = two_repos(dir.path());
+        let shell = Recorder::new(vec![fail("fatal: no such repository"), Recorder::ok("")]);
+        let mut err = Vec::new();
+        let mut seen = Vec::new();
+        each(&args, &shell, &mut err, &mut |a, _| {
+            seen.push(a.root.clone());
+            LoopOutcome::Ok { changed: false }
+        });
+        assert_eq!(seen, [dir.path().join("ws/o/b/main")]);
+        let said = String::from_utf8(err).unwrap();
+        assert!(said.contains("o/a") && said.contains("no such repository"), "{said}");
+        assert_eq!(said.lines().count(), 1);
+    }
+
+    #[test]
+    fn all_repos_failing_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = two_repos(dir.path());
+        let shell = Recorder::new(vec![fail("fatal: x"), fail("fatal: y")]);
+        let mut err = Vec::new();
+        assert!(roots(&args, &shell, &mut err).is_err());
+        let shell = Recorder::new(vec![fail("fatal: x"), fail("fatal: y")]);
+        let out = each(&args, &shell, &mut err, &mut |_, _| panic!("no repository to run"));
+        assert!(matches!(out, LoopOutcome::Refused(_)), "{out:?}");
+    }
+
+    #[test]
+    fn each_says_why_a_repo_refused_when_another_ran() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = two_repos(dir.path());
+        let shell = Recorder::new(vec![Recorder::ok(""), Recorder::ok("")]);
+        let mut err = Vec::new();
+        let mut n = 0;
+        let out = each(&args, &shell, &mut err, &mut |_, _| {
+            n += 1;
+            if n == 1 { LoopOutcome::Refused("not owned".into()) } else { LoopOutcome::Ok { changed: false } }
+        });
+        assert_eq!(out, LoopOutcome::Ok { changed: false });
+        assert!(String::from_utf8(err).unwrap().contains("not owned"));
+    }
+
+    #[test]
+    fn combine_follows_the_precedence_and_ors_changed() {
+        use LoopOutcome::*;
+        let refused = |m: &str| Refused(m.to_string());
+        assert_eq!(combine(vec![]), refused("no repository to run"));
+        assert_eq!(combine(vec![refused("a"), refused("b")]), refused("a"));
+        assert_eq!(combine(vec![refused("a"), Ok { changed: false }]), Ok { changed: false });
+        assert_eq!(combine(vec![Ok { changed: false }, Ok { changed: true }]), Ok { changed: true });
+        assert_eq!(combine(vec![Ok { changed: true }, LockBusy]), LockBusy);
+        assert_eq!(combine(vec![LockBusy, Ok { changed: true }, Errors { changed: false }]), Errors { changed: true });
+        assert_eq!(combine(vec![Errors { changed: false }, LockBusy, refused("x")]), Errors { changed: false });
+        assert_eq!(combine(vec![LockBusy]), LockBusy);
     }
 }

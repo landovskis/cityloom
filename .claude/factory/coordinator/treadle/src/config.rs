@@ -32,7 +32,6 @@ pub struct WorkspaceConfig {
 }
 
 /// The workspace directory and the distinct repositories its teams name, in first-seen order.
-#[allow(dead_code)] // read by the commands that prepare the workspace, which a later task adds
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pairings {
     pub dir: PathBuf,
@@ -923,7 +922,6 @@ fn parse_workspace_and_teams(
 
 /// The workspace directory and its distinct repositories, read from Treadle's TOML alone (no factory config).
 /// `Ok(None)` when there is no `[workspace]`.
-#[allow(dead_code)] // called by the commands that prepare the workspace, which a later task adds
 pub fn pairings(treadle_toml: &Path) -> Result<Option<Pairings>, Vec<String>> {
     let text = std::fs::read_to_string(treadle_toml).map_err(|e| vec![format!("{} cannot be read: {e}", treadle_toml.display())])?;
     let raw: RawToml = toml::from_str(&text).map_err(|e| vec![format!("{} is not valid: {e}", treadle_toml.display())])?;
