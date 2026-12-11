@@ -19,6 +19,18 @@ pub fn repo_dirs(dir: &Path, repo: &str) -> (PathBuf, PathBuf) {
     (base.join("main"), base.join("worktrees"))
 }
 
+/// The `owner/name` a clone's main path was made for: `<dir>/<owner>/<name>/main` is `owner/name`. `None` for any
+/// other path, including one outside `dir`.
+pub fn repo_of_root(dir: &Path, root: &Path) -> Option<String> {
+    let mut parts = root.strip_prefix(dir).ok()?.components();
+    let (owner, name, main) = (parts.next()?, parts.next()?, parts.next()?);
+    if parts.next().is_some() || main.as_os_str() != "main" {
+        return None;
+    }
+    let repo = format!("{}/{}", owner.as_os_str().to_str()?, name.as_os_str().to_str()?);
+    valid_repo(&repo).then_some(repo)
+}
+
 /// `line` without the userinfo of any URL in it: `scheme://user:token@host/p` is `scheme://host/p`, and a bare
 /// `user:token@host/p` is `host/p`. Git may echo the credentials of a URL it was given.
 fn strip_userinfo(line: &str) -> String {
@@ -268,6 +280,16 @@ mod tests {
     fn repo_dirs_are_main_and_worktrees_under_the_repo() {
         let (m, w) = repo_dirs(Path::new("/w"), "o/r");
         assert_eq!((m, w), (PathBuf::from("/w/o/r/main"), PathBuf::from("/w/o/r/worktrees")));
+    }
+
+    #[test]
+    fn the_repository_of_a_clone_is_read_from_its_path() {
+        let dir = Path::new("/ws");
+        assert_eq!(repo_of_root(dir, Path::new("/ws/o/r/main")), Some("o/r".to_string()));
+        assert_eq!(repo_of_root(dir, &repo_dirs(dir, "o/r").0), Some("o/r".to_string()));
+        for bad in ["/ws/o/r", "/ws/o/r/worktrees", "/ws/o/r/main/x", "/ws/o/main", "/other/o/r/main", "/ws/../o/r/main", "/ws/o/../main"] {
+            assert_eq!(repo_of_root(dir, Path::new(bad)), None, "{bad}");
+        }
     }
 
     #[test]

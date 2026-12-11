@@ -45,8 +45,13 @@ pub fn resolve(mut cfg: Config, lister: &dyn ProjectLister) -> Result<Config, St
 /// `config::load`; with a `[workspace]` the clone's own repository's teams only, its worktrees beside its main checkout.
 fn prepare(root: &Path, treadle_toml: &Path) -> Result<Config, String> {
     let mut cfg = config::load(root, treadle_toml).map_err(|problems| problems.join("\n"))?;
-    if cfg.workspace.is_some() {
+    if let Some(workspace) = &cfg.workspace {
         let repo = cfg.repo.clone();
+        let expected = crate::repos::repo_of_root(&workspace.dir, root)
+            .ok_or_else(|| format!("{} is not a clone under the workspace {} (<dir>/<owner>/<name>/main)", root.display(), workspace.dir.display()))?;
+        if !expected.eq_ignore_ascii_case(&repo) {
+            return Err(format!("the clone of {expected} has a factory configuration (github.repo) for {repo}; it must name {expected}"));
+        }
         cfg.teams.retain(|t| t.repo.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(&repo)));
         if cfg.teams.is_empty() {
             return Err(format!("no [[teams]] of treadle.toml pairs the repository {repo} of this clone's factory configuration"));
@@ -141,7 +146,7 @@ mod tests {
     fn managed(worktrees: &str, teams: &[(&str, &str)]) -> (tempfile::TempDir, std::path::PathBuf) {
         use std::os::unix::fs::PermissionsExt;
         let dir = tempfile::tempdir().unwrap();
-        let root = dir.path().join("o/cityloom/main");
+        let root = dir.path().join("ws/alandovskis/cityloom/main");
         std::fs::create_dir_all(root.join(".claude/factory")).unwrap();
         std::fs::write(root.join(".claude/factory/config.json"), FACTORY.replace("WORKTREES", worktrees)).unwrap();
         let token = dir.path().join("token");
@@ -163,23 +168,44 @@ mod tests {
     #[test]
     fn load_resolved_keeps_only_the_teams_of_the_clones_repo() {
         let (dir, toml) = managed("../worktrees", &[("Mine", "Alandovskis/CityLoom"), ("Other", "o/other")]);
-        let root = dir.path().join("o/cityloom/main");
+        let root = dir.path().join("ws/alandovskis/cityloom/main");
         let cfg = load_with(&root, &toml, &found(&[("p1", "P")])).unwrap();
         assert_eq!(cfg.teams.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
         assert_eq!(cfg.projects.iter().map(|p| p.team.as_str()).collect::<Vec<_>>(), ["Mine"]);
     }
 
     #[test]
+    fn a_clone_whose_configuration_names_another_repository_is_refused() {
+        let (dir, toml) = managed("../worktrees", &[("Mine", "alandovskis/cityloom")]);
+        // The same configuration, in the clone of another repository.
+        let elsewhere = dir.path().join("ws/o/other/main");
+        std::fs::create_dir_all(elsewhere.join(".claude")).unwrap();
+        std::fs::rename(dir.path().join("ws/alandovskis/cityloom/main/.claude/factory"), elsewhere.join(".claude/factory")).unwrap();
+        let err = load_with(&elsewhere, &toml, &found(&[])).unwrap_err();
+        assert!(err.contains("alandovskis/cityloom") && err.contains("o/other"), "{err}");
+    }
+
+    #[test]
+    fn a_clone_outside_the_workspace_is_refused() {
+        let (dir, toml) = managed("../worktrees", &[("Mine", "alandovskis/cityloom")]);
+        let outside = dir.path().join("elsewhere/main");
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::rename(dir.path().join("ws/alandovskis/cityloom/main/.claude"), outside.join(".claude")).unwrap();
+        let err = load_with(&outside, &toml, &found(&[])).unwrap_err();
+        assert!(err.contains("not a clone under the workspace"), "{err}");
+    }
+
+    #[test]
     fn a_clone_whose_factory_repo_pairs_no_team_is_refused() {
         let (dir, toml) = managed("../worktrees", &[("Other", "o/other")]);
-        let err = load_with(&dir.path().join("o/cityloom/main"), &toml, &found(&[])).unwrap_err();
+        let err = load_with(&dir.path().join("ws/alandovskis/cityloom/main"), &toml, &found(&[])).unwrap_err();
         assert!(err.contains("alandovskis/cityloom"), "{err}");
     }
 
     #[test]
     fn a_managed_clone_must_keep_its_worktrees_beside_main() {
         let (dir, toml) = managed("../elsewhere", &[("Mine", "alandovskis/cityloom")]);
-        let err = load_with(&dir.path().join("o/cityloom/main"), &toml, &found(&[])).unwrap_err();
+        let err = load_with(&dir.path().join("ws/alandovskis/cityloom/main"), &toml, &found(&[])).unwrap_err();
         assert!(err.contains("../worktrees"), "{err}");
     }
 }
