@@ -39,6 +39,7 @@ mod merge_pass;
 mod merge_real;
 mod merge_station;
 mod projects;
+mod repos;
 mod runner;
 mod runner_owner;
 mod runner_provision;
