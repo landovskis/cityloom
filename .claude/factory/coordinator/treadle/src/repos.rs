@@ -160,20 +160,29 @@ pub fn ensure_clone(shell: &dyn Shell, dir: &Path, repo: &str) -> Result<PathBuf
 /// paired repository, its root the clone's main checkout (cloned or fetched first). A repository whose clone fails is
 /// left out with one line on `err`; `Err` only when none remains.
 pub fn roots(args: &LoopArgs, shell: &dyn Shell, err: &mut dyn Write) -> Result<Vec<LoopArgs>, String> {
+    roots_and_skips(args, shell, err).map(|(found, _)| found)
+}
+
+/// A repository left out of a pass: `(owner/name, why)`.
+pub type Skipped = (String, String);
+
+/// `roots`, and with it each repository left out and why.
+pub fn roots_and_skips(args: &LoopArgs, shell: &dyn Shell, err: &mut dyn Write) -> Result<(Vec<LoopArgs>, Vec<Skipped>), String> {
     let pairs = match pairings(&args.config).map_err(|problems| problems.join("\n"))? {
-        None => return Ok(vec![args.clone()]),
+        None => return Ok((vec![args.clone()], Vec::new())),
         Some(p) => p,
     };
-    let mut found = Vec::new();
+    let (mut found, mut skipped) = (Vec::new(), Vec::new());
     for repo in &pairs.repos {
         match ensure_clone(shell, &pairs.dir, repo) {
             Ok(main) => found.push(LoopArgs { config: args.config.clone(), root: main }),
             Err(e) => {
                 let _ = writeln!(err, "repository {repo} skipped: {e}");
+                skipped.push((repo.clone(), e));
             }
         }
     }
-    if found.is_empty() { Err("no paired repository could be prepared".to_string()) } else { Ok(found) }
+    if found.is_empty() { Err("no paired repository could be prepared".to_string()) } else { Ok((found, skipped)) }
 }
 
 /// The root a single-repository command works in: without a `[workspace]` `root` as given; with one, the clone of
@@ -640,6 +649,17 @@ mod tests {
         let said = String::from_utf8(err).unwrap();
         assert!(said.contains("o/a") && said.contains("no such repository"), "{said}");
         assert_eq!(said.lines().count(), 1);
+    }
+
+    #[test]
+    fn the_repositories_left_out_are_named_with_their_reasons() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = two_repos(dir.path());
+        let shell = Recorder::new(vec![fail("fatal: no such repository"), Recorder::ok("")]);
+        let (found, skipped) = roots_and_skips(&args, &shell, &mut Vec::new()).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(skipped.len(), 1);
+        assert!(skipped[0].0 == "o/a" && skipped[0].1.contains("no such repository"), "{skipped:?}");
     }
 
     #[test]

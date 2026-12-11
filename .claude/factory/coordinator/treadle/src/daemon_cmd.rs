@@ -99,11 +99,22 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     }
 }
 
+/// What a command that reports on every paired repository found: the repositories loaded, and each one that could not
+/// be cloned or loaded with the first line of why (`(owner/name, reason)`; never any without a `[workspace]`).
+struct Loaded {
+    ok: Vec<(PathBuf, Config)>,
+    failed: Vec<(String, String)>,
+}
+
 /// One report per paired repository, each under a heading naming it; without a `[workspace]` the one report as it is.
+/// A repository that did not load fails the command, with a `FAIL` line naming it.
 fn per_repo(config: &Path, root: &Path, report: impl Fn(&Config, &Path) -> (String, bool)) -> Result<(String, bool), String> {
-    let loaded = load_all(config, root, &mut std::io::stderr())?;
+    Ok(render_repos(&load_report(config, root, &mut std::io::stderr())?, report))
+}
+
+fn render_repos(loaded: &Loaded, report: impl Fn(&Config, &Path) -> (String, bool)) -> (String, bool) {
     let (mut text, mut all_ok) = (String::new(), true);
-    for (root, cfg) in &loaded {
+    for (root, cfg) in &loaded.ok {
         let (part, ok) = report(cfg, root);
         if cfg.workspace.is_some() {
             text.push_str(&format!("== {} ==\n", cfg.repo));
@@ -111,7 +122,11 @@ fn per_repo(config: &Path, root: &Path, report: impl Fn(&Config, &Path) -> (Stri
         text.push_str(&part);
         all_ok &= ok;
     }
-    Ok((text, all_ok))
+    for (repo, why) in &loaded.failed {
+        text.push_str(&format!("FAIL {repo} did not load: {why}\n"));
+        all_ok = false;
+    }
+    (text, all_ok)
 }
 
 fn load(root: &Path, config: &Path) -> Result<Config, String> {
@@ -132,7 +147,20 @@ fn sections(cfg: &Config) -> Result<(DaemonConfig, Option<HooksConfig>), String>
 /// Each root's configuration, loaded by `loader`. A root that cannot be loaded is said on `err` and left out; `Err` when
 /// none can be (a single root's own message as it is).
 fn load_each(roots: &[LoopArgs], loader: &dyn Fn(&Path, &Path) -> Result<Config, String>, err: &mut dyn Write) -> Result<Vec<(PathBuf, Config)>, String> {
+    load_each_failed(roots, loader, err).map(|(loaded, _)| loaded)
+}
+
+/// A root that could not be loaded, and the first line of why.
+type Unloaded = (PathBuf, String);
+
+/// `load_each`, and with it each root that could not be loaded and the first line of why.
+fn load_each_failed(
+    roots: &[LoopArgs],
+    loader: &dyn Fn(&Path, &Path) -> Result<Config, String>,
+    err: &mut dyn Write,
+) -> Result<(Vec<(PathBuf, Config)>, Vec<Unloaded>), String> {
     let mut loaded = Vec::new();
+    let mut failed = Vec::new();
     let mut first_error = None;
     for args in roots {
         match loader(&args.root, &args.config) {
@@ -141,6 +169,7 @@ fn load_each(roots: &[LoopArgs], loader: &dyn Fn(&Path, &Path) -> Result<Config,
                 if roots.len() > 1 {
                     let _ = writeln!(err, "treadle daemon: {} skipped: {}", args.root.display(), e.lines().next().unwrap_or_default());
                 }
+                failed.push((args.root.clone(), e.lines().next().unwrap_or_default().to_string()));
                 first_error.get_or_insert(e);
             }
         }
@@ -148,8 +177,22 @@ fn load_each(roots: &[LoopArgs], loader: &dyn Fn(&Path, &Path) -> Result<Config,
     match (loaded.is_empty(), first_error) {
         (true, Some(e)) if roots.len() == 1 => Err(e),
         (true, Some(e)) => Err(format!("the daemon will not start: no paired repository could be loaded ({})", e.lines().next().unwrap_or_default())),
-        _ => Ok(loaded),
+        _ => Ok((loaded, failed)),
     }
+}
+
+/// `load_all`, and with it each paired repository that could not be cloned or loaded.
+fn load_report(config: &Path, root: &Path, err: &mut dyn Write) -> Result<Loaded, String> {
+    let args = LoopArgs { config: config.to_path_buf(), root: root.to_path_buf() };
+    let shell = RealShell { interrupted: crate::sandbox::interrupted };
+    let (roots, mut failed) = crate::repos::roots_and_skips(&args, &shell, err)?;
+    let (ok, unloaded) = load_each_failed(&roots, &load, err)?;
+    let dir = crate::config::pairings(config).ok().flatten().map(|p| p.dir);
+    for (path, why) in unloaded {
+        let name = dir.as_deref().and_then(|d| crate::repos::repo_of_root(d, &path)).unwrap_or_else(|| path.display().to_string());
+        failed.push((name, why));
+    }
+    Ok(Loaded { ok, failed })
 }
 
 /// The paired repositories' roots (without a `[workspace]` the one root given) with each one's resolved configuration.
@@ -1284,6 +1327,51 @@ mod tests {
         assert_eq!(union_projects(&[a.clone(), b]), ["p2", "p1", "p3"]);
         assert_eq!(union_projects(&[a]), ["p2", "p1"]);
         assert!(union_projects(&[]).is_empty());
+    }
+
+    fn loaded_cfg(repo: &str) -> (PathBuf, Config) {
+        let mut cfg = testutil::config(vec![]);
+        cfg.repo = repo.to_string();
+        cfg.workspace = Some(crate::config::WorkspaceConfig { dir: PathBuf::from("/w") });
+        (PathBuf::from(format!("/w/{repo}/main")), cfg)
+    }
+
+    #[test]
+    fn a_repository_that_did_not_load_fails_the_report_and_is_named() {
+        let loaded = Loaded { ok: vec![loaded_cfg("o/b")], failed: vec![("o/a".into(), "clone of o/a failed: no such repository".into())] };
+        let (text, ok) = render_repos(&loaded, |_, _| ("ok   fine\n".to_string(), true));
+        assert!(!ok, "{text}");
+        assert!(text.contains("== o/b ==\nok   fine\n"), "{text}");
+        let fail: Vec<&str> = text.lines().filter(|l| l.starts_with("FAIL")).collect();
+        assert_eq!(fail.len(), 1, "{text}");
+        assert!(fail[0].contains("o/a") && fail[0].contains("no such repository"), "{text}");
+    }
+
+    #[test]
+    fn every_repository_loaded_is_the_reports_own_verdict_and_text() {
+        let loaded = Loaded { ok: vec![loaded_cfg("o/a"), loaded_cfg("o/b")], failed: vec![] };
+        let (text, ok) = render_repos(&loaded, |_, _| ("ok   fine\n".to_string(), true));
+        assert!(ok);
+        assert_eq!(text, "== o/a ==\nok   fine\n== o/b ==\nok   fine\n");
+    }
+
+    #[test]
+    fn without_a_workspace_the_report_is_byte_for_byte_the_reports_own() {
+        let cfg = testutil::config(vec![]);
+        let loaded = Loaded { ok: vec![(PathBuf::from("/r"), cfg)], failed: vec![] };
+        assert_eq!(render_repos(&loaded, |_, _| ("a\nb\n".to_string(), true)), ("a\nb\n".to_string(), true));
+        assert_eq!(render_repos(&loaded, |_, _| ("a\n".to_string(), false)), ("a\n".to_string(), false));
+    }
+
+    #[test]
+    fn a_root_that_cannot_be_loaded_is_reported_with_its_first_line() {
+        let roots = ["/w/a/main", "/w/b/main"].map(|r| LoopArgs { config: "t.toml".into(), root: r.into() });
+        let loader = |root: &Path, _: &Path| {
+            if root.ends_with("a/main") { Err("boom\nsecond".to_string()) } else { Ok(testutil::config(vec![project("p1")])) }
+        };
+        let (got, failed) = load_each_failed(&roots, &loader, &mut Vec::new()).unwrap();
+        assert_eq!(got.len(), 1);
+        assert_eq!(failed, [(PathBuf::from("/w/a/main"), "boom".to_string())]);
     }
 
     #[test]
