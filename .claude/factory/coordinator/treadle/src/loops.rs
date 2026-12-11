@@ -471,12 +471,23 @@ fn run_deploy_loop_one(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn W
     }
 }
 
+/// The site the deploy loop probes for `cfg`'s repository. Without a `[workspace]` it is the one constant; with one it
+/// is the `site` of the repository's first team that has one, and a repository none of whose teams has one is refused.
+fn deploy_site(cfg: &Config) -> Result<String, String> {
+    if cfg.workspace.is_none() {
+        return Ok(crate::SITE.to_string());
+    }
+    let repo = &cfg.repo;
+    cfg.teams.iter().find_map(|t| t.site.clone()).ok_or_else(|| format!("no site is set for {repo}: add site = ... to its [[teams]]"))
+}
+
 fn deploy_pass_once(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Write) -> Result<DeployEnd, String> {
     let dry_run = match mode {
         Mode::DryRun => true,
         Mode::Live => crate::deploy_dry_run(&args.root, apply)?,
     };
     let cfg = crate::team_projects::load_resolved(&args.root, &args.config)?;
+    let site_url = deploy_site(&cfg)?;
     let token = SecretString::from_file(&cfg.linear_token_file).map_err(|e| e.to_string())?;
     let linear = linear::LinearClient::new(linear::LINEAR_URL.to_string(), token).with_repo(cfg.repo.clone());
     // A dry run takes no lock and opens no database. A live pass takes the lock first, then opens the database, then
@@ -494,7 +505,7 @@ fn deploy_pass_once(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Writ
     }
     let prs = github::GitHub::new(cfg.repo.clone(), github::Gh);
     let deploys = DeployReads::new(cfg.repo.clone(), github::Gh, LocalGit::new(cfg.main_checkout.clone()));
-    let site = Site::new(crate::SITE.to_string());
+    let site = Site::new(site_url);
     let worktrees = LocalWorktrees { main_checkout: cfg.main_checkout.clone(), worktrees: cfg.worktrees.clone() };
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_err(|e| e.to_string())?.as_secs();
     let now = i64::try_from(now).map_err(|e| e.to_string())?;
@@ -572,6 +583,34 @@ mod tests {
             LoopOutcome::Refused(message) => message,
             other => panic!("expected a refusal, got {other:?}"),
         }
+    }
+
+    fn team(name: &str, site: Option<&str>) -> crate::config::TeamConfig {
+        crate::config::TeamConfig { name: name.into(), paused_projects: vec![], repo: Some("o/a".into()), site: site.map(str::to_string) }
+    }
+
+    #[test]
+    fn the_deploy_site_is_the_constant_without_a_workspace() {
+        let cfg = crate::testutil::config(vec![]);
+        assert_eq!(deploy_site(&cfg), Ok("https://cityloom.app".to_string()));
+    }
+
+    #[test]
+    fn in_a_workspace_the_deploy_site_is_the_first_teams_that_names_one() {
+        let mut cfg = crate::testutil::config(vec![]);
+        cfg.workspace = Some(crate::config::WorkspaceConfig { dir: PathBuf::from("/w") });
+        cfg.teams = vec![team("A", None), team("B", Some("https://b.example")), team("C", Some("https://c.example"))];
+        assert_eq!(deploy_site(&cfg), Ok("https://b.example".to_string()));
+    }
+
+    #[test]
+    fn a_workspace_repository_without_a_site_is_refused_with_one_line() {
+        let mut cfg = crate::testutil::config(vec![]);
+        cfg.repo = "o/a".into();
+        cfg.workspace = Some(crate::config::WorkspaceConfig { dir: PathBuf::from("/w") });
+        cfg.teams = vec![team("A", None)];
+        let message = deploy_site(&cfg).unwrap_err();
+        assert_eq!(message, "no site is set for o/a: add site = ... to its [[teams]]");
     }
 
     #[test]

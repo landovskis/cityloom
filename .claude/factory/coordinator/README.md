@@ -83,10 +83,14 @@ dir = "/srv/treadle/workspace"
 [[teams]]
 name = "Cityloom"
 repo = "alandovskis/cityloom"
+site = "https://cityloom.app"
 ```
 
 - `dir` is an absolute path. `repo` (`owner/name`) is required on every team while `[workspace]` is set, and refused
   without it. `[[projects]]` entries cannot be combined with `[workspace]`; list a team's projects by team.
+- `site` (an `https://` address) is what the deploy loop probes after a deploy. A repository's deploy loop uses the `site` of
+  its first team that has one; a repository none of whose teams has one is refused with a line saying so, and the other
+  repositories still run. `site` needs `[workspace]`: without it the deploy loop probes `https://cityloom.app`.
 - The layout under `dir`, per paired repository, is `<dir>/<owner>/<repo>/main` (Treadle's own clone) and
   `<dir>/<owner>/<repo>/worktrees` (issue worktrees, integration, scratch and logs). Each repository's
   `.claude/factory/config.json` must keep `"worktrees": "../worktrees"`.

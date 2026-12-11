@@ -32,6 +32,10 @@ linear_token_file = "/etc/treadle/linear-token"
 # name = "Cityloom"
 # The GitHub repository (owner/name) the team's work lands in. Required with a [workspace], refused without one.
 # repo = "alandovskis/cityloom"
+# The https address the deploy loop probes after a deploy of the team's repository. With a [workspace] the deploy loop of
+# a repository uses the site of its first team that has one, and is refused for a repository none of whose teams has
+# one; refused without a [workspace] (there the one site, https://cityloom.app, is used).
+# site = "https://cityloom.app"
 # Names of this team's projects (any case) that start no new steps. A name no project has is refused.
 # paused_projects = ["Docs"]
 

@@ -23,6 +23,8 @@ pub struct TeamConfig {
     pub paused_projects: Vec<String>,
     /// `owner/name` of the repository the team's work lands in; set exactly when there is a `[workspace]`.
     pub repo: Option<String>,
+    /// The https address the deploy loop probes for this team's repository; set only with a `[workspace]`.
+    pub site: Option<String>,
 }
 
 /// The `[workspace]` section: the absolute directory that holds one checkout per repository.
@@ -403,6 +405,7 @@ struct RawTeam {
     #[serde(default)]
     paused_projects: Vec<String>,
     repo: Option<String>,
+    site: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -873,6 +876,16 @@ pub fn valid_repo(name: &str) -> bool {
     matches!(name.split_once('/'), Some((o, r)) if part(o) && part(r))
 }
 
+/// `address` as a site to probe: an `https://` address with a host, no user name or password and no blanks, without a
+/// trailing slash. `None` for anything else.
+fn site_address(address: &str) -> Option<String> {
+    let lower = address.to_ascii_lowercase();
+    let rest = lower.strip_prefix("https://").map(|_| &address["https://".len()..])?;
+    let host = rest.split('/').next().unwrap_or("");
+    let plain = !host.is_empty() && !host.contains('@') && !address.chars().any(|c| c.is_whitespace() || c.is_control());
+    plain.then(|| address.trim_end_matches('/').to_string())
+}
+
 /// The one check of `[workspace]` and `[[teams]]`, shared by `load` and `pairings` so they report the same problems.
 fn parse_workspace_and_teams(
     workspace: Option<RawWorkspace>,
@@ -915,7 +928,16 @@ fn parse_workspace_and_teams(
             (None, Some(_)) => problems.push(format!("teams[{n}].repo needs [workspace]")),
             _ => {}
         }
-        teams.push(TeamConfig { name, paused_projects: t.paused_projects, repo: t.repo });
+        let site = t.site.as_deref().and_then(|s| {
+            let site = site_address(s);
+            if workspace_config.is_none() {
+                problems.push(format!("teams[{n}].site needs [workspace]"));
+            } else if site.is_none() {
+                problems.push(format!("teams[{n}].site \"{s}\" must be an https address with a host and no user name, password or blanks"));
+            }
+            site
+        });
+        teams.push(TeamConfig { name, paused_projects: t.paused_projects, repo: t.repo, site });
     }
     (workspace_config, teams)
 }
@@ -1252,7 +1274,7 @@ mod tests {
         );
         let cfg = load(dir.path(), &toml_for(dir.path(), &body)).expect("loads");
         assert!(cfg.projects.is_empty(), "load reads no Linear: resolving is a later step");
-        assert_eq!(cfg.teams, [TeamConfig { name: "Cityloom".into(), paused_projects: vec!["Docs".into()], repo: None }]);
+        assert_eq!(cfg.teams, [TeamConfig { name: "Cityloom".into(), paused_projects: vec!["Docs".into()], repo: None, site: None }]);
     }
 
     #[test]
@@ -1311,6 +1333,39 @@ mod tests {
             let body = format!("[workspace]\ndir = \"/srv/ws\"\n[[teams]]\nname = \"A\"\nrepo = \"{good}\"\n");
             assert!(pairings(&toml_for(dir.path(), &body)).is_ok(), "{good}");
         }
+    }
+
+    #[test]
+    fn a_team_may_name_the_site_its_deploys_are_checked_at() {
+        let (dir, token) = setup();
+        let body = ws_body(
+            &token,
+            &format!(
+                "[workspace]\ndir = \"{}\"\n[[teams]]\nname = \"A\"\nrepo = \"o/a\"\nsite = \"https://a.example.org/\"\n[[teams]]\nname = \"B\"\nrepo = \"o/b\"\n",
+                dir.path().display()
+            ),
+        );
+        let cfg = load(dir.path(), &toml_for(dir.path(), &body)).expect("loads");
+        assert_eq!(cfg.teams.iter().map(|t| t.site.as_deref()).collect::<Vec<_>>(), [Some("https://a.example.org"), None], "a trailing slash is dropped");
+    }
+
+    #[test]
+    fn a_site_must_be_a_plain_https_address_and_needs_a_workspace() {
+        let (dir, token) = setup();
+        let ws = format!("[workspace]\ndir = \"{}\"\n", dir.path().display());
+        let problems = |site: &str, workspace: bool| {
+            let team = if workspace {
+                format!("[[teams]]\nname = \"A\"\nrepo = \"o/a\"\nsite = \"{site}\"\n")
+            } else {
+                format!("[[teams]]\nname = \"A\"\nsite = \"{site}\"\n")
+            };
+            let tail = if workspace { format!("{ws}{team}") } else { team };
+            load(dir.path(), &toml_for(dir.path(), &ws_body(&token, &tail))).unwrap_err().join("\n")
+        };
+        for bad in ["http://a.example.org", "a.example.org", "https://", "https://u:p@a.example.org", "https://a b.example.org", "ftp://a.example.org"] {
+            assert!(problems(bad, true).contains("teams[1].site"), "{bad}");
+        }
+        assert!(problems("https://a.example.org", false).contains("teams[1].site needs [workspace]"));
     }
 
     #[test]
