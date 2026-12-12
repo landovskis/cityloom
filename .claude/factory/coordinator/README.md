@@ -30,9 +30,12 @@ Note: on a Mac whose default rustup host is x86_64, prefix them with `RUSTUP_TOO
    file. Never paste the key into a chat, an issue, a commit or a command line. Treadle refuses a token file whose mode is
    not 0600.
 3. Set `allowed_authors` (the Linear user ids whose comments count as a person's; at least one. Find yours by sending
-   `{ viewer { id } }` to the Linear API with your read-only key, never pasting the key anywhere), `db_path`, and one `[[projects]]` entry
-   per Linear project with its `linear_project_id`, `team` (the Linear team's name) and `paused`. The factory's own settings stay in
-   `.claude/factory/config.json`, which Treadle reads too.
+   `{ viewer { id } }` to the Linear API with your read-only key, never pasting the key anywhere), `db_path`, and a `[[teams]]` entry
+   with the Linear team's `name` (every project of the team gets a loop, found in Linear each time a pass starts; a new one runs at
+   once, and `paused_projects` lists, by name, those that must not start new steps). A `[[projects]]` entry
+   (`name`, `linear_project_id`, `team`, `paused`) still names one project by hand and wins over the team's entry for it. The factory's own settings stay in
+   `.claude/factory/config.json`, which Treadle reads too. To work in more than one repository, see
+   [Teams and repositories](#teams-and-repositories).
 4. Give `gh` a GitHub token for this run: `export GH_TOKEN=$(python3 .claude/factory/factory.py token)` (run from the
    repository root; the token lasts about an hour).
 
@@ -65,8 +68,50 @@ example `status.md`; compare reads the table's `Issue` and `Loop` columns. Then:
 ## What it writes
 
 Only its own SQLite file, at `db_path` (its folder is created if missing). Each pass records the decisions there; nothing
-reads them back to place an issue, so deleting the file changes no placement. Shadow mode writes nothing to Linear,
-GitHub or git. The Linear key is read-only.
+reads them back to place an issue, so deleting the file changes no placement. Shadow mode writes nothing to Linear
+or GitHub, and nothing to git in the repository it is pointed at. With a `[workspace]` (see
+[Teams and repositories](#teams-and-repositories)) shadow mode and the other single-repository commands first clone the
+paired repository if it is missing and fast-forward the managed clone. The Linear key is read-only.
+
+## Teams and repositories
+
+By default Treadle works on the one repository named by `--root`. A `[workspace]` section pairs each `[[teams]]` entry with a
+GitHub repository instead, so several teams can work in several repositories from one Treadle:
+
+```toml
+[workspace]
+dir = "/srv/treadle/workspace"
+
+[[teams]]
+name = "Cityloom"
+repo = "alandovskis/cityloom"
+site = "https://cityloom.app"
+```
+
+- `dir` is an absolute path. `repo` (`owner/name`) is required on every team while `[workspace]` is set, and refused
+  without it. `[[projects]]` entries cannot be combined with `[workspace]`; list a team's projects by team.
+- `site` (an `https://` address) is what the deploy loop probes after a deploy. A repository's deploy loop uses the `site` of
+  its first team that has one; a repository none of whose teams has one is refused with a line saying so, and the other
+  repositories still run. `site` needs `[workspace]`: without it the deploy loop probes `https://cityloom.app`.
+- The layout under `dir`, per paired repository, is `<dir>/<owner>/<repo>/main` (Treadle's own clone) and
+  `<dir>/<owner>/<repo>/worktrees` (issue worktrees, integration, scratch and logs). Each repository's
+  `.claude/factory/config.json` must keep `"worktrees": "../worktrees"`.
+- Treadle makes the clone itself with `git clone https://github.com/<repo>.git` and runs `git fetch --prune origin` in it before
+  each pass, then fast-forwards it (`git merge --ff-only origin/<branch>`) so the configuration, `owners.json` and gate scripts
+  it reads are current. A clone that is detached, has uncommitted changes, cannot fast-forward or is not the top of its own git
+  checkout is refused (that repository is skipped). Both use the host's git credentials, so set them up once, for example with `gh auth setup-git`. A clone whose
+  `origin` is another repository is refused. Treadle never deletes or resets anything in a clone.
+- In workspace mode `--root` is ignored by the loops (`merge once`, `deploy once`, `intake once`, `implement once` and
+  `daemon`), which run once per paired repository. A repository whose clone fails is skipped with a line on stderr; the pass
+  is refused only if every repository failed.
+- The single-repository commands `shadow once`, `shadow compare`, `station run triage`, `triage compare` and `merge clear`
+  take `--repo <owner/name>`. It is optional when the workspace has one repository and required otherwise. Without a `[workspace]` `--repo` is refused.
+- Each repository's `.claude/factory/config.json` and `owners.json` are read from its clone, so owners are per repository: a
+  repository whose loops are owned by the skill is simply skipped by Treadle's loops.
+- The webhook receiver accepts deliveries for every paired repository, and the daemon serves all of them. `daemon status`
+  and `daemon check` print one section per repository, and exit 1 with a `FAIL` line for each paired repository that could not be cloned or loaded. The receiver learns a Linear project created after start-up only at
+  the next daemon start; the sweep still covers it.
+- Per-repository `[runner]`, sandbox and Sonar overrides do not exist yet: those settings stay global.
 
 ## Running the triage station
 

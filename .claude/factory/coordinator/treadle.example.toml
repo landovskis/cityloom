@@ -14,7 +14,32 @@ db_path = "/var/lib/treadle/treadle.db"
 # A read-only Linear API key, in a file with mode 0600 (chmod 600).
 linear_token_file = "/etc/treadle/linear-token"
 
-# One loop runs per Linear project; list each project once.
+# Paired repositories. Optional: leave it out and Treadle works on the one repository named by --root, as before. With it,
+# Treadle keeps its own clone of each repository a team names and runs every loop once per repository, so several teams
+# can work in several repositories. The directory holds, per repository, owner/name/main (Treadle's clone, made with
+# git clone and fetched before each pass, using the host's git credentials, for example after gh auth setup-git) and
+# owner/name/worktrees (issue worktrees, integration, scratch and logs). Each repository's .claude/factory/config.json
+# must keep "worktrees": "../worktrees". Projects listed by hand cannot be combined with it; list a team's projects by
+# team. The loops ignore --root while it is set. Per-repository [runner], sandbox and Sonar settings do not exist yet.
+# [workspace]
+# An absolute path.
+# dir = "/srv/treadle/workspace"
+
+# One loop runs per Linear project. Name a team and every project of that team gets a loop, found in Linear each time a
+# pass starts: a new project runs at once, and paused_projects stops one by name. A project can also be listed by hand
+# further down (not with a [workspace]); one listed both ways keeps its hand-written entry. Use at least one of the two.
+# [[teams]]
+# name = "Cityloom"
+# The GitHub repository (owner/name) the team's work lands in. Required with a [workspace], refused without one.
+# repo = "alandovskis/cityloom"
+# The https address the deploy loop probes after a deploy of the team's repository. With a [workspace] the deploy loop of
+# a repository uses the site of its first team that has one, and is refused for a repository none of whose teams has
+# one; refused without a [workspace] (there the one site, https://cityloom.app, is used).
+# site = "https://cityloom.app"
+# Names of this team's projects (any case) that start no new steps. A name no project has is refused.
+# paused_projects = ["Docs"]
+
+# One project listed by hand; list each project once.
 [[projects]]
 name = "cityloom"
 linear_project_id = "00000000-0000-0000-0000-000000000000"
