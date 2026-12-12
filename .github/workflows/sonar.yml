@@ -53,7 +53,7 @@ jobs:
       # The Rust release CI's images are built on (dockerfiles/rust.Dockerfile), so what CI tested is what this builds.
       - id: rust
         run: echo "version=$(sed -n 's/^ARG RUST_VERSION=//p' dockerfiles/rust.Dockerfile)" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # v1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ steps.rust.outputs.version }}
           components: clippy, llvm-tools-preview
@@ -61,7 +61,7 @@ jobs:
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
           just-version: ${{ env.JUST_VERSION }}
-      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-llvm-cov
       - run: just sonar-reports
