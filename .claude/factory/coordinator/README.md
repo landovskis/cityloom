@@ -30,12 +30,12 @@ Note: on a Mac whose default rustup host is x86_64, prefix them with `RUSTUP_TOO
    file. Never paste the key into a chat, an issue, a commit or a command line. Treadle refuses a token file whose mode is
    not 0600.
 3. Set `allowed_authors` (the Linear user ids whose comments count as a person's; at least one. Find yours by sending
-   `{ viewer { id } }` to the Linear API with your read-only key, never pasting the key anywhere), `db_path`, and a `[[teams]]` entry
-   with the Linear team's `name` (every project of the team gets a loop, found in Linear each time a pass starts; a new one runs at
+   `{ viewer { id } }` to the Linear API with your read-only key, never pasting the key anywhere), `db_path`, and a `[[products]]` entry
+   with the product's Linear `team` (every project of the team gets a loop, found in Linear each time a pass starts; a new one runs at
    once, and `paused_projects` lists, by name, those that must not start new steps). A `[[projects]]` entry
-   (`name`, `linear_project_id`, `team`, `paused`) still names one project by hand and wins over the team's entry for it. The factory's own settings stay in
+   (`name`, `linear_project_id`, `team`, `paused`) still names one project by hand and wins over the product's entry for it. The factory's own settings stay in
    `.claude/factory/config.json`, which Treadle reads too. To work in more than one repository, see
-   [Teams and repositories](#teams-and-repositories).
+   [Products and repositories](#products-and-repositories).
 4. Give `gh` a GitHub token for this run: `export GH_TOKEN=$(python3 .claude/factory/factory.py token)` (run from the
    repository root; the token lasts about an hour).
 
@@ -70,29 +70,45 @@ example `status.md`; compare reads the table's `Issue` and `Loop` columns. Then:
 Only its own SQLite file, at `db_path` (its folder is created if missing). Each pass records the decisions there; nothing
 reads them back to place an issue, so deleting the file changes no placement. Shadow mode writes nothing to Linear
 or GitHub, and nothing to git in the repository it is pointed at. With a `[workspace]` (see
-[Teams and repositories](#teams-and-repositories)) shadow mode and the other single-repository commands first clone the
+[Products and repositories](#products-and-repositories)) shadow mode and the other single-repository commands first clone the
 paired repository if it is missing and fast-forward the managed clone. The Linear key is read-only.
 
-## Teams and repositories
+## Products and repositories
 
-By default Treadle works on the one repository named by `--root`. A `[workspace]` section pairs each `[[teams]]` entry with a
-GitHub repository instead, so several teams can work in several repositories from one Treadle:
+By default Treadle works on the one repository named by `--root`. A `[workspace]` section lets a `[[products]]` entry list the
+GitHub repositories its Linear team ships from, so several products can work in several repositories from one Treadle:
 
 ```toml
 [workspace]
 dir = "/srv/treadle/workspace"
 
-[[teams]]
+[[products]]
 name = "Cityloom"
+team = "Cityloom"
+
+[[products.repos]]
 repo = "alandovskis/cityloom"
 site = "https://cityloom.app"
+
+[[products.repos]]
+repo = "alandovskis/cityloom-site"
+site = "https://site.example.com"
 ```
 
-- `dir` is an absolute path. `repo` (`owner/name`) is required on every team while `[workspace]` is set, and refused
-  without it. `[[projects]]` entries cannot be combined with `[workspace]`; list a team's projects by team.
-- `site` (an `https://` address) is what the deploy loop probes after a deploy. A repository's deploy loop uses the `site` of
-  its first team that has one; a repository none of whose teams has one is refused with a line saying so, and the other
-  repositories still run. `site` needs `[workspace]`: without it the deploy loop probes `https://cityloom.app`.
+- `dir` is an absolute path. A product needs a `[workspace]` and at least one repository (`repo`, `owner/name`); both are
+  refused without it. `[[projects]]` entries cannot be combined with `[workspace]`; list a team's projects by team. The old
+  `[[teams]]` section is refused, with a hint to rename it. A repository belongs to at most one product, and a Linear team to at
+  most one product.
+- The first repository a product lists is its **primary**. The intake (triage and plan) runs once per product, in the primary's
+  clone only, for every issue of the product's team. A failed primary clone means no intake that pass, with one `skipped` line
+  on stderr; the other repositories' implement, merge and deploy loops still run.
+- For a product of several repositories the planner's plan must start with the line `Repo: owner/name`, naming one of the
+  product's repositories (matched in any case). A missing or foreign one goes back to the planner once, then the issue is handed
+  back. A single-repository product needs no line, and an older plan with no line belongs to the primary. The implement, merge
+  and deploy loops run once per repository, and each takes only the issues whose plan names it.
+- `site` (an `https://` address) is set on the repository entry: it is what the deploy loop probes after a deploy of that
+  repository. A repository with no `site` is refused by the deploy loop with a line saying so, and the other repositories still
+  run. `site` needs `[workspace]`: without it the deploy loop probes `https://cityloom.app`.
 - The layout under `dir`, per paired repository, is `<dir>/<owner>/<repo>/main` (Treadle's own clone) and
   `<dir>/<owner>/<repo>/worktrees` (issue worktrees, integration, scratch and logs). Each repository's
   `.claude/factory/config.json` must keep `"worktrees": "../worktrees"`.
@@ -102,7 +118,7 @@ site = "https://cityloom.app"
   checkout is refused (that repository is skipped). Both use the host's git credentials, so set them up once, for example with `gh auth setup-git`. A clone whose
   `origin` is another repository is refused. Treadle never deletes or resets anything in a clone.
 - In workspace mode `--root` is ignored by the loops (`merge once`, `deploy once`, `intake once`, `implement once` and
-  `daemon`), which run once per paired repository. A repository whose clone fails is skipped with a line on stderr; the pass
+  `daemon`), which run once per repository, except that the intake runs once per product, in its primary's clone. A repository whose clone fails is skipped with a line on stderr; the pass
   is refused only if every repository failed.
 - The single-repository commands `shadow once`, `shadow compare`, `station run triage`, `triage compare` and `merge clear`
   take `--repo <owner/name>`. It is optional when the workspace has one repository and required otherwise. Without a `[workspace]` `--repo` is refused.
