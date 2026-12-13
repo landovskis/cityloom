@@ -12,6 +12,7 @@ Writes and posts the plan for one feasible CityLoom issue, then makes the issue'
 1. Read the issue (`get_issue`, `list_comments` every page) and its `**Factory · triage: feasible**` record, and the flow from its `Flow:` line (none: `code`; README, **Three flows**). If a `**Factory · plan**` comment is already there (a person may have written it), skip to step 4.
 2. Dispatch the `planner` agent with the key, title, description, comments, the flow and the triage's three texts. Do not plan the issue yourself.
 3. Check its reply before posting it. It is a `QUESTION:` line: hand the issue back (below) with the question. Otherwise:
+   - **a product with more than one repository** (Treadle's `[[products]]`): the reply's first line must be `Repo: owner/name`, one of the product's repositories (any case). A missing or foreign one is a failed check like the others. With one repository the line is not needed, and a plan with no line belongs to the product's primary, the first repository listed.
    - **code** flow: it must have the seven headings `## Change`, `## Where`, `## Slice dependencies`, `## Tests`, `## Strings`, `## Release`, `## Out of scope`, in that order, `## Slice dependencies` must say "None" or give each dependency its user, its module path, its table and its reason (a new slice, its name), `## Tests` must list at least one test and every line of `## Change` must be proved by one, and `## Release` must say minor or patch.
    - **docs** flow: it must have the five headings `## Change`, `## Where`, `## Facts`, `## Translation`, `## Out of scope`, in that order, `## Where` must name at least one page, each page of the site with both its English and its fr-CA path, and every line of `## Change` must rest on a line of `## Facts` that names a file. There is no `## Release`: a documentation change asks for none.
 
@@ -24,7 +25,7 @@ Writes and posts the plan for one feasible CityLoom issue, then makes the issue'
      with `--browser` when `## Tests` has a browser test. `FAIL` (a file, function, message or declaration that is not there, an entry that yields no fault, more entries than the limit, a browser test faulted where it cannot reach) is a failed check like the others. `REFUSED` because `cargo-mutants` is missing: hand back with `labels.needsSetup` and the command it gives.
 
    A plan that fails a check goes back to the planner once, with what failed; failing again is a hand-back. Then post it: `save_comment` whose body is `**Factory · plan**`, a blank line, and the plan.
-4. Make the worktree, from the main checkout, unless it exists; other issues may be making theirs, so these git commands take their turn (README, **Side by side**):
+4. Make the worktree, from the main checkout, unless it exists (for a product with more than one repository, from the clone of the repository the plan's `Repo:` line names and in that repository's `worktrees` folder; the primary's when the plan has no line); other issues may be making theirs, so these git commands take their turn (README, **Side by side**):
 
    ```sh
    git fetch -q origin
