@@ -133,7 +133,6 @@ pub struct StateNames {
 
 impl Config {
     /// The product that lists this clone's repository (`self.repo`), if any.
-    #[cfg_attr(not(test), expect(dead_code))] // used by `is_primary` and `product_repos`, which a later task calls
     fn product_of_repo(&self) -> Option<&ProductConfig> {
         self.products.iter().find(|p| p.repos.iter().any(|r| r.repo.eq_ignore_ascii_case(&self.repo)))
     }
@@ -145,7 +144,6 @@ impl Config {
     }
 
     /// The repositories of the product that lists this clone's repository, in listed order; empty when none does.
-    #[cfg_attr(not(test), expect(dead_code))] // the products' passes (a later task) call it
     pub fn product_repos(&self) -> Vec<String> {
         self.product_of_repo().map(|p| p.repos.iter().map(|r| r.repo.clone()).collect()).unwrap_or_default()
     }

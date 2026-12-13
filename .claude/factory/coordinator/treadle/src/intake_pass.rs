@@ -13,6 +13,7 @@ use treadle_core::facts::{IssueFacts, IssueKey};
 use treadle_core::intake_text::{self, handed_back, parse_feasible, triage_feasible};
 use treadle_core::place::{Place, place};
 use treadle_core::plan_check::{Reply, check_plan, has_browser_test, parse_reply};
+use treadle_core::plan_repo::{plan_repo, plan_repo_for};
 use treadle_core::provider::{Outcome, Station};
 use treadle_core::queue::{Candidate, QueueConfig};
 use treadle_core::record::{Record, RecordKind, parse_record};
@@ -270,6 +271,18 @@ fn check_reply(env: &IntakeEnv, flow: Flow, reply: &str) -> Checked {
     let problems = check_plan(flow, &plan);
     if !problems.is_empty() {
         return Checked::Problems(problems);
+    }
+    // A product of several repositories needs the plan to name one; with one repository the line is not read.
+    let repos = env.cfg.product_repos();
+    if repos.len() > 1 {
+        match plan_repo(&plan) {
+            Ok(Some(_)) => {}
+            Ok(None) => return Checked::Problems(vec![format!("the plan must start with a line `Repo: owner/name`, one of: {}", repos.join(", "))]),
+            Err(problem) => return Checked::Problems(vec![problem]),
+        }
+        if let Err(problem) = plan_repo_for(&plan, &repos) {
+            return Checked::Problems(vec![problem]);
+        }
     }
     // Only the tests flow has a `## Faults` section; the code and docs flows skip the gate.
     if flow == Flow::Tests {
@@ -1322,7 +1335,19 @@ mod tests {
     }
 
     fn plan_run_seq(issues: Vec<IssueText>, flow: Flow, plans: Vec<Ran<String>>, faults: Vec<FaultsOutcome>) -> Planned {
-        let cfg = config(vec![]);
+        plan_run_in(config(vec![]), issues, flow, plans, faults)
+    }
+
+    /// A config whose clone's repository (`o/r`) belongs to a product of the given repositories.
+    fn product_config(repos: &[&str]) -> Config {
+        use crate::config::{ProductConfig, ProductRepo};
+        let mut cfg = config(vec![]);
+        let repos = repos.iter().map(|r| ProductRepo { repo: r.to_string(), site: None }).collect();
+        cfg.products = vec![ProductConfig { name: "P".into(), team: "T".into(), paused_projects: vec![], repos }];
+        cfg
+    }
+
+    fn plan_run_in(cfg: Config, issues: Vec<IssueText>, flow: Flow, plans: Vec<Ran<String>>, faults: Vec<FaultsOutcome>) -> Planned {
         let trust = Trust::new([TRUSTED.to_string()]);
         let reader = SeqReader::new(vec![issues]);
         let writer = FakeWriter::default();
@@ -1386,6 +1411,47 @@ mod tests {
         assert!(why.contains("## Where is missing"), "{why}");
         assert!(got.writes.iter().all(|w| !w.contains("**Factory \u{b7} plan**")), "{:?}", got.writes);
         assert_eq!(got.writes[0], "label CLM-7 S-needs-review");
+    }
+
+    fn multi(plans: Vec<Ran<String>>) -> Planned {
+        plan_run_in(product_config(&["o/r", "o/site"]), vec![issue(vec![])], Flow::Code, plans, vec![])
+    }
+
+    #[test]
+    fn a_multi_repo_plan_with_a_repo_line_is_posted() {
+        let plan = format!("Repo: O/SITE\n{CODE}");
+        let got = multi(vec![plan_ok(&plan)]);
+        assert_eq!(got.end, PlanEnd::Posted);
+        assert_eq!(got.planner_calls.len(), 1);
+    }
+
+    #[test]
+    fn planner_reply_without_repo_line_goes_back_once() {
+        let got = multi(vec![plan_ok(CODE), plan_ok(&format!("Repo: o/site\n{CODE}"))]);
+        assert_eq!(got.end, PlanEnd::Posted);
+        assert_eq!(got.planner_calls.len(), 2);
+        assert!(got.planner_calls[1].as_deref().unwrap().contains("Repo:"), "{:?}", got.planner_calls);
+        // Twice without it: handed back.
+        let got = multi(vec![plan_ok(CODE), plan_ok(CODE)]);
+        assert!(matches!(got.end, PlanEnd::HandedBack(_)), "{:?}", got.end);
+    }
+
+    #[test]
+    fn foreign_repo_hands_back_after_second_failure() {
+        let bad = format!("Repo: x/y\n{CODE}");
+        let got = multi(vec![plan_ok(&bad), plan_ok(&bad)]);
+        assert_eq!(got.planner_calls.len(), 2);
+        let PlanEnd::HandedBack(why) = &got.end else { panic!("{:?}", got.end) };
+        assert!(why.contains("the plan names x/y, which is not one of: o/r, o/site"), "{why}");
+        assert!(got.writes.iter().all(|w| !w.contains("**Factory \u{b7} plan**")), "{:?}", got.writes);
+    }
+
+    #[test]
+    fn a_single_repo_product_ignores_the_repo_line() {
+        let plan = format!("Repo: x/y\n{CODE}");
+        let got = plan_run_in(product_config(&["o/r"]), vec![issue(vec![])], Flow::Code, vec![plan_ok(&plan)], vec![]);
+        assert_eq!(got.end, PlanEnd::Posted);
+        assert_eq!(got.planner_calls.len(), 1);
     }
 
     #[test]
