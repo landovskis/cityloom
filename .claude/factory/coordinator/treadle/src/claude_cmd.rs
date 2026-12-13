@@ -36,7 +36,7 @@ const READ_ONLY_DENIED: [&str; 8] = [
 /// What a station that writes may use: edit the clone, commit locally, and run the project's build and test tools. Bash
 /// only as patterns, never bare. `claude_allowed_tools` cannot hold `Edit`, `Write` or `Bash` (it is the read-only
 /// stations' list), so a writing station has this fixed list.
-pub const WRITING_ALLOWED: [&str; 15] = [
+pub const WRITING_ALLOWED: [&str; 20] = [
     "Read",
     "Glob",
     "Grep",
@@ -47,6 +47,11 @@ pub const WRITING_ALLOWED: [&str; 15] = [
     "Bash(git status *)",
     "Bash(git diff *)",
     "Bash(git log *)",
+    "Bash(git -C * add *)",
+    "Bash(git -C * commit *)",
+    "Bash(git -C * status*)",
+    "Bash(git -C * diff*)",
+    "Bash(git -C * log*)",
     "Bash(cargo *)",
     "Bash(npm *)",
     "Bash(npx *)",
@@ -55,8 +60,24 @@ pub const WRITING_ALLOWED: [&str; 15] = [
 ];
 
 /// Denied to a writing station (deny wins over allow): no push (Treadle pushes), no `git -c` (it can name a command to run),
-/// no rewriting of history (Treadle imports the new commits on top of the base).
-const WRITING_DENIED: [&str; 6] = ["NotebookEdit", "Bash(git push*)", "Bash(git -c*)", "Bash(git * --amend*)", "Bash(git rebase*)", "Bash(git reset --hard*)"];
+/// no rewriting of history (Treadle imports the new commits on top of the base). The `git -C <dir>` form of each
+/// is denied too: the verbs of [`WRITING_ALLOWED`] are allowed in that form (a station runs git against its clone's path), and
+/// the prefix `-C <dir>` must not get around a denial.
+/// A pattern's `*` spans spaces, so the `-C` forms are wider than their verb (`git -C d remote add ...` matches `add`) and a
+/// commit message naming a denied verb is refused. That widens nothing that matters: the station already runs `python3`, and
+/// the sandbox is the boundary.
+const WRITING_DENIED: [&str; 10] = [
+    "NotebookEdit",
+    "Bash(git push*)",
+    "Bash(git -c*)",
+    "Bash(git * --amend*)",
+    "Bash(git rebase*)",
+    "Bash(git reset --hard*)",
+    "Bash(git -C * push*)",
+    "Bash(git -C * -c *)",
+    "Bash(git -C * rebase*)",
+    "Bash(git -C * reset --hard*)",
+];
 
 /// What the product owner may use: it reads the clone, runs the project's `just` recipes and `node`/`npx` scripts to
 /// exercise the app, and looks at what listens (`lsof`). No `curl`: loopback fetches go through `node`, and the sandbox's network policy is the boundary. `Write` is for its
@@ -119,7 +140,7 @@ pub fn new_nonce() -> Result<String, String> {
 /// The Claude command for one station run. `run_id` must be `[A-Za-z0-9-]+` and `nonce` 16 or more lowercase hex
 /// characters (from [`new_nonce`]); anything else is an error, so neither can add regex metacharacters to the `pkill`
 /// pattern. `schema` is JSON, or `None` for a station that returns text (no `--json-schema`); its `$schema` key is removed
-/// because Claude rejects it. A station the runner does not run (`Capture`) is an error.
+/// because Claude rejects it, and so are a top-level `oneOf`, `allOf` and `anyOf` (the API refuses them). A station the runner does not run (`Capture`) is an error.
 pub fn build(station: Station, prompt: &str, schema: Option<&str>, cfg: &RunnerConfig, run_id: &str, nonce: &str) -> Result<StationCommand, String> {
     if run_id.is_empty() || !run_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
         return Err(format!("run_id must be [A-Za-z0-9-]+, not {run_id:?}"));
@@ -139,6 +160,10 @@ pub fn build(station: Station, prompt: &str, schema: Option<&str>, cfg: &RunnerC
             let mut schema: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("the station's schema is not JSON: {e}"))?;
             if let Some(object) = schema.as_object_mut() {
                 object.remove("$schema");
+                // The API refuses these at the top of a tool's input schema; the code's own check of the answer is the authority.
+                for key in ["oneOf", "allOf", "anyOf"] {
+                    object.remove(key);
+                }
             }
             Ok::<_, String>(schema)
         })
@@ -321,6 +346,27 @@ mod tests {
     }
 
     #[test]
+    fn the_schema_has_no_top_level_combinator() {
+        // The API refuses `oneOf`, `allOf` and `anyOf` at the top of a tool's input schema; the code's own validation of the
+        // answer stays the authority on what those rules said.
+        for station in [Station::Triage] {
+            let cmd = build(station, "p", Some(treadle_core::triage::TRIAGE_SCHEMA), &cfg(), "r1", NONCE).unwrap();
+            let at = cmd.argv.iter().position(|a| a == "--json-schema").unwrap();
+            let schema: serde_json::Value = serde_json::from_str(&cmd.argv[at + 1]).unwrap();
+            for key in ["oneOf", "allOf", "anyOf"] {
+                assert!(schema.get(key).is_none(), "{key} is at the top of the schema sent for {station:?}");
+            }
+            assert!(schema["properties"]["verdict"].is_object(), "the rest of the schema is kept");
+        }
+        let nested = r#"{"type":"object","properties":{"a":{"oneOf":[{"type":"string"},{"type":"null"}]}},"oneOf":[{"required":["a"]}]}"#;
+        let cmd = build(Station::Triage, "p", Some(nested), &cfg(), "r1", NONCE).unwrap();
+        let at = cmd.argv.iter().position(|a| a == "--json-schema").unwrap();
+        let schema: serde_json::Value = serde_json::from_str(&cmd.argv[at + 1]).unwrap();
+        assert!(schema.get("oneOf").is_none());
+        assert!(schema["properties"]["a"]["oneOf"].is_array(), "only the top level is touched");
+    }
+
+    #[test]
     fn a_schema_that_is_not_json_is_an_error() {
         let err = build(Station::Triage, "p", Some("{not json"), &cfg(), "r1", NONCE).unwrap_err();
         assert!(err.contains("schema"), "{err}");
@@ -453,7 +499,7 @@ mod tests {
     }
 
     /// What a writing station may use, written out: a change to the list must change this test.
-    const WRITING_ALLOWED: [&str; 15] = [
+    const WRITING_ALLOWED: [&str; 20] = [
         "Read",
         "Glob",
         "Grep",
@@ -464,6 +510,11 @@ mod tests {
         "Bash(git status *)",
         "Bash(git diff *)",
         "Bash(git log *)",
+        "Bash(git -C * add *)",
+        "Bash(git -C * commit *)",
+        "Bash(git -C * status*)",
+        "Bash(git -C * diff*)",
+        "Bash(git -C * log*)",
         "Bash(cargo *)",
         "Bash(npm *)",
         "Bash(npx *)",
@@ -471,8 +522,18 @@ mod tests {
         "Bash(just *)",
     ];
     /// What a writing station is denied: it commits locally and never pushes, rewrites or runs configured commands.
-    const WRITING_DENIED: [&str; 6] =
-        ["NotebookEdit", "Bash(git push*)", "Bash(git -c*)", "Bash(git * --amend*)", "Bash(git rebase*)", "Bash(git reset --hard*)"];
+    const WRITING_DENIED: [&str; 10] = [
+        "NotebookEdit",
+        "Bash(git push*)",
+        "Bash(git -c*)",
+        "Bash(git * --amend*)",
+        "Bash(git rebase*)",
+        "Bash(git reset --hard*)",
+        "Bash(git -C * push*)",
+        "Bash(git -C * -c *)",
+        "Bash(git -C * rebase*)",
+        "Bash(git -C * reset --hard*)",
+    ];
 
     #[test]
     fn writing_stations_get_edit_tools_and_no_push() {
