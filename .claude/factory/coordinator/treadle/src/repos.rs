@@ -554,7 +554,7 @@ mod tests {
         args_with(
             dir,
             &format!(
-                "[workspace]\ndir = \"{}\"\n[[teams]]\nname = \"A\"\nrepo = \"o/a\"\n[[teams]]\nname = \"B\"\nrepo = \"o/b\"\n[[teams]]\nname = \"C\"\nrepo = \"o/a\"\n",
+                "[workspace]\ndir = \"{}\"\n[[products]]\nname = \"A\"\nteam = \"A\"\n[[products.repos]]\nrepo = \"o/a\"\n[[products.repos]]\nrepo = \"o/b\"\n",
                 ws.display()
             ),
         )
@@ -562,7 +562,7 @@ mod tests {
 
     fn one_repo(dir: &Path) -> LoopArgs {
         let ws = dir.join("ws");
-        args_with(dir, &format!("[workspace]\ndir = \"{}\"\n[[teams]]\nname = \"A\"\nrepo = \"o/a\"\n", ws.display()))
+        args_with(dir, &format!("[workspace]\ndir = \"{}\"\n[[products]]\nname = \"A\"\nteam = \"A\"\n[[products.repos]]\nrepo = \"o/a\"\n", ws.display()))
     }
 
     #[test]
@@ -669,7 +669,7 @@ mod tests {
             LoopOutcome::Ok { changed: true }
         });
         let ws = dir.path().join("ws");
-        assert_eq!(seen, [ws.join("o/a/main"), ws.join("o/b/main")], "teams A and C share a repo: one call");
+        assert_eq!(seen, [ws.join("o/a/main"), ws.join("o/b/main")], "one product with two repos: a call per repo");
         assert_eq!(shell.calls.borrow().len(), 2);
         assert_eq!(out, LoopOutcome::Ok { changed: true });
     }
@@ -705,13 +705,16 @@ mod tests {
     #[test]
     fn a_broken_configuration_reports_every_problem_as_it_does_without_a_workspace() {
         let dir = tempfile::tempdir().unwrap();
-        // The factory configuration of `root` is unreadable and the second team has no repo.
+        // The factory configuration of `root` is unreadable and the second product has no repos.
         let args = args_with(
             dir.path(),
-            &format!("[workspace]\ndir = \"{}\"\n[[teams]]\nname = \"A\"\nrepo = \"o/a\"\n[[teams]]\nname = \"B\"\n", dir.path().join("ws").display()),
+            &format!(
+                "[workspace]\ndir = \"{}\"\n[[products]]\nname = \"A\"\nteam = \"A\"\n[[products.repos]]\nrepo = \"o/a\"\n[[products]]\nname = \"B\"\nteam = \"B\"\n",
+                dir.path().join("ws").display()
+            ),
         );
         let full = crate::config::load(&args.root, &args.config).unwrap_err().join("\n");
-        assert!(full.contains("config.json") && full.contains("teams[2].repo is required"), "{full}");
+        assert!(full.contains("config.json") && full.contains("products[2] has no [[products.repos]]"), "{full}");
         let shell = Recorder::new(vec![]);
         assert_eq!(roots(&args, &shell, &mut Vec::new()).unwrap_err(), full);
         assert_eq!(root_for(&args.config, &args.root, None, &shell, &mut Vec::new()).unwrap_err(), full);

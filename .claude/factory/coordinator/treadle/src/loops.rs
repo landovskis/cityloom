@@ -472,13 +472,18 @@ fn run_deploy_loop_one(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn W
 }
 
 /// The site the deploy loop probes for `cfg`'s repository. Without a `[workspace]` it is the one constant; with one it
-/// is the `site` of the repository's first team that has one, and a repository none of whose teams has one is refused.
+/// is the `site` of the repository's entry in its product, and a repository with none is refused.
 fn deploy_site(cfg: &Config) -> Result<String, String> {
     if cfg.workspace.is_none() {
         return Ok(crate::SITE.to_string());
     }
     let repo = &cfg.repo;
-    cfg.teams.iter().find_map(|t| t.site.clone()).ok_or_else(|| format!("no site is set for {repo}: add site = ... to its [[teams]]"))
+    cfg.products
+        .iter()
+        .flat_map(|p| &p.repos)
+        .find(|r| r.repo.eq_ignore_ascii_case(repo))
+        .and_then(|r| r.site.clone())
+        .ok_or_else(|| format!("no site is set for {repo}: add site = ... to its [[products.repos]]"))
 }
 
 fn deploy_pass_once(args: &LoopArgs, mode: Mode, apply: bool, out: &mut dyn Write) -> Result<DeployEnd, String> {
@@ -585,8 +590,13 @@ mod tests {
         }
     }
 
-    fn team(name: &str, site: Option<&str>) -> crate::config::TeamConfig {
-        crate::config::TeamConfig { name: name.into(), paused_projects: vec![], repo: Some("o/a".into()), site: site.map(str::to_string) }
+    fn product(name: &str, repo: &str, site: Option<&str>) -> crate::config::ProductConfig {
+        crate::config::ProductConfig {
+            name: name.into(),
+            team: name.into(),
+            paused_projects: vec![],
+            repos: vec![crate::config::ProductRepo { repo: repo.into(), site: site.map(str::to_string) }],
+        }
     }
 
     #[test]
@@ -596,10 +606,11 @@ mod tests {
     }
 
     #[test]
-    fn in_a_workspace_the_deploy_site_is_the_first_teams_that_names_one() {
+    fn in_a_workspace_the_deploy_site_is_the_one_of_the_clones_repo() {
         let mut cfg = crate::testutil::config(vec![]);
         cfg.workspace = Some(crate::config::WorkspaceConfig { dir: PathBuf::from("/w") });
-        cfg.teams = vec![team("A", None), team("B", Some("https://b.example")), team("C", Some("https://c.example"))];
+        cfg.repo = "o/b".into();
+        cfg.products = vec![product("A", "o/a", None), product("B", "o/b", Some("https://b.example")), product("C", "o/c", Some("https://c.example"))];
         assert_eq!(deploy_site(&cfg), Ok("https://b.example".to_string()));
     }
 
@@ -608,9 +619,9 @@ mod tests {
         let mut cfg = crate::testutil::config(vec![]);
         cfg.repo = "o/a".into();
         cfg.workspace = Some(crate::config::WorkspaceConfig { dir: PathBuf::from("/w") });
-        cfg.teams = vec![team("A", None)];
+        cfg.products = vec![product("A", "o/a", None)];
         let message = deploy_site(&cfg).unwrap_err();
-        assert_eq!(message, "no site is set for o/a: add site = ... to its [[teams]]");
+        assert_eq!(message, "no site is set for o/a: add site = ... to its [[products.repos]]");
     }
 
     #[test]

@@ -15,16 +15,33 @@ pub struct ProjectConfig {
     pub paused: bool,
 }
 
-/// A Linear team whose projects Treadle runs a loop for, found when a pass starts (see `team_projects`).
+/// One repository of a product, with the https address the deploy loop probes for it (set only with a `[workspace]`).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TeamConfig {
+pub struct ProductRepo {
+    /// `owner/name`.
+    pub repo: String,
+    pub site: Option<String>,
+}
+
+/// A product: one Linear team whose projects Treadle runs a loop for (found when a pass starts, see `team_projects`),
+/// shipped from one or more repositories. The first repository is the product's primary.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProductConfig {
     pub name: String,
+    /// The product's Linear team.
+    pub team: String,
     /// Names of the team's projects that are paused; every other project of the team runs.
     pub paused_projects: Vec<String>,
-    /// `owner/name` of the repository the team's work lands in; set exactly when there is a `[workspace]`.
-    pub repo: Option<String>,
-    /// The https address the deploy loop probes for this team's repository; set only with a `[workspace]`.
-    pub site: Option<String>,
+    /// The product's repositories in the order listed; never empty once loaded.
+    pub repos: Vec<ProductRepo>,
+}
+
+impl ProductConfig {
+    /// The first repository listed (`owner/name`).
+    #[cfg_attr(not(test), expect(dead_code))] // the products' passes (a later task) read it
+    pub fn primary(&self) -> &str {
+        self.repos.first().map_or("", |r| r.repo.as_str())
+    }
 }
 
 /// The `[workspace]` section: the absolute directory that holds one checkout per repository.
@@ -33,7 +50,7 @@ pub struct WorkspaceConfig {
     pub dir: PathBuf,
 }
 
-/// The workspace directory and the distinct repositories its teams name, in first-seen order.
+/// The workspace directory and every repository of every product, distinct, product order then listed order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pairings {
     pub dir: PathBuf,
@@ -62,9 +79,9 @@ pub struct Config {
     /// `linear.labels.deployFailed`.
     pub deploy_failed_label: String,
     pub projects: Vec<ProjectConfig>,
-    /// The `[[teams]]`: their projects are added to `projects` by `team_projects::resolve`, not by `load`.
-    pub teams: Vec<TeamConfig>,
-    /// The optional `[workspace]`; when set every team names a `repo`.
+    /// The `[[products]]`: their teams' projects are added to `projects` by `team_projects::resolve`, not by `load`.
+    pub products: Vec<ProductConfig>,
+    /// The optional `[workspace]`; when set every product lists its repos.
     pub workspace: Option<WorkspaceConfig>,
     pub db_path: PathBuf,
     pub linear_token_file: PathBuf,
@@ -115,6 +132,24 @@ pub struct StateNames {
 }
 
 impl Config {
+    /// The product that lists this clone's repository (`self.repo`), if any.
+    #[cfg_attr(not(test), expect(dead_code))] // used by `is_primary` and `product_repos`, which a later task calls
+    fn product_of_repo(&self) -> Option<&ProductConfig> {
+        self.products.iter().find(|p| p.repos.iter().any(|r| r.repo.eq_ignore_ascii_case(&self.repo)))
+    }
+
+    /// Whether this clone's repository is the primary (first listed) repository of its product.
+    #[cfg_attr(not(test), expect(dead_code))] // the products' passes (a later task) call it
+    pub fn is_primary(&self) -> bool {
+        self.product_of_repo().is_some_and(|p| p.primary().eq_ignore_ascii_case(&self.repo))
+    }
+
+    /// The repositories of the product that lists this clone's repository, in listed order; empty when none does.
+    #[cfg_attr(not(test), expect(dead_code))] // the products' passes (a later task) call it
+    pub fn product_repos(&self) -> Vec<String> {
+        self.product_of_repo().map(|p| p.repos.iter().map(|r| r.repo.clone()).collect()).unwrap_or_default()
+    }
+
     /// The `[daemon]` settings, defaults applied, or one problem per bad key.
     pub fn daemon(&self) -> Result<&DaemonConfig, &[String]> {
         self.daemon.as_ref().map_err(Vec::as_slice)
@@ -390,7 +425,9 @@ struct RawToml {
     #[serde(default)]
     projects: Vec<RawProject>,
     #[serde(default)]
-    teams: Vec<RawTeam>,
+    products: Vec<RawProduct>,
+    /// Only to refuse the old `[[teams]]`.
+    teams: Option<toml::Value>,
     workspace: Option<RawWorkspace>,
 }
 
@@ -400,10 +437,17 @@ struct RawWorkspace {
 }
 
 #[derive(Deserialize)]
-struct RawTeam {
+struct RawProduct {
     name: Option<String>,
+    team: Option<String>,
     #[serde(default)]
     paused_projects: Vec<String>,
+    #[serde(default)]
+    repos: Vec<RawProductRepo>,
+}
+
+#[derive(Deserialize)]
+struct RawProductRepo {
     repo: Option<String>,
     site: Option<String>,
 }
@@ -886,13 +930,17 @@ fn site_address(address: &str) -> Option<String> {
     plain.then(|| address.trim_end_matches('/').to_string())
 }
 
-/// The one check of `[workspace]` and `[[teams]]`, shared by `load` and `pairings` so they report the same problems.
-fn parse_workspace_and_teams(
+/// The one check of `[workspace]` and `[[products]]`, shared by `load` and `pairings` so they report the same problems.
+fn parse_workspace_and_products(
     workspace: Option<RawWorkspace>,
-    raw_teams: Vec<RawTeam>,
+    raw_products: Vec<RawProduct>,
+    has_old_teams: bool,
     has_projects: bool,
     problems: &mut Vec<String>,
-) -> (Option<WorkspaceConfig>, Vec<TeamConfig>) {
+) -> (Option<WorkspaceConfig>, Vec<ProductConfig>) {
+    if has_old_teams {
+        problems.push("`[[teams]]` was renamed `[[products]]`: give each product its `team` and its `[[products.repos]]`".to_string());
+    }
     let workspace_config = workspace.map(|w| {
         let dir = match w.dir.filter(|d| !d.trim().is_empty()) {
             Some(d) => d,
@@ -909,37 +957,67 @@ fn parse_workspace_and_teams(
         }
         WorkspaceConfig { dir: PathBuf::from(dir) }
     });
-    let mut teams: Vec<TeamConfig> = Vec::new();
-    for (i, t) in raw_teams.into_iter().enumerate() {
+    let mut products: Vec<ProductConfig> = Vec::new();
+    for (i, p) in raw_products.into_iter().enumerate() {
         let n = i + 1;
-        let name = t.name.filter(|v| !v.trim().is_empty()).unwrap_or_else(|| {
-            problems.push(format!("teams[{n}].name is missing or blank"));
+        let name = p.name.filter(|v| !v.trim().is_empty()).unwrap_or_else(|| {
+            problems.push(format!("products[{n}].name is missing or blank"));
             String::new()
         });
-        if t.paused_projects.iter().any(|x| x.trim().is_empty()) {
-            problems.push(format!("teams[{n}].paused_projects must be a list of texts that are not blank"));
-        }
-        if teams.iter().any(|q| q.name == name) && !name.is_empty() {
-            problems.push(format!("team {name} is listed more than once"));
-        }
-        match (&workspace_config, &t.repo) {
-            (Some(_), None) => problems.push(format!("teams[{n}].repo is required with [workspace]")),
-            (Some(_), Some(r)) if !valid_repo(r) => problems.push(format!("teams[{n}].repo \"{r}\" must be owner/name, each part letters, digits, _, . or -")),
-            (None, Some(_)) => problems.push(format!("teams[{n}].repo needs [workspace]")),
-            _ => {}
-        }
-        let site = t.site.as_deref().and_then(|s| {
-            let site = site_address(s);
-            if workspace_config.is_none() {
-                problems.push(format!("teams[{n}].site needs [workspace]"));
-            } else if site.is_none() {
-                problems.push(format!("teams[{n}].site \"{s}\" must be an https address with a host and no user name, password or blanks"));
-            }
-            site
+        let team = p.team.filter(|v| !v.trim().is_empty()).unwrap_or_else(|| {
+            problems.push(format!("products[{n}].team is missing or blank"));
+            String::new()
         });
-        teams.push(TeamConfig { name, paused_projects: t.paused_projects, repo: t.repo, site });
+        if p.paused_projects.iter().any(|x| x.trim().is_empty()) {
+            problems.push(format!("products[{n}].paused_projects must be a list of texts that are not blank"));
+        }
+        if !name.is_empty() && products.iter().any(|q| q.name == name) {
+            problems.push(format!("product {name} is listed more than once"));
+        }
+        if !team.is_empty() && products.iter().any(|q| q.team.eq_ignore_ascii_case(&team)) {
+            problems.push(format!("team {team} is in more than one product (products[{n}])"));
+        }
+        if p.repos.is_empty() {
+            problems.push(format!("products[{n}] has no [[products.repos]]"));
+        } else if workspace_config.is_none() {
+            problems.push(format!("products[{n}].repos need [workspace]"));
+        }
+        let mut repos: Vec<ProductRepo> = Vec::new();
+        for (j, r) in p.repos.into_iter().enumerate() {
+            let m = j + 1;
+            let at = format!("products[{n}].repos[{m}]");
+            let repo = match r.repo.filter(|v| !v.trim().is_empty()) {
+                None => {
+                    problems.push(format!("{at}.repo is missing or blank"));
+                    String::new()
+                }
+                Some(v) if !valid_repo(&v) => {
+                    problems.push(format!("{at}.repo \"{v}\" must be owner/name, each part letters, digits, _, . or -"));
+                    v
+                }
+                Some(v) => {
+                    let taken = repos.iter().any(|q| q.repo.eq_ignore_ascii_case(&v))
+                        || products.iter().any(|q| q.repos.iter().any(|x| x.repo.eq_ignore_ascii_case(&v)));
+                    if taken {
+                        problems.push(format!("repo {v} is listed more than once; a repo belongs to at most one product"));
+                    }
+                    v
+                }
+            };
+            let site = r.site.as_deref().and_then(|s| {
+                let site = site_address(s);
+                if workspace_config.is_none() {
+                    problems.push(format!("{at}.site needs [workspace]"));
+                } else if site.is_none() {
+                    problems.push(format!("{at}.site \"{s}\" must be an https address with a host and no user name, password or blanks"));
+                }
+                site
+            });
+            repos.push(ProductRepo { repo, site });
+        }
+        products.push(ProductConfig { name, team, paused_projects: p.paused_projects, repos });
     }
-    (workspace_config, teams)
+    (workspace_config, products)
 }
 
 /// The workspace directory and its distinct repositories, read from Treadle's TOML alone (no factory config).
@@ -948,13 +1026,13 @@ pub fn pairings(treadle_toml: &Path) -> Result<Option<Pairings>, Vec<String>> {
     let text = std::fs::read_to_string(treadle_toml).map_err(|e| vec![format!("{} cannot be read: {e}", treadle_toml.display())])?;
     let raw: RawToml = toml::from_str(&text).map_err(|e| vec![format!("{} is not valid: {e}", treadle_toml.display())])?;
     let mut problems = Vec::new();
-    let (workspace, teams) = parse_workspace_and_teams(raw.workspace, raw.teams, !raw.projects.is_empty(), &mut problems);
+    let (workspace, products) = parse_workspace_and_products(raw.workspace, raw.products, raw.teams.is_some(), !raw.projects.is_empty(), &mut problems);
     if !problems.is_empty() {
         return Err(problems);
     }
     Ok(workspace.map(|w| {
         let mut repos: Vec<String> = Vec::new();
-        for r in teams.into_iter().filter_map(|t| t.repo) {
+        for r in products.into_iter().flat_map(|p| p.repos).map(|r| r.repo) {
             if !repos.iter().any(|known| known.eq_ignore_ascii_case(&r)) {
                 repos.push(r);
             }
@@ -1042,7 +1120,7 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
     let mut db_path = PathBuf::new();
     let mut linear_token_file = PathBuf::new();
     let mut projects = Vec::new();
-    let mut teams = Vec::new();
+    let mut products = Vec::new();
     let mut workspace = None;
     let mut runner = Err(Vec::new());
     let mut intake_section = Err(Vec::new());
@@ -1101,9 +1179,9 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
             }
             projects.push(project);
         }
-        (workspace, teams) = parse_workspace_and_teams(raw.workspace, raw.teams, !projects.is_empty(), &mut problems);
-        if projects.is_empty() && teams.is_empty() {
-            problems.push("no [[projects]] or [[teams]] are configured".to_string());
+        (workspace, products) = parse_workspace_and_products(raw.workspace, raw.products, raw.teams.is_some(), !projects.is_empty(), &mut problems);
+        if projects.is_empty() && products.is_empty() {
+            problems.push("no [[projects]] or [[products]] are configured".to_string());
         }
     }
 
@@ -1125,7 +1203,7 @@ pub fn load(root: &Path, treadle_toml: &Path) -> Result<Config, Vec<String>> {
         needs_setup_label,
         deploy_failed_label,
         projects,
-        teams,
+        products,
         workspace,
         db_path,
         linear_token_file,
@@ -1265,118 +1343,162 @@ mod tests {
         assert_eq!(cfg.caps_in_flight, 5);
     }
 
-    #[test]
-    fn a_team_may_stand_in_place_of_projects() {
-        let (dir, token) = setup();
-        let body = format!(
-            "allowed_authors = [\"alex\"]\ndb_path = \"/var/treadle.db\"\nlinear_token_file = \"{}\"\n\n[[teams]]\nname = \"Cityloom\"\npaused_projects = [\"Docs\"]\n",
-            token.display()
-        );
-        let cfg = load(dir.path(), &toml_for(dir.path(), &body)).expect("loads");
-        assert!(cfg.projects.is_empty(), "load reads no Linear: resolving is a later step");
-        assert_eq!(cfg.teams, [TeamConfig { name: "Cityloom".into(), paused_projects: vec!["Docs".into()], repo: None, site: None }]);
-    }
-
-    #[test]
-    fn a_bad_team_is_refused_and_no_projects_at_all_still_is() {
-        let (dir, token) = setup();
-        let head = format!("allowed_authors = [\"alex\"]\ndb_path = \"/var/treadle.db\"\nlinear_token_file = \"{}\"\n", token.display());
-        let problems = |tail: &str| load(dir.path(), &toml_for(dir.path(), &format!("{head}{tail}"))).unwrap_err().join("\n");
-        assert!(problems("[[teams]]\nname = \" \"\n").contains("teams[1].name is missing or blank"));
-        assert!(problems("[[teams]]\nname = \"A\"\npaused_projects = [\"\"]\n").contains("teams[1].paused_projects"));
-        assert!(problems("[[teams]]\nname = \"A\"\n[[teams]]\nname = \"A\"\n").contains("team A is listed more than once"));
-        assert!(problems("").contains("no [[projects]] or [[teams]] are configured"));
-    }
-
     fn ws_body(token: &Path, tail: &str) -> String {
         format!("allowed_authors = [\"alex\"]\ndb_path = \"/var/treadle.db\"\nlinear_token_file = \"{}\"\n{tail}", token.display())
     }
 
-    #[test]
-    fn a_workspace_pairs_teams_with_repositories() {
+    fn repo(repo: &str, site: Option<&str>) -> ProductRepo {
+        ProductRepo { repo: repo.into(), site: site.map(str::to_string) }
+    }
+
+    /// `load`'s problems for `tail` after the three required keys.
+    fn load_problems(tail: &str) -> String {
         let (dir, token) = setup();
-        let body = ws_body(&token, "[workspace]\ndir = \"/srv/ws\"\n[[teams]]\nname = \"Cityloom\"\nrepo = \"alandovskis/cityloom\"\n");
-        let cfg = load(dir.path(), &toml_for(dir.path(), &body)).expect("loads");
-        assert_eq!(cfg.workspace.unwrap().dir, PathBuf::from("/srv/ws"));
-        assert_eq!(cfg.teams[0].repo, Some("alandovskis/cityloom".to_string()));
+        load(dir.path(), &toml_for(dir.path(), &ws_body(&token, tail))).unwrap_err().join("\n")
     }
 
     #[test]
-    fn pairings_lists_each_repo_once_in_order() {
+    fn products_parse() {
+        let (dir, token) = setup();
+        let body = ws_body(
+            &token,
+            "[workspace]\ndir = \"/srv/ws\"\n[[products]]\nname = \"Cityloom\"\nteam = \"Cityloom\"\npaused_projects = [\"Docs\"]\n\
+             [[products.repos]]\nrepo = \"o/app\"\n[[products.repos]]\nrepo = \"o/site\"\nsite = \"https://a.example.org/\"\n",
+        );
+        let cfg = load(dir.path(), &toml_for(dir.path(), &body)).expect("loads");
+        assert!(cfg.projects.is_empty(), "load reads no Linear: resolving is a later step");
+        assert_eq!(cfg.workspace.unwrap().dir, PathBuf::from("/srv/ws"));
+        assert_eq!(
+            cfg.products,
+            [ProductConfig {
+                name: "Cityloom".into(),
+                team: "Cityloom".into(),
+                paused_projects: vec!["Docs".into()],
+                repos: vec![repo("o/app", None), repo("o/site", Some("https://a.example.org"))],
+            }],
+            "a trailing slash on the site is dropped"
+        );
+        assert_eq!(cfg.products[0].primary(), "o/app");
+    }
+
+    #[test]
+    fn old_teams_table_is_refused_with_rename_hint() {
+        let problems = load_problems("[[teams]]\nname = \"Cityloom\"\n");
+        assert!(problems.contains("`[[teams]]` was renamed `[[products]]`"), "{problems}");
         let dir = tempfile::tempdir().unwrap();
-        let body = "[workspace]\ndir = \"/srv/ws\"\n[[teams]]\nname = \"A\"\nrepo = \"o/one\"\n[[teams]]\nname = \"B\"\nrepo = \"o/one\"\n[[teams]]\nname = \"C\"\nrepo = \"o/two\"\n";
+        let err = pairings(&toml_for(dir.path(), "[workspace]\ndir = \"/srv/ws\"\n[[teams]]\nname = \"A\"\nrepo = \"o/a\"\n")).unwrap_err().join("\n");
+        assert!(err.contains("`[[teams]]` was renamed `[[products]]`"), "{err}");
+    }
+
+    #[test]
+    fn a_bad_product_is_refused_and_no_projects_at_all_still_is() {
+        let ws = "[workspace]\ndir = \"/srv/ws\"\n";
+        let r = "[[products.repos]]\nrepo = \"o/a\"\n";
+        assert!(load_problems(&format!("{ws}[[products]]\nname = \" \"\nteam = \"T\"\n{r}")).contains("products[1].name is missing or blank"));
+        assert!(load_problems(&format!("{ws}[[products]]\nname = \"A\"\n{r}")).contains("products[1].team is missing or blank"));
+        assert!(load_problems(&format!("{ws}[[products]]\nname = \"A\"\nteam = \"T\"\npaused_projects = [\"\"]\n{r}")).contains("products[1].paused_projects"));
+        let twice = format!("{ws}[[products]]\nname = \"A\"\nteam = \"T\"\n{r}[[products]]\nname = \"A\"\nteam = \"U\"\n[[products.repos]]\nrepo = \"o/b\"\n");
+        assert!(load_problems(&twice).contains("product A is listed more than once"));
+        assert!(load_problems("").contains("no [[projects]] or [[products]] are configured"));
+        assert!(
+            load_problems(&format!("{ws}[[products]]\nname = \"A\"\nteam = \"T\"\n[[products.repos]]\n"))
+                .contains("products[1].repos[1].repo is missing or blank")
+        );
+    }
+
+    #[test]
+    fn product_without_repos_refused() {
+        let problems = load_problems("[workspace]\ndir = \"/srv/ws\"\n[[products]]\nname = \"A\"\nteam = \"T\"\n");
+        assert!(problems.contains("products[1] has no [[products.repos]]"), "{problems}");
+    }
+
+    #[test]
+    fn repo_in_two_products_refused() {
+        let body = "[workspace]\ndir = \"/srv/ws\"\n[[products]]\nname = \"A\"\nteam = \"T\"\n[[products.repos]]\nrepo = \"o/a\"\n\
+                    [[products]]\nname = \"B\"\nteam = \"U\"\n[[products.repos]]\nrepo = \"O/A\"\n";
+        let problems = load_problems(body);
+        assert!(problems.contains("repo O/A is listed more than once"), "{problems}");
+        let twice = "[workspace]\ndir = \"/srv/ws\"\n[[products]]\nname = \"A\"\nteam = \"T\"\n[[products.repos]]\nrepo = \"o/a\"\n[[products.repos]]\nrepo = \"o/A\"\n";
+        assert!(load_problems(twice).contains("listed more than once"));
+        let dir = tempfile::tempdir().unwrap();
+        assert!(pairings(&toml_for(dir.path(), body)).unwrap_err().join("\n").contains("repo O/A is listed more than once"));
+    }
+
+    #[test]
+    fn team_in_two_products_refused_case_insensitively() {
+        let body = "[workspace]\ndir = \"/srv/ws\"\n[[products]]\nname = \"A\"\nteam = \"Cityloom\"\n[[products.repos]]\nrepo = \"o/a\"\n\
+                    [[products]]\nname = \"B\"\nteam = \"CITYLOOM\"\n[[products.repos]]\nrepo = \"o/b\"\n";
+        let problems = load_problems(body);
+        assert!(problems.contains("team CITYLOOM is in more than one product"), "{problems}");
+    }
+
+    #[test]
+    fn product_site_needs_workspace() {
+        let problems = load_problems("[[products]]\nname = \"A\"\nteam = \"T\"\n[[products.repos]]\nrepo = \"o/a\"\nsite = \"https://a.example.org\"\n");
+        assert!(problems.contains("products[1].repos[1].site needs [workspace]"), "{problems}");
+        assert!(problems.contains("products[1].repos need [workspace]"), "{problems}");
+    }
+
+    #[test]
+    fn product_site_validated_like_before() {
+        let ws = "[workspace]\ndir = \"/srv/ws\"\n";
+        for bad in ["http://a.example.org", "a.example.org", "https://", "https://u:p@a.example.org", "https://a b.example.org", "ftp://a.example.org"] {
+            let problems = load_problems(&format!("{ws}[[products]]\nname = \"A\"\nteam = \"T\"\n[[products.repos]]\nrepo = \"o/a\"\nsite = \"{bad}\"\n"));
+            assert!(problems.contains("products[1].repos[1].site"), "{bad}: {problems}");
+        }
+    }
+
+    #[test]
+    fn pairings_lists_every_product_repo_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let body = "[workspace]\ndir = \"/srv/ws\"\n[[products]]\nname = \"A\"\nteam = \"T\"\n[[products.repos]]\nrepo = \"o/one\"\n[[products.repos]]\nrepo = \"o/two\"\n\
+                    [[products]]\nname = \"B\"\nteam = \"U\"\n[[products.repos]]\nrepo = \"o/three\"\n";
         let p = pairings(&toml_for(dir.path(), body)).unwrap().unwrap();
         assert_eq!(p.dir, PathBuf::from("/srv/ws"));
-        assert_eq!(p.repos, ["o/one", "o/two"]);
-        assert!(pairings(&toml_for(dir.path(), "[[teams]]\nname = \"A\"\n")).unwrap().is_none());
+        assert_eq!(p.repos, ["o/one", "o/two", "o/three"]);
+        assert!(pairings(&toml_for(dir.path(), "[[projects]]\nname = \"p\"\n")).unwrap().is_none());
     }
 
     #[test]
-    fn repositories_that_differ_only_in_case_are_one_and_keep_the_first_spelling() {
-        let dir = tempfile::tempdir().unwrap();
-        let body = format!(
-            "[workspace]\ndir = \"{}\"\n[[teams]]\nname = \"A\"\nrepo = \"Owner/Repo\"\n[[teams]]\nname = \"B\"\nrepo = \"owner/repo\"\n[[teams]]\nname = \"C\"\nrepo = \"o/other\"\n",
-            dir.path().display()
-        );
-        let p = pairings(&toml_for(dir.path(), &body)).unwrap().unwrap();
-        assert_eq!(p.repos, ["Owner/Repo", "o/other"]);
+    fn is_primary_is_the_first_repo() {
+        let product = ProductConfig { name: "A".into(), team: "T".into(), paused_projects: vec![], repos: vec![repo("o/app", None), repo("o/site", None)] };
+        let mut cfg = crate::testutil::config(vec![]);
+        cfg.products = vec![product];
+        cfg.repo = "O/App".into();
+        assert!(cfg.is_primary(), "case-insensitive");
+        cfg.repo = "o/site".into();
+        assert!(!cfg.is_primary());
+        cfg.repo = "o/none".into();
+        assert!(!cfg.is_primary());
     }
 
     #[test]
-    fn a_team_needs_a_repo_inside_a_workspace_and_may_not_have_one_outside() {
-        let dir = tempfile::tempdir().unwrap();
-        let inside = "[workspace]\ndir = \"/srv/ws\"\n[[teams]]\nname = \"A\"\nrepo = \"o/r\"\n[[teams]]\nname = \"B\"\n";
-        assert!(pairings(&toml_for(dir.path(), inside)).unwrap_err().join("\n").contains("teams[2].repo is required with [workspace]"));
-        let outside = "[[teams]]\nname = \"A\"\n[[teams]]\nname = \"B\"\nrepo = \"o/r\"\n";
-        assert!(pairings(&toml_for(dir.path(), outside)).unwrap_err().join("\n").contains("teams[2].repo needs [workspace]"));
+    fn product_repos_are_those_of_the_product_that_lists_the_clones_repo() {
+        let a = ProductConfig { name: "A".into(), team: "T".into(), paused_projects: vec![], repos: vec![repo("o/app", None), repo("o/site", None)] };
+        let b = ProductConfig { name: "B".into(), team: "U".into(), paused_projects: vec![], repos: vec![repo("o/other", None)] };
+        let mut cfg = crate::testutil::config(vec![]);
+        cfg.products = vec![a, b];
+        cfg.repo = "o/site".into();
+        assert_eq!(cfg.product_repos(), ["o/app", "o/site"]);
+        cfg.repo = "o/other".into();
+        assert_eq!(cfg.product_repos(), ["o/other"]);
+        cfg.repo = "o/none".into();
+        assert!(cfg.product_repos().is_empty());
     }
 
     #[test]
     fn a_repo_name_that_could_leave_the_workspace_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         for bad in ["../x", "a/..", "a/b/c", "a b/c", "/c", "a/"] {
-            let body = format!("[workspace]\ndir = \"/srv/ws\"\n[[teams]]\nname = \"A\"\nrepo = \"{bad}\"\n");
+            let body = format!("[workspace]\ndir = \"/srv/ws\"\n[[products]]\nname = \"A\"\nteam = \"T\"\n[[products.repos]]\nrepo = \"{bad}\"\n");
             let problems = pairings(&toml_for(dir.path(), &body)).unwrap_err().join("\n");
             assert!(problems.contains(bad), "{bad}: {problems}");
             assert!(!valid_repo(bad), "{bad}");
         }
         for good in ["o/r.js", "o-1/r_2"] {
-            let body = format!("[workspace]\ndir = \"/srv/ws\"\n[[teams]]\nname = \"A\"\nrepo = \"{good}\"\n");
+            let body = format!("[workspace]\ndir = \"/srv/ws\"\n[[products]]\nname = \"A\"\nteam = \"T\"\n[[products.repos]]\nrepo = \"{good}\"\n");
             assert!(pairings(&toml_for(dir.path(), &body)).is_ok(), "{good}");
         }
-    }
-
-    #[test]
-    fn a_team_may_name_the_site_its_deploys_are_checked_at() {
-        let (dir, token) = setup();
-        let body = ws_body(
-            &token,
-            &format!(
-                "[workspace]\ndir = \"{}\"\n[[teams]]\nname = \"A\"\nrepo = \"o/a\"\nsite = \"https://a.example.org/\"\n[[teams]]\nname = \"B\"\nrepo = \"o/b\"\n",
-                dir.path().display()
-            ),
-        );
-        let cfg = load(dir.path(), &toml_for(dir.path(), &body)).expect("loads");
-        assert_eq!(cfg.teams.iter().map(|t| t.site.as_deref()).collect::<Vec<_>>(), [Some("https://a.example.org"), None], "a trailing slash is dropped");
-    }
-
-    #[test]
-    fn a_site_must_be_a_plain_https_address_and_needs_a_workspace() {
-        let (dir, token) = setup();
-        let ws = format!("[workspace]\ndir = \"{}\"\n", dir.path().display());
-        let problems = |site: &str, workspace: bool| {
-            let team = if workspace {
-                format!("[[teams]]\nname = \"A\"\nrepo = \"o/a\"\nsite = \"{site}\"\n")
-            } else {
-                format!("[[teams]]\nname = \"A\"\nsite = \"{site}\"\n")
-            };
-            let tail = if workspace { format!("{ws}{team}") } else { team };
-            load(dir.path(), &toml_for(dir.path(), &ws_body(&token, &tail))).unwrap_err().join("\n")
-        };
-        for bad in ["http://a.example.org", "a.example.org", "https://", "https://u:p@a.example.org", "https://a b.example.org", "ftp://a.example.org"] {
-            assert!(problems(bad, true).contains("teams[1].site"), "{bad}");
-        }
-        assert!(problems("https://a.example.org", false).contains("teams[1].site needs [workspace]"));
     }
 
     #[test]
@@ -1944,7 +2066,7 @@ mod tests {
         let toml = toml_for(dir.path(), &example);
         let cfg = load(dir.path(), &toml).expect("the example loads");
         assert_eq!(cfg.workspace.as_ref().map(|w| w.dir.as_path()), Some(Path::new("/srv/treadle/workspace")));
-        assert_eq!(cfg.teams[0].repo.as_deref(), Some("alandovskis/cityloom"));
+        assert_eq!(cfg.products[0].primary(), "alandovskis/cityloom");
         let i = cfg.implement().expect("implement");
         assert!(i.enabled);
         assert_eq!((i.heavy_limit, i.gate_docs_timeout_min, i.gate_tests_timeout_min, i.max_import_bytes), (5, 30, 120, 5_242_880));
