@@ -689,15 +689,18 @@ fn triage_reply(run: Result<Value, RunErr>) -> Ran<Option<TriageResult>> {
 }
 
 /// What the planner reads as the issue: the issue, the flow and the triage's three texts. The failed checks of a
-/// first plan are not part of it: they are the factory's own words (see `planner_instructions`).
-fn planner_block(issue: &IssueText, texts: &TriageTexts, flow: Flow) -> String {
+/// first plan are not part of it: they are the factory's own words (see `planner_instructions`). A product of
+/// several repositories adds a `Repos:` line after the flow, from the operator's config, primary first, which the
+/// planner needs to start its plan with `Repo: owner/name`.
+fn planner_block(issue: &IssueText, texts: &TriageTexts, flow: Flow, repos: &[String]) -> String {
     let flow = match flow {
         Flow::Code => "code",
         Flow::Docs => "docs",
         Flow::Tests => "tests",
     };
+    let repos = if repos.len() > 1 { format!("Repos: {}\n", repos.join(", ")) } else { String::new() };
     format!(
-        "{}\nFlow: {flow}\n\nhowToBuild:\n{}\n\nhowToTest:\n{}\n\nhowToExercise:\n{}\n",
+        "{}\nFlow: {flow}\n{repos}\nhowToBuild:\n{}\n\nhowToTest:\n{}\n\nhowToExercise:\n{}\n",
         issue_block_all(issue),
         texts.how_to_build,
         texts.how_to_test,
@@ -767,7 +770,7 @@ impl Stations for ClaudeStations<'_> {
             Ok(text) => text,
             Err(e) => return Ran::Failed(format!("{} cannot be read: {e}", path.display())),
         };
-        let block = planner_block(issue, triage_texts, flow);
+        let block = planner_block(issue, triage_texts, flow, &self.cfg.product_repos());
         let instructions = planner_instructions(&agent_file, returned_with);
         match self.run(Station::Planner, issue, &block, &instructions, None) {
             Ok(Value::String(plan)) => Ran::Done(plan),
@@ -1230,11 +1233,25 @@ mod tests {
     fn the_planner_block_has_the_issue_the_flow_the_texts_and_the_returned_report() {
         let texts = TriageTexts { how_to_build: "BUILD".into(), how_to_test: "TEST".into(), how_to_exercise: "EXERCISE".into() };
         let i = issue(vec![comment("u-2", "my reply")]);
-        let first = planner_block(&i, &texts, Flow::Tests);
+        let first = planner_block(&i, &texts, Flow::Tests, &[]);
         for part in ["Title: T", "my reply", "Flow: tests", "BUILD", "TEST", "EXERCISE"] {
             assert!(first.contains(part), "{part}: {first}");
         }
         assert!(!first.contains("failed checks") && !first.contains("Faults"));
+    }
+
+    #[test]
+    fn the_planner_block_lists_the_repos_of_a_multi_repo_product_after_the_flow_and_only_then() {
+        let texts = TriageTexts { how_to_build: "BUILD".into(), how_to_test: "TEST".into(), how_to_exercise: "EXERCISE".into() };
+        let i = issue(vec![]);
+        let two = ["o/site".to_string(), "o/app".to_string()];
+        let multi = planner_block(&i, &texts, Flow::Code, &two);
+        assert!(multi.contains("\nFlow: code\nRepos: o/site, o/app\n\nhowToBuild:"), "{multi}");
+        let none = planner_block(&i, &texts, Flow::Code, &[]);
+        let one = planner_block(&i, &texts, Flow::Code, &["o/site".to_string()]);
+        assert_eq!(one, none);
+        assert!(!none.contains("Repos:"), "{none}");
+        assert_eq!(multi.replace("Repos: o/site, o/app\n", ""), none);
     }
 
     #[test]
@@ -2282,6 +2299,13 @@ mod tests {
             assert!(prompts[1].contains("reply with the whole plan again, corrected:"));
             assert!(!prompts[1].contains("## Faults"), "{}", prompts[1]);
         }
+        // A product of several repositories: the first prompt lists them, primary first, as the planner prompt says.
+        let multi_cfg = product_config(&["o/r", "o/site"]);
+        let multi_sandbox = PlannerSandbox { answer: CODE.to_string(), raw: None, prompts: RefCell::default() };
+        let multi = ClaudeStations { cfg: &multi_cfg, runner: &runner, root: dir.path(), sandbox: &multi_sandbox, store: &store, now: &now, secrets: &[] };
+        assert_eq!(multi.plan(&i, &texts(), Flow::Code, None), Ran::Done(CODE.to_string()));
+        assert!(multi_sandbox.prompts.borrow()[0].contains("Flow: code\nRepos: o/r, o/site\n"), "{:?}", multi_sandbox.prompts.borrow());
+        assert!(!sandbox.prompts.borrow()[0].contains("Repos:"));
         // A signed-out Claude stops the pass: the run says so, it is not an ordinary failure.
         let signed_out = PlannerSandbox {
             answer: String::new(),
