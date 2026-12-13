@@ -38,7 +38,6 @@ pub struct ProductConfig {
 
 impl ProductConfig {
     /// The first repository listed (`owner/name`).
-    #[cfg_attr(not(test), expect(dead_code))] // the products' passes (a later task) read it
     pub fn primary(&self) -> &str {
         self.repos.first().map_or("", |r| r.repo.as_str())
     }
@@ -138,7 +137,6 @@ impl Config {
     }
 
     /// Whether this clone's repository is the primary (first listed) repository of its product.
-    #[cfg_attr(not(test), expect(dead_code))] // the products' passes (a later task) call it
     pub fn is_primary(&self) -> bool {
         self.product_of_repo().is_some_and(|p| p.primary().eq_ignore_ascii_case(&self.repo))
     }
