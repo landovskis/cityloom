@@ -63,6 +63,9 @@ pub const WRITING_ALLOWED: [&str; 20] = [
 /// no rewriting of history (Treadle imports the new commits on top of the base). The `git -C <dir>` form of each
 /// is denied too: the verbs of [`WRITING_ALLOWED`] are allowed in that form (a station runs git against its clone's path), and
 /// the prefix `-C <dir>` must not get around a denial.
+/// A pattern's `*` spans spaces, so the `-C` forms are wider than their verb (`git -C d remote add ...` matches `add`) and a
+/// commit message naming a denied verb is refused. That widens nothing that matters: the station already runs `python3`, and
+/// the sandbox is the boundary.
 const WRITING_DENIED: [&str; 10] = [
     "NotebookEdit",
     "Bash(git push*)",
