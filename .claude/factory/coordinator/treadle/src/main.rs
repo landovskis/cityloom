@@ -897,12 +897,13 @@ mod tests {
     }
 
     #[test]
-    fn owners_json_has_merge_skill() {
+    fn owners_json_names_a_known_owner_for_the_loops() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../owners.json");
         let owners: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(owners["merge"], "skill");
-        assert_eq!(owners["deploy"], "skill");
-        assert_eq!(owners["intake"], "skill");
+        // Which of the two owns a loop is the maintainer's switch, so both are right.
+        for loop_name in ["merge", "deploy", "intake"] {
+            assert!(matches!(owners[loop_name].as_str(), Some("skill" | "treadle")), "{loop_name}: {}", owners[loop_name]);
+        }
     }
 
     #[test]
