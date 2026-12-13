@@ -606,6 +606,28 @@ mod tests {
     }
 
     #[test]
+    fn deploy_site_is_per_repo_of_the_product() {
+        let mut cfg = crate::testutil::config(vec![]);
+        cfg.workspace = Some(crate::config::WorkspaceConfig { dir: PathBuf::from("/w") });
+        cfg.products = vec![crate::config::ProductConfig {
+            name: "P".into(),
+            team: "P".into(),
+            paused_projects: vec![],
+            repos: vec![
+                crate::config::ProductRepo { repo: "o/a".into(), site: Some("https://a.example".into()) },
+                crate::config::ProductRepo { repo: "o/b".into(), site: Some("https://b.example".into()) },
+                crate::config::ProductRepo { repo: "o/c".into(), site: None },
+            ],
+        }];
+        cfg.repo = "o/a".into();
+        assert_eq!(deploy_site(&cfg), Ok("https://a.example".to_string()));
+        cfg.repo = "O/B".into();
+        assert_eq!(deploy_site(&cfg), Ok("https://b.example".to_string()));
+        cfg.repo = "o/c".into();
+        assert_eq!(deploy_site(&cfg).unwrap_err(), "no site is set for o/c: add site = ... to its [[products.repos]]");
+    }
+
+    #[test]
     fn in_a_workspace_the_deploy_site_is_the_one_of_the_clones_repo() {
         let mut cfg = crate::testutil::config(vec![]);
         cfg.workspace = Some(crate::config::WorkspaceConfig { dir: PathBuf::from("/w") });

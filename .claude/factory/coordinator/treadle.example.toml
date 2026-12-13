@@ -40,8 +40,8 @@ linear_token_file = "/etc/treadle/linear-token"
 # product's primary.
 # [[products.repos]]
 # repo = "alandovskis/cityloom"
-# The https address the deploy loop probes after a deploy of this repository. Optional; a repository without one is
-# refused by the deploy loop with a [workspace] (there the one site, https://cityloom.app, is used without one).
+# The https address the deploy loop probes after a deploy of this repository. Without a [workspace] the built-in site
+# (https://cityloom.app) is used and this is ignored; with one, a repository with no site is refused by the deploy loop.
 # site = "https://cityloom.app"
 # [[products.repos]]
 # repo = "alandovskis/cityloom-site"

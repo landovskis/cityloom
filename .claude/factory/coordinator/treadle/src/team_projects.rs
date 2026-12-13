@@ -52,9 +52,10 @@ fn prepare(root: &Path, treadle_toml: &Path) -> Result<Config, String> {
         if !expected.eq_ignore_ascii_case(&repo) {
             return Err(format!("the clone of {expected} has a factory configuration (github.repo) for {repo}; it must name {expected}"));
         }
+        // Every repo of a product resolves the team's projects; intake and plan routing (later tasks) decide who works an issue.
         cfg.products.retain(|p| p.repos.iter().any(|r| r.repo.eq_ignore_ascii_case(&repo)));
         if cfg.products.is_empty() {
-            return Err(format!("no [[products]] of treadle.toml lists the repository {repo} of this clone's factory configuration"));
+            return Err(format!("no product of treadle.toml pairs the repository {repo} of this clone's factory configuration"));
         }
         if lexically_normal(&cfg.worktrees) != lexically_normal(&root.join("../worktrees")) {
             return Err(format!("a clone managed by a [workspace] must keep its worktrees at ../worktrees (beside main), not {}", cfg.worktrees.display()));
@@ -224,10 +225,26 @@ mod tests {
     }
 
     #[test]
-    fn a_clone_whose_factory_repo_pairs_no_team_is_refused() {
+    fn a_clone_whose_factory_repo_pairs_no_product_is_refused() {
         let (dir, toml) = managed("../worktrees", &[("Other", "o/other")]);
         let err = load_with(&dir.path().join("ws/alandovskis/cityloom/main"), &toml, &lister(found(&[]))).unwrap_err();
-        assert!(err.contains("alandovskis/cityloom"), "{err}");
+        assert!(err.contains("no product of treadle.toml pairs the repository alandovskis/cityloom"), "{err}");
+    }
+
+    #[test]
+    fn a_secondary_repo_gets_the_product_projects() {
+        let (dir, toml) = managed("../worktrees", &[("Mine", "alandovskis/cityloom")]);
+        let body = std::fs::read_to_string(&toml).unwrap();
+        let both = body.replace(
+            "[[products.repos]]\nrepo = \"alandovskis/cityloom\"",
+            "[[products.repos]]\nrepo = \"o/primary\"\n[[products.repos]]\nrepo = \"alandovskis/cityloom\"",
+        );
+        assert_ne!(body, both);
+        std::fs::write(&toml, both).unwrap();
+        let root = dir.path().join("ws/alandovskis/cityloom/main");
+        let cfg = load_with(&root, &toml, &lister(found(&[("p1", "P")]))).unwrap();
+        assert_eq!(cfg.products.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["Mine"]);
+        assert_eq!(cfg.projects.iter().map(|p| (p.linear_project_id.as_str(), p.team.as_str())).collect::<Vec<_>>(), [("p1", "Mine")]);
     }
 
     #[test]
