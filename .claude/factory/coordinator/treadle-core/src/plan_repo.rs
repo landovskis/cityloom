@@ -31,7 +31,7 @@ pub fn plan_repo_for(plan: &str, product_repos: &[String]) -> Result<String, Str
     match product_repos.iter().find(|r| r.eq_ignore_ascii_case(&named)) {
         Some(listed) => Ok(listed.clone()),
         None => {
-            let shown: String = named.chars().take(100).collect();
+            let shown: String = named.chars().take(100).map(|c| if c.is_ascii_alphanumeric() || "._/-".contains(c) { c } else { '?' }).collect();
             Err(format!("the plan names {shown}, which is not one of: {}", product_repos.join(", ")))
         }
     }
@@ -70,15 +70,22 @@ mod tests {
     }
 
     #[test]
+    fn echoed_repo_has_control_characters_replaced() {
+        let err = plan_repo_for("Repo: x/\u{1b}[31my\n", &repos()).unwrap_err();
+        assert_eq!(err, "the plan names x/??31my, which is not one of: o/App, o/site");
+    }
+
+    #[test]
     fn foreign_repo_is_err() {
         let err = plan_repo_for("Repo: x/y\n## Change\n", &repos()).unwrap_err();
         assert_eq!(err, "the plan names x/y, which is not one of: o/App, o/site");
     }
 
     #[test]
-    fn repo_line_inside_a_code_fence_is_not_a_line() {
+    fn only_the_first_non_blank_line_counts() {
         let plan = "## Change\n```\nRepo: o/site\n```\n";
         assert_eq!(plan_repo(plan), Ok(None));
+        assert_eq!(plan_repo("```\nRepo: o/site\n```\n"), Ok(None));
         assert_eq!(plan_repo_for("## Change\nRepo: o/site\n", &repos()), Ok("o/App".to_string()));
     }
 }

@@ -257,13 +257,29 @@ pub fn combine(outcomes: Vec<LoopOutcome>) -> LoopOutcome {
 /// Runs `f` once per `roots`, in order, and combines the outcomes. A repository that refused while another did not has
 /// its reason said on `err`.
 pub fn each(args: &LoopArgs, shell: &dyn Shell, err: &mut dyn Write, f: &mut dyn FnMut(&LoopArgs, &mut dyn Write) -> LoopOutcome) -> LoopOutcome {
+    each_applicable(args, shell, err, &mut |a, err| Some(f(a, err)))
+}
+
+/// Like `each`, but `f` answers `None` for a repository the loop does not apply to. That repository is left out of the
+/// combination, so it neither masks another's refusal nor counts as a run; when every repository was left out the
+/// outcome is `Ok { changed: false }`.
+pub fn each_applicable(
+    args: &LoopArgs,
+    shell: &dyn Shell,
+    err: &mut dyn Write,
+    f: &mut dyn FnMut(&LoopArgs, &mut dyn Write) -> Option<LoopOutcome>,
+) -> LoopOutcome {
     let all = match roots(args, shell, err) {
         Ok(all) => all,
         Err(m) => return LoopOutcome::Refused(m),
     };
-    let outcomes: Vec<LoopOutcome> = all.iter().map(|a| f(a, &mut *err)).collect();
+    let answers: Vec<Option<LoopOutcome>> = all.iter().map(|a| f(a, &mut *err)).collect();
+    if answers.iter().all(Option::is_none) && !answers.is_empty() {
+        return LoopOutcome::Ok { changed: false };
+    }
+    let (applied, outcomes): (Vec<&LoopArgs>, Vec<LoopOutcome>) = all.iter().zip(answers).filter_map(|(a, o)| o.map(|o| (a, o))).unzip();
     if outcomes.iter().any(|o| !matches!(o, LoopOutcome::Refused(_))) {
-        for (a, o) in all.iter().zip(&outcomes) {
+        for (a, o) in applied.iter().zip(&outcomes) {
             if let LoopOutcome::Refused(m) = o {
                 let _ = writeln!(err, "{} skipped: {m}", a.root.display());
             }

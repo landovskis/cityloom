@@ -967,7 +967,7 @@ fn parse_workspace_and_products(
         if p.paused_projects.iter().any(|x| x.trim().is_empty()) {
             problems.push(format!("products[{n}].paused_projects must be a list of texts that are not blank"));
         }
-        if !name.is_empty() && products.iter().any(|q| q.name == name) {
+        if !name.is_empty() && products.iter().any(|q| q.name.eq_ignore_ascii_case(&name)) {
             problems.push(format!("product {name} is listed more than once"));
         }
         if !team.is_empty() && products.iter().any(|q| q.team.eq_ignore_ascii_case(&team)) {
@@ -1395,6 +1395,8 @@ mod tests {
         assert!(load_problems(&format!("{ws}[[products]]\nname = \"A\"\nteam = \"T\"\npaused_projects = [\"\"]\n{r}")).contains("products[1].paused_projects"));
         let twice = format!("{ws}[[products]]\nname = \"A\"\nteam = \"T\"\n{r}[[products]]\nname = \"A\"\nteam = \"U\"\n[[products.repos]]\nrepo = \"o/b\"\n");
         assert!(load_problems(&twice).contains("product A is listed more than once"));
+        let cased = twice.replacen("name = \"A\"\nteam = \"U\"", "name = \"a\"\nteam = \"U\"", 1);
+        assert!(load_problems(&cased).contains("product a is listed more than once"), "{}", load_problems(&cased));
         assert!(load_problems("").contains("no [[projects]] or [[products]] are configured"));
         assert!(
             load_problems(&format!("{ws}[[products]]\nname = \"A\"\nteam = \"T\"\n[[products.repos]]\n"))

@@ -284,8 +284,15 @@ fn check_reply(env: &IntakeEnv, flow: Flow, reply: &str) -> Checked {
             return Checked::Problems(vec![problem]);
         }
     }
-    // Only the tests flow has a `## Faults` section; the code and docs flows skip the gate.
+    // Only the tests flow has a `## Faults` section; the code and docs flows skip the gate. The gate runs in the
+    // primary's clone, so a tests-flow plan for another repository cannot be checked yet: retrying cannot help.
     if flow == Flow::Tests {
+        if repos.len() > 1 && plan_repo_for(&plan, &repos).is_ok_and(|r| Some(&r) != repos.first()) {
+            return Checked::Hand {
+                label: env.cfg.needs_review_label.clone(),
+                text: "tests-flow plans for a secondary repository are not supported yet".to_string(),
+            };
+        }
         match env.faults.check(&plan, has_browser_test(&plan)) {
             FaultsOutcome::Passed => {}
             FaultsOutcome::Failed(report) => return Checked::Problems(vec![report]),
@@ -1461,6 +1468,39 @@ mod tests {
         let PlanEnd::HandedBack(why) = &got.end else { panic!("{:?}", got.end) };
         assert!(why.contains("the plan names x/y, which is not one of: o/r, o/site"), "{why}");
         assert!(got.writes.iter().all(|w| !w.contains("**Factory \u{b7} plan**")), "{:?}", got.writes);
+    }
+
+    fn multi_in(flow: Flow, plan: &str, faults: Vec<FaultsOutcome>) -> Planned {
+        plan_run_in(product_config(&["o/r", "o/site"]), vec![issue(vec![])], flow, vec![plan_ok(plan)], faults)
+    }
+
+    #[test]
+    fn a_tests_flow_plan_for_a_secondary_repo_is_handed_back_without_the_faults_gate() {
+        let plan = format!("Repo: o/site\n{TESTS}");
+        let got = multi_in(Flow::Tests, &plan, vec![]);
+        let text = "tests-flow plans for a secondary repository are not supported yet";
+        assert_eq!(got.end, PlanEnd::HandedBack(text.into()));
+        assert_eq!(got.faults_calls, 0);
+        assert_eq!(got.planner_calls.len(), 1, "retrying cannot help");
+        assert_eq!(got.writes, ["label CLM-7 S-needs-review".to_string(), format!("comment CLM-7 {}", handed_back("plan", text))]);
+    }
+
+    #[test]
+    fn a_tests_flow_plan_for_the_primary_still_runs_the_faults_gate() {
+        let plan = format!("Repo: O/R\n{TESTS}");
+        let got = multi_in(Flow::Tests, &plan, vec![FaultsOutcome::Passed]);
+        assert_eq!(got.end, PlanEnd::Posted);
+        assert_eq!(got.faults_calls, 1);
+    }
+
+    #[test]
+    fn code_and_docs_flow_plans_for_a_secondary_repo_are_unaffected() {
+        const DOCS: &str = "## Change\nA page.\n\n## Where\n- website/docs/a.md and website/i18n/fr-CA/docusaurus-plugin-content-docs/current/a.md\n\n## Facts\n- It is so: src/a.rs\n\n## Translation\nNothing new\n\n## Out of scope\nNothing\n";
+        for (flow, body) in [(Flow::Code, CODE), (Flow::Docs, DOCS)] {
+            let got = multi_in(flow, &format!("Repo: o/site\n{body}"), vec![]);
+            assert_eq!(got.end, PlanEnd::Posted, "{flow:?}");
+            assert_eq!(got.faults_calls, 0);
+        }
     }
 
     #[test]

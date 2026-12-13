@@ -64,10 +64,10 @@ fn intake_in_primary(
     load: &dyn Fn(&LoopArgs) -> Result<crate::config::Config, String>,
     pass: &mut dyn FnMut(&LoopArgs, crate::config::Config, &mut dyn Write) -> LoopOutcome,
 ) -> LoopOutcome {
-    crate::repos::each(args, shell, err, &mut |a, err| match load(a) {
-        Err(message) => LoopOutcome::Refused(message),
-        Ok(cfg) if !cfg.product_repos().is_empty() && !cfg.is_primary() => LoopOutcome::Ok { changed: false },
-        Ok(cfg) => pass(a, cfg, err),
+    crate::repos::each_applicable(args, shell, err, &mut |a, err| match load(a) {
+        Err(message) => Some(LoopOutcome::Refused(message)),
+        Ok(cfg) if !cfg.product_repos().is_empty() && !cfg.is_primary() => None,
+        Ok(cfg) => Some(pass(a, cfg, err)),
     })
 }
 
@@ -261,6 +261,16 @@ mod tests {
         assert!(passes.is_empty());
         assert_eq!(outcome, LoopOutcome::Ok { changed: false });
         assert!(err.is_empty());
+    }
+
+    #[test]
+    fn a_secondarys_skip_does_not_mask_the_primarys_refusal() {
+        let dir = tempfile::tempdir().unwrap();
+        let args = workspace(dir.path(), &["o/a", "o/b"]);
+        let shell = Recorder::new(vec![Recorder::ok(""), Recorder::ok("")]);
+        let mut err = Vec::new();
+        let outcome = intake_in_primary(&args, &shell, &mut err, &config_of, &mut |_, _, _| LoopOutcome::Refused("intake is the skill's".into()));
+        assert_eq!(outcome, LoopOutcome::Refused("intake is the skill's".into()));
     }
 
     #[test]

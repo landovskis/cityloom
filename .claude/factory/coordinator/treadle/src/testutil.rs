@@ -189,5 +189,5 @@ pub fn product_of(repos: &[&str]) -> crate::config::ProductConfig {
 
 /// A plan record's comment body: the header, then the plan.
 pub fn plan_body(plan: &str) -> String {
-    format!("**Factory \u{b7} plan**\n\n{plan}\n")
+    treadle_core::intake_text::plan(plan)
 }

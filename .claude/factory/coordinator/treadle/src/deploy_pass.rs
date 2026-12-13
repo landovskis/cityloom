@@ -684,9 +684,9 @@ mod tests {
 
     #[test]
     fn a_plan_naming_a_foreign_repo_is_taken_by_nobody_deploy() {
-        for repo in ["o/r", "o/site"] {
-            assert_eq!(routed(repo, &["o/r", "o/site"], "Repo: x/y\n## Change\n", None).len(), if repo == "o/r" { 1 } else { 0 }, "{repo}");
-        }
+        // CLM-11 names a repo nobody lists; CLM-12 has no plan and belongs to the primary.
+        assert_eq!(routed("o/r", &["o/r", "o/site"], "Repo: x/y\n## Change\n", None), ["CLM-12"]);
+        assert_eq!(routed("o/site", &["o/r", "o/site"], "Repo: x/y\n## Change\n", None), Vec::<String>::new());
     }
 
     #[test]

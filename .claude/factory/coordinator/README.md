@@ -30,12 +30,11 @@ Note: on a Mac whose default rustup host is x86_64, prefix them with `RUSTUP_TOO
    file. Never paste the key into a chat, an issue, a commit or a command line. Treadle refuses a token file whose mode is
    not 0600.
 3. Set `allowed_authors` (the Linear user ids whose comments count as a person's; at least one. Find yours by sending
-   `{ viewer { id } }` to the Linear API with your read-only key, never pasting the key anywhere), `db_path`, and a `[[products]]` entry
-   with the product's Linear `team` (every project of the team gets a loop, found in Linear each time a pass starts; a new one runs at
-   once, and `paused_projects` lists, by name, those that must not start new steps). A `[[projects]]` entry
-   (`name`, `linear_project_id`, `team`, `paused`) still names one project by hand and wins over the product's entry for it. The factory's own settings stay in
-   `.claude/factory/config.json`, which Treadle reads too. To work in more than one repository, see
-   [Products and repositories](#products-and-repositories).
+   `{ viewer { id } }` to the Linear API with your read-only key, never pasting the key anywhere), `db_path`, and the product's projects. Without a `[workspace]`, list each Linear project by hand under `[[projects]]`
+   (`name`, `linear_project_id`, `team`, `paused`). A `[[products]]` entry needs a `[workspace]` and at least one
+   `[[products.repos]]` (see [Products and repositories](#products-and-repositories)); with it every project of the product's Linear `team` gets a
+   loop, found in Linear each time a pass starts (a new one runs at once), and `paused_projects` lists, by name, those that
+   must not start new steps. The factory's own settings stay in `.claude/factory/config.json`, which Treadle reads too.
 4. Give `gh` a GitHub token for this run: `export GH_TOKEN=$(python3 .claude/factory/factory.py token)` (run from the
    repository root; the token lasts about an hour).
 
@@ -106,6 +105,13 @@ site = "https://site.example.com"
   product's repositories (matched in any case). A missing or foreign one goes back to the planner once, then the issue is handed
   back. A single-repository product needs no line, and an older plan with no line belongs to the primary. The implement, merge
   and deploy loops run once per repository, and each takes only the issues whose plan names it.
+  A tests-flow plan for a secondary repository is handed back at once (its faults check cannot run in the primary's tree
+  yet), with the text "tests-flow plans for a secondary repository are not supported yet".
+- An issue whose newest counting plan names a repository the product no longer lists is skipped by every repository's loops,
+  with one `<issue>: skipped, its plan names a repository that is not one of the product's` line on stderr per pass. To
+  recover, have an allowed author post a new plan comment: the header line `**Factory · plan**`, a blank line, then
+  `Repo: owner/name` naming a listed repository as the plan's first line, then the plan. The newest counting plan wins.
+- `shadow once` and the status table, run in a secondary repository, list the whole team's issues without plan routing.
 - `site` (an `https://` address) is set on the repository entry: it is what the deploy loop probes after a deploy of that
   repository. A repository with no `site` is refused by the deploy loop with a line saying so, and the other repositories still
   run. `site` needs `[workspace]`: without it the deploy loop probes `https://cityloom.app`.
