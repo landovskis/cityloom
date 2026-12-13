@@ -176,3 +176,18 @@ pub fn serve(handler: impl Fn(&str, &serde_json::Value) -> (u16, String) + Send 
     });
     format!("{base}/graphql")
 }
+
+/// A product of these repositories (the first is the primary), for a test that routes by repository.
+pub fn product_of(repos: &[&str]) -> crate::config::ProductConfig {
+    crate::config::ProductConfig {
+        name: "Prod".to_string(),
+        team: "Cityloom".to_string(),
+        paused_projects: vec![],
+        repos: repos.iter().map(|r| crate::config::ProductRepo { repo: (*r).to_string(), site: None }).collect(),
+    }
+}
+
+/// A plan record's comment body: the header, then the plan.
+pub fn plan_body(plan: &str) -> String {
+    format!("**Factory \u{b7} plan**\n\n{plan}\n")
+}

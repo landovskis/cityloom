@@ -38,6 +38,7 @@ mod merge_github;
 mod merge_pass;
 mod merge_real;
 mod merge_station;
+mod plan_routing;
 mod projects;
 mod repos;
 mod runner;
