@@ -748,4 +748,44 @@ mod tests {
         }
         declares(app, ".maplibregl-ctrl-attrib a:focus-visible", &["outline: 2px solid var(--attrib-ring);", "box-shadow: 0 0 0 4px var(--attrib-halo);"]);
     }
+
+    /// The custom properties declared by the first `:root` rule of a stylesheet, later declarations over earlier ones.
+    fn root_tokens(css: &str) -> std::collections::BTreeMap<String, String> {
+        let open = css.find(":root {").expect("a :root rule");
+        let body = &css[open + ":root {".len()..];
+        let body = &body[..body.find("\n}").expect("the rule's end")];
+        let without_comments = {
+            let (mut out, mut rest) = (String::new(), body);
+            while let Some(at) = rest.find("/*") {
+                out.push_str(&rest[..at]);
+                rest = rest[at..].split_once("*/").map_or("", |(_, tail)| tail);
+            }
+            out + rest
+        };
+        without_comments
+            .split(';')
+            .filter_map(|d| d.split_once(':'))
+            .filter(|(name, _)| name.trim().starts_with("--"))
+            .map(|(name, value)| (name.trim().to_string(), value.split_whitespace().collect::<Vec<_>>().join(" ")))
+            .collect()
+    }
+
+    /// The design system's CityLoom brand (`styles/brands/cityloom.css`) holds every token of the two stylesheets, with
+    /// the same value, and nothing else in its token rule: the stylesheets are the source, the brand a copy that
+    /// must not drift. A change here goes to the design system too (`BRAND_CSS` is read at the commit pinned in
+    /// `Cargo.toml`).
+    #[test]
+    fn the_design_systems_cityloom_brand_holds_every_token_of_the_stylesheets() {
+        let mut ours = root_tokens(include_str!("../../../../web/app.css"));
+        ours.extend(root_tokens(include_str!("../../../../web/editor.css")));
+        let mut theirs = root_tokens(design_system_cityloom::BRAND_CSS.replace(":root[data-brand='cityloom'] {", ":root {").as_str());
+        // Declared by a component rule here (`.logo`), in the token rule there.
+        theirs.remove("--logo-a");
+        let differing: Vec<_> =
+            ours.iter().filter(|(k, v)| theirs.get(*k) != Some(*v)).map(|(k, v)| format!("{k}: {v} (design system: {:?})", theirs.get(k))).collect();
+        assert!(differing.is_empty(), "tokens that differ or are missing in the design system: {differing:#?}");
+        let extra: Vec<_> = theirs.keys().filter(|k| !ours.contains_key(*k)).collect();
+        assert!(extra.is_empty(), "tokens only the design system has: {extra:?}");
+        assert!(ours.len() > 100, "{} tokens read", ours.len());
+    }
 }
