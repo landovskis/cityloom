@@ -19,7 +19,7 @@ This repository holds three surfaces: a city map (`map.html`), the street cross-
 [`just`](https://just.systems) wraps the common operations (`just` lists them):
 
 ```sh
-just setup    # once: wasm-bindgen-cli at the version Cargo.toml pins (into .tools), and the browser tests' dependencies
+just setup    # once: wasm-bindgen-cli at the version Cargo.toml pins (into .tools), the factory tests gate's cargo-mutants, and the browser tests' dependencies
 just build    # the WebAssembly module, into web/pkg
 just serve    # http://127.0.0.1:8137/ (cargo run -p cityloom_server)
 just db       # a throwaway Postgres in Docker, for the server's tests and the account spec
