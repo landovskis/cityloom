@@ -1,6 +1,26 @@
 //! The colour tokens the stylesheets declare, read by tests: the contrast the drawings and controls promise
 //! (WCAG 1.4.3 for text, 1.4.11 for the rest) is measured from the CSS itself.
 
+/// The design system's CityLoom brand, as the pages load it: `web/design-system/cityloom.css` (every page: the map's
+/// tokens, the Forge names and components) and `cityloom-editor.css` (the editors': the street, junction and comparison
+/// pages, after it).
+const BRAND: &str = include_str!("../../../../web/design-system/cityloom.css");
+const EDITOR_BRAND: &str = include_str!("../../../../web/design-system/cityloom-editor.css");
+
+/// What the map's stylesheet says once its tokens are put back: the brand's, then `web/app.css`. A token lookup
+/// finds the map's value first, as the cascade does; the editors' override of it is in [`editor_css`].
+pub fn app_css() -> &'static str {
+    static CSS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CSS.get_or_init(|| format!("{BRAND}\n{}", include_str!("../../../../web/app.css")))
+}
+
+/// The same for the editors: the brand's editor tokens, then `web/editor.css`. The editors' values come first, so a
+/// token both stylesheets declare reads as the editors' do.
+pub fn editor_css() -> &'static str {
+    static CSS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CSS.get_or_init(|| format!("{EDITOR_BRAND}\n{}", include_str!("../../../../web/editor.css")))
+}
+
 /// A colour's relative luminance, from `#rrggbb` (WCAG 2.x).
 pub fn luminance(hex: &str) -> f64 {
     let c = |i: usize| {
@@ -43,7 +63,7 @@ mod tests {
 
     #[test]
     fn the_selection_outline_is_two_tones_and_one_is_3_to_1_against_every_material() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let (line, casing) = (token(editor, "iso-sel").0.unwrap(), token(editor, "iso-sel-casing").0.unwrap());
         // The two tones meet each other at 3:1, and whatever the material, one of them stands out from it.
         assert!(contrast(&line, &casing) >= 3.0, "line against casing: {:.2}", contrast(&line, &casing));
@@ -60,7 +80,7 @@ mod tests {
 
     #[test]
     fn the_outline_of_a_rain_garden_is_3_to_1_against_its_fill_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let (edge_light, edge_dark) = token(editor, "iso-green-edge");
         let (fill, _) = token(app, "mat-rain_garden");
         let fill = fill.unwrap();
@@ -73,7 +93,7 @@ mod tests {
 
     #[test]
     fn the_hover_and_pressed_states_of_a_press_target_are_seen_on_every_material() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let (tint, casing) = (token(editor, "iso-sel").0.unwrap(), token(editor, "iso-sel-casing").0.unwrap());
         let opacity = |rule: &str, prop: &str| -> f64 {
             let at = editor.find(rule).unwrap_or_else(|| panic!("{rule}"));
@@ -98,7 +118,7 @@ mod tests {
 
     #[test]
     fn the_boundaries_of_the_pieces_are_3_to_1_against_the_plate_and_every_lane_fill_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         for rule in ["#drawing .iso-flat,\n#drawing .iso-top,\n#drawing .iso-side {"] {
             let at = editor.find(rule).unwrap_or_else(|| panic!("{rule}"));
             let body = &editor[at..at + editor[at..].find('}').unwrap()];
@@ -117,7 +137,7 @@ mod tests {
 
     #[test]
     fn the_accent_is_4_5_to_1_as_text_on_every_ground_it_is_set_on_and_under_its_ink() {
-        let app = include_str!("../../../../web/app.css");
+        let app = app_css();
         let accent = token(app, "accent");
         let ink = token(app, "accent-ink");
         let wash = token(app, "accent-wash");
@@ -139,7 +159,7 @@ mod tests {
 
     #[test]
     fn a_change_s_card_is_4_5_to_1_as_text_on_the_panel_and_on_the_current_step_s_wash() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() };
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let panel = pick(&token(app, "panel"), i).unwrap();
@@ -164,7 +184,7 @@ mod tests {
 
     #[test]
     fn the_transform_dialog_s_text_is_4_5_to_1_on_the_panel_a_pointed_choice_and_a_chosen_one() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() };
         for (theme, i) in [("light", 0), ("dark", 1)] {
             // A choice's name, a tab's count, a family's heading, a template's reason and the captions; the dark wash is
@@ -213,7 +233,7 @@ mod tests {
 
     #[test]
     fn the_scenarios_disclosure_shares_the_standards_one_rule_in_the_accent_measured_on_the_panel() {
-        let editor = include_str!("../../../../web/editor.css");
+        let editor = editor_css();
         let shared = rule(editor, ".standards-manage > summary,\n.standards-import-open > summary,\n.scenario-manage > summary");
         for declaration in ["color: var(--accent);", "font-size: 13px;", "font-weight: 600;", "cursor: pointer;"] {
             assert!(shared.contains(declaration), "{shared}");
@@ -223,7 +243,7 @@ mod tests {
 
     #[test]
     fn a_disabled_radio_option_does_not_look_pressable_and_keeps_its_checked_fill() {
-        let editor = include_str!("../../../../web/editor.css");
+        let editor = editor_css();
         let rule_of = rule(editor, r#".opt[role="radio"][aria-disabled="true"]"#);
         assert!(rule_of.contains("cursor: default;"), "{rule_of}");
         // The checked fill is declared after the hover fill, so a checked option keeps it under the pointer.
@@ -236,7 +256,7 @@ mod tests {
     /// the chosen one and a field's value ink-2, 4.5:1; a chosen read-only turn ink-2 on the fill, 4.5:1, as a destination chip holds text), no pointer and no hover fill or accent wash.
     #[test]
     fn a_locked_choice_field_and_turn_look_disabled_in_pinned_inks() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let off = rule(editor, ".opt[role=\"radio\"]:disabled");
         assert!(off.contains("color: var(--ink-3);") && off.contains("cursor: default;"), "{off}");
         assert!(rule(editor, ".opt[role=\"radio\"]:disabled:hover").contains("background: transparent;"));
@@ -271,11 +291,11 @@ mod tests {
 
     #[test]
     fn the_drawing_group_shows_its_focus_in_the_accent_ring_not_its_faint_line() {
-        let editor = include_str!("../../../../web/editor.css");
+        let editor = editor_css();
         let ring = rule(editor, ".wrap:focus-visible");
         assert!(ring.contains("outline: 2px solid var(--accent);"), "{ring}");
         // The accent is 3:1 against the plate and against the lightest and darkest grounds of the drawing.
-        let app = include_str!("../../../../web/app.css");
+        let app = app_css();
         let accent = token(app, "accent");
         for (a, ground) in [
             (&accent.0, token(app, "panel").0),
@@ -289,7 +309,7 @@ mod tests {
 
     #[test]
     fn the_rows_text_selection_and_edges_are_measured_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let (ink, sel, edge) = (pick(&token(editor, "zone-ink"), i), pick(&token(editor, "zone-sel"), i), pick(&token(editor, "zone-edge"), i));
@@ -310,7 +330,7 @@ mod tests {
 
     #[test]
     fn the_approach_mark_clears_three_to_one_on_the_road_and_the_ground_it_crosses_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         let rule = editor.find("#drawing .approach-mark {").expect("the mark has a rule");
         let block = &editor[rule..rule + editor[rule..].find('}').unwrap()];
@@ -330,7 +350,7 @@ mod tests {
 
     #[test]
     fn the_signal_phase_drawings_are_3_to_1_against_their_road_in_both_themes_and_have_forced_colours() {
-        let editor = include_str!("../../../../web/editor.css");
+        let editor = editor_css();
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let road = pick(&token(editor, "ph-road"), i);
@@ -357,7 +377,7 @@ mod tests {
 
     #[test]
     fn a_movement_that_meets_something_is_3_to_1_on_its_road_and_its_warning_text_4_5_to_1_with_forced_colours() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let (warn, road, panel) = (pick(&token(app, "warn"), i), pick(&token(editor, "ph-road"), i), pick(&token(app, "panel"), i));
@@ -387,7 +407,7 @@ mod tests {
 
     #[test]
     fn the_impact_card_s_verdict_is_4_5_to_1_as_text_in_both_themes_and_has_forced_colours() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let panel = pick(&token(app, "panel"), i);
@@ -411,7 +431,7 @@ mod tests {
 
     #[test]
     fn a_disabled_template_or_item_to_add_and_its_reason_are_ink_2_on_the_panel_at_4_5_to_1_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let (ink, panel) = (pick(&token(app, "ink-2"), i), pick(&token(app, "panel"), i));
@@ -424,7 +444,7 @@ mod tests {
 
     #[test]
     fn the_add_menu_s_chosen_topic_is_bold_ink_on_the_fill_with_an_accent_bar_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         // Marked by more than colour: bold, a fill and a bar on its leading edge.
         let chosen = rule(editor, ".add-topic[aria-selected=\"true\"]");
@@ -439,7 +459,7 @@ mod tests {
 
     #[test]
     fn the_outline_of_a_curbside_use_too_near_a_crossing_clears_three_to_one_on_every_use_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         let rule = editor.find("#drawing .curb-use.curb-use-bad {").expect("the outline has a rule");
         let block = &editor[rule..rule + editor[rule..].find('}').unwrap()];
@@ -456,7 +476,7 @@ mod tests {
 
     #[test]
     fn the_stop_marks_clear_three_to_one_on_the_road_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         for class in ["stop-pad", "stop-dwell", "stop-run", "stop-post", "stop-shelter"] {
             // the rule that names the class (alone or in a list) up to its closing brace
@@ -483,7 +503,7 @@ mod tests {
 
     #[test]
     fn the_junction_in_2_5d_outlines_its_selection_in_the_two_tones_and_is_pressed_with_a_tap() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         // The outline is the street page's two tones (no new colour): over the panel and every surface the junction
         // lays, one of the two stands out at 3:1, in both themes.
@@ -510,7 +530,7 @@ mod tests {
 
     #[test]
     fn the_junction_s_zebra_and_stop_line_are_pavement_paint_that_clears_three_to_one_on_every_material() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let rule_of = rule(editor, "#drawing .iso-zebra,\n#drawing .iso-stopline");
         assert!(rule_of.contains("fill: var(--iso-paint-white);") && rule_of.contains("stroke: var(--iso-paint-edge);"), "{rule_of}");
         // The ink-2 they were filled with is below 3:1 on the asphalt in the light theme: the paint's fill, or the hairline round
@@ -530,7 +550,7 @@ mod tests {
 
     #[test]
     fn the_marks_the_2_5d_draws_on_the_ground_clear_three_to_one_on_their_casing_in_both_themes_and_have_forced_colours() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         let dark_casing = token(editor, "iso-sel-casing").0.unwrap();
         for (theme, i) in [("light", 0), ("dark", 1)] {
@@ -570,7 +590,7 @@ mod tests {
 
     #[test]
     fn the_cleared_edits_notice_is_warn_on_its_wash_over_an_opaque_panel_in_both_themes() {
-        let app = include_str!("../../../../web/app.css");
+        let app = app_css();
         // It floats over the map, so its translucent dark wash is laid on the panel's colour, not on whatever is under it.
         let notice = rule(app, ".shell-notice");
         assert!(notice.contains("background: linear-gradient(var(--warn-wash), var(--warn-wash)), var(--panel);"), "{notice}");
@@ -599,7 +619,7 @@ mod tests {
 
     #[test]
     fn the_list_of_projects_text_fields_and_buttons_clear_aa_in_both_themes() {
-        let (app, home) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/home.css"));
+        let (app, home) = (app_css(), include_str!("../../../../web/home.css"));
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let pick = |name: &str| {
                 let t = token(app, name);
@@ -639,7 +659,7 @@ mod tests {
     /// tones, like the materials, are one colour in either theme). The contrast of a mark is carried by these edge
     /// strokes, a light line on a wider dark casing, never by the translucent fills inside them, which only tint.
     fn two_tones_hold_on_the_plan(line: &str, casing: &str) {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let (line, casing) = (token(editor, line).0.unwrap(), token(editor, casing).0.unwrap());
         assert!(contrast(&line, &casing) >= 3.0, "line against casing: {:.2}", contrast(&line, &casing));
         let (panel_light, panel_dark) = token(app, "panel");
@@ -664,7 +684,7 @@ mod tests {
     #[test]
     fn plan_pick_edge_has_3_to_1_on_every_band_material() {
         two_tones_hold_on_the_plan("plan-pick-edge", "plan-pick-casing");
-        let editor = include_str!("../../../../web/editor.css");
+        let editor = editor_css();
         // The pick and the chosen thing: the light edge drawn over a casing twice its width, so the casing shows on
         // both sides of it; a handle is the casing edged in the light tone.
         declares(editor, ".plan-pick-casing", &["stroke: var(--plan-pick-casing);", "stroke-width: 4;"]);
@@ -678,7 +698,7 @@ mod tests {
     #[test]
     fn the_plans_marks_have_3_to_1_on_every_band_material() {
         two_tones_hold_on_the_plan("plan-mark", "plan-mark-casing");
-        let editor = include_str!("../../../../web/editor.css");
+        let editor = editor_css();
         // Every mark (a boundary, a cut end, a taper, a thing) is the light line over the dark casing, twice as wide.
         declares(
             editor,
@@ -697,7 +717,7 @@ mod tests {
     /// before deleting a link reads at 4.5:1 on its wash, as the home page's does.
     #[test]
     fn the_share_page_s_question_and_its_danger_answer_clear_aa_in_both_themes() {
-        let (app, share) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/share.css"));
+        let (app, share) = (app_css(), include_str!("../../../../web/share.css"));
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let pick = |name: &str| {
                 let t = token(app, name);
@@ -719,7 +739,7 @@ mod tests {
     /// pointer, the panel's colour on a danger fill: one pair, read at 4.5:1 either way round, in both themes.
     #[test]
     fn the_danger_button_s_text_and_its_pointed_fill_clear_4_5_to_1_on_the_panel_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let (danger, panel) = (pick(&token(editor, "danger"), i), pick(&token(app, "panel"), i));
@@ -735,7 +755,7 @@ mod tests {
     /// darkest the box gets).
     #[test]
     fn the_attribution_links_focus_ring_clears_3_to_1_on_its_halo_and_on_maplibre_s_pale_box() {
-        let app = include_str!("../../../../web/app.css");
+        let app = app_css();
         let (ring, halo) = (token(app, "attrib-ring"), token(app, "attrib-halo"));
         assert!(ring.0.is_some() && ring.0 == ring.1, "one ring for both themes: {ring:?}");
         assert!(halo.0.is_some() && halo.0 == halo.1, "one halo for both themes: {halo:?}");
@@ -747,5 +767,26 @@ mod tests {
             assert!(seen >= 3.0, "the attribution's focus ring on {ground}: {seen:.2}");
         }
         declares(app, ".maplibregl-ctrl-attrib a:focus-visible", &["outline: 2px solid var(--attrib-ring);", "box-shadow: 0 0 0 4px var(--attrib-halo);"]);
+    }
+
+    /// The vendored brand is the design system's file at the commit `Cargo.toml` pins: after moving that `rev`, run
+    /// `scripts/sync-design-system.sh`.
+    #[test]
+    fn the_vendored_brand_is_the_design_systems_at_the_pinned_commit() {
+        assert!(
+            BRAND == design_system_cityloom::BRAND_CSS,
+            "web/design-system/cityloom.css differs from the pinned design system: run scripts/sync-design-system.sh"
+        );
+    }
+
+    /// Every token of the two stylesheets is in the brand, once: the stylesheets no longer declare any.
+    #[test]
+    fn the_stylesheets_declare_no_token_of_their_own() {
+        for (name, css) in [("app.css", include_str!("../../../../web/app.css")), ("editor.css", include_str!("../../../../web/editor.css"))] {
+            let declared: Vec<_> = css.lines().filter(|l| l.trim_start().starts_with("--") && l.contains(": light-dark(")).collect();
+            assert!(declared.is_empty(), "{name} declares a colour token: {declared:?} (they live in web/design-system/cityloom.css)");
+        }
+        assert!(BRAND.contains("--accent: light-dark(") && EDITOR_BRAND.contains("--iso-sel:"));
+        assert!(EDITOR_BRAND.contains("--panel-w: 300px") && BRAND.contains("--panel-w: 360px"), "the editors override the map's panel width");
     }
 }

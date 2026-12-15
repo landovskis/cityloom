@@ -773,7 +773,7 @@ mod tests {
 
     /// The light value of a token, as the table writes it.
     fn css_value(name: &str, css: &Css) -> Rgb {
-        let (app, editor) = (include_str!("../../../../web/app.css"), include_str!("../../../../web/editor.css"));
+        let (app, editor) = (crate::shared::contrast::app_css(), crate::shared::contrast::editor_css());
         let sheet = match css {
             Css::App => app,
             Css::Editor => editor,

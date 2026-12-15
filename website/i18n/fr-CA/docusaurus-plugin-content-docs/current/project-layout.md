@@ -130,6 +130,7 @@ Les autres fichiers :
   hors de `v/<build>/`.
 - `city.js` : lit, dans l’adresse d’une page, le lieu pour lequel elle a été ouverte (`?street=7`, `?junction=3`).
 - `report.js` : charge le générateur de PDF et ses polices la première fois qu’un rapport est demandé.
+- `design-system/cityloom.css` et `cityloom-editor.css` : les jetons de couleur (clair et sombre), les ombres, les rayons et les dimensions de mise en page, la marque CityLoom du [système de design](https://github.com/landovskis/design-system), copiée au commit que `design_system_cityloom` fixe dans `crates/cityloom_editor/Cargo.toml`. Chaque page pose `data-brand="cityloom"` sur `<html>` et charge `cityloom.css` avant `app.css` ; les pages de rue, de jonction et de comparaison chargent `cityloom-editor.css` (les jetons propres aux éditeurs) entre `app.css` et `editor.css`. `scripts/sync-design-system.sh` met les deux à jour.
 - `app.css` (toutes les pages), `editor.css` (les éditeurs de rue et de jonction), `home.css` (l’accueil et À propos), et
   `about.css`, `account.css`, `compare.css` et `timeline.css` pour leurs pages. La page de la carte utilise la feuille de style de
   MapLibre, dans `vendor/`.

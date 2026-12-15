@@ -434,7 +434,7 @@ mod tests {
 
     #[test]
     fn a_joint_is_drawn_in_its_material_s_own_tone_and_the_width_the_material_says() {
-        let css = include_str!("../../../../../../web/editor.css");
+        let css = crate::shared::contrast::editor_css();
         for m in MATERIALS.iter().filter(|m| crate::shared::iso::ground::joints(m.id).is_some()) {
             let j = crate::shared::iso::ground::joints(m.id).unwrap();
             let rule = &css[css.find(&format!(".joints.j-{} {{", m.id)).unwrap_or_else(|| panic!("no rule for {}", m.id))..];
@@ -827,7 +827,7 @@ mod tests {
         assert!(front > 0 && side > 0);
         assert_eq!(count(&m, "filter=\"url(#iso-shade-front)\""), front);
         assert_eq!(count(&m, "filter=\"url(#iso-shade-side)\""), side);
-        let css = include_str!("../../../../../../web/editor.css");
+        let css = crate::shared::contrast::editor_css();
         assert!(!css.contains("brightness(0.9)") && !css.contains("brightness(0.78)"));
     }
 

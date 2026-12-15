@@ -124,6 +124,7 @@ The page scripts are start-up glue: they load the WebAssembly module and call it
 - `boot.js`: the message shown when a page's code cannot be loaded or started. It is the one script outside `v/<build>/`.
 - `city.js`: reads which place a page was opened for from its address (`?street=7`, `?junction=3`).
 - `report.js`: loads the PDF writer and its fonts the first time a report is asked for.
+- `design-system/cityloom.css` and `cityloom-editor.css`: the colour tokens (light and dark), shadows, radii and layout sizes, the CityLoom brand of the [design system](https://github.com/landovskis/design-system), vendored at the commit `design_system_cityloom` pins in `crates/cityloom_editor/Cargo.toml`. Every page sets `data-brand="cityloom"` on `<html>` and loads `cityloom.css` before `app.css`; the street, junction and comparison pages load `cityloom-editor.css` (the editors' own tokens) between `app.css` and `editor.css`. `scripts/sync-design-system.sh` updates both.
 - `app.css` (every page), `editor.css` (the street and junction editors), `home.css` (home and About), and
   `about.css`, `account.css`, `compare.css` and `timeline.css` for their pages. The map page uses MapLibre's stylesheet from
   `vendor/`.

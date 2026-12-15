@@ -2097,7 +2097,7 @@ fn the_rows_sit_under_the_plan_in_a_plan_rows_wrapper() {
         assert!(wrapper.contains(&format!("<div id=\"{slot}\"")), "{slot} in {wrapper}");
     }
     // Out of sight until the keyboard is in one of them, then shown as they were.
-    let editor = include_str!("../../../../../web/editor.css");
+    let editor = crate::shared::contrast::editor_css();
     let rule = |sel: &str| {
         let i = editor.find(&format!("\n{sel} {{")).unwrap_or_else(|| panic!("{sel}"));
         &editor[i..i + editor[i..].find('}').unwrap()]
@@ -2109,7 +2109,7 @@ fn the_rows_sit_under_the_plan_in_a_plan_rows_wrapper() {
 
 #[test]
 fn the_plan_scrolls_inside_itself_and_keeps_its_point_in_sight() {
-    let editor = include_str!("../../../../../web/editor.css");
+    let editor = crate::shared::contrast::editor_css();
     let rule = |sel: &str| {
         let i = editor.find(&format!("\n{sel} {{")).unwrap_or_else(|| panic!("{sel}"));
         &editor[i..i + editor[i..].find('}').unwrap()]
@@ -2396,7 +2396,7 @@ fn the_curb_tools_follow_the_language() {
 
 #[test]
 fn the_curb_cells_share_the_zone_cells_minimum_width_and_scrolling() {
-    let editor = include_str!("../../../../../web/editor.css");
+    let editor = crate::shared::contrast::editor_css();
     let rule = |head: &str| {
         let i = editor.find(head).unwrap_or_else(|| panic!("{head}"));
         &editor[i..i + editor[i..].find('}').unwrap()]

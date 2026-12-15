@@ -222,7 +222,7 @@ fn the_editors_open_with_a_skip_link_to_the_drawing_that_shows_on_focus() {
             "{page}: the first thing in the body"
         );
     }
-    let css = include_str!("../../../../web/app.css");
+    let css = crate::shared::contrast::app_css();
     assert!(
         css.contains(".skip-link {\n  position: fixed;") && css.contains(".skip-link:focus {\n  transform: none;\n}"),
         "off screen, then on screen when focused"
@@ -1017,4 +1017,45 @@ mod edits_cleared {
             );
         }
     }
+}
+
+/// Every page wears the CityLoom brand of the design system: `data-brand` on `<html>`, which scopes its tokens, and its
+/// stylesheet before the page's own (`app.css` and the rest read its tokens).
+#[test]
+fn every_page_loads_the_design_systems_brand_before_its_own_stylesheets() {
+    let pages = [
+        ("about", include_str!("../../../../web/about.html")),
+        ("account", include_str!("../../../../web/account.html")),
+        ("compare", include_str!("../../../../web/compare.html")),
+        ("credits", include_str!("../../../../web/credits.html")),
+        ("index", include_str!("../../../../web/index.html")),
+        ("intersection", include_str!("../../../../web/intersection.html")),
+        ("map", include_str!("../../../../web/map.html")),
+        ("share", include_str!("../../../../web/share.html")),
+        ("street", include_str!("../../../../web/street.html")),
+        ("timeline", include_str!("../../../../web/timeline.html")),
+    ];
+    let brand = r#"href="v/{{build}}/design-system/cityloom.css""#;
+    for (name, html) in pages {
+        assert!(html.contains(r#"<html lang="en" data-brand="cityloom">"#), "{name}.html sets data-brand");
+        assert_eq!(html.matches(brand).count(), 1, "{name}.html loads the brand once");
+        let own = html.find(r#"href="v/{{build}}/app.css""#).unwrap_or_else(|| panic!("{name}.html loads app.css"));
+        assert!(html.find(brand).unwrap() < own, "{name}.html: the brand comes before app.css");
+    }
+    // The editors' tokens override a few of the map's, so only the pages that load editor.css load them, between app.css and editor.css, where editor.css's own `:root` used to be.
+    let editor = r#"href="v/{{build}}/design-system/cityloom-editor.css""#;
+    for (name, html) in pages {
+        let uses_editor_css = html.contains(r#"href="v/{{build}}/editor.css""#);
+        assert_eq!(html.contains(editor), uses_editor_css, "{name}.html loads the editors' tokens exactly when it loads editor.css");
+        if uses_editor_css {
+            assert!(
+                html.find(r#"href="v/{{build}}/app.css""#).unwrap() < html.find(editor).unwrap(),
+                "{name}.html: after app.css, whose overrides the editors' own win over"
+            );
+            assert!(html.find(editor).unwrap() < html.find(r#"href="v/{{build}}/editor.css""#).unwrap(), "{name}.html: before editor.css");
+        }
+    }
+    let on_disk = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web")).unwrap();
+    let count = on_disk.filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == "html")).count();
+    assert_eq!(count, pages.len(), "a page of web/ that is not in this list");
 }

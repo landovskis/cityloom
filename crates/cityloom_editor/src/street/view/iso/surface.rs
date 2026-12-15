@@ -38,7 +38,7 @@ mod tests {
 
     #[test]
     fn a_material_is_one_colour_in_both_themes() {
-        let app = include_str!("../../../../../../web/app.css");
+        let app = crate::shared::contrast::app_css();
         for m in crate::shared::catalogue::MATERIALS {
             for name in [format!("mat-{}", m.id), format!("mat-{}-line", m.id), format!("mat-{}-alt", m.id)] {
                 let (light, dark) = token(app, &name);
@@ -49,7 +49,7 @@ mod tests {
 
     #[test]
     fn the_outlines_are_seen_on_every_material() {
-        let css = include_str!("../../../../../../web/editor.css");
+        let css = crate::shared::contrast::editor_css();
         // A halo of the panel's colour keeps the junction's selection box seen on any material (the street's hover is the
         // press target's tint, measured in shared/contrast.rs).
         for rule in ["#drawing .iso .sel-box {"] {
@@ -60,7 +60,7 @@ mod tests {
 
     #[test]
     fn the_paint_keeps_3_to_1_against_every_materials_colour_in_both_themes() {
-        let (app, editor) = (include_str!("../../../../../../web/app.css"), include_str!("../../../../../../web/editor.css"));
+        let (app, editor) = (crate::shared::contrast::app_css(), crate::shared::contrast::editor_css());
         let (edge_light, edge_dark) = token(editor, "iso-paint-edge");
         for m in crate::shared::catalogue::MATERIALS {
             let (mat, _) = token(app, &format!("mat-{}", m.id));

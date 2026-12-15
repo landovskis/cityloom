@@ -2,137 +2,17 @@
    viewport and a bar, two panels and a few controls float over it as quiet white
    cards. One blue for what is chosen, amber for what needs attention. */
 
-:root {
-  color-scheme: light dark;
-
-  --font: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-
-  --land: light-dark(#e2e7ec, #0f1317);
-  --panel: light-dark(#ffffff, #1b2127);
-  --ink: light-dark(#111827, #e8edf2);
-  --ink-2: light-dark(#4b5563, #b7c1cb);
-  --ink-3: light-dark(#536070, #9aa6b2);
-  --rule: light-dark(#e5e8ec, #2c343c);
-  --fill: light-dark(#f1f3f5, #252d35);
-  --field-line: light-dark(#7f8a96, #6b7783);
-
-  --accent: light-dark(#1f5ee0, #8ab4ff);
-  --accent-ink: light-dark(#ffffff, #0b1220);
-  --accent-wash: light-dark(#e8effd, rgb(138 180 255 / 0.16));
-  --accent-line: light-dark(rgb(31 94 224 / 0.4), rgb(138 180 255 / 0.45));
-
-  --warn: light-dark(#92400e, #fcd34d);
-  --warn-wash: light-dark(#fef3c7, rgb(245 158 11 / 0.18));
-  --warn-line: #f59e0b;
-  --ok: light-dark(#166534, #86efac);
-  --ok-wash: light-dark(#dcfce7, rgb(34 197 94 / 0.16));
-  /* The map's place colours, the same in both themes: src/map/vm/style.rs paints them in
-     MapLibre, where a CSS variable cannot reach, so the key repeats them here. */
-  --map-ok: #4b6b8a;
-  --map-changed: #2563eb;
-  --map-bad: #dc2626;
-  --map-conflict: #db2777;
-
-  --shadow: 0 1px 2px rgb(15 23 42 / 0.08), 0 8px 24px rgb(15 23 42 / 0.12);
-  --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.08), 0 2px 8px rgb(15 23 42 / 0.06);
-
-  --r-card: 16px;
-  /* Fixed in both themes on purpose: MapLibre's attribution box is pale in both, and the key's dots repeat the
-     map's own marks. */
-  --attrib-ring: #0b1220;
-  --attrib-halo: #ffffff;
-  --dot-core: #ffffff;
-  --dot-core-bad: #111827;
-  --r-ctl: 12px;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-
-  --pad: 16px;
-  --bar-h: 64px;
-  /* The width of a sidebar's edge tab. */
-  --tab-w: 40px;
-  --panel-w: 360px;
-  /* How far the panels reach in from each side, for what floats between them. */
-  --lw: calc(var(--pad) + var(--panel-w));
-  --rw: calc(var(--pad) + var(--panel-w));
-
-  /* The drawing of the city. */
-  --casing: light-dark(#7d8996, #6a7886);
-  --road: light-dark(#ffffff, #3a4550);
-  --k-sidewalk: light-dark(#cfd7de, #27303a);
-  --k-planting: light-dark(#a5d696, #3c6a39);
-  --k-bike: light-dark(#7fd3c3, #2f7468);
-  --k-travel: light-dark(#ffffff, #3a4550);
-  --k-bus: light-dark(#f2a99b, #8a4b43);
-  --k-parking: light-dark(#b9c2cc, #2f3943);
-  --k-median: light-dark(#93c98a, #3f7438);
-  --k-loading: light-dark(#f6d777, #8a7a2b);
-  --k-shoulder: light-dark(#cbd3db, #232b33);
-  --k-bikerack: light-dark(#cdd6e2, #46525f);
-  --k-bikeshare: light-dark(#b5c7e8, #3f5a85);
-  --k-pole: light-dark(#9aa4b0, #75808c);
-  --k-busshelter: light-dark(#f6c9bf, #7a4039);
-  --k-busstation: light-dark(#eeb8ab, #6d3832);
-  --k-bench: light-dark(#d8c8ad, #6e5d48);
-  --k-terrace: light-dark(#f1dca0, #7d6a30);
-  --k-buffer: light-dark(#bdb8ae, #4d4a45);
-  --k-streetlamp: light-dark(#d9dcc0, #5d6148);
-  /* The surface materials in 2.5D (street/view/iso/, junction/view/iso/): the typical colour of each material, the same in
-     both themes (a material looks like itself), and the two tones of its texture (`-line`, `-alt`). The pavement paint keeps
-     its 3:1 against each through its edge (a test in street/view/iso/surface.rs reads these). */
-  --mat-asphalt: #3b3f43; /* weathered asphalt, dark grey */
-  --mat-asphalt-line: #8a9096;
-  --mat-asphalt-alt: #1f2225;
-  --mat-concrete: #bdc0c1; /* broom-finished concrete, light grey */
-  --mat-concrete-line: #7c8082;
-  --mat-concrete-alt: #d9dcdd;
-  --mat-permeable: #9a9a95; /* interlocking permeable pavers, mid warm grey */
-  --mat-permeable-line: #66665f;
-  --mat-permeable-alt: #b6b6ae;
-  --mat-brick: #a4523b; /* clay brick, red-brown */
-  --mat-brick-line: #d6c4ae;
-  --mat-brick-alt: #7f3c2a;
-  --mat-grass: #5f8f3e; /* lawn green */
-  --mat-grass-line: #3b6a25;
-  --mat-grass-alt: #80ae57;
-  --mat-planted: #4e4230; /* a bed: dark soil and mulch, the green is the plants */
-  --mat-planted-line: #7d8c4a;
-  --mat-planted-alt: #2d2318;
-  --mat-gravel: #b3aa98; /* crushed stone, greyish beige */
-  --mat-gravel-line: #7b7363;
-  --mat-gravel-alt: #d3cbba;
-  --mat-trees: #6a6358; /* a tree pit: compacted soil and a grate, brown-grey */
-  --mat-trees-line: #a79f90;
-  --mat-trees-alt: #38332b;
-  --mat-rain_garden: #35574a; /* a rain garden: wet dark soil, the cobbles darker and the reeds lighter */
-  --mat-rain_garden-line: #8cc4a4;
-  --mat-rain_garden-alt: #1f362d;
-}
-
 /* A control the keyboard focuses scrolls clear of the sticky bar (src/shell/header.rs keeps its real height). */
 html {
   scroll-padding-top: var(--bar-stuck, 0px);
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-
-  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px rgb(0 0 0 / 0.5);
-  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 8px rgb(0 0 0 / 0.3);
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px rgb(0 0 0 / 0.5);
-    --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.4), 0 2px 8px rgb(0 0 0 / 0.3);
-  }
-}
-
-:root[data-inspector="closed"] {
+/* The design system's tokens are on `:root[data-brand="cityloom"]` (design-system/cityloom.css, before this file), so the rules
+   that override them match its specificity and come later; the closed sidebars beat the editors' widths too. */
+:root[data-brand="cityloom"][data-inspector="closed"] {
   --lw: 0px;
 }
-:root[data-notes="closed"] {
+:root[data-brand="cityloom"][data-notes="closed"] {
   --rw: 0px;
 }
 :root[data-inspector="closed"] .panel.left,
@@ -1459,7 +1339,7 @@ a.btn {
     height: auto;
     padding: 4px var(--pad) 12px;
   }
-  :root {
+  :root[data-brand="cityloom"] {
     --bar-h: auto;
     --lw: 0px;
     --rw: 0px;

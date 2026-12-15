@@ -98,7 +98,7 @@ mod tests {
     #[test]
     fn the_sign_s_text_is_4_5_to_1_on_its_panel() {
         use crate::shared::contrast::{contrast, token};
-        let css = include_str!("../../../../../../web/editor.css");
+        let css = crate::shared::contrast::editor_css();
         let (panel, ink) = (token(css, "iso-sign-panel"), token(css, "iso-sign-ink"));
         for (p, i) in [(panel.0.unwrap(), ink.0.unwrap()), (panel.1.unwrap(), ink.1.unwrap())] {
             assert!(contrast(&p, &i) >= 4.5, "{p} {i}");

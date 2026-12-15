@@ -562,7 +562,8 @@
         "crates/cityloom_editor/src/shared/contrast.rs",
         "crates/cityloom_editor/src/ui_guard.rs",
         "web/app.css",
-        "web/editor.css"
+        "web/editor.css",
+        "web/design-system/**"
       ],
       "specs": ["a11y", "focus-touch"]
     },

@@ -807,7 +807,7 @@ mod tests {
     #[test]
     fn the_context_colours_are_none_of_the_places_and_quieter_than_a_place_on_each_ground() {
         use crate::shared::contrast::{contrast, token};
-        let app = include_str!("../../../../../web/app.css");
+        let app = crate::shared::contrast::app_css();
         let (light, dark) = token(app, "land");
         let is_colour = |c: &str| c.len() == 7 && c.starts_with('#') && c[1..].chars().all(|d| d.is_ascii_hexdigit());
         for (colour, land) in [(CONTEXT_LIGHT, light.unwrap()), (CONTEXT_DARK, dark.unwrap())] {
