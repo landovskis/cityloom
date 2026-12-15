@@ -45,7 +45,6 @@ flowchart LR
   end
   host --> unitjob["Unit tests<br/>presubmit and postsubmit"]
   wasm --> wasmjob["Wasm type-check<br/>presubmit and postsubmit"]
-  scripts --> scriptjob["Script tests<br/>postsubmit only"]
   ui --> uijob["UI tests<br/>presubmit and postsubmit in 6 shards"]
   integration --> integrationjob["Integration tests<br/>presubmit and postsubmit"]
   e2e --> e2ejob["E2E tests<br/>postsubmit only"]

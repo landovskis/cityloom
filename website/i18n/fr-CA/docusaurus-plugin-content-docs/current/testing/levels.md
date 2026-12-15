@@ -97,7 +97,7 @@ les règles d’étiquetage concordent), `test_architecture_docs.py` (les pages 
 de stockage et table du serveur, dans les deux langues) et `test_features.py` (la liste des fonctionnalités est
 complète, et la part des tests Rust qu’aucune fonctionnalité ne nomme reste dans sa limite).
 
-La postvérification les exécute sur `main`; la prévérification ne les exécute pas (voir [quand les tests s’exécutent](when-tests-run.md)).
+Aucun flux de travail d’intégration continue ne les exécute; la barrière verte de l’usine les exécute (voir [quand les tests s’exécutent](when-tests-run.md)).
 
 ## Tests dans le navigateur
 
