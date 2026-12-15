@@ -59,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       # The Architecture pages name every slice, storage key and server table the code has (the test is also in
-      # `just test-scripts`, which postsubmit runs on main and the factory's gates run before a pull request; a change to the pages alone runs only here).
+      # `just test-scripts`, which the factory's gates run before a pull request; a change to the pages alone runs only here).
       - run: python3 -m unittest discover -s scripts/include/tests -p test_architecture_docs.py
       # The Prettier check of `just format-check`, for website/ (the same Prettier version, from tests/e2e/).
       - run: npm ci

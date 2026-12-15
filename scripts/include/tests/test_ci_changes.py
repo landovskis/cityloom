@@ -776,7 +776,7 @@ class Pipelines(unittest.TestCase):
         self.assertIn("wasm == 'true'", jobs["wasm"])
         self.assertIn("just test-wasm $CRATES", jobs["wasm"])
         self.assertIn("server_release == 'true'", jobs["server-release"])
-        # The script tests are not a presubmit job: main runs them (postsubmit.yml), and the factory's gates before a PR.
+        # The script tests are no CI job: the factory's gates run them before a PR, and a person runs them.
         self.assertNotIn("run: just test-scripts", self.text("presubmit.yml"))
         self.assertNotIn("scripts", jobs)
         self.assertNotIn("scripts", jobs["ci"])
@@ -804,15 +804,15 @@ class Pipelines(unittest.TestCase):
         self.assertIn("fail-fast: false", ui)
         self.assertIn("playwright-report-ui-${{ matrix.shard }}", ui)
 
-    def test_main_runs_the_host_tests_the_wasm_check_and_the_script_tests_side_by_side(self):
-        # What `just test` and `just test-scripts` run, as three jobs, so none waits for another.
+    def test_main_runs_the_host_tests_and_the_wasm_check_side_by_side(self):
+        # What `just test` runs, as two jobs, so neither waits for the other.
         jobs = self.jobs("postsubmit.yml")
         self.assertIn("just test-host", jobs["test"])
         self.assertNotIn("just test-wasm", jobs["test"])
         self.assertNotIn("just test-scripts", jobs["test"])
         self.assertIn("just test-wasm", jobs["wasm"])
         self.assertNotIn("just test-host", jobs["wasm"])
-        self.assertIn("just test-scripts", jobs["scripts"])
+        self.assertNotIn("scripts", jobs)
 
     def test_main_builds_its_tests_without_debug_info(self):
         self.assertIn('CARGO_PROFILE_TEST_DEBUG: "0"', self.text("postsubmit.yml"))
@@ -869,7 +869,7 @@ class Pipelines(unittest.TestCase):
     }
     RUNNER_JOBS = {
         "presubmit.yml": ("changes", "version", "ci"),
-        "postsubmit.yml": ("changes", "scripts", "ci", "deploy-build", "deploy"),
+        "postsubmit.yml": ("changes", "ci", "deploy-build", "deploy"),
         "docs.yml": ("deploy",),
     }
 
@@ -905,7 +905,7 @@ class Pipelines(unittest.TestCase):
                         self.assertNotIn(setup, found[job])
 
     def test_the_runner_jobs_stay_on_the_runner(self):
-        # What needs no toolchain (the selector, the script tests, the version check, the summaries) and the deploys,
+        # What needs no toolchain (the selector, the version check, the summaries) and the deploys,
         # which need tools the images do not have, run on the runner itself.
         for workflow, jobs in self.RUNNER_JOBS.items():
             found = self.jobs(workflow)

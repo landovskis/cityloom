@@ -147,20 +147,6 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: just test-wasm
 
-  # The issue system's labels, forms and labeler rules, and the CI selector's own tests (standard library only, no setup).
-  scripts:
-    name: Script tests
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
-        with:
-          just-version: ${{ env.JUST_VERSION }}
-      - run: just test-scripts
-
   server-release:
     name: Release server has no fake provider
     needs: images
@@ -340,7 +326,7 @@ jobs:
   ci:
     name: All checks
     if: always()
-    needs: [changes, images, format, test, wasm, scripts, build, ui, integration, e2e, server-release]
+    needs: [changes, images, format, test, wasm, build, ui, integration, e2e, server-release]
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:

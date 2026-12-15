@@ -30,9 +30,9 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
 The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
 
-Presubmit does not run the script tests (`just test-scripts`). A pull request that breaks one, such as the selector's, the
-issue system's, the feature list's or the Architecture pages' tests, is not stopped by `CI`: the failure shows in
-postsubmit, on `main`. They still run on the factory's pull requests (its green gate runs them before the pull request
+Neither presubmit nor postsubmit runs the script tests (`just test-scripts`). A pull request that breaks one, such as the
+selector's, the issue system's, the feature list's or the Architecture pages' tests, is not stopped by `CI`, and nothing
+in CI catches it later. They still run on the factory's pull requests (its green gate runs them before the pull request
 is opened), in the Documentation workflow for the Architecture pages' test, and wherever a person runs them. Run
 `just test-scripts` before pushing a change that can break them.
 
@@ -76,7 +76,7 @@ the Rust image. The documentation build uses the docs image. Each workflow's fir
 `dockerfiles/` and of the wasm-bindgen and Playwright versions the images install. If GHCR already holds the four images
 at that tag, the job does nothing. Otherwise it builds them and pushes them, so a pull request that changes an image is
 tested on its own images. A pull request from a fork cannot push. Its run fails when its images are missing, until a
-maintainer's run has pushed them. The selector, the script tests, the version check and the deploys run on the runner
+maintainer's run has pushed them. The selector, the version check and the deploys run on the runner
 itself.
 
 ## SonarCloud

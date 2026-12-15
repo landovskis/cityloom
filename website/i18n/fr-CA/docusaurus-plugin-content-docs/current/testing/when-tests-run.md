@@ -34,9 +34,9 @@ demande de fusion :
 Les tâches sont Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests et Version bump, et `CI`, qui les rassemble.
 
-La prévérification n’exécute pas les tests des scripts (`just test-scripts`). Une demande de tirage qui en casse un,
-comme ceux du sélecteur, du système de billets, de la liste des fonctionnalités ou des pages d’Architecture, n’est pas
-arrêtée par `CI` : l’échec apparaît dans la postvérification, sur `main`. Ils s’exécutent encore sur les demandes de
+Ni la prévérification ni la postvérification n’exécutent les tests des scripts (`just test-scripts`). Une demande de
+tirage qui en casse un, comme ceux du sélecteur, du système de billets, de la liste des fonctionnalités ou des pages
+d’Architecture, n’est pas arrêtée par `CI`, et rien dans l’intégration continue ne l’attrape plus tard. Ils s’exécutent encore sur les demandes de
 tirage de l’usine (sa barrière verte les exécute avant l’ouverture de la demande), dans le flux de travail de la
 documentation pour le test des pages d’Architecture, et partout où une personne les lance. Exécutez
 `just test-scripts` avant de pousser un changement qui peut les casser.
@@ -88,7 +88,7 @@ empreinte de `dockerfiles/` et des versions de wasm-bindgen et de Playwright que
 les quatre images à cette étiquette, la tâche ne fait rien. Sinon, elle les construit et les pousse : une demande de
 fusion qui change une image est donc testée sur ses propres images. Une demande de fusion venant d’une bifurcation ne
 peut pas pousser. Son exécution échoue quand ses images manquent, jusqu’à ce qu’une exécution d’un responsable les ait
-poussées. Le sélecteur, les tests des scripts, la vérification de la version et les déploiements s’exécutent directement sur
+poussées. Le sélecteur, la vérification de la version et les déploiements s’exécutent directement sur
 l’exécuteur (runner).
 
 ## SonarCloud
