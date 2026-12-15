@@ -285,7 +285,7 @@ Flat, pale, named. Lane and strip kinds: sidewalk #cfd7de, planting #a5d696, bik
 
 **The Green Only Passes Rule.** Green appears only on "passes" states. A green element is a statement that the city, street or junction works.
 
-**The Both Themes Rule.** Every colour token has a dark twin of the same name. A new token ships with both. In `app.css` and `editor.css` a token is one `light-dark(light, dark)` declaration (the two shadows, which are not colours, are the exception); the page's `color-scheme` follows the system, or `data-theme` when one is chosen. Dark uses a lighter blue (#8ab4ff) and a lighter amber (#fcd34d) text, with washes at 16 to 18% alpha instead of pale fills.
+**The Both Themes Rule.** Every colour token has a dark twin of the same name. A new token ships with both. In `web/design-system/cityloom.css` and `cityloom-editor.css` (the design system's CityLoom brand, which `app.css` and `editor.css` read) a token is one `light-dark(light, dark)` declaration (the two shadows, which are not colours, are the exception); the page's `color-scheme` follows the system, or `data-theme` when one is chosen. Dark uses a lighter blue (#8ab4ff) and a lighter amber (#fcd34d) text, with washes at 16 to 18% alpha instead of pale fills.
 
 ## Typography
 

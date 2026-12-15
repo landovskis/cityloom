@@ -800,7 +800,7 @@ mod tests {
         assert_eq!(count(&m, "filter=\"url(#iso-shade-side)\""), count(&m, "class=\"iso-side "));
         assert_eq!(count(&m, "filter=\"url(#iso-shade-ramp)\""), count(&m, "class=\"iso-ramp "));
         assert!(count(&m, "class=\"iso-side ") > 0 && count(&m, "class=\"iso-ramp ") > 0);
-        let css = include_str!("../../../../../../web/editor.css");
+        let css = crate::shared::contrast::editor_css();
         assert!(!css.contains("brightness(0.9)") && !css.contains("brightness(0.78)"));
     }
 

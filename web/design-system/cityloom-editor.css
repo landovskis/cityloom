@@ -1,0 +1,64 @@
+/* CityLoom brand, the editors' tokens: what web/editor.css declares beyond the map's (sky and sketch colours, plan,
+   zone and isometric colours, the editor's panel widths), extracted from landovskis/cityloom. Load it after cityloom.css on the
+   street and junction pages only: it overrides a few of the map's tokens (--k-travel, --k-parking, --panel-w, --rw). */
+:root[data-brand='cityloom'] {
+  /* What the editors draw, beyond the map's tints. */
+  --sky: light-dark(#e9f3fb, #17222e);
+  --s-tree: light-dark(#6fb35e, #55924a);
+  --s-car: light-dark(#dfe5ec, #3a4651);
+  --s-bus: light-dark(#f2a99b, #8a4b43);
+  --s-van: light-dark(#f1cd55, #c0a02c);
+  --s-coat-0: light-dark(#ee9b78, #d27753);
+  --s-coat-1: light-dark(#74aede, #5590c4);
+  --danger: light-dark(#b8231a, #ff8073);
+  --dark-hatch: light-dark(#aeb8c2, #8c98a4);
+  /* The asphalt of a street in section: a little darker than the map's white road. */
+  --k-travel: light-dark(#c3cbd3, #333c45);
+  --k-parking: light-dark(#b4bdc7, #3d4750);
+  /* A curb in 2.5D: a concrete grey, darker than a sidewalk so that its stripe shows on one. */
+  --iso-curb: light-dark(#a3adb8, #6b7783);
+  /* Pavement paint in 2.5D: white and yellow, each a little off the pure colour so that it sits on the asphalt
+     in both themes. Estimates, like the symbols' sizes. */
+  --iso-paint-white: light-dark(#fbfbf8, #e6e9ee);
+  --iso-paint-yellow: light-dark(#e3a600, #f0c02e);
+  /* A hairline round the paint, in both themes: the materials are one colour in either theme, so the paint alone
+     is under 3:1 (WCAG 1.4.11) on a pale one (white on concrete) whatever the theme; the edge is over 6:1 against
+     those (the ratio of the colours; anti-aliasing of a 0.5 px line lowers the figure rendered). */
+  --iso-paint-edge: #10151a;
+  /* The small drawings of a signal's phases: the road they are drawn on, what runs (lit, the accent's blue) and what
+     does not (muted, a dashed outline), each 3:1 against the road in both themes (a test measures them). */
+  --ph-road: light-dark(#e3e8ed, #27303a);
+  --ph-lit: light-dark(#1b4fc0, #8ab4ff);
+  --ph-muted: light-dark(#5d6875, #8d98a5);
+  /* The speed limit sign in 2.5D: a white panel with black text, the same in both themes like the materials (a test
+     in street/view/iso/sign.rs measures the text on the panel). */
+  --iso-sign-panel: #fbfbf8;
+  --iso-sign-ink: #10151a;
+  /* The selection outline in 2.5D: a light line on a dark casing, the same in both themes like the materials, so
+     that one of the two is 3:1 against any of them (a test in street/view/iso/surface.rs). */
+  --iso-sel: #8ab4ff;
+  --iso-sel-casing: #0b1220;
+  /* The outline of a rain garden or a bioswale in 2.5D, drawn inside its dark fill: the same in both themes like the
+     materials, 3:1 against the fill (a test in shared/contrast.rs). */
+  --iso-green-edge: #bfe6d0;
+  /* The cells of the rows along the street and of the piece list: their fill, the text on it, the edges between cells
+     and the chosen cell's outline; each is measured against the fill and the panel by a test in shared/contrast.rs. */
+  --zone-fill: light-dark(#eef2f6, #262e36);
+  --zone-ink: light-dark(#111827, #e8edf2);
+  --zone-edge: light-dark(#536070, #9aa6b2);
+  --zone-sel: light-dark(#1f5ee0, #8ab4ff);
+  /* The plan (street/view/plan/): the picked stretch, a tint of its edge's blue with a light edge on a dark casing,
+     and the plan's marks (a boundary, a cut end, a taper, a thing), a light line on a dark casing; the same in both themes like
+     the materials the bands are drawn in, so that one of each two tones is 3:1 against any material and the panel
+     (tests in shared/contrast.rs). */
+  --plan-pick-edge: #8ab4ff;
+  --plan-pick-casing: #0b1220;
+  --plan-mark: #fbfbf8;
+  --plan-mark-casing: #10151a;
+  --panel-w: 300px;
+  --notes-w: 340px;
+  --rw: calc(var(--pad) + var(--notes-w));
+  --kc: transparent;
+  /* Rust-drawn swatches still fill with this name. */
+  --sheet: var(--panel);
+}

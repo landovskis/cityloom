@@ -30,4 +30,4 @@ cityloom_report_pdf = { path = "../cityloom_report_pdf" }
 lopdf = "0.47.0"
 # The Forge design system's CityLoom brand: a test pins its tokens to `web/app.css` and `web/editor.css`, which stay the
 # source (`shared::contrast`). Renamed, since the editor has a `cityloom_ui` of its own.
-design_system_cityloom = { package = "cityloom_ui", git = "https://github.com/landovskis/design-system", rev = "5cb485dfceda3fd8b5763f33d53417ab277bfcea" }
+design_system_cityloom = { package = "cityloom_ui", git = "https://github.com/landovskis/design-system", rev = "24779f8f35635fbc667fddb6f9c9a663f4f2686e" }
