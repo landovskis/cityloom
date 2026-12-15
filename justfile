@@ -10,6 +10,8 @@ default:
 setup:
     npm ci
     cargo install wasm-bindgen-cli --version {{wasm_bindgen}} --root .tools
+    # The factory's tests gate reads this from the main checkout's .tools, whichever worktree asks.
+    cargo install cargo-mutants --version 27.1.0 --locked --root "$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.tools"
     cd tests/e2e && npm ci && npx playwright install chromium
 
 # Install what building the server for deployment needs (once): the musl target, cargo-zigbuild and a hint for zig.

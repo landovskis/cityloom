@@ -2770,5 +2770,14 @@ class Commands(unittest.TestCase):
                 self.assertIn(" ".join(command), justfile)
 
 
+class SetupRecipe(unittest.TestCase):
+    def test_just_setup_installs_the_cargo_mutants_the_tests_gate_pins_where_it_looks(self):
+        # The gate reads the main checkout's .tools from any worktree, so setup installs there.
+        justfile = (ROOT / "justfile").read_text()
+        recipe = re.search(r"^setup:\n((?:    .*\n)+)", justfile, re.MULTILINE).group(1)
+        main = '"$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")/.tools"'
+        self.assertIn(f"    cargo install cargo-mutants --version {gate.MUTANTS_VERSION} --locked --root {main}\n", recipe)
+
+
 if __name__ == "__main__":
     unittest.main()
