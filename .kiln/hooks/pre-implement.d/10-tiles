@@ -1,0 +1,8 @@
+#!/bin/sh
+# Kiln runs this before it works an issue: it builds the map tiles the gate sandbox mounts (`[implement.gate_sandbox] tiles_dir`
+# of Kiln's kiln.toml, this checkout's web/data/metro). Needs osmium-tool and the network the first time; once the city's data
+# is there `just prepare` downloads nothing new (`--refresh` does). Runs in the main checkout, not the issue's workspace, because
+# the tiles belong to the folder the sandbox mounts.
+set -eu
+cd "${KILN_MAIN_CHECKOUT:?run by Kiln}"
+exec just prepare montreal
