@@ -73,6 +73,7 @@ pub fn mount_page(editor: &Editor) {
     mount("conflicts", view! { <view::notes::Conflicts vm=vm.clone()/> }.into_any());
     mount("conflict-note", view! { <view::notes::ConflictNote vm=vm.clone()/> }.into_any());
     mount("goal-slot", view! { <view::notes::GoalGuide vm=vm.clone()/> }.into_any());
+    mount("checks-standard", view! { <view::notes::ChecksStandard vm=vm.clone()/> }.into_any());
     mount("checks", view! { <view::notes::Checks vm=vm.clone()/> }.into_any());
     mount("checks-fold-slot", view! { <view::notes::PassingChecks vm=vm.clone()/> }.into_any());
     mount("atlas-source", view! { <view::notes::AtlasSource vm=vm.clone()/> }.into_any());
@@ -149,6 +150,8 @@ pub fn open_junction(node: u32) -> Option<Editor> {
 /// `open_junction` from the page's own ports (root storage).
 pub fn open_junction_in(ports: Ports, node: u32) -> Option<Editor> {
     let ports = crate::project::context::open_page(ports)?;
+    // The standards profile the street page uses, in force before any junction is read, so both pages agree.
+    crate::standards::store::activate(ports.storage.clone());
     let store = CityStore::current(ports.storage.clone());
     let junction = store.open().junction_editor(node, store.region())?;
     let place = Place::Junction(node);
@@ -164,7 +167,8 @@ pub fn open_junction_in(ports: Ports, node: u32) -> Option<Editor> {
 /// the units chosen; none when the junction cannot be opened (not a junction of the city, or not drawable with its
 /// streets as they now are), and nothing is mounted. The
 /// caller (`lib.rs::mount_compare`) runs `any_spawner::Executor::init_wasm_bindgen()` first, as every `mount_*` must.
-/// No standards profile is activated: the junction page never does.
+/// No standards profile is activated here: the two designs are drawn under whatever the page has in force, the built-in
+/// figures on the comparison page.
 pub fn mount_compare_junction(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, node: u32) -> Option<Rc<dyn crate::shared::compare::CompareHost>> {
     let binding = CityBinding { store: CityStore::current(ports.storage.clone()), place: Place::Junction(node) };
     let vm = vm::compare::JunctionCompareVm::new(ports, i18n, binding)?;

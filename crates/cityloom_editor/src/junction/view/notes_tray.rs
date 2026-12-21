@@ -57,7 +57,7 @@ fn streets(words: Words) -> TrayPage {
 
 /// Checks: whether the junction works.
 fn checks(words: Words) -> TrayPage {
-    checks_page(words, tr(words, "jn-page-does-it-work").into_any(), "src-atlas-junction-label", None)
+    checks_page(words, tr(words, "jn-page-does-it-work").into_any(), "src-atlas-junction-label", None, Some("checks-standard"))
 }
 
 /// Changes: the person's changes to the junction.

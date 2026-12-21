@@ -10,11 +10,6 @@ use crate::junction::model::read_model::ArmLayout;
 use crate::shared::catalogue::{KINDS, Side, kind_index};
 use crate::street::model::{EndUse, Use};
 
-/// How near a pedestrian crossing parking or loading may stand: the street page's rule
-/// (`street::model::CROSSING_CLEARANCE_MM`), read by the junction against the crossing it draws.
-/// UNVERIFIED: the Code de la sécurité routière article is not checked.
-pub use crate::street::model::CROSSING_CLEARANCE_MM;
-
 /// One curbside use on an arm, as the plan and the 2.5D draw it and the check reads it.
 #[derive(Debug, Serialize)]
 pub struct CurbUseView {
@@ -33,7 +28,8 @@ pub struct CurbUseView {
     pub gap_mm: i32,
     /// The strip, only where it lies on the drawn arm and on its piece; `None` draws nothing.
     pub poly: Option<Vec<Value>>,
-    /// A check names the use: parking or loading standing less than `CROSSING_CLEARANCE_MM` past the crossing.
+    /// A check names the use: parking or loading standing less than the crossing clearance in force
+    /// (`standards::model::crossing_clearance_mm`, the street page's rule) past the crossing.
     pub bad: bool,
 }
 

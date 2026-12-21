@@ -91,7 +91,11 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &[ANY], uses: &["restriction::store"], why: "Any slice may use the kept restrictions." },
     Entry { by: &[ANY], uses: &["place::area", "place::Bounds"], why: "Any slice may use a place's area and Bounds, the box Area::bounds gives." },
     Entry { by: &[ANY], uses: &["sync::hub"], why: "A slice reaches the sync only through its hub and its model." },
-    Entry { by: &["street"], uses: &["standards::store"], why: "The street page reads the standards profile that is kept." },
+    Entry {
+        by: &["street", "junction", "map"],
+        uses: &["standards::store"],
+        why: "The street, junction and map pages activate and read the standards profile that is kept, so the three agree on a design's figures.",
+    },
     Entry { by: &["share"], uses: &["project::copies"], why: "Opening a share link makes the copy of a shared design." },
     Entry {
         by: &["shell"],
@@ -988,12 +992,14 @@ mod tests {
                 ("share/vm.rs", "project::context::open_page"),
                 ("shell/vm.rs", "project::context::open_page"),
                 ("city/binding.rs", "project::context::area_of"),
-                ("junction/vm/mod.rs", "standards::store::activate"),
+                ("account/vm.rs", "standards::store::activate"),
                 ("shell/vm.rs", "project::copies::keep"),
                 ("account/vm.rs", "sync::SyncVm"),
                 ("street/model/mod.rs", "city::scenario::Action"),
             ],
             &[
+                ("junction/mod.rs", "standards::store::activate"),
+                ("map/vm/mod.rs", "standards::store::activate"),
                 ("timeline/work.rs", "city::edits::Draft"),
                 ("share/model.rs", "archive::model::read_edits"),
                 ("junction/model/mod.rs", "street::model::Street"),

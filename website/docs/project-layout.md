@@ -69,22 +69,22 @@ The workspace has seven crates, all in `crates/`. Those that run in the browser 
 The editor's source, `crates/cityloom_editor/src/`, has one folder per feature (a slice). [Architecture](architecture/index.md)
 says which slice may use which.
 
-| Folder         | What it holds                                                                                                        |
-| -------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `street/`      | The street editor.                                                                                                   |
-| `junction/`    | The junction editor, with its geometry, its 2.5D drawing (`iso/`), stops and signals.                                |
-| `map/`         | The city map drawn by MapLibre, the Area rules panel and the Network checks.                                         |
-| `shell/`       | What every page shares: the menu, the language switch, shortcuts and the Sign in menu.                               |
-| `account/`     | The Account page.                                                                                                    |
-| `city/`        | The city: its layout, storage, projection onto the earth, the edits document, and the import of a network.           |
-| `place/`       | Where a city comes from: place search, and fetching an area's streets.                                               |
-| `restriction/` | The rules declared over an area of the map.                                                                          |
-| `project/`     | The projects: the list on the home page and which project a page is opened in.                                       |
-| `standards/`   | Project-specific design standards: local thresholds that the street page's checks use in place of the built-in ones. |
-| `timeline/`    | The design timeline: named milestones of a project's work.                                                           |
-| `sync/`        | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                    |
-| `archive/`     | The design archive: export and import of a person's work as one file.                                                |
-| `shared/`      | The kernel: catalogue, units, ports, translations, test helpers. It depends on no slice.                             |
+| Folder         | What it holds                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `street/`      | The street editor.                                                                                                              |
+| `junction/`    | The junction editor, with its geometry, its 2.5D drawing (`iso/`), stops and signals.                                           |
+| `map/`         | The city map drawn by MapLibre, the Area rules panel and the Network checks.                                                    |
+| `shell/`       | What every page shares: the menu, the language switch, shortcuts and the Sign in menu.                                          |
+| `account/`     | The Account page.                                                                                                               |
+| `city/`        | The city: its layout, storage, projection onto the earth, the edits document, and the import of a network.                      |
+| `place/`       | Where a city comes from: place search, and fetching an area's streets.                                                          |
+| `restriction/` | The rules declared over an area of the map.                                                                                     |
+| `project/`     | The projects: the list on the home page and which project a page is opened in.                                                  |
+| `standards/`   | Project-specific design standards: local thresholds that the street, junction and map checks use in place of the built-in ones. |
+| `timeline/`    | The design timeline: named milestones of a project's work.                                                                      |
+| `sync/`        | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                               |
+| `archive/`     | The design archive: export and import of a person's work as one file.                                                           |
+| `shared/`      | The kernel: catalogue, units, ports, translations, test helpers. It depends on no slice.                                        |
 
 Inside an editing slice, `model.rs` holds the rules, `vm.rs` the view-model, `text.rs` the words for a screen reader,
 `tests.rs` the tests and `i18n/en.ftl` and `i18n/fr.ftl` the messages; the views sit beside them. In the three largest
