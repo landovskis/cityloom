@@ -88,6 +88,7 @@ pub fn mount_map(canvas: crate::shared::platform::MapCanvas) -> Option<MapPage> 
     mount("plan-key", view! { <view::Legend vm=vm.clone()/> }.into_any());
     mount("fit-slot", view! { <view::Status vm=vm.clone()/><view::ReportNotice vm=vm.clone()/> }.into_any());
     mount("checks-lead", view! { <view::ChecksLead vm=vm.clone()/> }.into_any());
+    mount("checks-standard", view! { <view::ChecksStandard vm=vm.clone()/> }.into_any());
     mount("checks", view! { <view::Checks vm=vm.clone()/> }.into_any());
     mount("changes-lead", view! { <view::ChangesLead vm=vm.clone()/> }.into_any());
     mount("changes", view! { <view::Changes vm=vm.clone()/> }.into_any());

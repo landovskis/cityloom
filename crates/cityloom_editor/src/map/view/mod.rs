@@ -446,6 +446,13 @@ pub fn ChecksLead(vm: Rc<MapVm>) -> impl IntoView {
     move || vm.with(|v| v.checks_lead())
 }
 
+/// Which standard the checks use, under the city's status.
+#[component]
+pub fn ChecksStandard(vm: Rc<MapVm>) -> impl IntoView {
+    let vm = Bound::new(vm);
+    move || vm.with(|v| v.standard_in_force())
+}
+
 #[component]
 pub fn Checks(vm: Rc<MapVm>) -> impl IntoView {
     let vm = Bound::new(vm);

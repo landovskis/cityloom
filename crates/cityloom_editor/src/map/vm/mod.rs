@@ -354,6 +354,9 @@ pub struct NetworkCheck {
     pub items: Vec<NetworkItem>,
     /// `12 more findings are not shown.`, when findings are left out (`count` is still all of them).
     pub more: Option<String>,
+    /// The ids of the figures the rule reads that the standards profile in force sets apart from the built-in ones, so
+    /// its source note says the profile set it.
+    pub profile_figures: Vec<&'static str>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -455,6 +458,9 @@ impl MapVm {
         // Everything the map, its selection and its area rules say goes through one announcer that keeps the last.
         let said = Rc::new(LastSaid { inner: ports.announcer.clone(), last: RefCell::new(None) });
         let ports = Ports { announcer: said.clone(), ..ports };
+        // The standards profile the street page uses, in force before the city is read: the map's network checks, and
+        // the junction checks behind its status (both today's design and the one first laid out), follow it.
+        crate::standards::store::activate(ports.storage.clone());
         let has_roads = store.has_network();
         let model = CityModel { city: store.open(), region: store.region() };
         let core = Core::new(model);
@@ -807,6 +813,8 @@ impl MapVm {
             failing: v.failing,
             problems: by(Severity::Problem),
             notices: by(Severity::Notice),
+            standard: said::say_now(&self.i18n, self.units(), &crate::standards::model::in_force()),
+            profile_figures: crate::standards::model::set_apart(&crate::standards::model::Field::FORM),
             ..Default::default()
         };
         let (place_pages, left_out) = self.core.read(|m| report::place_pages(&m.city, &v, m.region, &self.i18n, self.units()));
@@ -919,6 +927,13 @@ impl MapVm {
         lead
     }
 
+    /// Which standard the checks use, as the street page's Profiles row says it. Read with the city view, which
+    /// `reload` makes anew after activating the profile kept, so a view of it follows a profile chosen elsewhere.
+    pub fn standard_in_force(&self) -> String {
+        let _ = self.view();
+        self.say(&crate::standards::model::in_force())
+    }
+
     /// The six checks, each with its count and its findings (the first `NETWORK_SHOWN` of them), in a fixed order.
     /// None when the city has no places.
     pub fn network_rules(&self) -> Vec<NetworkCheck> {
@@ -946,6 +961,7 @@ impl MapVm {
             count_text: self.count_text(found.len()),
             items: found.into_iter().take(NETWORK_SHOWN).map(|f| self.network_item(f)).collect(),
             more: (hidden > 0).then(|| self.i18n.tr("net-more-findings", &Args::new().num("n", hidden as i64))),
+            profile_figures: crate::standards::model::set_apart(rule.fields()),
         }
     }
 
@@ -1082,6 +1098,8 @@ impl MapVm {
     /// The city is read again from where it is kept: another tab wrote it, the
     /// page is shown again, or it was started over.
     pub fn reload(&self) {
+        // A profile chosen on another page since shows here when the page is shown again.
+        crate::standards::store::activate(self.ports.storage.clone());
         let city = self.store.open();
         self.core.edit(|m| m.city = city);
     }
@@ -2256,6 +2274,56 @@ mod tests {
             }
         }
         assert!(store.write_street(street, e.snapshot()));
+    }
+
+    /// A profile called `name`, kept and chosen in `storage`, with the access width `access_mm`.
+    fn keep_profile(storage: &Rc<MemoryStorage>, name: &str, access_mm: i32) {
+        let profiles = crate::standards::store::StandardsStore::new(storage.clone());
+        let id = profiles.create(name).unwrap();
+        let standards = crate::standards::model::Standards { access_lane_mm: access_mm, ..Default::default() };
+        assert!(profiles.update(&id, standards).is_ok() && profiles.select(Some(&id)).is_ok());
+    }
+
+    #[test]
+    fn the_map_reads_the_stored_profile_and_its_access_width_changes_what_the_network_finds() {
+        let _restore = crate::standards::model::Restore;
+        let (vm, _, storage) = vm();
+        assert_eq!(vm.standard_in_force(), "The checks use the built-in standards.");
+        // street 5 made a pedestrian street of planting, then one 4 m sidewalk: room for the built-in 3 m lane
+        let store = CityStore::sample(storage.clone());
+        let mut e = store.open().street_editor(5, 0).unwrap();
+        let kind = |id| crate::shared::catalogue::kind_index(id).unwrap();
+        assert!(e.make_pedestrian(kind("planting")));
+        for u in e.view().segments.iter().filter(|s| s.kind == kind("sidewalk")).map(|s| s.uid).collect::<Vec<_>>() {
+            assert!(e.remove(u));
+        }
+        e.add(kind("sidewalk"), 0);
+        let walk = e.view().segments.iter().find(|s| s.kind == kind("sidewalk")).map(|s| s.uid).unwrap();
+        assert!(e.set_width(walk, 4_000));
+        assert!(store.write_street(5, e.snapshot()));
+        vm.reload();
+        assert_eq!(found(&vm, "access").count, 0, "{:?}", found(&vm, "access"));
+        assert!(found(&vm, "access").profile_figures.is_empty());
+        // a profile asking for a wider lane than it has is read on the next reload (the page shown again, or a write)
+        keep_profile(&storage, "Wide", 6_000);
+        vm.reload();
+        assert_eq!(vm.standard_in_force(), "The checks use the standard \"Wide\".");
+        let access = found(&vm, "access");
+        assert_eq!(access.count, 1, "{access:?}");
+        assert!(access.items[0].text.contains("6.0 m"), "the profile's width, not 3.0 m: {:?}", access.items[0].text);
+        assert_eq!(access.profile_figures, ["access-lane"]);
+        assert!(found(&vm, "walking").profile_figures.is_empty(), "a rule that reads no profile figure");
+    }
+
+    #[test]
+    fn a_map_opened_on_a_stored_profile_checks_by_it_from_the_start() {
+        let _restore = crate::standards::model::Restore;
+        let (ports, _, storage) = test_ports();
+        keep_profile(&storage, "Opened", 4_000);
+        crate::standards::model::set_active(None);
+        let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        assert_eq!(crate::standards::model::active_name().as_deref(), Some("Opened"));
+        assert_eq!(vm.standard_in_force(), "The checks use the standard \"Opened\".");
     }
 
     #[test]

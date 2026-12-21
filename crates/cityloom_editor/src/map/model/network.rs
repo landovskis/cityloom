@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::city::model::{EndRead, NetworkRead, NodeRead};
 use crate::shared::said::{Arg, Said};
-use crate::street::model::ACCESS_LANE_MM;
+use crate::standards::model::{Field, access_lane_mm};
 
 /// A lane count that changes by more than this many lanes where two streets join is abrupt. UNVERIFIED: a lane
 /// added or dropped on its own is the usual way a street changes.
@@ -43,6 +43,15 @@ impl Check {
             Check::Lanes => "net-lanes",
             Check::Transit => "net-transit",
             Check::Walking => "net-walking",
+        }
+    }
+
+    /// The figures of the standards profile the rule reads (`standards::model::set_apart` says which the profile in force
+    /// sets apart); every other figure of the network checks is built in (CLM-172).
+    pub fn fields(self) -> &'static [Field] {
+        match self {
+            Check::Access => &[Field::AccessLane],
+            _ => &[],
         }
     }
 
@@ -242,7 +251,7 @@ fn access(ctx: &Ctx) -> Vec<NetworkFinding> {
         .map(|(i, _)| NetworkFinding {
             rule: Check::Access,
             severity: Severity::Notice,
-            said: Said::new("net-access-broken").with("need", Arg::Length(ACCESS_LANE_MM)),
+            said: Said::new("net-access-broken").with("need", Arg::Length(access_lane_mm())),
             places: vec![ctx.street_place(i)],
         })
         .collect()
@@ -572,6 +581,22 @@ mod tests {
         r.streets[1].pedestrian = false;
         r.streets[1].walkway_ok = false;
         assert!(of(&r, Check::Access).is_empty());
+    }
+
+    #[test]
+    fn the_access_finding_names_the_width_of_the_profile_in_force() {
+        let mut r = line();
+        r.streets[1].pedestrian = true;
+        r.streets[1].walkway_ok = false;
+        let need = |r: &NetworkRead| of(r, Check::Access)[0].said.args.iter().find(|(k, _)| *k == "need").map(|(_, v)| v.clone());
+        assert_eq!(need(&r), Some(Arg::Length(3_000)), "the built-in width");
+        let _profile = crate::standards::model::activate_for_test(
+            "Wide",
+            crate::standards::model::Standards { access_lane_mm: 4_500, ..crate::standards::model::Standards::default() },
+        );
+        assert_eq!(need(&r), Some(Arg::Length(4_500)));
+        assert_eq!(Check::Access.fields(), [crate::standards::model::Field::AccessLane]);
+        assert!(Check::ALL.iter().filter(|&&c| c != Check::Access).all(|c| c.fields().is_empty()), "no other rule reads a figure a profile sets");
     }
 
     #[test]

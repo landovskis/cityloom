@@ -30,6 +30,11 @@ pub struct Facts {
     pub left_out: usize,
     /// The network effects and the area rules (`report_review`), after the changed places.
     pub review_pages: Vec<Vec<Block>>,
+    /// Which standard the checks use (`standards::model::in_force`), worded, for the cover.
+    pub standard: String,
+    /// The ids of the figures the standards profile in force sets apart from the built-in ones
+    /// (`standards::model::set_apart`), so the Sources pages say which rules it set.
+    pub profile_figures: Vec<&'static str>,
 }
 
 /// The most changed places that get a page: a report stays a size a person reads.
@@ -49,6 +54,7 @@ pub fn build(facts: &Facts, version: &str, when_ms: u64, i18n: &I18n) -> ReportD
         Block::Paragraph { text: i18n.tr_now("map-report-exported", &Args::new().str("when", utc(when_ms, i18n))) },
         Block::Paragraph { text: i18n.tr_now("map-report-version", &Args::new().str("version", version)) },
         Block::Paragraph { text: say("map-report-scope") },
+        Block::Paragraph { text: facts.standard.clone() },
         Block::Paragraph { text: say("map-report-study-notice") },
         Block::Paragraph { text: say("map-report-placeholder-notice") },
     ];
@@ -58,8 +64,14 @@ pub fn build(facts: &Facts, version: &str, when_ms: u64, i18n: &I18n) -> ReportD
         pages: if facts.places == 0 {
             vec![cover, summary(facts, i18n)]
         } else {
-            [vec![cover, summary(facts, i18n)], facts.place_pages.clone(), facts.review_pages.clone(), sources(i18n), vec![report_review::appendix(i18n)]]
-                .concat()
+            [
+                vec![cover, summary(facts, i18n)],
+                facts.place_pages.clone(),
+                facts.review_pages.clone(),
+                sources(i18n, &facts.profile_figures),
+                vec![report_review::appendix(i18n)],
+            ]
+            .concat()
         },
     }
 }
@@ -156,13 +168,15 @@ fn rule_group(name: String, n: Note, i18n: &I18n) -> Vec<Block> {
 
 /// The sources of the rules that name one, then the notice that the others are placeholders: a heading and the
 /// words of each rule, on as many pages as they need. Read from the registry the pages read (`note_now`), so the
-/// report cannot cite what a page does not.
-fn sources(i18n: &I18n) -> Vec<Vec<Block>> {
+/// report cannot cite what a page does not. `profile_figures` are the figures the profile in force sets: a rule that
+/// reads one says the profile set it, as its note on the page does.
+fn sources(i18n: &I18n, profile_figures: &[&'static str]) -> Vec<Vec<Block>> {
     let say = |key: &str| i18n.tr_now(key, &Args::new());
     let units = crate::shared::units::Units::Metres;
     let groups = crate::shared::sources::cited()
         .map(|(rule, label)| {
-            let n = crate::shared::sources::note_now(rule, i18n, units);
+            let overridden: Vec<&'static str> = crate::shared::sources::figures_of(rule).iter().copied().filter(|id| profile_figures.contains(id)).collect();
+            let n = crate::shared::sources::note_now(rule, &overridden, i18n, units);
             rule_group(say(label), n, i18n)
         })
         .collect();
@@ -493,7 +507,7 @@ mod tests {
     fn the_real_sources_pages_fit_their_budget_in_both_languages_and_name_every_cited_rule() {
         for locale in [Locale::En, Locale::FrCa] {
             let i18n = crate::i18n_for(locale);
-            let pages = sources(&i18n);
+            let pages = sources(&i18n, &[]);
             for page in &pages {
                 assert!(page.iter().map(lines_of).sum::<usize>() <= PAGE_LINES, "a Sources page is over the budget in {locale:?}: {page:?}");
             }
@@ -502,6 +516,31 @@ mod tests {
             let distinct: std::collections::BTreeSet<_> = headings.iter().collect();
             assert_eq!(distinct.len(), crate::shared::sources::cited().count(), "a cited rule has no heading, or two share one");
         }
+    }
+
+    #[test]
+    fn the_cover_names_the_standard_and_a_rule_whose_figure_the_profile_sets_says_so() {
+        let i18n = crate::i18n_for(Locale::En);
+        let text = |pages: &[Vec<Block>]| format!("{pages:?}");
+        let facts = Facts { places: 1, standard: "The checks use the standard \"Plateau\".".into(), ..Default::default() };
+        let plain = build(&facts, "1.0.0", 0, &i18n).pages;
+        assert!(text(&plain[..1]).contains("The checks use the standard \\\"Plateau\\\"."), "on the cover: {:?}", plain[0]);
+        let set = Facts { profile_figures: vec!["crossing-clearance"], ..facts };
+        let rule = |pages: &[Vec<Block>], label: &str| {
+            let all: Vec<&Block> = pages.iter().flatten().collect();
+            let at = all.iter().position(|b| matches!(b, Block::Heading { level: 3, text } if text == label)).unwrap_or_else(|| panic!("{label}"));
+            let end = all[at + 1..].iter().position(|b| matches!(b, Block::Heading { .. })).map_or(all.len(), |n| at + 1 + n);
+            format!("{:?}", &all[at..end])
+        };
+        let profile = build(&set, "1.0.0", 0, &i18n).pages;
+        let set_by = "set by the standards profile";
+        assert!(rule(&profile, "Curbside clear of crossings").contains(set_by), "{}", rule(&profile, "Curbside clear of crossings"));
+        assert!(!rule(&plain, "Curbside clear of crossings").contains(set_by), "no profile figure set");
+        assert!(
+            !rule(&profile, "Room for emergency vehicles").contains(set_by),
+            "a rule reading no figure the profile sets: {}",
+            rule(&profile, "Room for emergency vehicles")
+        );
     }
 
     #[test]

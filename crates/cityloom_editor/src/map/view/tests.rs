@@ -2057,13 +2057,35 @@ fn the_selected_streets_are_a_level_the_city_leads_to_and_the_path_names() {
 }
 
 #[test]
+fn the_city_says_which_standard_its_checks_use() {
+    let _restore = crate::standards::model::Restore;
+    let (vm, storage) = map_vm();
+    let line = || map_html(|| view! { <crate::map::view::ChecksStandard vm=vm.clone()/> });
+    assert!(line().contains("The checks use the built-in standards."), "{}", line());
+    let profiles = crate::standards::store::StandardsStore::new(storage);
+    let id = profiles.create("Plateau").unwrap();
+    assert!(profiles.select(Some(&id)).is_ok());
+    vm.reload();
+    assert!(line().contains("The checks use the standard \"Plateau\"."), "{}", line());
+}
+
+#[test]
 fn the_city_reads_its_status_its_goal_its_network_then_its_rows_and_what_a_press_does() {
     let notes = &MAP_HTML[MAP_HTML.find(r#"id="notes""#).unwrap()..];
     let city = &notes[notes.find(r#"id="map-city""#).unwrap()..];
     let city = &city[..city.find(r#"id="title-block""#).unwrap()];
     let at = |id: &str| city.find(&format!(r#"id="{id}""#)).unwrap_or_else(|| panic!("{id} in the city's level"));
-    let order =
-        ["checks-lead", "goal-slot", "network-slot", "map-areas-row-slot", "map-selection-row-slot", "map-changes-row-slot", "map-city-hint", "plan-key"];
+    let order = [
+        "checks-lead",
+        "checks-standard",
+        "goal-slot",
+        "network-slot",
+        "map-areas-row-slot",
+        "map-selection-row-slot",
+        "map-changes-row-slot",
+        "map-city-hint",
+        "plan-key",
+    ];
     for pair in order.windows(2) {
         assert!(at(pair[0]) < at(pair[1]), "{} before {}", pair[0], pair[1]);
     }

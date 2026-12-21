@@ -421,9 +421,9 @@ pub(crate) fn note_from(figures: &[Figure], rule: &'static str, overridden: &[&'
     words(&cite(figures, rule, overridden), &|key, args| i18n.tr(key, args), &|said| say(i18n, units, said))
 }
 
-/// The words of a rule's citation for a command (the report), with no profile in force: nothing is watched.
-pub fn note_now(rule: &'static str, i18n: &I18n, units: Units) -> Note {
-    words(&citation(rule), &|key, args| i18n.tr_now(key, args), &|said| say_now(i18n, units, said))
+/// The words of a rule's citation for a command (the report): nothing is watched. `overridden` as for `note`.
+pub fn note_now(rule: &'static str, overridden: &[&'static str], i18n: &I18n, units: Units) -> Note {
+    words(&cite(FIGURES, rule, overridden), &|key, args| i18n.tr_now(key, args), &|said| say_now(i18n, units, said))
 }
 
 fn words(c: &Citation, tr: &dyn Fn(&str, &Args) -> String, said: &dyn Fn(&Said) -> String) -> Note {

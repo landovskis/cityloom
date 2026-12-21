@@ -58,7 +58,7 @@ pub fn NetworkCheckPane(vm: Rc<MapVm>) -> impl IntoView {
     let vm: Vm = Bound::new(vm);
     move || {
         let Some(rule) = vm.with(|v| v.shown_check()) else { return ().into_any() };
-        let source = vm.with(|v| crate::shared::sources_view::source_note(rule.source, &rule.label, v.i18n(), v.units()));
+        let source = vm.with(|v| crate::shared::sources_view::source_note_under(rule.source, &rule.profile_figures, &rule.label, v.i18n(), v.units()));
         let mark = goal_mark(vm, rule.id);
         let items = rule.items.into_iter().map(|item| finding(vm, item)).collect_view();
         view! {
