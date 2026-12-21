@@ -48,7 +48,8 @@ impl Check {
 
     /// The figures of the standards profile the rule reads (`standards::model::set_apart` says which the profile in force
     /// sets apart); every other figure of the network checks is built in (CLM-172). No network rule has a sources entry
-    /// yet, so the report cites none of them and only the page marks the profile's figure.
+    /// yet (`every_network_check_has_its_own_registry_id_that_no_street_check_uses_and_is_a_placeholder_for_now` fails
+    /// on the first), so the report cites none of them and only the page marks the profile's figure.
     pub fn fields(self) -> &'static [Field] {
         match self {
             Check::Access => &[Field::AccessLane],

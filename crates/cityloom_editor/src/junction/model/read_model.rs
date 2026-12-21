@@ -2837,7 +2837,8 @@ mod tests {
 
     /// A junction check the report cites (one with a sources entry) is marked from the entry's figures there and from
     /// `check_fields` on the page: the two lists must agree, or the page and the report would say different things.
-    /// `stop-clear` has no entry, so the report never cites it and only the page marks it.
+    /// `stop-clear` has no entry, so the report never cites it and only the page marks it. That the page marks them
+    /// through `set_apart` is `view::tests::a_check_the_profile_sets_says_so_in_its_source_note_and_the_others_do_not`.
     #[test]
     fn a_cited_junction_check_reads_from_the_profile_the_figures_its_sources_entry_names() {
         use crate::shared::sources::{Confidence, citation, figures_of};
