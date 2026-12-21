@@ -92,6 +92,7 @@ NOT_SERVED = (
     "*.md",
     ".claude/**",
     ".impeccable/**",
+    ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
     # The other toolchain images CI builds and tests in, and how they are made; the runtime image is deploy/Dockerfile.
     "dockerfiles/e2e.Dockerfile",
     "dockerfiles/js.Dockerfile",
@@ -115,6 +116,7 @@ NOT_SERVED = (
     "scripts/e2e-archive.sh",
     "scripts/check-version.sh",
     "scripts/pin-server.sh",
+    "scripts/sync-design-system.sh",  # run by hand; what it copies, web/design-system/, is the input
     "sonar-project.properties",
     "rustfmt.toml",
     ".prettierrc.json",

@@ -492,7 +492,7 @@ class Coverage(unittest.TestCase):
         for path in entries:
             name = path.removesuffix("/x")
             # The crates are checked on their own; the rest is the assistant's.
-            if name in (".claude", ".impeccable", "crates"):
+            if name in (".claude", ".impeccable", ".kiln", "crates"):
                 continue
             with self.subTest(path):
                 self.assertTrue(ci_changes.matched(MAP, path), f"no rule in scripts/ci/spec-map.json names {path}")
@@ -1063,6 +1063,18 @@ class Deploy(unittest.TestCase):
         ):
             with self.subTest(f):
                 self.assertFalse(ci_changes.deploys([f]))
+
+    def test_the_design_system_sync_is_no_input(self):
+        # sync-design-system.sh is run by hand to copy the brand stylesheets into web/design-system/, which is served;
+        # no deploy step runs the script itself, so a change to it alone deploys nothing.
+        self.assertFalse(ci_changes.served("scripts/sync-design-system.sh"))
+        self.assertTrue(any(ci_changes.glob(p, "scripts/sync-design-system.sh") for p in ci_changes.NOT_SERVED))
+        self.assertTrue(ci_changes.deploys(["web/design-system/cityloom.css"]))
+
+    def test_the_kiln_hooks_are_no_input(self):
+        # Kiln runs .kiln/hooks on the maintainer's machine before it works an issue; nothing in them is built into the site.
+        self.assertFalse(ci_changes.deploys([".kiln/hooks/pre-implement.d/10-tiles"]))
+        self.assertTrue(any(ci_changes.glob(p, ".kiln/hooks/pre-implement.d/10-tiles") for p in ci_changes.NOT_SERVED))
 
     def test_every_tracked_file_is_classified(self):
         def known(f: str) -> bool:
