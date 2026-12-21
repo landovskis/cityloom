@@ -1,0 +1,16 @@
+test standards::model::tests::set_apart_names_only_the_figures_the_profile_in_force_changes ... ok
+test map::model::network::tests::the_access_finding_names_the_width_of_the_profile_in_force ... ok
+test junction::view::tests::opening_the_junction_page_puts_the_stored_profile_in_force ... ok
+test junction::model::read_model::tests::a_cited_junction_check_reads_from_the_profile_the_figures_its_sources_entry_names ... ok
+test map::vm::report::tests::the_cover_names_the_standard_and_a_rule_whose_figure_the_profile_sets_says_so ... ok
+test junction::view::tests::the_checks_say_which_standard_is_in_force ... ok
+test junction::view::tests::a_check_the_profile_sets_says_so_in_its_source_note_and_the_others_do_not ... ok
+test standards::model::tests::in_force_says_the_profile_or_the_built_in_standards_as_the_profiles_row_does ... ok
+test junction::view::tests::stop_clear_follows_the_profile_clearance_and_names_its_figure ... ok
+test junction::view::tests::curb_near_follows_the_profile_clearance_and_names_its_figure ... ok
+test map::vm::tests::a_map_opened_on_a_stored_profile_checks_by_it_from_the_start ... ok
+test map::view::tests::the_city_says_which_standard_its_checks_use ... ok
+test map::vm::tests::the_report_names_the_stored_profile_and_marks_the_rules_whose_figures_it_sets ... ok
+test map::vm::tests::the_map_reads_the_stored_profile_and_its_access_width_changes_what_the_network_finds ... ok
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 4174 filtered out; finished in 0.28s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

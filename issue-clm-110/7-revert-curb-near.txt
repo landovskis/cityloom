@@ -1,0 +1,3 @@
+test junction::view::tests::curb_near_follows_the_profile_clearance_and_names_its_figure ... FAILED
+thread 'junction::view::tests::curb_near_follows_the_profile_clearance_and_names_its_figure' (154662207) panicked at crates/cityloom_editor/src/junction/view/tests.rs:4089:5:
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4187 filtered out; finished in 0.06s
