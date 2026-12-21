@@ -5,10 +5,10 @@
 
 /* ---- the page: bar, two cards, and a column of work between them ---------- */
 
-.bar {
+.site-header {
   grid-template-columns: auto minmax(0, 1fr) auto;
 }
-.bar .surfaces {
+.site-header .site-nav {
   justify-self: start;
 }
 .tab {
@@ -1813,6 +1813,7 @@ svg pattern circle {
 /* ---- legend, swatches ------------------------------------------------------- */
 
 .swatch {
+  margin: 0;
   display: block;
   width: 44px;
   height: 22px;
@@ -3605,7 +3606,7 @@ svg pattern circle {
 }
 
 @media print {
-  .bar,
+  .site-header,
   .panel,
   .tools,
   .scenarios,

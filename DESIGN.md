@@ -1,6 +1,6 @@
 ---
 name: CityLoom
-description: The category-standard resident map tool. A full-bleed map or one white plate under a few floating white cards, soft 16px corners, system type, one blue for what is chosen, one amber for what needs attention, green only for "passes".
+description: The category-standard resident map tool. A full-bleed map or one white plate under a few floating white cards, soft 16px corners, Overpass type, one blue for what is chosen, one amber for what needs attention, green only for "passes".
 colors:
   land: "#e2e7ec"
   panel: "#ffffff"
@@ -94,61 +94,61 @@ colors:
   dark-s-coat-1: "#5590c4"
 typography:
   display:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "clamp(34px, 5vw, 56px)"
     fontWeight: 700
     lineHeight: 1.04
     letterSpacing: "-0.03em"
   headline:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "36px"
     fontWeight: 700
     lineHeight: 1.1
     letterSpacing: "-0.02em"
   title:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "24px"
     fontWeight: 700
     lineHeight: 1.15
     letterSpacing: "-0.015em"
   body:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "15px"
     fontWeight: 400
     lineHeight: 1.45
     fontFeature: "tnum"
   label:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "13px"
     fontWeight: 600
     lineHeight: 1.45
   control:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "14px"
     fontWeight: 600
     lineHeight: 1.45
   lead:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "16px"
     fontWeight: 400
     lineHeight: 1.45
   section:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "17px"
     fontWeight: 700
     lineHeight: 1.3
   reading-lead:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "18px"
     fontWeight: 400
     lineHeight: 1.45
   name:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "20px"
     fontWeight: 700
     lineHeight: 1.15
   chip:
-    fontFamily: "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
+    fontFamily: "Overpass, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif"
     fontSize: "12px"
     fontWeight: 600
     lineHeight: 1.45
@@ -243,14 +243,14 @@ components:
 
 CityLoom looks like the map tool a resident already knows how to use, executed with full craft and sitting alongside Streetmix. The drawing is the page: on the map and About pages the city fills the viewport, and on the editors one large white plate holds the street section or junction plan. Everything else is a small number of quiet white cards floating over a cool grey-blue land. No theme, no costume. The product is for non-experts, so the interface is plainly legible and does not announce itself.
 
-The system is deliberately narrow. System type, one 16px card, one two-layer shadow, one blue, one amber. Colour carries meaning rather than decoration: blue is what the person has chosen or can act on, amber is what does not fit, green appears only to say something passes. Both themes are designed, light by default, dark through `prefers-color-scheme` or an explicit `data-theme`.
+The system is deliberately narrow. One typeface, one 16px card, one two-layer shadow, one blue, one amber. Colour carries meaning rather than decoration: blue is what the person has chosen or can act on, amber is what does not fit, green appears only to say something passes. Both themes are designed, light by default, dark through `prefers-color-scheme` or an explicit `data-theme`.
 
 The earlier drafting-sheet world (ink on bond paper, condensed type, hard hatch) is retired everywhere. Only a faint texture under flat lane tints survives in the editors, so colour is never the only code.
 
 **Key Characteristics:**
 - Floating white cards (16px radius, soft two-layer shadow) over a cool land, never a three-column admin dashboard.
 - One blue, one amber, green only for "passes". Selection and links are blue; failures are amber with a cloud and a chip.
-- System UI type, 15px body, 600 for names, tabular figures everywhere.
+- Overpass, 15px body, 600 for names, tabular figures everywhere.
 - Flat pale tints for lane and strip kinds, mid-grey linework, named pieces, so colour is not the only code.
 - The logo: two linked junction rings, one blue and one amber, as the "oo" of Loom.
 - Light and dark themes share the same token names and the same structure.
@@ -289,10 +289,10 @@ Flat, pale, named. Lane and strip kinds: sidewalk #cfd7de, planting #a5d696, bik
 
 ## Typography
 
-**Display, Body and Label Font:** the system UI stack (`ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`). One family throughout.
-**Logotype:** Overpass, outlined to paths in `brand.svg` and the logo files (SIL OFL 1.1, credited on the credits page). It is never loaded as a font and never used for page text.
+**Display, Body and Label Font:** Overpass (variable, self-hosted: `web/design-system/fonts/`), falling back to the system UI stack (`ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`). One family throughout; the address of a share link is in Overpass Mono.
+**Logotype:** Overpass, outlined to paths in `brand.svg` and the logo files (SIL OFL 1.1, credited on the credits page). The page text shares its face.
 
-**Character:** the plain, native type of the operating system. Weight does the work: 700 for titles, 600 for names and controls, 400 for reading. Tabular figures are on globally so widths and counts line up.
+**Character:** the plain highway-signage grotesque of the logotype. Weight does the work: 700 for titles, 600 for names and controls, 400 for reading. Tabular figures are on globally so widths and counts line up.
 
 ### Hierarchy
 - **Display** (700, clamp(34px, 5vw, 56px), 1.04, -0.03em): the home headline only.
@@ -305,7 +305,7 @@ Flat, pale, named. Lane and strip kinds: sidewalk #cfd7de, planting #a5d696, bik
 - Drawing text uses the same stack: 13px/600 labels, 15px dimensions and marks, with a panel-coloured halo where it crosses linework.
 
 ### Named Rules
-**The Native Type Rule.** No web fonts and no second family. If a surface needs more voice, change weight or size, not face.
+**The One Family Rule.** Overpass and nothing else (Overpass Mono only for an address or code). If a surface needs more voice, change weight or size, not face.
 
 **The Legible Floor Rule.** Nothing smaller than 12px, and 12px only for pills and table-like cells. Body and controls are 14 to 16px so the interface reads on a phone and on a projector.
 
@@ -315,7 +315,9 @@ The page is a stack of layers: the drawing at the back, floating cards on top. A
 
 **Map page.** The map fills the viewport, with no card on the left (`data-left="none"` on the page makes `--lw` 0). Notes card on the right (360px, as tall as its content), with its show/hide button a tab beside it down the window's right-hand side (vertical text, `.notes-tab`, against the card and at the edge when the card is hidden), zoom group bottom-right, the status chip bottom-centre of the open area between the cards.
 
-**Home and About pages.** The home page is one card (up to 780px, 44px/48px padding) holding the list of projects on a plain ground. The About page is one card of the same size holding the heading, the headline, the lead, the way to the projects and how the city stands; the city of the project opened last is drawn full-bleed behind it, inert, and eases in from the card's right edge with a gradient mask. Names are hidden on this backdrop. Every page's bar links Projects and About, the current one in the accent wash.
+**Home and About pages.** The home page is one card (up to 780px, 44px/48px padding) holding the list of projects on a plain ground. The About page is one card of the same size holding the heading, the headline, the lead, the way to the projects and how the city stands; the city of the project opened last is drawn full-bleed behind it, inert, and eases in from the card's right edge with a gradient mask. Names are hidden on this backdrop. Every page's bar links Projects and About, the current one in the accent wash. The bar is the design system's site header (`.site-header`, `.site-nav`, `aria-current="page"`; `web/design-system/forge.css`), styled by the header tokens of `cityloom.css`; `app.css` only fixes it in place and lays out what CityLoom adds (the search, the menus), and the page marks it `data-covers`.
+
+**Waiting.** Where a page waits on data (the streets of the area, the account, a shared design being opened) it shows the design system's loader (`Loader`, `.loader`): a route finding its way through city blocks, with the wait said in words under it. The one over a page (`.city-loading`) appears only after 0.3s.
 
 **Editors (street and intersection).** A three-part arrangement under the bar: a left details card (300px), a right Notes card (340px, tabs), and a centre column between them. The centre column is a vertical stack with 12px gaps: a **stage head** (title card plus tool strip), the **plate** (the drawing on a white 16px card), the status chip, and for junctions two **tray** cards. Under 1360px wide the Notes card starts closed (the person can open it); under 900px every card stacks below the drawing and the bar wraps to a second and third row.
 
@@ -366,7 +368,7 @@ Two linked junction rings, the "oo" of Loom: the left ring blue (`--logo-a`, def
 - **Padding:** 18 to 20px in a panel head and body, 10px/20px in the title card, 12 to 16px in tray cards, 32px/40px in a read card.
 
 ### The Bar
-A single floating 64px card (grid: logo, centred search up to 640px or the switcher, end controls). The surface switcher is a row of 10px-radius links; the current page has the accent wash with blue text. Quiet toggles (Piece details, Notes) show an accent wash when their panel is open. Under 900px it becomes a sticky card with the search on a second row and the switcher on a third; toggle labels drop to icons.
+A single floating 64px card (grid: logo, centred search up to 640px or the page links, end controls). The page links are a row of 12px-radius links, 44px high; the current page has the accent wash with blue text. Quiet toggles (Piece details, Notes) show an accent wash when their panel is open. Under 900px it becomes a sticky card with the search on a second row and the page links on a third; toggle labels drop to icons.
 
 ### Buttons
 - **Shape:** 12px radius, 40px minimum height (44px on coarse pointers), 14px/600 text, white fill, 1px `field-line` border, 8px icon gap.
@@ -418,7 +420,7 @@ A page to read (credits) is one white 16px card, 720px wide, on the land, with a
 ### Don't:
 - **Don't** return to the drafting-sheet look: bond-paper ink, condensed type, heavy hatch, hard offset shadows.
 - **Don't** add a second accent hue, a decorative green or a gradient brand colour.
-- **Don't** add a web font or any text in a second family.
+- **Don't** add another web font or any text in a second family.
 - **Don't** hard-code a layout for the editors' tool strip; it wraps, and the junction and street arrangements follow from that.
 - **Don't** put a card over the part of the city or plan a person is working on.
 - **Don't** colour a drawing in blue washes wall-to-wall; lane arrows and turns are blue wash, never solid blue blocks.

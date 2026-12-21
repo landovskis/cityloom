@@ -321,21 +321,21 @@ fn every_page_s_bar_links_the_projects_and_about_and_never_a_map() {
     ];
     let link = |href: &str, key: &str, text: &str, current: bool| {
         let current = if current { r#" aria-current="page""# } else { "" };
-        format!(r#"<a href="{href}" class="surface"{current} data-i18n="{key}">{text}</a>"#)
+        format!(r#"<a href="{href}"{current} data-i18n="{key}">{text}</a>"#)
     };
     for (name, html, current) in pages {
-        let bar = &html[html.find("<header class=\"bar\"").unwrap_or_else(|| panic!("{name}.html has no bar"))..];
+        let bar = &html[html.find("<header class=\"site-header\"").unwrap_or_else(|| panic!("{name}.html has no bar"))..];
         let bar = &bar[..bar.find("</header>").unwrap()];
         let brand = &bar[bar.find(r#"<a class="brand""#).expect("the logo")..];
         assert!(brand.starts_with(r#"<a class="brand" href="index.html" "#), "{name}.html: the logo goes to the list of projects");
-        let nav = &bar[bar.find("<nav class=\"surfaces\"").expect("the bar's links")..];
+        let nav = &bar[bar.find("<nav class=\"site-nav\"").expect("the bar's links")..];
         let nav = &nav[..nav.find("</nav>").unwrap()];
         let (projects, about) = (current == Some("index.html"), current == Some("about.html"));
         if name == "credits" {
             // The credits page is in English only: the same links, without the shell's keys.
             assert!(nav.contains(r#"aria-label="Pages""#), "{name}.html: {nav}");
-            assert!(nav.contains(r#"<a href="index.html" class="surface">Projects</a>"#), "{name}.html: {nav}");
-            assert!(nav.contains(r#"<a href="about.html" class="surface">About</a>"#), "{name}.html: {nav}");
+            assert!(nav.contains(r#"<a href="index.html">Projects</a>"#), "{name}.html: {nav}");
+            assert!(nav.contains(r#"<a href="about.html">About</a>"#), "{name}.html: {nav}");
         } else {
             assert!(nav.contains(r#"data-i18n-aria-label="ui-nav" aria-label="Pages""#), "{name}.html: {nav}");
             assert!(nav.contains(&link("index.html", "ui-nav-projects", "Projects", projects)), "{name}.html: {nav}");
@@ -1040,7 +1040,15 @@ fn every_page_loads_the_design_systems_brand_before_its_own_stylesheets() {
         assert!(html.contains(r#"<html lang="en" data-brand="cityloom">"#), "{name}.html sets data-brand");
         assert_eq!(html.matches(brand).count(), 1, "{name}.html loads the brand once");
         let own = html.find(r#"href="v/{{build}}/app.css""#).unwrap_or_else(|| panic!("{name}.html loads app.css"));
-        assert!(html.find(brand).unwrap() < own, "{name}.html: the brand comes before app.css");
+        let at = |sheet: &str| {
+            html.find(&format!(r#"rel="stylesheet" href="v/{{{{build}}}}/design-system/{sheet}""#)).unwrap_or_else(|| panic!("{name}.html loads {sheet}"))
+        };
+        let brand = at("cityloom.css");
+        assert!(brand < own, "{name}.html: the brand comes before app.css");
+        assert!(
+            at("fonts/cityloom.css") < at("forge.css") && at("forge.css") < brand,
+            "{name}.html: the fonts, the shared stylesheet, then the brand's tokens over it"
+        );
     }
     // The editors' tokens override a few of the map's, so only the pages that load editor.css load them, between app.css and editor.css, where editor.css's own `:root` used to be.
     let editor = r#"href="v/{{build}}/design-system/cityloom-editor.css""#;

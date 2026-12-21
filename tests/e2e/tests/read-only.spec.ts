@@ -258,7 +258,7 @@ test.describe("a design opened read-only", () => {
     await expect(page.locator("#map-areas")).toBeVisible();
     await expect(page.locator("#declare-area")).toHaveCount(0);
     // the top bar's links to the pages outside the project are as they are
-    await expect(page.locator("a.surface", { hasText: "Projects" })).toHaveAttribute("href", "index.html");
+    await expect(page.locator(".site-nav a", { hasText: "Projects" })).toHaveAttribute("href", "index.html");
     // a place found opens read-only
     await page.locator("#search").fill("e");
     const found = page.locator("#search-results a.place-row").first();

@@ -7,6 +7,10 @@ edition = "2024"
 cityloom_model = { path = "../cityloom_model" }
 cityloom_report = { path = "../cityloom_report" }
 cityloom_ui = { path = "../cityloom_ui" }
+# The Forge design system's CityLoom brand, at a release: the pages draw its `Loader`, and a test holds the copies in
+# `web/design-system/` to it (`shared::contrast`; `scripts/sync-design-system.sh` makes them). Renamed, since the editor has a
+# `cityloom_ui` of its own.
+design_system_cityloom = { package = "cityloom_ui", git = "https://github.com/landovskis/design-system", tag = "v0.2.0" }
 any_spawner = { version = "0.3.0", features = ["wasm-bindgen"] }
 js-sys = "0.3.107"
 leptos = { version = "0.8.23", features = ["csr"] }
@@ -28,6 +32,3 @@ proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 # Tests write the report through the PDF writer; a dev-dependency stays out of the editor's own build (`cargo tree -e normal`).
 cityloom_report_pdf = { path = "../cityloom_report_pdf" }
 lopdf = "0.47.0"
-# The Forge design system's CityLoom brand: a test pins its tokens to `web/app.css` and `web/editor.css`, which stay the
-# source (`shared::contrast`). Renamed, since the editor has a `cityloom_ui` of its own.
-design_system_cityloom = { package = "cityloom_ui", git = "https://github.com/landovskis/design-system", rev = "24779f8f35635fbc667fddb6f9c9a663f4f2686e" }

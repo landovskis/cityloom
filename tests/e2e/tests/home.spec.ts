@@ -41,7 +41,7 @@ test("the list asks for no city: no road tile and no other host", async ({ page,
 test("the credits page is in the same world and links home", async ({ page }) => {
   await page.goto("/credits.html");
   await expect(page.locator("h1")).toHaveText("Credits");
-  await expect(page.locator(".bar .brand")).toHaveAttribute("href", "index.html");
+  await expect(page.locator(".site-header .brand")).toHaveAttribute("href", "index.html");
   await expect(page.locator(".read-card")).toContainText("Overpass");
   await expect(page.locator(".read-card")).not.toContainText("Barlow");
 });

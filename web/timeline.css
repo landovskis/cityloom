@@ -214,7 +214,7 @@
   margin-top: 10px;
 }
 .btn.danger {
-  border-color: var(--map-bad);
+  border-color: var(--danger);
 }
 
 /* The page scrolls when its card is long: the version ends it instead of floating over the card. */
@@ -234,17 +234,17 @@
 }
 
 /* The bar of a page with no search: brand, pages, account (as the home page's, whose rules these are). */
-.bar {
+.site-header {
   grid-template-columns: auto 1fr auto;
 }
-.bar .surfaces {
+.site-header .site-nav {
   justify-self: start;
 }
 @media (max-width: 899px) {
-  .bar {
+  .site-header {
     grid-template-columns: 1fr auto;
   }
-  .bar .surfaces {
+  .site-header .site-nav {
     grid-column: 1 / -1;
     grid-row: 2;
   }

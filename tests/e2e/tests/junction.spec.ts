@@ -36,7 +36,7 @@ test.describe("the junction editor on a junction of the city", () => {
     await expect(page.locator("a.back")).toHaveAttribute("href", "map.html?project=first");
     await expect(page).toHaveTitle(`${name} · CityLoom`);
     await expect(page.locator(".lower")).toHaveCount(0);
-    await expect(page.locator('.surface[href="street.html"]')).toHaveCount(0);
+    await expect(page.locator('.site-nav a[href="street.html"]')).toHaveCount(0);
   });
 
   test("a raised table is switched on from the details and drawn with its ramps", async ({ page }) => {

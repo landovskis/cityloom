@@ -19,12 +19,12 @@ test.describe("the search box on the city map", () => {
   });
 
   test("has no Search button in the header: Enter does it", async ({ page }) => {
-    await expect(page.locator(".bar .search-go")).toBeHidden();
+    await expect(page.locator(".site-header .search-go")).toBeHidden();
   });
 
   test("is the biggest thing in the header", async ({ page }) => {
     const box = await page.locator("#search").boundingBox();
-    const bar = await page.locator(".bar").boundingBox();
+    const bar = await page.locator(".site-header").boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
     expect(box!.width).toBeGreaterThan(400);
     expect(box!.y).toBeGreaterThanOrEqual(bar!.y);
@@ -151,7 +151,7 @@ test.describe("the map under the floating panels", () => {
     // no panel on the left: the map's own edge bounds the room there
     const left = { ...(await page.locator("#map-canvas").boundingBox())!, width: 0 };
     const right = (await page.locator(".panel.right").boundingBox())!;
-    const bar = (await page.locator(".bar").boundingBox())!;
+    const bar = (await page.locator(".site-header").boundingBox())!;
     const c = await placesBox(page);
     expect(c.l).toBeGreaterThan(left.x + left.width - 1);
     expect(c.r).toBeLessThan(right.x + 1);

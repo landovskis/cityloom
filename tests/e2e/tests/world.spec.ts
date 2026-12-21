@@ -67,3 +67,22 @@ test("an area is made again when the checksum of its tile changes, and not other
   await expect(page.locator("#title-block")).toContainText("Plateau");
   expect([tileReads, await stored()]).toEqual([2, `two${IMPORTER}`]);
 });
+
+test("while the streets of the area are got the page says so with the loader, which goes once it has them", async ({
+  page,
+}) => {
+  // The answer to the request for the tiles' index waits here until the loader has been seen.
+  let release = () => {};
+  const held = new Promise<void>((done) => (release = done));
+  await page.route("**/data/metro/index.json", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto("/map.html");
+  const loader = page.locator("#city-loading").getByRole("status");
+  await expect(loader).toBeVisible();
+  await expect(loader).toHaveText("Loading the streets…");
+  release();
+  await expect(page.locator("#title-block")).toContainText("Plateau");
+  await expect(page.locator("#city-loading")).toBeEmpty();
+});

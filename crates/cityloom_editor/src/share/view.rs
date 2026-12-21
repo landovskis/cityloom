@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use cityloom_ui::Confirm;
+use design_system_cityloom::Loader;
 use leptos::prelude::*;
 
 use crate::share::vm::{Account, LinkRow, OpenVm, Opening, ShareVm};
@@ -182,10 +183,8 @@ pub fn OpenView(vm: Rc<OpenVm>) -> impl IntoView {
     let failed = move || matches!(vm.with_value(|v| v.state()), Opening::Failed(_));
     view! {
         <h1 id="sharing-heading" tabindex="-1">{move || vm.with_value(|v| v.word("share-open-heading"))}</h1>
-        // One node each for the page's life: a status while it works, an alert when it cannot.
-        <p id="sharing-open-status" role="status" class="share-intro">
-            {move || (!failed()).then(|| vm.with_value(|v| v.message()))}
-        </p>
+        // The loader is the status while it works; the alert is one node for the page's life.
+        {move || (!failed()).then(|| view! { <Loader label=vm.with_value(|v| v.message())/> })}
         <p id="sharing-open-error" role="alert" class="sharing-outcome share-error">
             {move || failed().then(|| vm.with_value(|v| v.message()))}
         </p>

@@ -3,6 +3,7 @@
 use std::rc::Rc;
 
 use cityloom_ui::{Confirm, RadioGroup, RadioOption};
+use design_system_cityloom::Loader;
 use leptos::prelude::*;
 
 use crate::account::text::identity_text;
@@ -259,7 +260,7 @@ pub fn AccountView(vm: Rc<AccountVm>) -> impl IntoView {
                 {move || tr(vm, "account-page-heading")}
             </h1>
             {move || match vm.with_value(|v| v.state()) {
-                State::Loading => view! { <p role="status">{tr(vm, "account-loading")}</p> }.into_any(),
+                State::Loading => view! { <Loader label=tr(vm, "account-loading")/> }.into_any(),
                 State::Unavailable => view! { <p role="status">{tr(vm, "account-unavailable")}</p> }.into_any(),
                 State::SignedOut => signed_out(vm).into_any(),
                 State::Ready => ready(vm).into_any(),

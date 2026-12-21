@@ -1,0 +1,262 @@
+/* Forge core tokens (DESIGN.md) + brand overrides (brands/<app>/DESIGN.md).
+   Theme is chosen with data-theme="light|dark" on :root. Without it, dark applies. */
+:root, :root[data-brand='forge'] {
+  color-scheme: dark;
+  --bg: #0b0e13;
+  --surface: #11161d;
+  --surface-2: #171d26;
+  --line: #263040;
+  --text: #e6eaf0;
+  --muted: #9aa5b5;
+  /* Bronze. orange stays the warning hue, apart from the accent. */
+  --accent: #cd7f32;
+  --accent-ink: #0b0e13;
+  /* A lighter fill of the accent, mixed from it so a brand that changes accent gets a matching accent-2. The share is
+     the least that keeps accent-2 at 3:1 on surface-2 (a test in each brand crate checks it); a brand sets its own. */
+  --accent-2-share: 65%;
+  --accent-2: color-mix(in srgb, var(--accent) var(--accent-2-share), transparent);
+  --orange: #ff8a3d;
+  --blue: #5aa2ff;
+  --red: #ff5d5d;
+  --green: #4cc38a;
+  /* Destructive controls (delete, discard): the brand's error colour, never the accent. danger-ink is text on it. */
+  --danger: #ff5d5d;
+  --danger-ink: #0b0e13;
+  --orange-wash: rgb(255 138 61 / 0.14);
+  --blue-wash: rgb(90 162 255 / 0.14);
+  --red-wash: rgb(255 93 93 / 0.14);
+  --green-wash: rgb(76 195 138 / 0.14);
+  --radius: 0.5rem;
+  --touch: 44px;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  /* Typography: each brand sets its own (brands/<app>/DESIGN.md). Families by role: --sans for body and controls,
+     --mono for code, --font-display for headlines, --font-label for eyebrows, tags and small keys. Each brand has its
+     own faces, self-hosted from styles/fonts/<brand>.css (load it first); every face carries French accents (Kiln goes
+     bilingual) and falls back to a system stack. Forge: Space Grotesk headlines, JetBrains Mono labels, system sans. */
+  --font-display: 'Space Grotesk', var(--sans);
+  --font-label: var(--mono);
+  --text-display: clamp(2rem, 5vw, 3rem);
+  --text-title: 1.5rem;
+  --text-lede: clamp(1.1rem, 2.4vw, 1.35rem);
+  --text-body: 1rem;
+  --text-control: 0.95rem;
+  --text-label: 0.8rem;
+  --text-small: 0.75rem;
+  --weight-display: 700;
+  --weight-title: 700;
+  --weight-control: 600;
+  --weight-label: 400;
+  --leading-display: 1.1;
+  --leading-body: 1.5;
+  --tracking-display: -0.01em;
+  --tracking-title: -0.01em;
+  --tracking-label: 0.08em;
+  --case-label: uppercase;
+}
+
+/* Forge light: complete set under the same names. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --surface-2: #eef1f5;
+  --line: #d5dbe4;
+  --text: #11161d;
+  --muted: #4f5b6b;
+  --accent: #8c5a2b;
+  --accent-ink: #ffffff;
+  --accent-2-share: 72%;
+  --orange: #c2410c;
+  --blue: #1d5fd0;
+  --red: #c0272d;
+  --green: #17784a;
+  --danger: #c0272d;
+  --danger-ink: #ffffff;
+  --orange-wash: rgb(194 65 12 / 0.12);
+  --blue-wash: rgb(29 95 208 / 0.12);
+  --red-wash: rgb(192 39 45 / 0.12);
+  --green-wash: rgb(23 120 74 / 0.12);
+}
+
+/* ShovelsUp (dark set is a proposal; the brand file defines light only) */
+:root[data-brand='shovelsup'] { --radius: 0.5rem; }
+:root[data-brand='shovelsup'][data-theme='dark'] {
+  --bg: #14110e;
+  --surface: #1d1914;
+  --surface-2: #27221b;
+  --line: #3a342b;
+  --text: #f1ede4;
+  --muted: #a7a196;
+  --accent: #ff6a2b;
+  --accent-ink: #14110e;
+  --accent-2-share: 64%;
+  --danger: #ff5d5d;
+  --danger-ink: #14110e;
+}
+:root[data-brand='shovelsup']:not([data-theme='dark']) {
+  --bg: #f4f1ea;
+  --surface: #ffffff;
+  --surface-2: #ebe7dd;
+  --line: #d7d2c8;
+  --text: #1b1f22;
+  --muted: #676b6e;
+  /* Darkened from #f97316 (2.8:1 on white) so the accent reaches 3:1 on surface and accent-2 on surface-2, and white
+     text on it keeps 4.5:1 under the 1.1 hover. */
+  --accent: #af4b04;
+  --accent-ink: #ffffff;
+  --accent-2-share: 75%;
+  --danger: #c0272d;
+  --danger-ink: #ffffff;
+}
+
+body { background: var(--bg); color: var(--text); font-family: var(--sans); font-size: var(--text-body); line-height: var(--leading-body); margin: 0; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code { font-family: var(--mono); font-size: 0.92em; color: var(--accent); }
+
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Site header: one markup for every brand (header.site-header > a.brand + nav.site-nav > a, the current page's link
+   with aria-current="page"). A brand restyles it only through these tokens, set on its own :root[data-brand] block.
+   The defaults are Forge's: a rounded bar floating 0.5rem in from the edges, mono nav, the current page in the accent. */
+:root {
+  --header-bg: var(--surface);
+  --header-line: var(--line);
+  --header-line-width: 1px;            /* one width, or four (Kiln: 0 0 1px for a bottom hairline only) */
+  --header-radius: var(--radius);
+  --header-inset: 0.5rem;              /* margin round the bar; 0 runs it edge to edge */
+  --header-pad: 0.5rem 1rem;
+  --header-height: auto;               /* min-height of the bar */
+  --header-shadow: none;
+  --header-justify: space-between;     /* brand left, nav right; flex-start puts the nav just after the brand */
+  --header-gap: 0.5rem 1.5rem;
+  --brand-font: var(--font-label);
+  --brand-color: var(--text);
+  --nav-font: var(--font-label);
+  --nav-size: 0.9rem;
+  --nav-weight: 400;
+  --nav-gap: 0 1.25rem;
+  --nav-link-pad: 0;
+  --nav-link-radius: 0;
+  --nav-link: var(--text);
+  --nav-link-hover: var(--accent);
+  --nav-link-hover-bg: transparent;
+  --nav-current: var(--accent);
+  --nav-current-bg: transparent;
+  --nav-current-weight: 700;
+  --nav-current-edge: transparent;     /* a 2px underline on the current link */
+}
+
+.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: var(--header-justify); gap: var(--header-gap); min-height: var(--header-height); margin: var(--header-inset); padding: var(--header-pad); background: var(--header-bg); border: 0 solid var(--header-line); border-width: var(--header-line-width); border-radius: var(--header-radius); box-shadow: var(--header-shadow); }
+.brand { display: inline-flex; align-items: center; gap: 0.5rem; min-height: var(--touch); font-family: var(--brand-font); font-weight: 700; color: var(--brand-color); text-decoration: none; }
+.brand__mark { color: var(--accent); }
+.site-nav { display: flex; flex-wrap: wrap; gap: var(--nav-gap); font-family: var(--nav-font); font-size: var(--nav-size); font-weight: var(--nav-weight); }
+.site-nav a { display: inline-flex; align-items: center; min-height: var(--touch); padding: var(--nav-link-pad); border-radius: var(--nav-link-radius); color: var(--nav-link); text-decoration: none; }
+.site-nav a:hover { color: var(--nav-link-hover); background: var(--nav-link-hover-bg); }
+.site-nav a[aria-current='page'] { color: var(--nav-current); background: var(--nav-current-bg); font-weight: var(--nav-current-weight); box-shadow: inset 0 -2px 0 var(--nav-current-edge); }
+.site-nav .lang-switch { color: var(--muted); }
+
+/* Loader: one markup for every brand (div.loader[role=status] > span.loader__art > 4 spans + span.loader__label). The art
+   is four layers, each a shape (an SVG used as a mask) filled with a colour token and moved by an animation. A brand
+   draws its own only through these tokens, set on its own :root[data-brand] block, plus @keyframes of its own; it sets
+   all four layers. The shapes as drawn are the still picture shown under reduced motion, so they must read on their own.
+   The defaults are Forge's: a hammer striking a hot bronze bar on an anvil. */
+:root {
+  --loader-size: 4rem;
+  --loader-font: var(--font-label);
+  /* 1 anvil, 2 hot bar, 3 hammer, 4 sparks */
+  --loader-shape-1: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M8 38h48v6c-8 0-13 3-14 8h5v6H17v-6h5c-1-4-6-8-14-8z'/></svg>");
+  --loader-shape-2: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M20 32h24v6H20z'/></svg>");
+  --loader-shape-3: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M26 14h12v18H26zM38 20h22v5H38z'/></svg>");
+  --loader-shape-4: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><path d='M17 29l-6-4M16 34H8M47 29l6-4M48 34h8' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'/></svg>");
+  --loader-fill-1: var(--muted);
+  --loader-fill-2: var(--accent);
+  --loader-fill-3: var(--text);
+  --loader-fill-4: var(--accent);
+  --loader-origin-1: center;
+  --loader-origin-2: center;
+  --loader-origin-3: 94% 35%;
+  --loader-origin-4: 50% 52%;
+  --loader-motion-1: none;
+  --loader-motion-2: forge-loader-heat 1.6s linear infinite;
+  --loader-motion-3: forge-loader-hammer 1.6s infinite;
+  --loader-motion-4: forge-loader-sparks 1.6s linear infinite;
+}
+
+.loader { display: inline-grid; justify-items: center; gap: 0.75rem; color: var(--muted); font-family: var(--loader-font); font-size: 0.9rem; }
+.loader__art { display: grid; width: var(--loader-size); height: var(--loader-size); }
+.loader__art span { grid-area: 1 / 1; mask: var(--loader-shape) center / 100% 100% no-repeat; background: var(--loader-fill); transform-origin: var(--loader-origin); }
+.loader__art span:nth-child(1) { --loader-shape: var(--loader-shape-1); --loader-fill: var(--loader-fill-1); --loader-origin: var(--loader-origin-1); --loader-motion: var(--loader-motion-1); }
+.loader__art span:nth-child(2) { --loader-shape: var(--loader-shape-2); --loader-fill: var(--loader-fill-2); --loader-origin: var(--loader-origin-2); --loader-motion: var(--loader-motion-2); }
+.loader__art span:nth-child(3) { --loader-shape: var(--loader-shape-3); --loader-fill: var(--loader-fill-3); --loader-origin: var(--loader-origin-3); --loader-motion: var(--loader-motion-3); }
+.loader__art span:nth-child(4) { --loader-shape: var(--loader-shape-4); --loader-fill: var(--loader-fill-4); --loader-origin: var(--loader-origin-4); --loader-motion: var(--loader-motion-4); }
+@media (prefers-reduced-motion: no-preference) {
+  .loader__art span { animation: var(--loader-motion); }
+}
+/* Forced colours drop backgrounds, which are what the art is painted with. */
+@media (forced-colors: active) {
+  .loader__art span { forced-color-adjust: none; background: CanvasText; }
+}
+
+/* Forge's loader: lift, strike, a small rebound. The strike lands at 40%. */
+@keyframes forge-loader-hammer {
+  0%, 100% { transform: rotate(10deg); animation-timing-function: ease-out; }
+  26% { transform: rotate(38deg); animation-timing-function: ease-in; }
+  40% { transform: rotate(0); animation-timing-function: ease-out; }
+  50% { transform: rotate(8deg); animation-timing-function: ease-in; }
+  60% { transform: rotate(0); }
+  74% { transform: rotate(0); animation-timing-function: ease-in-out; }
+}
+@keyframes forge-loader-sparks {
+  0%, 39% { opacity: 0; transform: scale(0.6); }
+  41% { opacity: 1; transform: scale(0.75); }
+  58% { opacity: 1; transform: scale(1); }
+  72%, 100% { opacity: 0; transform: scale(1.12); }
+}
+/* The bar cools to accent-2 between strikes; both colours keep 3:1. */
+@keyframes forge-loader-heat {
+  0%, 38% { background: var(--accent-2); }
+  42%, 60% { background: var(--accent); }
+  100% { background: var(--accent-2); }
+}
+
+.link-list { display: flex; flex-wrap: wrap; gap: 0 1.5rem; list-style: none; margin: 0; padding: 0; }
+.link-list a { display: inline-flex; align-items: center; min-height: var(--touch); color: var(--muted); }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--touch); padding: 0 1.25rem; border: 1px solid transparent; border-radius: var(--radius); font: var(--weight-control) var(--text-control) var(--sans); text-decoration: none; cursor: pointer; }
+.btn--primary { background: var(--accent); color: var(--accent-ink); }
+.btn--primary:hover { filter: brightness(1.1); }
+.btn--secondary { background: var(--accent-2); color: var(--text); border-color: transparent; }
+.btn--secondary:hover { filter: brightness(1.1); }
+
+/* A destructive action: the brand's error colour, never the accent. */
+.btn--danger { background: var(--danger); color: var(--danger-ink); }
+.btn--danger:hover { filter: brightness(1.1); }
+
+/* Every card has an accent-2 edge; a chosen card (.card--chosen) takes the full accent. */
+.card { background: var(--surface); border: 1px solid var(--accent-2); border-radius: var(--radius); padding: 1.25rem; max-width: 28rem; }
+.card--chosen { border-color: var(--accent); }
+.card h3 { margin: 0 0 0.5rem; font-family: var(--font-display); font-weight: var(--weight-title); }
+.card p { margin: 0 0 1rem; color: var(--muted); }
+
+.tags { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
+.tag { font-family: var(--font-label); font-size: var(--text-label); padding: 0.15rem 0.6rem; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius); }
+
+.window { max-width: 32rem; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
+.window__bar { display: flex; gap: 0.4rem; padding: 0.5rem 0.75rem; background: var(--surface-2); border-bottom: 1px solid var(--line); }
+.window__bar span { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--line); }
+.window__body { display: block; width: 100%; aspect-ratio: 16 / 9; background: var(--bg); }
+
+.eyebrow { font-family: var(--font-label); font-size: var(--text-label); font-weight: var(--weight-label); text-transform: var(--case-label); letter-spacing: var(--tracking-label); color: var(--accent); margin: 0 0 0.5rem; }
+.lede { color: var(--muted); font-size: var(--text-lede); max-width: 56ch; margin: 0; }
+.prose { max-width: 68ch; padding: 3rem 0; }
+.prose h2 { margin-top: 2rem; }
+.prose :is(h1, h2, h3) { font-family: var(--font-display); }
+
+/* Headline styles: the page's one display line, and a title (a place, a project, a card's subject). */
+.display { margin: 0; font-family: var(--font-display); font-size: var(--text-display); font-weight: var(--weight-display); line-height: var(--leading-display); letter-spacing: var(--tracking-display); }
+.title { margin: 0; font-family: var(--font-display); font-size: var(--text-title); font-weight: var(--weight-title); line-height: 1.2; letter-spacing: var(--tracking-title); }
+
+.swatch { display: inline-flex; flex-direction: column; gap: 0.25rem; margin: 0 0.75rem 0.75rem 0; font-family: var(--font-label); font-size: var(--text-small); color: var(--muted); }
+.swatch i { display: block; width: 6rem; height: 3rem; border: 1px solid var(--line); border-radius: var(--radius); }

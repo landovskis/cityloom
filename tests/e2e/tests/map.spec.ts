@@ -140,7 +140,7 @@ test.describe("the city map", () => {
     page,
   }) => {
     const tab = page.locator("#notes-toggle");
-    await expect(page.locator(".bar #notes-toggle")).toHaveCount(0);
+    await expect(page.locator(".site-header #notes-toggle")).toHaveCount(0);
     expect(await tab.evaluate((el) => getComputedStyle(el).writingMode)).toBe("vertical-rl");
     const open = (await tab.boundingBox())!;
     const notes = (await page.locator("#notes").boundingBox())!;

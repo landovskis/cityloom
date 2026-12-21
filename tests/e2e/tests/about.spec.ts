@@ -131,13 +131,13 @@ for (const { name, open, current } of PAGES) {
       if (link === current) await expect(item).toHaveAttribute("aria-current", "page");
       else await expect(item).not.toHaveAttribute("aria-current");
     }
-    await expect(page.locator(".bar").getByRole("link", { name: /^(Map|City map)$/ })).toHaveCount(0);
-    await expect(page.locator('.bar a[href^="map.html"]')).toHaveCount(0);
-    await expect(page.locator(".bar .brand")).toHaveAttribute("href", "index.html");
+    await expect(page.locator(".site-header").getByRole("link", { name: /^(Map|City map)$/ })).toHaveCount(0);
+    await expect(page.locator('.site-header a[href^="map.html"]')).toHaveCount(0);
+    await expect(page.locator(".site-header .brand")).toHaveAttribute("href", "index.html");
     await nav.getByRole("link", { name: "About", exact: true }).click();
     await expect(page).toHaveURL(/\/about\.html$/);
     await expect(page.locator("h1")).toHaveText("About CityLoom");
-    await page.locator(".bar .brand").click();
+    await page.locator(".site-header .brand").click();
     await expect(page).toHaveURL(/\/index\.html$/);
     await expect(page.locator("h1")).toHaveText("Your projects");
   });

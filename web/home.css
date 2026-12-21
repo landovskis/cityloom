@@ -5,10 +5,10 @@ body.home {
   min-height: 100svh;
 }
 
-.bar {
+.site-header {
   grid-template-columns: auto 1fr auto;
 }
-.bar .surfaces {
+.site-header .site-nav {
   justify-self: start;
 }
 
@@ -127,7 +127,7 @@ body.home {
   margin-top: 10px;
 }
 .btn.danger {
-  border-color: var(--map-bad);
+  border-color: var(--danger);
 }
 .project-create {
   display: grid;
@@ -202,11 +202,11 @@ body.home .site-foot {
     display: flex;
     flex-direction: column;
   }
-  .bar {
+  .site-header {
     order: 0;
     grid-template-columns: 1fr auto;
   }
-  .bar .surfaces {
+  .site-header .site-nav {
     grid-column: 1 / -1;
     grid-row: 2;
   }

@@ -75,7 +75,7 @@ All of these are in Linear's Backlog (as of 2026-11-29), and several still wait 
 
 The name CityLoom only. No logo, voice, or identity assets exist yet.
 
-Visual direction (a standing preference, chosen by the product owner, 2026-10-03): the category standard for a resident-facing map tool, executed at full craft and sitting alongside Streetmix. A light, friendly, plainly familiar interface: a full-bleed map under floating white panels, soft rounded cards, one blue accent, one amber for what needs attention, system type. No thematic costume (no drafting sheet, no poster, no game). It applies to every page; pages are moved over one at a time, the city map first, and the earlier drafting-sheet look is retired as each one moves.
+Visual direction (a standing preference, chosen by the product owner, 2026-10-03): the category standard for a resident-facing map tool, executed at full craft and sitting alongside Streetmix. A light, friendly, plainly familiar interface: a full-bleed map under floating white panels, soft rounded cards, one blue accent, one amber for what needs attention, one plain typeface (Overpass, the logotype's, since 2026-12-21; the system's before). No thematic costume (no drafting sheet, no poster, no game). It applies to every page; pages are moved over one at a time, the city map first, and the earlier drafting-sheet look is retired as each one moves.
 
 ## Evidence on Hand
 

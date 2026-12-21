@@ -132,6 +132,7 @@ kbd {
   color: var(--ink);
   font-size: 14px;
   font-weight: 600;
+  line-height: inherit;
   cursor: pointer;
   transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
 }
@@ -171,29 +172,17 @@ a.btn {
 
 /* ---- the bar ---------------------------------------------------------------- */
 
-.bar {
+/* The shared site header (design-system/forge.css draws it, from the header tokens of cityloom.css). Here is only what is
+   the app's: the bar is fixed over the page, and a grid, since it also holds the search and the menus. */
+.site-header {
   position: fixed;
   z-index: 30;
-  top: var(--pad);
-  left: var(--pad);
-  right: var(--pad);
-  height: var(--bar-h);
+  top: var(--header-inset);
+  left: var(--header-inset);
+  right: var(--header-inset);
+  margin: 0;
   display: grid;
   grid-template-columns: auto minmax(220px, 1fr) auto auto;
-  align-items: center;
-  gap: 20px;
-  padding: 0 12px 0 18px;
-  background: var(--panel);
-  border-radius: var(--r-card);
-  box-shadow: var(--shadow);
-}
-.brand {
-  display: flex;
-  align-items: center;
-  min-height: 40px;
-  gap: 10px;
-  color: var(--ink);
-  text-decoration: none;
 }
 .logo {
   display: block;
@@ -205,28 +194,6 @@ a.btn {
   justify-self: center;
   width: 100%;
   max-width: 640px;
-}
-.surfaces {
-  display: flex;
-  gap: 2px;
-}
-.surface {
-  padding: 8px 14px;
-  border-radius: 10px;
-  color: var(--ink-2);
-  font-weight: 600;
-  text-decoration: none;
-}
-.surface:hover {
-  background: var(--fill);
-  color: var(--ink);
-}
-.surface[aria-current="page"] {
-  background: var(--accent-wash);
-  color: var(--accent);
-}
-.surface[hidden] {
-  display: none;
 }
 .top-end {
   display: flex;
@@ -270,6 +237,29 @@ a.btn {
    tab order, so the buttons beside it do not move when it appears. */
 .session-box.pending {
   visibility: hidden;
+}
+
+/* While the streets of the page's area are got (`place::view::CityLoading`): the design system's loader on a card in the
+   middle of the window, shown only when the wait is long enough to notice. */
+.city-loading:empty {
+  display: none;
+}
+.city-loading {
+  position: fixed;
+  z-index: 25;
+  top: 50%;
+  left: 50%;
+  padding: 20px 28px;
+  border-radius: var(--r-card);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  translate: -50% -50%;
+  animation: city-loading-in 1ms 300ms both;
+}
+@keyframes city-loading-in {
+  from {
+    visibility: hidden;
+  }
 }
 
 /* The search: the first thing in the bar, and the largest. */
@@ -317,7 +307,7 @@ a.btn {
   stroke-linecap: round;
   pointer-events: none;
 }
-.bar .search-go {
+.site-header .search-go {
   display: none;
 }
 .search-go {
@@ -1142,6 +1132,7 @@ a.btn {
   gap: 8px;
 }
 .swatch {
+  margin: 0;
   width: 26px;
   height: 13px;
   border-radius: 3px;
@@ -1344,15 +1335,13 @@ a.btn {
     --lw: 0px;
     --rw: 0px;
     --pad: 8px;
+    --header-pad: 8px 10px 8px 14px;
   }
-  .bar {
+  .site-header {
     position: sticky;
-    margin: 8px;
-    top: 8px;
-    height: auto;
+    margin: var(--header-inset);
+    top: var(--header-inset);
     grid-template-columns: 1fr auto;
-    gap: 10px 8px;
-    padding: 10px 10px 12px 14px;
     order: 0;
   }
   .search-slot {
@@ -1361,10 +1350,9 @@ a.btn {
     max-width: none;
     justify-self: stretch;
   }
-  .surfaces {
+  .site-nav {
     grid-column: 1 / -1;
     grid-row: 3;
-    overflow-x: auto;
   }
   .btn.quiet span {
     display: none;
@@ -1455,7 +1443,7 @@ a.btn {
   .search-slot {
     grid-row: 3;
   }
-  .surfaces {
+  .site-nav {
     grid-row: 4;
   }
   .account:first-child,
@@ -1476,7 +1464,7 @@ a.btn {
 }
 
 @media print {
-  .bar,
+  .site-header,
   .panel,
   .zoom-dock,
   .keys {
@@ -1490,9 +1478,6 @@ a.btn {
 
 /* ---- a page to read: one white card on the land ----------------------------- */
 
-.bar .top-end .surface {
-  color: var(--ink-2);
-}
 .read-card {
   max-width: 720px;
   margin: calc(var(--pad) + var(--bar-h) + 28px) auto 48px;
@@ -1511,6 +1496,7 @@ a.btn {
   margin-top: 10px;
   color: var(--ink-2);
   font-size: 18px;
+  max-width: none;
 }
 .read-card section {
   margin-top: 26px;
