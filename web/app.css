@@ -1854,6 +1854,18 @@ body.map-page {
   padding-left: 18px;
   color: var(--warn);
 }
+/* A street's pieces, one list for each stretch of it under the stretch's own heading. */
+.map-place-stretch {
+  margin: 6px 0 2px;
+  padding: 0 8px;
+  color: var(--ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.map-place-pieces {
+  margin: 0;
+  padding: 0 8px 0 26px;
+}
 .map-place-actions {
   display: grid;
   gap: 6px;

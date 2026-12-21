@@ -72,6 +72,8 @@ map-label-street = { $street }, { $ends }, { $width } de large.
 map-label-street-zones = { $street }, { $ends }, { $width } de large, en { $zones }.
 map-label-street-programme = { $street }, { $ends }, { $width } de large, { $programme }.
 map-label-street-zones-programme = { $street }, { $ends }, { $width } de large, en { $zones }, { $programme }.
+# `pieces` nomme les éléments d’une rue : une virgule entre les éléments, un point-virgule entre les tronçons.
+map-label-pieces = Éléments, de gauche à droite : { $pieces }.
 map-needs-attention = À corriger : { $failing }.
 map-changed = Modifié.
 map-opens-junction = Ouvre le plan de la jonction.
@@ -108,6 +110,10 @@ map-add-selection = Ajouter à la sélection
 map-drop-selection = Retirer de la sélection
 map-place-failing = Vérifications en échec
 map-place-ok = Toutes les vérifications réussissent.
+# Les éléments d’une rue, énumérés pour chaque tronçon qui a une même disposition.
+map-place-pieces = Éléments, de gauche à droite
+map-place-stretch = De { $from } à { $to }
+map-place-piece = { $kind } : { $width }
 
 ## La recherche
 map-search-label = Rechercher des lieux

@@ -10,6 +10,8 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
+use cityloom_ui::Section;
+
 use crate::map::vm::{MapLevel, MapVm};
 use crate::shared::bind::Bound;
 
@@ -185,6 +187,23 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
             }
             .into_any()
         };
+        let lists = vm.with(|v| v.picked_pieces());
+        let pieces = (!lists.is_empty()).then(|| {
+            let heading = Signal::derive(move || vm.with(|v| v.word("map-place-pieces")));
+            view! {
+                <Section id="map-place-pieces" heading=heading>
+                    {lists
+                        .into_iter()
+                        .map(|list| {
+                            view! {
+                                {list.heading.map(|h| view! { <h4 class="map-place-stretch">{h}</h4> })}
+                                <ul class="map-place-pieces">{list.items.into_iter().map(|i| view! { <li>{i}</li> }).collect_view()}</ul>
+                            }
+                        })
+                        .collect_view()}
+                </Section>
+            }
+        });
         let open = vm.with(|v| v.word(if street { "map-open-street" } else { "map-open-junction" }));
         let select = street.then(|| {
             let hot = row.hot.clone();
@@ -206,6 +225,7 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
         view! {
             <div class="insp-head"><div><h2 class="insp-name">{name}</h2><p class="insp-sub">{sub}</p></div></div>
             <section class="insp-sec">{checks}</section>
+            {pieces}
             <div class="map-place-actions">
                 <a class="btn primary" id="map-open-place" href=row.href.clone()>{open}</a>
                 {select}

@@ -16,7 +16,7 @@ use std::rc::{Rc, Weak};
 
 use leptos::prelude::*;
 
-use crate::city::model::{City, CityView, EdgeView, NodeView, street_note};
+use crate::city::model::{City, CityView, EdgeView, NodeView, PieceStretch, PieceView, street_note};
 use crate::city::projection::Projection;
 use crate::city::store::CityStore;
 use crate::map::model::corridor::{self, Op, Outcome, Plan, Report};
@@ -27,6 +27,7 @@ use crate::map::vm::camera::{Camera, Insets, World};
 use crate::map::vm::selection::SelectionVm;
 use crate::restriction::draw::Draw;
 use crate::restriction::model::{Conflict, Restriction, Rule, conflicts, speed_unknown};
+use crate::shared::catalogue::kind_key;
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::ports::{MapEvent, Ports};
@@ -189,7 +190,25 @@ pub fn street_label(e: &EdgeView, i18n: &I18n, units: Units) -> String {
             .with("ends", Arg::Said(Box::new(e.ends.clone())))
             .with("width", Arg::Text(units.length_in(e.row_mm, i18n.locale())))
     });
+    let what = [what].into_iter().chain(pieces_named(e, i18n)).collect::<Vec<_>>().join(" ");
     label(i18n, units, what, (e.ok, &e.failing, e.edited), "map-opens-street")
+}
+
+/// The sentence that names a street's pieces from left to right, stretch by stretch; none when it has none.
+fn pieces_named(e: &EdgeView, i18n: &I18n) -> Option<String> {
+    let name = |p: &PieceView| i18n.tr(&kind_key(p.kind), &Args::new());
+    let stretches: Vec<String> =
+        e.stretches.iter().filter(|s| !s.pieces.is_empty()).map(|s| s.pieces.iter().map(name).collect::<Vec<_>>().join(", ")).collect();
+    (!stretches.is_empty()).then(|| i18n.tr("map-label-pieces", &Args::new().str("pieces", stretches.join("; "))))
+}
+
+/// The pieces of one stretch of a street, as the details list them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PieceList {
+    /// Where the stretch runs along the street; none where the street is one stretch.
+    pub heading: Option<String>,
+    /// Each piece and its width, from left to right.
+    pub items: Vec<String>,
 }
 
 /// The street page of street `uid`, in `project` where the map is opened in one, read-only where the map is
@@ -375,6 +394,8 @@ pub struct MapVm {
     meetings: RefCell<Option<(Rc<CityView>, Rc<Vec<(String, Vec<String>)>>)>>,
     /// The curbside uses and the stops as last sent to the map, as (layers, data): they are sent only when they change.
     sent_curbside: RefCell<(String, String)>,
+    /// The same for the streets' pieces.
+    sent_pieces: RefCell<(String, String)>,
     sent_stops: RefCell<(String, String)>,
     hot: ArcRwSignal<Option<String>>,
     search: ArcRwSignal<String>,
@@ -455,6 +476,7 @@ impl MapVm {
             editable: RefCell::new(None),
             meetings: RefCell::new(None),
             sent_curbside: RefCell::new((String::new(), String::new())),
+            sent_pieces: RefCell::new((String::new(), String::new())),
             sent_stops: RefCell::new((String::new(), String::new())),
             hot: ArcRwSignal::new(None),
             search: ArcRwSignal::new(String::new()),
@@ -1274,6 +1296,18 @@ impl MapVm {
         }
     }
 
+    /// The pieces of the street shown and their widths, stretch by stretch, as the map draws them; none for a junction.
+    /// Watched.
+    pub fn picked_pieces(&self) -> Vec<PieceList> {
+        let Some(Hot::Street(uid)) = self.picked().as_deref().and_then(parse_hot) else { return Vec::new() };
+        let (v, units, locale) = (self.view(), self.units(), self.i18n.locale());
+        let Some(e) = v.edges.iter().find(|e| e.uid == uid) else { return Vec::new() };
+        let length = |mm: i32| units.length_in(mm, locale);
+        let heading = |s: &PieceStretch| self.i18n.tr("map-place-stretch", &Args::new().str("from", length(s.from_mm)).str("to", length(s.to_mm)));
+        let item = |p: &PieceView| self.i18n.tr("map-place-piece", &Args::new().str("kind", self.word(&kind_key(p.kind))).str("width", length(p.width_mm)));
+        e.stretches.iter().map(|s| PieceList { heading: (e.stretches.len() > 1).then(|| heading(s)), items: s.pieces.iter().map(item).collect() }).collect()
+    }
+
     /// A first press on a place: show it, and say how to open it.
     fn show_place(&self, hot: &str) {
         self.pick(Some(hot));
@@ -1315,6 +1349,11 @@ impl MapVm {
         let in_conflict: BTreeSet<u32> =
             self.findings_in(&view, &self.areas.list_now()).into_iter().filter(|s| !s.conflicts.is_empty()).map(|s| s.uid).collect();
         self.ports.mapper.set_places(&style::layers(area.lat), &overlay::places(&view, &projection, &in_conflict));
+        let pieces = (style::piece_layers(area.lat), overlay::pieces(&view, &projection));
+        if *self.sent_pieces.borrow() != pieces {
+            self.ports.mapper.set_pieces(&pieces.0, &pieces.1);
+            *self.sent_pieces.borrow_mut() = pieces;
+        }
         let curbside = (style::curbside_layers(), overlay::curbside(&view, &projection));
         if *self.sent_curbside.borrow() != curbside {
             self.ports.mapper.set_curbside(&curbside.0, &curbside.1);
@@ -2115,7 +2154,7 @@ mod tests {
         let j = vm.junction_label(n);
         assert!(j.ends_with(" Opens the junction plan.") && j.contains("street"), "{j}");
         let s = vm.street_label(e);
-        assert!(s.ends_with(" wide. Opens the street cross-section."), "{s}");
+        assert!(s.contains(" wide. Pieces, left to right: ") && s.ends_with(". Opens the street cross-section."), "{s}");
         assert_eq!(vm.junction_label(9_999), "");
     }
 
@@ -3586,6 +3625,101 @@ mod tests {
         vm
     }
 
+    /// Bend Street with a driving lane and parking, then, past its middle, a bike lane 2.5 m wide beside a wider
+    /// driving lane.
+    fn two_layouts_vm() -> (Rc<MapVm>, Rc<FakeMapper>) {
+        let (vm, mapper, ..) = area_vm_over(two_layouts);
+        (vm, mapper)
+    }
+
+    fn two_layouts(store: &CityStore) {
+        let kind = |id| crate::shared::catalogue::kind_index(id).unwrap();
+        let city = store.open();
+        let mut street = city.street_editor(1, 0).unwrap().snapshot();
+        street.segments[1].kind = kind("parking");
+        let mut second = street.segments.clone();
+        (second[0].kind, second[0].width_mm, second[1].kind, second[1].width_mm) = (kind("bike"), 2_500, kind("travel"), 3_500);
+        let length = city.view(0).edges[0].length_mm;
+        let mut street = crate::street::model::zoned(street, &[0, 60_000], length);
+        street.zones[1].segments = Some(second);
+        assert!(store.write_street(1, street));
+    }
+
+    #[test]
+    fn places_sync_sends_the_pieces_once_until_they_change() {
+        let (vm, mapper) = two_layouts_vm();
+        mapper.say(COVERING);
+        let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
+        assert_eq!(mapper.pieces(), (style::piece_layers(vm.store.area().lat), overlay::pieces(&view, &projection)));
+        assert!(mapper.pieces().1.contains("\"bike\""));
+        assert_eq!(mapper.pieces_sent(), 1);
+        vm.sync_places();
+        vm.set_units(Units::Feet);
+        vm.i18n().set(Locale::FrCa);
+        vm.sync_places();
+        assert_eq!(mapper.pieces_sent(), 1, "nothing changed");
+        let before = mapper.pieces().1;
+        let mut street = vm.store.open().street_editor(1, 0).unwrap().snapshot();
+        street.segments[0].kind = crate::shared::catalogue::kind_index("bus").unwrap();
+        assert!(vm.store.write_street(1, street));
+        vm.reload();
+        vm.sync_places();
+        assert_eq!(mapper.pieces_sent(), 2);
+        assert_ne!(mapper.pieces().1, before);
+        assert!(mapper.pieces().1.contains("\"bus\""));
+    }
+
+    #[test]
+    fn the_picked_street_lists_each_piece_and_its_width_by_stretch() {
+        let (vm, mapper) = two_layouts_vm();
+        mapper.say(COVERING);
+        assert_eq!(vm.picked_pieces(), Vec::new(), "nothing picked");
+        vm.pick(Some("s-1"));
+        let list = |heading: &str, items: [&str; 2]| PieceList { heading: Some(heading.into()), items: items.map(String::from).to_vec() };
+        let length = Units::Metres.length(vm.view().edges[0].length_mm);
+        assert_eq!(
+            vm.picked_pieces(),
+            [
+                list("From 0.0 m to 60.0 m", ["Driving lane: 3.0 m", "Parking: 3.0 m"]),
+                list(&format!("From 60.0 m to {length}"), ["Bike lane: 2.5 m", "Driving lane: 3.5 m"])
+            ]
+        );
+        vm.set_units(Units::Feet);
+        assert_eq!(vm.picked_pieces()[1].items, ["Bike lane: 8.2 ft", "Driving lane: 11.5 ft"], "in the units shown");
+        // one stretch has no heading; a junction no pieces
+        let (vm, ..) = area_vm_all();
+        vm.pick(Some("s-1"));
+        assert_eq!(vm.picked_pieces(), [PieceList { heading: None, items: vec!["Driving lane: 3.0 m".into(); 2] }]);
+        let (vm, ..) = self::vm();
+        let junction = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
+        vm.pick(Some(&format!("j-{junction}")));
+        assert_eq!(vm.picked_pieces(), Vec::new());
+    }
+
+    #[test]
+    fn a_streets_label_names_its_pieces_stretch_by_stretch() {
+        let (vm, _) = two_layouts_vm();
+        let label = vm.street_label(1);
+        let pieces = " wide, 2 zones. Pieces, left to right: Driving lane, Parking; Bike lane, Driving lane. Changed. Opens the street cross-section.";
+        assert!(label.ends_with(pieces), "{label}");
+        let mut e = vm.store.open().view(0).edges.remove(0);
+        e.stretches.iter_mut().for_each(|s| s.pieces.clear());
+        assert!(!street_label(&e, vm.i18n(), Units::Metres).contains("Pieces"), "nothing to name");
+    }
+
+    #[test]
+    fn the_pieces_are_listed_and_named_in_french() {
+        let (vm, _) = two_layouts_vm();
+        vm.i18n().set(Locale::FrCa);
+        vm.pick(Some("s-1"));
+        let lists = vm.picked_pieces();
+        assert_eq!(lists[0].heading.as_deref(), Some("De 0,0\u{a0}m à 60,0\u{a0}m"));
+        assert_eq!(lists[1].items, ["Piste cyclable\u{a0}: 2,5\u{a0}m", "Voie de circulation\u{a0}: 3,5\u{a0}m"]);
+        assert_eq!(vm.word("map-place-pieces"), "Éléments, de gauche à droite");
+        let label = vm.street_label(1);
+        assert!(label.contains("Éléments, de gauche à droite\u{a0}: Voie de circulation, Stationnement; Piste cyclable, Voie de circulation."), "{label}");
+    }
+
     #[test]
     fn a_street_with_several_zones_says_how_many_in_its_label_and_row() {
         let vm = zoned_street_vm();
@@ -3603,13 +3737,23 @@ mod tests {
     #[test]
     fn a_street_with_one_zone_is_worded_as_before() {
         let (vm, ..) = area_vm_all();
-        // The 0.26.0 wording, word for word.
-        assert_eq!(vm.street_label(vm.view().edges[0].uid), "Bend Street, through the city, 6.0 m wide. Opens the street cross-section.");
+        // The 0.26.0 wording, word for word, with the pieces since.
+        assert_eq!(
+            vm.street_label(vm.view().edges[0].uid),
+            "Bend Street, through the city, 6.0 m wide. Pieces, left to right: Driving lane, Driving lane. Opens the street cross-section."
+        );
         assert_eq!(sub_of(&vm, &vm.street_rows()[0]), "through the city \u{b7} 6.0 m");
         for (i, e) in vm.view().edges.iter().enumerate() {
             assert_eq!(e.zones, 1);
             let width = Units::Metres.length(e.row_mm);
-            assert_eq!(vm.street_label(e.uid), format!("{}, {}, {width} wide. Opens the street cross-section.", shown(&vm, &e.called), shown(&vm, &e.ends)));
+            assert_eq!(
+                vm.street_label(e.uid),
+                format!(
+                    "{}, {}, {width} wide. Pieces, left to right: Driving lane, Driving lane. Opens the street cross-section.",
+                    shown(&vm, &e.called),
+                    shown(&vm, &e.ends)
+                )
+            );
             assert_eq!(sub_of(&vm, &vm.street_rows()[i]), format!("{} \u{b7} {width}", shown(&vm, &e.ends)));
         }
     }
@@ -3680,7 +3824,14 @@ mod tests {
         for (i, e) in vm.view().edges.iter().enumerate() {
             assert_eq!((e.curb_count, e.stop_count), (0, 0));
             let width = Units::Metres.length(e.row_mm);
-            assert_eq!(vm.street_label(e.uid), format!("{}, {}, {width} wide. Opens the street cross-section.", shown(&vm, &e.called), shown(&vm, &e.ends)));
+            assert_eq!(
+                vm.street_label(e.uid),
+                format!(
+                    "{}, {}, {width} wide. Pieces, left to right: Driving lane, Driving lane. Opens the street cross-section.",
+                    shown(&vm, &e.called),
+                    shown(&vm, &e.ends)
+                )
+            );
             assert_eq!(sub_of(&vm, &vm.street_rows()[i]), format!("{} \u{b7} {width}", shown(&vm, &e.ends)));
         }
     }
@@ -3851,6 +4002,19 @@ mod read_only_tests {
         assert!(rig_in(Locale::En).vm.read_only());
         let (ports, ..) = test_ports();
         assert!(!MapVm::on_sample(ports, crate::i18n_for(Locale::En)).read_only());
+    }
+
+    #[test]
+    fn a_read_only_map_sends_and_lists_the_same_pieces() {
+        let r = rig_in(Locale::En);
+        let (ports, ..) = test_ports();
+        let editing = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        for vm in [&r.vm, &editing] {
+            vm.pick(Some("s-1"));
+        }
+        assert!(!r.vm.picked_pieces().is_empty());
+        assert_eq!(r.vm.picked_pieces(), editing.picked_pieces());
+        assert_eq!(r.vm.street_label(1), editing.street_label(1));
     }
 
     #[test]

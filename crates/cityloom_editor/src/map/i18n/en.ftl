@@ -72,6 +72,8 @@ map-label-street = { $street }, { $ends }, { $width } wide.
 map-label-street-zones = { $street }, { $ends }, { $width } wide, { $zones }.
 map-label-street-programme = { $street }, { $ends }, { $width } wide, { $programme }.
 map-label-street-zones-programme = { $street }, { $ends }, { $width } wide, { $zones }, { $programme }.
+# `pieces` names a street's pieces: a comma between pieces, a semicolon between stretches.
+map-label-pieces = Pieces, left to right: { $pieces }.
 map-needs-attention = Needs attention: { $failing }.
 map-changed = Changed.
 map-opens-junction = Opens the junction plan.
@@ -113,6 +115,10 @@ map-add-selection = Add to the selection
 map-drop-selection = Remove from the selection
 map-place-failing = Checks that fail
 map-place-ok = Every check passes.
+# A street's pieces, listed for each stretch of it with one layout.
+map-place-pieces = Pieces, left to right
+map-place-stretch = From { $from } to { $to }
+map-place-piece = { $kind }: { $width }
 
 ## The search
 map-search-label = Search places
