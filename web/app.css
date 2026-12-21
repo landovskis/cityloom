@@ -134,7 +134,9 @@ kbd {
   font-weight: 600;
   line-height: inherit;
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out);
 }
 .a-btn-reset,
 a.btn {
@@ -278,7 +280,10 @@ a.btn {
   font-size: 16px;
   -webkit-appearance: none;
   appearance: none;
-  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out),
+    box-shadow 120ms var(--ease-out);
 }
 .search input::placeholder {
   color: var(--ink-3);
@@ -1128,7 +1133,7 @@ a.btn {
   font-weight: 600;
 }
 .design-switch .tick {
-  display: none;
+  visibility: hidden; /* its room is kept, so the options do not move when the choice does */
   width: 14px;
   height: 14px;
   fill: none;
@@ -1138,7 +1143,7 @@ a.btn {
   stroke-linejoin: round;
 }
 .design-switch .opt[aria-checked="true"] .tick {
-  display: block;
+  visibility: visible;
 }
 .map-tools {
   display: flex;
@@ -1305,7 +1310,9 @@ a.btn {
 .fit.bad {
   background: var(--warn-wash);
   color: var(--warn);
-  box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--warn-line);
+  box-shadow:
+    var(--shadow-soft),
+    inset 0 0 0 1px var(--warn-line);
 }
 .report-notice {
   gap: 8px;
@@ -1731,7 +1738,6 @@ details.src ul {
   font-weight: 400;
 }
 
-
 /* A standards profile (#79): which standard a check or a range came from. */
 .check-standard {
   display: block;
@@ -1955,7 +1961,9 @@ body.map-page {
     max-width: min(640px, calc(100% - var(--lw) - var(--rw) - var(--pad) * 2));
     width: max-content;
     margin: 0;
-    box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--warn-line);
+    box-shadow:
+      var(--shadow-soft),
+      inset 0 0 0 1px var(--warn-line);
   }
   body:has(main.stage):not(:has(.panel)) > div > .shell-notice {
     --lw: 0px;
@@ -1987,7 +1995,9 @@ body.map-page {
 }
 @media (min-width: 900px) {
   body:has(main.stage) > div > .shell-notice.fork-notice {
-    box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--accent-line);
+    box-shadow:
+      var(--shadow-soft),
+      inset 0 0 0 1px var(--accent-line);
   }
 }
 .fork-notice p {
