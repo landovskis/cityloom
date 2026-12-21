@@ -260,6 +260,11 @@ impl Field {
         self.builtin().map(|b| (b / 2, b * 2))
     }
 
+    /// The one-value figure of `FORM` whose `figure_id` is `id`, if a profile sets one.
+    pub fn of_figure(id: &str) -> Option<Field> {
+        Field::FORM.into_iter().find(|f| f.figure_id() == id)
+    }
+
     /// The figure's id in the table of the figures the rules read (`shared::sources::FIGURES`).
     pub fn figure_id(self) -> &'static str {
         let key = self.key();
@@ -857,6 +862,20 @@ pub fn active_name() -> Option<String> {
     current().map(|a| a.name.clone())
 }
 
+/// Which standard the checks use, as the street page's Profiles row says it: the profile in force by name, else the built-in set.
+pub fn in_force() -> Said {
+    match active_name() {
+        Some(name) => Said::new("standards-active-profile").with("name", Arg::Text(name)),
+        None => Said::new("standards-active-builtin"),
+    }
+}
+
+/// The ids (`Field::figure_id`) of those of `fields` the profile in force sets apart from the built-in figures.
+pub fn set_apart(fields: &[Field]) -> Vec<&'static str> {
+    let s = standards();
+    fields.iter().filter(|&&f| s.figure(f) != f.builtin()).map(|f| f.figure_id()).collect()
+}
+
 /// The figures in force: the profile's, else the built-in set.
 pub fn standards() -> Standards {
     current().map_or_else(Standards::default, |a| a.standards.clone())
@@ -1030,6 +1049,36 @@ mod tests {
         assert_eq!(said.args[0], ("name", Arg::Text("City of X".into())));
         assert_eq!(said.args[1], ("value", Arg::Length(3500)));
         assert_eq!(said.args[2], ("builtin", Arg::Length(ACCESS_LANE_MM)));
+    }
+
+    #[test]
+    fn in_force_says_the_profile_or_the_built_in_standards_as_the_profiles_row_does() {
+        assert_eq!(super::in_force(), Said::new("standards-active-builtin"));
+        let _guard = activate_for_test("City of X", Standards::default());
+        assert_eq!(super::in_force(), Said::new("standards-active-profile").with("name", Arg::Text("City of X".into())));
+        for (locale, text) in [
+            (crate::shared::i18n::Locale::En, "The checks use the standard \"City of X\"."),
+            (crate::shared::i18n::Locale::FrCa, "Les vérifications utilisent la norme « City of X »."),
+        ] {
+            let said = crate::shared::said::say_now(&crate::i18n_for(locale), crate::shared::units::Units::Metres, &super::in_force());
+            assert_eq!(said.replace(['\u{a0}', '\u{202f}'], " "), text);
+        }
+    }
+
+    #[test]
+    fn set_apart_names_only_the_figures_the_profile_in_force_changes() {
+        let fields = [Field::AccessLane, Field::CrossingClearance, Field::StopJunctionClear];
+        assert!(set_apart(&fields).is_empty(), "no profile");
+        {
+            let _guard = activate_for_test("Same", Standards::default());
+            assert!(set_apart(&fields).is_empty(), "a profile of the built-in figures sets nothing apart");
+        }
+        let mut s = Standards { curb_crossing_clearance_mm: 8_000, ..Standards::default() };
+        s.stops.junction_clear_mm = 7_000;
+        let _guard = activate_for_test("Clear", s);
+        assert_eq!(set_apart(&fields), ["crossing-clearance", "stop-junction-clear"]);
+        assert_eq!(Field::of_figure("crossing-clearance"), Some(Field::CrossingClearance));
+        assert_eq!(Field::of_figure("curb-parking"), None, "a figure no profile sets");
     }
 
     #[test]
