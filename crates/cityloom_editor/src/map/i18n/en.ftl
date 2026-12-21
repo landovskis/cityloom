@@ -24,6 +24,10 @@ map-view-tools = Map view
 map-zoom-out = Zoom out
 map-zoom-in = Zoom in
 map-whole-city = Whole city
+# The switch of the streets drawn in plan: as imported from OpenStreetMap, or as changed.
+map-design = Street design
+map-design-before = Before
+map-design-after = After
 map-places = Places
 map-junctions = Junctions
 map-streets-heading = Streets
@@ -74,6 +78,7 @@ map-label-street-programme = { $street }, { $ends }, { $width } wide, { $program
 map-label-street-zones-programme = { $street }, { $ends }, { $width } wide, { $zones }, { $programme }.
 # `pieces` names a street's pieces: a comma between pieces, a semicolon between stretches.
 map-label-pieces = Pieces, left to right: { $pieces }.
+map-label-pieces-before = Pieces before the change, left to right: { $pieces }.
 map-needs-attention = Needs attention: { $failing }.
 map-changed = Changed.
 map-opens-junction = Opens the junction plan.
@@ -117,6 +122,7 @@ map-place-failing = Checks that fail
 map-place-ok = Every check passes.
 # A street's pieces, listed for each stretch of it with one layout.
 map-place-pieces = Pieces, left to right
+map-place-pieces-before = Pieces before the change, left to right
 map-place-stretch = From { $from } to { $to }
 map-place-piece = { $kind }: { $width }
 

@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::city::model::{CityView, EdgeView, NodeView};
 use crate::city::projection::Projection;
+use crate::map::vm::{Design, stretches};
 use crate::restriction::model::{LonLat, Restriction};
 use crate::shared::catalogue::Side;
 
@@ -543,15 +544,15 @@ fn meeting_trims(v: &CityView) -> BTreeMap<u32, i32> {
 }
 
 /// The pieces of every street as a FeatureCollection of polygons along it, one for each piece of each stretch
-/// (`EdgeView::stretches`), saying its street (`hot`, `s-<uid>`), its `kind`, its width (`width_m`) and its stretch
+/// in `design` (`EdgeView::stretches` after the change, `EdgeView::imported` before it), saying its street (`hot`, `s-<uid>`), its `kind`, its width (`width_m`) and its stretch
 /// (`stretch`, from 0). A street's pieces stop short of a junction and of a meeting of three or more.
-pub fn pieces(v: &CityView, p: &Projection) -> String {
+pub fn pieces(v: &CityView, p: &Projection, design: Design) -> String {
     let trims = meeting_trims(v);
     let trim = |node: u32, at_junction: i32| trims.get(&node).copied().unwrap_or(at_junction);
     let mut features: Vec<Value> = Vec::new();
     for e in &v.edges {
         let (start, end) = (trim(e.a, e.trim_a_mm), e.length_mm - trim(e.b, e.trim_b_mm));
-        for (i, s) in e.stretches.iter().enumerate() {
+        for (i, s) in stretches(e, design).iter().enumerate() {
             let (from, to) = (s.from_mm.max(start), s.to_mm.min(end));
             if from >= to {
                 continue;
@@ -1649,7 +1650,7 @@ mod tests {
     /// The pieces of `v`: each feature's properties and its ring, in metres east and north of `origin`.
     fn drawn_pieces(v: &crate::city::model::CityView, p: &Projection, origin: [i32; 2]) -> Vec<(Value, Vec<[f64; 2]>)> {
         let to_m = metres_from(p, origin);
-        let fc = parse(&pieces(v, p));
+        let fc = parse(&pieces(v, p, Design::After));
         assert_eq!(fc["type"], "FeatureCollection");
         fc["features"]
             .as_array()
@@ -1787,6 +1788,25 @@ mod tests {
             vec![PieceStretch { from_mm: 0, to_mm: 20_000, pieces: lane() }, PieceStretch { from_mm: 20_000, to_mm: length, pieces: lane() }];
         let left: Vec<Value> = drawn_pieces(&v, &p, [0, 0]).into_iter().map(|(q, _)| q["stretch"].clone()).collect();
         assert_eq!(left, [json!(1)]);
+    }
+
+    #[test]
+    fn the_pieces_before_the_change_are_the_imported_ones() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        let length = v.edges[0].length_mm;
+        v.edges[0].stretches = vec![PieceStretch { from_mm: 0, to_mm: length, pieces: vec![PieceView { kind: "bike", offset_mm: 0, width_mm: 2_000 }] }];
+        v.edges[0].imported = vec![PieceStretch { from_mm: 0, to_mm: length, pieces: vec![PieceView { kind: "travel", offset_mm: 0, width_mm: 3_000 }] }];
+        let kinds = |design| -> Vec<(Value, Value)> {
+            parse(&pieces(&v, &p, design))["features"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|f| (f["properties"]["kind"].clone(), f["properties"]["width_m"].clone()))
+                .collect()
+        };
+        assert_eq!(kinds(Design::After), [(json!("bike"), json!(2.0))]);
+        assert_eq!(kinds(Design::Before), [(json!("travel"), json!(3.0))]);
     }
 
     use crate::street::model::{MapStop, MapUse, StopKind, Use};
