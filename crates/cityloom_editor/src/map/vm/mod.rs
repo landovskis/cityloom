@@ -1225,6 +1225,10 @@ impl MapVm {
                 if self.zoom.get_untracked() != Some(zoom) {
                     self.zoom.set(Some(zoom));
                 }
+                // Before is in force only while its switch is there to say so and take it back
+                if zoom < f64::from(style::PIECES_MIN_ZOOM) {
+                    self.choose_design(Design::After);
+                }
             }
         }
     }
@@ -1472,7 +1476,7 @@ impl MapVm {
     }
 
     /// Whether the page offers the choice of design: only from the zoom where the streets are drawn as their pieces.
-    /// Watched.
+    /// Farther out the design goes back to After. Watched.
     pub fn offers_design(&self) -> bool {
         self.zoom.get().is_some_and(|z| z >= f64::from(style::PIECES_MIN_ZOOM))
     }
@@ -3908,6 +3912,22 @@ mod tests {
             zoomed(&mapper, zoom);
             assert_eq!(vm.offers_design(), offered, "zoom {zoom}");
         }
+    }
+
+    #[test]
+    fn zooming_out_past_the_pieces_goes_back_to_after() {
+        let (vm, mapper) = two_layouts_vm();
+        mapper.say(COVERING);
+        zoomed(&mapper, 18.0);
+        vm.choose_design(Design::Before);
+        zoomed(&mapper, 17.5);
+        assert_eq!(vm.design(), Design::Before, "still where the switch is");
+        zoomed(&mapper, 16.9);
+        assert_eq!(vm.design(), Design::After);
+        let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
+        assert_eq!(mapper.pieces().1, overlay::pieces(&view, &projection, Design::After));
+        zoomed(&mapper, 18.0);
+        assert_eq!(vm.design(), Design::After, "not chosen again by zooming in");
     }
 
     #[test]
