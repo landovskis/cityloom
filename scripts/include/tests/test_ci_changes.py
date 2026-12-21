@@ -1064,6 +1064,13 @@ class Deploy(unittest.TestCase):
             with self.subTest(f):
                 self.assertFalse(ci_changes.deploys([f]))
 
+    def test_the_design_system_sync_is_no_input(self):
+        # sync-design-system.sh is run by hand to copy the brand stylesheets into web/design-system/, which is served;
+        # no deploy step runs the script itself, so a change to it alone deploys nothing.
+        self.assertFalse(ci_changes.served("scripts/sync-design-system.sh"))
+        self.assertTrue(any(ci_changes.glob(p, "scripts/sync-design-system.sh") for p in ci_changes.NOT_SERVED))
+        self.assertTrue(ci_changes.deploys(["web/design-system/cityloom.css"]))
+
     def test_every_tracked_file_is_classified(self):
         def known(f: str) -> bool:
             return ci_changes.served(f) or any(ci_changes.glob(p, f) for p in ci_changes.NOT_SERVED + ci_changes.CARVED_OUT)

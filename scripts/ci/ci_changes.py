@@ -115,6 +115,7 @@ NOT_SERVED = (
     "scripts/e2e-archive.sh",
     "scripts/check-version.sh",
     "scripts/pin-server.sh",
+    "scripts/sync-design-system.sh",  # run by hand; what it copies, web/design-system/, is the input
     "sonar-project.properties",
     "rustfmt.toml",
     ".prettierrc.json",
