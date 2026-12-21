@@ -2,8 +2,8 @@
 //! verified whose value in CityLoom is not the value recorded for it fails. It is here, at the crate's root, because
 //! `shared` uses no slice, and in one place so that a figure no slice gives a value for fails too.
 
-use crate::junction::model::ISLAND_MM;
 use crate::junction::model::read_model::{MAX_STAGE_MM, RAMP_MM};
+use crate::junction::model::{ISLAND_MIN_ROAD_MM, ISLAND_MM};
 use crate::shared::sources::{FIGURES, Figure, Value};
 use crate::standards::model::{Field, Measure};
 use crate::street::model::{BIKE_TAPER, LANE_ADDED, MERGE_FAST_HUNDREDTHS, MERGE_SLOW, Use, UseExt};
@@ -40,21 +40,24 @@ fn built_in() -> Vec<(&'static str, Value)> {
             ("taper-bike", Value::Number(BIKE_TAPER)),
             ("crossing-stage", Value::Length(MAX_STAGE_MM)),
             ("refuge-island", Value::Length(ISLAND_MM)),
+            ("refuge-road", Value::Length(ISLAND_MIN_ROAD_MM)),
             ("junction-ramp", Value::Length(RAMP_MM as i32)),
         ])
         .collect()
 }
 
-/// The verified figures whose recorded value is not CityLoom's, or that CityLoom has no value for.
-fn differing(figures: &[Figure]) -> Vec<&'static str> {
+/// The verified figures whose recorded value is not CityLoom's, each with the value recorded and CityLoom's (none when
+/// it has none).
+fn differing(figures: &[Figure]) -> Vec<(&'static str, Value, Option<Value>)> {
     let built_in = built_in();
     let ours = |id: &str| built_in.iter().find(|(i, _)| *i == id).map(|(_, v)| *v);
-    figures.iter().filter(|f| f.verified.is_some_and(|v| ours(f.id) != Some(v.value))).map(|f| f.id).collect()
+    figures.iter().filter_map(|f| f.verified.map(|v| (f.id, v.value, ours(f.id)))).filter(|(_, recorded, ours)| *ours != Some(*recorded)).collect()
 }
 
 #[test]
 fn a_verified_figure_has_the_value_recorded_for_it() {
-    assert_eq!(differing(FIGURES), [""; 0], "the value CityLoom uses is not the one these were verified with: check them against their documents again");
+    let differing = differing(FIGURES);
+    assert!(differing.is_empty(), "check these against their documents again (figure, value recorded, value CityLoom uses): {differing:?}");
 }
 
 #[test]
@@ -75,7 +78,14 @@ fn a_figure_that_differs_from_its_record_in_value_or_in_kind_is_found() {
         let f = FIGURES.iter().find(|f| f.id == id).unwrap();
         Figure { verified, ..*f }
     };
-    assert_eq!(differing(&[record("door-buffer", Value::Length(500)), record("taper-bike", Value::Number(5))]), [""; 0]);
+    assert_eq!(differing(&[record("door-buffer", Value::Length(500)), record("taper-bike", Value::Number(5))]), []);
     let wrong = [record("door-buffer", Value::Length(600)), record("taper-bike", Value::Length(5)), record("target-speed", Value::Speed(30))];
-    assert_eq!(differing(&wrong), ["door-buffer", "taper-bike", "target-speed"]);
+    assert_eq!(
+        differing(&wrong),
+        [
+            ("door-buffer", Value::Length(600), Some(Value::Length(500))),
+            ("taper-bike", Value::Length(5), Some(Value::Number(5))),
+            ("target-speed", Value::Speed(30), None),
+        ]
+    );
 }

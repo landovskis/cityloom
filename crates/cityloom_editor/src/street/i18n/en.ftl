@@ -868,7 +868,10 @@ cmp-plan-label = Plan of the street
 # Of a Verified rule, one line for a figure: its value, the document, where in it, and the day it was checked.
 src-confidence-verified = named, figures verified
 src-confidence-profile = set by the standards profile
-src-applies-profile = The standards profile in force sets this figure. CityLoom's own is a placeholder with no source.
+src-applies-profile = The standards profile in force sets figures of this rule. CityLoom's built-in figures are placeholders with no source.
+src-applies-profile-cited = The standards profile in force sets figures of this rule. What follows is about CityLoom's built-in figures, not the profile's. { $applies }
+src-figures-profile = Figures the profile sets
+src-figures-verified = Figures checked
 src-figure-verified = { $figure }: { $value }, { $title }, { $place }; checked on { $date }
 src-figure-profile = { $figure }: set by the profile in force
 src-place-section = § { $number }
@@ -897,4 +900,5 @@ src-figure-taper-added-over = Taper ratio of an added lane, over 60 km/h
 src-figure-taper-bike = Taper ratio of a bike lane
 src-figure-crossing-stage = Longest crossing in one stage
 src-figure-refuge-island = Refuge island width
+src-figure-refuge-road = Narrowest roadway that can have a refuge island
 src-figure-junction-ramp = Ramp of a raised crossing at a junction

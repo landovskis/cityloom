@@ -868,7 +868,10 @@ cmp-plan-label = Plan de la rue
 # D’une règle vérifiée, une ligne par chiffre : sa valeur, le document, l’endroit et le jour de la vérification.
 src-confidence-verified = citée, chiffres vérifiés
 src-confidence-profile = chiffres fixés par le profil de normes
-src-applies-profile = Le profil de normes en vigueur fixe ce chiffre. Celui de CityLoom est provisoire et sans source.
+src-applies-profile = Le profil de normes en vigueur fixe des chiffres de cette règle. Les chiffres de base de CityLoom sont provisoires et sans source.
+src-applies-profile-cited = Le profil de normes en vigueur fixe des chiffres de cette règle. Ce qui suit porte sur les chiffres de base de CityLoom, et non sur ceux du profil. { $applies }
+src-figures-profile = Chiffres fixés par le profil
+src-figures-verified = Chiffres vérifiés
 src-figure-verified = { $figure } : { $value }, { $title }, { $place }; vérifié le { $date }
 src-figure-profile = { $figure } : fixé par le profil en vigueur
 src-place-section = § { $number }
@@ -900,4 +903,5 @@ src-figure-taper-added-over = Rapport de l’empattement d’une voie ajoutée, 
 src-figure-taper-bike = Rapport de l’empattement d’une bande cyclable
 src-figure-crossing-stage = Plus longue traversée en une étape
 src-figure-refuge-island = Largeur de l’îlot refuge
+src-figure-refuge-road = Largeur minimale de la chaussée pour un îlot refuge
 src-figure-junction-ramp = Rampe d’une traversée surélevée à une intersection

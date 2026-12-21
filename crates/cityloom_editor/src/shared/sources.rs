@@ -6,8 +6,8 @@
 //! A rule names the figures it reads (`FIGURES`), and a figure is checked one by one: its `Verification` records the
 //! document, where in it, its value there and the day. A rule is Verified only when every figure it reads is; until
 //! then an entry that names a source records where a formula was taken from, not that CityLoom has checked its figures
-//! against it (`Confidence::Unchecked`). A figure the standards profile in force sets makes its rules `Profile`. No
-//! figure is verified yet. Nothing of a document is kept here but the value and the number of the section.
+//! against it (`Confidence::Unchecked`). A figure the standards profile in force sets makes its rules `Profile`.
+//! Nothing of a document is kept here but the value and the number of the section.
 
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::said::{Arg, Said, say, say_now};
@@ -217,6 +217,7 @@ pub const FIGURES: &[Figure] = &[
     figure("taper-bike", "src-figure-taper-bike"),
     figure("crossing-stage", "src-figure-crossing-stage"),
     figure("refuge-island", "src-figure-refuge-island"),
+    figure("refuge-road", "src-figure-refuge-road"),
     // The junction's own ramp, which is not the street's `ramp`. It is drawn, and no rule reads it.
     figure("junction-ramp", "src-figure-junction-ramp"),
 ];
@@ -264,7 +265,7 @@ const ENTRIES: &[Entry] = &[
         &["crossing-clearance"],
     ),
     entry("curb-near", "jn-check-curb-near", "src-applies-parking-setback", &["mtq-t1-c14", "mtq-t1-d14", "mtl-degagement"], &["crossing-clearance"]),
-    entry("crossing", "jn-check-crossing", "src-applies-refuge", &["mtq-t1-c8", "mtl-ilot"], &["crossing-stage", "refuge-island"]),
+    entry("crossing", "jn-check-crossing", "src-applies-refuge", &["mtq-t1-c8", "mtl-ilot"], &["crossing-stage", "refuge-island", "refuge-road"]),
     entry(
         "green-sightline",
         "check-label-green-sightline",
@@ -346,16 +347,19 @@ fn cite(figures: &[Figure], rule: &'static str, overridden: &[&'static str]) -> 
         (Some(_), Some(lines)) => (Confidence::Verified, lines),
         (Some(_), None) => (Confidence::Unchecked, Vec::new()),
     };
+    let by_profile = confidence == Confidence::Profile;
     let applies = match entry {
-        Some(e) => e.applies,
-        None if confidence == Confidence::Profile => "src-applies-profile",
-        None => "src-applies-placeholder",
+        // The entry's words compare CityLoom's own figures with the source, so they say that they are not the profile's.
+        Some(e) if by_profile => Said::new("src-applies-profile-cited").with("applies", Arg::Msg(e.applies)),
+        Some(e) => Said::new(e.applies),
+        None if by_profile => Said::new("src-applies-profile"),
+        None => Said::new("src-applies-placeholder"),
     };
     let sources = entry.map_or(&[][..], |e| e.sources).iter().map(|id| {
         let s = source(id);
         SourceView { title: s.title, publisher: s.publisher, jurisdiction: Said::new(s.jurisdiction), url: s.url }
     });
-    Citation { rule, confidence, applies: Said::new(applies), sources: sources.collect(), figures }
+    Citation { rule, confidence, applies, sources: sources.collect(), figures }
 }
 
 /// A checked figure: its value in the document, where it stands there and the day it was checked.
@@ -599,6 +603,24 @@ mod tests {
         let c = cite(FIGURES, "green-spacing", &["tree-spacing-s", "tree-spacing-l"]);
         assert_eq!((c.confidence, c.figures.len()), (Confidence::Profile, 2));
         assert_eq!(c.applies, Said::new("src-applies-profile"));
+    }
+
+    /// The rules Verified by `figures` whose words still call a figure a placeholder, in either language.
+    fn called_placeholders(figures: &[Figure]) -> Vec<&'static str> {
+        use crate::shared::i18n::Locale;
+        let says = |rule, locale, word: &str| {
+            let n = note_from(figures, rule, &[], &crate::i18n_for(locale), Units::Metres);
+            n.confidence == Confidence::Verified && n.applies.contains(word)
+        };
+        cited().map(|(rule, _)| rule).filter(|&rule| says(rule, Locale::En, "placeholder") || says(rule, Locale::FrCa, "provisoire")).collect()
+    }
+
+    #[test]
+    fn the_words_of_a_verified_rule_do_not_call_its_figures_placeholders() {
+        assert_eq!(called_placeholders(FIGURES), [""; 0], "these are Verified: write their src-applies-* message again, in both languages");
+        // The check itself finds such words: a refuge island's say that its figures are placeholders, a door buffer's do not.
+        let all = checked(&["crossing-stage", "refuge-island", "refuge-road", "door-buffer"], "mtq-t1-c15", Value::Number(1));
+        assert_eq!(called_placeholders(&all), ["crossing"]);
     }
 
     #[test]
