@@ -896,13 +896,16 @@ const piecesDrawn = (page: Page, theme: "light" | "dark") =>
     return [...new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f: any) => f.properties.hot))] as string[];
   }, `pieces-fill-${theme}`);
 
-/** Goes to zoom `z` about a street the view then holds whole and the pointer can reach, and presses it. Says its id. */
-async function pressStreetAt(page: Page, z: number) {
+/** Goes to zoom `z` about a street the view then holds whole and the pointer can reach (street `only`, if named), and
+ *  presses it. Says its id. */
+async function pressStreetAt(page: Page, z: number, only?: string) {
   // the page fits the whole city again, when its panels change, until the person has moved the map themself
   await mapStill(page);
   await page.locator("#zoom-in").click();
   await mapStill(page);
-  const all = (await features(page, "places")).filter((f: any) => f.type === "LineString");
+  const all = (await features(page, "places")).filter(
+    (f: any) => f.type === "LineString" && (!only || f.properties.hot === only),
+  );
   for (const street of all) {
     const line = street.coordinates;
     const mid = [(line[0][0] + line[line.length - 1][0]) / 2, (line[0][1] + line[line.length - 1][1]) / 2];
@@ -1009,6 +1012,80 @@ test.describe("the pieces of the streets on the map", () => {
     // one the view holds whole is not
     const whole = await pressStreetAt(page, 18);
     await expect.poll(() => editable(whole)).toBe(true);
+  });
+});
+
+// ---- Before / After ---------------------------------------------------------------------------------------------
+
+/** Makes the first street of the map pedestrian on its page and goes back to the map. Says its id. */
+async function pedestrianStreet(page: Page) {
+  const href = await openStreet(page);
+  await transform(page, ".ped-item", "ped");
+  await page.goto("/map.html"); // leaving the page keeps what was waiting to be kept
+  await mapReady(page);
+  return `s-${href.split("=")[1]}`;
+}
+
+/** The pieces the map was given for a street, as kind and width. */
+const kindsOf = async (page: Page, hot: string) =>
+  (await piecesOf(page, hot)).map((p: any) => `${p.kind} ${p.width_m}`);
+
+test.describe("Before and After on the map", () => {
+  test("the switch shows from zoom 17, is worked by keyboard and changes the pieces and their list", async ({
+    page,
+  }) => {
+    const hot = await pedestrianStreet(page);
+    const after = await kindsOf(page, hot);
+    const group = page.getByRole("radiogroup", { name: "Street design" });
+    await expect(group).toHaveCount(0); // the whole city is farther out than the pieces
+    await pressStreetAt(page, 18, hot);
+    await expect(group).toBeVisible();
+    const [before, afterRadio] = [
+      group.getByRole("radio", { name: "Before" }),
+      group.getByRole("radio", { name: "After" }),
+    ];
+    await expect(afterRadio).toBeChecked();
+    await expect(before).not.toBeChecked();
+    await expect(page.locator("#map-place-pieces")).toHaveText("Pieces, left to right");
+    const listed = await page.locator("ul.map-place-pieces li").allTextContents();
+    // by keyboard: the chosen one is the tab stop, an arrow moves the choice
+    await afterRadio.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(before).toBeChecked();
+    await expect(before).toBeFocused();
+    await expect.poll(() => kindsOf(page, hot)).not.toEqual(after);
+    const imported = await kindsOf(page, hot);
+    await expect(page.locator("#map-place-pieces")).toHaveText("Pieces before the change, left to right");
+    await expect(page.locator("ul.map-place-pieces li")).toHaveCount(imported.length);
+    expect(await page.locator("ul.map-place-pieces li").allTextContents()).not.toEqual(listed);
+    await page.keyboard.press("ArrowRight");
+    await expect(afterRadio).toBeChecked();
+    await expect.poll(() => kindsOf(page, hot)).toEqual(after);
+    await expect(page.locator("ul.map-place-pieces li")).toHaveText(listed);
+    // the attribution stands clear of it
+    const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
+    expect(overlaps(await box(".maplibregl-ctrl-attrib"), await box("#map-tools-slot"))).toBe(false);
+    // farther out it goes again
+    await page.evaluate(() => (window as any).cityloomMap.jumpTo({ zoom: 16.5 }));
+    await mapStill(page);
+    await expect(group).toHaveCount(0);
+  });
+
+  test("it works read-only and in French", async ({ page }) => {
+    const hot = await pedestrianStreet(page);
+    const after = await kindsOf(page, hot);
+    await page.evaluate(() => localStorage.setItem("cityloom-lang", "fr-CA"));
+    await page.goto("/map.html?project=first&view=1");
+    await mapReady(page);
+    await pressStreetAt(page, 18, hot);
+    const group = page.getByRole("radiogroup", { name: "Aménagement des rues" });
+    await group.getByRole("radio", { name: "Avant" }).click();
+    await expect(group.getByRole("radio", { name: "Avant" })).toBeChecked();
+    await expect.poll(() => kindsOf(page, hot)).not.toEqual(after);
+    await expect(page.locator("#map-place-pieces")).toHaveText("Éléments avant le changement, de gauche à droite");
+    await group.getByRole("radio", { name: "Après" }).click();
+    await expect.poll(() => kindsOf(page, hot)).toEqual(after);
+    await expect(live(page)).not.toContainText("lecture seule");
   });
 });
 
