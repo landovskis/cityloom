@@ -1353,7 +1353,8 @@ impl MapVm {
         e.stretches.iter().map(|s| PieceList { heading: (e.stretches.len() > 1).then(|| heading(s)), items: s.pieces.iter().map(item).collect() }).collect()
     }
 
-    /// The traffic calming of the street shown, each element where it lies, as the map draws it; none for a junction.
+    /// The traffic calming of the street shown, each element where it lies (from the street's first end, as the map
+    /// lays it, also one under a junction's ground, which the map does not draw); none for a junction.
     /// Watched.
     pub fn picked_calming(&self) -> Vec<String> {
         let Some(Hot::Street(uid)) = self.picked().as_deref().and_then(parse_hot) else { return Vec::new() };

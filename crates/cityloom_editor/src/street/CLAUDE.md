@@ -199,7 +199,8 @@ Row/selection/drag/strip code is shared with stops and calming: `street/vm/row.r
 - The 2.5D: `ShownCalming::drawn` is `whole` for a filter; `iso/calming.rs`'s `Filter` and `Laid::filters` are laid across `filter_across`, the span of the motor pieces (`catalogue::is_motor`) among the lifted ones, so a bike lane or sidewalk beside them is left clear; `scene/raised.rs`'s `filter` draws an `iso-filter` group (name as title, no `data-uid`, planting like a build-out) ordered among the raised boxes, with no ramp and no ramp shade; the label counts them apart (`svg-iso-filter`).
 - **Saved** as `FILTER_VERSION` 15 (`CHICANE_VERSION` + 1) only while a street record holds a filter (`holds_filter`, the first rule of `version_for`); chicanes, tables and crossings alone keep 14 and 12. Known limits: street-level only, no network model, so nothing says what a filter does to motor connectivity (no routing, no cut-off streets; a separate issue); a filter on a street with a bike lane between two motor lanes is drawn across it; one near a junction is judged on the street page only. All its figures are placeholders, UNVERIFIED.
 - Figures UNVERIFIED (every chicane figure too): table height 150 mm and ramp 1.2 m (Montréal's raised-crossing sheet: 150 mm, 12.5 % ramps), minimum 6 m with 3 m plateau, 50 km/h, 5 m from a stop and from the junction, default 7 m, zebra bars 400 mm.
-- Known limits: no map overlay; no junction awareness (an element near a junction is drawn and judged on the street page only); no plan drawing; the ramps' shade is one filter for every material.
+- The map draws them from zoom 17 and lists them in a street's details (`map/CLAUDE.md`, Traffic calming on the map).
+- Known limits: no junction awareness (an element near a junction is drawn and judged on the street page only); no plan drawing; the ramps' shade is one filter for every material.
 
 ## Pedestrian streets, Transform dialog, templates
 
