@@ -2316,6 +2316,21 @@ mod tests {
     }
 
     #[test]
+    fn the_report_names_the_stored_profile_and_marks_the_rules_whose_figures_it_sets() {
+        let _restore = crate::standards::model::Restore;
+        let (vm, _, storage) = vm();
+        let text = |vm: &MapVm| format!("{:?}", vm.report_data().pages);
+        let set_by = "Source: set by the standards profile";
+        assert!(text(&vm).contains("The checks use the built-in standards.") && !text(&vm).contains(set_by));
+        keep_profile(&storage, "Wide", 4_000);
+        vm.reload();
+        let report = text(&vm);
+        assert!(report.contains(r#"The checks use the standard \"Wide\"."#), "on the cover");
+        let access = &report[report.find("Room for emergency vehicles").expect("the access rule's sources")..];
+        assert!(access[..access.find("Heading").unwrap_or(access.len())].contains(set_by), "{access}");
+    }
+
+    #[test]
     fn a_map_opened_on_a_stored_profile_checks_by_it_from_the_start() {
         let _restore = crate::standards::model::Restore;
         let (ports, _, storage) = test_ports();

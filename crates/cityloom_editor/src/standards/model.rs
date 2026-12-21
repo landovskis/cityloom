@@ -260,11 +260,6 @@ impl Field {
         self.builtin().map(|b| (b / 2, b * 2))
     }
 
-    /// The one-value figure of `FORM` whose `figure_id` is `id`, if a profile sets one.
-    pub fn of_figure(id: &str) -> Option<Field> {
-        Field::FORM.into_iter().find(|f| f.figure_id() == id)
-    }
-
     /// The figure's id in the table of the figures the rules read (`shared::sources::FIGURES`).
     pub fn figure_id(self) -> &'static str {
         let key = self.key();
@@ -1077,8 +1072,6 @@ mod tests {
         s.stops.junction_clear_mm = 7_000;
         let _guard = activate_for_test("Clear", s);
         assert_eq!(set_apart(&fields), ["crossing-clearance", "stop-junction-clear"]);
-        assert_eq!(Field::of_figure("crossing-clearance"), Some(Field::CrossingClearance));
-        assert_eq!(Field::of_figure("curb-parking"), None, "a figure no profile sets");
     }
 
     #[test]

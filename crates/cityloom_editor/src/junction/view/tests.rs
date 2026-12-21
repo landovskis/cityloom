@@ -4145,7 +4145,15 @@ fn the_checks_say_which_standard_is_in_force() {
 
 #[test]
 fn opening_the_junction_page_puts_the_stored_profile_in_force() {
+    /// Puts the sync's hub back however the test ends.
+    struct HubReset;
+    impl Drop for HubReset {
+        fn drop(&mut self) {
+            crate::sync::hub::reset();
+        }
+    }
     crate::sync::hub::reset();
+    let _hub = HubReset;
     let _restore = crate::standards::model::Restore;
     let t = crate::shared::ports::test_ports_full();
     assert_eq!(crate::project::ProjectStore::new(t.ports.storage.clone()).create("P").unwrap().id, "p1");
@@ -4156,7 +4164,6 @@ fn opening_the_junction_page_puts_the_stored_profile_in_force() {
     *t.page.path.borrow_mut() = "/intersection.html?junction=999&project=p1".into();
     let _ = crate::junction::open_junction_in(t.ports.clone(), 999);
     assert_eq!(crate::standards::model::active_name().as_deref(), Some("Clear"), "in force before any junction is read");
-    crate::sync::hub::reset();
 }
 
 #[test]
