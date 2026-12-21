@@ -84,6 +84,18 @@ pub fn one_way_bike_lanes(lanes: &[Lane]) -> Vec<Lane> {
 /// inside the piece's width): the buffer's width goes to the piece, up to its maximum. Any other curb buffer is a
 /// `buffer`.
 pub fn pieces(lanes: &[Lane]) -> Vec<Piece> {
+    pieces_of(lanes).into_iter().map(|(p, _)| p).collect()
+}
+
+/// For each of `pieces(lanes)`, in order, the lanes it was made of, by their index in `lanes`: its own, and the curb
+/// it took in (a curb shared with the buffer left past the piece's maximum, or with the road lane given what was too
+/// little for a buffer, is a lane of both).
+pub fn piece_lanes(lanes: &[Lane]) -> Vec<Vec<usize>> {
+    pieces_of(lanes).into_iter().map(|(_, of)| of).collect()
+}
+
+/// `pieces` with the lanes each was made of (`piece_lanes`).
+fn pieces_of(lanes: &[Lane]) -> Vec<(Piece, Vec<usize>)> {
     let is_curb = |l: &Lane| l.kind == LaneKind::Buffer && l.buffer_type == Some(BufferType::Curb);
     // the curb at `i` belongs to the bike lane or sidewalk on one side when a road lane is on the other
     let owner = |i: usize| -> Option<usize> {
@@ -101,6 +113,7 @@ pub fn pieces(lanes: &[Lane]) -> Vec<Piece> {
         .collect();
     let buffer_min_mm = kind_index("buffer").map_or(0, |k| KINDS[k].min_mm);
     let mut merged: Vec<Lane> = lanes.to_vec();
+    let mut made_of: Vec<Vec<usize>> = (0..lanes.len()).map(|i| vec![i]).collect();
     let mut gone = vec![false; lanes.len()];
     for i in (0..lanes.len()).filter(|&i| is_curb(&lanes[i])) {
         if let Some(owner) = owner(i) {
@@ -108,12 +121,17 @@ pub fn pieces(lanes: &[Lane]) -> Vec<Piece> {
             let taken = width_mm.min(room[owner]);
             room[owner] -= taken;
             merged[owner].width_m += f64::from(taken) / 1000.0;
+            if taken > 0 {
+                made_of[owner].push(i);
+            }
             let rest = width_mm - taken;
             if rest == 0 {
                 gone[i] = true;
             } else if rest < buffer_min_mm {
                 // too little for a buffer: the road lane beside the curb takes it, so the street keeps its width
-                merged[2 * i - owner].width_m += f64::from(rest) / 1000.0;
+                let road = 2 * i - owner;
+                merged[road].width_m += f64::from(rest) / 1000.0;
+                made_of[road].push(i);
                 gone[i] = true;
             } else {
                 // what is past the maximum stays beside the piece as a buffer
@@ -121,7 +139,16 @@ pub fn pieces(lanes: &[Lane]) -> Vec<Piece> {
             }
         }
     }
-    merged.iter().zip(&gone).filter(|(_, gone)| !**gone).map(|(l, _)| piece(l)).collect()
+    merged
+        .iter()
+        .zip(made_of)
+        .zip(&gone)
+        .filter(|(_, gone)| !**gone)
+        .map(|((l, mut of), _)| {
+            of.sort_unstable();
+            (piece(l), of)
+        })
+        .collect()
 }
 
 fn piece(lane: &Lane) -> Piece {
@@ -234,6 +261,33 @@ mod tests {
         assert_eq!(ids(&[bike(), curb(), sidewalk()]), ["bike", "buffer", "sidewalk"], "no road for the curb to stand against");
         assert_eq!(widths(&[bike(), curb(), sidewalk()]), [1800, 600, 2000]);
         assert_eq!(ids(&[sidewalk(), curb(), bike()]), ["sidewalk", "buffer", "bike"]);
+    }
+
+    fn bike_of(width_m: f64) -> Lane {
+        lane(LaneKind::Bike, Direction::Forward, width_m)
+    }
+
+    #[test]
+    fn each_piece_says_which_lanes_it_was_made_of() {
+        let lanes = [bike(), curb(), driving(), driving(), curb(), lane(LaneKind::Sidewalk, Direction::Forward, 2.0)];
+        assert_eq!(pieces(&lanes).len(), 4, "the two curbs join their pieces");
+        assert_eq!(piece_lanes(&lanes), [vec![0, 1], vec![2], vec![3], vec![4, 5]]);
+        assert_eq!(piece_lanes(&[driving(), bike()]), [vec![0], vec![1]], "a lane of its own is one piece");
+        assert_eq!(piece_lanes(&[]), Vec::<Vec<usize>>::new());
+    }
+
+    #[test]
+    fn a_curb_shared_between_a_piece_and_what_is_left_of_it_is_a_lane_of_both() {
+        // the bike lane takes 200 mm up to its 3 m maximum; 400 mm stay a buffer
+        let past = [bike_of(2.8), curb(), driving()];
+        assert_eq!(ids(&past), ["bike", "buffer", "travel"]);
+        assert_eq!(piece_lanes(&past), [vec![0, 1], vec![1], vec![2]]);
+        // the bike lane takes 500 mm; the 100 mm left, too little for a buffer, go to the road lane beside it
+        let under = [bike_of(2.5), curb(), driving()];
+        assert_eq!(ids(&under), ["bike", "travel"]);
+        assert_eq!(piece_lanes(&under), [vec![0, 1], vec![1, 2]]);
+        // a bike lane at its maximum takes none of it
+        assert_eq!(piece_lanes(&[bike_of(3.0), curb(), driving()]), [vec![0], vec![1], vec![2]]);
     }
 
     #[test]
