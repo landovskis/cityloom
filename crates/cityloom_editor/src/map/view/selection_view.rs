@@ -52,7 +52,7 @@ pub fn SelectedStreets(vm: Rc<MapVm>) -> impl IntoView {
                 streets()
                     .into_iter()
                     .map(|uid| {
-                        let name = vm.with(|v| v.street_label(uid));
+                        let name = vm.with(|v| v.selected_label(uid));
                         let label = vm.with(|v| v.selection_remove_label(&name));
                         view! {
                             <li class="selection-item">
