@@ -21,7 +21,8 @@ pub struct Network {
 }
 
 impl Network {
-    /// The OSM way of this id that a road or a lane was read from; none where the network does not hold it.
+    /// The OSM way of this id that a road or a lane was read from; none where the network does not hold it. `ways`
+    /// is in order of id, each once, as `keep_used_ways` leaves it.
     pub fn source_way(&self, id: i64) -> Option<&SourceWay> {
         self.ways.binary_search_by_key(&id, |w| w.id).ok().map(|i| &self.ways[i])
     }
@@ -29,15 +30,25 @@ impl Network {
     /// Keeps of `ways` only those a road was made from (its `provenance`) or a lane is the track of (its `tracks`),
     /// each once, in order of id.
     pub fn keep_used_ways(&mut self) {
-        let used: BTreeSet<i64> = self
-            .roads
-            .iter()
-            .flat_map(|r| r.provenance.ways().map(|w| w.id).chain(r.zones.iter().flat_map(|z| z.lanes.iter().flat_map(|l| l.tracks.iter().copied()))))
-            .collect();
+        let used = used_way_ids(&self.roads);
         self.ways.retain(|w| used.contains(&w.id));
         self.ways.sort_by_key(|w| w.id);
         self.ways.dedup_by_key(|w| w.id);
     }
+
+    /// Of `ways`, those `roads` were made from or their lanes are the tracks of, in order of id: what a network of
+    /// these roads, taken from this one, keeps.
+    pub fn ways_for(&self, roads: &[Road]) -> Vec<SourceWay> {
+        used_way_ids(roads).into_iter().filter_map(|id| self.source_way(id).cloned()).collect()
+    }
+}
+
+/// The OSM ids of the ways `roads` were made from (their `provenance`) or their lanes are the tracks of.
+fn used_way_ids(roads: &[Road]) -> BTreeSet<i64> {
+    roads
+        .iter()
+        .flat_map(|r| r.provenance.ways().map(|w| w.id).chain(r.zones.iter().flat_map(|z| z.lanes.iter().flat_map(|l| l.tracks.iter().copied()))))
+        .collect()
 }
 
 #[cfg(test)]

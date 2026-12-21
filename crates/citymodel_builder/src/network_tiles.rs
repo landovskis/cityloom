@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-use cityloom_model::{Frame, Network, NetworkTile, NodeId};
+use cityloom_model::{Frame, Network, NetworkTile, NodeId, Road};
 use sha2::{Digest, Sha256};
 
 use crate::metro_index::{Grid, short_checksum};
@@ -79,11 +79,12 @@ pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Ve
                 roads.iter().flat_map(|&i| [network.roads[i].edge.from, network.roads[i].edge.to]).filter_map(|id| junction_at.get(&id).copied()).collect();
             junctions.sort_unstable();
             junctions.dedup();
+            let roads: Vec<Road> = roads.iter().map(|&i| network.roads[i].clone()).collect();
             let near = Network {
-                ways: Vec::new(),
+                ways: network.ways_for(&roads),
                 left_hand: network.left_hand,
                 junctions: junctions.iter().map(|&i| network.junctions[i].clone()).collect(),
-                roads: roads.iter().map(|&i| network.roads[i].clone()).collect(),
+                roads,
                 corridors: Vec::new(),
             };
             let held = near.reaching(frame, &rect(grid, margin, x, y));
@@ -198,6 +199,18 @@ mod tests {
             assert_eq!(tile.frame, frame());
             assert!(tile.network.corridors.is_empty());
         }
+    }
+
+    #[test]
+    fn a_tile_keeps_the_osm_ways_of_the_roads_it_holds() {
+        let mut whole = network();
+        whole.ways = [501, 502, 999]
+            .into_iter()
+            .map(|id| cityloom_model::SourceWay { id, version: Some(1), tags: [("highway".to_string(), "residential".to_string())].into() })
+            .collect();
+        let tiles = cut(&whole, &frame(), &small_grid(), &MARGIN);
+        let ways = |tile: &NetworkTile| tile.network.ways.iter().map(|w| w.id).collect::<Vec<_>>();
+        assert_eq!((ways(&tiles[0].2), ways(&tiles[1].2)), (vec![501, 502], vec![502]));
     }
 
     #[test]

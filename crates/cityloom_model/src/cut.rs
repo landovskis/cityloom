@@ -42,17 +42,22 @@ impl Network {
                 j
             })
             .collect();
-        Network { ways: Vec::new(), left_hand: self.left_hand, junctions, roads, corridors: Vec::new() }
+        let ways = self.ways_for(&roads);
+        Network { left_hand: self.left_hand, junctions, roads, corridors: Vec::new(), ways }
     }
 
     /// Union by id: roads and junctions of `other` this network lacks are added (same frame assumed). Where both hold
     /// the same id with different content, this network's is kept, except that a junction both have gains the
     /// priority roads only `other`'s names (a tile leaves out those it lacks), its list then sorted by id, the order
     /// `reaching` and `clip_to` give, so that merged tiles cut as the whole network does. The corridors are left as
-    /// they are: they are derived once the network is cut (`clip_to`).
+    /// they are: they are derived once the network is cut (`clip_to`). The OSM ways of `other` this network lacks are
+    /// added, in order of id.
     pub fn absorb(&mut self, other: &Network) {
         let roads: BTreeSet<RoadId> = self.roads.iter().map(|r| r.edge.id).collect();
         self.roads.extend(other.roads.iter().filter(|r| !roads.contains(&r.edge.id)).cloned());
+        let ways: BTreeSet<i64> = self.ways.iter().map(|w| w.id).collect();
+        self.ways.extend(other.ways.iter().filter(|w| !ways.contains(&w.id)).cloned());
+        self.ways.sort_by_key(|w| w.id);
         for theirs in &other.junctions {
             match self.junctions.iter_mut().find(|j| j.id == theirs.id) {
                 None => self.junctions.push(theirs.clone()),
@@ -179,7 +184,8 @@ impl Network {
         junctions.extend(ends);
         junctions.sort_by_key(|j| j.id);
         roads.sort_by_key(|r| r.edge.id);
-        let mut place = Network { ways: Vec::new(), left_hand: self.left_hand, junctions, roads, corridors: Vec::new() };
+        let ways = self.ways_for(&roads);
+        let mut place = Network { left_hand: self.left_hand, junctions, roads, corridors: Vec::new(), ways };
         place.derive_corridors();
         place
     }
@@ -912,5 +918,49 @@ mod tests {
         let tile = NetworkTile { frame: frame(), network: network(vec![road(1, 1, 2, &[(0.0, 0.0), (10.0, 0.0)])]) };
         let json = serde_json::to_string(&tile).unwrap();
         assert_eq!(serde_json::from_str::<NetworkTile>(&json).unwrap(), tile);
+    }
+
+    fn source(id: i64) -> crate::SourceWay {
+        crate::SourceWay { id, version: Some(2), tags: [("highway".to_string(), "residential".to_string())].into() }
+    }
+
+    fn way_ids(net: &Network) -> Vec<i64> {
+        net.ways.iter().map(|w| w.id).collect()
+    }
+
+    /// Roads 1 and 2 reach the middle and road 3 does not; road 1's lane is a track mapped apart (way 900); way 999
+    /// is named by nothing.
+    fn with_ways() -> Network {
+        let mut net = network(vec![
+            road(1, 1, 2, &[(300.0, 500.0), (500.0, 500.0)]),
+            road(2, 3, 4, &[(300.0, 450.0), (700.0, 450.0)]),
+            road(3, 5, 6, &[(100.0, 100.0), (200.0, 100.0)]),
+        ]);
+        net.roads[0].zones[0].lanes[0].tracks = vec![900];
+        net.ways = [501, 502, 503, 900, 999].into_iter().map(source).collect();
+        net
+    }
+
+    #[test]
+    fn reaching_keeps_exactly_the_ways_of_the_roads_it_keeps() {
+        assert_eq!(way_ids(&with_ways().reaching(&frame(), &middle())), [501, 502, 900]);
+    }
+
+    #[test]
+    fn clip_to_keeps_exactly_the_ways_of_the_roads_and_pieces_it_keeps() {
+        let place = with_ways().clip_to(&frame(), &middle());
+        assert_eq!(road_ids(&place).len(), 2, "road 1 whole and a piece of road 2");
+        assert_eq!(way_ids(&place), [501, 502, 900]);
+    }
+
+    #[test]
+    fn absorbing_adds_the_ways_this_network_lacks_each_once_in_order() {
+        let whole = with_ways();
+        let mut a = network(whole.roads[..1].to_vec());
+        a.ways = [501, 900].into_iter().map(source).collect();
+        let mut b = network(whole.roads[1..].to_vec());
+        b.ways = [502, 503, 900].into_iter().map(source).collect();
+        a.absorb(&b);
+        assert_eq!(way_ids(&a), [501, 502, 503, 900]);
     }
 }
