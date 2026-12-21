@@ -844,6 +844,10 @@ a.btn {
   right: calc(var(--rw) + var(--pad) - 10px);
   bottom: calc(var(--pad) + 3 * 44px + 2px);
 }
+/* With Before / After over the zoom buttons, the attribution stands on it: one more 44px row and the dock's gap. */
+.stage:has(.design-switch) .drawing .maplibregl-ctrl-bottom-right {
+  bottom: calc(var(--pad) + 4 * 44px + 2px + 8px);
+}
 /* MapLibre's attribution is a pale box over the map in both themes, so the page's ring (light blue in dark) is
    lost on it: a dark ring with a white one outside it is seen on the box and on the map either side. */
 .maplibregl-ctrl-attrib a:focus-visible {
@@ -1073,6 +1077,68 @@ a.btn {
   z-index: 10;
   right: calc(var(--rw) + var(--pad));
   bottom: var(--pad);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+/* Before / After (`DesignSwitch`), over the zoom buttons from the zoom where the streets are drawn as their pieces:
+   one 44px row of two options, the chosen one marked by its wash, its weight and its tick, not by colour alone. */
+.design-switch {
+  display: flex;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: 14px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.design-switch li {
+  display: flex;
+}
+.design-switch .opt {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.design-switch li:first-child .opt {
+  border-radius: 14px 0 0 14px;
+}
+.design-switch li:last-child .opt {
+  border-radius: 0 14px 14px 0;
+}
+.design-switch li + li .opt {
+  border-left: 1px solid var(--rule);
+}
+.design-switch .opt:hover {
+  background: var(--fill);
+}
+.design-switch .opt[aria-checked="true"] {
+  background: var(--accent-wash);
+  color: var(--accent);
+  font-weight: 600;
+}
+.design-switch .tick {
+  display: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.design-switch .opt[aria-checked="true"] .tick {
+  display: block;
 }
 .map-tools {
   display: flex;
@@ -1422,6 +1488,9 @@ a.btn {
   .drawing .maplibregl-ctrl-bottom-right {
     right: 2px;
     bottom: calc(12px + 3 * 44px + 2px);
+  }
+  .stage:has(.design-switch) .drawing .maplibregl-ctrl-bottom-right {
+    bottom: calc(12px + 4 * 44px + 2px + 8px);
   }
   .fit {
     font-size: 14px;

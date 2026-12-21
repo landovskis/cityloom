@@ -47,6 +47,59 @@ fn the_map_tools_zoom_in_out_and_to_the_whole_city() {
     assert!(h.contains("aria-label=\"Zoom out\"") && h.contains("Whole city") && h.contains("title=\"Whole city\""));
 }
 
+/// The sample city on a map that has said its zoom is `zoom`, in `locale`.
+fn zoomed_map_vm(locale: Locale, zoom: f64) -> Rc<MapVm> {
+    let (ports, ..) = test_ports();
+    let mapper = Rc::new(crate::shared::ports::FakeMapper::default());
+    let vm = MapVm::on_sample(crate::shared::ports::Ports { mapper: mapper.clone(), ..ports }, crate::i18n_for(locale));
+    vm.attach();
+    mapper.say(crate::shared::ports::MapEvent::Zoom { zoom });
+    vm
+}
+
+#[test]
+fn the_design_switch_is_a_named_radio_group_of_before_and_after_from_zoom_17() {
+    let vm = zoomed_map_vm(Locale::En, 17.0);
+    let h = map_html(|| view! { <map_ui::DesignSwitch vm=vm.clone()/> });
+    assert!(h.contains("role=\"radiogroup\"") && h.contains("aria-label=\"Street design\"") && h.contains("id=\"map-design\""), "{h}");
+    assert_eq!(count(&h, "role=\"radio\""), 2, "{h}");
+    let before = crate::shared::testing::button_tag(&h, "map-design-before");
+    let after = crate::shared::testing::button_tag(&h, "map-design-after");
+    assert!(before.contains("aria-checked=\"false\"") && before.contains("tabindex=\"-1\""), "{before}");
+    assert!(after.contains("aria-checked=\"true\"") && after.contains("tabindex=\"0\""), "{after}");
+    assert!(h.contains(">Before<") && h.contains(">After<"), "{h}");
+    vm.choose_design(crate::map::vm::Design::Before);
+    let h = map_html(|| view! { <map_ui::DesignSwitch vm=vm.clone()/> });
+    assert!(crate::shared::testing::button_tag(&h, "map-design-before").contains("aria-checked=\"true\""), "{h}");
+    assert!(crate::shared::testing::button_tag(&h, "map-design-after").contains("aria-checked=\"false\""), "{h}");
+}
+
+#[test]
+fn the_design_switch_is_not_drawn_below_zoom_17_nor_before_the_map_says_its_zoom() {
+    let vm = zoomed_map_vm(Locale::En, 16.5);
+    assert!(!map_html(|| view! { <map_ui::DesignSwitch vm=vm.clone()/> }).contains("radiogroup"));
+    let (vm, _) = map_vm();
+    assert!(!map_html(|| view! { <map_ui::DesignSwitch vm=vm.clone()/> }).contains("radiogroup"));
+}
+
+#[test]
+fn the_design_switch_speaks_french() {
+    let vm = zoomed_map_vm(Locale::FrCa, 18.0);
+    let h = map_html(|| view! { <map_ui::DesignSwitch vm=vm.clone()/> });
+    assert!(h.contains("aria-label=\"Aménagement des rues\"") && h.contains(">Avant<") && h.contains(">Après<"), "{h}");
+    assert!(!h.contains("Before") && !h.contains("After") && !h.contains("Street design"), "{h}");
+}
+
+#[test]
+fn the_details_of_a_street_name_the_design_its_pieces_are_in() {
+    let vm = zoomed_map_vm(Locale::En, 18.0);
+    vm.pick(Some("s-1"));
+    let pane = || map_html(|| view! { <map_ui::details::PlacePane vm=vm.clone()/> });
+    assert!(pane().contains("Pieces, left to right"), "{}", pane());
+    vm.choose_design(crate::map::vm::Design::Before);
+    assert!(pane().contains("Pieces before the change, left to right"), "{}", pane());
+}
+
 #[test]
 fn a_map_page_with_nothing_to_show_says_why() {
     let (ports, ..) = test_ports();
