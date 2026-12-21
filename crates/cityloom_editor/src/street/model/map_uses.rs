@@ -13,7 +13,7 @@ use super::Use;
 use super::calming::{CHICANE_WIDTH_MM, CalmingExt};
 use super::curb::curbside;
 use super::stop::{bus_lane, stand};
-use super::{CalmingKind, Segment, Side, Street, ZoneEnd, ZoneFrame};
+use super::{Calming, CalmingKind, Segment, Side, Street, ZoneEnd, ZoneFrame};
 use crate::shared::catalogue::{KINDS, Mode, is_motor};
 use crate::standards::model::{Field, figure_mm};
 
@@ -144,7 +144,7 @@ pub(super) fn map_uses(street: &Street, frame: ZoneFrame) -> MapUses {
         let ramp = if matches!(c.kind, CalmingKind::Table | CalmingKind::Crossing) { figure_mm(Field::Ramp).min(c.length_mm / 2) } else { 0 };
         let (element_mm, plateau_mm) = (turned((from, to)), turned((c.from_mm + ramp, c.to_mm() - ramp)));
         let spans: Vec<(i32, i32, Option<Side>)> = if c.kind == CalmingKind::Chicane {
-            c.buildouts().into_iter().map(|(from, to, side)| (from, to, Some(side))).collect()
+            buildouts_within(c, length).into_iter().map(|(from, to, side)| (from, to, Some(side))).collect()
         } else {
             vec![(c.from_mm, c.to_mm(), None)]
         };
@@ -157,6 +157,16 @@ pub(super) fn map_uses(street: &Street, frame: ZoneFrame) -> MapUses {
     }
     calming.sort_by_key(|c| (c.from_mm, c.lo_mm));
     MapUses { uses, stops, calming, drawn_uses, drawn_stops }
+}
+
+/// A chicane's build-outs that start inside a road `length_mm` long, each as the whole element has it. Never more:
+/// a saved element needs only a positive length, so one from a share link or a sync may run far past its road, and
+/// every street's are laid each time the map reads the city.
+fn buildouts_within(c: &Calming, length_mm: i32) -> Vec<(i32, i32, Side)> {
+    // a build-out is laid when it fits the element whole, so the element cut where the last one starting inside the
+    // road ends
+    let reach = (length_mm - 1 - c.from_mm).saturating_add(figure_mm(Field::ChicaneBuildout));
+    Calming { length_mm: c.length_mm.min(reach), ..*c }.buildouts()
 }
 
 /// Where a part of an element of `kind` stands across a section, or `None` where it has nothing to stand on, as the
@@ -452,6 +462,26 @@ mod tests {
         let m = s.map_uses(first());
         assert_eq!(calming_parts(&m), [(0, CalmingKind::Table, (27_000, 30_000), (-6_000, 6_000)), (0, CalmingKind::Table, (30_000, 34_000), (-5_000, 2_000))]);
         assert!(m.calming.iter().all(|c| c.element_mm == (27_000, 34_000)), "both parts say the whole element");
+    }
+
+    #[test]
+    fn a_chicane_saved_far_longer_than_its_road_is_laid_only_as_far_as_the_road() {
+        use super::super::calming::CalmingExt;
+        // a record no page makes (the soundness test asks only for a positive length), as from a share link or a sync
+        let huge = element(CalmingKind::Chicane, 10_000, i32::MAX - 10_000);
+        let outs = buildouts_within(&huge, LEN);
+        assert!(!outs.is_empty() && outs.iter().all(|&(from, ..)| from < LEN), "{outs:?}");
+        // each the build-out the whole element has there
+        assert_eq!(outs, huge.buildouts()[..outs.len()]);
+        // with the built-in figures one every 10 m from 10 m: five start before 60 m, the sixth at it
+        assert_eq!((outs.len(), buildouts_within(&huge, LEN + 1).len()), (5, 6));
+        // one that ends inside the road keeps every build-out
+        let short = element(CalmingKind::Chicane, 10_000, 3 * 4_000 + 2 * 6_000);
+        assert_eq!(buildouts_within(&short, LEN), short.buildouts());
+        let mut s = street(&base());
+        s.length_mm = Some(LEN);
+        s.calming = vec![huge];
+        assert!(s.map_uses(first()).calming.iter().all(|c| c.to_mm <= LEN));
     }
 
     #[test]
