@@ -589,7 +589,7 @@ fn across_line(shape: &[[i32; 2]], along_mm: f64, lo_mm: f64, hi_mm: f64) -> Vec
 /// The traffic calming of every street as GeoJSON, each part of an element (`EdgeView::calming_mm`) told apart by its
 /// shape as well as its colour: a `slab` (Polygon) over the part, and on it, for a raised table, a `ramp` line across
 /// where each ramp meets the plateau; for a raised crossing, zebra `bar`s (Polygons) along the plateau; for a modal
-/// filter, a row of `bollards` (a line across its middle). A chicane is its build-outs' slabs alone. Each feature says
+/// filter, a row of `bollards` (a line across the element's middle, in the part that holds it). A chicane is its build-outs' slabs alone. Each feature says
 /// its street (`hot`, `s-<uid>`), the element's `kind` (its saved id) and which of the street's elements it is
 /// (`element`). Marks stop where the street's pieces do, short of a junction or a meeting of three streets or more.
 pub fn calming(v: &CityView, p: &Projection) -> String {
@@ -645,7 +645,8 @@ pub fn calming(v: &CityView, p: &Projection) -> String {
                     }
                 }
                 CalmingKind::ModalFilter => {
-                    if let Some(bollards) = line((c.from_mm + c.to_mm) / 2) {
+                    // at the element's middle, so only the part holding it draws them when a zone cuts it
+                    if let Some(bollards) = line((c.element_mm.0 + c.element_mm.1) / 2) {
                         push("bollards", bollards);
                     }
                 }
@@ -2173,6 +2174,21 @@ mod tests {
         assert_eq!(parts, [("slab", "Polygon"), ("bollards", "LineString")]);
         assert_eq!(drawn[1].0["kind"], "modal_filter");
         assert!(held(extent(&drawn[1].2, 0), (21.0, 21.0)) && held(extent(&drawn[1].2, 1), (-2.0, 2.0)), "{:?}", drawn[1].2);
+    }
+
+    #[test]
+    fn a_modal_filter_cut_where_the_street_changes_has_one_row_of_bollards_at_its_middle() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        let part = |from_mm, to_mm, lo_mm, hi_mm| MapCalming {
+            element_mm: (20_000, 22_000),
+            ..calming_part(CalmingKind::ModalFilter, from_mm, to_mm, (20_000, 22_000), lo_mm, hi_mm)
+        };
+        v.edges[0].calming_mm = vec![part(20_000, 20_500, -2_000, 2_000), part(20_500, 22_000, -3_000, 3_000)];
+        let drawn = drawn_calming(&v, &p);
+        let parts: Vec<&str> = drawn.iter().map(|(q, ..)| q["part"].as_str().unwrap()).collect();
+        assert_eq!(parts, ["slab", "slab", "bollards"]);
+        assert!(held(extent(&drawn[2].2, 0), (21.0, 21.0)) && held(extent(&drawn[2].2, 1), (-3.0, 3.0)), "{:?}", drawn[2].2);
     }
 
     #[test]
