@@ -759,7 +759,7 @@ src-summary = Source: { $status }
 src-confidence-placeholder = placeholder, no source
 src-confidence-unchecked = named, figures not checked
 src-applies-placeholder = A placeholder of CityLoom's own. It stands in until an authoritative source replaces it.
-src-applies-transition = Applies where a street's section changes along it: it sizes the taper between the two. The figures are placeholders, not yet checked against these sources.
+src-applies-transition = Applies where a street's section changes along it: it sizes the taper between the two.
 src-jurisdiction-ca = Canada
 src-jurisdiction-qc = Québec
 src-source = { $publisher }, { $title } ({ $jurisdiction })
@@ -865,3 +865,36 @@ cmp-stretches-differ = The stretches along the street are not the same in the tw
 cmp-other-piece-details = piece details or order
 # The name of the plan of a street with no length.
 cmp-plan-label = Plan of the street
+# Of a Verified rule, one line for a figure: its value, the document, where in it, and the day it was checked.
+src-confidence-verified = named, figures verified
+src-confidence-profile = set by the standards profile
+src-applies-profile = The standards profile in force sets this figure. CityLoom's own is a placeholder with no source.
+src-figure-verified = { $figure }: { $value }, { $title }, { $place }; checked on { $date }
+src-figure-profile = { $figure }: set by the profile in force
+src-place-section = § { $number }
+src-place-table = table { $number }
+src-place-drawing = standard drawing { $number }
+src-value-speed = { $kmh }{" "}km/h
+src-date = { $month ->
+    [1] January
+    [2] February
+    [3] March
+    [4] April
+    [5] May
+    [6] June
+    [7] July
+    [8] August
+    [9] September
+    [10] October
+    [11] November
+   *[12] December
+} { $day }, { $year }
+src-figure-taper-merge-slow = Merge taper under 70 km/h, divisor of W × S²
+src-figure-taper-merge-fast = Merge taper from 70 km/h, hundredths of W × S
+src-figure-taper-added-50 = Taper ratio of an added lane, up to 50 km/h
+src-figure-taper-added-60 = Taper ratio of an added lane, up to 60 km/h
+src-figure-taper-added-over = Taper ratio of an added lane, over 60 km/h
+src-figure-taper-bike = Taper ratio of a bike lane
+src-figure-crossing-stage = Longest crossing in one stage
+src-figure-refuge-island = Refuge island width
+src-figure-junction-ramp = Ramp of a raised crossing at a junction

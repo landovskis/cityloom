@@ -137,6 +137,8 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
   un manquement à une règle des couches ou des bibliothèques que son tableau `EXCEPTIONS` ne laisse pas passer, sur une
   entrée que rien n’utilise ou qui n’a pas de raison, et sur un dossier de `src/` qui n’est pas dans `SLICES`. Le code
   des tests en est exempté.
+- **`figures_guard.rs`** échoue quand un chiffre noté comme vérifié auprès de son document (`shared::sources::FIGURES`) a
+  une autre valeur dans CityLoom, et sur un chiffre du tableau auquel aucune tranche ne donne de valeur.
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
   racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`.
 - **`ui_guard.rs`** échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et moins, une

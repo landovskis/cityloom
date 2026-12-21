@@ -40,10 +40,22 @@ fn field_of(id: &str) -> Option<Field> {
     fields.iter().copied().find(|&f| s.figure(f) != f.builtin()).or_else(|| fields.first().copied())
 }
 
+/// The ids of the figures the check reads that the profile in force sets to a value other than the built-in one. The
+/// target speed has no built-in value, so the check that reads it, which only a profile adds, always names it.
+fn profile_figures(id: &str) -> Vec<&'static str> {
+    if id == "speed-target" {
+        return vec![Field::TargetSpeed.figure_id()];
+    }
+    let s = standards::standards();
+    fields_of(id).iter().filter(|&&f| s.figure(f) != f.builtin()).map(|f| f.figure_id()).collect()
+}
+
 impl Editor {
-    /// Says, on each check that reads a figure a profile can set, which standard it used (see `Check::standard`).
+    /// Says, on each check that reads a figure a profile can set, which standard it used, and which of its
+    /// figures the profile sets (see `Check::standard`, `Check::profile_figures`).
     pub(super) fn name_standards(&self, checks: &mut [Check]) {
         for c in checks {
+            c.profile_figures = profile_figures(c.id);
             c.standard = field_of(c.id).and_then(standards::note).or_else(|| (c.id == "speed-target").then(|| standards::note_target(self.class())).flatten());
         }
     }
@@ -66,7 +78,15 @@ impl Editor {
             }
             (None, _) => Said::new("check-detail-speed-target-none").with("target", Arg::Num(target.into())).with("class", class),
         };
-        Some(Check { id: "speed-target", ok: over.is_none(), label: Said::new("check-label-speed-target"), detail, zone: None, standard: None })
+        Some(Check {
+            id: "speed-target",
+            ok: over.is_none(),
+            label: Said::new("check-label-speed-target"),
+            detail,
+            zone: None,
+            standard: None,
+            profile_figures: Vec::new(),
+        })
     }
 }
 
@@ -411,5 +431,41 @@ mod tests {
             room.standard,
             Some(Said::new("standards-note-speed").with("name", Arg::Text("Fast".into())).with("value", Arg::Num(70)).with("builtin", Arg::Num(50)))
         );
+    }
+
+    #[test]
+    fn a_check_lists_the_figures_the_profile_sets_apart_from_the_built_in_ones() {
+        let e = calming_street();
+        let figures = |id: &str| check(&e, id).profile_figures;
+        assert!(e.view().checks.iter().all(|c| c.profile_figures.is_empty()), "no profile");
+        {
+            let _p = activate_for_test("Same", Standards::default());
+            assert!(e.view().checks.iter().all(|c| c.profile_figures.is_empty()), "a profile of the built-in figures sets nothing apart");
+        }
+        let _p = activate_for_test("Mine", profile(&[(Field::TableMin, 9_000), (Field::Ramp, 1_500), (Field::TableSpeed, 40)]));
+        assert_eq!(figures("calming-length"), ["table-min", "ramp"]);
+        assert_eq!(figures("calming-speed"), ["table-speed"], "a check with no source names them too");
+        assert!(figures("calming-stop").is_empty() && figures("fits").is_empty());
+    }
+
+    #[test]
+    fn the_target_speed_check_reads_a_figure_only_the_profile_sets() {
+        let mut st = Standards::default();
+        st.target_kmh.insert(editor().class().id().into(), 30);
+        let _p = activate_for_test("Slow", st);
+        assert_eq!(check(&editor(), "speed-target").profile_figures, ["target-speed"]);
+    }
+
+    #[test]
+    fn the_figures_a_profile_can_set_are_in_the_table_and_named_by_the_rules_that_read_them() {
+        use crate::shared::sources::{FIGURES, figures_of};
+        for f in Field::FORM.into_iter().chain([Field::TargetSpeed]) {
+            assert!(FIGURES.iter().any(|g| g.id == f.figure_id() && g.label == f.key()), "{f:?}");
+        }
+        for (rule, _) in crate::shared::sources::cited() {
+            for f in super::fields_of(rule) {
+                assert!(figures_of(rule).contains(&f.figure_id()), "{rule} reads {f:?}, which its entry leaves out");
+            }
+        }
     }
 }

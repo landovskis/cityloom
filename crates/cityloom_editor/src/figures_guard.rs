@@ -1,0 +1,81 @@
+//! Holds the table of figures (`shared::sources::FIGURES`) against the figures the slices use: a figure recorded as
+//! verified whose value in CityLoom is not the value recorded for it fails. It is here, at the crate's root, because
+//! `shared` uses no slice, and in one place so that a figure no slice gives a value for fails too.
+
+use crate::junction::model::ISLAND_MM;
+use crate::junction::model::read_model::{MAX_STAGE_MM, RAMP_MM};
+use crate::shared::sources::{FIGURES, Figure, Value};
+use crate::standards::model::{Field, Measure};
+use crate::street::model::{BIKE_TAPER, LANE_ADDED, MERGE_FAST_HUNDREDTHS, MERGE_SLOW, Use, UseExt};
+
+/// The value of every figure as CityLoom has it built in, by its id. The target speed has none: only a profile sets it.
+fn built_in() -> Vec<(&'static str, Value)> {
+    let fields = Field::FORM.into_iter().map(|f| {
+        let v = f.builtin().unwrap_or_else(|| panic!("{f:?} has no built-in value"));
+        let value = match f.measure() {
+            Measure::Length => Value::Length(i32::try_from(v).unwrap()),
+            Measure::Speed => Value::Speed(v),
+            Measure::Area => Value::Area(v),
+        };
+        (f.figure_id(), value)
+    });
+    let uses = [
+        ("curb-parking", Use::Parking),
+        ("curb-loading", Use::Loading),
+        ("curb-tree", Use::Tree),
+        ("curb-planting", Use::Planting),
+        ("curb-rain-garden", Use::RainGarden),
+        ("curb-patio", Use::Patio),
+        ("curb-bike-parking", Use::BikeParking),
+        ("curb-platform", Use::Platform),
+    ];
+    fields
+        .chain(uses.map(|(id, u)| (id, Value::Length(u.min_mm()))))
+        .chain([
+            ("taper-merge-slow", Value::Number(MERGE_SLOW)),
+            ("taper-merge-fast", Value::Number(MERGE_FAST_HUNDREDTHS)),
+            ("taper-added-50", Value::Number(LANE_ADDED[0])),
+            ("taper-added-60", Value::Number(LANE_ADDED[1])),
+            ("taper-added-over", Value::Number(LANE_ADDED[2])),
+            ("taper-bike", Value::Number(BIKE_TAPER)),
+            ("crossing-stage", Value::Length(MAX_STAGE_MM)),
+            ("refuge-island", Value::Length(ISLAND_MM)),
+            ("junction-ramp", Value::Length(RAMP_MM as i32)),
+        ])
+        .collect()
+}
+
+/// The verified figures whose recorded value is not CityLoom's, or that CityLoom has no value for.
+fn differing(figures: &[Figure]) -> Vec<&'static str> {
+    let built_in = built_in();
+    let ours = |id: &str| built_in.iter().find(|(i, _)| *i == id).map(|(_, v)| *v);
+    figures.iter().filter(|f| f.verified.is_some_and(|v| ours(f.id) != Some(v.value))).map(|f| f.id).collect()
+}
+
+#[test]
+fn a_verified_figure_has_the_value_recorded_for_it() {
+    assert_eq!(differing(FIGURES), [""; 0], "the value CityLoom uses is not the one these were verified with: check them against their documents again");
+}
+
+#[test]
+fn every_figure_has_a_built_in_value_but_the_target_speed() {
+    let built_in = built_in();
+    let without: Vec<_> = FIGURES.iter().map(|f| f.id).filter(|id| built_in.iter().all(|(i, _)| i != id)).collect();
+    assert_eq!(without, ["target-speed"]);
+    for (id, _) in &built_in {
+        assert!(FIGURES.iter().any(|f| f.id == *id), "{id} is not in FIGURES");
+    }
+}
+
+#[test]
+fn a_figure_that_differs_from_its_record_in_value_or_in_kind_is_found() {
+    use crate::shared::sources::{Day, Place, Verification};
+    let record = |id: &str, value| {
+        let verified = Some(Verification { source: "mtq-t1-c15", place: Place::Section("1"), value, checked: Day { year: 2026, month: 12, day: 1 } });
+        let f = FIGURES.iter().find(|f| f.id == id).unwrap();
+        Figure { verified, ..*f }
+    };
+    assert_eq!(differing(&[record("door-buffer", Value::Length(500)), record("taper-bike", Value::Number(5))]), [""; 0]);
+    let wrong = [record("door-buffer", Value::Length(600)), record("taper-bike", Value::Length(5)), record("target-speed", Value::Speed(30))];
+    assert_eq!(differing(&wrong), ["door-buffer", "taper-bike", "target-speed"]);
+}

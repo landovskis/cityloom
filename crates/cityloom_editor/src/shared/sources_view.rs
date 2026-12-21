@@ -1,5 +1,6 @@
-//! The sources of a rule, drawn under it as a disclosure: the summary says whether the rule is a placeholder or has
-//! named sources, and opening it shows where the rule applies and the references. A reference opens in a new tab, so
+//! The sources of a rule, drawn under it as a disclosure: the summary says whether the rule is a placeholder, has
+//! named sources, is verified against them or is set by the profile, and opening it shows where the rule applies, the
+//! figures checked (or set by the profile) and the references. A reference opens in a new tab, so
 //! the person keeps the editing context they were in.
 
 use leptos::prelude::*;
@@ -12,7 +13,12 @@ use crate::shared::units::Units;
 /// `check` is the words of the check the note sits under; it names the summary for a screen reader, since every
 /// summary would otherwise read alike.
 pub fn source_note(rule: &'static str, check: &str, i18n: &I18n, units: Units) -> impl IntoView + use<> {
-    let n = note(rule, i18n, units);
+    source_note_under(rule, &[], check, i18n, units)
+}
+
+/// The same, on a page with a standards profile in force that sets the figures `overridden` (ids) of the rule.
+pub fn source_note_under(rule: &'static str, overridden: &[&'static str], check: &str, i18n: &I18n, units: Units) -> impl IntoView + use<> {
+    let n = note(rule, overridden, i18n, units);
     let name = i18n.tr("src-summary-for", &Args::new().str("summary", n.summary.clone()).str("check", check));
     disclosure(n, name, i18n.tr("src-open", &Args::new()))
 }
@@ -20,6 +26,10 @@ pub fn source_note(rule: &'static str, check: &str, i18n: &I18n, units: Units) -
 /// The disclosure of a note already worded: `name` is the summary's name for a screen reader, `open` the words of a link.
 fn disclosure(n: Note, name: String, open: String) -> impl IntoView + use<> {
     let placeholder = n.confidence == Confidence::Placeholder;
+    let figures = (!n.figures.is_empty()).then(|| {
+        let lines = n.figures.into_iter().map(|line| view! { <li>{line}</li> }).collect_view();
+        view! { <ul class="src-figures">{lines}</ul> }
+    });
     let sources = n
         .sources
         .into_iter()
@@ -32,6 +42,7 @@ fn disclosure(n: Note, name: String, open: String) -> impl IntoView + use<> {
         <details class="src" class:placeholder=placeholder>
             <summary aria-label=name>{n.summary}</summary>
             <p>{n.applies}</p>
+            {figures}
             <ul>{sources}</ul>
         </details>
     }
@@ -68,6 +79,7 @@ mod tests {
             confidence: Confidence::Unchecked,
             summary: "Source: named".into(),
             applies: "Applies here.".into(),
+            figures: Vec::new(),
             sources: vec![NoteSource {
                 text: "Publisher, Title".into(),
                 url: Some("https://example.org/doc"),
@@ -77,5 +89,32 @@ mod tests {
         let h = html(|| disclosure(note, "Source: named (Check)".into(), "Open reference".into()).into_any());
         assert!(h.contains("href=\"https://example.org/doc\"") && h.contains("target=\"_blank\"") && h.contains("rel=\"noopener noreferrer\""));
         assert!(h.contains(">Open reference<") && h.contains("aria-label=\"Open reference: Title (opens in a new tab)\""));
+    }
+
+    #[test]
+    fn a_verified_rule_lists_its_checked_figures_apart_from_its_references() {
+        let note = Note {
+            confidence: Confidence::Verified,
+            summary: "Source: verified".into(),
+            applies: "Applies here.".into(),
+            figures: vec!["Door buffer: 0.5 m".into()],
+            sources: Vec::new(),
+        };
+        let h = html(|| disclosure(note, "Source: verified (Check)".into(), "Open reference".into()).into_any());
+        assert!(h.contains("<ul class=\"src-figures\"><li>Door buffer: 0.5 m</li>"), "{h}");
+        assert!(!h.contains("placeholder"));
+    }
+
+    #[test]
+    fn a_rule_the_profile_sets_says_so_and_names_the_figure() {
+        let h = html(|| source_note_under("green-spacing", &["tree-spacing-s"], "Check", &crate::i18n_for(Locale::En), Units::Metres).into_any());
+        assert!(h.contains("class=\"src\"") && h.contains("set by the standards profile"), "{h}");
+        assert!(h.contains("src-figures"));
+    }
+
+    #[test]
+    fn a_rule_with_nothing_checked_and_no_profile_has_no_list_of_figures() {
+        let h = html(|| source_note("curb-bike", "Check", &crate::i18n_for(Locale::En), Units::Metres).into_any());
+        assert!(!h.contains("src-figures"));
     }
 }

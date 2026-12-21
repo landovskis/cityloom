@@ -60,6 +60,15 @@ fn taper(kind: usize) -> Taper {
     }
 }
 
+/// The divisor of the merge taper below 70 km/h (`merge_taper_mm`).
+pub(crate) const MERGE_SLOW: i64 = 155;
+/// The factor of the merge taper from 70 km/h, in hundredths (`merge_taper_mm`).
+pub(crate) const MERGE_FAST_HUNDREDTHS: i64 = 62;
+/// The ratio of an added lane's taper at up to 50 km/h, up to 60 and above (`lane_added_mm`).
+pub(crate) const LANE_ADDED: [i64; 3] = [15, 18, 24];
+/// The ratio of a bike lane's taper (`bike_mm`).
+pub(crate) const BIKE_TAPER: i64 = 5;
+
 /// Rounds a length in millimetres up to the next 100 mm.
 fn up_100(mm: i64) -> i64 {
     (mm + 99) / 100 * 100
@@ -69,19 +78,20 @@ fn up_100(mm: i64) -> i64 {
 /// `L = 0.62·W·S` from 70 (US MUTCD 2003, Part 3, Fig. 3B-12, metric; work-zone merge taper). L and W in metres,
 /// S in km/h. Unverified (TAC GDG ch. 8–9, MTQ Tome I ch. 8 not checked). Here in millimetres, rounded up.
 fn merge_taper_mm(w_mm: i64, s: i64) -> i64 {
-    if s < 70 { (w_mm * s * s + 154) / 155 } else { (w_mm * 62 * s + 99) / 100 }
+    if s < 70 { (w_mm * s * s + MERGE_SLOW - 1) / MERGE_SLOW } else { (w_mm * MERGE_FAST_HUNDREDTHS * s + 99) / 100 }
 }
 
 /// A travel or bus lane added: `L = R·W`, R = 15 at up to 50 km/h, 18 up to 60, 24 above; a speed between listed
 /// ones takes the next higher's ratio (York Region DS-100, 2023, "based on TAC"). Unverified (TAC GDG ch. 8–9, MTQ
 /// Tome I ch. 8 not checked).
 fn lane_added_mm(w_mm: i64, s: i64) -> i64 {
+    let [to_50, to_60, over] = LANE_ADDED;
     let r = if s <= 50 {
-        15
+        to_50
     } else if s <= 60 {
-        18
+        to_60
     } else {
-        24
+        over
     };
     r * w_mm
 }
@@ -89,7 +99,7 @@ fn lane_added_mm(w_mm: i64, s: i64) -> i64 {
 /// A bike lane shifted, added or dropped: `L = 5·W` (NACTO, at least 1:5). Unverified (TAC GDG ch. 8–9, MTQ Tome I
 /// ch. 8 not checked).
 fn bike_mm(w_mm: i64) -> i64 {
-    5 * w_mm
+    BIKE_TAPER * w_mm
 }
 
 fn spans(section: &[Segment]) -> Vec<(i32, i32)> {

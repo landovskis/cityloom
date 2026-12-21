@@ -343,6 +343,9 @@ pub fn i18n_browser(ports: &shared::ports::Ports) -> std::rc::Rc<shared::i18n::I
 mod dependency_guard;
 
 #[cfg(test)]
+mod figures_guard;
+
+#[cfg(test)]
 mod i18n_guard;
 
 #[cfg(test)]

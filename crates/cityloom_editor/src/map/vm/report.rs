@@ -9,6 +9,7 @@ use crate::map::vm::report_review;
 use crate::shared::catalogue::{Mode, class_key, mode_key};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::said::say_now;
+use crate::shared::sources::Note;
 use crate::shared::units::Units;
 
 /// What the report says about the city, counted by the view-model from the city view and the cached checks.
@@ -137,6 +138,22 @@ fn paginate(first: Vec<Block>, later: &dyn Fn() -> Block, groups: Vec<Vec<Block>
     pages
 }
 
+/// One rule of the Sources pages: its name, its status and where it applies, the figures checked, and its references.
+fn rule_group(name: String, n: Note, i18n: &I18n) -> Vec<Block> {
+    let mut group = vec![
+        Block::Heading { level: 3, text: name },
+        Block::Paragraph { text: i18n.tr_now("map-report-source-line", &Args::new().str("status", n.summary).str("applies", n.applies)) },
+    ];
+    group.extend(n.figures.into_iter().map(|text| Block::Paragraph { text }));
+    group.extend(n.sources.into_iter().map(|s| Block::Paragraph {
+        text: match s.url {
+            Some(url) => format!("{} {url}", s.text),
+            None => s.text,
+        },
+    }));
+    group
+}
+
 /// The sources of the rules that name one, then the notice that the others are placeholders: a heading and the
 /// words of each rule, on as many pages as they need. Read from the registry the pages read (`note_now`), so the
 /// report cannot cite what a page does not.
@@ -146,17 +163,7 @@ fn sources(i18n: &I18n) -> Vec<Vec<Block>> {
     let groups = crate::shared::sources::cited()
         .map(|(rule, label)| {
             let n = crate::shared::sources::note_now(rule, i18n, units);
-            let mut group = vec![
-                Block::Heading { level: 3, text: say(label) },
-                Block::Paragraph { text: i18n.tr_now("map-report-source-line", &Args::new().str("status", n.summary).str("applies", n.applies)) },
-            ];
-            group.extend(n.sources.into_iter().map(|s| Block::Paragraph {
-                text: match s.url {
-                    Some(url) => format!("{} {url}", s.text),
-                    None => s.text,
-                },
-            }));
-            group
+            rule_group(say(label), n, i18n)
         })
         .collect();
     let first = vec![Block::Heading { level: 2, text: say("map-report-sources") }, Block::Paragraph { text: say("map-report-sources-intro") }];
@@ -440,6 +447,7 @@ pub fn slug(name: &str) -> String {
 mod tests {
     use super::*;
     use crate::shared::i18n::Locale;
+    use crate::shared::sources::{Confidence, NoteSource};
 
     #[test]
     fn the_time_is_written_in_utc() {
@@ -493,6 +501,35 @@ mod tests {
                 pages.iter().flatten().filter_map(|b| if let Block::Heading { level: 3, text } = b { Some(text.clone()) } else { None }).collect();
             let distinct: std::collections::BTreeSet<_> = headings.iter().collect();
             assert_eq!(distinct.len(), crate::shared::sources::cited().count(), "a cited rule has no heading, or two share one");
+        }
+    }
+
+    #[test]
+    fn a_rule_of_the_sources_pages_lists_its_checked_figures_after_its_status() {
+        let i18n = crate::i18n_for(Locale::En);
+        let note = Note {
+            confidence: Confidence::Verified,
+            summary: "Source: verified".into(),
+            applies: "Applies here.".into(),
+            figures: vec!["Door buffer: 0.5 m, § 1; checked on December 1, 2026".into()],
+            sources: vec![NoteSource { text: "Publisher, Title".into(), url: None, open: String::new() }],
+        };
+        let texts: Vec<_> =
+            rule_group("Rule".into(), note, &i18n).into_iter().filter_map(|b| if let Block::Paragraph { text } = b { Some(text) } else { None }).collect();
+        assert_eq!(texts, ["Source: verified. Applies here.", "Door buffer: 0.5 m, § 1; checked on December 1, 2026", "Publisher, Title"]);
+    }
+
+    /// The status of each rule says whether its figures were checked; words that hold for every rule may not.
+    #[test]
+    fn no_fixed_words_say_that_the_figures_are_not_checked() {
+        for (locale, denials) in
+            [(Locale::En, ["not been checked", "not yet checked"]), (Locale::FrCa, ["n’ont pas été vérifiés", "n’ont pas encore été vérifiés"])]
+        {
+            let i18n = crate::i18n_for(locale);
+            for key in ["map-report-sources-intro", "src-applies-transition"] {
+                let words = i18n.tr_now(key, &Args::new());
+                assert!(denials.iter().all(|d| !words.contains(d)), "{key}: {words}");
+            }
         }
     }
 
