@@ -865,10 +865,10 @@ pub fn in_force() -> Said {
     }
 }
 
-/// The ids (`Field::figure_id`) of those of `fields` the profile in force sets apart from the built-in figures.
+/// The ids (`Field::figure_id`) of those of `fields` the profile in force sets apart from the built-in figures; none
+/// with no profile. Read in place, never copying the profile: every junction check of a city asks.
 pub fn set_apart(fields: &[Field]) -> Vec<&'static str> {
-    let s = standards();
-    fields.iter().filter(|&&f| s.figure(f) != f.builtin()).map(|f| f.figure_id()).collect()
+    read(|s| fields.iter().filter(|&&f| s.figure(f) != f.builtin()).map(|f| f.figure_id()).collect(), Vec::new)
 }
 
 /// The figures in force: the profile's, else the built-in set.

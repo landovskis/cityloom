@@ -68,7 +68,7 @@ fn checks(words: Words) -> TrayPage {
         " "
         <span class="sample">{tr(words, "st-sample-limits")}</span>
     };
-    checks_page(words, heading.into_any(), "st-transit-heading", Some("checks-n-slot"), false)
+    checks_page(words, heading.into_any(), "st-transit-heading", Some("checks-n-slot"), None)
 }
 
 /// Changes: the person's changes to the street.

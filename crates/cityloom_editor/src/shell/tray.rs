@@ -28,9 +28,9 @@ fn signal(words: Words, key: &'static str) -> Signal<String> {
 
 /// Checks: the checks headed by `heading`, what fails first; beside them a column for the goal and its measures, then
 /// where the transit measures' names come from, headed by the message `atlas`. `badge` is the slot after the tab's
-/// name (the street's count of failing checks). `standard` puts the slot `#checks-standard` between the heading and the
-/// checks, for the line that says which standard they use (the junction's; the street says it in its details panel).
-pub fn checks_page(words: Words, heading: AnyView, atlas: &'static str, badge: Option<&'static str>, standard: bool) -> TrayPage {
+/// name (the street's count of failing checks). `standard` names the slot (`checks-standard`) put between the heading and
+/// the checks, for the line that says which standard they use (the junction's; the street says it in its details panel).
+pub fn checks_page(words: Words, heading: AnyView, atlas: &'static str, badge: Option<&'static str>, standard: Option<&'static str>) -> TrayPage {
     let tab = TrayTab { id: "t-checks", panel: "p-checks", label: signal(words, "ui-tab-checks"), badge };
     TrayPage::new(
         tab,
@@ -38,7 +38,7 @@ pub fn checks_page(words: Words, heading: AnyView, atlas: &'static str, badge: O
             <div class="checks-split">
                 <section aria-labelledby="h-checks" class="checks-main">
                     <h2 id="h-checks" class="note-h">{heading}</h2>
-                    {standard.then(|| view! { <p class="hint" id="checks-standard"></p> })}
+                    {standard.map(|id| view! { <p class="hint" id=id></p> })}
                     <ul class="checks" id="checks"></ul>
                     <div id="checks-fold-slot"></div>
                 </section>

@@ -2830,6 +2830,20 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_junction_check_with_a_sources_entry_reads_the_profile_figures_the_entry_names() {
+        use crate::shared::sources::{Confidence, citation};
+        let settable: Vec<&str> = Field::FORM.iter().map(|f| f.figure_id()).collect();
+        let checks = Junction::new(0).view().checks;
+        assert!(checks.iter().any(|c| c.id == "curb-near"));
+        for c in checks.iter().filter(|c| citation(c.id).confidence != Confidence::Placeholder) {
+            let read: Vec<&str> = figures_of(c.id).iter().map(|f| f.figure_id()).collect();
+            let cited: Vec<&str> = crate::shared::sources::figures_of(c.id).iter().copied().filter(|id| settable.contains(id)).collect();
+            assert_eq!(read, cited, "{}: the page's source note and the report's would disagree", c.id);
+        }
+    }
+
     use crate::junction::model::{JUNCTION_SAMPLES, MIN_SETBACK_MM, junction_of, junction_two_way};
     use crate::shared::testing::{en, fr};
     use crate::street::model::StreetExt;
