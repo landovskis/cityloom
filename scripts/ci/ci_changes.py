@@ -92,6 +92,7 @@ NOT_SERVED = (
     "*.md",
     ".claude/**",
     ".impeccable/**",
+    ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
     # The other toolchain images CI builds and tests in, and how they are made; the runtime image is deploy/Dockerfile.
     "dockerfiles/e2e.Dockerfile",
     "dockerfiles/js.Dockerfile",
