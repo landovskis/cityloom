@@ -340,7 +340,7 @@ map-report-place-left-out = Le rapport montre les { $shown } premiers lieux modi
    *[other] { $left } autres lieux modifiés ne sont pas montrés.
 }
 map-report-sources = Sources
-map-report-sources-intro = Voici les règles qui citent une source. Citer une source indique d’où une formule a été tirée; les chiffres n’ont pas été vérifiés auprès d’elle.
+map-report-sources-intro = Voici les règles qui citent une source. Citer une source indique d’où une formule a été tirée; chaque règle dit si ses chiffres ont été vérifiés auprès d’elle, avec la section et la date pour chacun.
 map-report-sources-placeholders = Toutes les autres règles et recommandations de CityLoom sont des valeurs provisoires qui lui sont propres, sans source, jusqu’à ce qu’une source faisant autorité les remplace.
 map-report-sources-continued = Sources (suite)
 map-report-source-line = { $status }. { $applies }

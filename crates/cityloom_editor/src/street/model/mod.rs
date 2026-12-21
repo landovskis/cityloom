@@ -40,6 +40,8 @@ mod plan;
 pub use plan::{PlanBand, PlanBoundary, PlanObject, PlanRun, PlanThing, PlanView};
 mod replay;
 mod transition;
+#[cfg(test)]
+pub(crate) use transition::{BIKE_TAPER, LANE_ADDED, MERGE_FAST_HUNDREDTHS, MERGE_SLOW};
 pub use transition::{Change, Host, Transition, transition};
 mod templates;
 pub use templates::{Template, TemplateRefusal, TemplateView};
@@ -1563,6 +1565,7 @@ impl Editor {
             detail,
             zone,
             standard: None,
+            profile_figures: Vec::new(),
         };
         let mut out = Vec::new();
         for id in ["transition-room", "lane-drop"] {
@@ -1715,6 +1718,7 @@ fn checks(segs: &[Segment], row_mm: i32, side: Side, freeway: bool, pedestrian: 
         Check {
             zone: None,
             standard: None,
+            profile_figures: Vec::new(),
             id: "fits",
             ok: fits,
             label: Said::new("check-label-fits"),
@@ -1729,6 +1733,7 @@ fn checks(segs: &[Segment], row_mm: i32, side: Side, freeway: bool, pedestrian: 
         Check {
             zone: None,
             standard: None,
+            profile_figures: Vec::new(),
             id: "edges",
             ok: both_edges,
             label: Said::new("check-label-edges"),
@@ -1745,6 +1750,7 @@ fn checks(segs: &[Segment], row_mm: i32, side: Side, freeway: bool, pedestrian: 
         Check {
             zone: None,
             standard: None,
+            profile_figures: Vec::new(),
             id: "access",
             ok: access,
             label: Said::new("check-label-access"),
@@ -1761,6 +1767,7 @@ fn checks(segs: &[Segment], row_mm: i32, side: Side, freeway: bool, pedestrian: 
         Check {
             zone: None,
             standard: None,
+            profile_figures: Vec::new(),
             id: "side",
             ok: keeps,
             label: side_said(side),
@@ -1835,6 +1842,9 @@ pub struct Check {
     /// Which standard the threshold came from, when a standards profile is in force and the check reads a figure it
     /// can set: the profile's name, the figure used and the built-in one. `None` for the built-in standard.
     pub standard: Option<Said>,
+    /// The ids (`shared::sources::FIGURES`) of the figures the check reads that the standards profile in force sets to a
+    /// value other than the built-in one; empty with no profile.
+    pub profile_figures: Vec<&'static str>,
 }
 
 #[derive(Serialize)]

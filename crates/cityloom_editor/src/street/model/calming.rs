@@ -511,6 +511,7 @@ impl Editor {
                         detail: f.detail.clone(),
                         zone: Some(f.named.clone().unwrap_or_else(|| element.named())),
                         standard: None,
+                        profile_figures: Vec::new(),
                     }
                 }
                 None => {
@@ -518,7 +519,7 @@ impl Editor {
                         (1, Some(kmh)) => Said::new("check-detail-calming-speed-ok").with("kmh", Arg::Num(i64::from(kmh))),
                         _ => Said::new(ok_detail).with("max", Arg::Num(i64::from(ceiling))),
                     };
-                    Check { id, ok: true, label: Said::new(label), detail, zone: None, standard: None }
+                    Check { id, ok: true, label: Said::new(label), detail, zone: None, standard: None, profile_figures: Vec::new() }
                 }
             })
             .collect()

@@ -345,7 +345,7 @@ map-report-place-left-out = The report shows the first { $shown } changed places
    *[other] { $left } more changed places are not shown.
 }
 map-report-sources = Sources
-map-report-sources-intro = These are the rules that name a source. Naming a source records where a formula was taken from; the figures have not been checked against it.
+map-report-sources-intro = These are the rules that name a source. Naming a source records where a formula was taken from; each rule says whether its figures have been verified against it, with the section and the date of each.
 map-report-sources-placeholders = Every other rule and recommendation in CityLoom is a placeholder of its own, with no source, until an authoritative one replaces it.
 map-report-sources-continued = Sources (continued)
 map-report-source-line = { $status }. { $applies }

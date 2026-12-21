@@ -328,7 +328,7 @@ pub fn Checks(vm: Rc<StreetVm>) -> impl IntoView {
                         <b>{say(&i18n, units, &crate::street::vm::text::check_label(c))}<span class="sr-only">{plain(&i18n, if c.ok { "check-passes" } else { "check-fails" })}</span>{marked.then(|| view! { <span class="goal-mark">{plain(&i18n, "goal-check-mark")}</span> })}</b>
                         <span>{say(&i18n, units, &c.detail)}</span>
                         {c.standard.as_ref().map(|s| view! { <span class="check-standard">{say(&i18n, units, s)}</span> })}
-                        {crate::shared::sources_view::source_note(c.id, &say(&i18n, units, &crate::street::vm::text::check_label(c)), &i18n, units)}
+                        {crate::shared::sources_view::source_note_under(c.id, &c.profile_figures, &say(&i18n, units, &crate::street::vm::text::check_label(c)), &i18n, units)}
                     </div>
                 </li>
             }

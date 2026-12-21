@@ -57,6 +57,8 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Street page | 2.5D boundary label (the two stretches that meet in the drawing) | au premier plan … au-delà | `sur un tronçon de 40 m centré sur 50 m, là où la coupe change brusquement : le tronçon de 0 m à 50 m est au premier plan et celui de 50 m à 100 m, au-delà` (`svg-iso-label-joint`). To confirm, see below. |
 | Street page | Curbside (the lane at the edge of the street and what stands along it) | bord de rue | `Usages du bord de rue`, `Bord de rue, à droite`. |
 | Street page | Standards profile (a set of local thresholds the checks use) | profil de normes | `Norme en vigueur`, `Normes de base` (the built-in ones), `Norme X : 3,5 m (de base : 3,0 m)`. `norme` for the set of thresholds, `seuil` for one figure. |
+| Street page | Verified / not checked (a rule's figures, against its source) | chiffres vérifiés / chiffres non vérifiés | `citée, chiffres vérifiés`; `vérifié le 1er décembre 2026`. |
+| Street page | Set by the profile (a rule's figure) | fixé par le profil | `chiffres fixés par le profil de normes`. |
 | Street page | Export / Import a profile | Exporter / Importer le profil | As for the design archive. |
 | Street page | Use (of the curbside) | usage | `Ajouter un usage`; `Usage`. Not `utilisation` or `affectation`. |
 | Street page | Free (a stretch of the curbside with no use) | Libre | `curb-gap`. |

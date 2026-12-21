@@ -99,6 +99,7 @@ trouvent au sommet de `src/` :
 - `lib.rs` : les points d’entrée qu’appellent les pages (`mount_*`) et le registre des messages de toutes les tranches.
 - `dependency_guard.rs` : un test qui échoue quand une tranche utilise une autre tranche d’une façon que son tableau
   `ALLOWED` ne permet pas, ou quand une couche utilise ce que ses règles lui interdisent.
+- `figures_guard.rs` : un test qui échoue quand un chiffre vérifié auprès de son document a une autre valeur dans CityLoom.
 - `i18n_guard.rs` : un test qui échoue quand un fichier traduit contient ses propres mots au lieu d’un message.
 - `layout_guard.rs` : un test qui échoue quand un fichier est laissé à la racine de `street/`, `junction/` ou
   `map/` au lieu d’être dans l’une de ses couches.

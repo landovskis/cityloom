@@ -75,13 +75,13 @@ const CORE_BIKE_MM: f64 = 5_000.0;
 /// How deep a bike box is.
 const BIKE_BOX_MM: f64 = 3_000.0;
 /// Synthetic thresholds for the checks.
-const MAX_STAGE_MM: i32 = 15_000;
+pub(crate) const MAX_STAGE_MM: i32 = 15_000;
 const MAX_TURN_KMH: f64 = 20.0;
 /// The most a turn may do beside a crossing on a raised table, which slows traffic. The fastest corner the editor
 /// allows (15 m) does 23.9 km/h, so this still flags the widest corners.
 const RAISED_TURN_KMH: f64 = 23.0;
 /// How long the ramp up to a raised table is: 160 mm in 15.
-const RAMP_MM: f64 = 2_400.0;
+pub(crate) const RAMP_MM: f64 = 2_400.0;
 const MIN_SIDEWALK_AT_CORNER_MM: f64 = 1_800.0;
 const MAX_SIGNAL_ARMS: usize = 4;
 /// How fast a person walks across a street, and the longest cycle a signal should keep. Synthetic, like the rest.

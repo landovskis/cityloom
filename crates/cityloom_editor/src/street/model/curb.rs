@@ -549,8 +549,16 @@ pub(super) fn check_rows(rows: &[(&'static str, &'static str, &'static str)], fa
     rows.iter()
         .enumerate()
         .map(|(rule, &(id, label, ok_detail))| match failures.iter().find(|f| f.rule == rule) {
-            None => Check { id, ok: true, label: Said::new(label), detail: Said::new(ok_detail), zone: None, standard: None },
-            Some(f) => Check { id, ok: false, label: Said::new(label), detail: f.detail.clone(), zone: Some(named(f.instance)), standard: None },
+            None => Check { id, ok: true, label: Said::new(label), detail: Said::new(ok_detail), zone: None, standard: None, profile_figures: Vec::new() },
+            Some(f) => Check {
+                id,
+                ok: false,
+                label: Said::new(label),
+                detail: f.detail.clone(),
+                zone: Some(named(f.instance)),
+                standard: None,
+                profile_figures: Vec::new(),
+            },
         })
         .collect()
 }

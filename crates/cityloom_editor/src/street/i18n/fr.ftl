@@ -759,7 +759,7 @@ src-summary = Source : { $status }
 src-confidence-placeholder = provisoire, sans source
 src-confidence-unchecked = citée, chiffres non vérifiés
 src-applies-placeholder = Une valeur provisoire de CityLoom. Elle en tient lieu jusqu’à ce qu’une source faisant autorité la remplace.
-src-applies-transition = S’applique là où la coupe d’une rue change le long de celle-ci : il dimensionne l’empattement entre les deux. Les chiffres sont provisoires et n’ont pas encore été vérifiés auprès de ces sources.
+src-applies-transition = S’applique là où la coupe d’une rue change le long de celle-ci : il dimensionne l’empattement entre les deux.
 src-jurisdiction-ca = Canada
 src-jurisdiction-qc = Québec
 src-source = { $publisher }, { $title } ({ $jurisdiction })
@@ -865,3 +865,43 @@ cmp-stretches-differ = Les tronçons de la rue ne sont pas les mêmes dans les d
 cmp-other-piece-details = les détails ou l’ordre des éléments
 # Le nom du plan d’une rue sans longueur.
 cmp-plan-label = Plan de la rue
+# D’une règle vérifiée, une ligne par chiffre : sa valeur, le document, l’endroit et le jour de la vérification.
+src-confidence-verified = citée, chiffres vérifiés
+src-confidence-profile = chiffres fixés par le profil de normes
+src-applies-profile = Le profil de normes en vigueur fixe des chiffres de cette règle. Les chiffres de base de CityLoom sont provisoires et sans source.
+src-applies-profile-cited = Le profil de normes en vigueur fixe des chiffres de cette règle. Ce qui suit porte sur les chiffres de base de CityLoom, et non sur ceux du profil. { $applies }
+src-figures-profile = Chiffres fixés par le profil de normes
+src-figures-verified = Chiffres vérifiés
+src-figure-verified = { $figure } : { $value }, { $title }, { $place }; vérifié le { $date }
+src-figure-profile = { $figure } : fixé par le profil en vigueur
+src-place-section = § { $number }
+src-place-table = tableau { $number }
+src-place-drawing = dessin normalisé { $number }
+src-value-speed = { $kmh }{" "}km/h
+src-date = { $day ->
+    [1] 1er
+   *[other] { $day }
+} { $month ->
+    [1] janvier
+    [2] février
+    [3] mars
+    [4] avril
+    [5] mai
+    [6] juin
+    [7] juillet
+    [8] août
+    [9] septembre
+    [10] octobre
+    [11] novembre
+   *[12] décembre
+} { $year }
+src-figure-taper-merge-slow = Empattement de convergence sous 70 km/h, diviseur de W × S²
+src-figure-taper-merge-fast = Empattement de convergence à partir de 70 km/h, centièmes de W × S
+src-figure-taper-added-50 = Rapport de l’empattement d’une voie ajoutée, jusqu’à 50 km/h
+src-figure-taper-added-60 = Rapport de l’empattement d’une voie ajoutée, jusqu’à 60 km/h
+src-figure-taper-added-over = Rapport de l’empattement d’une voie ajoutée, au-delà de 60 km/h
+src-figure-taper-bike = Rapport de l’empattement d’une bande cyclable
+src-figure-crossing-stage = Plus longue traversée en une étape
+src-figure-refuge-island = Largeur de l’îlot refuge
+src-figure-refuge-road = Largeur minimale de la chaussée pour un îlot refuge
+src-figure-junction-ramp = Rampe d’une traversée surélevée à une intersection
