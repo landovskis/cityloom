@@ -156,7 +156,7 @@ mod tests {
     use super::*;
 
     fn lane(kind: LaneKind, way: Direction, width_m: f64) -> Lane {
-        Lane { kind, direction: way, width_m, buffer_type: None, windows: vec![], shape: vec![] }
+        Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: way, width_m, buffer_type: None, windows: vec![], shape: vec![] }
     }
 
     fn bus_lane(hours: Option<&str>) -> Lane {

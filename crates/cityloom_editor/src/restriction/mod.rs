@@ -36,8 +36,18 @@ pub(crate) mod fixtures {
             junction: false,
             control: Control::None,
         };
-        let lane = |way| Lane { kind: LaneKind::Driving, direction: way, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] };
+        let lane = |way| Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
+            kind: LaneKind::Driving,
+            direction: way,
+            width_m: 3.0,
+            buffer_type: None,
+            windows: vec![],
+            shape: vec![],
+        };
         Network {
+            ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![node(1, 0.0, 0.0), node(2, 100.0, 50.0)],

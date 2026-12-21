@@ -1,4 +1,5 @@
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// An OpenStreetMap way, by its id, with the version OpenStreetMap had of it when the data was read, when that is known.
 /// Two refs are equal only if their versions are too: to ask whether a road was made from a way, compare `id`.
@@ -46,6 +47,16 @@ impl NodeRef {
 pub struct SourceRef {
     pub id: i64,
     pub version: Option<i32>,
+}
+
+/// An OpenStreetMap way a road or a bike track was read from: its id, the version it had when it was read, and all
+/// its tags as OpenStreetMap has them, before the importer reads any of them otherwise.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SourceWay {
+    pub id: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<i32>,
+    pub tags: BTreeMap<String, String>,
 }
 
 /// A thing in OpenStreetMap that a road or a node was made from: a way or a node.
@@ -98,5 +109,14 @@ mod tests {
     fn a_way_and_a_node_of_one_id_are_not_the_same_thing() {
         assert_ne!(OsmRef::from(WayRef::new(1)), OsmRef::from(NodeRef::new(1)));
         assert_eq!(OsmRef::from(NodeRef::new(1)).id(), 1);
+    }
+
+    #[test]
+    fn a_source_way_is_kept_with_its_version_and_all_its_tags() {
+        let way = SourceWay { id: 7, version: Some(3), tags: BTreeMap::from([("highway".into(), "residential".into())]) };
+        let json = serde_json::to_string(&way).unwrap();
+        assert_eq!(json, r#"{"id":7,"version":3,"tags":{"highway":"residential"}}"#);
+        assert_eq!(serde_json::from_str::<SourceWay>(&json).unwrap(), way);
+        assert_eq!(serde_json::to_string(&SourceWay { version: None, ..way }).unwrap(), r#"{"id":7,"tags":{"highway":"residential"}}"#);
     }
 }

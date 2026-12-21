@@ -180,7 +180,7 @@ mod tests {
     }
 
     fn lane(kind: LaneKind, way: Direction) -> Lane {
-        Lane { kind, direction: way, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] }
+        Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: way, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] }
     }
 
     /// `n` driving lanes, half each way, between two sidewalks: left to right as seen along the road.
@@ -213,6 +213,7 @@ mod tests {
     /// has 4 at 40.
     fn block() -> Network {
         Network {
+            ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![node(1, 0.0, 0.0), node(2, 100.0, 0.0), node(3, 250.0, 0.0), node(4, 0.0, 100.0), node(5, 250.0, 100.0)],
@@ -339,6 +340,7 @@ mod tests {
     #[test]
     fn a_ring_of_connections_is_left_alone() {
         let mut net = Network {
+            ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![node(1, 0.0, 0.0), node(2, 100.0, 0.0), node(3, 50.0, 100.0)],

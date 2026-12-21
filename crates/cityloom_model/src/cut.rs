@@ -42,7 +42,7 @@ impl Network {
                 j
             })
             .collect();
-        Network { left_hand: self.left_hand, junctions, roads, corridors: Vec::new() }
+        Network { ways: Vec::new(), left_hand: self.left_hand, junctions, roads, corridors: Vec::new() }
     }
 
     /// Union by id: roads and junctions of `other` this network lacks are added (same frame assumed). Where both hold
@@ -179,7 +179,7 @@ impl Network {
         junctions.extend(ends);
         junctions.sort_by_key(|j| j.id);
         roads.sort_by_key(|r| r.edge.id);
-        let mut place = Network { left_hand: self.left_hand, junctions, roads, corridors: Vec::new() };
+        let mut place = Network { ways: Vec::new(), left_hand: self.left_hand, junctions, roads, corridors: Vec::new() };
         place.derive_corridors();
         place
     }
@@ -479,7 +479,7 @@ mod tests {
     }
 
     fn lane(kind: LaneKind) -> Lane {
-        Lane { kind, direction: Direction::Forward, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] }
+        Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: Direction::Forward, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] }
     }
 
     fn road(id: u32, from: u32, to: u32, points: &[(f64, f64)]) -> Road {
@@ -503,7 +503,7 @@ mod tests {
                 }
             }
         }
-        Network { left_hand: false, junctions, roads, corridors: vec![] }
+        Network { ways: Vec::new(), left_hand: false, junctions, roads, corridors: vec![] }
     }
 
     fn road_ids(net: &Network) -> Vec<u32> {

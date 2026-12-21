@@ -98,7 +98,16 @@ mod tests {
     }
 
     fn lane(width_m: f64) -> Lane {
-        Lane { kind: crate::LaneKind::Driving, direction: crate::Direction::Forward, width_m, buffer_type: None, windows: vec![], shape: vec![] }
+        Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
+            kind: crate::LaneKind::Driving,
+            direction: crate::Direction::Forward,
+            width_m,
+            buffer_type: None,
+            windows: vec![],
+            shape: vec![],
+        }
     }
 
     #[test]

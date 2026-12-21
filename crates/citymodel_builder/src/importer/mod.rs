@@ -522,6 +522,8 @@ fn convert(streets: &StreetNetwork, doc: &Document) -> Network {
                         .iter()
                         .map(|l| {
                             let mut lane = Lane {
+                                tracks: Vec::new(),
+                                ways: Vec::new(),
                                 kind: lane_kind(l.lt),
                                 buffer_type: buffer_type(l.lt),
                                 direction: if l.dir == StreetsDirection::Forward { Direction::Forward } else { Direction::Backward },
@@ -618,7 +620,16 @@ mod tests {
     }
 
     fn street(id: u32, name: &str, from: u32, to: u32, points: &[(f64, f64)], lanes: &[Direction]) -> Road {
-        let lane = |&direction: &Direction| Lane { kind: LaneKind::Driving, direction, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] };
+        let lane = |&direction: &Direction| Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
+            kind: LaneKind::Driving,
+            direction,
+            width_m: 3.0,
+            buffer_type: None,
+            windows: vec![],
+            shape: vec![],
+        };
         Road {
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64)]),
@@ -637,6 +648,7 @@ mod tests {
         // merge folds 5 into 1.
         use Direction::*;
         let mut net = Network {
+            ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![
@@ -772,7 +784,7 @@ mod tests {
     }
 
     fn bike(way: Direction, width_m: f64) -> Lane {
-        Lane { kind: LaneKind::Bike, direction: way, width_m, buffer_type: None, windows: vec![], shape: vec![] }
+        Lane { tracks: Vec::new(), ways: Vec::new(), kind: LaneKind::Bike, direction: way, width_m, buffer_type: None, windows: vec![], shape: vec![] }
     }
 
     #[test]

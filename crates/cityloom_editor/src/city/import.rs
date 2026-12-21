@@ -204,7 +204,7 @@ mod tests {
     use crate::shared::testing::en;
 
     fn lane(kind: LaneKind, way: Direction, width_m: f64) -> Lane {
-        Lane { kind, direction: way, width_m, buffer_type: None, windows: vec![], shape: vec![] }
+        Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: way, width_m, buffer_type: None, windows: vec![], shape: vec![] }
     }
 
     fn buffer(buffer_type: Option<BufferType>) -> Lane {
@@ -367,6 +367,7 @@ mod tests {
             points,
         };
         Network {
+            ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![

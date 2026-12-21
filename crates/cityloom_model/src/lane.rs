@@ -54,6 +54,14 @@ pub struct Lane {
     /// What else the lane is at certain hours, in order. A lane with none is of its `kind` all day.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub windows: Vec<Window>,
+    /// The OSM ways the lane was read from, as positions in its road's `provenance`: one, or all the ways osm2streets
+    /// read as one road. Empty where it is known from none, such as the median between two carriageways.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ways: Vec<u32>,
+    /// The OSM ids of the ways of the bike track, mapped apart from the road (`cycleway:<side>=separate`), that the
+    /// lane is; their tags are in the network's `ways`. Empty for any other lane.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tracks: Vec<i64>,
     /// The lane's centre line in the road's own coordinates: `x` along the road, `y` across it from its centre line,
     /// left positive. Empty where it has not been laid out; see `Road::lay_out_lanes`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -70,6 +78,17 @@ impl Lane {
         self.kind = outside;
         true
     }
+
+    /// Whether the two lanes are the same across the road: equal but for the OSM ways each was read from.
+    pub fn same_section(&self, other: &Lane) -> bool {
+        let Lane { kind, direction, width_m, buffer_type, windows, ways: _, tracks: _, shape } = self;
+        *kind == other.kind
+            && *direction == other.direction
+            && *width_m == other.width_m
+            && *buffer_type == other.buffer_type
+            && *windows == other.windows
+            && *shape == other.shape
+    }
 }
 
 #[cfg(test)]
@@ -77,7 +96,16 @@ mod tests {
     use super::*;
 
     fn bus_lane() -> Lane {
-        Lane { kind: LaneKind::Bus, direction: Direction::Forward, width_m: 3.2, buffer_type: None, windows: vec![], shape: vec![] }
+        Lane {
+            kind: LaneKind::Bus,
+            direction: Direction::Forward,
+            width_m: 3.2,
+            buffer_type: None,
+            windows: vec![],
+            ways: vec![],
+            tracks: vec![],
+            shape: vec![],
+        }
     }
 
     #[test]
@@ -103,5 +131,23 @@ mod tests {
         let mut lane = bus_lane();
         assert!(!lane.only_during("sunrise-sunset", LaneKind::Parking));
         assert_eq!(lane, bus_lane());
+    }
+
+    #[test]
+    fn the_ways_a_lane_was_read_from_are_kept_with_it_and_read_as_none_where_a_lane_has_none() {
+        let lane = Lane { ways: vec![0, 2], tracks: vec![77], ..bus_lane() };
+        let json = serde_json::to_string(&lane).unwrap();
+        assert_eq!(json, r#"{"kind":"bus","direction":"forward","width_m":3.2,"ways":[0,2],"tracks":[77]}"#);
+        assert_eq!(serde_json::from_str::<Lane>(&json).unwrap(), lane);
+        let older = serde_json::from_str::<Lane>(r#"{"kind":"bus","direction":"forward","width_m":3.2}"#).unwrap();
+        assert!(older.ways.is_empty() && older.tracks.is_empty());
+    }
+
+    #[test]
+    fn two_lanes_read_from_other_ways_are_the_same_across_the_road() {
+        let lane = Lane { ways: vec![0], tracks: vec![77], ..bus_lane() };
+        assert!(lane.same_section(&Lane { ways: vec![1], tracks: vec![], ..bus_lane() }));
+        assert!(!lane.same_section(&Lane { width_m: 3.0, ..lane.clone() }), "a width is part of the section");
+        assert!(!lane.same_section(&Lane { kind: LaneKind::Parking, ..lane.clone() }));
     }
 }
