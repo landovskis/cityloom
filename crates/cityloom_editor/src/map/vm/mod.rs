@@ -3942,6 +3942,27 @@ mod tests {
     }
 
     #[test]
+    fn with_before_shown_the_selection_says_and_reviews_the_streets_as_they_are_now() {
+        let (vm, mapper, _, said, _) = area_vm_over(two_layouts);
+        mapper.say(COVERING);
+        zoomed(&mapper, 18.0);
+        vm.choose_design(Design::Before);
+        said.take();
+        let now = vm.selected_label(1);
+        vm.toggle_selected(Some("s-1"));
+        let added = said.take();
+        assert!(added.iter().any(|s| s.contains(&now)), "{added:?}");
+        assert!(!added.iter().any(|s| s.contains("before the change")), "{added:?}");
+        vm.review_corridor();
+        let rows = vm.corridor_rows();
+        assert!(!rows.is_empty());
+        assert!(rows.iter().all(|r| r.name == now), "{rows:?}");
+        vm.deselect(1);
+        let dropped = said.take();
+        assert!(dropped.iter().any(|s| s.contains(&now)) && !dropped.iter().any(|s| s.contains("before the change")), "{dropped:?}");
+    }
+
+    #[test]
     fn choosing_before_sends_the_imported_pieces_and_after_the_current_ones() {
         let (vm, mapper) = two_layouts_vm();
         mapper.say(COVERING);
