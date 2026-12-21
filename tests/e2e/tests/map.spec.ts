@@ -886,6 +886,123 @@ test.describe("the zone boundaries on the map", () => {
   });
 });
 
+// ---- the pieces of the streets ----------------------------------------------------------------------------------
+
+/** The streets that have a piece drawn in the view, by the layer of a theme's fills. */
+const piecesDrawn = (page: Page, theme: "light" | "dark") =>
+  page.evaluate((layer) => {
+    const map = (window as any).cityloomMap;
+    if (!map.getLayer(layer)) return [];
+    return [...new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f: any) => f.properties.hot))] as string[];
+  }, `pieces-fill-${theme}`);
+
+/** Goes to zoom `z` about a street the view then holds whole and the pointer can reach, and presses it. Says its id. */
+async function pressStreetAt(page: Page, z: number) {
+  // the page fits the whole city again, when its panels change, until the person has moved the map themself
+  await mapStill(page);
+  await page.locator("#zoom-in").click();
+  await mapStill(page);
+  const all = (await features(page, "places")).filter((f: any) => f.type === "LineString");
+  for (const street of all) {
+    const line = street.coordinates;
+    const mid = [(line[0][0] + line[line.length - 1][0]) / 2, (line[0][1] + line[line.length - 1][1]) / 2];
+    await page.evaluate(
+      ([center, zoom]) => {
+        // the middle of what the panels leave open, over the street's
+        const map = (window as any).cityloomMap;
+        const notes = document.getElementById("notes")!.getBoundingClientRect();
+        const covered = map.getCanvas().getBoundingClientRect().right - notes.left;
+        map.jumpTo({ center, zoom });
+        map.panBy([Math.max(covered, 0) / 2, 0], { animate: false });
+      },
+      [mid, z] as [number[], number],
+    );
+    await mapStill(page);
+    const spot = (await streetSpots(page)).find((s) => s.editable && s.hot === street.properties.hot);
+    if (!spot) continue;
+    await page.mouse.move(spot.x, spot.y);
+    await page.mouse.click(spot.x, spot.y);
+    return spot.hot;
+  }
+  throw new Error(`no street the view holds at zoom ${z}`);
+}
+
+/** The pieces the map was given for a street, first stretch first and left to right. */
+const piecesOf = async (page: Page, hot: string) =>
+  (await features(page, "pieces")).filter((f: any) => f.properties.hot === hot).map((f: any) => f.properties);
+
+test.describe("the pieces of the streets on the map", () => {
+  test("the map draws a picked street as its pieces from zoom 17 and lists them", async ({ page }) => {
+    await page.goto("/map.html");
+    await mapReady(page);
+    const hot = await pressStreetAt(page, 18);
+    await expect.poll(async () => (await piecesDrawn(page, "light")).includes(hot)).toBe(true);
+    expect(await piecesDrawn(page, "dark"), "one theme's colours at a time").toEqual([]);
+    // the details say what is drawn
+    await expect(page.locator("#map-place-pieces")).toHaveText("Pieces, left to right");
+    const pieces = await piecesOf(page, hot);
+    const items = page.locator("ul.map-place-pieces li");
+    await expect(items).toHaveCount(pieces.length);
+    const said = await items.allTextContents();
+    pieces.forEach((p: any, i: number) => {
+      const [, width] = said[i].match(/^\S.*: (\d+\.\d) m$/)!;
+      expect(Math.abs(Number(width) - p.width_m), said[i]).toBeLessThan(0.051);
+    });
+    // over the streets and the junctions' ground, under the marks and the uses
+    const ids: string[] = await page.evaluate(() =>
+      (window as any).cityloomMap.getStyle().layers.map((l: any) => l.id),
+    );
+    const order = ["places-junction-ground", "pieces-fill-light", "places-plan-edge", "places-pedestrian"];
+    expect(ids.filter((id) => order.includes(id))).toEqual(order);
+    expect(ids.indexOf("places-plan-edge")).toBeLessThan(ids.indexOf("curbside-casing"));
+    // farther out the streets are lines again
+    await page.evaluate(() => (window as any).cityloomMap.jumpTo({ zoom: 16.9 }));
+    await mapStill(page);
+    await expect.poll(() => piecesDrawn(page, "light")).toEqual([]);
+    // a junction has no pieces
+    const junction = await junctionSpot(page);
+    await page.mouse.click(junction.x, junction.y);
+    await expect(page.locator("#map-open-place")).toHaveText("Open in the junction editor");
+    await expect(page.locator("#map-place-pieces")).toHaveCount(0);
+  });
+
+  test("the piece plan works read-only, in the dark theme and in French", async ({ page }) => {
+    await page.goto("/map.html"); // makes the project the read-only address names
+    await mapReady(page);
+    await page.evaluate(() => localStorage.setItem("cityloom-lang", "fr-CA"));
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/map.html?project=first&view=1");
+    await mapReady(page);
+    const hot = await pressStreetAt(page, 18);
+    await expect.poll(async () => (await piecesDrawn(page, "dark")).includes(hot)).toBe(true);
+    expect(await piecesDrawn(page, "light")).toEqual([]);
+    await expect(page.locator("#map-place-pieces")).toHaveText("Éléments, de gauche à droite");
+    const items = page.locator("ul.map-place-pieces li");
+    await expect(items).toHaveCount((await piecesOf(page, hot)).length);
+    for (const item of await items.allTextContents()) expect(item).toMatch(/^\S.*\u00a0: \d+,\d\u00a0m$/);
+    // a change of theme on the open page changes the colours, not what is drawn
+    await page.emulateMedia({ colorScheme: "light" });
+    await expect.poll(async () => (await piecesDrawn(page, "light")).includes(hot)).toBe(true);
+    expect(await piecesDrawn(page, "dark")).toEqual([]);
+  });
+
+  test("the pieces of a street not wholly in view are muted", async ({ page }) => {
+    await page.goto("/map.html");
+    await mapReady(page);
+    await page.evaluate(() => (window as any).cityloomMap.jumpTo({ zoom: 17.2 }));
+    await mapStill(page);
+    const muted = async () => (await streetSpots(page)).find((s) => !s.editable)?.hot;
+    await expect.poll(async () => !!(await muted())).toBe(true);
+    const hot = (await muted())!;
+    expect(await piecesDrawn(page, "light")).toContain(hot);
+    const editable = (id: string) =>
+      page.evaluate((id) => (window as any).cityloomMap.getFeatureState({ source: "pieces", id }).editable, id);
+    await expect.poll(() => editable(hot)).toBe(false);
+    const whole = (await streetSpots(page)).find((s) => s.editable);
+    if (whole) expect(await editable(whole.hot)).toBe(true);
+  });
+});
+
 // ---- the curbside uses and the transit stops --------------------------------------------------------------------
 
 /** The features of a source (`curbside` or `stops`) as the map was given them. The source's own data, not
