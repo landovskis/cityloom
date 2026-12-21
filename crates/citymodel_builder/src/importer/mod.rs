@@ -50,11 +50,11 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     });
     // Most streets carry no sidewalk tags: without inference they would have none.
     let config = MapConfig { inferred_sidewalks: true, ..MapConfig::default() };
-    let (mut streets, doc, ways) = read_streets(osm, clip, config, &mut timer)?;
+    let (mut streets, doc, sources) = read_streets(osm, clip, config, &mut timer)?;
     // before osm2streets collapses the splits of a way, and the signals with them
     carry_signals_past_splits(&mut streets, &doc);
     streets.apply_transformations(Transformation::standard_for_clipped_areas(), &mut timer);
-    let mut network = convert(&streets, &doc);
+    let mut network = convert(&streets, &doc, &sources.tracks);
     // counted on osm2streets' roads, those with no name too, so a node an alley meets keeps its roads apart
     let through = through_nodes(&streets, &doc);
     merge_streets(&mut network, through);
@@ -63,7 +63,7 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     // and the corridors, which name the roads that are left
     network.derive_corridors();
     // the tags of the ways the roads and their lanes were read from, as OSM has them
-    network.ways = ways.into_values().collect();
+    network.ways = sources.ways.into_values().collect();
     network.keep_used_ways();
     Ok((network, streets.gps_bounds))
 }
@@ -185,14 +185,8 @@ fn merge_streets(network: &mut Network, mut through: HashSet<NodeId>) {
 
 /// `streets_reader::osm_to_street_network`, with the sidewalk tags made explicit before the lanes are worked out
 /// from them. That function does not let anything in between, and its reading step is private, so the steps are
-/// repeated here as it takes them. Also gives every way read, by id, with its tags as OSM has them, before they are
-/// made explicit.
-fn read_streets(
-    osm: &[u8],
-    clip: Option<Vec<geom::LonLat>>,
-    config: MapConfig,
-    timer: &mut Timer,
-) -> Result<(StreetNetwork, Document, BTreeMap<i64, SourceWay>), String> {
+/// repeated here as it takes them. Also gives what the lanes are read from, before the tags are made explicit.
+fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(StreetNetwork, Document, Sources), String> {
     let err = |e: &dyn std::fmt::Display| e.to_string();
     let mut streets = StreetNetwork::blank();
     streets.config = config;
@@ -216,6 +210,7 @@ fn read_streets(
         .chain(doc.clipped_copied_ways.iter().map(|(id, way)| (id, way)))
         .map(|(id, way)| (id.0, SourceWay { id: id.0, version: way.version, tags: way.tags.inner().clone() }))
         .collect();
+    let sources = Sources { ways: as_read, tracks: separate_tracks(&doc) };
     let two_way = two_way_tracks(&doc);
     for (piece, way) in doc.ways.values_mut().chain(doc.clipped_copied_ways.iter_mut().map(|(_, way)| way)).enumerate() {
         for key in two_way.get(&piece).into_iter().flatten() {
@@ -236,7 +231,15 @@ fn read_streets(
     streets_reader::split_ways::split_up_roads(&mut streets, extract, timer);
     // Cul-de-sacs aren't supported yet.
     streets.retain_roads(|r| r.src_i != r.dst_i);
-    Ok((streets, doc, as_read))
+    Ok((streets, doc, sources))
+}
+
+/// What the lanes are read from, taken before the importer makes the tags explicit.
+struct Sources {
+    /// Every way read, by id, with its tags as OSM has them.
+    ways: BTreeMap<i64, SourceWay>,
+    /// The tracks each side of a road uses (`separate_tracks`).
+    tracks: BTreeMap<(i64, &'static str), Vec<i64>>,
 }
 
 /// A way tagged `sidewalk=separate` is given `sidewalk=both`, which says the same. A way tagged `sidewalk:left`,
@@ -320,20 +323,72 @@ const TRACK_SAMPLES: usize = 5;
 /// follows a railway or a river, and a road that says `separate` beside a track that is another street's own takes it
 /// when both lie within that band.
 fn two_way_tracks(doc: &Document) -> BTreeMap<usize, Vec<String>> {
-    let ways: Vec<(WayID, &OsmWay)> = doc.ways.iter().map(|(id, w)| (*id, w)).chain(doc.clipped_copied_ways.iter().map(|(id, w)| (*id, w))).collect();
-    let separate = |road: &OsmWay, side: &str| {
-        ["cycleway", "cycleway:both", &format!("cycleway:{side}")].iter().rev().find_map(|k| road.tags.get(k)).is_some_and(|v| v == "separate")
-    };
-    let has_oneway = |road: &OsmWay, side: &str| road.tags.contains_key(&format!("cycleway:{side}:oneway")) || road.tags.contains_key("cycleway:both:oneway");
-    let wanted = |road: &OsmWay, side: &str| separate(road, side) && !has_oneway(road, side);
+    let ways = pieces_of_ways(doc);
+    let owned = track_owners(&ways);
+    let mut found: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    for r in (0..ways.len()).filter(|&i| is_carriageway(&ways[i].1.tags)) {
+        for side in ["left", "right"] {
+            if !wanted(ways[r].1, side) {
+                continue;
+            }
+            let mut mine = owned.iter().filter(|(owner, s, _)| *owner == r && *s == side).peekable();
+            if mine.peek().is_some() && mine.all(|(_, _, t)| !is_one_way(&ways[*t].1.tags)) {
+                found.entry(r).or_default().push(format!("cycleway:{side}:oneway"));
+            }
+        }
+    }
+    found
+}
+
+/// The tracks mapped as ways of their own that the side of a road says it uses (`cycleway:<side>=separate`), by the
+/// road's way and the side: the OSM ids of the tracks `track_owners` gives that side, each once, in order. Read
+/// before the importer makes the `separate` tags explicit.
+fn separate_tracks(doc: &Document) -> BTreeMap<(i64, &'static str), Vec<i64>> {
+    let ways = pieces_of_ways(doc);
+    let mut found: BTreeMap<(i64, &'static str), Vec<i64>> = BTreeMap::new();
+    for (road, side, track) in track_owners(&ways) {
+        if separate(ways[road].1, side) {
+            found.entry((ways[road].0.0, side)).or_default().push(ways[track].0.0);
+        }
+    }
+    found.values_mut().for_each(|ids| {
+        ids.sort_unstable();
+        ids.dedup();
+    });
+    found
+}
+
+/// The ways of the document in order, then the pieces the clip cut, each its own.
+fn pieces_of_ways(doc: &Document) -> Vec<(WayID, &OsmWay)> {
+    doc.ways.iter().map(|(id, w)| (*id, w)).chain(doc.clipped_copied_ways.iter().map(|(id, w)| (*id, w))).collect()
+}
+
+/// Whether the road says its `side` (`left` or `right`) has a track mapped apart: `separate` in the most precise of
+/// `cycleway:<side>`, `cycleway:both` and `cycleway`.
+fn separate(road: &OsmWay, side: &str) -> bool {
+    ["cycleway", "cycleway:both", &format!("cycleway:{side}")].iter().rev().find_map(|k| road.tags.get(k)).is_some_and(|v| v == "separate")
+}
+
+/// Whether the road says which ways its `side`'s bike lane runs.
+fn has_oneway(road: &OsmWay, side: &str) -> bool {
+    road.tags.contains_key(&format!("cycleway:{side}:oneway")) || road.tags.contains_key("cycleway:both:oneway")
+}
+
+/// Whether the road's `side` uses a track mapped apart and leaves the way it runs to the track.
+fn wanted(road: &OsmWay, side: &str) -> bool {
+    separate(road, side) && !has_oneway(road, side)
+}
+
+/// Each track (`is_track`) with the road and side it belongs to, as `two_way_tracks` chooses them: (the road's piece,
+/// the side, the track's piece), by their index in `ways`. None when no carriageway says `separate` on a side.
+fn track_owners(ways: &[(WayID, &OsmWay)]) -> Vec<(usize, &'static str, usize)> {
     let roads: Vec<usize> = (0..ways.len()).filter(|&i| is_carriageway(&ways[i].1.tags)).collect();
-    if !roads.iter().any(|&r| ["left", "right"].iter().any(|side| wanted(ways[r].1, side))) {
-        return BTreeMap::new();
+    if !roads.iter().any(|&r| ["left", "right"].iter().any(|side| separate(ways[r].1, side))) {
+        return Vec::new();
     }
     let boxes: Vec<(f64, f64, f64, f64)> = roads.iter().map(|&r| bounding_box(&ways[r].1.pts)).collect();
-    // each track's road and side
-    let mut owned: Vec<(usize, &str, &OsmWay)> = Vec::new();
-    for (_, track) in ways.iter().filter(|(_, w)| is_track(&w.tags)) {
+    let mut owned: Vec<(usize, &'static str, usize)> = Vec::new();
+    for (t, (_, track)) in ways.iter().enumerate().filter(|(_, (_, w))| is_track(&w.tags)) {
         let points = samples(track);
         let Some(&(mid, _)) = points.get(points.len() / 2) else { continue };
         let margin = TRACK_OFFSET_M.end() * 2.5;
@@ -348,22 +403,10 @@ fn two_way_tracks(doc: &Document) -> BTreeMap<usize, Vec<String>> {
             })
             .min_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(a.2.cmp(&b.2)).then(a.3.cmp(&b.3)));
         if let Some((_, _, _, r, side)) = best {
-            owned.push((r, side, track));
+            owned.push((r, side, t));
         }
     }
-    let mut found: BTreeMap<usize, Vec<String>> = BTreeMap::new();
-    for &r in &roads {
-        for side in ["left", "right"] {
-            if !wanted(ways[r].1, side) {
-                continue;
-            }
-            let mut mine = owned.iter().filter(|(owner, s, _)| *owner == r && *s == side).peekable();
-            if mine.peek().is_some() && mine.all(|(_, _, t)| !is_one_way(&t.tags)) {
-                found.entry(r).or_default().push(format!("cycleway:{side}:oneway"));
-            }
-        }
-    }
-    found
+    owned
 }
 
 fn bounding_box(line: &[geom::Pt2D]) -> (f64, f64, f64, f64) {
@@ -502,7 +545,7 @@ fn through_nodes(streets: &StreetNetwork, doc: &Document) -> HashSet<NodeId> {
         .collect()
 }
 
-fn convert(streets: &StreetNetwork, doc: &Document) -> Network {
+fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'static str), Vec<i64>>) -> Network {
     let bounds = streets.gps_bounds.to_bounds();
     let height = bounds.max_y;
     let mut net = Network { left_hand: streets.config.driving_side == DrivingSide::Left, ..Network::default() };
@@ -532,35 +575,60 @@ fn convert(streets: &StreetNetwork, doc: &Document) -> Network {
             road_type: RoadType::from_osm(&r.highway_type),
             zones: vec![Zone {
                 speed_kmh: speed_kmh(r.speed_limit),
-                ..Zone::whole(join_two_way_bike_lanes(
-                    r.lane_specs_ltr
-                        .iter()
-                        .map(|l| {
-                            let mut lane = Lane {
-                                kind: lane_kind(l.lt),
-                                buffer_type: buffer_type(l.lt),
-                                direction: if l.dir == StreetsDirection::Forward { Direction::Forward } else { Direction::Backward },
-                                width_m: l.width.inner_meters(),
-                                windows: Vec::new(),
-                                // a road osm2streets made of several ways is read from all of them
-                                ways: (0..r.osm_ids.len() as u32).collect(),
-                                tracks: Vec::new(),
-                                shape: Vec::new(),
-                            };
-                            // a bus lane that is one only at certain hours is parking the rest of the time; hours that
-                            // cannot be read leave it a bus lane all day
-                            if let (LaneType::Bus, Some(hours)) = (l.lt, &hours) {
-                                lane.only_during(hours, LaneKind::Parking);
-                            }
-                            lane
-                        })
-                        .collect(),
+                ..Zone::whole(with_tracks(
+                    join_two_way_bike_lanes(
+                        r.lane_specs_ltr
+                            .iter()
+                            .map(|l| {
+                                let mut lane = Lane {
+                                    kind: lane_kind(l.lt),
+                                    buffer_type: buffer_type(l.lt),
+                                    direction: if l.dir == StreetsDirection::Forward { Direction::Forward } else { Direction::Backward },
+                                    width_m: l.width.inner_meters(),
+                                    windows: Vec::new(),
+                                    // a road osm2streets made of several ways is read from all of them
+                                    ways: (0..r.osm_ids.len() as u32).collect(),
+                                    tracks: Vec::new(),
+                                    shape: Vec::new(),
+                                };
+                                // a bus lane that is one only at certain hours is parking the rest of the time; hours that
+                                // cannot be read leave it a bus lane all day
+                                if let (LaneType::Bus, Some(hours)) = (l.lt, &hours) {
+                                    lane.only_during(hours, LaneKind::Parking);
+                                }
+                                lane
+                            })
+                            .collect(),
+                    ),
+                    &r.osm_ids,
+                    tracks,
                 ))
             }],
             points: r.center_line.points().iter().map(|p| Point::new(p.x(), height - p.y())).collect(),
         });
     }
     net
+}
+
+/// The lanes with the outermost bike lane on each side of the road (before its first driving, parking or bus lane,
+/// or after its last) given the tracks that side of any of the road's ways uses (`separate_tracks`). OSM's sides are
+/// those of the way, which the lanes face along as osm2streets lays them out, left to right.
+fn with_tracks(mut lanes: Vec<Lane>, ways: &[WayID], tracks: &BTreeMap<(i64, &'static str), Vec<i64>>) -> Vec<Lane> {
+    let road = |l: &Lane| matches!(l.kind, LaneKind::Driving | LaneKind::Parking | LaneKind::Bus);
+    let (Some(first), Some(last)) = (lanes.iter().position(road), lanes.iter().rposition(road)) else { return lanes };
+    let of = |side: &'static str| {
+        let mut ids: Vec<i64> = ways.iter().filter_map(|w| tracks.get(&(w.0, side))).flatten().copied().collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    };
+    if let Some(i) = (0..first).find(|&i| lanes[i].kind == LaneKind::Bike) {
+        lanes[i].tracks = of("left");
+    }
+    if let Some(i) = (last + 1..lanes.len()).rev().find(|&i| lanes[i].kind == LaneKind::Bike) {
+        lanes[i].tracks = of("right");
+    }
+    lanes
 }
 
 /// A speed limit in whole kilometres per hour; none when OSM gave none (or zero).

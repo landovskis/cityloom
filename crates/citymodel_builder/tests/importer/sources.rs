@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use citymodel_builder::importer::{LaneKind, Network, import};
+use citymodel_builder::importer::{self, LaneKind, Network, import};
 
 const CROSSING: &[u8] = include_bytes!("crossing.osm");
 const TRACKS: &[u8] = include_bytes!("tracks.osm");
@@ -64,4 +64,49 @@ fn a_real_area_keeps_exactly_the_ways_its_roads_name_and_each_lane_names_some_of
             assert_eq!(sorted, lane.ways, "each way once, in order");
         }
     }
+}
+
+const TWO_WAY_TRACKS: &[u8] = include_bytes!("two_way_tracks.osm");
+
+/// The tracks each bike lane of the road named `name` is, left to right.
+fn tracks_of(net: &Network, name: &str) -> Vec<Vec<i64>> {
+    let road = net.roads.iter().find(|r| r.name == name).unwrap_or_else(|| panic!("no road {name}"));
+    road.base_lanes().iter().filter(|l| l.kind == LaneKind::Bike).map(|l| l.tracks.clone()).collect()
+}
+
+#[test]
+fn a_bike_lane_read_from_a_track_mapped_apart_names_the_tracks_way_and_keeps_its_tags() {
+    let net = import(TWO_WAY_TRACKS).unwrap();
+    assert_eq!(tracks_of(&net, "two-way separate left"), [vec![9001]]);
+    assert_eq!(tag(&net, 9001, "highway"), Some("cycleway"));
+    assert_eq!(tag(&net, 9001, "oneway"), Some("no"));
+    assert_eq!(tracks_of(&net, "designated footway"), [vec![9102]], "a footway designated for bicycles is a track too");
+    assert_eq!(tracks_of(&net, "westbound"), [vec![9103]], "a road drawn east to west");
+}
+
+#[test]
+fn each_side_names_its_own_track() {
+    let net = import(TWO_WAY_TRACKS).unwrap();
+    let road = net.roads.iter().find(|r| r.name == "separate both sides").unwrap();
+    let bikes: Vec<_> = road.base_lanes().iter().filter(|l| l.kind == LaneKind::Bike).collect();
+    assert_eq!(bikes.len(), 2);
+    // the left track (9007) runs both ways, the right one (9008) one way
+    for lane in bikes {
+        let want = if lane.direction == importer::Direction::Both { 9007 } else { 9008 };
+        assert_eq!(lane.tracks, [want], "{lane:?}");
+    }
+}
+
+#[test]
+fn a_bike_lane_the_road_tags_itself_names_no_track() {
+    let net = import(TWO_WAY_TRACKS).unwrap();
+    assert_eq!(tracks_of(&net, "tagged two-way left"), [Vec::<i64>::new()]);
+    assert_eq!(tracks_of(&net, "no track of its own"), [Vec::<i64>::new()], "a track beside another street is not its own");
+    assert!(tracks_of(&net, "neighbouring street").is_empty());
+}
+
+#[test]
+fn a_track_in_left_hand_traffic_is_named_by_its_side() {
+    let net = import(include_bytes!("left_hand_track.osm")).unwrap();
+    assert_eq!(tracks_of(&net, "left hand"), [vec![11]]);
 }
