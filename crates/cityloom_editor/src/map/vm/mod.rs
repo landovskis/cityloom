@@ -397,7 +397,7 @@ pub struct MapVm {
     meetings: RefCell<Option<(Rc<CityView>, Rc<Vec<(String, Vec<String>)>>)>>,
     /// The curbside uses and the stops as last sent to the map, as (layers, data): they are sent only when they change.
     sent_curbside: RefCell<(String, String)>,
-    /// The same for the streets' pieces.
+    /// The city view the streets' pieces and traffic calming were last made for: they are made again only for another.
     sent_pieces: RefCell<Option<Rc<CityView>>>,
     sent_stops: RefCell<(String, String)>,
     hot: ArcRwSignal<Option<String>>,
@@ -1370,6 +1370,7 @@ impl MapVm {
         // many polygons to a street: made only for a city view they were not yet made for
         if !self.sent_pieces.borrow().as_ref().is_some_and(|sent| Rc::ptr_eq(sent, &view)) {
             self.ports.mapper.set_pieces(&style::piece_layers(area.lat), &overlay::pieces(&view, &projection));
+            self.ports.mapper.set_calming(&style::calming_layers(), &overlay::calming(&view, &projection));
             *self.sent_pieces.borrow_mut() = Some(view.clone());
         }
         let curbside = (style::curbside_layers(), overlay::curbside(&view, &projection));
@@ -3750,6 +3751,47 @@ mod tests {
         assert_eq!(mapper.pieces_sent(), 2);
         assert_ne!(mapper.pieces().1, before);
         assert!(mapper.pieces().1.contains("\"bus\""));
+    }
+
+    /// Bend Street with a raised table 20 m from node `a`, 7 m long, and a modal filter at 60 m, 2 m long.
+    fn calmed(store: &CityStore) {
+        use crate::street::model::CalmingKind;
+        let mut editor = store.open().street_editor(1, 0).unwrap();
+        editor.add_calming(CalmingKind::Table, 20_000, 7_000).unwrap();
+        editor.add_calming(CalmingKind::ModalFilter, 60_000, 2_000).unwrap();
+        assert!(store.write_street(1, editor.snapshot()));
+    }
+
+    fn calmed_vm() -> (Rc<MapVm>, Rc<FakeMapper>) {
+        let (vm, mapper, ..) = area_vm_over(calmed);
+        (vm, mapper)
+    }
+
+    #[test]
+    fn places_sync_sends_the_calming_once_until_it_changes() {
+        let (vm, mapper) = calmed_vm();
+        mapper.say(COVERING);
+        let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
+        assert_eq!(mapper.calming(), (style::calming_layers(), overlay::calming(&view, &projection)));
+        assert!(mapper.calming().1.contains("\"table\"") && mapper.calming().1.contains("\"modal_filter\""), "{}", mapper.calming().1);
+        assert_eq!(mapper.calming_sent(), 1);
+        vm.sync_places();
+        vm.set_units(Units::Feet);
+        vm.i18n().set(Locale::FrCa);
+        vm.sync_places();
+        assert_eq!(mapper.calming_sent(), 1, "nothing changed");
+        let mut street = vm.store.open().street_editor(1, 0).unwrap().snapshot();
+        street.calming.remove(1);
+        assert!(vm.store.write_street(1, street));
+        vm.reload();
+        vm.sync_places();
+        assert_eq!(mapper.calming_sent(), 2);
+        assert!(!mapper.calming().1.contains("\"modal_filter\""));
+        // a street with none sends none
+        let (vm, mapper, ..) = area_vm_all();
+        mapper.say(COVERING);
+        assert_eq!(mapper.calming().1, overlay::calming(&vm.core.view_now(), &vm.projection().unwrap()));
+        assert!(!mapper.calming().1.contains("slab"));
     }
 
     #[test]

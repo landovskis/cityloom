@@ -11,6 +11,7 @@ use crate::city::model::{CityView, EdgeView, NodeView};
 use crate::city::projection::Projection;
 use crate::restriction::model::{LonLat, Restriction};
 use crate::shared::catalogue::Side;
+use crate::street::model::CalmingKind;
 
 /// How a place stands: needing attention beats having been changed.
 fn status(ok: bool, edited: bool) -> &'static str {
@@ -568,6 +569,87 @@ pub fn pieces(v: &CityView, p: &Projection) -> String {
                     "properties": { "hot": format!("s-{}", e.uid), "kind": piece.kind, "width_m": piece.width_mm as f64 / 1000.0, "stretch": i },
                     "geometry": { "type": "Polygon", "coordinates": [coordinates] },
                 }));
+            }
+        }
+    }
+    json!({ "type": "FeatureCollection", "features": features }).to_string()
+}
+
+/// How wide a zebra bar of a raised crossing is, and the gap between two, in millimetres: the street page's 2.5D draws
+/// them so (an estimate pending MTQ Tome V's drawing).
+const ZEBRA_MM: i32 = 400;
+
+/// A line straight across a street `along_mm` from its node `a`, from `lo_mm` to `hi_mm` right of its axis, in layout
+/// millimetres; empty where the street has no direction there.
+fn across_line(shape: &[[i32; 2]], along_mm: f64, lo_mm: f64, hi_mm: f64) -> Vec<[f64; 2]> {
+    let Some((at, t)) = point_at(shape, along_mm) else { return Vec::new() };
+    [lo_mm, hi_mm].into_iter().map(|d| [at[0] - t[1] * d, at[1] + t[0] * d]).collect()
+}
+
+/// The traffic calming of every street as GeoJSON, each part of an element (`EdgeView::calming_mm`) told apart by its
+/// shape as well as its colour: a `slab` (Polygon) over the part, and on it, for a raised table, a `ramp` line across
+/// where each ramp meets the plateau; for a raised crossing, zebra `bar`s (Polygons) along the plateau; for a modal
+/// filter, a row of `bollards` (a line across its middle). A chicane is its build-outs' slabs alone. Each feature says
+/// its street (`hot`, `s-<uid>`), the element's `kind` (its saved id) and which of the street's elements it is
+/// (`element`). Marks stop where the street's pieces do, short of a junction or a meeting of three streets or more.
+pub fn calming(v: &CityView, p: &Projection) -> String {
+    let trims = meeting_trims(v);
+    let trim = |node: u32, at_junction: i32| trims.get(&node).copied().unwrap_or(at_junction);
+    let mut features: Vec<Value> = Vec::new();
+    for e in &v.edges {
+        let (start, end) = (trim(e.a, e.trim_a_mm), e.length_mm - trim(e.b, e.trim_b_mm));
+        for c in &e.calming_mm {
+            let (from, to) = (c.from_mm.max(start), c.to_mm.min(end));
+            if from >= to {
+                continue;
+            }
+            let (lo, hi) = (c.lo_mm as f64, c.hi_mm as f64);
+            let mut push = |part: &str, geometry: Value| {
+                features.push(json!({
+                    "type": "Feature",
+                    "properties": { "hot": format!("s-{}", e.uid), "kind": c.kind.id(), "element": c.element, "part": part },
+                    "geometry": geometry,
+                }));
+            };
+            let polygon = |from: f64, to: f64, lo: f64, hi: f64| {
+                let ring = offset_ring(&e.shape_mm, from, to, lo, hi);
+                (!ring.is_empty()).then(|| json!({ "type": "Polygon", "coordinates": [ring.iter().map(|q| p.lon_lat(q[0].round() as i32, q[1].round() as i32).map(r7)).collect::<Vec<_>>()] }))
+            };
+            let line = |along: i32| {
+                let points = across_line(&e.shape_mm, along as f64, lo, hi);
+                (along > from && along < to && !points.is_empty())
+                    .then(|| json!({ "type": "LineString", "coordinates": points.iter().map(|q| p.lon_lat(q[0].round() as i32, q[1].round() as i32).map(r7)).collect::<Vec<_>>() }))
+            };
+            let Some(slab) = polygon(from as f64, to as f64, lo, hi) else { continue };
+            push("slab", slab);
+            match c.kind {
+                CalmingKind::Table => {
+                    for at in [c.plateau_mm.0, c.plateau_mm.1] {
+                        if let Some(ramp) = line(at) {
+                            push("ramp", ramp);
+                        }
+                    }
+                }
+                CalmingKind::Crossing => {
+                    let (bar_from, bar_to) = (c.plateau_mm.0.max(from), c.plateau_mm.1.min(to));
+                    // as many bars as fit with a gap at least at each edge, centred across
+                    let count = (c.hi_mm - c.lo_mm - ZEBRA_MM) / (2 * ZEBRA_MM);
+                    let first = c.lo_mm + (c.hi_mm - c.lo_mm - (2 * count - 1) * ZEBRA_MM) / 2;
+                    for k in 0..count.max(0) {
+                        let lo = first + 2 * k * ZEBRA_MM;
+                        if bar_from < bar_to
+                            && let Some(bar) = polygon(bar_from as f64, bar_to as f64, lo as f64, (lo + ZEBRA_MM) as f64)
+                        {
+                            push("bar", bar);
+                        }
+                    }
+                }
+                CalmingKind::ModalFilter => {
+                    if let Some(bollards) = line((c.from_mm + c.to_mm) / 2) {
+                        push("bollards", bollards);
+                    }
+                }
+                CalmingKind::Chicane => {}
             }
         }
     }
@@ -1789,7 +1871,7 @@ mod tests {
         assert_eq!(left, [json!(1)]);
     }
 
-    use crate::street::model::{MapStop, MapUse, StopKind, Use};
+    use crate::street::model::{CalmingKind, MapCalming, MapStop, MapUse, StopKind, Use};
 
     fn a_use(side: Side, from_mm: i32, to_mm: i32, lo_mm: i32, hi_mm: i32) -> MapUse {
         MapUse { side, use_: Use::Parking, from_mm, to_mm, lo_mm, hi_mm }
@@ -1979,5 +2061,140 @@ mod tests {
         let empty = serde_json::json!({ "type": "FeatureCollection", "features": [] });
         assert_eq!(parse(&context(&[])), empty);
         assert_eq!(parse(&context(&[vec![], vec![[-73.6, 45.5]]])), empty, "a line of fewer than two points is left out");
+    }
+
+    fn calming_part(kind: CalmingKind, from_mm: i32, to_mm: i32, plateau_mm: (i32, i32), lo_mm: i32, hi_mm: i32) -> MapCalming {
+        MapCalming { element: 0, kind, from_mm, to_mm, element_mm: (from_mm, to_mm), plateau_mm, lo_mm, hi_mm }
+    }
+
+    /// The calming marks of `v`: each feature's properties, its geometry's type and its points (a polygon's ring), in
+    /// metres along and across (right of) its street's axis from node `a`.
+    fn drawn_calming(v: &crate::city::model::CityView, p: &Projection) -> Vec<(Value, String, Vec<[f64; 2]>)> {
+        let (origin, along) = axis(&v.edges[0]);
+        let right = [along[1], -along[0]];
+        let to_m = metres_from(p, origin);
+        let fc = parse(&calming(v, p));
+        assert_eq!(fc["type"], "FeatureCollection");
+        fc["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                let kind = f["geometry"]["type"].as_str().unwrap().to_string();
+                let points = if kind == "Polygon" { &f["geometry"]["coordinates"][0] } else { &f["geometry"]["coordinates"] };
+                let points: Vec<[f64; 2]> = points
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|c| {
+                        let q = to_m([c[0].as_f64().unwrap(), c[1].as_f64().unwrap()]);
+                        [q[0] * along[0] + q[1] * along[1], q[0] * right[0] + q[1] * right[1]]
+                    })
+                    .collect();
+                (f["properties"].clone(), kind, points)
+            })
+            .collect()
+    }
+
+    /// The least and the greatest of the points along (`0`) or across (`1`), in metres.
+    fn extent(points: &[[f64; 2]], axis: usize) -> (f64, f64) {
+        points.iter().fold((f64::MAX, f64::MIN), |(lo, hi), q| (lo.min(q[axis]), hi.max(q[axis])))
+    }
+
+    fn held(got: (f64, f64), wanted: (f64, f64)) -> bool {
+        near(got.0, wanted.0) && near(got.1, wanted.1)
+    }
+
+    #[test]
+    fn a_raised_table_is_a_slab_across_its_part_with_a_line_where_each_ramp_meets_the_plateau() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        v.edges[0].calming_mm = vec![calming_part(CalmingKind::Table, 10_000, 17_000, (11_200, 15_800), -3_000, 3_000)];
+        let drawn = drawn_calming(&v, &p);
+        let parts: Vec<(&str, &str)> = drawn.iter().map(|(q, kind, _)| (q["part"].as_str().unwrap(), kind.as_str())).collect();
+        assert_eq!(parts, [("slab", "Polygon"), ("ramp", "LineString"), ("ramp", "LineString")]);
+        for (q, ..) in &drawn {
+            assert_eq!((&q["hot"], &q["kind"], &q["element"]), (&json!("s-1"), &json!("table"), &json!(0)));
+        }
+        let (_, _, slab) = &drawn[0];
+        assert_eq!(slab.first(), slab.last(), "closed");
+        assert!(held(extent(slab, 0), (10.0, 17.0)) && held(extent(slab, 1), (-3.0, 3.0)), "{slab:?}");
+        for ((_, _, ramp), at) in drawn[1..].iter().zip([11.2, 15.8]) {
+            assert!(held(extent(ramp, 0), (at, at)) && held(extent(ramp, 1), (-3.0, 3.0)), "{ramp:?}");
+        }
+    }
+
+    #[test]
+    fn a_raised_crossing_is_a_slab_striped_across_by_zebra_bars_on_its_plateau() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        v.edges[0].calming_mm = vec![calming_part(CalmingKind::Crossing, 10_000, 17_000, (11_200, 15_800), -3_000, 3_000)];
+        let drawn = drawn_calming(&v, &p);
+        assert_eq!((drawn[0].0["part"].as_str(), drawn[0].0["kind"].as_str()), (Some("slab"), Some("crossing")));
+        let bars: Vec<(f64, f64)> = drawn[1..]
+            .iter()
+            .map(|(q, kind, ring)| {
+                assert_eq!((q["part"].as_str(), kind.as_str()), (Some("bar"), "Polygon"));
+                assert!(held(extent(ring, 0), (11.2, 15.8)), "along the plateau: {ring:?}");
+                extent(ring, 1)
+            })
+            .collect();
+        // 400 mm bars 400 mm apart, centred across the 6 m with a gap at least at each edge: seven of them, from -2.6 m
+        assert_eq!(bars.len(), 7, "{bars:?}");
+        for (k, (lo, hi)) in bars.iter().enumerate() {
+            let from = -2.6 + 0.8 * k as f64;
+            assert!(near(*lo, from) && near(*hi, from + 0.4), "bar {k}: {lo} to {hi}");
+        }
+    }
+
+    #[test]
+    fn a_chicanes_build_outs_are_slabs_of_their_own_with_no_line_or_bar() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        v.edges[0].calming_mm = vec![
+            calming_part(CalmingKind::Chicane, 10_000, 14_000, (10_000, 34_000), 1_000, 3_000),
+            calming_part(CalmingKind::Chicane, 20_000, 24_000, (10_000, 34_000), -3_000, -1_000),
+        ];
+        let drawn = drawn_calming(&v, &p);
+        assert_eq!(drawn.len(), 2);
+        for ((q, kind, ring), (along, across)) in drawn.iter().zip([((10.0, 14.0), (1.0, 3.0)), ((20.0, 24.0), (-3.0, -1.0))]) {
+            assert_eq!((q["part"].as_str(), q["kind"].as_str(), kind.as_str()), (Some("slab"), Some("chicane"), "Polygon"));
+            assert!(held(extent(ring, 0), along) && held(extent(ring, 1), across), "{ring:?}");
+        }
+    }
+
+    #[test]
+    fn a_modal_filter_is_a_slab_with_a_row_of_bollards_across_its_middle() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        v.edges[0].calming_mm = vec![calming_part(CalmingKind::ModalFilter, 20_000, 22_000, (20_000, 22_000), -2_000, 2_000)];
+        let drawn = drawn_calming(&v, &p);
+        let parts: Vec<(&str, &str)> = drawn.iter().map(|(q, kind, _)| (q["part"].as_str().unwrap(), kind.as_str())).collect();
+        assert_eq!(parts, [("slab", "Polygon"), ("bollards", "LineString")]);
+        assert_eq!(drawn[1].0["kind"], "modal_filter");
+        assert!(held(extent(&drawn[1].2, 0), (21.0, 21.0)) && held(extent(&drawn[1].2, 1), (-2.0, 2.0)), "{:?}", drawn[1].2);
+    }
+
+    #[test]
+    fn a_mark_stops_where_the_pieces_do_short_of_a_junction() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        let b = v.edges[0].b;
+        v.nodes.iter_mut().find(|n| n.uid == b).unwrap().junction = true;
+        let length = v.edges[0].length_mm;
+        v.edges[0].trim_b_mm = 7_000;
+        v.edges[0].calming_mm = vec![
+            calming_part(CalmingKind::Crossing, length - 10_000, length - 3_000, (length - 8_800, length - 4_200), -3_000, 3_000),
+            calming_part(CalmingKind::Table, length - 6_000, length - 1_000, (length - 4_800, length - 2_200), -3_000, 3_000),
+        ];
+        let drawn = drawn_calming(&v, &p);
+        let end = (length - 7_000) as f64 / 1000.0;
+        assert!(drawn.iter().all(|(q, ..)| q["kind"] == "crossing"), "the table lies wholly in the junction");
+        assert!(near(extent(&drawn[0].2, 0).1, end), "the slab cut where the pieces stop");
+        // the bars are cut there too
+        assert!(drawn.iter().all(|(_, _, points)| extent(points, 0).1 <= end + 0.03));
+        // and nothing with no calming at all
+        v.edges[0].calming_mm.clear();
+        assert!(drawn_calming(&v, &p).is_empty());
     }
 }
