@@ -610,7 +610,7 @@ mod tests {
         use crate::shared::i18n::Locale;
         let says = |rule, locale, word: &str| {
             let n = note_from(figures, rule, &[], &crate::i18n_for(locale), Units::Metres);
-            n.confidence == Confidence::Verified && n.applies.contains(word)
+            n.confidence == Confidence::Verified && n.applies.to_lowercase().contains(word)
         };
         cited().map(|(rule, _)| rule).filter(|&rule| says(rule, Locale::En, "placeholder") || says(rule, Locale::FrCa, "provisoire")).collect()
     }

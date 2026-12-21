@@ -102,8 +102,8 @@ mod tests {
             figures: vec!["Door buffer: 0.5 m".into()],
             sources: Vec::new(),
         };
-        let h = html(|| disclosure(note, "Source: verified (Check)".into(), "Open reference".into(), "Figures checked".into()).into_any());
-        assert!(h.contains("<ul aria-label=\"Figures checked\" class=\"src-figures\"><li>Door buffer: 0.5 m</li>"), "{h}");
+        let h = html(|| disclosure(note, "Source: verified (Check)".into(), "Open reference".into(), "Figures verified".into()).into_any());
+        assert!(h.contains("<ul aria-label=\"Figures verified\" class=\"src-figures\"><li>Door buffer: 0.5 m</li>"), "{h}");
         assert!(!h.contains("placeholder"));
     }
 
