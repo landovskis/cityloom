@@ -47,7 +47,8 @@ impl Check {
     }
 
     /// The figures of the standards profile the rule reads (`standards::model::set_apart` says which the profile in force
-    /// sets apart); every other figure of the network checks is built in (CLM-172).
+    /// sets apart); every other figure of the network checks is built in (CLM-172). No network rule has a sources entry
+    /// yet, so the report cites none of them and only the page marks the profile's figure.
     pub fn fields(self) -> &'static [Field] {
         match self {
             Check::Access => &[Field::AccessLane],
@@ -581,17 +582,6 @@ mod tests {
         r.streets[1].pedestrian = false;
         r.streets[1].walkway_ok = false;
         assert!(of(&r, Check::Access).is_empty());
-    }
-
-    #[test]
-    fn a_network_check_with_a_sources_entry_reads_the_profile_figures_the_entry_names() {
-        use crate::shared::sources::{Confidence, citation, figures_of};
-        let settable: Vec<&str> = Field::FORM.iter().map(|f| f.figure_id()).collect();
-        for c in Check::ALL.into_iter().filter(|c| citation(c.rule()).confidence != Confidence::Placeholder) {
-            let read: Vec<&str> = c.fields().iter().map(|f| f.figure_id()).collect();
-            let cited: Vec<&str> = figures_of(c.rule()).iter().copied().filter(|id| settable.contains(id)).collect();
-            assert_eq!(read, cited, "{}: the page's source note and the report's would disagree", c.rule());
-        }
     }
 
     #[test]

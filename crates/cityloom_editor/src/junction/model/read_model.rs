@@ -2637,7 +2637,7 @@ fn plan_findings(s: &State, region: usize, arms: &[ArmView], signal: &SignalView
 }
 
 /// The figures of the standards profile a junction check reads; the rest of its figures are built in (CLM-171).
-fn figures_of(id: &str) -> &'static [Field] {
+fn check_fields(id: &str) -> &'static [Field] {
     match id {
         "curb-near" => &[Field::CrossingClearance],
         "stop-clear" => &[Field::StopJunctionClear],
@@ -2654,7 +2654,7 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
         amount_mm: 0,
         label: Said::new(label),
         detail: bad.unwrap_or(ok),
-        profile_figures: set_apart(figures_of(id)),
+        profile_figures: set_apart(check_fields(id)),
     };
     let mut out = Vec::new();
 
@@ -2831,22 +2831,26 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_junction_check_with_a_sources_entry_reads_the_profile_figures_the_entry_names() {
-        use crate::shared::sources::{Confidence, citation};
-        let settable: Vec<&str> = Field::FORM.iter().map(|f| f.figure_id()).collect();
-        let checks = Junction::new(0).view().checks;
-        assert!(checks.iter().any(|c| c.id == "curb-near"));
-        for c in checks.iter().filter(|c| citation(c.id).confidence != Confidence::Placeholder) {
-            let read: Vec<&str> = figures_of(c.id).iter().map(|f| f.figure_id()).collect();
-            let cited: Vec<&str> = crate::shared::sources::figures_of(c.id).iter().copied().filter(|id| settable.contains(id)).collect();
-            assert_eq!(read, cited, "{}: the page's source note and the report's would disagree", c.id);
-        }
-    }
-
     use crate::junction::model::{JUNCTION_SAMPLES, MIN_SETBACK_MM, junction_of, junction_two_way};
     use crate::shared::testing::{en, fr};
     use crate::street::model::StreetExt;
+
+    /// A junction check the report cites (one with a sources entry) is marked from the entry's figures there and from
+    /// `check_fields` on the page: the two lists must agree, or the page and the report would say different things.
+    /// `stop-clear` has no entry, so the report never cites it and only the page marks it.
+    #[test]
+    fn a_cited_junction_check_reads_from_the_profile_the_figures_its_sources_entry_names() {
+        use crate::shared::sources::{Confidence, citation, figures_of};
+        let settable: Vec<&str> = Field::FORM.iter().map(|f| f.figure_id()).collect();
+        let checks = Junction::new(0).view().checks;
+        let cited: Vec<_> = checks.iter().filter(|c| citation(c.id).confidence != Confidence::Placeholder).collect();
+        assert!(cited.iter().any(|c| c.id == "curb-near"), "the one cited junction check a profile figure sets");
+        for c in cited {
+            let read: Vec<&str> = check_fields(c.id).iter().map(|f| f.figure_id()).collect();
+            let named: Vec<&str> = figures_of(c.id).iter().copied().filter(|id| settable.contains(id)).collect();
+            assert_eq!(read, named, "{}: the profile figures the page marks and the ones the report marks differ", c.id);
+        }
+    }
 
     /// How many things an `and_list` says.
     fn items(s: &Said) -> usize {
