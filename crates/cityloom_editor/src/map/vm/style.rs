@@ -74,10 +74,13 @@ const PIECE_FILLS: [(&str, &str, &str); 18] = [
 ];
 /// The traffic calming's source, drawn from `PIECES_MIN_ZOOM`.
 pub const CALMING: &str = "calming";
-/// The edges of the calming marks and a raised table's ramp lines, on each theme's ground: they lie over the pieces,
-/// so they stand out from those as well as from the ground (3:1, WCAG 1.4.11).
+/// The edges of the calming marks, on each theme's ground: they lie over the pieces, so they stand out from those as
+/// well as from the ground (3:1, WCAG 1.4.11).
 pub const CALMING_INK_LIGHT: &str = "#111827";
 pub const CALMING_INK_DARK: &str = "#f9fafb";
+/// A raised table's ramp lines, on its slab.
+pub const CALMING_RAMP_LIGHT: &str = "#111827";
+pub const CALMING_RAMP_DARK: &str = "#111827";
 /// A raised crossing's zebra bars, on its slab, and a modal filter's bollards, on its.
 pub const CALMING_BAR_LIGHT: &str = "#ffffff";
 pub const CALMING_BAR_DARK: &str = "#1e1b4b";
@@ -491,7 +494,10 @@ pub fn calming_layers() -> String {
             "id": format!("calming-ramp-{}", if on_dark { "dark" } else { "light" }), "type": "line", "source": CALMING, "minzoom": PIECES_MIN_ZOOM,
             "filter": part("ramp"),
             "layout": { "visibility": visible(on_dark), "line-cap": "butt" },
-            "paint": { "line-color": ink(on_dark), "line-width": 1.5, "line-opacity": opacity(1.0) }
+            "paint": {
+                "line-color": if on_dark { CALMING_RAMP_DARK } else { CALMING_RAMP_LIGHT },
+                "line-width": 1.5, "line-opacity": opacity(1.0)
+            }
         })
     };
     let bollards = |on_dark: bool| {
@@ -1218,9 +1224,14 @@ mod tests {
             for ground in &grounds {
                 assert!(contrast(ink, ground) >= 3.0, "{ink} on {ground}: {:.2}", contrast(ink, ground));
             }
-            // the bars on a crossing's slab, the bollards on a filter's
+            // the bars on a crossing's slab, the bollards on a filter's, the ramp lines on a table's
             let (bar, bollard) = if on_dark { (CALMING_BAR_DARK, CALMING_BOLLARD_DARK) } else { (CALMING_BAR_LIGHT, CALMING_BOLLARD_LIGHT) };
-            for (mark, slab) in [(bar, calming_fill(CalmingKind::Crossing, on_dark)), (bollard, calming_fill(CalmingKind::ModalFilter, on_dark))] {
+            let ramp = if on_dark { CALMING_RAMP_DARK } else { CALMING_RAMP_LIGHT };
+            for (mark, slab) in [
+                (bar, calming_fill(CalmingKind::Crossing, on_dark)),
+                (bollard, calming_fill(CalmingKind::ModalFilter, on_dark)),
+                (ramp, calming_fill(CalmingKind::Table, on_dark)),
+            ] {
                 assert!(contrast(mark, slab) >= 3.0, "{mark} on {slab}: {:.2}", contrast(mark, slab));
             }
         }
