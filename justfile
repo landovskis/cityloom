@@ -6,7 +6,8 @@ wasm_bindgen := `sed -n 's/^wasm-bindgen = "\(.*\)"/\1/p' crates/cityloom_editor
 default:
     @just --list
 
-# Install what building and the browser tests need (once).
+# Install what building and the browser tests need (once). rustup installs the Rust release of rust-toolchain.toml on
+# the first cargo run.
 setup:
     npm ci
     cargo install wasm-bindgen-cli --version {{wasm_bindgen}} --root .tools

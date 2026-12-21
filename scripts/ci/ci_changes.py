@@ -78,7 +78,8 @@ DEPLOY_INPUTS = (
     "scripts/check-no-fake.sh",
     "scripts/precompress.mjs",
     ".github/workflows/postsubmit.yml",  # the deploy jobs' own steps
-    "dockerfiles/rust.Dockerfile",  # the deploy builds with its RUST_VERSION, the release CI tests on
+    "rust-toolchain.toml",  # the Rust release the deploy builds with, and the release CI tests on
+    "dockerfiles/rust.Dockerfile",  # to go with the toolchain file
 )
 # Inside a folder of DEPLOY_INPUTS, and not served: the tests, the guards, the notes.
 CARVED_OUT = ("**/tests.rs", "crates/*/tests/**", "crates/cityloom_editor/src/*_guard.rs", "**/*.md")

@@ -963,13 +963,13 @@ class Pipelines(unittest.TestCase):
 
     def test_the_deploy_builds_with_the_rust_ci_tests(self):
         # CI runs on the Rust image's pinned release; the deploy and Sonar build on the runner, with the same one, read
-        # from rust.Dockerfile, so what CI tested is what ships.
+        # from rust-toolchain.toml through image_versions.py, so what CI tested is what ships.
         for workflow, job in (("postsubmit.yml", "deploy-build"), ("sonar.yml", "sonar")):
             with self.subTest(workflow):
                 text = self.jobs(workflow)[job]
                 self.assertNotIn("toolchain: stable", text)
-                self.assertIn("dockerfiles/rust.Dockerfile", text)
-                self.assertIn("toolchain: ${{ steps.rust.outputs.version }}", text)
+                self.assertIn("scripts/ci/image_versions.py", text)
+                self.assertIn("toolchain: ${{ steps.versions.outputs.rust }}", text)
 
     def test_the_images_workflow_alone_writes_packages(self):
         # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
@@ -1049,8 +1049,9 @@ class Deploy(unittest.TestCase):
                 self.assertFalse(ci_changes.behind("HEAD~1; rm -rf /", head))
 
     def test_the_rust_image_is_an_input_and_the_other_images_are_not(self):
-        # The deploy builds with rust.Dockerfile's RUST_VERSION, so a change to it can change what ships; the other
+        # The deploy builds with the release in rust-toolchain.toml, so a change to it can change what ships; the other
         # images, their workflow and their notes are only where CI builds and tests.
+        self.assertTrue(ci_changes.deploys(["rust-toolchain.toml"]))
         self.assertTrue(ci_changes.deploys(["dockerfiles/rust.Dockerfile"]))
         for f in (
             "dockerfiles/e2e.Dockerfile",

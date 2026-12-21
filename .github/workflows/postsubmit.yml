@@ -354,12 +354,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # The Rust release CI's images are built on (dockerfiles/rust.Dockerfile), so what CI tested is what this builds.
-      - id: rust
-        run: echo "version=$(sed -n 's/^ARG RUST_VERSION=//p' dockerfiles/rust.Dockerfile)" >> "$GITHUB_OUTPUT"
+      # The Rust release CI's images are built on (rust-toolchain.toml), so what CI tested is what this builds.
+      - id: versions
+        run: scripts/ci/image_versions.py
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: ${{ steps.rust.outputs.version }}
+          toolchain: ${{ steps.versions.outputs.rust }}
           targets: wasm32-unknown-unknown, x86_64-unknown-linux-musl
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
