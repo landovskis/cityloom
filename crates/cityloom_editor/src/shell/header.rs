@@ -25,7 +25,7 @@ fn publish(bar: &Element) {
 /// Keeps `--bar-stuck` at the bar's real size, now and whenever it changes (a wrapped row, another language, a
 /// breakpoint).
 pub(crate) fn watch() {
-    let Ok(Some(bar)) = document().query_selector(".bar") else { return };
+    let Ok(Some(bar)) = document().query_selector(".site-header") else { return };
     publish(&bar);
     let again = bar.clone();
     let observer = Closure::<dyn FnMut(leptos::web_sys::js_sys::Array)>::new(move |_| publish(&again));

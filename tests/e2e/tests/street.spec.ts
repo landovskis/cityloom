@@ -465,7 +465,7 @@ test.describe("what the street editor keeps in the city", () => {
     await expect(page.locator("#street-name")).not.toHaveText("");
     await expect(page.locator("#street-sub")).not.toHaveText("");
     await expect(page.locator("a.back")).toHaveCount(0);
-    await expect(page.locator('.surface[href="intersection.html"]')).toHaveCount(0);
+    await expect(page.locator('.site-nav a[href="intersection.html"]')).toHaveCount(0);
   });
 
   test("keeps its own title, named for the street, when the language changes", async ({ page }) => {

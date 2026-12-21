@@ -9,17 +9,20 @@
   <script>try{var t=localStorage.getItem("cityloom-theme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t;if(localStorage.getItem("cityloom-notes")==="closed")document.documentElement.dataset.notes="closed";if(localStorage.getItem("cityloom-inspector")==="closed")document.documentElement.dataset.inspector="closed"}catch(e){}</script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="v/{{build}}/design-system/fonts/overpass.woff2">
+  <link rel="stylesheet" href="v/{{build}}/design-system/fonts/cityloom.css">
+  <link rel="stylesheet" href="v/{{build}}/design-system/forge.css">
   <link rel="stylesheet" href="v/{{build}}/design-system/cityloom.css">
   <link rel="stylesheet" href="v/{{build}}/app.css">
 </head>
 <body class="read">
-  <header class="bar">
+  <header class="site-header">
     <a class="brand" href="index.html" aria-label="CityLoom, home"><svg class="logo" viewBox="0 0 236.3 56" aria-hidden="true" focusable="false"><use href="v/{{build}}/brand.svg#wordmark"/></svg></a>
-    <nav class="surfaces" aria-label="Pages">
-      <a href="index.html" class="surface">Projects</a>
-      <a href="about.html" class="surface">About</a>
+    <nav class="site-nav" aria-label="Pages">
+      <a href="index.html">Projects</a>
+      <a href="about.html">About</a>
     </nav>
-    <div class="top-end"><a class="surface" href="credits.html" aria-current="page">Credits</a></div>
+    <div class="top-end site-nav"><a href="credits.html" aria-current="page">Credits</a></div>
   </header>
 
   <main class="read-card credits">
@@ -49,8 +52,9 @@
 
     <section aria-labelledby="c-type">
       <h2 id="c-type" class="note-h">Typeface</h2>
-      <p>The pages are set in the system's own typeface. The CityLoom logotype is drawn from Overpass, copyright 2021 The Overpass Project Authors, used under the SIL Open Font License 1.1.
-      <a href="fonts/LICENSE-overpass.txt">Read the license</a>.</p>
+      <p>The pages are set in Overpass, and the CityLoom logotype is drawn from it. Overpass is copyright 2021 The Overpass Project Authors, used under the SIL Open Font License 1.1:
+      <a href="fonts/LICENSE-overpass.txt">read the license</a>. The address of a share link is set in Overpass Mono, by the same authors, under the same license:
+      <a href="design-system/fonts/licenses/overpass-mono-OFL.txt">read the license</a>.</p>
       <p>The design review report (a PDF made in your browser) is set in Noto Sans, copyright The Noto Project Authors, under the SIL Open Font License 1.1, embedded in the file:
       <a href="fonts/LICENSE-noto-sans.txt">read the license</a>.</p>
     </section>

@@ -44,6 +44,7 @@ test.describe("street templates", () => {
     page,
   }) => {
     await openStreet(page);
+    await expect(page.locator("#piece-list .piece-name").first()).toBeAttached();
     const before = await names(page);
     await page.locator("#transform-btn").click();
     await page.getByRole("tab", { name: /Street templates/ }).click();

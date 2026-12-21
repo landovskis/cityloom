@@ -639,7 +639,7 @@ mod tests {
                 assert!(contrast(&fg, &bg) >= 4.5, "{what} {theme}: {:.2}", contrast(&fg, &bg));
             }
             let edges =
-                [("field-line (a name field) on panel", pick("field-line").unwrap()), ("map-bad (Delete the project) on panel", pick("map-bad").unwrap())];
+                [("field-line (a name field) on panel", pick("field-line").unwrap()), ("danger (Delete the project) on panel", pick("danger").unwrap())];
             for (what, edge) in edges {
                 assert!(contrast(&edge, &panel) >= 3.0, "{what} {theme}: {:.2}", contrast(&edge, &panel));
             }
@@ -650,7 +650,7 @@ mod tests {
         assert!(rule(home, ".project-error").contains("color: var(--warn);"));
         assert!(rule(home, ".project-notice").contains("background: var(--warn-wash);") && rule(home, ".project-notice").contains("color: var(--ink);"));
         assert!(rule(home, ".project-rename input").contains("border: 1.5px solid var(--field-line);"));
-        assert!(rule(home, ".btn.danger").contains("border-color: var(--map-bad);"));
+        assert!(rule(home, ".btn.danger").contains("border-color: var(--danger);"));
         assert!(rule(home, ".project-create-go").contains("color: var(--accent-ink);"));
     }
 
@@ -727,11 +727,11 @@ mod tests {
             let wash = pick("warn-wash").unwrap_or_else(|| blend("#f59e0b", &panel, 0.18));
             let ink = pick("ink").unwrap();
             assert!(contrast(&ink, &wash) >= 4.5, "ink (the question) on warn-wash {theme}: {:.2}", contrast(&ink, &wash));
-            let bad = pick("map-bad").unwrap();
-            assert!(contrast(&bad, &panel) >= 3.0, "map-bad (Delete the link) on panel {theme}: {:.2}", contrast(&bad, &panel));
+            let bad = pick("danger").unwrap();
+            assert!(contrast(&bad, &panel) >= 3.0, "danger (Delete the link) on panel {theme}: {:.2}", contrast(&bad, &panel));
             assert!(contrast(&ink, &panel) >= 4.5, "ink (the Delete answer's words) on panel {theme}: {:.2}", contrast(&ink, &panel));
         }
-        assert!(rule(share, ".btn.danger").contains("border-color: var(--map-bad);"));
+        assert!(rule(share, ".btn.danger").contains("border-color: var(--danger);"));
         assert!(rule(share, "\n.confirm").contains("background: var(--warn-wash);"));
     }
 
@@ -742,7 +742,7 @@ mod tests {
         let (app, editor) = (app_css(), editor_css());
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         for (theme, i) in [("light", 0), ("dark", 1)] {
-            let (danger, panel) = (pick(&token(editor, "danger"), i), pick(&token(app, "panel"), i));
+            let (danger, panel) = (pick(&token(app, "danger"), i), pick(&token(app, "panel"), i));
             let seen = contrast(&danger, &panel);
             assert!(seen >= 4.5, "danger on the panel, and the panel on a danger fill under the pointer, {theme}: {seen:.2}");
         }
@@ -769,14 +769,24 @@ mod tests {
         declares(app, ".maplibregl-ctrl-attrib a:focus-visible", &["outline: 2px solid var(--attrib-ring);", "box-shadow: 0 0 0 4px var(--attrib-halo);"]);
     }
 
-    /// The vendored brand is the design system's file at the commit `Cargo.toml` pins: after moving that `rev`, run
+    /// The vendored files are the design system's at the release `Cargo.toml` pins: after moving that `tag`, run
     /// `scripts/sync-design-system.sh`.
     #[test]
-    fn the_vendored_brand_is_the_design_systems_at_the_pinned_commit() {
-        assert!(
-            BRAND == design_system_cityloom::BRAND_CSS,
-            "web/design-system/cityloom.css differs from the pinned design system: run scripts/sync-design-system.sh"
-        );
+    fn the_vendored_design_system_is_the_pinned_release_s() {
+        use design_system_cityloom as release;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/design-system");
+        let mut files: Vec<(&str, &[u8])> = vec![
+            ("forge.css", release::CSS.as_bytes()),
+            ("cityloom.css", release::BRAND_CSS.as_bytes()),
+            ("cityloom-editor.css", release::EDITOR_CSS.as_bytes()),
+            ("fonts/cityloom.css", release::BRAND_FONTS_CSS.as_bytes()),
+        ];
+        let fonts: Vec<_> = release::BRAND_FONT_FILES.iter().map(|(name, bytes)| (format!("fonts/{name}"), *bytes)).collect();
+        files.extend(fonts.iter().map(|(name, bytes)| (name.as_str(), *bytes)));
+        for (name, bytes) in files {
+            let ours = std::fs::read(dir.join(name)).unwrap_or_else(|e| panic!("web/design-system/{name}: {e}"));
+            assert!(ours == bytes, "web/design-system/{name} differs from the pinned design system: run scripts/sync-design-system.sh");
+        }
     }
 
     /// Every token of the two stylesheets is in the brand, once: the stylesheets no longer declare any.

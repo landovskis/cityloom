@@ -11,6 +11,9 @@
   <link rel="preload" as="fetch" crossorigin href="data/metro/index.json">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="v/{{build}}/design-system/fonts/overpass.woff2">
+  <link rel="stylesheet" href="v/{{build}}/design-system/fonts/cityloom.css">
+  <link rel="stylesheet" href="v/{{build}}/design-system/forge.css">
   <link rel="stylesheet" href="v/{{build}}/design-system/cityloom.css">
   <link rel="stylesheet" href="v/{{build}}/app.css">
   <link rel="stylesheet" href="v/{{build}}/design-system/cityloom-editor.css">
@@ -24,11 +27,11 @@
   </div>
   <a class="skip-link" href="#compare-h" data-i18n="cmp-skip">Skip to the comparison</a>
   <svg id="defs" width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute"></svg>
-  <header class="bar" data-covers>
+  <header class="site-header" data-covers>
     <a class="brand" href="index.html" data-i18n-aria-label="ui-home" aria-label="CityLoom, home"><svg class="logo" viewBox="0 0 236.3 56" aria-hidden="true" focusable="false"><use href="v/{{build}}/brand.svg#wordmark"/></svg></a>
-    <nav class="surfaces" data-i18n-aria-label="ui-nav" aria-label="Pages">
-      <a href="index.html" class="surface" data-i18n="ui-nav-projects">Projects</a>
-      <a href="about.html" class="surface" data-i18n="ui-nav-about">About</a>
+    <nav class="site-nav" data-i18n-aria-label="ui-nav" aria-label="Pages">
+      <a href="index.html" data-i18n="ui-nav-projects">Projects</a>
+      <a href="about.html" data-i18n="ui-nav-about">About</a>
     </nav>
     <div class="top-end">
       <div class="account">
@@ -66,6 +69,7 @@
       <div id="session-slot" class="session"></div>
     </div>
   </header>
+  <div id="city-loading" class="city-loading"></div>
 
   <main class="compare-page">
     <div id="compare-slot"></div>

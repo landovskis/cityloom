@@ -135,7 +135,7 @@
   margin-left: 8px;
 }
 .btn.danger {
-  border-color: var(--map-bad);
+  border-color: var(--danger);
 }
 
 @media (forced-colors: active) {

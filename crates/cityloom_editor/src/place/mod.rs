@@ -4,6 +4,7 @@
 pub mod area;
 pub mod loader;
 pub mod tiles;
+pub mod view;
 
 use crate::shared::i18n::{I18n, Resources};
 use crate::shared::said::Said;
@@ -175,7 +176,15 @@ pub fn prepare_city() -> js_sys::Promise {
         let store = CityStore::current(ports.storage.clone());
         let announcer = ports.announcer.clone();
         let i18n = crate::i18n_for(crate::shared::i18n::detect(&ports));
+        let _ = any_spawner::Executor::init_wasm_bindgen();
+        let slot = leptos::prelude::document().get_element_by_id(view::SLOT);
+        let waiting = slot.map(|slot| {
+            use wasm_bindgen::JsCast;
+            let i18n = i18n.clone();
+            leptos::mount::mount_to(slot.unchecked_into(), move || leptos::view! { <view::CityLoading i18n=i18n/> })
+        });
         loader::Loader::new(ports).load(&store, move |result| {
+            drop(waiting);
             let problem = problem_in_words(&i18n, result);
             if !problem.is_empty() {
                 announcer.say(&problem);

@@ -10,6 +10,9 @@
   <link rel="preload" as="fetch" crossorigin href="v/{{build}}/pkg/cityloom_editor_bg.wasm">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="v/{{build}}/design-system/fonts/overpass.woff2">
+  <link rel="stylesheet" href="v/{{build}}/design-system/fonts/cityloom.css">
+  <link rel="stylesheet" href="v/{{build}}/design-system/forge.css">
   <link rel="stylesheet" href="v/{{build}}/design-system/cityloom.css">
   <link rel="stylesheet" href="v/{{build}}/app.css">
   <link rel="stylesheet" href="v/{{build}}/timeline.css">
@@ -20,11 +23,11 @@
     <div lang="fr-CA" hidden><p data-boot="ui-boot-failed" style="display:inline;margin:0">CityLoom n’a pas pu se charger. Rechargez la page; si cela ne règle rien, vérifiez votre connexion.</p> <a href="" data-boot="ui-boot-reload">Recharger</a></div>
   </div>
   <a class="skip-link" href="#timeline-heading" data-i18n="timeline-skip">Skip to the timeline</a>
-  <header class="bar" data-covers>
+  <header class="site-header" data-covers>
     <a class="brand" href="index.html" data-i18n-aria-label="ui-home" aria-label="CityLoom, home"><svg class="logo" viewBox="0 0 236.3 56" aria-hidden="true" focusable="false"><use href="v/{{build}}/brand.svg#wordmark"/></svg></a>
-    <nav class="surfaces" data-i18n-aria-label="ui-nav" aria-label="Pages">
-      <a href="index.html" class="surface" data-i18n="ui-nav-projects">Projects</a>
-      <a href="about.html" class="surface" data-i18n="ui-nav-about">About</a>
+    <nav class="site-nav" data-i18n-aria-label="ui-nav" aria-label="Pages">
+      <a href="index.html" data-i18n="ui-nav-projects">Projects</a>
+      <a href="about.html" data-i18n="ui-nav-about">About</a>
     </nav>
     <div class="top-end">
       <div class="account">

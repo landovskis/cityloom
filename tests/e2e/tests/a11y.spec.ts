@@ -41,12 +41,12 @@ test("at 400% zoom the sticky bar does not cover the control the keyboard has re
   await expect(page.locator("#wrap")).toBeVisible();
   // The page keeps how far the bar covers the window, and scrolls controls clear of it.
   const covered = await page.evaluate(() => parseFloat(document.documentElement.style.getPropertyValue("--bar-stuck")));
-  const bar = (await page.locator(".bar").boundingBox())!;
+  const bar = (await page.locator(".site-header").boundingBox())!;
   expect(covered).toBeGreaterThanOrEqual(bar.y + bar.height);
   for (const id of ["#add-btn", "#plan-point", "#wrap"]) {
     await page.locator(id).focus();
     const box = (await page.locator(id).boundingBox())!;
-    const barNow = (await page.locator(".bar").boundingBox())!;
+    const barNow = (await page.locator(".site-header").boundingBox())!;
     // Not hidden by the bar (WCAG 2.4.11): a part of it, or all of it when it is small, is clear of the bar.
     const clear = Math.min(box.y + box.height, 256) - Math.max(box.y, barNow.y + barNow.height);
     expect(clear, `${id} is clear of the bar`).toBeGreaterThanOrEqual(Math.min(box.height, 24) - 1);
