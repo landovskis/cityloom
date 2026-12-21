@@ -4,7 +4,7 @@
 
 use super::{Arg, Check, Editor, Said, StreetClass};
 use crate::shared::catalogue::class_key;
-use crate::standards::model::{self as standards, Field};
+use crate::standards::model::{self as standards, Field, Standards};
 
 /// The figures a check's thresholds are, for the checks a profile can change; none for any other check.
 fn fields_of(id: &str) -> &'static [Field] {
@@ -34,19 +34,17 @@ fn fields_of(id: &str) -> &'static [Field] {
 
 /// The figure a check names as its standard: of the figures it reads, the first the profile in force sets apart from
 /// the built-in one, else the first of them.
-fn field_of(id: &str) -> Option<Field> {
+fn field_of(id: &str, s: &Standards) -> Option<Field> {
     let fields = fields_of(id);
-    let s = standards::standards();
     fields.iter().copied().find(|&f| s.figure(f) != f.builtin()).or_else(|| fields.first().copied())
 }
 
 /// The ids of the figures the check reads that the profile in force sets to a value other than the built-in one. The
 /// target speed has no built-in value, so the check that reads it, which only a profile adds, always names it.
-fn profile_figures(id: &str) -> Vec<&'static str> {
+fn profile_figures(id: &str, s: &Standards) -> Vec<&'static str> {
     if id == "speed-target" {
         return vec![Field::TargetSpeed.figure_id()];
     }
-    let s = standards::standards();
     fields_of(id).iter().filter(|&&f| s.figure(f) != f.builtin()).map(|f| f.figure_id()).collect()
 }
 
@@ -54,9 +52,11 @@ impl Editor {
     /// Says, on each check that reads a figure a profile can set, which standard it used, and which of its
     /// figures the profile sets (see `Check::standard`, `Check::profile_figures`).
     pub(super) fn name_standards(&self, checks: &mut [Check]) {
+        let s = standards::standards();
         for c in checks {
-            c.profile_figures = profile_figures(c.id);
-            c.standard = field_of(c.id).and_then(standards::note).or_else(|| (c.id == "speed-target").then(|| standards::note_target(self.class())).flatten());
+            c.profile_figures = profile_figures(c.id, &s);
+            c.standard =
+                field_of(c.id, &s).and_then(standards::note).or_else(|| (c.id == "speed-target").then(|| standards::note_target(self.class())).flatten());
         }
     }
 
@@ -206,9 +206,9 @@ mod tests {
             ("curb-sidewalk", Field::PatioWalk),
             ("stop-length", Field::StopMin),
         ] {
-            assert_eq!(super::field_of(id), Some(field), "{id}");
+            assert_eq!(super::field_of(id, &Standards::default()), Some(field), "{id}");
         }
-        assert_eq!(super::field_of("fits"), None);
+        assert_eq!(super::field_of("fits", &Standards::default()), None);
     }
 
     // ---- every check with no profile, and the checks that read the new figures (CLM-109) ----
