@@ -49,6 +49,10 @@ test.describe("standards profiles on the street page", () => {
     await page.locator("#checks-passing").click(); // a passing check is folded until asked for
     await expect(checkNamed(page, "Room for emergency vehicles")).toBeVisible();
     await expect(page.locator("#checks .check-standard")).toHaveCount(0);
+    await expect(checkNamed(page, "Room for emergency vehicles").locator("details.src > summary")).toHaveText(
+      "Source: named, figures not checked",
+    );
+    await expect(page.locator("#checks .src-figures")).toHaveCount(0);
   });
 
   test("a profile is created, edited, chosen, and the access check names it with both figures", async ({ page }) => {
@@ -64,6 +68,12 @@ test.describe("standards profiles on the street page", () => {
     const access = checkNamed(page, "Room for emergency vehicles");
     await expect(access.locator(".check-standard")).toHaveText("Standard City of X: 3.5 m (built-in 3.0 m)");
     await expect(access).toContainText("3.5 m or more");
+    // The rule's figure is the profile's, not a document's, and its source note says so and names it.
+    await expect(access.locator("details.src > summary")).toHaveText("Source: set by the standards profile");
+    await access.locator("details.src > summary").click();
+    await expect(access.locator(".src-figures li")).toHaveText([
+      "Emergency access lane width: set by the profile in force",
+    ]);
 
     // The choice is the browser's: it is still in force when the page is opened again.
     await page.reload();

@@ -123,6 +123,8 @@ The guards are tests about the code itself. They run with the host tests.
 - **`dependency_guard.rs`** fails on a use of another slice that its `ALLOWED` table does not allow, on a break of a
   layer or library rule that its `EXCEPTIONS` table does not let pass, on an entry that nothing uses or that has no
   reason, and on a folder of `src/` that is not in `SLICES`. Test code is exempt.
+- **`figures_guard.rs`** fails when a figure recorded as verified against its document (`shared::sources::FIGURES`) has
+  another value in CityLoom, and on a figure of the table that no slice gives a value for.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
   roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`.
 - **`ui_guard.rs`** fails when a slice draws its own radio group, stepper, headed section of the details or question

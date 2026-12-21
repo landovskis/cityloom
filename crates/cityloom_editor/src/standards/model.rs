@@ -260,6 +260,12 @@ impl Field {
         self.builtin().map(|b| (b / 2, b * 2))
     }
 
+    /// The figure's id in the table of the figures the rules read (`shared::sources::FIGURES`).
+    pub fn figure_id(self) -> &'static str {
+        let key = self.key();
+        key.strip_prefix("standards-field-").unwrap_or(key)
+    }
+
     /// The message that names the figure.
     pub fn key(self) -> &'static str {
         match self {
