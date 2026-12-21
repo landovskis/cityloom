@@ -42,6 +42,34 @@ pub const ZONE_TICKS: &str = "zone-ticks";
 /// The curbside uses' source, and the transit stops'.
 pub const CURBSIDE: &str = "curbside";
 pub const STOPS: &str = "stops";
+/// The streets' pieces' source, and the zoom they are drawn from.
+pub const PIECES: &str = "pieces";
+pub const PIECES_MIN_ZOOM: u8 = 17;
+/// The line round every piece on each theme's ground: a fill alone may be too close to the ground, so this is what sets
+/// a piece apart from it and from the next (3:1, WCAG 1.4.11).
+pub const PIECE_EDGE_LIGHT: &str = "#4b5563";
+pub const PIECE_EDGE_DARK: &str = "#9aa4b0";
+/// Each kind of piece (`KINDS`): its colour in the street editor (`--k-<id>`), on the light theme and on the dark one.
+const PIECE_FILLS: [(&str, &str, &str); 18] = [
+    ("sidewalk", "#cfd7de", "#27303a"),
+    ("planting", "#a5d696", "#3c6a39"),
+    ("bike", "#7fd3c3", "#2f7468"),
+    ("travel", "#c3cbd3", "#333c45"),
+    ("bus", "#f2a99b", "#8a4b43"),
+    ("parking", "#b4bdc7", "#3d4750"),
+    ("median", "#93c98a", "#3f7438"),
+    ("loading", "#f6d777", "#8a7a2b"),
+    ("shoulder", "#cbd3db", "#232b33"),
+    ("bikerack", "#cdd6e2", "#46525f"),
+    ("bikeshare", "#b5c7e8", "#3f5a85"),
+    ("pole", "#9aa4b0", "#75808c"),
+    ("busshelter", "#f6c9bf", "#7a4039"),
+    ("busstation", "#eeb8ab", "#6d3832"),
+    ("bench", "#d8c8ad", "#6e5d48"),
+    ("terrace", "#f1dca0", "#7d6a30"),
+    ("streetlamp", "#d9dcc0", "#5d6148"),
+    ("buffer", "#bdb8ae", "#4d4a45"),
+];
 /// The roads around the place, drawn as context under everything else.
 pub const CONTEXT: &str = "context";
 /// The context roads' colour on each theme's ground: seen, but quieter than a place.
@@ -319,6 +347,58 @@ pub fn curbside_layers() -> String {
             "id": "curbside-line", "type": "line", "source": CURBSIDE, "minzoom": 16,
             "layout": { "line-join": "round" },
             "paint": { "line-color": MARK, "line-width": 1, "line-opacity": opacity(1.0) }
+        }
+    ])
+    .to_string()
+}
+
+/// The streets' pieces, from the zoom where their widths can be told: a fill by kind and an edge, one of each for each
+/// theme, shown by the map's `theme` global state. They cover their street's line, so the last layer, over the places,
+/// says around the street what the line's colour said: highlighted, changed, needing attention or breaking a rule. Its
+/// two lines lie outside the street's casing.
+pub fn piece_layers(lat: f64) -> String {
+    let visible = |on_dark: bool| {
+        let (dark, light) = if on_dark { ("visible", "none") } else { ("none", "visible") };
+        json!(["match", ["global-state", "theme"], "dark", dark, light])
+    };
+    let fill = |id: &str, on_dark: bool| {
+        let mut colour = vec![json!("match"), json!(["get", "kind"])];
+        for (kind, light, dark) in PIECE_FILLS {
+            colour.extend([json!(kind), json!(if on_dark { dark } else { light })]);
+        }
+        colour.push(json!(if on_dark { PIECE_EDGE_DARK } else { PIECE_EDGE_LIGHT }));
+        json!({
+            "id": id, "type": "fill", "source": PIECES, "minzoom": PIECES_MIN_ZOOM,
+            "layout": { "visibility": visible(on_dark) },
+            "paint": { "fill-color": colour, "fill-opacity": opacity(1.0) }
+        })
+    };
+    let edge = |id: &str, on_dark: bool| {
+        json!({
+            "id": id, "type": "line", "source": PIECES, "minzoom": PIECES_MIN_ZOOM,
+            "layout": { "visibility": visible(on_dark), "line-join": "round" },
+            "paint": { "line-color": if on_dark { PIECE_EDGE_DARK } else { PIECE_EDGE_LIGHT }, "line-width": 1, "line-opacity": opacity(1.0) }
+        })
+    };
+    let told = json!([
+        "any",
+        ["boolean", ["feature-state", "hot"], false],
+        ["in", ["get", "status"], ["literal", ["bad", "changed"]]],
+        ["boolean", ["get", "conflict"], false]
+    ]);
+    json!([
+        fill("pieces-fill-light", false),
+        fill("pieces-fill-dark", true),
+        edge("pieces-edge-light", false),
+        edge("pieces-edge-dark", true),
+        {
+            "id": "places-plan-edge", "type": "line", "source": SOURCE, "minzoom": PIECES_MIN_ZOOM,
+            "filter": ["==", ["geometry-type"], "LineString"],
+            "layout": { "line-cap": "butt", "line-join": "round" },
+            "paint": {
+                "line-color": colour(), "line-opacity": ["case", told, opacity(1.0), 0], "line-width": 3,
+                "line-gap-width": metres("width_m", lat, CASING_PX, CASING_PX)
+            }
         }
     ])
     .to_string()
@@ -802,6 +882,88 @@ mod tests {
                 l.iter().filter(|layer| visibility_on(&layer["layout"]["visibility"], theme) == "visible").map(|layer| layer["id"].as_str().unwrap()).collect();
             assert_eq!(visible, [shown], "exactly one shown on the {theme} theme");
         }
+    }
+
+    fn piece_plan(lat: f64) -> Vec<Value> {
+        serde_json::from_str(&piece_layers(lat)).unwrap()
+    }
+
+    fn piece_layer(id: &str) -> Value {
+        piece_plan(45.5).into_iter().find(|l| l["id"] == id).unwrap_or_else(|| panic!("no layer {id}"))
+    }
+
+    #[test]
+    fn the_pieces_are_filled_then_edged_once_per_theme_from_zoom_17() {
+        let l = piece_plan(45.5);
+        let ids: Vec<&str> = l.iter().map(|l| l["id"].as_str().unwrap()).collect();
+        assert_eq!(ids, ["pieces-fill-light", "pieces-fill-dark", "pieces-edge-light", "pieces-edge-dark", "places-plan-edge"]);
+        assert_eq!((PIECES, PIECES_MIN_ZOOM), ("pieces", 17), "the adapter's name");
+        for layer in &l {
+            assert_eq!(layer["minzoom"], 17, "{layer}");
+            assert_eq!(layer["source"], if layer["id"] == "places-plan-edge" { SOURCE } else { PIECES }, "{layer}");
+        }
+        assert_eq!((l[0]["type"].as_str(), l[1]["type"].as_str()), (Some("fill"), Some("fill")));
+        assert!(l[2..].iter().all(|l| l["type"] == "line"));
+        assert_eq!((l[2]["paint"]["line-color"].as_str(), l[3]["paint"]["line-color"].as_str()), (Some(PIECE_EDGE_LIGHT), Some(PIECE_EDGE_DARK)));
+        for theme in ["light", "dark"] {
+            let shown: Vec<&str> =
+                l[..4].iter().filter(|layer| visibility_on(&layer["layout"]["visibility"], theme) == "visible").map(|l| l["id"].as_str().unwrap()).collect();
+            assert_eq!(shown, [format!("pieces-fill-{theme}"), format!("pieces-edge-{theme}")]);
+        }
+    }
+
+    #[test]
+    fn a_pieces_edge_stands_out_from_the_ground_in_both_themes() {
+        use crate::shared::contrast::{app_css, contrast, token};
+        let (light, dark) = token(app_css(), "land");
+        for (edge, land) in [(PIECE_EDGE_LIGHT, light.unwrap()), (PIECE_EDGE_DARK, dark.unwrap())] {
+            let seen = contrast(edge, &land);
+            assert!(seen >= 3.0, "WCAG 1.4.11: {edge} on {land}: {seen:.2}");
+        }
+    }
+
+    #[test]
+    fn every_kind_is_filled_with_the_street_editors_colour_in_both_themes() {
+        use crate::shared::catalogue::KINDS;
+        use crate::shared::contrast::{app_css, editor_css, token};
+        let (light, dark) = (piece_layer("pieces-fill-light"), piece_layer("pieces-fill-dark"));
+        let filled = |layer: &Value, id: &str| {
+            let arms = layer["paint"]["fill-color"].as_array().expect("a match").clone();
+            assert_eq!(arms[..2], [json!("match"), json!(["get", "kind"])]);
+            arms[2..arms.len() - 1].chunks(2).find(|p| p[0] == id).unwrap_or_else(|| panic!("{id} has no colour")).to_vec()[1].as_str().unwrap().to_string()
+        };
+        for kind in KINDS {
+            let name = format!("k-{}", kind.id);
+            // the editor's own value where it has one, over the brand's
+            let css = if editor_css().contains(&format!("--{name}: ")) { editor_css() } else { app_css() };
+            let (on_light, on_dark) = token(css, &name);
+            assert_eq!((Some(filled(&light, kind.id)), Some(filled(&dark, kind.id))), (on_light, on_dark), "{}", kind.id);
+        }
+    }
+
+    #[test]
+    fn every_piece_layer_is_muted_where_not_editable() {
+        for layer in piece_plan(45.5).iter().chain([&piece_layer("places-plan-edge")]) {
+            let paint = layer["paint"].as_object().unwrap();
+            let (_, shown) = paint.iter().find(|(k, _)| k.ends_with("-opacity")).unwrap_or_else(|| panic!("no opacity: {layer}"));
+            assert!(shown.to_string().contains(&opacity(1.0).to_string()), "{layer}");
+        }
+    }
+
+    #[test]
+    fn a_hot_changed_bad_or_conflicting_street_is_edged_outside_its_casing_in_its_colour() {
+        let l = piece_layer("places-plan-edge");
+        assert_eq!(l["filter"], json!(["==", ["geometry-type"], "LineString"]), "streets only");
+        assert_eq!(l["paint"]["line-color"], colour());
+        assert_eq!(l["paint"]["line-gap-width"], layer(45.5, "places-casing")["paint"]["line-width"], "outside the casing");
+        assert!(l["paint"]["line-width"].as_f64().unwrap() >= 2.0);
+        let when = json!([
+            "any",
+            ["boolean", ["feature-state", "hot"], false],
+            ["in", ["get", "status"], ["literal", ["bad", "changed"]]],
+            ["boolean", ["get", "conflict"], false]
+        ]);
+        assert_eq!(l["paint"]["line-opacity"], json!(["case", when, opacity(1.0), 0]));
     }
 
     #[test]

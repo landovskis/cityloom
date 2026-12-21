@@ -71,6 +71,7 @@ export async function createMapCanvas(container) {
       setRestrictions: nothing,
       setDraft: nothing,
       setZoneTicks: nothing,
+      setPieces: nothing,
       setContext: nothing,
       centre: () => new Float64Array([0, 0]),
       fit: nothing,
@@ -110,8 +111,8 @@ export async function createMapCanvas(container) {
   let editable = null;
   // The sources whose features carry a place's `hot` id (the places, and what is drawn beside them): each takes the
   // place's feature state.
-  const idSources = ["places", "curbside", "stops"];
-  const idsOf = { places: [], curbside: [], stops: [] };
+  const idSources = ["places", "pieces", "curbside", "stops"];
+  const idsOf = { places: [], pieces: [], curbside: [], stops: [] };
   const showEditable = () => {
     if (!styled || !editable) return;
     for (const name of idSources) {
@@ -141,6 +142,7 @@ export async function createMapCanvas(container) {
       map.addSource("places", { type: "geojson", data, promoteId: "hot" });
       for (const layer of JSON.parse(places.layers)) map.addLayer(layer);
     }
+    if (!map.getSource("pieces")) showPieces();
     // what was shown before the places goes under their junction marks
     for (const [kept, name] of [
       [curbside, "curbside"],
@@ -157,6 +159,7 @@ export async function createMapCanvas(container) {
   let restrictions = null;
   let draft = null;
   let zoneTicks = null;
+  let pieces = null;
   let curbside = null;
   let stops = null;
   // The roads around the place: kept like the places, drawn right over the ground, under everything else. Not a
@@ -173,17 +176,26 @@ export async function createMapCanvas(container) {
       for (const layer of JSON.parse(kept.layers)) map.addLayer(layer, before);
     }
   };
-  // The curbside uses and the stops are the street's: their features say its `hot` id, and take its feature state.
-  const showBesides = (kept, name) => {
-    // over the streets, under the junction marks, the zone boundaries and the outline being drawn (a press on a use's
-    // first metres, on the junction's ground, opens the junction, as one on the street's line there does)
-    const above = ["places-junction", "zone-ticks-casing", "draft-fill"].find((id) => map.getLayer(id));
+  // What is drawn of a street beside its line (its pieces, its curbside uses, its stops) says its `hot` id, and takes
+  // its feature state.
+  const showOfStreets = (kept, name, above) => {
     show(kept, name, above, "hot");
     if (!styled || !kept) return;
     idsOf[name] = [...new Set(JSON.parse(kept.data).features.map((f) => f.properties.hot))];
     showHot();
     showEditable();
     showSelected();
+  };
+  // The pieces lie over the streets and the ground of the junctions, under every mark. One of their layers draws the
+  // places' source, so they wait for it: `showPlaces` calls this again.
+  const showPieces = () => {
+    if (map.getSource("places")) showOfStreets(pieces, "pieces", "places-pedestrian");
+  };
+  const showBesides = (kept, name) => {
+    // over the streets, under the junction marks, the zone boundaries and the outline being drawn (a press on a use's
+    // first metres, on the junction's ground, opens the junction, as one on the street's line there does)
+    const above = ["places-junction", "zone-ticks-casing", "draft-fill"].find((id) => map.getLayer(id));
+    showOfStreets(kept, name, above);
   };
   const showCurbside = () => showBesides(curbside, "curbside");
   const showStops = () => showBesides(stops, "stops");
@@ -385,6 +397,10 @@ export async function createMapCanvas(container) {
     setZoneTicks(layers, data) {
       zoneTicks = { layers, data };
       showZoneTicks();
+    },
+    setPieces(layers, data) {
+      pieces = { layers, data };
+      showPieces();
     },
     setCurbside(layers, data) {
       curbside = { layers, data };
