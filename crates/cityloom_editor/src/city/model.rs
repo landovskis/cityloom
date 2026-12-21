@@ -29,8 +29,8 @@ use crate::shared::said::{Arg, Said};
 use crate::street::model::SAMPLES;
 use crate::street::model::StreetExt;
 use crate::street::model::{
-    Beyond, Editor, EndInfo, EndStop, EndUse, Host, LENGTH_TOLERANCE_MM, MapStop, MapUse, MapUses, Speed, Street, ZoneEnd, ZoneFrame, named_said, transition,
-    unnamed_said,
+    Beyond, Editor, EndInfo, EndStop, EndUse, Host, LENGTH_TOLERANCE_MM, MapCalming, MapStop, MapUse, MapUses, Speed, Street, ZoneEnd, ZoneFrame, named_said,
+    transition, unnamed_said,
 };
 
 pub(super) struct NodeDef {
@@ -1249,7 +1249,8 @@ impl City {
                 curb_count: drawn.as_ref().map_or(0, |m| m.drawn_uses),
                 stop_count: drawn.as_ref().map_or(0, |m| m.drawn_stops),
                 curb_mm: drawn.as_ref().map(|m| m.uses.clone()).unwrap_or_default(),
-                stops_mm: drawn.map(|m| m.stops).unwrap_or_default(),
+                stops_mm: drawn.as_ref().map(|m| m.stops.clone()).unwrap_or_default(),
+                calming_mm: drawn.map(|m| m.calming).unwrap_or_default(),
             });
         }
         for (i, def) in self.layout.nodes.iter().enumerate() {
@@ -1384,6 +1385,8 @@ pub struct EdgeView {
     pub curb_mm: Vec<MapUse>,
     /// The transit stops to draw, in the same terms as `curb_mm`.
     pub stops_mm: Vec<MapStop>,
+    /// The parts of the traffic-calming elements of the current design to draw, in the same terms as `curb_mm`.
+    pub calming_mm: Vec<MapCalming>,
     /// How many uses and stops the street has, the instances that draw at least one part, whatever the parts they are cut
     /// into; 0 where the programme cannot be placed on this road.
     pub curb_count: usize,
@@ -2791,6 +2794,26 @@ mod tests {
         let other = if frame.from_end == ZoneEnd::First { ZoneEnd::Last } else { ZoneEnd::First };
         assert!(city.keep_street(1, with_one_use(&city, Some(frame.length_mm), other)));
         assert!(city.view(0).edges[0].curb_mm.is_empty(), "anchored at the other end");
+    }
+
+    #[test]
+    fn edge_view_carries_the_calming_of_the_current_design_under_the_same_gate_as_the_uses() {
+        use crate::street::model::{Calming, CalmingKind};
+        let mut city = City::new();
+        let frame = city.layout.zone_frame(0).unwrap();
+        let with_table = |city: &City, length_mm: i32, from_end: ZoneEnd| {
+            let mut s = with_one_use(city, Some(length_mm), from_end);
+            s.curb.clear();
+            s.calming = vec![Calming { from_mm: 10_000, length_mm: 7_000, kind: CalmingKind::Table, first: None }];
+            s
+        };
+        assert!(city.view(0).edges[0].calming_mm.is_empty(), "none as imported");
+        assert!(city.keep_street(1, with_table(&city, frame.length_mm, frame.from_end)));
+        let edge = &city.view(0).edges[0];
+        assert_eq!(edge.calming_mm.len(), 1);
+        assert_eq!((edge.calming_mm[0].kind, edge.calming_mm[0].to_mm - edge.calming_mm[0].from_mm), (CalmingKind::Table, 7_000));
+        assert!(city.keep_street(1, with_table(&city, frame.length_mm + 2_000, frame.from_end)));
+        assert!(city.view(0).edges[0].calming_mm.is_empty(), "drawn on a length 2 m different");
     }
 
     #[test]
