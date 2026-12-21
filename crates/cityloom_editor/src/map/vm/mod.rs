@@ -395,7 +395,7 @@ pub struct MapVm {
     /// The curbside uses and the stops as last sent to the map, as (layers, data): they are sent only when they change.
     sent_curbside: RefCell<(String, String)>,
     /// The same for the streets' pieces.
-    sent_pieces: RefCell<(String, String)>,
+    sent_pieces: RefCell<Option<Rc<CityView>>>,
     sent_stops: RefCell<(String, String)>,
     hot: ArcRwSignal<Option<String>>,
     search: ArcRwSignal<String>,
@@ -476,7 +476,7 @@ impl MapVm {
             editable: RefCell::new(None),
             meetings: RefCell::new(None),
             sent_curbside: RefCell::new((String::new(), String::new())),
-            sent_pieces: RefCell::new((String::new(), String::new())),
+            sent_pieces: RefCell::new(None),
             sent_stops: RefCell::new((String::new(), String::new())),
             hot: ArcRwSignal::new(None),
             search: ArcRwSignal::new(String::new()),
@@ -1349,10 +1349,10 @@ impl MapVm {
         let in_conflict: BTreeSet<u32> =
             self.findings_in(&view, &self.areas.list_now()).into_iter().filter(|s| !s.conflicts.is_empty()).map(|s| s.uid).collect();
         self.ports.mapper.set_places(&style::layers(area.lat), &overlay::places(&view, &projection, &in_conflict));
-        let pieces = (style::piece_layers(area.lat), overlay::pieces(&view, &projection));
-        if *self.sent_pieces.borrow() != pieces {
-            self.ports.mapper.set_pieces(&pieces.0, &pieces.1);
-            *self.sent_pieces.borrow_mut() = pieces;
+        // many polygons to a street: made only for a city view they were not yet made for
+        if !self.sent_pieces.borrow().as_ref().is_some_and(|sent| Rc::ptr_eq(sent, &view)) {
+            self.ports.mapper.set_pieces(&style::piece_layers(area.lat), &overlay::pieces(&view, &projection));
+            *self.sent_pieces.borrow_mut() = Some(view.clone());
         }
         let curbside = (style::curbside_layers(), overlay::curbside(&view, &projection));
         if *self.sent_curbside.borrow() != curbside {

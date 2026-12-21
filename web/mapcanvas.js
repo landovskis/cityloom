@@ -165,8 +165,9 @@ export async function createMapCanvas(container) {
   // The roads around the place: kept like the places, drawn right over the ground, under everything else. Not a
   // place: no `hot` id, so not among the sources a press or a hover asks.
   let context = null;
+  // Draws what was kept, and gives back its features; `undefined` where there is nothing to draw it on yet.
   const show = (kept, name, before, promoteId) => {
-    if (!styled || !kept) return;
+    if (!styled || !kept) return undefined;
     const data = JSON.parse(kept.data);
     const source = map.getSource(name);
     if (source) {
@@ -175,21 +176,22 @@ export async function createMapCanvas(container) {
       map.addSource(name, promoteId ? { type: "geojson", data, promoteId } : { type: "geojson", data });
       for (const layer of JSON.parse(kept.layers)) map.addLayer(layer, before);
     }
+    return data.features;
   };
   // What is drawn of a street beside its line (its pieces, its curbside uses, its stops) says its `hot` id, and takes
   // its feature state.
   const showOfStreets = (kept, name, above) => {
-    show(kept, name, above, "hot");
-    if (!styled || !kept) return;
-    idsOf[name] = [...new Set(JSON.parse(kept.data).features.map((f) => f.properties.hot))];
+    const features = show(kept, name, above, "hot");
+    if (!features) return;
+    idsOf[name] = [...new Set(features.map((f) => f.properties.hot))];
     showHot();
     showEditable();
     showSelected();
   };
-  // The pieces lie over the streets and the ground of the junctions, under every mark. One of their layers draws the
-  // places' source, so they wait for it: `showPlaces` calls this again.
+  // The pieces lie over the streets, under the ground of the junctions (a press there opens the junction) and every
+  // mark. Two of their layers draw the places' source, so they wait for it: `showPlaces` calls this again.
   const showPieces = () => {
-    if (map.getSource("places")) showOfStreets(pieces, "pieces", "places-pedestrian");
+    if (map.getSource("places")) showOfStreets(pieces, "pieces", "places-ground");
   };
   const showBesides = (kept, name) => {
     // over the streets, under the junction marks, the zone boundaries and the outline being drawn (a press on a use's

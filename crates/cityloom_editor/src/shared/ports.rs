@@ -557,8 +557,8 @@ pub trait Mapper {
     /// Shows the curbside uses: `layers` over a source named `curbside` holding `data`, drawn over the streets and
     /// under the junction marks and the zone boundaries. Called again whenever they change.
     fn set_curbside(&self, layers: &str, data: &str);
-    /// Shows the streets' pieces: `layers` over a source named `pieces` holding `data` (and one over `places`), drawn
-    /// over the streets and the ground of the junctions and under every mark. Called again whenever they change.
+    /// Shows the streets' pieces: `layers` over a source named `pieces` holding `data` (and two over `places`), drawn
+    /// over the streets and under the ground of the junctions and every mark. Called again whenever they change.
     fn set_pieces(&self, layers: &str, data: &str);
     /// Shows the transit stops: `layers` over a source named `stops` holding `data`, drawn over the curbside uses and
     /// under the junction marks and the zone boundaries. Called again whenever they change.

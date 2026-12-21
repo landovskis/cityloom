@@ -948,11 +948,19 @@ test.describe("the pieces of the streets on the map", () => {
       const [, width] = said[i].match(/^\S.*: (\d+\.\d) m$/)!;
       expect(Math.abs(Number(width) - p.width_m), said[i]).toBeLessThan(0.051);
     });
-    // over the streets and the junctions' ground, under the marks and the uses
+    // over the streets, under the junctions' ground, the marks and the uses
     const ids: string[] = await page.evaluate(() =>
       (window as any).cityloomMap.getStyle().layers.map((l: any) => l.id),
     );
-    const order = ["places-junction-ground", "pieces-fill-light", "places-plan-edge", "places-pedestrian"];
+    const order = [
+      "places-street",
+      "pieces-fill-light",
+      "places-plan-edge",
+      "places-plan-core",
+      "places-ground",
+      "places-junction-ground",
+      "places-pedestrian",
+    ];
     expect(ids.filter((id) => order.includes(id))).toEqual(order);
     expect(ids.indexOf("places-plan-edge")).toBeLessThan(ids.indexOf("curbside-casing"));
     // farther out the streets are lines again
@@ -998,8 +1006,9 @@ test.describe("the pieces of the streets on the map", () => {
     const editable = (id: string) =>
       page.evaluate((id) => (window as any).cityloomMap.getFeatureState({ source: "pieces", id }).editable, id);
     await expect.poll(() => editable(hot)).toBe(false);
-    const whole = (await streetSpots(page)).find((s) => s.editable);
-    if (whole) expect(await editable(whole.hot)).toBe(true);
+    // one the view holds whole is not
+    const whole = await pressStreetAt(page, 18);
+    await expect.poll(() => editable(whole)).toBe(true);
   });
 });
 

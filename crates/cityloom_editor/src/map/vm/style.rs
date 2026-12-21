@@ -46,7 +46,7 @@ pub const STOPS: &str = "stops";
 pub const PIECES: &str = "pieces";
 pub const PIECES_MIN_ZOOM: u8 = 17;
 /// The line round every piece on each theme's ground: a fill alone may be too close to the ground, so this is what sets
-/// a piece apart from it and from the next (3:1, WCAG 1.4.11).
+/// a piece apart from it (3:1, WCAG 1.4.11).
 pub const PIECE_EDGE_LIGHT: &str = "#4b5563";
 pub const PIECE_EDGE_DARK: &str = "#9aa4b0";
 /// Each kind of piece (`KINDS`): its colour in the street editor (`--k-<id>`), on the light theme and on the dark one.
@@ -353,9 +353,10 @@ pub fn curbside_layers() -> String {
 }
 
 /// The streets' pieces, from the zoom where their widths can be told: a fill by kind and an edge, one of each for each
-/// theme, shown by the map's `theme` global state. They cover their street's line, so the last layer, over the places,
-/// says around the street what the line's colour said: highlighted, changed, needing attention or breaking a rule. Its
-/// two lines lie outside the street's casing.
+/// theme, shown by the map's `theme` global state. They cover their street's line, so two layers of the places over them
+/// say what it said. `places-plan-edge` says its colour (highlighted, changed, needing attention or breaking a rule)
+/// around the street, in two lines outside its casing. `places-plan-core` is a thin line of that colour down a street
+/// that has a mark (`places-pedestrian`, `-conflict`, `-changed`, `-bad`), which would not show on a piece's fill.
 pub fn piece_layers(lat: f64) -> String {
     let visible = |on_dark: bool| {
         let (dark, light) = if on_dark { ("visible", "none") } else { ("none", "visible") };
@@ -399,6 +400,18 @@ pub fn piece_layers(lat: f64) -> String {
                 "line-color": colour(), "line-opacity": ["case", told, opacity(1.0), 0], "line-width": 3,
                 "line-gap-width": metres("width_m", lat, CASING_PX, CASING_PX)
             }
+        },
+        {
+            "id": "places-plan-core", "type": "line", "source": SOURCE, "minzoom": PIECES_MIN_ZOOM,
+            "filter": ["all", ["==", ["geometry-type"], "LineString"], [
+                "any",
+                ["==", ["get", "class"], "pedestrian"],
+                ["boolean", ["get", "conflict"], false],
+                ["==", ["get", "status"], "changed"],
+                ["==", ["get", "status"], "bad"]
+            ]],
+            "layout": { "line-cap": "butt", "line-join": "round" },
+            "paint": { "line-color": colour(), "line-opacity": opacity(1.0), "line-width": 5 }
         }
     ])
     .to_string()
@@ -896,11 +909,11 @@ mod tests {
     fn the_pieces_are_filled_then_edged_once_per_theme_from_zoom_17() {
         let l = piece_plan(45.5);
         let ids: Vec<&str> = l.iter().map(|l| l["id"].as_str().unwrap()).collect();
-        assert_eq!(ids, ["pieces-fill-light", "pieces-fill-dark", "pieces-edge-light", "pieces-edge-dark", "places-plan-edge"]);
+        assert_eq!(ids, ["pieces-fill-light", "pieces-fill-dark", "pieces-edge-light", "pieces-edge-dark", "places-plan-edge", "places-plan-core"]);
         assert_eq!((PIECES, PIECES_MIN_ZOOM), ("pieces", 17), "the adapter's name");
         for layer in &l {
             assert_eq!(layer["minzoom"], 17, "{layer}");
-            assert_eq!(layer["source"], if layer["id"] == "places-plan-edge" { SOURCE } else { PIECES }, "{layer}");
+            assert_eq!(layer["source"], if layer["id"].as_str().unwrap().starts_with("places-") { SOURCE } else { PIECES }, "{layer}");
         }
         assert_eq!((l[0]["type"].as_str(), l[1]["type"].as_str()), (Some("fill"), Some("fill")));
         assert!(l[2..].iter().all(|l| l["type"] == "line"));
@@ -909,6 +922,26 @@ mod tests {
             let shown: Vec<&str> =
                 l[..4].iter().filter(|layer| visibility_on(&layer["layout"]["visibility"], theme) == "visible").map(|l| l["id"].as_str().unwrap()).collect();
             assert_eq!(shown, [format!("pieces-fill-{theme}"), format!("pieces-edge-{theme}")]);
+        }
+    }
+
+    #[test]
+    fn a_streets_marks_lie_on_its_status_colour_over_the_pieces() {
+        let core = piece_layer("places-plan-core");
+        let marks: Vec<Value> = ["places-pedestrian", "places-conflict", "places-changed", "places-bad"].map(|id| layer(45.5, id)).to_vec();
+        // drawn for every street that has a mark, and for no other
+        let filter = core["filter"].as_array().unwrap();
+        assert_eq!(filter[..2], [json!("all"), json!(["==", ["geometry-type"], "LineString"])]);
+        let any = filter[2].as_array().unwrap();
+        assert_eq!(any[0], "any");
+        assert_eq!(any[1..], marks.iter().map(|m| m["filter"][2].clone()).collect::<Vec<_>>()[..]);
+        // in the colour the marks are drawn on farther out, and wide enough to hold them
+        assert_eq!(core["paint"]["line-color"], colour());
+        assert_eq!(core["paint"]["line-opacity"], opacity(1.0));
+        assert!(marks.iter().all(|m| core["paint"]["line-width"].as_f64().unwrap() >= m["paint"]["line-width"].as_f64().unwrap() + 2.0));
+        use crate::shared::contrast::contrast;
+        for (mark, on) in [("#ffffff", OK), ("#ffffff", CONFLICT), (MARK, CHANGED), (MARK, BAD)] {
+            assert!(contrast(mark, on) >= 3.0, "{mark} on {on}");
         }
     }
 
