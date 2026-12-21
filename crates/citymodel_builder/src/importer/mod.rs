@@ -50,7 +50,7 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     });
     // Most streets carry no sidewalk tags: without inference they would have none.
     let config = MapConfig { inferred_sidewalks: true, ..MapConfig::default() };
-    let (mut streets, doc) = read_streets(osm, clip, config, &mut timer)?;
+    let (mut streets, doc, ways) = read_streets(osm, clip, config, &mut timer)?;
     // before osm2streets collapses the splits of a way, and the signals with them
     carry_signals_past_splits(&mut streets, &doc);
     streets.apply_transformations(Transformation::standard_for_clipped_areas(), &mut timer);
@@ -62,6 +62,9 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     network.roads.iter_mut().for_each(Road::lay_out_lanes);
     // and the corridors, which name the roads that are left
     network.derive_corridors();
+    // the tags of the ways the roads and their lanes were read from, as OSM has them
+    network.ways = ways.into_values().collect();
+    network.keep_used_ways();
     Ok((network, streets.gps_bounds))
 }
 
@@ -182,8 +185,14 @@ fn merge_streets(network: &mut Network, mut through: HashSet<NodeId>) {
 
 /// `streets_reader::osm_to_street_network`, with the sidewalk tags made explicit before the lanes are worked out
 /// from them. That function does not let anything in between, and its reading step is private, so the steps are
-/// repeated here as it takes them.
-fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(StreetNetwork, Document), String> {
+/// repeated here as it takes them. Also gives every way read, by id, with its tags as OSM has them, before they are
+/// made explicit.
+fn read_streets(
+    osm: &[u8],
+    clip: Option<Vec<geom::LonLat>>,
+    config: MapConfig,
+    timer: &mut Timer,
+) -> Result<(StreetNetwork, Document, BTreeMap<i64, SourceWay>), String> {
     let err = |e: &dyn std::fmt::Display| e.to_string();
     let mut streets = StreetNetwork::blank();
     streets.config = config;
@@ -201,6 +210,12 @@ fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, 
     for (id, node) in &doc.nodes {
         extract.handle_node(*id, node);
     }
+    let as_read: BTreeMap<i64, SourceWay> = doc
+        .ways
+        .iter()
+        .chain(doc.clipped_copied_ways.iter().map(|(id, way)| (id, way)))
+        .map(|(id, way)| (id.0, SourceWay { id: id.0, version: way.version, tags: way.tags.inner().clone() }))
+        .collect();
     let two_way = two_way_tracks(&doc);
     for (piece, way) in doc.ways.values_mut().chain(doc.clipped_copied_ways.iter_mut().map(|(_, way)| way)).enumerate() {
         for key in two_way.get(&piece).into_iter().flatten() {
@@ -221,7 +236,7 @@ fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, 
     streets_reader::split_ways::split_up_roads(&mut streets, extract, timer);
     // Cul-de-sacs aren't supported yet.
     streets.retain_roads(|r| r.src_i != r.dst_i);
-    Ok((streets, doc))
+    Ok((streets, doc, as_read))
 }
 
 /// A way tagged `sidewalk=separate` is given `sidewalk=both`, which says the same. A way tagged `sidewalk:left`,
@@ -522,13 +537,14 @@ fn convert(streets: &StreetNetwork, doc: &Document) -> Network {
                         .iter()
                         .map(|l| {
                             let mut lane = Lane {
-                                tracks: Vec::new(),
-                                ways: Vec::new(),
                                 kind: lane_kind(l.lt),
                                 buffer_type: buffer_type(l.lt),
                                 direction: if l.dir == StreetsDirection::Forward { Direction::Forward } else { Direction::Backward },
                                 width_m: l.width.inner_meters(),
                                 windows: Vec::new(),
+                                // a road osm2streets made of several ways is read from all of them
+                                ways: (0..r.osm_ids.len() as u32).collect(),
+                                tracks: Vec::new(),
                                 shape: Vec::new(),
                             };
                             // a bus lane that is one only at certain hours is parking the rest of the time; hours that
