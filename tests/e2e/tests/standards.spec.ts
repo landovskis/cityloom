@@ -4,6 +4,7 @@ import {
   addFromMenu,
   chooseCell,
   expect,
+  openJunction,
   openStreet,
   placesOnMap,
   showStreetLevel,
@@ -229,4 +230,21 @@ test.describe("the figures of the street checks, grouped as the checks are", () 
     await expect(length).toHaveClass(/\bok\b/);
     await expect(length.locator(".check-standard")).toHaveCount(0);
   });
+});
+
+// CLM-110: the profile chosen on the street page is the one the junction page, the map and the report read.
+test("the profile chosen on the street page is named on the map and on the junction page", async ({ page }) => {
+  await openProfiles(page);
+  await createProfile(page, "City of X");
+  await page.locator("#standards-in-force").selectOption({ label: "City of X" });
+  await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "City of X".');
+
+  await openJunction(page);
+  await page.locator("#t-checks").click();
+  await expect(page.locator("#checks-standard")).toHaveText('The checks use the standard "City of X".');
+  await expect(checkNamed(page, "Curbside clear of crossings")).toHaveCount(1);
+
+  await page.goto("/map.html");
+  await placesOnMap(page);
+  await expect(page.locator("#checks-standard")).toHaveText('The checks use the standard "City of X".');
 });
