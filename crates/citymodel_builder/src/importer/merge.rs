@@ -188,8 +188,10 @@ fn runs_back_beside(a: &Road, b: &Road, positions: &HashMap<NodeId, Point<Local>
 /// The one road two carriageways `a` and `b` of a street become: `a`'s ends and id, both halves' lanes with a median
 /// between them, a line down the middle and the lower of their speeds.
 fn joined(a: &Road, b: &Road) -> Road {
-    // `b` seen along `a`: driving lanes run against it
-    let b_here = reversed(b);
+    // `b` seen along `a`: driving lanes run against it; its ways come after `a`'s in the joined road's provenance
+    let mut b_here = reversed(b);
+    let shift = a.provenance.refs.len() as u32;
+    b_here.base_lanes_mut().iter_mut().for_each(|l| l.ways.iter_mut().for_each(|w| *w += shift));
     // where the halves are furthest apart, which is their spacing; at the ends they meet
     let d = a.points.iter().map(|&p| dist(p, nearest(&b.points, p))).fold(0.0, f64::max);
     let median = (d - width(a) / 2.0 - width(b) / 2.0).max(MIN_MEDIAN_M);
@@ -562,5 +564,27 @@ mod tests {
         let mut net = Network::default();
         merge_dual_carriageways(&mut net);
         assert_eq!(net, Network::default());
+    }
+
+    /// Every lane of the network's roads read from the first of its road's ways.
+    fn read_from_their_way(net: &mut Network) {
+        for lane in net.roads.iter_mut().flat_map(|r| r.zones.iter_mut()).flat_map(|z| z.lanes.iter_mut()) {
+            lane.ways = vec![0];
+        }
+    }
+
+    #[test]
+    fn each_lane_of_a_merged_road_names_the_way_of_its_own_carriageway_and_the_median_none() {
+        let mut net = shared_ends();
+        read_from_their_way(&mut net);
+        merge_dual_carriageways(&mut net);
+        let b = net.roads.iter().find(|r| r.name == "Boulevard").unwrap();
+        assert_eq!(b.provenance.ways().map(|w| w.id).collect::<Vec<_>>(), [10, 20]);
+        let named = |ways: &[u32]| b.base_lanes().iter().filter(|l| l.ways == ways).count();
+        assert_eq!((named(&[0]), named(&[1])), (3, 3), "{:?}", b.base_lanes());
+        let median: Vec<_> = b.base_lanes().iter().filter(|l| l.ways.is_empty()).collect();
+        assert!(median.len() == 1 && median[0].kind == LaneKind::Other, "{median:?}");
+        // the westbound half lies north, on the left: its lanes come first
+        assert!(b.base_lanes()[..3].iter().all(|l| l.ways == [1]), "{:?}", b.base_lanes());
     }
 }
