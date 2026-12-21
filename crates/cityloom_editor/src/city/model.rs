@@ -1239,6 +1239,7 @@ impl City {
                     .iter()
                     .map(|s| PieceView { kind: KINDS[s.kind].id, offset_mm: s.x_mm + s.width_mm / 2 - row / 2, width_mm: s.width_mm })
                     .collect(),
+                stretches: piece_stretches(now, &zone_breaks(now, self.layout.zone_frame(i)), path_mm(&shape).round() as i32, row, v.time_min),
                 edited: now != today,
                 ok: failing.is_empty(),
                 failing,
@@ -1320,6 +1321,15 @@ pub struct PieceView {
     pub width_mm: i32,
 }
 
+/// A stretch of a street with one layout: its pieces from left to right, at their widths.
+#[derive(Serialize)]
+pub struct PieceStretch {
+    /// Where it runs, in millimetres from node `a` along `shape_mm`.
+    pub from_mm: i32,
+    pub to_mm: i32,
+    pub pieces: Vec<PieceView>,
+}
+
 /// One end of a street: a junction, or where it leaves the map.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EndView {
@@ -1353,6 +1363,9 @@ pub struct EdgeView {
     /// The class the street has now (an edit can make it pedestrian).
     pub class: StreetClass,
     pub pieces: Vec<PieceView>,
+    /// The pieces of the current design, stretch by stretch: from node `a`, ascending, over the whole length (see
+    /// `piece_stretches`).
+    pub stretches: Vec<PieceStretch>,
     pub edited: bool,
     pub ok: bool,
     pub failing: Vec<Said>,
@@ -1391,6 +1404,35 @@ fn zone_breaks(street: &Street, frame: Option<ZoneFrame>) -> Vec<i32> {
         .collect();
     breaks.sort_unstable();
     breaks
+}
+
+/// The street's pieces as they are at `time_min`, stretch by stretch from node `a`, each zone's own between the
+/// boundaries drawn (`breaks_mm`, see `zone_breaks`). With none drawn, the first zone's cover the whole length.
+fn piece_stretches(street: &Street, breaks_mm: &[i32], length_mm: i32, row_mm: i32, time_min: i32) -> Vec<PieceStretch> {
+    // the sections of the zones drawn, in their order from node `a`
+    let mut sections = street.sections();
+    sections.truncate(breaks_mm.len() + 1);
+    if !breaks_mm.is_empty() && street.from_end == ZoneEnd::Last {
+        sections.reverse();
+    }
+    let starts = std::iter::once(0).chain(breaks_mm.iter().copied());
+    let ends = breaks_mm.iter().copied().chain(std::iter::once(length_mm));
+    starts
+        .zip(ends)
+        .zip(sections)
+        .map(|((from_mm, to_mm), section)| {
+            let mut left = -row_mm / 2;
+            let pieces = section
+                .iter()
+                .map(|p| {
+                    let offset_mm = left + p.width_mm / 2;
+                    left += p.width_mm;
+                    PieceView { kind: KINDS[p.kind_at(time_min)].id, offset_mm, width_mm: p.width_mm }
+                })
+                .collect();
+            PieceStretch { from_mm, to_mm, pieces }
+        })
+        .collect()
 }
 
 /// The curbside uses and stops of the street laid on the road, or `None` where the programme cannot be placed: gated
@@ -2811,6 +2853,122 @@ mod tests {
     fn a_street_without_a_transition_has_no_band() {
         let s = crate::street::model::zoned(Street::sample(0, Side::Right), &[0, 100_000], 200_000);
         assert!(zone_bands(&s, frame(200_000, ZoneEnd::First)).is_empty());
+    }
+
+    /// The pieces of a section laid from the left edge of a street `row_mm` wide: kind, middle and width.
+    fn laid(section: &[crate::street::model::Segment], row_mm: i32) -> Vec<(&'static str, i32, i32)> {
+        let mut x = -row_mm / 2;
+        section
+            .iter()
+            .map(|p| {
+                let middle = x + p.width_mm / 2;
+                x += p.width_mm;
+                (KINDS[p.kind].id, middle, p.width_mm)
+            })
+            .collect()
+    }
+
+    /// The stretches of a street: where each runs and its pieces, as `laid` gives them.
+    #[allow(clippy::type_complexity)]
+    fn stretches_of(e: &EdgeView) -> Vec<(i32, i32, Vec<(&'static str, i32, i32)>)> {
+        e.stretches.iter().map(|s| (s.from_mm, s.to_mm, s.pieces.iter().map(|p| (p.kind, p.offset_mm, p.width_mm)).collect())).collect()
+    }
+
+    #[test]
+    fn an_unzoned_street_is_one_stretch_of_its_pieces_at_their_widths_left_to_right() {
+        let city = City::new();
+        for e in &city.view(0).edges {
+            let section = &city.streets[&e.uid].segments;
+            assert_eq!(stretches_of(e), vec![(0, e.length_mm, laid(section, e.row_mm))]);
+            let middles: Vec<i32> = e.stretches[0].pieces.iter().map(|p| p.offset_mm).collect();
+            assert!(middles.windows(2).all(|w| w[0] < w[1]), "left to right: {middles:?}");
+        }
+    }
+
+    #[test]
+    fn a_zoned_street_has_each_zones_pieces_between_its_boundaries() {
+        let mut city = City::new();
+        let street = zoned_street(&city, 2, &[0, 3, 7], Some(1));
+        assert!(city.keep_street(2, street.clone()));
+        let e = &city.view(0).edges[1];
+        let (first, second) = (e.zone_breaks_mm[0], e.zone_breaks_mm[1]);
+        let (base, own) = (laid(&street.segments, e.row_mm), laid(street.zones[1].segments.as_ref().unwrap(), e.row_mm));
+        assert_ne!(base, own);
+        assert_eq!(stretches_of(e), vec![(0, first, base.clone()), (first, second, own), (second, e.length_mm, base)]);
+    }
+
+    #[test]
+    fn zones_measured_from_the_last_end_run_from_node_a_in_reverse() {
+        let mut city = City::new();
+        let a = city.layout.edges[1].a;
+        city.layout.nodes[a].source.clear();
+        let mut street = zoned_street(&city, 2, &[0, 3], Some(1));
+        street.from_end = ZoneEnd::Last;
+        assert!(city.keep_street(2, street.clone()));
+        let e = &city.view(0).edges[1];
+        let at = e.zone_breaks_mm[0];
+        let own = laid(street.zones[1].segments.as_ref().unwrap(), e.row_mm);
+        assert_eq!(stretches_of(e), vec![(0, at, own), (at, e.length_mm, laid(&street.segments, e.row_mm))]);
+    }
+
+    #[test]
+    fn zones_that_cannot_be_placed_give_one_stretch_of_the_first_zone() {
+        let mut city = City::new();
+        let mut flipped = zoned_street(&city, 2, &[0, 5], Some(0));
+        flipped.from_end = ZoneEnd::Last;
+        assert!(city.keep_street(2, flipped.clone()));
+        let e = &city.view(0).edges[1];
+        assert!(e.zone_breaks_mm.is_empty());
+        assert_eq!(stretches_of(e), vec![(0, e.length_mm, laid(flipped.zones[0].segments.as_ref().unwrap(), e.row_mm))]);
+        // a zone past the end of the road as loaded has no stretch: the ones before it go to that end
+        let mut city = City::new();
+        let length = city.layout.zone_frame(1).unwrap().length_mm;
+        for end in [ZoneEnd::First, ZoneEnd::Last] {
+            let mut beyond = zoned_street(&city, 2, &[0, 5, 8], Some(1));
+            beyond.zones[2].from_mm = length + 1_000;
+            beyond.length_mm = Some(length + 5_000);
+            beyond.from_end = end;
+            if end == ZoneEnd::Last {
+                let a = city.layout.edges[1].a;
+                city.layout.nodes[a].source.clear();
+            }
+            assert!(city.keep_street(2, beyond.clone()));
+            let e = &city.view(0).edges[1];
+            let at = e.zone_breaks_mm[0];
+            let (base, own) = (laid(&beyond.segments, e.row_mm), laid(beyond.zones[1].segments.as_ref().unwrap(), e.row_mm));
+            let (before, after) = if end == ZoneEnd::First { (base, own) } else { (own, base) };
+            assert_eq!(stretches_of(e), vec![(0, at, before), (at, e.length_mm, after)]);
+        }
+    }
+
+    #[test]
+    fn the_stretches_are_the_current_design_not_the_street_as_imported() {
+        let mut city = City::new();
+        let mut street = city.streets[&2].clone();
+        street.segments[0].width_mm += 100;
+        street.segments[1].width_mm -= 100;
+        assert!(city.keep_street(2, street.clone()));
+        let e = &city.view(0).edges[1];
+        let today = laid(&city.today_streets[&2].segments, e.row_mm);
+        assert_eq!(e.stretches[0].pieces[0].width_mm, today[0].2 + 100);
+        assert_eq!(stretches_of(e), vec![(0, e.length_mm, laid(&street.segments, e.row_mm))]);
+    }
+
+    #[test]
+    fn a_timed_lane_is_its_noon_kind_in_the_stretches() {
+        let kind = |id: &str| KINDS.iter().position(|k| k.id == id).unwrap();
+        let shown = |from_min: i32, to_min: i32| {
+            let mut city = City::new();
+            let mut street = city.streets[&2].clone();
+            let lane = street.segments.iter().position(|p| KINDS[p.kind].id == "travel").expect("a driving lane");
+            let base = &mut street.segments[lane];
+            let (material, direction) = (base.material, base.direction);
+            base.variants.push(crate::street::model::Variant { kind: kind("bus"), material, direction, from_min, to_min, days: None });
+            assert!(city.keep_street(2, street));
+            city.view(0).edges[1].stretches[0].pieces[lane].kind
+        };
+        assert_eq!(shown(11 * 60, 13 * 60), "bus", "a window that holds noon");
+        assert_eq!(shown(6 * 60, 9 * 60), "travel", "a window that does not");
     }
 
     #[test]

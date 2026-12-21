@@ -28,6 +28,11 @@ fn r6(v: f64) -> f64 {
     (v * 1e6).round() / 1e6
 }
 
+/// A coordinate to seven decimals of a degree, about a centimetre: a piece can be narrower than `r6`'s step twice over.
+fn r7(v: f64) -> f64 {
+    (v * 1e7).round() / 1e7
+}
+
 fn position(p: &Projection, x_mm: i32, y_mm: i32) -> [f64; 2] {
     let [lon, lat] = p.lon_lat(x_mm, y_mm);
     [r6(lon), r6(lat)]
@@ -519,6 +524,56 @@ pub fn curbside(v: &CityView, p: &Projection) -> String {
     json!({ "type": "FeatureCollection", "features": features }).to_string()
 }
 
+/// How far in from each node the pieces of the streets that end there stop, where it is no junction (a junction's
+/// streets say theirs, `trim_a_mm` / `trim_b_mm`): half the widest street where three street ends or more meet, so the
+/// ground they share stays plain; nowhere else, so two streets end to end run on to their node.
+fn meeting_trims(v: &CityView) -> BTreeMap<u32, i32> {
+    let mut ends: BTreeMap<u32, (usize, i32)> = BTreeMap::new();
+    for e in &v.edges {
+        for node in [e.a, e.b] {
+            let (count, widest) = ends.entry(node).or_default();
+            *count += 1;
+            *widest = e.row_mm.max(*widest);
+        }
+    }
+    for n in v.nodes.iter().filter(|n| n.junction) {
+        ends.remove(&n.uid);
+    }
+    ends.into_iter().filter(|(_, (count, _))| *count >= 3).map(|(node, (_, widest))| (node, widest / 2)).collect()
+}
+
+/// The pieces of every street as a FeatureCollection of polygons along it, one for each piece of each stretch
+/// (`EdgeView::stretches`), saying its street (`hot`, `s-<uid>`), its `kind`, its width (`width_m`) and its stretch
+/// (`stretch`, from 0). A street's pieces stop short of a junction and of a meeting of three or more.
+pub fn pieces(v: &CityView, p: &Projection) -> String {
+    let trims = meeting_trims(v);
+    let trim = |node: u32, at_junction: i32| trims.get(&node).copied().unwrap_or(at_junction);
+    let mut features: Vec<Value> = Vec::new();
+    for e in &v.edges {
+        let (start, end) = (trim(e.a, e.trim_a_mm), e.length_mm - trim(e.b, e.trim_b_mm));
+        for (i, s) in e.stretches.iter().enumerate() {
+            let (from, to) = (s.from_mm.max(start), s.to_mm.min(end));
+            if from >= to {
+                continue;
+            }
+            for piece in &s.pieces {
+                let (middle, half) = (piece.offset_mm as f64, piece.width_mm as f64 / 2.0);
+                let ring = offset_ring(&e.shape_mm, from as f64, to as f64, middle - half, middle + half);
+                if ring.is_empty() {
+                    continue;
+                }
+                let coordinates: Vec<[f64; 2]> = ring.iter().map(|q| p.lon_lat(q[0].round() as i32, q[1].round() as i32).map(r7)).collect();
+                features.push(json!({
+                    "type": "Feature",
+                    "properties": { "hot": format!("s-{}", e.uid), "kind": piece.kind, "width_m": piece.width_mm as f64 / 1000.0, "stretch": i },
+                    "geometry": { "type": "Polygon", "coordinates": [coordinates] },
+                }));
+            }
+        }
+    }
+    json!({ "type": "FeatureCollection", "features": features }).to_string()
+}
+
 /// The transit stops of every street: for each, its platform as a polygon (`part: "platform"`) and a point (`part:
 /// "dot"`) in the middle of its length on the platform's outer edge, with its street (`hot`), `kind` and `side`, and
 /// its `name` when it has one. Nothing here depends on the language.
@@ -656,7 +711,7 @@ mod tests {
     use serde_json::Value;
 
     use super::*;
-    use crate::city::model::City;
+    use crate::city::model::{City, PieceStretch, PieceView};
     use crate::city::projection::Projection;
     use crate::place::area::Area;
     use crate::restriction::model::{Restriction, Rule};
@@ -1589,6 +1644,149 @@ mod tests {
         assert_eq!(fc["type"], "FeatureCollection");
         assert!(fc["features"].as_array().unwrap().is_empty());
         assert!(!places(&v, &p, &BTreeSet::new()).contains("zone"));
+    }
+
+    /// The pieces of `v`: each feature's properties and its ring, in metres east and north of `origin`.
+    fn drawn_pieces(v: &crate::city::model::CityView, p: &Projection, origin: [i32; 2]) -> Vec<(Value, Vec<[f64; 2]>)> {
+        let to_m = metres_from(p, origin);
+        let fc = parse(&pieces(v, p));
+        assert_eq!(fc["type"], "FeatureCollection");
+        fc["features"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| {
+                assert_eq!((f["type"].as_str(), f["geometry"]["type"].as_str()), (Some("Feature"), Some("Polygon")));
+                let ring: Vec<[f64; 2]> =
+                    f["geometry"]["coordinates"][0].as_array().unwrap().iter().map(|c| to_m([c[0].as_f64().unwrap(), c[1].as_f64().unwrap()])).collect();
+                assert_eq!(ring.first(), ring.last(), "closed");
+                (f["properties"].clone(), ring)
+            })
+            .collect()
+    }
+
+    /// How far along the axis `dir` the ring reaches from its origin: its least and its greatest, in metres.
+    fn reach(ring: &[[f64; 2]], dir: [f64; 2]) -> (f64, f64) {
+        ring.iter().map(|q| q[0] * dir[0] + q[1] * dir[1]).fold((f64::MAX, f64::MIN), |(lo, hi), d| (lo.min(d), hi.max(d)))
+    }
+
+    /// Where a street leaves its node `a` and which way, as a unit vector east and north.
+    fn axis(e: &EdgeView) -> ([i32; 2], [f64; 2]) {
+        let (a, b) = (e.shape_mm[0], e.shape_mm[1]);
+        let (dx, dy) = ((b[0] - a[0]) as f64, (a[1] - b[1]) as f64);
+        (a, [dx / dx.hypot(dy), dy / dx.hypot(dy)])
+    }
+
+    /// Lengths on the map are held to three centimetres: finer than a kerb is drawn.
+    fn near(a: f64, b: f64) -> bool {
+        (a - b).abs() < 0.03
+    }
+
+    #[test]
+    fn a_piece_is_a_polygon_at_its_offset_and_width_along_a_bent_centreline() {
+        let v = City::from_network(&bent_road(), "Bendville").view(0);
+        let p = projection(&v);
+        let e = &v.edges[0];
+        let (origin, along) = axis(e);
+        let right = [along[1], -along[0]];
+        let drawn = drawn_pieces(&v, &p, origin);
+        assert_eq!(drawn.len(), e.stretches[0].pieces.len());
+        assert!(drawn.len() >= 2);
+        for ((properties, ring), piece) in drawn.iter().zip(&e.stretches[0].pieces) {
+            assert_eq!(*properties, json!({ "hot": "s-1", "kind": piece.kind, "width_m": piece.width_mm as f64 / 1000.0, "stretch": 0 }));
+            assert_eq!(ring.len(), 7, "two ends and the bend, on each side, closed: the bend is kept");
+            let (lo, hi) = ((piece.offset_mm - piece.width_mm / 2) as f64 / 1000.0, (piece.offset_mm + piece.width_mm / 2) as f64 / 1000.0);
+            let across = |q: [f64; 2]| q[0] * right[0] + q[1] * right[1];
+            // the first corner on each edge, at node `a`, then the bend's, which lies on the same two parallels
+            for (corner, wanted) in [(ring[0], lo), (ring[1], hi), (ring[2], hi), (ring[5], lo)] {
+                assert!(near(across(corner), wanted), "{corner:?}: {} for {wanted}", across(corner));
+            }
+            assert!(near(reach(&ring[..2], along).0, 0.0) && near(reach(&ring[..2], along).1, 0.0), "from node a");
+        }
+        let covered: f64 = e.stretches[0].pieces.iter().map(|x| x.width_mm as f64 / 1000.0).sum();
+        assert!(near(covered, e.total_mm as f64 / 1000.0));
+    }
+
+    #[test]
+    fn each_stretchs_pieces_end_at_its_boundaries() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        let length = v.edges[0].length_mm;
+        let piece = |kind, offset_mm, width_mm| PieceView { kind, offset_mm, width_mm };
+        v.edges[0].stretches = vec![
+            PieceStretch { from_mm: 0, to_mm: 30_000, pieces: vec![piece("travel", -2_000, 4_000), piece("parking", 1_000, 2_000)] },
+            PieceStretch { from_mm: 30_000, to_mm: length, pieces: vec![piece("bike", 0, 1_500)] },
+        ];
+        let (origin, along) = axis(&v.edges[0]);
+        let drawn = drawn_pieces(&v, &p, origin);
+        let said: Vec<(&str, u64)> = drawn.iter().map(|(q, _)| (q["kind"].as_str().unwrap(), q["stretch"].as_u64().unwrap())).collect();
+        assert_eq!(said, [("travel", 0), ("parking", 0), ("bike", 1)]);
+        for ((_, ring), (from, to)) in drawn.iter().zip([(0.0, 30.0), (0.0, 30.0), (30.0, length as f64 / 1000.0)]) {
+            let (lo, hi) = reach(ring, along);
+            assert!(near(lo, from) && near(hi, to), "{lo} to {hi}, for {from} to {to}");
+        }
+    }
+
+    #[test]
+    fn pieces_stop_short_of_a_junction_and_of_a_meeting_of_three_and_run_to_a_plain_connection() {
+        // a junction: as far in as its ground is drawn over the street's details
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        let b = v.edges[0].b;
+        v.nodes.iter_mut().find(|n| n.uid == b).unwrap().junction = true;
+        v.edges[0].trim_b_mm = 7_000;
+        let (origin, along) = axis(&v.edges[0]);
+        let length = v.edges[0].length_mm as f64 / 1000.0;
+        for (_, ring) in drawn_pieces(&v, &p, origin) {
+            let (lo, hi) = reach(&ring, along);
+            assert!(near(lo, 0.0) && near(hi, length - 7.0), "{lo} to {hi}");
+        }
+        // three streets where there is no junction: half the widest of them
+        let v = City::from_network(&star(&[(3.0, 0.0), (5.0, 120.0), (3.0, 240.0)]), "Bendville").view(0);
+        assert!(v.nodes.iter().all(|n| !n.junction));
+        let p = projection(&v);
+        let (hub, half) = (hub(&v), v.edges.iter().map(|e| e.row_mm).max().unwrap() as f64 / 2000.0);
+        assert!(half > v.edges[0].row_mm as f64 / 2000.0, "wider than the first street's own half");
+        for e in &v.edges {
+            let (from, mut along) = axis(e);
+            if from != hub {
+                along = along.map(|c| -c);
+            }
+            let mine: Vec<_> = drawn_pieces(&v, &p, hub).into_iter().filter(|(q, _)| q["hot"] == format!("s-{}", e.uid)).collect();
+            assert!(!mine.is_empty());
+            for (_, ring) in mine {
+                let (lo, hi) = reach(&ring, along);
+                assert!(near(lo, half) && near(hi, e.length_mm as f64 / 1000.0), "{lo} to {hi}, for {half}");
+            }
+        }
+        // two streets end to end: to their node
+        let v = City::from_network(&two_streets(4.0, 3.0, 0.0), "Bendville").view(0);
+        let p = projection(&v);
+        for e in &v.edges {
+            let (origin, along) = axis(e);
+            for (_, ring) in drawn_pieces(&v, &p, origin).into_iter().filter(|(q, _)| q["hot"] == format!("s-{}", e.uid)) {
+                let (lo, hi) = reach(&ring, along);
+                assert!(near(lo, 0.0) && near(hi, e.length_mm as f64 / 1000.0), "{lo} to {hi}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_street_shorter_than_its_trims_draws_no_piece() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        assert!(!drawn_pieces(&v, &p, [0, 0]).is_empty());
+        v.nodes.iter_mut().for_each(|n| n.junction = true);
+        (v.edges[0].trim_a_mm, v.edges[0].trim_b_mm) = (v.edges[0].length_mm / 2, v.edges[0].length_mm / 2 + 1);
+        assert!(drawn_pieces(&v, &p, [0, 0]).is_empty());
+        // of two stretches, only the one a trim covers goes, and the other keeps its number
+        (v.edges[0].trim_a_mm, v.edges[0].trim_b_mm) = (20_000, 0);
+        let length = v.edges[0].length_mm;
+        let lane = || vec![PieceView { kind: "travel", offset_mm: 0, width_mm: 3_000 }];
+        v.edges[0].stretches =
+            vec![PieceStretch { from_mm: 0, to_mm: 20_000, pieces: lane() }, PieceStretch { from_mm: 20_000, to_mm: length, pieces: lane() }];
+        let left: Vec<Value> = drawn_pieces(&v, &p, [0, 0]).into_iter().map(|(q, _)| q["stretch"].clone()).collect();
+        assert_eq!(left, [json!(1)]);
     }
 
     use crate::street::model::{MapStop, MapUse, StopKind, Use};

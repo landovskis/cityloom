@@ -1912,6 +1912,41 @@ fn a_street_pressed_shows_its_name_what_it_is_its_checks_and_how_to_open_or_sele
 }
 
 #[test]
+fn the_place_level_lists_a_streets_pieces_and_widths_and_a_junction_has_none() {
+    let (vm, storage) = map_vm();
+    let row = vm.street_rows().into_iter().next().unwrap();
+    vm.pick(Some(&row.hot));
+    let h = map_html(|| view! { <crate::map::view::details::PlacePane vm=vm.clone()/> });
+    assert!(h.contains(r#"<h3 id="map-place-pieces" class="note-h">Pieces, left to right</h3>"#), "{h}");
+    let lists = vm.picked_pieces();
+    assert_eq!((lists.len(), count(&h, r#"<ul class="map-place-pieces">"#)), (1, 1), "{h}");
+    assert!(!lists[0].items.is_empty() && !h.contains("<h4"), "one stretch has no heading: {h}");
+    let items: String = lists[0].items.iter().map(|i| format!("<li>{i}</li>")).collect();
+    assert!(h.replace("<!>", "").contains(&items), "{items}: {h}");
+    let at = |needle: &str| h.find(needle).unwrap_or_else(|| panic!("{needle}: {h}"));
+    assert!(at("Every check passes.") < at("map-place-pieces") && at("map-place-pieces") < at("map-place-actions"), "{h}");
+
+    // several stretches: each its own heading over its own list
+    let store = CityStore::sample(storage.clone());
+    let city = store.open();
+    let uid: u32 = row.hot[2..].parse().unwrap();
+    let length = city.view(0).edges.iter().find(|e| e.uid == uid).unwrap().length_mm;
+    assert!(store.write_street(uid, crate::street::model::zoned(city.street_editor(uid, 0).unwrap().snapshot(), &[0, length / 2], length)));
+    vm.reload();
+    let h = map_html(|| view! { <crate::map::view::details::PlacePane vm=vm.clone()/> });
+    let lists = vm.picked_pieces();
+    assert_eq!((lists.len(), count(&h, "<h4"), count(&h, r#"<ul class="map-place-pieces">"#)), (2, 2, 2), "{h}");
+    for list in &lists {
+        assert!(h.contains(&format!(">{}</h4>", list.heading.as_deref().unwrap())), "{h}");
+    }
+
+    let junction = vm.junction_rows().into_iter().next().unwrap();
+    vm.pick(Some(&junction.hot));
+    let h = map_html(|| view! { <crate::map::view::details::PlacePane vm=vm.clone()/> });
+    assert!(!h.contains("map-place-pieces") && !h.contains("Pieces"), "{h}");
+}
+
+#[test]
 fn a_street_pressed_that_fails_a_check_lists_each_check_it_fails() {
     let (vm, storage) = map_vm();
     change_a_street(&vm, &storage, 8_000);
@@ -1921,7 +1956,8 @@ fn a_street_pressed_that_fails_a_check_lists_each_check_it_fails() {
     let h = map_html(|| view! { <crate::map::view::details::PlacePane vm=vm.clone()/> });
     assert!(h.contains(r#"<h3 class="note-h">Checks that fail</h3>"#), "{h}");
     assert!(h.contains(r#"<ul class="map-place-failing">"#), "{h}");
-    assert_eq!(count(&h, "<li"), failing.len(), "one item per check it fails: {h}");
+    let list = h.split_once(r#"<ul class="map-place-failing">"#).and_then(|(_, rest)| rest.split_once("</ul>")).unwrap().0;
+    assert_eq!(count(list, "<li"), failing.len(), "one item per check it fails: {h}");
     for s in &failing {
         // the text as server rendering escapes it
         let said = vm.say(s).replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");

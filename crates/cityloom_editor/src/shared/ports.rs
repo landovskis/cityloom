@@ -557,6 +557,9 @@ pub trait Mapper {
     /// Shows the curbside uses: `layers` over a source named `curbside` holding `data`, drawn over the streets and
     /// under the junction marks and the zone boundaries. Called again whenever they change.
     fn set_curbside(&self, layers: &str, data: &str);
+    /// Shows the streets' pieces: `layers` over a source named `pieces` holding `data` (and two over `places`), drawn
+    /// over the streets and under the ground of the junctions and every mark. Called again whenever they change.
+    fn set_pieces(&self, layers: &str, data: &str);
     /// Shows the transit stops: `layers` over a source named `stops` holding `data`, drawn over the curbside uses and
     /// under the junction marks and the zone boundaries. Called again whenever they change.
     fn set_stops(&self, layers: &str, data: &str);
@@ -599,6 +602,7 @@ impl Mapper for NoMapper {
     fn set_draft(&self, _: &str, _: &str) {}
     fn set_zone_ticks(&self, _: &str, _: &str) {}
     fn set_curbside(&self, _: &str, _: &str) {}
+    fn set_pieces(&self, _: &str, _: &str) {}
     fn set_stops(&self, _: &str, _: &str) {}
     fn set_context(&self, _: &str, _: &str) {}
     fn centre(&self) -> [f64; 2] {
@@ -1230,6 +1234,8 @@ pub struct FakeMapper {
     stops: RefCell<(String, String)>,
     /// How many times each was set.
     sent: Cell<(usize, usize)>,
+    pieces: RefCell<(String, String)>,
+    pieces_sent: Cell<usize>,
     listener: RefCell<Option<MapListener>>,
     centre: Cell<[f64; 2]>,
 }
@@ -1263,6 +1269,15 @@ impl FakeMapper {
         self.sent.get().1
     }
 
+    /// The last pieces it was asked to show (layers, data), and how many times; not among `take`'s calls.
+    pub fn pieces(&self) -> (String, String) {
+        self.pieces.borrow().clone()
+    }
+
+    pub fn pieces_sent(&self) -> usize {
+        self.pieces_sent.get()
+    }
+
     /// Moves the middle of the view, as the person panning would.
     pub fn set_centre(&self, at: [f64; 2]) {
         self.centre.set(at);
@@ -1292,6 +1307,10 @@ impl Mapper for FakeMapper {
     fn set_curbside(&self, layers: &str, data: &str) {
         *self.curbside.borrow_mut() = (layers.into(), data.into());
         self.sent.set((self.sent.get().0 + 1, self.sent.get().1));
+    }
+    fn set_pieces(&self, layers: &str, data: &str) {
+        *self.pieces.borrow_mut() = (layers.into(), data.into());
+        self.pieces_sent.set(self.pieces_sent.get() + 1);
     }
     fn set_stops(&self, layers: &str, data: &str) {
         *self.stops.borrow_mut() = (layers.into(), data.into());
@@ -1868,6 +1887,16 @@ mod map_tests {
         assert_eq!(fake.curbside(), ("[1]".into(), "{1}".into()));
         assert_eq!(fake.stops(), ("[2]".into(), "{2}".into()));
         assert_eq!((fake.curbside_sent(), fake.stops_sent()), (2, 1), "every call counted, so a test can tell a repeat");
+        assert!(fake.take().is_empty(), "not among take's calls");
+    }
+
+    #[test]
+    fn the_fake_mapper_records_the_pieces() {
+        let fake = FakeMapper::default();
+        assert_eq!((fake.pieces(), fake.pieces_sent()), ((String::new(), String::new()), 0));
+        fake.set_pieces("[1]", "{1}");
+        fake.set_pieces("[2]", "{2}");
+        assert_eq!((fake.pieces(), fake.pieces_sent()), (("[2]".into(), "{2}".into()), 2));
         assert!(fake.take().is_empty(), "not among take's calls");
     }
 
