@@ -144,13 +144,21 @@ pub fn Checks(vm: Rc<JunctionVm>) -> impl IntoView {
                         <div>
                             <b>{watch.say(&k.label)}<span class="sr-only">{watch.tr(if k.ok { "jn-check-passes" } else { "jn-check-fails" })}</span>{marked.then(|| view! { <span class="goal-mark">{watch.tr("goal-check-mark")}</span> })}</b>
                             <span>{check_detail(k, &watch.i18n(), units)}</span>
-                            {crate::shared::sources_view::source_note(k.id, &watch.say(&k.label), &watch.i18n(), units)}
+                            {crate::shared::sources_view::source_note_under(k.id, &k.profile_figures, &watch.say(&k.label), &watch.i18n(), units)}
                         </div>
                     </li>
                 }
             })
             .collect_view()
     }
+}
+
+/// Above the checks: which standard they use, the profile in force or the built-in figures, as the street page's
+/// Profiles row says it.
+#[component]
+pub fn ChecksStandard(vm: Rc<JunctionVm>) -> impl IntoView {
+    let watch = Watch::new(vm);
+    move || watch.say(&crate::standards::model::in_force())
 }
 
 /// Under the checks: the button that shows or folds the passing ones (and, when all pass, a line that says so).
@@ -244,7 +252,7 @@ mod tests {
     }
 
     fn check(id: &'static str, amount_mm: i32) -> Check {
-        Check { id, ok: false, amount_mm, label: Said::new("jn-check-crossing"), detail: Said::new("jn-check-crossing-ok") }
+        Check { id, ok: false, amount_mm, label: Said::new("jn-check-crossing"), detail: Said::new("jn-check-crossing-ok"), profile_figures: vec![] }
     }
 
     #[test]

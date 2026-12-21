@@ -20,7 +20,7 @@ use crate::junction::model::{
 use crate::junction::model::{actuation, bicycles, calls, preemption, transit};
 use crate::street::model::{StopKindExt, UseExt};
 
-use crate::junction::model::curbside::{self, CROSSING_CLEARANCE_MM, CurbUseView};
+use crate::junction::model::curbside::{self, CurbUseView};
 use crate::junction::model::signal::{self, Pattern};
 use crate::junction::model::stops::{self, StopView};
 use crate::junction::model::turbo::{self, BLOCKS, Edge, LAYOUTS, Turbo, WARN_SKEW_DEG, layouts_for, main_candidates, ring_lane};
@@ -29,7 +29,8 @@ use crate::junction::model::turbo_spiral::{Axes, Mouth, RingLane, RingShape, rin
 use crate::shared::catalogue::{KINDS, REGIONS, Side, is_roadway};
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
-use crate::street::model::{Beyond, STOP_CLEAR_MM, stop_gap_mm};
+use crate::standards::model::{Field, crossing_clearance_mm, figure_mm, set_apart};
+use crate::street::model::{Beyond, stop_gap_mm};
 
 /// One rule of the junction and whether it holds, said as data.
 #[derive(Serialize)]
@@ -40,6 +41,10 @@ pub struct Check {
     pub amount_mm: i32,
     pub label: Said,
     pub detail: Said,
+    /// The ids of the figures the rule reads that the standards profile in force sets apart from the built-in ones
+    /// (`standards::model::set_apart`), so its source note says the profile set it.
+    #[serde(skip)]
+    pub profile_figures: Vec<&'static str>,
 }
 
 /// One step of the junction's history.
@@ -1851,7 +1856,7 @@ impl Junction {
                         let floor = if curbside::keeps_clear(u.use_) { park_t } else { far };
                         let mut v = curbside::draw(l, off, u, floor, &|pi| cut(pi, l.mouth), len)?;
                         v.gap_mm = stop_gap_mm(u.near_mm, far.round() as i32);
-                        if cx.is_some() && curbside::keeps_clear(u.use_) && v.gap_mm < CROSSING_CLEARANCE_MM {
+                        if cx.is_some() && curbside::keeps_clear(u.use_) && v.gap_mm < crossing_clearance_mm() {
                             let arm = Arg::Said(Box::new(arm_name(a)));
                             let use_ = Arg::MsgLower(u.use_.name_key());
                             said.push(if v.gap_mm < 0 {
@@ -1861,7 +1866,7 @@ impl Junction {
                                     .with("use", use_)
                                     .with("arm", arm)
                                     .with("gap", Arg::Length(v.gap_mm))
-                                    .with("need", Arg::Length(CROSSING_CLEARANCE_MM))
+                                    .with("need", Arg::Length(crossing_clearance_mm()))
                             });
                             v.bad = true;
                         }
@@ -2270,13 +2275,16 @@ fn judge_stops(stops: &mut [StopView], arm: &Said, edge: &'static str, lanes: &[
     let curb_turn = if side == Side::Right { RIGHT } else { LEFT };
     for st in stops {
         let said = |key: &'static str| Said::new(key).with("kind", Arg::MsgLower(st.kind.name_key())).with("arm", Arg::Said(Box::new(arm.clone())));
-        if st.gap_mm < STOP_CLEAR_MM {
+        if st.gap_mm < figure_mm(Field::StopJunctionClear) {
             // A stop that begins inside what reaches out from the centre is said to reach into the junction, not to stand a
             // negative distance from it.
             clear.push(if st.gap_mm < 0 {
                 said("jn-stop-inside")
             } else {
-                said("jn-stop-too-near").with("gap", Arg::Length(st.gap_mm)).with("need", Arg::Length(STOP_CLEAR_MM)).with("edge", Arg::Msg(edge))
+                said("jn-stop-too-near")
+                    .with("gap", Arg::Length(st.gap_mm))
+                    .with("need", Arg::Length(figure_mm(Field::StopJunctionClear)))
+                    .with("edge", Arg::Msg(edge))
             });
             st.bad = true;
         }
@@ -2628,6 +2636,15 @@ fn plan_findings(s: &State, region: usize, arms: &[ArmView], signal: &SignalView
     timing.chain(policies.into_iter().flatten().cloned()).collect()
 }
 
+/// The figures of the standards profile a junction check reads; the rest of its figures are built in (CLM-171).
+fn figures_of(id: &str) -> &'static [Field] {
+    match id {
+        "curb-near" => &[Field::CrossingClearance],
+        "stop-clear" => &[Field::StopJunctionClear],
+        _ => &[],
+    }
+}
+
 fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], moves: &[MoveView], lay: &Layout) -> Vec<Check> {
     let name = |uid: u32| arms.iter().find(|a| a.uid == uid).map_or_else(|| crate::street::model::named_said(""), |a| a.label.clone());
     let arms_of = |uids: Vec<u32>| list(uids.into_iter().map(name).collect());
@@ -2637,6 +2654,7 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
         amount_mm: 0,
         label: Said::new(label),
         detail: bad.unwrap_or(ok),
+        profile_figures: set_apart(figures_of(id)),
     };
     let mut out = Vec::new();
 
@@ -2693,7 +2711,7 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
                 "jn-check-crossing-far"
             };
             let detail = Said::new(key).with("arm", Arg::Said(Box::new(a.label.clone())));
-            Check { id: "crossing", ok: d <= MAX_STAGE_MM, amount_mm: d, label: Said::new("jn-check-crossing"), detail }
+            Check { id: "crossing", ok: d <= MAX_STAGE_MM, amount_mm: d, label: Said::new("jn-check-crossing"), detail, profile_figures: vec![] }
         }
     });
 
@@ -2740,7 +2758,7 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
     out.push(check(
         "curb-near",
         "jn-check-curb-near",
-        Said::new("jn-check-curb-near-ok").with("need", Arg::Length(CROSSING_CLEARANCE_MM)),
+        Said::new("jn-check-curb-near-ok").with("need", Arg::Length(crossing_clearance_mm())),
         problems.map(|p| Said::new("jn-check-curb-near-bad").with("uses", Arg::Said(Box::new(p)))),
     ));
 
@@ -2803,7 +2821,7 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
         } else {
             Said::new("jn-check-turbo-square-ok")
         };
-        out.push(Check { id: "turbo-square", ok: !bad, amount_mm: 0, label: Said::new("jn-check-turbo-square"), detail });
+        out.push(Check { id: "turbo-square", ok: !bad, amount_mm: 0, label: Said::new("jn-check-turbo-square"), detail, profile_figures: vec![] });
     }
     let _ = lay;
     out

@@ -860,6 +860,7 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("map-slot", "the id of an element of the map page"),
     ("plan-key", "the id of an element of the map page"),
     ("checks-lead", "the id of an element of the map page"),
+    ("checks-standard", "the id of the line above the checks, on the map and junction pages, that says which standard they use"),
     ("changes-lead", "the id of an element of the map page"),
     ("areas-slot", "the id of the element of the map page the area rules mount into"),
     ("h-selection", "the id of the heading of the map page's Selected streets panel"),

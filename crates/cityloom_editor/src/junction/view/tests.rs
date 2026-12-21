@@ -4070,6 +4070,95 @@ fn parking_five_metres_clear_passes_and_a_millimetre_short_fails() {
     assert!(!near_check(reach + 4_999, Use::Loading).1.ok, "loading is held to it too");
 }
 
+/// A profile that keeps parking, loading and stops 8 m clear of the junction, held for the rest of the test.
+fn eight_metres_clear() -> crate::standards::model::Restore {
+    let mut s = crate::standards::model::Standards { curb_crossing_clearance_mm: 8_000, ..Default::default() };
+    s.stops.junction_clear_mm = 8_000;
+    crate::standards::model::activate_for_test("Clear", s)
+}
+
+#[test]
+fn curb_near_follows_the_profile_clearance_and_names_its_figure() {
+    use crate::street::model::Use;
+    let (probe, _) = near_check(30_000, Use::Parking);
+    let reach = north_reach(&probe);
+    let (_, built_in) = near_check(reach + 6_000, Use::Parking);
+    assert!(built_in.ok && built_in.profile_figures.is_empty(), "6 m clears the built-in 5 m");
+    let _profile = eight_metres_clear();
+    let (j, c) = near_check(reach + 6_000, Use::Parking);
+    assert!(!c.ok);
+    let text = said_en(&c.detail);
+    assert!(text.contains("6.0 m") && text.contains("8.0 m or more"), "the profile's figure, not 5 m: {text}");
+    assert_eq!(c.profile_figures, ["crossing-clearance"]);
+    assert!(j.view().arms.iter().find(|a| a.bearing == 0).unwrap().curb_uses[0].bad);
+    assert!(near_check(reach + 8_000, Use::Parking).1.ok);
+    let passing = check_of(&Junction::new(0), "curb-near");
+    assert_eq!(said_en(&passing.detail), "No parking or loading stands within 8.0 m of a crossing.");
+}
+
+#[test]
+fn stop_clear_follows_the_profile_clearance_and_names_its_figure() {
+    let (probe, _) = clear_check(30_000);
+    let reach = north_reach(&probe);
+    let (_, built_in) = clear_check(reach + 6_000);
+    assert!(built_in.ok && built_in.profile_figures.is_empty());
+    let _profile = eight_metres_clear();
+    let (_, c) = clear_check(reach + 6_000);
+    assert!(!c.ok);
+    let text = said_en(&c.detail);
+    assert!(text.contains("6.0 m") && text.contains("8.0 m or more"), "{text}");
+    assert_eq!(c.profile_figures, ["stop-junction-clear"]);
+    assert!(clear_check(reach + 8_000).1.ok);
+}
+
+#[test]
+fn a_check_the_profile_sets_says_so_in_its_source_note_and_the_others_do_not() {
+    use crate::street::model::Use;
+    let (probe, _) = near_check(30_000, Use::Parking);
+    let reach = north_reach(&probe);
+    let _profile = eight_metres_clear();
+    let (j, _) = junction_with_uses(|p| vec![end_use(reach + 6_000, Use::Parking, p)]);
+    let s = JunctionVm::new(crate::shared::ports::test_ports().0, crate::i18n_for(crate::shared::i18n::Locale::En), j, None);
+    let h = html(|| view! { <notes::Checks vm=s.clone()/> }.into_any());
+    let item = |label: &str| {
+        let at = h.find(label).unwrap_or_else(|| panic!("{label} in {h}"));
+        let start = h[..at].rfind("<li").unwrap();
+        h[start..start + h[start..].find("</li>").unwrap()].to_string()
+    };
+    assert!(item("Curbside clear of crossings").contains("Source: set by the standards profile"), "{}", item("Curbside clear of crossings"));
+    assert!(item("Crossing distance").contains("Source: named, figures not checked"), "a figure no profile sets: {}", item("Crossing distance"));
+}
+
+#[test]
+fn the_checks_say_which_standard_is_in_force() {
+    let owner = Owner::new();
+    owner.set();
+    let s = shared(0);
+    let row = || html(|| view! { <notes::ChecksStandard vm=s.clone()/> }.into_any());
+    assert!(row().contains("The checks use the built-in standards."), "{}", row());
+    let _profile = eight_metres_clear();
+    assert!(row().contains("The checks use the standard \"Clear\"."), "{}", row());
+    let tray = html(|| view! { <notes_tray::JunctionNotes vm=s.clone()/> }.into_any());
+    let (lead, list) = (tray.find(r#"id="checks-standard""#).expect("a slot for it"), tray.find(r#"id="checks""#).unwrap());
+    assert!(lead < list, "said before the checks it is about");
+}
+
+#[test]
+fn opening_the_junction_page_puts_the_stored_profile_in_force() {
+    crate::sync::hub::reset();
+    let _restore = crate::standards::model::Restore;
+    let t = crate::shared::ports::test_ports_full();
+    assert_eq!(crate::project::ProjectStore::new(t.ports.storage.clone()).create("P").unwrap().id, "p1");
+    let profiles = crate::standards::store::StandardsStore::new(t.ports.storage.clone());
+    let id = profiles.create("Clear").unwrap();
+    assert!(profiles.select(Some(&id)).is_ok());
+    crate::standards::model::set_active(None);
+    *t.page.path.borrow_mut() = "/intersection.html?junction=999&project=p1".into();
+    let _ = crate::junction::open_junction_in(t.ports.clone(), 999);
+    assert_eq!(crate::standards::model::active_name().as_deref(), Some("Clear"), "in force before any junction is read");
+    crate::sync::hub::reset();
+}
+
 #[test]
 fn parking_that_reaches_the_crossing_says_so() {
     use crate::street::model::Use;
