@@ -1221,6 +1221,14 @@ impl City {
             let row = v.row_mm;
             let shape = self.layout.shape_of(i);
             let drawn = map_uses(now, self.layout.zone_frame(i));
+            let length = path_mm(&shape).round() as i32;
+            let stretches = piece_stretches(now, &zone_breaks(now, self.layout.zone_frame(i)), length, row, v.time_min);
+            // a street not edited is the same as imported: its stretches are not made twice
+            let imported = if now == today {
+                stretches.clone()
+            } else {
+                piece_stretches(today, &zone_breaks(today, self.layout.zone_frame(i)), length, first.row_mm, first.time_min)
+            };
             edges.push(EdgeView {
                 uid,
                 a: node_uid(e.a),
@@ -1240,8 +1248,8 @@ impl City {
                     .iter()
                     .map(|s| PieceView { kind: KINDS[s.kind].id, offset_mm: s.x_mm + s.width_mm / 2 - row / 2, width_mm: s.width_mm })
                     .collect(),
-                stretches: piece_stretches(now, &zone_breaks(now, self.layout.zone_frame(i)), path_mm(&shape).round() as i32, row, v.time_min),
-                imported: piece_stretches(today, &zone_breaks(today, self.layout.zone_frame(i)), path_mm(&shape).round() as i32, first.row_mm, first.time_min),
+                stretches,
+                imported,
                 edited: now != today,
                 ok: failing.is_empty(),
                 failing,
@@ -1314,7 +1322,7 @@ impl City {
 
 // ---- serialised view ------------------------------------------------------
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct PieceView {
     pub kind: &'static str,
     /// Where the piece's middle lies across the street, to the right of its
@@ -1324,7 +1332,7 @@ pub struct PieceView {
 }
 
 /// A stretch of a street with one layout: its pieces from left to right, at their widths.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct PieceStretch {
     /// Where it runs, in millimetres from node `a` along `shape_mm`.
     pub from_mm: i32,
