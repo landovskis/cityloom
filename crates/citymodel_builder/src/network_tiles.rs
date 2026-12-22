@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-use cityloom_model::{Frame, Network, NetworkTile, NodeId, Road};
+use cityloom_model::{Frame, Network, NetworkTile, NodeId};
 use sha2::{Digest, Sha256};
 
 use crate::metro_index::{Grid, short_checksum};
@@ -79,15 +79,16 @@ pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Ve
                 roads.iter().flat_map(|&i| [network.roads[i].edge.from, network.roads[i].edge.to]).filter_map(|id| junction_at.get(&id).copied()).collect();
             junctions.sort_unstable();
             junctions.dedup();
-            let roads: Vec<Road> = roads.iter().map(|&i| network.roads[i].clone()).collect();
+            // without the ways, which the tile takes from the whole network once it knows its roads
             let near = Network {
-                ways: network.ways_for(&roads),
+                ways: Vec::new(),
                 left_hand: network.left_hand,
                 junctions: junctions.iter().map(|&i| network.junctions[i].clone()).collect(),
-                roads,
+                roads: roads.iter().map(|&i| network.roads[i].clone()).collect(),
                 corridors: Vec::new(),
             };
-            let held = near.reaching(frame, &rect(grid, margin, x, y));
+            let mut held = near.reaching(frame, &rect(grid, margin, x, y));
+            held.ways = network.ways_for(&held.roads);
             if !held.roads.is_empty() {
                 tiles.push((x, y, NetworkTile { frame: *frame, network: held }));
             }

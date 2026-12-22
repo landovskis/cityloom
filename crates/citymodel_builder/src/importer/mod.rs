@@ -210,8 +210,13 @@ fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, 
         .chain(doc.clipped_copied_ways.iter().map(|(id, way)| (id, way)))
         .map(|(id, way)| (id.0, SourceWay { id: id.0, version: way.version, tags: way.tags.inner().clone() }))
         .collect();
-    let sources = Sources { ways: as_read, tracks: separate_tracks(&doc) };
-    let two_way = two_way_tracks(&doc);
+    // which road side each track belongs to, worked out once for both readings of it
+    let (tracks, two_way) = {
+        let ways = pieces_of_ways(&doc);
+        let owned = track_owners(&ways);
+        (separate_tracks(&ways, &owned), two_way_tracks(&ways, &owned))
+    };
+    let sources = Sources { ways: as_read, tracks };
     for (piece, way) in doc.ways.values_mut().chain(doc.clipped_copied_ways.iter_mut().map(|(_, way)| way)).enumerate() {
         for key in two_way.get(&piece).into_iter().flatten() {
             way.tags.insert(key.clone(), "no");
@@ -322,9 +327,7 @@ const TRACK_SAMPLES: usize = 5;
 /// Known limit: a standalone cycleway 5 to 16 m from a street tagged `separate` can be claimed by it when it really
 /// follows a railway or a river, and a road that says `separate` beside a track that is another street's own takes it
 /// when both lie within that band.
-fn two_way_tracks(doc: &Document) -> BTreeMap<usize, Vec<String>> {
-    let ways = pieces_of_ways(doc);
-    let owned = track_owners(&ways);
+fn two_way_tracks(ways: &[(WayID, &OsmWay)], owned: &[(usize, &'static str, usize)]) -> BTreeMap<usize, Vec<String>> {
     let mut found: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     for r in (0..ways.len()).filter(|&i| is_carriageway(&ways[i].1.tags)) {
         for side in ["left", "right"] {
@@ -341,12 +344,11 @@ fn two_way_tracks(doc: &Document) -> BTreeMap<usize, Vec<String>> {
 }
 
 /// The tracks mapped as ways of their own that the side of a road says it uses (`cycleway:<side>=separate`), by the
-/// road's way and the side: the OSM ids of the tracks `track_owners` gives that side, each once, in order. Read
-/// before the importer makes the `separate` tags explicit.
-fn separate_tracks(doc: &Document) -> BTreeMap<(i64, &'static str), Vec<i64>> {
-    let ways = pieces_of_ways(doc);
+/// road's way and the side: the OSM ids of the tracks `track_owners` gives that side (`owned`, over `ways`, the
+/// `pieces_of_ways`), each once, in order. Read before the importer makes the `separate` tags explicit.
+fn separate_tracks(ways: &[(WayID, &OsmWay)], owned: &[(usize, &'static str, usize)]) -> BTreeMap<(i64, &'static str), Vec<i64>> {
     let mut found: BTreeMap<(i64, &'static str), Vec<i64>> = BTreeMap::new();
-    for (road, side, track) in track_owners(&ways) {
+    for &(road, side, track) in owned {
         if separate(ways[road].1, side) {
             found.entry((ways[road].0.0, side)).or_default().push(ways[track].0.0);
         }
@@ -600,7 +602,12 @@ fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'st
                             })
                             .collect(),
                     ),
-                    &r.osm_ids.iter().map(|w| (*w, way_runs_against(doc, *w, r.reference_line.points()))).collect::<Vec<_>>(),
+                    &r.osm_ids
+                        .iter()
+                        // only a way with tracks of its own needs its direction against the road
+                        .map(|w| (*w, tracks.contains_key(&(w.0, "left")) || tracks.contains_key(&(w.0, "right"))))
+                        .map(|(w, has)| (w, has && way_runs_against(doc, w, r.reference_line.points())))
+                        .collect::<Vec<_>>(),
                     tracks,
                 ))
             }],
