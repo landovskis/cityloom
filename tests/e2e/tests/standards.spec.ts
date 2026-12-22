@@ -84,6 +84,34 @@ test.describe("standards profiles on the street page", () => {
     await expect(checkNamed(page, "Room for emergency vehicles").locator(".check-standard")).toContainText("City of X");
   });
 
+  test("the Québec profile that comes with CityLoom is chosen, names its Tome I widths, and is copied to change", async ({
+    page,
+  }) => {
+    // CLM-112: listed apart from the browser's own profiles, and offered in the menu.
+    await manageProfiles(page);
+    await expect(page.locator("#standards-shipped li")).toHaveCount(1);
+    await expect(page.locator("#standards-shipped li")).toContainText("Québec (MTQ)");
+    await expect(page.locator("#standards-edit-qc-mtq")).toHaveCount(0);
+    await page.locator("#standards-in-force").selectOption({ label: "Québec (MTQ)" });
+    await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');
+
+    // A driving lane's widths are Tome I's, and say where its narrowest was checked.
+    await page.locator("#piece-list [role=option]").filter({ hasText: "Driving lane" }).first().click();
+    await expect(page.locator("#i-width-range .check-standard")).toHaveText(
+      "Standard Québec (MTQ): 3.0 m to 4.0 m (built-in 2.7 m to 4.0 m); narrowest from Conception routière, Tome I, " +
+        "chapitre 5, Profils en travers (2019-06-15), § 5.4.3, checked on December 21, 2026",
+    );
+
+    // Copied, it becomes a profile of the browser's own, open to change; the shipped one stays as it was.
+    await showStreetLevel(page);
+    await manageProfiles(page);
+    await page.locator("#standards-copy-qc-mtq").click();
+    await expect(page.locator("#standards-edit-form")).toBeVisible();
+    await expect(page.locator("#standards-list li")).toHaveText([/Québec \(MTQ\) \(copy\)/]);
+    await expect(page.locator("#standards-widths li")).toHaveCount(3);
+    await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');
+  });
+
   test("an invalid figure is refused with its range and nothing is kept", async ({ page }) => {
     await createProfile(page, "Bad figures");
     await page.locator("#standards-access-lane").fill("0.5");
