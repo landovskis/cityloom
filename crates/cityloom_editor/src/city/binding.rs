@@ -338,6 +338,27 @@ mod tests {
     }
 
     #[test]
+    fn a_binding_reads_and_keeps_the_claims_of_its_street_or_junction() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        let choice = |kind| Choice { chosen: vec![Chosen { key: ClaimKey::of(kind), note: String::new() }] };
+        let street = binding(|v| Place::Street(v.edges[0].uid));
+        assert!(!street.keep_claims(None, Some(choice(ClaimKind::Walking))), "an unedited street offers no claim to keep");
+        let mut s = street.street_editor(None).unwrap().snapshot();
+        s.segments[0].width_mm -= 100;
+        s.segments[1].width_mm += 100;
+        assert!(street.keep_street(s));
+        assert!(street.keep_claims(None, Some(choice(ClaimKind::Walking))));
+        assert_eq!(street.claims(None), Some(choice(ClaimKind::Walking)));
+        let junction = binding(|v| Place::Junction(v.nodes.iter().find(|n| n.junction).unwrap().uid));
+        let mut j = junction.junction_editor(None).unwrap();
+        assert!(j.set_corner(j.current().arms[0].uid, 7_000));
+        assert!(junction.keep_junction(j.snapshot()));
+        assert!(junction.keep_claims(None, Some(choice(ClaimKind::Corners))));
+        assert_eq!(junction.claims(None), Some(choice(ClaimKind::Corners)));
+        assert_eq!(junction.claims(Some(1)), None, "no such scenario");
+    }
+
+    #[test]
     fn in_another_project_than_the_first_a_binding_names_its_place_by_its_wire_key() {
         let (ports, _, root) = test_ports();
         let storage: std::rc::Rc<dyn crate::shared::ports::Storage> = std::rc::Rc::new(crate::shared::scoped::ScopedStorage::new(root.clone(), "p1"));

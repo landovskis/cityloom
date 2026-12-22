@@ -1529,6 +1529,25 @@ mod tests {
     }
 
     #[test]
+    fn a_junction_scenario_keeps_its_own_claims_through_an_edit_in_it() {
+        let (store, storage) = store();
+        let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let id = store.change_junction_scenarios(node, |s, base| s.create("Tighter corners", base.clone())).unwrap();
+        assert!(store.write_junction_claims(node, Some(id), Some(choice("In the scenario"))));
+        assert!(marked(&storage, &format!("junction/{}", document(&storage).junctions.keys().next().unwrap())).unwrap().pending, "the sync carries it");
+        assert_eq!(store.open().junction_claims(node, Some(id)), Some(choice("In the scenario")));
+        assert_eq!(store.open().junction_claims(node, None), None, "the baseline keeps its own");
+        assert_eq!(document(&storage).written_version(), edits::CLAIMS_VERSION, "a scenario's choice alone is the claims version");
+        let mut j = store.open().junction_editor_in(node, 0, Some(id)).unwrap();
+        assert!(j.set_corner(j.current().arms[0].uid, 7_000));
+        assert_eq!(store.write_junction_scenario(node, id, j.snapshot()), Ok(()));
+        assert_eq!(store.open().junction_claims(node, Some(id)), Some(choice("In the scenario")), "an edit in it keeps them");
+        assert!(!store.write_junction_claims(node, Some(id + 1), Some(choice("x"))), "no such scenario");
+        assert!(store.write_junction_claims(node, Some(id), None));
+        assert!(document(&storage).written_version() < edits::CLAIMS_VERSION, "with no choice left the document drops back");
+    }
+
+    #[test]
     fn claims_on_an_unedited_place_are_refused() {
         let (store, storage) = store();
         assert!(!store.write_street_claims(1, None, Some(choice("x"))));
