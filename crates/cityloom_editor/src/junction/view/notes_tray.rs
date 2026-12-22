@@ -10,14 +10,14 @@ use leptos::prelude::*;
 
 use crate::junction::vm::JunctionVm;
 use crate::shared::i18n::I18n;
-use crate::shell::tray::{TrayPage, Words, changes_page, checks_page, tr};
+use crate::shell::tray::{TrayPage, Words, changes_page, checks_page, claims_page, tr};
 
 #[component]
 pub fn JunctionNotes(vm: Rc<JunctionVm>, chosen: RwSignal<String>) -> impl IntoView {
     let i18n: Rc<I18n> = vm.i18n().clone();
     let words = StoredValue::new_local(i18n.clone());
     let signal = move |key: &'static str| Signal::derive(tr(words, key));
-    let pages = vec![streets(words), checks(words), changes(words)];
+    let pages = vec![streets(words), checks(words), changes(words), claims_page(words)];
     view! {
         <cityloom_ui::tray::Tray
             label=signal("ui-notes")

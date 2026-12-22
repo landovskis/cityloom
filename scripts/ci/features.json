@@ -286,7 +286,9 @@
         "crates/cityloom_editor/src/shared/claims_view.rs",
         "crates/cityloom_editor/src/street/model/claims.rs",
         "crates/cityloom_editor/src/street/vm/claims.rs",
-        "crates/cityloom_editor/src/junction/model/claims.rs"
+        "crates/cityloom_editor/src/junction/model/claims.rs",
+        "crates/cityloom_editor/src/junction/vm/claims.rs",
+        "crates/cityloom_editor/src/shared/claims_page.rs"
       ],
       "specs": []
     },
