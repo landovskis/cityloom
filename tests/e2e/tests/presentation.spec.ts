@@ -153,6 +153,12 @@ test.describe("the presentation", () => {
     await expect(add).toBeFocused();
     await expect(image).toHaveCount(0);
 
+    // so does Cancel
+    await choosePicture(page, add);
+    await steps(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(field).toHaveCount(0);
+    await expect(add).toBeFocused();
+
     await choosePicture(page, add);
     await expect(field).toBeFocused();
     await page.keyboard.press("Enter");
@@ -189,7 +195,7 @@ test.describe("the presentation", () => {
     await choosePicture(page, add);
     await expect(field).toBeFocused();
     await page.keyboard.type("A bench");
-    await page.keyboard.press("Enter");
+    await steps(page).getByRole("button", { name: "Keep photo" }).click();
     await expect(image).toHaveAttribute("alt", "A bench");
     await steps(page).locator('button[id^="presentation-remove-"]').press("Enter");
     await expect(steps(page)).toHaveCount(0);

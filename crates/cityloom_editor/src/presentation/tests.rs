@@ -9,7 +9,7 @@ use super::store::{DAMAGED_KEY, PRESENTATION_KEY, PresentationStore, RECORD};
 use super::vm::PanelVm;
 use crate::city::store::CityStore;
 use crate::shared::i18n::{Args, Locale};
-use crate::shared::ports::{MemoryStorage, Photo, PhotoError, RecordingAnnouncer, Storage, TestPorts, test_ports, test_ports_full};
+use crate::shared::ports::{MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, RecordingAnnouncer, Storage, TestPorts, test_ports, test_ports_full};
 use crate::shared::said::Said;
 use crate::shared::scoped::ScopedStorage;
 use crate::shared::testing::{count, html};
@@ -1259,4 +1259,90 @@ fn a_question_goes_with_its_step() {
     assert!(vm.remove(&steps[0]).is_some());
     assert!(vm.add_place(&steps[0]));
     assert_eq!((vm.pending_alt(), vm.photo_notice(&steps[0])), (None, None), "nothing is left over for the place added again");
+}
+
+/// A photo store whose `put` answers only when the test says, as IndexedDB answers later.
+#[derive(Default)]
+struct LatePhotos {
+    kept: MemoryPhotos,
+    waiting: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+}
+
+impl LatePhotos {
+    fn answer(&self) {
+        for answer in self.waiting.take() {
+            answer();
+        }
+    }
+}
+
+impl PhotoStore for LatePhotos {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        self.kept.put(key, photo, Box::new(|_| {}));
+        self.waiting.borrow_mut().push(Box::new(move || done(Ok(()))));
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        self.kept.get(key, done);
+    }
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        self.kept.get_many(keys, done);
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        self.kept.remove(key, done);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        self.kept.keys(prefix, done);
+    }
+}
+
+#[test]
+fn a_photo_kept_after_its_step_has_gone_is_taken_out_again() {
+    let mut t = test_ports_full();
+    t.storage.with_randomness(true);
+    let late = Rc::new(LatePhotos::default());
+    t.ports.photos = late.clone();
+    let vm = PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(|| None));
+    vm.add_place("n1");
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo("n1");
+    assert!(vm.confirm_alt("A crossing"));
+    assert_eq!(photos_of(&t.storage), [Vec::<String>::new()], "not named until the store has it");
+    behind(&t.storage, |p| p.remove_step(0));
+    late.answer();
+    assert_eq!(answers(|done| late.keys("", done)), [Vec::<String>::new()]);
+    assert_eq!(photo_entries(&t.storage), 0);
+}
+
+#[test]
+fn a_photo_without_an_id_to_take_is_not_kept() {
+    let (vm, t, steps) = photo_panel(1);
+    t.storage.with_randomness(false);
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    assert!(!vm.confirm_alt("A crossing"));
+    assert_eq!(vm.photo_notice(&steps[0]).as_deref(), Some("This browser could not keep the photo. Nothing was changed."));
+    assert_eq!((kept_photos(&t), photo_entries(&t.storage)), (Vec::<String>::new(), 0));
+}
+
+#[test]
+fn a_photo_another_step_holds_too_stays_when_one_step_lets_it_go() {
+    let (vm, t, steps) = photo_panel(2);
+    keep(&vm, &t, &steps[0], "shared");
+    let id = photos_of(&t.storage)[0][0].clone();
+    behind(&t.storage, |p| p.add_photo(1, &id));
+    assert_eq!(vm.remove_photo(&steps[0], &id), Some(None));
+    assert_eq!(kept_photos(&t), [format!("first:{id}")]);
+    assert_eq!(photo_entry(&t.storage, &id), Some((true, false)));
+}
+
+#[test]
+fn a_photo_that_arrives_with_a_sync_is_shown() {
+    crate::sync::hub::reset();
+    let (vm, t, _) = photo_panel(1);
+    behind(&t.storage, |p| p.add_photo(0, "p-late"));
+    vm.shown();
+    assert_eq!(vm.thumb("p-late"), Some(None), "not on this device yet");
+    plant(&t, &["first:p-late"]);
+    crate::sync::hub::publish(&[crate::sync::model::Change { id: Id::new(Kind::Photo, "p-late"), origin: crate::sync::model::Origin::Remote }]);
+    assert_eq!(vm.thumb("p-late").flatten().map(|p| p.alt.clone()).as_deref(), Some("A crossing"));
 }
