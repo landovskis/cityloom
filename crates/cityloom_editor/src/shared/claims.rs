@@ -74,7 +74,8 @@ pub struct Chosen {
 
 /// The claims the advocate chose for one design, in their order. A chosen claim that no longer holds stays here,
 /// hidden, and comes back in its place once it holds again. Read from saved data, a choice keeps each key once (the
-/// first) and each line of words trimmed and cut at `MAX_NOTE_CHARS`, as `set_note` would have kept it.
+/// first), at most `MAX_CHOSEN` keys, and each line of words trimmed and cut at `MAX_NOTE_CHARS`, as `set_note` would
+/// have kept it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "Loaded")]
 pub struct Choice {
@@ -89,13 +90,14 @@ struct Loaded {
 
 impl From<Loaded> for Choice {
     fn from(loaded: Loaded) -> Choice {
-        let mut chosen: Vec<Chosen> = Vec::with_capacity(loaded.chosen.len());
-        for c in loaded.chosen {
-            if !chosen.iter().any(|k| k.key == c.key) {
-                let note = c.note.trim().chars().take(MAX_NOTE_CHARS).collect();
-                chosen.push(Chosen { key: c.key, note });
-            }
-        }
+        let mut seen = std::collections::HashSet::new();
+        let chosen = loaded
+            .chosen
+            .into_iter()
+            .filter(|c| seen.insert(c.key))
+            .take(MAX_CHOSEN)
+            .map(|c| Chosen { key: c.key, note: c.note.trim().chars().take(MAX_NOTE_CHARS).collect() })
+            .collect();
         Choice { chosen }
     }
 }
@@ -113,6 +115,8 @@ pub struct Shown {
 pub const DEFAULT_CHOSEN: usize = 3;
 /// The longest line of the advocate's own words, in characters.
 pub const MAX_NOTE_CHARS: usize = 140;
+/// The most claims a choice read from saved data keeps: far more than any place offers.
+pub const MAX_CHOSEN: usize = 64;
 
 /// Why the advocate's words were refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,13 +169,8 @@ pub(crate) fn judged_in(figures: &[Figure], key: ClaimKey, said: Said, rules: Ve
     Claim { key, said, rules, meets }
 }
 
-/// The standard the claim resting on `rules` meets, read against the real figures: `after` holds each check of After
-/// by id with whether it passes, `overridden` the figures the standards profile in force sets.
-pub fn meets(rules: &[&'static str], after: &[(&'static str, bool)], overridden: &[&'static str]) -> Option<Meets> {
-    meets_in(FIGURES, rules, after, overridden)
-}
-
-/// The same, read against a table of figures of the caller's.
+/// The standard the claim resting on `rules` meets, read against `figures`: `after` holds each check of After by id
+/// with whether it passes, `overridden` the figures the standards profile in force sets.
 pub(crate) fn meets_in(figures: &[Figure], rules: &[&'static str], after: &[(&'static str, bool)], overridden: &[&'static str]) -> Option<Meets> {
     if rules.is_empty() {
         return None;
@@ -414,6 +413,14 @@ mod tests {
         assert_eq!(judge(&[("crossing", false, &[])]).meets, None);
         let c = judge(&[]);
         assert_eq!((c.key, c.rules, c.meets), (key(Crossing), vec!["crossing"], None));
+    }
+
+    #[test]
+    fn a_loaded_choice_keeps_at_most_max_chosen() {
+        let many: Vec<String> = (0..MAX_CHOSEN as u32 + 40).map(|a| format!(r#"{{"key":{{"kind":"crossing","arm":{a}}}}}"#)).collect();
+        let c: Choice = serde_json::from_str(&format!(r#"{{"chosen":[{}]}}"#, many.join(","))).unwrap();
+        assert_eq!(c.chosen.len(), MAX_CHOSEN);
+        assert_eq!(c.chosen[0].key, ClaimKey { kind: Crossing, arm: Some(0) }, "the first are kept");
     }
 
     #[test]
