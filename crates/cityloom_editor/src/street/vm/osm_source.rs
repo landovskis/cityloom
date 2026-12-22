@@ -1,0 +1,327 @@
+//! What the "OpenStreetMap" section of a selected piece says, worked out from the piece, its street and the ways the
+//! kept network holds: no DOM, no signals, no words (the wording is `Said`, the view's to say).
+
+use std::collections::BTreeMap;
+
+use crate::shared::catalogue::KINDS;
+use crate::shared::provenance::osm_url;
+use crate::shared::said::{Arg, Said};
+use crate::street::model::{Segment, Street};
+use cityloom_model::SourceWay;
+use cityloom_model::street::{PieceSource, ReadWay, Rewrite, deciding, rewrites};
+
+/// Where a piece came from, as the section says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OsmSource {
+    /// The piece matches what was read.
+    AsRead(Read),
+    /// The piece was changed since it was read. `was` says what it was read as ("1.5 m bike lane").
+    Edited { was: Said, read: Read },
+    /// The piece has no source on a street that has them: it was added.
+    Added,
+    /// The piece has no source on a street kept before sources were: nothing can be said of it.
+    SavedBefore,
+}
+
+/// How the piece's width was read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WidthRead {
+    /// From a tag of a way.
+    Tagged { key: String, value: String },
+    /// From no tag: the importer's default for the kind.
+    Default,
+}
+
+/// What a piece was read from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Read {
+    pub width: WidthRead,
+    /// `(read_width_mm, width_mm)` where the fit to the kind moved the width.
+    pub fitted: Option<(i32, i32)>,
+    pub ways: Vec<WayShown>,
+    pub tracks: Vec<WayShown>,
+    /// The road's `sidewalk:<side>` (or `:both`, or bare) key, where it says `separate`.
+    pub separate_sidewalk: Option<String>,
+}
+
+/// A way a piece was read from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WayShown {
+    pub id: i64,
+    pub version: Option<i32>,
+    pub url: String,
+    /// The way's tags; none where the kept network does not hold the way at that version.
+    pub tags: Option<WayTags>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct WayTags {
+    /// The tags that decided the piece (a width key is not among them).
+    pub deciding: Vec<(String, String)>,
+    /// Where the importer read a tag otherwise than OpenStreetMap says it.
+    pub rewrites: Vec<Rewrite>,
+    /// Every other tag of the way, by key.
+    pub others: Vec<(String, String)>,
+}
+
+/// The way `id` at `version` among `ways`; a version unknown on either side matches.
+fn held<'a>(ways: &'a [SourceWay], id: i64, version: Option<i32>) -> Option<&'a SourceWay> {
+    ways.iter().find(|w| w.id == id && (version.is_none() || w.version.is_none() || w.version == version))
+}
+
+/// What the section says of `segment`, a piece of `street`'s section shown, given the ways the kept network holds.
+pub fn osm_source(segment: &Segment, street: &Street, ways: &[SourceWay]) -> OsmSource {
+    let Some(source) = &segment.source else {
+        return if street.sourced { OsmSource::Added } else { OsmSource::SavedBefore };
+    };
+    let read = read_of(source, ways);
+    if segment.kind == source.kind && segment.width_mm == source.width_mm && segment.direction == source.direction {
+        return OsmSource::AsRead(read);
+    }
+    let kind = KINDS.get(source.kind).map_or(KINDS[segment.kind].id, |k| k.id);
+    let was = Said::new("osm-was").with("width", Arg::Length(source.width_mm)).with("kind", Arg::KindLower(kind));
+    OsmSource::Edited { was, read }
+}
+
+fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
+    let mut width = None;
+    let mut separate_sidewalk = None;
+    let mut show = |id: i64, version: Option<i32>, against: bool, is_road: bool| {
+        let tags = held(ways, id, version).map(|way| {
+            let read_way = ReadWay { id, version, against };
+            let found = deciding(source, &read_way, &way.tags);
+            if width.is_none() {
+                width = found.width.map(|(key, value)| WidthRead::Tagged { key, value });
+            }
+            // the importer's rewrites are of the road's own tags, not of a track's
+            let rewrites = if is_road { rewrites(source, &read_way, &way.tags) } else { Vec::new() };
+            if separate_sidewalk.is_none() {
+                separate_sidewalk = rewrites.iter().find_map(|r| match r {
+                    Rewrite::SidewalkSeparate { key } => Some(key.clone()),
+                    _ => None,
+                });
+            }
+            // a map keeps its tags by key
+            let others: BTreeMap<&String, &String> = way.tags.iter().filter(|(key, _)| !found.kind.iter().any(|(k, _)| k == *key)).collect();
+            WayTags { deciding: found.kind, rewrites, others: others.into_iter().map(|(k, v)| (k.clone(), v.clone())).collect() }
+        });
+        WayShown { id, version, url: osm_url("way", id), tags }
+    };
+    let ways_shown: Vec<WayShown> = source.ways.iter().map(|w| show(w.id, w.version, w.against, true)).collect();
+    let tracks: Vec<WayShown> = source.tracks.iter().map(|w| show(w.id, w.version, false, false)).collect();
+    Read {
+        width: width.unwrap_or(WidthRead::Default),
+        fitted: (source.read_width_mm != source.width_mm).then_some((source.read_width_mm, source.width_mm)),
+        ways: ways_shown,
+        tracks,
+        separate_sidewalk,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shared::catalogue::{Side, kind_index};
+    use crate::street::model::StreetExt;
+    use cityloom_model::street::{ReadLane, RoadSide};
+    use cityloom_model::{Direction, LaneKind, WayRef};
+
+    fn tags(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    fn way(id: i64, version: Option<i32>, pairs: &[(&str, &str)]) -> SourceWay {
+        SourceWay { id, version, tags: tags(pairs) }
+    }
+
+    fn lane(kind: LaneKind, direction: Direction, width_mm: i32) -> ReadLane {
+        ReadLane { kind, direction, width_mm, buffer_type: None }
+    }
+
+    /// A bike lane read from way 7 (version 3) at its left, 1.5 m wide.
+    fn bike_source() -> PieceSource {
+        PieceSource {
+            kind: kind_index("bike").unwrap(),
+            read_width_mm: 1_500,
+            width_mm: 1_500,
+            direction: Some(0),
+            side: RoadSide::Left,
+            lanes: vec![lane(LaneKind::Bike, Direction::Forward, 1_500)],
+            ways: vec![ReadWay { id: 7, version: Some(3), against: false }],
+            tracks: Vec::new(),
+        }
+    }
+
+    fn piece(source: Option<PieceSource>) -> Segment {
+        let mut s = Segment::new(1, kind_index("bike").unwrap(), 1_500);
+        s.direction = Some(0);
+        s.source = source;
+        s
+    }
+
+    fn street(sourced: bool) -> Street {
+        Street { sourced, ..Street::sample(0, Side::Right) }
+    }
+
+    fn bike_way() -> SourceWay {
+        way(7, Some(3), &[("highway", "residential"), ("cycleway:left", "lane"), ("cycleway:left:width", "1.5"), ("name", "Main")])
+    }
+
+    fn read_of_piece(o: OsmSource) -> Read {
+        match o {
+            OsmSource::AsRead(r) | OsmSource::Edited { read: r, .. } => r,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_unedited_piece_reads_as_imported_with_its_ways_link_and_deciding_tags() {
+        let o = osm_source(&piece(Some(bike_source())), &street(true), &[bike_way()]);
+        let OsmSource::AsRead(read) = o else { panic!("{o:?}") };
+        assert_eq!(read.ways.len(), 1);
+        let w = &read.ways[0];
+        assert_eq!((w.id, w.version), (7, Some(3)));
+        assert_eq!(w.url, "https://www.openstreetmap.org/way/7");
+        let t = w.tags.as_ref().unwrap();
+        assert_eq!(t.deciding, [("cycleway:left".to_string(), "lane".to_string())]);
+    }
+
+    #[test]
+    fn a_piece_whose_width_was_tagged_says_which_tag() {
+        let read = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[bike_way()]));
+        assert_eq!(read.width, WidthRead::Tagged { key: "cycleway:left:width".into(), value: "1.5".into() });
+    }
+
+    #[test]
+    fn a_piece_whose_width_was_a_default_says_so() {
+        let untagged = way(7, Some(3), &[("cycleway:left", "lane")]);
+        let read = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[untagged]));
+        assert_eq!(read.width, WidthRead::Default);
+        let read = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[]));
+        assert_eq!(read.width, WidthRead::Default, "no way held, no tag to name");
+    }
+
+    #[test]
+    fn a_piece_fitted_to_its_kind_says_both_widths() {
+        let source = PieceSource { read_width_mm: 900, width_mm: 1_200, ..bike_source() };
+        let mut p = piece(Some(source));
+        p.width_mm = 1_200;
+        let o = osm_source(&p, &street(true), &[bike_way()]);
+        assert_eq!(read_of_piece(o).fitted, Some((900, 1_200)));
+        let read = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[bike_way()]));
+        assert_eq!(read.fitted, None);
+    }
+
+    #[test]
+    fn a_piece_of_another_width_or_kind_or_direction_is_edited_and_says_what_it_was_read_as() {
+        let mut wider = piece(Some(bike_source()));
+        wider.width_mm = 1_800;
+        let mut other_kind = piece(Some(bike_source()));
+        other_kind.kind = kind_index("travel").unwrap();
+        let mut turned = piece(Some(bike_source()));
+        turned.direction = Some(1);
+        for p in [wider, other_kind, turned] {
+            let o = osm_source(&p, &street(true), &[bike_way()]);
+            let OsmSource::Edited { was, .. } = o else { panic!("{o:?}") };
+            assert_eq!(was, Said::new("osm-was").with("width", Arg::Length(1_500)).with("kind", Arg::KindLower("bike")));
+        }
+    }
+
+    #[test]
+    fn a_piece_changed_and_changed_back_reads_as_imported() {
+        let mut p = piece(Some(bike_source()));
+        p.width_mm = 2_000;
+        p.width_mm = 1_500;
+        assert!(matches!(osm_source(&p, &street(true), &[bike_way()]), OsmSource::AsRead(_)));
+    }
+
+    #[test]
+    fn a_new_material_or_curb_is_not_an_edit() {
+        let mut p = piece(Some(bike_source()));
+        p.material = (p.material + 1) % 3;
+        p.curb = Some(0);
+        p.tram = true;
+        assert!(matches!(osm_source(&p, &street(true), &[bike_way()]), OsmSource::AsRead(_)));
+    }
+
+    #[test]
+    fn a_piece_without_a_source_on_a_sourced_street_was_added() {
+        assert_eq!(osm_source(&piece(None), &street(true), &[bike_way()]), OsmSource::Added);
+    }
+
+    #[test]
+    fn a_piece_without_a_source_on_a_street_kept_before_was_saved_before_sources() {
+        assert_eq!(osm_source(&piece(None), &street(false), &[bike_way()]), OsmSource::SavedBefore);
+    }
+
+    #[test]
+    fn a_way_the_kept_network_does_not_hold_says_its_tags_were_not_kept() {
+        let read = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[way(8, Some(3), &[])]));
+        assert_eq!((read.ways[0].id, read.ways[0].tags.is_some()), (7, false));
+        assert_eq!(read.ways[0].url, "https://www.openstreetmap.org/way/7");
+    }
+
+    #[test]
+    fn a_way_at_another_version_says_its_tags_were_not_kept() {
+        let read = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[way(7, Some(4), &[("cycleway:left", "lane")])]));
+        assert!(read.ways[0].tags.is_none());
+        let unversioned = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[way(7, None, &[("cycleway:left", "lane")])]));
+        assert!(unversioned.ways[0].tags.is_some(), "a version unknown on one side matches");
+    }
+
+    #[test]
+    fn a_bike_lane_from_a_track_shows_the_tracks_way_and_tags() {
+        let source = PieceSource { ways: Vec::new(), tracks: vec![WayRef::with_version(9, 2)], ..bike_source() };
+        let track = way(9, Some(2), &[("highway", "cycleway"), ("width", "2.5"), ("surface", "asphalt")]);
+        let read = read_of_piece(osm_source(&piece(Some(source)), &street(true), &[track]));
+        assert!(read.ways.is_empty());
+        assert_eq!(read.tracks.len(), 1);
+        assert_eq!(read.tracks[0].url, "https://www.openstreetmap.org/way/9");
+        let t = read.tracks[0].tags.as_ref().unwrap();
+        assert!(t.others.contains(&("surface".to_string(), "asphalt".to_string())));
+    }
+
+    #[test]
+    fn a_separately_mapped_sidewalk_says_so() {
+        let source = PieceSource {
+            kind: kind_index("sidewalk").unwrap(),
+            lanes: vec![lane(LaneKind::Sidewalk, Direction::Both, 2_000)],
+            side: RoadSide::Right,
+            ways: vec![ReadWay { id: 7, version: None, against: false }],
+            ..bike_source()
+        };
+        let road = way(7, None, &[("highway", "residential"), ("sidewalk:right", "separate")]);
+        let read = read_of_piece(osm_source(&piece(Some(source)), &street(true), &[road]));
+        assert_eq!(read.separate_sidewalk.as_deref(), Some("sidewalk:right"));
+        let plain = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[bike_way()]));
+        assert_eq!(plain.separate_sidewalk, None);
+    }
+
+    #[test]
+    fn the_importers_rewrites_are_said() {
+        let source = PieceSource { tracks: vec![WayRef::new(9)], ..bike_source() };
+        let road = way(7, Some(3), &[("cycleway:left", "separate")]);
+        let read = read_of_piece(osm_source(&piece(Some(source)), &street(true), &[road]));
+        let t = read.ways[0].tags.as_ref().unwrap();
+        assert_eq!(t.rewrites, [Rewrite::CyclewaySeparate { key: "cycleway:left".into() }]);
+    }
+
+    #[test]
+    fn the_other_tags_are_listed_by_key() {
+        let read = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[bike_way()]));
+        let t = read.ways[0].tags.as_ref().unwrap();
+        let keys: Vec<&str> = t.others.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys, ["cycleway:left:width", "highway", "name"]);
+    }
+
+    #[test]
+    fn a_reversed_street_s_unedited_piece_reads_as_imported() {
+        let mut s = street(true);
+        s.segments = vec![piece(Some(bike_source()))];
+        s.zones.clear();
+        let back = s.reversed();
+        let p = &back.segments[0];
+        assert_ne!(p.direction, Some(0), "the piece's direction is flipped");
+        assert!(matches!(osm_source(p, &back, &[bike_way()]), OsmSource::AsRead(_)));
+    }
+}

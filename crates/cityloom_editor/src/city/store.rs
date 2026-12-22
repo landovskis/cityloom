@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use cityloom_model::Network;
+use cityloom_model::{Network, SourceWay};
 
 use crate::city::edits::{self, DAMAGED_KEY, Document, Draft, EDITS_KEY, Edits, JUNCTIONS, JunctionRecord, STREETS, StreetRecord};
 use crate::city::model::{City, Layout};
@@ -175,6 +175,12 @@ impl CityStore {
             return true;
         }
         self.network().is_some()
+    }
+
+    /// The OSM ways of the kept network with all their tags: none where no network is kept or it was kept before
+    /// they were.
+    pub fn source_ways(&self) -> Vec<SourceWay> {
+        self.network().map(|n| n.ways).unwrap_or_default()
     }
 
     fn network(&self) -> Option<Network> {
