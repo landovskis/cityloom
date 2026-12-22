@@ -95,6 +95,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/shared/sources_view.rs", include_str!("shared/sources_view.rs")),
     ("src/shared/goals.rs", include_str!("shared/goals.rs")),
     ("src/shared/goals_view.rs", include_str!("shared/goals_view.rs")),
+    ("src/shared/claims.rs", include_str!("shared/claims.rs")),
     ("src/shared/scenarios.rs", include_str!("shared/scenarios.rs")),
     ("src/shared/scenarios_view.rs", include_str!("shared/scenarios_view.rs")),
     ("src/shared/compare.rs", include_str!("shared/compare.rs")),
