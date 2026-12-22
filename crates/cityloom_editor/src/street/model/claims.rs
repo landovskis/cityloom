@@ -15,8 +15,9 @@ pub fn claims(before: &View, before_street: &Street, after: &View, after_street:
     let checks: Vec<CheckRead> = after.checks.iter().map(|c| (c.id, c.ok, c.profile_figures.as_slice())).collect();
     let claim = |kind: ClaimKind, said: Said, rules: Vec<&'static str>| judged(ClaimKey::of(kind), said, rules, &checks);
     let mut out = Vec::new();
-    if before.speed_kmh != after.speed_kmh {
-        let said = Said::new("claim-speed").with("before", speed(before.speed_kmh)).with("after", speed(after.speed_kmh));
+    // the street's own limit: a stretch's own is no claim of the whole street
+    if before.street_speed_kmh != after.street_speed_kmh {
+        let said = Said::new("claim-speed").with("before", speed(before.street_speed_kmh)).with("after", speed(after.street_speed_kmh));
         out.push(claim(ClaimKind::Speed, said, Vec::new()));
     }
     let changed: Vec<Said> = RAISED

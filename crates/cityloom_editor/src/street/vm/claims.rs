@@ -48,11 +48,13 @@ impl ClaimsPage for StreetVm {
         StreetVm::refuse_read_only(self)
     }
 
-    /// Against the street as imported; none for a street that is not of the city.
+    /// The design against the street as imported, both read at their first stretch and at noon; none for a street that
+    /// is not of the city.
     fn offered_claims(&self) -> Vec<Claim> {
         let Some((before, before_street)) = &self.today else { return Vec::new() };
-        let after = self.view();
-        let after_street = self.core.read(|e| e.snapshot());
+        // the design as the report reads it, not the stretch or the time of day the page now shows
+        leptos::prelude::Track::track(&self.core.version());
+        let (after, after_street) = self.core.read(|e| (e.default_view(), e.snapshot()));
         crate::street::model::claims::claims(before, before_street, &after, &after_street)
     }
 
@@ -147,6 +149,33 @@ mod tests {
         let r = rig();
         let s = r.vm.shown();
         assert!(s.chosen.is_empty() && s.rest.is_empty() && s.hidden.is_empty());
+    }
+
+    #[test]
+    fn the_claims_read_the_design_at_noon_whatever_time_the_page_shows() {
+        let r = rig();
+        let travel = r.vm.view_now().segments.iter().find(|s| crate::shared::catalogue::KINDS[s.kind].id == "travel").unwrap().uid;
+        assert!(r.vm.apply(|e| e.add_variant(travel)), "a bus lane in the morning rush");
+        r.vm.quiet(|e| e.set_time(8 * 60));
+        assert_eq!(r.vm.view_now().time_min, 8 * 60);
+        let s = r.vm.shown();
+        assert!(
+            s.chosen.is_empty() && s.rest.is_empty(),
+            "at noon the street is as imported, as the report reads it: {:?}",
+            kinds(s.rest.iter().map(|c| c.key))
+        );
+    }
+
+    #[test]
+    fn the_claims_read_the_first_stretch_and_the_streets_speed_whatever_stretch_is_chosen() {
+        let r = rig();
+        widen(&r);
+        let whole = r.vm.shown();
+        let length = r.vm.view_now().zones.length_mm;
+        assert!(r.vm.apply(|e| e.split_zone(Some(length / 2)).is_ok()), "a second stretch, now chosen");
+        assert_eq!(r.vm.view_now().zones.selected, 1);
+        assert!(r.vm.set_speed(Some(40)), "the second stretch's own limit");
+        assert_eq!(r.vm.shown(), whole, "the same claims as with the first stretch chosen, as the report gives them");
     }
 
     #[test]
