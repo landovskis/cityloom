@@ -4,7 +4,7 @@
 //! offered. The views of both are the editors' (`Editor::view`), as the report reads them.
 
 use crate::shared::catalogue::{KINDS, Mode};
-use crate::shared::claims::{Claim, ClaimKey, ClaimKind, listed, meets};
+use crate::shared::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged, listed};
 use crate::street::model::{Arg, CalmingKind, CalmingKindExt, GreenKind, Said, SegView, Street, View};
 
 /// The raised elements in the order a claim lists them.
@@ -12,12 +12,8 @@ const RAISED: [CalmingKind; 4] = [CalmingKind::Table, CalmingKind::Crossing, Cal
 
 /// The claims of a street whose Before is `before` (its view and street) and whose After is `after`.
 pub fn claims(before: &View, before_street: &Street, after: &View, after_street: &Street) -> Vec<Claim> {
-    let checks: Vec<(&'static str, bool)> = after.checks.iter().map(|c| (c.id, c.ok)).collect();
-    let claim = |kind: ClaimKind, said: Said, rules: Vec<&'static str>| {
-        let overridden: Vec<&'static str> = after.checks.iter().filter(|c| rules.contains(&c.id)).flat_map(|c| c.profile_figures.iter().copied()).collect();
-        let meets = meets(&rules, &checks, &overridden);
-        Claim { key: ClaimKey::of(kind), said, rules, meets }
-    };
+    let checks: Vec<CheckRead> = after.checks.iter().map(|c| (c.id, c.ok, c.profile_figures.as_slice())).collect();
+    let claim = |kind: ClaimKind, said: Said, rules: Vec<&'static str>| judged(ClaimKey::of(kind), said, rules, &checks);
     let mut out = Vec::new();
     if before.speed_kmh != after.speed_kmh {
         let said = Said::new("claim-speed").with("before", speed(before.speed_kmh)).with("after", speed(after.speed_kmh));
@@ -222,13 +218,6 @@ mod tests {
         let c = claims_of(&s);
         assert_eq!(kinds(&c), [ClaimKind::Planting]);
         assert_eq!(en(&said(&c, ClaimKind::Planting)), "Trees: 0 before, 2 after; planting: 0.0 m before, 4.0 m after.");
-    }
-
-    #[test]
-    fn no_street_claim_meets_a_standard_yet() {
-        let mut s = wider_sidewalk();
-        s.calming.push(raised(CalmingKind::Table, 10_000));
-        assert!(claims_of(&s).iter().all(|c| c.meets.is_none()));
     }
 
     #[test]

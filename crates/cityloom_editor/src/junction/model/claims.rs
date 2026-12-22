@@ -6,18 +6,13 @@
 
 use crate::junction::model::control_key;
 use crate::junction::model::read_model::{ArmView, CornerView, JView};
-use crate::shared::claims::{Claim, ClaimKey, ClaimKind, meets};
+use crate::shared::claims::{CheckRead, Claim, ClaimKey, ClaimKind, judged};
 use crate::shared::said::{Arg, Said};
-use crate::shared::sources::figures_of;
 
 /// The claims of a junction whose Before is `before` and whose After is `after`.
 pub fn claims(before: &JView, after: &JView) -> Vec<Claim> {
-    let checks: Vec<(&'static str, bool)> = after.checks.iter().map(|c| (c.id, c.ok)).collect();
-    let claim = |kind: ClaimKind, arm: Option<u32>, said: Said, rules: Vec<&'static str>| {
-        let overridden: Vec<&'static str> = after.checks.iter().filter(|c| rules.contains(&c.id)).flat_map(|c| c.profile_figures.iter().copied()).collect();
-        let meets = meets(&rules, &checks, &overridden);
-        Claim { key: ClaimKey { kind, arm }, said, rules, meets }
-    };
+    let checks: Vec<CheckRead> = after.checks.iter().map(|c| (c.id, c.ok, c.profile_figures.as_slice())).collect();
+    let claim = |kind: ClaimKind, arm: Option<u32>, said: Said, rules: Vec<&'static str>| judged(ClaimKey { kind, arm }, said, rules, &checks);
     let partner = |a: &ArmView| before.arms.iter().find(|b| paired(b, a));
     let mut out = Vec::new();
     for a in &after.arms {
@@ -48,12 +43,12 @@ pub fn claims(before: &JView, after: &JView) -> Vec<Claim> {
         .filter(|(b, a)| a.radius_mm < b.radius_mm)
         .count();
     if tightened > 0 {
-        let rules = if figures_of("turning-speed").is_empty() { Vec::new() } else { vec!["turning-speed"] };
+        // No check judges a corner's turning speed against a source yet, so the claim rests on no rule.
         let said = Said::new("claim-corners")
             .with("count", Arg::Num(tightened as i64))
             .with("before", fastest(&before.corners))
             .with("after", fastest(&after.corners));
-        out.push(claim(ClaimKind::Corners, None, said, rules));
+        out.push(claim(ClaimKind::Corners, None, said, Vec::new()));
     }
     if before.control_index != after.control_index {
         let said =
@@ -166,7 +161,7 @@ mod tests {
         let text = en(&c[0].said);
         assert!(text.starts_with("4 corners tightened: fastest turn "), "{text}");
         assert!(text.ends_with(" km/h after."), "{text}");
-        assert!(c[0].rules.is_empty() || !figures_of("turning-speed").is_empty());
+        assert!(c[0].rules.is_empty(), "no rule judges a turn against a source");
     }
 
     #[test]
@@ -209,11 +204,5 @@ mod tests {
             assert!(j.set_control(crate::junction::model::ALL_WAY_STOP));
         });
         assert_eq!(kinds(&c), [ClaimKind::Crossing, ClaimKind::LongestStage, ClaimKind::Corners, ClaimKind::Control]);
-    }
-
-    #[test]
-    fn no_junction_claim_meets_a_standard_yet() {
-        let c = after(0, |j| assert!(j.set_bulb(arm_of(j, 90), 0, true)));
-        assert!(c.iter().all(|c| c.meets.is_none()));
     }
 }

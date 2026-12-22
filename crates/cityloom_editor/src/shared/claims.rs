@@ -148,6 +148,23 @@ pub fn shown(offered: &[Claim], choice: Option<&Choice>) -> Shown {
     s
 }
 
+/// A check of After as a claim reads it: its id, whether it passes and the figures the standards profile in force
+/// sets in it.
+pub type CheckRead<'a> = (&'static str, bool, &'a [&'static str]);
+
+/// The claim `key` saying `said`, resting on `rules`, with the standard it meets given the checks of After.
+pub fn judged(key: ClaimKey, said: Said, rules: Vec<&'static str>, after: &[CheckRead]) -> Claim {
+    judged_in(FIGURES, key, said, rules, after)
+}
+
+/// The same, read against a table of figures of the caller's.
+pub(crate) fn judged_in(figures: &[Figure], key: ClaimKey, said: Said, rules: Vec<&'static str>, after: &[CheckRead]) -> Claim {
+    let passing: Vec<(&'static str, bool)> = after.iter().map(|&(id, ok, _)| (id, ok)).collect();
+    let overridden: Vec<&'static str> = after.iter().filter(|(id, ..)| rules.contains(id)).flat_map(|(_, _, f)| f.iter().copied()).collect();
+    let meets = meets_in(figures, &rules, &passing, &overridden);
+    Claim { key, said, rules, meets }
+}
+
 /// The standard the claim resting on `rules` meets, read against the real figures: `after` holds each check of After
 /// by id with whether it passes, `overridden` the figures the standards profile in force sets.
 pub fn meets(rules: &[&'static str], after: &[(&'static str, bool)], overridden: &[&'static str]) -> Option<Meets> {
@@ -388,8 +405,15 @@ mod tests {
     }
 
     #[test]
-    fn no_real_rule_meets_yet() {
-        assert_eq!(meets(&["crossing"], &[("crossing", true)], &[]), None);
+    fn a_judged_claim_reads_only_the_profile_figures_of_its_own_rules() {
+        let figs = verified("crossing", "mtq-t1-c8");
+        let judge = |after: &[CheckRead]| judged_in(&figs, key(Crossing), Said::new("claim-text"), vec!["crossing"], after);
+        assert!(judge(&[("crossing", true, &[])]).meets.is_some());
+        assert!(judge(&[("crossing", true, &[]), ("turning-speed", true, &["refuge-island"])]).meets.is_some(), "another check's figure");
+        assert_eq!(judge(&[("crossing", true, &["refuge-island"])]).meets, None, "the profile sets one of its figures");
+        assert_eq!(judge(&[("crossing", false, &[])]).meets, None);
+        let c = judge(&[]);
+        assert_eq!((c.key, c.rules, c.meets), (key(Crossing), vec!["crossing"], None));
     }
 
     #[test]
