@@ -290,7 +290,8 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 - Une demande de fusion, sauf la demande de fusion d’intégration, n’augmente pas la version dans
   `crates/cityloom_editor/Cargo.toml`. Sa description demande une version sur une ligne à part : `Release: major` pour
   un changement incompatible, `Release: minor` pour une fonctionnalité, `Release: patch` pour un correctif, ou
-  `Release: none` pour la seule documentation et la seule configuration de l’intégration continue. L’agent d’intégration
+  `Release: none` pour la seule documentation et la seule configuration de l’intégration continue. Dependabot n’écrit
+  pas cette ligne : une personne l’ajoute avant que la demande de fusion entre dans un lot. L’agent d’intégration
   fusionne les demandes de fusion en lot, et augmente la version et met à jour `Cargo.lock` une seule fois pour le lot,
   sur la demande de fusion d’intégration, où le flux de prévérification exige la version supérieure (voir
   [Ce qui doit réussir avant une fusion](testing/when-tests-run.md#ce-qui-doit-réussir-avant-une-fusion)). Exemple :

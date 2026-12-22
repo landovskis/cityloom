@@ -102,6 +102,8 @@ version check and the deploys run on the runner itself.
   `scripts/ci/**`, `scripts/include/**`, `scripts/check-version.sh`, `.claude/**`) needs no release, and the job is
   skipped. An edit of the description alone starts no run. `scripts/check-version.sh --pull-request` requires:
   - for a branch `integration/*`, a version above the base's;
+  - for a branch `dependabot/*`, the base's version, whatever its description says (Dependabot writes no `Release:`
+    line; to merge one that touches product code in a batch, a person adds the line first);
   - else, for a pull request whose description has a `Release:` line, the base's version (lines with two different
     levels fail);
   - else, a version above the base's.

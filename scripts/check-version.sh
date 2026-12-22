@@ -5,8 +5,9 @@
 #   (no flag)       a semantic version higher than the base's
 #   --unchanged     the base's version: for a change that leaves the bump to its integration branch
 #   --pull-request  presubmit's, reading the environment's HEAD_REF (the pull request's branch) and PR_BODY (its
-#                   description). An integration/* branch: a higher version. Else a description with a line
-#                   "Release: patch|minor|major|none": the base's; two different levels fail. Else: a higher version.
+#                   description). An integration/* branch: a higher version. A dependabot/* branch: the base's, whatever
+#                   the description. Else a description with a line "Release: patch|minor|major|none": the base's; two
+#                   different levels fail. Else: a higher version.
 set -eu
 cd "$(dirname "$0")/.."
 mode=higher
@@ -19,6 +20,9 @@ if [ "$mode" = pull-request ]; then
   mode=higher
   case "$HEAD_REF" in
     integration/*) ;;
+    # Dependabot can neither raise the version nor write a Release: line, and its description quotes release notes. To
+    # batch one that touches product code, a person adds the line first: batch.py's level asks for it.
+    dependabot/*) mode=unchanged ;;
     *)
       # GitHub may end the description's lines with CR LF: [[:space:]] takes the CR. In the C locale it takes ASCII's
       # spaces alone, whatever the machine's locale, as the factory's batch.py does.

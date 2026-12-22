@@ -70,6 +70,13 @@ class CheckVersion(unittest.TestCase):
     def test_a_release_line_means_unchanged(self) -> None:
         self.assert_statuses(0, 1, "--pull-request", HEAD_REF="alex/topic", PR_BODY="x\r\nRelease: minor\r\ny")
 
+    def test_a_dependabot_branch_leaves_the_version(self) -> None:
+        # Dependabot can neither raise the version nor write a Release: line. Its description quotes the dependency's
+        # release notes, so whatever lines they hold do not count.
+        for body in ("Bumps tokio.", "Release: patch\r\nRelease: minor"):
+            with self.subTest(body=body):
+                self.assert_statuses(0, 1, "--pull-request", HEAD_REF="dependabot/cargo/tokio-1.54.2", PR_BODY=body)
+
     def test_no_release_line_is_as_before(self) -> None:
         self.assert_statuses(1, 0, "--pull-request", HEAD_REF="alex/topic", PR_BODY="Releases: patch")
 
