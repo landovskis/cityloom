@@ -29,6 +29,7 @@ pub const KINDS: u32 = 1;
 /// The key of the one record of kind `Standards` in a project: the profile it is checked against.
 pub const STANDARDS_RECORD: &str = "current";
 
+/// A new kind goes in `ALL` and raises `KINDS` (a test holds the two together).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     Street,

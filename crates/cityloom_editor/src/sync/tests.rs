@@ -1602,6 +1602,13 @@ fn the_catch_up_pull_keeps_pending_work() {
     assert!(server.live().contains(&format!("street/{key}")), "and sent");
 }
 
+/// The six kinds every build has known since the sync began; each kind after them raised `KINDS` (CLM-113), so a
+/// device an older build stepped over catches up. A new kind without a raised `KINDS` fails here.
+#[test]
+fn each_kind_after_the_first_six_raises_kinds() {
+    assert_eq!(Kind::ALL.len(), 6 + model::KINDS as usize);
+}
+
 #[test]
 fn a_new_document_needs_no_catch_up() {
     assert_eq!(model::SyncDoc::new().kinds, model::KINDS);
