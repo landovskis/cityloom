@@ -40,8 +40,11 @@ env:
 jobs:
   sonar:
     name: SonarCloud analysis
-    # A pull request from a fork gets no secrets, so it cannot be analysed.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # A pull request from a fork gets no secrets, nor does a run Dependabot started, so neither can be analysed. A batch's
+    # integration pull request and main are, with what Dependabot changed in them.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:
