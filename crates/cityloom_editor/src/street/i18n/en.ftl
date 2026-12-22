@@ -912,3 +912,28 @@ claim-mode-transit = Space for transit
 claim-mode-driving = Space for driving
 claim-mode-parking = Space for parking
 claim-planting = Trees: { $before_trees } before, { $after_trees } after; planting: { $before } before, { $after } after.
+
+# The piece panel's OpenStreetMap source: where the piece was read from. Tag keys and values are shown as OpenStreetMap has them.
+inspector-osm = OpenStreetMap source
+osm-as-read = Matches what was read from OpenStreetMap
+osm-edited = Edited since it was read from OpenStreetMap
+osm-added = Added here, not read from OpenStreetMap
+osm-saved-before = Source not kept
+osm-was = { $width } { $kind }
+osm-edited-was = Edited; read as { $was }
+osm-added-note = This piece was added in CityLoom. It was not read from OpenStreetMap.
+osm-saved-before-note = This street was saved before OpenStreetMap sources were kept, so nothing can be said of where this piece came from. Start over reads the street again.
+osm-width-tagged = Width read from { $key } = { $value }
+osm-width-default = No width tag: the importer's default for this kind of piece
+osm-width-fitted = Read as { $read }, fitted to { $width } for this kind of piece
+osm-separate-sidewalk = The sidewalk is mapped as a way of its own ({ $key } = separate)
+osm-way = Way { $id } (v{ $version })
+osm-way-unversioned = Way { $id }
+osm-track = Track way { $id } (v{ $version })
+osm-track-unversioned = Track way { $id }
+osm-deciding-tags = Tags that decided this piece
+osm-all-tags = All tags
+osm-tags-not-kept = Its tags were not kept with this area.
+osm-rewrite-sidewalk-separate = { $key } is separate: the sidewalk is a way of its own, so the importer gives the road none.
+osm-rewrite-cycleway-separate = { $key } is separate: the bike track is a way of its own, read as a track beside the road.
+osm-rewrite-two-way-track = The track was mapped as ways running both ways: the importer joined them into one lane that runs both ways, as if the road were tagged { $key } = no.

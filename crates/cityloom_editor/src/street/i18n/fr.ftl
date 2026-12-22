@@ -915,3 +915,28 @@ claim-mode-transit = Espace pour le transport en commun
 claim-mode-driving = Espace pour la circulation automobile
 claim-mode-parking = Espace pour le stationnement
 claim-planting = Arbres : { $before_trees } avant, { $after_trees } après; plantations : { $before } avant, { $after } après.
+
+# La source OpenStreetMap de l’élément : d’où il a été lu. Les clés et les valeurs des étiquettes sont montrées telles qu’OpenStreetMap les a.
+inspector-osm = Source OpenStreetMap
+osm-as-read = Conforme à ce qui a été lu dans OpenStreetMap
+osm-edited = Modifié depuis sa lecture dans OpenStreetMap
+osm-added = Ajouté ici, non lu dans OpenStreetMap
+osm-saved-before = Source non conservée
+osm-was = { $kind } de { $width }
+osm-edited-was = Modifié; lu comme { $was }
+osm-added-note = Cet élément a été ajouté dans CityLoom. Il n’a pas été lu dans OpenStreetMap.
+osm-saved-before-note = Cette rue a été enregistrée avant que les sources OpenStreetMap soient conservées : on ne peut rien dire de l’origine de cet élément. Recommencer relit la rue.
+osm-width-tagged = Largeur lue dans { $key } = { $value }
+osm-width-default = Aucune étiquette de largeur : la valeur par défaut de l’importation pour ce type d’élément
+osm-width-fitted = Lue comme { $read }, ajustée à { $width } pour ce type d’élément
+osm-separate-sidewalk = Le trottoir est cartographié comme un chemin distinct ({ $key } = separate)
+osm-way = Chemin { $id } (v{ $version })
+osm-way-unversioned = Chemin { $id }
+osm-track = Chemin de piste { $id } (v{ $version })
+osm-track-unversioned = Chemin de piste { $id }
+osm-deciding-tags = Étiquettes qui ont déterminé cet élément
+osm-all-tags = Toutes les étiquettes
+osm-tags-not-kept = Ses étiquettes n’ont pas été conservées avec ce secteur.
+osm-rewrite-sidewalk-separate = { $key } est separate : le trottoir est un chemin distinct, donc l’importation n’en donne aucun à la chaussée.
+osm-rewrite-cycleway-separate = { $key } est separate : la piste cyclable est un chemin distinct, lue comme une piste à côté de la chaussée.
+osm-rewrite-two-way-track = La piste a été cartographiée en chemins à sens opposés : l’importation les a joints en une seule voie à double sens, comme si la chaussée portait { $key } = no.

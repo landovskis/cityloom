@@ -77,6 +77,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/sync/model.rs", include_str!("sync/model.rs")),
     ("src/street/view/notes.rs", include_str!("street/view/notes.rs")),
     ("src/street/view/notes_tray.rs", include_str!("street/view/notes_tray.rs")),
+    ("src/street/view/osm_source.rs", include_str!("street/view/osm_source.rs")),
     ("src/junction/view/notes_tray.rs", include_str!("junction/view/notes_tray.rs")),
     ("src/junction/view/signal_folds.rs", include_str!("junction/view/signal_folds.rs")),
     ("src/street/vm/impact.rs", include_str!("street/vm/impact.rs")),

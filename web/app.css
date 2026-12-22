@@ -1589,6 +1589,22 @@ details.src ul {
 .checks li.bad details.src {
   color: var(--ink-2);
 }
+/* The OpenStreetMap source of a piece (street/view/osm_source.rs): tags are contributors' text, of any length. */
+.osm-tags {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.osm-tags dt {
+  font-weight: 600;
+}
+.osm-tags dd {
+  margin: 0 0 4px;
+}
+.osm-way ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
 
 /* Guided design goals (#72): the picker and the checks that bear on the chosen goal. Marked by an edge and by words,
    never by colour alone. */

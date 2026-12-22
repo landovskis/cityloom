@@ -19,6 +19,8 @@
         "crates/cityloom_editor/src/street/view/piece_list.rs",
         "crates/cityloom_editor/src/street/view/add_menu.rs",
         "crates/cityloom_editor/src/street/view/inspector.rs",
+        "crates/cityloom_editor/src/street/vm/osm_source.rs",
+        "crates/cityloom_editor/src/street/view/osm_source.rs",
         "crates/cityloom_editor/src/street/view/page.rs",
         "crates/cityloom_editor/src/shared/catalogue.rs",
         "crates/cityloom_model/src/catalogue.rs",

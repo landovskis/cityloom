@@ -136,6 +136,9 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Piece panel | Vehicle: Bus / Tram | Véhicule : autobus / tramway |  |
 | Piece panel | Away from you / Toward you | S’éloigne de vous / Vient vers vous |  |
 | Piece panel | Asphalt, Concrete, Brick pavers, Gravel | Asphalte, Béton, Pavés de brique, Gravier | The materials are `material-<id>`, the curbs `curb-<id>`. |
+| Piece panel | OpenStreetMap source | Source OpenStreetMap | The section of the piece's panel that says where it was read from. |
+| Piece panel | Way (OpenStreetMap) | Chemin | OpenStreetMap's own French term; `voie` is a lane. |
+| Piece panel | Tag (OpenStreetMap), All tags | Étiquette, Toutes les étiquettes | To confirm: OpenStreetMap's French wiki also keeps `tag`. Keys and values stay English. |
 | The drawing of the section | Street edge | Limite de la rue |  |
 | The drawing of the section | Unused | Inutilisé |  |
 | The drawing of the section | 1.0 m too wide | 1,0 m de trop |  |

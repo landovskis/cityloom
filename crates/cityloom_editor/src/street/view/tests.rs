@@ -1071,12 +1071,18 @@ fn every_setting_of_a_piece_is_shown_with_nothing_to_open() {
     let u = segment(&s, 3);
     s.edit(|e| e.select(Some(u)));
     let h = street_html(|| view! { <inspector::StreetInspector vm=s.clone()/> });
-    assert!(!h.contains("<details") && !h.contains("insp-more") && !h.contains("More about this piece"), "{h}");
+    assert!(!without_osm_source(&h).contains("<details") && !h.contains("insp-more") && !h.contains("More about this piece"), "{h}");
     assert!(h.contains(">Other times</h3>") && h.contains("Add other times") && h.contains(">Direction</h3>"));
     s.edit(|e| e.add_variant(u));
     let h = street_html(|| view! { <inspector::StreetInspector vm=s.clone()/> });
     assert_eq!(count(&h, "class=\"var now\"") + count(&h, "class=\"var\""), 1);
     assert!(h.contains("aria-label=\"Type 1\"") && h.contains("aria-label=\"From\"") && h.contains("aria-label=\"To\""));
+}
+
+/// The panel with its OpenStreetMap section taken out: the one disclosure every piece has, for the tests of what else
+/// there is to open.
+fn without_osm_source(h: &str) -> String {
+    h.split("<details class=\"src osm-src\">").next().unwrap_or(h).to_string()
 }
 
 #[test]
@@ -1085,12 +1091,12 @@ fn a_sidewalk_shows_its_curb_with_the_rest_and_a_planting_strip_has_no_direction
     let walk = segment(&s, 0);
     s.edit(|e| e.select(Some(walk)));
     let h = street_html(|| view! { <inspector::StreetInspector vm=s.clone()/> });
-    assert!(h.contains(">Curb</h3>") && !h.contains("<details"));
+    assert!(h.contains(">Curb</h3>") && !without_osm_source(&h).contains("<details"));
     let s = street_shared(1);
     let planting = s.view().segments.iter().find(|x| KINDS[x.kind].id == "planting").unwrap().uid;
     s.edit(|e| e.select(Some(planting)));
     let h = street_html(|| view! { <inspector::StreetInspector vm=s.clone()/> });
-    assert!(!h.contains(">Direction</h3>") && !h.contains("<details"));
+    assert!(!h.contains(">Direction</h3>") && !without_osm_source(&h).contains("<details"));
 }
 
 #[test]
@@ -3385,4 +3391,101 @@ fn compare_draws_a_plan_and_an_iso_for_each_design_and_the_summary() {
     assert!(!h.contains("aria-label=\"\""), "{h}");
     assert_eq!(count(&h, "aria-label=\""), 4, "{h}");
     assert!(h.contains("What differs in B"), "{h}");
+}
+
+// ---- the piece panel's OpenStreetMap source ---------------------------------------------------
+
+/// A street of the sample city with every piece read from way 7 (version 3), bound to a city that keeps that way
+/// with `tags` (none: the network holds no way, so its tags were not kept), and the first piece's uid. `edit` changes the
+/// street before the page opens over it.
+fn sourced_street(locale: Locale, tags: Option<&[(&str, &str)]>, edit: impl FnOnce(&mut crate::street::model::Street)) -> (Rc<StreetVm>, u32) {
+    use cityloom_model::street::{PieceSource, ReadWay, RoadSide};
+    use cityloom_model::{Network, SourceWay};
+    let (ports, ..) = crate::shared::ports::test_ports();
+    let store = crate::city::store::CityStore::sample(ports.storage.clone());
+    let edge = store.open().view(0).edges[0].uid;
+    let mut street = store.open().street_editor(edge, 0).unwrap().snapshot();
+    street.sourced = true;
+    for piece in &mut street.segments {
+        piece.source = Some(PieceSource {
+            kind: piece.kind,
+            read_width_mm: piece.width_mm,
+            width_mm: piece.width_mm,
+            direction: piece.direction,
+            side: RoadSide::Middle,
+            lanes: Vec::new(),
+            ways: vec![ReadWay { id: 7, version: Some(3), against: false }],
+            tracks: Vec::new(),
+        });
+    }
+    edit(&mut street);
+    if let Some(tags) = tags {
+        let way = SourceWay { id: 7, version: Some(3), tags: tags.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect() };
+        assert!(store.keep_network(&Network { ways: vec![way], ..Network::default() }));
+    }
+    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Street(edge) };
+    let uid = street.segments[0].uid;
+    (StreetVm::new(ports, crate::i18n_for(locale), Editor::from_street(&street, &street, 0), Some(binding)), uid)
+}
+
+fn osm_html(s: &Rc<StreetVm>, uid: u32) -> String {
+    let w = SheetWatch::new(s.clone());
+    street_html(|| crate::street::view::osm_source::osm_source_section(w, uid))
+}
+
+#[test]
+fn the_osm_source_section_is_closed_until_opened() {
+    let (s, uid) = sourced_street(Locale::En, Some(&[("lanes", "2")]), |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains("id=\"i-h-osm\"") && h.contains(">OpenStreetMap source</h3>"), "{h}");
+    assert!(h.contains("<details") && h.contains("osm-src"), "{h}");
+    let open = h.split("<details").skip(1).any(|d| d.split('>').next().is_some_and(|tag| tag.contains(" open")));
+    assert!(!open, "{h}");
+}
+
+#[test]
+fn it_links_each_way_to_openstreetmap_in_a_new_tab() {
+    let (s, uid) = sourced_street(Locale::En, Some(&[("lanes", "2")]), |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains("href=\"https://www.openstreetmap.org/way/7\""), "{h}");
+    assert!(h.contains("target=\"_blank\"") && h.contains("rel=\"noopener noreferrer\""), "{h}");
+    assert!(h.contains("Way 7 (v3)"), "{h}");
+}
+
+#[test]
+fn it_shows_tag_keys_and_values_as_text() {
+    let (s, uid) = sourced_street(Locale::En, Some(&[("name", "<b>x</b>")]), |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains("&lt;b&gt;x&lt;/b&gt;") && !h.contains("<b>x</b>"), "{h}");
+    assert!(h.contains("<dt>name</dt>"), "{h}");
+}
+
+#[test]
+fn it_says_an_added_piece_was_added() {
+    let (s, uid) = sourced_street(Locale::En, None, |street| street.segments[0].source = None);
+    let h = osm_html(&s, uid);
+    assert!(h.contains("Added here, not read from OpenStreetMap") && h.contains("It was not read from OpenStreetMap"), "{h}");
+    assert!(!h.contains("openstreetmap.org/way"), "{h}");
+}
+
+#[test]
+fn it_says_a_ways_tags_were_not_kept() {
+    let (s, uid) = sourced_street(Locale::En, None, |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains("Way 7 (v3)") && h.contains("Its tags were not kept with this area."), "{h}");
+}
+
+#[test]
+fn it_says_what_an_edited_piece_was_read_as() {
+    let (s, uid) = sourced_street(Locale::En, Some(&[("lanes", "2")]), |street| street.segments[0].width_mm += 300);
+    let h = osm_html(&s, uid);
+    assert!(h.contains("Edited since it was read from OpenStreetMap") && h.contains("Edited; read as "), "{h}");
+}
+
+#[test]
+fn it_is_worded_in_french() {
+    let (s, uid) = sourced_street(Locale::FrCa, None, |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains(">Source OpenStreetMap</h3>") && h.contains("Chemin 7 (v3)"), "{h}");
+    assert!(!h.contains("OpenStreetMap source") && !h.contains("Way 7"), "{h}");
 }
