@@ -404,8 +404,8 @@ impl StandardsVm {
             Some(id) if shipped(id).is_some() => Kept::Shipped(id.to_string()),
             Some(id) => {
                 let p = self.store.get(id).ok_or(Refusal::Unknown)?;
-                let uid = self.ports.storage.random_hex().unwrap_or_else(|| format!("{id}-{:x}", self.ports.storage.now_ms()));
-                Kept::Own(OwnCopy { uid, name: p.name, standards: p.standards, source: Some(self.store.source_of(id).ok_or(Refusal::Storage)?) })
+                let source = self.store.source_of(id).ok_or(Refusal::Storage)?;
+                Kept::Own(OwnCopy { uid: per_project::uid_of(&source), name: p.name, standards: p.standards, source: Some(source) })
             }
         };
         self.keep_kept(&kept)

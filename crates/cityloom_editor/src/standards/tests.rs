@@ -1069,6 +1069,40 @@ mod project_choice {
         assert!(!drawn(&p1.vm).contains("standards-legacy"));
     }
 
+    /// A root that gives random numbers, as a browser does.
+    fn random_root() -> Rc<dyn Storage> {
+        let m = MemoryStorage::default();
+        m.with_randomness(true);
+        Rc::new(m)
+    }
+
+    #[test]
+    fn choosing_an_own_profile_again_keeps_its_identity() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = random_root();
+        let p1 = open(&root, "p1", false);
+        assert!(p1.vm.create("Mine"));
+        let id = StandardsStore::new(root.clone()).list()[0].id.clone();
+        assert!(p1.vm.select(Some(&id)));
+        let first = own_of(&root, "p1").uid;
+        assert!(p1.vm.select(None));
+        assert!(p1.vm.select(Some(&id)));
+        assert_eq!(own_of(&root, "p1").uid, first, "the same profile, the same copy");
+    }
+
+    #[test]
+    fn keeping_a_legacy_projects_profile_keeps_the_tag_its_milestones_hold() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = random_root();
+        let store = StandardsStore::new(root.clone());
+        let id = store.create("Mine").unwrap();
+        assert!(store.select(Some(&id)).is_ok());
+        let scoped: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root.clone(), "p1"));
+        let before = crate::standards::per_project::in_force_tag(&scoped);
+        assert!(open(&root, "p1", false).vm.keep_current());
+        assert_eq!(crate::standards::per_project::in_force_tag(&scoped), before);
+    }
+
     #[test]
     fn a_legacy_project_keeps_the_profile_it_shows() {
         let _r = model::activate_for_test("", Standards::default());

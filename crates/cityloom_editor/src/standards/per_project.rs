@@ -85,8 +85,16 @@ impl ProfileTag {
 
 const BUILTIN_TAG: &str = "builtin";
 
+/// The uid of a project's copy of the own profile `source` (`<browser>:<id>`): the same profile always gets the same
+/// uid, so choosing it again, or keeping it for a project from before CLM-113, keeps the milestones' tag. A hash
+/// (FNV-1a, 64 bits) rather than the source itself, which names the browser and stays out of archives and links.
+pub fn uid_of(source: &str) -> String {
+    let hash = source.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |h, b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    format!("{hash:016x}")
+}
+
 /// The profile the project's checks use now, as a tag (what a milestone records): the project's own, else, for a
-/// project from before CLM-113, the browser's choice (an own one as `browser:<id>`); the built-in standards where the
+/// project from before CLM-113, the browser's choice (an own one as the tag its kept copy would have, `uid_of`); the built-in standards where the
 /// project's document cannot be read, as `store::activate` does.
 pub fn in_force_tag(storage: &Rc<dyn Storage>) -> ProfileTag {
     match read(&**storage) {
@@ -96,8 +104,20 @@ pub fn in_force_tag(storage: &Rc<dyn Storage>) -> ProfileTag {
             None => Kept::Builtin.tag(),
             Some(chosen) => match (chosen.shipped, chosen.name) {
                 (Some(id), _) => ProfileTag { key: id.to_string(), name: None },
-                (None, Arg::Text(name)) => ProfileTag { key: format!("browser:{}", chosen.id), name: Some(name) },
-                (None, _) => ProfileTag { key: format!("browser:{}", chosen.id), name: None },
+                (None, name) => {
+                    let store = crate::standards::store::StandardsStore::new(storage.clone());
+                    let key = match store.source_known(&chosen.id) {
+                        Some(source) => format!("own:{}", uid_of(&source)),
+                        None => format!("browser:{}", chosen.id),
+                    };
+                    ProfileTag {
+                        key,
+                        name: match name {
+                            Arg::Text(name) => Some(name),
+                            _ => None,
+                        },
+                    }
+                }
             },
         },
     }
