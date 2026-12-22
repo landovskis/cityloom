@@ -124,8 +124,8 @@ fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shared::catalogue::{Side, kind_index};
-    use crate::street::model::StreetExt;
+    use crate::shared::catalogue::{REGIONS, Side, kind_index};
+    use crate::street::model::{Editor, Speed, StreetExt, Zone};
     use cityloom_model::street::{ReadLane, RoadSide};
     use cityloom_model::{Direction, LaneKind, WayRef};
 
@@ -325,6 +325,36 @@ mod tests {
         let t = read.ways[0].tags.as_ref().unwrap();
         let keys: Vec<&str> = t.others.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(keys, ["cycleway:left:width", "highway", "name"]);
+    }
+
+    #[test]
+    fn a_street_opened_in_a_left_hand_region_reads_its_unedited_piece_as_imported() {
+        let region = REGIONS.iter().position(|r| r.id == "united-kingdom").unwrap();
+        let mut s = street(true);
+        s.segments = vec![piece(Some(bike_source()))];
+        s.zones.clear();
+        let shown = Editor::from_street(&s, &s, region).snapshot();
+        let p = &shown.segments[0];
+        assert_ne!(p.direction, Some(0), "the piece's direction is flipped");
+        assert!(matches!(osm_source(p, &shown, &[bike_way()]), OsmSource::AsRead(_)));
+    }
+
+    #[test]
+    fn a_reversed_zoned_street_s_own_zone_pieces_read_as_imported() {
+        let mut s = street(true);
+        s.segments = vec![piece(Some(bike_source()))];
+        let mut own = s.segments.clone();
+        own[0].uid = s.next_uid;
+        s.next_uid += 1;
+        s.length_mm = Some(80_000);
+        s.zones = vec![
+            Zone { from_mm: 0, segments: None, name: None, speed: Speed::Undecided },
+            Zone { from_mm: 30_000, segments: Some(own), name: None, speed: Speed::Undecided },
+        ];
+        let back = s.reversed();
+        let p = &back.zones.iter().find_map(|z| z.segments.as_ref()).unwrap()[0];
+        assert_ne!(p.direction, Some(0), "the piece's direction is flipped");
+        assert!(matches!(osm_source(p, &back, &[bike_way()]), OsmSource::AsRead(_)));
     }
 
     #[test]

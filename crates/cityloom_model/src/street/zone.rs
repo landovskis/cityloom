@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Segment, Speed, Street, flip};
+use super::{Segment, Speed, Street};
 
 /// One stretch of a street. It ends where the next one starts; the last ends at the street's length.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -147,10 +147,7 @@ impl Street {
     /// Flips the lanes of every own section, as `for_side` does the base.
     pub(super) fn flip_zone_lanes(&mut self) {
         for seg in self.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten() {
-            flip(&mut seg.direction);
-            for v in &mut seg.variants {
-                flip(&mut v.direction);
-            }
+            seg.turn();
         }
     }
 

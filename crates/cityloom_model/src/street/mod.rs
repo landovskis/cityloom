@@ -150,10 +150,7 @@ impl Street {
         if s.side != side {
             s.side = side;
             for seg in &mut s.segments {
-                flip(&mut seg.direction);
-                for v in &mut seg.variants {
-                    flip(&mut v.direction);
-                }
+                seg.turn();
             }
             s.flip_zone_lanes();
         }
@@ -166,13 +163,7 @@ impl Street {
         let mut s = self.clone();
         s.segments.reverse();
         for seg in &mut s.segments {
-            flip(&mut seg.direction);
-            if let Some(source) = &mut seg.source {
-                flip(&mut source.direction);
-            }
-            for v in &mut seg.variants {
-                flip(&mut v.direction);
-            }
+            seg.turn();
         }
         s.reverse_zones();
         s.reverse_curb();
@@ -306,6 +297,58 @@ mod tests {
         assert_eq!(source.direction, Some(1));
         assert_eq!(source.side, RoadSide::Right);
         assert_eq!(source.ways, street.segments[2].source.as_ref().unwrap().ways);
+        assert_eq!(back.reversed(), street);
+    }
+
+    /// `plain` with each piece read with its own direction, and a second zone of its own holding the same pieces.
+    fn sourced_and_zoned() -> Street {
+        let mut street = plain();
+        for seg in &mut street.segments {
+            seg.source = Some(PieceSource {
+                kind: seg.kind,
+                read_width_mm: seg.width_mm,
+                width_mm: seg.width_mm,
+                direction: seg.direction,
+                side: RoadSide::Middle,
+                lanes: Vec::new(),
+                ways: Vec::new(),
+                tracks: Vec::new(),
+            });
+        }
+        let mut own = street.segments.clone();
+        for seg in &mut own {
+            seg.uid = street.next_uid;
+            street.next_uid += 1;
+        }
+        street.length_mm = Some(80_000);
+        street.zones = vec![
+            Zone { from_mm: 0, segments: None, name: None, speed: Speed::Undecided },
+            Zone { from_mm: 30_000, segments: Some(own), name: None, speed: Speed::Undecided },
+        ];
+        street
+    }
+
+    /// The direction of each piece of every section, then of its source.
+    fn directions(street: &Street) -> Vec<(Option<usize>, Option<usize>)> {
+        street.sections().iter().flat_map(|s| s.iter()).map(|s| (s.direction, s.source.as_ref().unwrap().direction)).collect()
+    }
+
+    #[test]
+    fn a_street_written_for_the_other_side_turns_each_sources_direction_once() {
+        let street = sourced_and_zoned();
+        let other = street.for_side(Side::Left);
+        let turned = [(None, None), (Some(1), Some(1)), (Some(0), Some(0)), (None, None)];
+        assert_eq!(directions(&other), [turned, turned].concat());
+        assert_eq!(other.for_side(Side::Right), street);
+    }
+
+    #[test]
+    fn reversing_a_zoned_street_turns_the_sources_of_each_zones_own_pieces() {
+        let street = sourced_and_zoned();
+        let back = street.reversed();
+        for (direction, source) in directions(&back) {
+            assert_eq!(source, direction);
+        }
         assert_eq!(back.reversed(), street);
     }
 

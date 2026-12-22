@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalogue::{DEFAULT_CURB, DirectionRule, KINDS, is_motor};
 
-use super::PieceSource;
+use super::{PieceSource, flip};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Segment {
@@ -69,6 +69,17 @@ pub fn valid_window(from_min: i32, to_min: i32) -> bool {
 }
 
 impl Segment {
+    /// Turns every direction the piece holds the other way: its own, its windows' and that of what it was read from.
+    pub(super) fn turn(&mut self) {
+        flip(&mut self.direction);
+        for v in &mut self.variants {
+            flip(&mut v.direction);
+        }
+        if let Some(source) = &mut self.source {
+            flip(&mut source.direction);
+        }
+    }
+
     /// The variant in force at `time_min`, if any.
     pub fn variant_at(&self, time_min: i32) -> Option<usize> {
         let slot = 1u128 << (time_min.rem_euclid(24 * 60) / SLOT_MIN);
