@@ -2196,3 +2196,108 @@ fn deleting_a_project_takes_its_photos_from_the_store_here_and_on_another_device
     phone.vm.refresh();
     assert_eq!(keys(&theirs), ["p10:p-other"], "the one no record names goes with its project too");
 }
+
+/// A device whose photo store answers late, with one photo on the server still to be pulled.
+fn late_pull() -> (Rc<ServerSim>, Rc<LateStore>, Device) {
+    hub::reset();
+    let server = ServerSim::new();
+    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    let late = Rc::new(LateStore::default());
+    let d = device_with(&server, T0 + 1_000, late.clone());
+    d.vm.known(&ada());
+    (server, late, d)
+}
+
+#[test]
+fn a_photo_removed_while_the_store_is_taking_it_stays_removed_and_the_removal_goes_up() {
+    let (server, late, d) = late_pull();
+    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-1", true);
+    late.answer();
+    assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| e.pending && e.deleted), "the removal stands");
+    d.scheduler.advance(10_000);
+    assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
+}
+
+#[test]
+fn a_late_answer_is_dropped_once_the_document_is_of_another_account_or_copy() {
+    for change in ["user", "epoch"] {
+        let (_, late, d) = late_pull();
+        let mut doc = model::open(&*d.storage).unwrap();
+        match change {
+            "user" => doc.user = Some("bob".into()),
+            _ => doc.epoch = Some("e9".into()),
+        }
+        assert!(model::save(&*d.storage, &doc));
+        late.answer();
+        assert_eq!(model::open(&*d.storage).unwrap(), doc, "{change}");
+    }
+}
+
+#[test]
+fn a_photo_lost_in_a_full_pull_brings_the_revision_back_to_the_start() {
+    hub::reset();
+    let server = ServerSim::new();
+    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    let (d, photos) = photo_device(&server, T0 + 1_000);
+    d.vm.known(&ada());
+    // a tombstone was purged past this device, which pulls everything again; the photo must be written again
+    server.purge("rule", "none");
+    let mut doc = model::open(&*d.storage).unwrap();
+    doc.records.remove("photo/p-1");
+    assert!(model::save(&*d.storage, &doc));
+    photos.set_full(true);
+    d.vm.refresh();
+    assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "not left at the old revision, above the photo");
+    photos.set_full(false);
+    d.vm.refresh();
+    assert_eq!(model::open(&*d.storage).unwrap().rev, server.rev.get());
+}
+
+#[test]
+fn a_removal_and_a_live_photo_compete_by_time() {
+    // removed here later than the server's live record: the removal goes up
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, photos) = photo_device(&server, T0 + 10_000);
+    add_shot(&d.ports.storage, &*photos, "first", "p-1");
+    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-1", true);
+    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    d.vm.known(&ada());
+    assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
+
+    // removed there later than the copy waiting here: the server supersedes the push with its removal, which is taken
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, photos) = photo_device(&server, T0 + 1_000);
+    d.vm.known(&ada());
+    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0 + 20_000));
+    if let Some(row) = server.rows.borrow_mut().get_mut(&("photo".to_string(), "p-1".to_string())) {
+        (row.deleted, row.body) = (true, None);
+    }
+    add_shot(&d.ports.storage, &*photos, "first", "p-1");
+    d.vm.refresh();
+    assert_eq!(held(&*photos, "first:p-1"), None);
+    assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| !e.pending && e.deleted));
+}
+
+#[test]
+fn a_photo_the_server_cannot_open_is_left_alone() {
+    hub::reset();
+    let server = ServerSim::new();
+    server.seed_corrupt("photo", "p-1", &model::stamp(T0));
+    let (d, photos) = photo_device(&server, T0 + 1_000);
+    d.vm.known(&ada());
+    assert_eq!(held(&*photos, "first:p-1"), None);
+    assert_eq!((photo_entry(&d.storage, "p-1"), model::open(&*d.storage).unwrap().rev), (None, 0));
+}
+
+#[test]
+fn a_waiting_photo_of_a_presentation_that_cannot_be_read_is_kept() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, _photos) = photo_device(&server, T0);
+    d.storage.remember("cityloom-presentation@first", r#"{"version":99}"#);
+    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-1", false);
+    d.vm.known(&ada());
+    assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| e.pending));
+}

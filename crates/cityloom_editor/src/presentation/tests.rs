@@ -1516,3 +1516,29 @@ fn the_sweep_spares_a_photo_the_server_holds() {
     vm.shown();
     assert_eq!(kept_photos(&t), ["first:p-held"], "its removal comes as a tombstone");
 }
+
+#[test]
+fn nothing_is_swept_where_the_sync_document_cannot_say_what_the_server_holds() {
+    for document in ["not json", r#"{"version":99}"#] {
+        let (vm, t, _) = photo_panel(1);
+        plant(&t, &["first:p-orphan"]);
+        t.storage.remember(crate::sync::model::SYNC_KEY, document);
+        vm.shown();
+        assert_eq!(kept_photos(&t), ["first:p-orphan"], "{document}");
+        assert_eq!(t.storage.recall(crate::sync::model::SYNC_KEY).as_deref(), Some(document), "and it is not written");
+    }
+}
+
+#[test]
+fn the_sweep_looks_up_a_project_s_photo_under_its_own_key() {
+    let mut t = test_ports_full();
+    t.ports.storage = Rc::new(ScopedStorage::new(t.ports.storage.clone(), "p1"));
+    PresentationStore::new(t.ports.storage.clone()).change_in(Locale::En, |p| p.add_step("n1")).unwrap();
+    plant(&t, &["p1:p-held", "p1:p-orphan"]);
+    let mut doc = open(&*t.storage).expect("the sync document");
+    let entry = crate::sync::model::Entry { edited_at: "2027-01-15T08:00:00.000Z".into(), pending: false, deleted: false, rev: 4, blocked: false };
+    doc.records.insert("photo/p1:p-held".into(), entry);
+    assert!(crate::sync::model::save(&*t.storage, &doc));
+    PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(|| None)).shown();
+    assert_eq!(kept_photos(&t), ["p1:p-held"]);
+}
