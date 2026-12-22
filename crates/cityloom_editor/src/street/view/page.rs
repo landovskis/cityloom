@@ -275,6 +275,13 @@ pub fn Scenarios(vm: Rc<StreetVm>) -> impl IntoView {
     view! { <crate::shared::scenarios_view::ScenarioPanel host=host/> }
 }
 
+/// The street's headline claims, chosen, ordered and worded by the advocate (`shared::claims_view`).
+#[component]
+pub fn Claims(vm: Rc<StreetVm>) -> impl IntoView {
+    let host: Rc<dyn crate::shared::claims::ClaimsHost> = vm;
+    view! { <crate::shared::claims_view::ClaimsPanel host=host/> }
+}
+
 #[component]
 pub fn History(vm: Rc<StreetVm>) -> impl IntoView {
     let w = SheetWatch::new(vm);

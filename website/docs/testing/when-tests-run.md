@@ -10,7 +10,8 @@ This page says what each workflow runs, and what must pass before a merge. The l
 ## Presubmit
 
 `.github/workflows/presubmit.yml` runs on every pull request, with `RUSTFLAGS=-D warnings`, so a new compiler warning
-fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `LICENSE*`) does not start it.
+fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `LICENSE*`) runs only its Format job:
+`changes` skips the others, and `CI` passes.
 
 Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from the files the pull request changes:
 
@@ -38,7 +39,8 @@ is opened), in the Documentation workflow for the Architecture pages' test, and 
 
 ## Postsubmit
 
-`.github/workflows/postsubmit.yml` runs on every push to `main` (with the same `paths-ignore`) and by hand. It runs
+`.github/workflows/postsubmit.yml` runs on every push to `main` (but not for a change to documentation alone)
+and by hand. It runs
 every check and every spec, with the UI tier in six Playwright shards, and the E2E tier through
 `scripts/e2e-archive.sh`. It also sets `RUSTFLAGS=-D warnings`, and its runs are never cancelled. Its `All checks` job
 fails when a job failed or was cancelled, and the deploy waits for it. The deploy runs on a push to `main` only; a run
@@ -65,7 +67,7 @@ request that adds it.
 `.github/workflows/docs.yml` runs when a change touches `website/**`, the workflow, the docs image (built by
 `landovskis/build`) or `images.yml`. It checks `website/` with Prettier (from `tests/e2e/`), then builds the site in
 both languages; a broken link or anchor fails the build. It publishes the site to GitHub Pages from `main`. A change to
-`docs/**` or to a `*.md` outside `website/` starts no workflow.
+`docs/**` or to a `*.md` outside `website/` does not start it.
 
 ## Where the jobs run
 
@@ -83,13 +85,17 @@ version check and the deploys run on the runner itself.
 
 ## SonarCloud
 
-`.github/workflows/sonar.yml` runs on pull requests and on `main`, with the same `paths-ignore`. It runs
+`.github/workflows/sonar.yml` runs on pull requests and on `main`, but not for a change to
+documentation alone. It runs
 `just sonar-reports`: coverage from the host tests (without `cityloom_server`) and Clippy's findings with
 `--cap-lints warn`. It has no `-D warnings`.
 
 ## What must pass before a merge
 
 - **`CI`**, presubmit's last job. It fails when any job failed or was cancelled, and passes the ones `changes` skipped.
+  It is the one check `main` requires: the repository's `Main` ruleset refuses a merge without it, or from a branch that
+  is not up to date with `main`, and nobody bypasses it. Presubmit starts for every pull request for that reason: one
+  that did not start it could never merge.
 - **SonarCloud.** It is not part of `CI`, and GitHub requires it for no merge. The integrate agent
   (`.claude/agents/integrate.md`) waits for the `SonarCloud analysis` check on a batch's integration pull request whenever
   the workflow runs for it (a change beyond documentation), and merges no batch on which it fails. SonarCloud's own
@@ -102,6 +108,8 @@ version check and the deploys run on the runner itself.
   `scripts/ci/**`, `scripts/include/**`, `scripts/check-version.sh`, `.claude/**`) needs no release, and the job is
   skipped. An edit of the description alone starts no run. `scripts/check-version.sh --pull-request` requires:
   - for a branch `integration/*`, a version above the base's;
+  - for a branch `dependabot/*`, the base's version, whatever its description says (Dependabot writes no `Release:`
+    line; to merge one that touches product code in a batch, a person adds the line first);
   - else, for a pull request whose description has a `Release:` line, the base's version (lines with two different
     levels fail);
   - else, a version above the base's.
@@ -110,7 +118,7 @@ version check and the deploys run on the runner itself.
   their approved heads onto a branch `integration/*`, raises the version once, by the highest level they ask for (it
   leaves out one that asks for `major` or conflicts with another of the batch), runs `just test` and
   `just format-check`, and opens one integration pull request into `main`. It merges that one with a merge commit, only
-  when every check passed or was skipped (none is needed for documentation outside `website/`), GitHub says `CLEAN` and
+  when every check passed or was skipped (`CI` is always one of them), GitHub says `CLEAN` and
   `main`'s last Postsubmit run succeeded. Just before, it reads each pull request again, and builds the batch again
   without one that has requested changes or a new head. A failing test, format check or CI check merges nothing. The
   deploy agent (`.claude/agents/deploy.md`) then watches the batch's one deploy and checks the live site. In the

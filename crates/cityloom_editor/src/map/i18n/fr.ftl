@@ -91,6 +91,9 @@ map-path-label = Ce que montrent les détails
 map-path-city = Ville
 map-areas-none = Aucune pour l’instant
 map-selection-none = Aucune pour l’instant
+# Le bouton du niveau d’un lieu.
+map-add-to-presentation = Ajouter à la présentation
+# La rangée de la ville vers les modifications, et leur niveau.
 map-changes-heading = Modifications
 map-changes-row-none = Aucune pour l’instant
 map-changes-row = { $n ->
@@ -312,6 +315,8 @@ map-report-dismiss = Fermer
 map-report-place-before = Avant
 map-report-place-after = Après
 map-report-place-alt = { $which } : { $what }
+map-report-claim-checked = { $claim } ({ $figures })
+map-report-claim-note = { $claim } — { $note }
 map-report-place-omitted = Quelques petites marques ne sont pas dessinées dans cette figure.
 map-report-place-zones = Cette rue compte { $zones } zones. Les figures la montrent dessinée à sa première zone.
 map-report-place-street-missing = Cette rue n’a pas pu être lue; il n’y a donc rien de plus à montrer ici.

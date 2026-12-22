@@ -225,9 +225,9 @@ After the last PR:
 ## 6. Wait for CI
 
 1. Which checks must be there: `git -C <W> -c core.quotePath=false diff --name-only --no-renames <start> <tip>` lists the batch's files.
-   - Any file that is not documentation (documentation is `website/…`, `docs/…`, any `*.md`, and a `LICENSE*` file at the root): two checks are required, one named `CI` and one named `SonarCloud analysis`. The second is the job of `.github/workflows/sonar.yml`, which runs for exactly these batches: its `paths-ignore` is that documentation, and the integration branch is not a fork's.
-   - Any file starting `website/`: a check named `Documentation` is required.
-   - Neither: no check is required, and 6.3 says when `no checks reported` is accepted.
+   - Always: a check named `CI` is required. It is the check `main` itself requires, and Presubmit starts for every pull request.
+   - Any file that is not documentation (documentation is `website/…`, `docs/…`, any `*.md`, and a `LICENSE*` file at the root): a check named `SonarCloud analysis` is required too. It is the job of `.github/workflows/sonar.yml`, which runs for exactly these batches: its `paths-ignore` is that documentation, and the integration branch is not a fork's.
+   - Any file starting `website/`: a check named `Documentation` is required too.
 
    SonarCloud's own app may report one more check, `SonarCloud Code Analysis` (its quality gate). Not every PR gets it, so it is never required. When it is listed, 6.3 judges it as every other check line.
 
@@ -254,7 +254,6 @@ After the last PR:
    - A line is `pending` (the 120 minutes have passed): **Stop at CI**.
    - A required check is not listed (`no checks reported` included): wait a minute and take 6.2 again, at most ten times. Then **Stop at CI** (CI did not start).
    - A line is anything but `pass` or `skipping`: **Stop at CI**.
-   - There is still no check line: go to 6.4. (Only one case gets this far with none: no check is required, standard error says `no checks reported`, and you have re-run nothing of this PR `<B>`.)
    - Every line is `pass` or `skipping`: go to 6.4.
 4. `gh pr view <B> --repo alandovskis/cityloom --json mergeStateStatus,headRefOid --jq '"\(.mergeStateStatus) \(.headRefOid)"'` must print `CLEAN <tip>`: go to step 7. `UNKNOWN <tip>`: wait a minute and read it again, at most five times. Anything else, or `UNKNOWN` still: **Stop at CI**.
 

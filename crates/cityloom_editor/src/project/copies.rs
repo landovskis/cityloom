@@ -154,10 +154,14 @@ pub fn keep(storage: &Rc<dyn Storage>, token: &str, name: &str, area: &str, docu
     Err(Refused::Unusable)
 }
 
-/// The documents a fork takes from its copy: the design as it was shared (`share::model`'s documents, the project's
-/// standards profile among them, CLM-113; the share
-/// slice's tests check every document a share holds is here).
-pub const FORKED_KEYS: [&str; 3] = [crate::city::edits::EDITS_KEY, crate::restriction::store::RESTRICTIONS_KEY, crate::standards::per_project::KEY];
+/// The documents a fork takes from its copy: the design as it was shared, presentation and standards profile (CLM-113)
+/// and all (`share::model`'s documents; the share slice's tests check every document a share holds is here).
+pub const FORKED_KEYS: [&str; 4] = [
+    crate::city::edits::EDITS_KEY,
+    crate::restriction::store::RESTRICTIONS_KEY,
+    crate::presentation::store::PRESENTATION_KEY,
+    crate::standards::per_project::KEY,
+];
 
 /// Why a copy of a shared design was not made one of the person's projects (`fork`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

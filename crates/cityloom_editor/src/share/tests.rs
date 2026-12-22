@@ -6,6 +6,7 @@ use super::model::{self, ShareError, compose, parse_and_validate};
 use super::vm::{Account, Context, Focus, OpenVm, Opening, ShareVm};
 use crate::city::edits::EDITS_KEY;
 use crate::place::area::default_area;
+use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::restriction::store::RESTRICTIONS_KEY;
 use crate::shared::i18n::Locale;
 use crate::shared::ports::{FAKE_ORIGIN, MemoryStorage, ShareCall, ShareFailure, ShareMade, ShareReply, Storage, TestPorts, test_ports_full};
@@ -64,6 +65,22 @@ fn a_share_holds_the_project_as_it_is_and_reads_back_whole() {
     let docs = shared.documents();
     assert_eq!(docs.iter().map(|(k, _)| *k).collect::<Vec<_>>(), [EDITS_KEY, RESTRICTIONS_KEY]);
     assert_eq!(serde_json::from_str::<Value>(&docs[0].1).unwrap(), edits());
+}
+
+#[test]
+fn claims_ride_a_share_link_untouched() {
+    let import = crate::city::edits::STALE_BEFORE_IMPORT;
+    let claims = json!({"chosen": [{"key": {"kind": "walking"}, "note": "Twice as wide"}]});
+    let version = crate::city::edits::CLAIMS_VERSION;
+    let doc = json!({"version": version, "streets": {"w1~n2~n3": {"ways": [1], "import": import, "street": {}, "claims": claims}}, "junctions": {}});
+    let memory = Rc::new(MemoryStorage::default());
+    memory.remember(EDITS_KEY, &doc.to_string());
+    let storage: Rc<dyn Storage> = memory;
+    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z").unwrap();
+    let shared = parse_and_validate(&text).unwrap();
+    let kept: Value = serde_json::from_str(&shared.documents()[0].1).unwrap();
+    assert_eq!(kept["streets"]["w1~n2~n3"]["claims"], claims, "the copy shows the claims chosen");
+    assert_eq!(kept["version"], json!(crate::city::edits::CLAIMS_VERSION));
 }
 
 #[test]
@@ -958,4 +975,63 @@ mod profile {
         crate::standards::store::activate(Rc::new(crate::shared::scoped::ScopedStorage::new(root, &id)));
         assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Msg("standards-profile-qc-mtq")));
     }
+}
+
+// ---- the presentation (CLM-125) ----
+
+fn presentation() -> Value {
+    json!({"version": 1, "language": "fr", "title": "Rachel", "presenter": "A", "closing": "Merci", "after": null,
+        "steps": [{"place": "w1", "title": "t", "line": "l", "photos": [], "later_in_step": 1}], "later": true})
+}
+
+#[test]
+fn a_share_carries_the_presentation_and_a_copy_keeps_it() {
+    let (memory, storage) = project_storage();
+    memory.remember(PRESENTATION_KEY, &presentation().to_string());
+    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x").unwrap();
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["presentation"], presentation(), "the store's own document, a newer build's fields too");
+    assert_eq!(v["format_version"], 1);
+    let shared = parse_and_validate(&text).unwrap();
+    let docs = shared.documents();
+    assert_eq!(docs.iter().map(|(k, _)| *k).collect::<Vec<_>>(), [EDITS_KEY, RESTRICTIONS_KEY, PRESENTATION_KEY]);
+    for (key, _) in &docs {
+        assert!(crate::project::copies::FORKED_KEYS.contains(key), "{key} is shared but a fork leaves it out");
+    }
+    let docs: Vec<(&str, &str)> = docs.iter().map(|(key, text)| (*key, text.as_str())).collect();
+    let device: Rc<MemoryStorage> = Rc::new(MemoryStorage::default());
+    let root: Rc<dyn Storage> = device.clone();
+    let id = crate::project::copies::keep(&root, TOKEN, &shared.name, &shared.area, &docs).unwrap();
+    let kept: Value = serde_json::from_str(&device.recall(&format!("{PRESENTATION_KEY}@{id}")).unwrap()).unwrap();
+    assert_eq!(kept, presentation());
+}
+
+#[test]
+fn a_share_without_one_has_no_presentation_field() {
+    let (memory, storage) = project_storage();
+    let area = default_area().to_query();
+    // The bytes a share had before presentations.
+    let before = json!({"kind": "cityloom-share", "format_version": 1, "app_version": "0.97.0", "created_at": "x",
+        "project": {"name": "Plateau", "area": area}, "edits": edits(), "restrictions": rules()})
+    .to_string();
+    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x").unwrap(), before);
+    // A removed presentation leaves a blank document, which is none.
+    memory.remember(PRESENTATION_KEY, &presentation().to_string());
+    assert!(PresentationStore::new(storage.clone()).remove_raw());
+    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x").unwrap(), before);
+}
+
+#[test]
+fn a_share_refuses_a_presentation_it_cannot_carry_whole() {
+    let (memory, storage) = project_storage();
+    for unreadable in ["{not json", "{\"version\":2}"] {
+        memory.remember(PRESENTATION_KEY, unreadable);
+        assert_eq!(compose(&storage, "P", "q", "v", "t"), Err(ShareError::Unusable), "{unreadable}: never shared without it");
+    }
+    let mut big = presentation();
+    big["pad"] = " ".repeat(model::MAX_BYTES).into();
+    memory.remember(PRESENTATION_KEY, &big.to_string());
+    assert_eq!(compose(&storage, "P", "q", "v", "t"), Err(ShareError::TooLarge), "the limit holds with it, never cut");
+    assert_eq!(parse_and_validate(&with(&|v| v["presentation"] = json!("x"))), Err(ShareError::Damaged));
+    assert!(parse_and_validate(&with(&|v| v["presentation"] = Value::Null)).unwrap().documents().iter().all(|(k, _)| *k != PRESENTATION_KEY));
 }

@@ -8,6 +8,7 @@ use std::rc::Rc;
 use serde_json::{Value, json};
 
 use crate::city::store::CityStore;
+use crate::presentation::store::PresentationStore;
 use crate::project::ProjectStore;
 use crate::restriction::model::Rule;
 use crate::restriction::store::RestrictionStore;
@@ -837,6 +838,99 @@ fn a_rule_removed_on_one_device_is_removed_on_the_other() {
     assert_eq!(server.tombstones(), 1);
     phone.vm.refresh();
     assert_eq!(RestrictionStore::new(first(&phone.ports.storage)).all().len(), 0);
+}
+
+#[test]
+fn a_presentation_reaches_the_other_device_and_clearing_it_removes_it_there() {
+    hub::reset();
+    let server = ServerSim::new();
+    let laptop = device(&server, T0 + 1_000);
+    let written = PresentationStore::new(first(&laptop.ports.storage));
+    written.change_in(Locale::En, |p| p.set_title("Saint-Denis")).unwrap();
+    laptop.vm.known(&ada());
+    assert_eq!(server.live(), ["presentation/current"]);
+    let phone = device(&server, T0 + 2_000);
+    phone.vm.known(&ada());
+    let read = PresentationStore::new(first(&phone.ports.storage));
+    assert_eq!(read.load().title, "Saint-Denis");
+    laptop.storage.set_now(T0 + 3_000);
+    written.change_in(Locale::En, |p| p.set_title("")).unwrap();
+    laptop.vm.refresh();
+    assert_eq!((server.live().len(), server.tombstones()), (0, 1), "a blank presentation goes up as a removal");
+    phone.vm.refresh();
+    assert_eq!((read.load(), read.raw()), (Default::default(), None));
+}
+
+#[test]
+fn a_language_chosen_before_any_pull_does_not_remove_the_presentation_made_elsewhere() {
+    let theirs = json!({"version": 1, "language": "en", "title": "Theirs"});
+    // The page's language, and what is chosen on it, with nothing else filled in.
+    let cases: [(Locale, &[Locale]); 3] = [(Locale::FrCa, &[Locale::En]), (Locale::En, &[Locale::FrCa]), (Locale::FrCa, &[Locale::En, Locale::FrCa])];
+    for (page, choices) in cases {
+        hub::reset();
+        let server = ServerSim::new();
+        server.seed("presentation", "current", theirs.clone(), &crate::sync::model::stamp(T0));
+        let laptop = device(&server, T0 + 5_000);
+        let mine = PresentationStore::new(first(&laptop.ports.storage));
+        // later than the other device's work
+        for language in choices {
+            mine.change_in(page, |p| {
+                p.language = *language;
+                Ok(())
+            })
+            .unwrap();
+        }
+        let case = format!("{page:?} {choices:?}");
+        assert!(local::ids(&laptop.ports.storage).iter().all(|id| id.kind != Kind::Presentation), "{case}: nothing to claim");
+        laptop.vm.known(&ada());
+        assert_eq!((server.live(), server.tombstones()), (vec!["presentation/current".to_string()], 0), "{case}");
+        assert_eq!(server.row("presentation", "current").unwrap().body.as_ref(), Some(&theirs), "{case}");
+        assert_eq!(mine.load().title, "Theirs", "{case}: and it arrives here");
+    }
+}
+
+#[test]
+fn a_photo_this_build_does_not_keep_is_left_alone_and_the_rest_still_syncs() {
+    hub::reset();
+    let server = ServerSim::new();
+    server.seed("photo", "ph-abc", json!({"jpeg": "AA=="}), &crate::sync::model::stamp(T0));
+    let laptop = device(&server, T0 + 1_000);
+    let key = edit_street(&laptop, 1, 100);
+    laptop.vm.known(&ada());
+    assert!(server.live().contains(&format!("street/{key}")), "{:?}", server.live());
+    assert_eq!(laptop.vm.status(), Status::Newer, "work on the server this build cannot keep, said where the status is");
+    let doc = crate::sync::model::open(&*laptop.storage).unwrap();
+    assert_eq!(doc.entry(&Id::new(Kind::Photo, "ph-abc")), None, "not adopted");
+    assert_eq!(doc.rev, 0, "so it is pulled again, by a build that keeps photos");
+    laptop.storage.set_now(T0 + 2_000);
+    let second = edit_street(&laptop, 2, 100);
+    laptop.vm.refresh();
+    assert!(server.live().contains(&format!("street/{second}")), "{:?}", server.live());
+}
+
+#[test]
+fn a_presentation_this_build_cannot_read_is_left_alone_on_both_sides() {
+    let unreadable = [json!({"version": 2, "title": "Newer"}), json!({"version": 1, "title": 5})];
+    // Without a presentation of its own on this device, and with an older one still waiting to go up.
+    for (body, have_mine) in unreadable.iter().flat_map(|body| [(body, false), (body, true)]) {
+        hub::reset();
+        let server = ServerSim::new();
+        server.seed("presentation", "current", body.clone(), &crate::sync::model::stamp(T0 + 5_000));
+        let laptop = device(&server, T0 + 1_000);
+        let mine = PresentationStore::new(first(&laptop.ports.storage));
+        if have_mine {
+            mine.change_in(Locale::En, |p| p.set_title("Mine")).unwrap();
+        }
+        let key = edit_street(&laptop, 1, 100);
+        laptop.vm.known(&ada());
+        let case = format!("{body}, {have_mine}");
+        assert!(server.live().contains(&format!("street/{key}")), "{case}: {:?}", server.live());
+        // A change of this device's own that the server will not take still waits, and is said so.
+        assert_eq!(laptop.vm.status(), if have_mine { Status::NotSynced } else { Status::Newer }, "{case}");
+        assert_eq!(server.row("presentation", "current").unwrap().body.as_ref(), Some(body), "{case}: not written over");
+        assert_eq!(mine.load().title, if have_mine { "Mine" } else { "" }, "{case}");
+        assert_eq!(crate::sync::model::open(&*laptop.storage).unwrap().rev, 0, "{case}: pulled again later");
+    }
 }
 
 #[test]

@@ -4,17 +4,12 @@ name: Presubmit
 # The script tests (`just test-scripts`) are not run here nor in postsubmit.yml: the factory's gates run them before it
 # opens a pull request.
 #
-# A change to documentation alone (the `docs` rule of scripts/ci/spec-map.json) does not start this workflow: it changes
-# nothing the site serves, and .github/workflows/docs.yml builds, checks and publishes the documentation. No check is
-# required on main, so a path filter is safe. scripts/include/tests/test_ci_changes.py fails when the list and that rule
-# differ.
+# It starts for every pull request, with no path filter: main requires its `CI` check (the `Main` ruleset), and a pull
+# request that did not start it would wait for that check for ever. For a change to documentation alone (the `docs` rule
+# of scripts/ci/spec-map.json) the `changes` job skips every job but Format; .github/workflows/docs.yml builds, checks and
+# publishes the documentation. scripts/include/tests/test_ci_changes.py holds both.
 on:
   pull_request:
-    paths-ignore:
-      - "website/**"
-      - "docs/**"
-      - "**/*.md"
-      - "LICENSE*"
 
 # A newer push to the same pull request supersedes the run in progress.
 concurrency:
@@ -345,8 +340,9 @@ jobs:
   # (postsubmit.yml runs it, in full, before the deploy).
 
   # The version in crates/cityloom_editor/Cargo.toml (semantic versioning), which the pages show in the menu
-  # (scripts/check-version.sh --pull-request). Three cases:
+  # (scripts/check-version.sh --pull-request). Four cases:
   #   - an integration/* branch raises it above the base's, once for the pull requests it gathers;
+  #   - a dependabot/* branch leaves it as the base's, whatever its description quotes;
   #   - else, a pull request whose description has a `Release:` line leaves it as the base's: its integration branch
   #     raises it (two different levels fail);
   #   - else, the pull request raises it.
@@ -370,7 +366,7 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: scripts/check-version.sh --pull-request "origin/$BASE_REF"
 
-  # One check to require in branch protection, whatever jobs are added later.
+  # The one check main requires (the `Main` ruleset names it: keep the name), whatever jobs are added later.
   ci:
     name: CI
     if: always()

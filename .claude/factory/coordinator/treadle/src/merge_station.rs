@@ -1271,11 +1271,19 @@ mod tests {
     fn a_documentation_only_pr_needs_no_sonar() {
         let mut rig = Rig::new();
         rig.pr.changed = vec!["docs/a.md".into()];
-        rig.pr.set_lines(vec![]);
-        *rig.pr.stderr.borrow_mut() = "no checks reported on the 'x' branch".into();
+        rig.pr.set_lines(vec![line("pass", "CI", 5)]);
         *rig.sonar.0.borrow_mut() = Err("must not be read".into());
         assert_eq!(rig.run(), PrepOutcome::Ready);
         assert!(rig.sonar.1.borrow().is_empty());
+    }
+
+    #[test]
+    fn a_documentation_only_pr_waits_for_ci_to_be_listed() {
+        let mut rig = Rig::new();
+        rig.pr.changed = vec!["docs/a.md".into()];
+        rig.pr.set_lines(vec![]);
+        *rig.pr.stderr.borrow_mut() = "no checks reported on the 'x' branch".into();
+        assert!(matches!(rig.run(), PrepOutcome::Waiting(_)));
     }
 
     #[test]

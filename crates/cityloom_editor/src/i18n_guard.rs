@@ -7,7 +7,7 @@ use std::str::FromStr;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
-/// The `.rs` files of `account`, `archive`, `map`, `place`, `junction`, `city`, `restriction`, `sync`, `project`, `timeline`, `standards` and `share` that are not in `MIGRATED`, and why. Every other
+/// The `.rs` files of `account`, `archive`, `map`, `place`, `junction`, `city`, `restriction`, `sync`, `project`, `timeline`, `standards`, `share` and `presentation` that are not in `MIGRATED`, and why. Every other
 /// one is, and a test fails on a file of these slices that is in neither list, so a new file is scanned from
 /// the day it is added.
 const LEFT_OUT: &[(&str, &str)] = &[
@@ -25,6 +25,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("src/project/copies.rs", "storage keys and persistence of the copies of shared designs; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/timeline/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/timeline/tests.rs", "test-only"),
+    ("src/presentation/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("src/presentation/tests.rs", "test-only"),
     ("src/standards/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/standards/per_project.rs", "a project's profile document and its storage keys; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/standards/tests.rs", "test-only"),
@@ -41,6 +43,11 @@ const LEFT_OUT: &[(&str, &str)] = &[
 
 const MIGRATED: &[(&str, &str)] = &[
     // Files are added here as their task completes.
+    ("src/presentation/mod.rs", include_str!("presentation/mod.rs")),
+    ("src/presentation/model.rs", include_str!("presentation/model.rs")),
+    ("src/presentation/text.rs", include_str!("presentation/text.rs")),
+    ("src/presentation/view.rs", include_str!("presentation/view.rs")),
+    ("src/presentation/vm.rs", include_str!("presentation/vm.rs")),
     ("src/archive/mod.rs", include_str!("archive/mod.rs")),
     ("src/archive/model.rs", include_str!("archive/model.rs")),
     ("src/archive/text.rs", include_str!("archive/text.rs")),
@@ -83,6 +90,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/junction/view/signal_folds.rs", include_str!("junction/view/signal_folds.rs")),
     ("src/street/vm/impact.rs", include_str!("street/vm/impact.rs")),
     ("src/street/vm/compare.rs", include_str!("street/vm/compare.rs")),
+    ("src/street/vm/claims.rs", include_str!("street/vm/claims.rs")),
     ("src/street/view/compare.rs", include_str!("street/view/compare.rs")),
     ("src/street/view/page.rs", include_str!("street/view/page.rs")),
     ("src/street/view/add_menu.rs", include_str!("street/view/add_menu.rs")),
@@ -90,6 +98,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/street/model/compare.rs", include_str!("street/model/compare.rs")),
     ("src/junction/model/compare.rs", include_str!("junction/model/compare.rs")),
     ("src/junction/vm/compare.rs", include_str!("junction/vm/compare.rs")),
+    ("src/junction/vm/claims.rs", include_str!("junction/vm/claims.rs")),
     ("src/junction/view/compare.rs", include_str!("junction/view/compare.rs")),
     ("src/street/model/pieces.rs", include_str!("street/model/pieces.rs")),
     ("src/street/view/mod.rs", include_str!("street/view/mod.rs")),
@@ -101,6 +110,8 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/shared/goals.rs", include_str!("shared/goals.rs")),
     ("src/shared/goals_view.rs", include_str!("shared/goals_view.rs")),
     ("src/shared/claims.rs", include_str!("shared/claims.rs")),
+    ("src/shared/claims_page.rs", include_str!("shared/claims_page.rs")),
+    ("src/shared/claims_view.rs", include_str!("shared/claims_view.rs")),
     ("src/shared/scenarios.rs", include_str!("shared/scenarios.rs")),
     ("src/shared/scenarios_view.rs", include_str!("shared/scenarios_view.rs")),
     ("src/shared/compare.rs", include_str!("shared/compare.rs")),
@@ -598,6 +609,7 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("push-button", "the end of the id of a crossing's push-button detection radio, not a message (junction/view/inspector.rs)"),
     ("early-green", "the end of the id of a street's early-green transit priority radio, not a message (junction/view/inspector.rs)"),
     ("scenario-slot", "the id of the element a place's scenarios are drawn into (web/street.html, web/intersection.html)"),
+    ("claims-slot", "the id of the element in the tray's Headline numbers tab a place's claims are drawn into (shell::tray::claims_page)"),
     ("compare-a", "the id of the menu of the design on side A of the comparison page (shared/compare_view.rs)"),
     ("compare-b", "the id of the menu of the design on side B of the comparison page (shared/compare_view.rs)"),
     ("projects-heading", "the id of the list of projects' heading, where focus goes"),
@@ -694,6 +706,7 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("panel-path-current", "the id of the step of the details panel's path that is the level shown"),
     ("t-space", "the id of a tab of the street or junction page's notes, or of its panel (`street::view::notes_tray`, `junction::view::notes_tray`)"),
     ("t-changes", "the id of a tab of the street or junction page's notes, or of its panel (`street::view::notes_tray`, `junction::view::notes_tray`)"),
+    ("t-claims", "the id of a tab of the street or junction page's notes, or of its panel (`shell::tray::claims_page`)"),
     ("notes-slot", "the id of the element the street or junction page's notes' tray is mounted in"),
     ("compare-slot", "the id of the element the comparison page's street or junction half is mounted in"),
     ("cityloom-goal", "a storage key: the planning goal chosen on the street and junction pages"),
@@ -708,6 +721,15 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("map-path-slot", "the id of the map page's slot the details' path mounts into, not a message"),
     ("map-check", "the id of the network check's level of the map's details"),
     ("map-check-slot", "the id of the slot of the map page the network check shown mounts into"),
+    ("presentation-list-heading", "the id of the panel's list heading, which takes the focus when the last step goes"),
+    ("step-title", "what names a step's title field among the step's elements"),
+    ("step-line", "what names a step's line field among the step's elements"),
+    ("presentation-gone-notice", "the class of the notice for places no longer in the city"),
+    ("presentation-lacking-notice", "the class of the notice for places without the scenario chosen"),
+    ("map-presentation", "the id of the map page's presentation level"),
+    ("map-presentation-row-slot", "the id of the map page's element the city's presentation row is mounted into"),
+    ("presentation-slot", "the id of the map page's element the panel is mounted into"),
+    ("map-go-presentation", "the id of the city's row to the presentation, which go_row is given"),
     ("map-go-areas", "the id of the city's row to the area rules, which go_row is given"),
     ("map-go-changes", "the id of the city's row to the changes, which go_row is given"),
     ("map-go-selection", "the id of the city's row to the selected streets, which go_row is given"),
@@ -965,7 +987,8 @@ fn rust_files(dir: &std::path::Path, out: &mut Vec<String>) {
 #[test]
 fn every_file_of_the_translated_slices_is_scanned_or_left_out_with_a_reason() {
     let mut files = Vec::new();
-    for slice in ["account", "archive", "map", "place", "junction", "city", "restriction", "sync", "project", "timeline", "standards", "share"] {
+    for slice in ["account", "archive", "map", "place", "junction", "city", "restriction", "sync", "project", "timeline", "standards", "share", "presentation"]
+    {
         rust_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(slice), &mut files);
     }
     let unlisted: Vec<_> = files.iter().filter(|f| !MIGRATED.iter().chain(LEFT_OUT).any(|(name, _)| name == f)).collect();

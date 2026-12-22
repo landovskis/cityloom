@@ -18,11 +18,12 @@ mod network_read;
 pub use network_read::{ArmRead, EndRead, NetworkRead, NodeRead, StreetRead};
 
 use super::edits::{ArmStreet, Edits, Ids, JunctionRecord, SAME_WAY_DEG, StreetRecord, assign, degrees_apart, is_stale_record};
-use super::scenario::Scenarios;
+use super::scenario::{Scenario, Scenarios};
 use crate::junction::model::{self as junction, Arm, Junction, State};
 #[cfg(test)]
 use crate::junction::model::{ALL_WAY_STOP, PRIORITY, SIGNAL};
 use crate::shared::catalogue::{KINDS, REGIONS, Side, StreetClass};
+use crate::shared::claims::Choice;
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
 #[cfg(test)]
@@ -291,6 +292,19 @@ pub struct City {
     street_scenarios: BTreeMap<u32, Scenarios<Street>>,
     /// The same for the junctions, each scenario's arms with `edge` 0 as in the record.
     junction_scenarios: BTreeMap<u32, Scenarios<State>>,
+    /// The claims chosen for the baseline of each street (by uid) whose record keeps a choice.
+    street_claims: BTreeMap<u32, Choice>,
+    /// The same for the junctions.
+    junction_claims: BTreeMap<u32, Choice>,
+}
+
+/// Keeps `claims` under `uid`, or takes away what was kept there for none; always true.
+fn set_or_clear(kept: &mut BTreeMap<u32, Choice>, uid: u32, claims: Option<Choice>) -> bool {
+    match claims {
+        Some(c) => kept.insert(uid, c),
+        None => kept.remove(&uid),
+    };
+    true
 }
 
 /// A street as a record keeps it: its speed left undecided where it is the road's (`today`'s), so that the record
@@ -305,6 +319,12 @@ fn recorded_street(today: &Street, street: Street) -> Street {
 fn read_street(today: &Street, kept: &Street) -> Street {
     let speed = if kept.speed.is_undecided() { today.speed } else { kept.speed };
     Street { source: today.source.clone(), name: today.name.clone(), speed, ..kept.clone() }
+}
+
+/// The scenario called `name` (trimmed, ignoring case) among a place's.
+fn named<'a, T: Clone>(scenarios: &'a Scenarios<T>, name: &str) -> Option<&'a Scenario<T>> {
+    let name = name.trim().to_lowercase();
+    scenarios.iter().find(|s| s.name.trim().to_lowercase() == name)
 }
 
 /// The keys, each kept only where no other place has it: a key two places share would bring back one place's
@@ -791,6 +811,8 @@ impl City {
             took_junctions: BTreeMap::new(),
             street_scenarios: BTreeMap::new(),
             junction_scenarios: BTreeMap::new(),
+            street_claims: BTreeMap::new(),
+            junction_claims: BTreeMap::new(),
         }
     }
 
@@ -825,6 +847,9 @@ impl City {
                 if !records[ri].1.scenarios.is_empty() {
                     self.street_scenarios.insert(uid, records[ri].1.scenarios.clone());
                 }
+                if let Some(claims) = &records[ri].1.claims {
+                    self.street_claims.insert(uid, claims.clone());
+                }
             }
         }
     }
@@ -852,6 +877,9 @@ impl City {
                 self.took_junctions.insert(uid, records[ri].0.clone());
                 if !record.scenarios.is_empty() {
                     self.junction_scenarios.insert(uid, record.scenarios.clone());
+                }
+                if let Some(claims) = &record.claims {
+                    self.junction_claims.insert(uid, claims.clone());
                 }
             }
         }
@@ -894,6 +922,7 @@ impl City {
                 leaving: ids.leaving,
                 street,
                 scenarios: self.street_scenarios.get(&edge).cloned().unwrap_or_default(),
+                claims: self.street_claims.get(&edge).cloned(),
                 import: None,
             },
         ))
@@ -943,7 +972,8 @@ impl City {
             arm.edge = 0;
         }
         let scenarios = self.junction_scenarios.get(&node).cloned().unwrap_or_default();
-        Some((key, JunctionRecord { nodes: self.layout.junction_ids(n, None).nodes, state, arm_streets, scenarios, import: None }))
+        let claims = self.junction_claims.get(&node).cloned();
+        Some((key, JunctionRecord { nodes: self.layout.junction_ids(n, None).nodes, state, arm_streets, scenarios, claims, import: None }))
     }
 
     /// The scenarios of street `edge`, as its record keeps them (none where it keeps none).
@@ -954,6 +984,42 @@ impl City {
     /// The same for the junction at `node` (each arm's `edge` 0, as the record keeps it).
     pub fn junction_scenarios(&self, node: u32) -> Option<&Scenarios<State>> {
         self.junction_scenarios.get(&node)
+    }
+
+    /// The claims chosen for street `edge`'s baseline (`scenario` None) or for one of its scenarios; none where none
+    /// were chosen.
+    pub fn street_claims(&self, edge: u32, scenario: Option<u32>) -> Option<Choice> {
+        match scenario {
+            None => self.street_claims.get(&edge).cloned(),
+            Some(id) => self.street_scenarios.get(&edge)?.get(id)?.claims.clone(),
+        }
+    }
+
+    /// The same for the junction at `node`.
+    pub fn junction_claims(&self, node: u32, scenario: Option<u32>) -> Option<Choice> {
+        match scenario {
+            None => self.junction_claims.get(&node).cloned(),
+            Some(id) => self.junction_scenarios.get(&node)?.get(id)?.claims.clone(),
+        }
+    }
+
+    /// Keeps `claims` as those chosen for street `edge`'s baseline or one of its scenarios. False, changing nothing,
+    /// where the street took no record (its baseline is unedited, so it offers no claim) or has no such scenario.
+    pub fn set_street_claims(&mut self, edge: u32, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        match scenario {
+            None if self.took_streets.contains_key(&edge) => set_or_clear(&mut self.street_claims, edge, claims),
+            None => false,
+            Some(id) => self.street_scenarios.get_mut(&edge).is_some_and(|s| s.set_claims(id, claims).is_ok()),
+        }
+    }
+
+    /// The same for the junction at `node`.
+    pub fn set_junction_claims(&mut self, node: u32, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        match scenario {
+            None if self.took_junctions.contains_key(&node) => set_or_clear(&mut self.junction_claims, node, claims),
+            None => false,
+            Some(id) => self.junction_scenarios.get_mut(&node).is_some_and(|s| s.set_claims(id, claims).is_ok()),
+        }
     }
 
     /// `street` as scenario design of street `edge` is kept: None where the street could not take it as its own
@@ -995,6 +1061,46 @@ impl City {
     /// The same for the junction at `node`.
     pub fn junction_key(&self, node: u32) -> Option<String> {
         self.junction_keys[self.node_index(node)?].clone()
+    }
+
+    /// The street kept under `key`: the inverse of `street_key`.
+    pub fn street_uid(&self, key: &str) -> Option<u32> {
+        self.street_keys.iter().position(|k| k.as_deref() == Some(key)).map(|e| e as u32 + 1)
+    }
+
+    /// The junction kept under `key`: the inverse of `junction_key`.
+    pub fn junction_uid(&self, key: &str) -> Option<u32> {
+        self.junction_keys.iter().position(|k| k.as_deref() == Some(key)).map(node_uid)
+    }
+
+    /// What the place kept under `key` (a street or a junction) is called, as `view` names it, without making the
+    /// view. None where the city has no such place.
+    pub fn place_name(&self, key: &str) -> Option<Said> {
+        if let Some(uid) = self.street_uid(key) {
+            return Some(self.layout.edge_title(uid as usize - 1, &self.streets[&uid]));
+        }
+        let node = self.junction_keys.iter().position(|k| k.as_deref() == Some(key))?;
+        Some(self.layout.node_name(node))
+    }
+
+    /// Every distinct scenario name across the city's places, trimmed, the first spelling of each name (ignoring
+    /// case) kept, sorted ignoring case.
+    pub fn scenario_names(&self) -> Vec<String> {
+        let names = self
+            .street_scenarios
+            .values()
+            .flat_map(|s| s.iter().map(|s| s.name.trim()))
+            .chain(self.junction_scenarios.values().flat_map(|s| s.iter().map(|s| s.name.trim())));
+        let mut seen = std::collections::BTreeSet::new();
+        let mut kept: Vec<String> = names.filter(|n| seen.insert(n.to_lowercase())).map(str::to_string).collect();
+        kept.sort_by_key(|n| n.to_lowercase());
+        kept
+    }
+
+    /// Whether the place kept under `key` (a street or a junction) has a scenario called `name`.
+    pub fn has_scenario(&self, key: &str, name: &str) -> bool {
+        let street = self.street_uid(key).and_then(|uid| self.street_scenarios.get(&uid)).is_some_and(|s| named(s, name).is_some());
+        street || self.junction_uid(key).and_then(|uid| self.junction_scenarios.get(&uid)).is_some_and(|s| named(s, name).is_some())
     }
 
     fn edge_index(&self, uid: u32) -> Option<usize> {
@@ -1200,6 +1306,27 @@ impl City {
 
     /// Everything the map draws, and the state of each place.
     pub fn view(&self, region: usize) -> CityView {
+        self.view_of(region, None)
+    }
+
+    /// `view`, with each street drawn as the design of its scenario called `scenario` (trimmed, ignoring case)
+    /// where it has one, and as it is otherwise. Only the streets' drawing changes: the junctions are as `view`'s,
+    /// a junction being drawn from `junction_editor_in`. `None` is `view`.
+    pub fn view_after(&self, region: usize, scenario: Option<&str>) -> CityView {
+        self.view_of(region, scenario)
+    }
+
+    /// The street `uid` as drawn with the scenario called `scenario`: its design as `street_editor_in` reads it,
+    /// else the street as it is.
+    fn street_in(&self, uid: u32, scenario: Option<&str>) -> std::borrow::Cow<'_, Street> {
+        let design = scenario.and_then(|name| named(self.street_scenarios.get(&uid)?, name));
+        match design {
+            Some(s) => std::borrow::Cow::Owned(read_street(&self.today_streets[&uid], &s.design)),
+            None => std::borrow::Cow::Borrowed(&self.streets[&uid]),
+        }
+    }
+
+    fn view_of(&self, region: usize, scenario: Option<&str>) -> CityView {
         let region = region.min(REGIONS.len() - 1);
         let mut nodes = Vec::new();
         let mut edges = Vec::new();
@@ -1212,7 +1339,7 @@ impl City {
         for (i, e) in self.layout.edges.iter().enumerate() {
             let uid = i as u32 + 1;
             let today = &self.today_streets[&uid];
-            let now = &self.streets[&uid];
+            let now = &*self.street_in(uid, scenario);
             let editor = Editor::from_street(today, now, region).with_frame(self.layout.zone_frame(i)).with_ends(self.street_end_infos(uid, region));
             let v = editor.view();
             let first = Editor::from_street(today, today, region).view();
@@ -1899,6 +2026,103 @@ mod tests {
         s.segments[0].width_mm -= 100;
         s.segments[1].width_mm += 100;
         s
+    }
+
+    fn json<T: Serialize>(v: &T) -> serde_json::Value {
+        serde_json::to_value(v).unwrap()
+    }
+
+    fn widened(city: &City, uid: u32) -> Street {
+        let mut s = city.today_streets[&uid].clone();
+        s.segments[0].width_mm += 100;
+        s.segments[1].width_mm -= 100;
+        s
+    }
+
+    /// Gives street `uid` a scenario called `name` designed as `street`; its id.
+    fn add_scenario(city: &mut City, uid: u32, name: &str, street: Street) -> u32 {
+        city.street_scenarios.entry(uid).or_default().create(name, street).unwrap()
+    }
+
+    #[test]
+    fn view_after_none_is_view() {
+        let mut city = City::new();
+        assert!(city.keep_street(1, narrowed(&city, 1)));
+        assert_eq!(json(&city.view_after(0, None)), json(&city.view(0)));
+    }
+
+    #[test]
+    fn view_after_takes_the_named_scenario_where_a_place_has_it() {
+        let mut city = City::new();
+        assert!(city.keep_street(1, narrowed(&city, 1)));
+        assert!(city.keep_street(2, narrowed(&city, 2)));
+        let wide = widened(&city, 1);
+        let id = add_scenario(&mut city, 1, "Wider", wide);
+        let after = city.view_after(0, Some(" wider "));
+        let base = city.view(0);
+        let stretches = |v: &CityView, uid: u32| json(&v.edges.iter().find(|e| e.uid == uid).unwrap().stretches);
+        let editor = city.street_editor_in(1, 0, Some(id)).unwrap();
+        let expected = json(&editor.view().segments.iter().map(|s| (s.kind, s.width_mm)).collect::<Vec<_>>());
+        let shown = after.edges.iter().find(|e| e.uid == 1).unwrap();
+        assert_ne!(stretches(&after, 1), stretches(&base, 1), "the scenario's design is drawn");
+        assert_eq!(json(&shown.pieces.iter().map(|p| (KINDS.iter().position(|k| k.id == p.kind).unwrap(), p.width_mm)).collect::<Vec<_>>()), expected);
+        assert_eq!(stretches(&after, 2), stretches(&base, 2), "a street without the scenario keeps its baseline");
+        assert_eq!(json(&after.nodes), json(&base.nodes), "junctions are as they are");
+    }
+
+    #[test]
+    fn scenario_names_are_distinct_and_sorted() {
+        let mut city = City::new();
+        let (wide, narrow, other) = (widened(&city, 1), narrowed(&city, 1), widened(&city, 2));
+        add_scenario(&mut city, 1, "b", wide);
+        add_scenario(&mut city, 1, "A", narrow);
+        add_scenario(&mut city, 2, " a ", other);
+        assert_eq!(city.scenario_names(), ["A", "b"]);
+    }
+
+    #[test]
+    fn has_scenario_matches_the_name_trimmed_and_ignoring_case() {
+        let mut city = City::new();
+        let wide = widened(&city, 1);
+        add_scenario(&mut city, 1, "Wider", wide);
+        let key = city.street_key(1).unwrap();
+        assert!(city.has_scenario(&key, " WIDER "));
+        assert!(!city.has_scenario(&key, "narrow"));
+        assert!(!city.has_scenario("no such key", "wider"));
+    }
+
+    #[test]
+    fn a_place_is_named_as_the_view_names_it() {
+        let city = City::new();
+        let view = city.view(0);
+        for e in &view.edges {
+            if let Some(key) = city.street_key(e.uid) {
+                assert_eq!(city.place_name(&key).as_ref(), Some(&e.called));
+            }
+        }
+        for n in view.nodes.iter().filter(|n| n.junction) {
+            if let Some(key) = city.junction_key(n.uid) {
+                assert_eq!(city.place_name(&key).as_ref(), Some(&n.name));
+            }
+        }
+        assert_eq!(city.place_name("no such key"), None);
+    }
+
+    #[test]
+    fn keys_round_trip_to_uids() {
+        let city = City::new();
+        for uid in 1..=city.layout.edges.len() as u32 {
+            if let Some(key) = city.street_key(uid) {
+                assert_eq!(city.street_uid(&key), Some(uid));
+            }
+        }
+        for n in 0..city.layout.nodes.len() {
+            if let Some(key) = city.junction_key(node_uid(n)) {
+                assert_eq!(city.junction_uid(&key), Some(node_uid(n)));
+            }
+        }
+        assert_eq!(city.street_uid("no such key"), None);
+        assert_eq!(city.junction_uid("no such key"), None);
     }
 
     /// Every place of `city` that differs from first laid out, as the store would keep it.

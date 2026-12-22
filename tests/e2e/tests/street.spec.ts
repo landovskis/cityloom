@@ -14,6 +14,7 @@ import {
   pickToEnd,
   pickWhole,
   planBoundaries,
+  showStreetLevel,
   streetLength,
   test,
   tileFrom,
@@ -318,6 +319,27 @@ test.describe("the street editor on a street of the city", () => {
     // where the street came from is in the title block, under every tab: there is no tab of its own
     await expect(page.locator("#title-block #tb-state")).toBeVisible();
     await expect(page.locator("#t-provenance")).toHaveCount(0);
+  });
+
+  test("the Headline numbers tab shows what an edit lets the design claim, and keeps the advocate's words", async ({
+    page,
+  }) => {
+    await page.locator("#t-claims").click();
+    await expect(page.locator("#claims-slot")).toContainText(
+      "Nothing here has changed yet, so there is nothing to claim.",
+    );
+    await showStreetLevel(page);
+    const speed = page.locator("#speed-limit");
+    await speed.selectOption((await speed.inputValue()) === "30" ? "40" : "30");
+    const chosen = page.locator("#claims-slot ol.claims-chosen > li");
+    await expect(chosen).toHaveCount(1);
+    await expect(chosen.first()).toContainText(/Speed limit goes from .+ to .+\./);
+    await expect(page.locator("#claim-drop-speed")).toBeVisible();
+    await page.locator("#claim-note-speed").fill("Slower past the school");
+    await page.locator("#claim-note-speed").blur();
+    await page.reload();
+    await page.locator("#t-claims").click();
+    await expect(page.locator("#claim-note-speed")).toHaveValue("Slower past the school");
   });
 
   test("an Atlas measure is arranged on a street it suits, and the change can be undone", async ({ page }) => {

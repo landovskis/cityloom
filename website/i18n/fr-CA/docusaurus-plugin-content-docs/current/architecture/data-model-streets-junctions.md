@@ -499,8 +499,11 @@ erDiagram
   JunctionRecord ||--o{ ArmStreet : "arm_streets (par uid de branche)"
   Scenario }o--o| Street : "design (d’une rue)"
   Scenario }o--o| State : "design (d’une jonction)"
+  StreetRecord ||--o| Choice : "claims (ceux de la référence)"
+  JunctionRecord ||--o| Choice : "claims (ceux de la référence)"
+  Scenario ||--o| Choice : "claims"
   Edits {
-    u32 version "au plus NEWEST, 24"
+    u32 version "au plus NEWEST, 25"
   }
   StreetRecord {
     i64 ways "ensemble d’id de chemins OSM"
@@ -521,6 +524,9 @@ erDiagram
     u32 id "unique dans son lieu"
     string name "60 caractères au plus"
   }
+  Choice {
+    json chosen "64 chiffres au plus, en ordre"
+  }
 ```
 
 - `Edits` : le document, ses enregistrements indexés par clé de lieu (voir plus bas).
@@ -535,6 +541,11 @@ erDiagram
   une `Street` dans l’enregistrement d’une rue, un `State` dans celui d’une jonction. Un lieu conserve au plus
   `MAX_SCENARIOS` (8) scénarios; les noms sont épurés de leurs espaces de début et de fin, ont au plus
   `MAX_NAME_CHARS` (60) caractères et sont uniques sans égard à la casse. `scenarios` est absent quand il n’y en a pas.
+- `Choice` (`shared/claims.rs`) : les chiffres clés que la personne qui défend le projet a choisis pour un
+  aménagement, dans leur ordre, chacun la clé d’un chiffre (son genre et, pour une jonction, la branche dont il parle) et
+  une note de 140 caractères au plus. Celui de la référence est le `claims` de l’enregistrement, celui d’un scénario son
+  propre `claims`; dupliquer un scénario le copie, un nouveau scénario n’en a pas. `claims` est absent quand aucun choix
+  n’a été fait. Un chiffre qui ne tient plus reste dans le choix, caché jusqu’à ce qu’il tienne de nouveau.
 
 L’aménagement qu’affiche une page est choisi à chaque chargement de la page et n’est pas conservé; la carte et le
 rapport lisent la référence.
@@ -576,12 +587,12 @@ Le réseau et le document des modifications ont chacun une version :
   sous la forme `<checksum>+i<N>` (`with_importer`, `importer_of`). Les types du réseau sont conservés tels qu’ils sont
   écrits, si bien qu’en changer un est une décision sur `IMPORTER_VERSION`.
 - La `version` du document des modifications (`city/edits.rs`) est `VERSION` (5) pour un document qui n’a aucune des
-  fonctionnalités venues après. Chaque fonctionnalité a sa propre version, jusqu’à `SOURCE_VERSION` (25), qui est
+  fonctionnalités venues après. Chaque fonctionnalité a sa propre version, jusqu’à `CLAIMS_VERSION` (26), qui est
   `NEWEST` : `ZONES_VERSION` 6, `SPEED_VERSION` 7, `CURB_VERSION` 8, `STOP_VERSION` 9, `SIGNAL_VERSION` 10,
   `GREEN_VERSION` 11, `CALMING_VERSION` 12, `ZONE_SPEED_VERSION` 13, `CHICANE_VERSION` 14, `FILTER_VERSION` 15,
   `SCENARIO_VERSION` 16, `IMPORT_STAMP_VERSION` 17, `CALLS_VERSION` 18, `DETECTION_VERSION` 19, `ACTUATION_VERSION` 20,
-  `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22, `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24 et `SOURCE_VERSION` 25 (une rue marquée `pieces_sourced`, ou un élément avec sa
-  `source` OpenStreetMap). Le document est écrit à
+  `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22, `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24, `SOURCE_VERSION` 25 (une rue marquée `pieces_sourced`, ou un élément avec sa
+  `source` OpenStreetMap) et `CLAIMS_VERSION` 26. Le document est écrit à
   la version qu’exige son contenu (`Edits::written_version`), si bien qu’une version du logiciel qui ne connaît pas une
   fonctionnalité laisse tel quel un document qui la contient. Les versions 4 à `NEWEST` sont lues; un document plus
   récent n’est ni lu ni écrasé.

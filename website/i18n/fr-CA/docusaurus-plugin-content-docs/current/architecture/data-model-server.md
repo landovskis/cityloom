@@ -5,7 +5,7 @@ sidebar_label: "Modèle de données : serveur"
 
 # Modèle de données : la base de données du serveur
 
-Cette page décrit le schéma Postgres de `cityloom_server` tel que le laissent les migrations `0001` à `0006`
+Cette page décrit le schéma Postgres de `cityloom_server` tel que le laissent les migrations `0001` à `0007`
 (`crates/cityloom_server/migrations/`). Le serveur les exécute au démarrage. Les chemins ci-dessous sont relatifs à
 `crates/cityloom_server/`. L’endroit où le serveur et sa base de données fonctionnent est décrit dans
 [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigateur, dans
@@ -74,7 +74,8 @@ identité dans une seule transaction, et `remove_identity` refuse de retirer la 
 
 Les contraintes de vérification :
 
-- `work.kind` est l’un de `street`, `junction`, `rule`, `area`, `project`, `milestone` et `standards`.
+- `work.kind` est l’un de `street`, `junction`, `rule`, `area`, `project`, `milestone`,
+  `presentation`, `photo` et `standards`.
 - `work.key` compte de 1 à 200 caractères.
 - Une ligne de `work` est soit supprimée sans contenu, soit non supprimée avec un contenu.
 - `shares.lookup` compte 32 octets.
@@ -96,7 +97,9 @@ Des migrations ultérieures ont modifié les tables de migrations antérieures 
   `work_kind_check` : la première ajoute le genre `project`, la seconde le genre `milestone`.
 - `0006_share_bounds.sql` supprime l’index `shares_user` que créait `0005_shares.sql`, et ajoute `shares_user_created`
   et `shares_live`.
-- `0007_work_standards_kind.sql` supprime et ajoute de nouveau `work_kind_check`, en y ajoutant le genre `standards`.
+- `0007_work_presentation_photo_kinds.sql` supprime et ajoute de nouveau `work_kind_check`, avec les genres
+  `presentation` et `photo`.
+- `0008_work_standards_kind.sql` supprime et ajoute de nouveau `work_kind_check`, en y ajoutant le genre `standards`.
 
 ## Clés et secrets
 
@@ -174,17 +177,19 @@ navigateur; un enregistrement `project` est l’entrée du projet dans `cityloom
 (`crates/cityloom_editor/src/sync/local.rs`). Les deux sont décrits dans
 [Modèle de données : projets](./data-model-projects.md#toutes-les-clés-que-garde-le-navigateur) :
 
-| `kind`      | Le document du navigateur                                  | `key`                     |
-| ----------- | ---------------------------------------------------------- | ------------------------- |
-| `street`    | Une rue de la section `streets` de `cityloom-edits`        | La clé de la rue          |
-| `junction`  | Une jonction de la section `junctions` de `cityloom-edits` | La clé de la jonction     |
-| `rule`      | Une règle de zone de `cityloom-restrictions`               | L’identifiant de la règle |
-| `area`      | `cityloom-area`, envoyé comme `{"query": …}`               | `current`                 |
-| `milestone` | Un jalon de `cityloom-milestones`                          | L’identifiant du jalon    |
-| `standards` | `cityloom-project-standards`, le profil du projet          | `current`                 |
-| `project`   | L’entrée du projet dans `cityloom-projects`                | L’identifiant du projet   |
+| `kind`         | Le document du navigateur                                                                    | `key`                     |
+| -------------- | -------------------------------------------------------------------------------------------- | ------------------------- |
+| `street`       | Une rue de la section `streets` de `cityloom-edits`                                          | La clé de la rue          |
+| `junction`     | Une jonction de la section `junctions` de `cityloom-edits`                                   | La clé de la jonction     |
+| `rule`         | Une règle de zone de `cityloom-restrictions`                                                 | L’identifiant de la règle |
+| `area`         | `cityloom-area`, envoyé comme `{"query": …}`                                                 | `current`                 |
+| `milestone`    | Un jalon de `cityloom-milestones`                                                            | L’identifiant du jalon    |
+| `presentation` | `cityloom-presentation`, le document entier                                                  | `current`                 |
+| `photo`        | Une photo de la présentation : le serveur accepte le genre, l’éditeur n’en envoie pas encore | L’identifiant de la photo |
+| `standards`    | `cityloom-project-standards`, le profil du projet                                            | `current`                 |
+| `project`      | L’entrée du projet dans `cityloom-projects`                                                  | L’identifiant du projet   |
 
-- `key` est la clé de transmission. Pour `street`, `junction`, `rule`, `area`, `milestone` et `standards`, un enregistrement du
+- `key` est la clé de transmission. Pour `street`, `junction`, `rule`, `area`, `milestone`, `presentation`, `photo` et `standards`, un enregistrement du
   premier projet, dont l’identifiant est `first`, garde sa clé nue, et un enregistrement de tout autre projet a
   `<project>:<key>` (`crates/cityloom_editor/src/shared/project_id.rs`). La clé d’un enregistrement `project` est
   l’identifiant même du projet, pour tout projet. Une clé compte de 1 à 200 caractères parmi les lettres, les chiffres

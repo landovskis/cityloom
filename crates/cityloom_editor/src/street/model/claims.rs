@@ -15,8 +15,9 @@ pub fn claims(before: &View, before_street: &Street, after: &View, after_street:
     let checks: Vec<CheckRead> = after.checks.iter().map(|c| (c.id, c.ok, c.profile_figures.as_slice())).collect();
     let claim = |kind: ClaimKind, said: Said, rules: Vec<&'static str>| judged(ClaimKey::of(kind), said, rules, &checks);
     let mut out = Vec::new();
-    if before.speed_kmh != after.speed_kmh {
-        let said = Said::new("claim-speed").with("before", speed(before.speed_kmh)).with("after", speed(after.speed_kmh));
+    // the street's own limit: a stretch's own is no claim of the whole street
+    if before.street_speed_kmh != after.street_speed_kmh {
+        let said = Said::new("claim-speed").with("before", speed(before.street_speed_kmh)).with("after", speed(after.street_speed_kmh));
         out.push(claim(ClaimKind::Speed, said, Vec::new()));
     }
     let changed: Vec<Said> = RAISED
@@ -71,10 +72,10 @@ fn share_mm(v: &View, mode: Mode) -> i32 {
     v.outcomes.share.iter().find(|s| s.mode == mode).map_or(0, |s| s.mm)
 }
 
-/// The width of the parking and loading lanes, by each piece's own kind (not the one it takes at the time of day
-/// the view is drawn at), as the width table counts the modes.
+/// The width of the parking and loading lanes at the time of day the view is drawn at, as the width table measures
+/// every mode then: a piece that is another lane at that time is that lane.
 fn parking_mm(segments: &[SegView]) -> i32 {
-    segments.iter().filter(|s| matches!(KINDS[s.base_kind].id, "parking" | "loading")).map(|s| s.width_mm).sum()
+    segments.iter().filter(|s| matches!(KINDS[s.kind].id, "parking" | "loading")).map(|s| s.width_mm).sum()
 }
 
 /// `mm` as a whole percentage of `total_mm`, rounded as the width table rounds it.
@@ -188,11 +189,11 @@ mod tests {
     }
 
     #[test]
-    fn a_lane_that_changes_with_the_clock_is_measured_as_its_own_kind() {
+    fn a_lane_that_changes_with_the_clock_is_measured_as_what_it_is_at_noon() {
         let mut s = Street::sample(0, Side::Right);
         let park = piece(&mut s, "parking");
         let travel = kind_index("travel").unwrap();
-        // A rush-hour lane over the noon the views are drawn at: the piece is still parking.
+        // A window over the noon the views are drawn at: then the piece is a lane of travel.
         s.segments[park].variants.push(crate::street::model::Variant {
             kind: travel,
             material: KINDS[travel].materials[0],
@@ -202,7 +203,25 @@ mod tests {
             days: None,
         });
         let c = claims_of(&s);
-        assert!(c.is_empty(), "a window alone changes no width: {:?}", kinds(&c));
+        assert_eq!(kinds(&c), [ClaimKind::Driving, ClaimKind::Parking], "measured at noon, as the width table measures every mode");
+    }
+
+    #[test]
+    fn a_parking_lane_that_is_a_bus_lane_at_noon_takes_nothing_from_driving() {
+        let mut s = Street::sample(0, Side::Right);
+        let park = piece(&mut s, "parking");
+        let bus = kind_index("bus").unwrap();
+        s.segments[park].variants.push(crate::street::model::Variant {
+            kind: bus,
+            material: KINDS[bus].materials[0],
+            direction: Some(0),
+            from_min: 11 * 60,
+            to_min: 14 * 60,
+            days: None,
+        });
+        let c = claims_of(&s);
+        assert!(!kinds(&c).contains(&ClaimKind::Driving), "no lane of travel changed: {:?}", kinds(&c));
+        assert!(kinds(&c).contains(&ClaimKind::Transit) && kinds(&c).contains(&ClaimKind::Parking), "at noon it is a bus lane, not parking: {:?}", kinds(&c));
     }
 
     #[test]

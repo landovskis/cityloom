@@ -75,6 +75,7 @@ ui-checks-all-pass =
        *[other] Les { $n } vérifications réussissent.
     }
 ui-tab-changes = Modifications
+ui-tab-claims = Chiffres clés
 ui-key-shift = Maj
 ui-key-ctrl = Ctrl
 ui-key-enter = Entrée

@@ -2,6 +2,7 @@
 //! it changes, and keeping what is made in the city. The views read its view and
 //! send it what the person does.
 
+pub mod claims;
 pub mod compare;
 pub mod keys;
 pub mod text;
@@ -49,6 +50,12 @@ pub struct JunctionVm {
     offers_scenarios: bool,
     /// The design shown as last opened or kept (as `StreetVm`'s): a write of the same design changes nothing.
     kept_design: std::cell::RefCell<State>,
+    /// The junction as imported, worked out once when the page opened: the Before its claims are made against. None for
+    /// a junction that is not of the city, which offers no claim.
+    today: Option<JView>,
+    /// The headline claims chosen for the design shown, as the city keeps them (`shared::claims_page`).
+    claims: crate::shared::claims_page::ClaimsState,
+    me: std::rc::Weak<JunctionVm>,
 }
 
 /// A conflict of the signal plan: its phase's place, the phase's street, and what meets.
@@ -77,7 +84,8 @@ impl JunctionVm {
     /// A junction to edit, saying what it says in the language of `i18n`. Bound to a place in the
     /// city, what is made is written back to it; otherwise it is a sandbox.
     pub fn new(ports: Ports, i18n: Rc<I18n>, junction: Junction, binding: Option<CityBinding>) -> Rc<JunctionVm> {
-        Rc::new_cyclic(|me: &std::rc::Weak<JunctionVm>| {
+        let today = binding.as_ref().and_then(|b| b.junction_editor_today()).map(|j| j.view());
+        let vm = Rc::new_cyclic(|me: &std::rc::Weak<JunctionVm>| {
             let keeper = binding.is_some().then(|| {
                 let (keep, told) = (me.clone(), me.clone());
                 Keeper::new(
@@ -108,8 +116,13 @@ impl JunctionVm {
                 passes: Default::default(),
                 scenarios,
                 offers_scenarios,
+                today,
+                claims: Default::default(),
+                me: me.clone(),
             }
-        })
+        });
+        vm.reload_claims(None);
+        vm
     }
 
     // ---- what the views read ----
@@ -210,6 +223,7 @@ impl JunctionVm {
         let r = self.core.edit(f);
         if let Some(k) = &self.keeper {
             k.touch();
+            self.watch_claims();
         }
         r
     }
@@ -556,6 +570,8 @@ impl JunctionVm {
         // As the street's: a later edit still waiting in the keeper is written first and wins.
         self.flush();
         scenario_actions::refresh(self);
+        // the choice of claims travels with the record, and may have changed alone
+        self.reload_claims(self.scenarios.active_now());
         // The scenario shown, as the city now keeps it; the baseline where it is gone (deleted elsewhere).
         let shown = self.scenarios.active_now();
         let Some(mut fresh) = self.open_design(shown) else {
@@ -858,6 +874,7 @@ impl ScenarioPage for JunctionVm {
         }
         *self.kept_design.borrow_mut() = fresh.snapshot();
         self.core.edit(|j| *j = fresh);
+        self.reload_claims(id);
         true
     }
 

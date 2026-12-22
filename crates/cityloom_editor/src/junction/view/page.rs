@@ -102,6 +102,13 @@ pub fn Fit(vm: Rc<JunctionVm>) -> impl IntoView {
     }
 }
 
+/// The junction's headline claims, chosen, ordered and worded by the advocate (`shared::claims_view`).
+#[component]
+pub fn Claims(vm: Rc<JunctionVm>) -> impl IntoView {
+    let host: Rc<dyn crate::shared::claims::ClaimsHost> = vm;
+    view! { <crate::shared::claims_view::ClaimsPanel host=host/> }
+}
+
 /// The place's scenarios: which design is shown, and the actions on them (`shared::scenarios_view`).
 #[component]
 pub fn Scenarios(vm: Rc<JunctionVm>) -> impl IntoView {

@@ -5,7 +5,8 @@
 /// Gives the focus to the element `id` on the next animation frame, once the page has drawn what a press changed. Not
 /// if the person has moved the focus on to another control in between (typed in the search, say): only while it is
 /// still where it was when this was called, or has fallen to the page with the control pressed.
-pub fn after_press(id: &'static str) {
+pub fn after_press(id: impl Into<std::borrow::Cow<'static, str>>) {
+    let id = id.into();
     #[cfg(target_arch = "wasm32")]
     {
         use leptos::prelude::{document, request_animation_frame};
@@ -17,13 +18,18 @@ pub fn after_press(id: &'static str) {
             if moved_on(doc.active_element().as_ref(), pressed.as_ref(), |el| el.tag_name() == "BODY") {
                 return;
             }
-            if let Some(el) = doc.get_element_by_id(id).and_then(|el| el.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
+            if let Some(el) = doc.get_element_by_id(&id).and_then(|el| el.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
                 let _ = el.focus();
             }
         });
     }
     #[cfg(not(target_arch = "wasm32"))]
     let _ = id;
+}
+
+/// `after_press` for an element whose id is made at run time.
+pub fn after_press_to(id: String) {
+    after_press(id);
 }
 
 /// Whether the person has moved the focus on: it is now on an element (`now`) that is neither the page (`is_page`) nor

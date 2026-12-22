@@ -29,7 +29,9 @@ pub enum Kind {
     Area,
     Project,
     Milestone,
-    /// The standards profile a project is checked against (migration `0007_work_standards_kind.sql`).
+    Presentation,
+    Photo,
+    /// The standards profile a project is checked against (migration `0008_work_standards_kind.sql`).
     Standards,
 }
 
@@ -42,6 +44,8 @@ impl Kind {
             Kind::Area => "area",
             Kind::Project => "project",
             Kind::Milestone => "milestone",
+            Kind::Presentation => "presentation",
+            Kind::Photo => "photo",
             Kind::Standards => "standards",
         }
     }
@@ -54,6 +58,8 @@ impl Kind {
             "area" => Kind::Area,
             "project" => Kind::Project,
             "milestone" => Kind::Milestone,
+            "presentation" => Kind::Presentation,
+            "photo" => Kind::Photo,
             "standards" => Kind::Standards,
             _ => return None,
         })

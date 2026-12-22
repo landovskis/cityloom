@@ -11,7 +11,7 @@ exécutent sont dans la [vue d’ensemble](index.md).
 
 `.github/workflows/presubmit.yml` s’exécute pour chaque demande de fusion, avec `RUSTFLAGS=-D warnings` : un nouvel
 avertissement du compilateur le fait donc échouer. Un changement qui ne touche que la documentation (`website/**`,
-`docs/**`, `**/*.md`, `LICENSE*`) ne le démarre pas.
+`docs/**`, `**/*.md`, `LICENSE*`) n’exécute que sa tâche Format : `changes` saute les autres, et `CI` réussit.
 
 Sa tâche `changes` exécute `scripts/ci/ci_changes.py`, qui décide de ce qui s’exécute d’après les fichiers que change la
 demande de fusion :
@@ -43,7 +43,8 @@ documentation pour le test des pages d’Architecture, et partout où une person
 
 ## Flux de postvérification
 
-`.github/workflows/postsubmit.yml` s’exécute à chaque poussée sur `main` (avec le même `paths-ignore`) et à la main. Il
+`.github/workflows/postsubmit.yml` s’exécute à chaque poussée sur `main` (mais pas pour un changement
+qui ne touche que la documentation) et à la main. Il
 exécute toutes les vérifications et toutes les spécifications, le niveau de l’interface en six partitions Playwright,
 et le niveau de bout en bout par `scripts/e2e-archive.sh`. Il fixe aussi `RUSTFLAGS=-D warnings`, et ses exécutions ne
 sont jamais annulées. Sa tâche `All checks` échoue quand une tâche a échoué ou a été annulée, et le déploiement
@@ -74,8 +75,8 @@ placé d’un côté par la demande de fusion qui l’ajoute.
 `.github/workflows/docs.yml` s’exécute quand un changement touche `website/**`, le flux de travail, l’image de la
 documentation (construite par `landovskis/build`) ou `images.yml`. Il vérifie `website/` avec Prettier (depuis
 `tests/e2e/`), puis construit le site dans les deux langues; un lien ou une ancre brisé fait échouer la construction. Il
-publie le site sur GitHub Pages depuis `main`. Un changement à `docs/**` ou à un `*.md` hors de `website/` ne démarre
-aucun flux de travail.
+publie le site sur GitHub Pages depuis `main`. Un changement à `docs/**` ou à un `*.md` hors de `website/` ne le
+démarre pas.
 
 ## Où les tâches s’exécutent
 
@@ -95,14 +96,18 @@ s’exécutent directement sur l’exécuteur (runner).
 
 ## SonarCloud
 
-`.github/workflows/sonar.yml` s’exécute pour les demandes de fusion et sur `main`, avec le même `paths-ignore`. Il
+`.github/workflows/sonar.yml` s’exécute pour les demandes de fusion et sur `main`, mais pas pour un
+changement qui ne touche que la documentation. Il
 exécute `just sonar-reports` : la couverture des tests sur l’hôte (sans `cityloom_server`) et les constats de Clippy
 avec `--cap-lints warn`. Il n’a pas de `-D warnings`.
 
 ## Ce qui doit réussir avant une fusion
 
 - **`CI`**, la dernière tâche du flux de prévérification. Elle échoue quand une tâche a échoué ou a été annulée, et
-  laisse passer celles que `changes` a sautées.
+  laisse passer celles que `changes` a sautées. C’est la seule vérification que `main` exige : l’ensemble de règles
+  `Main` du dépôt refuse une fusion sans elle, ou depuis une branche qui n’est pas à jour avec `main`, et personne ne le
+  contourne. C’est pourquoi le flux de prévérification démarre pour chaque demande de fusion : une demande qui ne le
+  démarrerait pas ne pourrait jamais être fusionnée.
 - **SonarCloud.** Son analyse ne fait pas partie de `CI`, et GitHub ne l’exige pour aucune fusion. L’agent
   d’intégration (`.claude/agents/integrate.md`) attend la vérification `SonarCloud analysis` sur la demande de fusion
   d’intégration d’un lot chaque fois que le flux de travail s’exécute pour elle (un changement qui dépasse la
@@ -118,6 +123,9 @@ avec `--cap-lints warn`. Il n’a pas de `-D warnings`.
   `.claude/**`) n’exige aucune nouvelle version, et la tâche est sautée. Une modification de la seule description ne
   démarre aucune exécution. `scripts/check-version.sh --pull-request` exige :
   - pour une branche `integration/*`, une version supérieure à celle de la base;
+  - pour une branche `dependabot/*`, la version de la base, quoi que dise sa description (Dependabot n’écrit aucune
+    ligne `Release:`; pour fusionner dans un lot une demande qui touche le code du produit, une personne ajoute d’abord
+    la ligne);
   - sinon, pour une demande de fusion dont la description a une ligne `Release:`, la version de la base (des lignes à
     deux niveaux différents échouent);
   - sinon, une version supérieure à celle de la base.
@@ -127,7 +135,7 @@ avec `--cap-lints warn`. Il n’a pas de `-D warnings`.
   selon le niveau le plus élevé qu’elles demandent (il écarte celle qui demande `major` ou qui est en conflit avec une
   autre du lot), exécute `just test` et `just format-check`, et ouvre une seule demande de fusion d’intégration vers
   `main`. Il fusionne celle-ci avec un commit de fusion, seulement quand chaque vérification a réussi ou a été sautée
-  (aucune n’est nécessaire pour la documentation hors de `website/`), que GitHub indique `CLEAN` et que la dernière
+  (`CI` en fait toujours partie), que GitHub indique `CLEAN` et que la dernière
   exécution de Postsubmit sur `main` a réussi. Juste avant, il relit chaque demande de fusion, et reconstruit le lot
   sans celle où des modifications sont demandées ou dont la tête a changé. Un test, une vérification du formatage ou une
   vérification de l’intégration continue en échec ne fusionne rien. L’agent de déploiement (`.claude/agents/deploy.md`)

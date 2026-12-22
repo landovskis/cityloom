@@ -380,6 +380,9 @@ struct State {
 
 pub use crate::standards::model::SPEED_CHOICES;
 
+/// The time of day a page opens on, in minutes after midnight: noon.
+pub const DEFAULT_TIME_MIN: i32 = 12 * 60;
+
 #[derive(Clone)]
 pub struct Editor {
     /// What the street is called, where it has a name of its own.
@@ -529,7 +532,7 @@ impl Editor {
             street_name: now.name.clone(),
             source: now.source.clone(),
             region,
-            time_min: 12 * 60,
+            time_min: DEFAULT_TIME_MIN,
             states: vec![State {
                 label: Said::new("street-today"),
                 content: Content::of(&today),
@@ -1452,6 +1455,15 @@ impl Editor {
     /// neither is known.
     pub(super) fn street_length_mm(&self) -> Option<i32> {
         self.states[self.cursor].content.length_mm.or(self.frame.map(|f| f.length_mm))
+    }
+
+    /// The view the street is read at by what speaks of the whole design (its claims, the report): its first stretch,
+    /// at the time of day a page opens on, whichever stretch and time the page now shows.
+    pub fn default_view(&self) -> View {
+        let mut e = self.clone();
+        e.follow_zone(0);
+        e.time_min = DEFAULT_TIME_MIN;
+        e.view()
     }
 
     pub fn view(&self) -> View {

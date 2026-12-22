@@ -212,6 +212,7 @@ mod tests {
             .iter()
             .flat_map(|b| match b {
                 Block::Heading { text, .. } | Block::Paragraph { text } => vec![text.clone()],
+                Block::List { items } => items.clone(),
                 Block::Table { caption, head, rows } => std::iter::once(caption.clone()).chain(head.clone()).chain(rows.concat()).collect(),
                 Block::Figures { .. } => vec![],
             })

@@ -1,9 +1,9 @@
 name: SonarCloud
 
 # A change to documentation alone is not analysed (the unit tests and the coverage it would report are unchanged).
-# No check is required on main and this one is not part of the `CI` job, so a path filter is safe. The integrate agent
+# main does not require this check and it is not part of the `CI` job, so a path filter is safe. The integrate agent
 # (.claude/agents/integrate.md, step 6.1) waits for this check on exactly the batches this list lets through. The list is
-# presubmit.yml's and postsubmit.yml's and the `docs` rule of scripts/ci/spec-map.json (scripts/include/tests/test_ci_changes.py checks it).
+# postsubmit.yml's and the `docs` rule of scripts/ci/spec-map.json (scripts/include/tests/test_ci_changes.py checks it).
 on:
   push:
     branches: [main]
@@ -40,8 +40,11 @@ env:
 jobs:
   sonar:
     name: SonarCloud analysis
-    # A pull request from a fork gets no secrets, so it cannot be analysed.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # A pull request from a fork gets no secrets, nor does a run Dependabot started, so neither can be analysed. What
+    # Dependabot changed is analysed once a person's run holds it: a batch's integration pull request, or main.
+    if: >-
+      github.actor != 'dependabot[bot]' &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-26.04
     timeout-minutes: 40
     steps:

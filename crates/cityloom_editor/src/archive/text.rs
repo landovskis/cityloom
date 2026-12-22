@@ -29,6 +29,8 @@ pub struct Differences {
     pub streets: usize,
     pub junctions: usize,
     pub rules: usize,
+    /// Whether the presentation differs.
+    pub presentation: bool,
     /// The sentence naming the project's standards profile and the archive's, when they differ (CLM-113).
     pub profile: Option<crate::shared::said::Said>,
 }
@@ -41,7 +43,8 @@ impl Differences {
             match e.kind {
                 Kind::Street => d.streets += 1,
                 Kind::Junction => d.junctions += 1,
-                Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Standards => d.rules += 1,
+                Kind::Presentation => d.presentation = true,
+                Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Photo | Kind::Standards => d.rules += 1,
             }
         }
         d
@@ -101,5 +104,7 @@ pub fn differences_summary(i18n: &I18n, d: &Differences, watched: bool) -> Strin
 }
 
 pub fn differences_detail(i18n: &I18n, d: &Differences) -> String {
-    i18n.tr("archive-confirm-detail", &Args::new().num("streets", d.streets as i64).num("junctions", d.junctions as i64).num("rules", d.rules as i64))
+    let args = Args::new().num("streets", d.streets as i64).num("junctions", d.junctions as i64).num("rules", d.rules as i64);
+    let detail = i18n.tr("archive-confirm-detail", &args);
+    if d.presentation { format!("{detail} {}", i18n.tr("archive-confirm-presentation", &Args::new())) } else { detail }
 }

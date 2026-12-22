@@ -234,6 +234,9 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
             snapshot: Default::default(),
         };
         crate::timeline::store::MilestoneStore::new(scoped(&storage, &p.id)).create(milestone).unwrap();
+        crate::presentation::store::PresentationStore::new(scoped(&storage, &p.id))
+            .change_in(crate::shared::i18n::Locale::En, |d| d.set_title("Walk"))
+            .unwrap();
         assert!(CityStore::choose(&*scoped(&storage, &p.id), &crate::place::area::default_area()));
     }
     // A junction known only to the sync document (its own document no longer holds it): marked deleted too.
@@ -245,6 +248,7 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
         wire(Kind::Street, &keys[0]),
         wire(Kind::Rule, "r1"),
         wire(Kind::Milestone, "m1"),
+        wire(Kind::Presentation, "current"),
         wire(Kind::Area, "current"),
         wire(Kind::Junction, "n7"),
         Id::new(Kind::Project, &a.id),
@@ -254,12 +258,19 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
         assert_eq!(e.edited_at, crate::sync::model::stamp(5_000), "{id:?}");
     }
     let other = |kind: Kind, key: &str| Id::new(kind, &crate::shared::project_id::wire_key(&b.id, key));
-    for id in [other(Kind::Street, &keys[1]), other(Kind::Rule, "r1"), other(Kind::Milestone, "m1"), other(Kind::Area, "current")] {
+    for id in [
+        other(Kind::Street, &keys[1]),
+        other(Kind::Rule, "r1"),
+        other(Kind::Milestone, "m1"),
+        other(Kind::Presentation, "current"),
+        other(Kind::Area, "current"),
+    ] {
         assert!(!entry_of(&storage, &id).unwrap_or_else(|| panic!("{id:?} has an entry")).deleted, "{id:?}");
     }
     let listed = crate::sync::local::ids(&(storage.clone() as Rc<dyn Storage>));
     assert!(listed.iter().all(|id| !id.key.starts_with(&format!("{}:", a.id))), "{listed:?}");
     assert!(listed.contains(&other(Kind::Street, &keys[1])));
+    assert!(listed.contains(&other(Kind::Presentation, "current")));
 }
 
 /// A first-project key starting with another project's id (an older build's tab kept a pulled `p-abc:` record under
@@ -1302,6 +1313,23 @@ mod context {
         assert_eq!(ProjectStore::new(t.ports.storage.clone()).last_opened(), None, "a copy is not remembered as the person's project opened last");
         *t.page.path.borrow_mut() = "/map.html?project=p1".into();
         assert!(!open_page(t.ports.clone()).unwrap().storage.read_only(), "the person's own projects are written as ever");
+    }
+
+    /// "Edit a copy" takes the shared design's presentation with it, and sends it as the person's own (CLM-125).
+    #[test]
+    fn editing_a_copy_keeps_its_presentation() {
+        use crate::presentation::store::{PRESENTATION_KEY, RECORD};
+        let t = two_projects();
+        let doc = "{\"version\":1,\"title\":\"Rachel\",\"later\":true}";
+        let area = crate::place::area::default_area().to_query();
+        let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, doc)]).unwrap();
+        let forked = crate::project::copies::fork(&t.ports.storage, &copy).unwrap();
+        assert_eq!(t.storage.recall(&format!("{PRESENTATION_KEY}@{}", forked.id)).as_deref(), Some(doc));
+        let id = Id { kind: Kind::Presentation, key: format!("{}:{RECORD}", forked.id) };
+        assert!(
+            crate::sync::model::open(&*t.ports.storage).is_some_and(|doc| doc.entry(&id).is_some_and(|e| e.pending)),
+            "the fork's presentation waits to be sent"
+        );
     }
 
     /// One question says whether a page shows its project only to read, for the storage the page gets and for the shell's

@@ -517,9 +517,10 @@ impl Run {
             self.skip(remote.rev);
             return Applied::Left;
         }
-        // A record this build cannot keep (a newer build's profile document) is left alone the same way: failing it
-        // would stop every run before its push.
-        if !remote.deleted && remote.body.as_ref().is_some_and(|body| !local::readable(id.kind, body)) {
+        // A live record this build cannot keep (`local::keeps`: a photo, a newer build's presentation or profile) is left
+        // alone the same way: not adopted, so it is pulled again after an update, and not a failure, which would stop
+        // every run before its push.
+        if !remote.deleted && remote.body.as_ref().is_some_and(|body| !local::keeps(&id, body)) {
             self.skip(remote.rev);
             self.newer.set(true);
             return Applied::Left;

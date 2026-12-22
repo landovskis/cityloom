@@ -1,6 +1,6 @@
-//! The street page's notes: the shell's tray (`shell::tray`) with the street's three tabs, each a function giving its
+//! The street page's notes: the shell's tray (`shell::tray`) with the street's four tabs, each a function giving its
 //! tab and its panel together. The panels hold the empty slots `mount_street_page` fills next (the Last change card,
-//! the width and capacity tables, the goals, the checks, the changes, the title block), so it is mounted first.
+//! the width and capacity tables, the goals, the checks, the changes, the claims, the title block), so it is mounted first.
 
 use std::rc::Rc;
 
@@ -8,7 +8,7 @@ use design_system_cityloom::{StatusTone, TabCount, TabItem};
 use leptos::prelude::*;
 
 use crate::shared::i18n::I18n;
-use crate::shell::tray::{TrayPage, Words, changes_page, checks_page, tr};
+use crate::shell::tray::{TrayPage, Words, changes_page, checks_page, claims_page, tr};
 use crate::street::view::notes::{failing, failing_text};
 use crate::street::vm::StreetVm;
 use crate::street::vm::watch::SheetWatch;
@@ -18,7 +18,7 @@ pub fn StreetNotes(vm: Rc<StreetVm>, chosen: RwSignal<String>) -> impl IntoView 
     let i18n: Rc<I18n> = vm.i18n().clone();
     let words = StoredValue::new_local(i18n.clone());
     let signal = move |key: &'static str| Signal::derive(tr(words, key));
-    let pages = vec![impact(words), checks(words, SheetWatch::new(vm)), changes(words)];
+    let pages = vec![impact(words), checks(words, SheetWatch::new(vm)), changes(words), claims_page(words)];
     view! {
         <cityloom_ui::tray::Tray
             label=signal("ui-notes")

@@ -1,8 +1,8 @@
 //! The notes as a tray under a page's drawing (the street and junction pages): a handle that stays in view (the page's status
 //! line, the notes' tabs, the toggle) over a body holding the tabs' panels. A page gives each tab as a `TrayPage`, the
 //! tab and what its panel holds together; the tray draws both from it, so a tab and its panel always name each other.
-//! The two editors' Checks and Changes tabs are the same but for their headings (`checks_page`, `changes_page`). The
-//! page holds which tab is chosen (`chosen_tab`) and hands it to the tray and to the shell (`view::mount_with_notes`), which
+//! The two editors' Checks and Changes tabs are the same but for their headings (`checks_page`, `changes_page`), and their
+//! Headline numbers tabs the same slot (`claims_page`). The page holds which tab is chosen (`chosen_tab`) and hands it to the tray and to the shell (`view::mount_with_notes`), which
 //! remembers it and binds the toggle (`]`, `data-notes`), so a page mounts its tray before `mount_shell`. Its styles are `web/tray.css`.
 
 use std::rc::Rc;
@@ -61,6 +61,13 @@ pub fn checks_page(words: Words, heading: AnyView, atlas: &'static str, failing:
             </div>
         },
     )
+}
+
+/// Headline numbers: the slot the page mounts its claims panel in (`shared::claims_view::ClaimsPanel`, which heads
+/// itself).
+pub fn claims_page(words: Words) -> TrayPage {
+    let tab = TabItem::new("t-claims", signal(words, "ui-tab-claims"));
+    TrayPage::new(tab, view! { <div id="claims-slot"></div> })
 }
 
 /// Changes: the person's changes, headed by the message `heading`.

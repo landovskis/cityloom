@@ -23,9 +23,10 @@ pub const BATCH: usize = 100;
 pub const KEEPALIVE_BYTES: usize = 60_000;
 /// The key of the one record of kind `Area`: the area the person chose.
 pub const AREA_RECORD: &str = "current";
-/// The record kinds a sync document written now accounts for: 1 since `Kind::Standards` (CLM-113). Raised with each new
-/// kind an older build would step over.
-pub const KINDS: u32 = 1;
+/// The record kinds a sync document written now accounts for, past the first six: 3 since `Kind::Presentation`,
+/// `Kind::Photo` (CLM-125) and `Kind::Standards` (CLM-113); a document with no such field (any build before CLM-113)
+/// accounts for none. Raised with each new kind an older build would step over.
+pub const KINDS: u32 = 3;
 /// The key of the one record of kind `Standards` in a project: the profile it is checked against.
 pub const STANDARDS_RECORD: &str = "current";
 
@@ -39,12 +40,17 @@ pub enum Kind {
     Project,
     /// A design milestone: a snapshot of a project's work (`timeline`).
     Milestone,
+    /// A project's presentation: the one record, key `current` (`presentation`).
+    Presentation,
+    /// A photo of a presentation (`presentation`; kept from Part B on).
+    Photo,
     /// The standards profile a project is checked against (`standards::per_project`).
     Standards,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 7] = [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area, Kind::Project, Kind::Milestone, Kind::Standards];
+    pub const ALL: [Kind; 9] =
+        [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area, Kind::Project, Kind::Milestone, Kind::Presentation, Kind::Photo, Kind::Standards];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -54,6 +60,8 @@ impl Kind {
             Kind::Area => "area",
             Kind::Project => "project",
             Kind::Milestone => "milestone",
+            Kind::Presentation => "presentation",
+            Kind::Photo => "photo",
             Kind::Standards => "standards",
         }
     }
@@ -63,9 +71,9 @@ impl Kind {
     }
 
     /// A place, as the merge report counts them (a street, a junction, a rule, the area); a project's own record, a
-    /// milestone and a project's profile are not.
+    /// milestone, a presentation, a photo and a project's profile are not.
     pub fn is_place(self) -> bool {
-        !matches!(self, Kind::Project | Kind::Milestone | Kind::Standards)
+        !matches!(self, Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo | Kind::Standards)
     }
 }
 

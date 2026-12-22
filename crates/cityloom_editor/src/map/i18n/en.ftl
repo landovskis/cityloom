@@ -93,6 +93,8 @@ map-path-city = City
 map-areas-none = None yet
 # The city's row to the selected streets (the row's title is sel-heading).
 map-selection-none = None yet
+# The button on a place's level.
+map-add-to-presentation = Add to presentation
 # The city's row to the changes, and the changes' level.
 map-changes-heading = Changes
 map-changes-row-none = None yet
@@ -317,6 +319,8 @@ map-report-dismiss = Dismiss
 map-report-place-before = Before
 map-report-place-after = After
 map-report-place-alt = { $which }: { $what }
+map-report-claim-checked = { $claim } ({ $figures })
+map-report-claim-note = { $claim } — { $note }
 map-report-place-omitted = Some small marks are not drawn in this figure.
 map-report-place-zones = This street has { $zones } zones. The figures show it drawn at its first zone.
 map-report-place-street-missing = This street could not be read, so there is nothing more to show here.

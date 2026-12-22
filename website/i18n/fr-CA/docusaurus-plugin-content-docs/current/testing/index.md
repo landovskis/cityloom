@@ -200,7 +200,7 @@ ne couvre, ce palier et le numéro de son billet.
   navigateur, ni `cityloom_server`, `cityloom_report` ou `cityloom_report_pdf`, que `sonar-project.properties` laisse
   de côté. Ses nombres sont dans [Couverture de lignes](coverage-matrix.md#couverture-de-lignes). SonarCloud ne bloque
   pas une fusion.
-- Aucune vérification d’état n’est exigée sur `main`; les flux de travail le disent.
+- `CI` est la seule vérification exigée sur `main` : ni SonarCloud ni la vérification Documentation ne le sont.
 - L’archive du niveau de bout en bout est une seule tuile du Plateau. Aucun test ne s’exécute sur les vraies données de
   Montréal, que seul le déploiement produit.
 - Les vrais fournisseurs de connexion ne sont jamais éprouvés de bout en bout : les spécifications utilisent le faux
@@ -208,4 +208,4 @@ ne couvre, ce palier et le numéro de son billet.
   se font à la main.
 - Clippy n’est jamais rendu bloquant dans l’intégration continue : seul SonarCloud l’exécute, avec
   `--cap-lints warn`.
-- Une demande de fusion venant d’une bifurcation ne reçoit aucune analyse SonarCloud.
+- Une demande de fusion venant d’une bifurcation ou de Dependabot ne reçoit aucune analyse SonarCloud.

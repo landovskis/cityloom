@@ -61,6 +61,18 @@ impl MapPage {
     }
 }
 
+impl MapPage {
+    /// Gives the map the presentation panel the page made (`lib.rs`, `MapPage::bind_presentation`).
+    pub(crate) fn set_presentation(&self, panel: Rc<dyn vm::PresentationPanel>) {
+        self.0.set_presentation(panel);
+    }
+
+    /// The map's ports and words, for what the composition root puts beside it.
+    pub(crate) fn parts(&self) -> (crate::shared::ports::Ports, Rc<crate::shared::i18n::I18n>) {
+        (self.0.ports(), self.1.clone())
+    }
+}
+
 /// Draws the city map page of the page's project (`project::context`) into the elements it keeps for it, on the map
 /// the script made, and hands back what the script needs to reach it. Nothing where the project is not here: the page
 /// has then gone to the list.
@@ -98,6 +110,7 @@ pub fn mount_map(canvas: crate::shared::platform::MapCanvas) -> Option<MapPage> 
     mount("map-check-slot", view! { <view::network_view::NetworkCheckPane vm=vm.clone()/> }.into_any());
     mount("map-changes-row-slot", view! { <view::details::ChangesRow vm=vm.clone()/> }.into_any());
     mount("map-selection-row-slot", view! { <view::details::SelectionRow vm=vm.clone()/> }.into_any());
+    mount("map-presentation-row-slot", view! { <view::details::PresentationRow vm=vm.clone()/> }.into_any());
     mount("map-areas-row-slot", view! { <view::details::AreasRow vm=vm.clone()/> }.into_any());
     mount("selection-slot", view! { <view::selection_view::SelectedStreets vm=vm.clone()/> }.into_any());
     mount("areas-slot", view! { <view::areas_view::Areas vm=vm.clone()/> }.into_any());

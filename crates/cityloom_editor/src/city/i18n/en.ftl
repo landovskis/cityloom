@@ -65,6 +65,34 @@ claim-text = { $text }
 claim-list-more = { $first }; { $rest }
 claim-meets = { $claim } Meets { $sources }.
 claim-note-too-long = Your own words can be at most { $max } characters long.
+claims-heading = Headline numbers
+claims-chosen = Shown for this design
+claims-offered = Also true of this design
+claims-none-offered = Nothing here has changed yet, so there is nothing to claim.
+claims-choose = Choose
+claims-choose-named = Choose: { $claim }
+claims-drop = Drop
+claims-drop-named = Drop: { $claim }
+claims-up = Up
+claims-up-named = Up: { $claim }
+claims-down = Down
+claims-down-named = Down: { $claim }
+claims-note-label = Your own words
+claims-hidden = { $count ->
+    [one] { $count } chosen claim no longer holds and is hidden until it does.
+   *[other] { $count } chosen claims no longer hold and are hidden until they do.
+}
+claims-dropped = { $count ->
+    [one] A chosen claim no longer holds and is hidden.
+   *[other] { $count } chosen claims no longer hold and are hidden.
+}
+claims-back = { $count ->
+    [one] A hidden claim holds again and is shown.
+   *[other] { $count } hidden claims hold again and are shown.
+}
+claims-told-chosen = Chosen: { $claim }
+claims-told-dropped = Dropped: { $claim }
+claims-moved = { $claim }: now { $position } of { $count }.
 cmp-title = Compare designs · { $place }
 cmp-pick-a = Design A
 cmp-pick-b = Design B

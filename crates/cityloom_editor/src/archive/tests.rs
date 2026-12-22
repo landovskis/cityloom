@@ -13,6 +13,7 @@ use crate::archive::view::ArchiveView;
 use crate::archive::vm::ArchiveVm;
 use crate::city::edits::{self, EDITS_KEY, NEWEST};
 use crate::city::store::CityStore;
+use crate::presentation::store::{PRESENTATION_KEY, RECORD};
 use crate::restriction::model::Rule;
 use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
 use crate::shared::i18n::Locale;
@@ -102,6 +103,23 @@ fn the_design_survives_export_then_import_into_an_empty_device() {
 }
 
 #[test]
+fn claims_ride_the_archive_untouched() {
+    use crate::shared::claims::{Choice as Claims, Chosen, ClaimKey, ClaimKind};
+    let (a, b) = (device(), device());
+    design(&a.ports.storage);
+    let city = CityStore::sample(a.ports.storage.clone());
+    let street = city.open().view(0).edges[0].uid;
+    let chosen = Claims { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Twice as wide".into() }] };
+    assert!(city.write_street_claims(street, None, Some(chosen)));
+    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+    model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    let claims = |storage: &MemoryStorage| stored(storage, EDITS_KEY)["streets"].as_object().unwrap().values().next().unwrap()["claims"].clone();
+    assert!(claims(&a.storage).is_object());
+    assert_eq!(claims(&b.storage), claims(&a.storage));
+    assert_eq!(stored(&b.storage, EDITS_KEY)["version"], json!(edits::CLAIMS_VERSION));
+}
+
+#[test]
 fn importing_an_unchanged_archive_again_finds_everything_the_same_and_changes_nothing() {
     let (a, b) = (device(), device());
     design(&a.ports.storage);
@@ -165,6 +183,7 @@ fn a_place_that_differs_is_a_conflict_and_nothing_is_written_until_the_person_ch
     let (b, text, before) = conflict();
     let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
     vm.import_text(&text);
+    assert!(!vm.detail_text().unwrap().contains("presentation"), "nothing is said of one where there is none");
     assert!(vm.confirming());
     assert_eq!(snapshot(&b.storage), before, "asking writes nothing");
     assert!(vm.summary_text().unwrap().contains("1 differ"), "{:?}", vm.summary_text());
@@ -563,10 +582,12 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
         (22, plain.clone(), 5),
         (23, plain.clone(), 5),
         (24, plain.clone(), 5),
+        (25, json!({"street": {"pieces_sourced": true}}), 25),
+        (26, json!({"street": {}, "claims": {"chosen": [{"key": {"kind": "walking"}}]}}), 26),
         (NEWEST.into(), plain.clone(), 5),
     ];
     assert_eq!(
-        NEWEST, 25,
+        NEWEST, 26,
         "a new edits version needs a row here (18, a crossing on call, 19, passive detection, 20, an actuated street, 21, a bike movement on detection, 22, a street given transit priority, 23, a street with pre-emption on, and 24, time-of-day plans, are a junction's: below)"
     );
     for (version, mut record, written) in cases {
@@ -575,9 +596,9 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
         let archive = model::parse_and_validate(&text).unwrap_or_else(|e| panic!("version {version}: {e:?}"));
         let b = device();
         assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1, "version {version}");
-        // the import stamp every imported record needs makes the document version 17, whatever else the record holds
-        let _ = written;
-        assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::IMPORT_STAMP_VERSION, "version {version}");
+        // the import stamp every imported record needs makes the document at least version 17; what the record holds
+        // above that (chosen claims, 25) raises it further
+        assert_eq!(stored(&b.storage, EDITS_KEY)["version"], u32::max(written, edits::IMPORT_STAMP_VERSION), "version {version}");
     }
     // a signal plan needs version 10
     let signal = json!({"state": {"signal_plan": {"phases": []}}});
@@ -1102,4 +1123,159 @@ mod profile {
         b.storage.remember(KEY, r#"{"version": 9, "profile": "builtin"}"#);
         assert_eq!(model::plan_import(&a, &b.ports.storage), Err(ArchiveError::LocalProfileNewer));
     }
+}
+
+// ---- the presentation (CLM-125) ----
+
+fn presentation(title: &str) -> Value {
+    json!({"version": 1, "language": "en", "title": title, "presenter": "", "closing": "", "after": null, "steps": [], "later": true})
+}
+
+fn current() -> Id {
+    Id { kind: Kind::Presentation, key: RECORD.to_string() }
+}
+
+fn pending(storage: &MemoryStorage, id: &Id) -> bool {
+    sync::open(storage).is_some_and(|doc| doc.entry(id).is_some_and(|e| e.pending))
+}
+
+#[test]
+fn an_archive_round_trips_the_presentation() {
+    let (a, b) = (device(), device());
+    design(&a.ports.storage);
+    a.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());
+    let text = archive_of(&a);
+    let doc: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(doc["presentation"], presentation("Rachel"), "the store's own document, a newer build's field too");
+    assert_eq!(doc["format_version"], 1);
+    let archive = model::parse_and_validate(&text).unwrap();
+    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    assert_eq!(done, Applied { added: 4, replaced: 0, kept: 0, same: 0, ..Applied::default() });
+    assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Rachel"));
+    assert!(pending(&b.storage, &current()), "marked, so that a device that syncs sends it");
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap(), Applied { same: 4, ..Applied::default() });
+}
+
+#[test]
+fn a_presentation_that_differs_follows_the_choice_made_for_the_import() {
+    let (a, b) = (device(), device());
+    a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
+    b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
+    let text = archive_of(&a);
+    let archive = model::parse_and_validate(&text).unwrap();
+    assert!(!archive.is_empty(), "a presentation alone is work");
+    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    assert_eq!(done, Applied { kept: 1, ..Applied::default() });
+    assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Mine"));
+    assert!(!pending(&b.storage, &current()));
+
+    // The person is asked, rather than theirs being kept without a word.
+    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+    vm.import_text(&text);
+    assert!(vm.summary_text().is_some());
+    assert_eq!(vm.detail_text().unwrap(), "Streets: 0. Junctions: 0. Area rules: 0. The presentation differs.");
+    vm.choose(Choice::UseArchive);
+    assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Theirs"));
+    assert!(pending(&b.storage, &current()));
+    assert!(vm.result_text().unwrap().contains("Replaced: 1."));
+}
+
+#[test]
+fn a_presentation_that_differs_is_said_in_french() {
+    let (a, b) = (device(), device());
+    a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
+    b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
+    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::FrCa));
+    vm.import_text(&archive_of(&a));
+    let detail = vm.detail_text().unwrap();
+    assert!(detail.ends_with(" La présentation diffère."), "{detail}");
+}
+
+#[test]
+fn a_project_with_only_a_presentation_is_exported() {
+    let t = device();
+    t.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());
+    let vm = ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    vm.export();
+    assert_eq!(t.files.take_saved().len(), 1, "{:?}", vm.result_text());
+}
+
+#[test]
+fn an_import_into_a_project_writes_and_marks_its_presentation() {
+    let (a, b) = (device(), device());
+    a.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());
+    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+    let scoped = crate::shared::scoped::in_project(b.ports.clone(), "p1").storage;
+    model::apply(&archive, &scoped, Choice::KeepMine).unwrap();
+    assert_eq!(stored(&b.storage, &format!("{PRESENTATION_KEY}@p1")), presentation("Rachel"));
+    assert!(b.storage.recall(PRESENTATION_KEY).is_none());
+    assert!(pending(&b.storage, &Id { kind: Kind::Presentation, key: format!("p1:{RECORD}") }));
+}
+
+#[test]
+fn an_archive_from_before_presentations_imports_as_before() {
+    let (a, b) = (device(), device());
+    design(&a.ports.storage);
+    let text = archive_of(&a);
+    assert!(serde_json::from_str::<Value>(&text).unwrap().get("presentation").is_none(), "no field without one");
+    b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
+    let archive = model::parse_and_validate(&text).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap(), Applied { added: 3, ..Applied::default() });
+    assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Mine"));
+    assert!(!pending(&b.storage, &current()));
+}
+
+#[test]
+fn a_presentation_this_build_cannot_keep_is_ignored() {
+    for unkept in [json!({"version": 2}), json!({}), json!(7), json!("x"), Value::Null] {
+        let text = json!({"kind": "cityloom-design", "format_version": 1, "presentation": unkept}).to_string();
+        let archive = model::parse_and_validate(&text).expect("ignored, not an error");
+        assert!(archive.is_empty());
+        let b = device();
+        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap(), Applied::default());
+        assert!(b.storage.keys().is_empty(), "{unkept}");
+    }
+}
+
+#[test]
+fn a_local_presentation_that_cannot_be_changed_stops_an_import_that_has_one() {
+    let a = device();
+    design(&a.ports.storage);
+    let without = model::parse_and_validate(&archive_of(&a)).unwrap();
+    a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
+    let with = model::parse_and_validate(&archive_of(&a)).unwrap();
+    for (bad, newer) in [("{not json", false), ("{\"version\":2}", true)] {
+        let b = device();
+        b.storage.remember(PRESENTATION_KEY, bad);
+        let before = snapshot(&b.storage);
+        let expected = ArchiveError::LocalPresentation { newer };
+        assert_eq!(model::apply(&with, &b.ports.storage, Choice::UseArchive).unwrap_err(), expected, "{bad}");
+        assert_eq!(snapshot(&b.storage), before, "{bad}: nothing written");
+        assert!(model::apply(&without, &b.ports.storage, Choice::KeepMine).is_ok(), "nothing of it to import: no matter");
+        assert_eq!(b.storage.recall(PRESENTATION_KEY).as_deref(), Some(bad));
+        assert_eq!(model::export(&b.ports.storage), Err(ArchiveError::ExportUnreadable), "{bad}: never exported without it");
+        let said = crate::shared::testing::en(&expected.said());
+        assert!(said.contains("presentation") && said.contains("Nothing"), "{said}");
+    }
+}
+
+#[test]
+fn a_presentation_write_that_fails_puts_back_the_rest() {
+    let (a, b) = (device(), device());
+    design(&a.ports.storage);
+    a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
+    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+    // This device has work of its own, which the archive's would add to and replace.
+    design(&b.ports.storage);
+    assert!(RestrictionStore::new(b.ports.storage.clone()).add("Mine", Rule::CarFree, RING.to_vec()).is_some());
+    let mut edits = stored(&b.storage, EDITS_KEY);
+    edits["streets"].as_object_mut().unwrap().values_mut().next().unwrap()["mine"] = json!(true);
+    b.storage.remember(EDITS_KEY, &edits.to_string());
+    b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
+    let documents = |t: &TestPorts| [EDITS_KEY, RESTRICTIONS_KEY, PRESENTATION_KEY].map(|key| stored(&t.storage, key));
+    let (before, marks) = (documents(&b), b.storage.recall(sync::SYNC_KEY));
+    b.storage.refuse(PRESENTATION_KEY);
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap_err(), ArchiveError::StorageRefused);
+    assert_eq!(documents(&b), before);
+    assert_eq!(b.storage.recall(sync::SYNC_KEY), marks, "nothing marked");
 }

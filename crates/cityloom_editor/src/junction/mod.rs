@@ -66,6 +66,9 @@ pub fn mount_page(editor: &Editor) {
     mount("fit-slot", view! { <view::page::Fit vm=vm.clone()/> }.into_any());
     mount("history", view! { <view::page::History vm=vm.clone()/> }.into_any());
     mount("scenario-slot", view! { <view::page::Scenarios vm=vm.clone()/> }.into_any());
+    // built inside the mount, under its owner: the panel's keyed list (`For`) takes the owner it is made in
+    let claims_vm = vm.clone();
+    leptos::mount::mount_to(at("claims-slot"), move || view! { <view::page::Claims vm=claims_vm/> }).forget();
     mount("plan-key", view! { <view::page::Key vm=vm.clone()/> }.into_any());
     mount("turns", view! { <view::turns::Turns vm=vm.clone()/> }.into_any());
     mount("inspector", view! { <view::inspector::Inspector vm=vm.clone()/> }.into_any());

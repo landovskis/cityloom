@@ -3,6 +3,7 @@
 use crate::city::scenario::Action;
 use crate::city::store::{CityStore, ScenarioFailure};
 use crate::junction::model::State;
+use crate::shared::claims::Choice;
 use crate::shared::project_id::wire_key;
 use crate::shared::said::Said;
 use crate::shared::scenarios::ScenarioHost;
@@ -48,10 +49,24 @@ impl CityBinding {
         self.store.source_ways()
     }
 
+    /// The street editor on this page's street as it was imported: the Before its claims are made against. None where
+    /// this page's place is no street.
+    pub fn street_editor_today(&self) -> Option<crate::street::model::Editor> {
+        let Place::Street(edge) = self.place else { return None };
+        self.store.open().street_editor_today(edge, self.store.region())
+    }
+
     /// The same for the junction.
     pub fn junction_editor(&self, scenario: Option<u32>) -> Option<crate::junction::model::Junction> {
         let Place::Junction(node) = self.place else { return None };
         self.store.open().junction_editor_in(node, self.store.region(), scenario)
+    }
+
+    /// The junction editor on this page's junction as it was imported: the Before its claims are made against. None
+    /// where this page's place is no junction, or one that cannot be drawn.
+    pub fn junction_editor_today(&self) -> Option<crate::junction::model::Junction> {
+        let Place::Junction(node) = self.place else { return None };
+        self.store.open().junction_editor_today(node, self.store.region())
     }
 
     /// Writes a street as it now is back to the city, as scenario `scenario`'s design (`None`: the baseline, as
@@ -89,6 +104,25 @@ impl CityBinding {
         match self.place {
             Place::Street(edge) => self.store.change_street_scenarios(edge, |s, baseline| s.act(action, baseline)),
             Place::Junction(node) => self.store.change_junction_scenarios(node, |s, baseline| s.act(action, baseline)),
+        }
+    }
+
+    /// The claims chosen for this page's place, for its baseline (`scenario` None) or one of its scenarios, as the
+    /// city keeps them now; none where none were chosen.
+    pub fn claims(&self, scenario: Option<u32>) -> Option<Choice> {
+        let city = self.store.open();
+        match self.place {
+            Place::Street(edge) => city.street_claims(edge, scenario),
+            Place::Junction(node) => city.junction_claims(node, scenario),
+        }
+    }
+
+    /// Keeps `claims` as those chosen for this page's place's baseline or one of its scenarios. Says whether they were
+    /// kept: not for a place the person has not edited, a scenario that is gone, or a storage failure.
+    pub fn keep_claims(&self, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        match self.place {
+            Place::Street(edge) => self.store.write_street_claims(edge, scenario, claims),
+            Place::Junction(node) => self.store.write_junction_claims(node, scenario, claims),
         }
     }
 
@@ -321,6 +355,27 @@ mod tests {
         let keyless = CityStore::sample_without_osm_ids(ports.storage);
         let place = Place::Street(keyless.open().view(0).edges[0].uid);
         assert_eq!(CityBinding { store: keyless, place }.record(), None, "a place with no key of its own is not synced");
+    }
+
+    #[test]
+    fn a_binding_reads_and_keeps_the_claims_of_its_street_or_junction() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        let choice = |kind| Choice { chosen: vec![Chosen { key: ClaimKey::of(kind), note: String::new() }] };
+        let street = binding(|v| Place::Street(v.edges[0].uid));
+        assert!(!street.keep_claims(None, Some(choice(ClaimKind::Walking))), "an unedited street offers no claim to keep");
+        let mut s = street.street_editor(None).unwrap().snapshot();
+        s.segments[0].width_mm -= 100;
+        s.segments[1].width_mm += 100;
+        assert!(street.keep_street(s));
+        assert!(street.keep_claims(None, Some(choice(ClaimKind::Walking))));
+        assert_eq!(street.claims(None), Some(choice(ClaimKind::Walking)));
+        let junction = binding(|v| Place::Junction(v.nodes.iter().find(|n| n.junction).unwrap().uid));
+        let mut j = junction.junction_editor(None).unwrap();
+        assert!(j.set_corner(j.current().arms[0].uid, 7_000));
+        assert!(junction.keep_junction(j.snapshot()));
+        assert!(junction.keep_claims(None, Some(choice(ClaimKind::Corners))));
+        assert_eq!(junction.claims(None), Some(choice(ClaimKind::Corners)));
+        assert_eq!(junction.claims(Some(1)), None, "no such scenario");
     }
 
     #[test]

@@ -509,12 +509,11 @@ class Coverage(unittest.TestCase):
                 self.assertIn(specs, ("all", "none", "self"))
 
     def test_the_workflows_ignore_exactly_the_documentation(self):
-        # presubmit.yml, postsubmit.yml and sonar.yml do not start for documentation alone; their `paths-ignore` lists
+        # postsubmit.yml and sonar.yml do not start for documentation alone; their `paths-ignore` lists
         # must be the `docs` rule, or a file would start no test at all, or start every job for a change the selector
         # calls documentation. Every event a change starts (all but a manual run) has the list; the order does not matter.
         docs = sorted(next(r["paths"] for r in MAP["rules"] if r.get("docs")))
         events = {
-            "presubmit.yml": {"pull_request"},
             "postsubmit.yml": {"push"},
             "sonar.yml": {"push", "pull_request"},
         }
@@ -575,6 +574,24 @@ class Pipelines(unittest.TestCase):
 
     def test_presubmit_runs_on_pull_requests_only(self):
         self.assertEqual(set(paths_ignore(self.WORKFLOWS / "presubmit.yml")), {"pull_request"})
+
+    def test_presubmit_starts_for_every_pull_request(self):
+        # main requires its `CI` check: a filter would leave a pull request it skips waiting for that check for ever.
+        on = self.text("presubmit.yml").split("\non:\n", 1)[1].split("\n\n", 1)[0]
+        self.assertEqual(on.split(), ["pull_request:"])
+        self.assertIn("\n    if: always()\n", "\n" + self.jobs("presubmit.yml")["ci"] + "\n")
+        self.assertIn("\n    name: CI\n", "\n" + self.jobs("presubmit.yml")["ci"] + "\n")
+
+    def test_documentation_alone_runs_only_the_format_job(self):
+        # Every other job of presubmit.yml asks `changes` whether to run, and documentation answers no to each.
+        s = pick("website/docs/intro.md", "README.md")
+        for name, job in self.jobs("presubmit.yml").items():
+            asked = re.search(r"^    if: needs\.changes\.outputs\.(\w+) == 'true'$", job, re.M)
+            if name in ("changes", "images", "format", "ci"):
+                self.assertIsNone(asked, name)
+            else:
+                self.assertIsNotNone(asked, name)
+                self.assertFalse(getattr(s, asked.group(1)), name)
 
     def test_postsubmit_runs_on_main_and_by_hand_only(self):
         self.assertEqual(set(paths_ignore(self.WORKFLOWS / "postsubmit.yml")), {"push", "workflow_dispatch"})
@@ -940,6 +957,13 @@ class Pipelines(unittest.TestCase):
                 self.assertNotIn("toolchain: stable", text)
                 self.assertIn("scripts/ci/image_versions.py", text)
                 self.assertIn("toolchain: ${{ steps.versions.outputs.rust }}", text)
+
+    def test_sonar_skips_the_runs_that_get_no_token(self):
+        # GitHub gives the repository's secrets neither to a fork's pull request nor to a run Dependabot started.
+        condition = re.search(r"^    if: (.*(?:\n      .*)*)", self.jobs("sonar.yml")["sonar"], re.M)
+        self.assertIsNotNone(condition)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", condition.group(1))
+        self.assertIn("github.actor != 'dependabot[bot]'", condition.group(1))
 
     def test_the_images_workflow_alone_writes_packages(self):
         # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.

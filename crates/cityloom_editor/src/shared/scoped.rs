@@ -15,7 +15,7 @@ pub fn in_project(ports: Ports, project: &str) -> Ports {
 /// The keys that hold one project's data. Each is stored as `<key>@<project>`. `cityloom-shares` is the share links
 /// made on this device for the project (`share::store::SHARES_KEY`). `cityloom-project-standards` is the profile the
 /// project is checked against (`standards::per_project::KEY`).
-pub const SCOPED_KEYS: [&str; 10] = [
+pub const SCOPED_KEYS: [&str; 12] = [
     "cityloom-edits",
     "cityloom-edits-damaged",
     "cityloom-restrictions",
@@ -23,6 +23,8 @@ pub const SCOPED_KEYS: [&str; 10] = [
     "cityloom-area",
     "cityloom-milestones",
     "cityloom-milestones-damaged",
+    "cityloom-presentation",
+    "cityloom-presentation-damaged",
     "cityloom-shares",
     "cityloom-project-standards",
     "cityloom-project-standards-damaged",
