@@ -15,6 +15,12 @@ The browser tests' road data are `tests/e2e/fixtures/plateau.osm.pbf`, `turbo.os
 runs it first. In CI, the `build` job runs it once and hands the tiles on in the `browser-build` artifact, with the
 wasm, `web/vendor` and the pinned server.
 
+## The photo
+
+`tests/e2e/fixtures/photo.jpg` is the picture `presentation.spec.ts` chooses: our own drawing of a street, so no
+third-party content, stored as a phone stores a portrait (1200 × 900 pixels on their side, with EXIF Orientation 6).
+`node fixtures/make-photo.mjs`, run from `tests/e2e`, makes it again.
+
 ## `fixtures.ts`
 
 `tests/e2e/tests/fixtures.ts` is what every spec imports.

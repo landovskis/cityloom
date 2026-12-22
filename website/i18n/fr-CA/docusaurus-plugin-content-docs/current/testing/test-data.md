@@ -16,6 +16,12 @@ tests ne le lisent pas. `just e2e-fixtures` importe chaque `.osm.pbf` en une tui
 `build` l’exécute une fois et transmet les tuiles dans l’artefact `browser-build`, avec le wasm, `web/vendor` et le
 serveur figé.
 
+## La photo
+
+`tests/e2e/fixtures/photo.jpg` est l’image que `presentation.spec.ts` choisit : notre propre dessin d’une rue, donc
+aucun contenu de tiers, enregistré comme un téléphone enregistre un portrait (1200 × 900 pixels couchés, avec
+l’orientation EXIF 6). `node fixtures/make-photo.mjs`, exécutée depuis `tests/e2e`, la refait.
+
 ## `fixtures.ts`
 
 `tests/e2e/tests/fixtures.ts` est ce qu’importe chaque spécification.

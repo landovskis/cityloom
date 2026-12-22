@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, live, mapReady, mapStill, test } from "./fixtures";
@@ -110,6 +112,46 @@ async function choosePicture(page: Page, button: Locator) {
   await (await chooser).setFiles(PICTURE);
 }
 
+/** A portrait as a phone takes it, its pixels on their side with EXIF Orientation 6 (`fixtures/make-photo.mjs`). */
+const PORTRAIT = fileURLToPath(new URL("../fixtures/photo.jpg", import.meta.url));
+
+/** The photos the browser keeps, each with the size of its own pixels, read as they lie (any orientation tag
+ *  ignored), and the colour near its top and its bottom. */
+const storedPhotos = (page: Page) =>
+  page.evaluate(async () => {
+    const asked = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const database = await asked(indexedDB.open("cityloom"));
+    const values = await asked(database.transaction("photos").objectStore("photos").getAll());
+    database.close();
+    return Promise.all(
+      values.map(async (value) => {
+        const blob = new Blob([value.bytes], { type: value.mime });
+        const bitmap = await createImageBitmap(blob, { imageOrientation: "none" });
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d")!;
+        context.drawImage(bitmap, 0, 0);
+        const at = (y: number) => [...context.getImageData(20, y, 1, 1).data.slice(0, 3)];
+        const top = at(20);
+        const bottom = at(bitmap.height - 20);
+        return {
+          alt: value.alt as string,
+          mime: value.mime as string,
+          width: bitmap.width,
+          height: bitmap.height,
+          skyOnTop: top[2] > 180 && top[2] - top[0] > 60,
+          roadBelow: Math.max(...bottom) < 100,
+        };
+      }),
+    );
+  });
+
+const naturalSize = (image: Locator) =>
+  image.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
+
 /** Counts the object URLs made and given up, from before the page's scripts run; `held` gives those still held. */
 const watchAddresses = (page: Page) =>
   page.addInitScript(() => {
@@ -207,6 +249,48 @@ test.describe("the presentation", () => {
     await steps(page).locator('button[id^="presentation-remove-"]').press("Enter");
     await expect(steps(page)).toHaveCount(0);
     expect(await held(page)).toEqual([]);
+  });
+
+  test("a photo with alt text is added, survives a reload and is removed", async ({ page }) => {
+    test.setTimeout(120_000);
+    const alt = "The crossing seen from the sidewalk";
+    await openMap(page);
+    await pick(page, "junction");
+    await page.locator("#map-add-to-presentation").click();
+    await expect(steps(page)).toHaveCount(1);
+    const image = steps(page).locator(".presentation-photo img");
+
+    // The file input is never put in the page, so the file is given to the chooser it opens.
+    const chooser = page.waitForEvent("filechooser");
+    await steps(page).locator('button[id^="presentation-photo-add-"]').click();
+    await (await chooser).setFiles(PORTRAIT);
+    await steps(page).locator('input[id^="presentation-alt-"]').fill(alt);
+    await steps(page).getByRole("button", { name: "Keep photo" }).click();
+
+    // Kept upright: the pixels themselves are turned, not only shown so.
+    const upright = { alt, mime: "image/jpeg", width: 900, height: 1200, skyOnTop: true, roadBelow: true };
+    await expect(image).toHaveAttribute("alt", alt);
+    await expect.poll(() => naturalSize(image)).toEqual([900, 1200]);
+    expect(await storedPhotos(page)).toEqual([upright]);
+
+    await openMap(page);
+    await page.locator("#map-go-presentation").click();
+    await expect(image).toHaveAttribute("alt", alt);
+    await expect.poll(() => naturalSize(image)).toEqual([900, 1200]);
+    expect(await storedPhotos(page)).toEqual([upright]);
+
+    await steps(page)
+      .getByRole("button", { name: /^Remove photo 1 / })
+      .click();
+    await expect(image).toHaveCount(0);
+    await expect.poll(() => storedPhotos(page)).toEqual([]);
+
+    await openMap(page);
+    await page.locator("#map-go-presentation").click();
+    await expect(steps(page)).toHaveCount(1);
+    await expect(image).toHaveCount(0);
+    expect(JSON.parse((await kept(page))!).steps[0].photos).toEqual([]);
+    expect(await storedPhotos(page)).toEqual([]);
   });
 
   test("a person makes a presentation from the map and it survives a reload", async ({ page }) => {
