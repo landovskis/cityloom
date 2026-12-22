@@ -2274,6 +2274,16 @@ fn a_place_level_offers_add_to_presentation() {
 }
 
 #[test]
+fn shown_read_only_a_place_does_not_offer_to_be_added_to_the_presentation() {
+    let vm = read_only_areas_vm();
+    assert!(vm.read_only());
+    vm.pick(Some("s-1"));
+    let h = map_html(|| view! { <map_ui::details::PlacePane vm=vm.clone()/> });
+    assert!(h.contains(r#"id="map-open-place""#), "the place is still shown: {h}");
+    assert!(!h.contains("map-add-to-presentation"), "{h}");
+}
+
+#[test]
 fn the_presentation_is_a_level_the_city_leads_to_and_the_path_names() {
     let (vm, _) = map_vm();
     let panel = Rc::new(RecordingPanel::default());

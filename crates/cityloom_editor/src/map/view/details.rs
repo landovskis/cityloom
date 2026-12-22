@@ -236,6 +236,14 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
                 </button>
             }
         });
+        // adding changes the project, so a read-only page does not offer it
+        let add = (!vm.with(|v| v.read_only())).then(|| {
+            view! {
+                <button type="button" class="btn" id="map-add-to-presentation" on:click=move |_| { vm.with(|v| v.add_to_presentation()); focus_current(); }>
+                    {move || vm.with(|v| v.word("map-add-to-presentation"))}
+                </button>
+            }
+        });
         view! {
             <div class="insp-head"><div><h2 class="insp-name">{name}</h2><p class="insp-sub">{sub}</p></div></div>
             <section class="insp-sec">{checks}</section>
@@ -244,9 +252,7 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
             <div class="map-place-actions">
                 <a class="btn primary" id="map-open-place" href=row.href.clone()>{open}</a>
                 {select}
-                <button type="button" class="btn" id="map-add-to-presentation" on:click=move |_| { vm.with(|v| v.add_to_presentation()); focus_current(); }>
-                    {move || vm.with(|v| v.word("map-add-to-presentation"))}
-                </button>
+                {add}
             </div>
         }
         .into_any()
