@@ -675,9 +675,15 @@ impl Editor {
         })
     }
 
-    /// Gives every zone in the pick `section`, as one edit (`over_pick`): the pick becomes one run.
+    /// Gives every zone in the pick `section`, as one edit (`over_pick`): the pick becomes one run. A piece of it that a
+    /// zone already has (by uid) keeps what that zone's piece was read from; the others were read from nothing there.
     fn edit_uniform(&mut self, label: Said, section: Vec<Segment>) -> bool {
-        self.over_pick(label, |c, range, shown, whole| c.change_sections(range, shown, whole, |_, _| (section.clone(), None)))
+        self.over_pick(label, |c, range, shown, whole| {
+            c.change_sections(range, shown, whole, |_, own| {
+                let source_of = |uid: u32| own.iter().find(|p| p.uid == uid).and_then(|p| p.source.clone());
+                (section.iter().map(|p| Segment { source: source_of(p.uid), ..p.clone() }).collect(), None)
+            })
+        })
     }
 
     /// The shown zone's section as the drag under way found it (as its first changing step split it, once it did).
