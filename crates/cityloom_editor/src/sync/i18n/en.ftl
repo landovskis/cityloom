@@ -2,6 +2,7 @@
 sync-status-synced = Synced
 sync-status-pending = Not synced yet
 sync-status-paused = Syncing is paused
+sync-status-newer = Some work on the server cannot be read by this version of CityLoom
 sync-updated = Updated from another device.
 sync-replaced = Your change to this place was replaced by a later one.
 sync-paused = Syncing is paused: some of the work saved in this browser was written by a newer version of CityLoom or cannot be read, so it is neither sent nor changed.

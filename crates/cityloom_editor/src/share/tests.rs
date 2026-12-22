@@ -895,6 +895,88 @@ mod page {
     }
 }
 
+// ---- a project's standards profile travels with it (CLM-113) ----
+
+mod profile {
+    use std::rc::Rc;
+
+    use serde_json::{Value, json};
+
+    use super::{project_storage, share_text, with};
+    use crate::place::area::default_area;
+    use crate::share::model::{ShareError, compose, parse_and_validate};
+    use crate::shared::ports::{MemoryStorage, Storage};
+    use crate::standards::model::{self, Standards};
+    use crate::standards::per_project::{KEY, Kept, OwnCopy, keep};
+
+    fn shared_with(kept: &Kept) -> String {
+        let (_, storage) = project_storage();
+        keep(&*storage, kept).unwrap();
+        compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z").unwrap()
+    }
+
+    #[test]
+    fn a_share_carries_the_project_profile() {
+        let text = shared_with(&Kept::Shipped("qc-mtq".into()));
+        let shared = parse_and_validate(&text).unwrap();
+        assert_eq!(shared.standards, Some(Kept::Shipped("qc-mtq".into())));
+        let docs = shared.documents();
+        let (_, doc) = docs.iter().find(|(k, _)| *k == KEY).expect("a copy keeps the profile");
+        assert_eq!(serde_json::from_str::<Value>(doc).unwrap(), json!({"version": 1, "profile": {"shipped": "qc-mtq"}}));
+    }
+
+    #[test]
+    fn an_own_profile_travels_without_its_source() {
+        let copy = OwnCopy { uid: "u1".into(), name: "Mine".into(), standards: Standards::default(), source: Some("b1:s1".into()) };
+        let text = shared_with(&Kept::Own(copy.clone()));
+        let v: Value = serde_json::from_str(&text).unwrap();
+        assert!(v["standards"]["profile"]["own"].get("source").is_none(), "{v}");
+        assert_eq!(parse_and_validate(&text).unwrap().standards, Some(Kept::Own(OwnCopy { source: None, ..copy })));
+    }
+
+    #[test]
+    fn a_shared_profile_is_one_a_fork_of_its_copy_takes() {
+        let shared = parse_and_validate(&shared_with(&Kept::Builtin)).unwrap();
+        for (key, _) in shared.documents() {
+            assert!(crate::project::copies::FORKED_KEYS.contains(&key), "{key} is shared but a fork leaves it out");
+        }
+    }
+
+    #[test]
+    fn a_profile_this_build_cannot_read_back_is_not_shared() {
+        for text in ["{damaged", r#"{"version": 9, "profile": "builtin"}"#] {
+            let (_, storage) = project_storage();
+            storage.remember(KEY, text);
+            assert_eq!(compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x"), Err(ShareError::Unusable), "{text}");
+        }
+    }
+
+    #[test]
+    fn an_older_share_has_no_profile() {
+        let shared = parse_and_validate(&share_text()).unwrap();
+        assert_eq!(shared.standards, None);
+        assert!(shared.documents().iter().all(|(k, _)| *k != KEY));
+    }
+
+    #[test]
+    fn a_damaged_profile_is_a_damaged_share() {
+        assert_eq!(parse_and_validate(&with(&|v| v["standards"] = json!({"version": 1, "profile": 7}))), Err(ShareError::Damaged));
+        assert_eq!(parse_and_validate(&with(&|v| v["standards"] = json!({"version": 9, "profile": "builtin"}))), Err(ShareError::Newer));
+    }
+
+    #[test]
+    fn an_opened_copy_checks_with_the_sharers_profile() {
+        let _r = model::activate_for_test("", Standards::default());
+        let shared = parse_and_validate(&shared_with(&Kept::Shipped("qc-mtq".into()))).unwrap();
+        let root: Rc<dyn Storage> = Rc::new(MemoryStorage::default());
+        let docs = shared.documents();
+        let docs: Vec<(&str, &str)> = docs.iter().map(|(k, v)| (*k, v.as_str())).collect();
+        let id = crate::project::copies::keep(&root, super::TOKEN, &shared.name, &shared.area, &docs).unwrap();
+        crate::standards::store::activate(Rc::new(crate::shared::scoped::ScopedStorage::new(root, &id)));
+        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Msg("standards-profile-qc-mtq")));
+    }
+}
+
 // ---- the presentation (CLM-125) ----
 
 fn presentation() -> Value {

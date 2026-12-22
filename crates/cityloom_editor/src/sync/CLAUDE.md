@@ -13,7 +13,7 @@ Keeps a signed-in person's work on the server when they chose "Store my work on 
 
 ## Record
 
-`kind` (`street`, `junction`, `rule`, `area`, `project`, `milestone`), `key` (wire key: place key, rule id, or `current` for the area, bare for the `first` project and `<project>:<key>` for any other; a `project` record's key is the project id; max 200 chars of letters, digits, `~_.:-`), `rev` (account counter), `edited_at` (UTC to the ms, compares as text; server caps a future time at its clock), `deleted` tombstone (purged after 90 days), `body` (JSON sealed with AD `work.<kind>.<key>.<user_id>`). Keys, times, revisions are unsealed: the server matches and sorts on them.
+`kind` (`street`, `junction`, `rule`, `area`, `project`, `milestone`, `presentation`, `photo`, `standards`), `key` (wire key: place key, rule id, or `current` for the area, a project's presentation and its standards profile, bare for the `first` project and `<project>:<key>` for any other; a `project` record's key is the project id; max 200 chars of letters, digits, `~_.:-`), `rev` (account counter), `edited_at` (UTC to the ms, compares as text; server caps a future time at its clock), `deleted` tombstone (purged after 90 days), `body` (JSON sealed with AD `work.<kind>.<key>.<user_id>`). Keys, times, revisions are unsealed: the server matches and sorts on them.
 
 A stale street or junction record (`city::edits::is_stale`) is not listed or read; one pulled (or answering a push as `superseded`) is not written: a stamped local copy, waiting or synced, is kept and resent on top of its revision; otherwise any local copy is removed and the record answered with a tombstone.
 
@@ -44,6 +44,7 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
 - Another account starts at rev 0, keeps pending, drops what was synced to the other.
 - Unreadable: copied once to `cityloom-sync-damaged`, replaced by an empty one with `unmarked_at` = epoch (`stamp(0)`), so the stores' records count as edited then and the server's copy wins (they go up only where the server has none; `claim_unmarked` clears it).
 - Newer version: neither read nor written.
+- `kinds` (CLM-113, `model::KINDS`, 1 since `standards`): the record kinds the revision accounts for. An older build moved its revision past records of a kind it did not know without keeping them, so a run on a document below `KINDS` (one an older build wrote: the field is absent) pulls from 0 once, as a resync does (pending work kept; synced ghosts dropped), and a full pull sets it, a skipped record included (the revision stops before it, so it is pulled again). A new document starts at `KINDS`.
 
 ## Marking
 
@@ -61,13 +62,13 @@ Page open with storage on the server; 250 ms after a write (not within 2 s of th
 - `409 storage-off`: stop. `SyncVm::disable` forgets the server's numbers (`user`, `epoch`, `rev`, each record's `rev`) but keeps every record pending with its `edited_at`, so a stale copy cannot beat a later edit when storage is turned on again.
 - A batch (`next_batch`) takes the places first and a milestone last, alone: a milestone is a whole snapshot, so a full account (16 MiB) or an oversized request holds back history, never the work it describes.
 - `413`: retry one record at a time; the one refused alone is `blocked` (local, out of batches until the place is edited again), its limit said once.
-- A skipped record (paused kind, or `corrupt`, which goes through `decide`) does not advance `rev`, so it comes back. A place superseded by a record that cannot be applied stays marked but is not resent in that run. A live record this build cannot keep (`local::keeps`: a photo for now, a presentation of a newer version or an unreadable shape) is skipped the same way, never a failed apply, which would stop every push.
+- A skipped record (paused kind, or `corrupt`, which goes through `decide`, or a live one this build cannot keep: `local::keeps`, a photo for now, a presentation of a newer version or an unreadable shape, a standards profile from a newer build or with figures it refuses) stops `rev` just before the lowest such record (`Run::skip`), so it comes back and only it and what follows are pulled again; it is never a failed apply and never stops the run before its push. One this build cannot keep gives the status `Newer`, "Some work on the server cannot be read by this version of CityLoom", shown where the status is, unless work still waits to be sent. A place superseded by a record that cannot be applied stays marked but is not resent in that run.
 
 ## Rules, editors, account
 
 - Area rules get ids `r-<32 hex>` where storage has randomness (`Storage::random_hex`; test fake has none unless asked, so tests' `r1` stay); existing `r<n>` are renamed once at first sync.
 - Editors reload a place a sync changed (`StreetVm::watch_sync`, `JunctionVm::watch_sync`) and say "Updated from another device." or "Your change to this place was replaced by a later one."
-- Opt in (`hub::enable`): merges, says places sent/received (`Report`: streets, junctions, rules, the area; a `project` record and a `milestone` are no place, `Kind::is_place`). Opt out: confirmed; the server deletes its copy in the transaction that records the choice (`set_storage`); the page forgets the server's numbers, the browser's work stays. Storage off -> on gives a new `work_epoch`; choosing it when already on changes nothing. Deleting the account removes the rows.
+- Opt in (`hub::enable`): merges, says places sent/received (`Report`: streets, junctions, rules, the area; a `project` record, a `milestone`, a presentation, a photo and a project's `standards` profile are no place, `Kind::is_place`). Opt out: confirmed; the server deletes its copy in the transaction that records the choice (`set_storage`); the page forgets the server's numbers, the browser's work stays. Storage off -> on gives a new `work_epoch`; choosing it when already on changes nothing. Deleting the account removes the rows.
 
 ## Known limits
 
@@ -77,3 +78,4 @@ Page open with storage on the server; 250 ms after a write (not within 2 s of th
 - Rules list is in id order, so a random-id rule can land anywhere.
 - Work held after a failed move from before projects is not retried once another project is listed: the migration runs only where the list is empty or holds nothing but `first`, so that work stays pending and unsent (never a removal) until the person deletes the other projects or a later change lets the migration merge into `first` beside other projects.
 - "Received" at opt-in is 0 in normal use (server copy is per account; turning storage off empties it).
+- **A project's profile (`Kind::Standards`, CLM-113):** `local::{read, write, remove}` keep `cityloom-project-standards` (`standards::per_project`) as the document, checked by `per_project::parse`; a damaged or newer one pauses the kind. A profile record of a project the list does not hold is kept under that project's keys and adds no placeholder project (it waits for the project's own record; a project an older build deleted never comes back for it). Removing it blanks the document: the project follows the browser's choice again.

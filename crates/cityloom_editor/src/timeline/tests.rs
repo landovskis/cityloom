@@ -542,3 +542,93 @@ fn restoring_a_milestone_deleted_meanwhile_says_it_is_gone_and_changes_nothing()
     assert_eq!(storage.recall(EDITS_KEY), edited, "the work stands");
     assert!(vm.rows().is_empty(), "no backup was made");
 }
+
+// ---- the profile a milestone was made under (CLM-113) ----
+
+mod profile {
+    use leptos::prelude::*;
+
+    use super::*;
+    use crate::shared::ports::Storage;
+    use crate::shared::testing::html;
+    use crate::standards::per_project::{self, Kept, ProfileTag};
+    use crate::standards::store::StandardsStore;
+    use crate::timeline::view::TimelineView;
+
+    fn choose(storage: &MemoryStorage, kept: Kept) {
+        per_project::keep(storage, &kept).unwrap();
+    }
+
+    fn qc() -> Kept {
+        Kept::Shipped("qc-mtq".into())
+    }
+
+    #[test]
+    fn a_milestone_records_the_profile_it_was_made_under() {
+        let (vm, _, storage) = en();
+        keep(&storage, &[("w1", "A", 1)]);
+        choose(&storage, qc());
+        assert!(vm.create("One"));
+        let m = &MilestoneStore::new(storage.clone()).list()[0];
+        assert_eq!(m.profile, Some(ProfileTag { key: "qc-mtq".into(), name: None }));
+    }
+
+    #[test]
+    fn a_milestone_under_another_profile_says_so() {
+        let (vm, _, storage) = en();
+        keep(&storage, &[("w1", "A", 1)]);
+        choose(&storage, qc());
+        assert!(vm.create("One"));
+        choose(&storage, Kept::Builtin);
+        assert_eq!(vm.rows()[0].made_under.as_deref(), Some("Made under Québec (MTQ)"));
+        let page = {
+            let vm = vm.clone();
+            html(move || view! { <TimelineView vm=vm/> }.into_any())
+        };
+        assert!(page.contains("Made under Québec (MTQ)"), "{page}");
+        assert!(vm.create("Two"));
+        choose(&storage, qc());
+        assert_eq!(vm.rows()[1].made_under.as_deref(), Some("Made under the built-in standards"));
+    }
+
+    #[test]
+    fn an_own_profile_is_named_and_a_legacy_project_tags_the_browsers_choice() {
+        let (vm, _, storage) = page(Locale::FrCa);
+        keep(&storage, &[("w1", "A", 1)]);
+        let store = StandardsStore::new(storage.clone());
+        let id = store.create("Ville de X").unwrap();
+        assert!(store.select(Some(&id)).is_ok());
+        assert!(vm.create("Un"));
+        choose(&storage, qc());
+        assert_eq!(vm.rows()[0].made_under.as_deref(), Some("Fait selon Ville de X"));
+    }
+
+    #[test]
+    fn a_milestone_under_the_current_profile_says_nothing() {
+        let (vm, _, storage) = en();
+        keep(&storage, &[("w1", "A", 1)]);
+        choose(&storage, qc());
+        assert!(vm.create("One"));
+        assert_eq!(vm.rows()[0].made_under, None);
+    }
+
+    #[test]
+    fn an_older_milestone_without_tag_says_nothing() {
+        let (vm, _, storage) = en();
+        keep(&storage, &[("w1", "A", 1)]);
+        assert!(vm.create("One"));
+        let mut m = MilestoneStore::new(storage.clone()).list().remove(0);
+        assert!(m.profile.is_some(), "a legacy project tags the browser's choice too");
+        m.profile = None;
+        let raw: Value = serde_json::to_value(&m).unwrap();
+        assert!(raw.get("profile").is_none(), "an untagged milestone is written as before");
+        choose(&storage, qc());
+        let key = crate::timeline::store::MILESTONES_KEY;
+        let mut doc: Value = serde_json::from_str(&storage.recall(key).unwrap()).unwrap();
+        for record in doc["milestones"].as_object_mut().expect("milestones by id").values_mut() {
+            record.as_object_mut().unwrap().remove("profile");
+        }
+        storage.remember(key, &doc.to_string());
+        assert_eq!(vm.rows()[0].made_under, None);
+    }
+}

@@ -170,9 +170,10 @@ pub fn open_junction_in(ports: Ports, node: u32) -> Option<Editor> {
 /// the units chosen; none when the junction cannot be opened (not a junction of the city, or not drawable with its
 /// streets as they now are), and nothing is mounted. The
 /// caller (`lib.rs::mount_compare`) runs `any_spawner::Executor::init_wasm_bindgen()` first, as every `mount_*` must.
-/// No standards profile is activated here: the two designs are drawn under whatever the page has in force, the built-in
-/// figures on the comparison page.
+/// The project's standards profile is activated first, as the street's comparison does, so both designs are checked
+/// under the figures the project's other pages use.
 pub fn mount_compare_junction(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, node: u32) -> Option<Rc<dyn crate::shared::compare::CompareHost>> {
+    crate::standards::store::activate(ports.storage.clone());
     let binding = CityBinding { store: CityStore::current(ports.storage.clone()), place: Place::Junction(node) };
     let vm = vm::compare::JunctionCompareVm::new(ports, i18n, binding)?;
     let slot = leptos::prelude::document().get_element_by_id("compare-slot")?;

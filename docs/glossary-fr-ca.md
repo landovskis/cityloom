@@ -362,7 +362,7 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Account page | the server copy | la copie sur le serveur |  |
 | Account page | Encrypted / Not encrypted | Chiffré / Non chiffré | As the accounts' `chiffré`. |
 | Account page | area rules | règles de zone | As the map page. |
-| Sync | Synced / Not synced yet / Syncing is paused | Synchronisé / Pas encore synchronisé / La synchronisation est suspendue | `synchroniser`, `synchronisation` (not `sync`). |
+| Sync | Synced / Not synced yet / Syncing is paused / Some work on the server cannot be read by this version of CityLoom | Synchronisé / Pas encore synchronisé / La synchronisation est suspendue / Une partie du travail sur le serveur est illisible pour cette version de CityLoom | `synchroniser`, `synchronisation` (not `sync`). |
 | Sync | Updated from another device | Mis à jour depuis un autre appareil | Announcement. |
 | Sync | Your change to this place was replaced by a later one | Votre modification de ce lieu a été remplacée par une plus récente | `lieu`, as on the map page. |
 | Archive | Design archive / Export design / Import design | Archive de conception / Exporter la conception / Importer une conception | `conception` for design work; `lieu` for a place. |

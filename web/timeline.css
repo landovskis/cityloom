@@ -93,6 +93,10 @@
 .timeline-summary {
   font-size: 15px;
 }
+.timeline-made-under {
+  color: var(--ink-2);
+  font-size: 14px;
+}
 .timeline-buttons {
   display: flex;
   flex-wrap: wrap;

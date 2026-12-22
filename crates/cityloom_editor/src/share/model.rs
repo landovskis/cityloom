@@ -9,8 +9,13 @@
 //!   "project": { "name": "Plateau", "area": "area=45.5230,-73.5810&name=Plateau" },
 //!   "edits": { …the project's `cityloom-edits` document… },
 //!   "restrictions": { …the project's `cityloom-restrictions` document (its area rules)… },
-//!   "presentation": { …the project's `cityloom-presentation` document… } }
+//!   "presentation": { …the project's `cityloom-presentation` document… },
+//!   "standards": { "version": 1, "profile": { "shipped": "qc-mtq" } } }
 //! ```
+//!
+//! `standards` (CLM-113) is the project's standards profile document (`standards::per_project`), an own profile's copy
+//! without the `source` that names the sharer's browser; left out for a project from before CLM-113 (whose copy then
+//! follows the opener's choice). An optional field, so `format_version` stays 1: an older build ignores it.
 //!
 //! `edits`, `restrictions` and `presentation` are the stores' own documents taken as raw JSON, as the design archive
 //! takes them, so a record or a field this build does not know travels unchanged; each is left out where the project
@@ -36,6 +41,7 @@ use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::restriction::store::RESTRICTIONS_KEY;
 use crate::shared::ports::{ShareFailure, Storage};
 use crate::shared::said::{Arg, Said};
+use crate::standards::per_project::{self, Kept, Read};
 
 /// The `kind` of every share document.
 pub const MAGIC: &str = "cityloom-share";
@@ -183,6 +189,8 @@ pub struct Shared {
     edits: Option<Value>,
     restrictions: Option<Value>,
     presentation: Option<Value>,
+    /// The project's standards profile, as it was shared (CLM-113); None for a share from before.
+    pub standards: Option<Kept>,
     pub streets: usize,
     pub junctions: usize,
     pub rules: usize,
@@ -200,6 +208,9 @@ impl Shared {
         }
         if let Some(presentation) = &self.presentation {
             out.push((PRESENTATION_KEY, presentation.to_string()));
+        }
+        if let Some(kept) = &self.standards {
+            out.push((per_project::KEY, per_project::document(kept).to_string()));
         }
         out
     }
@@ -253,6 +264,11 @@ pub fn compose(storage: &Rc<dyn Storage>, name: &str, area: &str, app_version: &
     if let Some(presentation) = presentation.raw() {
         doc.insert("presentation".into(), presentation);
     }
+    match per_project::read(&**storage) {
+        Read::Kept(kept) => drop(doc.insert("standards".into(), per_project::document(&kept.without_source()))),
+        Read::Legacy => {}
+        Read::Unreadable => return Err(ShareError::Unusable),
+    }
     let text = Value::Object(doc).to_string();
     if text.len() > MAX_BYTES { Err(ShareError::TooLarge) } else { Ok(text) }
 }
@@ -290,6 +306,11 @@ pub fn parse_and_validate(text: &str) -> Result<Shared, ShareError> {
     // Records made before importer 11 travel as the document holds them, and are never applied where it is opened.
     let (streets, junctions, _stale) = read_edits(edits.as_ref()).map_err(part_error)?;
     let rules = read_rules(restrictions.as_ref()).map_err(part_error)?;
+    let standards = match present("standards") {
+        None => None,
+        Some(v) if v.get("version").and_then(Value::as_u64).is_some_and(|n| n > u64::from(per_project::VERSION)) => return Err(ShareError::Newer),
+        Some(v) => Some(per_project::parse(&v).ok_or(ShareError::Damaged)?),
+    };
     Ok(Shared {
         format_version,
         app_version,
@@ -299,6 +320,7 @@ pub fn parse_and_validate(text: &str) -> Result<Shared, ShareError> {
         edits,
         restrictions,
         presentation,
+        standards,
         streets: streets.len(),
         junctions: junctions.len(),
         rules: rules.len(),
