@@ -106,8 +106,8 @@ pub fn in_force_tag(storage: &Rc<dyn Storage>) -> ProfileTag {
                 (Some(id), _) => ProfileTag { key: id.to_string(), name: None },
                 (None, name) => {
                     let store = crate::standards::store::StandardsStore::new(storage.clone());
-                    let key = match store.source_known(&chosen.id) {
-                        Some(source) => format!("own:{}", uid_of(&source)),
+                    let key = match store.copy_uid(&chosen.id) {
+                        Some(uid) => format!("own:{uid}"),
                         None => format!("browser:{}", chosen.id),
                     };
                     ProfileTag {

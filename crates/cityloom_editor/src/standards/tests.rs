@@ -1104,6 +1104,38 @@ mod project_choice {
     }
 
     #[test]
+    fn a_foreign_profile_added_and_chosen_again_keeps_its_identity() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = random_root();
+        foreign(&root, "p1", "City of Y");
+        let p1 = open(&root, "p1", false);
+        assert!(p1.vm.keep_foreign());
+        let id = StandardsStore::new(root.clone()).list()[0].id.clone();
+        assert!(p1.vm.select(None));
+        assert!(p1.vm.select(Some(&id)));
+        assert_eq!(own_of(&root, "p1").uid, "u3", "the profile's identity, wherever it is chosen");
+    }
+
+    #[test]
+    fn keeping_a_legacy_profile_from_a_library_with_no_browser_id_keeps_the_tag() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = random_root();
+        let library = r#"{"version":2,"active":"s1","next_id":2,"profiles":[{"id":"s1","name":"Mine","standards":{}}]}"#;
+        assert!(root.remember("cityloom-standards", library));
+        let scoped: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root.clone(), "p1"));
+        let before = crate::standards::per_project::in_force_tag(&scoped);
+        assert!(open(&root, "p1", false).vm.keep_current());
+        assert_eq!(crate::standards::per_project::in_force_tag(&scoped), before);
+    }
+
+    #[test]
+    fn a_copys_uid_is_a_fixed_hash_of_its_source() {
+        assert_eq!(crate::standards::per_project::uid_of("b:s1"), crate::standards::per_project::uid_of("b:s1"));
+        assert_ne!(crate::standards::per_project::uid_of("b:s1"), crate::standards::per_project::uid_of("c:s1"));
+        assert_eq!(crate::standards::per_project::uid_of(""), "cbf29ce484222325", "FNV-1a's offset: a milestone's tag must never move");
+    }
+
+    #[test]
     fn a_legacy_project_keeps_the_profile_it_shows() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();

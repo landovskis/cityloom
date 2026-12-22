@@ -34,6 +34,11 @@ pub struct Profile {
     pub id: String,
     pub name: String,
     pub standards: Standards,
+    /// The uid its projects' copies carry, where it was added from a copy kept elsewhere (`keep_foreign`), so that copy
+    /// and the milestones made under it stay the same profile; else none, and the uid is `per_project::uid_of` its
+    /// source (CLM-113).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -204,6 +209,27 @@ impl StandardsStore {
         self.write(|doc| Self::add(doc, name, standards))
     }
 
+    /// `add_profile` of a project's copy whose uid is `uid`: every copy of the profile then carries that uid.
+    pub fn add_kept(&self, name: &str, standards: Standards, uid: &str) -> Result<String, Refusal> {
+        self.write(|doc| {
+            let id = Self::add(doc, name, standards)?;
+            if let Some(p) = doc.profiles.iter_mut().find(|p| p.id == id) {
+                p.uid = Some(uid.to_string());
+            }
+            Ok(id)
+        })
+    }
+
+    /// The uid a project's copy of own profile `id` carries: the one it was added with, else `per_project::uid_of`
+    /// its source (giving this browser its id first, so the uid never changes later). None for no such profile, or
+    /// where the browser's document cannot be written.
+    pub fn copy_uid(&self, id: &str) -> Option<String> {
+        if let Some(uid) = self.get(id)?.uid {
+            return Some(uid);
+        }
+        self.source_of(id).map(|source| crate::standards::per_project::uid_of(&source))
+    }
+
     /// Makes the browser's chosen profile the one in force on this page (the built-in figures where none is chosen).
     pub fn activate(&self) {
         set_active(self.chosen().map(|c| Active { name: c.name, standards: c.standards, shipped: c.shipped }));
@@ -226,7 +252,7 @@ impl StandardsStore {
         let highest = doc.profiles.iter().filter_map(|p| p.id.strip_prefix('s')?.parse::<u32>().ok()).max().unwrap_or(0);
         let id = format!("s{}", doc.next_id.max(highest + 1));
         doc.next_id = doc.next_id.max(highest + 1) + 1;
-        doc.profiles.push(Profile { id: id.clone(), name, standards });
+        doc.profiles.push(Profile { id: id.clone(), name, standards, uid: None });
         Ok(id)
     }
 
@@ -360,7 +386,7 @@ mod tests {
         let (s, _) = store();
         assert!(s.list().is_empty());
         let id = s.create(" City of X ").unwrap();
-        assert_eq!(s.list(), vec![Profile { id: id.clone(), name: "City of X".into(), standards: Standards::default() }]);
+        assert_eq!(s.list(), vec![Profile { id: id.clone(), name: "City of X".into(), standards: Standards::default(), uid: None }]);
         s.rename(&id, "Region of Y").unwrap();
         let mut edited = Standards::default();
         edited.access_lane_mm = 3500;

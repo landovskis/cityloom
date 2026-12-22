@@ -404,8 +404,9 @@ impl StandardsVm {
             Some(id) if shipped(id).is_some() => Kept::Shipped(id.to_string()),
             Some(id) => {
                 let p = self.store.get(id).ok_or(Refusal::Unknown)?;
+                let uid = self.store.copy_uid(id).ok_or(Refusal::Storage)?;
                 let source = self.store.source_of(id).ok_or(Refusal::Storage)?;
-                Kept::Own(OwnCopy { uid: per_project::uid_of(&source), name: p.name, standards: p.standards, source: Some(source) })
+                Kept::Own(OwnCopy { uid, name: p.name, standards: p.standards, source: Some(source) })
             }
         };
         self.keep_kept(&kept)
@@ -434,9 +435,9 @@ impl StandardsVm {
         let Some(copy) = self.foreign_copy() else { return self.refuse(&Refusal::Unknown) };
         let standards = copy.standards.clone();
         let added = if self.store.list().iter().any(|p| p.name.to_lowercase() == copy.name.to_lowercase()) {
-            self.first_free(&copy.name, |name| self.store.add_profile(name, standards.clone()))
+            self.first_free(&copy.name, |name| self.store.add_kept(name, standards.clone(), &copy.uid))
         } else {
-            self.store.add_profile(&copy.name, standards.clone())
+            self.store.add_kept(&copy.name, standards.clone(), &copy.uid)
         };
         let outcome = added.and_then(|id| {
             let p = self.store.get(&id).ok_or(Refusal::Unknown)?;
