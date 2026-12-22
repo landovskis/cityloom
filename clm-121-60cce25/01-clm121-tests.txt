@@ -1,0 +1,100 @@
+$ RUSTFLAGS="-D warnings" cargo test -p cityloom_editor --lib   # at 60cce25 (CLM-121 head, on main)
+test result: ok. 4332 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 16.66s
+
+$ cargo test -p cityloom_editor --lib -- claims
+test city::edits::tests::claims_version_follows_plans ... ok
+test junction::model::claims::tests::an_unchanged_junction_offers_no_claims ... ok
+test junction::model::claims::tests::an_island_taken_out_lengthens_the_longest_walk ... ok
+test junction::model::claims::tests::arms_are_paired_by_their_street_not_their_uid ... ok
+test junction::model::claims::tests::claims_come_in_the_fixed_order ... ok
+test junction::model::claims::tests::a_bulb_shortens_its_crossing ... ok
+test junction::model::claims::tests::a_new_control_is_claimed ... ok
+test junction::model::claims::tests::a_signal_and_a_roundabout_are_claimed ... ok
+test junction::model::claims::tests::a_new_crossing_is_counted_not_measured ... ok
+test junction::vm::claims::tests::a_junction_of_no_city_offers_nothing ... ok
+test junction::model::claims::tests::tightened_corners_and_their_fastest_turn ... ok
+test city::edits::tests::claims_make_the_document_the_claims_version ... ok
+test city::store::tests::a_scenario_keeps_its_own_claims_and_duplicate_copies_them ... ok
+test city::store::tests::a_design_write_keeps_the_claims ... ok
+test city::store::tests::claims_on_an_unedited_place_are_refused ... ok
+test junction::vm::claims::tests::a_place_that_is_no_drawable_junction_has_no_before ... ok
+test share::tests::claims_ride_a_share_link_untouched ... ok
+test shared::claims::tests::a_choice_keeps_its_order_and_notes ... ok
+test shared::claims::tests::a_choice_survives_json_and_omits_empty_notes ... ok
+test shared::claims::tests::a_chosen_claim_no_longer_offered_is_hidden_and_comes_back ... ok
+test shared::claims::tests::a_claim_key_names_an_element_by_its_kind_and_arm ... ok
+test shared::claims::tests::a_claim_meets_only_when_every_rule_is_verified_and_passes ... ok
+test shared::claims::tests::a_claim_that_meets_says_so_in_both_languages ... ok
+test shared::claims::tests::a_judged_claim_reads_only_the_profile_figures_of_its_own_rules ... ok
+test shared::claims::tests::a_loaded_choice_keeps_at_most_max_chosen ... ok
+test shared::claims::tests::a_loaded_choice_keeps_each_key_once_and_its_words_within_the_limit ... ok
+test junction::vm::claims::tests::a_tightened_junction_is_claimed_on_the_junction_page ... ok
+test shared::claims::tests::an_empty_choice_shows_none ... ok
+test shared::claims::tests::choosing_and_dropping ... ok
+test shared::claims::tests::a_loaded_note_cut_at_the_limit_ends_in_no_space ... ok
+test shared::claims::tests::move_skips_hidden_claims ... ok
+test shared::claims::tests::no_choice_shows_the_first_three_offered_in_order ... ok
+test junction::vm::claims::tests::an_unedited_junction_offers_nothing ... ok
+test shared::claims::tests::the_defaults_become_a_choice_for_a_first_edit ... ok
+test city::store::tests::a_junction_design_write_keeps_the_claims ... ok
+test shared::claims::tests::claims_list_reads_in_both_languages ... ok
+test shared::claims_view::tests::a_move_gives_the_focus_back_to_the_button_pressed_unless_it_reached_the_end ... ok
+test shared::claims::tests::notes_are_trimmed_cleared_and_capped ... ok
+test shared::claims_view::tests::a_design_that_offers_nothing_still_counts_the_chosen_claims_it_hides ... ok
+test city::store::tests::a_junction_scenario_keeps_its_own_claims_through_an_edit_in_it ... ok
+test junction::vm::claims::tests::an_edit_that_ends_a_claim_hides_it_and_undo_brings_it_back ... ok
+test junction::vm::claims::tests::a_choice_changed_on_another_device_is_read_on_the_sync ... ok
+test junction::vm::claims::tests::read_only_refuses_and_writes_nothing ... ok
+test archive::tests::claims_ride_the_archive_untouched ... ok
+test city::binding::tests::a_binding_reads_and_keeps_the_claims_of_its_street_or_junction ... ok
+test street::model::claims::tests::a_lane_that_changes_with_the_clock_is_measured_as_what_it_is_at_noon ... ok
+test street::model::claims::tests::a_narrower_lane_of_travel_is_driving_space ... ok
+test street::model::claims::tests::a_parking_lane_that_is_a_bus_lane_at_noon_takes_nothing_from_driving ... ok
+test street::model::claims::tests::a_bike_lane_and_a_bus_lane_are_cycling_and_transit_space ... ok
+test street::model::claims::tests::an_unchanged_street_offers_no_claims ... ok
+test street::model::claims::tests::claims_come_in_the_fixed_order ... ok
+test street::model::claims::tests::fr_words_follow_oqlf ... ok
+test street::model::claims::tests::a_widened_sidewalk_offers_walking_and_parking_space ... ok
+test street::model::claims::tests::lengths_follow_the_units_chosen ... ok
+test street::model::claims::tests::parking_is_not_counted_as_driving ... ok
+test junction::vm::claims::tests::a_junction_changed_only_by_its_streets_offers_nothing_as_the_report_gives_it_no_page ... ok
+test street::model::claims::tests::raised_lists_each_kind_that_changed ... ok
+test street::model::claims::tests::no_limit_is_said_as_no_limit ... ok
+test street::model::claims::tests::trees_and_planting_are_one_claim ... ok
+test junction::vm::claims::tests::each_scenario_has_its_own_claims ... ok
+test shared::claims_view::tests::nothing_offered_shows_the_empty_state ... ok
+test junction::vm::claims::tests::choosing_survives_a_reload ... ok
+test junction::vm::claims::tests::dropping_choosing_and_moving_are_kept_and_said ... ok
+test street::view::tests::the_claims_panel_draws_for_a_street_of_the_city ... ok
+test street::vm::claims::tests::a_claim_edit_is_not_a_design_edit ... ok
+test street::vm::claims::tests::a_choice_not_kept_is_said_and_not_shown ... ok
+test shared::claims_view::tests::each_chosen_claim_is_a_group_named_by_its_words ... ok
+test street::vm::claims::tests::a_widened_street_shows_its_claims_first_three_chosen ... ok
+test street::vm::claims::tests::a_run_of_edits_is_said_once_it_settles ... ok
+test shared::claims_view::tests::offered_claims_can_be_chosen ... ok
+test shared::claims_view::tests::read_only_locks_every_control ... ok
+test sync::local::tests::claims_ride_the_sync_untouched_and_lock_older_builds_out ... ok
+test sync::model::tests::a_document_that_replaced_a_damaged_one_claims_the_unmarked_records_at_the_epoch_once ... ok
+test street::vm::claims::tests::an_unedited_street_offers_nothing ... ok
+test street::vm::claims::tests::an_edit_that_ends_a_claim_hides_it_and_undo_brings_it_back ... ok
+test shared::claims_view::tests::words_follow_the_language ... ok
+test street::vm::claims::tests::commands_that_change_nothing_say_and_write_nothing ... ok
+test street::vm::claims::tests::the_claims_read_the_design_at_noon_whatever_time_the_page_shows ... ok
+test shared::claims_view::tests::words_refused_are_said_under_their_field ... ok
+test street::vm::claims::tests::read_only_refuses_and_writes_nothing ... ok
+test street::vm::claims::tests::the_claims_read_the_first_stretch_and_the_streets_speed_whatever_stretch_is_chosen ... ok
+test shared::claims_view::tests::chosen_claims_are_an_ordered_list_with_their_controls ... ok
+test street::vm::claims::tests::words_too_long_are_refused_and_said ... ok
+test street::vm::claims::tests::each_scenario_has_its_own_claims ... ok
+test street::vm::claims::tests::choosing_and_reordering_is_kept_and_survives_a_reload ... ok
+test shared::claims_view::tests::hidden_claims_are_counted ... ok
+test result: ok. 86 passed; 0 failed; 0 ignored; 0 measured; 4248 filtered out; finished in 0.88s
+
+$ npx playwright test --project=ui tests/street.spec.ts tests/junction.spec.ts tests/report.spec.ts tests/a11y.spec.ts tests/junction-a11y.spec.ts tests/editors.spec.ts   # site built at the CLM-122 head, whose pages are these plus the report
+  1 skipped  # the skip is editors.spec.ts:68, by design: "only the street has a plan and strips under its drawing" (its junction run)
+  242 passed (2.0m)
+
+$ npx playwright test --project=ui tests/street.spec.ts tests/junction.spec.ts -g "Headline numbers tab" --reporter=list
+  ✓  5 [ui] › tests/junction.spec.ts:42:3 › the junction editor on a junction of the city › the Headline numbers tab claims what an edit changes, and keeps the choice while it no longer holds (2.5s)
+  ✓  3 [ui] › tests/street.spec.ts:324:3 › the street editor on a street of the city › the Headline numbers tab shows what an edit lets the design claim, and keeps the advocate's words (2.7s)
+  2 passed
