@@ -71,6 +71,7 @@ erDiagram
   Road {
     string name "never blank"
     RoadType road_type
+    u32 against "positions in its provenance"
   }
   Edge {
     u32 id "RoadId, not an OSM way"
@@ -118,7 +119,10 @@ erDiagram
   ending. `control` is `None`, `Signs`, `Signals` or `Priority`, which lists the roads (`RoadId`) that have priority.
 - `Road` (`road.rs`): a street between two nodes, made from one or more OpenStreetMap ways. The importer leaves out a
   road with no name. `road_type` is `Motorway`, `Highway`, `Arterial`, `Collector` or `Local`, folded from OSM's
-  `highway` by `RoadType::from_osm` (`road_type.rs`). `points` is the road's centre line.
+  `highway` by `RoadType::from_osm` (`road_type.rs`). `points` is the road's centre line. `against` names, as positions
+  in its `provenance`, the ways drawn against the road (from its `to` end towards its `from` end), whose `:left` and
+  `:right` tags name the road's other side: osm2streets makes one road of ways that meet head on, and the second
+  carriageway of a divided street runs against the road the two become. It is empty, and not written, for most roads.
 - `Edge` (`graph.rs`): the road's id, a `RoadId` that is not an OpenStreetMap way, and the nodes it joins, from the first
   to the last. `Network::nodes` and `Network::edges` give the bare graph of `Node`s and `Edge`s.
 - `Zone` (`zone.rs`): a stretch of a road with one cross-section. `from` is metres along the road from its `from` end,

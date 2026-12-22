@@ -570,9 +570,12 @@ fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'st
         // a road needs a name: a way with none, or a blank one, is not one
         let Some(name) = r.name.clone().filter(|n| Road::is_name(Some(n))) else { continue };
         let hours = r.osm_ids.iter().find_map(|w| doc.ways.get(w).and_then(|w| bus_hours(&w.tags)));
+        // each way with whether it is drawn against the road, as osm2streets joins ways that meet head on
+        let runs: Vec<(WayID, bool)> = r.osm_ids.iter().map(|w| (*w, way_runs_against(doc, *w, r.reference_line.points()))).collect();
         net.roads.push(Road {
             edge: Edge { id: RoadId(id.0 as u32), from: NodeId(r.src_i.0 as u32), to: NodeId(r.dst_i.0 as u32) },
             provenance: Provenance::of_ways(r.osm_ids.iter().map(|w| WayRef { id: w.0, version: doc.ways.get(w).and_then(|way| way.version) })),
+            against: runs.iter().enumerate().filter(|(_, (_, against))| *against).map(|(i, _)| i as u32).collect(),
             name,
             road_type: RoadType::from_osm(&r.highway_type),
             zones: vec![Zone {
@@ -602,12 +605,7 @@ fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'st
                             })
                             .collect(),
                     ),
-                    &r.osm_ids
-                        .iter()
-                        // only a way with tracks of its own needs its direction against the road
-                        .map(|w| (*w, tracks.contains_key(&(w.0, "left")) || tracks.contains_key(&(w.0, "right"))))
-                        .map(|(w, has)| (w, has && way_runs_against(doc, w, r.reference_line.points())))
-                        .collect::<Vec<_>>(),
+                    &runs,
                     tracks,
                 ))
             }],
@@ -758,6 +756,7 @@ mod tests {
         Road {
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64)]),
+            against: Vec::new(),
             name: name.into(),
             road_type: RoadType::Arterial,
             zones: vec![Zone::whole(lanes.iter().map(lane).collect())],

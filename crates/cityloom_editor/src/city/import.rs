@@ -356,6 +356,7 @@ mod tests {
         let road = |id: u32, name: &str, to: u32, points| Road {
             edge: Edge { id: RoadId(id), from: NodeId(1), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64 * 100)]),
+            against: Vec::new(),
             name: name.to_string(),
             road_type: RoadType::Local,
             zones: vec![Zone::whole(vec![

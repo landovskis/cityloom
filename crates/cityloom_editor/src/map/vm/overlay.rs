@@ -832,6 +832,7 @@ mod tests {
             roads: vec![Road {
                 edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
                 provenance: Provenance::of_ways([WayRef::new(7)]),
+                against: Vec::new(),
                 name: "Bend Street".into(),
                 road_type: RoadType::Local,
                 zones: vec![Zone::whole(vec![lane(Direction::Forward), lane(Direction::Backward)])],
