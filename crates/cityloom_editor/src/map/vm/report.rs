@@ -7,6 +7,7 @@ use cityloom_report::{Block, Captioned, ReportData};
 use crate::city::model::{City, CityView, street_note};
 use crate::map::vm::report_review;
 use crate::shared::catalogue::{Mode, class_key, mode_key};
+use crate::shared::claims::{Choice, Claim, listed, shown, with_meets};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::said::say_now;
 use crate::shared::sources::Note;
@@ -253,11 +254,14 @@ fn street_page(city: &City, uid: u32, zones: usize, name: String, region: usize,
         page.push(Block::Paragraph { text: tr("map-report-place-street-missing", &Args::new()) });
         return page;
     };
+    let (before_street, after_street) = (before.snapshot(), after.snapshot());
     let (before, after) = (before.view(), after.view());
     let locale = i18n.locale_now();
     if zones > 1 {
         page.push(Block::Paragraph { text: tr("map-report-place-zones", &Args::new().num("zones", zones as i64)) });
     }
+    let claims = crate::street::model::claims::claims(&before, &before_street, &after, &after_street);
+    page.extend(claims_block(&claims, city.street_claims(uid, None).as_ref(), i18n, units));
     let length = |mm: i32| units.length_fine_in(mm, locale);
     let mut lines = Vec::new();
     let widths = Args::new().str("before", length(before.total_mm)).str("after", length(after.total_mm));
@@ -318,6 +322,8 @@ fn junction_page(city: &City, uid: u32, name: &str, failing: &[crate::shared::sa
         return page;
     };
     let (before, after) = (before.view(), after.view());
+    let claims = crate::junction::model::claims::claims(&before, &after);
+    page.extend(claims_block(&claims, city.junction_claims(uid, None).as_ref(), i18n, units));
     let control = |v: &crate::junction::model::read_model::JView| tr(crate::junction::model::control_key(v.control_index), &Args::new());
     let key = if before.control_index == after.control_index { "map-report-place-control-same" } else { "map-report-place-control" };
     page.push(Block::Paragraph { text: tr(key, &Args::new().str("before", control(&before)).str("after", control(&after))) });
@@ -332,6 +338,28 @@ fn junction_page(city: &City, uid: u32, name: &str, failing: &[crate::shared::sa
     }
     page.extend(checks_block(&pair_checks(&before.checks, &after.checks, read), i18n, units));
     page
+}
+
+/// The headline claims chosen for the place's baseline, in the advocate's order with their words (the first few when
+/// none was ever chosen); nothing when none is chosen or holds.
+fn claims_block(claims: &[Claim], choice: Option<&Choice>, i18n: &I18n, units: Units) -> Option<Block> {
+    let chosen = shown(claims, choice).chosen;
+    (!chosen.is_empty()).then(|| Block::List { items: chosen.iter().map(|(claim, note)| claim_item(claim, note, i18n, units)).collect() })
+}
+
+/// One claim as the report lists it: what it says, with the standard it meets and, then, the figures checked for it; the
+/// advocate's own words after it.
+pub(crate) fn claim_item(claim: &Claim, note: &str, i18n: &I18n, units: Units) -> String {
+    let mut text = say_now(i18n, units, &with_meets(claim));
+    if let Some(figures) = claim.meets.as_ref().and_then(|m| listed(m.figures.clone())) {
+        let args = Args::new().str("claim", text).str("figures", say_now(i18n, units, &figures));
+        text = i18n.tr_now("map-report-claim-checked", &args);
+    }
+    let note = note.trim();
+    if !note.is_empty() {
+        text = i18n.tr_now("map-report-claim-note", &Args::new().str("claim", text).str("note", note.to_string()));
+    }
+    text
 }
 
 /// A figure with its caption (Before or After, in words), its text alternative and, when shapes were left out of it, the
@@ -463,6 +491,29 @@ mod tests {
     use super::*;
     use crate::shared::i18n::Locale;
     use crate::shared::sources::{Confidence, NoteSource};
+
+    #[test]
+    fn a_claim_that_meets_gives_its_section_and_date() {
+        use crate::shared::claims::{ClaimKey, ClaimKind, meets_in};
+        use crate::shared::said::Said;
+        use crate::shared::sources::{Day, FIGURES, Figure, Place, Value, Verification, figures_of};
+        let ids = figures_of("crossing");
+        let checked =
+            Verification { source: "mtq-t1-c8", place: Place::Section("8.10.2"), value: Value::Length(2_000), checked: Day { year: 2026, month: 12, day: 1 } };
+        let figures: Vec<Figure> = FIGURES.iter().map(|f| Figure { verified: ids.contains(&f.id).then_some(checked), ..*f }).collect();
+        let said = Said::new("claim-text").with("text", crate::shared::said::Arg::Text("Crossing: 11.4 m before, 9.0 m after.".into()));
+        let mut claim = Claim { key: ClaimKey::of(ClaimKind::Crossing), said, rules: vec!["crossing"], meets: None };
+        let en = crate::i18n_for(Locale::En);
+        assert_eq!(claim_item(&claim, "", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.");
+        assert_eq!(claim_item(&claim, "  Shorter  ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after. — Shorter");
+        claim.meets = meets_in(&figures, &["crossing"], &[("crossing", true)], &[]);
+        let item = claim_item(&claim, "Shorter", &en, Units::Metres);
+        assert!(item.starts_with("Crossing: 11.4 m before, 9.0 m after. Meets "), "{item}");
+        assert!(item.contains("§ 8.10.2") && item.contains("2026"), "the section and the day it was checked: {item}");
+        assert!(item.ends_with(") — Shorter"), "the figures in brackets, then the advocate's words: {item}");
+        let fr = claim_item(&claim, "", &crate::i18n_for(Locale::FrCa), Units::Metres);
+        assert!(fr.contains("Conforme à\u{a0}:") && fr.contains("§ 8.10.2"), "{fr}");
+    }
 
     #[test]
     fn a_list_costs_a_line_an_item_at_least_and_its_gap() {
