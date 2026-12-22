@@ -10,7 +10,7 @@ use crate::shared::ports::Ports;
 use crate::sync::hub;
 use crate::timeline::model::{Draft, Milestone};
 use crate::timeline::store::MilestoneStore;
-use crate::timeline::text::{aspect_key, author_text, how_key, place_label, refused_key, summary_text, when_text};
+use crate::timeline::text::{aspect_key, author_text, how_key, made_under_text, place_label, refused_key, summary_text, when_text};
 use crate::timeline::work::{self, capture, records_of, summary_of};
 
 /// What the page is opened in, which this slice does not look up itself (the composition root does).
@@ -37,6 +37,8 @@ pub struct Row {
     pub version: String,
     /// "2 streets, 0 junctions, 0 rules".
     pub summary: String,
+    /// "Made under Québec (MTQ)" where it was made under another profile than the project's checks use now (CLM-113).
+    pub made_under: Option<String>,
 }
 
 /// One place that differs from a milestone.
@@ -185,10 +187,11 @@ impl TimelineVm {
     /// The milestones, oldest first; tracked.
     pub fn rows(&self) -> Vec<Row> {
         self.version.track();
-        self.store.list().into_iter().map(|m| self.row_of(&m)).collect()
+        let now = crate::standards::per_project::in_force_tag(&self.ports.storage);
+        self.store.list().into_iter().map(|m| self.row_of(&m, &now)).collect()
     }
 
-    fn row_of(&self, m: &Milestone) -> Row {
+    fn row_of(&self, m: &Milestone, now: &crate::standards::per_project::ProfileTag) -> Row {
         Row {
             id: m.id.clone(),
             name: m.name.clone(),
@@ -197,6 +200,7 @@ impl TimelineVm {
             author: author_text(&self.i18n, m),
             version: self.i18n.tr("timeline-version", &Args::new().str("version", m.app_version.clone())),
             summary: summary_text(&self.i18n, &m.summary),
+            made_under: m.profile.as_ref().filter(|tag| tag.key != now.key).map(|tag| made_under_text(&self.i18n, tag)),
         }
     }
 

@@ -68,6 +68,41 @@ pub struct ProfileTag {
     pub name: Option<String>,
 }
 
+impl ProfileTag {
+    /// The profile's name, as an argument for a message; None for the built-in standards. A shipped profile this build
+    /// does not know is named by its id.
+    pub fn name(&self) -> Option<Arg> {
+        if self.key == BUILTIN_TAG {
+            return None;
+        }
+        Some(match (&self.name, shipped(&self.key)) {
+            (Some(name), _) => Arg::Text(name.clone()),
+            (None, Some(s)) => Arg::Msg(s.name),
+            (None, None) => Arg::Text(self.key.clone()),
+        })
+    }
+}
+
+const BUILTIN_TAG: &str = "builtin";
+
+/// The profile the project's checks use now, as a tag (what a milestone records): the project's own, else, for a
+/// project from before CLM-113, the browser's choice (an own one as `browser:<id>`); the built-in standards where the
+/// project's document cannot be read, as `store::activate` does.
+pub fn in_force_tag(storage: &Rc<dyn Storage>) -> ProfileTag {
+    match read(&**storage) {
+        Read::Kept(kept) => kept.tag(),
+        Read::Unreadable => Kept::Builtin.tag(),
+        Read::Legacy => match crate::standards::store::StandardsStore::new(storage.clone()).chosen() {
+            None => Kept::Builtin.tag(),
+            Some(chosen) => match (chosen.shipped, chosen.name) {
+                (Some(id), _) => ProfileTag { key: id.to_string(), name: None },
+                (None, Arg::Text(name)) => ProfileTag { key: format!("browser:{}", chosen.id), name: Some(name) },
+                (None, _) => ProfileTag { key: format!("browser:{}", chosen.id), name: None },
+            },
+        },
+    }
+}
+
 #[derive(Deserialize)]
 struct Doc {
     version: u32,
@@ -196,7 +231,7 @@ impl Kept {
     /// Which profile it is, for a milestone to say.
     pub fn tag(&self) -> ProfileTag {
         match self {
-            Kept::Builtin => ProfileTag { key: "builtin".into(), name: None },
+            Kept::Builtin => ProfileTag { key: BUILTIN_TAG.into(), name: None },
             Kept::Shipped(id) => ProfileTag { key: id.clone(), name: None },
             Kept::Own(own) => ProfileTag { key: format!("own:{}", own.uid), name: Some(own.name.clone()) },
         }

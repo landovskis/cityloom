@@ -143,6 +143,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
                 <span class="timeline-version">{row.version.clone()}</span>
             </p>
             <p class="timeline-summary">{row.summary.clone()}</p>
+            {row.made_under.clone().map(|text| view! { <p class="timeline-made-under">{text}</p> })}
             <div class="timeline-buttons">
                 {row_button(vm, part("compare", &row.id), "timeline-compare", "timeline-compare-named", row.name.clone(), move || {
                     vm.with_value(|v| v.compare(&compare_id));
