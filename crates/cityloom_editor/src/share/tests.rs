@@ -68,6 +68,22 @@ fn a_share_holds_the_project_as_it_is_and_reads_back_whole() {
 }
 
 #[test]
+fn claims_ride_a_share_link_untouched() {
+    let import = crate::city::edits::STALE_BEFORE_IMPORT;
+    let claims = json!({"chosen": [{"key": {"kind": "walking"}, "note": "Twice as wide"}]});
+    let version = crate::city::edits::CLAIMS_VERSION;
+    let doc = json!({"version": version, "streets": {"w1~n2~n3": {"ways": [1], "import": import, "street": {}, "claims": claims}}, "junctions": {}});
+    let memory = Rc::new(MemoryStorage::default());
+    memory.remember(EDITS_KEY, &doc.to_string());
+    let storage: Rc<dyn Storage> = memory;
+    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z").unwrap();
+    let shared = parse_and_validate(&text).unwrap();
+    let kept: Value = serde_json::from_str(&shared.documents()[0].1).unwrap();
+    assert_eq!(kept["streets"]["w1~n2~n3"]["claims"], claims, "the copy shows the claims chosen");
+    assert_eq!(kept["version"], json!(crate::city::edits::CLAIMS_VERSION));
+}
+
+#[test]
 fn every_document_a_share_holds_is_one_a_fork_of_its_copy_takes() {
     // A document the share format gains and `project::copies::FORKED_KEYS` lacks would be shown read-only, then
     // quietly left out of the project "Edit a copy" makes (#223).

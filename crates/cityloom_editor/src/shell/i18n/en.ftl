@@ -75,6 +75,7 @@ ui-checks-all-pass =
        *[other] All { $n } checks pass.
     }
 ui-tab-changes = Changes
+ui-tab-claims = Headline numbers
 ui-key-shift = Shift
 ui-key-ctrl = Ctrl
 ui-key-enter = Enter

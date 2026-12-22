@@ -27,6 +27,11 @@ pub fn after_press(id: impl Into<std::borrow::Cow<'static, str>>) {
     let _ = id;
 }
 
+/// `after_press` for an element whose id is made at run time.
+pub fn after_press_to(id: String) {
+    after_press(id);
+}
+
 /// Whether the person has moved the focus on: it is now on an element (`now`) that is neither the page (`is_page`) nor
 /// the element that had it at the press (`pressed`).
 #[cfg(any(target_arch = "wasm32", test))]

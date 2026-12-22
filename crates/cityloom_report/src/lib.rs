@@ -29,6 +29,10 @@ pub enum Block {
         head: Vec<String>,
         rows: Vec<Vec<String>>,
     },
+    /// A bulleted list, one item a bullet.
+    List {
+        items: Vec<String>,
+    },
     /// One or two figures side by side, each with its caption above and its note below.
     Figures {
         items: Vec<Captioned>,
@@ -74,6 +78,14 @@ pub struct Figure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_survives_json() {
+        let list = Block::List { items: vec!["a".into(), "b".into()] };
+        let json = serde_json::to_string(&list).unwrap();
+        assert_eq!(json, r#"{"kind":"list","items":["a","b"]}"#);
+        assert_eq!(serde_json::from_str::<Block>(&json).unwrap(), list);
+    }
 
     #[test]
     fn a_figure_survives_json() {

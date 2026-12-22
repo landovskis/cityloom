@@ -5335,26 +5335,39 @@ fn the_time_of_day_plans_speak_french() {
 // ---- the notes' tray ------------------------------------------------------------
 
 #[test]
-fn the_junction_notes_are_the_shells_tray_with_its_three_tabs_in_order() {
+fn the_junction_notes_are_the_shells_tray_with_its_four_tabs_in_order() {
     let s = shared(0);
     let h = html(|| view! { <notes_tray::JunctionNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
     assert!(h.contains(r#"class="notes tray""#) && h.contains(r#"id="notes""#), "{h}");
     let at = |id: &str| h.find(&format!(r#"id="{id}""#)).unwrap_or_else(|| panic!("no #{id}"));
-    assert!(at("t-space") < at("t-checks") && at("t-checks") < at("t-changes"));
-    for (tab, panel) in [("t-space", "t-space-panel"), ("t-checks", "t-checks-panel"), ("t-changes", "t-changes-panel")] {
+    assert!(at("t-space") < at("t-checks") && at("t-checks") < at("t-changes") && at("t-changes") < at("t-claims"));
+    for (tab, panel) in [("t-space", "t-space-panel"), ("t-checks", "t-checks-panel"), ("t-changes", "t-changes-panel"), ("t-claims", "t-claims-panel")] {
         assert!(h.contains(&format!(r#"aria-controls="{panel}""#)) && h.contains(&format!(r#"aria-labelledby="{tab}""#)), "{tab}");
     }
-    assert!(h.contains(">Streets<") && h.contains(">Checks<") && h.contains(">Changes<"));
-    assert_eq!(count(&h, r#"role="tabpanel""#), 3);
+    assert!(h.contains(">Streets<") && h.contains(">Checks<") && h.contains(">Changes<") && h.contains(">Headline numbers<"));
+    assert_eq!(count(&h, r#"role="tabpanel""#), 4);
     let hidden = |tab: &str| h[at(&format!("{tab}-panel"))..].split('>').next().unwrap().contains(" hidden");
-    assert_eq!(["t-space", "t-checks", "t-changes"].map(hidden), [false, true, true], "the first panel starts shown");
+    assert_eq!(["t-space", "t-checks", "t-changes", "t-claims"].map(hidden), [false, true, true, true], "the first panel starts shown");
 }
 
 #[test]
 fn every_slot_mount_page_fills_in_the_notes_is_inside_the_tray() {
     let s = shared(0);
     let h = html(|| view! { <notes_tray::JunctionNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
-    for id in ["fit-slot", "across", "turns", "conflicts", "conflict-note", "checks", "checks-fold-slot", "goal-slot", "atlas-source", "revs", "title-block"] {
+    for id in [
+        "fit-slot",
+        "across",
+        "turns",
+        "conflicts",
+        "conflict-note",
+        "checks",
+        "checks-fold-slot",
+        "goal-slot",
+        "atlas-source",
+        "revs",
+        "claims-slot",
+        "title-block",
+    ] {
         assert!(h.contains(&format!(r#"id="{id}""#)), "no #{id}");
     }
     assert!(h.find(r#"id="title-block""#) > h.find(r#"id="t-changes-panel""#), "the title block follows the panels");

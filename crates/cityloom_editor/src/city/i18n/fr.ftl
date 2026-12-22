@@ -65,6 +65,34 @@ claim-text = { $text }
 claim-list-more = { $first }; { $rest }
 claim-meets = { $claim } Conforme à : { $sources }.
 claim-note-too-long = Vos propres mots comptent au plus { $max } caractères.
+claims-heading = Chiffres clés
+claims-chosen = Affichés pour cet aménagement
+claims-offered = Aussi vrai de cet aménagement
+claims-none-offered = Rien n’a encore changé ici, il n’y a donc rien à faire valoir.
+claims-choose = Choisir
+claims-choose-named = Choisir : { $claim }
+claims-drop = Retirer
+claims-drop-named = Retirer : { $claim }
+claims-up = Monter
+claims-up-named = Monter : { $claim }
+claims-down = Descendre
+claims-down-named = Descendre : { $claim }
+claims-note-label = Vos propres mots
+claims-hidden = { $count ->
+    [one] { $count } chiffre choisi ne tient plus et reste caché jusqu’à ce qu’il tienne de nouveau.
+   *[other] { $count } chiffres choisis ne tiennent plus et restent cachés jusqu’à ce qu’ils tiennent de nouveau.
+}
+claims-dropped = { $count ->
+    [one] Un chiffre choisi ne tient plus et est caché.
+   *[other] { $count } chiffres choisis ne tiennent plus et sont cachés.
+}
+claims-back = { $count ->
+    [one] Un chiffre caché tient de nouveau et est affiché.
+   *[other] { $count } chiffres cachés tiennent de nouveau et sont affichés.
+}
+claims-told-chosen = Choisi : { $claim }
+claims-told-dropped = Retiré : { $claim }
+claims-moved = { $claim } : maintenant { $position } sur { $count }.
 cmp-title = Comparer les conceptions · { $place }
 cmp-pick-a = Conception A
 cmp-pick-b = Conception B

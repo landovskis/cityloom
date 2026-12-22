@@ -103,6 +103,23 @@ fn the_design_survives_export_then_import_into_an_empty_device() {
 }
 
 #[test]
+fn claims_ride_the_archive_untouched() {
+    use crate::shared::claims::{Choice as Claims, Chosen, ClaimKey, ClaimKind};
+    let (a, b) = (device(), device());
+    design(&a.ports.storage);
+    let city = CityStore::sample(a.ports.storage.clone());
+    let street = city.open().view(0).edges[0].uid;
+    let chosen = Claims { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Twice as wide".into() }] };
+    assert!(city.write_street_claims(street, None, Some(chosen)));
+    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+    model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    let claims = |storage: &MemoryStorage| stored(storage, EDITS_KEY)["streets"].as_object().unwrap().values().next().unwrap()["claims"].clone();
+    assert!(claims(&a.storage).is_object());
+    assert_eq!(claims(&b.storage), claims(&a.storage));
+    assert_eq!(stored(&b.storage, EDITS_KEY)["version"], json!(edits::CLAIMS_VERSION));
+}
+
+#[test]
 fn importing_an_unchanged_archive_again_finds_everything_the_same_and_changes_nothing() {
     let (a, b) = (device(), device());
     design(&a.ports.storage);
@@ -565,10 +582,12 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
         (22, plain.clone(), 5),
         (23, plain.clone(), 5),
         (24, plain.clone(), 5),
+        (25, json!({"street": {"pieces_sourced": true}}), 25),
+        (26, json!({"street": {}, "claims": {"chosen": [{"key": {"kind": "walking"}}]}}), 26),
         (NEWEST.into(), plain.clone(), 5),
     ];
     assert_eq!(
-        NEWEST, 25,
+        NEWEST, 26,
         "a new edits version needs a row here (18, a crossing on call, 19, passive detection, 20, an actuated street, 21, a bike movement on detection, 22, a street given transit priority, 23, a street with pre-emption on, and 24, time-of-day plans, are a junction's: below)"
     );
     for (version, mut record, written) in cases {
@@ -577,9 +596,9 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
         let archive = model::parse_and_validate(&text).unwrap_or_else(|e| panic!("version {version}: {e:?}"));
         let b = device();
         assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1, "version {version}");
-        // the import stamp every imported record needs makes the document version 17, whatever else the record holds
-        let _ = written;
-        assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::IMPORT_STAMP_VERSION, "version {version}");
+        // the import stamp every imported record needs makes the document at least version 17; what the record holds
+        // above that (chosen claims, 25) raises it further
+        assert_eq!(stored(&b.storage, EDITS_KEY)["version"], u32::max(written, edits::IMPORT_STAMP_VERSION), "version {version}");
     }
     // a signal plan needs version 10
     let signal = json!({"state": {"signal_plan": {"phases": []}}});

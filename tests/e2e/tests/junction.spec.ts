@@ -39,6 +39,34 @@ test.describe("the junction editor on a junction of the city", () => {
     await expect(page.locator('.site-nav a[href="street.html"]')).toHaveCount(0);
   });
 
+  test("the Headline numbers tab claims what an edit changes, and keeps the choice while it no longer holds", async ({
+    page,
+  }) => {
+    await page.locator("#t-claims").click();
+    await expect(page.locator("#claims-slot h2")).toHaveText("Headline numbers");
+    await expect(page.locator("#claims-slot")).toContainText(
+      "Nothing here has changed yet, so there is nothing to claim.",
+    );
+    // a new control is claimed, chosen by default; dropped, it is offered again; Undo takes the claim away
+    await page.locator("#inspector select").first().selectOption({ label: "Roundabout" });
+    const chosen = page.locator("#claims-slot ol.claims-chosen > li");
+    await expect(chosen).toHaveCount(1);
+    await expect(chosen.first()).toContainText(/Control: .+ before, Roundabout after\./);
+    await page.locator("#claim-drop-control").click();
+    await expect(chosen).toHaveCount(0);
+    await expect(page.locator("#claim-choose-control")).toBeFocused();
+    await page.locator("#claim-choose-control").click();
+    await expect(chosen).toHaveCount(1);
+    await page.locator("#undo").click();
+    await expect(page.locator("#claims-slot")).toContainText(
+      "1 chosen claim no longer holds and is hidden until it does.",
+    );
+    await expect(chosen).toHaveCount(0);
+    await page.locator("#redo").click();
+    await expect(chosen).toHaveCount(1);
+    await expect(page.locator("#claims-slot")).not.toContainText("no longer holds");
+  });
+
   test("a level's button gives the focus to the path's current step, but not once the person has moved on to another control", async ({
     page,
   }) => {

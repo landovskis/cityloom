@@ -7,6 +7,8 @@ pub mod bind;
 pub mod catalogue;
 pub mod check_fold;
 pub mod claims;
+pub mod claims_page;
+pub mod claims_view;
 #[cfg(target_arch = "wasm32")]
 pub mod column_room;
 pub mod compare;

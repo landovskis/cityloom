@@ -479,8 +479,11 @@ erDiagram
   JunctionRecord ||--o{ ArmStreet : "arm_streets (by arm uid)"
   Scenario }o--o| Street : "design (a street's)"
   Scenario }o--o| State : "design (a junction's)"
+  StreetRecord ||--o| Choice : "claims (the baseline's)"
+  JunctionRecord ||--o| Choice : "claims (the baseline's)"
+  Scenario ||--o| Choice : "claims"
   Edits {
-    u32 version "at most NEWEST, 24"
+    u32 version "at most NEWEST, 25"
   }
   StreetRecord {
     i64 ways "set of OSM way ids"
@@ -501,6 +504,9 @@ erDiagram
     u32 id "unique in its place"
     string name "at most 60 characters"
   }
+  Choice {
+    json chosen "at most 64 claims, in order"
+  }
 ```
 
 - `Edits`: the document, its records keyed by place key (see below).
@@ -514,6 +520,10 @@ erDiagram
   `Street` in a street record, a `State` in a junction record. A place keeps at most `MAX_SCENARIOS` (8); names are
   trimmed, at most `MAX_NAME_CHARS` (60) characters, and unique ignoring case. `scenarios` is absent when there are
   none.
+- `Choice` (`shared/claims.rs`): the headline claims the advocate chose for a design, in their order, each a claim's
+  key (its kind, and for a junction the arm it is about) and a note of at most 140 characters. The baseline's is the
+  record's `claims`, a scenario's its own `claims`; duplicating a scenario copies it, a new scenario has none. `claims`
+  is absent where no choice was made. A claim that no longer holds stays in the choice, hidden until it holds again.
 
 Which design a page shows is chosen per page load and not kept; the map and the report read the baseline.
 
@@ -550,12 +560,12 @@ The network and the edits document each have a version:
   An area is kept with its tile's checksum as `<checksum>+i<N>` (`with_importer`, `importer_of`). The network's types
   are kept as they are written, so a change to one is a decision about `IMPORTER_VERSION`.
 - The edits document's `version` (`city/edits.rs`) is `VERSION` (5) for a document with none of the later features.
-  Each feature has its own version, up to `SOURCE_VERSION` (25), which is `NEWEST`: `ZONES_VERSION` 6, `SPEED_VERSION`
+  Each feature has its own version, up to `CLAIMS_VERSION` (26), which is `NEWEST`: `ZONES_VERSION` 6, `SPEED_VERSION`
   7, `CURB_VERSION` 8, `STOP_VERSION` 9, `SIGNAL_VERSION` 10, `GREEN_VERSION` 11, `CALMING_VERSION` 12,
   `ZONE_SPEED_VERSION` 13, `CHICANE_VERSION` 14, `FILTER_VERSION` 15, `SCENARIO_VERSION` 16, `IMPORT_STAMP_VERSION` 17,
   `CALLS_VERSION` 18, `DETECTION_VERSION` 19, `ACTUATION_VERSION` 20, `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22,
-  `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24 and `SOURCE_VERSION` 25 (a street marked `pieces_sourced`, or a piece with its
-  OpenStreetMap `source`). The document is written at the version its content needs
+  `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24, `SOURCE_VERSION` 25 (a street marked `pieces_sourced`, or a piece with its
+  OpenStreetMap `source`) and `CLAIMS_VERSION` 26. The document is written at the version its content needs
   (`Edits::written_version`), so a build that does not know a feature leaves alone a document that holds it. Versions
   4 to `NEWEST` are read; a newer document is neither read nor written over.
 - A record's `import` is the `IMPORTER_VERSION` of the network its place came from. A record without it, or below

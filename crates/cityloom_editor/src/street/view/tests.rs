@@ -3140,11 +3140,16 @@ fn choosing_a_goal_marks_the_checks_that_bear_on_it_and_leaves_the_street_as_it_
 // ---- the notes' tray of the street page ------------------------------------------------------
 
 #[test]
-fn the_street_s_notes_are_the_shell_s_tray_with_its_three_tabs_and_the_slots_the_page_fills() {
+fn the_street_s_notes_are_the_shell_s_tray_with_its_four_tabs_and_the_slots_the_page_fills() {
     let (s, _) = street_watch();
     let h = html(|| view! { <view::notes_tray::StreetNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
     assert!(h.starts_with("<aside ") && h.contains(r#"class="notes tray""#), "{h}");
-    for (tab, panel, label) in [("t-space", "t-space-panel", "Impact"), ("t-checks", "t-checks-panel", "Checks"), ("t-changes", "t-changes-panel", "Changes")] {
+    for (tab, panel, label) in [
+        ("t-space", "t-space-panel", "Impact"),
+        ("t-checks", "t-checks-panel", "Checks"),
+        ("t-changes", "t-changes-panel", "Changes"),
+        ("t-claims", "t-claims-panel", "Headline numbers"),
+    ] {
         let b = button_tag(&h, tab);
         assert!(b.contains(&format!(r#"aria-controls="{panel}""#)), "{b}");
         let at = h.find(&format!(r#"id="{panel}""#)).unwrap_or_else(|| panic!("{panel}"));
@@ -3152,15 +3157,27 @@ fn the_street_s_notes_are_the_shell_s_tray_with_its_three_tabs_and_the_slots_the
         assert!(tag.contains(r#"role="tabpanel""#) && tag.contains(&format!(r#"aria-labelledby="{tab}""#)), "{tag}");
         assert!(h.contains(&format!("<span>{label}</span>")), "{label}");
     }
-    assert_eq!(count(&h, r#"role="tabpanel""#), 3);
-    assert_eq!(count(&h, " hidden"), 2, "only the first panel shows until the shell shows the chosen one");
+    assert_eq!(count(&h, r#"role="tabpanel""#), 4);
+    assert_eq!(count(&h, " hidden"), 3, "only the first panel shows until the shell shows the chosen one");
     for gone in ["t-provenance", "p-provenance", r#"id="provenance""#, "Provenance", "Where this street came from"] {
         assert!(!h.contains(gone), "where the street came from is in the title block, under every tab: {gone}");
     }
     // every slot `mount_street_page` fills, once each, inside the tray
-    for id in
-        ["fit-slot", "fit-checks-slot", "impact", "space", "cap", "time-note", "goal-slot", "checks", "checks-fold-slot", "atlas-source", "revs", "title-block"]
-    {
+    for id in [
+        "fit-slot",
+        "fit-checks-slot",
+        "impact",
+        "space",
+        "cap",
+        "time-note",
+        "goal-slot",
+        "checks",
+        "checks-fold-slot",
+        "atlas-source",
+        "revs",
+        "claims-slot",
+        "title-block",
+    ] {
         assert_eq!(count(&h, &format!(r#"id="{id}""#)), 1, "{id}");
     }
     for heading in [
@@ -3604,4 +3621,16 @@ fn a_way_with_no_rewrites_draws_no_list_of_them() {
     let (s, uid) = sourced_street(Locale::En, Some(&[("lanes", "2")]), |_| {});
     let h = osm_html(&s, uid);
     assert!(h.contains("openstreetmap.org/way/7") && !h.contains("<ul"), "{h}");
+}
+
+#[test]
+fn the_claims_panel_draws_for_a_street_of_the_city() {
+    let owner = Owner::new();
+    owner.set();
+    let s = city_street();
+    let h = html({
+        let s = s.clone();
+        move || view! { <page::Claims vm=s/> }.into_any()
+    });
+    assert!(h.contains("Nothing here has changed yet, so there is nothing to claim."), "{h}");
 }

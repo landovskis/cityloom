@@ -3,6 +3,7 @@
 //! send it what the person does.
 
 pub mod add_menu;
+pub mod claims;
 pub mod compare;
 pub mod impact;
 pub mod keys;
@@ -114,6 +115,11 @@ pub struct StreetVm {
     kept_design: RefCell<Street>,
     /// The ways of the kept network, read through the binding the first time the OpenStreetMap section is asked.
     source_ways: RefCell<Option<Rc<Vec<SourceWay>>>>,
+    /// The street as imported, worked out once when the page opened: the Before its claims are made against. None for a
+    /// street that is not of the city, which offers no claim.
+    today: Option<(View, Street)>,
+    /// The headline claims chosen for the design shown, as the city keeps them (`shared::claims_page`).
+    claims: crate::shared::claims_page::ClaimsState,
     me: Weak<StreetVm>,
 }
 
@@ -150,7 +156,8 @@ impl StreetVm {
             scenarios.list(b.scenarios());
         }
         let goal = crate::shared::goals::GoalChoice::new(ports.storage.clone());
-        Rc::new_cyclic(|me: &std::rc::Weak<StreetVm>| {
+        let today = binding.as_ref().and_then(|b| b.street_editor_today()).map(|e| (e.view(), e.snapshot()));
+        let vm = Rc::new_cyclic(|me: &std::rc::Weak<StreetVm>| {
             let keeper = binding.is_some().then(|| {
                 let (keep, told) = (me.clone(), me.clone());
                 Keeper::new(
@@ -189,9 +196,13 @@ impl StreetVm {
                 scenarios,
                 offers_scenarios,
                 source_ways: RefCell::new(None),
+                today,
+                claims: Default::default(),
                 me: me.clone(),
             }
-        })
+        });
+        vm.reload_claims(None);
+        vm
     }
 
     /// The words of the page, in the language the shell has chosen.
@@ -349,6 +360,7 @@ impl StreetVm {
     fn touch(&self) {
         if let Some(k) = self.keeper.as_ref().filter(|_| !self.read_only()) {
             k.touch();
+            self.watch_claims();
         }
     }
 
@@ -1505,6 +1517,8 @@ impl StreetVm {
         // sent on the next run) before the editor is compared with the city.
         self.flush();
         scenario_actions::refresh(self);
+        // the choice of claims travels with the record, and may have changed alone
+        self.reload_claims(self.scenarios.active_now());
         // The scenario shown, as the city now keeps it; the baseline where it is gone (deleted elsewhere).
         let shown = self.scenarios.active_now();
         let Some(fresh) = self.open_design(shown) else {
@@ -1715,6 +1729,7 @@ impl ScenarioPage for StreetVm {
     fn show_design(&self, id: Option<u32>, keep_choices: bool) -> bool {
         let Some(fresh) = self.open_design(id) else { return false };
         self.replace_street(fresh, keep_choices);
+        self.reload_claims(id);
         true
     }
 
