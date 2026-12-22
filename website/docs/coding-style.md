@@ -270,7 +270,8 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
 - A pull request, apart from the integration pull request, does not raise the version in
   `crates/cityloom_editor/Cargo.toml`. Its description asks for a release on a line of its own: `Release: major` for a
   breaking change, `Release: minor` for a feature, `Release: patch` for a
-  fix, or `Release: none` for only documentation and CI configuration. The integrate agent merges pull requests as a
+  fix, or `Release: none` for only documentation and CI configuration. Dependabot writes no such line: a person adds
+  it before the pull request goes in a batch. The integrate agent merges pull requests as a
   batch, and raises the version and updates `Cargo.lock` once for it, on the integration pull request, where presubmit
   requires the higher version (see
   [What must pass before a merge](testing/when-tests-run.md#what-must-pass-before-a-merge)). Example:

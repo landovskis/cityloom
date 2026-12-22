@@ -118,7 +118,9 @@ avec `--cap-lints warn`. Il n’a pas de `-D warnings`.
   `.claude/**`) n’exige aucune nouvelle version, et la tâche est sautée. Une modification de la seule description ne
   démarre aucune exécution. `scripts/check-version.sh --pull-request` exige :
   - pour une branche `integration/*`, une version supérieure à celle de la base;
-  - pour une branche `dependabot/*`, la version de la base, quoi que dise sa description;
+  - pour une branche `dependabot/*`, la version de la base, quoi que dise sa description (Dependabot n’écrit aucune
+    ligne `Release:`; pour fusionner dans un lot une demande qui touche le code du produit, une personne ajoute d’abord
+    la ligne);
   - sinon, pour une demande de fusion dont la description a une ligne `Release:`, la version de la base (des lignes à
     deux niveaux différents échouent);
   - sinon, une version supérieure à celle de la base.

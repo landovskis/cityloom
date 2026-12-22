@@ -20,7 +20,8 @@ if [ "$mode" = pull-request ]; then
   mode=higher
   case "$HEAD_REF" in
     integration/*) ;;
-    # Dependabot can neither raise the version nor write a Release: line, and its description quotes release notes.
+    # Dependabot can neither raise the version nor write a Release: line, and its description quotes release notes. To
+    # batch one that touches product code, a person adds the line first: batch.py's level asks for it.
     dependabot/*) mode=unchanged ;;
     *)
       # GitHub may end the description's lines with CR LF: [[:space:]] takes the CR. In the C locale it takes ASCII's
