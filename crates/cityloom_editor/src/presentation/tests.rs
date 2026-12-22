@@ -1430,3 +1430,75 @@ fn a_photo_refusal_is_announced_once_and_shown_without_a_live_region() {
     assert!(h[..at].rfind("<p").is_some_and(|p| h[p..at].contains("presentation-photo-trouble")), "{h}");
     assert!(!h.contains("role=\"status\"") && !h.contains("role=\"alert\"") && !h.contains("aria-live=\"assertive\""), "{h}");
 }
+
+#[test]
+fn a_press_on_a_full_step_keeps_another_step_s_waiting_picture() {
+    let (vm, t, steps) = photo_panel(2);
+    for n in 0..3 {
+        keep(&vm, &t, &steps[1], &format!("photo {n}"));
+    }
+    t.picker.stage(Ok(vec![9]));
+    vm.add_photo(&steps[0]);
+    t.announcer.take();
+    vm.add_photo(&steps[1]);
+    assert_eq!(vm.pending_alt().map(|p| p.step), Some(steps[0].clone()), "the question stays");
+    assert!(vm.photo_notice(&steps[1]).is_some());
+    assert!(t.announcer.take().iter().all(|s| s != LET_GO));
+}
+
+/// A photo store that answers `get_many` only when the test says, with what it held when asked, as IndexedDB may.
+#[derive(Default)]
+struct LateReads {
+    kept: MemoryPhotos,
+    waiting: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+}
+
+impl LateReads {
+    /// Answers the read number `at` of those waiting.
+    fn answer(&self, at: usize) {
+        let answer = self.waiting.borrow_mut().remove(at);
+        answer();
+    }
+}
+
+impl PhotoStore for LateReads {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        self.kept.put(key, photo, done);
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        self.kept.get(key, done);
+    }
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        let found = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let now = found.clone();
+        self.kept.get_many(keys, Box::new(move |photos| *now.borrow_mut() = photos));
+        self.waiting.borrow_mut().push(Box::new(move || done(found.take())));
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        self.kept.remove(key, done);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        self.kept.keys(prefix, done);
+    }
+}
+
+#[test]
+fn a_refresh_during_a_read_asks_again_and_a_late_nothing_does_not_hide_the_photo() {
+    for answers_in in [[0, 0], [1, 0]] {
+        let mut t = test_ports_full();
+        let late = Rc::new(LateReads::default());
+        t.ports.photos = late.clone();
+        let vm = PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(|| None));
+        vm.add_place("n1");
+        behind(&t.storage, |p| p.add_photo(0, "p-late"));
+        vm.shown();
+        // the photo arrives while the first read is still out
+        late.kept.put("first:p-late", photo("p-late"), Box::new(|_| {}));
+        vm.refresh();
+        assert_eq!(late.waiting.borrow().len(), 2, "asked again");
+        for at in answers_in {
+            late.answer(at);
+        }
+        assert!(vm.thumb("p-late").flatten().is_some(), "{answers_in:?}");
+    }
+}

@@ -212,8 +212,9 @@ impl PanelVm {
     /// Reads the presentation and the city again: another tab, the sync or another page changed them.
     pub fn refresh(&self) {
         self.city.borrow_mut().take();
-        // a photo that was not on this device may be by now
+        // a photo that was not on this device may be by now, and a read still out may answer for before it came
         self.photos.borrow_mut().retain(|_, photo| photo.is_some());
+        self.asked.borrow_mut().clear();
         self.redraw();
     }
 
@@ -431,7 +432,12 @@ impl PanelVm {
                 for id in wanted {
                     let photo = found.remove(&vm.photo_key(&id)).map(Arc::new);
                     vm.asked.borrow_mut().remove(&id);
-                    vm.photos.borrow_mut().insert(id, photo);
+                    let mut read = vm.photos.borrow_mut();
+                    match photo {
+                        Some(photo) => drop(read.insert(id, Some(photo))),
+                        // a read that was overtaken never hides a photo a later one found
+                        None => drop(read.entry(id).or_insert(None)),
+                    }
                 }
                 vm.redraw();
             }),
@@ -505,20 +511,22 @@ impl PanelVm {
     // ---- commands ----
 
     /// Asks for a picture for the step `step`, which then waits for its description (`pending_alt`). Call it from the
-    /// person's press: a browser opens its chooser only then. It may never answer (see `PhotoPicker`). A picture that
-    /// already waits, of this step or another, is let go first: one question is asked at a time.
+    /// person's press: a browser opens its chooser only then. It may never answer (see `PhotoPicker`). Where the step
+    /// can take one, a picture that already waits, of this step or another, is let go first: one question is asked at
+    /// a time.
     pub fn add_photo(&self, step: &str) {
         if self.refuse_read_only() {
+            return;
+        }
+        self.trouble.borrow_mut().take();
+        self.redraw();
+        // asked first: a step that can take no more must not cost another step its waiting picture
+        if !self.has_room(step) {
             return;
         }
         if self.pending.borrow().is_some() {
             self.cancel_alt();
             self.say("presentation-alt-dropped", &Args::new());
-        }
-        self.trouble.borrow_mut().take();
-        self.redraw();
-        if !self.has_room(step) {
-            return;
         }
         let (me, step) = (self.me.clone(), step.to_string());
         self.ports.photo_picker.pick(Box::new(move |picked| {
