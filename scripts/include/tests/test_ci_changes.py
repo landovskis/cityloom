@@ -729,7 +729,11 @@ class Pipelines(unittest.TestCase):
 
     def test_the_smoke_tests_are_few_and_in_the_ui_tier(self):
         # Two runners have about 20 seconds for them. To add one, take one away, or time the job again.
-        tagged = {s: (ROOT / "tests/e2e/tests" / f"{s}.spec.ts").read_text(encoding="utf-8").count('"@smoke"') for s in SPECS}
+        text = {s: (ROOT / "tests/e2e/tests" / f"{s}.spec.ts").read_text(encoding="utf-8") for s in SPECS}
+        tagged = {s: t.count("@smoke") for s, t in text.items()}
+        # Each on one test: a group's tag, or the word in a title, would select tests that this does not count.
+        alone = {s: len(re.findall(r'\{ tag: "@smoke" \}, async \(', t)) for s, t in text.items()}
+        self.assertEqual(tagged, alone)
         self.assertEqual([s for s, n in tagged.items() if n and s not in TIERS["ui"]], [])
         self.assertGreater(sum(tagged.values()), 0)
         self.assertLessEqual(sum(tagged.values()), 20)
