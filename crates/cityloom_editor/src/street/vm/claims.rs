@@ -1,130 +1,33 @@
-//! The street page's headline claims (CLM-121): `StreetVm` as the `ClaimsHost` of the claims panel. The claims are
-//! the design shown against the street as imported (`street::model::claims`); the advocate's choice is kept with the
-//! design through the page's binding (`CityBinding::keep_claims`), never in the street's history, so choosing a
-//! claim is no edit Undo takes back. A chosen claim an edit ends stays chosen, hidden, and is said once the edits have
-//! settled, as is one an edit brings back; neither writes anything.
+//! The street page's headline claims (CLM-121): `StreetVm` as a `shared::claims_page::ClaimsPage`, so the claims
+//! panel's host. The claims are the design shown against the street as imported (`street::model::claims`); the
+//! advocate's choice is kept with the design through the page's binding (`CityBinding::keep_claims`), never in the
+//! street's history, so choosing a claim is no edit Undo takes back.
 
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
-use leptos::prelude::*;
-
-use crate::shared::claims::{Choice, Claim, ClaimKey, ClaimsHost, Shown, shown, with_meets};
+use crate::shared::claims::{Choice, Claim};
+use crate::shared::claims_page::{self, ClaimsPage, ClaimsState};
 use crate::shared::i18n::I18n;
-use crate::shared::said::{Arg, Said, say_now};
+use crate::shared::ports::Scheduler;
 use crate::shared::units::Units;
-use crate::street::vm::{IMPACT_DELAY_MS, StreetVm};
+use crate::street::vm::StreetVm;
 
 impl StreetVm {
-    /// The claims the design shown offers against the street as imported, in the fixed order; none for a street that
-    /// is not of the city. Tracked: drawn again when the street changes.
-    fn offered_claims(&self) -> Vec<Claim> {
-        let Some((before, before_street)) = &self.today else { return Vec::new() };
-        let after = self.view();
-        let after_street = self.core.read(|e| e.snapshot());
-        crate::street::model::claims::claims(before, before_street, &after, &after_street)
-    }
-
-    /// What the claims panel shows, for a command: nothing is watched.
-    fn shown_now(&self) -> Shown {
-        untrack(|| self.claims_shown())
-    }
-
-    fn claims_shown(&self) -> Shown {
-        let offered = self.offered_claims();
-        self.claims.with(|choice| shown(&offered, choice.as_ref()))
-    }
-
-    /// Reads the choice of design `scenario` (None: the baseline) as the city keeps it, when the design shown changes
-    /// or the sync brings its record; what is hidden then is not news.
+    /// Reads the choice of design `scenario` (None: the baseline) as the city keeps it: when the page opens, shows
+    /// another design or the sync brings the place's record.
     pub(super) fn reload_claims(&self, scenario: Option<u32>) {
-        let chosen = self.binding.as_ref().and_then(|b| b.claims(scenario));
-        self.claims.set(chosen);
-        self.settle_claims();
+        claims_page::reload(self, self.binding.as_ref().and_then(|b| b.claims(scenario)));
     }
 
-    /// Takes what is hidden now as said, and drops a change waiting to be said.
-    fn settle_claims(&self) {
-        self.cancel_claims_timer();
-        *self.claims_hidden.borrow_mut() = self.shown_now().hidden;
-    }
-
-    fn cancel_claims_timer(&self) {
-        if let Some(id) = self.claims_timer.take() {
-            self.ports.scheduler.cancel(id);
-        }
-    }
-
-    /// After an edit: says, once the edits have settled, which chosen claims it hid or brought back.
+    /// After an edit kept: says, once the edits have settled, which chosen claims it hid or brought back.
     pub(super) fn watch_claims(&self) {
-        if self.today.is_none() {
-            return;
+        if self.today.is_some() {
+            claims_page::watch(self);
         }
-        self.cancel_claims_timer();
-        let me = self.me.clone();
-        let id = self.ports.scheduler.after(
-            IMPACT_DELAY_MS,
-            Box::new(move || {
-                if let Some(vm) = me.upgrade() {
-                    vm.claims_timer.set(None);
-                    vm.say_hidden_change();
-                }
-            }),
-        );
-        self.claims_timer.set(Some(id));
-    }
-
-    fn say_hidden_change(&self) {
-        let now = self.shown_now().hidden;
-        let before = std::mem::replace(&mut *self.claims_hidden.borrow_mut(), now.clone());
-        let dropped = now.iter().filter(|k| !before.contains(k)).count();
-        let back = before.iter().filter(|k| !now.contains(k)).count();
-        let parts: Vec<String> = [("claims-dropped", dropped), ("claims-back", back)]
-            .into_iter()
-            .filter(|&(_, n)| n > 0)
-            .map(|(key, n)| say_now(&self.i18n, self.units_now(), &Said::new(key).with("count", Arg::Num(n as i64))))
-            .collect();
-        if !parts.is_empty() {
-            self.ports.announcer.say(&parts.join(" "));
-        }
-    }
-
-    /// Changes the choice of the design shown by `f` (given the claims offered, in order) and keeps it. Refused shown
-    /// read-only; says so where it was not kept. The choice changed, or None.
-    fn change_claims(&self, f: impl FnOnce(&mut Choice, &[ClaimKey]) -> bool) -> Option<Choice> {
-        if self.refuse_read_only() {
-            return None;
-        }
-        let offered = untrack(|| self.offered_claims());
-        let mut choice = self.claims.with_untracked(|kept| kept.clone().unwrap_or_else(|| Choice::from_shown(&shown(&offered, None))));
-        let offered: Vec<ClaimKey> = offered.iter().map(|c| c.key).collect();
-        if !f(&mut choice, &offered) {
-            return None;
-        }
-        // the design's own record must hold what waits to be kept before its choice is written beside it
-        self.flush();
-        let kept = self.binding.as_ref().is_some_and(|b| b.keep_claims(self.scenarios.active_now(), Some(choice.clone())));
-        if !kept {
-            self.say_now_key("not-kept");
-            return None;
-        }
-        self.claims.set(Some(choice.clone()));
-        self.settle_claims();
-        Some(choice)
-    }
-
-    /// What `key` says, with the standard it meets, among the claims offered now.
-    fn claim_said(&self, key: ClaimKey) -> Option<Said> {
-        untrack(|| self.offered_claims()).into_iter().find(|c| c.key == key).map(|c| with_meets(&c))
-    }
-
-    fn tell_claim(&self, message: &'static str, key: ClaimKey, more: impl FnOnce(Said) -> Said) {
-        let Some(claim) = self.claim_said(key) else { return };
-        let said = more(Said::new(message).with("claim", Arg::Said(Box::new(claim))));
-        self.ports.announcer.say(&say_now(&self.i18n, self.units_now(), &said));
     }
 }
 
-impl ClaimsHost for StreetVm {
+impl ClaimsPage for StreetVm {
     fn i18n(&self) -> Rc<I18n> {
         self.i18n.clone()
     }
@@ -133,58 +36,46 @@ impl ClaimsHost for StreetVm {
         StreetVm::units(self)
     }
 
+    fn units_now(&self) -> Units {
+        StreetVm::units_now(self)
+    }
+
     fn read_only(&self) -> bool {
         StreetVm::read_only(self)
     }
 
-    fn shown(&self) -> Shown {
-        self.claims_shown()
+    fn refuse_read_only(&self) -> bool {
+        StreetVm::refuse_read_only(self)
     }
 
-    fn choose(&self, key: ClaimKey) -> bool {
-        let done = self.change_claims(|choice, _| choice.choose(key)).is_some();
-        if done {
-            self.tell_claim("claims-told-chosen", key, |s| s);
-        }
-        done
+    /// Against the street as imported; none for a street that is not of the city.
+    fn offered_claims(&self) -> Vec<Claim> {
+        let Some((before, before_street)) = &self.today else { return Vec::new() };
+        let after = self.view();
+        let after_street = self.core.read(|e| e.snapshot());
+        crate::street::model::claims::claims(before, before_street, &after, &after_street)
     }
 
-    fn drop_claim(&self, key: ClaimKey) -> bool {
-        let done = self.change_claims(|choice, _| choice.drop_claim(key)).is_some();
-        if done {
-            self.tell_claim("claims-told-dropped", key, |s| s);
-        }
-        done
+    fn claims_state(&self) -> &ClaimsState {
+        &self.claims
     }
 
-    fn move_claim(&self, key: ClaimKey, by: i32) -> bool {
-        if self.change_claims(|choice, offered| choice.move_claim(key, by, offered)).is_none() {
-            return false;
-        }
-        let chosen = self.shown_now().chosen;
-        let at = chosen.iter().position(|(c, _)| c.key == key).map_or(0, |i| i + 1);
-        let count = chosen.len();
-        self.tell_claim("claims-moved", key, |s| s.with("position", Arg::Num(at as i64)).with("count", Arg::Num(count as i64)));
-        true
+    fn keep_choice(&self, choice: &Choice) -> bool {
+        // the design's own record must hold what waits to be kept before its choice is written beside it
+        self.flush();
+        self.binding.as_ref().is_some_and(|b| b.keep_claims(self.scenarios.active_now(), Some(choice.clone())))
     }
 
-    fn set_note(&self, key: ClaimKey, text: &str) -> bool {
-        let mut outcome = Ok(false);
-        let kept = self
-            .change_claims(|choice, _| {
-                outcome = choice.set_note(key, text);
-                outcome == Ok(true)
-            })
-            .is_some();
-        match outcome {
-            Ok(true) => kept,
-            Err(why) => {
-                self.ports.announcer.say(&say_now(&self.i18n, self.units_now(), &why.said()));
-                false
-            }
-            // the same words again, or a claim not chosen: nothing to write (refused read-only was said)
-            Ok(false) => !self.read_only() && self.shown_now().chosen.iter().any(|(c, _)| c.key == key),
-        }
+    fn announce(&self, text: &str) {
+        self.ports.announcer.say(text);
+    }
+
+    fn scheduler(&self) -> Rc<dyn Scheduler> {
+        self.ports.scheduler.clone()
+    }
+
+    fn me(&self) -> Weak<Self> {
+        self.me.clone()
     }
 }
 
@@ -273,7 +164,7 @@ mod tests {
         let r = rig();
         widen(&r);
         assert!(r.vm.drop_claim(key(ClaimKind::Walking)));
-        assert_eq!(r.said.take(), [format!("Dropped: {}", super::say_now(r.vm.i18n(), r.vm.units_now(), &r.vm.claim_said(key(ClaimKind::Walking)).unwrap()))]);
+        assert_eq!(r.said.take(), ["Dropped: Space for walking: 7.0 m (23 %) before, 25.0 m (83 %) after."]);
         assert!(r.vm.move_claim(key(ClaimKind::Driving), -1));
         let moved = r.said.take().pop().unwrap();
         assert!(moved.ends_with(": now 1 of 2."), "{moved}");
@@ -401,7 +292,7 @@ mod tests {
         widen(&r);
         assert!(r.vm.set_note(key(ClaimKind::Speed), "Slower"));
         // both steps taken back before the claims are said: one sentence, counted, a full delay after the last
-        let delay = crate::street::vm::IMPACT_DELAY_MS;
+        let delay = crate::shared::claims_page::SETTLE_MS;
         assert!(r.vm.undo());
         r.time.advance(delay / 2);
         assert!(r.vm.undo());

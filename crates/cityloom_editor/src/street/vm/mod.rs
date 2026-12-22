@@ -118,12 +118,8 @@ pub struct StreetVm {
     /// The street as imported, worked out once when the page opened: the Before its claims are made against. None for a
     /// street that is not of the city, which offers no claim.
     today: Option<(View, Street)>,
-    /// The headline claims chosen for the design shown, as the city keeps them (None: never chosen).
-    claims: ArcRwSignal<Option<crate::shared::claims::Choice>>,
-    /// The chosen claims that no longer held when last said, and the timer that says a change in them once the edits
-    /// have settled (`claims::watch`).
-    claims_hidden: RefCell<Vec<crate::shared::claims::ClaimKey>>,
-    claims_timer: Cell<Option<u32>>,
+    /// The headline claims chosen for the design shown, as the city keeps them (`shared::claims_page`).
+    claims: crate::shared::claims_page::ClaimsState,
     me: Weak<StreetVm>,
 }
 
@@ -201,9 +197,7 @@ impl StreetVm {
                 offers_scenarios,
                 source_ways: RefCell::new(None),
                 today,
-                claims: ArcRwSignal::new(None),
-                claims_hidden: RefCell::new(Vec::new()),
-                claims_timer: Cell::new(None),
+                claims: Default::default(),
                 me: me.clone(),
             }
         });
