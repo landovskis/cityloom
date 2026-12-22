@@ -400,11 +400,15 @@ mod tests {
         let r = rig();
         widen(&r);
         assert!(r.vm.set_note(key(ClaimKind::Speed), "Slower"));
-        // both steps taken back before the claims are said: one sentence, counted
+        // both steps taken back before the claims are said: one sentence, counted, a full delay after the last
+        let delay = crate::street::vm::IMPACT_DELAY_MS;
         assert!(r.vm.undo());
+        r.time.advance(delay / 2);
         assert!(r.vm.undo());
         r.said.take();
-        r.time.advance(1_000);
+        r.time.advance(delay / 2 + 1);
+        assert_eq!(r.said.take(), Vec::<String>::new(), "each edit puts it off");
+        r.time.advance(delay);
         assert_eq!(r.said.take(), ["3 chosen claims no longer hold and are hidden."]);
         // taken back and done again before it settles: nothing to say
         assert!(r.vm.redo());
