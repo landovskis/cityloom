@@ -679,6 +679,11 @@ mod tests {
         ] {
             assert!(!deciding(&source, &with(false), &t).width_by_side, "{source:?}");
         }
+        // a buffer's keys are its own only where the piece is nothing but buffers
+        let t = tags(&[("cycleway:left:buffer", "0.5")]);
+        let merged = piece_of(RoadSide::Middle, vec![read(LaneKind::Bike, Direction::Forward), read(LaneKind::Buffer, Direction::Both)]);
+        assert!(!deciding(&merged, &with(false), &t).width_by_side);
+        assert!(deciding(&piece(RoadSide::Middle, LaneKind::Buffer), &with(false), &t).width_by_side);
     }
 
     #[test]
