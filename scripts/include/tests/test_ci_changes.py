@@ -573,12 +573,13 @@ class Pipelines(unittest.TestCase):
         self.assertIn("\n    if: always()\n", "\n" + self.jobs("presubmit.yml")["ci"] + "\n")
         self.assertIn("\n    name: CI\n", "\n" + self.jobs("presubmit.yml")["ci"] + "\n")
 
-    def test_documentation_alone_runs_only_the_format_job(self):
-        # Every other job of presubmit.yml asks `changes` whether to run, and documentation answers no to each.
+    def test_documentation_alone_runs_only_the_format_job_and_the_script_tests(self):
+        # Every other job of presubmit.yml asks `changes` whether to run, and documentation answers no to each. The script
+        # tests read the documentation too (the Architecture pages, the files it names).
         s = pick("website/docs/intro.md", "README.md")
         for name, job in self.jobs("presubmit.yml").items():
             asked = re.search(r"^    if: needs\.changes\.outputs\.(\w+) == 'true'$", job, re.M)
-            if name in ("changes", "images", "format", "ci"):
+            if name in ("changes", "images", "format", "scripts", "ci"):
                 self.assertIsNone(asked, name)
             else:
                 self.assertIsNotNone(asked, name)
@@ -753,10 +754,6 @@ class Pipelines(unittest.TestCase):
         self.assertIn("wasm == 'true'", jobs["wasm"])
         self.assertIn("just test-wasm $CRATES", jobs["wasm"])
         self.assertIn("server_release == 'true'", jobs["server-release"])
-        # The script tests are no CI job: the factory's gates run them before a PR, and a person runs them.
-        self.assertNotIn("run: just test-scripts", self.text("presubmit.yml"))
-        self.assertNotIn("scripts", jobs)
-        self.assertNotIn("scripts", jobs["ci"])
         outputs = self.text("presubmit.yml").split("steps:")[0]
         for name in ("rust", "rust_args", "wasm", "wasm_args", "server_release"):
             self.assertIn(f"{name}: ${{{{ steps.select.outputs.{name} }}}}", outputs)
@@ -766,12 +763,29 @@ class Pipelines(unittest.TestCase):
         self.assertNotIn("$CRATES", post)
         self.assertNotIn("rust_args", post)
 
-    def test_the_e2e_tier_runs_only_after_the_merge(self):
-        # The E2E tier (an archive packed and served, the real server's headers) is the slowest to set up and proves what
-        # only main needs to: postsubmit runs it before the deploy, presubmit never does.
-        self.assertNotIn("e2e", self.jobs("presubmit.yml"))
-        self.assertNotIn("scripts/e2e-archive.sh", self.text("presubmit.yml"))
-        self.assertIn("e2e", self.jobs("postsubmit.yml"))
+    def test_every_pull_request_runs_the_script_tests(self):
+        # With no condition: they read files of every kind, documentation included. main only takes a branch that is up to
+        # date and passed `CI`, so postsubmit does not run them again.
+        scripts = self.jobs("presubmit.yml")["scripts"]
+        self.assertIn("run: just test-scripts", scripts)
+        self.assertNotRegex(scripts, r"(?m)^    (if|needs):")
+        self.assertNotIn("run: just test-scripts", self.text("postsubmit.yml"))
+
+    def test_the_pull_request_check_waits_for_every_job(self):
+        jobs = self.jobs("presubmit.yml")
+        needed = re.search(r"needs: \[([^\]]*)\]", jobs["ci"])
+        self.assertIsNotNone(needed)
+        self.assertEqual(set(jobs) - {"ci"}, {n.strip() for n in needed.group(1).split(",")})
+
+    def test_a_pull_request_runs_the_e2e_tiers_own_specs(self):
+        # A smoke test of the packed archive and the real server's delivery, whenever a browser tier runs. The map and
+        # street specs over the archive (`archive_also`, nearly all of the tier's time) wait for main, which runs it all.
+        smoke = self.jobs("presubmit.yml")["e2e"]
+        self.assertIn("if: needs.changes.outputs.browser == 'true'", smoke)
+        run = re.search(r"run: scripts/e2e-archive\.sh (.+)", smoke)
+        self.assertIsNotNone(run)
+        self.assertEqual(sorted(run.group(1).split()), sorted(f"tests/{s}.spec.ts" for s in TIERS["e2e"]))
+        self.assertRegex(self.jobs("postsubmit.yml")["e2e"], r"(?m)run: scripts/e2e-archive\.sh$")
 
     def test_main_splits_the_ui_tier_over_runners(self):
         # Main runs every spec, so the UI tier (the longest job) is split: Playwright gives each shard a share of the tests.
@@ -820,6 +834,7 @@ class Pipelines(unittest.TestCase):
             "build": "e2e",
             "ui": "e2e",
             "integration": "e2e",
+            "e2e": "e2e",
         },
         "postsubmit.yml": {
             "format": "e2e",
@@ -834,7 +849,7 @@ class Pipelines(unittest.TestCase):
         "docs.yml": {"build": "docs"},
     }
     RUNNER_JOBS = {
-        "presubmit.yml": ("changes", "version", "ci"),
+        "presubmit.yml": ("changes", "scripts", "version", "ci"),
         "postsubmit.yml": ("changes", "ci", "deploy-build", "deploy"),
         "docs.yml": ("deploy",),
     }

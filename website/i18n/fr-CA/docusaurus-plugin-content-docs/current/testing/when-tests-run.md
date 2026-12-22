@@ -11,7 +11,8 @@ exécutent sont dans la [vue d’ensemble](index.md).
 
 `.github/workflows/presubmit.yml` s’exécute pour chaque demande de fusion, avec `RUSTFLAGS=-D warnings` : un nouvel
 avertissement du compilateur le fait donc échouer. Un changement qui ne touche que la documentation (`website/**`,
-`docs/**`, `**/*.md`, `LICENSE*`) n’exécute que sa tâche Format : `changes` saute les autres, et `CI` réussit.
+`docs/**`, `**/*.md`, `LICENSE*`) n’exécute que ses tâches Format et Script tests : `changes` saute les
+autres.
 
 Sa tâche `changes` exécute `scripts/ci/ci_changes.py`, qui décide de ce qui s’exécute d’après les fichiers que change la
 demande de fusion :
@@ -27,25 +28,26 @@ demande de fusion :
   Les fichiers propres à une page dans `web/` exécutent le groupe de cette page et `@cross`, les spécifications
   communes aux pages. Ce que charge chaque page (`app.css`, `boot.js`, `city.js`), le serveur et
   `crates/citymodel_builder/**`, qui fait les tuiles des données d’essai, exécutent toutes les spécifications.
-- Chaque spécification choisie s’exécute dans son niveau, et un niveau sans spécification choisie ne s’exécute pas. Il
-  n’y a pas de tâche de bout en bout. Les spécifications choisies du niveau de l’interface sont réparties entre six
-  partitions Playwright, et une partition qui ne reçoit aucun test réussit.
+- Chaque spécification choisie s’exécute dans son niveau, et un niveau sans spécification choisie ne s’exécute pas. Les
+  spécifications choisies du niveau de l’interface sont réparties entre six partitions Playwright, et une partition qui
+  ne reçoit aucun test réussit.
+- Dès qu’un niveau de navigateur s’exécute, la tâche E2E smoke test s’exécute aussi : les spécifications propres au
+  niveau de bout en bout (`archive`, `delivery` et `serve`), par `scripts/e2e-archive.sh`. Les spécifications `map` et
+  `street` sur l’archive empaquetée, presque tout le temps de ce niveau, attendent la postvérification.
 
-Les tâches sont Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
-browser tests, UI tests, Integration tests et Version bump, et `CI`, qui les rassemble.
+Les tâches sont Format, Script tests, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
+browser tests, UI tests, Integration tests, E2E smoke test et Version bump, et `CI`, qui les rassemble.
 
-Ni la prévérification ni la postvérification n’exécutent les tests des scripts (`just test-scripts`). Une demande de
-tirage qui en casse un, comme ceux du sélecteur, du système de billets, de la liste des fonctionnalités ou des pages
-d’Architecture, n’est pas arrêtée par `CI`, et rien dans l’intégration continue ne l’attrape plus tard. Ils s’exécutent encore sur les demandes de
-tirage de l’usine (sa barrière verte les exécute avant l’ouverture de la demande), dans le flux de travail de la
-documentation pour le test des pages d’Architecture, et partout où une personne les lance. Exécutez
-`just test-scripts` avant de pousser un changement qui peut les casser.
+La tâche Script tests exécute `just test-scripts` pour chaque demande de fusion, quoi qu’elle change : ces tests lisent
+des fichiers de tous les genres, la documentation comprise. La postvérification ne les exécute pas de nouveau, puisque
+`main` n’accepte qu’une branche à jour avec elle et qui les a réussis. La barrière verte de l’usine les exécute aussi,
+avant d’ouvrir une demande de fusion.
 
 ## Flux de postvérification
 
 `.github/workflows/postsubmit.yml` s’exécute à chaque poussée sur `main` (mais pas pour un changement
 qui ne touche que la documentation) et à la main. Il
-exécute toutes les vérifications et toutes les spécifications, le niveau de l’interface en six partitions Playwright,
+exécute toutes les vérifications, sauf les tests des scripts, et toutes les spécifications, le niveau de l’interface en six partitions Playwright,
 et le niveau de bout en bout par `scripts/e2e-archive.sh`. Il fixe aussi `RUSTFLAGS=-D warnings`, et ses exécutions ne
 sont jamais annulées. Sa tâche `All checks` échoue quand une tâche a échoué ou a été annulée, et le déploiement
 l’attend. Le déploiement ne se fait que pour une poussée sur `main`; une exécution à la main ne déploie jamais. Il

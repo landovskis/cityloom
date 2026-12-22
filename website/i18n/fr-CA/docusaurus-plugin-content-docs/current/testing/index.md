@@ -47,7 +47,8 @@ flowchart LR
   wasm --> wasmjob["Wasm type-check<br/>prévérification et postvérification"]
   ui --> uijob["UI tests<br/>prévérification et postvérification en 6 partitions"]
   integration --> integrationjob["Integration tests<br/>prévérification et postvérification"]
-  e2e --> e2ejob["E2E tests<br/>postvérification seulement"]
+  scripts --> scriptsjob["Script tests<br/>prévérification seulement"]
+  e2e --> e2ejob["E2E smoke test : prévérification, les spécifications propres au niveau<br/>E2E tests : postvérification, au complet"]
 ```
 
 `just test` exécute `just test-host`, puis `just test-wasm`. `just e2e` construit une fois et exécute les trois
@@ -191,7 +192,8 @@ ne couvre, ce palier et le numéro de son billet.
 
 ### Autres limites et risques
 
-- Le niveau de bout en bout ne s’exécute que dans le flux de postvérification, après la fusion.
+- Avant la fusion, le niveau de bout en bout n’exécute que ses propres spécifications. Les spécifications `map` et
+  `street` sur l’archive empaquetée (`archive_also`) ne s’exécutent que dans le flux de postvérification, après elle.
 - La construction de la documentation ne fait pas partie de la vérification `CI`.
 - Seul Chromium est testé : chaque projet Playwright est Desktop Chrome, et `just setup` n’installe que Chromium.
 - Dans l’intégration continue, un test de navigateur en échec est repris une fois : un test instable peut donc

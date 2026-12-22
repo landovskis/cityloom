@@ -10,8 +10,8 @@ This page says what each workflow runs, and what must pass before a merge. The l
 ## Presubmit
 
 `.github/workflows/presubmit.yml` runs on every pull request, with `RUSTFLAGS=-D warnings`, so a new compiler warning
-fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `LICENSE*`) runs only its Format job:
-`changes` skips the others, and `CI` passes.
+fails it. A change to documentation alone (`website/**`, `docs/**`, `**/*.md`, `LICENSE*`) runs only its Format
+and Script tests jobs: `changes` skips the others.
 
 Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from the files the pull request changes:
 
@@ -25,23 +25,24 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
   A page's own files in `web/` run that page's group and `@cross`, the cross-page specs. What every page loads
   (`app.css`, `boot.js`, `city.js`), the server and `crates/citymodel_builder/**`, which makes the fixtures' tiles, run
   every spec.
-- Each chosen spec runs in its tier, and a tier with no chosen spec does not run. There is no E2E job. The UI tier's
+- Each chosen spec runs in its tier, and a tier with no chosen spec does not run. The UI tier's
   chosen specs are shared out over six Playwright shards, and a shard that gets no test passes.
+- Whenever a browser tier runs, so does E2E smoke test: the specs the E2E tier has to itself (`archive`, `delivery` and
+  `serve`), through `scripts/e2e-archive.sh`. The `map` and `street` specs over the packed archive, nearly all of that
+  tier's time, wait for postsubmit.
 
-The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
-browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
+The jobs are Format, Script tests, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
+browser tests, UI tests, Integration tests, E2E smoke test and Version bump, and `CI`, which gathers them.
 
-Neither presubmit nor postsubmit runs the script tests (`just test-scripts`). A pull request that breaks one, such as the
-selector's, the issue system's, the feature list's or the Architecture pages' tests, is not stopped by `CI`, and nothing
-in CI catches it later. They still run on the factory's pull requests (its green gate runs them before the pull request
-is opened), in the Documentation workflow for the Architecture pages' test, and wherever a person runs them. Run
-`just test-scripts` before pushing a change that can break them.
+Script tests runs `just test-scripts` for every pull request, whatever it changes: those tests read files of every kind,
+the documentation included. Postsubmit does not run them again, since `main` takes only a branch that is up to date with
+it and passed them. The factory's green gate also runs them, before it opens a pull request.
 
 ## Postsubmit
 
 `.github/workflows/postsubmit.yml` runs on every push to `main` (but not for a change to documentation alone)
 and by hand. It runs
-every check and every spec, with the UI tier in six Playwright shards, and the E2E tier through
+every check but the script tests, and every spec, with the UI tier in six Playwright shards, and the E2E tier through
 `scripts/e2e-archive.sh`. It also sets `RUSTFLAGS=-D warnings`, and its runs are never cancelled. Its `All checks` job
 fails when a job failed or was cancelled, and the deploy waits for it. The deploy runs on a push to `main` only; a run
 by hand never deploys. It is two jobs: `Build for deploy`, then `Deploy to Railway`, which uploads what the first one

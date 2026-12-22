@@ -93,8 +93,8 @@ just format-check  # the same, without changing anything
 
 CI is two workflows. `.github/workflows/presubmit.yml` checks every pull request and `.github/workflows/postsubmit.yml` checks `main` in full once the
 pull request is merged, then deploys it. Both run `just format-check`, `just test` and the browser tests with `RUSTFLAGS=-D warnings`, so a new compiler warning fails
-them; presubmit leaves out the E2E tier (the packed archive), which only postsubmit runs. A workflow of its own, `.github/workflows/docs.yml`, checks and builds this documentation (what `just docs-build` runs) when a change
-touches `website/`, and publishes it to GitHub Pages from main. For a change to documentation alone, presubmit runs only its formatting job and postsubmit does not start. Their `test` and integration jobs run a Postgres service; the UI
+them; of the E2E tier (the packed archive), presubmit runs only the tier's own specs, and postsubmit runs it all. Presubmit also runs `just test-scripts`. A workflow of its own, `.github/workflows/docs.yml`, checks and builds this documentation (what `just docs-build` runs) when a change
+touches `website/`, and publishes it to GitHub Pages from main. For a change to documentation alone, presubmit runs only its formatting job and the script tests, and postsubmit does not start. Their `test` and integration jobs run a Postgres service; the UI
 and E2E browser jobs need none. A pull request, apart from the integration pull request, does not raise the version in
 `crates/cityloom_editor/Cargo.toml`: its description asks for a release on a line `Release: patch`, `minor`, `major` or
 `none`. The batch that merges it raises the version on its integration pull request, where CI requires the higher

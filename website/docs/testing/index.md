@@ -47,7 +47,8 @@ flowchart LR
   wasm --> wasmjob["Wasm type-check<br/>presubmit and postsubmit"]
   ui --> uijob["UI tests<br/>presubmit and postsubmit in 6 shards"]
   integration --> integrationjob["Integration tests<br/>presubmit and postsubmit"]
-  e2e --> e2ejob["E2E tests<br/>postsubmit only"]
+  scripts --> scriptsjob["Script tests<br/>presubmit only"]
+  e2e --> e2ejob["E2E smoke test: presubmit, the tier's own specs<br/>E2E tests: postsubmit, all of it"]
 ```
 
 `just test` runs `just test-host` and then `just test-wasm`. `just e2e` builds once and runs the three tiers. `just check`
@@ -180,7 +181,8 @@ of the gap's issue.
 
 ### Other limits and risks
 
-- The E2E tier runs only in postsubmit, after the merge.
+- Before the merge, the E2E tier runs only its own specs. The `map` and `street` specs over the packed archive
+  (`archive_also`) run only in postsubmit, after it.
 - The documentation build is not part of the `CI` check.
 - Only Chromium is tested: every Playwright project is Desktop Chrome, and `just setup` installs only Chromium.
 - In CI a failed browser test is retried once, so a flaky test can pass.

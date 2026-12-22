@@ -112,7 +112,8 @@ factory; the last, the faults its tests flow puts into the code),
 Architecture pages name every slice, storage key and server table, in both languages) and `test_features.py` (the
 feature list is whole, and the share of Rust tests that no feature names stays within its limit).
 
-No CI workflow runs them; the factory's green gate does (see [when tests run](when-tests-run.md)).
+Presubmit runs them for every pull request, and so does the factory's green gate (see
+[when tests run](when-tests-run.md)).
 
 ## Browser tests
 

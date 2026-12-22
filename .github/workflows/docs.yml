@@ -2,7 +2,7 @@ name: Documentation
 
 # The documentation site (website/) on its own: checked and built for every change to it, and published to GitHub
 # Pages (https://alandovskis.github.io/cityloom/) from main. For a change to documentation alone, presubmit.yml runs only its
-# Format job and postsubmit.yml does not start, and the `CI` check does not cover the build: a broken build shows only in this workflow's Documentation check, on the
+# Format and Script tests jobs and postsubmit.yml does not start, and the `CI` check does not cover the build: a broken build shows only in this workflow's Documentation check, on the
 # pull requests that change website/. The build reads nothing outside website/ (the same command as `just docs-build`,
 # without just); the formatting check uses tests/e2e/'s Prettier and the root's rules, whose own changes the Format job of presubmit.yml and postsubmit.yml
 # checks against website/ too. main does not require this workflow's check, so a path filter is safe.
@@ -57,7 +57,7 @@ jobs:
         with:
           persist-credentials: false
       # The Architecture pages name every slice, storage key and server table the code has (the test is also in
-      # `just test-scripts`, which the factory's gates run before a pull request; a change to the pages alone runs only here).
+      # `just test-scripts`, which presubmit.yml runs; here it stops the pages from being published from main).
       - run: python3 -m unittest discover -s scripts/include/tests -p test_architecture_docs.py
       # The Prettier check of `just format-check`, for website/ (the same Prettier version, from tests/e2e/).
       - run: npm ci

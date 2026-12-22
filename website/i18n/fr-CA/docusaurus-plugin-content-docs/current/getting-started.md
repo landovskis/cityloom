@@ -96,9 +96,9 @@ just format-check  # la même vérification, sans rien modifier
 ```
 
 L’intégration continue se compose de deux flux de travail. `.github/workflows/presubmit.yml` vérifie chaque demande de fusion et `.github/workflows/postsubmit.yml` vérifie `main` au complet une fois la demande fusionnée, puis la déploie. Les deux exécutent `just format-check`, `just test` et les tests de navigateur avec `RUSTFLAGS=-D warnings`; un nouvel
-avertissement du compilateur les fait donc échouer. Le flux de prévérification omet le niveau de bout en bout (l’archive empaquetée), que seul le flux de postvérification exécute. Un flux de travail distinct, `.github/workflows/docs.yml`, vérifie et construit cette documentation (ce qu’exécute `just docs-build`) quand un
+avertissement du compilateur les fait donc échouer. Du niveau de bout en bout (l’archive empaquetée), le flux de prévérification n’exécute que les spécifications propres à ce niveau, et celui de postvérification l’exécute au complet. Le flux de prévérification exécute aussi `just test-scripts`. Un flux de travail distinct, `.github/workflows/docs.yml`, vérifie et construit cette documentation (ce qu’exécute `just docs-build`) quand un
 changement touche `website/`, et la publie sur GitHub Pages depuis main. Pour un changement qui ne touche que la
-documentation, le flux de prévérification n’exécute que sa tâche de formatage et celui de postvérification ne démarre pas. Leurs tâches `test` et d’intégration
+documentation, le flux de prévérification n’exécute que sa tâche de formatage et les tests des scripts, et celui de postvérification ne démarre pas. Leurs tâches `test` et d’intégration
 exécutent un service Postgres; les tâches de tests de l’interface et de bout en bout n’en ont pas besoin. Une demande de
 fusion, sauf la demande de fusion d’intégration, n’augmente pas la version dans `crates/cityloom_editor/Cargo.toml` : sa
 description demande une version sur une ligne `Release: patch`, `minor`, `major` ou `none`. Le lot qui la fusionne

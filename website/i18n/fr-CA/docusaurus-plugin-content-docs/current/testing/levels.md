@@ -120,7 +120,8 @@ les règles d’étiquetage concordent), `test_architecture_docs.py` (les pages 
 de stockage et table du serveur, dans les deux langues) et `test_features.py` (la liste des fonctionnalités est
 complète, et la part des tests Rust qu’aucune fonctionnalité ne nomme reste dans sa limite).
 
-Aucun flux de travail d’intégration continue ne les exécute; la barrière verte de l’usine les exécute (voir [quand les tests s’exécutent](when-tests-run.md)).
+Le flux de prévérification les exécute pour chaque demande de fusion, et la barrière verte de l’usine aussi (voir
+[quand les tests s’exécutent](when-tests-run.md)).
 
 ## Tests dans le navigateur
 
