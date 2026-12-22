@@ -11,7 +11,8 @@ ses tâches; lancez `just` sans argument pour les lister.
 
 ## Ce qu’il faut
 
-- Une chaîne d’outils Rust avec la cible `wasm32-unknown-unknown`.
+- Une chaîne d’outils Rust avec la cible `wasm32-unknown-unknown`. `rust-toolchain.toml` fixe la version (avec rustfmt,
+  clippy et la cible) : avec [rustup](https://rustup.rs/), le premier `cargo` l’installe.
 - Node.js et npm.
 - `just`.
 
@@ -115,6 +116,138 @@ doit réussir avant une fusion.
 exécuter : `export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/cityloom`. Les tests du serveur et la
 spécification du compte (`tests/e2e/tests/account-server.spec.ts`) l’exigent et le disent quand il manque. `just db-stop`
 supprime le conteneur.
+
+## Dans des conteneurs
+
+L’intégration continue construit et teste dans quatre images d’outils, et ces mêmes images permettent de le faire sans installer les
+outils sur l’hôte. Chacune ne contient que des outils : le dépôt cloné est monté dans `/src` et les commandes
+habituelles s’exécutent dans le conteneur. [`landovskis/build`](https://github.com/landovskis/build) dit ce que contient
+chaque image (`cityloom-rust`, `cityloom-js`, `cityloom-docs` et `cityloom-e2e`) et comment elle est fabriquée.
+`just images` les construit ici, à partir de la version de ce dépôt qu’épingle `.github/workflows/images.yml` et avec les
+versions qu’utilise l’intégration continue (`rust-toolchain.toml`, la ligne `wasm-bindgen` de `crates/cityloom_editor/Cargo.toml` et le
+verrou de Playwright) :
+
+```sh
+just images        # les quatre; cityloom-rust est construite avant cityloom-e2e, qui en part
+just images docs   # ou seulement celles qui sont nommées
+```
+
+La construction télécharge ce dépôt par HTTPS et demande Docker avec `buildx`. Reconstruisez les images après un `pull`
+qui change l’une de ces versions. Sinon, `scripts/build.sh` échoue sur une version de wasm-bindgen qui ne concorde pas,
+ou Playwright signale que l’exécutable de son navigateur n’existe pas.
+
+Les dossiers `node_modules`, `.tools` et `target` de l’hôte peuvent contenir des fichiers construits pour une autre
+plateforme. Sous macOS, par exemple, `wasm-bindgen` dans `.tools/bin` est un binaire macOS, et `build.sh` place
+`.tools/bin` au début de son `PATH`. Les exécutions ci-dessous montent donc des volumes nommés par-dessus ces dossiers,
+et Cargo construit dans un volume monté à `/target`. Les volumes conservent les copies du conteneur d’une exécution à la
+suivante : les fichiers de l’hôte ne sont jamais touchés.
+
+Chaque dépôt cloné est monté au même `/src`. Si deux dépôts partageaient un volume `target`, Cargo pourrait prendre la
+construction de l’un pour celle de l’autre. Les volumes de chaque dépôt portent donc le nom de son dossier et une somme
+de contrôle de son chemin, par exemple `cityloom-main-4046072687-target`. Le nom dit à quel dépôt un volume appartient,
+et la somme de contrôle distingue deux dépôts dont les dossiers portent le même nom. Définissez le préfixe une fois dans
+le shell, à la racine du dépôt :
+
+```sh
+v=cityloom-$(basename "$PWD" | tr -c 'A-Za-z0-9_.\n-' '-')-$(pwd -P | cksum | cut -d ' ' -f 1)
+```
+
+L’exception est `cityloom-cargo`, que tous les dépôts partagent, même quand plusieurs conteneurs s’exécutent en même
+temps. Il contient les téléchargements de Cargo (le registre et les dépendances git) et les verrous qui les protègent.
+Le volume `target` d’un dépôt est gros : environ 9 Go après `scripts/build.sh` et `just test-host`, et environ 12 Go
+après avoir reconstruit et testé l’éditeur à la suite d’une modification; les tests du navigateur s’y ajoutent. Avant de
+supprimer un arbre de travail, supprimez ses volumes. Exécutez cette commande à la racine de l’arbre de travail, `v`
+étant défini comme ci-dessus :
+
+```sh
+docker volume ls -q --filter "name=^$v-" | xargs docker volume rm
+```
+
+L’autre volume partagé est `cityloom-sccache`, le cache de compilation. Dans ces images, rustc passe par
+[sccache](https://github.com/mozilla/sccache) : une caisse compilée une fois est donc réutilisée par les autres dépôts et
+par les nouveaux volumes `target`. Montez ce volume aussi dans toute autre commande qui compile du Rust : sans lui, la
+construction fonctionne, mais son cache est perdu avec le conteneur. Exécutez avec `--user` toute commande qui le monte,
+parce qu’une exécution en tant que root peut y laisser des dossiers où les exécutions suivantes ne peuvent pas écrire. Le
+cache est plafonné à 10 Go, seulement approximativement quand des conteneurs s’exécutent en même temps, et un conteneur
+en cours d’exécution peut ne pas voir ce qu’un autre ajoute. sccache ne met pas en cache les binaires, les tests, les
+scripts de construction, les macros procédurales ni les caisses `cdylib`, comme l’éditeur. `sccache --show-stats` compte
+les compilations d’un seul conteneur : exécutez-le dans le même conteneur, après la construction.
+
+Tout conteneur qui monte `cityloom-sccache` ou `cityloom-cargo` peut y écrire, et les constructions suivantes utilisent
+ce qui s’y trouve. Ne construisez du code auquel vous ne faites pas confiance que dans un clone distinct et jetable, et
+ne montez ni l’un ni l’autre de ces volumes. Un tel code peut aussi laisser des fichiers dans le clone et dans ses
+propres volumes, et `scripts/build.sh` exécute les outils qu’il trouve dans `.tools/bin`. Ensuite, supprimez donc ce
+clone et ses volumes, et n’exécutez aucun de ses fichiers. Si l’un des deux volumes partagés a pu être altéré, arrêtez
+les conteneurs et supprimez tous les volumes de construction de CityLoom, parce que les volumes de chaque dépôt peuvent
+contenir des produits construits à partir des volumes partagés. Repartez ensuite d’un clone neuf :
+`docker volume ls -q --filter "name=^cityloom-" | xargs docker volume rm`.
+
+Pour garder les volumes `target` petits et permettre à sccache de travailler, les constructions incrémentales sont
+désactivées, et les informations de débogage ne gardent que les fichiers et les numéros de ligne. Les traces d’appels
+nomment des lignes, mais un débogueur n’affiche aucune variable. Pour les retrouver, ajoutez
+`-e CARGO_PROFILE_DEV_DEBUG=full` à la commande. Pour réactiver les constructions incrémentales, ajoutez
+`-e CARGO_INCREMENTAL=1 -e RUSTC_WRAPPER=` : sccache refuse les constructions incrémentales, ce qui le désactive aussi.
+Un volume `target` créé avant ces réglages garde ses anciens fichiers jusqu’à sa suppression.
+
+`--user` fait en sorte que les fichiers que le conteneur écrit dans le dépôt vous appartiennent. Il est nécessaire sous
+Linux. Sous macOS, il ne nuit pas.
+
+Construisez les pages en trois étapes, qui sont ce que fait `just build` sur l’hôte. L’image Rust n’a pas Node : la
+première et la dernière étape s’exécutent donc dans l’image JS. D’abord `npm ci`, puis `scripts/build.sh` (le wasm, et
+MapLibre copié dans `web/vendor`) dans l’image Rust, puis les copies compressées que le serveur envoie :
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-node-modules":/src/node_modules cityloom-js npm ci
+```
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-node-modules":/src/node_modules -v "$v-tools":/src/.tools -v "$v-target":/target -v cityloom-cargo:/cargo -v cityloom-sccache:/sccache cityloom-rust ./scripts/build.sh
+```
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src cityloom-js node scripts/precompress.mjs web/pkg web/vendor
+```
+
+Si vous sautez la dernière étape, le serveur fonctionne quand même. Il ignore une copie compressée plus ancienne que son
+fichier et compresse ce fichier à la volée.
+
+Construisez le site de documentation en anglais et en fr-CA :
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-website-node-modules":/src/website/node_modules -w /src/website cityloom-docs sh -c 'npm ci && npm run build'
+```
+
+Servez le site de documentation avec rechargement à chaud sur http://localhost:3000/cityloom/. Comme avec `just docs`,
+le port n’est ouvert que sur la boucle locale de l’hôte, et le serveur n’affiche qu’une langue à la fois : ajoutez
+`--locale fr-CA` après `--host 0.0.0.0` pour le site français.
+
+```sh
+docker run --rm -it --user "$(id -u):$(id -g)" -p 127.0.0.1:3000:3000 -v "$PWD":/src -v "$v-website-node-modules":/src/website/node_modules -w /src/website cityloom-docs npm run start -- --host 0.0.0.0
+```
+
+Exécutez le niveau UI des tests du navigateur. Exécutez d’abord le `npm ci` de l’image JS ci-dessus, parce que la
+construction copie MapLibre depuis le `node_modules` de la racine. `just e2e*` écrit aussi dans le `target/` du dépôt :
+le serveur épinglé va dans `target/e2e` et l’archive dans `target/e2e-archive`. Un volume de plus couvre donc le
+`target/` du dépôt. Et un `web/data` vide masque les données de ville que `just prepare` laisse dans le dépôt. Ces
+données sont de vraies tuiles OpenStreetMap, que les tests atteindraient autrement à la place de leurs données de test.
+L’intégration continue n’en a aucune : les tests voient donc ce qu’ils y voient :
+
+```sh
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD":/src -v "$v-node-modules":/src/node_modules -v "$v-e2e-node-modules":/src/tests/e2e/node_modules -v "$v-tools":/src/.tools -v "$v-target":/target -v "$v-checkout-target":/src/target --mount type=tmpfs,dst=/src/web/data -v cityloom-cargo:/cargo -v cityloom-sccache:/sccache cityloom-e2e sh -c 'cd tests/e2e && npm ci && cd ../.. && just e2e-ui'
+```
+
+Le niveau d’intégration, et `just test` pour les tests du serveur, ont besoin d’un Postgres. Démarrez-en un sur l’hôte
+avec `just db`. Il n’écoute que sur le 127.0.0.1 de l’hôte : la façon dont le conteneur l’atteint dépend donc de la
+plateforme :
+
+- macOS et Windows (Docker Desktop) : remplacez la partie hôte de l’URL par `host.docker.internal`, par exemple
+  `-e DATABASE_URL=postgres://postgres:postgres@host.docker.internal:55432/cityloom`.
+- Linux : ajoutez `--network host` et passez telle quelle l’URL qu’affiche `just db`.
+
+`just test` demande plus de mémoire que les 8 Go par défaut de Docker Desktop quand Cargo construit en parallèle. La
+compilation des tests de l’éditeur et l’édition des liens des binaires de test sont tuées faute de mémoire, même avec
+trois tâches. Donnez plus de mémoire à la VM de Docker, ou n’exécutez qu’une tâche à la fois avec
+`-e CARGO_BUILD_JOBS=1`.
 
 ## Comptes et déploiement
 

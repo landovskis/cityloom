@@ -554,15 +554,19 @@ class Pipelines(unittest.TestCase):
             self.assertIn('\n  RUSTC_WRAPPER: ""\n', top, name)
 
     def test_every_documented_rust_build_mounts_the_compile_cache(self):
-        readme = (ROOT / "dockerfiles" / "README.md").read_text(encoding="utf-8")
-        runs = [
-            line
-            for line in readme.splitlines()
-            if line.startswith("docker run") and re.search(r" cityloom-(rust|e2e) ", line)
-        ]
-        self.assertTrue(runs)
-        for line in runs:
-            self.assertIn("-v cityloom-sccache:/sccache", line)
+        # The `docker run` commands of the "In containers" section of Getting started, in both languages.
+        for page in (
+            ROOT / "website" / "docs" / "getting-started.md",
+            ROOT / "website" / "i18n" / "fr-CA" / "docusaurus-plugin-content-docs" / "current" / "getting-started.md",
+        ):
+            runs = [
+                line
+                for line in page.read_text(encoding="utf-8").splitlines()
+                if line.startswith("docker run") and re.search(r" cityloom-(rust|e2e) ", line)
+            ]
+            self.assertTrue(runs, page)
+            for line in runs:
+                self.assertIn("-v cityloom-sccache:/sccache", line, page)
 
     def test_ci_yml_is_gone(self):
         self.assertFalse((self.WORKFLOWS / "ci.yml").exists())

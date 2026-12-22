@@ -23,7 +23,7 @@ concurrency:
 
 permissions:
   contents: read
-  # The build and test jobs run in the toolchain images of dockerfiles/, pulled from GHCR (images.yml).
+  # The build and test jobs run in the toolchain images of landovskis/build, pulled from GHCR (images.yml).
   packages: read
 
 env:
@@ -34,7 +34,7 @@ env:
   CARGO_PROFILE_DEV_DEBUG: "0"
   CARGO_PROFILE_TEST_DEBUG: "0"
   JUST_VERSION: 1.59.0
-  # Turns off the Rust image's sccache (dockerfiles/rust.Dockerfile): CI keeps its cargo output with rust-cache.
+  # Turns off the Rust image's sccache (landovskis/build's rust image): CI keeps its cargo output with rust-cache.
   RUSTC_WRAPPER: ""
 
 # Actions are pinned to a commit; Dependabot proposes the updates.

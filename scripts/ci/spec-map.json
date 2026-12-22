@@ -46,7 +46,7 @@
     { "paths": ["web/credits.html"], "specs": ["@cross"] },
     { "paths": ["tests/e2e/tests/account-helpers.ts"], "specs": ["account-server", "share", "sync"] },
     { "paths": ["scripts/e2e-archive.sh"], "specs": ["@archive", "@static"] },
-    { "paths": [".github/workflows/images.yml", "rust-toolchain.toml", "dockerfiles/**"], "specs": "all" },
+    { "paths": [".github/workflows/images.yml", "rust-toolchain.toml"], "specs": "all" },
     { "paths": ["scripts/check-no-fake.sh", "scripts/check-version.sh", "scripts/deploy.sh", "scripts/deploy-build.sh", "scripts/deploy-upload.sh", "scripts/retry.sh", "deploy/**", ".github/workflows/docs.yml", ".github/workflows/sonar.yml"], "specs": "none" },
     { "paths": ["crates/cityloom_editor/src/city/**", "crates/cityloom_editor/src/shared/**", "crates/cityloom_editor/src/shell/**", "crates/cityloom_editor/src/lib.rs", "crates/cityloom_editor/src/atlas_contract.rs", "crates/cityloom_model/**", "crates/cityloom_ui/**", "crates/cityloom_server/**", "web/**", "tests/**", "scripts/**", "deploy/**", "justfile", "Cargo.toml", "crates/*/Cargo.toml", "Cargo.lock", ".github/**", "package.json", "package-lock.json", "rustfmt.toml", ".prettierrc.json", ".prettierignore", ".gitignore", ".env.example"], "specs": "all" }
   ]
