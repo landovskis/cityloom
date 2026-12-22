@@ -438,8 +438,7 @@
       "owner": "crates/cityloom_editor/src/project",
       "code": [
         "crates/cityloom_editor/src/project/*.rs",
-        "crates/cityloom_editor/src/shared/project_id.rs",
-        "crates/cityloom_ui/src/confirm.rs"
+        "crates/cityloom_editor/src/shared/project_id.rs"
       ],
       "specs": ["home", "projects"]
     },
@@ -449,7 +448,7 @@
       "fr-CA": "Les jalons d’un projet conservent son travail à un moment donné, et se comparent au travail actuel",
       "pages": ["timeline.html"],
       "owner": "crates/cityloom_editor/src/timeline",
-      "code": ["crates/cityloom_editor/src/timeline/*.rs", "crates/cityloom_ui/src/confirm.rs"],
+      "code": ["crates/cityloom_editor/src/timeline/*.rs"],
       "specs": ["timeline"]
     },
     {
@@ -458,7 +457,7 @@
       "fr-CA": "L’aménagement d’un projet s’exporte en un seul fichier et s’importe sur un autre appareil",
       "pages": ["street.html", "account.html"],
       "owner": "crates/cityloom_editor/src/archive",
-      "code": ["crates/cityloom_editor/src/archive/*.rs", "crates/cityloom_ui/src/confirm.rs"],
+      "code": ["crates/cityloom_editor/src/archive/*.rs"],
       "specs": ["design-archive"]
     },
     {
@@ -471,8 +470,7 @@
         "crates/cityloom_editor/src/share/*.rs",
         "crates/cityloom_editor/src/project/copies.rs",
         "crates/cityloom_server/src/share.rs",
-        "crates/cityloom_server/src/db/share.rs",
-        "crates/cityloom_ui/src/confirm.rs"
+        "crates/cityloom_server/src/db/share.rs"
       ],
       "specs": ["share"]
     },
@@ -507,8 +505,7 @@
         "crates/cityloom_server/src/db.rs",
         "crates/cityloom_server/tests/auth_flow.rs",
         "crates/cityloom_ui/src/keys.rs",
-        "crates/cityloom_ui/src/radio.rs",
-        "crates/cityloom_ui/src/confirm.rs"
+        "crates/cityloom_ui/src/radio.rs"
       ],
       "specs": ["account", "account-server"]
     },
