@@ -160,6 +160,11 @@ const fn figure(id: &'static str, label: &'static str) -> Figure {
     Figure { id, label, verified: None }
 }
 
+/// A length checked on 2026-12-21 against a section of a document (CLM-111).
+const fn checked_on(source: &'static str, section: &'static str, mm: i32) -> Verification {
+    Verification { source, place: Place::Section(section), value: Value::Length(mm), checked: Day { year: 2026, month: 12, day: 21 } }
+}
+
 /// A figure a standards profile can set, by the id `standards::model::Field::figure_id` gives.
 macro_rules! field {
     ($id:literal) => {
@@ -171,8 +176,10 @@ macro_rules! field {
 /// value recorded is not the one CityLoom uses.
 pub const FIGURES: &[Figure] = &[
     field!("access-lane"),
-    field!("crossing-clearance"),
-    field!("door-buffer"),
+    // Both checked against Tome I (CLM-111): § 14.3.2.1 ends the last stall 5 m before the corner's curb return, which
+    // CityLoom measures from the crossing; § 15.4.2.2 keeps 0.5 m between a bike lane and the parking.
+    Figure { verified: Some(checked_on("mtq-t1-c14", "14.3.2.1", 5000)), ..field!("crossing-clearance") },
+    Figure { verified: Some(checked_on("mtq-t1-c15", "15.4.2.2", 500)), ..field!("door-buffer") },
     field!("patio-walk"),
     field!("stop-min"),
     field!("boarding"),
@@ -505,17 +512,29 @@ mod tests {
 
     #[test]
     fn the_checks_the_mtq_speaks_to_cite_the_chapter_they_were_read_in() {
-        for (rule, chapter) in [
-            ("curb-bike", "chapitre 15"),
-            ("curb-crossing", "chapitre 14"),
-            ("curb-near", "chapitre 14"),
-            ("crossing", "chapitre 8"),
-            ("green-sightline", "chapitre 7"),
+        // The two clearances were checked against Tome I on 2026-12-21 (CLM-111); the others are not yet.
+        for (rule, chapter, confidence) in [
+            ("curb-bike", "chapitre 15", Confidence::Verified),
+            ("curb-crossing", "chapitre 14", Confidence::Verified),
+            ("curb-near", "chapitre 14", Confidence::Verified),
+            ("crossing", "chapitre 8", Confidence::Unchecked),
+            ("green-sightline", "chapitre 7", Confidence::Unchecked),
         ] {
             let c = citation(rule);
-            assert_eq!(c.confidence, Confidence::Unchecked, "{rule}");
+            assert_eq!(c.confidence, confidence, "{rule}");
             assert!(!c.sources.is_empty() && c.sources[0].title.contains(chapter) && c.sources[0].publisher.contains("Transports du Québec"), "{rule}");
         }
+    }
+
+    #[test]
+    fn the_clearances_are_recorded_against_the_sections_of_tome_i_they_were_checked_in() {
+        let day = Day { year: 2026, month: 12, day: 21 };
+        let at = |id: &str| FIGURES.iter().find(|f| f.id == id).and_then(|f| f.verified);
+        assert_eq!(
+            at("crossing-clearance"),
+            Some(Verification { source: "mtq-t1-c14", place: Place::Section("14.3.2.1"), value: Value::Length(5000), checked: day })
+        );
+        assert_eq!(at("door-buffer"), Some(Verification { source: "mtq-t1-c15", place: Place::Section("15.4.2.2"), value: Value::Length(500), checked: day }));
     }
 
     #[test]
@@ -555,7 +574,9 @@ mod tests {
             ("calming-length", "Trottoir et piste cyclable traversants"),
         ] {
             let c = citation(rule);
-            assert_eq!(c.confidence, Confidence::Unchecked, "{rule}");
+            // The MTQ's clearances are checked; the Ville de Montréal's sheets are not.
+            let verified = ["curb-crossing", "curb-near", "curb-bike"].contains(&rule);
+            assert_eq!(c.confidence, if verified { Confidence::Verified } else { Confidence::Unchecked }, "{rule}");
             let s = c.sources.iter().find(|s| s.title.contains(sheet)).unwrap_or_else(|| panic!("{rule} does not cite {sheet}"));
             assert!(s.url.is_some_and(|u| u.starts_with("https://montreal-amenagement-rues.powerappsportals.com/")), "{rule}");
         }
