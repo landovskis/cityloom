@@ -600,7 +600,7 @@ fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'st
                             })
                             .collect(),
                     ),
-                    &r.osm_ids,
+                    &r.osm_ids.iter().map(|w| (*w, way_runs_against(doc, *w, r.reference_line.points()))).collect::<Vec<_>>(),
                     tracks,
                 ))
             }],
@@ -612,12 +612,14 @@ fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'st
 
 /// The lanes with the outermost bike lane on each side of the road (before its first driving, parking or bus lane,
 /// or after its last) given the tracks that side of any of the road's ways uses (`separate_tracks`). OSM's sides are
-/// those of the way, which the lanes face along as osm2streets lays them out, left to right.
-fn with_tracks(mut lanes: Vec<Lane>, ways: &[WayID], tracks: &BTreeMap<(i64, &'static str), Vec<i64>>) -> Vec<Lane> {
+/// those of the way; the lanes face along the road, left to right, so a way drawn against the road (true beside it)
+/// gives its left tracks to the road's right side and its right ones to the left.
+fn with_tracks(mut lanes: Vec<Lane>, ways: &[(WayID, bool)], tracks: &BTreeMap<(i64, &'static str), Vec<i64>>) -> Vec<Lane> {
     let road = |l: &Lane| matches!(l.kind, LaneKind::Driving | LaneKind::Parking | LaneKind::Bus);
     let (Some(first), Some(last)) = (lanes.iter().position(road), lanes.iter().rposition(road)) else { return lanes };
     let of = |side: &'static str| {
-        let mut ids: Vec<i64> = ways.iter().filter_map(|w| tracks.get(&(w.0, side))).flatten().copied().collect();
+        let mut ids: Vec<i64> =
+            ways.iter().filter_map(|&(w, against)| tracks.get(&(w.0, if against { other_side(side) } else { side }))).flatten().copied().collect();
         ids.sort_unstable();
         ids.dedup();
         ids
@@ -629,6 +631,38 @@ fn with_tracks(mut lanes: Vec<Lane>, ways: &[WayID], tracks: &BTreeMap<(i64, &'s
         lanes[i].tracks = of("right");
     }
     lanes
+}
+
+fn other_side(side: &'static str) -> &'static str {
+    if side == "left" { "right" } else { "left" }
+}
+
+/// Whether the way `id` is drawn against the road whose reference line is `road`, as osm2streets may join two ways
+/// that meet head on into one road: the way's segment nearest the middle of the road points away from the road's
+/// direction there. A way not in the document is taken to run with the road.
+fn way_runs_against(doc: &Document, id: WayID, road: &[geom::Pt2D]) -> bool {
+    let Some(way) = doc.ways.get(&id).or_else(|| doc.clipped_copied_ways.iter().find(|(w, _)| *w == id).map(|(_, w)| w)) else { return false };
+    let Some((mid, (rx, ry))) = middle(road) else { return false };
+    way.pts
+        .windows(2)
+        .min_by(|a, b| distance_to_segment(mid, a[0], a[1]).total_cmp(&distance_to_segment(mid, b[0], b[1])))
+        .is_some_and(|w| (w[1].x() - w[0].x()) * rx + (w[1].y() - w[0].y()) * ry < 0.0)
+}
+
+/// The point halfway along `line` and the direction of the segment it lies on; none for a line of no length.
+fn middle(line: &[geom::Pt2D]) -> Option<(geom::Pt2D, (f64, f64))> {
+    let total: f64 = line.windows(2).map(|w| (w[1].x() - w[0].x()).hypot(w[1].y() - w[0].y())).sum();
+    let mut left = total / 2.0;
+    for w in line.windows(2) {
+        let (dx, dy) = (w[1].x() - w[0].x(), w[1].y() - w[0].y());
+        let len = dx.hypot(dy);
+        if len > 0.0 && left <= len {
+            let t = left / len;
+            return Some((geom::Pt2D::new(w[0].x() + dx * t, w[0].y() + dy * t), (dx, dy)));
+        }
+        left -= len;
+    }
+    None
 }
 
 /// A speed limit in whole kilometres per hour; none when OSM gave none (or zero).

@@ -110,3 +110,15 @@ fn a_track_in_left_hand_traffic_is_named_by_its_side() {
     let net = import(include_bytes!("left_hand_track.osm")).unwrap();
     assert_eq!(tracks_of(&net, "left hand"), [vec![11]]);
 }
+
+#[test]
+fn a_road_made_of_ways_drawn_both_ways_names_each_track_on_its_own_side() {
+    let net = import(include_bytes!("reversed_way_tracks.osm")).unwrap();
+    let road = net.roads.iter().find(|r| r.name == "drawn both ways").unwrap();
+    let ways: BTreeSet<i64> = road.provenance.ways().map(|w| w.id).collect();
+    assert_eq!(ways, BTreeSet::from([100, 200]), "one road of both ways");
+    let mut sides: Vec<Vec<i64>> = road.base_lanes().iter().filter(|l| l.kind == LaneKind::Bike).map(|l| l.tracks.clone()).collect();
+    sides.sort();
+    // way 200's left is the road's right: the north tracks on one side, the south ones on the other
+    assert_eq!(sides, [vec![9001, 9003], vec![9002, 9004]]);
+}
