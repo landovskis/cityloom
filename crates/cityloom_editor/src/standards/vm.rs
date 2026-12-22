@@ -399,6 +399,13 @@ impl StandardsVm {
         if self.read_only() {
             return Err(Refusal::ReadOnly);
         }
+        // A copy kept elsewhere (another browser's, or of a profile removed here) is added to the person's profiles
+        // before another choice replaces it, so its figures are never lost; where it cannot be, nothing is chosen.
+        if let Some(copy) = self.foreign_copy() {
+            let id = self.add_foreign(&copy)?;
+            let name = self.store.get(&id).map_or(copy.name, |p| p.name);
+            self.say("standards-said-kept-foreign", &name);
+        }
         let kept = match id {
             None => Kept::Builtin,
             Some(id) if shipped(id).is_some() => Kept::Shipped(id.to_string()),
@@ -436,13 +443,7 @@ impl StandardsVm {
             return self.refuse(&Refusal::ReadOnly);
         }
         let Some(copy) = self.foreign_copy() else { return self.refuse(&Refusal::Unknown) };
-        let standards = copy.standards.clone();
-        let added = if self.store.list().iter().any(|p| p.name.to_lowercase() == copy.name.to_lowercase()) {
-            self.first_free(&copy.name, |name| self.store.add_kept(name, standards.clone(), &copy.uid))
-        } else {
-            self.store.add_kept(&copy.name, standards.clone(), &copy.uid)
-        };
-        let outcome = added.and_then(|id| {
+        let outcome = self.add_foreign(&copy).and_then(|id| {
             let own = self.own_copy(&id)?;
             let name = own.name.clone();
             self.keep_kept(&Kept::Own(own))?;
@@ -460,6 +461,13 @@ impl StandardsVm {
 
     /// Tries `attempt` with `from` named as a copy, in the page's language (the first of "(copy)", "(copy 2)", … that is
     /// not taken), the name cut where the whole would be longer than a name may be.
+    /// Adds the project's copy kept elsewhere to the person's profiles, named as a copy is where its name is taken, with
+    /// its uid. The new profile's id.
+    fn add_foreign(&self, copy: &OwnCopy) -> Result<String, Refusal> {
+        let add = |name: &str| self.store.add_kept(name, copy.standards.clone(), &copy.uid);
+        if self.store.list().iter().any(|p| p.name.to_lowercase() == copy.name.to_lowercase()) { self.first_free(&copy.name, add) } else { add(&copy.name) }
+    }
+
     fn first_free(&self, from: &str, attempt: impl Fn(&str) -> Result<String, Refusal>) -> Result<String, Refusal> {
         let named = |n: usize| {
             let with = |name: &str| {

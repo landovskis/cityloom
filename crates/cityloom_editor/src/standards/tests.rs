@@ -1135,6 +1135,33 @@ mod project_choice {
     }
 
     #[test]
+    fn choosing_another_profile_adds_the_projects_foreign_copy_first() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        foreign(&root, "p1", "City of Y");
+        let p1 = open(&root, "p1", false);
+        assert!(p1.vm.select(None));
+        let names: Vec<String> = StandardsStore::new(root.clone()).list().into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["City of Y"], "its figures are not lost");
+        assert_eq!(in_project(&root, "p1"), Read::Kept(Kept::Builtin));
+        assert!(p1.said.take().iter().any(|s| s.contains("Added the profile \"City of Y\"")));
+    }
+
+    #[test]
+    fn a_foreign_copy_that_cannot_be_added_refuses_the_choice() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let store = StandardsStore::new(root.clone());
+        for n in 0..crate::standards::store::MAX_PROFILES {
+            store.create(&format!("P{n}")).unwrap();
+        }
+        foreign(&root, "p1", "City of Y");
+        let p1 = open(&root, "p1", false);
+        assert!(!p1.vm.select(None));
+        assert!(matches!(in_project(&root, "p1"), Read::Kept(Kept::Own(_))), "the project keeps its copy");
+    }
+
+    #[test]
     fn a_legacy_project_keeps_the_profile_it_shows() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();

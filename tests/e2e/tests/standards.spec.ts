@@ -216,6 +216,8 @@ test.describe("standards profiles on the street page", () => {
     await page.locator("#standards-in-force").selectOption({ label: "Built-in standards" });
     await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
     await expect(page.locator("#standards-keep-foreign")).toHaveCount(0);
+    // the project's copy was added to the profiles before the choice replaced it
+    await expect(page.locator("#standards-list li")).toHaveCount(2);
     await page.locator("#t-checks").click();
     await expect(page.locator("#checks .check-standard")).toHaveCount(0);
   });
