@@ -64,7 +64,7 @@ const expectNoEnglish = async (page: Page, where: string) => {
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-test("the street page can be read in French and the choice is kept", async ({ page }) => {
+test("the street page can be read in French and the choice is kept", { tag: "@smoke" }, async ({ page }) => {
   await openStreet(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await chooseFrench(page);

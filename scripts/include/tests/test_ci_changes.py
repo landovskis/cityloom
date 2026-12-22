@@ -715,23 +715,24 @@ class Pipelines(unittest.TestCase):
         self.assertIn("version", self.jobs("presubmit.yml"))
         self.assertNotIn("version", self.jobs("postsubmit.yml"))
 
-    def test_the_ui_tier_runs_the_specs_the_change_selects(self):
-        # The tier is narrowed by what the change touches (`ui_specs`).
+    def test_a_pull_request_runs_the_ui_smoke_tests_only(self):
+        # Presubmit is kept under 5 minutes, and the whole tier takes 50 minutes of test time: main runs that.
         ui = self.jobs("presubmit.yml")["ui"]
-        self.assertIn("npx playwright test --project=ui $SPECS", ui)
-        self.assertIn("needs.changes.outputs.ui_specs", ui)
-
-    def test_presubmit_splits_the_selected_ui_specs_over_runners(self):
-        # A change that falls back to every spec would otherwise hold the pull request on one runner.
-        ui = self.jobs("presubmit.yml")["ui"]
-        self.assertIn("npx playwright test --project=ui $SPECS --shard=${{ matrix.shard }}/6", ui)
-        # Playwright already passes a shard with no test; the flag would also pass a selection with no test at all.
-        self.assertNotIn("--pass-with-no-tests", ui)
+        self.assertIn("if: needs.changes.outputs.ui == 'true'", ui)
+        self.assertIn("run: npx playwright test --project=ui --grep @smoke --shard=${{ matrix.shard }}/2\n", ui)
+        self.assertIn("shard: [1, 2]", ui)
         # A skipped matrix job shows its name unexpanded, so the name holds no matrix value (GitHub adds the shard).
         self.assertIn("    name: UI tests\n", ui)
-        self.assertIn("shard: [1, 2, 3, 4, 5, 6]", ui)
         self.assertIn("fail-fast: false", ui)
         self.assertIn("playwright-report-ui-${{ matrix.shard }}", ui)
+        self.assertNotIn("@smoke", self.text("postsubmit.yml"))
+
+    def test_the_smoke_tests_are_few_and_in_the_ui_tier(self):
+        # Two runners have about 20 seconds for them. To add one, take one away, or time the job again.
+        tagged = {s: (ROOT / "tests/e2e/tests" / f"{s}.spec.ts").read_text(encoding="utf-8").count('"@smoke"') for s in SPECS}
+        self.assertEqual([s for s, n in tagged.items() if n and s not in TIERS["ui"]], [])
+        self.assertGreater(sum(tagged.values()), 0)
+        self.assertLessEqual(sum(tagged.values()), 20)
 
     def test_the_wasm_check_runs_beside_the_host_tests(self):
         # `just test` (the local recipe) is both; in CI they are two jobs, so neither waits for the other.

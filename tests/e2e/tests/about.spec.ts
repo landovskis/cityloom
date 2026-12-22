@@ -12,7 +12,7 @@ async function openAbout(page: Page) {
 }
 
 test.describe("the About page", () => {
-  test("says what CityLoom is for, under its own heading", async ({ page }) => {
+  test("says what CityLoom is for, under its own heading", { tag: "@smoke" }, async ({ page }) => {
     await openAbout(page);
     await expect(page).toHaveTitle("About CityLoom");
     await expect(page.locator("h1")).toHaveText("About CityLoom");
