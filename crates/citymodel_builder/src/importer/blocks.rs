@@ -184,9 +184,11 @@ fn joined(pieces: Vec<Road>) -> Road {
     Road { edge, provenance, name, road_type, zones, points }
 }
 
-/// Whether two zones' lanes are the same across the road, lane by lane; see `Lane::same_section`.
+/// Whether two zones' lanes are the same across the road, lane by lane (`Lane::same_section`), each a track mapped
+/// apart in both or in neither: a painted lane is not the track beside the next piece, though tracks of their own
+/// pieces are one lane that names both.
 fn same_section(a: &[Lane], b: &[Lane]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.same_section(b))
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.same_section(b) && a.tracks.is_empty() == b.tracks.is_empty())
 }
 
 #[cfg(test)]
@@ -473,5 +475,30 @@ mod tests {
         let m = main_roads(&net)[0];
         assert_eq!(m.provenance.ways().count(), 1);
         assert!(m.zones.iter().flat_map(|z| &z.lanes).all(|l| l.ways == [0]), "{:?}", m.zones);
+    }
+
+    #[test]
+    fn a_lane_that_is_a_track_and_one_that_is_not_stay_zones_of_their_own() {
+        let mut net = block();
+        net.roads[1].zones[0] = net.roads[0].zones[0].clone();
+        read_from_their_way(&mut net);
+        net.roads[0].zones[0].lanes[0].tracks = vec![9001];
+        merge_blocks(&mut net, &through(&[2]));
+        let m = main_roads(&net)[0];
+        assert_eq!(m.zones.len(), 2, "the second piece's lane is not the first's track: {:?}", m.zones);
+        assert_eq!((&m.zones[0].lanes[0].tracks, &m.zones[1].lanes[0].tracks), (&vec![9001], &vec![]));
+    }
+
+    #[test]
+    fn lanes_that_are_each_a_track_of_their_own_piece_are_one_zone_naming_both() {
+        let mut net = block();
+        net.roads[1].zones[0] = net.roads[0].zones[0].clone();
+        read_from_their_way(&mut net);
+        net.roads[0].zones[0].lanes[0].tracks = vec![9001];
+        net.roads[1].zones[0].lanes[0].tracks = vec![9003];
+        merge_blocks(&mut net, &through(&[2]));
+        let m = main_roads(&net)[0];
+        assert_eq!(m.zones.len(), 1, "{:?}", m.zones);
+        assert_eq!(m.zones[0].lanes[0].tracks, [9001, 9003]);
     }
 }
