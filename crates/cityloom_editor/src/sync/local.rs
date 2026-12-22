@@ -51,7 +51,7 @@ fn section(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Street => Some(STREETS),
         Kind::Junction => Some(JUNCTIONS),
-        Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone => None,
+        Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Standards => None,
     }
 }
 
@@ -61,7 +61,7 @@ fn usable_in(scoped: &Shared, kind: Kind) -> bool {
         Kind::Street | Kind::Junction => edits_draft(scoped).is_some(),
         Kind::Rule => RestrictionStore::new(scoped.clone()).is_usable(),
         Kind::Milestone => MilestoneStore::new(scoped.clone()).is_usable(),
-        Kind::Area | Kind::Project => true,
+        Kind::Area | Kind::Project | Kind::Standards => true,
     }
 }
 
@@ -111,7 +111,7 @@ pub fn read(storage: &Shared, id: &Id) -> Option<Value> {
         Kind::Rule => RestrictionStore::new(storage.clone()).raw(key),
         Kind::Milestone => MilestoneStore::new(storage.clone()).raw(key),
         Kind::Area => storage.recall(AREA_KEY).filter(|q| Area::from_query(q).is_some()).map(|query| json!({ "query": query })),
-        Kind::Project => None,
+        Kind::Project | Kind::Standards => None,
     }
 }
 
@@ -188,7 +188,7 @@ impl LegacyHold {
             Kind::Rule => !self.first_rules.contains(key) && self.rules.has(key),
             Kind::Area => !self.first_area && self.area,
             // Milestones began with projects: no document from before them holds any.
-            Kind::Project | Kind::Milestone => false,
+            Kind::Project | Kind::Milestone | Kind::Standards => false,
         }
     }
 }
@@ -242,7 +242,7 @@ fn write_in(storage: &Shared, kind: Kind, key: &str, body: &Value) -> bool {
             Some(query) if Area::from_query(query).is_some() => storage.remember(AREA_KEY, query),
             _ => false,
         },
-        Kind::Project => false,
+        Kind::Project | Kind::Standards => false,
     }
 }
 
@@ -272,7 +272,7 @@ pub fn remove(storage: &Shared, id: &Id) -> bool {
             let milestones = MilestoneStore::new(storage.clone());
             milestones.is_usable() && (!milestones.raw_ids().iter().any(|held| held == key) || milestones.remove_raw(key))
         }
-        Kind::Area | Kind::Project => true,
+        Kind::Area | Kind::Project | Kind::Standards => true,
     }
 }
 

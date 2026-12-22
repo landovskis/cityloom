@@ -39,7 +39,7 @@ impl Differences {
             match e.kind {
                 Kind::Street => d.streets += 1,
                 Kind::Junction => d.junctions += 1,
-                Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone => d.rules += 1,
+                Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Standards => d.rules += 1,
             }
         }
         d

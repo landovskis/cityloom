@@ -3,6 +3,7 @@
 //! Profiles section live here; the street page reads only `model` and `store`.
 
 pub mod model;
+pub mod per_project;
 pub mod shipped;
 pub mod store;
 #[cfg(test)]

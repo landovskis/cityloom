@@ -1,0 +1,304 @@
+//! The profile one project is checked against (CLM-113): one document per project, `cityloom-project-standards`
+//! (`<key>@<project>`, one of `shared::scoped::SCOPED_KEYS`), synced as its own record (`Kind::Standards`, key
+//! `current`). It holds the built-in figures, a profile that comes with CityLoom by its id, or a copy of one of the
+//! person's own profiles (its name and figures), so the project opens with the same figures on any device. No document
+//! is a project from before this (legacy): it follows the browser's choice (`store::StandardsStore::active_id`).
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use crate::shared::ports::Storage;
+use crate::shared::said::Arg;
+use crate::standards::model::{Active, Refusal, Standards};
+use crate::standards::shipped::shipped;
+use crate::sync::model::{Kind, STANDARDS_RECORD, mark};
+
+/// Where a project's document is kept (under the project, as every key of `SCOPED_KEYS`).
+pub const KEY: &str = "cityloom-project-standards";
+/// Where a document that could not be read is copied before the first write replaces it.
+pub const DAMAGED_KEY: &str = "cityloom-project-standards-damaged";
+/// The shape of the document. Raised when the shape changes; a newer one is never written over.
+pub const VERSION: u32 = 1;
+
+/// The profile a project keeps.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kept {
+    /// The built-in figures, chosen.
+    Builtin,
+    /// A profile that comes with CityLoom, by its id (`shipped::SHIPPED`). A build that does not know the id reads the
+    /// built-in figures.
+    Shipped(String),
+    /// A copy of one of the person's own profiles.
+    Own(OwnCopy),
+}
+
+/// A copy of an own profile, kept with the project.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OwnCopy {
+    /// Random, given when the copy is first written: names the copy whatever the browsers' numbering of profiles.
+    pub uid: String,
+    pub name: String,
+    pub standards: Standards,
+    /// The own profile it was taken from in this browser (`<browser>:<profile id>`, `store::StandardsStore::source_of`):
+    /// an edit of that profile here reaches the copy, an edit in another browser never does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+}
+
+/// What a project's storage holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Read {
+    /// No document: a project from before this, following the browser's choice.
+    Legacy,
+    Kept(Kept),
+    /// A damaged document, or a newer build's: the built-in figures are in force, and a newer one is not written over.
+    Unreadable,
+}
+
+/// Which profile a milestone was made under (`timeline`): `builtin`, a shipped id, or `own:<uid>` with its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProfileTag {
+    pub key: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Doc {
+    version: u32,
+    profile: Kept,
+}
+
+enum Loaded {
+    Empty,
+    Current(Kept),
+    Future,
+    Damaged(String),
+}
+
+fn load(storage: &dyn Storage) -> Loaded {
+    let Some(raw) = storage.recall(KEY).filter(|r| !r.trim().is_empty()) else { return Loaded::Empty };
+    let Ok(value) = serde_json::from_str::<Value>(&raw) else { return Loaded::Damaged(raw) };
+    if value.get("version").and_then(Value::as_u64).is_some_and(|v| v > u64::from(VERSION)) {
+        return Loaded::Future;
+    }
+    match parse(&value) {
+        Some(kept) => Loaded::Current(kept),
+        None => Loaded::Damaged(raw),
+    }
+}
+
+/// What the project whose storage is `storage` keeps.
+pub fn read(storage: &dyn Storage) -> Read {
+    match load(storage) {
+        Loaded::Empty => Read::Legacy,
+        Loaded::Current(kept) => Read::Kept(kept),
+        Loaded::Future | Loaded::Damaged(_) => Read::Unreadable,
+    }
+}
+
+/// A whole document (`{version, profile}`) read and checked: a version this build reads, and an own copy whose figures
+/// are valid. None otherwise.
+pub fn parse(document: &Value) -> Option<Kept> {
+    let doc: Doc = serde_json::from_value(document.clone()).ok()?;
+    if !(1..=VERSION).contains(&doc.version) {
+        return None;
+    }
+    if let Kept::Own(own) = &doc.profile
+        && (own.standards.validate().is_err() || own.uid.is_empty() || own.name.trim().is_empty())
+    {
+        return None;
+    }
+    Some(doc.profile)
+}
+
+/// The document that keeps `kept`.
+pub fn document(kept: &Kept) -> Value {
+    json!({ "version": VERSION, "profile": kept })
+}
+
+/// Keeps `kept` as the project's profile and marks the record for the sync, when it changed. Refused where the
+/// document is a newer build's (`Newer`) or the browser refuses the write (`Storage`).
+pub fn keep(storage: &dyn Storage, kept: &Kept) -> Result<(), Refusal> {
+    let damaged = match load(storage) {
+        Loaded::Future => return Err(Refusal::Newer),
+        Loaded::Current(now) if &now == kept => return Ok(()),
+        Loaded::Damaged(raw) => Some(raw),
+        Loaded::Empty | Loaded::Current(_) => None,
+    };
+    if let Some(raw) = damaged
+        && storage.recall(DAMAGED_KEY).is_none_or(|d| d.is_empty())
+        && !storage.remember(DAMAGED_KEY, &raw)
+    {
+        return Err(Refusal::Storage);
+    }
+    if !storage.remember(KEY, &document(kept).to_string()) {
+        return Err(Refusal::Storage);
+    }
+    mark(storage, Kind::Standards, STANDARDS_RECORD, false);
+    Ok(())
+}
+
+impl Kept {
+    /// What is in force under it: none for the built-in figures (and a shipped id this build does not know).
+    pub fn active(&self) -> Option<Active> {
+        match self {
+            Kept::Builtin => None,
+            Kept::Shipped(id) => shipped(id).map(|s| Active { name: Arg::Msg(s.name), standards: s.standards(), shipped: Some(s.id) }),
+            Kept::Own(own) => Some(Active { name: Arg::Text(own.name.clone()), standards: own.standards.clone(), shipped: None }),
+        }
+    }
+
+    /// Whether the two hold the same profile, whatever copy of it each is.
+    pub fn same_profile(&self, other: &Kept) -> bool {
+        match (self, other) {
+            (Kept::Own(a), Kept::Own(b)) => a.name == b.name && a.standards == b.standards,
+            _ => self == other,
+        }
+    }
+
+    /// It as another browser is to keep it: an own copy without this browser's link to its profile.
+    pub fn without_source(&self) -> Kept {
+        match self {
+            Kept::Own(own) => Kept::Own(OwnCopy { source: None, ..own.clone() }),
+            other => other.clone(),
+        }
+    }
+
+    /// Which profile it is, for a milestone to say.
+    pub fn tag(&self) -> ProfileTag {
+        match self {
+            Kept::Builtin => ProfileTag { key: "builtin".into(), name: None },
+            Kept::Shipped(id) => ProfileTag { key: id.clone(), name: None },
+            Kept::Own(own) => ProfileTag { key: format!("own:{}", own.uid), name: Some(own.name.clone()) },
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use super::*;
+    use crate::shared::ports::MemoryStorage;
+    use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
+    use crate::sync::model::{Loaded as SyncLoaded, load as load_sync};
+
+    fn own(uid: &str, access: i32) -> Kept {
+        let mut standards = Standards::default();
+        standards.access_lane_mm = access;
+        Kept::Own(OwnCopy { uid: uid.into(), name: "City of X".into(), standards, source: Some("b1:s1".into()) })
+    }
+
+    fn entry_times(root: &dyn Storage, name: &str) -> Option<String> {
+        match load_sync(root) {
+            SyncLoaded::Current(doc) => doc.records.get(name).map(|e| e.edited_at.clone()),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn absent_is_legacy() {
+        assert_eq!(read(&MemoryStorage::default()), Read::Legacy);
+    }
+
+    #[test]
+    fn each_profile_round_trips() {
+        for kept in [Kept::Builtin, Kept::Shipped("qc-mtq".into()), own("u1", 3500)] {
+            let s = MemoryStorage::default();
+            keep(&s, &kept).unwrap();
+            assert_eq!(read(&s), Read::Kept(kept.clone()));
+        }
+    }
+
+    #[test]
+    fn the_document_names_its_profile_plainly() {
+        assert_eq!(document(&Kept::Builtin), json!({"version": 1, "profile": "builtin"}));
+        assert_eq!(document(&Kept::Shipped("qc-mtq".into())), json!({"version": 1, "profile": {"shipped": "qc-mtq"}}));
+    }
+
+    #[test]
+    fn keep_marks_the_record_once() {
+        let root: Rc<dyn Storage> = Rc::new(MemoryStorage::default());
+        let p1 = ScopedStorage::new(root.clone(), "p1");
+        keep(&p1, &Kept::Builtin).unwrap();
+        let first = entry_times(&*root, "standards/p1:current").expect("marked under the project's wire key");
+        keep(&p1, &Kept::Builtin).unwrap();
+        assert_eq!(entry_times(&*root, "standards/p1:current"), Some(first));
+        keep(&MemoryStorage::default(), &Kept::Builtin).unwrap();
+    }
+
+    #[test]
+    fn the_first_project_marks_the_bare_key() {
+        let root = MemoryStorage::default();
+        keep(&root, &Kept::Shipped("qc-mtq".into())).unwrap();
+        assert!(entry_times(&root, "standards/current").is_some());
+    }
+
+    #[test]
+    fn an_own_copy_with_invalid_figures_is_unreadable() {
+        let s = MemoryStorage::default();
+        s.remember(KEY, &document(&own("u1", 1)).to_string());
+        assert_eq!(read(&s), Read::Unreadable);
+    }
+
+    #[test]
+    fn a_newer_document_is_never_written_over() {
+        let s = MemoryStorage::default();
+        let newer = r#"{"version":2,"profile":"whatever"}"#;
+        s.remember(KEY, newer);
+        assert_eq!(read(&s), Read::Unreadable);
+        assert_eq!(keep(&s, &Kept::Builtin), Err(Refusal::Newer));
+        assert_eq!(s.recall(KEY).as_deref(), Some(newer));
+    }
+
+    #[test]
+    fn a_damaged_document_is_copied_aside() {
+        let s = MemoryStorage::default();
+        s.remember(KEY, "{not json");
+        assert_eq!(read(&s), Read::Unreadable);
+        keep(&s, &Kept::Builtin).unwrap();
+        assert_eq!(s.recall(DAMAGED_KEY).as_deref(), Some("{not json"));
+        assert_eq!(read(&s), Read::Kept(Kept::Builtin));
+    }
+
+    #[test]
+    fn same_profile_ignores_uid_and_source() {
+        let a = own("u1", 3500);
+        let Kept::Own(mut b) = own("u2", 3500) else { unreachable!() };
+        b.source = None;
+        assert!(a.same_profile(&Kept::Own(b.clone())));
+        b.standards.access_lane_mm = 3600;
+        assert!(!a.same_profile(&Kept::Own(b)));
+        assert!(!a.same_profile(&Kept::Builtin));
+        assert!(Kept::Shipped("qc-mtq".into()).same_profile(&Kept::Shipped("qc-mtq".into())));
+    }
+
+    #[test]
+    fn without_source_drops_the_local_link_only() {
+        let Kept::Own(copy) = own("u1", 3500).without_source() else { panic!("still an own copy") };
+        assert_eq!((copy.uid.as_str(), copy.source), ("u1", None));
+    }
+
+    #[test]
+    fn the_active_profile_follows_what_is_kept() {
+        assert_eq!(Kept::Builtin.active(), None);
+        assert_eq!(Kept::Shipped("nowhere".into()).active(), None);
+        assert_eq!(Kept::Shipped("qc-mtq".into()).active().and_then(|a| a.shipped), Some("qc-mtq"));
+        let a = own("u1", 3500).active().unwrap();
+        assert_eq!((a.name, a.standards.access_lane_mm, a.shipped), (Arg::Text("City of X".into()), 3500, None));
+    }
+
+    #[test]
+    fn a_tag_names_the_profile() {
+        assert_eq!(Kept::Builtin.tag().key, "builtin");
+        assert_eq!(Kept::Shipped("qc-mtq".into()).tag().key, "qc-mtq");
+        assert_eq!(own("u1", 3500).tag(), ProfileTag { key: "own:u1".into(), name: Some("City of X".into()) });
+    }
+
+    #[test]
+    fn scoped_keys_hold_the_project_standards() {
+        assert!(SCOPED_KEYS.contains(&KEY) && SCOPED_KEYS.contains(&DAMAGED_KEY));
+    }
+}

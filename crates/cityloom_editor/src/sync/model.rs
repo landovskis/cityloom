@@ -23,6 +23,8 @@ pub const BATCH: usize = 100;
 pub const KEEPALIVE_BYTES: usize = 60_000;
 /// The key of the one record of kind `Area`: the area the person chose.
 pub const AREA_RECORD: &str = "current";
+/// The key of the one record of kind `Standards` in a project: the profile it is checked against.
+pub const STANDARDS_RECORD: &str = "current";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
@@ -33,10 +35,12 @@ pub enum Kind {
     Project,
     /// A design milestone: a snapshot of a project's work (`timeline`).
     Milestone,
+    /// The standards profile a project is checked against (`standards::per_project`).
+    Standards,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area, Kind::Project, Kind::Milestone];
+    pub const ALL: [Kind; 7] = [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area, Kind::Project, Kind::Milestone, Kind::Standards];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -46,6 +50,7 @@ impl Kind {
             Kind::Area => "area",
             Kind::Project => "project",
             Kind::Milestone => "milestone",
+            Kind::Standards => "standards",
         }
     }
 
@@ -53,10 +58,10 @@ impl Kind {
         Kind::ALL.into_iter().find(|k| k.as_str() == s)
     }
 
-    /// A place, as the merge report counts them (a street, a junction, a rule, the area); a project's own record and a
-    /// milestone are not.
+    /// A place, as the merge report counts them (a street, a junction, a rule, the area); a project's own record, a
+    /// milestone and a project's profile are not.
     pub fn is_place(self) -> bool {
-        !matches!(self, Kind::Project | Kind::Milestone)
+        !matches!(self, Kind::Project | Kind::Milestone | Kind::Standards)
     }
 }
 
