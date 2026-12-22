@@ -115,8 +115,8 @@ merge.
 CI builds and tests in four toolchain images, and the same images let you do it without installing the tools on the
 host. Each one holds tools only: the checkout is mounted at `/src` and the usual commands run inside the container.
 [`landovskis/build`](https://github.com/landovskis/build) says what each image holds (`cityloom-rust`, `cityloom-js`,
-`cityloom-docs` and `cityloom-e2e`) and how it is made. `just images` builds them here, from the release of that
-repository that `.github/workflows/images.yml` pins and with the versions CI uses (`rust-toolchain.toml`, the
+`cityloom-docs` and `cityloom-e2e`) and how it is made. `just images` builds them here, from the release of
+`landovskis/build` that `.github/workflows/images.yml` pins and with the versions CI uses (`rust-toolchain.toml`, the
 `wasm-bindgen` line of `crates/cityloom_editor/Cargo.toml` and Playwright's lock):
 
 ```sh
@@ -124,8 +124,8 @@ just images        # all four; cityloom-rust is built before cityloom-e2e, which
 just images docs   # or only the ones named
 ```
 
-The build downloads that repository over HTTPS and needs Docker with `buildx`. Build the images again after a pull that
-changes one of those versions. Otherwise `scripts/build.sh` fails on a wasm-bindgen version mismatch, or Playwright
+The build downloads `landovskis/build` over HTTPS and needs Docker with `buildx`. Build the images again after a pull
+that changes one of those versions. Otherwise `scripts/build.sh` fails on a wasm-bindgen version mismatch, or Playwright
 reports that its browser executable does not exist.
 
 The host's `node_modules`, `.tools` and `target` can hold files built for another platform. On macOS, for example,

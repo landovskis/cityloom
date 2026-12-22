@@ -119,22 +119,22 @@ supprime le conteneur.
 
 ## Dans des conteneurs
 
-L’intégration continue construit et teste dans quatre images d’outils, et ces mêmes images permettent de le faire sans installer les
-outils sur l’hôte. Chacune ne contient que des outils : le dépôt cloné est monté dans `/src` et les commandes
-habituelles s’exécutent dans le conteneur. [`landovskis/build`](https://github.com/landovskis/build) dit ce que contient
-chaque image (`cityloom-rust`, `cityloom-js`, `cityloom-docs` et `cityloom-e2e`) et comment elle est fabriquée.
-`just images` les construit ici, à partir de la version de ce dépôt qu’épingle `.github/workflows/images.yml` et avec les
-versions qu’utilise l’intégration continue (`rust-toolchain.toml`, la ligne `wasm-bindgen` de `crates/cityloom_editor/Cargo.toml` et le
-verrou de Playwright) :
+L’intégration continue construit et teste dans quatre images d’outils, et ces mêmes images permettent de le faire sans
+installer les outils sur l’hôte. Chacune ne contient que des outils : le dépôt cloné est monté dans `/src` et les
+commandes habituelles s’exécutent dans le conteneur. [`landovskis/build`](https://github.com/landovskis/build) dit ce
+que contient chaque image (`cityloom-rust`, `cityloom-js`, `cityloom-docs` et `cityloom-e2e`) et comment elle est
+fabriquée. `just images` les construit ici, à partir de la version de `landovskis/build` qu’épingle
+`.github/workflows/images.yml` et avec les versions qu’utilise l’intégration continue (`rust-toolchain.toml`, la ligne
+`wasm-bindgen` de `crates/cityloom_editor/Cargo.toml` et le verrou de Playwright) :
 
 ```sh
 just images        # les quatre; cityloom-rust est construite avant cityloom-e2e, qui en part
 just images docs   # ou seulement celles qui sont nommées
 ```
 
-La construction télécharge ce dépôt par HTTPS et demande Docker avec `buildx`. Reconstruisez les images après un `pull`
-qui change l’une de ces versions. Sinon, `scripts/build.sh` échoue sur une version de wasm-bindgen qui ne concorde pas,
-ou Playwright signale que l’exécutable de son navigateur n’existe pas.
+La construction télécharge `landovskis/build` par HTTPS et demande Docker avec `buildx`. Reconstruisez les images après
+un `pull` qui change l’une de ces versions. Sinon, `scripts/build.sh` échoue sur une version de wasm-bindgen qui ne
+concorde pas, ou Playwright signale que l’exécutable de son navigateur n’existe pas.
 
 Les dossiers `node_modules`, `.tools` et `target` de l’hôte peuvent contenir des fichiers construits pour une autre
 plateforme. Sous macOS, par exemple, `wasm-bindgen` dans `.tools/bin` est un binaire macOS, et `build.sh` place
