@@ -1597,3 +1597,78 @@ fn an_export_asked_while_an_import_removes_the_replaced_photos_is_told_it_is_bus
     vm.export();
     assert_eq!(b.files.take_saved().len(), 1);
 }
+
+// ---- photos beside a standards profile (CLM-113) ----
+
+fn keep_profile(t: &TestPorts, kept: crate::standards::per_project::Kept) {
+    crate::standards::per_project::keep(&*t.ports.storage, &kept).unwrap();
+}
+
+fn profile_of(t: &TestPorts) -> crate::standards::per_project::Read {
+    crate::standards::per_project::read(&*t.ports.storage)
+}
+
+fn mtq() -> crate::standards::per_project::Kept {
+    crate::standards::per_project::Kept::Shipped("qc-mtq".into())
+}
+
+#[test]
+fn an_import_with_a_different_profile_and_photos_asks_and_applies_both() {
+    let a = pictured(&["p-new"], &["p-new"]);
+    keep_profile(&a, mtq());
+    let (text, _) = exported(&a);
+
+    for choice in [Choice::UseArchive, Choice::KeepMine] {
+        let b = pictured(&["p-old"], &["p-old"]);
+        keep_profile(&b, crate::standards::per_project::Kept::Builtin);
+        let vm = archive_vm(&b);
+        vm.import_text(&text);
+        assert!(vm.confirming(), "{choice:?}");
+        assert!(vm.profile_text().is_some(), "{choice:?}: the profile is named beside the presentation");
+        assert_eq!(held(&b), ["first:p-old"], "{choice:?}: nothing before the answer");
+        vm.choose(choice);
+        assert!(!vm.result_is_error(), "{choice:?}: {:?}", vm.result_text());
+        let (photo, profile) = match choice {
+            Choice::UseArchive => ("p-new", mtq()),
+            Choice::KeepMine => ("p-old", crate::standards::per_project::Kept::Builtin),
+        };
+        assert_eq!((held(&b), named(&b)), (vec![format!("first:{photo}")], json!([photo])), "{choice:?}");
+        assert_eq!(profile_of(&b), crate::standards::per_project::Read::Kept(profile), "{choice:?}");
+    }
+
+    // Only the profile differs, and the file brings a photo this device lacks: asked, and the photo comes either way.
+    let a = pictured(&["p-1"], &["p-1"]);
+    keep_profile(&a, mtq());
+    let (text, _) = exported(&a);
+    for (choice, profile) in [(Choice::UseArchive, mtq()), (Choice::KeepMine, crate::standards::per_project::Kept::Builtin)] {
+        let b = pictured(&["p-1"], &[]);
+        keep_profile(&b, crate::standards::per_project::Kept::Builtin);
+        let vm = archive_vm(&b);
+        vm.import_text(&text);
+        assert!(vm.confirming() && vm.detail_text().is_none(), "{choice:?}: only the profile differs");
+        vm.choose(choice);
+        assert!(!vm.result_is_error(), "{choice:?}: {:?}", vm.result_text());
+        assert_eq!((held(&b), named(&b)), (vec!["first:p-1".to_string()], json!(["p-1"])), "{choice:?}");
+        assert_eq!(profile_of(&b), crate::standards::per_project::Read::Kept(profile), "{choice:?}");
+        assert_eq!(photo_mark(&b, "p-1"), Some((false, true)), "{choice:?}: sent by the sync");
+    }
+}
+
+#[test]
+fn a_refused_profile_write_takes_back_the_put_photos_and_deletes_no_replaced_one() {
+    let a = pictured(&["p-new"], &["p-new"]);
+    keep_profile(&a, mtq());
+    let (text, _) = exported(&a);
+    let b = pictured(&["p-old"], &["p-old"]);
+    keep_profile(&b, crate::standards::per_project::Kept::Builtin);
+    let before = b.storage.recall(PRESENTATION_KEY);
+    b.storage.refuse(crate::standards::per_project::KEY);
+    let vm = archive_vm(&b);
+    vm.import_text(&text);
+    vm.choose(Choice::UseArchive);
+    assert!(vm.result_is_error());
+    assert_eq!(held(&b), ["first:p-old"], "what was put is taken back, and the picture here stays");
+    assert_eq!(b.storage.recall(PRESENTATION_KEY), before);
+    assert_eq!(profile_of(&b), crate::standards::per_project::Read::Kept(crate::standards::per_project::Kept::Builtin));
+    assert_eq!((photo_mark(&b, "p-new"), photo_mark(&b, "p-old")), (None, None), "nothing marked");
+}

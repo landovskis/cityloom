@@ -2377,3 +2377,56 @@ fn an_archive_that_lacks_a_photo_reaches_synced() {
     assert_eq!(server.live(), ["photo/p-2", "presentation/current"]);
     assert_eq!(d.vm.status(), Status::Synced);
 }
+
+/// A pulled photo the store has not answered for holds the revision where it was; once it has, the revision goes only
+/// to just before a record this build cannot keep, whether that record is above the photo or below it.
+#[test]
+fn a_late_photo_answer_moves_the_revision_only_to_just_before_a_skipped_record() {
+    let at = model::stamp(T0);
+    for (skipped_first, from_a_cursor, fails) in
+        [(false, false, false), (true, false, false), (false, true, false), (true, true, false), (false, false, true), (true, false, true), (false, true, true)]
+    {
+        let case = format!("skipped below the photo: {skipped_first}, from a cursor: {from_a_cursor}, the store fails: {fails}");
+        hub::reset();
+        let server = ServerSim::new();
+        let late = Rc::new(LateStore::default());
+        let d = device_with(&server, T0 + 1_000, late.clone());
+        if from_a_cursor {
+            server.seed("street", "w1~n1~n2", stamped(json!({"earlier": true})), &at);
+            server.seed("street", "w3~n1~n2", stamped(json!({"earlier": true})), &at);
+        }
+        // With nothing on the server yet, or with what is there now: the run that leaves the cursor.
+        d.vm.known(&ada());
+        let start = server.rev.get();
+        assert_eq!(model::open(&*d.storage).unwrap().rev, start, "{case}");
+
+        let photo = |server: &ServerSim| server.seed("photo", "p-1", shot_body("p-1"), &at);
+        let unreadable = |server: &ServerSim| {
+            server.seed("standards", "current", json!({"version": 2, "profile": {"later": true}}), &at);
+            server.rev.get()
+        };
+        let skipped = if skipped_first {
+            let skipped = unreadable(&server);
+            photo(&server);
+            skipped
+        } else {
+            photo(&server);
+            unreadable(&server)
+        };
+        server.seed("street", "w2~n1~n2", stamped(json!({"theirs": true})), &at);
+        late.refusing.set(fails);
+        d.vm.refresh();
+        let rev = || model::open(&*d.storage).unwrap().rev;
+        assert!(record_of(&d, &street_id("w2~n1~n2")).is_some(), "{case}: the other records do not wait for the store");
+        assert_eq!(rev(), start, "{case}: not moved before the answer");
+
+        late.answer();
+        let expected = if fails { start } else { skipped - 1 };
+        assert_eq!(rev(), expected, "{case}");
+        assert_eq!(photo_entry(&d.storage, "p-1").is_some(), !fails, "{case}");
+
+        let before = server.calls.borrow().len();
+        d.vm.refresh();
+        assert_eq!(server.calls.borrow()[before], format!("pull {expected}"), "{case}: the next pull starts there");
+    }
+}

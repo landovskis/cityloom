@@ -1269,3 +1269,51 @@ fn a_copy_listed_while_the_sweep_waits_keeps_its_photos() {
     assert_eq!(kept.take(), ["s1:p-1", "s1:p-2", &format!("{other}:p-theirs")]);
     assert_eq!(t.navigator.take_replaced(), ["map.html?project=s1&view=1"]);
 }
+
+/// The standards profile (CLM-113) counts against the share's limit as the rest does: a photo that would fit without it
+/// is left out, the profile travels whole, and what opens the link gets the profile and the photos carried.
+#[test]
+fn a_share_counts_the_profile_against_the_limit_and_drops_only_photos() {
+    use crate::standards::per_project::{self, Kept, OwnCopy, Read};
+
+    let profile = Kept::Own(OwnCopy { uid: "u1".into(), name: "n".repeat(60), standards: Default::default(), source: None });
+    let photos = [("p-1".to_string(), picture("p-1", 1_000)), ("p-2".to_string(), picture("p-2", 100_000))];
+    let area = default_area().to_query();
+    let composed = |kept: Option<&Kept>, pad: usize| {
+        let (memory, storage) = project_storage();
+        let mut doc = pictured();
+        doc["steps"] = json!([{"place": "w1", "title": "", "line": "", "photos": ["p-1", "p-2"]}]);
+        doc["pad"] = " ".repeat(pad).into();
+        memory.remember(PRESENTATION_KEY, &doc.to_string());
+        if let Some(kept) = kept {
+            per_project::keep(&*storage, kept).unwrap();
+        }
+        compose(&storage, "Plateau", &area, "0.97.0", "x", &photos).unwrap()
+    };
+    // Padded so that, with no profile, both photos fit with 10 bytes to spare.
+    let pad = model::MAX_BYTES - composed(None, 0).text.len() - 10;
+    let without = composed(None, pad);
+    assert_eq!((without.text.len(), without.photos_left_out), (model::MAX_BYTES - 10, 0), "the premise");
+
+    let with_profile = composed(Some(&profile), pad);
+    assert!(with_profile.text.len() <= model::MAX_BYTES);
+    assert_eq!((carried(&with_profile.text), with_profile.photos_left_out), (vec!["p-1".to_string()], 1));
+    let v: Value = serde_json::from_str(&with_profile.text).unwrap();
+    assert_eq!(v["standards"], per_project::document(&profile), "the profile is whole");
+
+    let t = test_ports_full();
+    opened(&t, TOKEN, with_profile.text);
+    let root: Rc<dyn Storage> = t.storage.clone();
+    let read = |id: &str| per_project::read(&crate::shared::scoped::ScopedStorage::new(root.clone(), id));
+    assert_eq!(read("s1"), Read::Kept(profile.clone()), "the opened copy");
+    assert_eq!(held(&t, ""), ["s1:p-1"]);
+
+    let out = Rc::new(std::cell::RefCell::new(None));
+    let answer = out.clone();
+    crate::project::copies::fork(&root, &t.ports.photos, "s1", Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+    let forked = out.take().expect("answered").expect("forked");
+    let id = forked.project.id;
+    assert_eq!(read(&id), Read::Kept(profile), "the forked copy");
+    assert_eq!(forked.photos_lost, 1, "the one the link did not carry");
+    assert_eq!(held(&t, &id), [format!("{id}:p-1")]);
+}
