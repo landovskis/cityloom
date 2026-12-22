@@ -13,6 +13,7 @@ mod curb;
 mod from_road;
 mod green;
 mod segment;
+mod source;
 mod speed;
 mod stop;
 mod zone;
@@ -22,6 +23,7 @@ pub use curb::{Instance, Use};
 pub use from_road::{class_of, legacy_pieces, one_way_bike_lanes, piece_lanes, pieces, refs};
 pub use green::{Green, GreenKind, TreeSize, sort_green};
 pub use segment::{SLOT_MIN, SLOTS, Segment, Variant, valid_window, window_mask};
+pub use source::{PieceSource, ReadLane, ReadWay, RoadSide};
 pub use speed::{Speed, max_kmh, speed_in};
 pub use stop::{Stop, StopKind};
 pub use zone::{Zone, ZoneEnd, ZoneFrame, same_pieces, settle_zones};
@@ -74,6 +76,9 @@ pub struct Street {
     /// `from_end` and `length_mm` are written as they are with zones.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub green: Vec<Green>,
+    /// Whether its pieces were read with what OpenStreetMap they came from, in `Segment::source`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sourced: bool,
 }
 
 /// The class a street has, and the one it had before it became pedestrian, given whether it has a motor piece.
@@ -162,6 +167,9 @@ impl Street {
         s.segments.reverse();
         for seg in &mut s.segments {
             flip(&mut seg.direction);
+            if let Some(source) = &mut seg.source {
+                flip(&mut source.direction);
+            }
             for v in &mut seg.variants {
                 flip(&mut v.direction);
             }
@@ -252,7 +260,53 @@ mod tests {
             stops: Vec::new(),
             calming: Vec::new(),
             green: Vec::new(),
+            sourced: false,
         }
+    }
+
+    #[test]
+    fn a_piece_without_a_source_writes_none_and_one_kept_before_reads_none() {
+        let json = serde_json::to_value(Segment::new(1, 0, 3_000)).unwrap();
+        assert!(json.get("source").is_none(), "{json}");
+        let seg: Segment = serde_json::from_value(json).unwrap();
+        assert_eq!(seg.source, None);
+    }
+
+    #[test]
+    fn a_street_not_read_with_sources_writes_no_sourced() {
+        let mut json = serde_json::to_value(plain()).unwrap();
+        assert!(json.get("sourced").is_none(), "{json}");
+        assert!(!serde_json::from_value::<Street>(json.clone()).unwrap().sourced);
+        let mut street = plain();
+        street.sourced = true;
+        json = serde_json::to_value(&street).unwrap();
+        assert_eq!(json["sourced"], true);
+        assert!(serde_json::from_value::<Street>(json).unwrap().sourced);
+    }
+
+    #[test]
+    fn reversing_a_street_turns_each_sources_direction_and_keeps_its_side() {
+        let mut street = plain();
+        street.segments[2].source = Some(PieceSource {
+            kind: street.segments[2].kind,
+            read_width_mm: 3_300,
+            width_mm: 3_300,
+            direction: Some(0),
+            side: RoadSide::Right,
+            lanes: Vec::new(),
+            ways: vec![ReadWay { id: 7, version: None, against: false }],
+            tracks: Vec::new(),
+        });
+        street.segments[2].direction = Some(0);
+        let back = street.reversed();
+        let seg = &back.segments[1];
+        assert_eq!(seg.uid, street.segments[2].uid);
+        let source = seg.source.as_ref().unwrap();
+        assert_eq!(source.direction, seg.direction);
+        assert_eq!(source.direction, Some(1));
+        assert_eq!(source.side, RoadSide::Right);
+        assert_eq!(source.ways, street.segments[2].source.as_ref().unwrap().ways);
+        assert_eq!(back.reversed(), street);
     }
 
     #[test]

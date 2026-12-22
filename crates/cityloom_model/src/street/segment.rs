@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalogue::{DEFAULT_CURB, DirectionRule, KINDS, is_motor};
 
+use super::PieceSource;
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Segment {
     pub uid: u32,
@@ -25,6 +27,9 @@ pub struct Segment {
     /// Other types this piece takes at certain times of day. Outside every
     /// window it is the type above. Windows never overlap.
     pub variants: Vec<Variant>,
+    /// What OpenStreetMap it was read from, for a piece the importer made and the editor has not replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<PieceSource>,
 }
 
 /// A different type a piece takes between two times of day.
@@ -94,6 +99,7 @@ impl Segment {
             },
             tram: self.tram && k.id == "bus",
             variants: Vec::new(),
+            source: self.source.clone(),
         }
     }
 
@@ -115,6 +121,7 @@ impl Segment {
             direction: (k.direction == DirectionRule::Required).then_some(0),
             tram: false,
             variants: Vec::new(),
+            source: None,
         }
     }
 }
