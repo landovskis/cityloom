@@ -305,12 +305,14 @@ mod tests {
     fn sourced_and_zoned() -> Street {
         let mut street = plain();
         for seg in &mut street.segments {
+            // a window that runs as the piece does, held and read
+            seg.variants = vec![Variant { kind: seg.kind, material: seg.material, direction: seg.direction, from_min: 360, to_min: 600, days: None }];
             seg.source = Some(PieceSource {
                 kind: seg.kind,
                 read_width_mm: seg.width_mm,
                 width_mm: seg.width_mm,
                 direction: seg.direction,
-                variants: Vec::new(),
+                variants: seg.variants.clone(),
                 side: RoadSide::Middle,
                 lanes: Vec::new(),
                 ways: Vec::new(),
@@ -330,6 +332,11 @@ mod tests {
         street
     }
 
+    /// Whether every piece of every section holds the windows its source was read with.
+    fn holds_the_windows_read(street: &Street) -> bool {
+        street.sections().iter().flat_map(|s| s.iter()).all(|s| s.variants == s.source.as_ref().unwrap().variants)
+    }
+
     /// The direction of each piece of every section, then of its source.
     fn directions(street: &Street) -> Vec<(Option<usize>, Option<usize>)> {
         street.sections().iter().flat_map(|s| s.iter()).map(|s| (s.direction, s.source.as_ref().unwrap().direction)).collect()
@@ -341,6 +348,7 @@ mod tests {
         let other = street.for_side(Side::Left);
         let turned = [(None, None), (Some(1), Some(1)), (Some(0), Some(0)), (None, None)];
         assert_eq!(directions(&other), [turned, turned].concat());
+        assert!(holds_the_windows_read(&other));
         assert_eq!(other.for_side(Side::Right), street);
     }
 
@@ -351,6 +359,7 @@ mod tests {
         for (direction, source) in directions(&back) {
             assert_eq!(source, direction);
         }
+        assert!(holds_the_windows_read(&back));
         assert_eq!(back.reversed(), street);
     }
 

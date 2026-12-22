@@ -77,6 +77,9 @@ impl Segment {
         }
         if let Some(source) = &mut self.source {
             flip(&mut source.direction);
+            for v in &mut source.variants {
+                flip(&mut v.direction);
+            }
         }
     }
 

@@ -392,18 +392,19 @@ mod tests {
     fn a_street_opened_in_a_left_hand_region_reads_its_unedited_piece_as_imported() {
         let region = REGIONS.iter().position(|r| r.id == "united-kingdom").unwrap();
         let mut s = street(true);
-        s.segments = vec![piece(Some(bike_source()))];
+        s.segments = vec![timed_piece()];
         s.zones.clear();
         let shown = Editor::from_street(&s, &s, region).snapshot();
         let p = &shown.segments[0];
         assert_ne!(p.direction, Some(0), "the piece's direction is flipped");
+        assert!(p.variants.iter().all(|v| v.direction != Some(0)), "and its windows'");
         assert!(matches!(osm_source(p, &shown, &[bike_way()]), OsmSource::AsRead(_)));
     }
 
     #[test]
     fn a_reversed_zoned_street_s_own_zone_pieces_read_as_imported() {
         let mut s = street(true);
-        s.segments = vec![piece(Some(bike_source()))];
+        s.segments = vec![timed_piece()];
         let mut own = s.segments.clone();
         own[0].uid = s.next_uid;
         s.next_uid += 1;
@@ -415,6 +416,7 @@ mod tests {
         let back = s.reversed();
         let p = &back.zones.iter().find_map(|z| z.segments.as_ref()).unwrap()[0];
         assert_ne!(p.direction, Some(0), "the piece's direction is flipped");
+        assert!(p.variants.iter().all(|v| v.direction != Some(0)), "and its windows'");
         assert!(matches!(osm_source(p, &back, &[bike_way()]), OsmSource::AsRead(_)));
     }
 
