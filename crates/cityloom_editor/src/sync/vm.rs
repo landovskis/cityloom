@@ -488,6 +488,12 @@ impl Run {
             self.skipped.set(true);
             return Applied::Left;
         }
+        // A live record this build cannot keep (`local::keeps`) is left alone too: not adopted, so it is pulled again after
+        // an update, and not a failure, which would hold back everything else for good.
+        if !remote.deleted && remote.body.as_ref().is_some_and(|body| !local::keeps(&id, body)) {
+            self.skipped.set(true);
+            return Applied::Left;
+        }
         // A stale street or junction (made against a network from before the cutoff, `edits::is_stale`) is no record
         // to keep. A stamped copy here (`local::read` gives no stale one), waiting or synced, stays and goes up again on
         // top of the server's revision, replacing the stale record there; otherwise any stale copy here goes and the

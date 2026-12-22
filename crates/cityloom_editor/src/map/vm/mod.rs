@@ -318,6 +318,19 @@ pub enum MapLevel {
     Changes,
     /// The streets selected, the change to try on them, its review and Apply.
     Selection,
+    /// The presentation of the project: its words and its places.
+    Presentation,
+}
+
+/// The presentation panel as the map reaches it. The panel is another slice's, so the composition root (`lib.rs`)
+/// hands the map one of these.
+pub trait PresentationPanel {
+    /// The panel's level is shown.
+    fn shown(&self);
+    /// The level is shown to add the place kept under `key` to the presentation; none for a place with no key.
+    fn add(&self, key: Option<&str>);
+    /// How many places the presentation holds, for the city's row, watched.
+    fn summary(&self) -> String;
 }
 
 /// A place to open: in a list, or as a link on the map. Its name and small print are data, worded by the view
@@ -489,6 +502,9 @@ pub struct MapVm {
     /// it), the area rules, a network check or the selected streets. An outline being drawn shows the area rules
     /// whatever this is.
     shown: ArcRwSignal<MapLevel>,
+    /// The presentation panel, once the page has made it (`set_presentation`), and the signal that says it has.
+    presentation: RefCell<Option<Rc<dyn PresentationPanel>>>,
+    presentation_made: ArcRwSignal<bool>,
     /// The announcer the map speaks through, which keeps what it said last (`say_again`).
     said: Rc<LastSaid>,
     /// The last change made to the selected streets, which can be taken back as one step while this page is open.
@@ -565,6 +581,8 @@ impl MapVm {
             corridor_op: ArcRwSignal::new(Op::ALL[0]),
             corridor: ArcRwSignal::new(Stage::Idle),
             shown: ArcRwSignal::new(MapLevel::City),
+            presentation: RefCell::new(None),
+            presentation_made: ArcRwSignal::new(false),
             said,
             undoable: ArcRwSignal::new(None),
             network: RefCell::new(None),
@@ -590,6 +608,11 @@ impl MapVm {
     /// The page's words, which the shell switches.
     pub fn i18n(&self) -> &Rc<I18n> {
         &self.i18n
+    }
+
+    /// The ports the map works through, for what is put beside it on its page.
+    pub fn ports(&self) -> Ports {
+        self.ports.clone()
     }
 
     /// The project the map is opened in; none outside a project (the About page's city).
@@ -1638,6 +1661,54 @@ impl MapVm {
     /// Shows the selected streets in the details.
     pub fn show_selected_streets(&self) {
         self.set_shown(MapLevel::Selection);
+    }
+
+    // ---- the presentation ----
+
+    /// Gives the map its presentation panel.
+    pub fn set_presentation(&self, panel: Rc<dyn PresentationPanel>) {
+        *self.presentation.borrow_mut() = Some(panel);
+        self.presentation_made.set(true);
+    }
+
+    fn panel(&self) -> Option<Rc<dyn PresentationPanel>> {
+        self.presentation.borrow().clone()
+    }
+
+    /// The city's row to the presentation: how many places it holds. Watched; empty before the panel is made.
+    pub fn presentation_summary(&self) -> String {
+        self.presentation_made.track();
+        self.panel().map(|p| p.summary()).unwrap_or_default()
+    }
+
+    /// Shows the presentation in the details.
+    pub fn show_presentation(&self) {
+        self.set_shown(MapLevel::Presentation);
+        if let Some(panel) = self.panel() {
+            panel.shown();
+        }
+    }
+
+    /// The key the place shown is kept under; none where none is shown or it has no key of its own.
+    pub fn picked_key(&self) -> Option<String> {
+        let hot = parse_hot(&self.picked()?)?;
+        self.core.read(|m| match hot {
+            Hot::Street(uid) => m.city.street_key(uid),
+            Hot::Junction(uid) => m.city.junction_key(uid),
+        })
+    }
+
+    /// Adds the place shown to the presentation and shows the presentation.
+    pub fn add_to_presentation(&self) {
+        if self.picked().is_none() {
+            return;
+        }
+        let key = self.picked_key();
+        // the level first, then what is said of it (see `set_shown`)
+        self.set_shown(MapLevel::Presentation);
+        if let Some(panel) = self.panel() {
+            panel.add(key.as_deref());
+        }
     }
 
     /// Shows the places changed in the details.

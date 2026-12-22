@@ -24,6 +24,7 @@ flowchart LR
     rules["cityloom-restrictions: area rules"]
     area["cityloom-area"]
     milestones["cityloom-milestones"]
+    presentation["cityloom-presentation"]
     shares["cityloom-shares: share links"]
   end
   standards["cityloom-standards: standards profiles"]
@@ -40,13 +41,13 @@ flowchart LR
 ```
 
 A project's own keys are those of `SCOPED_KEYS` (`shared/scoped.rs`): `cityloom-edits`, `cityloom-restrictions`,
-`cityloom-area`, `cityloom-milestones`, `cityloom-shares`, and the damaged copies of the edits, rules and milestones
-documents.
+`cityloom-area`, `cityloom-milestones`, `cityloom-presentation`, `cityloom-shares`, and the damaged copies of the edits,
+rules, milestones and presentation documents.
 `ScopedStorage` keeps each of them as `<key>@<id>`, where `<id>` is the project's id. Every other key is the person's
 and is shared by every project. The first project's id is `first`, and it is scoped like any other:
 its edits are `cityloom-edits@first`. Other projects have ids of `p-` and 12 hex digits, or `p<n>` where the storage has
 no randomness. `ProjectStore` (`project/store.rs`) takes the root storage, never a scoped one: the list belongs to no
-project. `project::store::records` reads a project's streets, junctions, rules, milestones and area from its documents,
+project. `project::store::records` reads a project's streets, junctions, rules, milestones, presentation and area from its documents,
 and deleting a project blanks each of its `SCOPED_KEYS` documents and marks its records deleted.
 
 A copy of a shared design is listed in `cityloom-shared-copies` and keeps its documents under `<key>@<copy id>`, as a
@@ -77,6 +78,7 @@ the document.
 | `cityloom-restrictions`        | The area rules: `{version, next_id, restrictions}`, each rule under its id, `r<n>` or `r-<hex>` (`restriction/store.rs`).                                                                                                                                                                              | Yes         | Yes, kind `rule`                                                          | Yes, as `restrictions`                               | 1                                                                  | `cityloom-restrictions-damaged`, copied before the first write |
 | `cityloom-area`                | The area chosen, as an area query. A page opens the area the project's record names, and this one only where the record names none (`city/store.rs`).                                                                                                                                                  | Yes         | Yes, kind `area`, key `current`                                           | No; the archive's `area` and `source` say which area | None                                                               | None                                                           |
 | `cityloom-milestones`          | The project's milestones: `{"version":1,"milestones":{…}}`, each record a header and its snapshot, under its id, `m-<hex>` or `m<n>` (`timeline/store.rs`).                                                                                                                                            | Yes         | Yes, kind `milestone`                                                     | No: a milestone is history, not work                 | 1                                                                  | `cityloom-milestones-damaged`, copied before the first write   |
+| `cityloom-presentation`        | The project's presentation: `{"version":1, language, title, presenter, closing, after, steps}`, each step `{place, title, line, photos}`, where `place` is the street's or junction's key (`presentation/store.rs`, `presentation/model.rs`).                                                          | Yes         | Yes, kind `presentation`, key `current`                                   | Yes, as `presentation`                               | 1                                                                  | `cityloom-presentation-damaged`, copied before the first write |
 | `cityloom-shares`              | The share links made on this device for the project: `{"version":1,"shares":[…]}`, each `{token, created_at, expires_at}` (`share/store.rs`).                                                                                                                                                          | Yes         | No: the server keeps no token                                             | No                                                   | 1                                                                  | None                                                           |
 | `cityloom-shared-copies`       | The copies of shared designs this browser opened, oldest first: `{"version":1,"copies":[…]}`, each `{id, token, name, area, opened_at}`. At most 10 copies, and 2 MiB of their documents together (`project/copies.rs`).                                                                               | No          | No                                                                        | No                                                   | 1                                                                  | None                                                           |
 | `cityloom-sync`                | Which records wait to be sent, and the revision pulled up to: `{version, user, epoch, rev, records}`, each entry named `<kind>/<wire key>` (`sync/model.rs`).                                                                                                                                          | No          | No: it is the sync's own state                                            | No                                                   | 1                                                                  | `cityloom-sync-damaged`, copied before the first write         |
@@ -108,13 +110,13 @@ A few names look like keys and are not:
 
 ## Damaged documents
 
-Six documents have a damaged copy: `cityloom-edits`, `cityloom-restrictions`, `cityloom-milestones`,
-`cityloom-projects`, `cityloom-sync` and `cityloom-standards`, each under its key and `-damaged`. A document is damaged
+Seven documents have a damaged copy: `cityloom-edits`, `cityloom-restrictions`, `cityloom-milestones`,
+`cityloom-presentation`, `cityloom-projects`, `cityloom-sync` and `cityloom-standards`, each under its key and `-damaged`. A document is damaged
 when it cannot be read as a document of its version. A document from a newer version is not damaged: it is neither read
 nor written over.
 
 When a damaged document is about to be replaced, its text is first copied to its `-damaged` key. The edits, rules,
-milestones and sync documents copy it before their first write. The list of projects and the standards profiles copy it
+milestones, presentation and sync documents copy it before their first write. The list of projects and the standards profiles copy it
 only once a change is taken, so a refused change copies nothing. The copy is made only where none is kept: the first
 damage is the one worth keeping, and later damage does not overwrite it. Where the copy cannot be kept, the write is
 refused. The editor never reads a `-damaged` copy back: it is kept for recovery by hand. A new sync document that
@@ -134,8 +136,8 @@ project's records keep their bare keys and any other project's go up as `<projec
 The Account page can export the design work of a project (the one opened last) as one JSON file, and import such a file
 into it. The format is documented in `archive/model.rs`; it carries an integer `format_version` (1) and a `kind` of
 `cityloom-design`, the app version, the time, what the design was made on (area, tile checksum, importer version), the
-`cityloom-edits` document (read from version 4 and written at the version its content needs) and the
-`cityloom-restrictions` document. It does not carry the project's milestones, the sync document, anything of the
+`cityloom-edits` document (read from version 4 and written at the version its content needs), the
+`cityloom-restrictions` document and, where the project has one, the `cityloom-presentation` document. It does not carry the project's milestones, the sync document, anything of the
 account, the language and theme, or the downloaded street networks. The file is named `*.cityloom-design.json`, never
 a bare `.citymodel`, which is the area archive that `citymodel_builder` builds.
 
@@ -145,8 +147,9 @@ for information: an import never changes the area.
 An import checks the whole file before it writes anything. A file that is not JSON, not a CityLoom design archive,
 damaged, larger than 10 MB, from a newer format, or holding edits or rules from a newer build is refused with a message
 that says so and that nothing was changed. Places that are not on the device are added; a place that is on the device
-and differs is replaced only if the person chooses "Use the archive's" for that import. Edits or rules on the device that
-are damaged or from a newer build stop the import. Unknown fields are ignored on read, and `notes` and `scenarios` are
+and differs is replaced only if the person chooses "Use the archive's" for that import; the presentation counts as one
+such place. A presentation in the archive that this build cannot keep is ignored. Edits, rules or a presentation on the
+device that are damaged or from a newer build stop the import only when the archive carries records of that kind. Unknown fields are ignored on read, and `notes` and `scenarios` are
 reserved names that version 1 neither writes nor reads. Imported records are marked for the sync like any edit.
 
 ## The work from before projects

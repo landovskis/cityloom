@@ -477,6 +477,15 @@
       "specs": ["share"]
     },
     {
+      "id": "presentation",
+      "en": "Presentation mode",
+      "fr-CA": "Mode présentation",
+      "pages": ["map.html"],
+      "owner": "crates/cityloom_editor/src/presentation",
+      "code": ["crates/cityloom_editor/src/presentation/*.rs"],
+      "specs": ["presentation"]
+    },
+    {
       "id": "projects.read-only",
       "en": "A design opened read-only can be looked at and chosen in, and no control changes it",
       "fr-CA": "Un aménagement ouvert en lecture seule se consulte et on peut y choisir des éléments, mais aucune commande ne le modifie",

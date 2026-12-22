@@ -72,22 +72,23 @@ construites en WebAssembly.
 Le code source de l’éditeur, `crates/cityloom_editor/src/`, compte un dossier par fonctionnalité (une tranche).
 [Architecture](architecture/index.md) indique quelle tranche peut utiliser laquelle.
 
-| Dossier        | Contenu                                                                                                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `street/`      | L’éditeur de rue.                                                                                                                                                         |
-| `junction/`    | L’éditeur de jonction, avec sa géométrie, son dessin en 2,5D (`iso/`), ses arrêts et ses feux.                                                                            |
-| `map/`         | La carte de la ville dessinée par MapLibre, le panneau Règles de zone et la section Vérifications du réseau.                                                              |
-| `shell/`       | Ce que partagent toutes les pages : le menu, le changement de langue, les raccourcis et le menu Se connecter.                                                             |
-| `account/`     | La page Compte.                                                                                                                                                           |
-| `city/`        | La ville : sa disposition, son stockage, sa projection sur la Terre, le document des modifications et l’importation d’un réseau.                                          |
-| `place/`       | L’origine d’une ville : la recherche de lieu et la récupération des rues d’une zone.                                                                                      |
-| `restriction/` | Les règles déclarées sur une zone de la carte.                                                                                                                            |
-| `project/`     | Les projets : la liste de la page d’accueil et le projet dans lequel une page est ouverte.                                                                                |
-| `standards/`   | Les normes de conception propres à un projet : des seuils locaux que les vérifications des pages de rue, de jonction et de carte utilisent à la place des seuils de base. |
-| `timeline/`    | La chronologie de conception : les jalons nommés du travail d’un projet.                                                                                                  |
-| `sync/`        | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                   |
-| `archive/`     | L’archive de conception : exportation et importation du travail d’une personne dans un seul fichier.                                                                      |
-| `shared/`      | Le noyau : catalogue, unités, ports, traductions, outils de test. Il ne dépend d’aucune tranche.                                                                          |
+| Dossier         | Contenu                                                                                                                                                                   |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `street/`       | L’éditeur de rue.                                                                                                                                                         |
+| `junction/`     | L’éditeur de jonction, avec sa géométrie, son dessin en 2,5D (`iso/`), ses arrêts et ses feux.                                                                            |
+| `map/`          | La carte de la ville dessinée par MapLibre, le panneau Règles de zone et la section Vérifications du réseau.                                                              |
+| `shell/`        | Ce que partagent toutes les pages : le menu, le changement de langue, les raccourcis et le menu Se connecter.                                                             |
+| `account/`      | La page Compte.                                                                                                                                                           |
+| `city/`         | La ville : sa disposition, son stockage, sa projection sur la Terre, le document des modifications et l’importation d’un réseau.                                          |
+| `place/`        | L’origine d’une ville : la recherche de lieu et la récupération des rues d’une zone.                                                                                      |
+| `presentation/` | Le mode présentation : la présentation d’un projet et son panneau sur la carte.                                                                                           |
+| `restriction/`  | Les règles déclarées sur une zone de la carte.                                                                                                                            |
+| `project/`      | Les projets : la liste de la page d’accueil et le projet dans lequel une page est ouverte.                                                                                |
+| `standards/`    | Les normes de conception propres à un projet : des seuils locaux que les vérifications des pages de rue, de jonction et de carte utilisent à la place des seuils de base. |
+| `timeline/`     | La chronologie de conception : les jalons nommés du travail d’un projet.                                                                                                  |
+| `sync/`         | Conserve le travail d’une personne connectée sur le serveur, quand elle l’a choisi, et le fusionne entre ses appareils.                                                   |
+| `archive/`      | L’archive de conception : exportation et importation du travail d’une personne dans un seul fichier.                                                                      |
+| `shared/`       | Le noyau : catalogue, unités, ports, traductions, outils de test. Il ne dépend d’aucune tranche.                                                                          |
 
 Dans une tranche d’édition, `model.rs` contient les règles, `vm.rs` le modèle de vue, `text.rs` les mots destinés à un
 lecteur d’écran, `tests.rs` les tests, et `i18n/en.ftl` et `i18n/fr.ftl` les messages; les vues sont à côté. Dans les

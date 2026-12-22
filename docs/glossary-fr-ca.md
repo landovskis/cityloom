@@ -366,6 +366,8 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Sync | Updated from another device | Mis à jour depuis un autre appareil | Announcement. |
 | Sync | Your change to this place was replaced by a later one | Votre modification de ce lieu a été remplacée par une plus récente | `lieu`, as on the map page. |
 | Archive | Design archive / Export design / Import design | Archive de conception / Exporter la conception / Importer une conception | `conception` for design work; `lieu` for a place. |
+| Archive | Presentation (of a project) | Présentation | The talk a project holds; `The presentation differs.` is `La présentation diffère.` |
+| Presentation panel | Design shown as After | Aménagement montré comme « Après » | The choice of the scenario a presentation shows; `aménagement` as the sentences about a design, `Après` as the map's Before / After switch. |
 | Archive | Keep mine / Use the archive's | Garder les miens / Utiliser ceux de l’archive | Conflict choice. |
 | Every page of a project | Read-only (a design opened to look at, not change) | Lecture seule | The tag in the top bar; the sentences say `aménagement` for the design (`Cet aménagement est ouvert en lecture seule`), as the street notes do. |
 | Street and junction pages | Scenario / Baseline | Scénario / Référence | A named alternative design of a place, beside its baseline (the design the map shows). |

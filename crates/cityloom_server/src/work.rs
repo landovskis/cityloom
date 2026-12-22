@@ -28,6 +28,8 @@ pub enum Kind {
     Area,
     Project,
     Milestone,
+    Presentation,
+    Photo,
 }
 
 impl Kind {
@@ -39,6 +41,8 @@ impl Kind {
             Kind::Area => "area",
             Kind::Project => "project",
             Kind::Milestone => "milestone",
+            Kind::Presentation => "presentation",
+            Kind::Photo => "photo",
         }
     }
 
@@ -50,6 +54,8 @@ impl Kind {
             "area" => Kind::Area,
             "project" => Kind::Project,
             "milestone" => Kind::Milestone,
+            "presentation" => Kind::Presentation,
+            "photo" => Kind::Photo,
             _ => return None,
         })
     }

@@ -33,10 +33,14 @@ pub enum Kind {
     Project,
     /// A design milestone: a snapshot of a project's work (`timeline`).
     Milestone,
+    /// A project's presentation: the one record, key `current` (`presentation`).
+    Presentation,
+    /// A photo of a presentation (`presentation`; kept from Part B on).
+    Photo,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 6] = [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area, Kind::Project, Kind::Milestone];
+    pub const ALL: [Kind; 8] = [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area, Kind::Project, Kind::Milestone, Kind::Presentation, Kind::Photo];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -46,6 +50,8 @@ impl Kind {
             Kind::Area => "area",
             Kind::Project => "project",
             Kind::Milestone => "milestone",
+            Kind::Presentation => "presentation",
+            Kind::Photo => "photo",
         }
     }
 
@@ -53,10 +59,10 @@ impl Kind {
         Kind::ALL.into_iter().find(|k| k.as_str() == s)
     }
 
-    /// A place, as the merge report counts them (a street, a junction, a rule, the area); a project's own record and a
-    /// milestone are not.
+    /// A place, as the merge report counts them (a street, a junction, a rule, the area); a project's own record, a
+    /// milestone, a presentation and a photo are not.
     pub fn is_place(self) -> bool {
-        !matches!(self, Kind::Project | Kind::Milestone)
+        !matches!(self, Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo)
     }
 }
 

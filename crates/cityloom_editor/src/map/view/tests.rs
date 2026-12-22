@@ -2236,3 +2236,70 @@ fn the_changes_are_a_level_the_city_leads_to_and_the_path_names() {
     assert!(level[..level.find('>').unwrap()].contains("hidden"));
     assert!(level.find(r#"id="h-changes""#).unwrap() < level.find(r#"id="changes""#).unwrap());
 }
+
+/// What the map asks of the presentation, as it was asked.
+#[derive(Default)]
+struct RecordingPanel {
+    asked: std::cell::RefCell<Vec<Option<Option<String>>>>,
+}
+
+impl crate::map::vm::PresentationPanel for RecordingPanel {
+    fn shown(&self) {
+        self.asked.borrow_mut().push(None);
+    }
+    fn add(&self, key: Option<&str>) {
+        self.asked.borrow_mut().push(Some(key.map(str::to_string)));
+    }
+    fn summary(&self) -> String {
+        "Two places".to_string()
+    }
+}
+
+#[test]
+fn a_place_level_offers_add_to_presentation() {
+    let (vm, storage) = map_vm();
+    let panel = Rc::new(RecordingPanel::default());
+    vm.set_presentation(panel.clone());
+    let key = CityStore::sample(storage).open().street_key(1).unwrap();
+    let junction = format!("j-{}", vm.view().nodes.iter().find(|n| n.junction).unwrap().uid);
+    for hot in ["s-1", junction.as_str()] {
+        vm.pick(Some(hot));
+        let h = map_html(|| view! { <map_ui::details::PlacePane vm=vm.clone()/> });
+        assert!(h.contains(r#"id="map-add-to-presentation""#) && h.contains(">Add to presentation</button>"), "{hot}: {h}");
+    }
+    vm.pick(Some("s-1"));
+    assert_eq!(vm.picked_key(), Some(key.clone()));
+    vm.add_to_presentation();
+    assert_eq!(vm.level(), crate::map::vm::MapLevel::Presentation);
+    assert_eq!(*panel.asked.borrow(), [Some(Some(key))]);
+}
+
+#[test]
+fn shown_read_only_a_place_does_not_offer_to_be_added_to_the_presentation() {
+    let vm = read_only_areas_vm();
+    assert!(vm.read_only());
+    vm.pick(Some("s-1"));
+    let h = map_html(|| view! { <map_ui::details::PlacePane vm=vm.clone()/> });
+    assert!(h.contains(r#"id="map-open-place""#), "the place is still shown: {h}");
+    assert!(!h.contains("map-add-to-presentation"), "{h}");
+}
+
+#[test]
+fn the_presentation_is_a_level_the_city_leads_to_and_the_path_names() {
+    let (vm, _) = map_vm();
+    let panel = Rc::new(RecordingPanel::default());
+    let row = map_html(|| view! { <crate::map::view::details::PresentationRow vm=vm.clone()/> });
+    assert!(row.contains(r#"id="map-go-presentation""#) && row.contains(">Presentation<"), "{row}");
+    vm.set_presentation(panel.clone());
+    let row = map_html(|| view! { <crate::map::view::details::PresentationRow vm=vm.clone()/> });
+    assert!(row.contains(">Two places<"), "{row}");
+    vm.show_presentation();
+    assert_eq!(*panel.asked.borrow(), [None]);
+    let h = map_html(|| view! { <crate::map::view::details::MapPath vm=vm.clone()/> });
+    assert!(h.contains(r#"id="map-path-city""#) && h.contains(">Presentation</span>"), "{h}");
+    let notes = &MAP_HTML[MAP_HTML.find(r#"id="notes""#).unwrap()..];
+    let level = &notes[notes.find(r#"id="map-presentation""#).expect("the presentation's level")..];
+    assert!(level[..level.find('>').unwrap()].contains("hidden") && level.contains(r#"id="presentation-slot""#));
+    let city = &notes[notes.find(r#"id="map-city""#).unwrap()..];
+    assert!(city.contains(r#"id="map-presentation-row-slot""#));
+}
