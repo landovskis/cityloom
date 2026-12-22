@@ -65,7 +65,7 @@ test.describe("Before and After on the map", () => {
   });
 });
 
-// ---- the curbside uses and the transit stops --------------------------------------------------------------------
+// ---- traffic calming ---------------------------------------------------------------------------------------------
 
-/** The features of a source (`curbside` or `stops`) as the map was given them. The source's own data, not
- *  `querySourceFeatures`: that one reads the tiles in view, and the layers show nothing under their `minzoom`. */
+/** The streets that have a calming element drawn in the view, by the layer of a theme's slabs. */
+const calmingDrawn = (page: Page, theme: "light" | "dark") =>
