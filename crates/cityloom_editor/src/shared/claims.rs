@@ -73,10 +73,31 @@ pub struct Chosen {
 }
 
 /// The claims the advocate chose for one design, in their order. A chosen claim that no longer holds stays here,
-/// hidden, and comes back in its place once it holds again.
+/// hidden, and comes back in its place once it holds again. Read from saved data, a choice keeps each key once (the
+/// first) and each line of words trimmed and cut at `MAX_NOTE_CHARS`, as `set_note` would have kept it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "Loaded")]
 pub struct Choice {
     pub chosen: Vec<Chosen>,
+}
+
+/// A choice as saved, before it is settled.
+#[derive(Deserialize)]
+struct Loaded {
+    chosen: Vec<Chosen>,
+}
+
+impl From<Loaded> for Choice {
+    fn from(loaded: Loaded) -> Choice {
+        let mut chosen: Vec<Chosen> = Vec::with_capacity(loaded.chosen.len());
+        for c in loaded.chosen {
+            if !chosen.iter().any(|k| k.key == c.key) {
+                let note = c.note.trim().chars().take(MAX_NOTE_CHARS).collect();
+                chosen.push(Chosen { key: c.key, note });
+            }
+        }
+        Choice { chosen }
+    }
 }
 
 /// What a place shows: the chosen claims that hold, in the advocate's order, each with their words; the other claims
@@ -369,6 +390,20 @@ mod tests {
     #[test]
     fn no_real_rule_meets_yet() {
         assert_eq!(meets(&["crossing"], &[("crossing", true)], &[]), None);
+    }
+
+    #[test]
+    fn a_loaded_choice_keeps_each_key_once_and_its_words_within_the_limit() {
+        let long = "x".repeat(MAX_NOTE_CHARS + 50);
+        let json = format!(
+            r#"{{"chosen":[{{"key":{{"kind":"speed"}},"note":"  {long}  "}},{{"key":{{"kind":"walking"}},"note":"   "}},{{"key":{{"kind":"speed"}},"note":"again"}}]}}"#
+        );
+        let c: Choice = serde_json::from_str(&json).unwrap();
+        assert_eq!(c.chosen.len(), 2, "the second speed is dropped: {c:?}");
+        assert_eq!(c.chosen[0].note.chars().count(), MAX_NOTE_CHARS);
+        assert!(c.chosen[0].note.starts_with('x'));
+        assert_eq!(c.chosen[1], Chosen { key: key(Walking), note: String::new() });
+        assert_eq!(serde_json::from_str::<Choice>(&serde_json::to_string(&c).unwrap()).unwrap(), c);
     }
 
     #[test]
