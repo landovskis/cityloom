@@ -12,7 +12,7 @@ use std::rc::Rc;
 use crate::shared::ports::Storage;
 use crate::shared::said::Arg;
 use crate::shared::scoped::ScopedStorage;
-use crate::standards::model::{Active, Refusal, Standards};
+use crate::standards::model::{Active, MAX_NAME, Refusal, Standards, clean_name};
 pub use crate::standards::shipped::for_province;
 use crate::standards::shipped::shipped;
 use crate::sync::model::{Kind, STANDARDS_RECORD, mark};
@@ -158,19 +158,28 @@ pub fn read(storage: &dyn Storage) -> Read {
     }
 }
 
-/// A whole document (`{version, profile}`) read and checked: a version this build reads, and an own copy whose figures
-/// are valid. None otherwise.
+/// The longest uid or shipped id a document may hold (CityLoom's are 16 or 32 characters): what a share link or an
+/// archive brings is bounded as what a person types is.
+const MAX_ID: usize = 64;
+
+/// A whole document (`{version, profile}`) read and checked: a version this build reads, an own copy whose figures are
+/// valid and whose name is one a person could give (`clean_name`), and ids no longer than `MAX_ID`. None otherwise.
 pub fn parse(document: &Value) -> Option<Kept> {
     let doc: Doc = serde_json::from_value(document.clone()).ok()?;
     if !(1..=VERSION).contains(&doc.version) {
         return None;
     }
-    if let Kept::Own(own) = &doc.profile
-        && (own.standards.validate().is_err() || own.uid.is_empty() || own.name.trim().is_empty())
-    {
-        return None;
-    }
-    Some(doc.profile)
+    let sound = match &doc.profile {
+        Kept::Builtin => true,
+        Kept::Shipped(id) => id.chars().count() <= MAX_ID,
+        Kept::Own(own) => {
+            own.standards.validate().is_ok()
+                && !own.uid.is_empty()
+                && own.uid.chars().count() <= MAX_ID
+                && clean_name(&own.name).is_ok_and(|name| name == own.name)
+        }
+    };
+    sound.then_some(doc.profile)
 }
 
 /// The document that keeps `kept`.
@@ -272,6 +281,18 @@ mod tests {
         let mut standards = Standards::default();
         standards.access_lane_mm = access;
         Kept::Own(OwnCopy { uid: uid.into(), name: "City of X".into(), standards, source: Some("b1:s1".into()) })
+    }
+
+    #[test]
+    fn a_document_from_outside_with_an_oversized_name_or_id_is_damaged() {
+        let long = "x".repeat(MAX_NAME + 1);
+        let named = |name: &str| json!({"version": 1, "profile": {"own": {"uid": "u1", "name": name, "standards": {}}}});
+        assert!(parse(&named("City of X")).is_some());
+        assert!(parse(&named(&long)).is_none(), "a name no person could have given it");
+        assert!(parse(&named(" City of X ")).is_none(), "nor an untrimmed one");
+        let uid = json!({"version": 1, "profile": {"own": {"uid": "u".repeat(MAX_ID + 1), "name": "City of X", "standards": {}}}});
+        assert!(parse(&uid).is_none());
+        assert!(parse(&json!({"version": 1, "profile": {"shipped": "q".repeat(MAX_ID + 1)}})).is_none());
     }
 
     fn entry_times(root: &dyn Storage, name: &str) -> Option<String> {
