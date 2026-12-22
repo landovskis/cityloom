@@ -51,7 +51,8 @@ impl Provenance {
         self.refs.clear();
     }
 
-    /// Adds what `other` was made from.
+    /// Adds what `other` was made from, after this one's refs, in its order and without dropping a repeat: the
+    /// importer's carriageway merge shifts the second road's `Lane::ways` by the first's count of refs.
     pub fn extend(&mut self, other: Provenance) {
         self.refs.extend(other.refs);
     }

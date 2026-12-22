@@ -68,7 +68,7 @@ mod tests {
     use crate::{Control, Direction, Edge, Junction, NodeId, Point, Provenance, Road, RoadType, Zone};
 
     fn lane(kind: LaneKind) -> Lane {
-        Lane { kind, direction: Direction::Forward, width_m: 2.0, buffer_type: None, windows: vec![], shape: vec![] }
+        Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: Direction::Forward, width_m: 2.0, buffer_type: None, windows: vec![], shape: vec![] }
     }
 
     fn road(id: u32, from: u32, to: u32, lanes: &[LaneKind]) -> Road {
@@ -86,7 +86,7 @@ mod tests {
         let nodes = (1..=6)
             .map(|id| Junction { id: NodeId(id), provenance: Provenance::default(), position: Point::new(0.0, 0.0), junction: false, control: Control::None })
             .collect();
-        Network { left_hand: false, junctions: nodes, roads, corridors: vec![] }
+        Network { ways: Vec::new(), left_hand: false, junctions: nodes, roads, corridors: vec![] }
     }
 
     fn roads_of(net: &Network, user: UserClass) -> Vec<Vec<u32>> {
