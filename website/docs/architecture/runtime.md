@@ -46,8 +46,8 @@ flowchart LR
 - The importer, `citymodel_builder::importer` (feature `import`), runs osm2streets over the whole area's filtered roads
   in one import.
 - The network is cut along the city's grid, each tile its core widened by the city's margin (Montréal's: 51 by 34
-  tiles, a margin of 0.5 km), written as `web/data/metro/<x>_<y>.json`. `index.json` lists them with their checksums.
-  `web/data/metro` holds the tiles of the city prepared last.
+  tiles, a margin of 0.5 km), written as `<x>_<y>.json`. `index.json` lists them with their checksums.
+  Montréal's are in `web/data/metro`, another city's in `web/data/metro-<id>`, the folder its config names (`tiles`).
 - The archive is one deterministic tar: `cityloom.idx` (magic `CLOOMIDX`, version 2, a SHA-256 trailer), then
   `networks/<x>_<y>.json`.
 
@@ -57,15 +57,16 @@ The steps write their logs in `data/logs`.
 
 Who uses what the steps make:
 
-- The editor reads the tiles from `/data/metro/` (see [A page opening](#a-page-opening)).
+- The editor reads the tiles from `/data/metro/`, or `/data/metro-<id>/` for another city than Montréal (see [A page opening](#a-page-opening)).
 - The `deploy-build` job of `.github/workflows/postsubmit.yml` runs on a push to main once every check passed. It keeps
-  `web/data/metro` in a cache whose key hashes `cities/montreal.toml` and the sources that make the tiles. When the cache misses, it installs
-  osmium-tool and runs `just prepare montreal`. It then runs `scripts/deploy-build.sh` and passes what that stages,
+  each city's tiles in a cache of their own, whose key hashes the city's config (`cities/montreal.toml`) and the sources
+  that make the tiles. For the cities whose cache misses, it installs osmium-tool and runs `just prepare <id>`, one city
+  after another. It then runs `scripts/deploy-build.sh` and passes what that stages,
   `web/` with the tiles in it and not the archive, to the `deploy` job, which uploads it with `scripts/deploy-upload.sh`.
   Only that job's upload step is given the Railway token.
-- A server reads the archive only when `CITYLOOM_AREAS` names a folder holding exactly one `.citymodel`. At start-up it
-  checks the archive and unpacks it into `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` in `cityloom_server`), and serves
-  `/data/metro/` from there. Without it, `/data/metro/` comes from `web/data/`.
+- A server reads the archives only when `CITYLOOM_AREAS` names a folder of `.citymodel` files, one per city, Montréal's
+  among them when there are several. At start-up it checks each archive and unpacks it into `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` in `cityloom_server`), and serves
+  `/data/metro/` and `/data/metro-<area>/` from there. Without it, they come from `web/data/`.
 - The E2E tier of the browser tests (`just e2e-archive`) packs `tests/e2e/fixtures/generated/plateau.json` with
   `citymodel_builder pack`, given no city but `--area`, `--out`, `--metro` and `--source`, into `target/e2e-archive`, and runs against a server that unpacks it.
 
@@ -112,7 +113,7 @@ flowchart LR
   reaches it through `globalThis.cityloomReportPdf`. `createMapCanvas` in `web/mapcanvas.js` makes the MapLibre map,
   from the copy `scripts/build.sh` puts in `web/vendor`.
 - `just deploy` (`scripts/deploy.sh`) runs `scripts/deploy-build.sh`, then `scripts/deploy-upload.sh`. The build
-  refuses to run without `web/data/metro/index.json`. It runs `scripts/build.sh`, builds `cityloom_server` for
+  refuses to run unless every city of `cities/` has its tiles (`web/data/metro/index.json` for Montréal). It runs `scripts/build.sh`, builds `cityloom_server` for
   `x86_64-unknown-linux-musl` and checks it holds no fake provider (`scripts/check-no-fake.sh`). It then copies `web/`,
   the server and `deploy/Dockerfile` into a folder of their own, which the upload sends with `railway up` to the
   `cityloom` service. The build is not given the Railway token.
@@ -173,7 +174,8 @@ sequenceDiagram
 - `prepare_city` (`place/mod.rs`) reads the page's project without sending the page anywhere
   (`project::context::peek`). It builds `CityStore::current` and runs `place::loader::Loader::load`, then resolves with
   an empty string, or with the problem in words. A place no tile holds is not covered (`place-not-covered`).
-- `Loader::load` fetches `data/metro/index.json`. Roads already kept stay unless the index gives another checksum for
+- `Loader::load` fetches the tile index of the city that holds the place (`tiles_of`), Montréal's `data/metro/index.json`
+  when none does. Roads already kept stay unless the index gives another checksum for
   the tile that holds the place. Otherwise it fetches every tile the place's box reaches (`tiles_touching`), merges them
   with `Network::absorb`, cuts the place's box out with `Network::clip_to`, and keeps the result with
   `CityStore::keep_network_from`.

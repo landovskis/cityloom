@@ -57,19 +57,22 @@ It also imports them and cuts the network into tiles, and packs the tiles into o
 
 ### Add a city
 
-A city is one file, `cities/<id>.toml`, checked in; no Rust changes. `just prepare <id>` reads it; `cities/montreal.toml` is an example. Its keys:
+A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it; `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of `crates/cityloom_editor/src/place/area.rs`, with its name in both languages, and `.github/workflows/postsubmit.yml` caches and prepares its tiles. Its keys:
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.
 - `extract_url`: the `http://` or `https://` address of the city's OpenStreetMap extract. Its last part, a plain file name ending in `.osm.pbf`, is the extract's name in `data/`. Two cities share an extract only by giving the same address.
+- `tiles`: the folder of its tiles in `web/data`, `metro-<id>`. Montréal's file has no such key: its folder is `metro`.
 - `[grid]`: the tiles, in degrees. `west` and `south` are the south-west corner of tile `0_0`; `tile_width` and `tile_height` the size of a tile's core; `columns` and `rows` the number of tiles, west to east and south to north. The grid must lie on the earth and hold at least one tile.
 - `[margin]`: how far a tile reaches past its core, in degrees, `lon` and `lat`. Each must be at least the 400 m an area reaches from its centre, measured at the grid's edge nearest a pole.
 
-Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, and its own archive, `data/<id>.citymodel`; `web/data/metro` holds the tiles of the city prepared last. A file that misses a key, has one it does not know or fails a check is refused before anything is downloaded, with the file and the key named. The builder's test `every_city_file_loads` (`cargo test -p citymodel_builder --test city`) loads every file of `cities/`.
+Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, its own tiles, `web/data/metro-<id>`, and its own archive, `data/<id>.citymodel`. A file that misses a key, has one it does not know or fails a check is refused before anything is downloaded, with the file and the key named. The builder's test `every_city_file_loads` (`cargo test -p citymodel_builder --test city`) loads every file of `cities/`.
 
 ## Montréal metro tiles
 
 The roads of the whole Montréal metropolitan area are imported once, with osm2streets, and the network is cut into JSON tiles that are served with the pages (1,718 tiles, about 570 MB of JSON, in `web/data/metro`; the server compresses them on the fly), so that
 a place there is read from the tile that holds it and cut out of it in the browser.
 
+Toronto (2,240 tiles, about 700 MB, 7.1 GB of memory to import) and Vancouver (755 tiles, about 350 MB) are made the same way, by `just prepare toronto` and `just prepare vancouver`, in `web/data/metro-toronto` and `web/data/metro-vancouver`.
+
 The tiles are not kept in git; `web/data/metro/index.json` is a placeholder that names none, and the command above
-overwrites it. Deploy the folder with the pages. Without tiles no place opens: a place no tile holds is reported as not covered.
+overwrites it. Deploy the folders of all three cities with the pages. Without tiles no place opens: a place no tile holds is reported as not covered.

@@ -54,26 +54,34 @@ tiles in `web/data/metro` (about 1,700 tiles, about 570 MB). Last, it packs them
 `data/montreal.citymodel`, a tar with a SHA-256 index that the server unpacks at start-up. The tiles, the archive are
 ignored by git. `just pack montreal` packs the tiles again without the rest.
 
+`just prepare toronto` and `just prepare vancouver` do the same for the two other cities, from Geofabrik's Ontario and
+British Columbia extracts (about 1.0 GB and 1.2 GB), into `web/data/metro-toronto` (about 2,200 tiles, 700 MB) and
+`web/data/metro-vancouver` (about 750 tiles, 350 MB). Toronto's import takes about 7 GB of memory. A project in a city
+whose tiles are not made opens on a place that is not covered.
+
 `just prepare` with no city, or with a city that has no file in `cities/`, lists the cities there are and stops before
 downloading anything.
 
 ### Add a city
 
-A city is one configuration file, `cities/<id>.toml`, checked in; adding one changes no Rust. `just prepare <id>` reads
-it, and `cities/montreal.toml` is an example. Its keys:
+A city is one configuration file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it, and
+`cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of
+`crates/cityloom_editor/src/place/area.rs`, with its name in both languages, and has its cache step in
+`.github/workflows/postsubmit.yml`, which prepares its tiles for the deploy. Its keys:
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.
 - `extract_url`: the `http://` or `https://` address of the city's OpenStreetMap extract. Its last part, a plain file
   name ending in `.osm.pbf`, is the extract's name in `data/`. Two cities share an extract only by giving the same
   address.
+- `tiles`: the folder of its tiles in `web/data`, `metro-<id>`. Montréal's file has no such key: its folder is `metro`.
 - `[grid]`: the tiles, in degrees. `west` and `south` are the south-west corner of tile `0_0`; `tile_width` and
   `tile_height` the size of a tile's core; `columns` and `rows` the number of tiles, west to east and south to north.
   The grid must lie on the earth and hold at least one tile.
 - `[margin]`: how far a tile reaches past its core, in degrees, `lon` and `lat`. Each must be at least the 400 m an area
   reaches from its centre, measured at the grid's edge nearest a pole.
 
-Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, and its own archive, `data/<id>.citymodel`;
-`web/data/metro` holds the tiles of the city prepared last. A file that misses a key, has one it does not know or fails a
+Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, its own tiles, `web/data/metro-<id>`, and its own
+archive, `data/<id>.citymodel`. A file that misses a key, has one it does not know or fails a
 check is refused before anything is downloaded, with the file and the key named. The builder's test
 `every_city_file_loads` (`cargo test -p citymodel_builder --test city`) loads every file of `cities/`, so a new city is
 checked with the other tests.
