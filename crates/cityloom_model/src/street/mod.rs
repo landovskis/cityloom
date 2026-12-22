@@ -119,6 +119,21 @@ pub struct Window {
 }
 
 impl Street {
+    /// The street without what says what it was read from: `sourced` and each piece's `source`.
+    pub fn without_sources(&self) -> Street {
+        let mut street = self.clone();
+        street.sourced = false;
+        let own = street.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten();
+        street.segments.iter_mut().chain(own).for_each(|s| s.source = None);
+        street
+    }
+
+    /// Whether the two streets are laid out alike: equal but for their sources (`without_sources`), which a street
+    /// kept before they were does not hold.
+    pub fn same_layout(&self, other: &Street) -> bool {
+        self == other || self.without_sources() == other.without_sources()
+    }
+
     /// Whether any piece of any section is a motor piece.
     pub fn has_motor(&self) -> bool {
         self.sections().iter().any(|s| s.iter().any(Segment::has_motor))

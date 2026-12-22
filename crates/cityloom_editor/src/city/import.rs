@@ -862,6 +862,29 @@ mod tests {
     }
 
     #[test]
+    fn a_street_kept_before_sources_that_is_otherwise_as_imported_is_not_edited() {
+        let mut city = City::from_network(&crossing_with_ways(), "Place");
+        let uid = city.view(0).edges[0].uid;
+        // as a document before sources keeps it: no source on any piece, not sourced
+        let mut kept = city.street_editor(uid, 0).unwrap().snapshot();
+        assert!(kept.sourced);
+        kept.sourced = false;
+        kept.segments.iter_mut().for_each(|s| s.source = None);
+        assert!(city.keep_street(uid, kept.clone()));
+        let view = city.view(0);
+        assert!(!view.edges[0].edited);
+        assert_eq!(view.edited, 0);
+        let editor = city.street_editor(uid, 0).unwrap();
+        assert!(editor.view().revisions.is_empty() && !editor.view().changed, "no earlier revision");
+
+        kept.segments[0].width_mm -= 100;
+        kept.segments[1].width_mm += 100;
+        assert!(city.keep_street(uid, kept));
+        assert!(city.view(0).edges[0].edited, "a changed one is edited");
+        assert_eq!(city.street_editor(uid, 0).unwrap().view().revisions.len(), 1);
+    }
+
+    #[test]
     fn a_piece_fitted_to_its_kind_keeps_the_width_it_was_read_at() {
         let narrow = on_ways(&[0], lane(LaneKind::Driving, Direction::Forward, 1.0));
         let mut net = two_way_road(vec![Zone::whole(vec![narrow])]);

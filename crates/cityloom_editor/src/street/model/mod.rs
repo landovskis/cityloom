@@ -560,7 +560,8 @@ impl Editor {
             green_choice: green::GreenChoice::default(),
             pending_label: None,
         };
-        if Content::of(&now) != e.states[0].content || now.row_mm != e.states[0].row_mm {
+        // a street kept before sources differs from today's only by them, which is no edit
+        if Content::of(&now.without_sources()) != Content::of(&today.without_sources()) || now.row_mm != today.row_mm {
             e.push(Said::new("rev-earlier"), Content::of(&now));
             e.states[1].row_mm = now.row_mm;
             e.states[1].sourced = now.sourced;
@@ -3292,6 +3293,11 @@ mod tests {
         today.segments[0].source = Some(source_of(kind("travel"), 3200, Some(0)));
         let mut kept = Street { sourced: false, ..today.clone() };
         kept.segments[0].source = None;
+        // as imported but for the sources: nothing was edited, and the street is the imported one
+        let unchanged = Editor::from_street(&today, &kept, 0);
+        assert!(unchanged.view().revisions.is_empty() && !unchanged.view().changed);
+        assert!(unchanged.snapshot().sourced);
+        kept.segments[0].width_mm -= 100;
         let mut e = Editor::from_street(&today, &kept, 0);
         let uid = e.view().segments[0].uid;
         assert!(e.nudge_width(uid, 100));
