@@ -59,6 +59,15 @@ pub const SHIPPED: &[Shipped] = &[Shipped {
     ],
 }];
 
+/// The shipped profile a new project in `province` (a postal abbreviation, `place::area::Metro::province`) starts on,
+/// if CityLoom comes with one for it: Québec (MTQ) for `QC`.
+pub fn for_province(province: &str) -> Option<&'static Shipped> {
+    match province {
+        "QC" => shipped(QUEBEC_MTQ),
+        _ => None,
+    }
+}
+
 /// The shipped profile `id`, if it is one.
 pub fn shipped(id: &str) -> Option<&'static Shipped> {
     SHIPPED.iter().find(|p| p.id == id)

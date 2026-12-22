@@ -173,6 +173,7 @@ impl MilestoneStore {
                 app_version: draft.app_version.clone(),
                 author: draft.author.clone(),
                 summary: draft.summary,
+                profile: Some(crate::standards::per_project::in_force_tag(&self.storage)),
             };
             let record = record_of(&m, &draft.snapshot);
             let size = record.to_string().len();

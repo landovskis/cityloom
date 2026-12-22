@@ -75,7 +75,7 @@ identité dans une seule transaction, et `remove_identity` refuse de retirer la 
 Les contraintes de vérification :
 
 - `work.kind` est l’un de `street`, `junction`, `rule`, `area`, `project`, `milestone`,
-  `presentation` et `photo`.
+  `presentation`, `photo` et `standards`.
 - `work.key` compte de 1 à 200 caractères.
 - Une ligne de `work` est soit supprimée sans contenu, soit non supprimée avec un contenu.
 - `shares.lookup` compte 32 octets.
@@ -99,6 +99,7 @@ Des migrations ultérieures ont modifié les tables de migrations antérieures 
   et `shares_live`.
 - `0007_work_presentation_photo_kinds.sql` supprime et ajoute de nouveau `work_kind_check`, avec les genres
   `presentation` et `photo`.
+- `0008_work_standards_kind.sql` supprime et ajoute de nouveau `work_kind_check`, en y ajoutant le genre `standards`.
 
 ## Clés et secrets
 
@@ -185,9 +186,10 @@ navigateur; un enregistrement `project` est l’entrée du projet dans `cityloom
 | `milestone`    | Un jalon de `cityloom-milestones`                                                            | L’identifiant du jalon    |
 | `presentation` | `cityloom-presentation`, le document entier                                                  | `current`                 |
 | `photo`        | Une photo de la présentation : le serveur accepte le genre, l’éditeur n’en envoie pas encore | L’identifiant de la photo |
+| `standards`    | `cityloom-project-standards`, le profil du projet                                            | `current`                 |
 | `project`      | L’entrée du projet dans `cityloom-projects`                                                  | L’identifiant du projet   |
 
-- `key` est la clé de transmission. Pour `street`, `junction`, `rule`, `area`, `milestone`, `presentation` et `photo`, un enregistrement du
+- `key` est la clé de transmission. Pour `street`, `junction`, `rule`, `area`, `milestone`, `presentation`, `photo` et `standards`, un enregistrement du
   premier projet, dont l’identifiant est `first`, garde sa clé nue, et un enregistrement de tout autre projet a
   `<project>:<key>` (`crates/cityloom_editor/src/shared/project_id.rs`). La clé d’un enregistrement `project` est
   l’identifiant même du projet, pour tout projet. Une clé compte de 1 à 200 caractères parmi les lettres, les chiffres

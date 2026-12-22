@@ -32,6 +32,8 @@ pub enum Status {
     NotSynced,
     /// A document of the browser is damaged or from a newer build: its records are neither sent nor changed.
     Paused,
+    /// The server holds work this build cannot keep (a newer build's): it is left there until CityLoom is updated.
+    Newer,
 }
 
 pub struct SyncVm {
@@ -256,7 +258,16 @@ impl SyncVm {
             self.prepare(&mut doc, &user);
             model::save(&*storage, &doc);
         }
-        let (rev, epoch) = if switching { (0, None) } else { (doc.rev, doc.epoch.clone()) };
+        // A document an older build wrote may have stepped over records of a kind that build did not know: everything
+        // is pulled once, as after a purged tombstone (pending work stays: a full pull drops only synced ghosts).
+        let catch_up = doc.kinds < model::KINDS;
+        let (rev, epoch) = if switching {
+            (0, None)
+        } else if catch_up {
+            (0, doc.epoch.clone())
+        } else {
+            (doc.rev, doc.epoch.clone())
+        };
         let run = Rc::new(Run {
             vm: self.clone(),
             user,
@@ -269,7 +280,8 @@ impl SyncVm {
             changes: RefCell::new(Vec::new()),
             epoch: RefCell::new(epoch.clone()),
             paused: Cell::new(false),
-            skipped: Cell::new(false),
+            skipped: Cell::new(None),
+            newer: Cell::new(false),
             failed_apply: Cell::new(false),
             held: RefCell::new(BTreeSet::new()),
             single: Cell::new(false),
@@ -341,7 +353,7 @@ impl SyncVm {
     }
 
     /// The state a finished run leaves.
-    fn status_after(&self, ok: bool, paused: bool) -> Status {
+    fn status_after(&self, ok: bool, paused: bool, newer: bool) -> Status {
         if self.user.borrow().is_none() {
             return Status::Off;
         }
@@ -350,8 +362,17 @@ impl SyncVm {
             self.tell_paused();
             return Status::Paused;
         }
+        // Work on the server this build cannot keep is not here, and stays there: the status says so where it is shown
+        // (a message in the live region would be replaced by the run's next one).
+        // Work still to send comes first: it is what the person can act on.
         let waiting = model::open(&**storage).is_some_and(|doc| doc.has_pending(&|_| true));
-        if ok && !waiting { Status::Synced } else { Status::NotSynced }
+        if !ok || waiting {
+            Status::NotSynced
+        } else if newer {
+            Status::Newer
+        } else {
+            Status::Synced
+        }
     }
 }
 
@@ -397,9 +418,12 @@ struct Run {
     epoch: RefCell<Option<String>>,
     /// A kind was not usable: the status says syncing is paused.
     paused: Cell<bool>,
-    /// A pulled record was left alone (a paused kind, or a body the server could not open): the revision stays where
-    /// it was, so the record is pulled again by the next run instead of being missed for good.
-    skipped: Cell<bool>,
+    /// The lowest revision of a pulled record left alone (a paused kind, a body the server could not open, one this
+    /// build cannot keep): the revision stops just before it, so the record is pulled again by the next run instead
+    /// of being missed for good, and only from there.
+    skipped: Cell<Option<i64>>,
+    /// A pulled record was one this build cannot keep (a newer build's): the status says the work is not all here.
+    newer: Cell<bool>,
     failed_apply: Cell<bool>,
     /// Places (by `Id::name`) the server superseded with a record that could not be applied: not sent again this run.
     held: RefCell<BTreeSet<String>>,
@@ -474,24 +498,31 @@ impl Run {
         self.pull(WorkAsk::first(0));
     }
 
+    /// Notes a pulled record of revision `rev` left alone.
+    fn skip(&self, rev: i64) {
+        self.skipped.set(Some(self.skipped.get().map_or(rev, |low| low.min(rev))));
+    }
+
     /// Applies a record from the server to the stores and the document.
     fn apply(&self, doc: &mut SyncDoc, remote: &WorkRecord) -> Applied {
         let Some(id) = Id::of_record(remote) else { return Applied::Done };
         let storage = &self.vm.ports.storage;
         if !local::usable(storage, id.kind) {
             self.paused.set(true);
-            self.skipped.set(true);
+            self.skip(remote.rev);
             return Applied::Left;
         }
         // A live record with no body the server did not explain is no record to apply: it is left alone as a corrupt one.
         if !remote.deleted && remote.body.is_none() && remote.error.is_none() {
-            self.skipped.set(true);
+            self.skip(remote.rev);
             return Applied::Left;
         }
-        // A live record this build cannot keep (`local::keeps`) is left alone too: not adopted, so it is pulled again after
-        // an update, and not a failure, which would hold back everything else for good.
+        // A live record this build cannot keep (`local::keeps`: a photo, a newer build's presentation or profile) is left
+        // alone the same way: not adopted, so it is pulled again after an update, and not a failure, which would stop
+        // every run before its push.
         if !remote.deleted && remote.body.as_ref().is_some_and(|body| !local::keeps(&id, body)) {
-            self.skipped.set(true);
+            self.skip(remote.rev);
+            self.newer.set(true);
             return Applied::Left;
         }
         // A stale street or junction (made against a network from before the cutoff, `edits::is_stale`) is no record
@@ -510,7 +541,7 @@ impl Run {
         let here = local::read(storage, &id);
         match model::decide(doc.entry(&id), remote, here.as_ref()) {
             Decision::Skip => {
-                self.skipped.set(true);
+                self.skip(remote.rev);
                 Applied::Left
             }
             Decision::KeepLocal => {
@@ -587,9 +618,13 @@ impl Run {
             hub::publish(&self.changes.borrow());
             return self.finish(false);
         }
-        // A run that skipped a record leaves the revision where it was: the next run pulls the record again.
-        if !self.skipped.get() {
-            doc.rev = self.rev.get();
+        // A run that skipped a record stops the revision just before it: the next run pulls it again, and only from
+        // there (a revision older than the run's start is never reached: every record pulled is past it).
+        doc.rev = self.skipped.get().map_or(self.rev.get(), |low| self.rev.get().min(low - 1));
+        if self.full.get() {
+            // Everything the server holds was pulled, and what was left alone will be pulled again: no kind is stepped
+            // over any more.
+            doc.kinds = model::KINDS;
         }
         doc.epoch = self.epoch.borrow().clone();
         model::save(&*storage, &doc);
@@ -725,7 +760,7 @@ impl Run {
 
     fn finish(self: &Rc<Self>, ok: bool) {
         let report = Report { ok, sent: self.sent.get(), received: self.received.get() };
-        let status = self.vm.status_after(ok, self.paused.get());
+        let status = self.vm.status_after(ok, self.paused.get(), self.newer.get());
         self.vm.end(report, status);
     }
 }

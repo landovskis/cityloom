@@ -46,6 +46,8 @@ pub(crate) struct ServerSim {
     floor: Cell<i64>,
     storing: Cell<bool>,
     down: Cell<bool>,
+    /// Pushes fail as `down` does; pulls still answer.
+    fail_pushes: Cell<bool>,
     /// The copy of the account's work: another one after `cycle`.
     epoch: RefCell<String>,
     /// The server's clock, as a stamp; None means no time is ahead of it.
@@ -63,6 +65,7 @@ impl ServerSim {
             floor: Cell::new(0),
             storing: Cell::new(true),
             down: Cell::new(false),
+            fail_pushes: Cell::new(false),
             epoch: RefCell::new("e1".into()),
             now: RefCell::new(None),
             calls: RefCell::new(Vec::new()),
@@ -147,7 +150,7 @@ impl ServerSim {
     }
 
     fn pushed(&self, batch: Vec<WorkPut>) -> Result<WorkPushed, WorkError> {
-        if self.down.get() {
+        if self.down.get() || self.fail_pushes.get() {
             return Err(WorkError::Unavailable);
         }
         if !self.storing.get() {
@@ -895,7 +898,7 @@ fn a_photo_this_build_does_not_keep_is_left_alone_and_the_rest_still_syncs() {
     let key = edit_street(&laptop, 1, 100);
     laptop.vm.known(&ada());
     assert!(server.live().contains(&format!("street/{key}")), "{:?}", server.live());
-    assert_eq!(laptop.vm.status(), Status::Synced);
+    assert_eq!(laptop.vm.status(), Status::Newer, "work on the server this build cannot keep, said where the status is");
     let doc = crate::sync::model::open(&*laptop.storage).unwrap();
     assert_eq!(doc.entry(&Id::new(Kind::Photo, "ph-abc")), None, "not adopted");
     assert_eq!(doc.rev, 0, "so it is pulled again, by a build that keeps photos");
@@ -923,7 +926,7 @@ fn a_presentation_this_build_cannot_read_is_left_alone_on_both_sides() {
         let case = format!("{body}, {have_mine}");
         assert!(server.live().contains(&format!("street/{key}")), "{case}: {:?}", server.live());
         // A change of this device's own that the server will not take still waits, and is said so.
-        assert_eq!(laptop.vm.status(), if have_mine { Status::NotSynced } else { Status::Synced }, "{case}");
+        assert_eq!(laptop.vm.status(), if have_mine { Status::NotSynced } else { Status::Newer }, "{case}");
         assert_eq!(server.row("presentation", "current").unwrap().body.as_ref(), Some(body), "{case}: not written over");
         assert_eq!(mine.load().title, if have_mine { "Mine" } else { "" }, "{case}");
         assert_eq!(crate::sync::model::open(&*laptop.storage).unwrap().rev, 0, "{case}: pulled again later");
@@ -1263,7 +1266,7 @@ fn a_corrupt_record_in_a_pull_does_not_move_the_revision_past_it_and_comes_back_
     d.vm.known(&ada());
     assert!(record_of(&d, &street_id("w1~n1~n2")).is_some(), "the readable record is applied");
     assert!(record_of(&d, &street_id("w2~n1~n2")).is_none());
-    assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "the revision stays before the record that was skipped");
+    assert_eq!(model::open(&*d.storage).unwrap().rev, 1, "the revision stops just before the record that was skipped, past the one kept");
     assert_eq!(server.calls.borrow().iter().filter(|c| c.starts_with("push")).count(), 0, "nothing is sent over it");
     // the server can open it now
     server.rows.borrow_mut().get_mut(&("street".to_string(), "w2~n1~n2".to_string())).map(|r| {
@@ -1427,6 +1430,9 @@ fn opting_in_uploads_all_local_projects() {
     let mut want = vec![
         format!("project/{}", a.id),
         format!("project/{}", b.id),
+        // each new project starts on Québec (MTQ), and its profile travels with it (CLM-113)
+        format!("standards/{}:current", a.id),
+        format!("standards/{}:current", b.id),
         format!("street/{}:{ka}", a.id),
         format!("street/{}:{kb}", b.id),
         format!("street/{kf}"),
@@ -1627,4 +1633,108 @@ fn a_stale_record_that_supersedes_a_stamped_copy_does_not_remove_it_and_the_copy
     let root: Rc<dyn Storage> = storage.clone();
     assert_eq!(local::read(&root, &street_id("w1~n1~n2")), Some(mine.clone()), "the copy is kept");
     assert_eq!(the_push(&work), ("w1~n1~n2".to_string(), false, 5, Some(mine)), "and sent again on top of the stale revision");
+}
+
+/// Makes `d`'s sync document one an older build wrote: no `kinds`, and moved past the server's revision `rev` as such a
+/// build does past a record of a kind it does not know.
+fn as_older_build(d: &Device, rev: i64) {
+    let raw = d.storage.recall("cityloom-sync").expect("a sync document");
+    let mut doc: Value = serde_json::from_str(&raw).unwrap();
+    doc.as_object_mut().unwrap().remove("kinds");
+    doc["rev"] = json!(rev);
+    d.storage.remember("cityloom-sync", &doc.to_string());
+}
+
+#[test]
+fn a_document_from_before_the_kind_pulls_everything_once() {
+    hub::reset();
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    d.vm.known(&ada());
+    let profile = json!({"version": 1, "profile": {"shipped": "qc-mtq"}});
+    server.seed("standards", "current", profile.clone(), "2027-01-15T07:00:00.000Z");
+    as_older_build(&d, server.rev.get());
+    let before = server.calls.borrow().len();
+    d.vm.refresh();
+    assert_eq!(server.calls.borrow()[before], "pull 0", "the records an older build stepped over are pulled again");
+    assert_eq!(record_of(&d, &Id::new(Kind::Standards, "current")), Some(profile));
+    assert_eq!(model::open(&*d.storage).unwrap().kinds, model::KINDS);
+    let before = server.calls.borrow().len();
+    d.vm.refresh();
+    assert_eq!(server.calls.borrow()[before], format!("pull {}", server.rev.get()), "once is enough");
+}
+
+#[test]
+fn a_catch_up_that_skips_a_record_is_done_and_pulls_again_only_from_it() {
+    hub::reset();
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    d.vm.known(&ada());
+    let mtq = json!({"version": 1, "profile": {"shipped": "qc-mtq"}});
+    server.seed("standards", "p1:current", mtq.clone(), "2027-01-15T07:00:00.000Z");
+    server.seed("standards", "current", json!({"version": 2, "profile": {"later": true}}), "2027-01-15T07:00:00.000Z");
+    let unreadable = server.rev.get();
+    server.seed("standards", "p2:current", mtq, "2027-01-15T07:00:00.000Z");
+    as_older_build(&d, server.rev.get());
+    d.vm.refresh();
+    let doc = model::open(&*d.storage).unwrap();
+    assert_eq!(doc.kinds, model::KINDS, "the catch-up has seen everything");
+    assert_eq!(doc.rev, unreadable - 1, "the revision stops just before the record it could not keep");
+    let before = server.calls.borrow().len();
+    d.vm.refresh();
+    assert_eq!(server.calls.borrow()[before], format!("pull {}", unreadable - 1), "only from it, not everything again");
+}
+
+#[test]
+fn the_catch_up_pull_keeps_pending_work() {
+    hub::reset();
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    d.vm.known(&ada());
+    as_older_build(&d, server.rev.get());
+    d.storage.set_now(T0 + 50_000);
+    let key = edit_street(&d, 4, 100);
+    d.vm.refresh();
+    assert!(record_of(&d, &street_id(&key)).is_some(), "what waited is kept");
+    assert!(server.live().contains(&format!("street/{key}")), "and sent");
+}
+
+/// The six kinds every build has known since the sync began; each kind after them raised `KINDS` (CLM-113), so a
+/// device an older build stepped over catches up. A new kind without a raised `KINDS` fails here.
+#[test]
+fn each_kind_after_the_first_six_raises_kinds() {
+    assert_eq!(Kind::ALL.len(), 6 + model::KINDS as usize);
+}
+
+#[test]
+fn a_new_document_needs_no_catch_up() {
+    assert_eq!(model::SyncDoc::new().kinds, model::KINDS);
+}
+
+#[test]
+fn a_profile_this_build_cannot_read_is_left_alone_and_the_rest_still_syncs() {
+    hub::reset();
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    for (key, body) in [("current", json!({"version": 2, "profile": {"later": true}})), ("p9:current", json!({"version": 1, "profile": 7}))] {
+        server.seed("standards", key, body, "2027-01-15T07:00:00.000Z");
+    }
+    d.storage.set_now(T0 + 50_000);
+    let key = edit_street(&d, 4, 100);
+    d.vm.known(&ada());
+    assert!(server.live().contains(&format!("street/{key}")), "the device's work still goes up");
+    assert_eq!(record_of(&d, &Id::new(Kind::Standards, "current")), None, "nothing this build cannot read is kept");
+    assert!(d.storage.recall("cityloom-project-standards@first").is_none());
+    assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "the revision stays before them, so a later build takes them");
+    // Shown where the status is, in words that say why, rather than said once in the live region, where a later
+    // message ("merged", "updated from another device") would replace it before it is heard.
+    assert_eq!(d.vm.status(), Status::Newer, "not all of the work is here");
+    assert_eq!(d.vm.status_text().as_deref(), Some("Some work on the server cannot be read by this version of CityLoom"));
+    d.vm.refresh();
+    assert_eq!(d.vm.status(), Status::Newer, "until CityLoom is updated");
+    // an edit not yet sent says so first: it is what the person can act on
+    server.fail_pushes.set(true);
+    edit_street(&d, 5, 100);
+    d.vm.refresh();
+    assert_eq!(d.vm.status(), Status::NotSynced);
 }
