@@ -25,6 +25,8 @@ pub const SETTLE_MS: u32 = 600;
 #[derive(Default)]
 pub struct ClaimsState {
     choice: ArcRwSignal<Option<Choice>>,
+    /// The claim whose words were last refused, and why; its field says so.
+    refused: ArcRwSignal<Option<(ClaimKey, Said)>>,
     hidden: RefCell<Vec<ClaimKey>>,
     timer: Cell<Option<u32>>,
 }
@@ -52,6 +54,7 @@ pub trait ClaimsPage: Sized + 'static {
 /// its record); what is hidden then is not news.
 pub fn reload<P: ClaimsPage>(page: &P, choice: Option<Choice>) {
     page.claims_state().choice.set(choice);
+    page.claims_state().refused.set(None);
     settle(page);
 }
 
@@ -187,6 +190,10 @@ impl<P: ClaimsPage> ClaimsHost for P {
         true
     }
 
+    fn note_refused(&self, key: ClaimKey) -> Option<Said> {
+        self.claims_state().refused.with(|r| r.as_ref().filter(|(k, _)| *k == key).map(|(_, why)| why.clone()))
+    }
+
     fn set_note(&self, key: ClaimKey, text: &str) -> bool {
         let mut outcome = Ok(false);
         let changed = change(self, |choice, _| {
@@ -194,8 +201,9 @@ impl<P: ClaimsPage> ClaimsHost for P {
             outcome == Ok(true)
         });
         match (outcome, changed) {
+            // under its field, whose error is a live region of its own: not said in the page's too
             (Err(why), _) => {
-                say(self, &why.said());
+                self.claims_state().refused.set(Some((key, why.said())));
                 false
             }
             (Ok(true), changed) => matches!(changed, Changed::Kept(_)),

@@ -9,7 +9,7 @@ use std::rc::Rc;
 use design_system_cityloom::{EmptyState, FormField, TextInput};
 use leptos::prelude::*;
 
-use crate::shared::claims::{Claim, ClaimKey, ClaimsHost, MAX_NOTE_CHARS, with_meets};
+use crate::shared::claims::{Claim, ClaimKey, ClaimsHost, with_meets};
 use crate::shared::focus::after_press_to;
 use crate::shared::i18n::Args;
 use crate::shared::locked::locked;
@@ -115,15 +115,15 @@ fn ChosenClaim(host: StoredValue<Rc<dyn ClaimsHost>, LocalStorage>, key: ClaimKe
             after_press_to(format!("claim-choose-{}", key.id()));
         }
     };
+    let refused = Signal::derive(move || host.with_value(|h| h.note_refused(key).map(|why| say(&h.i18n(), h.units(), &why))));
     let (words_id, group_name) = (format!("claim-{id}"), format!("claim-{id}"));
     view! {
         <li class="claim">
             <div role="group" aria-labelledby=group_name>
                 <p class="claim-words" id=words_id>{move || words_of(host, key)}</p>
-                <FormField id=format!("claim-note-{id}") label=Signal::derive(tr("claims-note-label"))>
+                <FormField id=format!("claim-note-{id}") label=Signal::derive(tr("claims-note-label")) error=refused>
                     <TextInput {..}
                         autocomplete="off"
-                        maxlength=MAX_NOTE_CHARS.to_string()
                         prop:value=note
                         on:change=move |ev| {
                             host.with_value(|h| h.set_note(key, &event_target_value(&ev)));
@@ -183,6 +183,7 @@ mod tests {
         read_only: bool,
         offered: Vec<Claim>,
         choice: RefCell<Choice>,
+        refused: Option<ClaimKey>,
     }
 
     fn claim(kind: ClaimKind, text: &str) -> Claim {
@@ -194,7 +195,7 @@ mod tests {
     }
 
     fn host(offered: Vec<Claim>, choice: Choice) -> FakeHost {
-        FakeHost { locale: Locale::En, read_only: false, offered, choice: RefCell::new(choice) }
+        FakeHost { locale: Locale::En, read_only: false, offered, choice: RefCell::new(choice), refused: None }
     }
 
     fn four() -> Vec<Claim> {
@@ -232,6 +233,9 @@ mod tests {
         fn set_note(&self, key: ClaimKey, text: &str) -> bool {
             self.choice.borrow_mut().set_note(key, text).is_ok()
         }
+        fn note_refused(&self, key: ClaimKey) -> Option<Said> {
+            self.refused.filter(|&k| k == key).map(|_| Said::new("claim-note-too-long").with("max", Arg::Num(140)))
+        }
     }
 
     fn drawn(host: FakeHost) -> String {
@@ -251,13 +255,27 @@ mod tests {
         assert!(list.contains(r#"aria-label="Drop: Cycling space 0 to 3.0 m""#), "{list}");
         let label = &list[list.find("<label").unwrap()..list.find("</label>").unwrap()];
         assert!(label.contains(r#"for="claim-note-walking""#) && label.ends_with(">Your own words"), "{label}");
-        assert!(list.contains(r#"maxlength="140""#), "{list}");
+        assert!(!list.contains("maxlength"), "longer words are refused with a message, never cut by the browser: {list}");
         // the first cannot go up, the last cannot go down
         let up = crate::shared::testing::button_tag(list, "claim-up-walking");
         assert!(up.contains("disabled"), "{up}");
         let down = crate::shared::testing::button_tag(list, "claim-down-cycling");
         assert!(down.contains("disabled"), "{down}");
         assert!(!crate::shared::testing::button_tag(list, "claim-down-walking").contains("disabled"));
+    }
+
+    #[test]
+    fn words_refused_are_said_under_their_field() {
+        let mut h = host(four(), chosen(&[ClaimKind::Walking, ClaimKind::Speed]));
+        h.refused = Some(ClaimKey::of(ClaimKind::Speed));
+        let out = drawn(h);
+        let speed = &out[out.find("claim-note-speed").unwrap()..];
+        let error = &speed[speed.find(r#"id="claim-note-speed-error""#).unwrap()..];
+        assert!(error[..error.find("</p>").unwrap()].ends_with(">Your own words can be at most 140 characters long."), "{error}");
+        let input = &out[out.find(r#"id="claim-note-speed""#).unwrap()..];
+        assert!(input[..input.find('>').unwrap()].contains(r#"aria-invalid="true""#), "{input}");
+        let walking = &out[out.find(r#"id="claim-note-walking""#).unwrap()..];
+        assert!(!walking[..walking.find('>').unwrap()].contains("aria-invalid"), "only the field refused");
     }
 
     #[test]

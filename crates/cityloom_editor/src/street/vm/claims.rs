@@ -303,8 +303,13 @@ mod tests {
         let r = rig();
         widen(&r);
         assert!(!r.vm.set_note(key(ClaimKind::Speed), &"a".repeat(141)));
-        assert_eq!(r.said.take(), ["Your own words can be at most 140 characters long."]);
+        let refusal = r.vm.note_refused(key(ClaimKind::Speed)).expect("the field says why");
+        assert_eq!(crate::shared::said::say_now(&r.vm.i18n, r.vm.units_now(), &refusal), "Your own words can be at most 140 characters long.");
+        assert!(r.said.take().is_empty(), "said by the field's own live error, not twice");
+        assert_eq!(r.vm.note_refused(key(ClaimKind::Walking)), None, "of that claim alone");
         assert_eq!(r.binding.claims(None), None, "nothing written");
+        assert!(r.vm.set_note(key(ClaimKind::Speed), "Safer for children"));
+        assert_eq!(r.vm.note_refused(key(ClaimKind::Speed)), None, "words kept clear the refusal");
     }
 
     #[test]
