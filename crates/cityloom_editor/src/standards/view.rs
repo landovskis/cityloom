@@ -11,12 +11,9 @@ use crate::shared::catalogue::kind_key;
 use crate::shared::i18n::Args;
 use crate::standards::model::{Field, Group, Measure};
 use crate::standards::text::{figure_label, say};
-use crate::standards::vm::{Form, FormView, Row, ShippedRow, StandardsVm};
+use crate::standards::vm::{FOREIGN, Form, FormView, Row, ShippedRow, StandardsVm};
 
 type Vm = StoredValue<Rc<StandardsVm>, LocalStorage>;
-
-/// The menu's value for the project's copy of a profile this browser does not keep (CLM-113): no profile id is it.
-use crate::standards::vm::FOREIGN;
 
 fn word(vm: Vm, key: &str) -> String {
     vm.with_value(|v| v.word(key))
