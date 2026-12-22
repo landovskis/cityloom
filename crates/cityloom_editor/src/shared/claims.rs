@@ -164,7 +164,7 @@ pub trait ClaimsHost {
     fn move_claim(&self, key: ClaimKey, by: i32) -> bool;
     /// Sets the advocate's words on `key`. Whether they were kept (unchanged words are kept too).
     fn set_note(&self, key: ClaimKey, text: &str) -> bool;
-    /// Tracked: why the words last typed for `key` were refused, until words are kept or the design shown changes.
+    /// Tracked: why the words last typed for `key` were refused, until words are taken for it or the choice is reloaded.
     fn note_refused(&self, key: ClaimKey) -> Option<Said>;
 }
 
