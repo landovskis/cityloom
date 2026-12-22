@@ -588,6 +588,9 @@ fn across_line(shape: &[[i32; 2]], along_mm: f64, lo_mm: f64, hi_mm: f64) -> Vec
     [lo_mm, hi_mm].into_iter().map(|d| [at[0] - t[1] * d, at[1] + t[0] * d]).collect()
 }
 
+/// The most zebra bars a raised crossing is given on the map: as many as an 80 m roadway takes, more than any road.
+const MAX_ZEBRA_BARS: i32 = 100;
+
 /// The traffic calming of every street as GeoJSON, each part of an element (`EdgeView::calming_mm`) told apart by its
 /// shape as well as its colour: a `slab` (Polygon) over the part, and on it, for a raised table, a `ramp` line across
 /// where each ramp meets the plateau; for a raised crossing, zebra `bar`s (Polygons) along the plateau; for a modal
@@ -633,11 +636,13 @@ pub fn calming(v: &CityView, p: &Projection) -> String {
                 }
                 CalmingKind::Crossing => {
                     let (bar_from, bar_to) = (c.plateau_mm.0.max(from), c.plateau_mm.1.min(to));
-                    // as many bars as fit with a gap at least at each edge, centred across
-                    let count = (c.hi_mm - c.lo_mm - ZEBRA_MM) / (2 * ZEBRA_MM);
-                    let first = c.lo_mm + (c.hi_mm - c.lo_mm - (2 * count - 1) * ZEBRA_MM) / 2;
-                    for k in 0..count.max(0) {
-                        let lo = first + 2 * k * ZEBRA_MM;
+                    // as many bars as fit with a gap at least at each edge, centred across; never more than the
+                    // widest road takes (a saved piece's width needs only be positive)
+                    let (span, zebra) = (i64::from(c.hi_mm) - i64::from(c.lo_mm), i64::from(ZEBRA_MM));
+                    let count = ((span - zebra) / (2 * zebra)).clamp(0, i64::from(MAX_ZEBRA_BARS));
+                    let first = i64::from(c.lo_mm) + (span - (2 * count - 1) * zebra) / 2;
+                    for k in 0..count {
+                        let lo = (first + 2 * k * zebra) as i32;
                         if bar_from < bar_to
                             && let Some(bar) = polygon(bar_from as f64, bar_to as f64, lo as f64, (lo + ZEBRA_MM) as f64)
                         {
@@ -2163,6 +2168,16 @@ mod tests {
             assert_eq!((q["part"].as_str(), q["kind"].as_str(), kind.as_str()), (Some("slab"), Some("chicane"), "Polygon"));
             assert!(held(extent(ring, 0), along) && held(extent(ring, 1), across), "{ring:?}");
         }
+    }
+
+    #[test]
+    fn a_crossing_over_pieces_no_road_has_draws_no_more_bars_than_the_widest_road_takes() {
+        // a record no page makes (the soundness test asks only for a positive width), as from a share link or a sync
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        v.edges[0].calming_mm = vec![calming_part(CalmingKind::Crossing, 20_000, 27_000, (21_200, 25_800), -1_000_000_000, 1_000_000_000)];
+        let bars = drawn_calming(&v, &p).iter().filter(|(q, ..)| q["part"] == "bar").count();
+        assert_eq!(bars, MAX_ZEBRA_BARS as usize);
     }
 
     #[test]
