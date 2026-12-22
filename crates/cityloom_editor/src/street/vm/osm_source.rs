@@ -1,7 +1,7 @@
 //! What the "OpenStreetMap" section of a selected piece says, worked out from the piece, its street and the ways the
 //! kept network holds: no DOM, no signals, no words (the wording is `Said`, the view's to say).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::shared::catalogue::KINDS;
 use crate::shared::provenance::osm_url;
@@ -70,6 +70,16 @@ fn held<'a>(ways: &'a [SourceWay], id: i64, version: Option<i32>) -> Option<&'a 
     ways.iter().find(|w| w.id == id && (version.is_none() || w.version.is_none() || w.version == version))
 }
 
+/// The most ways, and the most tracks, one piece is said to come from: a stored source is a document's to say, and each
+/// way shown is drawn with all its tags.
+const MAX_WAYS: usize = 64;
+
+/// `ways` each once (by id and version), in their order, and no more than `MAX_WAYS` of them.
+fn bounded<T>(ways: &[T], key: impl Fn(&T) -> (i64, Option<i32>)) -> impl Iterator<Item = &T> {
+    let mut seen = BTreeSet::new();
+    ways.iter().filter(move |way| seen.insert(key(way))).take(MAX_WAYS)
+}
+
 /// What OpenStreetMap says of time windows, in order of start (they never overlap): not the surface, the editor's own.
 fn windows(variants: &[Variant]) -> Vec<(i32, i32, usize, Option<usize>, Option<&str>)> {
     let mut windows: Vec<_> = variants.iter().map(|v| (v.from_min, v.to_min, v.kind, v.direction, v.days.as_deref())).collect();
@@ -114,8 +124,8 @@ fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
         });
         WayShown { id, version, url: osm_url("way", id), tags }
     };
-    let ways_shown: Vec<WayShown> = source.ways.iter().map(|w| show(w.id, w.version, w.against, true)).collect();
-    let tracks: Vec<WayShown> = source.tracks.iter().map(|w| show(w.id, w.version, false, false)).collect();
+    let ways_shown: Vec<WayShown> = bounded(&source.ways, |w| (w.id, w.version)).map(|w| show(w.id, w.version, w.against, true)).collect();
+    let tracks: Vec<WayShown> = bounded(&source.tracks, |w| (w.id, w.version)).map(|w| show(w.id, w.version, false, false)).collect();
     let all_held = ways_shown.iter().chain(&tracks).all(|way| way.tags.is_some());
     Read {
         width: width.unwrap_or(if all_held && !width_by_side { WidthRead::Default } else { WidthRead::Unknown }),
@@ -380,6 +390,20 @@ mod tests {
         let read = read_of_piece(osm_source(&piece(Some(source)), &street(true), &[road]));
         let t = read.ways[0].tags.as_ref().unwrap();
         assert_eq!(t.rewrites, [Rewrite::CyclewaySeparate { key: "cycleway:left".into() }]);
+    }
+
+    #[test]
+    fn a_stored_source_shows_each_way_and_track_once_and_no_more_than_64_of_each() {
+        let many = |n: i64| (0..n).flat_map(|id| [id, id]);
+        let ways = many(100).map(|id| ReadWay { id, version: Some(1), against: false }).collect();
+        let tracks = many(100).map(|id| WayRef::with_version(id, 1)).collect();
+        let read = read_of_piece(osm_source(&piece(Some(PieceSource { ways, tracks, ..bike_source() })), &street(true), &[]));
+        let ids = |shown: &[WayShown]| shown.iter().map(|w| w.id).collect::<Vec<_>>();
+        assert_eq!(ids(&read.ways), (0..64).collect::<Vec<_>>());
+        assert_eq!(ids(&read.tracks), (0..64).collect::<Vec<_>>());
+        let ways = [1, 2, 1].map(|version| ReadWay { id: 7, version: Some(version), against: false }).to_vec();
+        let read = read_of_piece(osm_source(&piece(Some(PieceSource { ways, ..bike_source() })), &street(true), &[]));
+        assert_eq!(read.ways.iter().map(|w| (w.id, w.version)).collect::<Vec<_>>(), [(7, Some(1)), (7, Some(2))], "a version apart is another way");
     }
 
     #[test]
