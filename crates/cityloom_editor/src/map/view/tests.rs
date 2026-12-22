@@ -1574,12 +1574,18 @@ mod report {
 
     #[test]
     fn a_changed_street_page_opens_with_its_first_three_claims() {
+        use crate::street::model::{GreenForm, GreenKind};
         let (vm, _, _, storage) = sample_in(Locale::En);
         let street = a_street(&vm);
         change_street(&storage, street);
+        let store = CityStore::sample(storage.clone());
+        let mut e = store.open().street_editor(street, 0).unwrap();
+        e.add_green_clear(&GreenForm::new(GreenKind::Bed)).expect("a bed fits");
+        e.add_calming(crate::street::model::CalmingKind::Table, 10_000, 7_000).expect("a raised table fits");
+        assert!(store.write_street(street, e.snapshot()));
         vm.reload();
         let offered = offered_claims(&storage, street);
-        assert!(offered.len() >= 2, "the change makes several claims: {offered:?}");
+        assert!(offered.len() > 3, "the change makes more claims than the page shows: {offered:?}");
         let page = &pages(&vm)[0];
         assert!(matches!(&page[0], Block::Heading { .. }));
         let Block::List { items } = &page[1] else { panic!("the claims follow the heading: {page:?}") };
