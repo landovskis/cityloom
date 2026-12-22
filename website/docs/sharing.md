@@ -44,7 +44,8 @@ reached, or the browser's storage refused the copy.
 ## Privacy and retention
 
 - **What is shared**: a snapshot of the whole project when the link was made: its name, its area, its street and
-  junction edits, and its area rules. Not its timeline, nor anything of your account, your settings or your other
+  junction edits, its area rules, and the standards profile its checks use (a profile of your own goes as a copy
+  under its name; the person who opens the link sees the design checked under it). Not its timeline, nor anything of your account, your settings or your other
   projects. Changes you make to the project afterwards are not in the link: make a new one to share them.
 - **Who can see it**: anyone who has the link, and nobody else. The link's secret (256 random bits) is in the part of
   the address after `#`, which browsers never send to a server as part of an address, nor to another site in a
