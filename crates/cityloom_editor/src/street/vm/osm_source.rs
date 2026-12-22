@@ -30,7 +30,8 @@ pub enum WidthRead {
     Tagged { key: String, value: String },
     /// From no tag: the importer's default for the kind.
     Default,
-    /// No width tag was found, but the kept network does not hold every way of the piece: one of them may have had it.
+    /// No width tag was found, but it cannot be said that there was none: the kept network does not hold every way of
+    /// the piece, or a way gives widths by side and the piece, in the middle of its road, has none.
     Unknown,
 }
 
@@ -98,6 +99,7 @@ pub fn osm_source(segment: &Segment, street: &Street, ways: &[SourceWay]) -> Osm
 
 fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
     let mut width = None;
+    let mut width_by_side = false;
     let mut separate_sidewalk = None;
     let mut show = |id: i64, version: Option<i32>, against: bool, is_road: bool| {
         let tags = held(ways, id, version).map(|way| {
@@ -106,6 +108,7 @@ fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
             if width.is_none() {
                 width = found.width.map(|(key, value)| WidthRead::Tagged { key, value });
             }
+            width_by_side |= found.width_by_side;
             // the importer's rewrites are of the road's own tags, not of a track's
             let rewrites = if is_road { rewrites(source, &read_way, &way.tags) } else { Vec::new() };
             if separate_sidewalk.is_none() {
@@ -124,7 +127,7 @@ fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
     let tracks: Vec<WayShown> = source.tracks.iter().map(|w| show(w.id, w.version, false, false)).collect();
     let all_held = ways_shown.iter().chain(&tracks).all(|way| way.tags.is_some());
     Read {
-        width: width.unwrap_or(if all_held { WidthRead::Default } else { WidthRead::Unknown }),
+        width: width.unwrap_or(if all_held && !width_by_side { WidthRead::Default } else { WidthRead::Unknown }),
         fitted: (source.read_width_mm != source.width_mm).then_some((source.read_width_mm, source.width_mm)),
         ways: ways_shown,
         tracks,
@@ -224,6 +227,17 @@ mod tests {
         assert_eq!(read.width, WidthRead::Unknown, "the track is not held");
         let read = read_of_piece(osm_source(&piece(Some(source)), &street(true), &[bike_way()]));
         assert!(matches!(read.width, WidthRead::Tagged { .. }), "a tag found on a held way is still said");
+    }
+
+    #[test]
+    fn a_piece_in_the_middle_of_its_road_does_not_say_a_width_tagged_by_side_was_a_default() {
+        let source = PieceSource { side: RoadSide::Middle, ..bike_source() };
+        let tagged = way(7, Some(3), &[("cycleway:left:width", "1.5")]);
+        let read = read_of_piece(osm_source(&piece(Some(source.clone())), &street(true), &[tagged]));
+        assert_eq!(read.width, WidthRead::Unknown);
+        let untagged = way(7, Some(3), &[("highway", "residential")]);
+        let read = read_of_piece(osm_source(&piece(Some(source)), &street(true), &[untagged]));
+        assert_eq!(read.width, WidthRead::Default);
     }
 
     #[test]

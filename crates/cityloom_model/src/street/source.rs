@@ -255,12 +255,17 @@ fn with_side(keys: &'static [&'static str], side: Option<&'static str>) -> impl 
 pub struct Deciding {
     /// The tags of the way that decided the piece, as the tables list them, with their values; a width is not among them.
     pub kind: Vec<(String, String)>,
-    /// The first tag the way has that gives a width.
+    /// The first tag the way has that gives the piece's width, of its own kind's keys: a buffer's keys give no other
+    /// kind of piece its width.
     pub width: Option<(String, String)>,
+    /// Whether the way gives the width of the piece's kind by side (`{side}` keys) and the piece, in the middle of its
+    /// road, has no side to read it by.
+    pub width_by_side: bool,
 }
 
 /// The tags in `tags` (the way's) that decided the piece `source` was read from: for each kind of lane among
-/// `source.lanes`, the keys of its table that decide it, and the first of its width keys that the way has. A key that needs a side is that of the way's own side.
+/// `source.lanes`, the keys of its table that decide it, and the first of its width keys that the way has. A key that
+/// needs a side is that of the way's own side. A buffer merged into a piece of another kind says nothing of its width.
 pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, String>) -> Deciding {
     let side = way_side(source.side, way);
     let mut found = Deciding::default();
@@ -271,14 +276,22 @@ pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, Str
         }
     }
     let has = |key: &String| tags.get(key).map(|value| (key.clone(), value.clone()));
-    for table in kinds.into_iter().filter_map(keys_of) {
+    // the piece's own kinds, whose keys give its width: a buffer's only where the piece is nothing but buffers
+    let buffer_only = kinds.iter().all(|&kind| kind == LaneKind::Buffer);
+    for kind in kinds {
+        let Some(table) = keys_of(kind) else { continue };
+        let own = buffer_only || kind != LaneKind::Buffer;
         let mut present: Vec<(String, String)> = with_side(table.kind, side).filter_map(|key| has(&key)).collect();
         if present.is_empty() {
             present = with_side(table.fallback, side).filter_map(|key| has(&key)).collect();
         }
-        let widths: Vec<(String, String)> = with_side(table.width, side).filter_map(|key| has(&key)).collect();
-        if found.width.is_none() {
-            found.width = widths.first().cloned();
+        if own && found.width.is_none() {
+            found.width = with_side(table.width, side).find_map(|key| has(&key));
+        }
+        if own && side.is_none() {
+            found.width_by_side |= ["left", "right"]
+                .into_iter()
+                .any(|either| table.width.iter().any(|key| key.contains("{side}") && tags.contains_key(&key.replace("{side}", either))));
         }
         for tag in present {
             if !found.kind.contains(&tag) {
@@ -643,7 +656,29 @@ mod tests {
         let t = tags(&[("cycleway:left", "track"), ("cycleway:left:buffer", "0.5")]);
         let d = deciding(&source, &with(false), &t);
         assert_eq!(pairs(&d), [("cycleway:left", "track")]);
-        assert_eq!(d.width, Some(("cycleway:left:buffer".to_string(), "0.5".to_string())));
+        assert_eq!(d.width, None, "a buffer's width is not that of the bike lane it is part of");
+    }
+
+    #[test]
+    fn a_pieces_width_is_read_from_its_own_kinds_keys_not_its_buffers() {
+        // the curb buffer comes first, as it does left of the lane
+        let source = piece_of(RoadSide::Left, vec![read(LaneKind::Buffer, Direction::Both), read(LaneKind::Bike, Direction::Forward)]);
+        let t = tags(&[("cycleway:left:buffer", "0.5"), ("cycleway:left:width", "1.8")]);
+        assert_eq!(deciding(&source, &with(false), &t).width, Some(("cycleway:left:width".to_string(), "1.8".to_string())));
+    }
+
+    #[test]
+    fn a_middle_piece_does_not_match_a_width_given_by_side() {
+        let t = tags(&[("busway:right:width", "3.2")]);
+        let d = deciding(&piece(RoadSide::Middle, LaneKind::Bus), &with(false), &t);
+        assert_eq!((d.width, d.width_by_side), (None, true));
+        for (source, t) in [
+            (piece(RoadSide::Middle, LaneKind::Bus), tags(&[("highway", "primary")])),
+            (piece(RoadSide::Middle, LaneKind::Driving), tags(&[("busway:right:width", "3.2")])),
+            (piece(RoadSide::Left, LaneKind::Bus), t),
+        ] {
+            assert!(!deciding(&source, &with(false), &t).width_by_side, "{source:?}");
+        }
     }
 
     #[test]
