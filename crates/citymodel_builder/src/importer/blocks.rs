@@ -184,11 +184,9 @@ fn joined(pieces: Vec<Road>) -> Road {
     Road { edge, provenance, name, road_type, zones, points }
 }
 
-/// Whether two zones' lanes are the same across the road, lane by lane (`Lane::same_section`), each a track mapped
-/// apart in both or in neither: a painted lane is not the track beside the next piece, though tracks of their own
-/// pieces are one lane that names both.
+/// Whether two zones' lanes are the same across the road, lane by lane; see `Lane::same_section`.
 fn same_section(a: &[Lane], b: &[Lane]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.same_section(b) && a.tracks.is_empty() == b.tracks.is_empty())
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.same_section(b))
 }
 
 #[cfg(test)]

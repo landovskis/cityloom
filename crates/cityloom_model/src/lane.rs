@@ -79,10 +79,12 @@ impl Lane {
         true
     }
 
-    /// Whether the two lanes are the same across the road: equal but for the OSM ways each was read from.
+    /// Whether the two lanes are the same across the road: equal but for the OSM ways each was read from and which
+    /// track mapped apart each is, though a lane that is a track and one that is not (a painted lane) differ.
     pub fn same_section(&self, other: &Lane) -> bool {
-        let Lane { kind, direction, width_m, buffer_type, windows, ways: _, tracks: _, shape } = self;
+        let Lane { kind, direction, width_m, buffer_type, windows, ways: _, tracks, shape } = self;
         *kind == other.kind
+            && tracks.is_empty() == other.tracks.is_empty()
             && *direction == other.direction
             && *width_m == other.width_m
             && *buffer_type == other.buffer_type
@@ -146,7 +148,8 @@ mod tests {
     #[test]
     fn two_lanes_read_from_other_ways_are_the_same_across_the_road() {
         let lane = Lane { ways: vec![0], tracks: vec![77], ..bus_lane() };
-        assert!(lane.same_section(&Lane { ways: vec![1], tracks: vec![], ..bus_lane() }));
+        assert!(lane.same_section(&Lane { ways: vec![1], tracks: vec![78], ..bus_lane() }), "each the track of its own way");
+        assert!(!lane.same_section(&Lane { tracks: vec![], ..lane.clone() }), "a lane that is a track and one that is not");
         assert!(!lane.same_section(&Lane { width_m: 3.0, ..lane.clone() }), "a width is part of the section");
         assert!(!lane.same_section(&Lane { kind: LaneKind::Parking, ..lane.clone() }));
     }
