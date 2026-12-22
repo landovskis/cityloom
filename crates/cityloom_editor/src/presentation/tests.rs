@@ -1,0 +1,873 @@
+use std::rc::Rc;
+
+use leptos::prelude::*;
+use serde_json::json;
+
+use super::model::*;
+use super::store::{DAMAGED_KEY, PRESENTATION_KEY, PresentationStore, RECORD};
+use super::vm::PanelVm;
+use crate::city::store::CityStore;
+use crate::shared::i18n::{Args, Locale};
+use crate::shared::ports::{MemoryStorage, RecordingAnnouncer, Storage, test_ports};
+use crate::shared::said::Said;
+use crate::shared::scoped::ScopedStorage;
+use crate::shared::testing::{count, html};
+use crate::shared::units::Units;
+use crate::sync::model::{Id, Kind, open};
+
+fn with_places(places: &[&str]) -> Presentation {
+    let mut p = Presentation::default();
+    for place in places {
+        p.add_step(place).unwrap();
+    }
+    p
+}
+
+fn places(p: &Presentation) -> Vec<&str> {
+    p.steps.iter().map(|s| s.place.as_str()).collect()
+}
+
+#[test]
+fn a_title_over_80_characters_is_refused() {
+    let mut p = Presentation::default();
+    p.set_title("Saint-Denis").unwrap();
+    assert_eq!(p.set_title(&"é".repeat(81)), Err(Refused::TooLong));
+    assert_eq!(p.title, "Saint-Denis");
+    assert_eq!(p.set_title(&"é".repeat(80)), Ok(()));
+}
+
+#[test]
+fn a_place_is_added_once() {
+    let mut p = Presentation::default();
+    assert_eq!(p.add_step("n7"), Ok(()));
+    assert_eq!(p.add_step("n7"), Err(Refused::Duplicate));
+    assert_eq!(p.steps.len(), 1);
+}
+
+#[test]
+fn steps_stop_at_twenty() {
+    let mut p = Presentation::default();
+    for i in 0..MAX_STEPS {
+        p.add_step(&format!("n{i}")).unwrap();
+    }
+    assert_eq!(p.add_step("n99"), Err(Refused::TooMany));
+    assert_eq!(p.steps.len(), MAX_STEPS);
+}
+
+#[test]
+fn moving_a_step_keeps_the_others_in_order() {
+    let mut p = with_places(&["a", "b", "c"]);
+    p.move_step(0, 2).unwrap();
+    assert_eq!(places(&p), ["b", "c", "a"]);
+    assert_eq!(p.move_step(0, 3), Err(Refused::Unknown));
+    assert_eq!(places(&p), ["b", "c", "a"]);
+}
+
+#[test]
+fn a_step_holds_three_photos_and_a_presentation_twelve() {
+    let mut p = with_places(&["a", "b", "c", "d", "e"]);
+    for id in ["p1", "p2", "p3"] {
+        p.add_photo(0, id).unwrap();
+    }
+    assert_eq!(p.add_photo(0, "p4"), Err(Refused::TooMany));
+    for (step, ids) in [(1, ["p5", "p6", "p7"]), (2, ["p8", "p9", "p10"]), (3, ["p11", "p12", "p13"])] {
+        for id in ids {
+            assert_eq!(p.add_photo(step, id), Ok(()));
+        }
+    }
+    assert_eq!(p.add_photo(4, "p14"), Err(Refused::PhotoFull));
+    assert_eq!(p.steps.iter().map(|s| s.photos.len()).sum::<usize>(), MAX_PHOTOS);
+    p.remove_photo(0, "p2").unwrap();
+    assert_eq!(p.steps[0].photos, ["p1", "p3"]);
+    assert_eq!(p.remove_photo(0, "p2"), Err(Refused::Unknown));
+    assert_eq!(p.add_photo(9, "x"), Err(Refused::Unknown));
+}
+
+#[test]
+fn more_than_five_places_warns() {
+    let mut p = with_places(&["a", "b", "c", "d", "e"]);
+    assert!(!too_long_to_speak(&p));
+    p.add_step("f").unwrap();
+    assert!(too_long_to_speak(&p));
+}
+
+fn resolve(key: &str) -> Option<Place> {
+    match key {
+        "w1~a~b" => Some(Place::Street(1)),
+        "n7" => Some(Place::Junction(7)),
+        _ => None,
+    }
+}
+
+#[test]
+fn shown_skips_places_that_are_gone() {
+    let p = with_places(&["w1~a~b", "n9", "n7"]);
+    let (shown, dropped) = shown(&p, &resolve);
+    assert_eq!(shown, [Shown::Title, Shown::Place { index: 0, uid: Place::Street(1) }, Shown::Place { index: 2, uid: Place::Junction(7) }, Shown::Closing]);
+    assert_eq!(dropped, [1]);
+}
+
+#[test]
+fn an_empty_presentation_shows_title_and_closing() {
+    let (shown, dropped) = shown(&Presentation::default(), &resolve);
+    assert_eq!(shown, [Shown::Title, Shown::Closing]);
+    assert!(dropped.is_empty());
+}
+
+#[test]
+fn serde_round_trips_and_keeps_unknown_fields_out_of_the_model() {
+    let doc = json!({
+        "version": 1,
+        "language": "fr",
+        "title": "Une rue Saint-Denis pour tout le monde",
+        "presenter": "Association des résidents du Plateau",
+        "closing": "Nous demandons au conseil d'adopter le tracé présenté.",
+        "after": null,
+        "steps": [
+            { "place": "w123~45~67", "title": "Saint-Denis à Rachel", "line": "La traversée passe de 18 m à 9 m.", "photos": ["p3f9a"] }
+        ]
+    });
+    let p: Presentation = serde_json::from_value(doc.clone()).unwrap();
+    assert_eq!(p.language, crate::shared::i18n::Locale::FrCa);
+    assert_eq!(p.steps[0].photos, ["p3f9a"]);
+    let mut back = serde_json::to_value(&p).unwrap();
+    // `version` belongs to the store's envelope, not the model.
+    back.as_object_mut().unwrap().insert("version".into(), json!(1));
+    assert_eq!(back, doc);
+    let extra: Presentation = serde_json::from_value(json!({ "language": "en", "future": 1, "steps": [] })).unwrap();
+    assert_eq!(extra.language, crate::shared::i18n::Locale::En);
+}
+
+#[test]
+fn a_refusal_names_its_message() {
+    assert_eq!(Refused::PhotoFull.said().key, "presentation-refused-photo-full");
+    assert_eq!(Refused::ReadOnly.said().key, "presentation-refused-read-only");
+}
+
+#[test]
+fn removing_a_step_keeps_the_others_and_an_unknown_one_is_refused() {
+    let mut p = with_places(&["a", "b", "c"]);
+    p.remove_step(1).unwrap();
+    assert_eq!(places(&p), ["a", "c"]);
+    assert_eq!(p.remove_step(2), Err(Refused::Unknown));
+    assert_eq!(places(&p), ["a", "c"]);
+}
+
+#[test]
+fn a_step_title_and_line_have_their_limits_and_a_refusal_changes_nothing() {
+    let mut p = with_places(&["a"]);
+    p.set_step_title(0, "Rachel").unwrap();
+    p.set_step_line(0, "Nine metres").unwrap();
+    assert_eq!(p.set_step_title(0, &"é".repeat(81)), Err(Refused::TooLong));
+    assert_eq!(p.set_step_line(0, &"é".repeat(201)), Err(Refused::TooLong));
+    assert_eq!(p.set_step_title(1, "x"), Err(Refused::Unknown));
+    assert_eq!(p.set_step_line(1, "x"), Err(Refused::Unknown));
+    assert_eq!((p.steps[0].title.as_str(), p.steps[0].line.as_str()), ("Rachel", "Nine metres"));
+    assert_eq!(p.set_step_title(0, &"é".repeat(80)), Ok(()));
+    assert_eq!(p.set_step_line(0, &"é".repeat(200)), Ok(()));
+}
+
+#[test]
+fn the_presenter_and_the_closing_have_their_limits() {
+    let mut p = Presentation::default();
+    assert_eq!(p.set_presenter(&"é".repeat(81)), Err(Refused::TooLong));
+    assert_eq!(p.set_presenter(&"é".repeat(80)), Ok(()));
+    assert_eq!(p.set_closing(&"é".repeat(201)), Err(Refused::TooLong));
+    assert_eq!(p.set_closing(&"é".repeat(200)), Ok(()));
+    assert_eq!(p.presenter.chars().count(), 80);
+    assert_eq!(p.closing.chars().count(), 200);
+}
+
+#[test]
+fn text_is_kept_trimmed() {
+    let mut p = with_places(&["a"]);
+    p.set_title("  Saint-Denis \n").unwrap();
+    p.set_step_line(0, " Nine metres ").unwrap();
+    assert_eq!(p.title, "Saint-Denis");
+    assert_eq!(p.steps[0].line, "Nine metres");
+    // Trimmed first: 80 characters with padding is allowed.
+    assert_eq!(p.set_title(&format!("  {}  ", "é".repeat(80))), Ok(()));
+}
+
+#[test]
+fn a_photo_is_added_once_to_a_step() {
+    let mut p = with_places(&["a"]);
+    p.add_photo(0, "p1").unwrap();
+    assert_eq!(p.add_photo(0, "p1"), Err(Refused::Duplicate));
+    assert_eq!(p.steps[0].photos, ["p1"]);
+}
+
+#[test]
+fn after_is_trimmed_blank_is_the_baseline_and_a_long_name_is_refused() {
+    let mut p = Presentation::default();
+    p.set_after(Some("  Plan B ")).unwrap();
+    assert_eq!(p.after.as_deref(), Some("Plan B"));
+    assert_eq!(p.set_after(Some(&"é".repeat(81))), Err(Refused::TooLong));
+    assert_eq!(p.after.as_deref(), Some("Plan B"));
+    p.set_after(Some("   ")).unwrap();
+    assert_eq!(p.after, None);
+    p.set_after(Some("Plan B")).unwrap();
+    p.set_after(None).unwrap();
+    assert_eq!(p.after, None);
+}
+
+#[test]
+fn an_empty_place_or_photo_id_is_refused() {
+    let mut p = Presentation::default();
+    assert_eq!(p.add_step(""), Err(Refused::Unknown));
+    assert_eq!(p.add_step("  "), Err(Refused::Unknown));
+    assert!(p.steps.is_empty());
+    p.add_step("a").unwrap();
+    assert_eq!(p.add_photo(0, ""), Err(Refused::Unknown));
+    assert_eq!(p.add_photo(0, " "), Err(Refused::Unknown));
+    assert!(p.steps[0].photos.is_empty());
+}
+
+fn store() -> (PresentationStore, Rc<MemoryStorage>) {
+    let (ports, _, storage) = test_ports();
+    (PresentationStore::new(ports.storage), storage)
+}
+
+/// `(pending, deleted)` of the presentation's sync entry.
+fn pending(storage: &MemoryStorage) -> Option<(bool, bool)> {
+    open(storage)?.entry(&Id::new(Kind::Presentation, RECORD)).map(|e| (e.pending, e.deleted))
+}
+
+/// Chooses `language` on a page in `page`.
+fn choose(s: &PresentationStore, page: Locale, language: Locale) {
+    let chosen = s.change_in(page, |p| {
+        p.language = language;
+        Ok(())
+    });
+    assert_eq!(chosen, Ok(()));
+}
+
+#[test]
+fn a_language_chosen_before_any_content_is_kept_here_and_marks_nothing() {
+    let cases: [(Locale, &[Locale]); 3] = [(Locale::FrCa, &[Locale::En]), (Locale::En, &[Locale::FrCa]), (Locale::FrCa, &[Locale::En, Locale::FrCa])];
+    for ((page, choices), damaged) in cases.iter().flat_map(|c| [(*c, false), (*c, true)]) {
+        let (s, storage) = store();
+        if damaged {
+            storage.remember(PRESENTATION_KEY, "not a document");
+        }
+        for language in choices {
+            choose(&s, page, *language);
+            assert_eq!(s.load().language, *language, "kept here");
+            assert_eq!((s.raw(), pending(&storage)), (None, None), "{page:?} {choices:?}, damaged: {damaged}");
+        }
+    }
+}
+
+#[test]
+fn a_field_this_build_does_not_know_is_content() {
+    let (s, storage) = store();
+    storage.remember(PRESENTATION_KEY, r#"{"version":1,"language":"fr","music":"calm"}"#);
+    assert_eq!(s.raw().map(|r| r["music"].clone()), Some(serde_json::json!("calm")));
+    choose(&s, Locale::En, Locale::En);
+    assert_eq!(pending(&storage), Some((true, false)));
+}
+
+#[test]
+fn a_presentation_with_content_that_is_emptied_is_marked_once() {
+    for language in [Locale::En, Locale::FrCa] {
+        let (s, storage) = store();
+        s.change_in(language, |p| p.set_title("A")).unwrap();
+        storage.remember(crate::sync::model::SYNC_KEY, "");
+        assert_eq!(s.change_in(language, |p| p.set_title("")), Ok(()));
+        assert_eq!((s.raw(), pending(&storage)), (None, Some((true, false))), "so the sync sends it as a removal");
+        storage.remember(crate::sync::model::SYNC_KEY, "");
+        choose(&s, language, if language == Locale::En { Locale::FrCa } else { Locale::En });
+        assert_eq!(pending(&storage), None, "blank to blank");
+    }
+}
+
+#[test]
+fn a_change_is_kept_and_marked() {
+    let (s, storage) = store();
+    assert!(s.is_usable() && s.load() == Presentation::default());
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("Saint-Denis")), Ok(()));
+    assert_eq!(s.load().title, "Saint-Denis");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&storage.recall(PRESENTATION_KEY).unwrap()).unwrap()["version"], 1);
+    assert_eq!(pending(&storage), Some((true, false)));
+    assert_eq!(s.change_in(Locale::En, |p| p.add_step("n7")), Ok(()));
+    assert_eq!(places(&s.load()), ["n7"]);
+}
+
+#[test]
+fn a_refused_edit_keeps_and_marks_nothing() {
+    let (s, storage) = store();
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title(&"x".repeat(81))), Err(Refused::TooLong));
+    assert_eq!((storage.recall(PRESENTATION_KEY), pending(&storage)), (None, None));
+}
+
+#[test]
+fn an_unchanged_write_marks_nothing() {
+    let (s, storage) = store();
+    s.change_in(Locale::En, |p| p.set_title("A")).unwrap();
+    storage.remember("cityloom-sync", "");
+    let before = storage.recall(PRESENTATION_KEY);
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |_| Ok(())), Ok(()));
+    assert_eq!((storage.recall(PRESENTATION_KEY), storage.recall("cityloom-sync").as_deref()), (before, Some("")));
+    let (blank, storage) = store();
+    assert_eq!(blank.change_in(Locale::En, |p| p.set_title("  ")), Ok(()));
+    assert_eq!((storage.recall(PRESENTATION_KEY), pending(&storage)), (None, None), "nothing blank is kept");
+}
+
+#[test]
+fn a_read_only_project_refuses_and_keeps_nothing() {
+    let (ports, _, storage) = test_ports();
+    let scoped: Rc<dyn Storage> = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
+    let s = PresentationStore::new(scoped);
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Err(Refused::ReadOnly));
+    assert!(storage.keys().is_empty(), "{:?}", storage.keys());
+}
+
+#[test]
+fn a_newer_document_is_neither_read_nor_written() {
+    let (s, storage) = store();
+    let newer = r#"{"version":2,"title":"From the future"}"#;
+    storage.remember(PRESENTATION_KEY, newer);
+    assert!(!s.is_usable());
+    assert_eq!(s.load(), Presentation::default());
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Err(Refused::Unusable));
+    assert!(!s.put_raw(json!({"version": 1})) && !s.remove_raw());
+    assert_eq!((storage.recall(PRESENTATION_KEY).as_deref(), s.raw()), (Some(newer), None));
+    assert_eq!((storage.recall(DAMAGED_KEY), pending(&storage)), (None, None));
+}
+
+#[test]
+fn a_damaged_document_is_copied_aside_once() {
+    let (s, storage) = store();
+    storage.remember(PRESENTATION_KEY, "not json");
+    assert!(!s.is_usable() && s.load() == Presentation::default());
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Ok(()));
+    assert_eq!(storage.recall(DAMAGED_KEY).as_deref(), Some("not json"));
+    assert!(s.is_usable());
+    storage.remember(PRESENTATION_KEY, r#"{"version":1,"title":5}"#);
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("B")), Ok(()));
+    assert_eq!(storage.recall(DAMAGED_KEY).as_deref(), Some("not json"), "the first copy stays");
+    assert_eq!(s.load().title, "B");
+}
+
+#[test]
+fn a_field_a_newer_build_adds_survives_a_change() {
+    let (s, storage) = store();
+    storage.remember(PRESENTATION_KEY, r#"{"version":1,"title":"A","theme":{"dark":true},"steps":[{"place":"n1","mood":"calm"}]}"#);
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("B")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_step_title(0, "Corner")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.add_step("n2")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.move_step(0, 1)), Ok(()));
+    let raw = s.raw().unwrap();
+    assert_eq!((raw["title"].clone(), raw["theme"].clone()), (json!("B"), json!({"dark": true})));
+    assert_eq!(s.load().steps[1].place, "n1");
+    assert_eq!((raw["steps"][1]["mood"].clone(), raw["steps"][1]["title"].clone()), (json!("calm"), json!("Corner")));
+}
+
+#[test]
+fn the_syncs_own_writes_are_never_marked_and_keep_the_record_as_it_came() {
+    let (s, storage) = store();
+    assert_eq!(s.raw(), None);
+    let body = json!({"version": 1, "language": "fr", "title": "De ailleurs", "theme": [1]});
+    assert!(s.put_raw(body.clone()));
+    assert_eq!((s.raw(), s.load().title.as_str(), pending(&storage)), (Some(body), "De ailleurs", None));
+    assert!(!s.put_raw(json!({"version": 2})) && !s.put_raw(json!("text")) && !s.put_raw(json!({"title": "no version"})));
+    assert!(s.remove_raw() && s.remove_raw());
+    assert_eq!((s.raw(), s.load(), pending(&storage)), (None, Presentation::default(), None));
+}
+
+#[test]
+fn a_write_the_storage_refuses_is_said_and_marks_nothing() {
+    let (s, storage) = store();
+    storage.refuse(PRESENTATION_KEY);
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Err(Refused::Unusable));
+    assert!(!s.put_raw(json!({"version": 1, "title": "A"})));
+    assert_eq!((storage.recall(PRESENTATION_KEY), pending(&storage)), (None, None));
+}
+
+#[test]
+fn a_damaged_document_that_cannot_be_copied_aside_is_not_written_over() {
+    let (s, storage) = store();
+    storage.remember(PRESENTATION_KEY, "not json");
+    storage.refuse(DAMAGED_KEY);
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Err(Refused::Unusable));
+    assert_eq!((storage.recall(PRESENTATION_KEY).as_deref(), pending(&storage)), (Some("not json"), None));
+}
+
+// ---- the panel's view-model ---------------------------------------------------------------
+
+/// A panel over the sample city, in `locale`, with what it said.
+fn panel_in(locale: Locale) -> (Rc<PanelVm>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>, CityStore) {
+    let (ports, announcer, storage) = test_ports();
+    let store = CityStore::sample(ports.storage.clone());
+    let city = store.clone();
+    let vm = PanelVm::new(ports, crate::i18n_for(locale), Rc::new(move || Some(city.open())));
+    (vm, announcer, storage, store)
+}
+
+fn panel() -> (Rc<PanelVm>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>, CityStore) {
+    panel_in(Locale::En)
+}
+
+/// The keys of the sample city's streets, in order.
+fn street_keys(store: &CityStore) -> Vec<String> {
+    let city = store.open();
+    (1..=city.view(0).edges.len() as u32).filter_map(|uid| city.street_key(uid)).collect()
+}
+
+fn said(vm: &PanelVm, said: &Said) -> String {
+    crate::shared::said::say_now(&vm.i18n(), Units::Metres, said)
+}
+
+#[test]
+fn adding_the_picked_place_makes_a_step_named_after_it() {
+    let (vm, announcer, _, store) = panel();
+    let key = street_keys(&store)[0].clone();
+    assert!(vm.add_place(&key));
+    let steps = vm.steps();
+    assert_eq!(steps.len(), 1);
+    assert_eq!((steps[0].index, steps[0].key.as_str(), steps[0].gone, steps[0].lacks_scenario), (0, key.as_str(), false, false));
+    let called = store.open().view(0).edges[0].called.clone();
+    assert_eq!(steps[0].place_name, called);
+    assert_eq!(announcer.take(), [format!("{} added to the presentation, place 1 of 1.", said(&vm, &called))]);
+    assert!(!vm.add_place(&key), "once only");
+    assert_eq!(announcer.take(), ["That place is already in the presentation."]);
+}
+
+#[test]
+fn a_junction_is_named_as_the_city_names_it() {
+    let (vm, _, _, store) = panel();
+    let city = store.open();
+    let node = city.view(0).nodes.iter().find(|n| n.junction && city.junction_key(n.uid).is_some()).map(|n| (n.uid, n.name.clone())).unwrap();
+    assert!(vm.add_place(&city.junction_key(node.0).unwrap()));
+    assert_eq!(vm.steps()[0].place_name, node.1);
+}
+
+#[test]
+fn a_place_that_cannot_be_kept_is_refused() {
+    let (vm, announcer, storage, _) = panel();
+    vm.add_picked(None);
+    assert_eq!(announcer.take(), [vm.i18n().tr_now("presentation-refused-unknown", &Args::new())]);
+    assert!(storage.recall(PRESENTATION_KEY).is_none());
+}
+
+#[test]
+fn moving_announces_the_new_position() {
+    let (vm, announcer, _, store) = panel();
+    let keys = street_keys(&store);
+    vm.add_place(&keys[0]);
+    vm.add_place(&keys[1]);
+    let first = vm.steps()[0].place_name.clone();
+    announcer.take();
+    assert!(vm.move_down(&keys[0]));
+    assert_eq!(announcer.take(), [format!("{} moved to place 2 of 2.", said(&vm, &first))]);
+    assert_eq!(vm.steps()[1].key, keys[0]);
+    assert!(vm.move_up(&keys[0]));
+    assert_eq!(announcer.take(), [format!("{} moved to place 1 of 2.", said(&vm, &first))]);
+    assert!(!vm.move_up(&keys[0]) && !vm.move_down(&keys[1]));
+    assert_eq!(announcer.take(), ["This place is already first.", "This place is already last."]);
+}
+
+#[test]
+fn removing_announces_and_names_the_step_that_takes_its_place() {
+    let (vm, announcer, _, store) = panel();
+    let keys = street_keys(&store);
+    for key in &keys[..3] {
+        vm.add_place(key);
+    }
+    let name = said(&vm, &vm.steps()[1].place_name);
+    announcer.take();
+    assert_eq!(vm.remove(&keys[1]), Some(Some(keys[2].clone())), "the step that moved up");
+    assert_eq!(announcer.take(), [format!("{name} removed from the presentation. 2 places left.")]);
+    assert_eq!(vm.remove(&keys[2]), Some(Some(keys[0].clone())), "else the one before");
+    assert_eq!(vm.remove(&keys[0]), Some(None), "none left");
+    announcer.take();
+    assert_eq!(vm.remove(&keys[0]), None, "nothing to remove");
+    assert_eq!(announcer.take().len(), 0, "a step no longer there is not announced");
+}
+
+#[test]
+fn a_gone_place_is_flagged_and_counted_out() {
+    let (vm, _, storage, store) = panel();
+    vm.add_place(&street_keys(&store)[0]);
+    vm.add_place("w999~n1~n2");
+    let steps = vm.steps();
+    assert_eq!((steps[0].gone, steps[1].gone, steps[1].lacks_scenario), (false, true, false));
+    assert_eq!(said(&vm, &steps[1].place_name), "A place no longer in the city");
+    assert_eq!(vm.gone_count(), 1);
+    assert_eq!(vm.gone_notice().as_deref(), Some("One place is no longer in the city. It is left out of the presentation."));
+    assert!(PresentationStore::new(storage).load().steps.len() == 2, "kept, to be removed by the person");
+}
+
+#[test]
+fn a_place_without_the_named_scenario_is_flagged() {
+    let (vm, _, _, store) = panel();
+    let keys = street_keys(&store);
+    store.change_street_scenarios(1, |s, base| s.create("Wider", base.clone())).unwrap();
+    vm.refresh();
+    vm.add_place(&keys[0]);
+    vm.add_place(&keys[1]);
+    assert_eq!(vm.after_choices(), ["Wider"]);
+    assert!(vm.steps().iter().all(|s| !s.lacks_scenario), "the baseline lacks nothing");
+    assert!(vm.set_after(Some("Wider")));
+    assert_eq!(vm.after().as_deref(), Some("Wider"));
+    assert_eq!(vm.steps().iter().map(|s| s.lacks_scenario).collect::<Vec<_>>(), [false, true]);
+    assert_eq!(vm.lacking_count(), 1);
+    assert_eq!(vm.lacking_notice().as_deref(), Some("One place has no scenario named Wider. It shows the design as it is now."));
+    vm.add_place(&keys[2]);
+    assert_eq!(vm.lacking_notice().as_deref(), Some("2 places have no scenario named Wider. They show the design as it is now."));
+    assert!(vm.set_after(Some("Gone plan")));
+    assert_eq!(vm.after_choices(), ["Wider", "Gone plan"], "a chosen name no place has stays chosen");
+}
+
+#[test]
+fn a_name_chosen_in_another_case_is_the_city_s_name() {
+    let (vm, _, storage, store) = panel();
+    store.change_street_scenarios(1, |s, base| s.create("Wider", base.clone())).unwrap();
+    PresentationStore::new(storage).change_in(Locale::En, |p| p.set_after(Some("WIDER"))).unwrap();
+    assert_eq!((vm.after().as_deref(), vm.after_choices()), (Some("Wider"), vec!["Wider".to_string()]));
+    vm.shown();
+    let shown = vm.clone();
+    let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+    let option = &h[h.find("<option value=\"Wider\"").expect("its option")..];
+    assert!(option[..option.find('>').unwrap()].contains("selected"), "{h}");
+}
+
+#[test]
+fn a_newer_presentation_is_said_to_be_unusable() {
+    let (vm, announcer, storage, _) = panel();
+    assert_eq!(vm.unusable_notice(), None);
+    storage.remember(PRESENTATION_KEY, r#"{"version":2}"#);
+    assert!(vm.unusable_notice().is_some());
+    assert!(!vm.set_title("A"));
+    assert_eq!(announcer.take(), [vm.i18n().tr_now("presentation-refused-unusable", &Args::new())]);
+}
+
+#[test]
+fn there_are_no_notices_when_nothing_is_wrong_and_a_refused_step_edit_says_why() {
+    let (vm, announcer, _, store) = panel();
+    let key = street_keys(&store)[0].clone();
+    vm.add_place(&key);
+    assert_eq!((vm.long_notice(), vm.gone_notice(), vm.lacking_notice()), (None, None, None));
+    announcer.take();
+    assert!(!vm.set_step_title(&key, &"a".repeat(81)) && !vm.set_step_line("w999~n1~n2", "x"));
+    assert_eq!(announcer.take(), ["That text is too long."], "a step no longer there is a silent no-op");
+}
+
+#[test]
+fn a_step_that_is_gone_or_lacks_the_scenario_says_so_and_the_ends_cannot_move_further() {
+    let (vm, _, _, store) = panel();
+    store.change_street_scenarios(1, |s, base| s.create("Wider", base.clone())).unwrap();
+    let keys = street_keys(&store);
+    vm.add_place(&keys[1]);
+    vm.add_place("w999~n1~n2");
+    assert!(vm.set_after(Some("Wider")));
+    vm.shown();
+    let shown = vm.clone();
+    let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+    assert!(h.contains("No longer in the city, so it is left out"), "{h}");
+    assert!(h.contains("Has no scenario named Wider"), "{h}");
+    assert_eq!(count(&h, "aria-disabled=\"true\""), 2, "the first cannot go up, the last cannot go down: {h}");
+    assert!(!h.contains("No places yet"), "{h}");
+}
+
+#[test]
+fn an_empty_presentation_says_how_to_add_a_place() {
+    let (vm, ..) = panel();
+    vm.shown();
+    let h = html(move || view! { <super::view::PresentationView vm=vm/> }.into_any());
+    assert!(h.contains("No places yet") && h.contains("Add to presentation"), "{h}");
+}
+
+#[test]
+fn the_fields_are_kept() {
+    let (vm, _, storage, store) = panel();
+    let key = street_keys(&store)[0].clone();
+    vm.add_place(&key);
+    assert!(vm.set_title(" Saint-Denis ") && vm.set_presenter("Ada") && vm.set_closing("Ask") && vm.set_language("fr"));
+    assert!(vm.set_step_title(&key, "Now") && vm.set_step_line(&key, "Calm"));
+    let p = PresentationStore::new(storage).load();
+    assert_eq!((p.title.as_str(), p.presenter.as_str(), p.closing.as_str(), p.language), ("Saint-Denis", "Ada", "Ask", Locale::FrCa));
+    assert_eq!((p.steps[0].title.as_str(), p.steps[0].line.as_str()), ("Now", "Calm"));
+    assert_eq!((vm.title(), vm.presenter(), vm.closing(), vm.language()), ("Saint-Denis".into(), "Ada".into(), "Ask".into(), "fr"));
+}
+
+#[test]
+fn read_only_changes_nothing_and_says_so() {
+    let (mut ports, announcer, storage) = test_ports();
+    PresentationStore::new(storage.clone()).change_in(Locale::En, |p| p.add_step("n1")).unwrap();
+    ports.storage = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
+    let kept = storage.keys();
+    let vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));
+    assert!(vm.read_only());
+    assert!(!vm.set_title("A") && !vm.set_presenter("A") && !vm.set_closing("A") && !vm.set_language("fr") && !vm.set_after(None));
+    assert!(!vm.set_step_title("n1", "A") && !vm.set_step_line("n1", "A") && !vm.add_place("n2") && !vm.move_up("n1") && !vm.move_down("n1"));
+    assert_eq!(vm.remove("n1"), None);
+    let said = announcer.take();
+    assert_eq!(said.len(), 11);
+    assert!(said.iter().all(|s| s == "This design is open read-only: nothing can be changed."), "{said:?}");
+    assert_eq!(storage.keys(), kept);
+}
+
+#[test]
+fn six_places_warn() {
+    let (vm, _, _, store) = panel();
+    for key in &street_keys(&store)[..5] {
+        vm.add_place(key);
+    }
+    assert!(!vm.warns_length());
+    vm.add_place("w999~n1~n2");
+    assert!(vm.warns_length());
+    assert_eq!(vm.long_notice().as_deref(), Some("More than 5 places: the talk may run long."));
+}
+
+#[test]
+fn a_city_without_roads_flags_nothing() {
+    let (ports, ..) = test_ports();
+    let vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));
+    vm.add_place("n1");
+    assert_eq!((vm.steps()[0].gone, vm.steps()[0].lacks_scenario), (false, false));
+}
+
+#[test]
+fn the_present_link_names_the_project_and_keeps_read_only() {
+    let (mut ports, ..) = test_ports();
+    let scoped = ScopedStorage::new(ports.storage.clone(), "p1").only_to_read();
+    ports.storage = Rc::new(scoped);
+    let vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));
+    assert_eq!(vm.present_href(), "present.html?project=p1&view=1");
+}
+
+#[test]
+fn the_city_row_counts_the_places() {
+    let (vm, _, _, store) = panel();
+    assert_eq!(vm.summary(), "None yet");
+    vm.add_place(&street_keys(&store)[0]);
+    assert_eq!(vm.summary(), "One place");
+    let (fr, ..) = panel_in(Locale::FrCa);
+    assert_eq!(fr.summary(), "Aucun lieu pour l’instant");
+}
+
+/// The stored presentation changed behind the panel, as another tab does it.
+fn behind(storage: &Rc<MemoryStorage>, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) {
+    PresentationStore::new(storage.clone()).change_in(Locale::En, edit).unwrap();
+}
+
+#[test]
+fn a_press_on_a_row_drawn_before_another_change_acts_on_that_place_or_on_none() {
+    let (vm, announcer, storage, store) = panel();
+    let keys = street_keys(&store);
+    for key in &keys[..3] {
+        vm.add_place(key);
+    }
+    let drawn = vm.steps();
+    announcer.take();
+    let kept = || PresentationStore::new(storage.clone()).load().steps.iter().map(|s| (s.place.clone(), s.title.clone())).collect::<Vec<_>>();
+
+    // another tab turns the order about: c, a, b
+    behind(&storage, |p| p.move_step(2, 0));
+    assert!(vm.set_step_title(&drawn[0].id, "Mine"));
+    assert_eq!(kept()[1], (keys[0].clone(), "Mine".to_string()), "the title goes to its own place");
+    assert!(vm.move_down(&drawn[0].id));
+    assert_eq!(kept().iter().map(|s| s.0.clone()).collect::<Vec<_>>(), [keys[2].clone(), keys[1].clone(), keys[0].clone()]);
+    assert_eq!(announcer.take().len(), 1);
+    assert!(vm.remove(&drawn[1].id).is_some());
+    assert_eq!(kept().iter().map(|s| s.0.clone()).collect::<Vec<_>>(), [keys[2].clone(), keys[0].clone()]);
+    announcer.take();
+
+    // the other tab removes a place this one still draws
+    behind(&storage, |p| p.remove_step(0));
+    let before = kept();
+    assert!(!vm.move_up(&drawn[2].id) && !vm.move_down(&drawn[2].id) && !vm.set_step_line(&drawn[2].id, "x"));
+    assert_eq!(vm.remove(&drawn[2].id), None);
+    assert_eq!(kept(), before, "nothing else is touched");
+    assert_eq!(announcer.take(), Vec::<String>::new(), "and no wrong step is named");
+    assert_eq!(vm.steps().len(), 1, "the panel shows what is kept");
+}
+
+#[test]
+fn a_new_presentation_takes_the_page_s_language() {
+    let (vm, _, storage, store) = panel_in(Locale::FrCa);
+    let kept = || PresentationStore::new(storage.clone()).load().language;
+    assert_eq!(vm.language(), "fr", "nothing is kept yet");
+    assert!(storage.recall(PRESENTATION_KEY).is_none());
+    vm.add_place(&street_keys(&store)[0]);
+    assert_eq!((vm.language(), kept()), ("fr", Locale::FrCa));
+    // removed by the sync, it is new again
+    assert!(PresentationStore::new(storage.clone()).remove_raw());
+    assert_eq!(vm.language(), "fr");
+    assert!(vm.set_title("Talk"));
+    assert_eq!(kept(), Locale::FrCa);
+}
+
+#[test]
+fn a_language_chosen_first_of_all_is_kept() {
+    let (vm, _, storage, _) = panel_in(Locale::FrCa);
+    assert!(vm.set_language("en"));
+    assert_eq!(vm.language(), "en");
+    assert_eq!(PresentationStore::new(storage).load().language, Locale::En);
+}
+
+#[test]
+fn an_existing_presentation_keeps_its_own_language() {
+    let (vm, _, storage, store) = panel_in(Locale::FrCa);
+    behind(&storage, |p| p.set_title("Talk"));
+    assert_eq!(vm.language(), "en");
+    vm.add_place(&street_keys(&store)[0]);
+    assert_eq!(PresentationStore::new(storage.clone()).load().language, Locale::En);
+    // emptied by hand it is still the one that was
+    assert!(vm.set_title("") && vm.remove(&street_keys(&store)[0]).is_some());
+    assert_eq!(vm.language(), "en");
+}
+
+#[test]
+fn the_list_keeps_its_role_and_read_only_locks_the_controls() {
+    let page = |read_only: bool| {
+        let (mut ports, _, storage) = test_ports();
+        PresentationStore::new(storage.clone()).change_in(Locale::En, |p| p.add_step("n1")).unwrap();
+        if read_only {
+            // `first` keeps its records under the bare keys only when unscoped, so write the scoped one too
+            let own = ScopedStorage::new(ports.storage.clone(), "p1");
+            PresentationStore::new(Rc::new(own)).change_in(Locale::En, |p| p.add_step("n1")).unwrap();
+            ports.storage = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
+        }
+        let vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));
+        vm.shown();
+        html(move || view! { <super::view::PresentationView vm=vm/> }.into_any())
+    };
+    let h = page(false);
+    assert!(h.contains("role=\"list\""), "{h}");
+    assert!(!h.contains("read-only-controls"), "{h}");
+    let h = page(true);
+    // the settings, and the step's fields and buttons
+    assert_eq!(count(&h, "class=\"read-only-controls\""), 2, "{h}");
+    for control in ["id=\"presentation-language\"", "id=\"presentation-after\"", "id=\"presentation-remove-n1\""] {
+        let at = h.find(control).unwrap_or_else(|| panic!("{control}: {h}"));
+        let open = h[..at].rfind("<fieldset disabled").expect("inside a locked fieldset");
+        assert!(!h[open..at].contains("</fieldset>"), "{control}: {h}");
+    }
+}
+
+#[test]
+fn both_languages_have_the_same_messages() {
+    assert_eq!(crate::shared::i18n::tests::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
+}
+
+// ---- the panel ------------------------------------------------------------------------------
+
+#[test]
+fn every_control_has_a_name_and_the_list_is_a_list() {
+    let (vm, _, _, store) = panel();
+    let keys = street_keys(&store);
+    vm.add_place(&keys[0]);
+    vm.add_place(&keys[1]);
+    vm.shown();
+    let shown = vm.clone();
+    let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+    let names: Vec<String> = vm.steps().iter().map(|s| said(&vm, &s.place_name)).collect();
+    for (i, name) in names.iter().enumerate() {
+        for word in ["Move up", "Move down", "Remove"] {
+            let label = format!("aria-label=\"{word}: place {}, {name}\"", i + 1);
+            assert!(h.contains(&label), "{label} in {h}");
+        }
+        for field in ["Title", "Line"] {
+            assert!(h.contains(&format!(">{field} for place {}, {name}</label>", i + 1)), "{field} {i} in {h}");
+        }
+    }
+    let list = &h[h.find("<ol").expect("an ordered list")..h.find("</ol>").unwrap()];
+    assert!(list.contains("aria-labelledby=\"presentation-list-heading\""));
+    assert_eq!(count(list, "<li"), 2);
+    for id in ["presentation-title", "presentation-presenter", "presentation-closing", "presentation-language", "presentation-after"] {
+        assert!(h.contains(&format!("for=\"{id}\"")) && h.contains(&format!("id=\"{id}\"")), "{id} labelled");
+    }
+    assert!(!h.contains("present.html"), "no link to the page that is not there yet: {h}");
+    assert!(!h.contains("presentation-long"), "two places do not warn");
+}
+
+#[test]
+fn the_panel_draws_nothing_until_its_level_is_shown() {
+    let (vm, ..) = panel();
+    let shown = vm.clone();
+    let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+    assert!(!h.contains("presentation-title"), "{h}");
+}
+
+#[test]
+fn a_newer_presentation_says_it_cannot_be_changed_here() {
+    for (locale, words) in [
+        (Locale::En, "This presentation was made by a newer version of CityLoom, so it cannot be changed here."),
+        (Locale::FrCa, "Cette présentation vient d’une version plus récente de CityLoom\u{a0}: elle ne peut pas être modifiée ici."),
+    ] {
+        let (vm, _, storage, _) = panel_in(locale);
+        storage.remember(PRESENTATION_KEY, r#"{"version":2}"#);
+        assert_eq!((vm.unusable_notice().as_deref(), vm.damaged_notice()), (Some(words), None));
+    }
+}
+
+#[test]
+fn a_damaged_presentation_says_so_until_the_next_change() {
+    let (vm, _, storage, _) = panel();
+    assert_eq!(vm.damaged_notice(), None);
+    storage.remember(PRESENTATION_KEY, "not json");
+    vm.shown();
+    let words = "The presentation kept here could not be read; a new one starts with your next change.";
+    assert_eq!((vm.damaged_notice().as_deref(), vm.unusable_notice()), (Some(words), None));
+    let shown = vm.clone();
+    let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+    assert!(h.contains(words), "{h}");
+    assert!(vm.set_title("A"));
+    assert_eq!(vm.damaged_notice(), None);
+}
+
+#[test]
+fn the_words_of_a_presentation_say_their_language() {
+    let (vm, _, _, store) = panel();
+    vm.add_place(&street_keys(&store)[0]);
+    vm.shown();
+    for language in ["en", "fr"] {
+        assert!(vm.set_language(language));
+        let shown = vm.clone();
+        let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+        for (code, name) in [("en", "English"), ("fr", "Français")] {
+            let at = h.find(&format!(">{name}</option>")).or_else(|| h.find(&format!(">{name}<!"))).unwrap_or_else(|| panic!("{name}: {h}"));
+            let tag = &h[h[..at].rfind("<option").unwrap()..at];
+            assert!(tag.contains(&format!("lang=\"{code}\"")), "{tag}");
+        }
+        let inputs: Vec<&str> = h.match_indices("<input").map(|(at, _)| &h[at..at + h[at..].find('>').unwrap()]).collect();
+        assert_eq!(inputs.len(), 5, "title, presenter, closing and the step's two: {h}");
+        for input in inputs {
+            assert!(input.contains(&format!("lang=\"{language}\"")), "{language}: {input}");
+        }
+    }
+}
+
+#[test]
+fn a_change_of_this_device_s_that_a_later_one_replaced_is_said() {
+    use crate::sync::model::{Change, Origin};
+    for (project, key) in [(None, "current"), (Some("p1"), "p1:current")] {
+        crate::sync::hub::reset();
+        let (mut ports, announcer, _) = test_ports();
+        if let Some(project) = project {
+            ports.storage = Rc::new(ScopedStorage::new(ports.storage, project));
+        }
+        let _vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));
+        let change = |kind, key: &str, origin| Change { id: Id::new(kind, key), origin };
+        crate::sync::hub::publish(&[
+            change(Kind::Presentation, key, Origin::Remote),
+            change(Kind::Presentation, "p2:current", Origin::Replaced),
+            change(Kind::Street, key, Origin::Replaced),
+        ]);
+        assert!(announcer.take().is_empty(), "nothing of this one's was lost");
+        crate::sync::hub::publish(&[change(Kind::Presentation, key, Origin::Replaced)]);
+        assert_eq!(announcer.take(), ["Your change to the presentation was replaced by a later one."], "{project:?}");
+    }
+}
+
+#[test]
+fn an_unknown_field_with_no_value_is_not_content() {
+    let (s, storage) = store();
+    storage.remember(PRESENTATION_KEY, r#"{"version":1,"language":"fr","music":null}"#);
+    assert_eq!(s.raw(), None);
+    choose(&s, Locale::En, Locale::En);
+    assert_eq!(pending(&storage), None);
+}

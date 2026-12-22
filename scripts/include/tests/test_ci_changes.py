@@ -941,6 +941,13 @@ class Pipelines(unittest.TestCase):
                 self.assertIn("scripts/ci/image_versions.py", text)
                 self.assertIn("toolchain: ${{ steps.versions.outputs.rust }}", text)
 
+    def test_sonar_skips_the_runs_that_get_no_token(self):
+        # GitHub gives the repository's secrets neither to a fork's pull request nor to a run Dependabot started.
+        condition = re.search(r"^    if: (.*(?:\n      .*)*)", self.jobs("sonar.yml")["sonar"], re.M)
+        self.assertIsNotNone(condition)
+        self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", condition.group(1))
+        self.assertIn("github.actor != 'dependabot[bot]'", condition.group(1))
+
     def test_the_images_workflow_alone_writes_packages(self):
         # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
         images = self.text("images.yml")

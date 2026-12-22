@@ -208,4 +208,4 @@ ne couvre, ce palier et le numéro de son billet.
   se font à la main.
 - Clippy n’est jamais rendu bloquant dans l’intégration continue : seul SonarCloud l’exécute, avec
   `--cap-lints warn`.
-- Une demande de fusion venant d’une bifurcation ne reçoit aucune analyse SonarCloud.
+- Une demande de fusion venant d’une bifurcation ou de Dependabot ne reçoit aucune analyse SonarCloud.

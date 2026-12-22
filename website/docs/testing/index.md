@@ -192,4 +192,4 @@ of the gap's issue.
 - Real sign-in providers are never exercised end to end: the specs use the fake provider, and the
   [manual checks](../getting-started.md#manual-checks-once-per-provider) are done by hand.
 - Clippy is never denied in CI: only SonarCloud runs it, with `--cap-lints warn`.
-- A pull request from a fork gets no SonarCloud analysis.
+- A pull request from a fork or from Dependabot gets no SonarCloud analysis.

@@ -7,7 +7,7 @@ use std::str::FromStr;
 
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 
-/// The `.rs` files of `account`, `archive`, `map`, `place`, `junction`, `city`, `restriction`, `sync`, `project`, `timeline`, `standards` and `share` that are not in `MIGRATED`, and why. Every other
+/// The `.rs` files of `account`, `archive`, `map`, `place`, `junction`, `city`, `restriction`, `sync`, `project`, `timeline`, `standards`, `share` and `presentation` that are not in `MIGRATED`, and why. Every other
 /// one is, and a test fails on a file of these slices that is in neither list, so a new file is scanned from
 /// the day it is added.
 const LEFT_OUT: &[(&str, &str)] = &[
@@ -25,6 +25,8 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("src/project/copies.rs", "storage keys and persistence of the copies of shared designs; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/timeline/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/timeline/tests.rs", "test-only"),
+    ("src/presentation/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("src/presentation/tests.rs", "test-only"),
     ("src/standards/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/standards/tests.rs", "test-only"),
     ("src/archive/tests.rs", "test-only"),
@@ -40,6 +42,11 @@ const LEFT_OUT: &[(&str, &str)] = &[
 
 const MIGRATED: &[(&str, &str)] = &[
     // Files are added here as their task completes.
+    ("src/presentation/mod.rs", include_str!("presentation/mod.rs")),
+    ("src/presentation/model.rs", include_str!("presentation/model.rs")),
+    ("src/presentation/text.rs", include_str!("presentation/text.rs")),
+    ("src/presentation/view.rs", include_str!("presentation/view.rs")),
+    ("src/presentation/vm.rs", include_str!("presentation/vm.rs")),
     ("src/archive/mod.rs", include_str!("archive/mod.rs")),
     ("src/archive/model.rs", include_str!("archive/model.rs")),
     ("src/archive/text.rs", include_str!("archive/text.rs")),
@@ -713,6 +720,15 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("map-path-slot", "the id of the map page's slot the details' path mounts into, not a message"),
     ("map-check", "the id of the network check's level of the map's details"),
     ("map-check-slot", "the id of the slot of the map page the network check shown mounts into"),
+    ("presentation-list-heading", "the id of the panel's list heading, which takes the focus when the last step goes"),
+    ("step-title", "what names a step's title field among the step's elements"),
+    ("step-line", "what names a step's line field among the step's elements"),
+    ("presentation-gone-notice", "the class of the notice for places no longer in the city"),
+    ("presentation-lacking-notice", "the class of the notice for places without the scenario chosen"),
+    ("map-presentation", "the id of the map page's presentation level"),
+    ("map-presentation-row-slot", "the id of the map page's element the city's presentation row is mounted into"),
+    ("presentation-slot", "the id of the map page's element the panel is mounted into"),
+    ("map-go-presentation", "the id of the city's row to the presentation, which go_row is given"),
     ("map-go-areas", "the id of the city's row to the area rules, which go_row is given"),
     ("map-go-changes", "the id of the city's row to the changes, which go_row is given"),
     ("map-go-selection", "the id of the city's row to the selected streets, which go_row is given"),
@@ -970,7 +986,8 @@ fn rust_files(dir: &std::path::Path, out: &mut Vec<String>) {
 #[test]
 fn every_file_of_the_translated_slices_is_scanned_or_left_out_with_a_reason() {
     let mut files = Vec::new();
-    for slice in ["account", "archive", "map", "place", "junction", "city", "restriction", "sync", "project", "timeline", "standards", "share"] {
+    for slice in ["account", "archive", "map", "place", "junction", "city", "restriction", "sync", "project", "timeline", "standards", "share", "presentation"]
+    {
         rust_files(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src").join(slice), &mut files);
     }
     let unlisted: Vec<_> = files.iter().filter(|f| !MIGRATED.iter().chain(LEFT_OUT).any(|(name, _)| name == f)).collect();

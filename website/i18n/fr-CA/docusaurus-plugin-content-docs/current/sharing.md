@@ -22,7 +22,8 @@ Sur la page d’accueil, choisissez **Partager** dans la rangée d’un projet. 
 - **Supprimer le lien** supprime la copie partagée du serveur avant son expiration. Quiconque ouvre le lien ensuite
   apprend que la personne qui l’a partagé l’a supprimé.
 - Un compte peut avoir au plus 50 liens qui fonctionnent encore et créer au plus 100 liens en 24 heures (les liens
-  supprimés comptent aussi), et une copie partagée pèse au plus 1 Mo.
+  supprimés comptent aussi), et une copie partagée pèse au plus 1 Mo, présentation comprise : un projet plus lourd
+  n’est pas partagé, et n’est jamais tronqué.
 
 ## Ouvrir un lien
 
@@ -33,7 +34,7 @@ n’apparaît pas parmi vos projets, n’est jamais envoyée au serveur avec vot
 même lien. Un navigateur conserve au plus dix de ces copies; la plus ancienne part en premier.
 
 Pour modifier un aménagement partagé, choisissez **Modifier une copie** dans l’avis sous la barre du haut. Aucun compte n’est nécessaire : l’aménagement devient un nouveau projet à vous, avec le même nom, la même
-zone, les mêmes modifications et les mêmes règles de zone, affiché sur la page d’accueil et synchronisé avec votre
+zone, les mêmes modifications, les mêmes règles de zone et la même présentation, affiché sur la page d’accueil et synchronisé avec votre
 travail comme tout autre projet, et la page propose **Ouvrir votre copie**. Votre projet est indépendant : ce que vous y
 changez n’atteint jamais l’aménagement partagé, la personne qui l’a créé ni quiconque ouvre le lien, et rouvrir le lien
 remplace la copie en lecture seule, pas votre projet.
@@ -46,7 +47,7 @@ refusé la copie.
 ## Confidentialité et conservation
 
 - **Ce qui est partagé** : un instantané du projet entier au moment où le lien a été créé : son nom, sa zone, les
-  modifications de ses rues et de ses jonctions, et ses règles de zone. Ni sa chronologie, ni rien de votre compte, de
+  modifications de ses rues et de ses jonctions, ses règles de zone et sa présentation. Ni sa chronologie, ni rien de votre compte, de
   vos réglages ou de vos autres projets. Les modifications apportées au projet ensuite ne sont pas dans le lien : créez-en
   un nouveau pour les partager.
 - **Qui peut le consulter** : quiconque a le lien, et personne d’autre. Le secret du lien (256 bits aléatoires) se trouve

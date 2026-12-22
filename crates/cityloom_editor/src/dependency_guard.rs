@@ -53,8 +53,23 @@ const ROOT: &str = "lib.rs";
 const SHARED: &str = "shared";
 
 /// The slices: every folder of `src/` but `shared`.
-const SLICES: &[&str] =
-    &["account", "archive", "city", "junction", "map", "place", "project", "restriction", "share", "shell", "standards", "street", "sync", "timeline"];
+const SLICES: &[&str] = &[
+    "account",
+    "archive",
+    "city",
+    "junction",
+    "map",
+    "place",
+    "presentation",
+    "project",
+    "restriction",
+    "share",
+    "shell",
+    "standards",
+    "street",
+    "sync",
+    "timeline",
+];
 
 /// Any slice of `SLICES`, as an entry's `by` or as the first component of its `uses`.
 const ANY: &str = "*";
@@ -170,6 +185,12 @@ const ALLOWED: &[Entry] = &[
         uses: &["timeline::store"],
         why: "A project's milestones are among its records, which the sync carries and deleting the project blanks.",
     },
+    Entry {
+        by: &["project/store.rs", "sync/local.rs"],
+        uses: &["presentation::store"],
+        why: "The sync and a project's deletion read and write the presentation as they do the milestones.",
+    },
+    Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.

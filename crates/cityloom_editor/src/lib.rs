@@ -11,6 +11,7 @@ pub mod city;
 pub mod junction;
 pub mod map;
 pub mod place;
+pub mod presentation;
 pub mod project;
 pub mod restriction;
 pub mod share;
@@ -118,6 +119,36 @@ pub fn mount_projects() -> HomePage {
     let links = std::rc::Rc::new(share::links::ProjectShares::new(ports.clone()));
     project::mount_list(ports, i18n.clone(), links);
     HomePage(i18n)
+}
+
+use map::MapPage;
+
+/// The presentation panel as the map reaches it.
+struct PanelOnMap(std::rc::Rc<presentation::vm::PanelVm>);
+
+impl map::vm::PresentationPanel for PanelOnMap {
+    fn shown(&self) {
+        self.0.shown();
+    }
+
+    fn add(&self, key: Option<&str>) {
+        self.0.shown();
+        self.0.add_picked(key);
+    }
+
+    fn summary(&self) -> String {
+        self.0.summary()
+    }
+}
+
+#[wasm_bindgen]
+impl MapPage {
+    /// Draws the presentation panel into the map's details and lets the map lead to it and add the place shown.
+    /// `web/map.js` calls it once the page's shell is bound.
+    pub fn bind_presentation(&self) {
+        let (ports, i18n) = self.parts();
+        self.set_presentation(std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n))));
+    }
 }
 
 /// The timeline page as its script sees it: the milestones of the project it is opened in (`timeline`).
@@ -333,6 +364,7 @@ const RESOURCES: &[shared::i18n::Resources] = &[
     timeline::RESOURCES,
     share::RESOURCES,
     standards::RESOURCES,
+    presentation::RESOURCES,
 ];
 
 /// The words of the app in `locale`.

@@ -1822,6 +1822,32 @@ body.map-page {
 .map-go {
   margin: 4px 0;
 }
+/* The presentation panel (`presentation/view.rs`): its places, one below the other, each with what moves it. */
+.presentation-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.presentation-step {
+  padding: 8px 0;
+  border-top: 1px solid var(--rule);
+}
+.presentation-place {
+  margin: 0 0 6px;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.presentation-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.presentation-buttons .btn[aria-disabled="true"] {
+  color: var(--ink-3);
+}
+#presentation-slot .form-field {
+  margin-bottom: 10px;
+}
 /* Under the city's rows: what a press on the map does. */
 .map-city-hint {
   margin: 12px 0 4px;

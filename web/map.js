@@ -23,3 +23,5 @@ if (!page) await new Promise(() => {});
 page.mount_shell();
 // The shell makes the Share menu's Download report item when it mounts, so it is bound after.
 page.bind_report();
+// The presentation panel, in the details, and the map's way to it.
+page.bind_presentation();

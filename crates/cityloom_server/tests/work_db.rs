@@ -462,3 +462,25 @@ async fn migration_0004_applies_over_0003_rows_and_leaves_them_readable(pool: Pg
     assert_eq!(r.push(user, vec![put(Kind::Milestone, "m1", 0, 2, "{}")], t(10)).await.unwrap().items[0].verdict, Verdict::Accepted);
     assert!(sqlx::query(insert).bind(user).bind("bogus").execute(&pool).await.is_err(), "the check still refuses other kinds");
 }
+
+#[sqlx::test]
+async fn presentation_and_photo_kinds_are_accepted(pool: PgPool) {
+    let r = repo(pool);
+    let user = storing(&r, "a").await;
+    assert_eq!((Kind::parse("presentation"), Kind::parse("photo")), (Some(Kind::Presentation), Some(Kind::Photo)));
+    assert_eq!((Kind::Presentation.as_str(), Kind::Photo.as_str()), ("presentation", "photo"));
+    let pushed = r
+        .push(
+            user,
+            vec![put(Kind::Presentation, "current", 0, 1, "{\"version\":1}"), put(Kind::Photo, "p-0123456789ab:ph-0123456789ab", 0, 1, "{\"jpeg\":\"AA==\"}")],
+            t(10),
+        )
+        .await
+        .unwrap();
+    assert!(pushed.items.iter().all(|item| item.verdict == Verdict::Accepted));
+    let pulled = r.pull(user, Ask::first(0), t(10)).await.unwrap();
+    let mut got: Vec<_> = pulled.records.iter().map(|rec| (rec.id.kind, rec.id.key.as_str(), rec.unreadable)).collect();
+    got.sort();
+    assert_eq!(got, [(Kind::Presentation, "current", false), (Kind::Photo, "p-0123456789ab:ph-0123456789ab", false)]);
+    assert_eq!(text(&pulled.records[0].body), "{\"version\":1}");
+}

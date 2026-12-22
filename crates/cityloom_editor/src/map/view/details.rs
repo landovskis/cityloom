@@ -2,7 +2,8 @@
 //! (`#map-city`: whether it works, the goal, a row per network check, and rows to the area rules, the selected streets
 //! and the changes), the place a press shows (`#map-place`), the area rules (`#map-areas`), a network check
 //! (`#map-check`, `network_view::NetworkCheckPane`), the selected streets (`#map-selection`) or the places changed
-//! (`#map-changes`). A first press on a place shows it here (`MapVm::pick`); a second press on it, or Open (a link to
+//! (`#map-changes`) or the project's presentation (`#map-presentation`, mounted by `lib.rs` into
+//! `#presentation-slot`). A first press on a place shows it here (`MapVm::pick`); a second press on it, or Open (a link to
 //! the address of its row, `picked_row`), opens its editor. The city's rows to the other levels are `AreasRow`,
 //! `SelectionRow` and `ChangesRow`, each a `go_row`.
 
@@ -52,7 +53,7 @@ pub(crate) fn reveal(vm: Bound<MapVm>) {
 }
 
 /// The page's element of each level, and whether it is the level `level`.
-fn levels(level: &MapLevel) -> [(&'static str, bool); 6] {
+fn levels(level: &MapLevel) -> [(&'static str, bool); 7] {
     [
         ("map-city", *level == MapLevel::City),
         ("map-place", matches!(level, MapLevel::Place(_))),
@@ -60,10 +61,12 @@ fn levels(level: &MapLevel) -> [(&'static str, bool); 6] {
         ("map-check", matches!(level, MapLevel::Check(_))),
         ("map-selection", *level == MapLevel::Selection),
         ("map-changes", *level == MapLevel::Changes),
+        ("map-presentation", *level == MapLevel::Presentation),
     ]
 }
 
-/// The path: City, or City › the level shown (a place, Area rules, a network check, Selected streets). It also shows
+/// The path: City, or City › the level shown (a place, Area rules, a network check, Selected streets, the
+/// presentation). It also shows
 /// the level it names and hides the others. While an outline is drawn or named the city is not a step back: Finish, Save or Cancel come first.
 #[component]
 pub fn MapPath(vm: Rc<MapVm>) -> impl IntoView {
@@ -96,6 +99,7 @@ pub fn MapPath(vm: Rc<MapVm>) -> impl IntoView {
             MapLevel::Check(id) => Some(vm.with(|v| v.check_label(&id))),
             MapLevel::Selection => Some(vm.with(|v| v.word("sel-heading"))),
             MapLevel::Changes => Some(vm.with(|v| v.word("map-changes-heading"))),
+            MapLevel::Presentation => Some(vm.with(|v| v.word("presentation-heading"))),
         };
         match here {
             None => view! {
@@ -154,6 +158,12 @@ pub fn ChangesRow(vm: Rc<MapVm>) -> impl IntoView {
 #[component]
 pub fn SelectionRow(vm: Rc<MapVm>) -> impl IntoView {
     go_row(Bound::new(vm), "map-go-selection", "sel-heading", MapVm::selection_summary, MapVm::show_selected_streets)
+}
+
+/// The city's row to the presentation: how many places it holds.
+#[component]
+pub fn PresentationRow(vm: Rc<MapVm>) -> impl IntoView {
+    go_row(Bound::new(vm), "map-go-presentation", "presentation-heading", MapVm::presentation_summary, MapVm::show_presentation)
 }
 
 /// The city's row to the area rules: how many there are, and how many streets break them.
@@ -226,6 +236,14 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
                 </button>
             }
         });
+        // adding changes the project, so a read-only page does not offer it
+        let add = (!vm.with(|v| v.read_only())).then(|| {
+            view! {
+                <button type="button" class="btn" id="map-add-to-presentation" on:click=move |_| { vm.with(|v| v.add_to_presentation()); focus_current(); }>
+                    {move || vm.with(|v| v.word("map-add-to-presentation"))}
+                </button>
+            }
+        });
         view! {
             <div class="insp-head"><div><h2 class="insp-name">{name}</h2><p class="insp-sub">{sub}</p></div></div>
             <section class="insp-sec">{checks}</section>
@@ -234,6 +252,7 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
             <div class="map-place-actions">
                 <a class="btn btn--primary" id="map-open-place" href=row.href.clone()>{open}</a>
                 {select}
+                {add}
             </div>
         }
         .into_any()

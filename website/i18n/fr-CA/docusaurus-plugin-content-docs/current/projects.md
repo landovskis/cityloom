@@ -7,8 +7,8 @@ sidebar_position: 2
 # Projets
 
 Votre travail dans CityLoom est conservé dans des projets. Un projet a un nom et une région métropolitaine : sa carte
-montre des rues et des jonctions de cette région, et ses modifications de rues, ses modifications de jonctions et ses règles de zone
-n’appartiennent qu’à lui. Deux projets peuvent modifier la même rue de deux façons différentes.
+montre des rues et des jonctions de cette région, et ses modifications de rues, ses modifications de jonctions, ses règles de zone
+et sa présentation n’appartiennent qu’à lui. Deux projets peuvent modifier la même rue de deux façons différentes.
 
 ## La liste des projets
 
@@ -56,4 +56,6 @@ Le travail qu’une version antérieure de CityLoom a stocké sur le serveur app
 ## L’archive de conception
 
 **Exporter la conception**, sur la page Compte, enregistre le travail du projet que vous avez ouvert en dernier.
-**Importer une conception** ajoute le travail d’une archive à ce projet.
+**Importer une conception** ajoute le travail d’une archive à ce projet. L’archive contient aussi la présentation du
+projet; si cet appareil en a déjà une différente, elle suit le même choix que les lieux qui diffèrent : **Garder les
+miens** ou **Utiliser ceux de l’archive**.

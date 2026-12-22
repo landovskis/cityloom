@@ -1,6 +1,6 @@
-//! The portable design archive: one JSON document that carries a person's design work (the street and junction edits
-//! and the area rules) out of a browser and into another, with the rules of reading one safely. No I/O of its own: it
-//! reads and writes through the `Storage` port, and everything it refuses it says as `Said` data.
+//! The portable design archive: one JSON document that carries a person's design work (the street and junction edits,
+//! the area rules and the presentation) out of a browser and into another, with the rules of reading one safely. No I/O
+//! of its own: it reads and writes through the `Storage` port, and everything it refuses it says as `Said` data.
 //!
 //! **The format** (`format_version` 1; UNVERIFIED, decided for issue #74 and not reviewed against any outside
 //! convention):
@@ -9,12 +9,14 @@
 //! { "kind": "cityloom-design", "format_version": 1, "app_version": "0.44.0", "created_at": "2026-10-31T12:00:00.000Z",
 //!   "source": { "area_key": "45.5230,-73.5810", "tile_checksum": "…+i7", "importer_version": 7 },
 //!   "area": "area=45.5230,-73.5810&name=Plateau", "edits": { …the `cityloom-edits` document… },
-//!   "restrictions": { …the `cityloom-restrictions` document… } }
+//!   "restrictions": { …the `cityloom-restrictions` document… },
+//!   "presentation": { …the `cityloom-presentation` document… } }
 //! ```
 //!
 //! `edits` and `restrictions` are the stores' own documents, taken as raw JSON, so a record this build cannot read and
 //! a field it does not know travel unchanged. The edits are written at the version their content needs
-//! (`Draft::to_json`) and read from `edits::VERSION - 1` to `edits::NEWEST`; the restrictions are version 1.
+//! (`Draft::to_json`) and read from `edits::VERSION - 1` to `edits::NEWEST`; the restrictions are version 1. The
+//! presentation is optional (left out where there is none), and one this build cannot keep is ignored on read.
 //!
 //! **Versioning.** `format_version` is an integer. A reader accepts exactly the versions it knows (1) and refuses a
 //! higher one as "from a newer CityLoom"; a change that old readers could misread must raise it, a change that only adds
@@ -26,12 +28,12 @@
 //! theme, and each area's street network (`cityloom-network:<key>`, which the area's roads re-derive from OpenStreetMap).
 //! `area` and `source` say what the design was made on; importing never changes the chosen area.
 //!
-//! **Importing never overwrites silently.** `plan_import` compares the archive with local work place by place:
-//! `New` (not here), `Same`, or `Conflict` (here, and different). `apply` writes the new ones, and a conflict only when
-//! the person chose to use the archive's; the choice is made once for the whole import (UNVERIFIED: not per place).
-//! Everything is checked before the first write, a write that fails is rolled back, and a local document that is
-//! damaged or from a newer build (and so cannot be merged into safely) stops the import with local data untouched.
-//! Written records are marked for the sync like any edit.
+//! **Importing never overwrites silently.** `plan_import` compares the archive with local work place by place: `New`
+//! (not here), `Same`, or `Conflict` (here, and different); the presentation is one such place. `apply` writes the new
+//! ones, and a conflict only when the person chose to use the archive's; the choice is made once for the whole import
+//! (UNVERIFIED: not per place). Everything is checked before the first write, a write that fails is rolled back, and a
+//! local document that is damaged or from a newer build (and so cannot be merged into safely) stops the import with
+//! local data untouched. Written records are marked for the sync like any edit.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -40,6 +42,7 @@ use serde_json::{Map, Value};
 
 use crate::city::edits::{self, Document, Draft, EDITS_KEY, JUNCTIONS, NEWEST, STREETS, VERSION as EDITS_VERSION};
 use crate::city::store::{CHECKSUM_KEY, CityStore};
+use crate::presentation::store::{PresentationStore, RECORD as PRESENTATION_RECORD};
 use crate::restriction::store::{self as rules, RESTRICTIONS_KEY, RestrictionStore, Restrictions};
 use crate::shared::ports::Storage;
 use crate::shared::project_id::{FIRST, round_trips};
@@ -87,6 +90,10 @@ pub enum ArchiveError {
     LocalRules {
         newer: bool,
     },
+    /// The same for this browser's presentation.
+    LocalPresentation {
+        newer: bool,
+    },
     /// The browser's storage refused a write; what was written was put back.
     StorageRefused,
     /// There is nothing of this browser's work to put in an archive, or it cannot be read.
@@ -113,6 +120,8 @@ impl ArchiveError {
             ArchiveError::LocalEdits { newer: false } => Said::new("archive-error-local-edits-damaged"),
             ArchiveError::LocalRules { newer: true } => Said::new("archive-error-local-rules-newer"),
             ArchiveError::LocalRules { newer: false } => Said::new("archive-error-local-rules-damaged"),
+            ArchiveError::LocalPresentation { newer: true } => Said::new("archive-error-local-presentation-newer"),
+            ArchiveError::LocalPresentation { newer: false } => Said::new("archive-error-local-presentation-damaged"),
             ArchiveError::StorageRefused => Said::new("archive-error-storage"),
             ArchiveError::ExportUnreadable => Said::new("archive-error-export"),
         }
@@ -139,6 +148,7 @@ pub struct Archive {
     streets: BTreeMap<String, Value>,
     junctions: BTreeMap<String, Value>,
     rules: BTreeMap<String, Value>,
+    presentation: Option<Value>,
     stale: usize,
 }
 
@@ -160,24 +170,29 @@ impl Archive {
         self.rules.len()
     }
 
+    /// How many records of work it carries, the presentation counted as one.
+    pub fn count(&self) -> usize {
+        self.streets() + self.junctions() + self.rules() + usize::from(self.presentation.is_some())
+    }
+
     /// Whether it carries any work at all.
     pub fn is_empty(&self) -> bool {
-        self.streets.is_empty() && self.junctions.is_empty() && self.rules.is_empty()
+        self.streets.is_empty() && self.junctions.is_empty() && self.rules.is_empty() && self.presentation.is_none()
     }
 
     fn records(&self, kind: Kind) -> &BTreeMap<String, Value> {
         match kind {
             Kind::Street => &self.streets,
             Kind::Junction => &self.junctions,
-            Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone => &self.rules,
+            Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo => &self.rules,
         }
     }
 }
 
 // ---- export ----
 
-/// The archive of this browser's work as text. Fails only where the edits or the rules cannot be read (damaged, or
-/// from a newer build): an archive made then would not hold the work.
+/// The archive of this browser's work as text. Fails only where the edits, the rules or the presentation cannot be
+/// read (damaged, or from a newer build): an archive made then would not hold the work.
 pub fn export(storage: &Rc<dyn Storage>) -> Result<String, ArchiveError> {
     let mut doc = Map::new();
     doc.insert("kind".into(), MAGIC.into());
@@ -206,6 +221,13 @@ pub fn export(storage: &Rc<dyn Storage>) -> Result<String, ArchiveError> {
         }
         rules::Document::Current(_) | rules::Document::Empty => {}
         _ => return Err(ArchiveError::ExportUnreadable),
+    }
+    let presentation = PresentationStore::new(storage.clone());
+    if !presentation.is_usable() {
+        return Err(ArchiveError::ExportUnreadable);
+    }
+    if let Some(presentation) = presentation.raw() {
+        doc.insert("presentation".into(), presentation);
     }
     Ok(serde_json::to_string_pretty(&Value::Object(doc)).expect("an archive serialises"))
 }
@@ -268,7 +290,8 @@ pub fn parse_and_validate(text: &str) -> Result<Archive, ArchiveError> {
     };
     let (streets, junctions, stale) = read_edits(doc.get("edits"))?;
     let rules = read_rules(doc.get("restrictions"))?;
-    Ok(Archive { format_version: version, app_version, created_at, source, area, streets, junctions, rules, stale })
+    let presentation = doc.get("presentation").filter(|p| PresentationStore::can_keep(p)).cloned();
+    Ok(Archive { format_version: version, app_version, created_at, source, area, streets, junctions, rules, presentation, stale })
 }
 
 pub(crate) type Records = BTreeMap<String, Value>;
@@ -397,6 +420,11 @@ fn local_rules(storage: &Rc<dyn Storage>) -> Result<RestrictionStore, ArchiveErr
     if store.is_usable() { Ok(store) } else { Err(ArchiveError::LocalRules { newer: store.is_future() }) }
 }
 
+fn local_presentation(storage: &Rc<dyn Storage>) -> Result<PresentationStore, ArchiveError> {
+    let store = PresentationStore::new(storage.clone());
+    if store.is_usable() { Ok(store) } else { Err(ArchiveError::LocalPresentation { newer: store.is_future() }) }
+}
+
 /// Compares `archive` with this browser's work. A local document that cannot take records is an error only when the
 /// archive has records for it.
 pub fn plan_import(archive: &Archive, storage: &Rc<dyn Storage>) -> Result<ImportPlan, ArchiveError> {
@@ -415,6 +443,10 @@ pub fn plan_import(archive: &Archive, storage: &Rc<dyn Storage>) -> Result<Impor
         for (id, record) in &archive.rules {
             entries.push(entry(Kind::Rule, id, store.raw(id).as_ref(), record));
         }
+    }
+    if let Some(archived) = &archive.presentation {
+        let here = local_presentation(storage)?.raw();
+        entries.push(entry(Kind::Presentation, PRESENTATION_RECORD, here.as_ref(), archived));
     }
     Ok(ImportPlan { entries })
 }
@@ -475,15 +507,26 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
     let record = |e: &Entry| archive.records(e.kind)[&e.key].clone();
     let (before_rules, before_edits) = (storage.recall(RESTRICTIONS_KEY), storage.recall(EDITS_KEY));
     let rule_writes: Vec<&&Entry> = writes.iter().filter(|e| e.kind == Kind::Rule).collect();
-    let edit_writes: Vec<&&Entry> = writes.iter().filter(|e| e.kind != Kind::Rule).collect();
+    let edit_writes: Vec<&&Entry> = writes.iter().filter(|e| matches!(e.kind, Kind::Street | Kind::Junction)).collect();
+    let presentation = archive.presentation.as_ref().filter(|_| writes.iter().any(|e| e.kind == Kind::Presentation));
     let put_back = |key: &str, before: &Option<String>, empty: String| {
         storage.remember(key, before.as_deref().unwrap_or(&empty));
+    };
+    let put_rules_back = || {
+        if !rule_writes.is_empty() {
+            put_back(RESTRICTIONS_KEY, &before_rules, Restrictions::new().to_json());
+        }
+    };
+    let put_edits_back = || {
+        if !edit_writes.is_empty() {
+            put_back(EDITS_KEY, &before_edits, Draft::new().to_json());
+        }
     };
     if !rule_writes.is_empty() {
         let store = local_rules(storage)?;
         for e in &rule_writes {
             if !store.put_raw(&e.key, record(e)) {
-                put_back(RESTRICTIONS_KEY, &before_rules, Restrictions::new().to_json());
+                put_rules_back();
                 return Err(ArchiveError::StorageRefused);
             }
         }
@@ -492,12 +535,18 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
         let mut draft = local_edits(storage)?;
         let kept = edit_writes.iter().all(|e| draft.put_raw(if e.kind == Kind::Street { STREETS } else { JUNCTIONS }, &e.key, record(e)));
         if !(kept && storage.remember(EDITS_KEY, &draft.to_json())) {
-            if !rule_writes.is_empty() {
-                put_back(RESTRICTIONS_KEY, &before_rules, Restrictions::new().to_json());
-            }
-            put_back(EDITS_KEY, &before_edits, Draft::new().to_json());
+            put_rules_back();
+            put_edits_back();
             return Err(ArchiveError::StorageRefused);
         }
+    }
+    // Written last, so a refusal leaves nothing of it to put back.
+    if let Some(presentation) = presentation
+        && !local_presentation(storage)?.put_raw(presentation.clone())
+    {
+        put_rules_back();
+        put_edits_back();
+        return Err(ArchiveError::StorageRefused);
     }
     for e in &writes {
         mark(&**storage, e.kind, &e.key, false);

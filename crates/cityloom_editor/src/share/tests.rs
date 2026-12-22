@@ -6,6 +6,7 @@ use super::model::{self, ShareError, compose, parse_and_validate};
 use super::vm::{Account, Context, Focus, OpenVm, Opening, ShareVm};
 use crate::city::edits::EDITS_KEY;
 use crate::place::area::default_area;
+use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::restriction::store::RESTRICTIONS_KEY;
 use crate::shared::i18n::Locale;
 use crate::shared::ports::{FAKE_ORIGIN, MemoryStorage, ShareCall, ShareFailure, ShareMade, ShareReply, Storage, TestPorts, test_ports_full};
@@ -892,4 +893,63 @@ mod page {
         assert!(alert.contains("Aucun aménagement partagé n’a ce lien."), "{out}");
         assert!(out.contains(r#"href="index.html""#) && out.contains("Aller à vos projets"));
     }
+}
+
+// ---- the presentation (CLM-125) ----
+
+fn presentation() -> Value {
+    json!({"version": 1, "language": "fr", "title": "Rachel", "presenter": "A", "closing": "Merci", "after": null,
+        "steps": [{"place": "w1", "title": "t", "line": "l", "photos": [], "later_in_step": 1}], "later": true})
+}
+
+#[test]
+fn a_share_carries_the_presentation_and_a_copy_keeps_it() {
+    let (memory, storage) = project_storage();
+    memory.remember(PRESENTATION_KEY, &presentation().to_string());
+    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x").unwrap();
+    let v: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(v["presentation"], presentation(), "the store's own document, a newer build's fields too");
+    assert_eq!(v["format_version"], 1);
+    let shared = parse_and_validate(&text).unwrap();
+    let docs = shared.documents();
+    assert_eq!(docs.iter().map(|(k, _)| *k).collect::<Vec<_>>(), [EDITS_KEY, RESTRICTIONS_KEY, PRESENTATION_KEY]);
+    for (key, _) in &docs {
+        assert!(crate::project::copies::FORKED_KEYS.contains(key), "{key} is shared but a fork leaves it out");
+    }
+    let docs: Vec<(&str, &str)> = docs.iter().map(|(key, text)| (*key, text.as_str())).collect();
+    let device: Rc<MemoryStorage> = Rc::new(MemoryStorage::default());
+    let root: Rc<dyn Storage> = device.clone();
+    let id = crate::project::copies::keep(&root, TOKEN, &shared.name, &shared.area, &docs).unwrap();
+    let kept: Value = serde_json::from_str(&device.recall(&format!("{PRESENTATION_KEY}@{id}")).unwrap()).unwrap();
+    assert_eq!(kept, presentation());
+}
+
+#[test]
+fn a_share_without_one_has_no_presentation_field() {
+    let (memory, storage) = project_storage();
+    let area = default_area().to_query();
+    // The bytes a share had before presentations.
+    let before = json!({"kind": "cityloom-share", "format_version": 1, "app_version": "0.97.0", "created_at": "x",
+        "project": {"name": "Plateau", "area": area}, "edits": edits(), "restrictions": rules()})
+    .to_string();
+    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x").unwrap(), before);
+    // A removed presentation leaves a blank document, which is none.
+    memory.remember(PRESENTATION_KEY, &presentation().to_string());
+    assert!(PresentationStore::new(storage.clone()).remove_raw());
+    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x").unwrap(), before);
+}
+
+#[test]
+fn a_share_refuses_a_presentation_it_cannot_carry_whole() {
+    let (memory, storage) = project_storage();
+    for unreadable in ["{not json", "{\"version\":2}"] {
+        memory.remember(PRESENTATION_KEY, unreadable);
+        assert_eq!(compose(&storage, "P", "q", "v", "t"), Err(ShareError::Unusable), "{unreadable}: never shared without it");
+    }
+    let mut big = presentation();
+    big["pad"] = " ".repeat(model::MAX_BYTES).into();
+    memory.remember(PRESENTATION_KEY, &big.to_string());
+    assert_eq!(compose(&storage, "P", "q", "v", "t"), Err(ShareError::TooLarge), "the limit holds with it, never cut");
+    assert_eq!(parse_and_validate(&with(&|v| v["presentation"] = json!("x"))), Err(ShareError::Damaged));
+    assert!(parse_and_validate(&with(&|v| v["presentation"] = Value::Null)).unwrap().documents().iter().all(|(k, _)| *k != PRESENTATION_KEY));
 }
