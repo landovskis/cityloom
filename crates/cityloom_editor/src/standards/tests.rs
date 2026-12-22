@@ -1180,6 +1180,20 @@ mod project_choice {
     }
 
     #[test]
+    fn a_foreign_copy_with_other_figures_is_added_beside_the_one_already_there() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        foreign(&root, "p1", "City of Y");
+        assert!(open(&root, "p1", false).vm.select(None));
+        let mut changed = Standards::default();
+        changed.access_lane_mm += 100;
+        let copy = OwnCopy { uid: "u3".into(), name: "City of Y".into(), standards: changed, source: Some("other:s1".into()) };
+        keep(&ScopedStorage::new(root.clone(), "p2"), &Kept::Own(copy)).unwrap();
+        assert!(open(&root, "p2", false).vm.select(None));
+        assert_eq!(StandardsStore::new(root.clone()).list().len(), 2, "its own figures are kept too");
+    }
+
+    #[test]
     fn a_foreign_copy_that_cannot_be_added_refuses_the_choice() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();
