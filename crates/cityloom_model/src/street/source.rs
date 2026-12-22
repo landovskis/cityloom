@@ -2,7 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{BufferType, Direction, LaneKind, WayRef};
+use std::collections::BTreeSet;
+
+use super::{piece_lanes, pieces};
+use crate::{BufferType, Direction, Lane, LaneKind, OsmRef, Road, SourceWay, WayRef};
 
 fn is_false(b: &bool) -> bool {
     !*b
@@ -57,6 +60,61 @@ pub struct PieceSource {
     pub tracks: Vec<WayRef>,
 }
 
+/// What each of `pieces(lanes)`, in order, was read from: the lanes of `lanes` it was made of (`piece_lanes`), the ways
+/// of `road` those lanes came from, and the tracks they were mapped as. `lanes` are those of one of the road's zones.
+/// `width_mm` and `direction` are the piece's own, as `read_width_mm` and the direction the editor then overwrites.
+pub fn piece_sources(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<PieceSource> {
+    // parking is no road lane here: it lies at the road's edge, so a parking piece is on that side of it
+    let on_road = |l: &Lane| matches!(l.kind, LaneKind::Driving | LaneKind::Bus);
+    let first = lanes.iter().position(on_road);
+    let last = lanes.iter().rposition(on_road);
+    pieces(lanes)
+        .into_iter()
+        .zip(piece_lanes(lanes))
+        .map(|(piece, of)| {
+            let side = match (first, last, of.iter().min(), of.iter().max()) {
+                (Some(first), _, _, Some(&highest)) if highest < first => RoadSide::Left,
+                (_, Some(last), Some(&lowest), _) if lowest > last => RoadSide::Right,
+                _ => RoadSide::Middle,
+            };
+            let made_of: Vec<&Lane> = of.iter().map(|&i| &lanes[i]).collect();
+            let read_ways: Vec<ReadWay> = made_of
+                .iter()
+                .flat_map(|l| l.ways.iter().copied())
+                .collect::<BTreeSet<u32>>()
+                .into_iter()
+                .filter_map(|position| match road.provenance.refs.get(position as usize) {
+                    Some(OsmRef::Way(w)) => Some(ReadWay { id: w.id, version: w.version, against: road.drawn_against(position) }),
+                    _ => None,
+                })
+                .collect();
+            let tracks = made_of
+                .iter()
+                .flat_map(|l| l.tracks.iter().copied())
+                .collect::<BTreeSet<i64>>()
+                .into_iter()
+                .map(|id| match ways.iter().find(|w| w.id == id).and_then(|w| w.version) {
+                    Some(version) => WayRef::with_version(id, version),
+                    None => WayRef::new(id),
+                })
+                .collect();
+            PieceSource {
+                kind: piece.kind,
+                read_width_mm: piece.width_mm,
+                width_mm: piece.width_mm,
+                direction: piece.direction,
+                side,
+                lanes: made_of
+                    .iter()
+                    .map(|l| ReadLane { kind: l.kind, direction: l.direction, width_mm: (l.width_m * 1000.0).round() as i32, buffer_type: l.buffer_type })
+                    .collect(),
+                ways: read_ways,
+                tracks,
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -88,5 +146,93 @@ mod tests {
         let text = serde_json::to_string(&way).unwrap();
         assert!(!text.contains("against"), "{text}");
         assert_eq!(serde_json::from_str::<ReadWay>(&text).unwrap(), way);
+    }
+
+    use crate::{Edge, NodeId, Provenance, RoadId, RoadType, Zone};
+    use std::collections::BTreeMap;
+
+    fn road(refs: Vec<WayRef>, against: Vec<u32>) -> Road {
+        Road {
+            edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
+            provenance: Provenance::of_ways(refs),
+            against,
+            name: "Main".into(),
+            road_type: RoadType::Local,
+            zones: vec![Zone::whole(Vec::new())],
+            points: Vec::new(),
+        }
+    }
+
+    fn lane(kind: LaneKind, direction: Direction, width_m: f64) -> Lane {
+        Lane { kind, direction, width_m, buffer_type: None, windows: vec![], ways: Vec::new(), tracks: Vec::new(), shape: vec![] }
+    }
+
+    fn curb(width_m: f64) -> Lane {
+        Lane { buffer_type: Some(BufferType::Curb), ..lane(LaneKind::Buffer, Direction::Both, width_m) }
+    }
+
+    fn way(id: i64, version: Option<i32>) -> SourceWay {
+        SourceWay { id, version, tags: BTreeMap::new() }
+    }
+
+    #[test]
+    fn a_piece_names_the_lanes_it_was_made_of_as_read() {
+        let lanes = vec![
+            lane(LaneKind::Sidewalk, Direction::Both, 2.0),
+            curb(0.15),
+            lane(LaneKind::Driving, Direction::Forward, 3.5),
+            lane(LaneKind::Driving, Direction::Backward, 3.5),
+        ];
+        let sources = piece_sources(&road(vec![WayRef::new(1)], vec![]), &lanes, &[]);
+        assert_eq!(
+            sources[0].lanes,
+            [
+                ReadLane { kind: LaneKind::Sidewalk, direction: Direction::Both, width_mm: 2_000, buffer_type: None },
+                ReadLane { kind: LaneKind::Buffer, direction: Direction::Both, width_mm: 150, buffer_type: Some(BufferType::Curb) },
+            ]
+        );
+        assert_eq!(sources.len(), pieces(&lanes).len());
+        assert_eq!(sources[0].kind, pieces(&lanes)[0].kind);
+        assert_eq!(sources[0].read_width_mm, pieces(&lanes)[0].width_mm);
+        assert_eq!(sources[0].width_mm, sources[0].read_width_mm);
+    }
+
+    #[test]
+    fn pieces_before_the_road_lanes_are_left_after_them_right_and_between_middle() {
+        let lanes = vec![
+            lane(LaneKind::Sidewalk, Direction::Both, 2.0),
+            lane(LaneKind::Bike, Direction::Forward, 1.5),
+            lane(LaneKind::Driving, Direction::Forward, 3.5),
+            lane(LaneKind::Other, Direction::Both, 2.0),
+            lane(LaneKind::Driving, Direction::Backward, 3.5),
+            lane(LaneKind::Parking, Direction::Backward, 2.5),
+            lane(LaneKind::Sidewalk, Direction::Both, 2.0),
+        ];
+        let sides: Vec<RoadSide> = piece_sources(&road(vec![WayRef::new(1)], vec![]), &lanes, &[]).iter().map(|s| s.side).collect();
+        assert_eq!(sides, [RoadSide::Left, RoadSide::Left, RoadSide::Middle, RoadSide::Middle, RoadSide::Middle, RoadSide::Right, RoadSide::Right]);
+    }
+
+    #[test]
+    fn a_piece_names_its_lanes_ways_with_their_versions_and_direction() {
+        let mut driving = lane(LaneKind::Driving, Direction::Forward, 3.5);
+        driving.ways = vec![0, 1];
+        let road = road(vec![WayRef::with_version(100, 3), WayRef::with_version(200, 7)], vec![1]);
+        let sources = piece_sources(&road, &[driving], &[]);
+        assert_eq!(sources[0].ways, [ReadWay { id: 100, version: Some(3), against: false }, ReadWay { id: 200, version: Some(7), against: true }]);
+    }
+
+    #[test]
+    fn the_median_of_a_divided_street_names_no_way() {
+        let median = lane(LaneKind::Other, Direction::Both, 2.0);
+        let sources = piece_sources(&road(vec![WayRef::new(1)], vec![]), &[median], &[]);
+        assert!(sources[0].ways.is_empty());
+    }
+
+    #[test]
+    fn a_bike_lane_from_a_track_names_the_track_with_the_version_the_network_holds() {
+        let mut bike = lane(LaneKind::Bike, Direction::Forward, 1.5);
+        bike.tracks = vec![9002, 9001];
+        let sources = piece_sources(&road(vec![WayRef::new(1)], vec![]), &[bike], &[way(9001, Some(4))]);
+        assert_eq!(sources[0].tracks, [WayRef::with_version(9001, 4), WayRef::new(9002)]);
     }
 }
