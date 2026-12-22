@@ -82,8 +82,16 @@ claims-hidden = { $count ->
     [one] { $count } chiffre choisi ne tient plus et reste caché jusqu’à ce qu’il tienne de nouveau.
    *[other] { $count } chiffres choisis ne tiennent plus et restent cachés jusqu’à ce qu’ils tiennent de nouveau.
 }
-claims-dropped = Ne tient plus, caché : { $claims }
-claims-back = Tient de nouveau, affiché : { $claims }
+claims-dropped = { $count ->
+    [one] Un chiffre choisi ne tient plus et est caché.
+   *[other] { $count } chiffres choisis ne tiennent plus et sont cachés.
+}
+claims-back = { $count ->
+    [one] Un chiffre caché tient de nouveau et est affiché.
+   *[other] { $count } chiffres cachés tiennent de nouveau et sont affichés.
+}
+claims-told-chosen = Choisi : { $claim }
+claims-told-dropped = Retiré : { $claim }
 claims-moved = { $claim } : maintenant { $position } sur { $count }.
 cmp-title = Comparer les conceptions · { $place }
 cmp-pick-a = Conception A

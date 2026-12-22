@@ -276,6 +276,21 @@
       "specs": ["scenarios"]
     },
     {
+      "id": "design.claims",
+      "en": "A street or a junction offers headline claims, Before against After, which the advocate chooses, orders and words for each design",
+      "fr-CA": "Une rue ou une jonction offre des chiffres clés, avant et après, que la personne qui défend le projet choisit, ordonne et formule pour chaque aménagement",
+      "pages": ["street.html", "intersection.html"],
+      "owner": "crates/cityloom_editor/src/shared",
+      "code": [
+        "crates/cityloom_editor/src/shared/claims.rs",
+        "crates/cityloom_editor/src/shared/claims_view.rs",
+        "crates/cityloom_editor/src/street/model/claims.rs",
+        "crates/cityloom_editor/src/street/vm/claims.rs",
+        "crates/cityloom_editor/src/junction/model/claims.rs"
+      ],
+      "specs": []
+    },
+    {
       "id": "design.compare",
       "en": "Two designs of one street or junction are compared side by side, with what differs in the second",
       "fr-CA": "Deux aménagements d’une même rue ou jonction se comparent côte à côte, avec ce qui diffère dans le second",
