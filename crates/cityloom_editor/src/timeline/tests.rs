@@ -303,8 +303,14 @@ mod view {
         vm.create("Base");
         let id = vm.rows()[0].id.clone();
         let page = draw(&vm);
-        assert_eq!(count(&page, "class=\"timeline-row\""), 1, "{page}");
-        assert!(page.contains(&format!("aria-labelledby=\"timeline-name-{id} timeline-meta-{id}\"")), "{page}");
+        assert_eq!(count(&page, "class=\"event-list__item\""), 1, "{page}");
+        assert!(
+            page.contains(&format!(
+                "aria-label=\"{}\"",
+                ["Base", &vm.rows()[0].when, "By Ada"].into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(", ")
+            )) && page.contains(&format!("datetime=\"{}\"", vm.rows()[0].stamp)),
+            "{page}"
+        );
         assert!(page.contains("By Ada") && page.contains("CityLoom 0.70.0") && page.contains("1 street"), "{page}");
         assert!(button_tag(&page, &format!("timeline-restore-{id}")).contains("aria-label=\"Restore Base\""));
         assert!(button_tag(&page, &format!("timeline-delete-{id}")).contains("aria-label=\"Delete Base\""));
@@ -347,9 +353,9 @@ mod view {
         assert!(question < text && text < safe, "{page}");
         assert!(safe < yes, "{page}");
         let safe_tag = button_tag(&page, "timeline-delete-safe");
-        assert!(safe_tag.contains("type=\"button\"") && safe_tag.contains("class=\"btn\""), "{safe_tag}");
+        assert!(safe_tag.contains("type=\"button\"") && safe_tag.contains("class=\"btn btn--outline\""), "{safe_tag}");
         let yes_tag = button_tag(&page, "timeline-delete-yes");
-        assert!(yes_tag.contains("type=\"button\"") && yes_tag.contains("class=\"btn danger\""), "{yes_tag}");
+        assert!(yes_tag.contains("type=\"button\"") && yes_tag.contains("class=\"btn btn--danger\""), "{yes_tag}");
         let words = |at: usize| {
             let from = at + page[at..].find('>').unwrap() + 1;
             &page[from..from + page[from..].find("</button>").unwrap()]

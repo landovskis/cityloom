@@ -253,6 +253,7 @@ struct Sources {
 /// except `no`, and a side not tagged has none. The sidewalk beside the road is shown whether it is part of the
 /// road's own way or a separate way of its own. `both` is the shorthand for the two sides, and a side tagged on its
 /// own says more than it does.
+/// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn explicit_sidewalks(tags: &mut Tags) {
     // `sidewalk=separate` is the shorthand `sidewalk:both=separate`, which osm2streets leaves out
     if tags.is("sidewalk", "separate") {
@@ -283,6 +284,7 @@ fn explicit_sidewalks(tags: &mut Tags) {
 /// the way that is the track itself is not a road (`is_off_road` leaves it out of what osm2streets is given). Whether the track
 /// runs one way (with the traffic, as osm2streets reads `cycleway=track`) or both is told by the road's own
 /// `cycleway:<side>:oneway`, or, for a track mapped as ways of its own, by `two_way_tracks`.
+/// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn explicit_cycleways(tags: &mut Tags) {
     for key in ["cycleway", "cycleway:left", "cycleway:right", "cycleway:both"] {
         if tags.is(key, "separate") {
@@ -327,6 +329,7 @@ const TRACK_SAMPLES: usize = 5;
 /// Known limit: a standalone cycleway 5 to 16 m from a street tagged `separate` can be claimed by it when it really
 /// follows a railway or a river, and a road that says `separate` beside a track that is another street's own takes it
 /// when both lie within that band.
+/// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn two_way_tracks(ways: &[(WayID, &OsmWay)], owned: &[(usize, &'static str, usize)]) -> BTreeMap<usize, Vec<String>> {
     let mut found: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     for r in (0..ways.len()).filter(|&i| is_carriageway(&ways[i].1.tags)) {
@@ -367,6 +370,7 @@ fn pieces_of_ways(doc: &Document) -> Vec<(WayID, &OsmWay)> {
 
 /// Whether the road says its `side` (`left` or `right`) has a track mapped apart: `separate` in the most precise of
 /// `cycleway:<side>`, `cycleway:both` and `cycleway`.
+/// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn separate(road: &OsmWay, side: &str) -> bool {
     ["cycleway", "cycleway:both", &format!("cycleway:{side}")].iter().rev().find_map(|k| road.tags.get(k)).is_some_and(|v| v == "separate")
 }
@@ -570,9 +574,12 @@ fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'st
         // a road needs a name: a way with none, or a blank one, is not one
         let Some(name) = r.name.clone().filter(|n| Road::is_name(Some(n))) else { continue };
         let hours = r.osm_ids.iter().find_map(|w| doc.ways.get(w).and_then(|w| bus_hours(&w.tags)));
+        // each way with whether it is drawn against the road, as osm2streets joins ways that meet head on
+        let runs: Vec<(WayID, bool)> = r.osm_ids.iter().map(|w| (*w, way_runs_against(doc, *w, r.reference_line.points()))).collect();
         net.roads.push(Road {
             edge: Edge { id: RoadId(id.0 as u32), from: NodeId(r.src_i.0 as u32), to: NodeId(r.dst_i.0 as u32) },
             provenance: Provenance::of_ways(r.osm_ids.iter().map(|w| WayRef { id: w.0, version: doc.ways.get(w).and_then(|way| way.version) })),
+            against: runs.iter().enumerate().filter(|(_, (_, against))| *against).map(|(i, _)| i as u32).collect(),
             name,
             road_type: RoadType::from_osm(&r.highway_type),
             zones: vec![Zone {
@@ -602,12 +609,7 @@ fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'st
                             })
                             .collect(),
                     ),
-                    &r.osm_ids
-                        .iter()
-                        // only a way with tracks of its own needs its direction against the road
-                        .map(|w| (*w, tracks.contains_key(&(w.0, "left")) || tracks.contains_key(&(w.0, "right"))))
-                        .map(|(w, has)| (w, has && way_runs_against(doc, w, r.reference_line.points())))
-                        .collect::<Vec<_>>(),
+                    &runs,
                     tracks,
                 ))
             }],
@@ -758,6 +760,7 @@ mod tests {
         Road {
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64)]),
+            against: Vec::new(),
             name: name.into(),
             road_type: RoadType::Arterial,
             zones: vec![Zone::whole(lanes.iter().map(lane).collect())],

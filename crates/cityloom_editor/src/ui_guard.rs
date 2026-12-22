@@ -123,12 +123,27 @@ mod tests {
     #[test]
     fn every_tab_and_scrolling_table_is_the_design_system_s() {
         let code = code();
-        // Tabs that carry a count or a badge are our own markup, under the design system's class.
-        for (path, text) in &code {
-            assert_eq!(text.matches(r#"role="tab""#).count(), text.matches(r#"class="tab-list__tab"#).count(), "{path}: a tab is a .tab-list__tab");
-        }
+        // The add menu's arrows go from its search through its topics to their items, so its tabs are our own markup, under
+        // the design system's class.
+        assert_eq!(holding(&code, r#"role="tab""#), ["street/view/add_menu.rs"], "use design_system_cityloom's TabList");
+        assert!(of(&code, "street/view/add_menu.rs").contains(r#"class="tab-list__tab""#));
         assert_eq!(holding(&code, r#"class="data-table""#), Vec::<&str>::new(), "use design_system_cityloom's DataTable");
         assert_eq!(without(&code, "DataTable", &[JUNCTION]), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn every_button_says_which_kind_of_the_design_system_s_it_is() {
+        for (path, text) in code() {
+            for after in text.split(r#"class="btn"#).skip(1) {
+                // `btns` and `btn-ico` are other classes.
+                let another = !after.starts_with([' ', '"']);
+                assert!(
+                    another || after.starts_with(" btn--"),
+                    "{path}: class=\"btn{}: say btn--primary, --outline, --quiet or --danger",
+                    after.lines().next().unwrap_or("")
+                );
+            }
+        }
     }
 
     #[test]

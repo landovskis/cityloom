@@ -81,6 +81,7 @@ pub const SOURCES: &[Source] = &[
         None,
     ),
     doc("mtq-t1-c1", "Conception routière, Tome I, chapitre 1, Classification fonctionnelle (2021-06-15)", MTQ, QC, None),
+    doc("mtq-t1-c5", "Conception routière, Tome I, chapitre 5, Profils en travers (2019-06-15)", MTQ, QC, None),
     doc("mtq-t1-c7", "Conception routière, Tome I, chapitre 7, Distance de visibilité (2024-06-15)", MTQ, QC, None),
     doc("mtq-t1-c8", "Conception routière, Tome I, chapitre 8, Carrefours plans (2026-06-15)", MTQ, QC, None),
     doc("mtq-t1-c14", "Conception routière, Tome I, chapitre 14, Stationnement (2026-06-15)", MTQ, QC, None),
@@ -160,6 +161,12 @@ const fn figure(id: &'static str, label: &'static str) -> Figure {
     Figure { id, label, verified: None }
 }
 
+/// A length checked on 2026-12-21 against a section of a document: the check of Tome I made for CLM-111, which both these
+/// figures and the shipped Québec profile's widths (`standards::shipped`) record, so its day is written once.
+pub const fn checked_on(source: &'static str, section: &'static str, mm: i32) -> Verification {
+    Verification { source, place: Place::Section(section), value: Value::Length(mm), checked: Day { year: 2026, month: 12, day: 21 } }
+}
+
 /// A figure a standards profile can set, by the id `standards::model::Field::figure_id` gives.
 macro_rules! field {
     ($id:literal) => {
@@ -171,8 +178,10 @@ macro_rules! field {
 /// value recorded is not the one CityLoom uses.
 pub const FIGURES: &[Figure] = &[
     field!("access-lane"),
-    field!("crossing-clearance"),
-    field!("door-buffer"),
+    // Both checked against Tome I (CLM-111): § 14.3.2.1 ends the last stall 5 m before the corner's curb return, which
+    // CityLoom measures from the crossing; § 15.4.2.2 keeps 0.5 m between a bike lane and the parking.
+    Figure { verified: Some(checked_on("mtq-t1-c14", "14.3.2.1", 5000)), ..field!("crossing-clearance") },
+    Figure { verified: Some(checked_on("mtq-t1-c15", "15.4.2.2", 500)), ..field!("door-buffer") },
     field!("patio-walk"),
     field!("stop-min"),
     field!("boarding"),
@@ -327,11 +336,11 @@ fn source(id: &str) -> &'static Source {
 /// The citation of a rule with no profile in force: its sources and where it applies, or the placeholder notice when
 /// none is recorded.
 pub fn citation(rule: &'static str) -> Citation {
-    cite(FIGURES, rule, &[])
+    cite_in(FIGURES, rule, &[])
 }
 
 /// The citation of a rule read against `figures`, when the profile in force sets the figures `overridden` (ids).
-fn cite(figures: &[Figure], rule: &'static str, overridden: &[&'static str]) -> Citation {
+pub(crate) fn cite_in(figures: &[Figure], rule: &'static str, overridden: &[&'static str]) -> Citation {
     let named = |id: &str| figures.iter().find(|f| f.id == id).unwrap_or_else(|| panic!("the figure {id:?} is not in FIGURES"));
     let entry = ENTRIES.iter().find(|e| e.rule == rule);
     // Every figure the rule reads, with its check; none when it reads none, or one is not checked.
@@ -362,6 +371,21 @@ fn cite(figures: &[Figure], rule: &'static str, overridden: &[&'static str]) -> 
     Citation { rule, confidence, applies, sources: sources.collect(), figures }
 }
 
+/// The titles of the documents the Verified figures of `rule` were checked against, each once, in figure order; none
+/// for a rule that reads no figure or none checked.
+pub(crate) fn verified_sources(figures: &[Figure], rule: &str) -> Vec<&'static str> {
+    let mut titles: Vec<&'static str> = Vec::new();
+    for id in figures_of(rule) {
+        if let Some(v) = figures.iter().find(|f| f.id == *id).and_then(|f| f.verified) {
+            let title = source(v.source).title;
+            if !titles.contains(&title) {
+                titles.push(title);
+            }
+        }
+    }
+    titles
+}
+
 /// A checked figure: its value in the document, where it stands there and the day it was checked.
 fn checked_line(f: &Figure, v: &Verification) -> Said {
     let value = match v.value {
@@ -370,22 +394,33 @@ fn checked_line(f: &Figure, v: &Verification) -> Said {
         Value::Area(mm2) => Arg::Area(mm2),
         Value::Number(n) => Arg::Num(n),
     };
-    let (place, number) = match v.place {
-        Place::Section(n) => ("src-place-section", n),
-        Place::Table(n) => ("src-place-table", n),
-        Place::Drawing(n) => ("src-place-drawing", n),
-    };
-    // The year is text, so that it is not grouped as a number.
-    let date = Said::new("src-date")
-        .with("year", Arg::Text(v.checked.year.to_string()))
-        .with("month", Arg::Num(v.checked.month.into()))
-        .with("day", Arg::Num(v.checked.day.into()));
     Said::new("src-figure-verified")
         .with("figure", Arg::Msg(f.label))
         .with("value", value)
         .with("title", Arg::Text(source(v.source).title.into()))
-        .with("place", Arg::Said(Box::new(Said::new(place).with("number", Arg::Text(number.into())))))
-        .with("date", Arg::Said(Box::new(date)))
+        .with("place", Arg::Said(Box::new(place_said(v.place))))
+        .with("date", Arg::Said(Box::new(day_said(v.checked))))
+}
+
+/// The title of the document `id` of `SOURCES`.
+pub fn title_of(id: &str) -> &'static str {
+    source(id).title
+}
+
+/// Where in its document a figure stands, in words: "§ 5.4.3", "table 8.8–1".
+pub fn place_said(place: Place) -> Said {
+    let (key, number) = match place {
+        Place::Section(n) => ("src-place-section", n),
+        Place::Table(n) => ("src-place-table", n),
+        Place::Drawing(n) => ("src-place-drawing", n),
+    };
+    Said::new(key).with("number", Arg::Text(number.into()))
+}
+
+/// A day in words.
+pub fn day_said(day: Day) -> Said {
+    // The year is text, so that it is not grouped as a number.
+    Said::new("src-date").with("year", Arg::Text(day.year.to_string())).with("month", Arg::Num(day.month.into())).with("day", Arg::Num(day.day.into()))
 }
 
 /// One source in words.
@@ -418,12 +453,12 @@ pub fn note(rule: &'static str, overridden: &[&'static str], i18n: &I18n, units:
 
 /// The same, read against a table of figures of the caller's.
 pub(crate) fn note_from(figures: &[Figure], rule: &'static str, overridden: &[&'static str], i18n: &I18n, units: Units) -> Note {
-    words(&cite(figures, rule, overridden), &|key, args| i18n.tr(key, args), &|said| say(i18n, units, said))
+    words(&cite_in(figures, rule, overridden), &|key, args| i18n.tr(key, args), &|said| say(i18n, units, said))
 }
 
 /// The words of a rule's citation for a command (the report): nothing is watched. `overridden` as for `note`.
 pub fn note_now(rule: &'static str, overridden: &[&'static str], i18n: &I18n, units: Units) -> Note {
-    words(&cite(FIGURES, rule, overridden), &|key, args| i18n.tr_now(key, args), &|said| say_now(i18n, units, said))
+    words(&cite_in(FIGURES, rule, overridden), &|key, args| i18n.tr_now(key, args), &|said| say_now(i18n, units, said))
 }
 
 fn words(c: &Citation, tr: &dyn Fn(&str, &Args) -> String, said: &dyn Fn(&Said) -> String) -> Note {
@@ -505,17 +540,29 @@ mod tests {
 
     #[test]
     fn the_checks_the_mtq_speaks_to_cite_the_chapter_they_were_read_in() {
-        for (rule, chapter) in [
-            ("curb-bike", "chapitre 15"),
-            ("curb-crossing", "chapitre 14"),
-            ("curb-near", "chapitre 14"),
-            ("crossing", "chapitre 8"),
-            ("green-sightline", "chapitre 7"),
+        // The two clearances were checked against Tome I on 2026-12-21 (CLM-111); the others are not yet.
+        for (rule, chapter, confidence) in [
+            ("curb-bike", "chapitre 15", Confidence::Verified),
+            ("curb-crossing", "chapitre 14", Confidence::Verified),
+            ("curb-near", "chapitre 14", Confidence::Verified),
+            ("crossing", "chapitre 8", Confidence::Unchecked),
+            ("green-sightline", "chapitre 7", Confidence::Unchecked),
         ] {
             let c = citation(rule);
-            assert_eq!(c.confidence, Confidence::Unchecked, "{rule}");
+            assert_eq!(c.confidence, confidence, "{rule}");
             assert!(!c.sources.is_empty() && c.sources[0].title.contains(chapter) && c.sources[0].publisher.contains("Transports du Québec"), "{rule}");
         }
+    }
+
+    #[test]
+    fn the_clearances_are_recorded_against_the_sections_of_tome_i_they_were_checked_in() {
+        let day = Day { year: 2026, month: 12, day: 21 };
+        let at = |id: &str| FIGURES.iter().find(|f| f.id == id).and_then(|f| f.verified);
+        assert_eq!(
+            at("crossing-clearance"),
+            Some(Verification { source: "mtq-t1-c14", place: Place::Section("14.3.2.1"), value: Value::Length(5000), checked: day })
+        );
+        assert_eq!(at("door-buffer"), Some(Verification { source: "mtq-t1-c15", place: Place::Section("15.4.2.2"), value: Value::Length(500), checked: day }));
     }
 
     #[test]
@@ -555,7 +602,9 @@ mod tests {
             ("calming-length", "Trottoir et piste cyclable traversants"),
         ] {
             let c = citation(rule);
-            assert_eq!(c.confidence, Confidence::Unchecked, "{rule}");
+            // The MTQ's clearances are checked; the Ville de Montréal's sheets are not.
+            let verified = ["curb-crossing", "curb-near", "curb-bike"].contains(&rule);
+            assert_eq!(c.confidence, if verified { Confidence::Verified } else { Confidence::Unchecked }, "{rule}");
             let s = c.sources.iter().find(|s| s.title.contains(sheet)).unwrap_or_else(|| panic!("{rule} does not cite {sheet}"));
             assert!(s.url.is_some_and(|u| u.starts_with("https://montreal-amenagement-rues.powerappsportals.com/")), "{rule}");
         }
@@ -574,10 +623,10 @@ mod tests {
     #[test]
     fn a_rule_is_verified_only_when_every_figure_it_reads_is() {
         let some = checked(&TABLE[..5], "mtl-traversant", Value::Length(6_000));
-        assert_eq!(cite(&some, "calming-length", &[]).confidence, Confidence::Unchecked);
-        assert!(cite(&some, "calming-length", &[]).figures.is_empty());
+        assert_eq!(cite_in(&some, "calming-length", &[]).confidence, Confidence::Unchecked);
+        assert!(cite_in(&some, "calming-length", &[]).figures.is_empty());
         let all = checked(&TABLE, "mtl-traversant", Value::Length(6_000));
-        let c = cite(&all, "calming-length", &[]);
+        let c = cite_in(&all, "calming-length", &[]);
         assert_eq!((c.confidence, c.figures.len(), c.sources.len()), (Confidence::Verified, 6, 1));
     }
 
@@ -585,22 +634,22 @@ mod tests {
     fn a_rule_that_names_no_figure_or_no_source_is_never_verified() {
         let every: Vec<&str> = FIGURES.iter().map(|f| f.id).collect();
         let all = checked(&every, "mtq-t1-c15", Value::Number(1));
-        assert_eq!(cite(&all, "curb-bike", &[]).confidence, Confidence::Verified);
-        assert_eq!(cite(&all, "lane-drop", &[]).confidence, Confidence::Unchecked);
-        assert_eq!(cite(&all, "green-spacing", &[]).confidence, Confidence::Placeholder);
+        assert_eq!(cite_in(&all, "curb-bike", &[]).confidence, Confidence::Verified);
+        assert_eq!(cite_in(&all, "lane-drop", &[]).confidence, Confidence::Unchecked);
+        assert_eq!(cite_in(&all, "green-spacing", &[]).confidence, Confidence::Placeholder);
     }
 
     #[test]
     fn a_rule_whose_figure_the_profile_sets_is_the_profiles_whatever_was_checked() {
         let all = checked(&["door-buffer"], "mtq-t1-c15", Value::Length(500));
         for figures in [FIGURES, &all[..]] {
-            let c = cite(figures, "curb-bike", &["door-buffer"]);
+            let c = cite_in(figures, "curb-bike", &["door-buffer"]);
             assert_eq!(c.confidence, Confidence::Profile);
             assert_eq!(c.figures, [Said::new("src-figure-profile").with("figure", Arg::Msg("standards-field-door-buffer"))]);
             assert_eq!(c.sources.len(), 3, "its sources are still named");
         }
         // A rule with no source is the profile's too, and no longer says that the figure is a placeholder of CityLoom's.
-        let c = cite(FIGURES, "green-spacing", &["tree-spacing-s", "tree-spacing-l"]);
+        let c = cite_in(FIGURES, "green-spacing", &["tree-spacing-s", "tree-spacing-l"]);
         assert_eq!((c.confidence, c.figures.len()), (Confidence::Profile, 2));
         assert_eq!(c.applies, Said::new("src-applies-profile"));
     }

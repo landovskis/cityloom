@@ -109,6 +109,7 @@ Quelques noms ressemblent à des clés et n’en sont pas :
 - `cityloom-design` est le `kind` d’une archive de conception (`archive/model.rs`).
 - `cityloom-share` est le `kind` du format de partage (`share/model.rs`).
 - `cityloom-standards` est aussi le `schema` d’un profil de normes exporté (`standards/store.rs`).
+- L’`active` de `cityloom-standards` peut nommer un profil fourni avec CityLoom, comme `qc-mtq` (Québec, d’après le Tome I du MTQ; `standards/shipped.rs`) : seul son identifiant est gardé, et ses valeurs sont celles du code, si bien qu’une nouvelle version les change pour tout le monde. Une version qui ne connaît pas l’identifiant utilise les normes de base.
 - `cityloom-junction-view` était écrite par des versions antérieures; cette version l’ignore.
 - Les clés `cityloom-test-*` ne servent qu’aux tests.
 

@@ -4,7 +4,7 @@ import {
   chooseCell,
   planThing,
   addFromMenu,
-  EDITS_VERSION,
+  SOURCED_EDITS_VERSION,
   expect,
   live,
   menuItem,
@@ -86,8 +86,8 @@ test.describe("the Stops row", () => {
     await expect(page.locator("#drawing .iso-stop-sign").first()).toBeAttached();
     await expect(page.locator("#drawing .iso-solid.s-shelter")).toHaveCount(0);
 
-    // Kept: the document is EDITS_VERSION (the import stamp) and the stop is still there after a reload.
-    await expect.poll(() => editsVersion(page)).toBe(EDITS_VERSION);
+    // Kept: the document is SOURCED_EDITS_VERSION (the sources) and the stop is still there after a reload.
+    await expect.poll(() => editsVersion(page)).toBe(SOURCED_EDITS_VERSION);
     await page.reload();
     await expect(page.locator("#plan svg")).toBeVisible();
     await expect(page.locator("#stop-right-0")).toHaveAttribute("aria-label", /12\.0 m long/);

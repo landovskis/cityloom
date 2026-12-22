@@ -39,12 +39,15 @@
 /// 13: the network keeps every tag of the OSM ways its roads and bike tracks were read from (`Network::ways`), and
 /// each lane names the ways it was read from (`Lane::ways`) and the track mapped apart that it is (`Lane::tracks`).
 ///
+/// 14: each road records which of its OSM ways are drawn against it (`Road::against`), so that a piece's source reads
+/// the tags of the right side of a way.
+///
 /// The e2e test `world.spec.ts` names the version in what it expects to be kept: raise it there too.
 ///
 /// CI keeps the tiles until the sources that make them change, and does not count this crate's `street` and
 /// `catalogue` modules among them (`.github/workflows/postsubmit.yml`, the `tiles` cache key): the importer and the tile code
 /// must not use them, or the key must count them again.
-pub const IMPORTER_VERSION: u32 = 13;
+pub const IMPORTER_VERSION: u32 = 14;
 
 /// A tile's checksum as an area made from it is kept: with the version of the importer that read it.
 pub fn with_importer(checksum: &str) -> String {
@@ -63,8 +66,8 @@ mod tests {
 
     #[test]
     fn a_checksum_is_kept_with_the_importer_version() {
-        assert_eq!(with_importer("ab12"), "ab12+i13");
-        assert_eq!(IMPORTER_VERSION, 13);
+        assert_eq!(with_importer("ab12"), "ab12+i14");
+        assert_eq!(IMPORTER_VERSION, 14);
     }
 
     #[test]

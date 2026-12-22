@@ -3,10 +3,8 @@
 //! the markup each page keeps for them.
 
 mod header;
-pub mod popover;
 pub mod session;
 pub mod session_view;
-pub mod share;
 pub mod share_view;
 #[cfg(test)]
 mod tests;
@@ -16,7 +14,7 @@ pub mod vm;
 
 use crate::shared::i18n::Resources;
 
-pub use view::mount;
+pub use view::{mount, mount_with_notes};
 pub use vm::NotesAtStart;
 pub use vm::{Bare, Target};
 

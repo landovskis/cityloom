@@ -224,15 +224,80 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--accent); }
 .link-list { display: flex; flex-wrap: wrap; gap: 0 1.5rem; list-style: none; margin: 0; padding: 0; }
 .link-list a { display: inline-flex; align-items: center; min-height: var(--touch); color: var(--muted); }
 
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: var(--touch); padding: 0 1.25rem; border: 1px solid transparent; border-radius: var(--radius); font: var(--weight-control) var(--text-control) var(--sans); text-decoration: none; cursor: pointer; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; box-sizing: border-box; min-height: var(--touch); padding: 0 1.25rem; border: 1px solid transparent; border-radius: var(--radius); font: var(--weight-control) var(--text-control) var(--sans); text-decoration: none; cursor: pointer; }
 .btn--primary { background: var(--accent); color: var(--accent-ink); }
 .btn--primary:hover { filter: brightness(1.1); }
-.btn--secondary { background: var(--accent-2); color: var(--text); border-color: transparent; }
+/* accent-2 is see-through, so it is painted over bg: over anything else its text can fall under 4.5:1. The rim, accent-2
+   once more over the fill, keeps its edge at 3:1 on surface-2. */
+.btn--secondary { background: linear-gradient(var(--accent-2), var(--accent-2)), var(--bg); color: var(--text); border-color: var(--accent-2); }
 .btn--secondary:hover { filter: brightness(1.1); }
 
 /* A destructive action: the brand's error colour, never the accent. */
 .btn--danger { background: var(--danger); color: var(--danger-ink); }
 .btn--danger:hover { filter: brightness(1.1); }
+
+/* An outlined button, a quiet one, and a square one that is only an icon. A brand restyles them through these tokens. */
+:root {
+  --btn-line: var(--muted);            /* 3:1 on bg and surface, as a field's edge */
+  --btn-quiet: var(--text);
+  --btn-open: var(--text);             /* a quiet button whose menu or panel is open */
+  --btn-open-bg: var(--surface-2);
+}
+.btn--outline { background: var(--surface); color: var(--text); border-color: var(--btn-line); }
+.btn--outline:hover { background: var(--surface-2); }
+.btn--quiet { background: transparent; color: var(--btn-quiet); }
+.btn--quiet:hover { background: var(--surface-2); color: var(--text); }
+.btn--quiet:is([aria-expanded='true'], [aria-pressed='true']) { background: var(--btn-open-bg); color: var(--btn-open); }
+.btn--icon { width: var(--touch); padding: 0; }
+.btn > svg { flex: none; }
+.btn:disabled { opacity: 0.6; filter: none; cursor: default; }
+/* Forced colours drop the background that marks an open one. */
+@media (forced-colors: active) { .btn--quiet:is([aria-expanded='true'], [aria-pressed='true']) { border-color: Highlight; } }
+
+/* How a thing stands, in a word or two; the colour only repeats the words. */
+:root {
+  --tag-radius: 999px;
+  --tag-bg: var(--surface-2);
+  --tag-line: var(--line);
+  --tag-text: var(--text);
+  --tag-accent-bg: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --tag-accent-line: var(--accent);
+  --tag-accent-text: var(--text);
+  --tag-good-bg: color-mix(in srgb, var(--green) 14%, var(--surface));
+  --tag-good-line: var(--green);
+  --tag-good-text: var(--text);
+  --tag-warning-bg: var(--notice-warning-bg);
+  --tag-warning-line: var(--notice-warning-line);
+  --tag-warning-text: var(--notice-warning-text);
+  --tag-stopped-bg: var(--notice-error-bg);
+  --tag-stopped-line: var(--notice-error-line);
+  --tag-stopped-text: var(--notice-error-text);
+}
+.status-tag { display: inline-block; padding: 0.125rem 0.625rem; background: var(--tag-bg); color: var(--tag-text); border: 1px solid var(--tag-line); border-radius: var(--tag-radius); font: 600 0.8125rem/1.4 var(--sans); }
+.status-tag--accent { background: var(--tag-accent-bg); color: var(--tag-accent-text); border-color: var(--tag-accent-line); }
+.status-tag--good { background: var(--tag-good-bg); color: var(--tag-good-text); border-color: var(--tag-good-line); }
+.status-tag--warning { background: var(--tag-warning-bg); color: var(--tag-warning-text); border-color: var(--tag-warning-line); }
+.status-tag--stopped { background: var(--tag-stopped-bg); color: var(--tag-stopped-text); border-color: var(--tag-stopped-line); }
+
+/* ul.record-list > li.record > .record__main (.record__title + .record__detail) + .record__aside + .record__actions
+   + .record__more. The aside and the actions wrap under the title when there is no room. */
+:root {
+  --record-gap: 0.5rem;
+  --record-pad: 0.75rem 1rem;
+  --record-bg: var(--surface);
+  --record-edge: 1px;                  /* one or four border widths */
+  --record-radius: var(--radius);
+}
+.record-list { display: grid; gap: var(--record-gap); margin: 0; padding: 0; list-style: none; }
+.record { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; padding: var(--record-pad); background: var(--record-bg); border: 0 solid var(--line); border-width: var(--record-edge); border-radius: var(--record-radius); }
+.record__main { flex: 1 1 14rem; min-width: 0; }
+.record__title { display: inline; font-weight: 600; overflow-wrap: anywhere; }
+a.record__title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; min-height: var(--touch); }
+.record__code { font-family: var(--mono); white-space: nowrap; }
+.record__detail { color: var(--muted); overflow-wrap: anywhere; }
+.record__aside { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.record__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.record__more { flex: 1 0 100%; min-width: 0; }
 
 /* Every card has an accent-2 edge; a chosen card (.card--chosen) takes the full accent. */
 .card { background: var(--surface); border: 1px solid var(--accent-2); border-radius: var(--radius); padding: 1.25rem; max-width: 28rem; }
@@ -296,8 +361,6 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--accent); }
 .confirm > * { margin: 0; }
 .confirm > * + * { margin-top: 0.75rem; }
 .confirm__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
-/* accent-2 is see-through: over a notice's wash its text falls under 4.5:1, so here it is painted over the page's bg. */
-:is(.notice, .confirm) .btn--secondary { background: linear-gradient(var(--accent-2), var(--accent-2)), var(--bg); }
 
 /* Tabs, menu and data table. A brand restyles them only through these tokens, set on its own :root[data-brand] block.
    The defaults are Forge's: tabs on a hairline, the chosen one underlined; a flat panel inside a hairline. */
@@ -328,11 +391,64 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--accent); }
 .tab-list--vertical { flex-direction: column; align-items: stretch; box-shadow: inset 1px 0 0 var(--tabs-line); }
 .tab-list--vertical .tab-list__tab { justify-content: flex-start; }
 .tab-list--vertical .tab-list__tab[aria-selected='true'] { box-shadow: inset 2px 0 0 var(--tab-current-edge), var(--tab-current-shadow); }
+.tab-list__count { margin-left: 0.5rem; padding: 0 0.5rem; }
 .tab-panel { padding: 1rem 0; }
 /* Forced colours drop shadows and backgrounds, which mark the chosen tab. */
 @media (forced-colors: active) {
   .tab-list__tab:is([aria-selected='true'], [aria-current='page']) { forced-color-adjust: none; background: SelectedItem; color: SelectedItemText; }
 }
+
+/* div.choice-switch[role=group] > button.choice-switch__choice[aria-pressed], or a.choice-switch__choice[aria-current=true].
+   Joined in a well, or with --pills apart and wrapping. The chosen one has a 2px edge as well as its colour. */
+:root {
+  --switch-bg: var(--surface-2);
+  --switch-radius: var(--radius);
+  --switch-pad: 0;
+  --switch-choice-radius: var(--radius);
+  --switch-color: var(--text);
+  --switch-chosen: var(--text);
+  --switch-chosen-bg: var(--surface);
+  --switch-chosen-edge: inset 0 0 0 2px var(--accent);
+}
+.choice-switch { display: inline-flex; flex-wrap: wrap; box-sizing: border-box; max-width: 100%; padding: var(--switch-pad); background: var(--switch-bg); border-radius: var(--switch-radius); }
+.choice-switch__choice { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; min-height: var(--touch); padding: 0 1rem; background: transparent; color: var(--switch-color); border: 0; border-radius: var(--switch-choice-radius); font: var(--weight-control) var(--text-control) var(--sans); text-decoration: none; cursor: pointer; }
+.choice-switch__choice:hover { color: var(--switch-chosen); }
+.choice-switch__choice:is([aria-pressed='true'], [aria-current='true']) { background: var(--switch-chosen-bg); color: var(--switch-chosen); box-shadow: var(--switch-chosen-edge); }
+.choice-switch--pills { gap: 0.5rem; padding: 0; background: none; border-radius: 0; }
+.choice-switch--pills .choice-switch__choice { background: var(--surface); border-radius: 999px; box-shadow: inset 0 0 0 1px var(--btn-line); }
+.choice-switch--pills .choice-switch__choice:hover { background: var(--surface-2); color: var(--text); }
+.choice-switch--pills .choice-switch__choice:is([aria-pressed='true'], [aria-current='true']) { background: var(--tag-accent-bg); color: var(--tag-accent-text); box-shadow: inset 0 0 0 2px var(--accent); }
+/* Forced colours drop shadows and backgrounds. */
+@media (forced-colors: active) {
+  .choice-switch__choice { border: 1px solid ButtonBorder; }
+  .choice-switch__choice:is([aria-pressed='true'], [aria-current='true']) { forced-color-adjust: none; background: SelectedItem; color: SelectedItemText; }
+}
+
+/* dl.fact-list > div.fact-list__item > dt + dd */
+.fact-list { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 0.375rem 1rem; margin: 0; }
+.fact-list__item { display: contents; }
+.fact-list dt { color: var(--muted); }
+.fact-list dd { margin: 0; overflow-wrap: anywhere; }
+
+/* details.fold > summary.fold__summary (arrow, label, aside) + .fold__body */
+.fold { border-top: 1px solid var(--line); }
+.fold:last-of-type { border-bottom: 1px solid var(--line); }
+.fold__summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; box-sizing: border-box; min-height: var(--touch); padding: 0.25rem 0; list-style: none; cursor: pointer; }
+.fold__summary::-webkit-details-marker { display: none; }
+.fold__arrow { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.fold[open] > .fold__summary > .fold__arrow { transform: rotate(90deg); }
+.fold__label { font-weight: 600; }
+.fold__summary:hover .fold__label { text-decoration: underline; }
+.fold__aside { margin-left: auto; color: var(--muted); font-size: 0.875rem; }
+.fold__body { padding: 0.25rem 0 1rem; }
+
+/* ol.event-list > li.event-list__item > time.event-list__date + div; a dot for each along a line */
+.event-list { margin: 0; padding: 0; list-style: none; }
+.event-list__item { position: relative; padding: 0 0 1.25rem 1.5rem; overflow-wrap: anywhere; }
+.event-list__item::before { content: ''; position: absolute; left: 0; top: 0.375rem; width: 0.625rem; height: 0.625rem; border: 1px solid var(--accent); border-radius: 50%; background: var(--accent); box-sizing: border-box; }
+.event-list__item:not(:last-child)::after { content: ''; position: absolute; left: calc(0.3125rem - 1px); top: 1.25rem; bottom: -0.125rem; border-left: 2px solid var(--line); }
+.event-list__item:last-child { padding-bottom: 0; }
+.event-list__date { color: var(--muted); font-size: 0.875rem; }
 
 /* div.data-table[role=region][tabindex=0][aria-labelledby] > table > caption + thead + tbody */
 .data-table { position: relative; max-width: 100%; overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -347,7 +463,6 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--accent); }
 
 /* div.menu-button > button[aria-expanded] + div.menu-button__panel > anything, or .menu-button__item */
 .menu-button { position: relative; display: inline-block; }
-.menu-button > .btn { gap: 0.5rem; }
 .menu-button__arrow { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 [aria-expanded='true'] > .menu-button__arrow { transform: rotate(180deg); }
 .menu-button__panel { position: absolute; z-index: 50; top: calc(100% + 0.5rem); left: 0; box-sizing: border-box; width: max-content; min-width: 14rem; max-width: min(20rem, calc(100vw - 2rem)); padding: 0.5rem; background: var(--menu-bg); color: var(--text); border: 1px solid var(--menu-line); border-radius: var(--menu-radius); box-shadow: var(--menu-shadow); }

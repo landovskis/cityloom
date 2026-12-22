@@ -1124,3 +1124,14 @@ jn-fold-warnings = { $n ->
     [one] · 1 avertissement
    *[other] · { $n } avertissements
 }
+claim-crossing = Traversée { $arm } : { $before } avant, { $after } après.
+claim-longest-stage = Plus longue traversée sans refuge : { $before } avant, { $after } après.
+claim-crossings-added = { $count ->
+    [one] Une traversée ajoutée
+   *[other] { $count } traversées ajoutées
+}.
+claim-corners = { $count ->
+    [one] Un coin resserré
+   *[other] { $count } coins resserrés
+} : virage le plus rapide { $before } avant, { $after } après.
+claim-control = Contrôle : { $before } avant, { $after } après.

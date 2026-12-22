@@ -1290,10 +1290,10 @@ impl City {
             let drawn = map_uses(now, self.layout.zone_frame(i));
             let length = path_mm(&shape).round() as i32;
             let stretches = piece_stretches(now, &zone_breaks(now, self.layout.zone_frame(i)), length, row, v.time_min);
-            // a street not edited is the same as imported: its stretches are not made twice
             let calming = drawn.as_ref().map(|m| m.calming.clone()).unwrap_or_default();
             // a street not edited is the same as imported: its stretches and calming are not made twice
-            let (imported, imported_calming) = if now == today {
+            let edited = !now.same_layout(today);
+            let (imported, imported_calming) = if !edited {
                 (stretches.clone(), calming.clone())
             } else {
                 (
@@ -1323,7 +1323,7 @@ impl City {
                     .collect(),
                 stretches,
                 imported,
-                edited: now != today,
+                edited,
                 ok: failing.is_empty(),
                 failing,
                 zones: now.zones.len().max(1),

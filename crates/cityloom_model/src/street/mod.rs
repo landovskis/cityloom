@@ -13,6 +13,7 @@ mod curb;
 mod from_road;
 mod green;
 mod segment;
+mod source;
 mod speed;
 mod stop;
 mod zone;
@@ -22,6 +23,7 @@ pub use curb::{Instance, Use};
 pub use from_road::{class_of, legacy_pieces, one_way_bike_lanes, piece_lanes, pieces, refs};
 pub use green::{Green, GreenKind, TreeSize, sort_green};
 pub use segment::{SLOT_MIN, SLOTS, Segment, Variant, valid_window, window_mask};
+pub use source::{Deciding, PieceSource, ReadLane, ReadWay, Rewrite, RoadSide, deciding, piece_sources, rewrites};
 pub use speed::{Speed, max_kmh, speed_in};
 pub use stop::{Stop, StopKind};
 pub use zone::{Zone, ZoneEnd, ZoneFrame, same_pieces, settle_zones};
@@ -74,6 +76,9 @@ pub struct Street {
     /// `from_end` and `length_mm` are written as they are with zones.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub green: Vec<Green>,
+    /// Whether its pieces were read with what OpenStreetMap they came from, in `Segment::source`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pieces_sourced: bool,
 }
 
 /// The class a street has, and the one it had before it became pedestrian, given whether it has a motor piece.
@@ -114,6 +119,21 @@ pub struct Window {
 }
 
 impl Street {
+    /// The street without what says what it was read from: `pieces_sourced` and each piece's `source`.
+    pub fn without_sources(&self) -> Street {
+        let mut street = self.clone();
+        street.pieces_sourced = false;
+        let own = street.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten();
+        street.segments.iter_mut().chain(own).for_each(|s| s.source = None);
+        street
+    }
+
+    /// Whether the two streets are laid out alike: equal but for their sources (`without_sources`), which a street
+    /// kept before they were does not hold.
+    pub fn same_layout(&self, other: &Street) -> bool {
+        self == other || self.without_sources() == other.without_sources()
+    }
+
     /// Whether any piece of any section is a motor piece.
     pub fn has_motor(&self) -> bool {
         self.sections().iter().any(|s| s.iter().any(Segment::has_motor))
@@ -145,10 +165,7 @@ impl Street {
         if s.side != side {
             s.side = side;
             for seg in &mut s.segments {
-                flip(&mut seg.direction);
-                for v in &mut seg.variants {
-                    flip(&mut v.direction);
-                }
+                seg.turn();
             }
             s.flip_zone_lanes();
         }
@@ -161,10 +178,7 @@ impl Street {
         let mut s = self.clone();
         s.segments.reverse();
         for seg in &mut s.segments {
-            flip(&mut seg.direction);
-            for v in &mut seg.variants {
-                flip(&mut v.direction);
-            }
+            seg.turn();
         }
         s.reverse_zones();
         s.reverse_curb();
@@ -252,7 +266,126 @@ mod tests {
             stops: Vec::new(),
             calming: Vec::new(),
             green: Vec::new(),
+            pieces_sourced: false,
         }
+    }
+
+    #[test]
+    fn a_piece_without_a_source_writes_none_and_one_kept_before_reads_none() {
+        let json = serde_json::to_value(Segment::new(1, 0, 3_000)).unwrap();
+        assert!(json.get("source").is_none(), "{json}");
+        let seg: Segment = serde_json::from_value(json).unwrap();
+        assert_eq!(seg.source, None);
+    }
+
+    #[test]
+    fn pieces_that_differ_only_in_what_they_were_read_from_are_the_same_pieces() {
+        let read = sourced_and_zoned();
+        let mut bare = read.segments.clone();
+        bare.iter_mut().for_each(|s| s.source = None);
+        assert!(same_pieces(&read.segments, &bare));
+        bare[1].width_mm += 100;
+        assert!(!same_pieces(&read.segments, &bare));
+    }
+
+    #[test]
+    fn a_street_not_read_with_sources_writes_no_sourced() {
+        let mut json = serde_json::to_value(plain()).unwrap();
+        assert!(json.get("pieces_sourced").is_none(), "{json}");
+        assert!(!serde_json::from_value::<Street>(json.clone()).unwrap().pieces_sourced);
+        let mut street = plain();
+        street.pieces_sourced = true;
+        json = serde_json::to_value(&street).unwrap();
+        assert_eq!(json["pieces_sourced"], true);
+        assert!(serde_json::from_value::<Street>(json).unwrap().pieces_sourced);
+    }
+
+    #[test]
+    fn reversing_a_street_turns_each_sources_direction_and_keeps_its_side() {
+        let mut street = plain();
+        street.segments[2].source = Some(PieceSource {
+            kind: street.segments[2].kind,
+            read_width_mm: 3_300,
+            width_mm: 3_300,
+            direction: Some(0),
+            variants: Vec::new(),
+            side: RoadSide::Right,
+            lanes: Vec::new(),
+            ways: vec![ReadWay { id: 7, version: None, against: false }],
+            tracks: Vec::new(),
+        });
+        street.segments[2].direction = Some(0);
+        let back = street.reversed();
+        let seg = &back.segments[1];
+        assert_eq!(seg.uid, street.segments[2].uid);
+        let source = seg.source.as_ref().unwrap();
+        assert_eq!(source.direction, seg.direction);
+        assert_eq!(source.direction, Some(1));
+        assert_eq!(source.side, RoadSide::Right);
+        assert_eq!(source.ways, street.segments[2].source.as_ref().unwrap().ways);
+        assert_eq!(back.reversed(), street);
+    }
+
+    /// `plain` with each piece read with its own direction, and a second zone of its own holding the same pieces.
+    fn sourced_and_zoned() -> Street {
+        let mut street = plain();
+        for seg in &mut street.segments {
+            // a window that runs as the piece does, held and read
+            seg.variants = vec![Variant { kind: seg.kind, material: seg.material, direction: seg.direction, from_min: 360, to_min: 600, days: None }];
+            seg.source = Some(PieceSource {
+                kind: seg.kind,
+                read_width_mm: seg.width_mm,
+                width_mm: seg.width_mm,
+                direction: seg.direction,
+                variants: seg.variants.clone(),
+                side: RoadSide::Middle,
+                lanes: Vec::new(),
+                ways: Vec::new(),
+                tracks: Vec::new(),
+            });
+        }
+        let mut own = street.segments.clone();
+        for seg in &mut own {
+            seg.uid = street.next_uid;
+            street.next_uid += 1;
+        }
+        street.length_mm = Some(80_000);
+        street.zones = vec![
+            Zone { from_mm: 0, segments: None, name: None, speed: Speed::Undecided },
+            Zone { from_mm: 30_000, segments: Some(own), name: None, speed: Speed::Undecided },
+        ];
+        street
+    }
+
+    /// Whether every piece of every section holds the windows its source was read with.
+    fn holds_the_windows_read(street: &Street) -> bool {
+        street.sections().iter().flat_map(|s| s.iter()).all(|s| s.variants == s.source.as_ref().unwrap().variants)
+    }
+
+    /// The direction of each piece of every section, then of its source.
+    fn directions(street: &Street) -> Vec<(Option<usize>, Option<usize>)> {
+        street.sections().iter().flat_map(|s| s.iter()).map(|s| (s.direction, s.source.as_ref().unwrap().direction)).collect()
+    }
+
+    #[test]
+    fn a_street_written_for_the_other_side_turns_each_sources_direction_once() {
+        let street = sourced_and_zoned();
+        let other = street.for_side(Side::Left);
+        let turned = [(None, None), (Some(1), Some(1)), (Some(0), Some(0)), (None, None)];
+        assert_eq!(directions(&other), [turned, turned].concat());
+        assert!(holds_the_windows_read(&other));
+        assert_eq!(other.for_side(Side::Right), street);
+    }
+
+    #[test]
+    fn reversing_a_zoned_street_turns_the_sources_of_each_zones_own_pieces() {
+        let street = sourced_and_zoned();
+        let back = street.reversed();
+        for (direction, source) in directions(&back) {
+            assert_eq!(source, direction);
+        }
+        assert!(holds_the_windows_read(&back));
+        assert_eq!(back.reversed(), street);
     }
 
     #[test]

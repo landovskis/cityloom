@@ -141,9 +141,14 @@ const ALLOWED: &[Entry] = &[
         why: "The notes trays of the street and junction pages use the shell's helper functions (checks_page, changes_page, tr) but not Tray itself, which is now in cityloom_ui.",
     },
     Entry {
-        by: &["street/mod.rs", "junction/mod.rs", "map/mod.rs", "account/mod.rs"],
+        by: &["junction/mod.rs", "map/mod.rs", "account/mod.rs"],
         uses: &["shell::mount", "shell::NotesAtStart"],
         why: "These pages mount the shell around themselves.",
+    },
+    Entry {
+        by: &["street/mod.rs", "junction/mod.rs"],
+        uses: &["shell::mount_with_notes", "shell::NotesAtStart", "shell::tray::chosen_tab"],
+        why: "The two pages with a notes' tray hold which of its tabs is shown, and hand it to the tray and to the shell, which remembers it.",
     },
     Entry {
         by: &["street/vm/mod.rs", "junction/vm/mod.rs", "map/vm/mod.rs"],

@@ -787,13 +787,13 @@ mod page {
         vm.ask_delete(TOKEN);
         let shown = vm.clone();
         let out = html(move || view! { <ShareView vm=shown/> }.into_any());
-        let row = out.split(r#"class="share-row""#).nth(1).expect("the row");
+        let row = out.split(r#"class="record""#).nth(1).expect("the row");
         assert!(row.contains(r#"role="group""#) && row.contains(r#"aria-labelledby="sharing-delete-question""#), "{row}");
         assert!(row.contains("Anyone who has it will no longer be able to open the design."), "{row}");
         let safe = crate::shared::testing::button_tag(&out, "sharing-delete-safe");
-        assert!(safe.contains(r#"class="btn""#), "{safe}");
+        assert!(safe.contains(r#"class="btn btn--outline""#), "{safe}");
         let yes = crate::shared::testing::button_tag(&out, "sharing-delete-yes");
-        assert!(yes.contains(r#"class="btn danger""#), "{yes}");
+        assert!(yes.contains(r#"class="btn btn--danger""#), "{yes}");
         assert!(out.contains("Cancel") && out.contains("Delete the link"), "{out}");
     }
 

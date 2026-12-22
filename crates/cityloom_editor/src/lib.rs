@@ -31,6 +31,14 @@ pub(crate) fn json<T: serde::Serialize>(v: &T) -> String {
     serde_json::to_string(v).expect("view serialises")
 }
 
+/// Runs as the module loads. The design system's menus listen on the window, before anything a page mounts does, so that
+/// Escape in an open menu closes it alone; a menu opens once the shell has bound what is in it (`shell::view`).
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen(start)]
+pub fn start() {
+    design_system_cityloom::bind_menus();
+}
+
 /// The segment catalogue as JSON.
 #[wasm_bindgen]
 pub fn catalogue() -> String {

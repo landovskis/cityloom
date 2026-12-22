@@ -8,7 +8,7 @@ const pick = (page: Page) => page.locator("#scenario-pick");
 
 /** Opens the scenario actions (a disclosure), from the keyboard. */
 const openActions = async (page: Page) => {
-  const details = page.locator("details.scenario-manage");
+  const details = page.locator("#scenario-manage");
   if (await details.evaluate((d: HTMLDetailsElement) => d.open)) return;
   await details.locator("summary").focus();
   await page.keyboard.press("Enter");

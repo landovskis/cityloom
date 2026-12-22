@@ -27,7 +27,7 @@ async function openProfiles(page: Page) {
 
 /** Opens "Manage profiles", where the profiles are kept (it opens by itself while one is being edited). */
 async function manageProfiles(page: Page) {
-  const manage = page.locator(".standards-manage");
+  const manage = page.locator("#standards-manage");
   if (!(await manage.evaluate((d) => (d as HTMLDetailsElement).open))) await manage.locator("> summary").click();
 }
 
@@ -82,6 +82,36 @@ test.describe("standards profiles on the street page", () => {
     await expect(page.locator("#standards-in-force")).toHaveValue(/.+/);
     await page.locator("#t-checks").click();
     await expect(checkNamed(page, "Room for emergency vehicles").locator(".check-standard")).toContainText("City of X");
+  });
+
+  test("the Québec profile that comes with CityLoom is chosen, names its Tome I widths, and is copied to change", async ({
+    page,
+  }) => {
+    // CLM-112: listed apart from the browser's own profiles, and offered in the menu.
+    await manageProfiles(page);
+    await expect(page.locator("#standards-shipped li")).toHaveCount(1);
+    await expect(page.locator("#standards-shipped li")).toContainText("Québec (MTQ)");
+    await expect(page.locator("#standards-edit-qc-mtq")).toHaveCount(0);
+    await page.locator("#standards-in-force").selectOption({ label: "Québec (MTQ)" });
+    await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');
+
+    // A driving lane's widths are Tome I's, and say where its narrowest was checked.
+    await page.locator("#piece-list [role=option]").filter({ hasText: "Driving lane" }).first().click();
+    await expect(page.locator("#i-width-range .check-standard")).toHaveText(
+      "Standard Québec (MTQ): 3.0 m to 4.0 m (built-in 2.7 m to 4.0 m); narrowest from Conception routière, Tome I, " +
+        "chapitre 5, Profils en travers (2019-06-15), § 5.4.3, checked on December 21, 2026",
+    );
+
+    // Copied, it becomes a profile of the browser's own, open to change; the shipped one stays as it was.
+    await showStreetLevel(page);
+    await manageProfiles(page);
+    await page.locator("#standards-copy-qc-mtq").click();
+    await expect(page.locator("#standards-edit-form")).toBeVisible();
+    // The form the copy opened takes the focus, at its name.
+    await expect(page.locator("#standards-rename")).toBeFocused();
+    await expect(page.locator("#standards-list li")).toHaveText([/Québec \(MTQ\) \(copy\)/]);
+    await expect(page.locator("#standards-widths li")).toHaveCount(3);
+    await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');
   });
 
   test("an invalid figure is refused with its range and nothing is kept", async ({ page }) => {
@@ -150,7 +180,7 @@ test.describe("standards profiles on the street page", () => {
 
     // The same name is refused, like creating it again.
     await manageProfiles(page);
-    const importer = page.locator(".standards-import-open");
+    const importer = page.locator("#standards-import-open");
     if (!(await importer.evaluate((d) => (d as HTMLDetailsElement).open))) await importer.locator("> summary").click();
     await page.locator("#standards-import-text").fill(file);
     await page.locator("#standards-import").click();
@@ -178,7 +208,7 @@ test.describe("standards profiles on the street page", () => {
     await page.locator("[id^=standards-remove-]").filter({ hasText: "Remove" }).last().click();
     await page.locator("#standards-remove-yes").click();
     await expect(page.locator("#standards-list li")).toHaveCount(1);
-    await expect(page.locator("#standards-manage")).toBeFocused();
+    await expect(page.locator("#standards-manage > summary")).toBeFocused();
     await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
     await page.locator("#t-checks").click();
     await expect(page.locator("#checks .check-standard")).toHaveCount(0);

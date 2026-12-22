@@ -53,7 +53,6 @@ standards-refused-speeds-order = List each speed limit once, from the lowest to 
 standards-refused-kind = There is no kind of piece called { $id }.
 standards-refused-class = There is no class of street called { $id }.
 standards-refused-width-order = The narrowest width of a { $kind } must not be over its widest.
-standards-refused-width-default = The widths of a { $kind } must include its usual width, { $default }.
 standards-refused-number = That is not a number.
 standards-refused-unknown = That profile is no longer here.
 standards-refused-many = A browser keeps { $max } profiles at most.
@@ -61,6 +60,7 @@ standards-refused-storage = The browser would not keep the profile; its storage 
 standards-refused-newer = The profiles were saved by a newer version of CityLoom, which this version leaves alone.
 standards-refused-import = That text is not an exported CityLoom standards profile.
 standards-refused-import-version = That file is version { $found }, which this version of CityLoom does not read.
+standards-refused-shipped = A profile that comes with CityLoom is never changed: copy it to change its figures.
 
 standards-warn-length = { $field }: { $value } is looser than the built-in { $builtin }.
 standards-warn-speeds = { $field }: { $value } km/h is above the built-in highest, { $builtin } km/h.
@@ -69,6 +69,7 @@ standards-warn-width = { $field } of a { $kind }: { $min } to { $max } is wider 
 standards-note-length = Standard { $name }: { $value } (built-in { $builtin })
 standards-note-speed = Standard { $name }: { $value } km/h (built-in { $builtin } km/h)
 standards-note-width = Standard { $name }: { $min } to { $max } (built-in { $builtin_min } to { $builtin_max })
+standards-note-width-checked = Standard { $name }: { $min } to { $max } (built-in { $builtin_min } to { $builtin_max }); narrowest from { $title }, { $place }, checked on { $date }
 standards-note-target = Standard { $name }: target { $kmh } km/h (the built-in standards set none)
 standards-note-speeds = Standard { $name }: speed limits { $list } km/h
 
@@ -125,3 +126,14 @@ standards-said-in-force = The checks now use the standard "{ $name }".
 standards-said-builtin = The checks now use the built-in standards.
 standards-said-widths = Set the widths of a { $kind }.
 standards-said-widths-reset = The widths of a { $kind } are the built-in ones again.
+
+# The profiles that come with CityLoom (CLM-112). A profile's name is a proper name, the same in both languages.
+standards-profile-qc-mtq = Québec (MTQ)
+standards-shipped-label = Profiles that come with CityLoom
+standards-shipped-intro = CityLoom keeps these up to date. To change a figure, copy one into a profile of your own.
+standards-shipped-badge = Comes with CityLoom
+standards-copy = Copy
+standards-copy-named = Copy { $name }
+standards-copy-name = { $name } (copy)
+standards-copy-name-n = { $name } (copy { $n })
+standards-said-copied = Copied "{ $from }" as the profile "{ $name }".

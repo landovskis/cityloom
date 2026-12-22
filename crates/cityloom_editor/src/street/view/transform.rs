@@ -8,7 +8,7 @@
 
 use std::rc::Rc;
 
-use design_system_cityloom::EmptyState;
+use design_system_cityloom::{EmptyState, IconButton, StatusTone, TabItem, TabList};
 use leptos::prelude::*;
 
 use crate::shared::atlas::name_key;
@@ -32,13 +32,14 @@ fn word(w: SheetWatch, key: &'static str) -> impl Fn() -> String + Send + Sync +
     move || w.i18n().tr(key, &Args::new())
 }
 
-/// The end of the ids of a group's tab: `transform-tab-<id>`.
-fn group_id(g: Group) -> &'static str {
-    match g {
+/// The id of a group's tab; its panel's is this and `-panel`.
+fn tab_id(g: Group) -> String {
+    let id = match g {
         Group::Pedestrian => "ped",
         Group::Transit => "transit",
         Group::Templates => "templates",
-    }
+    };
+    format!("transform-tab-{id}")
 }
 
 /// The message naming a group, and the one saying what its choices do.
@@ -121,38 +122,28 @@ pub fn opening(choices: &TransformChoices) -> DialogState {
     DialogState::open(choices).unwrap_or(DialogState::of(Group::Templates))
 }
 
-/// A tab for each group: its name and how many choices it has; the open group's tab is the one the Tab key reaches.
+/// The groups as tabs, each with how many choices it has.
 fn tabs_markup(w: SheetWatch, choices: &TransformChoices, state: RwSignal<DialogState>) -> impl IntoView + use<> {
-    choices
-        .groups()
-        .into_iter()
-        .map(|g| {
-            let (name, _) = group_words(g);
-            let selected = move || state.with(|s| s.group == g);
+    let groups = choices.groups();
+    let tabs = groups
+        .iter()
+        .map(|&g| {
             // How many choices it has; for the templates, how many of them fit.
             let (n, fit, all) = (choices.in_group(g).len(), choices.templates.iter().filter(|t| t.refusal.is_none()).count(), choices.templates.len());
-            let n = move || match g {
+            let n = Signal::derive(move || match g {
                 Group::Templates => w.i18n().tr("transform-templates-fit", &Args::new().num("fit", fit as i64).num("all", all as i64)),
                 _ => n.to_string(),
-            };
-            view! {
-                <button
-                    type="button"
-                    role="tab"
-                    id=format!("transform-tab-{}", group_id(g))
-                    class="tab-list__tab transform-tab"
-                    aria-selected=move || selected().to_string()
-                    aria-controls="transform-panel"
-                    tabindex=move || if selected() { "0" } else { "-1" }
-                    on:click=move |_| state.update(|s| s.set_group(g))
-                >
-                    <span class="transform-tab-name">{word(w, name)}</span>
-                    " "
-                    <span class="count">{n}</span>
-                </button>
-            }
+            });
+            TabItem::new(tab_id(g), Signal::derive(word(w, group_words(g).0))).with_count(n, n, StatusTone::Neutral)
         })
-        .collect_view()
+        .collect();
+    let choose = move |id: String| {
+        if let Some(&g) = groups.iter().find(|g| tab_id(**g) == id) {
+            state.update(|s| s.set_group(g));
+        }
+    };
+    let selected = Signal::derive(move || tab_id(state.with(|s| s.group)));
+    view! { <TabList label=Signal::derive(word(w, "transform-dialog-title")) tabs=tabs selected=selected on_select=choose vertical=true/> }
 }
 
 /// One choice of the list: pointing at it previews it, a click chooses it. A template that does not fit is
@@ -242,10 +233,11 @@ pub fn choices_markup(w: SheetWatch, choices: &TransformChoices, group: Group, s
         Group::Templates => choices.templates.iter().map(|t| option_markup(w, Choice::Template(t.template), t.refusal, state)).collect_view().into_any(),
     };
     let focus_choices = choices.clone();
-    let tab = format!("transform-tab-{}", group_id(group));
-    let panel_tab = tab.clone();
+    let tab = tab_id(group);
+    let (panel, panel_tab) = (format!("{tab}-panel"), tab.clone());
     view! {
-        <div role="tabpanel" id="transform-panel" class="transform-panel" aria-labelledby=panel_tab>
+        // One panel for every tab, drawn for the group shown and so named as its tab's: the lists are long to draw.
+        <div role="tabpanel" id=panel class="transform-panel" aria-labelledby=panel_tab>
         <p class="hint" id="transform-hint">{word(w, hint)}</p>
         <div
             id="transform-choices"
@@ -430,12 +422,6 @@ pub fn TransformDialog(vm: Rc<StreetVm>) -> impl IntoView {
             focus_id("transform-btn");
         }
     };
-    let tab_keys = move |e: KeyboardEvent| {
-        let Some(k) = list_key(&e.key()) else { return };
-        e.prevent_default();
-        choices.with_untracked(|c| state.update(|s| s.step_group(c, k)));
-        focus_id(&format!("transform-tab-{}", group_id(state.get_untracked().group)));
-    };
     // Enter applies the chosen choice (and chooses the active one when it is not); Space chooses the active one.
     let list_keys = move |e: KeyboardEvent| {
         if e.key() == "Enter" {
@@ -466,7 +452,7 @@ pub fn TransformDialog(vm: Rc<StreetVm>) -> impl IntoView {
                 .get()
                 .then(|| {
                     view! {
-                        <button type="button" id="transform-btn" class="btn" aria-haspopup="dialog" on:click=open>
+                        <button type="button" id="transform-btn" class="btn btn--outline" aria-haspopup="dialog" on:click=open>
                             {word(w, "transform-button")}
                         </button>
                     }
@@ -475,21 +461,14 @@ pub fn TransformDialog(vm: Rc<StreetVm>) -> impl IntoView {
         <dialog id="transform-dialog" class="transform-dialog" aria-labelledby="transform-dialog-h" node_ref=dialog on:close=closed>
             <div class="transform-head">
                 <h2 id="transform-dialog-h">{word(w, "transform-dialog-title")}</h2>
-                <button type="button" id="transform-close" class="btn quiet transform-x" aria-label=word(w, "transform-close") on:click=move |_| close()>
+                <IconButton label=Signal::derive(word(w, "transform-close")) attr:id="transform-close" on:click=move |_| close()>
                     <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
                         <path d="M4 4l8 8M12 4l-8 8"/>
                     </svg>
-                </button>
+                </IconButton>
             </div>
             <div class="transform-body">
-                <div
-                    id="transform-groups"
-                    class="tab-list tab-list--vertical transform-groups"
-                    role="tablist"
-                    aria-orientation="vertical"
-                    aria-labelledby="transform-dialog-h"
-                    on:keydown=tab_keys
-                >
+                <div id="transform-groups" class="transform-groups">
                     {move || choices.with(|c| tabs_markup(w, c, state))}
                 </div>
                 <div class="transform-pick" on:keydown=list_keys>
@@ -512,10 +491,10 @@ pub fn TransformDialog(vm: Rc<StreetVm>) -> impl IntoView {
                 </section>
             </div>
             <div class="transform-foot">
-                <button type="button" id="transform-cancel" class="btn" on:click=move |_| close()>
+                <button type="button" id="transform-cancel" class="btn btn--outline" on:click=move |_| close()>
                     {word(w, "transform-cancel")}
                 </button>
-                <button type="button" id="transform-apply" class="btn primary" disabled=move || !ok.get() on:click=move |_| apply()>
+                <button type="button" id="transform-apply" class="btn btn--primary" disabled=move || !ok.get() on:click=move |_| apply()>
                     {word(w, "transform-apply")}
                 </button>
             </div>

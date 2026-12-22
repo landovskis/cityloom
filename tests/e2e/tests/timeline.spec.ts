@@ -24,7 +24,7 @@ async function keepStreets(page: Page, streets: [string, string, number][]) {
 /** The edits as kept, read as data: a restore writes the document again, so its text may be ordered differently. */
 const edits = (page: Page) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "null"), EDITS_KEY);
 
-const rows = (page: Page) => page.locator("li.timeline-row");
+const rows = (page: Page) => page.locator("li.event-list__item");
 
 test.describe("the timeline page", () => {
   test.beforeEach(async ({ page }) => {
@@ -144,7 +144,7 @@ test.describe("the timeline page", () => {
     await page.getByRole("link", { name: "Timeline of First project" }).click();
     await expect(page).toHaveURL(/timeline\.html\?project=first$/);
     // The menu's button is in the page's markup: it answers once the shell has bound it, which names it.
-    await expect(page.locator("#account-btn")).toHaveAccessibleName("Settings");
+    await expect(page.locator(".menu-button[data-menu] > #account-btn")).toBeVisible();
     await page.locator("#account-btn").click();
     await page.locator('[data-lang="fr-CA"]').click();
     await expect(page.locator("h1")).toHaveText("Chronologie de First project");

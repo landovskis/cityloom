@@ -360,7 +360,7 @@ const projectEdits = (page: Page, id: string) =>
   page.evaluate((id) => JSON.parse(localStorage.getItem(`cityloom-edits@${id}`) ?? '{"streets":{}}').streets, id);
 
 /** The names of the projects listed on the home page. */
-const listedNames = (page: Page) => page.locator("li.project-row a.project-open").allTextContents();
+const listedNames = (page: Page) => page.locator("li.record a.record__title").allTextContents();
 
 test("each project's street reaches a clean device in its own project", async ({ page, context, browser, baseURL }) => {
   test.slow(); // two browser contexts on a shared server
@@ -487,7 +487,7 @@ test("a device given only rows an older CityLoom wrote, under bare keys, shows t
     "href",
     "map.html?project=first",
   );
-  await expect(tablet.page.locator("li.project-row")).toHaveCount(1);
+  await expect(tablet.page.locator("li.record")).toHaveCount(1);
   expect(await projectEdits(tablet.page, "first")).toEqual(edits);
   await tablet.context.close();
 });

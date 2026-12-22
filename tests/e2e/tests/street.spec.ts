@@ -502,6 +502,31 @@ test.describe("what the street editor keeps in the city", () => {
     await expect(block.locator("#tb-state")).toHaveText("Edited");
   });
 
+  const openPieceSource = async (page: Page, piece: string) => {
+    await page.locator("#piece-list [role=option]").filter({ hasText: piece }).first().click();
+    const source = page.locator("#p-piece details.osm-src");
+    await expect(source).not.toHaveAttribute("open", "");
+    await source.locator(":scope > summary").click();
+    await expect(source.locator('a[href^="https://www.openstreetmap.org/way/"]').first()).toBeVisible();
+    await expect(source.locator("dl.osm-tags dt").first()).toBeVisible();
+  };
+
+  test("a piece's OpenStreetMap source names its way and a deciding tag", async ({ page }) => {
+    await openStreet(page);
+    await openPieceSource(page, "Sidewalk");
+    await expect(page.locator("#i-h-osm")).toHaveText("OpenStreetMap source");
+  });
+
+  test("a piece's OpenStreetMap source is in French when the page is", async ({ page }) => {
+    await openStreet(page);
+    await page.locator("#account-btn").click();
+    await page.locator('[data-lang="fr-CA"]').click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "fr-CA");
+    await page.keyboard.press("Escape");
+    await openPieceSource(page, "Trottoir");
+    await expect(page.locator("#i-h-osm")).toHaveText("Source OpenStreetMap");
+  });
+
   test("what is changed is kept in the city across a reload", async ({ page }) => {
     await openStreet(page);
     const before = await pieces(page);

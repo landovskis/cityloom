@@ -1124,3 +1124,14 @@ jn-fold-warnings = { $n ->
     [one] · 1 warning
    *[other] · { $n } warnings
 }
+claim-crossing = Crossing { $arm }: { $before } before, { $after } after.
+claim-longest-stage = Longest walk without a refuge: { $before } before, { $after } after.
+claim-crossings-added = { $count ->
+    [one] One crossing added
+   *[other] { $count } crossings added
+}.
+claim-corners = { $count ->
+    [one] One corner tightened
+   *[other] { $count } corners tightened
+}: fastest turn { $before } before, { $after } after.
+claim-control = Control: { $before } before, { $after } after.

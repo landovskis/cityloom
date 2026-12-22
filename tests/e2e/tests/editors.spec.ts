@@ -76,11 +76,11 @@ for (const p of [
       const toggle = page.locator("#notes-toggle");
       if ((await toggle.getAttribute("aria-expanded")) === "true") await toggle.click();
       await expect(page.locator("html")).toHaveAttribute("data-notes", "closed");
-      await expect(page.locator("#p-space")).toBeHidden();
+      await expect(page.locator("#t-space-panel")).toBeHidden();
       await expect(page.locator("#notes #t-checks")).toBeVisible();
       await page.locator("#t-checks").click();
       await expect(page.locator("html")).toHaveAttribute("data-notes", "open");
-      await expect(page.locator("#p-checks")).toBeVisible();
+      await expect(page.locator("#t-checks-panel")).toBeVisible();
       await expect(toggle).toHaveAttribute("aria-expanded", "true");
     });
 
@@ -128,12 +128,12 @@ test.describe("on a screen too narrow for the notes beside the drawing", () => {
     await openJunction(page);
     await expect(page.locator("#drawing")).toBeVisible();
     await expect(page.locator("#notes #fit")).toBeVisible();
-    await expect(page.locator("#p-space")).toBeHidden();
+    await expect(page.locator("#t-space-panel")).toBeHidden();
     await expect(page.locator("#notes-toggle")).toHaveAttribute("aria-expanded", "false");
     await page.locator("#notes-toggle").click();
-    await expect(page.locator("#p-space")).toBeVisible();
+    await expect(page.locator("#t-space-panel")).toBeVisible();
     await page.reload();
-    await expect(page.locator("#p-space")).toBeVisible();
+    await expect(page.locator("#t-space-panel")).toBeVisible();
   });
 
   test("the junction's whole drawing, its head and the tray's handle are in view with the tray open", async ({
@@ -142,7 +142,7 @@ test.describe("on a screen too narrow for the notes beside the drawing", () => {
     await openJunction(page);
     await expect(page.locator("#drawing")).toBeVisible();
     await page.locator("#t-space").click();
-    await expect(page.locator("#p-space")).toBeVisible();
+    await expect(page.locator("#t-space-panel")).toBeVisible();
     await expect(page.locator("#drawing")).toBeInViewport({ ratio: 0.99 });
     for (const s of ["#street-name", "#undo", "#notes #notes-toggle"]) await expect(page.locator(s)).toBeInViewport();
     const sideways = await page.evaluate(
@@ -155,12 +155,12 @@ test.describe("on a screen too narrow for the notes beside the drawing", () => {
     await openStreet(page);
     await expect(page.locator("#drawing")).toBeVisible();
     await expect(page.locator("#notes #fit")).toBeVisible();
-    await expect(page.locator("#p-space")).toBeHidden();
+    await expect(page.locator("#t-space-panel")).toBeHidden();
     await expect(page.locator("#notes-toggle")).toHaveAttribute("aria-expanded", "false");
     await page.locator("#notes-toggle").click();
-    await expect(page.locator("#p-space")).toBeVisible();
+    await expect(page.locator("#t-space-panel")).toBeVisible();
     await page.reload();
-    await expect(page.locator("#p-space")).toBeVisible();
+    await expect(page.locator("#t-space-panel")).toBeVisible();
   });
 
   test("the junction's drawing fills its column, keeps its key and part buttons in view, and the same size after the tray", async ({
@@ -196,25 +196,25 @@ test.describe("on a screen too narrow for the notes beside the drawing", () => {
     await expect.poll(() => column.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
     await page.locator("#plan-key").evaluate((el) => (el.style.paddingBottom = ""));
     await page.locator("#t-space").click();
-    await expect(page.locator("#p-space")).toBeVisible();
+    await expect(page.locator("#t-space-panel")).toBeVisible();
     await settled();
     for (const s of ["#plan-key", "#part-next", "#drawing"]) await expect(page.locator(s)).toBeInViewport();
     await page.locator("#notes-toggle").click();
-    await expect(page.locator("#p-space")).toBeHidden();
+    await expect(page.locator("#t-space-panel")).toBeHidden();
     expect(await settled()).toBeCloseTo(closed, 0);
   });
 
   test("a read-only junction shows its scenarios in the head, locked, and has no history", async ({ page }) => {
     const href = await openJunction(page);
     await expect(page.locator("#drawing")).toBeVisible();
-    await page.locator("details.scenario-manage summary").click();
+    await page.locator("#scenario-manage summary").click();
     await page.locator("#scenario-name").fill("Protected corners");
     await page.locator("#scenario-new").click();
     await expect(page.locator("#scenario-pick")).toContainText("Protected corners");
     await page.goto(`/${href}${href.includes("?") ? "&" : "?"}view=1`);
     await expect(page.locator("#drawing")).toBeVisible();
     await expect(page.locator(".stage-head #scenario-pick")).toBeVisible();
-    await page.locator("details.scenario-manage summary").click();
+    await page.locator("#scenario-manage summary").click();
     await expect(page.locator("#scenario-new")).toBeDisabled();
     await expect(page.locator("#undo")).toHaveCount(0);
     // with no history to offer, the tools' card is not drawn at all (an empty card shows as a dot)

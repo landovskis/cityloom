@@ -119,47 +119,37 @@ kbd {
 
 /* ---- buttons ---------------------------------------------------------------- */
 
+/* The design system's (`.btn` and a kind: `btn--primary`, `--outline`, `--quiet`, `--danger`, `--icon`, forge.css). Here is
+   only their size on these dense pages, and how one looks that waits without leaving the tab order (`aria-disabled`). */
 .btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
   min-height: 40px;
   padding: 0 14px;
-  border: 1px solid var(--field-line);
   border-radius: var(--r-ctl);
-  background: var(--panel);
-  color: var(--ink);
   font-size: 14px;
-  font-weight: 600;
   line-height: inherit;
-  cursor: pointer;
   transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
 }
-.a-btn-reset,
-a.btn {
-  text-decoration: none;
+.btn--icon {
+  width: 40px;
+  padding: 0;
 }
-.btn:hover:not(:disabled) {
-  background: var(--fill);
-}
-.btn:disabled {
-  color: var(--ink-3);
+.btn[aria-disabled="true"] {
   opacity: 0.6;
+  filter: none;
   cursor: default;
 }
-.btn.quiet {
-  border-color: transparent;
-  background: transparent;
-  color: var(--ink-2);
+.btn--outline:is(:disabled, [aria-disabled="true"]):hover {
+  background: var(--panel);
 }
-.btn.quiet:hover {
-  background: var(--fill);
-  color: var(--ink);
+/* A button that removes something at once (it can be undone) or after a question: the danger colour, filled under the
+   pointer. The answer that does it is the design system's `btn--danger`. */
+.btn--outline.danger:not(:disabled) {
+  color: var(--danger);
 }
-.btn.quiet[aria-expanded="true"] {
-  background: var(--accent-wash);
-  color: var(--accent);
+.btn--outline.danger:hover:not(:disabled, [aria-disabled="true"]) {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--danger-ink);
 }
 .btn-ico {
   flex: none;
@@ -222,12 +212,6 @@ a.btn {
   align-items: center;
   gap: 6px;
   margin: 0 0 0 6px;
-  padding: 5px 10px;
-  border: 1px solid var(--accent-line);
-  border-radius: 999px;
-  background: var(--accent-wash);
-  color: var(--accent);
-  font-weight: 600;
   white-space: nowrap;
 }
 .session-box[hidden] {
@@ -400,38 +384,6 @@ a.btn {
   background: var(--panel);
   color: var(--ink);
 }
-.units {
-  display: inline-flex;
-  min-inline-size: 0;
-  margin: 0;
-  border: 0;
-  padding: 3px;
-  border-radius: 10px;
-  background: var(--fill);
-}
-.unit {
-  min-height: 40px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.unit[aria-pressed="true"] {
-  background: var(--panel);
-  color: var(--accent);
-  box-shadow: var(--shadow-soft);
-}
-/* Forced colours drop the pressed button's background and shadow: an outline in the system's highlight marks it. */
-@media (forced-colors: active) {
-  .unit[aria-pressed="true"] {
-    outline: 2px solid Highlight;
-    outline-offset: -2px;
-  }
-}
 .menu-act {
   margin-top: 10px;
   padding-top: 12px;
@@ -597,7 +549,7 @@ a.btn {
   color: var(--warn);
 }
 
-.panel-tab[hidden],
+.tab-panel[hidden],
 .panel-level[hidden] {
   display: none;
 }
@@ -1321,9 +1273,11 @@ a.btn {
 /* ---- touch, small screens, motion ------------------------------------------- */
 
 @media (any-pointer: coarse) {
-  .btn,
-  .unit {
+  .btn {
     min-height: 44px;
+  }
+  .btn--icon {
+    width: 44px;
   }
   .place-row {
     padding: 12px 10px;
@@ -1383,7 +1337,7 @@ a.btn {
     grid-column: 1 / -1;
     grid-row: 3;
   }
-  .btn.quiet span {
+  .btn--quiet span {
     display: none;
   }
   /* The menus hang from the bar, not from their buttons: with three buttons, the left-most one's menu would
@@ -1635,6 +1589,32 @@ details.src ul {
 .checks li.bad details.src {
   color: var(--ink-2);
 }
+/* The OpenStreetMap source of a piece (street/view/osm_source.rs): tags are contributors' text, of any length. */
+.osm-tags {
+  margin: 4px 0 0;
+  overflow-wrap: anywhere;
+}
+.osm-tags dt {
+  font-weight: 600;
+}
+.osm-tags-label {
+  margin: 4px 0 0;
+}
+.osm-tags dd {
+  margin: 0 0 4px;
+}
+.osm-way ul {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+@media (any-pointer: coarse) {
+  .osm-way a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+}
 
 /* Guided design goals (#72): the picker and the checks that bear on the chosen goal. Marked by an edge and by words,
    never by colour alone. */
@@ -1721,15 +1701,7 @@ details.src ul {
   font-weight: 600;
   padding: 0 0.25rem;
 }
-.standards-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-  align-items: center;
-  margin: 0.35rem 0;
-}
-.standards-list,
-.standards ul {
+.standards ul:not(.record-list) {
   list-style: none;
   padding: 0;
   margin: 0;
@@ -1740,6 +1712,10 @@ details.src ul {
 }
 .standards .form-field {
   margin: 0.5rem 0;
+}
+.standards .btn {
+  min-height: 36px;
+  padding: 0 10px;
 }
 .standards textarea.form-field__control {
   padding-block: 0.5rem;

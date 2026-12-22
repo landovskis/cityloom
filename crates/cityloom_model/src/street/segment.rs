@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::catalogue::{DEFAULT_CURB, DirectionRule, KINDS, is_motor};
 
+use super::{PieceSource, flip};
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Segment {
     pub uid: u32,
@@ -25,6 +27,9 @@ pub struct Segment {
     /// Other types this piece takes at certain times of day. Outside every
     /// window it is the type above. Windows never overlap.
     pub variants: Vec<Variant>,
+    /// What OpenStreetMap it was read from, for a piece the importer made and the editor has not replaced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<PieceSource>,
 }
 
 /// A different type a piece takes between two times of day.
@@ -64,6 +69,23 @@ pub fn valid_window(from_min: i32, to_min: i32) -> bool {
 }
 
 impl Segment {
+    /// Turns every direction the piece holds the other way: its own, its windows' and that of what it was read from.
+    pub fn turn(&mut self) {
+        flip(&mut self.direction);
+        for v in &mut self.variants {
+            flip(&mut v.direction);
+        }
+        if let Some(source) = &mut self.source {
+            source.turn();
+        }
+    }
+
+    /// The piece without what says nothing of the design: its `uid` and what it was read from (`source`). What two
+    /// sections are compared as.
+    pub fn bare(&self) -> Segment {
+        Segment { uid: 0, source: None, ..self.clone() }
+    }
+
     /// The variant in force at `time_min`, if any.
     pub fn variant_at(&self, time_min: i32) -> Option<usize> {
         let slot = 1u128 << (time_min.rem_euclid(24 * 60) / SLOT_MIN);
@@ -94,6 +116,7 @@ impl Segment {
             },
             tram: self.tram && k.id == "bus",
             variants: Vec::new(),
+            source: self.source.clone(),
         }
     }
 
@@ -115,6 +138,7 @@ impl Segment {
             direction: (k.direction == DirectionRule::Required).then_some(0),
             tram: false,
             variants: Vec::new(),
+            source: None,
         }
     }
 }

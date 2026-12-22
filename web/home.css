@@ -40,32 +40,17 @@ body.home {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
-.project-list {
-  margin: 20px 0 0;
-  padding: 0;
-  list-style: none;
-}
-.project-row {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 4px 16px;
-  padding: 14px 0;
+/* A project is a shared list row (`.record`); its name is the way in, so it is the largest thing in it. */
+.projects .record-list {
+  margin-top: 20px;
   border-top: 1px solid var(--rule);
 }
-.project-row:last-child {
-  border-bottom: 1px solid var(--rule);
-}
-.project-open {
-  grid-column: 1;
-  justify-self: start;
+.projects .record__title {
   color: var(--accent);
   font-size: 19px;
   font-weight: 700;
-  overflow-wrap: anywhere;
 }
-.project-meta {
-  grid-column: 1;
+.projects .record__detail {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 8px;
@@ -75,36 +60,18 @@ body.home {
 .project-area-label {
   font-weight: 600;
 }
-/* The date is its own item: on a wide line it stands apart, on a narrow one it takes the next line. */
+/* The date takes the next line. */
 .project-changed {
-  margin-left: 12px;
-}
-@media (max-width: 520px) {
-  .project-changed {
-    flex-basis: 100%;
-    margin-left: 0;
-  }
-}
-.project-row > .project-buttons {
-  grid-column: 2;
-  grid-row: 1 / span 2;
+  flex-basis: 100%;
 }
 .project-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
-.project-rename,
-.project-row > .confirm {
-  grid-column: 1 / -1;
-  margin-top: 8px;
-}
 .project-rename {
   display: grid;
   gap: 8px;
-}
-.btn.danger {
-  border-color: var(--danger);
 }
 .project-create {
   display: grid;
@@ -125,13 +92,6 @@ body.home {
 }
 .project-create-go {
   justify-self: start;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.btn.project-create-go:hover:not(:disabled) {
-  background: var(--accent);
-  filter: brightness(1.08);
 }
 
 /* The page scrolls when its card is long: the version ends it instead of floating over the card. */
@@ -164,22 +124,4 @@ body.home .site-foot {
     width: 100%;
     padding: 28px 22px;
   }
-  .project-row {
-    grid-template-columns: 1fr;
-  }
-  .project-row > .project-buttons {
-    grid-column: 1;
-    grid-row: auto;
-  }
-}
-/* The question's buttons while a project's share links are deleted on the server (#221): they wait without leaving
-   the tab order (`aria-disabled`), so focus stays on them, and look as a disabled button does (`app.css`). */
-.confirm .btn[aria-disabled="true"],
-.project-buttons .btn[aria-disabled="true"] {
-  opacity: 0.6;
-  cursor: default;
-}
-.confirm .btn[aria-disabled="true"]:hover,
-.project-buttons .btn[aria-disabled="true"]:hover {
-  background: var(--panel);
 }

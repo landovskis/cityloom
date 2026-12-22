@@ -2540,7 +2540,7 @@ mod tests {
         keep_profile(&storage, "Opened", 4_000);
         crate::standards::model::set_active(None);
         let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
-        assert_eq!(crate::standards::model::active_name().as_deref(), Some("Opened"));
+        assert_eq!(crate::standards::model::active_name(), Some(crate::shared::said::Arg::Text("Opened".into())));
         assert_eq!(vm.standard_in_force(), "The checks use the standard \"Opened\".");
     }
 
@@ -2723,6 +2723,7 @@ mod tests {
             roads: vec![Road {
                 edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
                 provenance: Provenance::of_ways([WayRef::new(7)]),
+                against: Vec::new(),
                 name: "Bend Street".into(),
                 road_type: RoadType::Local,
                 zones: vec![Zone::whole(vec![lane(Direction::Forward), lane(Direction::Backward)])],
@@ -2812,6 +2813,7 @@ mod tests {
         let arm = |id: u32, x_m: f64, y_m: f64| Road {
             edge: Edge { id: RoadId(id), from: NodeId(1), to: NodeId(id) },
             provenance: Provenance::of_ways([WayRef::new(id as i64 + 10)]),
+            against: Vec::new(),
             name: format!("Arm {id}"),
             road_type: RoadType::Local,
             zones: vec![Zone::whole(vec![lane(Direction::Forward), lane(Direction::Backward)])],

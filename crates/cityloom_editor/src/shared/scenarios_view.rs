@@ -5,6 +5,7 @@
 
 use std::rc::Rc;
 
+use design_system_cityloom::Fold;
 use leptos::prelude::*;
 
 use crate::shared::i18n::Args;
@@ -73,7 +74,7 @@ pub fn ScenarioPanel(host: Rc<dyn ScenarioHost>) -> impl IntoView {
     // looking at the designs is not an edit.
     let compare = move || {
         host.with_value(|h| (!h.scenario_state().items().is_empty()).then(|| h.compare_href()).flatten())
-            .map(|href| view! { <a id="scenario-compare" class="btn" href=href>{tr("scenario-compare")}</a> })
+            .map(|href| view! { <a id="scenario-compare" class="btn btn--outline" href=href>{tr("scenario-compare")}</a> })
     };
     let switch = move |ev: leptos::ev::Event| {
         let value = event_target_value(&ev);
@@ -94,8 +95,7 @@ pub fn ScenarioPanel(host: Rc<dyn ScenarioHost>) -> impl IntoView {
                 {compare}
             </div>
             <p id="scenario-mode" class="scenario-mode" class:in-scenario=move || !baseline_shown()>{mode}</p>
-            <details class="scenario-manage">
-                <summary>{tr("scenario-manage")}</summary>
+            <Fold label=Signal::derive(tr("scenario-manage")) attr:id="scenario-manage">
                 {locked(read_only, view! {
                 <label for="scenario-name">{tr("scenario-name")}</label>
                 <input
@@ -109,14 +109,14 @@ pub fn ScenarioPanel(host: Rc<dyn ScenarioHost>) -> impl IntoView {
                 />
                 <p id="scenario-refusal" class="scenario-refusal">{refusal}</p>
                 <div class="scenario-actions">
-                    <button type="button" class="btn" id="scenario-new" on:click=with_name(|h, n| h.create_scenario(n))>{tr("scenario-new")}</button>
-                    <button type="button" class="btn" id="scenario-duplicate" disabled=baseline_shown on:click=with_name(|h, n| h.duplicate_scenario(n))>
+                    <button type="button" class="btn btn--outline" id="scenario-new" on:click=with_name(|h, n| h.create_scenario(n))>{tr("scenario-new")}</button>
+                    <button type="button" class="btn btn--outline" id="scenario-duplicate" disabled=baseline_shown on:click=with_name(|h, n| h.duplicate_scenario(n))>
                         {tr("scenario-duplicate")}
                     </button>
-                    <button type="button" class="btn" id="scenario-rename" disabled=baseline_shown on:click=with_name(|h, n| h.rename_scenario(n))>
+                    <button type="button" class="btn btn--outline" id="scenario-rename" disabled=baseline_shown on:click=with_name(|h, n| h.rename_scenario(n))>
                         {tr("scenario-rename")}
                     </button>
-                    <button type="button" class="btn" id="scenario-delete" disabled=baseline_shown on:click=delete>
+                    <button type="button" class="btn btn--outline" id="scenario-delete" disabled=baseline_shown on:click=delete>
                         <span class="swap">
                             <span class=swap(false)>{tr("scenario-delete")}</span>
                             <span class=swap(true)>{tr("scenario-delete-confirm")}</span>
@@ -124,7 +124,7 @@ pub fn ScenarioPanel(host: Rc<dyn ScenarioHost>) -> impl IntoView {
                     </button>
                 </div>
                 })}
-            </details>
+            </Fold>
         </section>
     }
     .into_any()

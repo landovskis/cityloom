@@ -40,7 +40,7 @@ d’avertissement.
 
 - Les types, les fonctions et les constantes ont les noms que Rust attend : le compilateur avertit d’un nom d’une
   autre forme. Exemple : `street/model/pick.rs` (`PickRefusal`, `said`). **Outil**
-- Le type d’un modèle de vue se termine par `Vm`, sauf `PopoverViewModel` et `ShareViewModel` du shell. Exemple :
+- Le type d’un modèle de vue se termine par `Vm`. Exemple :
   `project/vm.rs` (`ProjectsVm`). **Revue**
 - Un trait qui sert hors de son fichier et ajoute les règles de l’éditeur à un type de `cityloom_model` porte le nom
   du type suivi de `Ext`. Exemple : `street/model/curb.rs` (`UseExt`). **Revue**

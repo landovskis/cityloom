@@ -4,24 +4,28 @@
 
 use std::rc::Rc;
 
+use design_system_cityloom::{StatusTone, TabCount, TabItem};
 use leptos::prelude::*;
 
 use crate::shared::i18n::I18n;
-use crate::shell::tray::{TrayPage, TrayTab, Words, changes_page, checks_page, tr};
+use crate::shell::tray::{TrayPage, Words, changes_page, checks_page, tr};
+use crate::street::view::notes::{failing, failing_text};
 use crate::street::vm::StreetVm;
+use crate::street::vm::watch::SheetWatch;
 
 #[component]
-pub fn StreetNotes(vm: Rc<StreetVm>) -> impl IntoView {
+pub fn StreetNotes(vm: Rc<StreetVm>, chosen: RwSignal<String>) -> impl IntoView {
     let i18n: Rc<I18n> = vm.i18n().clone();
     let words = StoredValue::new_local(i18n.clone());
     let signal = move |key: &'static str| Signal::derive(tr(words, key));
-    let pages = vec![impact(words), checks(words), changes(words)];
+    let pages = vec![impact(words), checks(words, SheetWatch::new(vm)), changes(words)];
     view! {
         <cityloom_ui::tray::Tray
             label=signal("ui-notes")
             toggle_title=signal("ui-notes-toggle-title")
             sections_label=signal("ui-notes-sections")
             pages=pages
+            chosen=chosen
             status=vec!["fit-slot", "fit-checks-slot"]
         >
             <div class="title-block" id="title-block" aria-label=tr(words, "st-about-street")></div>
@@ -32,7 +36,7 @@ pub fn StreetNotes(vm: Rc<StreetVm>) -> impl IntoView {
 /// Impact: one band of three parts side by side (stacked where narrow): the Last change card, the width drawn as bars
 /// (the table read instead), People moved as one figure (the table read instead).
 fn impact(words: Words) -> TrayPage {
-    let tab = TrayTab { id: "t-space", panel: "p-space", label: Signal::derive(tr(words, "ui-tab-impact")), badge: None };
+    let tab = TabItem::new("t-space", Signal::derive(tr(words, "ui-tab-impact")));
     TrayPage::new(
         tab,
         view! {
@@ -62,13 +66,18 @@ fn impact(words: Words) -> TrayPage {
 }
 
 /// Checks, with the count of failing checks after its name, and the sample limits said in its heading.
-fn checks(words: Words) -> TrayPage {
+fn checks(words: Words, w: SheetWatch) -> TrayPage {
     let heading = view! {
         <span>{tr(words, "st-does-it-work")}</span>
         " "
         <span class="sample">{tr(words, "st-sample-limits")}</span>
     };
-    checks_page(words, heading.into_any(), "st-transit-heading", Some("checks-n-slot"), None)
+    let failing = TabCount {
+        value: Signal::derive(move || Some(failing(&w)).filter(|n| *n > 0).map(|n| n.to_string()).unwrap_or_default()),
+        name: Signal::derive(move || failing_text(failing(&w), &w.i18n())),
+        tone: StatusTone::Warning.into(),
+    };
+    checks_page(words, heading.into_any(), "st-transit-heading", Some(failing), None)
 }
 
 /// Changes: the person's changes to the street.

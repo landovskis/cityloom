@@ -5,6 +5,7 @@
 use std::rc::Rc;
 
 use cityloom_ui::{NumberField, RadioGroup, RadioOption, Section, Stepper};
+use design_system_cityloom::{Choice, ChoiceSwitch};
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::HtmlSelectElement;
@@ -226,10 +227,14 @@ fn vehicle_section(w: SheetWatch, uid: u32) -> impl IntoView {
     let tram = move || w.segment(uid, |s| s.tram).unwrap_or(false);
     view! {
         <Section id="i-h-veh" heading=word(w, "inspector-vehicle")>
-            <div class="units" role="group" aria-labelledby="i-h-veh">
-                <button type="button" class="unit" aria-pressed=move || (!tram()).to_string() on:click=move |_| { w.edit(|e| e.set_tram(uid, false)); }>{say(w, "inspector-bus")}</button>
-                <button type="button" class="unit" aria-pressed=move || tram().to_string() on:click=move |_| { w.edit(|e| e.set_tram(uid, true)); }>{say(w, "inspector-tram")}</button>
-            </div>
+            <ChoiceSwitch
+                label=word(w, "inspector-vehicle")
+                choices=vec![Choice::new("bus", word(w, "inspector-bus")), Choice::new("tram", word(w, "inspector-tram"))]
+                selected=Signal::derive(move || if tram() { "tram" } else { "bus" }.to_string())
+                on_select=move |kind: String| {
+                    w.edit(|e| e.set_tram(uid, kind == "tram"));
+                }
+            />
         </Section>
     }
 }
@@ -289,7 +294,7 @@ fn variant_row(w: SheetWatch, uid: u32, vi: usize) -> impl IntoView {
             }}
             <button
                 type="button"
-                class="ico danger"
+                class="btn btn--outline btn--icon danger"
                 aria-label=move || {
                     let i18n = w.i18n();
                     let name = i18n.tr(&kind_key(KINDS[kind()].id), &Args::new()).to_lowercase();
@@ -315,7 +320,7 @@ fn times_section(w: SheetWatch, uid: u32) -> impl IntoView {
         <Section id="i-h-times" heading=word(w, "inspector-times")>
             <p class="insp-range">{base}</p>
             <ul class="vars"><For each=move || 0..count.get() key=|i| *i children=move |vi| variant_row(w, uid, vi)/></ul>
-            <button type="button" class="btn" disabled=move || !can_add() on:click=move |_| { w.edit(|e| e.add_variant(uid)); }>
+            <button type="button" class="btn btn--outline" disabled=move || !can_add() on:click=move |_| { w.edit(|e| e.add_variant(uid)); }>
                 <svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3 7h8M7 3v8"/></svg>
                 {say(w, "inspector-times-add")}
             </button>
@@ -397,13 +402,13 @@ fn actions(w: SheetWatch, uid: u32) -> impl IntoView {
     let go = move |d: i32| w.apply(crate::street::vm::keys::Action::Move(d));
     view! {
         <div class="insp-actions">
-            <button type="button" class="btn" id="piece-move-left" disabled=move || at().is_none_or(|i| i == 0) on:click=move |_| go(-1)>
+            <button type="button" class="btn btn--outline" id="piece-move-left" disabled=move || at().is_none_or(|i| i == 0) on:click=move |_| go(-1)>
                 {icon("M9 3 5 7l4 4")}<span>{say(w, "inspector-move-left")}</span>
             </button>
-            <button type="button" class="btn" id="piece-move-right" disabled=move || at().is_none_or(|i| i >= last()) on:click=move |_| go(1)>
+            <button type="button" class="btn btn--outline" id="piece-move-right" disabled=move || at().is_none_or(|i| i >= last()) on:click=move |_| go(1)>
                 <span>{say(w, "inspector-move-right")}</span>{icon("M5 3l4 4-4 4")}
             </button>
-            <button type="button" class="btn danger" id="piece-remove" on:click=move |_| w.apply(crate::street::vm::keys::Action::Remove)>
+            <button type="button" class="btn btn--outline danger" id="piece-remove" on:click=move |_| w.apply(crate::street::vm::keys::Action::Remove)>
                 {say(w, "inspector-remove")}
             </button>
         </div>
@@ -427,6 +432,7 @@ fn piece_panel(w: SheetWatch, uid: u32) -> AnyView {
         {surface_section(w, uid)}
         {move || (KINDS[kind.get()].id == "bus").then(|| vehicle_section(w, uid))}
         {rarer_sections(w, uid)}
+        {crate::street::view::osm_source::osm_source_section(w, uid)}
     }
     .into_any()
 }

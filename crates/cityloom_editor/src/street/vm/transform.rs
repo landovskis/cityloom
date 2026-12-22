@@ -255,15 +255,6 @@ impl DialogState {
         self.pointed = None;
     }
 
-    /// Moves to another group with something in it.
-    pub fn step_group(&mut self, choices: &TransformChoices, k: ListKey) {
-        let groups = choices.groups();
-        let at = groups.iter().position(|g| *g == self.group);
-        if let Some(i) = step(at, groups.len(), k) {
-            self.set_group(groups[i]);
-        }
-    }
-
     /// Follows `choices` when they change while the dialog is open (the street was reloaded from another device): a
     /// group no longer offered gives way to the first one that is, as the dialog opens; a chosen, pointed or active
     /// choice no longer offered in the open group is let go.
@@ -721,23 +712,14 @@ mod tests {
     }
 
     #[test]
-    fn step_group_skips_empty_groups() {
+    fn a_group_with_nothing_in_it_is_not_offered_and_another_group_starts_with_nothing_chosen() {
         let r = rig(0);
-        let full = r.vm.transform_choices();
-        // no transit measure applies: the dialog goes from Pedestrian straight to Templates
-        let choices = TransformChoices { transit: Vec::new(), ..full };
+        // no transit measure applies: Pedestrian, then Templates
+        let choices = TransformChoices { transit: Vec::new(), ..r.vm.transform_choices() };
         assert_eq!(choices.groups(), vec![Group::Pedestrian, Group::Templates]);
         let mut state = DialogState::open(&choices).unwrap();
         state.choose(choices.in_group(Group::Pedestrian)[0]);
-        state.step_group(&choices, ListKey::Down);
+        state.set_group(Group::Templates);
         assert_eq!(state, DialogState::of(Group::Templates));
-        state.step_group(&choices, ListKey::Down);
-        assert_eq!(state.group, Group::Templates, "stops at the last group");
-        state.step_group(&choices, ListKey::Up);
-        assert_eq!(state.group, Group::Pedestrian, "Up skips the empty Transit");
-        state.step_group(&choices, ListKey::End);
-        assert_eq!(state.group, Group::Templates);
-        state.step_group(&choices, ListKey::Home);
-        assert_eq!(state.group, Group::Pedestrian);
     }
 }

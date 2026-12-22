@@ -2,14 +2,16 @@
 
 use std::rc::Rc;
 
-use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Notice, NoticeTone, Select, TextInput};
+use design_system_cityloom::{
+    Confirm, ConfirmActions, EmptyState, Fold, FormField, Notice, NoticeTone, Record, RecordList, Select, StatusTag, StatusTone, TextInput,
+};
 use leptos::prelude::*;
 
 use crate::shared::catalogue::kind_key;
 use crate::shared::i18n::Args;
 use crate::standards::model::{Field, Group, Measure};
 use crate::standards::text::{figure_label, say};
-use crate::standards::vm::{Form, FormView, Row, StandardsVm};
+use crate::standards::vm::{Form, FormView, Row, ShippedRow, StandardsVm};
 
 type Vm = StoredValue<Rc<StandardsVm>, LocalStorage>;
 
@@ -49,15 +51,15 @@ pub fn file_name(name: &str) -> String {
 /// not run on the host); `Profiles` gives the focus back.
 fn remove_question(vm: Vm, id: String, name: String) -> impl IntoView {
     #[cfg(target_arch = "wasm32")]
-    Effect::new(move |_| focus("standards-remove-no"));
+    Effect::new(move |_| focus("#standards-remove-no"));
     view! {
         <Confirm labelled_by="standards-remove-question" on_escape=Callback::new(move |_| vm.with_value(|v| v.cancel_remove()))>
             <p id="standards-remove-question">{move || named(vm, "standards-remove-ask", &name)}</p>
             <ConfirmActions>
-                <button type="button" class="secondary" id="standards-remove-no" on:click=move |_| vm.with_value(|v| v.cancel_remove())>
+                <button type="button" class="btn btn--outline" id="standards-remove-no" on:click=move |_| vm.with_value(|v| v.cancel_remove())>
                     {move || word(vm, "standards-cancel")}
                 </button>
-                <button type="button" id="standards-remove-yes" on:click=move |_| {
+                <button type="button" class="btn btn--danger" id="standards-remove-yes" on:click=move |_| {
                     vm.with_value(|v| v.remove(&id));
                 }>{move || word(vm, "standards-remove-confirm")}</button>
             </ConfirmActions>
@@ -65,11 +67,11 @@ fn remove_question(vm: Vm, id: String, name: String) -> impl IntoView {
     }
 }
 
-/// Moves focus to the element `id`, if the page has it.
+/// Moves focus to the element `selector` picks, if the page has it.
 #[cfg(target_arch = "wasm32")]
-fn focus(id: &str) {
+fn focus(selector: &str) {
     use wasm_bindgen::JsCast;
-    if let Some(el) = document().get_element_by_id(id).and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
+    if let Some(el) = document().query_selector(selector).ok().flatten().and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
         let _ = el.focus();
     }
 }
@@ -84,30 +86,62 @@ fn list_row(vm: Vm, row: Row) -> impl IntoView {
     };
     // The question is drawn again each time it is asked.
     let (question, id_asked) = (StoredValue::new(name.clone()), StoredValue::new(remove_id));
+    let in_force = move || row.in_force.then(|| view! { <StatusTag tone=StatusTone::Accent>{move || word(vm, "standards-in-force-label")}</StatusTag> });
+    let actions = move || {
+        view! {
+                <button type="button" class="btn btn--outline" id=format!("standards-edit-{id}") aria-label=move || named(vm, "standards-edit-named", &n1)
+                    on:click=move |_| vm.with_value(|v| v.begin_edit(&edit_id))>
+                    {move || word(vm, "standards-edit")}
+                </button>
+                <button type="button" class="btn btn--outline" id=format!("standards-export-{id}") aria-label=move || named(vm, "standards-export-named", &n2)
+                    on:click=move |_| { vm.with_value(|v| v.export(&export_id)); }>
+                    {move || word(vm, "standards-export")}
+                </button>
+                <button type="button" class="btn btn--outline" id=format!("standards-remove-{id}") aria-label=move || named(vm, "standards-remove-named", &n3)
+                    on:click=move |_| vm.with_value(|v| v.ask_remove(&ask_id))>
+                    {move || word(vm, "standards-remove")}
+                </button>
+        }
+    };
     view! {
-        <li class="standards-row" class:in-force=row.in_force>
-            <span class="standards-name">{name.clone()}</span>
-            {row.in_force.then(|| view! { <span class="standards-badge">{move || word(vm, "standards-in-force-label")}</span> })}
-            <button type="button" class="secondary" id=format!("standards-edit-{id}") aria-label=move || named(vm, "standards-edit-named", &n1)
-                on:click=move |_| vm.with_value(|v| v.begin_edit(&edit_id))>
-                {move || word(vm, "standards-edit")}
-            </button>
-            <button type="button" class="secondary" id=format!("standards-export-{id}") aria-label=move || named(vm, "standards-export-named", &n2)
-                on:click=move |_| { vm.with_value(|v| v.export(&export_id)); }>
-                {move || word(vm, "standards-export")}
-            </button>
-            <button type="button" class="secondary" id=format!("standards-remove-{id}") aria-label=move || named(vm, "standards-remove-named", &n3)
-                on:click=move |_| vm.with_value(|v| v.ask_remove(&ask_id))>
-                {move || word(vm, "standards-remove")}
-            </button>
+        <Record title=name aside=in_force actions=actions>
             <Show when=asking>
                 {remove_question(vm, id_asked.get_value(), question.get_value())}
             </Show>
-        </li>
+        </Record>
     }
 }
 
+/// A profile that comes with CityLoom: it is chosen in the menu and copied, never edited, exported or removed here.
+fn shipped_row(vm: Vm, row: ShippedRow) -> impl IntoView {
+    let (id, name) = (row.id, row.name);
+    let of_name = name.clone();
+    let tags = move || {
+        view! {
+            <StatusTag>{move || word(vm, "standards-shipped-badge")}</StatusTag>
+            {row.in_force.then(|| view! { <StatusTag tone=StatusTone::Accent>{move || word(vm, "standards-in-force-label")}</StatusTag> })}
+        }
+    };
+    let actions = move || {
+        view! {
+            <button type="button" class="btn btn--outline" id=format!("standards-copy-{id}") aria-label=move || named(vm, "standards-copy-named", &of_name)
+                on:click=move |_| { vm.with_value(|v| v.copy(id)); }>
+                {move || word(vm, "standards-copy")}
+            </button>
+        }
+    };
+    view! { <Record title=name aside=tags actions=actions/> }
+}
+
 fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
+    // A copy opens the form unasked: the focus goes to its name, so a screen reader is where the copy is (effects do not
+    // run on the host).
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |_| {
+        if untrack(|| vm.with_value(|v| v.take_form_focus())) {
+            focus("#standards-rename");
+        }
+    });
     let id = f.id.clone();
     let name_ref = NodeRef::<leptos::html::Input>::new();
     let length_refs: Vec<NodeRef<leptos::html::Input>> = f.lengths.iter().map(|_| NodeRef::new()).collect();
@@ -175,7 +209,7 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
             view! {
                 <li>
                     <span>{move || vm.with_value(|v| say(&v.i18n(), v.units(), &said))}</span>
-                    <button type="button" class="secondary" id=format!("standards-width-clear-{kind}")
+                    <button type="button" class="btn btn--outline" id=format!("standards-width-clear-{kind}")
                         on:click=move |_| { vm.with_value(|v| v.clear_widths(&clear_id, kind)); }>
                         {move || vm.with_value(|v| {
                             let k = v.word(&kind_key(kind));
@@ -221,8 +255,8 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
                 <TextInput {..} node_ref=name_ref value=name.clone() maxlength="60"/>
             </FormField>
             {groups}
-            <button type="submit" id="standards-save">{move || word(vm, "standards-save")}</button>
-            <button type="button" class="secondary" id="standards-close" on:click=move |_| vm.with_value(|v| v.close_edit())>
+            <button type="submit" class="btn btn--primary" id="standards-save">{move || word(vm, "standards-save")}</button>
+            <button type="button" class="btn btn--outline" id="standards-close" on:click=move |_| vm.with_value(|v| v.close_edit())>
                 {move || word(vm, "standards-close")}
             </button>
             {has_warnings.then(|| view! {
@@ -246,7 +280,7 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
                 <FormField id="standards-width-max" label=width_label("standards-width-max-label")>
                     <TextInput {..} node_ref=max_ref inputmode="decimal"/>
                 </FormField>
-                <button type="button" class="secondary" id="standards-width-set" on:click=move |_| {
+                <button type="button" class="btn btn--outline" id="standards-width-set" on:click=move |_| {
                     let kind = kind_ref.get().map(|s| s.value()).unwrap_or_default();
                     vm.with_value(|v| v.set_widths(&width_id, &kind, &value(&min_ref), &value(&max_ref)));
                 }>{move || word(vm, "standards-width-set")}</button>
@@ -305,7 +339,7 @@ fn exported_file(vm: Vm, name: String, text: String) -> impl IntoView {
                 <textarea class="form-field__control" id="standards-exported" readonly rows="8">{text}</textarea>
             </div>
             <a id="standards-download" href=href download=download>{move || word(vm, "standards-download")}</a>
-            <button type="button" class="secondary" id="standards-export-close" on:click=move |_| vm.with_value(|v| v.close_export())>
+            <button type="button" class="btn btn--outline" id="standards-export-close" on:click=move |_| vm.with_value(|v| v.close_export())>
                 {move || word(vm, "standards-close")}
             </button>
         </div>
@@ -338,9 +372,9 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
         let asking = vm.with_value(|v| v.removing());
         if let (None, Some(id)) = (&asking, asked.flatten()) {
             if untrack(|| vm.with_value(|v| v.rows())).iter().any(|r| r.id == id) {
-                focus(&format!("standards-remove-{id}"));
+                focus(&format!("#standards-remove-{id}"));
             } else {
-                focus("standards-manage");
+                focus("#standards-manage > summary");
             }
         }
         asking
@@ -379,6 +413,12 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                 >
                     <option value="" selected=move || vm.with_value(|v| v.in_force()).is_none()>{move || word(vm, "standards-builtin")}</option>
                     {move || {
+                        vm.with_value(|v| v.shipped_rows())
+                            .into_iter()
+                            .map(|r| view! { <option value=r.id selected=r.in_force>{r.name.clone()}</option> })
+                            .collect_view()
+                    }}
+                    {move || {
                         vm.with_value(|v| v.rows())
                             .into_iter()
                             .map(|r| view! { <option value=r.id.clone() selected=r.in_force>{r.name.clone()}</option> })
@@ -391,16 +431,20 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
             </Notice>
             // Keeping profiles is a setting of the browser, not of this street: it waits behind a disclosure, which
             // opens by itself while a profile is being edited or exported.
-            <details class="standards-manage" node_ref=manage_ref open=busy()>
-            <summary id="standards-manage">{move || word(vm, "standards-manage")}</summary>
+            <Fold label=words(vm, "standards-manage") open=busy() {..} id="standards-manage" node_ref=manage_ref>
             <p class="standards-intro">{move || word(vm, "standards-intro")}</p>
+            <h4 id="standards-shipped-label">{move || word(vm, "standards-shipped-label")}</h4>
+            <p class="standards-shipped-intro">{move || word(vm, "standards-shipped-intro")}</p>
+            <RecordList attr:id="standards-shipped" attr:aria-labelledby="standards-shipped-label">
+                {move || vm.with_value(|v| v.shipped_rows()).into_iter().map(|r| shipped_row(vm, r)).collect_view()}
+            </RecordList>
             <h4>{move || word(vm, "standards-profiles-label")}</h4>
             {move || {
                 let rows = vm.with_value(|v| v.rows());
                 if rows.is_empty() {
                     view! { <EmptyState><p>{word(vm, "standards-none")}</p></EmptyState> }.into_any()
                 } else {
-                    view! { <ul id="standards-list" class="standards-list">{rows.into_iter().map(|r| list_row(vm, r)).collect_view()}</ul> }.into_any()
+                    view! { <RecordList attr:id="standards-list">{rows.into_iter().map(|r| list_row(vm, r)).collect_view()}</RecordList> }.into_any()
                 }
             }}
             {move || vm.with_value(|v| v.exported()).map(|(name, text)| exported_file(vm, name, text))}
@@ -409,19 +453,18 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                 <FormField id="standards-name" label=words(vm, "standards-name-label")>
                     <TextInput {..} node_ref=create_ref maxlength="60"/>
                 </FormField>
-                <button type="submit" class="btn" id="standards-create">{move || word(vm, "standards-create")}</button>
+                <button type="submit" class="btn btn--outline" id="standards-create">{move || word(vm, "standards-create")}</button>
             </form>
-            <details class="standards-import-open">
-                <summary>{move || word(vm, "standards-import-open")}</summary>
+            <Fold label=words(vm, "standards-import-open") attr:id="standards-import-open">
                 <form class="standards-import" on:submit=on_import>
                     <div class="form-field">
                         <label class="form-field__label" for="standards-import-text">{move || word(vm, "standards-import-label")}</label>
                         <textarea class="form-field__control" id="standards-import-text" node_ref=import_ref rows="4"></textarea>
                     </div>
-                    <button type="submit" class="btn" id="standards-import">{move || word(vm, "standards-import")}</button>
+                    <button type="submit" class="btn btn--outline" id="standards-import">{move || word(vm, "standards-import")}</button>
                 </form>
-            </details>
-            </details>
+            </Fold>
+            </Fold>
             </div>
         </section>
     }
