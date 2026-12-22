@@ -968,6 +968,18 @@ mod project_choice {
     }
 
     #[test]
+    fn an_edit_reaches_the_first_projects_copy() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let first = open(&root, crate::shared::project_id::FIRST, false);
+        assert!(first.vm.create("Mine"));
+        assert!(first.vm.select(Some("s1")));
+        assert!(root.recall(&format!("{}@first", crate::standards::per_project::KEY)).is_some());
+        assert!(first.vm.clear_widths("s1", "travel") && first.vm.set_widths("s1", "travel", "3.2", "4.0"));
+        assert_eq!(own_of(&root, crate::shared::project_id::FIRST).standards.kind_widths.get("travel").map(|r| r.min_mm), Some(3200));
+    }
+
+    #[test]
     fn an_edit_never_reaches_a_copy_from_another_browser() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();

@@ -10,7 +10,6 @@ use serde_json::{Value, json};
 use std::rc::Rc;
 
 use crate::shared::ports::Storage;
-use crate::shared::project_id::FIRST;
 use crate::shared::said::Arg;
 use crate::shared::scoped::ScopedStorage;
 use crate::standards::model::{Active, Refusal, Standards};
@@ -129,10 +128,8 @@ pub fn document(kept: &Kept) -> Value {
 /// shared; so is a copy from another browser, a document that cannot be read and one a newer build wrote. How many
 /// copies were rewritten.
 pub fn refresh(root: &Rc<dyn Storage>, owned: &dyn Fn(&str) -> bool, source: &str, name: &str, standards: &Standards) -> usize {
-    let projects = root
-        .keys()
-        .into_iter()
-        .filter_map(|key| if key == KEY { Some(FIRST.to_string()) } else { key.strip_prefix(KEY)?.strip_prefix('@').map(str::to_string) });
+    // Every project's document is `KEY@<project>`, the first project's too (only its sync key is bare).
+    let projects = root.keys().into_iter().filter_map(|key| key.strip_prefix(KEY)?.strip_prefix('@').map(str::to_string));
     let mut rewritten = 0;
     for project in projects.filter(|p| owned(p)) {
         let scoped = ScopedStorage::new(root.clone(), &project);
