@@ -549,13 +549,6 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
         }
         _ => None,
     };
-    if writes.is_empty() {
-        if let Some(theirs) = profile {
-            per_project::keep(&**storage, theirs).map_err(|_| ArchiveError::StorageRefused)?;
-            done.profile_replaced = true;
-        }
-        return Ok(done);
-    }
     let record = |e: &Entry| archive.records(e.kind)[&e.key].clone();
     let (before_rules, before_edits) = (storage.recall(RESTRICTIONS_KEY), storage.recall(EDITS_KEY));
     let rule_writes: Vec<&&Entry> = writes.iter().filter(|e| e.kind == Kind::Rule).collect();

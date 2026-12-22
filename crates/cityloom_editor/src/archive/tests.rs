@@ -1034,12 +1034,12 @@ mod profile {
         let a = model::parse_and_validate(&archive(Some(&qc()))).unwrap();
         for here in [None, Some(Kept::Builtin)] {
             let b = device_keeping(here.as_ref());
-            let before = b.storage.recall(KEY);
+            let marks = || crate::sync::model::open(&*b.ports.storage).map(|d| format!("{:?}", d.records.get("standards/current"))).unwrap_or_default();
+            let (before, marked_before) = (b.storage.recall(KEY), marks());
             b.storage.refuse(crate::city::edits::EDITS_KEY);
             assert_eq!(model::apply(&a, &b.ports.storage, Choice::UseArchive), Err(ArchiveError::StorageRefused));
             assert_eq!(b.storage.recall(KEY), before, "{here:?}");
-            let marked = crate::sync::model::open(&*b.ports.storage).map(|d| d.records.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
-            assert!(marked.iter().all(|k| !k.starts_with("standards/") || here.is_some()), "nothing sends the archive's profile: {marked:?}");
+            assert_eq!(marks(), marked_before, "nothing sends the archive's profile ({here:?})");
         }
     }
 
