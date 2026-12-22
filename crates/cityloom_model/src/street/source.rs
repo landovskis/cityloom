@@ -128,10 +128,10 @@ struct Keys {
 
 // Travel lanes: `highway` is `Lifecycle::from_osm` (muv-osm `highway_lanes`); the counts are read in `BaseLanes::add`
 // (`lanes`, `lanes:forward`, `lanes:backward`, `lanes:both_ways`); `oneway` by `parse_oneway`, which `junction` implies;
-// the width is `carriageway_width` (`width`, then `est_width`).
+// the width is `carriageway_width` (`width:carriageway`, then `width`, then `est_width`).
 const DRIVING: Keys = Keys {
     kind: &["highway", "lanes", "lanes:forward", "lanes:backward", "lanes:both_ways", "oneway", "junction"],
-    width: &["width", "est_width"],
+    width: &["width:carriageway", "width", "est_width"],
     fallback: &[],
 };
 
@@ -244,7 +244,7 @@ pub struct Deciding {
     pub width: Option<(String, String)>,
 }
 
-/// The tags of `tags`, the tags of `way`, that decided the piece `source` was read from: for each kind of lane among
+/// The tags in `tags` (the way's) that decided the piece `source` was read from: for each kind of lane among
 /// `source.lanes`, the keys of its table that decide it, and the first of its width keys that the way has. A key that needs a side is that of the way's own side.
 pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, String>) -> Deciding {
     let side = way_side(source.side, way);
@@ -572,6 +572,13 @@ mod tests {
         let d = deciding(&piece(RoadSide::Middle, LaneKind::Driving), &with(false), &t);
         assert_eq!(pairs(&d), [("highway", "secondary"), ("lanes", "3"), ("lanes:forward", "2"), ("lanes:backward", "1"), ("oneway", "no")]);
         assert_eq!(d.width, Some(("width".to_string(), "9".to_string())));
+    }
+
+    #[test]
+    fn a_travel_lanes_width_is_the_carriageways_where_tagged() {
+        let t = tags(&[("highway", "primary"), ("width", "9"), ("width:carriageway", "7")]);
+        let d = deciding(&piece(RoadSide::Middle, LaneKind::Driving), &with(false), &t);
+        assert_eq!(d.width, Some(("width:carriageway".to_string(), "7".to_string())));
     }
 
     #[test]
