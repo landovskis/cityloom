@@ -843,7 +843,7 @@ fn a_presentation_reaches_the_other_device_and_clearing_it_removes_it_there() {
     let server = ServerSim::new();
     let laptop = device(&server, T0 + 1_000);
     let written = PresentationStore::new(first(&laptop.ports.storage));
-    written.change(|p| p.set_title("Saint-Denis")).unwrap();
+    written.change_in(Locale::En, |p| p.set_title("Saint-Denis")).unwrap();
     laptop.vm.known(&ada());
     assert_eq!(server.live(), ["presentation/current"]);
     let phone = device(&server, T0 + 2_000);
@@ -851,11 +851,31 @@ fn a_presentation_reaches_the_other_device_and_clearing_it_removes_it_there() {
     let read = PresentationStore::new(first(&phone.ports.storage));
     assert_eq!(read.load().title, "Saint-Denis");
     laptop.storage.set_now(T0 + 3_000);
-    written.change(|p| p.set_title("")).unwrap();
+    written.change_in(Locale::En, |p| p.set_title("")).unwrap();
     laptop.vm.refresh();
     assert_eq!((server.live().len(), server.tombstones()), (0, 1), "a blank presentation goes up as a removal");
     phone.vm.refresh();
     assert_eq!((read.load(), read.raw()), (Default::default(), None));
+}
+
+#[test]
+fn a_language_chosen_before_any_pull_does_not_remove_the_presentation_made_elsewhere() {
+    hub::reset();
+    let server = ServerSim::new();
+    let theirs = json!({"version": 1, "language": "en", "title": "Theirs"});
+    server.seed("presentation", "current", theirs.clone(), &crate::sync::model::stamp(T0));
+    let laptop = device(&server, T0 + 5_000);
+    let mine = PresentationStore::new(first(&laptop.ports.storage));
+    // on a French page, English chosen with nothing else filled in, later than the other device's work
+    mine.change_in(Locale::FrCa, |p| {
+        p.language = Locale::En;
+        Ok(())
+    })
+    .unwrap();
+    laptop.vm.known(&ada());
+    assert_eq!((server.live(), server.tombstones()), (vec!["presentation/current".to_string()], 0));
+    assert_eq!(server.row("presentation", "current").unwrap().body, Some(theirs));
+    assert_eq!(mine.load().title, "Theirs", "and it arrives here");
 }
 
 #[test]
@@ -888,7 +908,7 @@ fn a_presentation_this_build_cannot_read_is_left_alone_on_both_sides() {
         let laptop = device(&server, T0 + 1_000);
         let mine = PresentationStore::new(first(&laptop.ports.storage));
         if have_mine {
-            mine.change(|p| p.set_title("Mine")).unwrap();
+            mine.change_in(Locale::En, |p| p.set_title("Mine")).unwrap();
         }
         let key = edit_street(&laptop, 1, 100);
         laptop.vm.known(&ada());

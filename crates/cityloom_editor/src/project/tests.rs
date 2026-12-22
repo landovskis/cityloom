@@ -234,7 +234,9 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
             snapshot: Default::default(),
         };
         crate::timeline::store::MilestoneStore::new(scoped(&storage, &p.id)).create(milestone).unwrap();
-        crate::presentation::store::PresentationStore::new(scoped(&storage, &p.id)).change(|d| d.set_title("Walk")).unwrap();
+        crate::presentation::store::PresentationStore::new(scoped(&storage, &p.id))
+            .change_in(crate::shared::i18n::Locale::En, |d| d.set_title("Walk"))
+            .unwrap();
         assert!(CityStore::choose(&*scoped(&storage, &p.id), &crate::place::area::default_area()));
     }
     // A junction known only to the sync document (its own document no longer holds it): marked deleted too.

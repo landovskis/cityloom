@@ -234,35 +234,61 @@ fn pending(storage: &MemoryStorage) -> Option<(bool, bool)> {
 }
 
 #[test]
+fn a_language_chosen_before_any_content_is_kept_and_marks_nothing() {
+    for damaged in [false, true] {
+        let (s, storage) = store();
+        if damaged {
+            storage.remember(PRESENTATION_KEY, "not a document");
+        }
+        let english = |p: &mut Presentation| {
+            p.language = Locale::En;
+            Ok(())
+        };
+        assert_eq!(s.change_in(Locale::FrCa, english), Ok(()));
+        assert!(!s.is_absent() && s.load().language == Locale::En, "kept");
+        assert_eq!(pending(&storage), None, "damaged: {damaged}");
+    }
+}
+
+#[test]
+fn a_kept_presentation_that_is_emptied_is_marked() {
+    let (s, storage) = store();
+    s.change_in(Locale::En, |p| p.set_title("A")).unwrap();
+    storage.remember(crate::sync::model::SYNC_KEY, "");
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("")), Ok(()));
+    assert_eq!((s.raw(), pending(&storage)), (None, Some((true, false))), "so the sync sends it as a removal");
+}
+
+#[test]
 fn a_change_is_kept_and_marked() {
     let (s, storage) = store();
     assert!(s.is_usable() && s.load() == Presentation::default());
-    assert_eq!(s.change(|p| p.set_title("Saint-Denis")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("Saint-Denis")), Ok(()));
     assert_eq!(s.load().title, "Saint-Denis");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&storage.recall(PRESENTATION_KEY).unwrap()).unwrap()["version"], 1);
     assert_eq!(pending(&storage), Some((true, false)));
-    assert_eq!(s.change(|p| p.add_step("n7")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.add_step("n7")), Ok(()));
     assert_eq!(places(&s.load()), ["n7"]);
 }
 
 #[test]
 fn a_refused_edit_keeps_and_marks_nothing() {
     let (s, storage) = store();
-    assert_eq!(s.change(|p| p.set_title(&"x".repeat(81))), Err(Refused::TooLong));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title(&"x".repeat(81))), Err(Refused::TooLong));
     assert_eq!((storage.recall(PRESENTATION_KEY), pending(&storage)), (None, None));
 }
 
 #[test]
 fn an_unchanged_write_marks_nothing() {
     let (s, storage) = store();
-    s.change(|p| p.set_title("A")).unwrap();
+    s.change_in(Locale::En, |p| p.set_title("A")).unwrap();
     storage.remember("cityloom-sync", "");
     let before = storage.recall(PRESENTATION_KEY);
-    assert_eq!(s.change(|p| p.set_title("A")), Ok(()));
-    assert_eq!(s.change(|_| Ok(())), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |_| Ok(())), Ok(()));
     assert_eq!((storage.recall(PRESENTATION_KEY), storage.recall("cityloom-sync").as_deref()), (before, Some("")));
     let (blank, storage) = store();
-    assert_eq!(blank.change(|p| p.set_title("  ")), Ok(()));
+    assert_eq!(blank.change_in(Locale::En, |p| p.set_title("  ")), Ok(()));
     assert_eq!((storage.recall(PRESENTATION_KEY), pending(&storage)), (None, None), "nothing blank is kept");
 }
 
@@ -271,7 +297,7 @@ fn a_read_only_project_refuses_and_keeps_nothing() {
     let (ports, _, storage) = test_ports();
     let scoped: Rc<dyn Storage> = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
     let s = PresentationStore::new(scoped);
-    assert_eq!(s.change(|p| p.set_title("A")), Err(Refused::ReadOnly));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Err(Refused::ReadOnly));
     assert!(storage.keys().is_empty(), "{:?}", storage.keys());
 }
 
@@ -282,7 +308,7 @@ fn a_newer_document_is_neither_read_nor_written() {
     storage.remember(PRESENTATION_KEY, newer);
     assert!(!s.is_usable());
     assert_eq!(s.load(), Presentation::default());
-    assert_eq!(s.change(|p| p.set_title("A")), Err(Refused::Unusable));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Err(Refused::Unusable));
     assert!(!s.put_raw(json!({"version": 1})) && !s.remove_raw());
     assert_eq!((storage.recall(PRESENTATION_KEY).as_deref(), s.raw()), (Some(newer), None));
     assert_eq!((storage.recall(DAMAGED_KEY), pending(&storage)), (None, None));
@@ -293,11 +319,11 @@ fn a_damaged_document_is_copied_aside_once() {
     let (s, storage) = store();
     storage.remember(PRESENTATION_KEY, "not json");
     assert!(!s.is_usable() && s.load() == Presentation::default());
-    assert_eq!(s.change(|p| p.set_title("A")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Ok(()));
     assert_eq!(storage.recall(DAMAGED_KEY).as_deref(), Some("not json"));
     assert!(s.is_usable());
     storage.remember(PRESENTATION_KEY, r#"{"version":1,"title":5}"#);
-    assert_eq!(s.change(|p| p.set_title("B")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("B")), Ok(()));
     assert_eq!(storage.recall(DAMAGED_KEY).as_deref(), Some("not json"), "the first copy stays");
     assert_eq!(s.load().title, "B");
 }
@@ -306,10 +332,10 @@ fn a_damaged_document_is_copied_aside_once() {
 fn a_field_a_newer_build_adds_survives_a_change() {
     let (s, storage) = store();
     storage.remember(PRESENTATION_KEY, r#"{"version":1,"title":"A","theme":{"dark":true},"steps":[{"place":"n1","mood":"calm"}]}"#);
-    assert_eq!(s.change(|p| p.set_title("B")), Ok(()));
-    assert_eq!(s.change(|p| p.set_step_title(0, "Corner")), Ok(()));
-    assert_eq!(s.change(|p| p.add_step("n2")), Ok(()));
-    assert_eq!(s.change(|p| p.move_step(0, 1)), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("B")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_step_title(0, "Corner")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.add_step("n2")), Ok(()));
+    assert_eq!(s.change_in(Locale::En, |p| p.move_step(0, 1)), Ok(()));
     let raw = s.raw().unwrap();
     assert_eq!((raw["title"].clone(), raw["theme"].clone()), (json!("B"), json!({"dark": true})));
     assert_eq!(s.load().steps[1].place, "n1");
@@ -332,7 +358,7 @@ fn the_syncs_own_writes_are_never_marked_and_keep_the_record_as_it_came() {
 fn a_write_the_storage_refuses_is_said_and_marks_nothing() {
     let (s, storage) = store();
     storage.refuse(PRESENTATION_KEY);
-    assert_eq!(s.change(|p| p.set_title("A")), Err(Refused::Unusable));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Err(Refused::Unusable));
     assert!(!s.put_raw(json!({"version": 1, "title": "A"})));
     assert_eq!((storage.recall(PRESENTATION_KEY), pending(&storage)), (None, None));
 }
@@ -342,7 +368,7 @@ fn a_damaged_document_that_cannot_be_copied_aside_is_not_written_over() {
     let (s, storage) = store();
     storage.remember(PRESENTATION_KEY, "not json");
     storage.refuse(DAMAGED_KEY);
-    assert_eq!(s.change(|p| p.set_title("A")), Err(Refused::Unusable));
+    assert_eq!(s.change_in(Locale::En, |p| p.set_title("A")), Err(Refused::Unusable));
     assert_eq!((storage.recall(PRESENTATION_KEY).as_deref(), pending(&storage)), (Some("not json"), None));
 }
 
@@ -476,7 +502,7 @@ fn a_place_without_the_named_scenario_is_flagged() {
 fn a_name_chosen_in_another_case_is_the_city_s_name() {
     let (vm, _, storage, store) = panel();
     store.change_street_scenarios(1, |s, base| s.create("Wider", base.clone())).unwrap();
-    PresentationStore::new(storage).change(|p| p.set_after(Some("WIDER"))).unwrap();
+    PresentationStore::new(storage).change_in(Locale::En, |p| p.set_after(Some("WIDER"))).unwrap();
     assert_eq!((vm.after().as_deref(), vm.after_choices()), (Some("Wider"), vec!["Wider".to_string()]));
     vm.shown();
     let shown = vm.clone();
@@ -547,7 +573,7 @@ fn the_fields_are_kept() {
 #[test]
 fn read_only_changes_nothing_and_says_so() {
     let (mut ports, announcer, storage) = test_ports();
-    PresentationStore::new(storage.clone()).change(|p| p.add_step("n1")).unwrap();
+    PresentationStore::new(storage.clone()).change_in(Locale::En, |p| p.add_step("n1")).unwrap();
     ports.storage = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
     let kept = storage.keys();
     let vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));
@@ -602,7 +628,7 @@ fn the_city_row_counts_the_places() {
 
 /// The stored presentation changed behind the panel, as another tab does it.
 fn behind(storage: &Rc<MemoryStorage>, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) {
-    PresentationStore::new(storage.clone()).change(edit).unwrap();
+    PresentationStore::new(storage.clone()).change_in(Locale::En, edit).unwrap();
 }
 
 #[test]
@@ -676,11 +702,11 @@ fn an_existing_presentation_keeps_its_own_language() {
 fn the_list_keeps_its_role_and_read_only_locks_the_controls() {
     let page = |read_only: bool| {
         let (mut ports, _, storage) = test_ports();
-        PresentationStore::new(storage.clone()).change(|p| p.add_step("n1")).unwrap();
+        PresentationStore::new(storage.clone()).change_in(Locale::En, |p| p.add_step("n1")).unwrap();
         if read_only {
             // `first` keeps its records under the bare keys only when unscoped, so write the scoped one too
             let own = ScopedStorage::new(ports.storage.clone(), "p1");
-            PresentationStore::new(Rc::new(own)).change(|p| p.add_step("n1")).unwrap();
+            PresentationStore::new(Rc::new(own)).change_in(Locale::En, |p| p.add_step("n1")).unwrap();
             ports.storage = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
         }
         let vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));

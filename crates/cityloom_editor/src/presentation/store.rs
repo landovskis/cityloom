@@ -113,16 +113,13 @@ impl PresentationStore {
         matches!(self.document(), Document::Empty | Document::Damaged(_))
     }
 
-    /// `change_in`, a new presentation being in the default language.
-    pub fn change(&self, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) -> Result<(), Refused> {
-        self.change_in(Locale::default(), edit)
-    }
-
     /// Applies `edit` to the presentation as it is kept now, keeps the result and marks it for the sync, only where
     /// the document changed. Refused with `ReadOnly` where the project is shown read-only, with `Unusable` where the
     /// document is a newer build's (left alone) or cannot be kept, with whatever `edit` refuses (nothing is kept). A
     /// damaged document is copied aside first, once, and replaced. Where none is kept, `edit` starts from a blank
-    /// presentation in `language`, and nothing is kept unless it changes that.
+    /// presentation in `language`, and nothing is kept unless it changes that. A new one that is still blank (only its
+    /// language chosen) is kept but not marked: the sync would send a blank record as a removal, which would take away a
+    /// presentation another device made and this one has not pulled yet.
     pub fn change_in(&self, language: Locale, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) -> Result<(), Refused> {
         if self.storage.read_only() {
             return Err(Refused::ReadOnly);
@@ -132,10 +129,14 @@ impl PresentationStore {
             doc.presentation.language = language;
             doc
         };
+        let mut kept = false;
         let mut doc = match self.document() {
             Document::Future => return Err(Refused::Unusable),
             Document::Empty => new(),
-            Document::Current(doc) => doc,
+            Document::Current(doc) => {
+                kept = true;
+                doc
+            }
             Document::Damaged(raw) => {
                 // The first copy may hold what can be recovered: a later one does not replace it.
                 if self.storage.recall(DAMAGED_KEY).is_none() && !self.storage.remember(DAMAGED_KEY, &raw) {
@@ -154,7 +155,9 @@ impl PresentationStore {
         if !self.storage.remember(PRESENTATION_KEY, &after.to_string()) {
             return Err(Refused::Unusable);
         }
-        mark(&*self.storage, Kind::Presentation, RECORD, false);
+        if kept || !doc.is_blank() {
+            mark(&*self.storage, Kind::Presentation, RECORD, false);
+        }
         Ok(())
     }
 
