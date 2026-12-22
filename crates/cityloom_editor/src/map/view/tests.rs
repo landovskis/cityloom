@@ -110,7 +110,7 @@ fn the_selected_streets_panel_names_the_streets_in_the_design_shown() {
     assert!(vm.street_label(1).contains("before the change") && h.contains(&format!(">{}</span>", vm.street_label(1))), "{h}");
     vm.choose_design(crate::map::vm::Design::After);
     let h = panel();
-    assert!(h.contains(&format!(">{}</span>", vm.current_label(1))) && !h.contains("before the change"), "{h}");
+    assert!(h.contains(&format!(">{}</span>", vm.street_label(1))) && !h.contains("before the change"), "{h}");
 }
 
 #[test]

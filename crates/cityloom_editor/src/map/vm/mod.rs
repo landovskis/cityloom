@@ -793,21 +793,11 @@ impl MapVm {
         self.view().nodes.iter().find(|n| n.uid == uid).map(|n| junction_label(n, &self.i18n, units)).unwrap_or_default()
     }
 
-    /// How a street is told to a screen reader (the selected streets, their announcements): its pieces in the design
-    /// the map draws, which says when they are the ones before the change.
+    /// How a street is told to a screen reader (the selected streets, their announcements, the review of a change to
+    /// them): its pieces in the design the map draws, which says when they are the ones before the change.
     pub fn street_label(&self, uid: u32) -> String {
-        self.street_label_in(uid, self.design())
-    }
-
-    /// How a street is told in the review of a change to the selection: its pieces as they are now, the design the
-    /// change acts on, whatever the map draws.
-    pub fn current_label(&self, uid: u32) -> String {
-        self.street_label_in(uid, Design::After)
-    }
-
-    fn street_label_in(&self, uid: u32, design: Design) -> String {
         let units = self.units();
-        self.view().edges.iter().find(|e| e.uid == uid).map(|e| street_label(e, &self.i18n, units, design)).unwrap_or_default()
+        self.view().edges.iter().find(|e| e.uid == uid).map(|e| street_label(e, &self.i18n, units, self.design())).unwrap_or_default()
     }
 
     /// Every place, as the notes list them: junctions, then streets. Each is its link, its name still
@@ -1742,7 +1732,7 @@ impl MapVm {
     pub fn corridor_rows(&self) -> Vec<CorridorRow> {
         let units = self.units();
         let say = |s: &Said| said::say(&self.i18n, units, s);
-        let row = |street: u32, ready: bool, text: String| CorridorRow { street, name: self.current_label(street), ready, text };
+        let row = |street: u32, ready: bool, text: String| CorridorRow { street, name: self.street_label(street), ready, text };
         match self.corridor.get() {
             Stage::Idle => Vec::new(),
             Stage::Reviewing(plan) => plan
@@ -3932,26 +3922,34 @@ mod tests {
     }
 
     #[test]
-    fn with_before_shown_the_selection_says_the_pieces_before_and_the_change_is_reviewed_on_the_current_ones() {
+    fn the_selected_streets_their_announcements_and_the_review_name_the_pieces_of_the_design_shown() {
         let (vm, mapper, _, said, _) = area_vm_over(two_layouts);
         mapper.say(COVERING);
         zoomed(&mapper, 18.0);
         vm.choose_design(Design::Before);
         said.take();
-        let (before, now) = (vm.street_label(1), vm.current_label(1));
+        let before = vm.street_label(1);
         assert!(before.contains("Pieces before the change, left to right: "), "{before}");
-        assert!(now.contains(" Pieces, left to right: Driving lane, Parking; Bike lane, Driving lane.") && !now.contains("before"), "{now}");
+        let heard = |what: &str| {
+            let said = said.take();
+            assert!(said.iter().any(|s| s.contains(what)), "{said:?}");
+        };
         vm.toggle_selected(Some("s-1"));
-        let added = said.take();
-        assert!(added.iter().any(|s| s.contains(&before)), "the label follows the switch: {added:?}");
+        heard(&before);
         vm.review_corridor();
         let rows = vm.corridor_rows();
-        assert!(!rows.is_empty());
-        assert!(rows.iter().all(|r| r.name == now), "the change acts on the current pieces: {rows:?}");
-        vm.choose_design(Design::After);
+        assert!(!rows.is_empty() && rows.iter().all(|r| r.name == before), "{rows:?}");
         vm.deselect(1);
-        let dropped = said.take();
-        assert!(dropped.iter().any(|s| s.contains(&now)) && !dropped.iter().any(|s| s.contains("before the change")), "{dropped:?}");
+        heard(&before);
+        vm.choose_design(Design::After);
+        let now = vm.street_label(1);
+        assert!(now.contains(" Pieces, left to right: Driving lane, Parking; Bike lane, Driving lane.") && !now.contains("before"), "{now}");
+        vm.toggle_selected(Some("s-1"));
+        heard(&now);
+        vm.review_corridor();
+        assert!(vm.corridor_rows().iter().all(|r| r.name == now));
+        vm.deselect(1);
+        heard(&now);
     }
 
     #[test]
