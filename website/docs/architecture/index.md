@@ -198,7 +198,8 @@ flowchart LR
   editor --> report
   pdf --> report
   builder -. import feature .-> model
-  server -- without import --> builder
+  server -- import feature --> builder
+  server --> model
 ```
 
 `city/import.rs` turns a network into the city's layout: roads become streets, and a meeting of three to five arms that
