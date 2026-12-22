@@ -65,9 +65,11 @@ pub struct WayTags {
     pub others: Vec<(String, String)>,
 }
 
-/// The way `id` at `version` among `ways`; a version unknown on either side matches.
+/// The way `id` at `version` among `ways`, which are in order of id as a network keeps them; a version unknown on either
+/// side matches.
 fn held<'a>(ways: &'a [SourceWay], id: i64, version: Option<i32>) -> Option<&'a SourceWay> {
-    ways.iter().find(|w| w.id == id && (version.is_none() || w.version.is_none() || w.version == version))
+    let way = &ways[ways.binary_search_by_key(&id, |w| w.id).ok()?];
+    (version.is_none() || way.version.is_none() || way.version == version).then_some(way)
 }
 
 /// The most ways, and the most tracks, one piece is said to come from: a stored source is a document's to say, and each

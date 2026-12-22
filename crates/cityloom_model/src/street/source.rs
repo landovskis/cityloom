@@ -74,7 +74,8 @@ impl PieceSource {
 }
 
 /// What each of `pieces(lanes)`, in order, was read from: the lanes of `lanes` it was made of (`piece_lanes`), the ways
-/// of `road` those lanes came from, and the tracks they were mapped as. `lanes` are those of one of the road's zones.
+/// of `road` those lanes came from, and the tracks they were mapped as. `lanes` are those of one of the road's zones, and
+/// `ways` the network's, in order of id.
 /// `width_mm` and `direction` are the piece's own, as `read_width_mm` and the direction the editor then overwrites; its
 /// `variants` are left to the editor, which makes them of the piece's windows.
 pub fn piece_sources(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<PieceSource> {
@@ -107,7 +108,7 @@ pub fn piece_sources(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<Pie
                 .flat_map(|l| l.tracks.iter().copied())
                 .collect::<BTreeSet<i64>>()
                 .into_iter()
-                .map(|id| match ways.iter().find(|w| w.id == id).and_then(|w| w.version) {
+                .map(|id| match ways.binary_search_by_key(&id, |w| w.id).ok().and_then(|i| ways[i].version) {
                     Some(version) => WayRef::with_version(id, version),
                     None => WayRef::new(id),
                 })
