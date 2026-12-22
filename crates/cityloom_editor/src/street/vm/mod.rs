@@ -1994,6 +1994,8 @@ mod tests {
         let mut street = r.vm.read(|e| e.snapshot());
         let mut own = street.segments.clone();
         own[0].source.as_mut().unwrap().ways[0].id = 8;
+        // a section of its own holds other pieces: one that only reads other ways is the base section
+        own[1].width_mm += 100;
         street = crate::street::model::zoned(street, &[0, 50_000], 100_000);
         street.zones[1].segments = Some(own);
         let editor = Editor::from_street(&street, &street, 0);

@@ -49,9 +49,9 @@ pub struct ZoneFrame {
     pub from_end: ZoneEnd,
 }
 
-/// Whether two sections have the same pieces, ignoring their `uid`s.
+/// Whether two sections have the same pieces, ignoring their `uid`s and what they were read from (`Segment::bare`).
 pub fn same_pieces(a: &[Segment], b: &[Segment]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Segment { uid: y.uid, ..x.clone() } == *y)
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.bare() == y.bare())
 }
 
 /// Brings the zoning to its canonical form: zones sorted by start with the first at 0; a section equal to the

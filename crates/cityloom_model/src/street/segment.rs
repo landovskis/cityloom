@@ -80,6 +80,12 @@ impl Segment {
         }
     }
 
+    /// The piece without what says nothing of the design: its `uid` and what it was read from (`source`). What two
+    /// sections are compared as.
+    pub fn bare(&self) -> Segment {
+        Segment { uid: 0, source: None, ..self.clone() }
+    }
+
     /// The variant in force at `time_min`, if any.
     pub fn variant_at(&self, time_min: i32) -> Option<usize> {
         let slot = 1u128 << (time_min.rem_euclid(24 * 60) / SLOT_MIN);

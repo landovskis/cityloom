@@ -264,6 +264,16 @@ mod tests {
     }
 
     #[test]
+    fn pieces_that_differ_only_in_what_they_were_read_from_are_the_same_pieces() {
+        let read = sourced_and_zoned();
+        let mut bare = read.segments.clone();
+        bare.iter_mut().for_each(|s| s.source = None);
+        assert!(same_pieces(&read.segments, &bare));
+        bare[1].width_mm += 100;
+        assert!(!same_pieces(&read.segments, &bare));
+    }
+
+    #[test]
     fn a_street_not_read_with_sources_writes_no_sourced() {
         let mut json = serde_json::to_value(plain()).unwrap();
         assert!(json.get("sourced").is_none(), "{json}");

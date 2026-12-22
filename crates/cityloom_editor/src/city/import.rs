@@ -874,6 +874,18 @@ mod tests {
     }
 
     #[test]
+    fn a_road_whose_blocks_differ_only_in_their_ways_is_a_street_of_one_section() {
+        let block = |from_m: f64, way: u32| Zone {
+            from: cityloom_model::Coordinate::new(from_m),
+            speed_kmh: Some(30),
+            lanes: vec![on_ways(&[way], lane(LaneKind::Driving, Direction::Backward, 3.0)), on_ways(&[way], lane(LaneKind::Driving, Direction::Forward, 3.0))],
+        };
+        let street = section_of(&two_way_road(vec![block(0.0, 0), block(80.0, 1)]));
+        assert!(street.zones.iter().all(|z| z.segments.is_none()), "one section: {:?}", street.zones);
+        assert!(street.segments.iter().all(|s| s.source.as_ref().is_some_and(|x| x.ways.iter().map(|w| w.id).eq([100]))), "the base section's sources");
+    }
+
+    #[test]
     fn each_zone_s_pieces_carry_their_own_zone_s_sources() {
         let first = Zone {
             speed_kmh: Some(30),
@@ -885,7 +897,7 @@ mod tests {
         let second = Zone {
             from: cityloom_model::Coordinate::new(80.0),
             speed_kmh: Some(40),
-            lanes: vec![on_ways(&[1], lane(LaneKind::Driving, Direction::Backward, 3.0)), on_ways(&[1], lane(LaneKind::Driving, Direction::Forward, 3.0))],
+            lanes: vec![on_ways(&[1], lane(LaneKind::Driving, Direction::Backward, 3.4)), on_ways(&[1], lane(LaneKind::Driving, Direction::Forward, 3.4))],
         };
         let street = section_of(&two_way_road(vec![first, second]));
         assert!(street.sourced);
