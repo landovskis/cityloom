@@ -935,6 +935,6 @@ osm-track-unversioned = Track way { $id }
 osm-deciding-tags = Tags that decided this piece
 osm-all-tags = All tags
 osm-tags-not-kept = Its tags were not kept with this area.
-osm-rewrite-sidewalk-separate = { $key } is separate: the sidewalk is a way of its own, so the importer gives the road none.
+osm-rewrite-sidewalk-separate = { $key } is separate: the sidewalk is mapped as a way of its own; the importer still draws it beside the road.
 osm-rewrite-cycleway-separate = { $key } is separate: the bike track is a way of its own, read as a track beside the road.
-osm-rewrite-two-way-track = The track was mapped as ways running both ways: the importer joined them into one lane that runs both ways, as if the road were tagged { $key } = no.
+osm-rewrite-two-way-track = The track's way runs both ways (a cycleway's default), so the importer read { $key } as no.

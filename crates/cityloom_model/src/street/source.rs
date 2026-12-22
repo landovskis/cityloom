@@ -277,12 +277,12 @@ pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, Str
 /// Where the importer read a tag of a way otherwise than OpenStreetMap says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rewrite {
-    /// The sidewalk of this side is mapped as a way of its own, so the road has none of its own.
+    /// The sidewalk of this side is mapped as a way of its own; the importer still draws it beside the road.
     SidewalkSeparate { key: String },
     /// The bike track of this side is mapped as a way of its own and read as a track beside the road.
     CyclewaySeparate { key: String },
-    /// The bike track of this side was mapped as ways running both ways, which the importer joined into one lane that
-    /// does, by tagging the road `cycleway:<side>:oneway=no`.
+    /// The way of this side's bike track runs both ways (a cycleway's default), so the importer reads the road as
+    /// tagged `cycleway:<side>:oneway=no`.
     TwoWayTrack { key: String },
 }
 

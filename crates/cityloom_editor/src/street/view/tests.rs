@@ -3510,3 +3510,38 @@ fn an_edited_piece_says_its_tags_describe_it_as_read() {
     let h = osm_html(&s, uid);
     assert!(!h.contains(line), "{h}");
 }
+
+/// Makes the first piece of `street` one read from the right side of way 7, a lane of `kind` running `direction`,
+/// with `tracks` mapped apart.
+fn read_at_the_right(street: &mut crate::street::model::Street, kind: cityloom_model::LaneKind, direction: cityloom_model::Direction, tracks: bool) {
+    use cityloom_model::street::{ReadLane, RoadSide};
+    let source = street.segments[0].source.as_mut().unwrap();
+    source.side = RoadSide::Right;
+    source.lanes = vec![ReadLane { kind, direction, width_mm: 2_000, buffer_type: None }];
+    if tracks {
+        source.tracks = vec![cityloom_model::WayRef::new(9)];
+    }
+}
+
+#[test]
+fn a_separately_mapped_sidewalk_is_said_to_be_drawn_beside_the_road() {
+    let separate =
+        |street: &mut crate::street::model::Street| read_at_the_right(street, cityloom_model::LaneKind::Sidewalk, cityloom_model::Direction::Both, false);
+    let (s, uid) = sourced_street(Locale::En, Some(&[("sidewalk:right", "separate")]), separate);
+    let h = osm_html(&s, uid);
+    assert!(h.contains("the sidewalk is mapped as a way of its own; the importer still draws it beside the road."), "{h}");
+    let (s, uid) = sourced_street(Locale::FrCa, Some(&[("sidewalk:right", "separate")]), separate);
+    let h = osm_html(&s, uid);
+    assert!(h.contains("le trottoir est cartographié comme un chemin distinct; l’importation le dessine quand même à côté de la chaussée."), "{h}");
+}
+
+#[test]
+fn a_two_way_track_is_said_to_be_a_way_that_runs_both_ways() {
+    let both = |street: &mut crate::street::model::Street| read_at_the_right(street, cityloom_model::LaneKind::Bike, cityloom_model::Direction::Both, true);
+    let (s, uid) = sourced_street(Locale::En, Some(&[("highway", "residential")]), both);
+    let h = osm_html(&s, uid);
+    assert!(h.contains("runs both ways (a cycleway") && h.contains("so the importer read cycleway:right:oneway as no."), "{h}");
+    let (s, uid) = sourced_street(Locale::FrCa, Some(&[("highway", "residential")]), both);
+    let h = osm_html(&s, uid);
+    assert!(h.contains("a donc lu cycleway:right:oneway comme no."), "{h}");
+}

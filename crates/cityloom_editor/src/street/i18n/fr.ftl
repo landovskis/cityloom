@@ -938,6 +938,6 @@ osm-track-unversioned = Chemin de piste { $id }
 osm-deciding-tags = Étiquettes qui ont déterminé cet élément
 osm-all-tags = Toutes les étiquettes
 osm-tags-not-kept = Ses étiquettes n’ont pas été conservées avec ce secteur.
-osm-rewrite-sidewalk-separate = { $key } est separate : le trottoir est un chemin distinct, donc l’importation n’en donne aucun à la chaussée.
+osm-rewrite-sidewalk-separate = { $key } est separate : le trottoir est cartographié comme un chemin distinct; l’importation le dessine quand même à côté de la chaussée.
 osm-rewrite-cycleway-separate = { $key } est separate : la piste cyclable est un chemin distinct, lue comme une piste à côté de la chaussée.
-osm-rewrite-two-way-track = La piste a été cartographiée en chemins à sens opposés : l’importation les a joints en une seule voie à double sens, comme si la chaussée portait { $key } = no.
+osm-rewrite-two-way-track = Le chemin de la piste cyclable est à double sens (la valeur par défaut d’une piste cyclable) : l’importation a donc lu { $key } comme no.
