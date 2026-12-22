@@ -277,6 +277,17 @@ mod tests {
     }
 
     #[test]
+    fn the_pieces_of_one_way_bike_lanes_name_the_road_s_own_lanes() {
+        // one_way_bike_lanes reads a two-way track as the one-way lane it was before, lane for lane, so its pieces'
+        // lanes are still the road's
+        let lanes = [lane(LaneKind::Bike, Direction::Both, 3.0), curb(), driving()];
+        let one_way = one_way_bike_lanes(&lanes);
+        assert_eq!(one_way.len(), lanes.len());
+        assert_eq!(piece_lanes(&one_way), [vec![0, 1], vec![2]], "the curb goes to the narrower lane");
+        assert_eq!(piece_lanes(&lanes), [vec![0], vec![1], vec![2]], "a lane at its maximum takes none");
+    }
+
+    #[test]
     fn a_curb_shared_between_a_piece_and_what_is_left_of_it_is_a_lane_of_both() {
         // the bike lane takes 200 mm up to its 3 m maximum; 400 mm stay a buffer
         let past = [bike_of(2.8), curb(), driving()];
