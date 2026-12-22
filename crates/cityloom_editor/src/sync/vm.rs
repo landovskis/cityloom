@@ -36,6 +36,13 @@ pub enum Status {
     Newer,
 }
 
+/// Where a page that lost a photo pulls from, valid for the account and server copy it was read from.
+struct Resume {
+    user: Option<String>,
+    epoch: Option<String>,
+    rev: i64,
+}
+
 pub struct SyncVm {
     ports: Ports,
     i18n: Rc<I18n>,
@@ -51,6 +58,10 @@ pub struct SyncVm {
     told_large: Cell<bool>,
     told_photo: Cell<bool>,
     photos: local::Photos,
+    /// Set once the photo store failed to take a pulled photo on this page: the account and the server copy it happened
+    /// with, and where this page's later runs pull from. The saved revision stays below the photo, so the next page asks
+    /// for it again; without this every run of this page would pull from there.
+    retry_at_next_page: RefCell<Option<Resume>>,
     /// The wire keys of the photos asked of the store that it has not answered for.
     asked: RefCell<BTreeSet<String>>,
     /// The server refused the account's work for an account-wide limit (records or bytes): nothing is pushed on this
@@ -85,6 +96,7 @@ impl SyncVm {
             told_paused: Cell::new(false),
             told_large: Cell::new(false),
             told_photo: Cell::new(false),
+            retry_at_next_page: RefCell::default(),
             asked: RefCell::default(),
             capped: Cell::new(false),
             account_changed: RefCell::new(None),
@@ -274,7 +286,7 @@ impl SyncVm {
         } else if catch_up {
             (0, doc.epoch.clone())
         } else {
-            (doc.rev, doc.epoch.clone())
+            (self.resume(&doc).map_or(doc.rev, |rev| rev.max(doc.rev)), doc.epoch.clone())
         };
         let run = Rc::new(Run {
             vm: self.clone(),
@@ -415,6 +427,12 @@ impl SyncVm {
             doc.forget(id);
         }
         !dead.is_empty() && model::save(&**storage, &doc)
+    }
+
+    /// Where this page pulls from after losing a photo (`retry_at_next_page`), where `doc` is still of that copy.
+    fn resume(&self, doc: &SyncDoc) -> Option<i64> {
+        let resume = self.retry_at_next_page.borrow();
+        resume.as_ref().filter(|r| r.user == doc.user && r.epoch == doc.epoch).map(|r| r.rev)
     }
 
     /// The state a finished run leaves.
@@ -716,15 +734,25 @@ impl Run {
         }
     }
 
-    /// Moves the revision on to what was pulled, once nothing of it is left behind.
+    /// Moves the revision on to what was pulled, once nothing of it is left behind. A photo the store did not take holds
+    /// the saved revision back for the rest of this page (`SyncVm::retry_at_next_page`), unless a full pull got every
+    /// photo after all.
     fn advance(&self, doc: &mut SyncDoc) {
-        if self.photos_out.get() == 0 && !self.photo_lost.get() {
+        let lost_before = !self.full.get() && self.vm.resume(doc).is_some();
+        let settled = self.photos_out.get() == 0;
+        if settled && !self.photo_lost.get() && !lost_before {
             if let Some(rev) = self.advance_to.get() {
                 doc.rev = rev;
+                self.vm.retry_at_next_page.take();
             }
-        } else if self.full.get() {
+            return;
+        }
+        if self.full.get() {
             // Everything was pulled, so a photo still to be had may be below the old revision: pull everything again.
             doc.rev = 0;
+        }
+        if let Some(rev) = self.advance_to.get().filter(|_| settled) {
+            *self.vm.retry_at_next_page.borrow_mut() = Some(Resume { user: doc.user.clone(), epoch: doc.epoch.clone(), rev });
         }
     }
 

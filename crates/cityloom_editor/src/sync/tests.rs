@@ -2054,7 +2054,7 @@ fn a_photo_record_this_build_cannot_read_is_not_kept() {
 }
 
 #[test]
-fn a_pulled_photo_the_store_refuses_is_brought_again_by_the_next_pull() {
+fn a_pulled_photo_the_store_refuses_is_brought_again_by_the_next_page() {
     hub::reset();
     let server = ServerSim::new();
     let at = model::stamp(T0);
@@ -2066,7 +2066,7 @@ fn a_pulled_photo_the_store_refuses_is_brought_again_by_the_next_pull() {
     assert!(record_of(&d, &street_id("w2~n1~n2")).is_some(), "the other kinds arrive");
     assert_eq!((photo_entry(&d.storage, "p-1"), model::open(&*d.storage).unwrap().rev), (None, 0));
     photos.set_full(false);
-    d.vm.refresh();
+    SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En)).known(&ada());
     assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
     assert_eq!(model::open(&*d.storage).unwrap().rev, 2);
 }
@@ -2085,7 +2085,9 @@ fn the_revision_moves_past_a_photo_only_once_the_store_has_it() {
     late.answer();
     assert_eq!((photo_entry(&d.storage, "p-1"), rev()), (None, 0), "it failed");
     late.refusing.set(false);
-    d.vm.refresh();
+    // the next page open tries again
+    let next = SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En));
+    next.known(&ada());
     assert_eq!(rev(), 0);
     late.answer();
     assert_eq!(rev(), 1);
@@ -2249,7 +2251,7 @@ fn a_photo_lost_in_a_full_pull_brings_the_revision_back_to_the_start() {
     d.vm.refresh();
     assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "not left at the old revision, above the photo");
     photos.set_full(false);
-    d.vm.refresh();
+    SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En)).known(&ada());
     assert_eq!(model::open(&*d.storage).unwrap().rev, server.rev.get());
 }
 
@@ -2427,7 +2429,8 @@ fn a_late_photo_answer_moves_the_revision_only_to_just_before_a_skipped_record()
 
         let before = server.calls.borrow().len();
         d.vm.refresh();
-        assert_eq!(server.calls.borrow()[before], format!("pull {expected}"), "{case}: the next pull starts there");
+        // a failed write leaves the saved revision for the next page; this one asks from where it would have gone
+        assert_eq!(server.calls.borrow()[before], format!("pull {}", skipped - 1), "{case}: the next pull starts there");
     }
 }
 
@@ -2541,4 +2544,30 @@ fn the_bytes_of_a_removed_photo_go_once_the_server_has_the_removal() {
     d.vm.refresh();
     assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
     assert_eq!(held(&*photos, "first:p-1"), None);
+}
+
+/// A photo the store cannot take holds the saved revision back, so a later page asks again; this page does not pull the
+/// whole account over and over for it.
+#[test]
+fn a_photo_the_store_cannot_take_is_asked_for_again_by_the_next_page_and_not_by_every_run() {
+    hub::reset();
+    let server = ServerSim::new();
+    let at = model::stamp(T0);
+    server.seed("photo", "p-1", shot_body("p-1"), &at);
+    server.seed("street", "w2~n1~n2", stamped(json!({"theirs": true})), &at);
+    let (d, photos) = photo_device(&server, T0 + 1_000);
+    photos.set_full(true);
+    d.vm.known(&ada());
+    let last = || server.calls.borrow().last().cloned().unwrap();
+    let above = server.rev.get();
+    for _ in 0..2 {
+        d.vm.refresh();
+        assert_eq!(last(), format!("pull {above}"));
+    }
+    assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "the saved revision still waits for the photo");
+    photos.set_full(false);
+    SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En)).known(&ada());
+    assert_eq!(last(), "pull 0", "the next page asks for everything again");
+    assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
+    assert_eq!(model::open(&*d.storage).unwrap().rev, above);
 }
