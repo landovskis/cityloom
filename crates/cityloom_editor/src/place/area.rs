@@ -25,6 +25,8 @@ pub struct Metro {
     east: f64,
     /// The place a new project's map opens on: its name (data, as an area's name is) and centre.
     start: (&'static str, f64, f64),
+    /// The folder of its network tiles, relative to the pages: `tiles` of its `cities/<id>.toml`, under `data/`.
+    tiles: &'static str,
 }
 
 /// The metropolitan areas there are, the default first. Adding one is an entry here, the message naming it in both
@@ -38,6 +40,7 @@ const METROS: &[Metro] = &[Metro {
     north: 45.8,
     east: -73.3,
     start: ("Plateau Mont-Royal, Montréal", 45.5261, -73.5978),
+    tiles: "data/metro",
 }];
 
 impl Metro {
@@ -50,6 +53,11 @@ impl Metro {
     pub fn start(&self) -> Area {
         let (name, lat, lon) = self.start;
         Area::new(name, lat, lon)
+    }
+
+    /// The folder of its network tiles, relative to the pages.
+    pub fn tiles(&self) -> &'static str {
+        self.tiles
     }
 
     /// Whether `area`'s centre lies in it.
@@ -76,6 +84,12 @@ pub fn metro(id: &str) -> Option<&'static Metro> {
 /// The metropolitan area `area` lies in, if the catalogue has one.
 pub fn metro_of(area: &Area) -> Option<&'static Metro> {
     METROS.iter().find(|m| m.holds(area))
+}
+
+/// The folder of the network tiles `area` is looked for in: those of the metropolitan area that holds it, else the
+/// default one's, whose tiles reach past its box.
+pub fn tiles_of(area: &Area) -> &'static str {
+    metro_of(area).unwrap_or_else(default_metro).tiles()
 }
 
 /// The area a visit begins with where no project names one: the starting place of the default metropolitan area. It
@@ -207,6 +221,14 @@ mod tests {
             assert_eq!(metro_of(&area), None, "{name}");
             assert!(!is_montreal(&area), "{name}");
         }
+    }
+
+    #[test]
+    fn a_place_no_city_holds_is_looked_for_in_the_default_citys_tiles() {
+        assert_eq!(tiles_of(&default_area()), "data/metro");
+        // in Montréal's tiles and west of its box
+        assert_eq!(tiles_of(&Area::new("Rigaud", 45.5, -74.35)), "data/metro");
+        assert_eq!(tiles_of(&Area::new("Berlin", 52.5, 13.4)), "data/metro");
     }
 
     #[test]

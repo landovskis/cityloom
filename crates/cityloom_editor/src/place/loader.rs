@@ -5,7 +5,7 @@ use std::rc::Rc;
 
 use cityloom_model::NetworkTile;
 
-use super::area::Area;
+use super::area::{Area, tiles_of};
 use super::tiles;
 use crate::city::store::CityStore;
 use crate::shared::ports::{Fetched, Ports};
@@ -38,14 +38,15 @@ impl Loader {
     /// be had, or read, leaves the roads that are kept as they are.
     pub fn load(&self, store: &CityStore, done: impl FnOnce(Result<(), Said>) + 'static) {
         let area = store.area().clone();
+        let dir = tiles_of(&area);
         let kept = store.has_network();
         let (this, store) = (self.clone(), store.clone());
         self.ports.fetcher.fetch(
-            tiles::INDEX_URL,
+            &tiles::index_url(dir),
             None,
             Box::new(move |index| {
                 let not_covered = || Said::new("place-not-covered").with("area", label(&area));
-                let index = match index.map(|body| tiles::Index::parse(&body)) {
+                let index = match index.map(|body| tiles::Index::parse(&body, dir)) {
                     Ok(Ok(index)) => index,
                     // whatever comes of it, there are roads
                     _ if kept => return done(Ok(())),
@@ -109,12 +110,13 @@ impl Loader {
         if !store.has_network() {
             return done(Vec::new());
         }
+        let dir = tiles_of(store.area());
         let (fetcher, store) = (self.ports.fetcher.clone(), store.clone());
         self.ports.fetcher.fetch(
-            tiles::INDEX_URL,
+            &tiles::index_url(dir),
             None,
             Box::new(move |index| {
-                let Ok(Ok(index)) = index.map(|body| tiles::Index::parse(&body)) else { return done(Vec::new()) };
+                let Ok(Ok(index)) = index.map(|body| tiles::Index::parse(&body, dir)) else { return done(Vec::new()) };
                 let urls = index.tiles_touching(store.area().bounds());
                 if urls.is_empty() {
                     return done(Vec::new());

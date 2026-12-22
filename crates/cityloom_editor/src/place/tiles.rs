@@ -16,14 +16,16 @@ use cityloom_model::with_importer;
 use super::Bounds;
 use crate::shared::said::{Arg, Said};
 
-/// Where the tiles are, relative to the pages.
-pub const DIR: &str = "data/metro";
-
-/// The index of the tiles there are, `data/metro/index.json`.
-pub const INDEX_URL: &str = "data/metro/index.json";
+/// The index of the tiles there are in `dir`, one city's folder (`Metro::tiles`).
+pub fn index_url(dir: &str) -> String {
+    format!("{dir}/index.json")
+}
 
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Index {
+    /// The folder it was read from, which its tiles are in.
+    #[serde(skip)]
+    dir: String,
     /// The south-west corner of tile 0_0, in degrees.
     pub lon0: f64,
     pub lat0: f64,
@@ -39,11 +41,13 @@ pub struct Index {
 }
 
 impl Index {
-    pub fn parse(json: &[u8]) -> Result<Index, Said> {
-        let index: Index = serde_json::from_slice(json).map_err(|e| Said::new("place-index-not-understood").with("e", Arg::Text(e.to_string())))?;
+    /// The index `json`, read from the folder `dir`.
+    pub fn parse(json: &[u8], dir: &str) -> Result<Index, Said> {
+        let mut index: Index = serde_json::from_slice(json).map_err(|e| Said::new("place-index-not-understood").with("e", Arg::Text(e.to_string())))?;
         if index.dlon <= 0.0 || index.dlat <= 0.0 {
             return Err(Said::new("place-index-no-size"));
         }
+        index.dir = dir.to_string();
         Ok(index)
     }
 
@@ -57,9 +61,14 @@ impl Index {
         self.tiles.contains(&name).then_some(name)
     }
 
+    /// The file of the tile `name`, relative to the pages.
+    fn url(&self, name: &str) -> String {
+        format!("{}/{name}.json", self.dir)
+    }
+
     /// The tile whose core holds the point, as the name of its file, if there is such a tile.
     pub fn tile_at(&self, lat: f64, lon: f64) -> Option<String> {
-        self.name_at(lat, lon).map(|name| format!("{DIR}/{name}.json"))
+        self.name_at(lat, lon).map(|name| self.url(&name))
     }
 
     /// Every tile there is whose core meets the box (a core that only touches its edge does not), as the names of
@@ -77,7 +86,7 @@ impl Index {
                 }
             }
         }
-        names.into_iter().map(|name| format!("{DIR}/{name}.json")).collect()
+        names.into_iter().map(|name| self.url(&name)).collect()
     }
 
     /// What an area read from that tile is kept as made from: the checksum of the tile's file, if the index gives
@@ -152,7 +161,7 @@ mod tests {
 
     #[test]
     fn a_point_is_in_the_tile_whose_core_holds_it() {
-        let index = Index::parse(INDEX).unwrap();
+        let index = Index::parse(INDEX, "data/metro").unwrap();
         // x: (-74.40 + 12 * 0.0257 = -74.0916) .. -74.0659; y: 45.20 + 9 * 0.018 = 45.362 .. 45.38
         assert_eq!(index.tile_at(45.37, -74.08), Some("data/metro/12_9.json".to_string()));
         assert_eq!(index.tile_at(45.39, -74.08), Some("data/metro/12_10.json".to_string()));
@@ -166,14 +175,14 @@ mod tests {
 
     #[test]
     fn a_box_inside_one_core_touches_that_tile_only() {
-        let index = Index::parse(INDEX).unwrap();
+        let index = Index::parse(INDEX, "data/metro").unwrap();
         // 12_9's core: lon -74.0916 .. -74.0659, lat 45.362 .. 45.38; the box is about 0.0102 by 0.0072 degrees
         assert_eq!(index.tiles_touching(place(45.371, -74.078)), vec!["data/metro/12_9.json".to_string()]);
     }
 
     #[test]
     fn a_box_reaching_other_listed_cores_touches_those_too_with_the_tile_holding_its_centre_first() {
-        let index = Index::parse(INDEX).unwrap();
+        let index = Index::parse(INDEX, "data/metro").unwrap();
         let (t12_9, t12_10) = ("data/metro/12_9.json".to_string(), "data/metro/12_10.json".to_string());
         assert_eq!(index.tiles_touching(place(45.378, -74.078)), vec![t12_9.clone(), t12_10.clone()], "reaching north into 12_10");
         assert_eq!(index.tiles_touching(place(45.382, -74.078)), vec![t12_10.clone(), t12_9.clone()], "centred in 12_10, reaching south into 12_9");
@@ -181,15 +190,23 @@ mod tests {
     }
 
     #[test]
+    fn an_index_names_the_files_of_its_own_folder() {
+        assert_eq!(index_url("data/metro-x"), "data/metro-x/index.json");
+        let index = Index::parse(INDEX, "data/metro-x").unwrap();
+        assert_eq!(index.tile_at(45.37, -74.08), Some("data/metro-x/12_9.json".to_string()));
+        assert_eq!(index.tiles_touching(place(45.378, -74.078)), ["data/metro-x/12_9.json", "data/metro-x/12_10.json"]);
+    }
+
+    #[test]
     fn a_box_whose_centre_no_listed_tile_holds_touches_only_listed_tiles() {
-        let index = Index::parse(INDEX).unwrap();
+        let index = Index::parse(INDEX, "data/metro").unwrap();
         assert_eq!(index.tiles_touching(place(45.371, -74.063)), vec!["data/metro/12_9.json".to_string()], "centred in 13_9, reaching west into 12_9");
         assert_eq!(index.tiles_touching(place(48.85, 2.35)), Vec::<String>::new(), "Paris");
     }
 
     #[test]
     fn a_point_outside_the_tiles_there_are_has_none() {
-        let index = Index::parse(INDEX).unwrap();
+        let index = Index::parse(INDEX, "data/metro").unwrap();
         assert_eq!(index.tile_at(45.7, -73.5), None, "no such tile in the index");
         assert_eq!(index.tile_at(45.0, -74.5), None, "south-west of the grid");
         assert_eq!(index.tile_at(48.85, 2.35), None, "Paris");
@@ -197,18 +214,20 @@ mod tests {
 
     #[test]
     fn a_tile_has_the_checksum_the_index_gives_it_if_it_gives_one() {
-        let index = Index::parse(br#"{"lon0":-74.40,"lat0":45.20,"dlon":0.0257,"dlat":0.018,"tiles":["12_9","12_10"],"checksums":{"12_9":"ab12"}}"#).unwrap();
+        let index =
+            Index::parse(br#"{"lon0":-74.40,"lat0":45.20,"dlon":0.0257,"dlat":0.018,"tiles":["12_9","12_10"],"checksums":{"12_9":"ab12"}}"#, "data/metro")
+                .unwrap();
         assert_eq!(index.checksum_at(45.37, -74.08), Some(with_importer("ab12")), "with the importer's version");
         assert!(with_importer("ab12").starts_with("ab12+i"));
         assert_eq!(index.checksum_at(45.39, -74.08), None, "that tile has none");
         assert_eq!(index.checksum_at(48.85, 2.35), None, "no tile");
-        assert_eq!(Index::parse(INDEX).unwrap().checksum_at(45.37, -74.08), None, "an index with none");
+        assert_eq!(Index::parse(INDEX, "data/metro").unwrap().checksum_at(45.37, -74.08), None, "an index with none");
     }
 
     #[test]
     fn an_index_that_is_not_one_is_an_error() {
         let en = |s: Said| crate::shared::said::say_now(&crate::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, &s);
-        assert!(en(Index::parse(b"<html>").unwrap_err()).starts_with("the tile index was not understood (expected value"));
-        assert_eq!(en(Index::parse(br#"{"lon0":0,"lat0":0,"dlon":0,"dlat":0.1,"tiles":[]}"#).unwrap_err()), "the tile index has no tile size");
+        assert!(en(Index::parse(b"<html>", "data/metro").unwrap_err()).starts_with("the tile index was not understood (expected value"));
+        assert_eq!(en(Index::parse(br#"{"lon0":0,"lat0":0,"dlon":0,"dlat":0.1,"tiles":[]}"#, "data/metro").unwrap_err()), "the tile index has no tile size");
     }
 }
