@@ -6,6 +6,7 @@ pub mod atlas;
 pub mod bind;
 pub mod catalogue;
 pub mod check_fold;
+pub mod claims;
 #[cfg(target_arch = "wasm32")]
 pub mod column_room;
 pub mod compare;

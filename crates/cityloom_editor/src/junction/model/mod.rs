@@ -7,6 +7,7 @@ pub mod actuation;
 pub mod beyond;
 pub mod bicycles;
 pub mod calls;
+pub mod claims;
 pub mod compare;
 pub mod control;
 pub mod curbside;
