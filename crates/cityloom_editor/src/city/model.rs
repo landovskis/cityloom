@@ -1231,7 +1231,8 @@ impl City {
             } else {
                 (
                     piece_stretches(today, &zone_breaks(today, self.layout.zone_frame(i)), length, first.row_mm, first.time_min),
-                    map_uses(today, self.layout.zone_frame(i)).map(|m| m.calming).unwrap_or_default(),
+                    // the importer gives no calming today: the uses and stops are not laid out for nothing
+                    if today.calming.is_empty() { Vec::new() } else { map_uses(today, self.layout.zone_frame(i)).map(|m| m.calming).unwrap_or_default() },
                 )
             };
             edges.push(EdgeView {
