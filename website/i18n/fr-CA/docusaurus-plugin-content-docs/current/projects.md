@@ -16,9 +16,10 @@ La page d’accueil (`web/index.html`) présente vos projets sous **Vos projets*
 Chaque ligne indique le nom du projet, sa région métropolitaine et le jour de sa dernière modification.
 
 - **Nouveau projet** : tapez un nom sous **Nom du projet**, choisissez sa **Région métropolitaine** et choisissez
-  **Créer le projet**. Un nom compte de 1 à 80 caractères. Montréal est pour l’instant la seule région métropolitaine;
-  elle est donc déjà choisie. La région métropolitaine ne peut plus être changée une fois le projet créé : la liste
-  l’affiche, et rien ne la modifie. La carte d’un nouveau projet s’ouvre sur le Plateau-Mont-Royal, à Montréal.
+  **Créer le projet**. Un nom compte de 1 à 80 caractères. Les régions métropolitaines sont Montréal, déjà
+  choisie, Toronto et Vancouver. La région métropolitaine ne peut plus être changée une fois le projet créé : la liste
+  l’affiche, et rien ne la modifie. La carte d’un nouveau projet s’ouvre sur le Plateau-Mont-Royal à Montréal, sur
+  Kensington Market à Toronto et sur Mount Pleasant à Vancouver.
 - **Ouvrir** : choisissez le nom du projet. Sa carte s’ouvre (`map.html?project=<id>`), et les rues et les jonctions
   que vous ouvrez à partir de celle-ci sont modifiées dans ce projet.
 - **Renommer** : choisissez **Renommer**, tapez le nouveau nom et choisissez **Enregistrer le nom**. Échap ou

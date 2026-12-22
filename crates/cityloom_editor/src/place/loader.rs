@@ -289,6 +289,38 @@ mod tests {
     }
 
     #[test]
+    fn a_toronto_place_reads_torontos_tiles_and_no_other() {
+        let area = crate::place::area::metro("toronto").expect("Toronto is in the catalogue").start();
+        let (index, tile) = covering(area.lat, area.lon, Some("t"), "Augusta Avenue");
+        let (ports, fetcher, store, result) = loading(area.clone());
+        assert_eq!(urls(&fetcher), ["data/metro-toronto/index.json"]);
+        fetcher.answer(Ok(index.clone()));
+        assert_eq!(urls(&fetcher), ["data/metro-toronto/0_0.json"]);
+        fetcher.answer(Ok(tile.clone()));
+        assert_eq!(result.borrow_mut().take(), Some(Ok(())));
+        assert_eq!(names(&store), ["Augusta Avenue"]);
+        assert!(fetcher.asked().is_empty());
+
+        // the roads around it, where they were not kept with its roads
+        ports.storage.remember(&format!("{CONTEXT_KEY}:{}", area.key()), "");
+        let store = CityStore::for_area(ports.storage.clone(), area);
+        Loader::new(ports).context(&store, |_| ());
+        assert_eq!(urls(&fetcher), ["data/metro-toronto/index.json"]);
+        fetcher.answer(Ok(index));
+        assert_eq!(urls(&fetcher), ["data/metro-toronto/0_0.json"]);
+    }
+
+    #[test]
+    fn a_toronto_place_whose_index_cannot_be_had_is_not_covered() {
+        let area = crate::place::area::metro("toronto").expect("Toronto is in the catalogue").start();
+        let (_, fetcher, _, result) = loading(area);
+        fetcher.answer(Err("404".into()));
+        let said = result.borrow_mut().take().expect("it is answered").unwrap_err();
+        assert_eq!(said, Said::new("place-not-covered").with("area", Arg::Text("Kensington Market, Toronto".into())));
+        assert!(fetcher.asked().is_empty(), "another city's tiles are not tried");
+    }
+
+    #[test]
     fn a_place_in_a_tile_is_cut_out_of_that_tile_and_kept_with_its_checksum() {
         let area = in_one_tile();
         let (ports, fetcher, store, result) = loading(area.clone());

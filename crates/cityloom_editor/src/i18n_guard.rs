@@ -335,6 +335,8 @@ const ALLOWED_LITERALS: &[(&str, &str)] = &[
     ("LineString", "a GeoJSON geometry type, data for MapLibre"),
     ("Point", "a GeoJSON geometry type, data for MapLibre"),
     ("Plateau Mont-Royal, Montréal", "the default area's own name: a place name is data, like the street names OpenStreetMap gives"),
+    ("Kensington Market, Toronto", "the name of the place Toronto's projects open on: data, as the default area's is"),
+    ("Mount Pleasant, Vancouver", "the name of the place Vancouver's projects open on: data, as the default area's is"),
     ("an arm carries the street it reads", "a panic message about the code, never shown"),
     ("a junction state is always drawable", "a panic message about the code, never shown"),
     (" on", "a CSS class appended to a class list"),

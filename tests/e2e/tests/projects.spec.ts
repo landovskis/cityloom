@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+
 import type { Browser, Page } from "@playwright/test";
 
-import { expect, live, openStreet, serveWorld, test } from "./fixtures";
+import { PLATEAU_TILE, expect, live, openStreet, placesOnMap, serveWorld, test } from "./fixtures";
 
 // The home page is the list of the person's projects: made, opened, renamed and deleted there. The work kept from
 // before projects becomes the first project. Every test's own context already has that first project (fixtures.ts);
@@ -51,7 +53,7 @@ test.describe("the list of projects", () => {
       "You have no projects yet. Name your first one below to start.",
     );
     await expect(rows(page)).toHaveCount(0);
-    // The metropolitan area is chosen in the form: Montréal, the only one, is chosen already.
+    // The metropolitan area is chosen in the form: Montréal, the first, is chosen already.
     await expect(page.getByLabel("Metropolitan area")).toHaveValue("montreal");
 
     // An empty name is refused, and the field says why.
@@ -93,7 +95,7 @@ test.describe("the list of projects", () => {
     await expect(choice).toHaveAccessibleDescription(
       "The metropolitan area cannot be changed once the project is created.",
     );
-    await expect(choice.locator("option")).toHaveText(["Montréal"]);
+    await expect(choice.locator("option")).toHaveText(["Montréal", "Toronto", "Vancouver"]);
     await choice.selectOption("montreal");
     await page.getByLabel("Project name").fill("Mile End study");
     await page.getByRole("button", { name: "Create project" }).click();
@@ -119,6 +121,40 @@ test.describe("the list of projects", () => {
     expect(area).toBe("area=45.5261,-73.5978&name=Plateau%20Mont-Royal%2C%20Montr%C3%A9al");
   });
 
+  test("a project made in Toronto opens its map on Toronto's own tiles", async ({ page }) => {
+    // The Plateau's tile, its frame moved so that what surrounds Montréal's starting place surrounds Toronto's.
+    const start = { lat: 43.6547, lon: -79.4005 };
+    const tile = JSON.parse(readFileSync(PLATEAU_TILE, "utf8"));
+    const [north, east] = [start.lat - 45.5261, start.lon - -73.5978];
+    for (const side of ["south", "north"]) tile.frame[side] += north;
+    for (const side of ["west", "east"]) tile.frame[side] += east;
+    await page.route("**/data/metro-toronto/index.json", (route) =>
+      route.fulfill({
+        json: { lon0: start.lon - 0.01, lat0: start.lat - 0.01, dlon: 0.025, dlat: 0.018, tiles: ["0_0"] },
+      }),
+    );
+    await page.route("**/data/metro-toronto/0_0.json", (route) => route.fulfill({ json: tile }));
+    const asked: string[] = [];
+    page.on("request", (r) => {
+      const path = new URL(r.url()).pathname;
+      if (path.startsWith("/data/")) asked.push(path);
+    });
+
+    await page.goto("/");
+    await listed(page);
+    await page.getByLabel("Metropolitan area").selectOption("toronto");
+    await page.getByLabel("Project name").fill("Kensington study");
+    await page.getByRole("button", { name: "Create project" }).click();
+    const row = page.getByRole("listitem", { name: "Kensington study Toronto" });
+    await expect(row.locator(".record__detail")).toContainText("Metropolitan area Toronto");
+    await page.getByRole("link", { name: "Kensington study", exact: true }).click();
+    await expect(page.locator("#title-block")).toContainText("Kensington Market");
+    expect((await placesOnMap(page)).streets.length).toBeGreaterThan(0);
+    // Every page preloads Montréal's index, before it knows its project's city; nothing else of Montréal is fetched.
+    const others = asked.filter((path) => path !== "/data/metro/index.json");
+    expect(new Set(others)).toEqual(new Set(["/data/metro-toronto/index.json", "/data/metro-toronto/0_0.json"]));
+  });
+
   test("the choice of metropolitan area is labelled in French too", async ({ page }) => {
     await page.goto("/");
     await listed(page);
@@ -129,7 +165,7 @@ test.describe("the list of projects", () => {
     await expect(choice).toHaveAccessibleDescription(
       "La région métropolitaine ne peut plus être changée une fois le projet créé.",
     );
-    await expect(choice.locator("option")).toHaveText(["Montréal"]);
+    await expect(choice.locator("option")).toHaveText(["Montréal", "Toronto", "Vancouver"]);
     await expect(page.getByRole("listitem", { name: "First project Montréal" })).toBeVisible();
   });
 

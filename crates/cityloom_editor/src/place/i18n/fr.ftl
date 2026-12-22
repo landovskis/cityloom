@@ -11,3 +11,5 @@ place-index-no-size = l’index des tuiles n’a pas de taille de tuile
 place-roads-loading = Chargement des rues…
 # Le nom d’une région métropolitaine du catalogue (src/place/area.rs), tel que l’affiche la liste des projets.
 place-metro-montreal = Montréal
+place-metro-toronto = Toronto
+place-metro-vancouver = Vancouver
