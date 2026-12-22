@@ -3157,9 +3157,21 @@ fn the_street_s_notes_are_the_shell_s_tray_with_its_four_tabs_and_the_slots_the_
         assert!(!h.contains(gone), "where the street came from is in the title block, under every tab: {gone}");
     }
     // every slot `mount_street_page` fills, once each, inside the tray
-    for id in
-        ["fit-slot", "fit-checks-slot", "impact", "space", "cap", "time-note", "goal-slot", "checks", "checks-fold-slot", "atlas-source", "revs", "claims-slot", "title-block"]
-    {
+    for id in [
+        "fit-slot",
+        "fit-checks-slot",
+        "impact",
+        "space",
+        "cap",
+        "time-note",
+        "goal-slot",
+        "checks",
+        "checks-fold-slot",
+        "atlas-source",
+        "revs",
+        "claims-slot",
+        "title-block",
+    ] {
         assert_eq!(count(&h, &format!(r#"id="{id}""#)), 1, "{id}");
     }
     for heading in [

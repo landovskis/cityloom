@@ -131,13 +131,13 @@ fn ChosenClaim(host: StoredValue<Rc<dyn ClaimsHost>, LocalStorage>, key: ClaimKe
                     />
                 </FormField>
                 <div class="claim-actions">
-                    <button type="button" class="btn" id=format!("claim-up-{id}") aria-label=named(host, "claims-up-named", key) disabled=move || at() == Some(0) on:click=move_by(-1)>
+                    <button type="button" class="btn btn--outline" id=format!("claim-up-{id}") aria-label=named(host, "claims-up-named", key) disabled=move || at() == Some(0) on:click=move_by(-1)>
                         {tr("claims-up")}
                     </button>
-                    <button type="button" class="btn" id=format!("claim-down-{id}") aria-label=named(host, "claims-down-named", key) disabled=move || at() == Some(last()) on:click=move_by(1)>
+                    <button type="button" class="btn btn--outline" id=format!("claim-down-{id}") aria-label=named(host, "claims-down-named", key) disabled=move || at() == Some(last()) on:click=move_by(1)>
                         {tr("claims-down")}
                     </button>
-                    <button type="button" class="btn" id=format!("claim-drop-{id}") aria-label=named(host, "claims-drop-named", key) on:click=drop>
+                    <button type="button" class="btn btn--outline" id=format!("claim-drop-{id}") aria-label=named(host, "claims-drop-named", key) on:click=drop>
                         {tr("claims-drop")}
                     </button>
                 </div>
@@ -160,7 +160,7 @@ fn OfferedClaim(host: StoredValue<Rc<dyn ClaimsHost>, LocalStorage>, claim: Clai
     view! {
         <li class="claim">
             <span class="claim-words">{move || words_of(host, key)}</span>
-            <button type="button" class="btn" id=format!("claim-choose-{id}") aria-label=named(host, "claims-choose-named", key) on:click=choose>
+            <button type="button" class="btn btn--outline" id=format!("claim-choose-{id}") aria-label=named(host, "claims-choose-named", key) on:click=choose>
                 {move || host.with_value(|h| h.i18n().tr("claims-choose", &Args::new()))}
             </button>
         </li>
