@@ -388,9 +388,11 @@ class PageFiles(unittest.TestCase):
     def test_a_change_to_the_images_workflow_runs_every_spec(self):
         # CI's jobs run in the toolchain images, built by this workflow from landovskis/build: a pull request that
         # changes how they are built is tested on them, browser tiers included, not first on main.
-        f = ".github/workflows/images.yml"
-        self.assertTrue(pick(f).all)
-        self.assertTrue(pick(f).browser)
+        # The Rust release is in the images' tag: a bump of rust-toolchain.toml rebuilds them and runs every spec.
+        for f in (".github/workflows/images.yml", "rust-toolchain.toml"):
+            with self.subTest(f):
+                self.assertTrue(pick(f).all)
+                self.assertTrue(pick(f).browser)
 
 
 class Globs(unittest.TestCase):
