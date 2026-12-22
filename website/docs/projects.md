@@ -45,7 +45,7 @@ says how the move is done.
 ## Projects on several devices
 
 When you are signed in and chose **Store my work on the server** on the Account page, your projects travel with your
-work: each device you sign in on receives every project, each with its own edits and rules. A project created, renamed
+work: each device you sign in on receives every project, each with its own edits, rules and presentation, photos included. A project created, renamed
 or deleted on one device is created, renamed or deleted on the others the next time they sync. When you choose server
 storage, the message after the merge counts places (streets, junctions, area rules), not the projects themselves.
 

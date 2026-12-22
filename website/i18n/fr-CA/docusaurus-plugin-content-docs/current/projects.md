@@ -48,7 +48,7 @@ dit comment se fait le déplacement.
 
 Si vous êtes connecté et avez choisi **Stocker mon travail sur le serveur** sur la page Compte, vos projets suivent
 votre travail : chaque appareil sur lequel vous vous connectez reçoit tous les projets, chacun avec ses propres
-modifications et règles. Un projet créé, renommé ou supprimé sur un appareil l’est aussi sur les autres à leur
+modifications, règles et présentation, photos comprises. Un projet créé, renommé ou supprimé sur un appareil l’est aussi sur les autres à leur
 prochaine synchronisation. Quand vous choisissez le stockage sur le serveur, le message qui suit la fusion compte les
 lieux (rues, jonctions, règles de zone), et non les projets eux-mêmes.
 

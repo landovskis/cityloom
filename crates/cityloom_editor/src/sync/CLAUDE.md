@@ -51,6 +51,7 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
 
 ## `cityloom-sync` document (version 1)
 
+- A photo's entry is named `picture/<key>`, not by its wire kind `photo` (`Id::name`): the build before photos (Part A) shares the document through local storage, has no photo store, and would send a `photo/` entry as a removal from any tab left open over the deploy. It cannot read `picture/`, so it skips these entries and keeps them when it saves. Do not rename it back.
 - Per `<kind>/<key>`: `edited_at`, `pending`, `deleted`, `rev` (last seen), `blocked`. Plus `user`, revision pulled up to, `epoch`.
 - Another account starts at rev 0, keeps pending, drops what was synced to the other.
 - Unreadable: copied once to `cityloom-sync-damaged`, replaced by an empty one with `unmarked_at` = epoch (`stamp(0)`), so the stores' records count as edited then and the server's copy wins (they go up only where the server has none; `claim_unmarked` clears it).

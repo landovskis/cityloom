@@ -2243,7 +2243,7 @@ fn a_photo_lost_in_a_full_pull_brings_the_revision_back_to_the_start() {
     // a tombstone was purged past this device, which pulls everything again; the photo must be written again
     server.purge("rule", "none");
     let mut doc = model::open(&*d.storage).unwrap();
-    doc.records.remove("photo/p-1");
+    doc.records.remove("picture/p-1");
     assert!(model::save(&*d.storage, &doc));
     photos.set_full(true);
     d.vm.refresh();
@@ -2300,4 +2300,16 @@ fn a_waiting_photo_of_a_presentation_that_cannot_be_read_is_kept() {
     model::mark(&*first(&d.ports.storage), Kind::Photo, "p-1", false);
     d.vm.known(&ada());
     assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| e.pending));
+}
+
+#[test]
+fn a_photo_removed_and_sent_while_the_store_was_taking_it_is_not_brought_back_by_the_late_answer() {
+    let (server, late, d) = late_pull();
+    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-1", true);
+    // the removal goes up before the store answers: the entry no longer waits, and is past the record pulled
+    d.vm.refresh();
+    assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| !e.pending && e.deleted && e.rev == 2));
+    late.answer();
+    assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| e.deleted && e.rev == 2), "the older record is not adopted over it");
+    assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
 }

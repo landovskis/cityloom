@@ -29,6 +29,10 @@ pub const AREA_RECORD: &str = "current";
 pub const KINDS: u32 = 3;
 /// The key of the one record of kind `Standards` in a project: the profile it is checked against.
 pub const STANDARDS_RECORD: &str = "current";
+/// What the sync document calls a photo's entry, in place of the kind's wire name `photo`: the build before photos were
+/// kept shares the document, knows that kind, and would send each `photo/` entry as a removal, having no bytes for it.
+/// It cannot read this name, so it leaves these entries alone and keeps them when it saves.
+const PHOTO_ENTRY: &str = "picture";
 
 /// A new kind goes in `ALL` and raises `KINDS` (a test holds the two together).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -89,14 +93,19 @@ impl Id {
         Id { kind, key: key.to_string() }
     }
 
-    /// How the sync document names it: `kind/key` (a key never holds `/`).
+    /// How the sync document names it: `kind/key` (a key never holds `/`), a photo's kind as `PHOTO_ENTRY`.
     pub fn name(&self) -> String {
-        format!("{}/{}", self.kind.as_str(), self.key)
+        let kind = if self.kind == Kind::Photo { PHOTO_ENTRY } else { self.kind.as_str() };
+        format!("{kind}/{}", self.key)
     }
 
     pub fn from_name(name: &str) -> Option<Id> {
         let (kind, key) = name.split_once('/')?;
-        Some(Id { kind: Kind::parse(kind)?, key: key.to_string() })
+        let kind = match kind {
+            PHOTO_ENTRY => Kind::Photo,
+            _ => Kind::parse(kind).filter(|kind| *kind != Kind::Photo)?,
+        };
+        Some(Id { kind, key: key.to_string() })
     }
 
     /// None for a kind this build does not know.
@@ -411,7 +420,10 @@ pub fn next_batch(doc: &SyncDoc, body_of: &dyn Fn(&Id) -> Option<Value>, usable:
     // Places first: a milestone is a whole snapshot and a photo is large, so each goes in a batch of its own, and a full
     // account or an oversized request holds back history and pictures, never the work they describe.
     let mut waiting: Vec<(&String, &Entry)> = doc.records.iter().filter(|(_, e)| e.pending && !e.blocked).collect();
-    waiting.sort_by_key(|(name, _)| (name.starts_with("photo/"), name.starts_with("milestone/")));
+    waiting.sort_by_cached_key(|(name, _)| {
+        let kind = Id::from_name(name).map(|id| id.kind);
+        (kind == Some(Kind::Photo), kind == Some(Kind::Milestone))
+    });
     for (name, e) in waiting {
         let Some(id) = Id::from_name(name).filter(|id| usable(id.kind)) else { continue };
         let photo = id.kind == Kind::Photo;
@@ -506,6 +518,38 @@ mod tests {
         assert_eq!(stamp(1_800_000_000_000), "2027-01-15T08:00:00.000Z");
         assert_eq!(stamp(951_782_400_000 + 43_200_000 + 7), "2000-02-29T12:00:00.007Z");
         assert!(stamp(1_800_000_000_999) > stamp(1_800_000_000_000), "they compare as text");
+    }
+
+    /// The build before this one (Part A, live while this one deploys) shares the sync document through local storage.
+    /// It knows the kind `photo` but has no photo store, so a `photo/` entry it could read would go up as a removal.
+    #[test]
+    fn a_photo_s_entry_is_named_so_that_the_build_before_cannot_read_it() {
+        let s = storage();
+        assert!(mark(&*s, Kind::Photo, "p-1", false));
+        assert!(mark(&*s, Kind::Photo, "p1:p-2", false));
+        let kept: Value = serde_json::from_str(&s.recall(SYNC_KEY).unwrap()).unwrap();
+        let names: Vec<&String> = kept["records"].as_object().unwrap().keys().collect();
+        assert_eq!(names, ["picture/p-1", "picture/p1:p-2"], "the stored names");
+        // Part A's `Id::from_name`: the part before `/` is a kind's wire name
+        let part_a = |name: &str| name.split_once('/').and_then(|(kind, _)| Kind::parse(kind));
+        assert!(names.iter().all(|name| part_a(name).is_none()));
+        assert_eq!(Id::from_name("picture/p1:p-2"), Some(id(Kind::Photo, "p1:p-2")));
+        assert_eq!(Id::from_name("photo/p-1"), None, "no entry goes by the wire kind");
+        assert_eq!(Kind::Photo.as_str(), "photo", "the server's kind is unchanged");
+    }
+
+    #[test]
+    fn a_keepalive_batch_takes_no_photo_even_with_its_body_at_hand() {
+        let mut doc = SyncDoc::new();
+        for name in [id(Kind::Photo, "p-1").name(), id(Kind::Rule, "r-1").name()] {
+            doc.records.insert(name, entry(T1, true, false, 0));
+        }
+        let kinds = |keepalive| next_batch(&doc, &|_| Some(json!({})), &|_| true, keepalive).into_iter().map(|p| p.kind).collect::<Vec<_>>();
+        assert_eq!(kinds(true), ["rule"]);
+        assert_eq!(kinds(false), ["rule"], "and in an ordinary one it goes alone, after the rest");
+        doc.records.get_mut("rule/r-1").unwrap().pending = false;
+        assert!(next_batch(&doc, &|_| Some(json!({})), &|_| true, true).is_empty());
+        assert_eq!(next_batch(&doc, &|_| Some(json!({})), &|_| true, false).len(), 1);
     }
 
     #[test]

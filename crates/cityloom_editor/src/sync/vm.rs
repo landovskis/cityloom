@@ -690,8 +690,9 @@ impl Run {
                 self.photo_lost.set(true);
                 continue;
             }
-            // Removed here while the store was being written: the removal stands, and goes up.
-            if doc.entry(&id).is_some_and(|e| e.pending && e.deleted && e.edited_at > remote.edited_at) {
+            // Removed here while the store was being written: a removal still waiting stands, and goes up; an entry
+            // already past this record (the removal was sent) is not taken back to it.
+            if doc.entry(&id).is_some_and(|e| e.rev > remote.rev || (e.pending && e.deleted && e.edited_at > remote.edited_at)) {
                 continue;
             }
             model::adopted(doc, &id, &remote);

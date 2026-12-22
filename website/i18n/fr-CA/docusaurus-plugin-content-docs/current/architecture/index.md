@@ -240,13 +240,13 @@ Le serveur conserve aussi les aménagements partagés à `/api/share` : l’ins
 
 Une personne qui a choisi « Stocker mon travail sur le serveur » voit le travail de chacun de ses projets conservé sous
 son compte : les projets eux-mêmes, leurs modifications de rues et de jonctions, leurs règles de zone, leur
-présentation, leur zone choisie et leurs jalons. Chaque appareil sur lequel elle se connecte les reçoit. Le stockage du navigateur reste la
+présentation et ses photos, leur zone choisie et leurs jalons. Chaque appareil sur lequel elle se connecte les reçoit. Le stockage du navigateur reste la
 copie de travail : les éditeurs fonctionnent hors ligne et rattrapent leur retard au retour du réseau. Chaque lieu est
 un enregistrement dont la révision vient du compteur du compte; un appareil demande ce qui dépasse la dernière révision
 qu’il a vue et envoie ce qu’il a modifié. Quand deux appareils ont modifié le même lieu, la modification la plus
 récente l’emporte sur les deux, et l’appareil dont la modification a perdu le dit. Le contenu des enregistrements est
 chiffré comme tout ce que le serveur conserve, lié à son genre, à sa clé et à son compte; les clés des lieux
-(identifiants OpenStreetMap), les identifiants de règles et l’heure des modifications ne le sont pas, parce que le
+(identifiants OpenStreetMap), les identifiants de règles, de projets et de photos et l’heure des modifications ne le sont pas, parce que le
 serveur les compare et les trie. Cesser le stockage supprime la copie sur le serveur et garde celle du navigateur;
 supprimer le compte supprime aussi la copie sur le serveur. Les préférences (thème, langue, panneaux) restent propres à
 chaque appareil.

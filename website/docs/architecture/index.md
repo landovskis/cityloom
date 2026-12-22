@@ -222,12 +222,12 @@ The server also keeps shared designs at `/api/share`: the snapshot a share link 
 ## Cloud edits
 
 A person who chose "Store my work on the server" has the work of every project kept under their account: the projects
-themselves, their street and junction edits, area rules, presentation, chosen area and milestones. Every device they sign in on gets
+themselves, their street and junction edits, area rules, presentation and its photos, chosen area and milestones. Every device they sign in on gets
 them. The browser's storage stays the working copy, so the editors work offline and catch up when the network returns.
 Each place is a record with a revision the account's counter gives it; a device asks for what is above the last
 revision it saw, and sends what it changed. When two devices changed the same place, the later edit wins on both, and
 the device whose change lost says so. The record bodies are sealed like everything else the server stores, bound to
-their kind, key and account; the place keys (OpenStreetMap ids), the rule ids and the edit times are not sealed,
+their kind, key and account; the place keys (OpenStreetMap ids), the rule, project and photo ids and the edit times are not sealed,
 because the server matches and sorts on them. Turning storage off deletes the server copy and keeps the browser's;
 deleting the account deletes the server copy too. Preferences (theme, language, panels) stay on each device.
 

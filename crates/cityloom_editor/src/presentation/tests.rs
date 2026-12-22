@@ -972,7 +972,7 @@ fn photo_entry(storage: &MemoryStorage, key: &str) -> Option<(bool, bool)> {
 }
 
 fn photo_entries(storage: &MemoryStorage) -> usize {
-    open(storage).map_or(0, |doc| doc.records.keys().filter(|name| name.starts_with("photo/")).count())
+    open(storage).map_or(0, |doc| doc.records.keys().filter(|name| name.starts_with("picture/")).count())
 }
 
 fn photos_of(storage: &Rc<MemoryStorage>) -> Vec<Vec<String>> {
@@ -1509,9 +1509,9 @@ fn the_sweep_spares_a_photo_the_server_holds() {
     plant(&t, &["first:p-held", "first:p-removed", "first:p-unsent"]);
     let mut doc = open(&*t.storage).expect("the sync document");
     let entry = |rev, deleted| crate::sync::model::Entry { edited_at: "2027-01-15T08:00:00.000Z".into(), pending: false, deleted, rev, blocked: false };
-    doc.records.insert("photo/p-held".into(), entry(4, false));
-    doc.records.insert("photo/p-removed".into(), entry(5, true));
-    doc.records.insert("photo/p-unsent".into(), entry(0, false));
+    doc.records.insert("picture/p-held".into(), entry(4, false));
+    doc.records.insert("picture/p-removed".into(), entry(5, true));
+    doc.records.insert("picture/p-unsent".into(), entry(0, false));
     assert!(crate::sync::model::save(&*t.storage, &doc));
     vm.shown();
     assert_eq!(kept_photos(&t), ["first:p-held"], "its removal comes as a tombstone");
@@ -1537,7 +1537,7 @@ fn the_sweep_looks_up_a_project_s_photo_under_its_own_key() {
     plant(&t, &["p1:p-held", "p1:p-orphan"]);
     let mut doc = open(&*t.storage).expect("the sync document");
     let entry = crate::sync::model::Entry { edited_at: "2027-01-15T08:00:00.000Z".into(), pending: false, deleted: false, rev: 4, blocked: false };
-    doc.records.insert("photo/p1:p-held".into(), entry);
+    doc.records.insert("picture/p1:p-held".into(), entry);
     assert!(crate::sync::model::save(&*t.storage, &doc));
     PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(|| None)).shown();
     assert_eq!(kept_photos(&t), ["p1:p-held"]);
