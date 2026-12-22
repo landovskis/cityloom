@@ -584,6 +584,7 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("speed-target", "the id of a check, not a message"),
     ("plan-shown", "the id of the junction plan level's choice of time-of-day plan, which the focus goes back to (junction/view/inspector.rs), not a message"),
     ("standards-remove-no", "the id of the safe answer to removing a profile (standards/view.rs)"),
+    ("standards-rename", "the id of the name field the edit form gives the focus after a copy (standards/view.rs)"),
     ("city-loading", "the id of the element the loader is drawn in while the streets are got (place/view.rs)"),
     ("read-only-slot", "the CSS class of the element the shell puts the read-only tag in, in the top bar (shell/view.rs)"),
     ("projects-slot", "the id of the element the list of projects is drawn into (web/index.html)"),
