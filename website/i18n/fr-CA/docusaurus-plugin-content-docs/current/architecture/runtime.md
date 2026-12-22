@@ -286,8 +286,8 @@ sequenceDiagram
 - `web/share.js` appelle `mount_share` (`lib.rs`). Quand l’adresse ouvre un lien (`share::model::opens_a_link`), il
   déplace le travail d’avant les projets (`project::migrate::move_legacy_work`) et appelle `share::mount_open`. Sinon, il
   ouvre le projet de la page avec `project::context::open_page` et dessine ses liens de partage.
-- `ShareVm::create` réunit les documents `cityloom-edits` et `cityloom-restrictions` du projet en un seul document
-  `cityloom-share` (`share::model::compose`), appelle `ShareApi::create` et garde le jeton dans `cityloom-shares` sur cet
+- `ShareVm::create` réunit les documents `cityloom-edits`, `cityloom-restrictions` et `cityloom-presentation` du
+  projet en un seul document `cityloom-share` (`share::model::compose`), appelle `ShareApi::create` et garde le jeton dans `cityloom-shares` sur cet
   appareil (`ShareStore::add`). Le lien est `<origin>/share.html#<token>` : le jeton voyage dans le fragment.
 - `ShareApi` est le port vers `/api/share` : `create`, `open` et `delete` sont `POST`, `GET` et `DELETE`, avec le jeton
   dans l’en-tête `Share-Token`. Le serveur conserve un partage 90 jours (`RETENTION_DAYS`). Il scelle le contenu sous
