@@ -11,7 +11,7 @@ Todo ─ queue ─ triage ─ plan ─ test-writer ─ red gate ─ implement �
 
 Four loops run the line (below); `/factory` (`.claude/skills/factory/SKILL.md`) runs one pass of each. Each station is a skill beside them, and the agents they dispatch are in `.claude/agents/` (`triage`, `planner`, `test-writer`, `implement`, `writer`, `reviewer`, `evidence-check`, `product-owner`, `resolve`, which resolves a PR's conflicts with `main`, and the existing `merge`, `integrate` and `deploy`: the `merge` agent prepares a PR to be merged, the `integrate` agent merges the approved PRs as one batch, the `deploy` agent watches the batch's deploy).
 
-The coordinator that is to run these loops is **Treadle**, a Rust program in its own Cargo workspace at `.claude/factory/coordinator/` (outside the product's workspace and version; its CI job is `Treadle`, run when a path there changes). Its shadow mode places the issues and compares them with the status table of `/factory`. The factory itself is unchanged by it: the sessions' skills still run the line.
+The coordinator that is to run these loops is **Treadle**, a Rust program in its own Cargo workspace at `.claude/factory/coordinator/` (outside the product's workspace and version; no CI job checks it, see `coordinator/README.md`). Its shadow mode places the issues and compares them with the status table of `/factory`. The factory itself is unchanged by it: the sessions' skills still run the line.
 
 ## Four loops
 

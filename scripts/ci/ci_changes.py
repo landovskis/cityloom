@@ -11,8 +11,6 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
     rust_args  their `cargo` arguments ("-p a -p b"; "" runs the whole workspace)
     wasm       true when some selected crate is built for wasm32; wasm_args the same for it
     server_release   true when the server is among the selected crates (its release build is checked for the fake provider)
-    treadle    true when something under TREADLE (the Treadle coordinator's own Cargo workspace) changed and it is not
-               documentation alone; also true when the change is not known
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
     ui         true when the UI tier runs (tests/e2e/tiers.json: no database, no archive)
@@ -55,7 +53,6 @@ CI_CONFIGURATION = (".github/**", "scripts/ci/**", "scripts/include/**", "script
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", "scripts/ci/**", "scripts/include/**", ".claude/**")
 # `just test-wasm` leaves these out: they are not built for the browser.
 NOT_WASM = ("cityloom_server", "citymodel_builder")
-TREADLE = ".claude/factory/coordinator/**"  # a Cargo workspace of its own, outside the product's: its CI job runs for it alone
 CRATES = ROOT / "crates"
 # What `just deploy` and postsubmit.yml's deploy jobs build the site from (scripts/deploy*.sh, scripts/build.sh, the tile
 # cache's key): a push to main that changes one of these since the last deploy deploys; any other does not.
@@ -188,7 +185,6 @@ class Selection:
     version: bool = True
     all: bool = False
     crates: list[str] | None = None  # None: every crate
-    treadle: bool = False  # a file of the Treadle workspace changed (an unknown change counts: see select and main)
     specs: list[str] = field(default_factory=list)
     tiers: dict = field(default_factory=dict)  # tests/e2e/tiers.json
 
@@ -271,7 +267,7 @@ def select(
     dependents: dict[str, set[str]] | None = None,
 ) -> Selection:
     if not files:
-        return Selection(all=not empty_means_none, treadle=not empty_means_none, tiers=tiers)
+        return Selection(all=not empty_means_none, tiers=tiers)
     docs = 0
     no_version = 0
     chosen: set[str] = set()
@@ -292,7 +288,6 @@ def select(
                 chosen |= asked
     return Selection(
         docs_only=docs == len(files),
-        treadle=any(glob(TREADLE, f) and not (rule_for(rules, f) or {}).get("docs") for f in files),
         version=no_version < len(files),
         all=everything,
         crates=rust_crates(rules, files, dependents if dependents is not None else crate_dependents()),
@@ -537,21 +532,20 @@ def main() -> int:
         files = changed_files(a.base, a.head)
     if files is None:
         print("The change is not known: everything runs.")
-        s = Selection(all=True, treadle=True, tiers=tiers)
+        s = Selection(all=True, tiers=tiers)
     else:
         # A change of a version number alone leaves nothing to test but the unit tests.
         s = select(rules, every, files, tiers, empty_means_none=True)
         for f in files:
             print(f"  {f}: {describe(rule_for(rules, f))}")
     if a.event != "pull_request" and not s.docs_only:
-        s = Selection(all=True, version=s.version, treadle=s.treadle, tiers=tiers)
+        s = Selection(all=True, version=s.version, tiers=tiers)
     out = {
         "rust": str(s.rust).lower(),
         "rust_args": s.rust_args,
         "wasm": str(s.wasm).lower(),
         "wasm_args": s.wasm_args,
         "server_release": str(s.server_release).lower(),
-        "treadle": str(s.treadle).lower(),
         "version": str(s.version).lower(),
         "browser": str(s.browser).lower(),
         "ui": str(s.ui).lower(),
