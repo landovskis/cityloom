@@ -305,8 +305,7 @@ impl ArchiveVm {
         let done = match model::apply(archive, &self.ports.storage, choice) {
             Ok(done) => done,
             Err(e) => {
-                let vm = self.clone();
-                return remove_photo_keys(self.ports.photos.clone(), put, Box::new(move || vm.finish(Outcome::Failed(e), Focus::Result)));
+                return self.remove_then_finish(put, Outcome::Failed(e));
             }
         };
         let after = self.named_here();
@@ -322,8 +321,21 @@ impl ArchiveVm {
             _ => Outcome::Imported { done, photos_lost },
         };
         let keys = replaced.iter().map(|id| self.photo_key(id)).collect();
+        self.remove_then_finish(keys, outcome);
+    }
+
+    /// Ends an import with `outcome` once the photos `keys` are removed; it is busy until then.
+    fn remove_then_finish(self: &Rc<Self>, keys: Vec<String>, outcome: Outcome) {
         let vm = self.clone();
-        remove_photo_keys(self.ports.photos.clone(), keys, Box::new(move || vm.finish(outcome, Focus::Result)));
+        self.working.set(true);
+        remove_photo_keys(
+            self.ports.photos.clone(),
+            keys,
+            Box::new(move || {
+                vm.working.set(false);
+                vm.finish(outcome, Focus::Result);
+            }),
+        );
     }
 
     /// The person's answer to the confirmation. The plan is made again from what is stored now.

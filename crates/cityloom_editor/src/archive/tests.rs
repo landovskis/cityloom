@@ -1547,3 +1547,53 @@ fn an_export_or_import_asked_while_one_waits_is_said_to_be_busy() {
         }
     }
 }
+
+/// A photo store whose removals answer only when the test says.
+#[derive(Default)]
+struct LateRemovals {
+    kept: crate::shared::ports::MemoryPhotos,
+    waiting: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+}
+
+impl PhotoStore for LateRemovals {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        self.kept.put(key, photo, done);
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        self.kept.get(key, done);
+    }
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        self.kept.get_many(keys, done);
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        self.kept.remove(key, Box::new(|_| {}));
+        self.waiting.borrow_mut().push(Box::new(move || done(true)));
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        self.kept.keys(prefix, done);
+    }
+}
+
+/// The import is not over while the photos it replaced are still being removed.
+#[test]
+fn an_export_asked_while_an_import_removes_the_replaced_photos_is_told_it_is_busy() {
+    let (text, _) = exported(&pictured(&["p-new"], &["p-new"]));
+    let b = pictured(&["p-old"], &[]);
+    let store = Rc::new(LateRemovals::default());
+    store.put("first:p-old", picture("p-old", 10), Box::new(|_| {}));
+    let mut ports = b.ports.clone();
+    ports.photos = store.clone();
+    let vm = ArchiveVm::new(ports, crate::i18n_for(Locale::En));
+    vm.import_text(&text);
+    vm.choose(Choice::UseArchive);
+    assert_eq!(vm.result_text(), None, "the removal has not answered");
+    vm.export();
+    assert_eq!(vm.result_text().as_deref(), Some("Still working on the last export or import. Try again in a moment."));
+    assert!(b.files.take_saved().is_empty());
+    for answer in store.waiting.take() {
+        answer();
+    }
+    assert!(vm.result_text().unwrap().starts_with("Import finished."), "{:?}", vm.result_text());
+    vm.export();
+    assert_eq!(b.files.take_saved().len(), 1);
+}

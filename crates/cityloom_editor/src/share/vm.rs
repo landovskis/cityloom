@@ -11,7 +11,7 @@ use leptos::prelude::*;
 use crate::presentation::model::named_photos;
 use crate::presentation::store::PresentationStore;
 use crate::project::copies;
-use crate::shared::ports::{Photo, PhotoStore, put_photos, remove_photo_keys};
+use crate::shared::ports::{Photo, PhotoStore, Storage, put_photos, remove_photo_keys};
 use crate::shared::project_id::{FIRST, photo_key, split_photo_key};
 
 use crate::share::model::{self, ShareError, valid_token};
@@ -478,11 +478,10 @@ impl OpenVm {
         // This copy keeps what was put for it: not an older picture under an id the store did not take now.
         let put = shared.photos.keys().filter(|photo| !lost.contains(photo));
         let keep: Vec<String> = if kept.is_ok() { put.map(|photo| photo_key(id, photo)).collect() } else { Vec::new() };
-        let listed: Vec<String> = copies::list(&*self.ports.storage).into_iter().map(|c| c.id).collect();
         let (me, copy, lost) = (self.clone(), id.to_string(), lost.len());
         sweep_copy_photos(
             self.ports.photos.clone(),
-            listed,
+            self.ports.storage.clone(),
             copy.clone(),
             keep,
             Box::new(move || match kept {
@@ -504,13 +503,15 @@ impl OpenVm {
 /// Removes the photos under a copy's id that no listed copy keeps, then calls `done` (the page leaves only once they are
 /// gone): those of a copy evicted, not kept, or never listed because its page was closed first; and of the copy `id`
 /// just written, those not in `keep`. Another tab opening another link at this very moment would lose the photos it has
-/// put and not yet listed, and its copy then says its link did not carry them.
-fn sweep_copy_photos(store: Rc<dyn PhotoStore>, listed: Vec<String>, id: String, keep: Vec<String>, done: Box<dyn FnOnce()>) {
+/// put and not yet listed, and its copy then says its link did not carry them. The copies listed are read once the store
+/// has answered, so that one another tab listed meanwhile keeps its photos.
+fn sweep_copy_photos(store: Rc<dyn PhotoStore>, storage: Rc<dyn Storage>, id: String, keep: Vec<String>, done: Box<dyn FnOnce()>) {
     let remover = store.clone();
     // Every copy's id starts with `s`, and no project's does.
     store.keys(
         "s",
         Box::new(move |keys| {
+            let listed: Vec<String> = copies::list(&*storage).into_iter().map(|c| c.id).collect();
             let stale = keys
                 .into_iter()
                 .filter(|key| {

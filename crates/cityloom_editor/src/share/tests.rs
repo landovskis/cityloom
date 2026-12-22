@@ -9,7 +9,9 @@ use crate::place::area::default_area;
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::restriction::store::RESTRICTIONS_KEY;
 use crate::shared::i18n::Locale;
-use crate::shared::ports::{FAKE_ORIGIN, MemoryStorage, Photo, ShareCall, ShareFailure, ShareMade, ShareReply, Storage, TestPorts, test_ports_full};
+use crate::shared::ports::{
+    FAKE_ORIGIN, MemoryStorage, Photo, PhotoError, PhotoStore, ShareCall, ShareFailure, ShareMade, ShareReply, Storage, TestPorts, test_ports_full,
+};
 use crate::shared::testing::{en, fr};
 
 const TOKEN: &str = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
@@ -1216,4 +1218,54 @@ fn a_replaced_copy_does_not_keep_the_old_picture_of_one_it_could_not_put() {
     t.photos.set_full(true);
     opened(&t, TOKEN, pictured_share(&five(20)).text);
     assert_eq!(held(&t, ""), Vec::<String>::new());
+}
+
+/// A photo store that lists its keys only when the test says.
+#[derive(Default)]
+struct LateKeys {
+    kept: std::rc::Rc<crate::shared::ports::MemoryPhotos>,
+    waiting: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+}
+
+impl PhotoStore for LateKeys {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        self.kept.put(key, photo, done);
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        self.kept.get(key, done);
+    }
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        self.kept.get_many(keys, done);
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        self.kept.remove(key, done);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        let (kept, prefix) = (self.kept.clone(), prefix.to_string());
+        self.waiting.borrow_mut().push(Box::new(move || kept.keys(&prefix, done)));
+    }
+}
+
+/// Another tab lists a copy of its own while this one waits for the store's keys: that copy keeps its photos.
+#[test]
+fn a_copy_listed_while_the_sweep_waits_keeps_its_photos() {
+    let t = test_ports_full();
+    let store = Rc::new(LateKeys::default());
+    let mut ports = t.ports.clone();
+    ports.photos = store.clone();
+    *t.page.fragment.borrow_mut() = Some(TOKEN.to_string());
+    let vm = OpenVm::new(ports, crate::i18n_for(Locale::En));
+    vm.start();
+    assert!(t.share.answer(ShareReply::Opened(Ok(pictured_share(&five(10)[3..]).text))));
+    let storage: Rc<dyn Storage> = t.storage.clone();
+    let other = crate::project::copies::keep(&storage, "another", "B", &default_area().to_query(), &[]).unwrap();
+    store.put(&format!("{other}:p-theirs"), picture("p-theirs", 3), Box::new(|_| {}));
+    for answer in store.waiting.take() {
+        answer();
+    }
+    let kept = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let answer = kept.clone();
+    store.kept.keys("", Box::new(move |keys| *answer.borrow_mut() = keys));
+    assert_eq!(kept.take(), ["s1:p-1", "s1:p-2", &format!("{other}:p-theirs")]);
+    assert_eq!(t.navigator.take_replaced(), ["map.html?project=s1&view=1"]);
 }
