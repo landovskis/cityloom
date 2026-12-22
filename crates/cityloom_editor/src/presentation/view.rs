@@ -349,8 +349,9 @@ fn photos(vm: Vm, id: String, row: Signal<Option<StepRow>>) -> impl IntoView {
         </ul>
         <div class="presentation-buttons">{add}</div>
         {move || asked.get().then(|| question(vm, id.clone(), row))}
+        // no live region: the view-model announces it, as it does every refusal
         {move || {
-            trouble.get().map(|_| view! { <Notice tone=NoticeTone::Warning>{move || trouble.get()}</Notice> })
+            trouble.get().map(|_| view! { <p class="hint presentation-photo-trouble">{move || trouble.get()}</p> })
         }}
     }
 }

@@ -161,8 +161,15 @@ test.describe("the presentation", () => {
 
     await choosePicture(page, add);
     await expect(field).toBeFocused();
+    // a press on Add photo while it is asked starts over, with an empty field that has the keyboard
+    await page.keyboard.type("Left behind");
+    await choosePicture(page, add);
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(steps(page).locator(".notice")).toHaveText("Describe the photo before keeping it.");
+    await expect(steps(page).locator(".presentation-photo-trouble")).toHaveText(
+      "Describe the photo before keeping it.",
+    );
     await page.keyboard.type("A wide crossing");
     await expect(steps(page).locator('[id^="presentation-alt-left-"]')).toHaveText("135 characters left");
     await page.keyboard.press("Enter");

@@ -83,3 +83,4 @@ presentation-alt-keep = Conserver la photo
 presentation-alt-cancel = Annuler
 presentation-alt-empty = Décrivez la photo avant de la conserver.
 presentation-alt-too-long = La description doit compter au plus { $n } caractères.
+presentation-alt-dropped = La photo qui attendait une description a été abandonnée.

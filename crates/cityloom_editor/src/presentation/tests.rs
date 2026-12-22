@@ -1346,3 +1346,87 @@ fn a_photo_that_arrives_with_a_sync_is_shown() {
     crate::sync::hub::publish(&[crate::sync::model::Change { id: Id::new(Kind::Photo, "p-late"), origin: crate::sync::model::Origin::Remote }]);
     assert_eq!(vm.thumb("p-late").flatten().map(|p| p.alt.clone()).as_deref(), Some("A crossing"));
 }
+
+const LET_GO: &str = "The photo that waited for a description was let go.";
+
+#[test]
+fn a_press_on_add_photo_lets_the_waiting_picture_go_first() {
+    let (vm, t, steps) = photo_panel(2);
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    assert!(!vm.confirm_alt(""));
+    t.announcer.take();
+    t.picker.stage(Ok(vec![2]));
+    vm.add_photo(&steps[1]);
+    assert_eq!(t.announcer.take(), [LET_GO]);
+    assert_eq!(vm.pending_alt().map(|p| p.step), Some(steps[1].clone()));
+    assert_eq!(vm.photo_notice(&steps[0]), None, "what was said of the dropped question goes with it");
+    // the same step, and a chooser closed without a choice: nothing waits any more
+    vm.add_photo(&steps[1]);
+    assert_eq!(t.announcer.take(), [LET_GO]);
+    assert_eq!(vm.pending_alt(), None);
+    assert_eq!(kept_photos(&t), Vec::<String>::new());
+}
+
+#[test]
+fn a_step_that_cannot_be_saved_with_its_photo_says_so_at_the_step() {
+    let (vm, t, steps) = photo_panel(1);
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    t.storage.refuse(PRESENTATION_KEY);
+    t.announcer.take();
+    vm.confirm_alt("A crossing");
+    let words = vm.i18n().tr_now("presentation-refused-unusable", &Args::new());
+    assert_eq!(vm.photo_notice(&steps[0]), Some(words.clone()));
+    assert_eq!(t.announcer.take(), [words]);
+    assert_eq!((kept_photos(&t), photo_entries(&t.storage)), (Vec::<String>::new(), 0));
+}
+
+#[test]
+fn a_question_whose_step_has_gone_is_forgotten() {
+    for noticed_by in ["a refresh", "the command that adds the place again"] {
+        let (vm, t, steps) = photo_panel(1);
+        t.picker.stage(Ok(vec![1]));
+        vm.add_photo(&steps[0]);
+        // another tab removes the place
+        behind(&t.storage, |p| p.remove_step(0));
+        if noticed_by == "a refresh" {
+            vm.refresh();
+            assert_eq!(vm.pending_alt(), None);
+        }
+        assert!(vm.add_place(&steps[0]));
+        assert_eq!(vm.pending_alt(), None, "{noticed_by}");
+    }
+}
+
+#[test]
+fn a_photo_added_elsewhere_is_read_when_the_panel_is_drawn_again() {
+    let (vm, t, _) = photo_panel(1);
+    vm.shown();
+    let shown = |id: &str| vm.thumb(id).map(|photo| photo.is_some());
+    behind(&t.storage, |p| p.add_photo(0, "p-there"));
+    plant(&t, &["first:p-there"]);
+    assert!(vm.set_title("Talk"));
+    assert_eq!(shown("p-there"), Some(true));
+    behind(&t.storage, |p| p.add_photo(0, "p-nowhere"));
+    assert!(vm.set_presenter("Ada"));
+    assert_eq!(shown("p-nowhere"), Some(false), "said not to be on this device");
+    plant(&t, &["first:p-nowhere"]);
+    assert!(vm.set_closing("Ask"));
+    assert_eq!(shown("p-nowhere"), Some(false), "a redraw reads only what has not been read");
+    vm.refresh();
+    assert_eq!(shown("p-nowhere"), Some(true), "a sync, or the panel shown again, asks again");
+}
+
+#[test]
+fn a_photo_refusal_is_announced_once_and_shown_without_a_live_region() {
+    let (vm, t, steps) = photo_panel(1);
+    vm.shown();
+    t.picker.stage(Err(PhotoError::NotAnImage));
+    vm.add_photo(&steps[0]);
+    assert_eq!(t.announcer.take().len(), 1);
+    let h = html(move || view! { <super::view::PresentationView vm=vm/> }.into_any());
+    let at = h.find("That file is not a picture").unwrap_or_else(|| panic!("shown: {h}"));
+    assert!(h[..at].rfind("<p").is_some_and(|p| h[p..at].contains("presentation-photo-trouble")), "{h}");
+    assert!(!h.contains("role=\"status\"") && !h.contains("role=\"alert\"") && !h.contains("aria-live=\"assertive\""), "{h}");
+}

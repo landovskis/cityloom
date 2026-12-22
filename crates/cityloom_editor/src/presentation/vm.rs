@@ -2,7 +2,7 @@
 //! this and decides nothing. It works on the PROJECT's storage (`project::context::enter`).
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
@@ -120,6 +120,8 @@ pub struct PanelVm {
     seen: ArcRwSignal<bool>,
     /// The photos read from the store, by id; `None` for one that is not on this device.
     photos: RefCell<HashMap<String, Option<Arc<Photo>>>>,
+    /// The ids of the photos asked of the store that it has not answered for.
+    asked: RefCell<HashSet<String>>,
     pending: RefCell<Option<PendingPhoto>>,
     /// The step (its row id) something went wrong for, and what.
     trouble: RefCell<Option<(String, PhotoTrouble)>>,
@@ -132,6 +134,7 @@ impl PanelVm {
     pub fn new(ports: Ports, i18n: Rc<I18n>, city: CitySource) -> Rc<PanelVm> {
         let vm = Rc::new_cyclic(|me| PanelVm {
             photos: RefCell::default(),
+            asked: RefCell::default(),
             pending: RefCell::new(None),
             trouble: RefCell::new(None),
             me: me.clone(),
@@ -159,9 +162,6 @@ impl PanelVm {
     /// Shows what a sync changed, and says so where it replaced a change of this device's to the presentation.
     fn synced(&self, changes: &[Change]) {
         self.refresh();
-        if self.seen.get_untracked() {
-            self.load_photos();
-        }
         let key = self.ports.storage.project().map_or_else(|| RECORD.to_string(), |project| wire_key(&project, RECORD));
         let own = Id::new(Kind::Presentation, &key);
         if changes.iter().any(|c| c.id == own && c.origin == Origin::Replaced) {
@@ -212,11 +212,30 @@ impl PanelVm {
     /// Reads the presentation and the city again: another tab, the sync or another page changed them.
     pub fn refresh(&self) {
         self.city.borrow_mut().take();
+        // a photo that was not on this device may be by now
+        self.photos.borrow_mut().retain(|_, photo| photo.is_some());
         self.redraw();
     }
 
+    /// Draws the panel again from what is kept, which may name photos not read yet, or no longer hold the step a
+    /// question or a message is about.
     fn redraw(&self) {
+        self.forget_gone_steps();
         self.version.update(|v| *v = v.wrapping_add(1));
+        if self.seen.get_untracked() {
+            self.load_photos();
+        }
+    }
+
+    /// Lets go of the question and the message of a step that is no longer there, so that neither comes back if its
+    /// place is added again.
+    fn forget_gone_steps(&self) {
+        if self.pending.borrow().is_none() && self.trouble.borrow().is_none() {
+            return;
+        }
+        let rows = row_ids(&self.store.load().steps);
+        self.pending.borrow_mut().take_if(|p| !rows.contains(&p.step));
+        self.trouble.borrow_mut().take_if(|(step, _)| !rows.contains(step));
     }
 
     /// The panel's level is shown: what it holds is drawn, as it is now.
@@ -392,11 +411,12 @@ impl PanelVm {
         format!("{}:{id}", self.ports.storage.project().unwrap_or_else(|| FIRST.to_string()))
     }
 
-    /// Reads the photos the steps name that have not been read, or were not here when last asked.
+    /// Reads the photos the steps name that have not been read, nor asked for.
     fn load_photos(&self) {
         let wanted: Vec<String> = {
-            let read = self.photos.borrow();
-            self.store.load().steps.into_iter().flat_map(|step| step.photos).filter(|id| !matches!(read.get(id), Some(Some(_)))).collect()
+            let (read, mut asked) = (self.photos.borrow(), self.asked.borrow_mut());
+            let named = self.store.load().steps.into_iter().flat_map(|step| step.photos);
+            named.filter(|id| !read.contains_key(id) && asked.insert(id.clone())).collect()
         };
         if wanted.is_empty() {
             return;
@@ -410,6 +430,7 @@ impl PanelVm {
                 let mut found: HashMap<String, Photo> = found.into_iter().collect();
                 for id in wanted {
                     let photo = found.remove(&vm.photo_key(&id)).map(Arc::new);
+                    vm.asked.borrow_mut().remove(&id);
                     vm.photos.borrow_mut().insert(id, photo);
                 }
                 vm.redraw();
@@ -484,10 +505,15 @@ impl PanelVm {
     // ---- commands ----
 
     /// Asks for a picture for the step `step`, which then waits for its description (`pending_alt`). Call it from the
-    /// person's press: a browser opens its chooser only then. It may never answer (see `PhotoPicker`).
+    /// person's press: a browser opens its chooser only then. It may never answer (see `PhotoPicker`). A picture that
+    /// already waits, of this step or another, is let go first: one question is asked at a time.
     pub fn add_photo(&self, step: &str) {
         if self.refuse_read_only() {
             return;
+        }
+        if self.pending.borrow().is_some() {
+            self.cancel_alt();
+            self.say("presentation-alt-dropped", &Args::new());
         }
         self.trouble.borrow_mut().take();
         self.redraw();
@@ -562,13 +588,19 @@ impl PanelVm {
     fn photo_kept(&self, step: &str, photo: Arc<Photo>) {
         let id = photo.id.clone();
         self.photos.borrow_mut().insert(id.clone(), Some(photo));
-        let Some(i) = self.change_step(step, |p, i| p.add_photo(i, &id)) else {
-            self.photos.borrow_mut().remove(&id);
-            self.ports.photos.remove(&self.photo_key(&id), Box::new(|_| {}));
-            return;
-        };
-        mark(&*self.ports.storage, Kind::Photo, &id, false);
-        self.say_of_step("presentation-photo-added", i);
+        match self.try_step(step, |p, i| p.add_photo(i, &id)) {
+            Ok(i) => {
+                mark(&*self.ports.storage, Kind::Photo, &id, false);
+                self.say_of_step("presentation-photo-added", i);
+            }
+            Err(refused) => {
+                self.photos.borrow_mut().remove(&id);
+                self.ports.photos.remove(&self.photo_key(&id), Box::new(|_| {}));
+                if let Some(refused) = refused {
+                    self.trouble(step, PhotoTrouble::refused(refused));
+                }
+            }
+        }
     }
 
     /// Says `key` of the step number `i + 1` and its place.
@@ -631,6 +663,8 @@ impl PanelVm {
         if self.refuse_read_only() {
             return false;
         }
+        // before an edit that may add a removed place again, which would bring its question back
+        self.forget_gone_steps();
         match self.store.change_in(self.i18n.locale_now(), edit) {
             Ok(()) => {
                 self.redraw();
@@ -673,6 +707,19 @@ impl PanelVm {
         if self.refuse_read_only() {
             return None;
         }
+        match self.try_step(id, edit) {
+            Ok(at) => Some(at),
+            Err(refused) => {
+                if let Some(refused) = refused {
+                    self.refuse(refused);
+                }
+                None
+            }
+        }
+    }
+
+    /// `change_step` for a caller that says the refusal itself: `None` for a step no longer there, which is not said.
+    fn try_step(&self, id: &str, edit: impl FnOnce(&mut Presentation, usize) -> Result<(), Refused>) -> Result<usize, Option<Refused>> {
         let (mut at, mut gone) = (None, false);
         let changed = self.store.change_in(self.i18n.locale_now(), |p| {
             let Some(i) = row_ids(&p.steps).iter().position(|row| row == id) else {
@@ -683,11 +730,16 @@ impl PanelVm {
             edit(p, i)
         });
         match changed {
-            Ok(()) => self.redraw(),
-            Err(_) if gone => self.refresh(),
-            Err(refused) => self.refuse(refused),
+            Ok(()) => {
+                self.redraw();
+                at.ok_or(None)
+            }
+            Err(_) if gone => {
+                self.refresh();
+                Err(None)
+            }
+            Err(refused) => Err(Some(refused)),
         }
-        changed.ok().and(at)
     }
 
     pub fn set_step_title(&self, id: &str, title: &str) -> bool {
@@ -769,10 +821,6 @@ impl PanelVm {
             Ok(())
         })?;
         self.drop_photos(&dropped);
-        // what was asked or said of the step goes with it
-        self.pending.borrow_mut().take_if(|p| p.step == id);
-        self.trouble.borrow_mut().take_if(|(step, _)| step == id);
-        self.redraw();
         let steps = self.steps();
         let args = Args::new().str("place", name.unwrap_or_default()).num("count", steps.len() as i64);
         self.say("presentation-removed", &args);

@@ -83,3 +83,4 @@ presentation-alt-keep = Keep photo
 presentation-alt-cancel = Cancel
 presentation-alt-empty = Describe the photo before keeping it.
 presentation-alt-too-long = Keep the description to { $n } characters or fewer.
+presentation-alt-dropped = The photo that waited for a description was let go.
