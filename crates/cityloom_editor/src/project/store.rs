@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::city::edits::{self, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::AREA_KEY;
 use crate::place::area::{Area, Metro, default_area, default_metro};
+use crate::presentation::store::{PresentationStore, RECORD};
 use crate::project::model::{Project, Refused, clean_name};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::ports::Storage;
@@ -287,6 +288,9 @@ pub fn records(storage: &Rc<dyn Storage>, project: &str) -> Vec<(Kind, String)> 
     }
     out.extend(RestrictionStore::new(scoped.clone()).raw_ids().into_iter().map(|key| (Kind::Rule, key)));
     out.extend(MilestoneStore::new(scoped.clone()).raw_ids().into_iter().map(|key| (Kind::Milestone, key)));
+    if let Some(record) = PresentationStore::new(scoped.clone()).raw().map(|_| RECORD) {
+        out.push((Kind::Presentation, record.to_string()));
+    }
     if scoped.recall(AREA_KEY).is_some_and(|query| Area::from_query(&query).is_some()) {
         out.push((Kind::Area, AREA_RECORD.to_string()));
     }

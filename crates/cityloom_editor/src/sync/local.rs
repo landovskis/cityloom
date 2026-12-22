@@ -15,6 +15,7 @@ use serde_json::{Value, json};
 use crate::city::edits::{self, Document, Draft, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::AREA_KEY;
 use crate::place::area::Area;
+use crate::presentation::store::{PresentationStore, RECORD};
 use crate::project::migrate::{area_moved, legacy_kept, legacy_waiting};
 use crate::project::model::Project;
 use crate::project::store::{self as projects, ProjectStore};
@@ -51,7 +52,7 @@ fn section(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Street => Some(STREETS),
         Kind::Junction => Some(JUNCTIONS),
-        Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone => None,
+        Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo => None,
     }
 }
 
@@ -61,7 +62,9 @@ fn usable_in(scoped: &Shared, kind: Kind) -> bool {
         Kind::Street | Kind::Junction => edits_draft(scoped).is_some(),
         Kind::Rule => RestrictionStore::new(scoped.clone()).is_usable(),
         Kind::Milestone => MilestoneStore::new(scoped.clone()).is_usable(),
-        Kind::Area | Kind::Project => true,
+        Kind::Presentation => PresentationStore::new(scoped.clone()).is_usable(),
+        // Photos are kept from Part B on: nothing of them can be damaged yet.
+        Kind::Area | Kind::Project | Kind::Photo => true,
     }
 }
 
@@ -110,8 +113,9 @@ pub fn read(storage: &Shared, id: &Id) -> Option<Value> {
         Kind::Street | Kind::Junction => edits_draft(storage)?.get_raw(section(id.kind)?, key).filter(|r| !edits::is_stale(r)).cloned(),
         Kind::Rule => RestrictionStore::new(storage.clone()).raw(key),
         Kind::Milestone => MilestoneStore::new(storage.clone()).raw(key),
+        Kind::Presentation => PresentationStore::new(storage.clone()).raw().filter(|_| key == RECORD),
         Kind::Area => storage.recall(AREA_KEY).filter(|q| Area::from_query(q).is_some()).map(|query| json!({ "query": query })),
-        Kind::Project => None,
+        Kind::Project | Kind::Photo => None,
     }
 }
 
@@ -188,7 +192,7 @@ impl LegacyHold {
             Kind::Rule => !self.first_rules.contains(key) && self.rules.has(key),
             Kind::Area => !self.first_area && self.area,
             // Milestones began with projects: no document from before them holds any.
-            Kind::Project | Kind::Milestone => false,
+            Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo => false,
         }
     }
 }
@@ -238,11 +242,13 @@ fn write_in(storage: &Shared, kind: Kind, key: &str, body: &Value) -> bool {
             let milestones = MilestoneStore::new(storage.clone());
             milestones.is_usable() && milestones.put_raw(key, body.clone())
         }
+        Kind::Presentation => key == RECORD && PresentationStore::new(storage.clone()).put_raw(body.clone()),
         Kind::Area => match body.get("query").and_then(Value::as_str) {
             Some(query) if Area::from_query(query).is_some() => storage.remember(AREA_KEY, query),
             _ => false,
         },
-        Kind::Project => false,
+        // Part B keeps photos.
+        Kind::Project | Kind::Photo => false,
     }
 }
 
@@ -272,7 +278,9 @@ pub fn remove(storage: &Shared, id: &Id) -> bool {
             let milestones = MilestoneStore::new(storage.clone());
             milestones.is_usable() && (!milestones.raw_ids().iter().any(|held| held == key) || milestones.remove_raw(key))
         }
-        Kind::Area | Kind::Project => true,
+        Kind::Presentation => key != RECORD || PresentationStore::new(storage.clone()).remove_raw(),
+        // The chosen area is never removed; photos are not kept yet, so there is nothing to remove.
+        Kind::Area | Kind::Project | Kind::Photo => true,
     }
 }
 
@@ -361,6 +369,49 @@ mod tests {
         assert!(!remove(&s, &Id::new(Kind::Milestone, "m-abc")));
         assert_eq!(memory.recall("cityloom-milestones@first").as_deref(), Some("not json"), "not written over");
         assert_eq!(memory.recall("cityloom-milestones-damaged@first"), None, "and not copied aside: the editors do that");
+    }
+
+    #[test]
+    fn a_presentation_is_listed_read_written_and_removed_in_its_project_without_marking() {
+        let (s, memory) = storage();
+        assert!(write(&s, &Id::new(Kind::Project, "p1"), &project_body("Plateau")));
+        let first = Id::new(Kind::Presentation, "current");
+        let other = Id::new(Kind::Presentation, "p1:current");
+        let body = |title: &str| json!({"version": 1, "language": "fr", "title": title, "steps": [{"place": "n1"}], "newer": [1]});
+        for (id, title) in [(&first, "One"), (&other, "Two")] {
+            assert!(write(&s, id, &body(title)), "{id:?}");
+            assert_eq!(read(&s, id), Some(body(title)), "{id:?}");
+        }
+        assert!(memory.recall("cityloom-presentation@first").is_some() && memory.recall("cityloom-presentation@p1").is_some());
+        let mut listed: Vec<Id> = ids(&s).into_iter().filter(|id| id.kind == Kind::Presentation).collect();
+        listed.sort();
+        assert_eq!(listed, [first.clone(), other.clone()]);
+        assert!(remove(&s, &first) && remove(&s, &other) && remove(&s, &other), "removing what is gone is done");
+        assert_eq!((read(&s, &first), read(&s, &other)), (None, None));
+        assert!(ids(&s).iter().all(|id| id.kind != Kind::Presentation));
+        assert_eq!(memory.recall("cityloom-sync"), None, "reading and writing for the sync is not an edit");
+    }
+
+    #[test]
+    fn a_photo_is_kept_nowhere_yet_and_the_sync_stays_healthy() {
+        let (s, memory) = storage();
+        let photo = Id::new(Kind::Photo, "ph-abc");
+        assert!(usable(&s, Kind::Photo));
+        assert_eq!((read(&s, &photo), remove(&s, &photo), write(&s, &photo, &json!({"jpeg": "AA=="}))), (None, true, false));
+        assert!(ids(&s).iter().all(|id| id.kind != Kind::Photo));
+        assert_eq!(memory.recall("cityloom-sync"), None);
+    }
+
+    #[test]
+    fn a_damaged_presentation_pauses_presentations_alone() {
+        let (s, memory) = storage();
+        memory.remember("cityloom-presentation@first", "not json");
+        assert!(!usable(&s, Kind::Presentation));
+        assert!(usable(&s, Kind::Street) && usable(&s, Kind::Rule) && usable(&s, Kind::Milestone) && usable(&s, Kind::Project));
+        assert!(!write(&s, &Id::new(Kind::Presentation, "current"), &json!({"version": 1})));
+        assert!(!remove(&s, &Id::new(Kind::Presentation, "current")));
+        assert_eq!(memory.recall("cityloom-presentation@first").as_deref(), Some("not json"), "not written over");
+        assert_eq!(memory.recall("cityloom-presentation-damaged@first"), None, "and not copied aside: the editors do that");
     }
 
     fn many_zone_record(zones: usize) -> Value {

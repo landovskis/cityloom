@@ -169,7 +169,7 @@ impl Archive {
         match kind {
             Kind::Street => &self.streets,
             Kind::Junction => &self.junctions,
-            Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone => &self.rules,
+            Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo => &self.rules,
         }
     }
 }

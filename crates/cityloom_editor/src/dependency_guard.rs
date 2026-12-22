@@ -180,6 +180,11 @@ const ALLOWED: &[Entry] = &[
         uses: &["timeline::store"],
         why: "A project's milestones are among its records, which the sync carries and deleting the project blanks.",
     },
+    Entry {
+        by: &["project/store.rs", "sync/local.rs"],
+        uses: &["presentation::store"],
+        why: "The sync and a project's deletion read and write the presentation as they do the milestones.",
+    },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.

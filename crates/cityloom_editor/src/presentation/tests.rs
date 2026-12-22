@@ -1,6 +1,12 @@
+use std::rc::Rc;
+
 use serde_json::json;
 
 use super::model::*;
+use super::store::{DAMAGED_KEY, PRESENTATION_KEY, PresentationStore, RECORD};
+use crate::shared::ports::{MemoryStorage, Storage, test_ports};
+use crate::shared::scoped::ScopedStorage;
+use crate::sync::model::{Id, Kind, open};
 
 fn with_places(places: &[&str]) -> Presentation {
     let mut p = Presentation::default();
@@ -208,4 +214,105 @@ fn an_empty_place_or_photo_id_is_refused() {
     assert_eq!(p.add_photo(0, ""), Err(Refused::Unknown));
     assert_eq!(p.add_photo(0, " "), Err(Refused::Unknown));
     assert!(p.steps[0].photos.is_empty());
+}
+
+fn store() -> (PresentationStore, Rc<MemoryStorage>) {
+    let (ports, _, storage) = test_ports();
+    (PresentationStore::new(ports.storage), storage)
+}
+
+/// `(pending, deleted)` of the presentation's sync entry.
+fn pending(storage: &MemoryStorage) -> Option<(bool, bool)> {
+    open(storage)?.entry(&Id::new(Kind::Presentation, RECORD)).map(|e| (e.pending, e.deleted))
+}
+
+#[test]
+fn a_change_is_kept_and_marked() {
+    let (s, storage) = store();
+    assert!(s.is_usable() && s.load() == Presentation::default());
+    assert_eq!(s.change(|p| p.set_title("Saint-Denis")), Ok(()));
+    assert_eq!(s.load().title, "Saint-Denis");
+    assert_eq!(serde_json::from_str::<serde_json::Value>(&storage.recall(PRESENTATION_KEY).unwrap()).unwrap()["version"], 1);
+    assert_eq!(pending(&storage), Some((true, false)));
+    assert_eq!(s.change(|p| p.add_step("n7")), Ok(()));
+    assert_eq!(places(&s.load()), ["n7"]);
+}
+
+#[test]
+fn a_refused_edit_keeps_and_marks_nothing() {
+    let (s, storage) = store();
+    assert_eq!(s.change(|p| p.set_title(&"x".repeat(81))), Err(Refused::TooLong));
+    assert_eq!((storage.recall(PRESENTATION_KEY), pending(&storage)), (None, None));
+}
+
+#[test]
+fn an_unchanged_write_marks_nothing() {
+    let (s, storage) = store();
+    s.change(|p| p.set_title("A")).unwrap();
+    storage.remember("cityloom-sync", "");
+    let before = storage.recall(PRESENTATION_KEY);
+    assert_eq!(s.change(|p| p.set_title("A")), Ok(()));
+    assert_eq!(s.change(|_| Ok(())), Ok(()));
+    assert_eq!((storage.recall(PRESENTATION_KEY), storage.recall("cityloom-sync").as_deref()), (before, Some("")));
+    let (blank, storage) = store();
+    assert_eq!(blank.change(|p| p.set_title("  ")), Ok(()));
+    assert_eq!((storage.recall(PRESENTATION_KEY), pending(&storage)), (None, None), "nothing blank is kept");
+}
+
+#[test]
+fn a_read_only_project_refuses_and_keeps_nothing() {
+    let (ports, _, storage) = test_ports();
+    let scoped: Rc<dyn Storage> = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
+    let s = PresentationStore::new(scoped);
+    assert_eq!(s.change(|p| p.set_title("A")), Err(Refused::ReadOnly));
+    assert!(storage.keys().is_empty(), "{:?}", storage.keys());
+}
+
+#[test]
+fn a_newer_document_is_neither_read_nor_written() {
+    let (s, storage) = store();
+    let newer = r#"{"version":2,"title":"From the future"}"#;
+    storage.remember(PRESENTATION_KEY, newer);
+    assert!(!s.is_usable());
+    assert_eq!(s.load(), Presentation::default());
+    assert_eq!(s.change(|p| p.set_title("A")), Err(Refused::Unusable));
+    assert!(!s.put_raw(json!({"version": 1})) && !s.remove_raw());
+    assert_eq!((storage.recall(PRESENTATION_KEY).as_deref(), s.raw()), (Some(newer), None));
+    assert_eq!((storage.recall(DAMAGED_KEY), pending(&storage)), (None, None));
+}
+
+#[test]
+fn a_damaged_document_is_copied_aside_once() {
+    let (s, storage) = store();
+    storage.remember(PRESENTATION_KEY, "not json");
+    assert!(!s.is_usable() && s.load() == Presentation::default());
+    assert_eq!(s.change(|p| p.set_title("A")), Ok(()));
+    assert_eq!(storage.recall(DAMAGED_KEY).as_deref(), Some("not json"));
+    assert!(s.is_usable());
+    storage.remember(PRESENTATION_KEY, r#"{"version":1,"title":5}"#);
+    assert_eq!(s.change(|p| p.set_title("B")), Ok(()));
+    assert_eq!(storage.recall(DAMAGED_KEY).as_deref(), Some("not json"), "the first copy stays");
+    assert_eq!(s.load().title, "B");
+}
+
+#[test]
+fn a_field_a_newer_build_adds_survives_a_change() {
+    let (s, storage) = store();
+    storage.remember(PRESENTATION_KEY, r#"{"version":1,"title":"A","theme":{"dark":true},"steps":[{"place":"n1","mood":"calm"}]}"#);
+    assert_eq!(s.change(|p| p.set_title("B")), Ok(()));
+    let raw = s.raw().unwrap();
+    assert_eq!((raw["title"].clone(), raw["theme"].clone()), (json!("B"), json!({"dark": true})));
+    assert_eq!(s.load().steps[0].place, "n1");
+}
+
+#[test]
+fn the_syncs_own_writes_are_never_marked_and_keep_the_record_as_it_came() {
+    let (s, storage) = store();
+    assert_eq!(s.raw(), None);
+    let body = json!({"version": 1, "language": "fr", "title": "De ailleurs", "theme": [1]});
+    assert!(s.put_raw(body.clone()));
+    assert_eq!((s.raw(), s.load().title.as_str(), pending(&storage)), (Some(body), "De ailleurs", None));
+    assert!(!s.put_raw(json!({"version": 2})) && !s.put_raw(json!("text")) && !s.put_raw(json!({"title": "no version"})));
+    assert!(s.remove_raw() && s.remove_raw());
+    assert_eq!((s.raw(), s.load(), pending(&storage)), (None, Presentation::default(), None));
 }
