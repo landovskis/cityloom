@@ -135,7 +135,8 @@ The Account page can export the design work of a project (the one opened last) a
 into it. The format is documented in `archive/model.rs`; it carries an integer `format_version` (1) and a `kind` of
 `cityloom-design`, the app version, the time, what the design was made on (area, tile checksum, importer version), the
 `cityloom-edits` document (read from version 4 and written at the version its content needs) and the
-`cityloom-restrictions` document. It does not carry the project's milestones, the sync document, anything of the
+`cityloom-restrictions` document, and the project's standards profile (`cityloom-project-standards`, a profile of the
+person's own without the `source` that names their browser; left out for a project that keeps none). It does not carry the project's milestones, the sync document, anything of the
 account, the language and theme, or the downloaded street networks. The file is named `*.cityloom-design.json`, never
 a bare `.citymodel`, which is the area archive that `citymodel_builder` builds.
 
@@ -146,7 +147,9 @@ An import checks the whole file before it writes anything. A file that is not JS
 damaged, larger than 10 MB, from a newer format, or holding edits or rules from a newer build is refused with a message
 that says so and that nothing was changed. Places that are not on the device are added; a place that is on the device
 and differs is replaced only if the person chooses "Use the archive's" for that import. Edits or rules on the device that
-are damaged or from a newer build stop the import. Unknown fields are ignored on read, and `notes` and `scenarios` are
+are damaged or from a newer build stop the import. A profile different from the project's, or a profile for a project
+that keeps none and follows the browser's choice, is asked about in the same question, which names both; the same
+choice settles it. Unknown fields are ignored on read, and `notes` and `scenarios` are
 reserved names that version 1 neither writes nor reads. Imported records are marked for the sync like any edit.
 
 ## The work from before projects

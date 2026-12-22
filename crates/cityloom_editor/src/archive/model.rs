@@ -9,8 +9,14 @@
 //! { "kind": "cityloom-design", "format_version": 1, "app_version": "0.44.0", "created_at": "2026-10-31T12:00:00.000Z",
 //!   "source": { "area_key": "45.5230,-73.5810", "tile_checksum": "…+i7", "importer_version": 7 },
 //!   "area": "area=45.5230,-73.5810&name=Plateau", "edits": { …the `cityloom-edits` document… },
-//!   "restrictions": { …the `cityloom-restrictions` document… } }
+//!   "restrictions": { …the `cityloom-restrictions` document… },
+//!   "standards": { "version": 1, "profile": { "shipped": "qc-mtq" } } }
 //! ```
+//!
+//! `standards` (CLM-113, optional, so `format_version` stays 1) is the project's standards profile document
+//! (`standards::per_project`), an own profile's copy without the `source` naming the browser it was made in; left out
+//! for a project that keeps none. Importing compares it with the project's: the same asks nothing; another one, or none
+//! (the project follows the browser's choice), is a conflict settled by the same choice as the places.
 //!
 //! `edits` and `restrictions` are the stores' own documents, taken as raw JSON, so a record this build cannot read and
 //! a field it does not know travel unchanged. The edits are written at the version their content needs
@@ -44,6 +50,7 @@ use crate::restriction::store::{self as rules, RESTRICTIONS_KEY, RestrictionStor
 use crate::shared::ports::Storage;
 use crate::shared::project_id::{FIRST, round_trips};
 use crate::shared::said::{Arg, Said};
+use crate::standards::per_project::{self, Kept, Read};
 use crate::sync::model::{Kind, mark, valid_key};
 use cityloom_model::IMPORTER_VERSION;
 
@@ -79,6 +86,10 @@ pub enum ArchiveError {
     EditsOld(u64),
     /// The embedded restrictions are from a newer build.
     RulesNewer(u64),
+    /// The embedded standards profile is from a newer build (CLM-113).
+    ProfileNewer(u64),
+    /// The project's own standards profile was written by a newer build, so the archive's cannot replace it.
+    LocalProfileNewer,
     /// This browser's edits cannot take new records: damaged, or written by a newer build (`newer`).
     LocalEdits {
         newer: bool,
@@ -96,6 +107,7 @@ pub enum ArchiveError {
 pub const PART_HEADER: &str = "archive-part-header";
 pub const PART_EDITS: &str = "archive-part-edits";
 pub const PART_RULES: &str = "archive-part-rules";
+pub const PART_PROFILE: &str = "archive-part-profile";
 
 impl ArchiveError {
     /// What to tell the person. Each message says that local work was left as it was.
@@ -109,6 +121,8 @@ impl ArchiveError {
             ArchiveError::EditsNewer(v) => Said::new("archive-error-edits-newer").with("version", Arg::Num(*v as i64)),
             ArchiveError::EditsOld(v) => Said::new("archive-error-edits-old").with("version", Arg::Num(*v as i64)),
             ArchiveError::RulesNewer(v) => Said::new("archive-error-rules-newer").with("version", Arg::Num(*v as i64)),
+            ArchiveError::ProfileNewer(v) => Said::new("archive-error-profile-newer").with("version", Arg::Num(*v as i64)),
+            ArchiveError::LocalProfileNewer => Said::new("archive-error-local-profile-newer"),
             ArchiveError::LocalEdits { newer: true } => Said::new("archive-error-local-edits-newer"),
             ArchiveError::LocalEdits { newer: false } => Said::new("archive-error-local-edits-damaged"),
             ArchiveError::LocalRules { newer: true } => Said::new("archive-error-local-rules-newer"),
@@ -140,6 +154,8 @@ pub struct Archive {
     junctions: BTreeMap<String, Value>,
     rules: BTreeMap<String, Value>,
     stale: usize,
+    /// The project's standards profile, as it was archived (CLM-113); None for an archive without one.
+    pub standards: Option<Kept>,
 }
 
 impl Archive {
@@ -207,6 +223,11 @@ pub fn export(storage: &Rc<dyn Storage>) -> Result<String, ArchiveError> {
         rules::Document::Current(_) | rules::Document::Empty => {}
         _ => return Err(ArchiveError::ExportUnreadable),
     }
+    match per_project::read(&**storage) {
+        Read::Kept(kept) => drop(doc.insert("standards".into(), per_project::document(&kept.without_source()))),
+        Read::Legacy => {}
+        Read::Unreadable => return Err(ArchiveError::ExportUnreadable),
+    }
     Ok(serde_json::to_string_pretty(&Value::Object(doc)).expect("an archive serialises"))
 }
 
@@ -268,7 +289,14 @@ pub fn parse_and_validate(text: &str) -> Result<Archive, ArchiveError> {
     };
     let (streets, junctions, stale) = read_edits(doc.get("edits"))?;
     let rules = read_rules(doc.get("restrictions"))?;
-    Ok(Archive { format_version: version, app_version, created_at, source, area, streets, junctions, rules, stale })
+    let standards = match doc.get("standards") {
+        None | Some(Value::Null) => None,
+        Some(v) => match v.get("version").and_then(Value::as_u64) {
+            Some(n) if n > u64::from(per_project::VERSION) => return Err(ArchiveError::ProfileNewer(n)),
+            _ => Some(per_project::parse(v).ok_or(ArchiveError::Damaged(PART_PROFILE))?),
+        },
+    };
+    Ok(Archive { format_version: version, app_version, created_at, source, area, streets, junctions, rules, stale, standards })
 }
 
 pub(crate) type Records = BTreeMap<String, Value>;
@@ -369,6 +397,9 @@ pub struct Entry {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ImportPlan {
     pub entries: Vec<Entry>,
+    /// The archive's standards profile against the project's (CLM-113): None where the archive holds none; `Same`, or
+    /// `Conflict` where the project keeps another or none (it follows the browser's choice). Never `New`.
+    pub profile: Option<Status>,
 }
 
 impl ImportPlan {
@@ -380,6 +411,43 @@ impl ImportPlan {
     pub fn conflicts(&self) -> impl Iterator<Item = &Entry> {
         self.entries.iter().filter(|e| e.status == Status::Conflict)
     }
+
+    /// Whether anything differs, a place or the profile: the person is asked first.
+    pub fn asks(&self) -> bool {
+        self.count(Status::Conflict) > 0 || self.profile == Some(Status::Conflict)
+    }
+}
+
+/// The archive's profile against the project's: what `ImportPlan::profile` holds.
+fn profile_status(archive: &Archive, storage: &Rc<dyn Storage>) -> Result<Option<Status>, ArchiveError> {
+    let Some(theirs) = &archive.standards else { return Ok(None) };
+    Ok(Some(match per_project::read(&**storage) {
+        Read::Kept(mine) if mine.same_profile(theirs) => Status::Same,
+        Read::Unreadable if local_profile_newer(storage) => return Err(ArchiveError::LocalProfileNewer),
+        _ => Status::Conflict,
+    }))
+}
+
+/// Whether the project's profile document is a newer build's (a damaged one is replaced, a copy kept aside).
+fn local_profile_newer(storage: &Rc<dyn Storage>) -> bool {
+    storage
+        .recall(per_project::KEY)
+        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+        .and_then(|v| v.get("version")?.as_u64())
+        .is_some_and(|v| v > u64::from(per_project::VERSION))
+}
+
+/// The sentence naming the project's profile and the archive's, when they differ: data for the question to say.
+pub fn profile_conflict(archive: &Archive, storage: &Rc<dyn Storage>) -> Option<Said> {
+    let theirs = archive.standards.as_ref()?;
+    let name = |kept: &Kept| kept.active().map_or(Arg::Msg("archive-profile-builtin"), |a| a.name);
+    let here = match per_project::read(&**storage) {
+        Read::Kept(mine) if mine.same_profile(theirs) => return None,
+        Read::Kept(mine) => name(&mine),
+        Read::Legacy => Arg::Msg("archive-profile-follows-browser"),
+        Read::Unreadable => Arg::Msg("archive-profile-builtin"),
+    };
+    Some(Said::new("archive-conflict-profile").with("here", here).with("there", name(theirs)))
 }
 
 /// The local edits to compare with and write into; an error where they cannot take new records.
@@ -416,7 +484,7 @@ pub fn plan_import(archive: &Archive, storage: &Rc<dyn Storage>) -> Result<Impor
             entries.push(entry(Kind::Rule, id, store.raw(id).as_ref(), record));
         }
     }
-    Ok(ImportPlan { entries })
+    Ok(ImportPlan { entries, profile: profile_status(archive, storage)? })
 }
 
 fn entry(kind: Kind, key: &str, local: Option<&Value>, archived: &Value) -> Entry {
@@ -447,6 +515,10 @@ pub struct Applied {
     /// Places that differ and were left as they are here.
     pub kept: usize,
     pub same: usize,
+    /// The project's standards profile was replaced with the archive's (CLM-113).
+    pub profile_replaced: bool,
+    /// The profiles differed and the project's was left as it is.
+    pub profile_kept: bool,
 }
 
 /// Imports `archive` as `choice` says. The plan is made again from the storage as it is now; every document is
@@ -469,6 +541,25 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
             (Status::Same, _) => {}
         }
     }
+    let profile = match (plan.profile, choice, &archive.standards) {
+        (Some(Status::Conflict), Choice::UseArchive, Some(theirs)) => Some(theirs),
+        (Some(Status::Conflict), Choice::KeepMine, _) => {
+            done.profile_kept = true;
+            None
+        }
+        _ => None,
+    };
+    // The profile first: a refused write leaves everything as it was; a later refusal puts it back.
+    let before_profile = storage.recall(per_project::KEY);
+    if let Some(theirs) = profile {
+        per_project::keep(&**storage, theirs).map_err(|_| ArchiveError::StorageRefused)?;
+        done.profile_replaced = true;
+    }
+    let put_back_profile = || {
+        if profile.is_some() {
+            storage.remember(per_project::KEY, before_profile.as_deref().unwrap_or(""));
+        }
+    };
     if writes.is_empty() {
         return Ok(done);
     }
@@ -484,6 +575,7 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
         for e in &rule_writes {
             if !store.put_raw(&e.key, record(e)) {
                 put_back(RESTRICTIONS_KEY, &before_rules, Restrictions::new().to_json());
+                put_back_profile();
                 return Err(ArchiveError::StorageRefused);
             }
         }
@@ -496,6 +588,7 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
                 put_back(RESTRICTIONS_KEY, &before_rules, Restrictions::new().to_json());
             }
             put_back(EDITS_KEY, &before_edits, Draft::new().to_json());
+            put_back_profile();
             return Err(ArchiveError::StorageRefused);
         }
     }

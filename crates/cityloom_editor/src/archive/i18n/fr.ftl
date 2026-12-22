@@ -37,3 +37,13 @@ archive-error-local-rules-newer = Les règles de zone de cet appareil ont été 
 archive-error-local-rules-damaged = Les règles de zone de cet appareil sont illisibles; rien n’a donc été importé, afin de les protéger. Rien n’a été modifié sur cet appareil.
 archive-error-storage = Ce navigateur n’a pas conservé le travail importé; son espace de stockage est peut-être plein ou bloqué. Ce qui avait été écrit a été remis en place : rien n’a été modifié sur cet appareil.
 archive-error-export = Vos modifications des rues et des intersections ou vos règles de zone sur cet appareil sont illisibles; elles n’ont donc pas été exportées. Rien n’a été modifié sur cet appareil.
+
+# A project's standards profile travels with its design (CLM-113).
+archive-part-profile = Profil de normes
+archive-error-profile-newer = Le profil de normes de cette archive est en version { $version }, enregistré par une version de CityLoom plus récente que celle-ci. Mettez CityLoom à jour et réessayez. Rien n’a été modifié sur cet appareil.
+archive-error-local-profile-newer = Le profil de normes de ce projet a été enregistré par une version de CityLoom plus récente que celle-ci : celui de l’archive ne peut pas le remplacer. Mettez CityLoom à jour et réessayez. Rien n’a été modifié sur cet appareil.
+archive-conflict-profile = Le profil diffère : ce projet utilise { $here }, la conception { $there }.
+archive-profile-follows-browser = le choix de ce navigateur
+archive-profile-builtin = les normes intégrées
+archive-imported-profile-replaced = Importation terminée. Ajouts : { $added }. Remplacements : { $replaced }. Conservés tels quels ici : { $kept }. Déjà identiques : { $same }. Le projet utilise maintenant le profil de normes de l’archive.
+archive-imported-profile-kept = Importation terminée. Ajouts : { $added }. Remplacements : { $replaced }. Conservés tels quels ici : { $kept }. Déjà identiques : { $same }. Le projet garde son propre profil de normes.

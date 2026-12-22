@@ -83,7 +83,7 @@ fn the_design_survives_export_then_import_into_an_empty_device() {
     let archive = model::parse_and_validate(&text).expect("an archive this build made is whole");
     assert_eq!((archive.streets(), archive.junctions(), archive.rules()), (1, 1, 1));
     let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
-    assert_eq!(done, Applied { added: 3, replaced: 0, kept: 0, same: 0 });
+    assert_eq!(done, Applied { added: 3, replaced: 0, kept: 0, same: 0, ..Applied::default() });
     assert_eq!(stored(&b.storage, EDITS_KEY), stored(&a.storage, EDITS_KEY));
     assert_eq!(stored(&b.storage, RESTRICTIONS_KEY)["restrictions"], stored(&a.storage, RESTRICTIONS_KEY)["restrictions"]);
     // the imported work is an edit like any other: marked, so that a device that syncs sends it
@@ -111,7 +111,7 @@ fn importing_an_unchanged_archive_again_finds_everything_the_same_and_changes_no
     let plan = model::plan_import(&archive, &b.ports.storage).unwrap();
     assert_eq!((plan.count(Status::Same), plan.count(Status::New), plan.count(Status::Conflict)), (3, 0, 0));
     let done = model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap();
-    assert_eq!(done, Applied { added: 0, replaced: 0, kept: 0, same: 3 });
+    assert_eq!(done, Applied { added: 0, replaced: 0, kept: 0, same: 3, ..Applied::default() });
     assert_eq!(snapshot(&b.storage), before);
     // and the archive of the device that imported it is the same design
     let again = model::parse_and_validate(&archive_of(&b)).unwrap();
@@ -898,4 +898,152 @@ fn the_french_section_is_in_french() {
     let vm = ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::FrCa));
     let page = section(&vm);
     assert!(page.contains("Archive de conception") && page.contains("Exporter la conception"));
+}
+
+// ---- a project's standards profile travels with its design (CLM-113) ----
+
+mod profile {
+    use serde_json::{Value, json};
+
+    use super::{design, device};
+    use crate::archive::model::{self, ArchiveError, Choice, PART_PROFILE, Status};
+    use crate::archive::vm::ArchiveVm;
+    use crate::shared::i18n::Locale;
+    use crate::shared::ports::{Storage, TestPorts};
+    use crate::standards::model::Standards;
+    use crate::standards::per_project::{KEY, Kept, OwnCopy, Read, document, keep, read};
+
+    fn with_profile(kept: Option<&Kept>) -> TestPorts {
+        let t = device();
+        design(&t.ports.storage);
+        if let Some(kept) = kept {
+            keep(&*t.ports.storage, kept).unwrap();
+        }
+        t
+    }
+
+    fn archive(kept: Option<&Kept>) -> String {
+        model::export(&with_profile(kept).ports.storage).unwrap()
+    }
+
+    fn device_keeping(kept: Option<&Kept>) -> TestPorts {
+        let t = device();
+        if let Some(kept) = kept {
+            keep(&*t.ports.storage, kept).unwrap();
+        }
+        t
+    }
+
+    fn qc() -> Kept {
+        Kept::Shipped("qc-mtq".into())
+    }
+
+    #[test]
+    fn an_export_holds_the_project_profile() {
+        let copy = OwnCopy { uid: "u1".into(), name: "Mine".into(), standards: Standards::default(), source: Some("b1:s1".into()) };
+        let text = archive(Some(&Kept::Own(copy.clone())));
+        let v: Value = serde_json::from_str(&text).unwrap();
+        let bare = Kept::Own(OwnCopy { source: None, ..copy });
+        assert_eq!(v["standards"], document(&bare), "the sharer's browser stays behind");
+        assert_eq!(model::parse_and_validate(&text).unwrap().standards, Some(bare));
+    }
+
+    #[test]
+    fn an_import_with_the_same_profile_asks_nothing() {
+        let text = archive(Some(&qc()));
+        let b = device_keeping(Some(&qc()));
+        let plan = model::plan_import(&model::parse_and_validate(&text).unwrap(), &b.ports.storage).unwrap();
+        assert_eq!(plan.profile, Some(Status::Same));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        vm.import_text(&text);
+        assert!(!vm.confirming());
+    }
+
+    #[test]
+    fn a_different_profile_is_a_conflict() {
+        let a = model::parse_and_validate(&archive(Some(&qc()))).unwrap();
+        let b = device_keeping(Some(&Kept::Builtin));
+        assert_eq!(model::plan_import(&a, &b.ports.storage).unwrap().profile, Some(Status::Conflict));
+        let kept = model::apply(&a, &b.ports.storage, Choice::KeepMine).unwrap();
+        assert!(kept.profile_kept && !kept.profile_replaced);
+        assert_eq!(read(&*b.ports.storage), Read::Kept(Kept::Builtin));
+        let used = model::apply(&a, &b.ports.storage, Choice::UseArchive).unwrap();
+        assert!(used.profile_replaced && !used.profile_kept);
+        assert_eq!(read(&*b.ports.storage), Read::Kept(qc()));
+        let crate::sync::model::Loaded::Current(doc) = crate::sync::model::load(&*b.ports.storage) else { panic!("a sync document") };
+        assert!(doc.records.get("standards/current").is_some_and(|e| e.pending), "marked for the sync");
+    }
+
+    #[test]
+    fn a_legacy_project_is_asked_too() {
+        let text = archive(Some(&qc()));
+        let b = device_keeping(None);
+        assert_eq!(model::plan_import(&model::parse_and_validate(&text).unwrap(), &b.ports.storage).unwrap().profile, Some(Status::Conflict));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        vm.import_text(&text);
+        assert!(vm.confirming());
+        vm.choose(Choice::UseArchive);
+        assert_eq!(read(&*b.ports.storage), Read::Kept(qc()));
+    }
+
+    #[test]
+    fn an_archive_without_profile_leaves_it() {
+        let a = model::parse_and_validate(&archive(None)).unwrap();
+        assert_eq!(a.standards, None);
+        let b = device_keeping(Some(&Kept::Builtin));
+        assert_eq!(model::plan_import(&a, &b.ports.storage).unwrap().profile, None);
+        let done = model::apply(&a, &b.ports.storage, Choice::UseArchive).unwrap();
+        assert!(!done.profile_replaced && !done.profile_kept);
+        assert_eq!(read(&*b.ports.storage), Read::Kept(Kept::Builtin));
+    }
+
+    #[test]
+    fn the_question_names_both_profiles() {
+        let text = archive(Some(&qc()));
+        let b = device_keeping(None);
+        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        vm.import_text(&text);
+        let summary = vm.summary_text().unwrap();
+        assert!(summary.contains("this browser's choice") && summary.contains("Québec (MTQ)"), "{summary}");
+        let fr = device_keeping(Some(&Kept::Builtin));
+        let vm = ArchiveVm::new(fr.ports.clone(), crate::i18n_for(Locale::FrCa));
+        vm.import_text(&text);
+        let summary = vm.summary_text().unwrap();
+        assert!(summary.contains("normes intégrées") && summary.contains("Québec (MTQ)"), "{summary}");
+    }
+
+    #[test]
+    fn when_places_differ_too_the_profile_is_named_beside_them() {
+        let a = with_profile(Some(&qc()));
+        let text = model::export(&a.ports.storage).unwrap();
+        let b = with_profile(Some(&Kept::Builtin));
+        // the same places, made differently: every one differs
+        let mut s: Value = serde_json::from_str(&b.storage.recall(crate::city::edits::EDITS_KEY).unwrap()).unwrap();
+        for (_, street) in s["streets"].as_object_mut().unwrap() {
+            street["street"]["name"] = json!("Elsewhere");
+        }
+        b.storage.remember(crate::city::edits::EDITS_KEY, &s.to_string());
+        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        vm.import_text(&text);
+        assert!(vm.confirming());
+        assert!(vm.profile_text().is_some_and(|t| t.contains("Québec (MTQ)")), "{:?}", vm.profile_text());
+    }
+
+    #[test]
+    fn a_damaged_or_newer_profile_is_refused() {
+        let text = archive(Some(&qc()));
+        let mut v: Value = serde_json::from_str(&text).unwrap();
+        v["standards"] = json!({"version": 1, "profile": 7});
+        assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::Damaged(PART_PROFILE)));
+        v["standards"] = json!({"version": 3, "profile": "builtin"});
+        assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::ProfileNewer(3)));
+    }
+
+    #[test]
+    fn a_newer_profile_here_stops_the_import_of_a_profile() {
+        let a = model::parse_and_validate(&archive(Some(&qc()))).unwrap();
+        let b = device_keeping(None);
+        b.storage.remember(KEY, r#"{"version": 9, "profile": "builtin"}"#);
+        assert_eq!(model::plan_import(&a, &b.ports.storage), Err(ArchiveError::LocalProfileNewer));
+    }
 }

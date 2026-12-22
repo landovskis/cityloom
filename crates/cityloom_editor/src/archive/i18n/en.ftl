@@ -37,3 +37,13 @@ archive-error-local-rules-newer = The area rules on this device were saved by a 
 archive-error-local-rules-damaged = The area rules on this device cannot be read, so nothing was imported, to protect them. Nothing on this device was changed.
 archive-error-storage = This browser would not keep the imported work; its storage may be full or blocked. What had been written was put back, so nothing on this device was changed.
 archive-error-export = Your street and junction edits or area rules on this device cannot be read, so they were not exported. Nothing on this device was changed.
+
+# A project's standards profile travels with its design (CLM-113).
+archive-part-profile = Standards profile
+archive-error-profile-newer = The standards profile in this archive is version { $version }, saved by a newer CityLoom than this one. Update CityLoom and try again. Nothing on this device was changed.
+archive-error-local-profile-newer = This project's standards profile was saved by a newer CityLoom than this one, so the archive's cannot replace it. Update CityLoom and try again. Nothing on this device was changed.
+archive-conflict-profile = The profile differs: this project uses { $here }, the design { $there }.
+archive-profile-follows-browser = this browser's choice
+archive-profile-builtin = the built-in standards
+archive-imported-profile-replaced = Import finished. Added: { $added }. Replaced: { $replaced }. Kept as they were here: { $kept }. Already identical: { $same }. The project now uses the archive's standards profile.
+archive-imported-profile-kept = Import finished. Added: { $added }. Replaced: { $replaced }. Kept as they were here: { $kept }. Already identical: { $same }. The project keeps its own standards profile.

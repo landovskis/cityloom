@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::archive::model::{self, Archive, Choice, Status};
+use crate::archive::model::{self, Archive, Choice};
 use crate::archive::text::{Differences, Outcome, differences_detail, differences_summary, outcome_text, outcome_text_now};
 use crate::shared::i18n::I18n;
 use crate::shared::ports::Ports;
@@ -99,8 +99,16 @@ impl ArchiveVm {
         self.waiting.get().map(|d| differences_summary(&self.i18n, &d, true))
     }
 
+    /// The places that differ, by kind; none where only the profile does; tracked.
     pub fn detail_text(&self) -> Option<String> {
-        self.waiting.get().map(|d| differences_detail(&self.i18n, &d))
+        self.waiting.get().filter(|d| d.differ > 0).map(|d| differences_detail(&self.i18n, &d))
+    }
+
+    /// How the profiles differ, beside the places that do (where only the profile differs, the summary says it);
+    /// tracked.
+    pub fn profile_text(&self) -> Option<String> {
+        let d = self.waiting.get().filter(|d| d.differ > 0)?;
+        d.profile.map(|said| crate::shared::said::say(&self.i18n, crate::shared::units::Units::default(), &said))
     }
 
     /// Offers this device's design work as a file.
@@ -157,10 +165,10 @@ impl ArchiveVm {
             Ok(p) => p,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
-        if plan.count(Status::Conflict) == 0 {
+        if !plan.asks() {
             return self.run(&archive, Choice::KeepMine);
         }
-        let differences = Differences::of(&plan);
+        let differences = Differences { profile: model::profile_conflict(&archive, &self.ports.storage), ..Differences::of(&plan) };
         self.outcome.set(None);
         self.ports.announcer.say(&differences_summary(&self.i18n, &differences, false));
         self.waiting.set(Some(differences));
@@ -170,7 +178,7 @@ impl ArchiveVm {
 
     fn run(&self, archive: &Archive, choice: Choice) {
         match model::apply(archive, &self.ports.storage, choice) {
-            Ok(done) if done.added + done.replaced == 0 && done.kept == 0 => {
+            Ok(done) if done.added + done.replaced == 0 && done.kept == 0 && !done.profile_replaced && !done.profile_kept => {
                 let outcome = if archive.stale() > 0 && archive.is_empty() { Outcome::StaleOnly } else { Outcome::NothingNew };
                 self.finish(outcome, Focus::Result)
             }

@@ -142,7 +142,8 @@ La page Compte peut exporter le travail de conception d’un projet (celui ouver
 et y importer un tel fichier. Le format est décrit dans `archive/model.rs`; il porte un `format_version` entier (1) et
 un `kind` valant `cityloom-design`, la version de l’application, l’heure, ce sur quoi la conception a été faite (lieu,
 somme de contrôle de la tuile, version de l’importeur), le document `cityloom-edits` (lu à partir de la version 4 et
-écrit à la version que son contenu exige) et le document `cityloom-restrictions`. Il ne contient ni les jalons du
+écrit à la version que son contenu exige) le document `cityloom-restrictions` et le profil de normes du projet (`cityloom-project-standards`, un profil à soi sans
+le `source` qui nomme son navigateur; absent pour un projet qui n’en garde aucun). Il ne contient ni les jalons du
 projet, ni le document de synchronisation, ni rien du compte, ni la langue et le thème, ni les réseaux de rues
 téléchargés. Le fichier se nomme `*.cityloom-design.json`, jamais un simple `.citymodel`, qui est l’archive de zone que
 construit `citymodel_builder`.
@@ -155,7 +156,9 @@ une archive de conception CityLoom, qui est endommagé, qui dépasse 10 Mo, qui 
 contient des modifications ou des règles d’une version plus récente est refusé avec un message qui le dit et qui précise
 que rien n’a été modifié. Les lieux absents de l’appareil sont ajoutés; un lieu présent qui diffère n’est remplacé que si
 la personne choisit « Utiliser ceux de l’archive » pour cette importation. Des modifications ou des règles de l’appareil
-qui sont endommagées ou d’une version plus récente arrêtent l’importation. Les champs inconnus sont ignorés à la
+qui sont endommagées ou d’une version plus récente arrêtent l’importation. Un profil différent de celui du projet, ou un
+profil pour un projet qui n’en garde aucun et suit le choix du navigateur, fait l’objet de la même question, qui nomme
+les deux; le même choix le règle. Les champs inconnus sont ignorés à la
 lecture, et `notes` et `scenarios` sont des noms réservés que la version 1 n’écrit ni ne lit. Les enregistrements
 importés sont marqués pour la synchronisation comme toute modification.
 

@@ -25,7 +25,8 @@ fn confirmation(vm: Vm) -> impl IntoView {
         >
             <h3 id="h-archive-confirm">{move || tr(vm, "archive-confirm-heading")}</h3>
             <p id="archive-confirm-summary">{move || vm.with_value(|v| v.summary_text())}</p>
-            <p class="hint">{move || vm.with_value(|v| v.detail_text())}</p>
+            {move || vm.with_value(|v| v.detail_text()).map(|t| view! { <p class="hint">{t}</p> })}
+            {move || vm.with_value(|v| v.profile_text()).map(|t| view! { <p class="hint" id="archive-confirm-profile">{t}</p> })}
             <ConfirmActions>
                 <button type="button" id="archive-keep" class="btn" on:click=move |_| vm.with_value(|v| v.choose(Choice::KeepMine))>
                     {move || tr(vm, "archive-confirm-keep")}
