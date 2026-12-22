@@ -144,4 +144,8 @@ standards-legacy-read-only = This project has no profile of its own yet: it uses
 standards-option-foreign = { $name } (kept with this project)
 standards-keep-foreign = Add to my profiles
 standards-said-kept-foreign = Added the profile "{ $name }" to your profiles.
+standards-said-copies-refused = { $n ->
+    [one] 1 project using it could not be updated (the browser refused to save it), so it keeps the previous figures.
+   *[other] { $n } projects using it could not be updated (the browser refused to save them), so they keep the previous figures.
+  }
 standards-keep-current = Keep with this project

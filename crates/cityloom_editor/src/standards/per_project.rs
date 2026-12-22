@@ -193,11 +193,11 @@ pub fn document(kept: &Kept) -> Value {
 /// (`StandardsStore::source_of`: this browser's), over the root storage, so an edit of the profile reaches the
 /// projects using it; the copy keeps its uid. A project `owned` refuses (a copy of a shared design) is left as it was
 /// shared; so is a copy from another browser, a document that cannot be read and one a newer build wrote. How many
-/// copies were rewritten.
-pub fn refresh(root: &Rc<dyn Storage>, owned: &dyn Fn(&str) -> bool, source: &str, name: &str, standards: &Standards) -> usize {
+/// copies were rewritten, and how many the browser refused to rewrite (those keep the profile's previous figures).
+pub fn refresh(root: &Rc<dyn Storage>, owned: &dyn Fn(&str) -> bool, source: &str, name: &str, standards: &Standards) -> (usize, usize) {
     // Every project's document is `KEY@<project>`, the first project's too (only its sync key is bare).
     let projects = root.keys().into_iter().filter_map(|key| key.strip_prefix(KEY)?.strip_prefix('@').map(str::to_string));
-    let mut rewritten = 0;
+    let (mut rewritten, mut refused) = (0, 0);
     for project in projects.filter(|p| owned(p)) {
         let scoped = ScopedStorage::new(root.clone(), &project);
         if let Read::Kept(Kept::Own(copy)) = read(&scoped)
@@ -206,10 +206,12 @@ pub fn refresh(root: &Rc<dyn Storage>, owned: &dyn Fn(&str) -> bool, source: &st
             let fresh = OwnCopy { uid: copy.uid, name: name.to_string(), standards: standards.clone(), source: copy.source };
             if keep(&scoped, &Kept::Own(fresh)).is_ok() {
                 rewritten += 1;
+            } else {
+                refused += 1;
             }
         }
     }
-    rewritten
+    (rewritten, refused)
 }
 
 /// Keeps `kept` as the project's profile and marks the record for the sync, when it changed. Refused where the

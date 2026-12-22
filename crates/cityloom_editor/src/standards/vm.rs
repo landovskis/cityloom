@@ -492,11 +492,19 @@ impl StandardsVm {
     }
 
     /// Carries own profile `id`'s name and figures to every project's copy made from it here, then puts the page's
-    /// project's profile in force again.
-    fn refresh(&self, id: &str) {
+    /// project's profile in force again. Says, after what the edit said, how many projects the browser refused to
+    /// update (they keep the profile's previous figures until the next edit reaches them).
+    /// The page is told of the change (`changed`) once the figures are in force, before anything is said.
+    fn refresh(&self, id: &str, said: impl FnOnce()) {
+        let mut refused = 0;
         if let (Some(source), Some(p)) = (self.store.source_known(id), self.store.get(id)) {
-            per_project::refresh(&self.root, &*self.owned, &source, &p.name, &p.standards);
+            refused = per_project::refresh(&self.root, &*self.owned, &source, &p.name, &p.standards).1;
             crate::standards::store::activate(self.ports.storage.clone());
+        }
+        self.changed();
+        said();
+        if refused > 0 {
+            self.ports.announcer.say(&self.i18n.tr_now("standards-said-copies-refused", &Args::new().num("n", refused as i64)));
         }
     }
 
@@ -596,9 +604,7 @@ impl StandardsVm {
         }
         match self.store.update(id, standards) {
             Ok(()) => {
-                self.refresh(id);
-                self.changed();
-                self.say("standards-said-saved", &name);
+                self.refresh(id, || self.say("standards-said-saved", &name));
                 true
             }
             Err(r) => self.refuse(&r),
@@ -617,9 +623,9 @@ impl StandardsVm {
         s.kind_widths.insert(KINDS[k].id.to_string(), WidthRange { min_mm, max_mm });
         match self.store.update(id, s) {
             Ok(()) => {
-                self.refresh(id);
-                self.changed();
-                self.ports.announcer.say(&say_now(&self.i18n, units, &Said::new("standards-said-widths").with("kind", Arg::KindLower(KINDS[k].id))));
+                self.refresh(id, || {
+                    self.ports.announcer.say(&say_now(&self.i18n, units, &Said::new("standards-said-widths").with("kind", Arg::KindLower(KINDS[k].id))))
+                });
                 true
             }
             Err(r) => self.refuse(&r),
@@ -634,13 +640,13 @@ impl StandardsVm {
         s.kind_widths.remove(KINDS[k].id);
         match self.store.update(id, s) {
             Ok(()) => {
-                self.refresh(id);
-                self.changed();
-                self.ports.announcer.say(&say_now(
-                    &self.i18n,
-                    self.units_now(),
-                    &Said::new("standards-said-widths-reset").with("kind", Arg::KindLower(KINDS[k].id)),
-                ));
+                self.refresh(id, || {
+                    self.ports.announcer.say(&say_now(
+                        &self.i18n,
+                        self.units_now(),
+                        &Said::new("standards-said-widths-reset").with("kind", Arg::KindLower(KINDS[k].id)),
+                    ))
+                });
                 true
             }
             Err(r) => self.refuse(&r),

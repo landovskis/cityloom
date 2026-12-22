@@ -968,6 +968,21 @@ mod project_choice {
     }
 
     #[test]
+    fn an_edit_says_which_projects_it_could_not_reach() {
+        let _r = model::activate_for_test("", Standards::default());
+        let memory = Rc::new(MemoryStorage::default());
+        let root: Rc<dyn Storage> = memory.clone();
+        let (p1, p2) = (open(&root, "p1", false), open(&root, "p2", false));
+        assert!(p1.vm.create("Mine"));
+        assert!(p1.vm.select(Some("s1")) && p2.vm.select(Some("s1")));
+        p1.said.take();
+        memory.refuse(&format!("{}@p2", crate::standards::per_project::KEY));
+        assert!(p1.vm.set_widths("s1", "travel", "3.2", "4.0"), "the profile itself is saved");
+        let said = p1.said.take();
+        assert!(said.iter().any(|s| s.contains("1 project using it could not be updated")), "{said:?}");
+    }
+
+    #[test]
     fn an_edit_reaches_the_first_projects_copy() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();
