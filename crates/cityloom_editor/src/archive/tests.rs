@@ -1260,6 +1260,30 @@ fn a_local_presentation_that_cannot_be_changed_stops_an_import_that_has_one() {
 }
 
 #[test]
+fn a_refused_profile_write_puts_back_the_presentation_too() {
+    use crate::standards::per_project::{self, Kept, Read};
+    // With a presentation of this device's own, and with none (put back as a blank document, which is none).
+    for mine in [Some(presentation("Mine")), None] {
+        let (a, b) = (device(), device());
+        design(&a.ports.storage);
+        a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
+        per_project::keep(&*a.ports.storage, &Kept::Shipped("qc-mtq".into())).unwrap();
+        let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+        per_project::keep(&*b.ports.storage, &Kept::Builtin).unwrap();
+        if let Some(mine) = &mine {
+            b.storage.remember(PRESENTATION_KEY, &mine.to_string());
+        }
+        b.storage.refuse(per_project::KEY);
+        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive), Err(ArchiveError::StorageRefused), "{mine:?}");
+        assert_eq!(crate::presentation::store::PresentationStore::new(b.ports.storage.clone()).raw(), mine, "the presentation went back");
+        assert_eq!(per_project::read(&*b.ports.storage), Read::Kept(Kept::Builtin));
+        if let crate::sync::model::Loaded::Current(doc) = crate::sync::model::load(&*b.ports.storage) {
+            assert!(doc.records.iter().all(|(name, e)| !e.pending || name == "standards/current"), "{mine:?}: nothing of the import marked");
+        }
+    }
+}
+
+#[test]
 fn a_presentation_write_that_fails_puts_back_the_rest() {
     let (a, b) = (device(), device());
     design(&a.ports.storage);
