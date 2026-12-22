@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 
+use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Notice, NoticeTone, Select, TextInput};
 use leptos::prelude::*;
 
 use crate::shared::catalogue::kind_key;
@@ -14,6 +15,10 @@ type Vm = StoredValue<Rc<StandardsVm>, LocalStorage>;
 
 fn word(vm: Vm, key: &str) -> String {
     vm.with_value(|v| v.word(key))
+}
+
+fn words(vm: Vm, key: &'static str) -> Signal<String> {
+    Signal::derive(move || word(vm, key))
 }
 
 fn named(vm: Vm, key: &str, name: &str) -> String {
@@ -40,6 +45,35 @@ pub fn file_name(name: &str) -> String {
     format!("{}.json", if slug.is_empty() { "standards" } else { &slug })
 }
 
+/// The question asked in a row before its profile is removed. It takes the focus on its safe answer as it opens (effects do
+/// not run on the host); `Profiles` gives the focus back.
+fn remove_question(vm: Vm, id: String, name: String) -> impl IntoView {
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |_| focus("standards-remove-no"));
+    view! {
+        <Confirm labelled_by="standards-remove-question" on_escape=Callback::new(move |_| vm.with_value(|v| v.cancel_remove()))>
+            <p id="standards-remove-question">{move || named(vm, "standards-remove-ask", &name)}</p>
+            <ConfirmActions>
+                <button type="button" class="secondary" id="standards-remove-no" on:click=move |_| vm.with_value(|v| v.cancel_remove())>
+                    {move || word(vm, "standards-cancel")}
+                </button>
+                <button type="button" id="standards-remove-yes" on:click=move |_| {
+                    vm.with_value(|v| v.remove(&id));
+                }>{move || word(vm, "standards-remove-confirm")}</button>
+            </ConfirmActions>
+        </Confirm>
+    }
+}
+
+/// Moves focus to the element `id`, if the page has it.
+#[cfg(target_arch = "wasm32")]
+fn focus(id: &str) {
+    use wasm_bindgen::JsCast;
+    if let Some(el) = document().get_element_by_id(id).and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
+        let _ = el.focus();
+    }
+}
+
 fn list_row(vm: Vm, row: Row) -> impl IntoView {
     let (id, name) = (row.id.clone(), row.name.clone());
     let (edit_id, export_id, remove_id, ask_id) = (id.clone(), id.clone(), id.clone(), id.clone());
@@ -48,7 +82,8 @@ fn list_row(vm: Vm, row: Row) -> impl IntoView {
         let id = id.clone();
         move || vm.with_value(|v| v.removing()).as_deref() == Some(id.as_str())
     };
-    let question = name.clone();
+    // The question is drawn again each time it is asked.
+    let (question, id_asked) = (StoredValue::new(name.clone()), StoredValue::new(remove_id));
     view! {
         <li class="standards-row" class:in-force=row.in_force>
             <span class="standards-name">{name.clone()}</span>
@@ -66,19 +101,7 @@ fn list_row(vm: Vm, row: Row) -> impl IntoView {
                 {move || word(vm, "standards-remove")}
             </button>
             <Show when=asking>
-                <div class="standards-ask" role="group" aria-label=question.clone()>
-                    <p>{
-                        let question = question.clone();
-                        move || named(vm, "standards-remove-ask", &question)
-                    }</p>
-                    <button type="button" id="standards-remove-yes" on:click={
-                        let remove_id = remove_id.clone();
-                        move |_| { vm.with_value(|v| v.remove(&remove_id)); }
-                    }>{move || word(vm, "standards-remove-confirm")}</button>
-                    <button type="button" class="secondary" id="standards-remove-no" on:click=move |_| vm.with_value(|v| v.cancel_remove())>
-                        {move || word(vm, "standards-cancel")}
-                    </button>
-                </div>
+                {remove_question(vm, id_asked.get_value(), question.get_value())}
             </Show>
         </li>
     }
@@ -110,17 +133,16 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
     for (l, r) in f.lengths.iter().zip(&length_refs) {
         let (field, hint, shown, r) = (l.field, l.builtin.clone(), l.value.clone(), *r);
         let input_id = format!("standards-{}", slug(field));
-        let label_for = input_id.clone();
+        let label = Signal::derive(move || vm.with_value(|v| figure_label(&v.i18n(), v.units(), field)));
+        let hint = Signal::derive(move || vm.with_value(|v| say(&v.i18n(), v.units(), &hint)));
         let inputmode = if field.measure() == Measure::Speed { "numeric" } else { "decimal" };
         let k = Group::ALL.iter().position(|&g| g == l.group).unwrap_or(0);
         by_group[k].push(
             view! {
-                <div class="standards-field">
-                    <label for=label_for>{move || vm.with_value(|v| figure_label(&v.i18n(), v.units(), field))}</label>
+                <FormField id=input_id label=label hint=hint>
                     // A property, not an attribute: the form is rebuilt in place on a save, and shows the figure as kept.
-                    <input type="text" inputmode=inputmode id=input_id node_ref=r prop:value=shown/>
-                    <span class="standards-hint">{move || vm.with_value(|v| say(&v.i18n(), v.units(), &hint))}</span>
-                </div>
+                    <TextInput {..} node_ref=r inputmode=inputmode prop:value=shown.clone()/>
+                </FormField>
             }
             .into_any(),
         );
@@ -132,15 +154,16 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
         .map(|(t, r)| {
             let (class, class_key, shown, r) = (t.class, t.class_key, t.value.clone(), *r);
             let input_id = format!("standards-target-{class}");
-            let label_for = input_id.clone();
+            let label = Signal::derive(move || {
+                vm.with_value(|v| {
+                    let class = v.word(class_key);
+                    v.i18n().tr("standards-target-label", &Args::new().str("class", class))
+                })
+            });
             view! {
-                <div class="standards-field">
-                    <label for=label_for>{move || vm.with_value(|v| {
-                        let class = v.word(class_key);
-                        v.i18n().tr("standards-target-label", &Args::new().str("class", class))
-                    })}</label>
-                    <input type="text" inputmode="numeric" id=input_id node_ref=r value=shown/>
-                </div>
+                <FormField id=input_id label=label>
+                    <TextInput {..} node_ref=r inputmode="numeric" value=shown.clone()/>
+                </FormField>
             }
         })
         .collect_view();
@@ -166,13 +189,14 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
     let none = f.widths.is_empty();
     let warnings = f.warnings.clone();
     let has_warnings = !warnings.is_empty();
-    let kinds = vm.with_value(|v| v.kinds());
+    let kinds = StoredValue::new(vm.with_value(|v| v.kinds()));
     // The speed limits on offer and the class targets are the street's own figures.
+    let (speeds, name) = (f.speeds.clone(), f.name.clone());
+    let width_label = move |key: &'static str| Signal::derive(move || vm.with_value(|v| v.i18n().tr(key, &Args::new().str("unit", v.units().word()))));
     let mut street = Some(view! {
-        <div class="standards-field">
-            <label for="standards-speeds">{move || word(vm, "standards-speeds-label")}</label>
-            <input type="text" id="standards-speeds" node_ref=speeds_ref value=f.speeds.clone()/>
-        </div>
+        <FormField id="standards-speeds" label=words(vm, "standards-speeds-label")>
+            <TextInput {..} node_ref=speeds_ref value=speeds.clone()/>
+        </FormField>
         {targets}
     });
     let groups = Group::ALL
@@ -193,39 +217,35 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
     view! {
         <form class="standards-edit" id="standards-edit-form" aria-labelledby="standards-editing" on:submit=on_save>
             <h4 id="standards-editing">{move || named(vm, "standards-editing", &editing_name)}</h4>
-            <div class="standards-field">
-                <label for="standards-rename">{move || word(vm, "standards-rename-label")}</label>
-                <input type="text" id="standards-rename" node_ref=name_ref value=f.name.clone() maxlength="60"/>
-            </div>
+            <FormField id="standards-rename" label=words(vm, "standards-rename-label")>
+                <TextInput {..} node_ref=name_ref value=name.clone() maxlength="60"/>
+            </FormField>
             {groups}
             <button type="submit" id="standards-save">{move || word(vm, "standards-save")}</button>
             <button type="button" class="secondary" id="standards-close" on:click=move |_| vm.with_value(|v| v.close_edit())>
                 {move || word(vm, "standards-close")}
             </button>
             {has_warnings.then(|| view! {
-                <div class="standards-warnings" id="standards-warnings">
+                <Notice tone=NoticeTone::Warning attr:id="standards-warnings">
                     <h5>{move || word(vm, "standards-warnings-heading")}</h5>
                     <ul>{warnings.iter().cloned().map(|w| view! { <li>{move || vm.with_value(|v| say(&v.i18n(), v.units(), &w))}</li> }).collect_view()}</ul>
-                </div>
+                </Notice>
             })}
             <div class="standards-widths">
                 <h5>{move || word(vm, "standards-width-heading")}</h5>
                 {none.then(|| view! { <p>{move || word(vm, "standards-width-none")}</p> })}
                 <ul id="standards-widths">{widths}</ul>
-                <div class="standards-field">
-                    <label for="standards-width-kind">{move || word(vm, "standards-width-kind-label")}</label>
-                    <select id="standards-width-kind" node_ref=kind_ref>
-                        {kinds.into_iter().map(|k| view! { <option value=k>{move || word(vm, &kind_key(k))}</option> }).collect_view()}
-                    </select>
-                </div>
-                <div class="standards-field">
-                    <label for="standards-width-min">{move || vm.with_value(|v| v.i18n().tr("standards-width-min-label", &Args::new().str("unit", v.units().word())))}</label>
-                    <input type="text" inputmode="decimal" id="standards-width-min" node_ref=min_ref/>
-                </div>
-                <div class="standards-field">
-                    <label for="standards-width-max">{move || vm.with_value(|v| v.i18n().tr("standards-width-max-label", &Args::new().str("unit", v.units().word())))}</label>
-                    <input type="text" inputmode="decimal" id="standards-width-max" node_ref=max_ref/>
-                </div>
+                <FormField id="standards-width-kind" label=words(vm, "standards-width-kind-label")>
+                    <Select {..} node_ref=kind_ref>
+                        {kinds.get_value().into_iter().map(|k| view! { <option value=k>{move || word(vm, &kind_key(k))}</option> }).collect_view()}
+                    </Select>
+                </FormField>
+                <FormField id="standards-width-min" label=width_label("standards-width-min-label")>
+                    <TextInput {..} node_ref=min_ref inputmode="decimal"/>
+                </FormField>
+                <FormField id="standards-width-max" label=width_label("standards-width-max-label")>
+                    <TextInput {..} node_ref=max_ref inputmode="decimal"/>
+                </FormField>
                 <button type="button" class="secondary" id="standards-width-set" on:click=move |_| {
                     let kind = kind_ref.get().map(|s| s.value()).unwrap_or_default();
                     vm.with_value(|v| v.set_widths(&width_id, &kind, &value(&min_ref), &value(&max_ref)));
@@ -279,8 +299,11 @@ fn exported_file(vm: Vm, name: String, text: String) -> impl IntoView {
     let label = name.clone();
     view! {
         <div class="standards-export" id="standards-export-file">
-            <label for="standards-exported">{move || named(vm, "standards-exported-label", &label)}</label>
-            <textarea id="standards-exported" readonly rows="8">{text}</textarea>
+            // The shared form field has no control of several lines, so its markup is written here.
+            <div class="form-field">
+                <label class="form-field__label" for="standards-exported">{move || named(vm, "standards-exported-label", &label)}</label>
+                <textarea class="form-field__control" id="standards-exported" readonly rows="8">{text}</textarea>
+            </div>
             <a id="standards-download" href=href download=download>{move || word(vm, "standards-download")}</a>
             <button type="button" class="secondary" id="standards-export-close" on:click=move |_| vm.with_value(|v| v.close_export())>
                 {move || word(vm, "standards-close")}
@@ -307,6 +330,20 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
         {
             details.set_open(true);
         }
+    });
+    // Once the question asked before a profile is removed is answered, focus goes back to the profile's Remove button, or
+    // to the disclosure the list is in when the profile is gone.
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |asked: Option<Option<String>>| {
+        let asking = vm.with_value(|v| v.removing());
+        if let (None, Some(id)) = (&asking, asked.flatten()) {
+            if untrack(|| vm.with_value(|v| v.rows())).iter().any(|r| r.id == id) {
+                focus(&format!("standards-remove-{id}"));
+            } else {
+                focus("standards-manage");
+            }
+        }
+        asking
     });
     let on_create = move |ev: leptos::ev::SubmitEvent| {
         ev.prevent_default();
@@ -349,37 +386,38 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                     }}
                 </select>
             <p id="standards-active" class="zone-hint" role="status">{move || vm.with_value(|v| v.in_force_text())}</p>
-            <p id="standards-error" class="standards-error" role="alert" hidden=move || vm.with_value(|v| v.error()).is_none()>
+            <Notice tone=NoticeTone::Error attr:id="standards-error" attr:hidden=move || vm.with_value(|v| v.error()).is_none()>
                 {move || vm.with_value(|v| v.error()).unwrap_or_default()}
-            </p>
+            </Notice>
             // Keeping profiles is a setting of the browser, not of this street: it waits behind a disclosure, which
             // opens by itself while a profile is being edited or exported.
             <details class="standards-manage" node_ref=manage_ref open=busy()>
-            <summary>{move || word(vm, "standards-manage")}</summary>
+            <summary id="standards-manage">{move || word(vm, "standards-manage")}</summary>
             <p class="standards-intro">{move || word(vm, "standards-intro")}</p>
             <h4>{move || word(vm, "standards-profiles-label")}</h4>
-            <ul id="standards-list" class="standards-list">
-                {move || {
-                    let rows = vm.with_value(|v| v.rows());
-                    if rows.is_empty() {
-                        view! { <li class="standards-none">{word(vm, "standards-none")}</li> }.into_any()
-                    } else {
-                        rows.into_iter().map(|r| list_row(vm, r)).collect_view().into_any()
-                    }
-                }}
-            </ul>
+            {move || {
+                let rows = vm.with_value(|v| v.rows());
+                if rows.is_empty() {
+                    view! { <EmptyState><p>{word(vm, "standards-none")}</p></EmptyState> }.into_any()
+                } else {
+                    view! { <ul id="standards-list" class="standards-list">{rows.into_iter().map(|r| list_row(vm, r)).collect_view()}</ul> }.into_any()
+                }
+            }}
             {move || vm.with_value(|v| v.exported()).map(|(name, text)| exported_file(vm, name, text))}
             {move || vm.with_value(|v| v.form()).map(|f| edit_form(vm, f))}
             <form class="standards-create" on:submit=on_create>
-                <label for="standards-name">{move || word(vm, "standards-name-label")}</label>
-                <input type="text" id="standards-name" node_ref=create_ref maxlength="60"/>
+                <FormField id="standards-name" label=words(vm, "standards-name-label")>
+                    <TextInput {..} node_ref=create_ref maxlength="60"/>
+                </FormField>
                 <button type="submit" class="btn" id="standards-create">{move || word(vm, "standards-create")}</button>
             </form>
             <details class="standards-import-open">
                 <summary>{move || word(vm, "standards-import-open")}</summary>
                 <form class="standards-import" on:submit=on_import>
-                    <label for="standards-import-text">{move || word(vm, "standards-import-label")}</label>
-                    <textarea id="standards-import-text" node_ref=import_ref rows="4"></textarea>
+                    <div class="form-field">
+                        <label class="form-field__label" for="standards-import-text">{move || word(vm, "standards-import-label")}</label>
+                        <textarea class="form-field__control" id="standards-import-text" node_ref=import_ref rows="4"></textarea>
+                    </div>
                     <button type="submit" class="btn" id="standards-import">{move || word(vm, "standards-import")}</button>
                 </form>
             </details>

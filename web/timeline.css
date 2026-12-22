@@ -61,39 +61,6 @@
 .timeline-create h2 {
   margin-top: 0;
 }
-.timeline-field {
-  display: grid;
-  gap: 6px;
-}
-.timeline-field label {
-  font-weight: 600;
-}
-.timeline-create input {
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1.5px solid var(--field-line);
-  border-radius: var(--r-ctl);
-  background: var(--panel);
-  color: var(--ink);
-  font-size: 16px;
-}
-.timeline-create input:focus-visible {
-  border-color: var(--accent);
-}
-.timeline-create input[aria-invalid="true"] {
-  border-color: var(--warn);
-}
-.timeline-hint {
-  color: var(--ink-2);
-  font-size: 14px;
-}
-.timeline-error {
-  color: var(--warn);
-  font-weight: 600;
-}
-.timeline-error:empty {
-  display: none;
-}
 .timeline-create-go {
   justify-self: start;
   border-color: var(--accent);
@@ -105,11 +72,6 @@
   filter: brightness(1.08);
 }
 
-.timeline-empty {
-  margin-top: 24px;
-  color: var(--ink-2);
-  font-size: 17px;
-}
 
 /* The milestones, oldest first, on a rule that runs down the left of the list. */
 .timeline-list {
@@ -203,15 +165,6 @@
   list-style: none;
   color: var(--ink-2);
   font-size: 14px;
-}
-.confirm {
-  padding: 14px 16px;
-  border: 1px solid var(--warn-line);
-  border-radius: var(--r-ctl);
-  background: var(--warn-wash);
-}
-.confirm > * + * {
-  margin-top: 10px;
 }
 .btn.danger {
   border-color: var(--danger);

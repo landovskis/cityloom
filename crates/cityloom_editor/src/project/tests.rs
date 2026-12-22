@@ -2021,7 +2021,7 @@ mod page {
         assert!(out.contains(r#"aria-label="Share Plateau""#), "{out}");
         assert!(out.contains(r#"aria-label="Rename Plateau""#) && out.contains(r#"aria-label="Delete Plateau""#));
         assert!(out.contains("Verdun &lt;b&gt;"), "a name is text, not markup");
-        assert!(!out.contains("project-empty"));
+        assert!(!out.contains("empty-state"));
     }
 
     #[test]
@@ -2029,7 +2029,7 @@ mod page {
         let (vm, _) = page();
         let out = markup(vm);
         assert!(out.contains("<h1"));
-        assert!(out.contains(r#"class="project-empty""#) && out.contains("You have no projects yet."));
+        assert!(out.contains(r#"class="empty-state""#) && out.contains("You have no projects yet."));
         assert!(!out.contains("<li"));
         assert!(out.contains(r#"<label for="project-name""#) && out.contains(r#"id="project-name""#));
         assert!(out.contains(r#"<label for="project-metro-field""#) && out.contains("Metropolitan area"), "{out}");
@@ -2113,13 +2113,13 @@ mod page {
             let t = test_ports_full();
             let out = markup(page_in(locale, &t));
             let field = &out[out.find(r#"<label for="project-metro-field""#).expect(&out)..];
-            assert!(field.starts_with(&format!(r#"<label for="project-metro-field">{label}</label>"#)), "{field}");
+            assert!(field.starts_with(&format!(r#"<label for="project-metro-field" class="form-field__label">{label}</label>"#)), "{field}");
             let select = &field[field.find("<select").unwrap()..];
             let select = &select[..select.find("</select>").unwrap()];
-            assert!(select.contains(r#"aria-describedby="project-metro-hint""#), "{select}");
+            assert!(select.contains(r#"aria-describedby="project-metro-field-hint""#), "{select}");
             assert_eq!(select.matches("<option").count(), 1, "{select}");
             assert!(select.contains(r#"<option value="montreal" selected"#) && select.contains(">Montréal</option>"), "{select}");
-            assert!(out.contains(&format!(r#"<p id="project-metro-hint" class="project-hint">{fixed}</p>"#)), "{out}");
+            assert!(out.contains(&format!(r#"<p id="project-metro-field-hint" class="form-field__hint">{fixed}</p>"#)), "{out}");
         }
     }
 

@@ -1,5 +1,5 @@
 //! The controls of `cityloom_ui` are the only ones of their kind: no slice draws its own radio group, stepper, headed
-//! section of the details or question.
+//! section of the details or tray; and the question asked before something is done is the design system's.
 
 #[cfg(test)]
 mod tests {
@@ -111,13 +111,24 @@ mod tests {
     }
 
     #[test]
-    fn every_confirmation_is_the_ui_crate_s() {
+    fn every_confirmation_is_the_design_system_s() {
         let code = code();
-        assert_eq!(holding(&code, r#"class="confirm""#), Vec::<&str>::new(), "use cityloom_ui's Confirm");
-        let asked = [(ACCOUNT, 2), ("archive/view.rs", 1), ("project/view.rs", 1), ("timeline/view.rs", 1), ("share/view.rs", 1)];
+        assert_eq!(holding(&code, r#"class="confirm""#), Vec::<&str>::new(), "use design_system_cityloom's Confirm");
+        let asked = [(ACCOUNT, 2), ("archive/view.rs", 1), ("project/view.rs", 1), ("timeline/view.rs", 1), ("share/view.rs", 1), ("standards/view.rs", 1)];
         for (path, times) in asked {
             assert_eq!(uses(of(&code, path), "Confirm"), times, "{path}");
         }
+    }
+
+    #[test]
+    fn every_tab_and_scrolling_table_is_the_design_system_s() {
+        let code = code();
+        // Tabs that carry a count or a badge are our own markup, under the design system's class.
+        for (path, text) in &code {
+            assert_eq!(text.matches(r#"role="tab""#).count(), text.matches(r#"class="tab-list__tab"#).count(), "{path}: a tab is a .tab-list__tab");
+        }
+        assert_eq!(holding(&code, r#"class="data-table""#), Vec::<&str>::new(), "use design_system_cityloom's DataTable");
+        assert_eq!(without(&code, "DataTable", &[JUNCTION]), Vec::<&str>::new());
     }
 
     #[test]

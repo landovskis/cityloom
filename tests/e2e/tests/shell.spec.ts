@@ -158,7 +158,7 @@ for (const p of PAGES) {
         await page.keyboard.press("ArrowLeft");
         await expect(first).toHaveAttribute("aria-selected", "true");
         await page.keyboard.press("End");
-        await expect(page.locator(".notes .tab").last()).toHaveAttribute("aria-selected", "true");
+        await expect(page.locator(".notes [role=tab]").last()).toHaveAttribute("aria-selected", "true");
       });
     }
   });
@@ -314,7 +314,7 @@ for (const p of NOTICE_PAGES) {
         );
       }, EDITS_VERSION);
       await page.reload();
-      const notice = page.locator("p.shell-notice");
+      const notice = page.locator(".shell-notice > .notice");
       await expect(notice).toHaveAttribute("role", "status");
       await expect(notice).toContainText(CLEARED);
       await expect(notice).toBeVisible();

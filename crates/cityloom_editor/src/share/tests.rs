@@ -414,18 +414,12 @@ fn signed_in_a_link_is_made_of_the_project_kept_here_said_and_focused() {
 }
 
 #[test]
-fn a_link_is_copied_and_deleted_and_the_server_s_refusals_are_said() {
+fn a_link_is_deleted_and_the_server_s_refusals_are_said() {
     let (vm, t) = sharing(Locale::En);
     signed_in(&vm, &t, true);
     vm.create();
     t.share.answer(ShareReply::Made(Ok(ShareMade { token: TOKEN.into(), expires_at: "2027-04-15T08:00:00.000Z".into() })));
     t.announcer.take();
-    vm.copy(TOKEN);
-    assert_eq!(*t.page.copied.borrow(), [format!("{FAKE_ORIGIN}/share.html#{TOKEN}")]);
-    assert_eq!(t.announcer.take(), ["Link copied."]);
-    t.page.clipboard_refuses.set(true);
-    vm.copy(TOKEN);
-    assert_eq!(t.announcer.take(), ["The link could not be copied. Select it and copy it yourself."]);
     vm.ask_delete(TOKEN);
     vm.confirm_delete();
     assert_eq!(t.share.calls(), [ShareCall::Delete(TOKEN.into())]);
@@ -775,11 +769,7 @@ mod page {
         assert!(out.contains(&format!(r#"id="sharing-link-{TOKEN}""#)) && out.contains(&format!("{FAKE_ORIGIN}/share.html#{TOKEN}")), "{out}");
         assert!(out.contains(&format!(r#"for="sharing-link-{TOKEN}""#)), "the field is labelled");
         assert!(out.contains("Works until April 15, 2027") && out.contains("Copy link") && out.contains("Delete link"));
-        for (id, name) in [
-            ("link", "Share link that works until April 15, 2027"),
-            ("copy", "Copy link that works until April 15, 2027"),
-            ("delete", "Delete link that works until April 15, 2027"),
-        ] {
+        for (id, name) in [("link", "Share link that works until April 15, 2027"), ("delete", "Delete link that works until April 15, 2027")] {
             let at = out.find(&format!(r#"id="sharing-{id}-{TOKEN}""#)).unwrap();
             let tag = &out[out[..at].rfind('<').unwrap()..at + out[at..].find('>').unwrap()];
             assert!(tag.contains(&format!(r#"aria-label="{name}""#)), "{tag}");
@@ -804,6 +794,25 @@ mod page {
         let yes = crate::shared::testing::button_tag(&out, "sharing-delete-yes");
         assert!(yes.contains(r#"class="btn danger""#), "{yes}");
         assert!(out.contains("Cancel") && out.contains("Delete the link"), "{out}");
+    }
+
+    /// The words of the outcome and the clipboard are the design system's, exercised in `share.spec.ts`.
+    #[test]
+    fn a_link_that_works_has_a_copy_button_named_for_it_and_an_expired_one_has_none() {
+        let (vm, t) = sharing(Locale::En);
+        signed_in(&vm, &t, true);
+        vm.create();
+        t.share.answer(ShareReply::Made(Ok(ShareMade { token: TOKEN.into(), expires_at: "2027-04-15T08:00:00.000Z".into() })));
+        let shown = vm.clone();
+        let out = html(move || view! { <ShareView vm=shown/> }.into_any());
+        let button = &out[out.find(r#"class="copy-button""#).expect("a copy button")..];
+        assert!(
+            button.contains(r#"aria-label="Copy link that works until April 15, 2027""#) && button.contains(r#"role="status" class="copy-button__outcome""#),
+            "{button}"
+        );
+        t.storage.set_now(1_800_000_000_000 + 91 * 86_400_000);
+        let out = html(move || view! { <ShareView vm=vm/> }.into_any());
+        assert!(!out.contains("copy-button") && out.contains("Expired on"), "{out}");
     }
 
     #[test]

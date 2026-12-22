@@ -314,8 +314,8 @@ fn the_standard_in_force_is_one_row_and_the_profiles_are_kept_behind_manage_prof
     let manage = &h[h.find("standards-manage").expect("a disclosure for the profiles")..];
     let manage_tag = &h[h[..h.find("standards-manage").unwrap()].rfind('<').unwrap()..];
     assert!(manage_tag.starts_with("<details") && !manage_tag[..manage_tag.find('>').unwrap()].contains("open"), "closed at first: {manage_tag}");
-    assert!(manage.contains("<summary>Manage profiles</summary>"), "{manage}");
-    for id in ["standards-list", "standards-create", "standards-import-text"] {
+    assert!(manage.contains("id=\"standards-manage\">Manage profiles</summary>"), "{manage}");
+    for id in ["standards-create", "standards-import-text"] {
         assert!(manage.contains(&format!("id=\"{id}\"")), "{id} is inside: {manage}");
     }
     assert!(manage.contains("<summary>Import a profile</summary>"), "importing is a step further in: {manage}");
@@ -405,23 +405,22 @@ fn removing_a_profile_asks_in_its_row_first() {
     t.vm.create("City of X");
     let id = t.vm.rows()[0].id.clone();
     let h = profiles(&t.vm);
-    assert_eq!(count(&h, "standards-ask"), 0, "{h}");
+    assert_eq!(count(&h, "class=\"confirm\""), 0, "{h}");
     assert_eq!(count(&h, "id=\"standards-remove-yes\""), 0, "{h}");
     t.vm.ask_remove(&id);
     let h = profiles(&t.vm);
-    let at = h.find("class=\"standards-ask\"").unwrap_or_else(|| panic!("no question in {h}"));
+    let at = h.find("class=\"confirm\"").unwrap_or_else(|| panic!("no question in {h}"));
     let block = &h[h[..at].rfind('<').unwrap()..=at + h[at..].find('>').unwrap()];
-    assert!(block.starts_with("<div") && block.contains(r#"role="group""#) && block.contains(r#"aria-label="City of X""#), "{block}");
+    assert!(block.starts_with("<div") && block.contains(r#"role="group""#) && block.contains(r#"aria-labelledby="standards-remove-question""#), "{block}");
     let ask = inner(&h, &format!("standards-remove-{id}"), "</li>");
-    assert!(ask.contains("standards-ask"), "the question is in the profile's row: {ask}");
-    let question = &h[h.find("standards-ask").unwrap()..];
-    let question = &question[question.find("<p>").unwrap()..question.find("</p>").unwrap()];
-    assert_eq!(words(question), "Remove the profile \"City of X\"?", "{h}");
+    assert!(ask.contains("class=\"confirm\""), "the question is in the profile's row: {ask}");
+    assert!(h.find("standards-remove-no\"").unwrap() < h.find("standards-remove-yes\"").unwrap(), "the safe answer is first: {h}");
+    assert_eq!(words(&inner(&h, "standards-remove-question", "</p>")), "Remove the profile \"City of X\"?", "{h}");
     assert_eq!(words(&inner(&h, "standards-remove-yes", "</button>")), "Yes, remove it", "{h}");
     assert_eq!(words(&inner(&h, "standards-remove-no", "</button>")), "Cancel", "{h}");
     t.vm.cancel_remove();
     let h = profiles(&t.vm);
-    assert_eq!(count(&h, "standards-ask"), 0, "{h}");
+    assert_eq!(count(&h, "class=\"confirm\""), 0, "{h}");
     assert_eq!(count(&h, "id=\"standards-remove-yes\""), 0, "{h}");
 }
 
@@ -471,7 +470,7 @@ fn an_exported_profile_is_shown_to_copy_and_to_download() {
     assert!(t.vm.export(&id));
     let h = profiles(&t.vm);
     let file = inner(&h, "standards-export-file", "</div>");
-    assert!(h.contains(r#"<label for="standards-exported">"#), "{h}");
+    assert!(h.contains(r#"<label for="standards-exported" class="form-field__label">"#), "{h}");
     assert_eq!(words(&inner(&h, "standards-export-file", "</label>")), "Exported profile \"City of X\" (copy it, or download it)", "{file}");
     let textarea = tag(&h, "standards-exported");
     assert!(textarea.starts_with("<textarea") && textarea.contains("readonly"), "{textarea}");

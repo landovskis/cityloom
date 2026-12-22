@@ -40,7 +40,7 @@ async function share(page: Page) {
   await expect(page.locator("#sharing-create")).toBeEnabled();
   await page.locator("#sharing-create").click();
   await expect(live(page)).toHaveText(/^Share link created\. It works until \w+ \d+, \d{4}\.$/);
-  const field = page.locator("input.share-link").first();
+  const field = page.locator(".share-row input").first();
   await expect(field).toBeFocused();
   const link = await field.inputValue();
   expect(link).toMatch(/\/share\.html#[A-Za-z0-9_-]{43}$/);
@@ -64,7 +64,15 @@ test("a project shared by a signed-in person opens read-only, rules and all, for
   await newAccount(page, context, baseURL!);
   const streets = await design(page);
   const link = await share(page);
-  await expect(page.locator(".share-expiry").first()).toHaveText(/^Works until /);
+  await expect(page.locator(".share-row .form-field__hint").first()).toHaveText(/^Works until /);
+  // Copying puts the link on the clipboard and says so beside the button.
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page
+    .locator(".share-row")
+    .getByRole("button", { name: /^Copy link/ })
+    .click();
+  await expect(page.locator(".share-row .copy-button__outcome")).toHaveText("Link copied.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
 
   const other = await anotherBrowser(browser, baseURL!);
   // The link's secret goes to the server in a header only: no address the page fetches holds it (the page's own

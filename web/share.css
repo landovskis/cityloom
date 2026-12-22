@@ -47,14 +47,6 @@
 .share-intro {
   font-size: 16px;
 }
-.sharing-blocked,
-.share-error {
-  color: var(--warn);
-  font-weight: 600;
-}
-.sharing-outcome:empty {
-  display: none;
-}
 .btn.sharing-create {
   justify-self: start;
   border-color: var(--accent);
@@ -64,9 +56,6 @@
 .btn.sharing-create:hover:not(:disabled):not([aria-disabled="true"]) {
   background: var(--accent);
   filter: brightness(1.08);
-}
-.share-empty {
-  color: var(--ink-2);
 }
 
 .share-list {
@@ -82,25 +71,9 @@
 .share-row + .share-row {
   border-top: 1px solid var(--rule);
 }
-.share-row label {
-  font-weight: 600;
-}
-.share-link {
-  min-height: 44px;
-  width: 100%;
-  padding: 0 12px;
-  border: 1.5px solid var(--field-line);
-  border-radius: var(--r-ctl);
-  background: var(--panel);
-  color: var(--ink);
+/* A link is read character by character. */
+.share-row .form-field__control {
   font: 15px/1.2 var(--mono);
-}
-.share-link:focus-visible {
-  border-color: var(--accent);
-}
-.share-expiry {
-  color: var(--ink-2);
-  font-size: 14px;
 }
 .share-buttons {
   display: flex;
@@ -110,15 +83,6 @@
 /* The question asked in a row before its link is deleted, as the home page's before a project is. */
 .share-row > .confirm {
   margin-top: 8px;
-}
-.confirm {
-  padding: 14px 16px;
-  border: 1px solid var(--warn-line);
-  border-radius: var(--r-ctl);
-  background: var(--warn-wash);
-}
-.confirm > * + * {
-  margin-top: 10px;
 }
 /* A Delete answer, as the home page's (`shared/contrast.rs` measures its edge on the panel). */
 .btn.danger {

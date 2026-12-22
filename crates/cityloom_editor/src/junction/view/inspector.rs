@@ -6,6 +6,7 @@
 use std::rc::Rc;
 
 use cityloom_ui::{NumberField, RadioGroup, RadioOption, Section, Stepper, tick};
+use design_system_cityloom::DataTable;
 use leptos::prelude::*;
 use leptos::web_sys::{HtmlElement, HtmlInputElement, HtmlSelectElement};
 
@@ -1885,25 +1886,21 @@ fn schedule_table(
         }
     };
     let caption = format!("schedule-{d}-caption");
-    let named_by = caption.clone();
     let day_named = move || tr(w, "jn-period-new", Args::new().str("day", w.tr(day.on_key())));
     locked(
         w.read_only(),
         view! {
-            <div class="calls-table" role="region" tabindex="0" aria-labelledby=named_by>
-                <table class="nt plan-schedule" id=format!("schedule-{d}")>
-                    <caption id=caption>{words(w, day.key())}</caption>
-                    <thead>
-                        <tr>
-                            <th scope="col">{words(w, "jn-plans-col-start")}</th>
-                            <th scope="col">{words(w, "jn-plans-col-end")}</th>
-                            <th scope="col">{words(w, "jn-plans-col-plan")}</th>
-                            <th scope="col">{words(w, "jn-plans-col-change")}</th>
-                        </tr>
-                    </thead>
-                    <tbody><For each=move || periods.get() key=|p| (p.start_min, p.plan, p.end_min) children=row/></tbody>
-                </table>
-            </div>
+            <DataTable id=caption caption=words(w, day.key()) attr:id=format!("schedule-{d}")>
+                <thead>
+                    <tr>
+                        <th scope="col">{words(w, "jn-plans-col-start")}</th>
+                        <th scope="col">{words(w, "jn-plans-col-end")}</th>
+                        <th scope="col">{words(w, "jn-plans-col-plan")}</th>
+                        <th scope="col">{words(w, "jn-plans-col-change")}</th>
+                    </tr>
+                </thead>
+                <tbody><For each=move || periods.get() key=|p| (p.start_min, p.plan, p.end_min) children=row/></tbody>
+            </DataTable>
             <div class="period-add" role="group" aria-label=day_named>
                 <input type="time" step="60" id=format!("period-new-start-{d}") node_ref=new_start
                     aria-label=move || tr(w, "jn-period-new-start", Args::new().str("day", w.tr(day.on_key()))) />
@@ -2083,25 +2080,22 @@ fn calls_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
         has_totals.get().then(|| {
             view! {
                 // Wider than a narrow panel: the box scrolls, and is a region the keys reach and its caption names.
-                <div class="calls-table" role="region" tabindex="0" aria-labelledby="calls-totals-caption">
-                    <table class="nt" id="calls-totals">
-                        <caption id="calls-totals-caption">{words(w, "jn-calls-totals-caption")}</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">{words(w, "jn-calls-col-crossing")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-calls")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-served")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-delayed")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-cancelled")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-not-served")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-extended")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-skipped")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-longest")}</th>
-                            </tr>
-                        </thead>
-                        <tbody><For each=totals key=|t| *t children=total_row/></tbody>
-                    </table>
-                </div>
+                <DataTable id="calls-totals-caption" caption=words(w, "jn-calls-totals-caption") attr:id="calls-totals">
+                    <thead>
+                        <tr>
+                            <th scope="col">{words(w, "jn-calls-col-crossing")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-calls")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-served")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-delayed")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-cancelled")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-not-served")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-extended")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-skipped")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-longest")}</th>
+                        </tr>
+                    </thead>
+                    <tbody><For each=totals key=|t| *t children=total_row/></tbody>
+                </DataTable>
             }
         })
     };
@@ -2126,19 +2120,16 @@ fn calls_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
             view! {
                 <details class="jn-fold" id="calls-rows">
                     <summary>{move || tr(w, "jn-calls-rows", Args::new().num("n", n_rows.get() as i64))}</summary>
-                    <div class="calls-table" role="region" tabindex="0" aria-labelledby="calls-rows-caption">
-                        <table class="nt">
-                            <caption id="calls-rows-caption">{words(w, "jn-calls-rows-caption")}</caption>
-                            <thead>
-                                <tr>
-                                    <th scope="col">{words(w, "jn-calls-col-crossing")}</th>
-                                    <th scope="col">{words(w, "jn-calls-col-at")}</th>
-                                    <th scope="col">{words(w, "jn-calls-col-outcome")}</th>
-                                </tr>
-                            </thead>
-                            <tbody><For each=rows key=|r| r.call children=call_row/></tbody>
-                        </table>
-                    </div>
+                    <DataTable id="calls-rows-caption" caption=words(w, "jn-calls-rows-caption")>
+                        <thead>
+                            <tr>
+                                <th scope="col">{words(w, "jn-calls-col-crossing")}</th>
+                                <th scope="col">{words(w, "jn-calls-col-at")}</th>
+                                <th scope="col">{words(w, "jn-calls-col-outcome")}</th>
+                            </tr>
+                        </thead>
+                        <tbody><For each=rows key=|r| r.call children=call_row/></tbody>
+                    </DataTable>
                 </details>
             }
         })
@@ -2267,22 +2258,19 @@ fn actuation_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
         has_phases.get().then(|| {
             view! {
                 // Wider than a narrow panel: the box scrolls, and is a region the keys reach and its caption names.
-                <div class="calls-table" role="region" tabindex="0" aria-labelledby="actuation-phases-caption">
-                    <table class="nt" id="actuation-phases">
-                        <caption id="actuation-phases-caption">{words(w, "jn-act-phases-caption")}</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">{words(w, "jn-act-col-phase")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-served")}</th>
-                                <th scope="col">{words(w, "jn-act-col-skipped")}</th>
-                                <th scope="col">{words(w, "jn-act-col-extended")}</th>
-                                <th scope="col">{words(w, "jn-act-col-extended-by")}</th>
-                                <th scope="col">{words(w, "jn-act-col-ended-early")}</th>
-                            </tr>
-                        </thead>
-                        <tbody><For each=phase_rows key=|t| *t children=phase_row/></tbody>
-                    </table>
-                </div>
+                <DataTable id="actuation-phases-caption" caption=words(w, "jn-act-phases-caption") attr:id="actuation-phases">
+                    <thead>
+                        <tr>
+                            <th scope="col">{words(w, "jn-act-col-phase")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-served")}</th>
+                            <th scope="col">{words(w, "jn-act-col-skipped")}</th>
+                            <th scope="col">{words(w, "jn-act-col-extended")}</th>
+                            <th scope="col">{words(w, "jn-act-col-extended-by")}</th>
+                            <th scope="col">{words(w, "jn-act-col-ended-early")}</th>
+                        </tr>
+                    </thead>
+                    <tbody><For each=phase_rows key=|t| *t children=phase_row/></tbody>
+                </DataTable>
             }
         })
     };
@@ -2309,22 +2297,19 @@ fn actuation_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
     let approaches_table = move || {
         act.with(|a| !a.approaches.is_empty()).then(|| {
             view! {
-                <div class="calls-table" role="region" tabindex="0" aria-labelledby="actuation-approaches-caption">
-                    <table class="nt" id="actuation-approaches">
-                        <caption id="actuation-approaches-caption">{words(w, "jn-act-approaches-caption")}</caption>
-                        <thead>
-                            <tr>
-                                <th scope="col">{words(w, "jn-act-col-approach")}</th>
-                                <th scope="col">{words(w, "jn-act-col-vehicles")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-served")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-not-served")}</th>
-                                <th scope="col">{words(w, "jn-act-col-average")}</th>
-                                <th scope="col">{words(w, "jn-calls-col-longest")}</th>
-                            </tr>
-                        </thead>
-                        <tbody><For each=approach_rows key=|t| *t children=approach_row/></tbody>
-                    </table>
-                </div>
+                <DataTable id="actuation-approaches-caption" caption=words(w, "jn-act-approaches-caption") attr:id="actuation-approaches">
+                    <thead>
+                        <tr>
+                            <th scope="col">{words(w, "jn-act-col-approach")}</th>
+                            <th scope="col">{words(w, "jn-act-col-vehicles")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-served")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-not-served")}</th>
+                            <th scope="col">{words(w, "jn-act-col-average")}</th>
+                            <th scope="col">{words(w, "jn-calls-col-longest")}</th>
+                        </tr>
+                    </thead>
+                    <tbody><For each=approach_rows key=|t| *t children=approach_row/></tbody>
+                </DataTable>
             }
         })
     };
@@ -2372,19 +2357,15 @@ struct Table {
 fn hour_table(w: Watch, t: Table, body: impl IntoView + 'static) -> impl IntoView {
     let (section, part) = (t.section, t.part);
     let caption_id = format!("{section}-{part}-caption");
-    let named_by = caption_id.clone();
     let id = t.named.then(|| format!("{section}-{part}"));
     let heads = t.heads.iter().map(|&k| view! { <th scope="col">{words(w, k)}</th> }).collect_view();
     view! {
-        <div class="calls-table" role="region" tabindex="0" aria-labelledby=named_by>
-            <table class="nt" id=id>
-                <caption id=caption_id>{words(w, t.caption)}</caption>
-                <thead>
-                    <tr>{heads}</tr>
-                </thead>
-                <tbody>{body}</tbody>
-            </table>
-        </div>
+        <DataTable id=caption_id caption=words(w, t.caption) attr:id=id>
+            <thead>
+                <tr>{heads}</tr>
+            </thead>
+            <tbody>{body}</tbody>
+        </DataTable>
     }
 }
 

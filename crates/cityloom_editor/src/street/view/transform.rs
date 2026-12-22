@@ -8,6 +8,7 @@
 
 use std::rc::Rc;
 
+use design_system_cityloom::EmptyState;
 use leptos::prelude::*;
 
 use crate::shared::atlas::name_key;
@@ -139,7 +140,7 @@ fn tabs_markup(w: SheetWatch, choices: &TransformChoices, state: RwSignal<Dialog
                     type="button"
                     role="tab"
                     id=format!("transform-tab-{}", group_id(g))
-                    class="transform-tab"
+                    class="tab-list__tab transform-tab"
                     aria-selected=move || selected().to_string()
                     aria-controls="transform-panel"
                     tabindex=move || if selected() { "0" } else { "-1" }
@@ -296,7 +297,8 @@ fn figure(i18n: &I18n, caption: &'static str, prefix: &str, svg: IsoSvg, alt: St
 pub fn preview_markup(w: SheetWatch, shown: Option<(Choice, Rc<Preview>)>) -> AnyView {
     let i18n = w.i18n();
     let Some((c, preview)) = shown else {
-        return view! { <p class="transform-empty">{i18n.tr("transform-preview-empty", &Args::new())}</p> }.into_any();
+        let choose = i18n.tr("transform-preview-empty", &Args::new());
+        return view! { <EmptyState><p>{choose}</p></EmptyState> }.into_any();
     };
     let units = w.units();
     let Preview { before, outcome } = Preview::clone(&preview);
@@ -482,7 +484,7 @@ pub fn TransformDialog(vm: Rc<StreetVm>) -> impl IntoView {
             <div class="transform-body">
                 <div
                     id="transform-groups"
-                    class="transform-groups"
+                    class="tab-list tab-list--vertical transform-groups"
                     role="tablist"
                     aria-orientation="vertical"
                     aria-labelledby="transform-dialog-h"

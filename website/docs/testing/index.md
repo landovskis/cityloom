@@ -177,9 +177,6 @@ of the gap's issue.
 - **A new colour pair for text or a control**
   - The editors' danger buttons (`--danger` in `web/editor.css`), and the focus ring of the map's attribution links
     (`--attrib-ring` in `web/app.css`). Level: guard. CLM-97.
-- **Only the browser tests reach these**: the browser side of the ports
-  - Share page (`copy_text` in `shared/platform.rs`): the clipboard, which its Copy link button uses. Level:
-    integration tier. CLM-98.
 
 ### Other limits and risks
 

@@ -188,9 +188,6 @@ ne couvre, ce palier et le numéro de son billet.
 - **Une nouvelle paire de couleurs pour du texte ou une commande**
   - Les boutons `danger` des éditeurs (`--danger` dans `web/editor.css`), et l’anneau de focus des liens d’attribution
     de la carte (`--attrib-ring` dans `web/app.css`). Palier : garde. CLM-97.
-- **Seuls les tests dans le navigateur atteignent ce qui suit** : le côté navigateur des ports
-  - Page de partage (`copy_text` dans `shared/platform.rs`) : le presse-papiers, dont se sert son bouton Copier le
-    lien. Palier : niveau d’intégration. CLM-98.
 
 ### Autres limites et risques
 

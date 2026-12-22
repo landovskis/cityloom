@@ -31,9 +31,9 @@
       <a href="about.html" data-i18n="ui-nav-about">About</a>
     </nav>
     <div class="top-end">
-      <div class="account">
+      <div class="account menu-button">
         <button type="button" id="account-btn" class="btn quiet" aria-expanded="false" aria-controls="account-menu"><svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2.5 5h11M2.5 11h11"/><circle cx="6" cy="5" r="1.6"/><circle cx="10.5" cy="11" r="1.6"/></svg><span id="account-btn-label"></span></button>
-        <div id="account-menu" class="menu" hidden>
+        <div id="account-menu" class="menu-button__panel menu-button__panel--end" role="group" aria-labelledby="account-btn" tabindex="-1" hidden>
           <p class="menu-h" id="account-heading"></p>
           <div class="menu-row">
             <span id="units-label" data-i18n="ui-units">Units</span>
@@ -63,7 +63,7 @@
           <p class="menu-foot"><a href="credits.html" data-i18n="ui-credits">Credits</a></p>
         </div>
       </div>
-      <div id="session-slot" class="session"></div>
+      <div id="session-slot" class="session menu-button"></div>
     </div>
   </header>
 

@@ -54,7 +54,7 @@ pub fn AddMenu(vm: Rc<StreetVm>) -> impl IntoView {
     };
     let keys = move |e: KeyboardEvent| {
         let Some(m) = menu.get_untracked() else { return };
-        let (tabs, items) = (all_in(&m, ".add-topic"), parts.items());
+        let (tabs, items) = (all_in(&m, "[role=tab]"), parts.items());
         let active = document().active_element();
         let is = |el: &HtmlElement| active.as_ref() == Some(el.unchecked_ref::<leptos::web_sys::Element>());
         let at = if search.get_untracked().is_some_and(|s| is(&s)) {
@@ -133,7 +133,7 @@ pub fn AddMenu(vm: Rc<StreetVm>) -> impl IntoView {
                 <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 8h10M8 3v10"/></svg>
                 {say(w, "add-button")}
             </button>
-            <div id="add-menu" class="menu add-menu" hidden=move || !open.get() node_ref=menu on:keydown=keys on:focusout=focus_out>
+            <div id="add-menu" class="menu-button__panel add-menu" hidden=move || !open.get() node_ref=menu on:keydown=keys on:focusout=focus_out>
                 <p class="menu-h">{say(w, "add-button")}</p>
                 <label class="sr-only" for="add-search">{say(w, "add-search-label")}</label>
                 <input
@@ -189,7 +189,7 @@ fn topics(w: SheetWatch, parts: MenuParts, topic: RwSignal<Topic>, narrow: RwSig
                 <button
                     type="button"
                     role="tab"
-                    class="add-topic"
+                    class="tab-list__tab"
                     id=format!("add-topic-{}", t.id())
                     aria-selected=move || (topic.get() == t).to_string()
                     tabindex=move || if topic.get() == t { "0" } else { "-1" }
@@ -203,7 +203,8 @@ fn topics(w: SheetWatch, parts: MenuParts, topic: RwSignal<Topic>, narrow: RwSig
         .collect_view();
     view! {
         <div
-            class="add-topics"
+            class="tab-list add-topics"
+            class:tab-list--vertical=move || !narrow.get()
             role="tablist"
             aria-orientation=move || if narrow.get() { "horizontal" } else { "vertical" }
             aria-label=say(w, "add-topics-label")

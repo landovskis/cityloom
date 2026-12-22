@@ -13,6 +13,7 @@ mod tests;
 
 use std::rc::Rc;
 
+use design_system_cityloom::{Notice, NoticeTone};
 use leptos::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use leptos::wasm_bindgen::JsCast;
@@ -298,18 +299,25 @@ pub fn ReportNotice(vm: Rc<MapVm>) -> impl IntoView {
             vm.with(|v| v.report_failed())
                 .then(|| {
                     view! {
-                        <p id="report-notice" class="fit bad report-notice" role="status">
+                        <Notice
+                            tone=NoticeTone::Warning
+                            attr:id="report-notice"
+                            actions=move || {
+                                view! {
+                                    <button
+                                        type="button"
+                                        id="report-notice-close"
+                                        class="report-notice-close"
+                                        aria-label=word(vm, "map-report-dismiss")
+                                        on:click=move |_| vm.with(|v| v.dismiss_report_notice())
+                                    >
+                                        <span aria-hidden="true">"\u{d7}"</span>
+                                    </button>
+                                }
+                            }
+                        >
                             {word(vm, "map-report-failed")}
-                            <button
-                                type="button"
-                                id="report-notice-close"
-                                class="report-notice-close"
-                                aria-label=word(vm, "map-report-dismiss")
-                                on:click=move |_| vm.with(|v| v.dismiss_report_notice())
-                            >
-                                <span aria-hidden="true">"\u{d7}"</span>
-                            </button>
-                        </p>
+                        </Notice>
                     }
                 })
         }}

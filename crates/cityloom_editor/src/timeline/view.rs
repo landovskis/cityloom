@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::Confirm;
+use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, TextInput};
 use leptos::prelude::*;
 
 use crate::timeline::vm::{Comparison, Row, TimelineVm};
@@ -11,6 +11,11 @@ type Vm = StoredValue<Rc<TimelineVm>, LocalStorage>;
 
 fn word(vm: Vm, key: &'static str) -> String {
     vm.with_value(|v| v.word(key))
+}
+
+/// A word that follows a switch of language.
+fn words(vm: Vm, key: &'static str) -> Signal<String> {
+    Signal::derive(move || word(vm, key))
 }
 
 /// The id of an element of the row of milestone `id` (ids are `m-` and hex digits or `m<n>`, safe in an id).
@@ -56,7 +61,7 @@ fn question(vm: Vm, ask: Ask, text: fn(&TimelineVm) -> Option<String>, no: fn(&T
     view! {
         <Confirm labelled_by=ask.question_id on_escape=Callback::new(move |_| vm.with_value(|v| no(v)))>
             <p id=ask.question_id>{move || vm.with_value(|v| text(v))}</p>
-            <div class="timeline-buttons">
+            <ConfirmActions>
                 <button type="button" id=ask.safe_id class="btn" on:click=move |_| vm.with_value(|v| no(v))>
                     {move || word(vm, "timeline-cancel")}
                 </button>
@@ -65,7 +70,7 @@ fn question(vm: Vm, ask: Ask, text: fn(&TimelineVm) -> Option<String>, no: fn(&T
                 }>
                     {move || word(vm, ask.yes_key)}
                 </button>
-            </div>
+            </ConfirmActions>
         </Confirm>
     }
 }
@@ -188,7 +193,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
 /// The form that saves the work now as a milestone.
 fn create_form(vm: Vm) -> impl IntoView {
     let field = NodeRef::<leptos::html::Input>::new();
-    let invalid = move || vm.with_value(|v| v.create_error()).is_some();
+    let error = Signal::derive(move || vm.with_value(|v| v.create_error()));
     view! {
         <form
             class="timeline-create"
@@ -202,19 +207,9 @@ fn create_form(vm: Vm) -> impl IntoView {
             }
         >
             <h2 id="timeline-create-heading">{move || word(vm, "timeline-create-heading")}</h2>
-            <div class="timeline-field">
-                <label for="timeline-name">{move || word(vm, "timeline-create-name")}</label>
-                <input
-                    id="timeline-name"
-                    type="text"
-                    autocomplete="off"
-                    node_ref=field
-                    aria-invalid=move || if invalid() { "true" } else { "false" }
-                    aria-describedby="timeline-create-hint timeline-create-error"
-                />
-            </div>
-            <p id="timeline-create-hint" class="timeline-hint">{move || word(vm, "timeline-create-hint")}</p>
-            <p id="timeline-create-error" class="timeline-error">{move || vm.with_value(|v| v.create_error())}</p>
+            <FormField id="timeline-name" label=words(vm, "timeline-create-name") hint=words(vm, "timeline-create-hint") error=error>
+                <TextInput {..} node_ref=field autocomplete="off"/>
+            </FormField>
             <button type="submit" class="btn timeline-create-go">{move || word(vm, "timeline-create-submit")}</button>
         </form>
     }
@@ -238,7 +233,7 @@ pub fn TimelineView(vm: Rc<TimelineVm>) -> impl IntoView {
         {move || {
             let rows = vm.with_value(|v| v.rows());
             if rows.is_empty() {
-                view! { <p class="timeline-empty">{move || word(vm, "timeline-empty")}</p> }.into_any()
+                view! { <EmptyState><p>{move || word(vm, "timeline-empty")}</p></EmptyState> }.into_any()
             } else {
                 view! {
                     <h2 id="timeline-list-heading">{move || word(vm, "timeline-list-heading")}</h2>

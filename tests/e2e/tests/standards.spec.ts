@@ -165,12 +165,20 @@ test.describe("standards profiles on the street page", () => {
     // Removing asks first; the built-in standards are back when the profile in force goes.
     await page.locator("#standards-in-force").selectOption({ label: "City of Y" });
     await page.locator("[id^=standards-remove-]").filter({ hasText: "Remove" }).last().click();
-    await expect(page.locator(".standards-ask")).toContainText('Remove the profile "City of Y"?');
+    await expect(page.locator("#standards-list .confirm")).toContainText('Remove the profile "City of Y"?');
+    // Focus goes to the safe answer; Escape answers no, does nothing else on the page, and gives the focus back.
+    await expect(page.locator("#standards-remove-no")).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(page.locator("#standards-list .confirm")).toHaveCount(0);
+    await expect(page.locator("[id^=standards-remove-]").filter({ hasText: "Remove" }).last()).toBeFocused();
+    await expect(page.locator("#standards-list li")).toHaveCount(2);
+    await page.locator("[id^=standards-remove-]").filter({ hasText: "Remove" }).last().click();
     await page.locator("#standards-remove-no").click();
     await expect(page.locator("#standards-list li")).toHaveCount(2);
     await page.locator("[id^=standards-remove-]").filter({ hasText: "Remove" }).last().click();
     await page.locator("#standards-remove-yes").click();
     await expect(page.locator("#standards-list li")).toHaveCount(1);
+    await expect(page.locator("#standards-manage")).toBeFocused();
     await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
     await page.locator("#t-checks").click();
     await expect(page.locator("#checks .check-standard")).toHaveCount(0);

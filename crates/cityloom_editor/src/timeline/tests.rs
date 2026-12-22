@@ -291,7 +291,7 @@ mod view {
         assert!(page.contains("No milestones yet"), "{page}");
         assert_eq!(count(&page, "<form"), 1);
         assert!(page.contains("class=\"timeline-back\"") && page.contains("Back to the map"), "{page}");
-        assert!(page.contains("aria-invalid=\"false\""), "{page}");
+        assert!(!page.contains("aria-invalid"), "nothing is wrong yet: {page}");
         assert!(page.contains("id=\"timeline-heading\"") && page.contains("tabindex=\"-1\""), "{page}");
     }
 

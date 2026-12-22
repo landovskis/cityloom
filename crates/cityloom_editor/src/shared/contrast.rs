@@ -443,17 +443,21 @@ mod tests {
     }
 
     #[test]
-    fn the_add_menu_s_chosen_topic_is_bold_ink_on_the_fill_with_an_accent_bar_in_both_themes() {
-        let (app, editor) = (app_css(), editor_css());
+    fn a_tab_reads_on_its_track_and_the_chosen_one_on_its_own_ground_in_both_themes() {
+        let app = app_css();
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
-        // Marked by more than colour: bold, a fill and a bar on its leading edge.
-        let chosen = rule(editor, ".add-topic[aria-selected=\"true\"]");
-        assert!(chosen.contains("font-weight: 700;") && chosen.contains("background: var(--fill);") && chosen.contains("var(--accent)"), "{chosen}");
-        assert!(chosen.contains("color: var(--ink);"), "{chosen}");
+        // The design system's tabs under CityLoom's tokens (the notes, the add menu's topics, the Transform groups).
+        for (token, value) in
+            [("--tabs-bg", "var(--fill)"), ("--tab-color", "var(--ink-2)"), ("--tab-current", "var(--accent)"), ("--tab-current-bg", "var(--panel)")]
+        {
+            assert!(app.contains(&format!("{token}: {value};")), "{token}");
+        }
         for (theme, i) in [("light", 0), ("dark", 1)] {
-            let (ink, accent, fill) = (pick(&token(app, "ink"), i), pick(&token(app, "accent"), i), pick(&token(app, "fill"), i));
-            assert!(contrast(&ink, &fill) >= 4.5, "ink on the fill {theme}: {:.2}", contrast(&ink, &fill));
-            assert!(contrast(&accent, &fill) >= 3.0, "the bar on the fill {theme}: {:.2}", contrast(&accent, &fill));
+            for (ink, ground) in [("ink-2", "fill"), ("accent", "panel"), ("ink-2", "panel")] {
+                let (ink_colour, ground_colour) = (pick(&token(app, ink), i), pick(&token(app, ground), i));
+                let ratio = contrast(&ink_colour, &ground_colour);
+                assert!(ratio >= 4.5, "{ink} on {ground} {theme}: {ratio:.2}");
+            }
         }
     }
 
@@ -593,8 +597,8 @@ mod tests {
         let app = app_css();
         // It floats over the map, so its translucent dark wash is laid on the panel's colour, not on whatever is under it.
         let notice = rule(app, ".shell-notice");
-        assert!(notice.contains("background: linear-gradient(var(--warn-wash), var(--warn-wash)), var(--panel);"), "{notice}");
-        assert!(notice.contains("color: var(--warn);"), "{notice}");
+        assert!(notice.contains("background: var(--panel);"), "{notice}");
+        assert!(app.contains("--notice-warning-bg: var(--warn-wash);"), "the shared notice's warning is on CityLoom's wash");
         // A fork that failed (#223) is said in the same colours, inside the fork's accent notice, so it reads as a failure.
         let failed = rule(app, ".fork-notice .fork-error");
         assert!(failed.contains("background: linear-gradient(var(--warn-wash), var(--warn-wash)), var(--panel);"), "{failed}");
@@ -648,8 +652,8 @@ mod tests {
         assert!(rule(home, ".project-open").contains("color: var(--accent);"));
         assert!(rule(home, ".project-meta").contains("color: var(--ink-2);"));
         assert!(rule(home, ".project-error").contains("color: var(--warn);"));
-        assert!(rule(home, ".project-notice").contains("background: var(--warn-wash);") && rule(home, ".project-notice").contains("color: var(--ink);"));
-        assert!(rule(home, ".project-rename input").contains("border: 1.5px solid var(--field-line);"));
+        // The fields, the notice and the question are the design system's, on CityLoom's tokens.
+        assert!(app.contains("--field-error: var(--warn);") && app.contains("--notice-warning-bg: var(--warn-wash);"));
         assert!(rule(home, ".btn.danger").contains("border-color: var(--danger);"));
         assert!(rule(home, ".project-create-go").contains("color: var(--accent-ink);"));
     }
@@ -732,7 +736,7 @@ mod tests {
             assert!(contrast(&ink, &panel) >= 4.5, "ink (the Delete answer's words) on panel {theme}: {:.2}", contrast(&ink, &panel));
         }
         assert!(rule(share, ".btn.danger").contains("border-color: var(--danger);"));
-        assert!(rule(share, "\n.confirm").contains("background: var(--warn-wash);"));
+        assert!(app.contains("--notice-warning-bg: var(--warn-wash);"), "the design system's question is on the wash");
     }
 
     /// The inspector's Remove (`.insp-actions .btn.danger`) is the danger colour as text on the panel and, under the

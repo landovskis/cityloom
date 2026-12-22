@@ -884,7 +884,7 @@ fn the_section_has_labelled_buttons_and_shows_the_question_and_the_result() {
     assert!(done.contains("id=\"archive-result\"") && done.contains("tabindex=\"-1\"") && done.contains("Import finished"));
     assert!(!done.contains("archive-confirm"));
     vm.import_text("nope");
-    assert!(section(&vm).contains("archive-error"));
+    assert!(section(&vm).contains("notice--error"));
 }
 
 #[test]

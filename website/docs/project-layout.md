@@ -57,7 +57,7 @@ The workspace has seven crates, all in `crates/`. Those that run in the browser 
 | Crate                 | Runs in                   | What it is                                                                                                                                                                                                                                                   |
 | --------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `cityloom_editor`     | The browser               | The editor: every page's logic and views. Its `Cargo.toml` holds the product's version, which the batch that merges a change to the app raises.                                                                                                              |
-| `cityloom_ui`         | The browser               | The controls the editor's pages share: the radio group, the stepper and its number field, the section of the details and the question asked before something is done. It holds no wording and uses no other crate of the workspace.                          |
+| `cityloom_ui`         | The browser               | The controls the editor's pages share: the radio group, the stepper and its number field, and the section of the details. It holds no wording and uses no other crate of the workspace.                                                                      |
 | `cityloom_model`      | Browser, builder          | The plain street network that `citymodel_builder` produces and the editor reads (serde only).                                                                                                                                                                |
 | `cityloom_report`     | The browser               | The design-review report as plain data (serde only). The editor fills it and hands it to the PDF writer.                                                                                                                                                     |
 | `cityloom_report_pdf` | The browser               | The PDF writer. It is a module of its own, `web/pkg/cityloom_report_pdf*`, that `web/report.js` loads the first time a report is asked for, so its large dependency (krilla) stays out of the editor's module. The build fails if the editor links it.       |
@@ -99,8 +99,8 @@ slices, `street/`, `junction/` and `map/`, each layer has a folder of its own: `
 - `i18n_guard.rs`: a test that fails when a translated file holds wording of its own instead of a message.
 - `layout_guard.rs`: a test that fails when a file is left at the root of `street/`, `junction/` or `map/` instead of in
   one of its layers.
-- `ui_guard.rs`: a test that fails when a slice draws its own radio group, stepper, headed section of the details or
-  question instead of `cityloom_ui`'s.
+- `ui_guard.rs`: a test that fails when a slice draws its own radio group, stepper or headed section of the details
+  instead of `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
 - `atlas_contract.rs`: a test that keeps what is built and the Atlas table's list of measures in step.
 
 ## `web/`
@@ -125,7 +125,7 @@ The page scripts are start-up glue: they load the WebAssembly module and call it
 - `boot.js`: the message shown when a page's code cannot be loaded or started. It is the one script outside `v/<build>/`.
 - `city.js`: reads which place a page was opened for from its address (`?street=7`, `?junction=3`).
 - `report.js`: loads the PDF writer and its fonts the first time a report is asked for.
-- `design-system/`: what the pages load of the [design system](https://github.com/landovskis/design-system), vendored at the release `design_system_cityloom` pins in `crates/cityloom_editor/Cargo.toml`: `forge.css` (the shared site header and loader), `cityloom.css` and `cityloom-editor.css` (the CityLoom brand: the colour tokens, light and dark, the shadows, radii and layout sizes) and `fonts/` (Overpass and Overpass Mono, with their licences). Every page sets `data-brand="cityloom"` on `<html>` and loads `fonts/cityloom.css`, `forge.css` and `cityloom.css`, in that order, before `app.css`; the street, junction and comparison pages load `cityloom-editor.css` (the editors' own tokens) between `app.css` and `editor.css`. `scripts/sync-design-system.sh` updates them all.
+- `design-system/`: what the pages load of the [design system](https://github.com/landovskis/design-system), vendored at the release `design_system_cityloom` pins in `crates/cityloom_editor/Cargo.toml`: `forge.css` (the shared site header, loader, form fields, notices, empty states, questions, tabs, scrolling tables, menus and copy button), `cityloom.css` and `cityloom-editor.css` (the CityLoom brand: the colour tokens, light and dark, the shadows, radii and layout sizes) and `fonts/` (Overpass and Overpass Mono, with their licences). Every page sets `data-brand="cityloom"` on `<html>` and loads `fonts/cityloom.css`, `forge.css` and `cityloom.css`, in that order, before `app.css`; the street, junction and comparison pages load `cityloom-editor.css` (the editors' own tokens) between `app.css` and `editor.css`. `scripts/sync-design-system.sh` updates them all.
 - `app.css` (every page), `editor.css` (the street and junction editors), `home.css` (home and About), and
   `about.css`, `account.css`, `compare.css` and `timeline.css` for their pages. The map page uses MapLibre's stylesheet from
   `vendor/`.

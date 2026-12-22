@@ -79,6 +79,13 @@ test("a place that differs is not replaced until the person chooses", async ({ p
   await expect(other.locator("#archive-keep")).toBeFocused();
   expect(await edits(other)).toBe(mine);
 
+  // Escape answers as Cancel does, and focus goes back to Import.
+  await other.keyboard.press("Escape");
+  await expect(other.locator("#archive-confirm")).toHaveCount(0);
+  await expect(other.locator("#archive-result")).toContainText("Nothing on this device was changed");
+  expect(await edits(other)).toBe(mine);
+
+  await importFile(other, name, text);
   await other.locator("#archive-cancel").click();
   await expect(other.locator("#archive-result")).toContainText("Nothing on this device was changed");
   expect(await edits(other)).toBe(mine);
