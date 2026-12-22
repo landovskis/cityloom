@@ -638,7 +638,7 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
     assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::PLANS_VERSION);
     // a street with the sources of its pieces needs version 25
-    let sourced = json!({"street": {"sourced": true}, "import": 11});
+    let sourced = json!({"street": {"pieces_sourced": true}, "import": 11});
     let doc = json!({"version": 25, "streets": {"w1~n2~n3": sourced}, "junctions": {}});
     let b = device();
     let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();

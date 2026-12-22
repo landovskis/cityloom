@@ -179,7 +179,7 @@ erDiagram
     ZoneEnd from_end "First or Last"
     i32 length_mm "optional"
     Speed speed "kept as speed_kmh"
-    bool sourced "pieces read with their source"
+    bool pieces_sourced "pieces read with their source"
   }
   Segment {
     u32 uid
@@ -279,7 +279,7 @@ erDiagram
   its pieces in order. `next_uid` is above the uid of every piece of every section (`Street::is_sound`). `source` holds
   the OpenStreetMap ways it was made from. `from_end` and `length_mm` say which end the positions along the street are
   measured from and the length they were drawn against; they are written only with zones or with something placed
-  along the street. `sourced` says that its pieces were read with the OpenStreetMap they came from, so that a piece
+  along the street. `pieces_sourced` says that its pieces were read with the OpenStreetMap they came from, so that a piece
   without a `source` was added since.
 - `Segment` (`street/segment.rs`): a piece of a section. `kind`, `material`, `curb` and `direction` are indices into the
   catalogue's `KINDS`, `MATERIALS`, `CURBS` and `DIRECTIONS`. `tram` says that a transit lane carries trams rather than
@@ -554,7 +554,7 @@ The network and the edits document each have a version:
   7, `CURB_VERSION` 8, `STOP_VERSION` 9, `SIGNAL_VERSION` 10, `GREEN_VERSION` 11, `CALMING_VERSION` 12,
   `ZONE_SPEED_VERSION` 13, `CHICANE_VERSION` 14, `FILTER_VERSION` 15, `SCENARIO_VERSION` 16, `IMPORT_STAMP_VERSION` 17,
   `CALLS_VERSION` 18, `DETECTION_VERSION` 19, `ACTUATION_VERSION` 20, `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22,
-  `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24 and `SOURCE_VERSION` 25 (a street marked `sourced`, or a piece with its
+  `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24 and `SOURCE_VERSION` 25 (a street marked `pieces_sourced`, or a piece with its
   OpenStreetMap `source`). The document is written at the version its content needs
   (`Edits::written_version`), so a build that does not know a feature leaves alone a document that holds it. Versions
   4 to `NEWEST` are read; a newer document is neither read nor written over.

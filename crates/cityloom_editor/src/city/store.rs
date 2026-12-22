@@ -577,14 +577,14 @@ mod tests {
             tracks: Vec::new(),
         };
         let mut edited = narrowed(&store, 1);
-        edited.sourced = true;
+        edited.pieces_sourced = true;
         for piece in &mut edited.segments {
             piece.source = Some(PieceSource { kind: piece.kind, ..source.clone() });
         }
         assert!(store.write_street(1, edited.clone()));
         assert!(storage.recall(EDITS_KEY).unwrap().contains(&format!("\"version\":{}", edits::SOURCE_VERSION)), "a sourced record is the source version");
         let back = store.open().street_editor(1, 0).unwrap().snapshot();
-        assert!(back.sourced);
+        assert!(back.pieces_sourced);
         assert_eq!(back.segments[0].source, edited.segments[0].source, "the edited piece's source is the imported one");
         assert_eq!(back, edited);
     }

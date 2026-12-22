@@ -152,7 +152,7 @@ impl Layout {
                     name: Some(r.name.clone()),
                     source: refs(&r.provenance),
                     speed: Speed::from_kmh(r.base_speed_kmh()),
-                    sourced: true,
+                    pieces_sourced: true,
                     ..Street::imported(class, side, &pieces)
                 };
                 give_sources(&mut section.segments, piece_sources(r, r.base_lanes(), &network.ways));
@@ -836,7 +836,7 @@ mod tests {
     fn an_imported_street_is_read_with_sources_and_each_piece_names_its_lanes_and_ways() {
         use cityloom_model::street::RoadSide;
         let street = section_of(&crossing_with_ways());
-        assert!(street.sourced);
+        assert!(street.pieces_sourced);
         assert_eq!(street.segments.len(), 4);
         assert!(street.segments.iter().all(|s| s.source.is_some()));
         let sidewalk = street.segments[0].source.as_ref().unwrap();
@@ -867,8 +867,8 @@ mod tests {
         let uid = city.view(0).edges[0].uid;
         // as a document before sources keeps it: no source on any piece, not sourced
         let mut kept = city.street_editor(uid, 0).unwrap().snapshot();
-        assert!(kept.sourced);
-        kept.sourced = false;
+        assert!(kept.pieces_sourced);
+        kept.pieces_sourced = false;
         kept.segments.iter_mut().for_each(|s| s.source = None);
         assert!(city.keep_street(uid, kept.clone()));
         let view = city.view(0);
@@ -923,7 +923,7 @@ mod tests {
             lanes: vec![on_ways(&[1], lane(LaneKind::Driving, Direction::Backward, 3.4)), on_ways(&[1], lane(LaneKind::Driving, Direction::Forward, 3.4))],
         };
         let street = section_of(&two_way_road(vec![first, second]));
-        assert!(street.sourced);
+        assert!(street.pieces_sourced);
         let ways = |segments: &[crate::street::model::Segment]| -> Vec<Vec<i64>> {
             segments.iter().map(|s| s.source.as_ref().expect("a source").ways.iter().map(|w| w.id).collect()).collect()
         };

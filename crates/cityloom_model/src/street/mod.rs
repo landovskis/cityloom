@@ -78,7 +78,7 @@ pub struct Street {
     pub green: Vec<Green>,
     /// Whether its pieces were read with what OpenStreetMap they came from, in `Segment::source`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub sourced: bool,
+    pub pieces_sourced: bool,
 }
 
 /// The class a street has, and the one it had before it became pedestrian, given whether it has a motor piece.
@@ -119,10 +119,10 @@ pub struct Window {
 }
 
 impl Street {
-    /// The street without what says what it was read from: `sourced` and each piece's `source`.
+    /// The street without what says what it was read from: `pieces_sourced` and each piece's `source`.
     pub fn without_sources(&self) -> Street {
         let mut street = self.clone();
-        street.sourced = false;
+        street.pieces_sourced = false;
         let own = street.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten();
         street.segments.iter_mut().chain(own).for_each(|s| s.source = None);
         street
@@ -266,7 +266,7 @@ mod tests {
             stops: Vec::new(),
             calming: Vec::new(),
             green: Vec::new(),
-            sourced: false,
+            pieces_sourced: false,
         }
     }
 
@@ -291,13 +291,13 @@ mod tests {
     #[test]
     fn a_street_not_read_with_sources_writes_no_sourced() {
         let mut json = serde_json::to_value(plain()).unwrap();
-        assert!(json.get("sourced").is_none(), "{json}");
-        assert!(!serde_json::from_value::<Street>(json.clone()).unwrap().sourced);
+        assert!(json.get("pieces_sourced").is_none(), "{json}");
+        assert!(!serde_json::from_value::<Street>(json.clone()).unwrap().pieces_sourced);
         let mut street = plain();
-        street.sourced = true;
+        street.pieces_sourced = true;
         json = serde_json::to_value(&street).unwrap();
-        assert_eq!(json["sourced"], true);
-        assert!(serde_json::from_value::<Street>(json).unwrap().sourced);
+        assert_eq!(json["pieces_sourced"], true);
+        assert!(serde_json::from_value::<Street>(json).unwrap().pieces_sourced);
     }
 
     #[test]

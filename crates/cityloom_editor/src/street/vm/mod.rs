@@ -1941,7 +1941,7 @@ mod tests {
         let store = CityStore::sample(ports.storage.clone());
         let edge = store.open().view(0).edges[0].uid;
         let mut street = store.open().street_editor(edge, 0).unwrap().snapshot();
-        street.sourced = true;
+        street.pieces_sourced = true;
         for piece in &mut street.segments {
             piece.source = Some(PieceSource {
                 kind: piece.kind,
@@ -2016,7 +2016,7 @@ mod tests {
         // the city's street as a document before sources kept it: no source on any piece, not sourced
         let edge = binding_edge(&binding);
         let street = binding.store.open().street_editor(edge, 0).unwrap().snapshot();
-        assert!(!street.sourced && street.segments.iter().all(|p| p.source.is_none()));
+        assert!(!street.pieces_sourced && street.segments.iter().all(|p| p.source.is_none()));
         assert!(binding.store.write_street(edge, street));
         let uids: Vec<u32> = r.vm.view_now().segments.iter().map(|s| s.uid).collect();
         assert!(uids.iter().all(|&u| r.vm.osm_source(u) == Some(OsmSource::SavedBefore)));
@@ -2024,7 +2024,7 @@ mod tests {
         r.vm.flush();
         assert!(uids.iter().all(|&u| r.vm.osm_source(u) == Some(OsmSource::SavedBefore)), "also after an edit is kept");
         let kept = binding.store.open().street_editor(edge, 0).unwrap().snapshot();
-        assert!(!kept.sourced);
+        assert!(!kept.pieces_sourced);
     }
 
     fn binding_edge(binding: &CityBinding) -> u32 {

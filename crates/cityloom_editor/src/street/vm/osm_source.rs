@@ -82,7 +82,7 @@ fn windows(variants: &[Variant]) -> Vec<(i32, i32, usize, Option<usize>, Option<
 /// What the section says of `segment`, a piece of `street`'s section shown, given the ways the kept network holds.
 pub fn osm_source(segment: &Segment, street: &Street, ways: &[SourceWay]) -> OsmSource {
     let Some(source) = &segment.source else {
-        return if street.sourced { OsmSource::Added } else { OsmSource::SavedBefore };
+        return if street.pieces_sourced { OsmSource::Added } else { OsmSource::SavedBefore };
     };
     let read = read_of(source, ways);
     if segment.kind == source.kind
@@ -178,7 +178,7 @@ mod tests {
     }
 
     fn street(sourced: bool) -> Street {
-        Street { sourced, ..Street::sample(0, Side::Right) }
+        Street { pieces_sourced: sourced, ..Street::sample(0, Side::Right) }
     }
 
     fn bike_way() -> SourceWay {

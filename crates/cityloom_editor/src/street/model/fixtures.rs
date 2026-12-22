@@ -166,7 +166,7 @@ impl Editor {
             class: s.class,
             class_before: None,
             row_mm: s.row_mm,
-            sourced: false,
+            pieces_sourced: false,
             curb_move: None,
             stop_move: None,
             calming_move: None,

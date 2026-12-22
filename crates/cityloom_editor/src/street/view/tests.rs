@@ -3405,7 +3405,7 @@ fn sourced_street(locale: Locale, tags: Option<&[(&str, &str)]>, edit: impl FnOn
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let mut street = store.open().street_editor(edge, 0).unwrap().snapshot();
-    street.sourced = true;
+    street.pieces_sourced = true;
     for piece in &mut street.segments {
         piece.source = Some(PieceSource {
             kind: piece.kind,
