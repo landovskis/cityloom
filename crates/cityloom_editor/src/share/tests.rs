@@ -918,6 +918,23 @@ mod profile {
     }
 
     #[test]
+    fn a_shared_profile_is_one_a_fork_of_its_copy_takes() {
+        let shared = parse_and_validate(&shared_with(&Kept::Builtin)).unwrap();
+        for (key, _) in shared.documents() {
+            assert!(crate::project::copies::FORKED_KEYS.contains(&key), "{key} is shared but a fork leaves it out");
+        }
+    }
+
+    #[test]
+    fn a_profile_this_build_cannot_read_back_is_not_shared() {
+        for text in ["{damaged", r#"{"version": 9, "profile": "builtin"}"#] {
+            let (_, storage) = project_storage();
+            storage.remember(KEY, text);
+            assert_eq!(compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x"), Err(ShareError::Unusable), "{text}");
+        }
+    }
+
+    #[test]
     fn an_older_share_has_no_profile() {
         let shared = parse_and_validate(&share_text()).unwrap();
         assert_eq!(shared.standards, None);
