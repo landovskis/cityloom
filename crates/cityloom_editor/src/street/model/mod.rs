@@ -1002,9 +1002,13 @@ impl Editor {
         }
         if self.states.len() == 1 {
             let content = &mut self.states[0].content;
-            default_directions(&mut content.segments, side);
-            for own in content.zones.iter_mut().filter_map(|z| z.segments.as_mut()) {
-                default_directions(own, side);
+            let sections = std::iter::once(&mut content.segments).chain(content.zones.iter_mut().filter_map(|z| z.segments.as_mut()));
+            for segs in sections {
+                default_directions(segs, side);
+                // what each piece was read from is said for the side the street is on
+                for source in segs.iter_mut().filter_map(|s| s.source.as_mut()) {
+                    source.turn();
+                }
             }
         } else {
             // The side of the road is the street's, so every section is mirrored, not just the selected zone's.
@@ -1014,16 +1018,9 @@ impl Editor {
                 let sections = std::iter::once(&mut content.segments).chain(content.zones.iter_mut().filter_map(|z| z.segments.as_mut()));
                 for segs in sections {
                     for s in segs.iter_mut() {
-                        if let Some(d) = s.direction {
-                            s.direction = Some(1 - d);
-                            changed = true;
-                        }
-                        for v in &mut s.variants {
-                            if let Some(d) = v.direction {
-                                v.direction = Some(1 - d);
-                                changed = true;
-                            }
-                        }
+                        let before = s.clone();
+                        s.turn();
+                        changed |= *s != before;
                     }
                 }
                 changed

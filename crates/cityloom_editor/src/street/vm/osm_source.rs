@@ -420,6 +420,56 @@ mod tests {
         assert!(matches!(osm_source(p, &back, &[bike_way()]), OsmSource::AsRead(_)));
     }
 
+    /// A sidewalk and a travel lane each way, the traffic on the right, every piece read as it is; the lane going
+    /// away has `windows`.
+    fn two_way_street(windows: &[Variant]) -> Street {
+        let read = |uid: u32, kind: &str, width_mm: i32, direction: Option<usize>, windows: &[Variant]| {
+            let mut p = Segment::new(uid, kind_index(kind).unwrap(), width_mm);
+            p.direction = direction;
+            p.variants = windows.to_vec();
+            let kind = p.kind;
+            p.source = Some(PieceSource { kind, read_width_mm: width_mm, width_mm, direction, variants: p.variants.clone(), ..bike_source() });
+            p
+        };
+        let mut s = street(true);
+        s.segments = vec![read(1, "sidewalk", 2_000, None, &[]), read(2, "travel", 3_300, Some(1), &[]), read(3, "travel", 3_300, Some(0), windows)];
+        s.next_uid = 4;
+        s.row_mm = 8_600;
+        s.zones.clear();
+        s
+    }
+
+    #[test]
+    fn a_sourced_street_switched_to_a_left_hand_region_reads_as_imported() {
+        let uk = REGIONS.iter().position(|r| r.id == "united-kingdom").unwrap();
+        let reads_as_imported = |e: &Editor, uid: u32| {
+            let shown = e.snapshot();
+            let p = shown.segments.iter().find(|p| p.uid == uid).unwrap();
+            let o = osm_source(p, &shown, &[bike_way()]);
+            assert!(matches!(o, OsmSource::AsRead(_)), "piece {uid}: {o:?}");
+        };
+
+        // untouched: the lanes are laid out for the region
+        let s = two_way_street(&[]);
+        let mut e = Editor::from_street(&s, &s, 0);
+        assert!(e.set_region(uk));
+        assert_eq!(e.snapshot().segments[1].direction, Some(0), "the lanes changed sides");
+        for uid in 1..=3 {
+            reads_as_imported(&e, uid);
+        }
+
+        // edited, with a window read: the change of side is one more change, mirroring every piece
+        let s = two_way_street(&[morning()]);
+        let mut e = Editor::from_street(&s, &s, 0);
+        assert!(e.set_width(1, 2_100));
+        assert!(e.set_region(uk));
+        assert_eq!(e.snapshot().segments[2].variants[0].direction, Some(1), "the window changed sides");
+        reads_as_imported(&e, 2);
+        reads_as_imported(&e, 3);
+        assert!(e.undo());
+        reads_as_imported(&e, 3);
+    }
+
     #[test]
     fn a_reversed_street_s_unedited_piece_reads_as_imported() {
         let mut s = street(true);

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{Variant, piece_lanes, pieces};
+use super::{Variant, flip, piece_lanes, pieces};
 use crate::{BufferType, Direction, Lane, LaneKind, OsmRef, Road, SourceWay, WayRef};
 
 fn is_false(b: &bool) -> bool {
@@ -61,6 +61,16 @@ pub struct PieceSource {
     /// The ways of the tracks (cycle tracks, footways) the piece was read from.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tracks: Vec<WayRef>,
+}
+
+impl PieceSource {
+    /// Turns the directions it says the piece was read with the other way, its own and its windows'.
+    pub fn turn(&mut self) {
+        flip(&mut self.direction);
+        for v in &mut self.variants {
+            flip(&mut v.direction);
+        }
+    }
 }
 
 /// What each of `pieces(lanes)`, in order, was read from: the lanes of `lanes` it was made of (`piece_lanes`), the ways

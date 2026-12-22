@@ -70,16 +70,13 @@ pub fn valid_window(from_min: i32, to_min: i32) -> bool {
 
 impl Segment {
     /// Turns every direction the piece holds the other way: its own, its windows' and that of what it was read from.
-    pub(super) fn turn(&mut self) {
+    pub fn turn(&mut self) {
         flip(&mut self.direction);
         for v in &mut self.variants {
             flip(&mut v.direction);
         }
         if let Some(source) = &mut self.source {
-            flip(&mut source.direction);
-            for v in &mut source.variants {
-                flip(&mut v.direction);
-            }
+            source.turn();
         }
     }
 
