@@ -246,7 +246,7 @@ fn the_cli_parses_the_commands() {
 }
 
 #[test]
-fn tiles_writes_where_out_says_and_else_where_it_did() {
+fn tiles_takes_the_folder_to_write_to() {
     let parse = |args: &[&str]| Cli::try_parse_from(std::iter::once("citymodel_builder").chain(args.iter().copied())).unwrap();
     match parse(&["tiles", "montreal", "work", "--out", "/tmp/metro"]).command {
         Command::Tiles { out, .. } => assert_eq!(out, Some(PathBuf::from("/tmp/metro"))),
@@ -256,9 +256,6 @@ fn tiles_writes_where_out_says_and_else_where_it_did() {
         Command::Tiles { out, workdir, .. } => assert_eq!((out, workdir), (None, None)),
         other => panic!("{other:?}"),
     }
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).unwrap().to_path_buf();
-    assert_eq!(commands::tiles_out(None), root.join("web/data/metro"));
-    assert_eq!(commands::tiles_out(Some(PathBuf::from("/x/metro"))), PathBuf::from("/x/metro"));
 }
 
 /// The command the line `args` parses to, or clap's message.
@@ -314,15 +311,17 @@ fn tiles_run_takes_its_paths_from_the_city_unless_given() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     write_city(root, "testville", TESTVILLE);
-    let run = commands::tiles_run(root, "testville", None, None).unwrap_or_else(|e| panic!("{e}"));
+    let run = commands::tiles_run(root, "testville", None, None, None).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(run.city.id, "testville");
     assert_eq!(run.source, root.join("data/testville-latest.osm.pbf"));
     assert_eq!(run.work, root.join("data/metro-work/testville"));
+    assert_eq!(run.out, root.join("web/data/metro"));
 
     // a path given is made absolute: one handed to a tool must not start with `-`
-    let run = commands::tiles_run(root, "testville", Some("-q.osm.pbf".into()), Some("work".into())).unwrap_or_else(|e| panic!("{e}"));
+    let run = commands::tiles_run(root, "testville", Some("-q.osm.pbf".into()), Some("work".into()), Some("-o".into())).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(run.source, std::path::absolute("-q.osm.pbf").unwrap());
     assert_eq!(run.work, std::path::absolute("work").unwrap());
+    assert_eq!(run.out, std::path::absolute("-o").unwrap());
 }
 
 #[test]
@@ -331,7 +330,7 @@ fn tiles_run_lists_the_known_cities() {
     for id in ["beta", "alpha"] {
         write_city(dir.path(), id, &city_named(id));
     }
-    let error = commands::tiles_run(dir.path(), "nowhere", None, None).err().expect("a city that is not there is refused");
+    let error = commands::tiles_run(dir.path(), "nowhere", None, None, None).err().expect("a city that is not there is refused");
     assert_eq!(error, r#"no city "nowhere" in cities/ (known cities: alpha, beta)"#);
 }
 

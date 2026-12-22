@@ -21,6 +21,7 @@ pub fn montreal() -> City {
     City {
         id: "montreal".into(),
         extract_url: "http://127.0.0.1:1/quebec-latest.osm.pbf".into(),
+        tiles: "metro".into(),
         grid: CityGrid { west: -74.4, south: 45.2, tile_width: 0.0257, tile_height: 0.018, columns: 51, rows: 34 },
         margin: MONTREAL_MARGIN,
     }
@@ -53,9 +54,9 @@ pub fn write_city(root: &Path, id: &str, text: &str) -> PathBuf {
     path
 }
 
-/// `TESTVILLE` for another id, so with its own extract too.
+/// `TESTVILLE` for another id, so with its own extract and tiles folder too.
 pub fn city_named(id: &str) -> String {
-    TESTVILLE.replace("testville", id)
+    TESTVILLE.replace("testville", id).replace("\n[grid]", &format!("tiles = \"metro-{id}\"\n\n[grid]"))
 }
 
 /// A script named `name` in `dir` that appends its arguments, one invocation per line, to `dir/<name>.log` and then

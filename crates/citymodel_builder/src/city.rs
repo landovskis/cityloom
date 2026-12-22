@@ -14,6 +14,8 @@ use crate::tiles::{self, CityGrid, Margin};
 const CITIES: &str = "cities";
 /// A config's extension.
 const EXTENSION: &str = "toml";
+/// The folder, in `web/data`, of the tiles of a city whose config names none. Another city's is this, a hyphen and its id.
+const TILES: &str = "metro";
 /// The end of an extract's file name.
 const PBF: &str = ".osm.pbf";
 
@@ -24,8 +26,15 @@ pub struct City {
     /// The file's name, and the area name of its archive.
     pub id: String,
     pub extract_url: String,
+    /// The folder of its tiles in `web/data`, from which they are served: `metro`, or `metro-<id>`.
+    #[serde(default = "main_tiles")]
+    pub tiles: String,
     pub grid: CityGrid,
     pub margin: Margin,
+}
+
+fn main_tiles() -> String {
+    TILES.to_string()
 }
 
 impl City {
@@ -42,6 +51,11 @@ impl City {
     /// The folder of osmium's intermediate files.
     pub fn work(&self, root: &Path) -> PathBuf {
         root.join("data").join("metro-work").join(&self.id)
+    }
+
+    /// The folder its network tiles are written to.
+    pub fn metro(&self, root: &Path) -> PathBuf {
+        root.join("web/data").join(&self.tiles)
     }
 
     /// Where the archive is written.
@@ -125,6 +139,10 @@ pub fn load(root: &Path, id: &str) -> Result<City, String> {
     if let Some(fault) = url_fault(&city.extract_url) {
         return Err(said("extract_url", fault));
     }
+    let own = format!("{TILES}-{id}");
+    if city.tiles != TILES && city.tiles != own {
+        return Err(said("tiles", &format!("must be \"{TILES}\" or \"{own}\"")));
+    }
     if let Err(e) = tiles::check(&city.grid, &city.margin) {
         return Err(said(e.field, &e.reason));
     }
@@ -133,6 +151,10 @@ pub fn load(root: &Path, id: &str) -> Result<City, String> {
         let other_path = config(root, other);
         // a file that cannot be read as a city fails when it is prepared itself
         let Ok(them) = parse(&other_path) else { continue };
+        if them.tiles == city.tiles {
+            let reason = format!("is \"{}\", as in {}; one city's tiles would overwrite the other's", city.tiles, other_path.display());
+            return Err(said("tiles", &reason));
+        }
         if them.extract_url != city.extract_url && them.extract_name().eq_ignore_ascii_case(city.extract_name()) {
             let reason = format!(
                 "gives the extract name {}, as {} does from another address ({}); one would overwrite the other in data/",
