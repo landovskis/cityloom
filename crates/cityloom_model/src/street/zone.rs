@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{Segment, Speed, Street, flip};
+use super::{Segment, Speed, Street};
 
 /// One stretch of a street. It ends where the next one starts; the last ends at the street's length.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -49,9 +49,9 @@ pub struct ZoneFrame {
     pub from_end: ZoneEnd,
 }
 
-/// Whether two sections have the same pieces, ignoring their `uid`s.
+/// Whether two sections have the same pieces, ignoring their `uid`s and what they were read from (`Segment::bare`).
 pub fn same_pieces(a: &[Segment], b: &[Segment]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| Segment { uid: y.uid, ..x.clone() } == *y)
+    a.len() == b.len() && a.iter().zip(b).all(|(x, y)| x.bare() == y.bare())
 }
 
 /// Brings the zoning to its canonical form: zones sorted by start with the first at 0; a section equal to the
@@ -147,10 +147,7 @@ impl Street {
     /// Flips the lanes of every own section, as `for_side` does the base.
     pub(super) fn flip_zone_lanes(&mut self) {
         for seg in self.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten() {
-            flip(&mut seg.direction);
-            for v in &mut seg.variants {
-                flip(&mut v.direction);
-            }
+            seg.turn();
         }
     }
 

@@ -154,6 +154,7 @@ test.describe("the network checks on the map page", () => {
     await page.goto("/" + hrefOf(target.hot));
     // take every bike lane off the street
     const bikes = page.locator("#drawing .iso-piece:has(.k-bike)");
+    await expect(bikes).not.toHaveCount(0); // the street is drawn once the page has started
     for (let guard = 0; (await bikes.count()) > 0 && guard < 4; guard++) {
       // press a bike lane to select it, then take it away
       await bikes.first().locator(".k-bike").first().click({ force: true });

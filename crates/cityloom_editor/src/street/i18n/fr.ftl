@@ -94,7 +94,6 @@ check-access-ok = Une voie de { $amount } ou plus
 check-access-bad = Aucune voie de { $amount } ou plus
 check-passes = { " " }: réussite
 check-fails = { " " }: échec
-badge-fail = { " " }en échec
 failing =
     { $n ->
         [one] { $n } vérification échoue
@@ -905,3 +904,41 @@ src-figure-crossing-stage = Plus longue traversée en une étape
 src-figure-refuge-island = Largeur de l’îlot refuge
 src-figure-refuge-road = Largeur minimale de la chaussée pour un îlot refuge
 src-figure-junction-ramp = Rampe d’une traversée surélevée à une intersection
+claim-speed = La limite de vitesse passe de { $before } à { $after }.
+claim-no-limit = aucune limite
+claim-raised = Éléments surélevés : { $changes }.
+claim-raised-kind = { $kind } : { $before } avant, { $after } après
+claim-space = { $mode } : { $before } ({ $before_pct } %) avant, { $after } ({ $after_pct } %) après.
+claim-mode-walking = Espace pour la marche
+claim-mode-cycling = Espace pour le vélo
+claim-mode-transit = Espace pour le transport en commun
+claim-mode-driving = Espace pour la circulation automobile
+claim-mode-parking = Espace pour le stationnement
+claim-planting = Arbres : { $before_trees } avant, { $after_trees } après; plantations : { $before } avant, { $after } après.
+
+# La source OpenStreetMap de l’élément : d’où il a été lu. Les clés et les valeurs des étiquettes sont montrées telles qu’OpenStreetMap les a.
+inspector-osm = Source OpenStreetMap
+osm-as-read = Conforme à ce qui a été lu dans OpenStreetMap
+osm-edited = Modifié depuis sa lecture dans OpenStreetMap
+osm-added = Ajouté ici, non lu dans OpenStreetMap
+osm-saved-before = Source non conservée
+osm-was = { $kind } de { $width }
+osm-edited-was = Modifié; lu comme { $was }
+osm-as-it-was-read = Ces étiquettes décrivent l’élément tel qu’il a été lu.
+osm-added-note = Cet élément a été ajouté dans CityLoom. Il n’a pas été lu dans OpenStreetMap.
+osm-saved-before-note = Cette rue a été enregistrée avant que les sources OpenStreetMap soient conservées : on ne peut rien dire de l’origine de cet élément.
+osm-saved-before-start-over = Recommencer relit la rue.
+osm-width-tagged = Largeur lue dans { $key } = { $value }
+osm-width-default = Aucune étiquette de largeur : la valeur par défaut de l’importation pour ce type d’élément
+osm-width-fitted = Lue comme { $read }, ajustée à { $width } pour ce type d’élément
+osm-way = Chemin { $id } (v{ $version })
+osm-way-unversioned = Chemin { $id }
+osm-track = Chemin de la piste cyclable { $id } (v{ $version })
+osm-track-unversioned = Chemin de la piste cyclable { $id }
+osm-way-open = { $way } dans OpenStreetMap (s’ouvre dans un nouvel onglet)
+osm-deciding-tags = Étiquettes qui ont déterminé cet élément
+osm-other-tags = Autres étiquettes
+osm-tags-not-kept = Ses étiquettes n’ont pas été conservées avec ce secteur.
+osm-rewrite-sidewalk-separate = { $key } est separate : le trottoir est cartographié comme un chemin distinct; l’importation le dessine quand même à côté de la chaussée.
+osm-rewrite-cycleway-separate = { $key } est separate : la piste cyclable est un chemin distinct, lue comme une piste à côté de la chaussée.
+osm-rewrite-two-way-track = Le chemin de la piste cyclable est à double sens (la valeur par défaut d’une piste cyclable) : l’importation a donc lu { $key } comme no.

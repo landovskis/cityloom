@@ -314,11 +314,11 @@ fn the_standard_in_force_is_one_row_and_the_profiles_are_kept_behind_manage_prof
     let manage = &h[h.find("standards-manage").expect("a disclosure for the profiles")..];
     let manage_tag = &h[h[..h.find("standards-manage").unwrap()].rfind('<').unwrap()..];
     assert!(manage_tag.starts_with("<details") && !manage_tag[..manage_tag.find('>').unwrap()].contains("open"), "closed at first: {manage_tag}");
-    assert!(manage.contains("id=\"standards-manage\">Manage profiles</summary>"), "{manage}");
+    assert!(manage.contains(">Manage profiles</span>"), "{manage}");
     for id in ["standards-create", "standards-import-text"] {
         assert!(manage.contains(&format!("id=\"{id}\"")), "{id} is inside: {manage}");
     }
-    assert!(manage.contains("<summary>Import a profile</summary>"), "importing is a step further in: {manage}");
+    assert!(manage.contains(">Import a profile</span>"), "importing is a step further in: {manage}");
     assert!(h.find("standards-intro").unwrap() > h.find("standards-manage").unwrap(), "the explanation is with the profiles");
     // A profile being edited opens the disclosure, so its form is in view.
     t.vm.create("City of X");

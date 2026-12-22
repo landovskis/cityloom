@@ -1754,7 +1754,7 @@ mod page {
             assert!(vm.delete_error().unwrap().ends_with("You can delete it anyway: its share links then keep working, and count toward your account's limit of links that still work, until they expire."));
             let out = markup(vm.clone());
             let anyway = crate::shared::testing::button_tag(&out, "project-delete-anyway");
-            assert!(anyway.contains(r#"class="btn danger""#), "{anyway}");
+            assert!(anyway.contains(r#"class="btn btn--danger""#), "{anyway}");
             assert!(out.contains("Delete anyway"), "{out}");
             t.announcer.take();
             assert!(vm.delete_anyway(), "{reason}");
@@ -2007,7 +2007,7 @@ mod page {
         let out = markup(vm.clone());
         assert_eq!(out.matches("<h1").count(), 1);
         assert!(out.contains(r#"id="projects-heading""#) && out.contains("Your projects"));
-        assert_eq!(out.matches(r#"class="project-row""#).count(), 2, "{out}");
+        assert_eq!(out.matches(r#"class="record""#).count(), 2, "{out}");
         // An item is named by the project's name and its area, both shown.
         assert!(out.contains(&format!(r#"aria-labelledby="project-name-{id} project-area-{id}""#)), "{out}");
         assert!(out.contains(&format!(r#"id="project-area-{id}""#)));
@@ -2132,7 +2132,7 @@ mod page {
         let out = markup(vm);
         // One choice of metropolitan area, the create form's; the row and its rename form have none.
         assert_eq!(out.matches("<select").count(), 1, "{out}");
-        let row = &out[out.find(r#"class="project-row""#).unwrap()..out.find("</li>").unwrap()];
+        let row = &out[out.find(r#"class="record""#).unwrap()..out.find("</li>").unwrap()];
         assert!(row.contains(&format!(r#"<span id="project-area-{id}">Montréal</span>"#)), "{row}");
         assert!(row.contains("Metropolitan area"), "{row}");
         assert!(!row.contains("<select") && !row.contains("project-metro-field"), "{row}");

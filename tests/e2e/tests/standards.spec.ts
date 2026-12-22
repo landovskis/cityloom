@@ -27,7 +27,7 @@ async function openProfiles(page: Page) {
 
 /** Opens "Manage profiles", where the profiles are kept (it opens by itself while one is being edited). */
 async function manageProfiles(page: Page) {
-  const manage = page.locator(".standards-manage");
+  const manage = page.locator("#standards-manage");
   if (!(await manage.evaluate((d) => (d as HTMLDetailsElement).open))) await manage.locator("> summary").click();
 }
 
@@ -180,7 +180,7 @@ test.describe("standards profiles on the street page", () => {
 
     // The same name is refused, like creating it again.
     await manageProfiles(page);
-    const importer = page.locator(".standards-import-open");
+    const importer = page.locator("#standards-import-open");
     if (!(await importer.evaluate((d) => (d as HTMLDetailsElement).open))) await importer.locator("> summary").click();
     await page.locator("#standards-import-text").fill(file);
     await page.locator("#standards-import").click();
@@ -209,7 +209,7 @@ test.describe("standards profiles on the street page", () => {
     await page.locator("[id^=standards-remove-]").filter({ hasText: "Remove" }).last().click();
     await page.locator("#standards-remove-yes").click();
     await expect(page.locator("#standards-list li")).toHaveCount(1);
-    await expect(page.locator("#standards-manage")).toBeFocused();
+    await expect(page.locator("#standards-manage > summary")).toBeFocused();
     await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "City of Y".');
     await expect(page.locator("#standards-in-force option:checked")).toHaveText("City of Y (kept with this project)");
     await expect(page.locator("#standards-keep-foreign")).toBeVisible();

@@ -1147,6 +1147,48 @@ mod tests {
     }
 
     #[test]
+    fn a_measure_over_several_zones_keeps_each_zones_own_sources() {
+        use cityloom_model::street::{PieceSource, ReadWay, RoadSide};
+        let read_from = |section: &mut [Segment], way: i64| {
+            for p in section {
+                p.source = Some(PieceSource {
+                    kind: p.kind,
+                    read_width_mm: p.width_mm,
+                    width_mm: p.width_mm,
+                    direction: p.direction,
+                    variants: Vec::new(),
+                    side: RoadSide::Middle,
+                    lanes: Vec::new(),
+                    ways: vec![ReadWay { id: way, version: None, against: false }],
+                    tracks: Vec::new(),
+                });
+            }
+        };
+        // Three runs, each its own speed; the second and third have the base's pieces (and uids), read from other ways.
+        let mut s = street(&[0, 20_000, 40_000], &[0, 100, 100], ZoneEnd::First);
+        read_from(&mut s.segments, 7);
+        for (zone, way) in [(1, 8), (2, 9)] {
+            s.zones[zone].speed = Speed::Kmh(10 * way as u16);
+            read_from(s.zones[zone].segments.as_mut().unwrap(), way);
+        }
+        // The third run's last sidewalk is a piece of its own, which the shown section does not have.
+        let last = s.zones[2].segments.as_mut().unwrap().last_mut().unwrap();
+        last.uid = s.next_uid;
+        s.next_uid += 1;
+        let mut e = editor(&s, frame(LEN, ZoneEnd::First));
+        e.pick_stretch(20_000, LEN).unwrap();
+        assert!(e.apply_measure("B4"));
+        let now = e.snapshot();
+        let ways = |zone: usize| {
+            let section = now.sections()[zone];
+            let way = |p: &Segment| p.source.as_ref().map(|s| s.ways[0].id);
+            (way(&section[0]), way(section.last().unwrap()), section[1..section.len() - 1].iter().any(|p| p.source.is_some()))
+        };
+        assert_eq!(ways(1), (Some(8), Some(8), false), "the shown zone's edges");
+        assert_eq!(ways(2), (Some(9), None, false), "its own, and none for a piece it did not have");
+    }
+
+    #[test]
     fn a_drag_back_to_where_it_started_leaves_the_shown_zone_the_picked_one() {
         // The drag splits the middle run at 25 m and 35 m; back where it started, the split is undone.
         let mut e = three_runs();

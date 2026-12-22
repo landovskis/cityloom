@@ -30,15 +30,15 @@
     </nav>
     <div class="top-end">
       <div class="account menu-button">
-        <button type="button" id="account-btn" class="btn quiet" aria-expanded="false" aria-controls="account-menu"><svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2.5 5h11M2.5 11h11"/><circle cx="6" cy="5" r="1.6"/><circle cx="10.5" cy="11" r="1.6"/></svg><span id="account-btn-label"></span></button>
+        <button type="button" id="account-btn" class="btn btn--quiet" aria-label="Settings" data-i18n-aria-label="ui-settings" aria-expanded="false" aria-controls="account-menu"><svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2.5 5h11M2.5 11h11"/><circle cx="6" cy="5" r="1.6"/><circle cx="10.5" cy="11" r="1.6"/></svg><span id="account-btn-label" data-i18n="ui-settings">Settings</span></button>
         <div id="account-menu" class="menu-button__panel menu-button__panel--end" role="group" aria-labelledby="account-btn" tabindex="-1" hidden>
-          <p class="menu-h" id="account-heading"></p>
+          <p class="menu-h" id="account-heading" data-i18n="ui-settings">Settings</p>
           <div class="menu-row">
             <span id="units-label" data-i18n="ui-units">Units</span>
-            <fieldset class="units" aria-labelledby="units-label">
-              <button type="button" class="unit" data-unit="m" aria-pressed="true">m</button>
-              <button type="button" class="unit" data-unit="ft" aria-pressed="false">ft</button>
-            </fieldset>
+            <div class="choice-switch" role="group" aria-labelledby="units-label">
+              <button type="button" class="choice-switch__choice" data-unit="m" aria-pressed="true">m</button>
+              <button type="button" class="choice-switch__choice" data-unit="ft" aria-pressed="false">ft</button>
+            </div>
           </div>
           <div class="menu-row">
             <label for="region" data-i18n="ui-region">Region</label>
@@ -46,17 +46,17 @@
           </div>
           <div class="menu-row">
             <span id="theme-label" data-i18n="ui-theme">Theme</span>
-            <fieldset class="units" aria-labelledby="theme-label">
-              <button type="button" class="unit theme" data-theme-set="light" aria-pressed="false" data-i18n="ui-theme-light">Light</button>
-              <button type="button" class="unit theme" data-theme-set="dark" aria-pressed="false" data-i18n="ui-theme-dark">Dark</button>
-            </fieldset>
+            <div class="choice-switch" role="group" aria-labelledby="theme-label">
+              <button type="button" class="choice-switch__choice" data-theme-set="light" aria-pressed="false" data-i18n="ui-theme-light">Light</button>
+              <button type="button" class="choice-switch__choice" data-theme-set="dark" aria-pressed="false" data-i18n="ui-theme-dark">Dark</button>
+            </div>
           </div>
           <div class="menu-row">
             <span id="lang-label" data-i18n="ui-language">Language</span>
-            <fieldset class="units" aria-labelledby="lang-label">
-              <button type="button" class="unit" data-lang="en" lang="en" aria-pressed="true">English</button>
-              <button type="button" class="unit" data-lang="fr-CA" lang="fr" aria-pressed="false">Français</button>
-            </fieldset>
+            <div class="choice-switch" role="group" aria-labelledby="lang-label">
+              <button type="button" class="choice-switch__choice" data-lang="en" lang="en" aria-pressed="true">English</button>
+              <button type="button" class="choice-switch__choice" data-lang="fr-CA" lang="fr" aria-pressed="false">Français</button>
+            </div>
           </div>
           <p class="menu-foot"><a href="credits.html" data-i18n="ui-credits">Credits</a></p>
         </div>

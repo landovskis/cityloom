@@ -535,7 +535,7 @@ fn a_street_folds_its_transit_priority_and_position_and_says_on_each_what_is_set
     let fold = |h: &str, id: &str| {
         let at = h.find(&format!("id=\"{id}\"")).unwrap_or_else(|| panic!("{id}: {h}"));
         let summary = &h[at..];
-        summary[summary.find("<summary>").unwrap()..summary.find("</summary>").unwrap()].to_string()
+        summary[summary.find("<summary class=\"fold__summary\">").unwrap()..summary.find("</summary>").unwrap()].to_string()
     };
     let transit = fold(&h, "jn-fold-transit");
     assert!(transit.contains("Transit priority") && transit.contains("None set"), "{transit}");
@@ -577,7 +577,7 @@ fn the_signal_plan_folds_each_option_and_says_what_is_set_and_its_warnings() {
     let at = |h: &str, id: &str| h.find(&format!("id=\"{id}\"")).unwrap_or_else(|| panic!("{id}: {h}"));
     let summary = |h: &str, id: &str| {
         let rest = &h[at(h, id)..];
-        rest[rest.find("<summary>").unwrap()..rest.find("</summary>").unwrap()].to_string()
+        rest[rest.find("<summary class=\"fold__summary\">").unwrap()..rest.find("</summary>").unwrap()].to_string()
     };
     let v = s.view_now();
     // a fold where its option has something to list, as its section is drawn (sample 0 has no bike lane: no bicycles)
@@ -657,9 +657,9 @@ fn the_signal_plan_s_folds_are_named_by_a_heading_in_their_summary() {
             let tag = &rest[..rest.find('>').unwrap()];
             assert!(tag.starts_with(&format!(r#"id="{}""#, f.id())), "{tag}");
             let open = rest.find("<summary").unwrap();
-            assert!(rest[open..].starts_with("<summary>"), "the summary keeps no attributes: {rest}");
+            assert!(rest[open..].starts_with("<summary class=\"fold__summary\">"), "the summary keeps no attributes: {rest}");
             let summary = &rest[open..rest.find("</summary>").unwrap()];
-            assert!(summary.contains(&format!(r#"<h3 id="{id}" class="jn-fold-name">{name}</h3>"#)), "{f:?} named by a heading: {summary}");
+            assert!(summary.contains(&format!(r#"<h3 id="{id}" class="fold__label">{name}</h3>"#)), "{f:?} named by a heading: {summary}");
             assert!(summary.contains(&set_line(f, &v, &en)), "{f:?} still says what is set: {summary}");
             // a heading once, an id once: the section has no heading of its own, and is labelled by the fold's
             assert_eq!(h.matches(&format!(">{name}</h3>")).count(), 1, "{f:?}: {h}");
@@ -681,13 +681,13 @@ fn a_street_s_folds_are_named_by_a_heading_in_their_summary() {
     let summary = |id: &str| {
         let rest = fold_of(&h, id);
         let open = rest.find("<summary").unwrap();
-        assert!(rest[open..].starts_with("<summary>"), "the summary keeps no attributes: {rest}");
+        assert!(rest[open..].starts_with("<summary class=\"fold__summary\">"), "the summary keeps no attributes: {rest}");
         rest[open..rest.find("</summary>").unwrap()].to_string()
     };
     let transit = summary("jn-fold-transit");
-    assert!(transit.contains(r#"<h3 id="i-h-transit" class="jn-fold-name">Transit priority</h3>"#) && transit.contains("None set"), "{transit}");
+    assert!(transit.contains(r#"<h3 id="i-h-transit" class="fold__label">Transit priority</h3>"#) && transit.contains("None set"), "{transit}");
     let position = summary("jn-fold-position");
-    assert!(position.contains(r#"<h3 id="i-h-position" class="jn-fold-name">Position</h3>"#) && position.contains("90°, not shifted"), "{position}");
+    assert!(position.contains(r#"<h3 id="i-h-position" class="fold__label">Position</h3>"#) && position.contains("90°, not shifted"), "{position}");
     assert_eq!(h.matches(">Transit priority</h3>").count(), 1, "named once: {h}");
     assert_eq!(h.matches(r#"id="i-h-transit""#).count(), 1, "{h}");
     assert!(h.contains(r#"id="i-h-bearing""#) && h.contains(r#"id="i-h-offset""#), "the position's fields keep their headings: {h}");
@@ -4138,7 +4138,7 @@ fn the_checks_say_which_standard_is_in_force() {
     assert!(row().contains("The checks use the built-in standards."), "{}", row());
     let _profile = eight_metres_clear();
     assert!(row().contains("The checks use the standard \"Clear\"."), "{}", row());
-    let tray = html(|| view! { <notes_tray::JunctionNotes vm=s.clone()/> }.into_any());
+    let tray = html(|| view! { <notes_tray::JunctionNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
     let (lead, list) = (tray.find(r#"id="checks-standard""#).expect("a slot for it"), tray.find(r#"id="checks""#).unwrap());
     assert!(lead < list, "said before the checks it is about");
 }
@@ -4338,8 +4338,8 @@ fn the_checks_list_what_fails_first_and_fold_what_passes_until_asked() {
 #[test]
 fn the_checks_tab_puts_the_checks_first_and_the_goal_and_its_measures_in_a_column_beside_them() {
     let s = shared(0);
-    let page = html(|| view! { <notes_tray::JunctionNotes vm=s.clone()/> }.into_any());
-    let panel = &page[page.find(r#"id="p-checks""#).unwrap()..page.find(r#"id="p-changes""#).unwrap()];
+    let page = html(|| view! { <notes_tray::JunctionNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
+    let panel = &page[page.find(r#"id="t-checks-panel""#).unwrap()..page.find(r#"id="t-changes-panel""#).unwrap()];
     let at = |s: &str| panel.find(s).unwrap_or_else(|| panic!("{s}: {panel}"));
     assert!(at(r#"class="checks-split""#) < at(r#"id="h-checks""#) && at(r#"id="checks""#) < at(r#"id="checks-fold-slot""#), "{panel}");
     assert!(at(r#"id="checks-fold-slot""#) < at(r#"class="checks-side""#) && at(r#"class="checks-side""#) < at(r#"id="h-goal""#), "{panel}");
@@ -4433,7 +4433,7 @@ fn the_junction_s_compare_link_names_the_junction_and_the_design_shown_and_keeps
     assert!(!scenarios_drawn(&s).contains("scenario-compare"));
     assert!(s.create_scenario("Raised"));
     let h = scenarios_drawn(&s);
-    assert!(h.contains(&format!(r#"id="scenario-compare" href="compare.html?junction={node}&amp;b=1&amp;project=p1" class="btn""#)), "{h}");
+    assert!(h.contains(&format!(r#"id="scenario-compare" href="compare.html?junction={node}&amp;b=1&amp;project=p1" class="btn btn--outline""#)), "{h}");
     assert!(s.switch_scenario(None));
     assert!(scenarios_drawn(&s).contains(&format!(r#"href="compare.html?junction={node}&amp;project=p1""#)));
     // the same project opened read-only: the link keeps view=1 and is outside the lock
@@ -5339,34 +5339,34 @@ fn the_time_of_day_plans_speak_french() {
 #[test]
 fn the_junction_notes_are_the_shells_tray_with_its_three_tabs_in_order() {
     let s = shared(0);
-    let h = html(|| view! { <notes_tray::JunctionNotes vm=s.clone()/> }.into_any());
+    let h = html(|| view! { <notes_tray::JunctionNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
     assert!(h.contains(r#"class="notes tray""#) && h.contains(r#"id="notes""#), "{h}");
     let at = |id: &str| h.find(&format!(r#"id="{id}""#)).unwrap_or_else(|| panic!("no #{id}"));
     assert!(at("t-space") < at("t-checks") && at("t-checks") < at("t-changes"));
-    for (tab, panel) in [("t-space", "p-space"), ("t-checks", "p-checks"), ("t-changes", "p-changes")] {
+    for (tab, panel) in [("t-space", "t-space-panel"), ("t-checks", "t-checks-panel"), ("t-changes", "t-changes-panel")] {
         assert!(h.contains(&format!(r#"aria-controls="{panel}""#)) && h.contains(&format!(r#"aria-labelledby="{tab}""#)), "{tab}");
     }
     assert!(h.contains(">Streets<") && h.contains(">Checks<") && h.contains(">Changes<"));
     assert_eq!(count(&h, r#"role="tabpanel""#), 3);
-    assert_eq!(count(&h, r#"role="tabpanel" aria-labelledby="t-space" hidden"#), 0, "the first panel starts shown");
-    assert_eq!(count(&h, r#"role="tabpanel" aria-labelledby="t-checks" hidden"#) + count(&h, r#"role="tabpanel" aria-labelledby="t-changes" hidden"#), 2);
+    let hidden = |tab: &str| h[at(&format!("{tab}-panel"))..].split('>').next().unwrap().contains(" hidden");
+    assert_eq!(["t-space", "t-checks", "t-changes"].map(hidden), [false, true, true], "the first panel starts shown");
 }
 
 #[test]
 fn every_slot_mount_page_fills_in_the_notes_is_inside_the_tray() {
     let s = shared(0);
-    let h = html(|| view! { <notes_tray::JunctionNotes vm=s.clone()/> }.into_any());
+    let h = html(|| view! { <notes_tray::JunctionNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
     for id in ["fit-slot", "across", "turns", "conflicts", "conflict-note", "checks", "checks-fold-slot", "goal-slot", "atlas-source", "revs", "title-block"] {
         assert!(h.contains(&format!(r#"id="{id}""#)), "no #{id}");
     }
-    assert!(h.find(r#"id="title-block""#) > h.find(r#"id="p-changes""#), "the title block follows the panels");
+    assert!(h.find(r#"id="title-block""#) > h.find(r#"id="t-changes-panel""#), "the title block follows the panels");
 }
 
 #[test]
 fn the_junction_notes_speak_french() {
     use crate::shared::i18n::Locale;
     let s = JunctionVm::new(crate::shared::platform::browser_ports(), crate::i18n_for(Locale::FrCa), Junction::new(0), None);
-    let h = html(|| view! { <notes_tray::JunctionNotes vm=s.clone()/> }.into_any());
+    let h = html(|| view! { <notes_tray::JunctionNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
     for words in [">Rues<", ">Vérifications<", ">Virages permis<", "Chiffres et limites d’exemple pour l’instant, pas de vraies mesures."] {
         assert!(h.contains(words), "no {words}: {h}");
     }

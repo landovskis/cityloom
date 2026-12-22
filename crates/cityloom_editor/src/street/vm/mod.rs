@@ -7,6 +7,7 @@ pub mod compare;
 pub mod impact;
 pub mod keys;
 pub mod level;
+pub mod osm_source;
 pub mod plan;
 pub mod row;
 pub mod text;
@@ -32,14 +33,16 @@ use crate::shared::scenarios::{ScenarioHost, ScenarioState};
 use crate::shared::units::Units;
 use crate::street::model::CalmingKindExt;
 use crate::street::model::{
-    CalmingKind, CalmingRefusal, CurbRefusal, Editor, GreenForm, GreenRefusal, Pick, StopKind, Street, StripCell, Subject, Template, TreeSize, Use, View,
-    ZoneEnd, ZoneRefusal,
+    CalmingKind, CalmingRefusal, CurbRefusal, Editor, GreenForm, GreenRefusal, Pick, Segment, StopKind, Street, StripCell, Subject, Template, TreeSize, Use,
+    View, ZoneEnd, ZoneRefusal,
 };
 use crate::street::vm::add_menu::{Entry, Item, Topic};
 use crate::street::vm::impact::{Cause, Impact, Input};
 use crate::street::vm::level::Level;
+use crate::street::vm::osm_source::{OsmSource, osm_source};
 use crate::street::vm::row::{CurbRow, Row, StopRow};
 use crate::sync::model::{Change, Origin};
+use cityloom_model::SourceWay;
 
 impl Presents for Editor {
     type View = View;
@@ -109,6 +112,8 @@ pub struct StreetVm {
     /// The design shown as last opened or kept: a write of the same design changes nothing (choosing a piece asks the
     /// keeper to write too), so where it finds the scenario gone no change was lost.
     kept_design: RefCell<Street>,
+    /// The ways of the kept network, read through the binding the first time the OpenStreetMap section is asked.
+    source_ways: RefCell<Option<Rc<Vec<SourceWay>>>>,
     me: Weak<StreetVm>,
 }
 
@@ -183,6 +188,7 @@ impl StreetVm {
                 impact_timer: Cell::new(None),
                 scenarios,
                 offers_scenarios,
+                source_ways: RefCell::new(None),
                 me: me.clone(),
             }
         })
@@ -276,6 +282,20 @@ impl StreetVm {
 
     pub fn read<R>(&self, f: impl FnOnce(&Editor) -> R) -> R {
         self.core.read(f)
+    }
+
+    /// What the OpenStreetMap section says of piece `uid` of the design shown: the piece of the selected stretch's
+    /// section, else of the base, as the street is shown. None for a piece it has none of. The kept network's ways
+    /// are read once per page load; without a binding (the sample street) there are none.
+    pub fn osm_source(&self, uid: u32) -> Option<OsmSource> {
+        let (street, zone) = self.core.read(|e| (e.snapshot(), e.zone()));
+        let holds = |section: &[Segment]| section.iter().any(|p| p.uid == uid);
+        let sections = street.sections();
+        let section = sections.get(zone).copied().filter(|s| holds(s)).or_else(|| Some(street.segments.as_slice()).filter(|s| holds(s)))?;
+        let ways =
+            Rc::clone(self.source_ways.borrow_mut().get_or_insert_with(|| Rc::new(self.binding.as_ref().map(CityBinding::source_ways).unwrap_or_default())));
+        let piece = section.iter().find(|p| p.uid == uid)?;
+        Some(osm_source(piece, &street, &ways))
     }
 
     // ---- what the views do ----
@@ -1908,6 +1928,103 @@ mod tests {
         r.vm.flush();
         assert_eq!(kept_width(&binding, Some(wider)), baseline + 300);
         assert!(!r.vm.undo());
+    }
+
+    /// The city rig's street with every piece sourced from way 7 (version 3), kept as the city's street `edge`, and a
+    /// network holding that way; a page opened over it.
+    fn sourced_rig(tag: &str) -> (Rig, CityBinding, u32) {
+        use crate::city::store::CityStore;
+        use cityloom_model::street::ReadWay;
+        use cityloom_model::street::{PieceSource, RoadSide};
+        use cityloom_model::{Network, SourceWay};
+        let (ports, said, storage, time) = test_ports_with_time();
+        let store = CityStore::sample(ports.storage.clone());
+        let edge = store.open().view(0).edges[0].uid;
+        let mut street = store.open().street_editor(edge, 0).unwrap().snapshot();
+        street.pieces_sourced = true;
+        for piece in &mut street.segments {
+            piece.source = Some(PieceSource {
+                kind: piece.kind,
+                read_width_mm: piece.width_mm,
+                width_mm: piece.width_mm,
+                direction: piece.direction,
+                variants: Vec::new(),
+                side: RoadSide::Middle,
+                lanes: Vec::new(),
+                ways: vec![ReadWay { id: 7, version: Some(3), against: false }],
+                tracks: Vec::new(),
+            });
+        }
+        let way = SourceWay { id: 7, version: Some(3), tags: [("name".to_string(), tag.to_string())].into() };
+        assert!(store.keep_network(&Network { ways: vec![way], ..Network::default() }));
+        let binding = CityBinding { store, place: Place::Street(edge) };
+        let editor = Editor::from_street(&street, &street, 0);
+        let vm = StreetVm::new(ports, crate::i18n_for(Locale::En), editor, Some(binding.clone()));
+        let uid = street.segments[0].uid;
+        (Rig { vm, said, time, storage }, binding, uid)
+    }
+
+    fn name_tag(source: Option<crate::street::vm::osm_source::OsmSource>) -> Option<String> {
+        use crate::street::vm::osm_source::OsmSource;
+        let (OsmSource::AsRead(read) | OsmSource::Edited { read, .. }) = source? else { return None };
+        read.ways[0].tags.as_ref()?.others.iter().find(|(k, _)| k == "name").map(|(_, v)| v.clone())
+    }
+
+    #[test]
+    fn the_section_reads_the_kept_networks_ways_once() {
+        let (r, binding, uid) = sourced_rig("Main");
+        assert_eq!(name_tag(r.vm.osm_source(uid)).as_deref(), Some("Main"));
+        // the network goes: what the page read stays
+        assert!(binding.store.keep_network(&cityloom_model::Network::default()));
+        assert_eq!(name_tag(r.vm.osm_source(uid)).as_deref(), Some("Main"));
+        assert_eq!(r.vm.osm_source(uid + 1000), None, "no such piece");
+    }
+
+    #[test]
+    fn the_sample_street_without_a_binding_has_no_ways_to_show() {
+        let r = rig(0);
+        let uid = first(&r.vm);
+        assert_eq!(r.vm.osm_source(uid), Some(crate::street::vm::osm_source::OsmSource::SavedBefore));
+    }
+
+    #[test]
+    fn a_piece_of_another_stretch_shows_that_stretch_s_source() {
+        use crate::street::vm::osm_source::OsmSource;
+        let (r, _binding, uid) = sourced_rig("Main");
+        let mut street = r.vm.read(|e| e.snapshot());
+        let mut own = street.segments.clone();
+        own[0].source.as_mut().unwrap().ways[0].id = 8;
+        // a section of its own holds other pieces: one that only reads other ways is the base section
+        own[1].width_mm += 100;
+        street = crate::street::model::zoned(street, &[0, 50_000], 100_000);
+        street.zones[1].segments = Some(own);
+        let editor = Editor::from_street(&street, &street, 0);
+        let vm = StreetVm::new(r.vm.ports.clone(), crate::i18n_for(Locale::En), editor, r.vm.binding.clone());
+        let way_of = |vm: &StreetVm| match vm.osm_source(uid) {
+            Some(OsmSource::AsRead(read) | OsmSource::Edited { read, .. }) => read.ways[0].id,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(way_of(&vm), 7, "the first stretch");
+        vm.select_zone(1);
+        assert_eq!(way_of(&vm), 8, "the second stretch's own section");
+    }
+
+    #[test]
+    fn an_edited_street_kept_before_sources_still_says_so() {
+        use crate::street::vm::osm_source::OsmSource;
+        let (r, binding) = city_rig();
+        // the city's street as a document before sources kept it: no source on any piece, not sourced
+        let edge = binding_edge(&binding);
+        let street = binding.store.open().street_editor(edge, 0).unwrap().snapshot();
+        assert!(!street.pieces_sourced && street.segments.iter().all(|p| p.source.is_none()));
+        assert!(binding.store.write_street(edge, street));
+        let uids: Vec<u32> = r.vm.view_now().segments.iter().map(|s| s.uid).collect();
+        assert!(uids.iter().all(|&u| r.vm.osm_source(u) == Some(OsmSource::SavedBefore)));
+        assert!(r.vm.apply(|e| e.nudge_width(uids[0], 100)));
+        r.vm.flush();
+        assert!(uids.iter().all(|&u| r.vm.osm_source(u) == Some(OsmSource::SavedBefore)), "also after an edit is kept");
+        let kept = binding.store.open().street_editor(edge, 0).unwrap().snapshot();
+        assert!(!kept.pieces_sourced);
     }
 
     fn binding_edge(binding: &CityBinding) -> u32 {

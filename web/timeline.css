@@ -63,41 +63,15 @@
 }
 .timeline-create-go {
   justify-self: start;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.btn.timeline-create-go:hover:not(:disabled) {
-  background: var(--accent);
-  filter: brightness(1.08);
 }
 
-
-/* The milestones, oldest first, on a rule that runs down the left of the list. */
-.timeline-list {
-  margin: 16px 0 0;
-  padding: 0 0 0 18px;
-  list-style: none;
-  border-left: 2px solid var(--rule);
+/* The milestones, oldest first, are the design system's list of events. */
+.event-list {
+  margin-top: 16px;
 }
-.timeline-row {
-  position: relative;
+.event-list__item > div {
   display: grid;
   gap: 4px;
-  padding: 14px 0 14px 4px;
-}
-.timeline-row + .timeline-row {
-  border-top: 1px solid var(--rule);
-}
-.timeline-row::before {
-  content: "";
-  position: absolute;
-  left: -25px;
-  top: 22px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--accent);
 }
 .timeline-name {
   font-size: 19px;
@@ -131,7 +105,7 @@
 }
 
 .timeline-compare,
-.timeline-row > .confirm {
+.event-list .confirm {
   margin-top: 8px;
 }
 .timeline-compare {
@@ -169,9 +143,6 @@
   list-style: none;
   color: var(--ink-2);
   font-size: 14px;
-}
-.btn.danger {
-  border-color: var(--danger);
 }
 
 /* The page scrolls when its card is long: the version ends it instead of floating over the card. */

@@ -35,7 +35,7 @@ pub fn Stepper(
         <div class="stepper" role=role aria-labelledby=group>
             <button
                 type="button"
-                class="ico"
+                class="btn btn--outline btn--icon"
                 id=less_id
                 aria-label=move || less.get()
                 aria-disabled=move || is(less_off).then_some("true")
@@ -46,7 +46,7 @@ pub fn Stepper(
             {children()}
             <button
                 type="button"
-                class="ico"
+                class="btn btn--outline btn--icon"
                 id=more_id
                 aria-label=move || more.get()
                 aria-disabled=move || is(more_off).then_some("true")
@@ -165,7 +165,7 @@ mod tests {
         let buttons = tags(&h, "button");
         assert_eq!(buttons.iter().map(|b| attr(b, "aria-label")).collect::<Vec<_>>(), [Some("Narrower"), Some("Wider")], "{h}");
         for button in &buttons {
-            assert!(has_class(button, "ico") && attr(button, "type") == Some("button"), "{button}");
+            assert!(has_class(button, "btn--icon") && attr(button, "type") == Some("button"), "{button}");
         }
         // Between the buttons: the field, and its unit after it.
         let between = &h[h.find("</button>").unwrap()..h.rfind("<button").unwrap()];

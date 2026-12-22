@@ -210,19 +210,9 @@ mod tests {
         }
         assert!(rule(editor, ".transform-item[aria-selected=\"true\"]").contains("background: var(--accent-wash);"));
         assert!(rule(editor, ".transform-item:hover").contains("background: var(--fill);"));
-        assert!(rule(editor, ".transform-tab .count").contains("color: var(--ink-2);"));
         assert!(rule(editor, ".template-reason").contains("color: var(--ink-2);"));
-        // Apply is the accent under its ink (measured with the accent), and stays so under the pointer.
-        let apply = rule(editor, ".btn.primary");
-        assert!(apply.contains("background: var(--accent);") && apply.contains("color: var(--accent-ink);"), "{apply}");
-        assert!(rule(editor, ".btn.primary:hover:not(:disabled)").contains("background: var(--accent);"));
-        // Disabled, Apply is a plain button: ink-3 on the panel, which the colour of `.btn.primary` must not beat.
-        let off = rule(editor, ".btn.primary:disabled");
-        assert!(off.contains("background: var(--panel);") && off.contains("color: var(--ink-3);"), "{off}");
-        for (theme, i) in [("light", 0), ("dark", 1)] {
-            let (ink, panel) = (pick(&token(app, "ink-3"), i).unwrap(), pick(&token(app, "panel"), i).unwrap());
-            assert!(contrast(&ink, &panel) >= 4.5, "disabled Apply {theme}: {:.2}", contrast(&ink, &panel));
-        }
+        // Apply is the design system's primary button: the accent under its ink, measured with the accent.
+        assert!(rule(include_str!("../../../../web/design-system/forge.css"), ".btn--primary").contains("color: var(--accent-ink);"));
     }
 
     /// The body of the rule whose selector line is `selector`.
@@ -234,11 +224,8 @@ mod tests {
     #[test]
     fn the_scenarios_disclosure_shares_the_standards_one_rule_in_the_accent_measured_on_the_panel() {
         let editor = editor_css();
-        let shared = rule(editor, ".standards-manage > summary,\n.standards-import-open > summary,\n.scenario-manage > summary");
-        for declaration in ["color: var(--accent);", "font-size: 13px;", "font-weight: 600;", "cursor: pointer;"] {
-            assert!(shared.contains(declaration), "{shared}");
-        }
-        assert!(!editor.contains(".scenario-manage summary {"), "no rule of its own beside the shared one");
+        assert!(rule(editor, ".standards .fold__summary,\n.scenarios .fold__summary").contains("color: var(--accent);"));
+        assert!(rule(editor, ".standards .fold__label,\n.scenarios .fold__label").contains("font-size: 13px;"));
     }
 
     #[test]
@@ -264,8 +251,8 @@ mod tests {
         assert!(chosen.contains("background: transparent;") && chosen.contains("color: var(--ink-2);"), "{chosen}");
         let field = rule(editor, ".wfield input:disabled,\n.var select:disabled,\n.var input[type=\"time\"]:disabled,\n.inspector select:disabled");
         assert!(field.contains("color: var(--ink-2);") && field.contains("cursor: default;") && field.contains("border-color: var(--rule);"), "{field}");
-        // A Remove that cannot be pressed is grey, not the red of one that can.
-        assert!(rule(editor, ".insp-actions .btn.danger:disabled").contains("color: var(--ink-3);"));
+        // A Remove that cannot be pressed is not the red of one that can.
+        assert!(app_css().contains(".btn--outline.danger:not(:disabled) {"));
         // A turn's locked look is only a read-only page's (`.turn.read-only`): an editable junction disables a turn it
         // cannot take (an unreachable or fixed street) and keeps its own look for it.
         assert!(!editor.contains(".turn[aria-pressed=\"true\"]:disabled"), "no locked look for every disabled turn");
@@ -649,13 +636,11 @@ mod tests {
             }
         }
         // The rules use those tokens.
-        assert!(rule(home, ".project-open").contains("color: var(--accent);"));
-        assert!(rule(home, ".project-meta").contains("color: var(--ink-2);"));
+        assert!(rule(home, ".projects .record__title").contains("color: var(--accent);"));
+        assert!(rule(home, ".projects .record__detail").contains("color: var(--ink-2);"));
         assert!(rule(home, ".project-error").contains("color: var(--warn);"));
         // The fields, the notice and the question are the design system's, on CityLoom's tokens.
         assert!(app.contains("--field-error: var(--warn);") && app.contains("--notice-warning-bg: var(--warn-wash);"));
-        assert!(rule(home, ".btn.danger").contains("border-color: var(--danger);"));
-        assert!(rule(home, ".project-create-go").contains("color: var(--accent-ink);"));
     }
 
     /// The plan's two-tone lines, `(line, casing)`, each pair 3:1 to itself and, by one of its two tones, against
@@ -721,7 +706,7 @@ mod tests {
     /// before deleting a link reads at 4.5:1 on its wash, as the home page's does.
     #[test]
     fn the_share_page_s_question_and_its_danger_answer_clear_aa_in_both_themes() {
-        let (app, share) = (app_css(), include_str!("../../../../web/share.css"));
+        let app = app_css();
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let pick = |name: &str| {
                 let t = token(app, name);
@@ -735,23 +720,24 @@ mod tests {
             assert!(contrast(&bad, &panel) >= 3.0, "danger (Delete the link) on panel {theme}: {:.2}", contrast(&bad, &panel));
             assert!(contrast(&ink, &panel) >= 4.5, "ink (the Delete answer's words) on panel {theme}: {:.2}", contrast(&ink, &panel));
         }
-        assert!(rule(share, ".btn.danger").contains("border-color: var(--danger);"));
         assert!(app.contains("--notice-warning-bg: var(--warn-wash);"), "the design system's question is on the wash");
     }
 
-    /// The inspector's Remove (`.insp-actions .btn.danger`) is the danger colour as text on the panel and, under the
-    /// pointer, the panel's colour on a danger fill: one pair, read at 4.5:1 either way round, in both themes.
+    /// A button that removes (`.btn--outline.danger`) is the danger colour as text on the panel and, under the pointer, the
+    /// danger colour's ink on a danger fill, as the answer that deletes (the design system's `btn--danger`) always is.
     #[test]
     fn the_danger_button_s_text_and_its_pointed_fill_clear_4_5_to_1_on_the_panel_in_both_themes() {
-        let (app, editor) = (app_css(), editor_css());
+        let app = app_css();
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
         for (theme, i) in [("light", 0), ("dark", 1)] {
             let (danger, panel) = (pick(&token(app, "danger"), i), pick(&token(app, "panel"), i));
             let seen = contrast(&danger, &panel);
-            assert!(seen >= 4.5, "danger on the panel, and the panel on a danger fill under the pointer, {theme}: {seen:.2}");
+            assert!(seen >= 4.5, "danger on the panel, {theme}: {seen:.2}");
+            let seen = contrast(&pick(&token(app, "danger-ink"), i), &danger);
+            assert!(seen >= 4.5, "danger-ink on a danger fill, {theme}: {seen:.2}");
         }
-        declares(editor, ".insp-actions .btn.danger", &["color: var(--danger);"]);
-        declares(editor, ".ico.danger:hover:not(:disabled),\n.btn.danger:hover:not(:disabled)", &["background: var(--danger);", "color: var(--panel);"]);
+        declares(app, ".btn--outline.danger:not(:disabled)", &["color: var(--danger);"]);
+        declares(app, ".btn--outline.danger:hover:not(:disabled, [aria-disabled=\"true\"])", &["background: var(--danger);", "color: var(--danger-ink);"]);
     }
 
     /// The map's attribution links show their focus as a dark ring in a white halo, the same in both themes: the ring

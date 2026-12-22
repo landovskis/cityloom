@@ -114,15 +114,15 @@ pub fn History(vm: Rc<JunctionVm>) -> impl IntoView {
     let w = Watch::new(vm);
     // A junction shown read-only has no history to go back and forth in: undo, redo and Start over are not offered.
     (!w.read_only()).then(move || view! {
-        <button type="button" id="undo" class="btn" disabled=move || !w.view().can_undo on:click=move |_| { w.undo(); }>
+        <button type="button" id="undo" class="btn btn--outline" disabled=move || !w.view().can_undo on:click=move |_| { w.undo(); }>
             <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H6"/></svg>
             {move || w.tr("jn-undo")}
         </button>
-        <button type="button" id="redo" class="btn" disabled=move || !w.view().can_redo on:click=move |_| { w.redo(); }>
+        <button type="button" id="redo" class="btn btn--outline" disabled=move || !w.view().can_redo on:click=move |_| { w.redo(); }>
             <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10.5 3l3 3-3 3M13.5 6H6a3.5 3.5 0 0 0 0 7h4"/></svg>
             {move || w.tr("jn-redo")}
         </button>
-        <button type="button" id="reset" class="btn" disabled=move || !w.view().changed on:click=move |_| { w.reset(); }>
+        <button type="button" id="reset" class="btn btn--outline" disabled=move || !w.view().changed on:click=move |_| { w.reset(); }>
             <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3"/></svg>
             {move || w.tr("jn-reset")}
         </button>

@@ -52,19 +52,6 @@
   border-top: 0;
 }
 
-.linked li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  padding: 8px 0;
-  border-top: 1px solid var(--rule);
-}
-.linked li:first-child {
-  border-top: 0;
-}
-
 /* Two options of equal weight, as the editors' tiles: the same rule for both, and neither is marked until the person
    chooses. */
 .choices {
@@ -122,9 +109,6 @@
   font-size: 14px;
 }
 
-.btn.danger {
-  border-color: var(--danger);
-}
 
 @media (forced-colors: active) {
   .choices .opt[aria-checked="true"] {

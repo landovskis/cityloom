@@ -6,7 +6,7 @@ import {
   setFirstArea,
   showStreetLevel,
   test,
-  EDITS_VERSION,
+  SOURCED_EDITS_VERSION,
 } from "./fixtures";
 import type { Page } from "@playwright/test";
 
@@ -101,8 +101,8 @@ const provenanceState = async (page: Page) => {
 test("an edit is kept under the street's OSM key", async ({ page }) => {
   await editStreet(page);
   const doc = await edits(page);
-  // The speed is unchanged from OpenStreetMap's, so the record holds none (it follows the import); the document is EDITS_VERSION, the import stamp.
-  expect(doc.version).toBe(EDITS_VERSION);
+  // The speed is unchanged from OpenStreetMap's, so the record holds none (it follows the import); the document is SOURCED_EDITS_VERSION, for the sources.
+  expect(doc.version).toBe(SOURCED_EDITS_VERSION);
   expect(Object.values<any>(doc.streets)[0].street).not.toHaveProperty("speed_kmh");
   expect(Object.keys(doc.streets)).toHaveLength(1);
   expect(Object.keys(doc.streets)[0]).toMatch(/^w\d+~n\d+~(n\d+|x~[nesw])$/);
@@ -122,7 +122,7 @@ test("a speed the designer changed is kept with the record", async ({ page }) =>
   await page.goto("/map.html");
   await mapReady(page);
   const doc = await edits(page);
-  expect(doc.version).toBe(EDITS_VERSION);
+  expect(doc.version).toBe(SOURCED_EDITS_VERSION);
   expect(Object.values<any>(doc.streets)[0].street.speed_kmh).toBe(Number(chosen));
   await page.goto("/" + href);
   await expect(speed).toHaveValue(chosen);

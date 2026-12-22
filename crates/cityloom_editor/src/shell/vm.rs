@@ -11,9 +11,7 @@ use crate::shared::catalogue::{REGIONS, Side};
 use crate::shared::i18n::{Args, I18n, LANG_KEY, Locale};
 use crate::shared::ports::Ports;
 use crate::shared::units::Units;
-use crate::shell::popover::PopoverViewModel;
 use crate::shell::session::SessionVm;
-use crate::shell::share::ShareViewModel;
 use crate::sync::SyncVm;
 
 pub const REGION_KEY: &str = crate::city::store::REGION_KEY;
@@ -144,9 +142,6 @@ pub struct ShellVm {
     theme: ArcRwSignal<Option<Theme>>,
     system_dark: ArcRwSignal<bool>,
     region: ArcRwSignal<String>,
-    settings: Rc<PopoverViewModel>,
-    help: Rc<PopoverViewModel>,
-    share: Rc<ShareViewModel>,
     session: Rc<SessionVm>,
     sync: Rc<SyncVm>,
     inspector_open: ArcRwSignal<bool>,
@@ -201,18 +196,11 @@ impl ShellVm {
             Some("open") => true,
             _ => notes_default_open,
         };
-        let settings = PopoverViewModel::new(i18n.clone(), "ui-settings", "ui-settings");
-        let help = PopoverViewModel::new(i18n.clone(), "ui-help", "ui-keyboard");
-        let share = ShareViewModel::new(i18n.clone());
         let session = SessionVm::new(ports.clone(), i18n.clone());
         // The shell builds what every page shares, the sync among it; the other pages reach it through `sync::hub`.
         let sync = SyncVm::new(ports.clone(), i18n.clone());
         session.set_sync(sync.clone());
-        PopoverViewModel::exclusive(&[&settings, &help, &share.popover(), &session.popover()]);
         let vm = ShellVm {
-            settings,
-            help,
-            share,
             session,
             sync,
             i18n,
@@ -442,29 +430,12 @@ impl ShellVm {
         self.ports.announcer.say(&self.i18n.tr_now("theme-announced", &args));
     }
 
-    // ---- the account menu ----
-
-    /// The settings popover: its button, heading and whether it is open.
-    pub fn settings(&self) -> Rc<PopoverViewModel> {
-        self.settings.clone()
-    }
-
-    /// The help popover (the keyboard shortcuts); never open together with the settings.
-    pub fn help(&self) -> Rc<PopoverViewModel> {
-        self.help.clone()
-    }
-
-    /// The Share popover (a way to print the page); never open together with the settings or the help.
-    pub fn share(&self) -> Rc<PopoverViewModel> {
-        self.share.popover()
-    }
-
     /// Syncing the person's work with the server.
     pub fn sync(&self) -> Rc<SyncVm> {
         self.sync.clone()
     }
 
-    /// The sign-in state and its menu; never open together with the other header menus.
+    /// The sign-in state, which the sign-in menu shows.
     pub fn session(&self) -> Rc<SessionVm> {
         self.session.clone()
     }
@@ -473,54 +444,6 @@ impl ShellVm {
     pub fn network_back(&self) {
         self.sync.refresh();
         self.session.recheck();
-    }
-
-    pub fn menu_open(&self) -> bool {
-        self.settings.open()
-    }
-
-    pub fn toggle_menu(&self) {
-        self.settings.toggle();
-    }
-
-    pub fn close_menu(&self) {
-        self.settings.close();
-    }
-
-    pub fn help_open(&self) -> bool {
-        self.help.open()
-    }
-
-    pub fn toggle_help(&self) {
-        self.help.toggle();
-    }
-
-    pub fn close_help(&self) {
-        self.help.close();
-    }
-
-    pub fn share_open(&self) -> bool {
-        self.share.popover().open()
-    }
-
-    pub fn toggle_share(&self) {
-        self.share.popover().toggle();
-    }
-
-    pub fn close_share(&self) {
-        self.share.popover().close();
-    }
-
-    /// Escape: closes the settings, the help or the share menu if one is open, and says whether it did.
-    pub fn escape(&self) -> bool {
-        let share = self.share.popover();
-        let session = self.session.popover();
-        let was = self.settings.is_open_now() || self.help.is_open_now() || share.is_open_now() || session.is_open_now();
-        self.settings.close();
-        self.help.close();
-        share.close();
-        session.close();
-        was
     }
 
     // ---- sidebars ----
@@ -555,6 +478,11 @@ impl ShellVm {
     }
 
     /// The id of the tab showing.
+    /// As `tab`, untracked.
+    pub fn tab_now(&self) -> String {
+        self.tab.get_untracked()
+    }
+
     pub fn tab(&self) -> String {
         self.tab.get()
     }
@@ -569,23 +497,6 @@ impl ShellVm {
                 self.toggle_notes();
             }
         }
-    }
-
-    /// A key pressed on a tab: the arrows, Home and End move to another, which
-    /// is shown. Gives its id, or nothing when the key is not one of those.
-    pub fn tab_key(&self, from: &str, key: &str) -> Option<String> {
-        let n = self.tabs.len() as i32;
-        let i = self.tabs.iter().position(|t| t == from)? as i32;
-        let to = match key {
-            "ArrowRight" => i + 1,
-            "ArrowLeft" => i - 1,
-            "Home" => 0,
-            "End" => n - 1,
-            _ => return None,
-        };
-        let id = self.tabs[(to.rem_euclid(n)) as usize].clone();
-        self.show_tab(&id);
-        Some(id)
     }
 }
 
@@ -811,69 +722,6 @@ mod tests {
     }
 
     #[test]
-    fn the_menu_opens_and_closes_and_escape_only_counts_when_it_closed_something() {
-        let r = rig();
-        assert!(!r.vm.menu_open());
-        assert!(!r.vm.escape());
-        r.vm.toggle_menu();
-        assert!(r.vm.menu_open());
-        assert!(r.vm.escape());
-        assert!(!r.vm.menu_open());
-        r.vm.toggle_menu();
-        r.vm.close_menu();
-        assert!(!r.vm.menu_open());
-    }
-
-    #[test]
-    fn the_help_opens_and_closes_beside_the_menu_never_with_it_and_escape_closes_either() {
-        let r = rig();
-        assert!(!r.vm.help_open());
-        r.vm.toggle_help();
-        assert!(r.vm.help_open());
-        r.vm.toggle_menu();
-        assert!((r.vm.menu_open(), r.vm.help_open()) == (true, false), "opening the menu closes the help");
-        r.vm.toggle_help();
-        assert!((r.vm.menu_open(), r.vm.help_open()) == (false, true), "and the other way round");
-        assert!(r.vm.escape());
-        assert!(!r.vm.help_open());
-        assert!(!r.vm.escape());
-        r.vm.toggle_help();
-        r.vm.close_help();
-        assert!(!r.vm.help_open());
-    }
-
-    #[test]
-    fn the_share_menu_never_opens_with_the_menu_or_the_help_and_escape_closes_it() {
-        let r = rig();
-        assert!(!r.vm.share_open());
-        r.vm.toggle_share();
-        assert!(r.vm.share_open());
-        r.vm.toggle_menu();
-        assert!((r.vm.menu_open(), r.vm.help_open(), r.vm.share_open()) == (true, false, false), "opening the menu closes the share menu");
-        r.vm.toggle_share();
-        assert!((r.vm.menu_open(), r.vm.share_open()) == (false, true), "and the other way round");
-        r.vm.toggle_help();
-        assert!((r.vm.help_open(), r.vm.share_open()) == (true, false), "opening the help closes the share menu");
-        r.vm.toggle_share();
-        assert!(r.vm.escape());
-        assert!(!r.vm.share_open());
-        assert!(!r.vm.escape());
-        r.vm.toggle_share();
-        r.vm.close_share();
-        assert!(!r.vm.share_open());
-    }
-
-    #[test]
-    fn the_popover_the_view_binds_for_share_is_the_one_the_shell_counts_as_open() {
-        let r = rig();
-        let popover = r.vm.share();
-        popover.toggle();
-        assert!(r.vm.share_open(), "the shell sees what the view's own toggle opened");
-        assert!(r.vm.escape());
-        assert!(!popover.is_open_now());
-    }
-
-    #[test]
     fn the_sidebars_are_open_at_first_and_toggling_remembers_and_says() {
         let r = rig();
         assert!(r.vm.inspector_open() && r.vm.notes_open());
@@ -975,19 +823,6 @@ mod tests {
     }
 
     #[test]
-    fn the_arrows_move_between_tabs_and_wrap_and_other_keys_do_nothing() {
-        let r = rig();
-        assert_eq!(r.vm.tab_key("t-space", "ArrowRight").as_deref(), Some("t-checks"));
-        assert_eq!(r.vm.tab(), "t-checks");
-        assert_eq!(r.vm.tab_key("t-space", "ArrowLeft").as_deref(), Some("t-changes"));
-        assert_eq!(r.vm.tab_key("t-changes", "ArrowRight").as_deref(), Some("t-space"));
-        assert_eq!(r.vm.tab_key("t-checks", "End").as_deref(), Some("t-changes"));
-        assert_eq!(r.vm.tab_key("t-changes", "Home").as_deref(), Some("t-space"));
-        assert_eq!(r.vm.tab_key("t-space", "a"), None);
-        assert_eq!(r.vm.tab(), "t-space");
-    }
-
-    #[test]
     fn a_page_with_nothing_of_its_own_to_bind_still_has_the_menu_and_keeps_what_is_chosen() {
         let (ports, _, storage, _) = ports_for_test();
         storage.remember(REGION_KEY, "united-kingdom");
@@ -998,17 +833,5 @@ mod tests {
         vm.choose_region("germany");
         assert_eq!(vm.region(), "germany");
         assert_eq!(storage.recall(REGION_KEY).as_deref(), Some("germany"));
-    }
-
-    #[test]
-    fn the_sign_in_menu_is_one_of_the_header_menus_that_open_one_at_a_time_and_escape_closes() {
-        let ports = ports_for_test().0;
-        let vm = ShellVm::new(ports, en(), Rc::new(Bare::default()), "details-details", tabs(), false);
-        vm.toggle_menu();
-        vm.session().popover().toggle();
-        assert!(!vm.menu_open(), "opening the sign-in menu closes the settings");
-        assert!(vm.escape());
-        assert!(!vm.session().popover().is_open_now());
-        assert!(!vm.escape(), "nothing was open");
     }
 }

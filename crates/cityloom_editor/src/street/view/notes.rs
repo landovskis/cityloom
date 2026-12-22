@@ -388,7 +388,7 @@ pub fn AtlasSource(vm: Rc<StreetVm>) -> impl IntoView {
     }
 }
 
-fn failing(w: &SheetWatch) -> usize {
+pub fn failing(w: &SheetWatch) -> usize {
     w.view().checks.iter().filter(|c| !c.ok).count() + w.area_checks().iter().filter(|f| !f.ok()).count()
 }
 
@@ -415,17 +415,6 @@ pub fn FitChecks(vm: Rc<StreetVm>) -> impl IntoView {
         <button type="button" id="fit-checks" class="fit-checks" hidden=move || failing(&w) == 0 on:click=go>
             {move || failing_text(failing(&w), &w.i18n())}
         </button>
-    }
-}
-
-/// The count of failing checks on the Checks tab.
-#[component]
-pub fn ChecksBadge(vm: Rc<StreetVm>) -> impl IntoView {
-    let w = SheetWatch::new(vm);
-    view! {
-        <span class="tab-n" id="checks-n" hidden=move || failing(&w) == 0>
-            {move || (failing(&w) > 0).then(|| view! { {failing(&w)}<span class="sr-only">{plain(&w.i18n(), "badge-fail")}</span> })}
-        </span>
     }
 }
 

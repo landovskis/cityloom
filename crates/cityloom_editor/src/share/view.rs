@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use design_system_cityloom::{Confirm, ConfirmActions, CopyButton, EmptyState, FormField, Loader, Notice, NoticeTone, TextInput};
+use design_system_cityloom::{Confirm, ConfirmActions, CopyButton, EmptyState, FormField, Loader, Notice, NoticeTone, RecordList, TextInput};
 use leptos::prelude::*;
 
 use crate::share::vm::{Account, LinkRow, OpenVm, Opening, ShareVm};
@@ -49,13 +49,13 @@ fn delete_question(vm: Vm) -> impl IntoView {
         <Confirm labelled_by="sharing-delete-question" on_escape=Callback::new(move |_| vm.with_value(|v| v.cancel_delete()))>
             <p id="sharing-delete-question">{move || vm.with_value(|v| v.delete_question())}</p>
             <ConfirmActions>
-                <button type="button" id="sharing-delete-safe" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_delete())>
+                <button type="button" id="sharing-delete-safe" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.cancel_delete())>
                     {move || word(vm, "share-cancel")}
                 </button>
                 <button
                     type="button"
                     id="sharing-delete-yes"
-                    class="btn danger"
+                    class="btn btn--danger"
                     // Waits while another request is on its way (saying yes then keeps the question open).
                     aria-disabled=move || if vm.with_value(|v| v.busy()) { "true" } else { "false" }
                     on:click=move |_| {
@@ -75,7 +75,9 @@ fn link_view(vm: Vm, row: LinkRow) -> impl IntoView {
     let (delete_token, here) = (row.token.clone(), row.token.clone());
     let copy_name: Signal<String> = row.copy_name.clone().into();
     view! {
-        <li class="share-row" class:share-expired=row.expired>
+        // A shared list row in its markup: what stands for its title is a field.
+        <li class="record" class:share-expired=row.expired>
+            <div class="record__main">
             <FormField id=part("link", &row.token) label=words(vm, "share-link-label") hint=expiry>
                 <TextInput
                     attr:aria-label=field_name.clone()
@@ -89,7 +91,8 @@ fn link_view(vm: Vm, row: LinkRow) -> impl IntoView {
                     }
                 />
             </FormField>
-            <div class="share-buttons">
+            </div>
+            <div class="record__actions">
                 // A link that no longer works is not worth copying.
                 {(!row.expired)
                     .then(|| {
@@ -105,7 +108,7 @@ fn link_view(vm: Vm, row: LinkRow) -> impl IntoView {
                     })}
                 <button
                     type="button"
-                    class="btn danger"
+                    class="btn btn--outline danger"
                     id=part("delete", &row.token)
                     aria-label=row.delete_name.clone()
                     // Waits without leaving the tab order, so focus stays on it while the server answers.
@@ -115,7 +118,8 @@ fn link_view(vm: Vm, row: LinkRow) -> impl IntoView {
                     {move || word(vm, "share-delete")}
                 </button>
             </div>
-            {move || (vm.with_value(|v| v.deleting()).as_deref() == Some(here.as_str())).then(|| delete_question(vm))}
+            {move || (vm.with_value(|v| v.deleting()).as_deref() == Some(here.as_str()))
+                .then(|| view! { <div class="record__more">{delete_question(vm)}</div> })}
         </li>
     }
 }
@@ -141,7 +145,7 @@ pub fn ShareView(vm: Rc<ShareVm>) -> impl IntoView {
         <button
             type="button"
             id="sharing-create"
-            class="btn sharing-create"
+            class="btn btn--primary sharing-create"
             aria-describedby="sharing-blocked"
             // Waits without leaving the tab order (`aria-disabled`, not `disabled`): focus stays on it while the server
             // answers and after a refusal, and the reason it waits is its description.
@@ -169,9 +173,9 @@ pub fn ShareView(vm: Rc<ShareVm>) -> impl IntoView {
                 view! { <EmptyState><p>{move || word(vm, "share-links-empty")}</p></EmptyState> }.into_any()
             } else {
                 view! {
-                    <ul class="share-list" aria-labelledby="sharing-links-heading">
+                    <RecordList attr:aria-labelledby="sharing-links-heading">
                         {rows.into_iter().map(|row| link_view(vm, row)).collect_view()}
-                    </ul>
+                    </RecordList>
                 }
                     .into_any()
             }

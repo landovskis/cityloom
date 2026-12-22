@@ -2,14 +2,14 @@
 
 use std::collections::BTreeMap;
 
-use cityloom_model::street::{class_of, legacy_pieces, one_way_bike_lanes, pieces, refs};
-use cityloom_model::{Control, Network, NodeId, Point, Road};
+use cityloom_model::street::{PieceSource, class_of, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs};
+use cityloom_model::{Control, Network, NodeId, Point, Road, SourceWay};
 
 use super::model::{City, EdgeDef, Layout, NodeDef};
 use crate::junction::model::{ALL_WAY_STOP, MAX_ARMS, MIN_ARMS, PRIORITY, SIGNAL};
 use crate::shared::catalogue::Side;
 use crate::street::model::StreetExt;
-use crate::street::model::{Piece, Speed, Street, Zone, ZoneEnd, ZoneFrame};
+use crate::street::model::{Piece, Segment, Speed, Street, Zone, ZoneEnd, ZoneFrame};
 
 /// How wide a corner is rounded where nothing in the data says.
 const CORNER_MM: i32 = 4_000;
@@ -64,16 +64,25 @@ fn shape_mm(points: &[Point], from: (i32, i32), to: (i32, i32), mm_of: &impl Fn(
 /// is the street's base. From the last end the zones are listed from that end, the road's last piece first.
 /// Zones that would make the street unsound (a piece with no lanes, starts the same once rounded) are not opened:
 /// the street keeps its first zone only, since an unsound street is never kept, so an edit to it would be lost.
-fn open_zones(street: &mut Street, road: &Road, frame: ZoneFrame) {
+fn open_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneFrame) {
     let mut zoned = street.clone();
-    fill_zones(&mut zoned, road, frame);
+    fill_zones(&mut zoned, road, ways, frame);
     if zoned.is_sound() {
         *street = zoned;
     }
 }
 
+/// Gives each of `segments` the source of the piece it was made from, with the width, direction and time windows
+/// `Street::imported` gave it, which the editor fits to its kind. Both come from `pieces(lanes)`, so they agree in number.
+fn give_sources(segments: &mut [Segment], sources: Vec<PieceSource>) {
+    for (segment, source) in segments.iter_mut().zip(sources) {
+        let (width_mm, direction, variants) = (segment.width_mm, segment.direction, segment.variants.clone());
+        segment.source = Some(PieceSource { width_mm, direction, variants, ..source });
+    }
+}
+
 /// `open_zones` without the check that the zoned street is sound.
-fn fill_zones(street: &mut Street, road: &Road, frame: ZoneFrame) {
+fn fill_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneFrame) {
     let length_m = road.length_m();
     if road.zones.len() < 2 || length_m <= 0.0 {
         return;
@@ -83,6 +92,7 @@ fn fill_zones(street: &mut Street, road: &Road, frame: ZoneFrame) {
     let mut zones = Vec::with_capacity(road.zones.len());
     for (zone, end) in road.zones.iter().zip(ends) {
         let mut segments = Street::imported(street.class, street.side, &pieces(&zone.lanes)).segments;
+        give_sources(&mut segments, piece_sources(road, &zone.lanes, ways));
         for s in &mut segments {
             s.uid = street.next_uid;
             street.next_uid += 1;
@@ -138,12 +148,14 @@ impl Layout {
                 let class = class_of(r.road_type);
                 let pieces = pieces(r.base_lanes());
                 let side = if network.left_hand { Side::Left } else { Side::Right };
-                let section = Street {
+                let mut section = Street {
                     name: Some(r.name.clone()),
                     source: refs(&r.provenance),
                     speed: Speed::from_kmh(r.base_speed_kmh()),
+                    pieces_sourced: true,
                     ..Street::imported(class, side, &pieces)
                 };
+                give_sources(&mut section.segments, piece_sources(r, r.base_lanes(), &network.ways));
                 let row_of = |pieces: &[Piece]| Street::imported(class, side, pieces).row_mm;
                 let one_way = one_way_bike_lanes(r.base_lanes());
                 let mut legacy_rows_mm: Vec<i32> =
@@ -183,7 +195,7 @@ impl Layout {
         // both ends has none, and opens with its first zone only
         for (edge, road) in roads.iter().enumerate().filter(|(_, r)| r.zones.len() > 1) {
             if let Some(frame) = layout.zone_frame(edge) {
-                open_zones(&mut layout.edges[edge].section, road, frame);
+                open_zones(&mut layout.edges[edge].section, road, &network.ways, frame);
             }
         }
         layout
@@ -356,6 +368,7 @@ mod tests {
         let road = |id: u32, name: &str, to: u32, points| Road {
             edge: Edge { id: RoadId(id), from: NodeId(1), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64 * 100)]),
+            against: Vec::new(),
             name: name.to_string(),
             road_type: RoadType::Local,
             zones: vec![Zone::whole(vec![
@@ -783,5 +796,164 @@ mod tests {
         let sample = City::new().view(0);
         assert_eq!(sample.origin_m, None);
         assert!(sample.edges.iter().all(|e| e.shape_mm.len() == 2), "the sample's streets are straight");
+    }
+
+    /// A road with two OSM ways, positions 0 and 1 of its provenance (ids 100 and 200), whose zones are `zones`.
+    fn two_way_road(zones: Vec<Zone>) -> Network {
+        let mut net = star(&[(200.0, 0.0)]);
+        net.roads[0].provenance = Provenance::of_ways([WayRef::new(100), WayRef::with_version(200, 7)]);
+        net.roads[0].zones = zones;
+        net
+    }
+
+    fn on_ways(ways: &[u32], lane: Lane) -> Lane {
+        Lane { ways: ways.to_vec(), ..lane }
+    }
+
+    fn section_of(net: &Network) -> Street {
+        Layout::from_network(net, "x").edges[0].section.clone()
+    }
+
+    #[test]
+    fn a_merged_divided_street_s_median_names_no_way() {
+        use cityloom_model::street::RoadSide;
+        let median = Lane { buffer_type: Some(BufferType::Verge), ..lane(LaneKind::Buffer, Direction::Forward, 3.0) };
+        let lanes = vec![
+            on_ways(&[0], lane(LaneKind::Driving, Direction::Backward, 3.3)),
+            Lane { ways: vec![], ..median },
+            on_ways(&[1], lane(LaneKind::Driving, Direction::Forward, 3.3)),
+        ];
+        let street = section_of(&two_way_road(vec![Zone::whole(lanes)]));
+        let sources: Vec<_> = street.segments.iter().map(|s| s.source.clone().expect("read with a source")).collect();
+        assert_eq!(sources.len(), 3);
+        assert_eq!(sources[1].ways, []);
+        assert_eq!(sources[1].side, RoadSide::Middle);
+        assert_eq!(sources[0].ways.iter().map(|w| w.id).collect::<Vec<_>>(), [100]);
+        assert_eq!(sources[2].ways.iter().map(|w| (w.id, w.version)).collect::<Vec<_>>(), [(200, Some(7))]);
+    }
+
+    #[test]
+    fn an_imported_street_is_read_with_sources_and_each_piece_names_its_lanes_and_ways() {
+        use cityloom_model::street::RoadSide;
+        let street = section_of(&crossing_with_ways());
+        assert!(street.pieces_sourced);
+        assert_eq!(street.segments.len(), 4);
+        assert!(street.segments.iter().all(|s| s.source.is_some()));
+        let sidewalk = street.segments[0].source.as_ref().unwrap();
+        assert_eq!(sidewalk.side, RoadSide::Left);
+        assert_eq!(sidewalk.ways[0].id, 100, "the road's way");
+        assert_eq!(sidewalk.lanes.len(), 1);
+        assert_eq!(sidewalk.lanes[0].kind, LaneKind::Sidewalk);
+        assert_eq!(street.segments[3].source.as_ref().unwrap().side, RoadSide::Right);
+        for s in &street.segments {
+            let source = s.source.as_ref().unwrap();
+            assert_eq!((source.width_mm, source.direction, source.kind), (s.width_mm, s.direction, s.kind));
+        }
+    }
+
+    /// The crossing's first road, whose lanes name its one way.
+    fn crossing_with_ways() -> Network {
+        let mut net = star(&[(200.0, 0.0)]);
+        net.roads[0].provenance = Provenance::of_ways([WayRef::new(100)]);
+        for lane in &mut net.roads[0].zones[0].lanes {
+            lane.ways = vec![0];
+        }
+        net
+    }
+
+    #[test]
+    fn a_street_kept_before_sources_that_is_otherwise_as_imported_is_not_edited() {
+        let mut city = City::from_network(&crossing_with_ways(), "Place");
+        let uid = city.view(0).edges[0].uid;
+        // as a document before sources keeps it: no source on any piece, not sourced
+        let mut kept = city.street_editor(uid, 0).unwrap().snapshot();
+        assert!(kept.pieces_sourced);
+        kept.pieces_sourced = false;
+        kept.segments.iter_mut().for_each(|s| s.source = None);
+        assert!(city.keep_street(uid, kept.clone()));
+        let view = city.view(0);
+        assert!(!view.edges[0].edited);
+        assert_eq!(view.edited, 0);
+        let editor = city.street_editor(uid, 0).unwrap();
+        assert!(editor.view().revisions.is_empty() && !editor.view().changed, "no earlier revision");
+
+        kept.segments[0].width_mm -= 100;
+        kept.segments[1].width_mm += 100;
+        assert!(city.keep_street(uid, kept));
+        assert!(city.view(0).edges[0].edited, "a changed one is edited");
+        assert_eq!(city.street_editor(uid, 0).unwrap().view().revisions.len(), 1);
+    }
+
+    #[test]
+    fn a_piece_fitted_to_its_kind_keeps_the_width_it_was_read_at() {
+        let narrow = on_ways(&[0], lane(LaneKind::Driving, Direction::Forward, 1.0));
+        let mut net = two_way_road(vec![Zone::whole(vec![narrow])]);
+        net.roads[0].provenance = Provenance::of_ways([WayRef::new(100)]);
+        let street = section_of(&net);
+        let (segment, source) = (&street.segments[0], street.segments[0].source.as_ref().unwrap());
+        assert_eq!(source.read_width_mm, 1000);
+        assert_ne!(segment.width_mm, 1000, "the editor fits it to its kind");
+        assert_eq!(source.width_mm, segment.width_mm);
+    }
+
+    #[test]
+    fn a_road_whose_blocks_differ_only_in_their_ways_is_a_street_of_one_section() {
+        let block = |from_m: f64, way: u32| Zone {
+            from: cityloom_model::Coordinate::new(from_m),
+            speed_kmh: Some(30),
+            lanes: vec![on_ways(&[way], lane(LaneKind::Driving, Direction::Backward, 3.0)), on_ways(&[way], lane(LaneKind::Driving, Direction::Forward, 3.0))],
+        };
+        let street = section_of(&two_way_road(vec![block(0.0, 0), block(80.0, 1)]));
+        assert!(street.zones.iter().all(|z| z.segments.is_none()), "one section: {:?}", street.zones);
+        assert!(street.segments.iter().all(|s| s.source.as_ref().is_some_and(|x| x.ways.iter().map(|w| w.id).eq([100]))), "the base section's sources");
+    }
+
+    #[test]
+    fn each_zone_s_pieces_carry_their_own_zone_s_sources() {
+        let first = Zone {
+            speed_kmh: Some(30),
+            ..Zone::whole(vec![
+                on_ways(&[0], lane(LaneKind::Driving, Direction::Backward, 3.0)),
+                on_ways(&[0], lane(LaneKind::Driving, Direction::Forward, 3.0)),
+            ])
+        };
+        let second = Zone {
+            from: cityloom_model::Coordinate::new(80.0),
+            speed_kmh: Some(40),
+            lanes: vec![on_ways(&[1], lane(LaneKind::Driving, Direction::Backward, 3.4)), on_ways(&[1], lane(LaneKind::Driving, Direction::Forward, 3.4))],
+        };
+        let street = section_of(&two_way_road(vec![first, second]));
+        assert!(street.pieces_sourced);
+        let ways = |segments: &[crate::street::model::Segment]| -> Vec<Vec<i64>> {
+            segments.iter().map(|s| s.source.as_ref().expect("a source").ways.iter().map(|w| w.id).collect()).collect()
+        };
+        assert_eq!(ways(&street.segments), [[100], [100]]);
+        let own = street.zones[1].segments.as_deref().expect("its own section");
+        assert_eq!(ways(own), [[200], [200]]);
+        assert!(own.iter().all(|s| s.source.as_ref().is_some_and(|x| (x.width_mm, x.direction) == (s.width_mm, s.direction))));
+    }
+
+    #[test]
+    fn a_piece_with_a_time_window_carries_it_as_read() {
+        let mut bus = on_ways(&[0], lane(LaneKind::Bus, Direction::Forward, 3.2));
+        assert!(bus.only_during("Mo-Fr 06:00-10:00", LaneKind::Parking));
+        let mut net = two_way_road(vec![Zone::whole(vec![bus, on_ways(&[0], lane(LaneKind::Driving, Direction::Forward, 3.3))])]);
+        net.roads[0].provenance = Provenance::of_ways([WayRef::new(100)]);
+        let street = section_of(&net);
+        let piece = &street.segments[0];
+        assert!(!piece.variants.is_empty(), "the window is opened");
+        assert_eq!(piece.source.as_ref().unwrap().variants, piece.variants);
+    }
+
+    #[test]
+    fn a_bike_lane_from_a_track_carries_the_tracks_way() {
+        use cityloom_model::SourceWay;
+        let track = Lane { tracks: vec![9001], ..on_ways(&[0], lane(LaneKind::Bike, Direction::Forward, 1.8)) };
+        let mut net = two_way_road(vec![Zone::whole(vec![track, on_ways(&[0], lane(LaneKind::Driving, Direction::Forward, 3.3))])]);
+        net.ways = vec![SourceWay { id: 9001, version: Some(3), tags: Default::default() }];
+        let street = section_of(&net);
+        let source = street.segments[0].source.as_ref().unwrap();
+        assert_eq!(source.tracks, [WayRef::with_version(9001, 3)]);
+        assert_eq!(source.lanes[0].kind, LaneKind::Bike);
     }
 }

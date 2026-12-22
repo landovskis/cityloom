@@ -71,6 +71,7 @@ erDiagram
   Road {
     string name "never blank"
     RoadType road_type
+    u32 against "positions in its provenance"
   }
   Edge {
     u32 id "RoadId, not an OSM way"
@@ -118,7 +119,10 @@ erDiagram
   ending. `control` is `None`, `Signs`, `Signals` or `Priority`, which lists the roads (`RoadId`) that have priority.
 - `Road` (`road.rs`): a street between two nodes, made from one or more OpenStreetMap ways. The importer leaves out a
   road with no name. `road_type` is `Motorway`, `Highway`, `Arterial`, `Collector` or `Local`, folded from OSM's
-  `highway` by `RoadType::from_osm` (`road_type.rs`). `points` is the road's centre line.
+  `highway` by `RoadType::from_osm` (`road_type.rs`). `points` is the road's centre line. `against` names, as positions
+  in its `provenance`, the ways drawn against the road (from its `to` end towards its `from` end), whose `:left` and
+  `:right` tags name the road's other side: osm2streets makes one road of ways that meet head on, and the second
+  carriageway of a divided street runs against the road the two become. It is empty, and not written, for most roads.
 - `Edge` (`graph.rs`): the road's id, a `RoadId` that is not an OpenStreetMap way, and the nodes it joins, from the first
   to the last. `Network::nodes` and `Network::edges` give the bare graph of `Node`s and `Edge`s.
 - `Zone` (`zone.rs`): a stretch of a road with one cross-section. `from` is metres along the road from its `from` end,
@@ -160,6 +164,11 @@ erDiagram
   Street ||--o{ Calming : "calming"
   Street ||--o{ Green : "green"
   Street ||--o{ SourceRef : "source (OSM ways)"
+  Segment ||--o| PieceSource : "source (optional)"
+  PieceSource ||--|{ ReadLane : "lanes"
+  PieceSource ||--o{ ReadWay : "ways"
+  PieceSource ||--o{ WayRef : "tracks"
+  PieceSource ||--o{ Variant : "variants (as imported)"
   Street {
     StreetClass class
     StreetClass class_before "optional"
@@ -170,6 +179,7 @@ erDiagram
     ZoneEnd from_end "First or Last"
     i32 length_mm "optional"
     Speed speed "kept as speed_kmh"
+    bool pieces_sourced "pieces read with their source"
   }
   Segment {
     u32 uid
@@ -179,6 +189,29 @@ erDiagram
     usize curb "optional, index into CURBS"
     usize direction "optional, index into DIRECTIONS"
     bool tram
+    PieceSource source "optional"
+  }
+  PieceSource {
+    usize kind "index into KINDS, as read"
+    i32 read_width_mm "before the fit to the kind"
+    i32 width_mm "as imported"
+    usize direction "optional, index into DIRECTIONS"
+    RoadSide side "Left, Middle or Right"
+  }
+  ReadLane {
+    LaneKind kind
+    Direction direction
+    i32 width_mm
+    BufferType buffer_type "optional"
+  }
+  ReadWay {
+    i64 id "OSM way"
+    i32 version "optional"
+    bool against "drawn against the road"
+  }
+  WayRef {
+    i64 id "OSM way"
+    i32 version "optional"
   }
   Variant {
     usize kind "index into KINDS"
@@ -246,10 +279,16 @@ erDiagram
   its pieces in order. `next_uid` is above the uid of every piece of every section (`Street::is_sound`). `source` holds
   the OpenStreetMap ways it was made from. `from_end` and `length_mm` say which end the positions along the street are
   measured from and the length they were drawn against; they are written only with zones or with something placed
-  along the street.
+  along the street. `pieces_sourced` says that its pieces were read with the OpenStreetMap they came from, so that a piece
+  without a `source` was added since.
 - `Segment` (`street/segment.rs`): a piece of a section. `kind`, `material`, `curb` and `direction` are indices into the
   catalogue's `KINDS`, `MATERIALS`, `CURBS` and `DIRECTIONS`. `tram` says that a transit lane carries trams rather than
-  buses.
+  buses. `source` is what the piece was read from; an edit keeps it, and a piece added in the editor has none.
+- `PieceSource` (`street/source.rs`): the reading of a piece. `kind`, `read_width_mm` and `lanes` are what the road's
+  lanes made of it, `width_mm`, `direction` and `variants` the piece's own as imported, after the width was fitted to its
+  kind, and `side` the part of the road it was read from. `ways` are the OpenStreetMap ways of those lanes and `tracks`
+  the ways of the cycle tracks or footways mapped apart. Their tags are not copied: they are the network's (`Network.ways`). The
+  street editor shows all of it in a piece's "OpenStreetMap source" section.
 - `Variant` (`street/segment.rs`): another type the piece takes between two times of day. Times are minutes after
   midnight, multiples of 15 (`SLOT_MIN`); a `to_min` below `from_min` runs past midnight. A piece's windows never
   overlap: the editor refuses a time that would (`street/model/mod.rs`, `set_variant_time`).
@@ -511,11 +550,12 @@ The network and the edits document each have a version:
   An area is kept with its tile's checksum as `<checksum>+i<N>` (`with_importer`, `importer_of`). The network's types
   are kept as they are written, so a change to one is a decision about `IMPORTER_VERSION`.
 - The edits document's `version` (`city/edits.rs`) is `VERSION` (5) for a document with none of the later features.
-  Each feature has its own version, up to `PLANS_VERSION` (24), which is `NEWEST`: `ZONES_VERSION` 6, `SPEED_VERSION`
+  Each feature has its own version, up to `SOURCE_VERSION` (25), which is `NEWEST`: `ZONES_VERSION` 6, `SPEED_VERSION`
   7, `CURB_VERSION` 8, `STOP_VERSION` 9, `SIGNAL_VERSION` 10, `GREEN_VERSION` 11, `CALMING_VERSION` 12,
   `ZONE_SPEED_VERSION` 13, `CHICANE_VERSION` 14, `FILTER_VERSION` 15, `SCENARIO_VERSION` 16, `IMPORT_STAMP_VERSION` 17,
   `CALLS_VERSION` 18, `DETECTION_VERSION` 19, `ACTUATION_VERSION` 20, `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22,
-  `PREEMPTION_VERSION` 23 and `PLANS_VERSION` 24. The document is written at the version its content needs
+  `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24 and `SOURCE_VERSION` 25 (a street marked `pieces_sourced`, or a piece with its
+  OpenStreetMap `source`). The document is written at the version its content needs
   (`Edits::written_version`), so a build that does not know a feature leaves alone a document that holds it. Versions
   4 to `NEWEST` are read; a newer document is neither read nor written over.
 - A record's `import` is the `IMPORTER_VERSION` of the network its place came from. A record without it, or below

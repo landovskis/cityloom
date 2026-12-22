@@ -28,13 +28,13 @@ fn confirmation(vm: Vm) -> impl IntoView {
             {move || vm.with_value(|v| v.detail_text()).map(|t| view! { <p class="hint">{t}</p> })}
             {move || vm.with_value(|v| v.profile_text()).map(|t| view! { <p class="hint" id="archive-confirm-profile">{t}</p> })}
             <ConfirmActions>
-                <button type="button" id="archive-keep" class="btn" on:click=move |_| vm.with_value(|v| v.choose(Choice::KeepMine))>
+                <button type="button" id="archive-keep" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.choose(Choice::KeepMine))>
                     {move || tr(vm, "archive-confirm-keep")}
                 </button>
-                <button type="button" id="archive-use" class="btn danger" on:click=move |_| vm.with_value(|v| v.choose(Choice::UseArchive))>
+                <button type="button" id="archive-use" class="btn btn--danger" on:click=move |_| vm.with_value(|v| v.choose(Choice::UseArchive))>
                     {move || tr(vm, "archive-confirm-use")}
                 </button>
-                <button type="button" id="archive-cancel" class="btn" on:click=move |_| vm.with_value(|v| v.cancel())>
+                <button type="button" id="archive-cancel" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.cancel())>
                     {move || tr(vm, "archive-confirm-cancel")}
                 </button>
             </ConfirmActions>
@@ -67,10 +67,10 @@ pub fn ArchiveView(vm: Rc<ArchiveVm>) -> impl IntoView {
             <h2 id="h-archive">{move || tr(vm, "archive-heading")}</h2>
             <p class="hint">{move || tr(vm, "archive-lead")}</p>
             <p class="menu-act">
-                <button type="button" id="archive-export" class="btn" on:click=move |_| vm.with_value(|v| v.export())>
+                <button type="button" id="archive-export" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.export())>
                     {move || tr(vm, "archive-export")}
                 </button>
-                <button type="button" id="archive-import" class="btn" aria-describedby="archive-import-help" on:click=move |_| vm.with_value(|v| v.import())>
+                <button type="button" id="archive-import" class="btn btn--outline" aria-describedby="archive-import-help" on:click=move |_| vm.with_value(|v| v.import())>
                     {move || tr(vm, "archive-import")}
                 </button>
             </p>

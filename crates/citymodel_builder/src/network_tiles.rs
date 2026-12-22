@@ -160,6 +160,7 @@ mod tests {
         Road {
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(500 + i64::from(id), 1)]),
+            against: Vec::new(),
             name: format!("Road {id}"),
             road_type: RoadType::Local,
             zones: vec![Zone::whole(vec![lane])],

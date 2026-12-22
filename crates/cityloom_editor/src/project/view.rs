@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Notice, NoticeTone, Select, TextInput};
+use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Notice, NoticeTone, RecordList, Select, TextInput};
 use leptos::prelude::*;
 
 use crate::project::vm::{ProjectsVm, Row};
@@ -71,8 +71,8 @@ fn rename_form(vm: Vm, row: Row) -> impl IntoView {
                 <TextInput {..} node_ref=field autocomplete="off" value=kept.clone()/>
             </FormField>
             <div class="project-buttons">
-                <button type="submit" class="btn">{move || word(vm, "project-rename-save")}</button>
-                <button type="button" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_rename())>
+                <button type="submit" class="btn btn--outline">{move || word(vm, "project-rename-save")}</button>
+                <button type="button" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.cancel_rename())>
                     {move || word(vm, "project-cancel")}
                 </button>
             </div>
@@ -97,7 +97,7 @@ fn delete_question(vm: Vm) -> impl IntoView {
                 <button
                     type="button"
                     id="project-delete-safe"
-                    class="btn"
+                    class="btn btn--outline"
                     aria-disabled=move || if vm.with_value(|v| v.ending()) { "true" } else { "false" }
                     on:click=move |_| vm.with_value(|v| v.cancel_delete())
                 >
@@ -106,7 +106,7 @@ fn delete_question(vm: Vm) -> impl IntoView {
                 <button
                     type="button"
                     id="project-delete-yes"
-                    class="btn danger"
+                    class="btn btn--danger"
                     aria-disabled=move || if vm.with_value(|v| v.ending()) { "true" } else { "false" }
                     on:click=move |_| {
                         vm.with_value(|v| v.confirm_delete());
@@ -122,7 +122,7 @@ fn delete_question(vm: Vm) -> impl IntoView {
                                 <button
                                     type="button"
                                     id="project-delete-anyway"
-                                    class="btn danger"
+                                    class="btn btn--danger"
                                     on:click=move |_| {
                                         vm.with_value(|v| v.delete_anyway());
                                     }
@@ -150,10 +150,13 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
     let (here_rename, here_delete) = (row.id.clone(), row.id.clone());
     let (rename_label, delete_label) = (row.name.clone(), row.name.clone());
     let form_row = row.clone();
+    // A shared list row (`Record`) in its markup, not the component: the name has an id, which names the row, and a click
+    // on it goes through the view-model.
     view! {
-        <li class="project-row" aria-labelledby=named_by>
+        <li class="record" aria-labelledby=named_by>
+            <div class="record__main">
             <a
-                class="project-open"
+                class="record__title"
                 id=name_id
                 href=href
                 on:click=move |ev| {
@@ -166,15 +169,16 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
             >
                 {row.name.clone()}
             </a>
-            <p class="project-meta">
+            <p class="record__detail">
                 <span class="project-area-label">{move || word(vm, "project-metro")}</span>
                 " "
                 <span id=area_id>{row.area_label.clone()}</span>
                 {(!row.changed.is_empty()).then(|| view! { <span class="project-changed">{row.changed.clone()}</span> })}
             </p>
-            <div class="project-buttons">
+            </div>
+            <div class="record__actions">
                 <a
-                    class="btn"
+                    class="btn btn--outline"
                     id=part("timeline", &row.id)
                     href=timeline_href
                     aria-label=move || vm.with_value(|v| v.named("project-timeline-named", &timeline_label))
@@ -182,7 +186,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
                     {move || word(vm, "project-timeline")}
                 </a>
                 <a
-                    class="btn"
+                    class="btn btn--outline"
                     id=part("share", &row.id)
                     href=share_href
                     aria-label=move || vm.with_value(|v| v.named("project-share-named", &share_label))
@@ -191,7 +195,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
                 </a>
                 <button
                     type="button"
-                    class="btn"
+                    class="btn btn--outline"
                     id=part("rename", &row.id)
                     aria-disabled=move || if vm.with_value(|v| v.ending()) { "true" } else { "false" }
                     aria-label=move || vm.with_value(|v| v.named("project-rename-named", &rename_label))
@@ -201,7 +205,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
                 </button>
                 <button
                     type="button"
-                    class="btn"
+                    class="btn btn--outline"
                     id=part("delete", &row.id)
                     aria-disabled=move || if vm.with_value(|v| v.ending()) { "true" } else { "false" }
                     aria-label=move || vm.with_value(|v| v.named("project-delete-named", &delete_label))
@@ -210,8 +214,10 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
                     {move || word(vm, "project-delete")}
                 </button>
             </div>
-            {move || (vm.with_value(|v| v.renaming()).as_deref() == Some(here_rename.as_str())).then(|| rename_form(vm, form_row.clone()))}
-            {move || (vm.with_value(|v| v.deleting()).is_some_and(|r| r.id == here_delete)).then(|| delete_question(vm))}
+            {move || (vm.with_value(|v| v.renaming()).as_deref() == Some(here_rename.as_str()))
+                .then(|| view! { <div class="record__more">{rename_form(vm, form_row.clone())}</div> })}
+            {move || (vm.with_value(|v| v.deleting()).is_some_and(|r| r.id == here_delete))
+                .then(|| view! { <div class="record__more">{delete_question(vm)}</div> })}
         </li>
     }
 }
@@ -250,7 +256,7 @@ fn create_form(vm: Vm) -> impl IntoView {
                     }}
                 </Select>
             </FormField>
-            <button type="submit" class="btn project-create-go">{move || word(vm, "project-create-submit")}</button>
+            <button type="submit" class="btn btn--primary project-create-go">{move || word(vm, "project-create-submit")}</button>
         </form>
     }
 }
@@ -275,7 +281,7 @@ pub fn ProjectsView(vm: Rc<ProjectsVm>) -> impl IntoView {
             if rows.is_empty() {
                 view! { <EmptyState><p>{move || word(vm, "project-empty")}</p></EmptyState> }.into_any()
             } else {
-                view! { <ul class="project-list">{rows.into_iter().map(|row| row_view(vm, row)).collect_view()}</ul> }.into_any()
+                view! { <RecordList>{rows.into_iter().map(|row| row_view(vm, row)).collect_view()}</RecordList> }.into_any()
             }
         }}
         {create_form(vm)}

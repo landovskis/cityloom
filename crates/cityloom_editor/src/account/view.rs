@@ -3,7 +3,7 @@
 use std::rc::Rc;
 
 use cityloom_ui::{RadioGroup, RadioOption};
-use design_system_cityloom::{Confirm, ConfirmActions, Loader};
+use design_system_cityloom::{Confirm, ConfirmActions, Loader, Record, RecordList};
 use leptos::prelude::*;
 
 use crate::account::text::identity_text;
@@ -58,10 +58,10 @@ fn storage(vm: Vm) -> impl IntoView {
                                 <h3 id="h-stop">{move || tr(vm, "account-stop-heading")}</h3>
                                 <p id="stop-warning">{move || tr(vm, "account-stop-warning")}</p>
                                 <ConfirmActions>
-                                    <button type="button" id="stop-no" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_stop())>
+                                    <button type="button" id="stop-no" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.cancel_stop())>
                                         {move || tr(vm, "account-stop-no")}
                                     </button>
-                                    <button type="button" id="stop-yes" class="btn danger" on:click=move |_| vm.with_value(|v| v.confirm_stop())>
+                                    <button type="button" id="stop-yes" class="btn btn--danger" on:click=move |_| vm.with_value(|v| v.confirm_stop())>
                                         {move || tr(vm, "account-stop-yes")}
                                     </button>
                                 </ConfirmActions>
@@ -89,25 +89,23 @@ fn linked(vm: Vm) -> impl IntoView {
                     .into_iter()
                     .map(|row| {
                         let text = vm.with_value(|v| identity_text(&v.i18n(), &row));
-                        let button = row.can_unlink.then(|| {
+                        let title = text.clone();
+                        let button = move || row.can_unlink.then(|| {
                             let id = row.id.clone();
                             let named = vm.with_value(|v| v.i18n().tr("account-unlink-named", &Args::new().str("what", text.clone())));
                             view! {
-                                <button type="button" class="btn" aria-label=named on:click=move |_| vm.with_value(|v| v.unlink(&id))>
+                                <button type="button" class="btn btn--outline" aria-label=named on:click=move |_| vm.with_value(|v| v.unlink(&id))>
                                     {tr(vm, "account-unlink")}
                                 </button>
                             }
                         });
                         view! {
-                            <li>
-                                <span>{text}</span>
-                                {button}
-                            </li>
+                            <Record title=title actions=button/>
                         }
                     })
                     .collect_view();
                 view! {
-                    <ul class="linked">{items}</ul>
+                    <RecordList attr:aria-labelledby="h-linked">{items}</RecordList>
                     {only_one.then(|| view! { <p class="hint">{tr(vm, "account-only-one")}</p> })}
                 }
             }}
@@ -128,7 +126,7 @@ fn links(vm: Vm) -> impl IntoView {
                         let label = vm.with_value(|v| v.i18n().tr("account-link-with", &Args::new().str("provider", o.name)));
                         view! {
                             <p class="menu-act">
-                                <button type="button" class="btn" data-provider=o.slug on:click=move |_| vm.with_value(|v| v.link(&slug))>
+                                <button type="button" class="btn btn--outline" data-provider=o.slug on:click=move |_| vm.with_value(|v| v.link(&slug))>
                                     {label}
                                 </button>
                             </p>
@@ -169,10 +167,10 @@ fn delete(vm: Vm) -> impl IntoView {
                             <h3 id="h-confirm">{move || tr(vm, "account-delete-confirm-heading")}</h3>
                             <p id="delete-warning">{move || tr(vm, "account-delete-warning")}</p>
                             <ConfirmActions>
-                                <button type="button" id="delete-no" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_delete())>
+                                <button type="button" id="delete-no" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.cancel_delete())>
                                     {move || tr(vm, "account-delete-no")}
                                 </button>
-                                <button type="button" class="btn danger" on:click=move |_| vm.with_value(|v| v.confirm_delete())>
+                                <button type="button" class="btn btn--danger" on:click=move |_| vm.with_value(|v| v.confirm_delete())>
                                     {move || tr(vm, "account-delete-yes")}
                                 </button>
                             </ConfirmActions>
@@ -181,7 +179,7 @@ fn delete(vm: Vm) -> impl IntoView {
                         .into_any()
                 } else {
                     view! {
-                        <button type="button" id="delete-btn" class="btn" on:click=move |_| vm.with_value(|v| v.ask_delete())>
+                        <button type="button" id="delete-btn" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.ask_delete())>
                             {tr(vm, "account-delete")}
                         </button>
                     }
@@ -204,7 +202,7 @@ fn ready(vm: Vm) -> impl IntoView {
         {privacy(vm)}
         {delete(vm)}
         <p class="menu-act">
-            <button type="button" class="btn" on:click=move |_| vm.with_value(|v| v.sign_out())>
+            <button type="button" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.sign_out())>
                 {move || tr(vm, "account-sign-out")}
             </button>
         </p>
@@ -219,7 +217,7 @@ fn signed_out(vm: Vm) -> impl IntoView {
             let slug = p.slug.clone();
             view! {
                 <p class="menu-act">
-                    <button type="button" class="btn" data-provider=p.slug on:click=move |_| vm.with_value(|v| v.sign_in(&slug))>
+                    <button type="button" class="btn btn--outline" data-provider=p.slug on:click=move |_| vm.with_value(|v| v.sign_in(&slug))>
                         {p.name}
                     </button>
                 </p>

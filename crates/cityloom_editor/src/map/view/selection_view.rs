@@ -57,7 +57,7 @@ pub fn SelectedStreets(vm: Rc<MapVm>) -> impl IntoView {
                         view! {
                             <li class="selection-item">
                                 <span>{name}</span>
-                                <button type="button" class="btn quiet" aria-label=label on:click=move |_| {
+                                <button type="button" class="btn btn--quiet" aria-label=label on:click=move |_| {
                                     vm.with(|v| v.deselect(uid));
                                     focus_heading();
                                 }>
@@ -73,7 +73,7 @@ pub fn SelectedStreets(vm: Rc<MapVm>) -> impl IntoView {
             (!streets().is_empty())
                 .then(|| {
                     view! {
-                        <button type="button" class="btn quiet" id="selection-clear" on:click=move |_| {
+                        <button type="button" class="btn btn--quiet" id="selection-clear" on:click=move |_| {
                                 vm.with(|v| v.clear_selection());
                                 focus_heading();
                             }>
@@ -89,7 +89,7 @@ pub fn SelectedStreets(vm: Rc<MapVm>) -> impl IntoView {
                 .filter(|_| !vm.with(|v| v.read_only()))
                 .map(|label| {
                     view! {
-                        <button type="button" class="btn quiet" id="corridor-undo" on:click=move |_| {
+                        <button type="button" class="btn btn--quiet" id="corridor-undo" on:click=move |_| {
                             vm.with(|v| v.undo_corridor());
                             // the button goes when the change is undone or can never be: focus must not fall with it
                             if vm.with(|v| v.corridor_undo_label()).is_none() {
@@ -149,7 +149,7 @@ fn change(vm: Vm) -> impl IntoView {
                 {move || match stage() {
                     Stage::Idle => {
                         view! {
-                            <button type="button" class="btn" id="corridor-review" on:click=move |_| {
+                            <button type="button" class="btn btn--outline" id="corridor-review" on:click=move |_| {
                                 vm.with(|v| v.review_corridor());
                                 focus("corridor-result");
                             }>
@@ -162,7 +162,7 @@ fn change(vm: Vm) -> impl IntoView {
                         let ready = move || vm.with(|v| v.corridor_ready());
                         view! {
                             {rows("corridor-review-list")}
-                            <button type="button" class="btn" id="corridor-apply" aria-disabled=move || (ready() == 0).to_string() on:click=move |_| {
+                            <button type="button" class="btn btn--outline" id="corridor-apply" aria-disabled=move || (ready() == 0).to_string() on:click=move |_| {
                                 if ready() == 0 {
                                     return;
                                 }
@@ -171,7 +171,7 @@ fn change(vm: Vm) -> impl IntoView {
                             }>
                                 {move || vm.with(|v| v.corridor_apply_label(ready()))}
                             </button>
-                            <button type="button" class="btn quiet" id="corridor-cancel" on:click=move |_| {
+                            <button type="button" class="btn btn--quiet" id="corridor-cancel" on:click=move |_| {
                                 vm.with(|v| v.cancel_corridor());
                                 focus("corridor-review");
                             }>
@@ -183,7 +183,7 @@ fn change(vm: Vm) -> impl IntoView {
                     Stage::Done(_) => {
                         view! {
                             {rows("corridor-report-list")}
-                            <button type="button" class="btn quiet" id="corridor-close" on:click=move |_| {
+                            <button type="button" class="btn btn--quiet" id="corridor-close" on:click=move |_| {
                                 vm.with(|v| v.cancel_corridor());
                                 focus("corridor-review");
                             }>

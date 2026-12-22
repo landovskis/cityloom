@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use cityloom_model::Network;
+use cityloom_model::{Network, SourceWay};
 
 use crate::city::edits::{self, DAMAGED_KEY, Document, Draft, EDITS_KEY, Edits, JUNCTIONS, JunctionRecord, STREETS, StreetRecord};
 use crate::city::model::{City, Layout};
@@ -175,6 +175,12 @@ impl CityStore {
             return true;
         }
         self.network().is_some()
+    }
+
+    /// The OSM ways of the kept network with all their tags: none where no network is kept or it was kept before
+    /// they were.
+    pub fn source_ways(&self) -> Vec<SourceWay> {
+        self.network().map(|n| n.ways).unwrap_or_default()
     }
 
     fn network(&self) -> Option<Network> {
@@ -556,6 +562,34 @@ mod tests {
     }
 
     #[test]
+    fn a_street_written_back_keeps_its_pieces_sources() {
+        use cityloom_model::street::{PieceSource, RoadSide};
+        let (store, storage) = store();
+        let source = PieceSource {
+            kind: 0,
+            read_width_mm: 3_000,
+            width_mm: 3_000,
+            direction: None,
+            variants: Vec::new(),
+            side: RoadSide::Right,
+            lanes: Vec::new(),
+            ways: Vec::new(),
+            tracks: Vec::new(),
+        };
+        let mut edited = narrowed(&store, 1);
+        edited.pieces_sourced = true;
+        for piece in &mut edited.segments {
+            piece.source = Some(PieceSource { kind: piece.kind, ..source.clone() });
+        }
+        assert!(store.write_street(1, edited.clone()));
+        assert!(storage.recall(EDITS_KEY).unwrap().contains(&format!("\"version\":{}", edits::SOURCE_VERSION)), "a sourced record is the source version");
+        let back = store.open().street_editor(1, 0).unwrap().snapshot();
+        assert!(back.pieces_sourced);
+        assert_eq!(back.segments[0].source, edited.segments[0].source, "the edited piece's source is the imported one");
+        assert_eq!(back, edited);
+    }
+
+    #[test]
     fn a_zoned_street_is_kept_and_comes_back_through_the_store_with_its_zones() {
         let (store, storage) = store();
         let mut e = store.open().street_editor(2, 0).unwrap();
@@ -891,6 +925,7 @@ mod tests {
             roads: vec![Road {
                 edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
                 provenance: Provenance::of_ways([WayRef::new(7)]),
+                against: Vec::new(),
                 name: "Only Street".into(),
                 road_type: RoadType::Local,
                 zones: vec![Zone::whole(vec![lane(LaneKind::Driving, Direction::Forward), lane(LaneKind::Driving, Direction::Backward)])],
