@@ -470,16 +470,21 @@ impl StandardsVm {
             return self.refuse(&Refusal::ReadOnly);
         }
         let Some(copy) = self.foreign_copy() else { return self.refuse(&Refusal::Unknown) };
-        let outcome = self.add_foreign(&copy).and_then(|(id, _)| {
+        let outcome = self.add_foreign(&copy).and_then(|(id, added)| {
             let own = self.own_copy(&id)?;
             let name = own.name.clone();
             self.keep_kept(&Kept::Own(own))?;
-            Ok(name)
+            Ok((name, added))
         });
         match outcome {
-            Ok(name) => {
+            Ok((name, added)) => {
                 self.changed();
-                self.say("standards-said-kept-foreign", &name);
+                // A profile added already (from another project's copy) is only the project's again: say what is in force.
+                if added {
+                    self.say("standards-said-kept-foreign", &name);
+                } else {
+                    self.ports.announcer.say(&self.said_in_force());
+                }
                 true
             }
             Err(r) => self.refuse(&r),

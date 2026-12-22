@@ -1181,6 +1181,21 @@ mod project_choice {
     }
 
     #[test]
+    fn add_to_my_profiles_on_a_copy_already_added_says_nothing_was_added() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        foreign(&root, "p1", "City of Y");
+        foreign(&root, "p2", "City of Y");
+        assert!(open(&root, "p1", false).vm.keep_foreign());
+        let p2 = open(&root, "p2", false);
+        p2.said.take();
+        assert!(p2.vm.keep_foreign());
+        assert_eq!(StandardsStore::new(root.clone()).list().len(), 1);
+        let said = p2.said.take();
+        assert!(said.iter().all(|s| !s.contains("Added the profile")) && said.iter().any(|s| s.contains("City of Y")), "{said:?}");
+    }
+
+    #[test]
     fn a_foreign_copy_with_other_figures_is_added_beside_the_one_already_there() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();
