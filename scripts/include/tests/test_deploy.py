@@ -31,7 +31,10 @@ class DeployScripts(unittest.TestCase):
         for name in ("deploy.sh", "deploy-build.sh", "deploy-upload.sh", "retry.sh"):
             shutil.copy2(ROOT / "scripts" / name, self.tree / "scripts" / name)
         self.write(self.tree / "deploy" / "Dockerfile", "FROM scratch\n")
-        self.write(self.tree / "web" / "data" / "metro" / "index.json", "{}\n")
+        self.write(self.tree / "cities" / "first.toml", 'id = "first"\n')
+        self.write(self.tree / "cities" / "second.toml", 'id = "second"\n# Its folder.\ntiles = "metro-second"\n')
+        for folder in ("metro", "metro-second"):
+            self.write(self.tree / "web" / "data" / folder / "index.json", "{}\n")
         self.write(self.tree / "web" / ".gitignore", "/data\n")
         self.write(self.tree / "scripts" / "precompress.mjs", "")
         self.write(self.tree / "target" / "x86_64-unknown-linux-musl" / "release" / "cityloom_server", "server\n")
@@ -85,7 +88,7 @@ class DeployScripts(unittest.TestCase):
         done = self.run_script("deploy.sh", RAILWAY_TOKEN=TOKEN)
         self.assertEqual(done.returncode, 0, done.stderr)
         uploaded = self.dir / "uploaded"
-        for f in ("cityloom_server", "Dockerfile", "web/data/metro/index.json", "web/.gitignore"):
+        for f in ("cityloom_server", "Dockerfile", "web/data/metro/index.json", "web/data/metro-second/index.json", "web/.gitignore"):
             self.assertTrue((uploaded / f).is_file(), f)
         self.assertEqual(self.logged()[-1], f"railway token={TOKEN}")
 
@@ -112,6 +115,18 @@ class DeployScripts(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertTrue((self.dir / "out" / "cityloom_server").is_file())
         self.assertFalse((self.dir / "uploaded").exists())
+
+    def test_the_build_refuses_a_city_without_its_tiles(self) -> None:
+        for city, folder in (("first", "metro"), ("second", "metro-second")):
+            with self.subTest(city):
+                index = self.tree / "web" / "data" / folder / "index.json"
+                index.unlink()
+                done = self.run_script("deploy-build.sh", f"out-{city}")
+                self.write(index, "{}\n")
+                self.assertNotEqual(done.returncode, 0)
+                self.assertIn(f"web/data/{folder}/index.json", done.stderr)
+                self.assertIn(f"just prepare {city}", done.stderr)
+                self.assertEqual(self.logged(), [], "nothing is built")
 
     def test_the_build_refuses_a_folder_with_files_in_it(self) -> None:
         self.write(self.dir / "out" / "left-over", "x")

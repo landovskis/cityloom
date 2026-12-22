@@ -38,17 +38,17 @@ The files at the top level:
 
 ### Made by the tools, not kept in git
 
-| Path                            | Made by               | What it is                                                                                                                                                                         |
-| ------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `target/`                       | `cargo`               | Build output.                                                                                                                                                                      |
-| `.tools/`                       | `just setup`          | `wasm-bindgen-cli`, at the version pinned in `crates/cityloom_editor/Cargo.toml`.                                                                                                  |
-| `node_modules/`                 | `just setup`          | MapLibre, from `package.json`.                                                                                                                                                     |
-| `web/pkg/`                      | `just build`          | The WebAssembly modules and their JavaScript glue.                                                                                                                                 |
-| `web/vendor/`                   | `just build`          | MapLibre's script, worker and stylesheet, copied from `node_modules/`.                                                                                                             |
-| `web/data/metro/`               | `just prepare <city>` | The network tiles (`<x>_<y>.json`) of the city prepared last, and their `index.json`.                                                                                              |
-| `data/`                         | `just prepare <city>` | Each city's extract, its osmium work files in `metro-work/<id>/`, and its packed area archive, `<id>.citymodel` (Montréal's: Geofabrik's Quebec extract and `montreal.citymodel`). |
-| `tests/e2e/fixtures/generated/` | `just e2e-fixtures`   | The test fixtures made into network tiles.                                                                                                                                         |
-| `website/build/`                | `just docs-build`     | This site, built.                                                                                                                                                                  |
+| Path                                      | Made by               | What it is                                                                                                                                                                         |
+| ----------------------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `target/`                                 | `cargo`               | Build output.                                                                                                                                                                      |
+| `.tools/`                                 | `just setup`          | `wasm-bindgen-cli`, at the version pinned in `crates/cityloom_editor/Cargo.toml`.                                                                                                  |
+| `node_modules/`                           | `just setup`          | MapLibre, from `package.json`.                                                                                                                                                     |
+| `web/pkg/`                                | `just build`          | The WebAssembly modules and their JavaScript glue.                                                                                                                                 |
+| `web/vendor/`                             | `just build`          | MapLibre's script, worker and stylesheet, copied from `node_modules/`.                                                                                                             |
+| `web/data/metro/`, `web/data/metro-<id>/` | `just prepare <city>` | The network tiles (`<x>_<y>.json`) of Montréal, and of each other city, with their `index.json`.                                                                                   |
+| `data/`                                   | `just prepare <city>` | Each city's extract, its osmium work files in `metro-work/<id>/`, and its packed area archive, `<id>.citymodel` (Montréal's: Geofabrik's Quebec extract and `montreal.citymodel`). |
+| `tests/e2e/fixtures/generated/`           | `just e2e-fixtures`   | The test fixtures made into network tiles.                                                                                                                                         |
+| `website/build/`                          | `just docs-build`     | This site, built.                                                                                                                                                                  |
 
 ## The crates
 

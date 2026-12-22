@@ -180,18 +180,30 @@ fn install(staged: &Path, target: &Path, data_root: &Path) -> Result<(), Archive
     Ok(())
 }
 
-/// Unpacks the one `.citymodel` file of `folder`.
-pub fn unpack_folder(folder: &Path, data_root: &Path) -> Result<Unpacked, ArchiveError> {
-    let mut found = Vec::new();
+/// The area an archive says it is of: its index is read and checked, nothing else.
+fn area_of(archive: &Path) -> Result<String, ArchiveError> {
+    let file = File::open(archive).map_err(io_err(format!("cannot open {}", archive.display())))?;
+    let mut tar = tar::Archive::new(BufReader::new(file));
+    Ok(first_member(&mut tar.entries().map_err(io_err("cannot read the archive"))?)?.header.area)
+}
+
+/// Unpacks every `.citymodel` file of `folder`, at least one, by area. Two of the same area are refused before any is
+/// unpacked; an error says which file it is of.
+pub fn unpack_folder(folder: &Path, data_root: &Path) -> Result<Vec<Unpacked>, ArchiveError> {
+    let mut archives: Vec<(String, PathBuf)> = Vec::new();
     for entry in fs::read_dir(folder).map_err(io_err(format!("cannot read {}", folder.display())))? {
         let path = entry.map_err(io_err(format!("cannot read {}", folder.display())))?.path();
         if path.extension().is_some_and(|e| e == "citymodel") && path.is_file() {
-            found.push(path);
+            let area = area_of(&path).map_err(|e| ArchiveError::In(path.clone(), Box::new(e)))?;
+            archives.push((area, path));
         }
     }
-    match found.as_slice() {
-        [] => Err(ArchiveError::NoArchive(folder.to_path_buf())),
-        [one] => unpack(one, data_root),
-        _ => Err(ArchiveError::TooMany(folder.to_path_buf())),
+    if archives.is_empty() {
+        return Err(ArchiveError::NoArchive(folder.to_path_buf()));
     }
+    archives.sort();
+    if let Some([(area, first), (_, second)]) = archives.array_windows().find(|[a, b]| a.0 == b.0) {
+        return Err(ArchiveError::SameArea(first.clone(), second.clone(), area.clone()));
+    }
+    archives.iter().map(|(_, path)| unpack(path, data_root).map_err(|e| ArchiveError::In(path.clone(), Box::new(e)))).collect()
 }

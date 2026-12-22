@@ -26,6 +26,8 @@ pub enum ArchiveError {
     Missing { path: String },
     #[error("no .citymodel file in {0}")]
     NoArchive(std::path::PathBuf),
-    #[error("more than one .citymodel file in {0}: this build takes one")]
-    TooMany(std::path::PathBuf),
+    #[error("{0} and {1} are both archives of the area {2:?}")]
+    SameArea(std::path::PathBuf, std::path::PathBuf, String),
+    #[error("{0}: {1}")]
+    In(std::path::PathBuf, Box<ArchiveError>),
 }

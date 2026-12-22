@@ -389,28 +389,49 @@ jobs:
           cargo install cargo-zigbuild --locked --root .tools
       - run: npm ci
 
-      # The tiles are made from Geofabrik's Quebec extract (1.2 GB) and take a long time, so keep them until the
-      # code that makes them change. Run the workflow again after clearing the cache to take a newer extract.
-      # The key hashes only the sources that decide the tiles: citymodel_builder's tiles, metro_index and network_tiles
-      # modules, and the importer that makes the network they are cut from (citymodel_builder's importer module, and
-      # cityloom_model, which holds the network's shape and IMPORTER_VERSION, but not its street and catalogue modules,
-      # the street as the editor keeps it, which the importer does not use), and cities/montreal.toml, which will hold
-      # Montréal's grid (CLM-75) and changes nothing in the key until it exists. A change to any of them makes the tiles
-      # again; a change to the progress display, the archive, the street model or a dependency does not.
-      - id: tiles
+      # Each city's tiles are made from a Geofabrik extract of 1 GB or more and take a long time, so keep them until the
+      # code that makes them, or the city's config, changes. Run the workflow again after clearing a city's cache to take a
+      # newer extract. A key hashes only the sources that decide the tiles: citymodel_builder's tiles, metro_index and
+      # network_tiles modules, the importer that makes the network they are cut from (citymodel_builder's importer module,
+      # and cityloom_model, which holds the network's shape and IMPORTER_VERSION, but not its street and catalogue modules,
+      # the street as the editor keeps it, which the importer does not use) and that city's config. A change to the
+      # progress display, the archive, the street model or a dependency makes no tiles again.
+      - id: tiles-montreal
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             web/data/metro
           key: tiles-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/montreal.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
-      - if: steps.tiles.outputs.cache-hit != 'true'
+      - id: tiles-toronto
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            web/data/metro-toronto
+          key: tiles-toronto-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/toronto.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
+      - id: tiles-vancouver
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            web/data/metro-vancouver
+          key: tiles-vancouver-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/vancouver.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
+      - name: Prepare the cities whose tiles are not cached
+        env:
+          CITIES: >-
+            ${{ steps.tiles-montreal.outputs.cache-hit != 'true' && 'montreal' || '' }}
+            ${{ steps.tiles-toronto.outputs.cache-hit != 'true' && 'toronto' || '' }}
+            ${{ steps.tiles-vancouver.outputs.cache-hit != 'true' && 'vancouver' || '' }}
         run: |
+          # shellcheck disable=SC2086 # one argument per city
+          set -- $CITIES
+          [ "$#" -gt 0 ] || exit 0
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends osmium-tool
           # osmium keeps the area's roads; the importer then reads them whole (several GB of the runner's 16 GB) and
-          # the network is cut into tiles. Once the cities are config files, prepare takes one (CLM-75); before, it would
-          # read the name as the extract's path. The else can go once CLM-75 has shipped.
-          if [ -f cities/montreal.toml ]; then just prepare montreal; else just prepare; fi
+          # the network is cut into tiles. One city at a time, for the memory, and only its tiles are kept, for the disk.
+          for city in "$@"; do
+            just prepare "$city"
+            rm -rf data/*-latest.osm.pbf "data/metro-work/$city" "data/$city.citymodel"
+          done
 
       - run: scripts/deploy-build.sh "$RUNNER_TEMP/deploy-stage"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

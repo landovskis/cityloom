@@ -38,7 +38,7 @@ Planned, for presentation mode, not built: a council meeting, with the project o
 
 ### Built
 
-- Projects: a person's work is kept in named projects, each tied to one metropolitan area. Montréal is the only one. A new project's map opens on one place about 800 m across, on the Plateau Mont-Royal, not on the whole city, and no control chooses another place.
+- Projects: a person's work is kept in named projects, each tied to one metropolitan area. They are Montréal, Toronto and Vancouver. A new project's map opens on one place about 800 m across (the Plateau Mont-Royal, Kensington Market or Mount Pleasant), not on the whole city, and no control chooses another place.
 - Map: the place's streets and junctions, search by name, six network checks (cycling links, pedestrian streets, crossings, lane steps, transit lanes, walking), rules for drawn areas, one change (a street template or Make pedestrian) tried on several selected streets, and a guided goal (through traffic, a school route or buses).
 - Street editor: pieces and zones, speed limits, curbside uses, transit stops, trees and planting, traffic calming, templates, and local standards profiles that only this page's checks read.
 - Junction editor: arms, corners, crossings and controls, including roundabouts and signals with phases, time-of-day plans and responsive policies (pedestrian calls, vehicle and bicycle detection, transit priority, emergency pre-emption).
@@ -49,7 +49,7 @@ Planned, for presentation mode, not built: a council meeting, with the project o
 
 ### Data
 
-- Streets and junctions come from OpenStreetMap (ODbL): Geofabrik's Quebec extract, cut to the Montréal area set in `cities/montreal.toml`, imported with osm2streets into tiles the site serves. The browser does not fetch from OpenStreetMap, and a place no tile holds is not covered.
+- Streets and junctions come from OpenStreetMap (ODbL): Geofabrik's Quebec, Ontario and British Columbia extracts, cut to the Montréal, Toronto and Vancouver areas set in `cities/*.toml`, imported with osm2streets into tiles the site serves. The browser does not fetch from OpenStreetMap, and a place no tile holds is not covered.
 - The catalogue's rules, rates and thresholds are synthetic placeholders. Some rules name a source (among them MTQ's Tome I, the Ville de Montréal's Répertoire, a York Region standard and the Transit Priority Atlas), and no figure has been verified against one.
 
 ### Planned, not built
@@ -80,7 +80,7 @@ Visual direction (a standing preference, chosen by the product owner, 2026-10-03
 ## Evidence on Hand
 
 - The app in this repository, with the pipeline that deploys it, and its automated unit and browser tests, which include automated accessibility checks.
-- Real street data from OpenStreetMap for the Montréal area, produced by `just prepare montreal` and not kept in the repository. The rules, rates and thresholds it is checked against are placeholders or unverified, so a check's result is not evidence about a real street's compliance or performance. The same holds for the people-per-hour and signal-model figures.
+- Real street data from OpenStreetMap for the Montréal, Toronto and Vancouver areas, produced by `just prepare <city>` and not kept in the repository. The rules, rates and thresholds it is checked against are placeholders or unverified, so a check's result is not evidence about a real street's compliance or performance. The same holds for the people-per-hour and signal-model figures.
 - No evidence about users: no user research, usage data, testimonials, outcome measurements or user benchmarks were found in the repository's documentation or in a search of Linear. That search covered issue titles and the descriptions read, not comments.
 
 Do not fabricate data, outcomes, users, testimonials, or benchmarks.

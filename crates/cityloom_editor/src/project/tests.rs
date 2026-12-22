@@ -2068,18 +2068,21 @@ mod page {
 
     #[test]
     fn the_form_offers_the_metropolitan_areas_of_the_catalogue_with_montreal_chosen() {
-        for (locale, label) in [(Locale::En, "Montréal"), (Locale::FrCa, "Montréal")] {
+        for locale in [Locale::En, Locale::FrCa] {
             let t = test_ports_full();
             let vm = page_in(locale, &t);
             let offered: Vec<(&str, String, bool)> = vm.metro_options().into_iter().map(|o| (o.id, o.label, o.chosen)).collect();
-            assert_eq!(offered, [("montreal", label.to_string(), true)]);
+            assert_eq!(
+                offered,
+                [("montreal", "Montréal".to_string(), true), ("toronto", "Toronto".to_string(), false), ("vancouver", "Vancouver".to_string(), false)]
+            );
         }
     }
 
     #[test]
     fn a_metropolitan_area_the_catalogue_does_not_have_is_not_chosen() {
         let (vm, _) = page();
-        assert!(!vm.choose_metro("toronto"));
+        assert!(!vm.choose_metro("atlantis"));
         assert!(!vm.choose_metro(""));
         assert!(vm.choose_metro("montreal"));
         assert_eq!(vm.metro_options().iter().filter(|o| o.chosen).map(|o| o.id).collect::<Vec<_>>(), ["montreal"]);
@@ -2087,14 +2090,16 @@ mod page {
 
     #[test]
     fn creating_keeps_the_chosen_metropolitan_area_and_the_row_names_it() {
-        use crate::place::area::{MONTREAL, metro};
-        let (vm, t) = page();
-        assert!(vm.choose_metro(MONTREAL));
-        assert!(vm.create("Plateau"));
-        let id = id_of(&vm, "Plateau");
-        let kept = ProjectStore::new(t.ports.storage.clone()).get(&id).unwrap();
-        assert_eq!(kept.area, metro(MONTREAL).unwrap().start().to_query());
-        assert_eq!(vm.rows()[0].area_label, "Montréal");
+        use crate::place::area::metro;
+        for (metro_id, label) in [("montreal", "Montréal"), ("toronto", "Toronto"), ("vancouver", "Vancouver")] {
+            let (vm, t) = page();
+            assert!(vm.choose_metro(metro_id));
+            assert!(vm.create("Study"));
+            let id = id_of(&vm, "Study");
+            let kept = ProjectStore::new(t.ports.storage.clone()).get(&id).unwrap();
+            assert_eq!(kept.area, metro(metro_id).unwrap().start().to_query());
+            assert_eq!(vm.rows()[0].area_label, label);
+        }
     }
 
     fn record(id: &str, area: &str) -> crate::project::Project {
@@ -2145,7 +2150,7 @@ mod page {
             let select = &field[field.find("<select").unwrap()..];
             let select = &select[..select.find("</select>").unwrap()];
             assert!(select.contains(r#"aria-describedby="project-metro-field-hint""#), "{select}");
-            assert_eq!(select.matches("<option").count(), 1, "{select}");
+            assert_eq!(select.matches("<option").count(), 3, "{select}");
             assert!(select.contains(r#"<option value="montreal" selected"#) && select.contains(">Montréal</option>"), "{select}");
             assert!(out.contains(&format!(r#"<p id="project-metro-field-hint" class="form-field__hint">{fixed}</p>"#)), "{out}");
         }
@@ -2352,6 +2357,17 @@ mod profile_at_creation {
         assert_eq!(kept(&root, &p.id), Read::Kept(Kept::Shipped("qc-mtq".into())));
         let crate::sync::model::Loaded::Current(doc) = crate::sync::model::load(&*root) else { panic!("a sync document") };
         assert!(doc.records.get(&format!("standards/{}:current", p.id)).is_some_and(|e| e.pending), "it travels with the project");
+    }
+
+    #[test]
+    fn a_project_made_where_no_profile_ships_keeps_none() {
+        for (id, province) in [("toronto", "ON"), ("vancouver", "BC")] {
+            let root = root();
+            let metro = metro(id).unwrap();
+            assert_eq!(metro.province, province);
+            let p = ProjectStore::new(root.clone()).create_in("Elsewhere", metro).unwrap();
+            assert_eq!(kept(&root, &p.id), Read::Legacy, "{id}");
+        }
     }
 
     #[test]

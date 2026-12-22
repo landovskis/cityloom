@@ -11,3 +11,5 @@ place-index-no-size = the tile index has no tile size
 place-roads-loading = Loading the streets…
 # The name of a metropolitan area of the catalogue (src/place/area.rs), as the list of projects shows it.
 place-metro-montreal = Montréal
+place-metro-toronto = Toronto
+place-metro-vancouver = Vancouver

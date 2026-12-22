@@ -56,19 +56,28 @@ environ 570 Mo). Enfin, elle les réunit dans une seule archive, `data/montreal
 SHA-256 que le serveur extrait au démarrage. Git ignore les tuiles et l’archive. `just pack montreal` empaquette de
 nouveau les tuiles sans le reste.
 
+`just prepare toronto` et `just prepare vancouver` font de même pour les deux autres villes, à partir des extraits de
+l’Ontario et de la Colombie-Britannique de Geofabrik (environ 1,0 Go et 1,2 Go), dans `web/data/metro-toronto` (environ
+2 200 tuiles, 700 Mo) et `web/data/metro-vancouver` (environ 750 tuiles, 350 Mo). L’importation de Toronto prend environ
+7 Go de mémoire. Un projet d’une ville dont les tuiles ne sont pas faites s’ouvre sur un lieu qui n’est pas couvert.
+
 `just prepare` sans ville, ou avec une ville qui n’a pas de fichier dans `cities/`, énumère les villes connues et
 s’arrête avant de télécharger quoi que ce soit.
 
 ### Ajouter une ville
 
-Une ville est un seul fichier de configuration, `cities/<id>.toml`, versionné; en ajouter une ne change aucun code Rust.
-`just prepare <id>` le lit, et `cities/montreal.toml` en est un exemple. Ses clés :
+Une ville est un seul fichier de configuration, `cities/<id>.toml`, versionné. `just prepare <id>` le lit, et
+`cities/toronto.toml` en est un exemple. L’application propose la ville une fois qu’elle est aussi dans le catalogue de
+`crates/cityloom_editor/src/place/area.rs`, avec son nom dans les deux langues, et qu’elle a son étape de cache dans
+`.github/workflows/postsubmit.yml`, qui prépare ses tuiles pour le déploiement. Ses clés :
 
 - `id` : le nom du fichier, qui est aussi le nom de zone de l’archive : de 1 à 64 lettres minuscules, chiffres et
   traits d’union.
 - `extract_url` : l’adresse `http://` ou `https://` de l’extrait OpenStreetMap de la ville. Sa dernière partie, un
   simple nom de fichier qui se termine par `.osm.pbf`, est le nom de l’extrait dans `data/`. Deux villes partagent un
   extrait seulement si elles donnent la même adresse.
+- `tiles` : le dossier de ses tuiles dans `web/data`, `metro-<id>`. Le fichier de Montréal n’a pas cette clé : son
+  dossier est `metro`.
 - `[grid]` : les tuiles, en degrés. `west` et `south` sont le coin sud-ouest de la tuile `0_0`; `tile_width` et
   `tile_height`, la taille du cœur d’une tuile; `columns` et `rows`, le nombre de tuiles, d’ouest en est et du sud au
   nord. La grille doit se trouver sur la Terre et contenir au moins une tuile.
@@ -76,8 +85,8 @@ Une ville est un seul fichier de configuration, `cities/<id>.toml`, versionné; 
   Chacune doit valoir au moins les 400 m qu’un lieu couvre depuis son centre, mesurés au bord de la grille le plus près
   d’un pôle.
 
-Chaque ville garde son propre extrait, son propre dossier de travail, `data/metro-work/<id>`, et sa propre archive de
-zone, `data/<id>.citymodel`; `web/data/metro` contient les tuiles de la dernière ville préparée. Un fichier auquel il
+Chaque ville garde son propre extrait, son propre dossier de travail, `data/metro-work/<id>`, ses propres tuiles,
+`web/data/metro-<id>`, et sa propre archive de zone, `data/<id>.citymodel`. Un fichier auquel il
 manque une clé, qui en a une inconnue ou qui échoue à une vérification est refusé avant tout téléchargement, avec le
 fichier et la clé nommés. Le test `every_city_file_loads` de l’outil (`cargo test -p citymodel_builder --test city`)
 charge chaque fichier de `cities/`, de sorte qu’une nouvelle ville est vérifiée avec les autres tests.

@@ -45,7 +45,7 @@ pub enum Command {
         /// The extract to read instead of the city's (data/<its file name>).
         #[arg(long)]
         extract: Option<PathBuf>,
-        /// The tiles' folder (web/data/metro by default).
+        /// The tiles' folder (the city's in web/data by default).
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -69,7 +69,7 @@ pub struct PackArgs {
     /// The archive (data/<city>.citymodel by default).
     #[arg(long)]
     pub out: Option<PathBuf>,
-    /// The tiles' folder (web/data/metro by default).
+    /// The tiles' folder (the city's in web/data by default).
     #[arg(long)]
     pub metro: Option<PathBuf>,
     /// The extract's name, as the archive keeps it (the city's extract's file name by default).
@@ -147,7 +147,7 @@ pub fn pack_job(root: &Path, args: PackArgs) -> Result<PackJob, String> {
     Ok(PackJob {
         out: out.map_or_else(|| city.archive(root), |out| absolute(&out)),
         area: area.unwrap_or_else(|| city.id.clone()),
-        metro: metro.map_or_else(|| root.join("web/data/metro"), |metro| absolute(&metro)),
+        metro: metro.map_or_else(|| city.metro(root), |metro| absolute(&metro)),
         source: source.unwrap_or_else(|| city.extract_name().to_string()),
         source_time,
         created,
@@ -160,14 +160,17 @@ pub struct TilesRun {
     pub city: City,
     pub source: PathBuf,
     pub work: PathBuf,
+    /// The folder the tiles are written to.
+    pub out: PathBuf,
 }
 
-/// What `tiles <city>` reads and works in: the city's extract and work folder, unless given.
-pub fn tiles_run(root: &Path, city: &str, extract: Option<PathBuf>, workdir: Option<PathBuf>) -> Result<TilesRun, String> {
+/// What `tiles <city>` reads, works in and writes to: the city's extract, work folder and tiles folder, unless given.
+pub fn tiles_run(root: &Path, city: &str, extract: Option<PathBuf>, workdir: Option<PathBuf>, out: Option<PathBuf>) -> Result<TilesRun, String> {
     let city = city::load(root, city)?;
     let source = extract.map_or_else(|| city.extract(root), |extract| absolute(&extract));
     let work = workdir.map_or_else(|| city.work(root), |work| absolute(&work));
-    Ok(TilesRun { city, source, work })
+    let out = out.map_or_else(|| city.metro(root), |out| absolute(&out));
+    Ok(TilesRun { city, source, work, out })
 }
 
 fn fail(line: impl Into<String>) -> StepError {
@@ -271,11 +274,6 @@ pub fn import(input: &Path, out: &Path) -> Result<(), String> {
     fs::write(out, json).map_err(|e| format!("cannot write {}: {e}", out.display()))
 }
 
-/// The folder `tiles` writes to: `out`, else the app's `web/data/metro`.
-pub fn tiles_out(out: Option<PathBuf>) -> PathBuf {
-    absolute(&out.unwrap_or_else(|| repo_root().join("web/data/metro")))
-}
-
 pub(crate) fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).expect("the crate lies in the repository's crates folder").to_path_buf()
 }
@@ -306,11 +304,10 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
         }
         Command::Tiles { city, workdir, extract, out } => {
             let root = repo_root();
-            let TilesRun { city, source, work } = tiles_run(&root, &city, extract, workdir).map_err(|error| {
+            let TilesRun { city, source, work, out } = tiles_run(&root, &city, extract, workdir, out).map_err(|error| {
                 eprintln!("{error}");
                 1
             })?;
-            let out = tiles_out(out);
             let grid = city.grid.grid();
             let job = TilesJob {
                 source: &source,

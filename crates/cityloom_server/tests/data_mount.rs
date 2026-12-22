@@ -2,7 +2,7 @@
 use axum::Router;
 use axum::body::Body;
 use axum::http::{Request, StatusCode, header};
-use cityloom_server::config::Config;
+use cityloom_server::config::{Config, Mount};
 use citymodel_builder::archive::{self, PackInputs};
 use citymodel_builder::metro_index::Grid;
 use http_body_util::BodyExt;
@@ -23,7 +23,11 @@ fn site(cache_control: &str, mounted: bool) -> (tempfile::TempDir, Router) {
     std::fs::write(area.join("metro/0_0.json"), b"area tile 0_0").unwrap();
     std::fs::write(area.join("metro/1_1.json"), (0..=255u8).collect::<Vec<_>>()).unwrap();
     std::fs::write(area.join(".index-sha256"), "secret-ish").unwrap();
-    let router = cityloom_server::static_files::router_with_data(root, mounted.then_some(area), cache_control.to_string());
+    let router = cityloom_server::static_files::router_with_data(
+        root,
+        if mounted { vec![Mount { area: "montreal".into(), dir: area }] } else { Vec::new() },
+        cache_control.to_string(),
+    );
     (tmp, router)
 }
 
@@ -139,6 +143,73 @@ async fn an_encoded_slash_or_nul_in_the_area_path_is_refused() {
         assert!(status.is_client_error(), "{path}: {status}");
         assert!(!String::from_utf8_lossy(&body).contains("secret-ish"), "{path}");
     }
+}
+
+/// Toronto and Montréal mounted, in that order, over a site with its own `metro-toronto` and `metro-vancouver`.
+fn two_cities() -> (tempfile::TempDir, Router) {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("web");
+    for city in ["toronto", "vancouver"] {
+        let dir = root.join(format!("data/metro-{city}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("0_0.json"), b"web tile").unwrap();
+        std::fs::write(dir.join("9_9.json"), b"web tile").unwrap();
+        std::fs::write(dir.join("index.json"), b"{}").unwrap();
+    }
+    let mounts = ["toronto", "montreal"].map(|area| {
+        let dir = tmp.path().join(area);
+        std::fs::create_dir_all(dir.join("metro")).unwrap();
+        std::fs::write(dir.join("metro/0_0.json"), area).unwrap();
+        std::fs::write(dir.join("metro/index.json"), b"{}").unwrap();
+        std::fs::write(dir.join(".index-sha256"), "secret-ish").unwrap();
+        Mount { area: area.into(), dir }
+    });
+    (tmp, cityloom_server::static_files::router_with_data(root, mounts.to_vec(), "no-cache".into()))
+}
+
+const INDEX_CACHE: &str = "public, max-age=300, stale-while-revalidate=600";
+
+#[tokio::test]
+async fn each_city_is_served_from_its_own_archive() {
+    let (_tmp, router) = two_cities();
+    for (path, area) in [("/data/metro/0_0.json", "montreal"), ("/data/metro-toronto/0_0.json", "toronto"), ("/data/metro-montreal/0_0.json", "montreal")] {
+        let (status, headers, body) = get(&router, path, None).await;
+        assert_eq!((status, body), (StatusCode::OK, area.as_bytes().to_vec()), "{path}");
+        assert_eq!(header_of(&headers, "cache-control"), "no-cache", "{path}");
+    }
+    for path in ["/data/metro/index.json", "/data/metro-toronto/index.json"] {
+        let (status, headers, _) = get(&router, path, None).await;
+        assert_eq!((status, header_of(&headers, "cache-control").as_str()), (StatusCode::OK, INDEX_CACHE), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_city_with_no_archive_or_a_file_its_archive_has_not_is_a_404_not_web_data() {
+    let (_tmp, router) = two_cities();
+    for path in [
+        "/data/metro-vancouver/0_0.json",
+        "/data/metro-vancouver/index.json",
+        "/data/metro-atlantis/0_0.json",
+        "/data/metro-/0_0.json",
+        "/data/metro-toronto/9_9.json",
+        "/data/metro-toronto/../0_0.json",
+        "/data/metro-toronto/.index-sha256",
+        "/data/metro-toronto/%2e%2e/.index-sha256",
+    ] {
+        let (status, _, body) = get(&router, path, None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+        assert!(!String::from_utf8_lossy(&body).contains("secret-ish"), "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_citys_index_from_the_site_has_the_same_cache_rule() {
+    let tmp = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(tmp.path().join("data/metro-toronto")).unwrap();
+    std::fs::write(tmp.path().join("data/metro-toronto/index.json"), b"{}").unwrap();
+    let router = cityloom_server::static_files::router(tmp.path().to_path_buf(), "no-store".into());
+    let (status, headers, _) = get(&router, "/data/metro-toronto/index.json", None).await;
+    assert_eq!((status, header_of(&headers, "cache-control").as_str()), (StatusCode::OK, INDEX_CACHE));
 }
 
 /// The real server: `unpack_areas` sets the mount and `app::router` serves from it.
