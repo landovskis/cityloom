@@ -12,7 +12,7 @@ use crate::presentation::model::named_photos;
 use crate::presentation::store::PresentationStore;
 use crate::project::copies;
 use crate::shared::ports::{Photo, PhotoStore, put_photos, remove_photo_keys};
-use crate::shared::project_id::{FIRST, photo_key};
+use crate::shared::project_id::{FIRST, photo_key, split_photo_key};
 
 use crate::share::model::{self, ShareError, valid_token};
 use crate::share::store::{Made, ShareStore};
@@ -260,8 +260,7 @@ impl ShareVm {
             keys,
             Box::new(move |found| {
                 let Some(vm) = me.upgrade() else { return };
-                let prefix = photo_key(&project, "").len();
-                vm.send(found.into_iter().map(|(key, photo)| (key[prefix..].to_string(), photo)).collect());
+                vm.send(found.into_iter().map(|(key, photo)| (split_photo_key(&key).1.to_string(), photo)).collect());
             }),
         );
     }
@@ -463,32 +462,29 @@ impl OpenVm {
             self.ports.photos.clone(),
             photos,
             Box::new(move |failed| {
-                let prefix = photo_key(&id, "").len();
-                let lost: Vec<String> = failed.iter().map(|key| key[prefix..].to_string()).collect();
+                let lost: Vec<String> = failed.iter().map(|key| split_photo_key(key).1.to_string()).collect();
                 shared.drop_photos(&lost);
-                me.write_copy(&id, &token, &shared, lost.len());
+                me.write_copy(&id, &token, &shared, &lost);
             }),
         );
     }
 
-    /// Writes the documents of the copy `id`, removes the photos nothing keeps any more, and goes to its map.
-    fn write_copy(self: &Rc<Self>, id: &str, token: &str, shared: &model::Shared, lost: usize) {
-        let before = copies::list(&*self.ports.storage);
+    /// Writes the documents of the copy `id`, removes the photos no copy keeps any more, and goes to its map. `lost`
+    /// are the ids the store did not take.
+    fn write_copy(self: &Rc<Self>, id: &str, token: &str, shared: &model::Shared, lost: &[String]) {
         let documents = shared.documents();
         let documents: Vec<(&str, &str)> = documents.iter().map(|(key, text)| (*key, text.as_str())).collect();
         let kept = copies::keep_as(&self.ports.storage, id, token, &shared.name, &shared.area, &documents);
-        let after = copies::list(&*self.ports.storage);
-        // The copies that went to make room, and this one where it was not kept, lose every photo; a copy replaced
-        // loses those the link no longer carries.
-        let mut gone: Vec<(String, Vec<String>)> =
-            before.into_iter().filter(|c| c.id != id && !after.iter().any(|a| a.id == c.id)).map(|c| (c.id, Vec::new())).collect();
-        let keep = if kept.is_ok() { shared.photos.keys().map(|photo| photo_key(id, photo)).collect() } else { Vec::new() };
-        gone.push((id.to_string(), keep));
-        let me = self.clone();
-        let copy = id.to_string();
-        remove_photos_of(
+        // This copy keeps what was put for it: not an older picture under an id the store did not take now.
+        let put = shared.photos.keys().filter(|photo| !lost.contains(photo));
+        let keep: Vec<String> = if kept.is_ok() { put.map(|photo| photo_key(id, photo)).collect() } else { Vec::new() };
+        let listed: Vec<String> = copies::list(&*self.ports.storage).into_iter().map(|c| c.id).collect();
+        let (me, copy, lost) = (self.clone(), id.to_string(), lost.len());
+        sweep_copy_photos(
             self.ports.photos.clone(),
-            gone,
+            listed,
+            copy.clone(),
+            keep,
             Box::new(move || match kept {
                 Err(_) => me.fail(ShareError::Storage),
                 Ok(_) => {
@@ -505,16 +501,24 @@ impl OpenVm {
     }
 }
 
-/// Removes, for each project of `gone`, its photos but those listed with it, then calls `done`: the page leaves only
-/// once they are removed.
-fn remove_photos_of(store: Rc<dyn PhotoStore>, mut gone: Vec<(String, Vec<String>)>, done: Box<dyn FnOnce()>) {
-    let Some((project, keep)) = gone.pop() else { return done() };
-    let next = store.clone();
+/// Removes the photos under a copy's id that no listed copy keeps, then calls `done` (the page leaves only once they are
+/// gone): those of a copy evicted, not kept, or never listed because its page was closed first; and of the copy `id`
+/// just written, those not in `keep`. Another tab opening another link at this very moment would lose the photos it has
+/// put and not yet listed, and its copy then says its link did not carry them.
+fn sweep_copy_photos(store: Rc<dyn PhotoStore>, listed: Vec<String>, id: String, keep: Vec<String>, done: Box<dyn FnOnce()>) {
+    let remover = store.clone();
+    // Every copy's id starts with `s`, and no project's does.
     store.keys(
-        &photo_key(&project, ""),
+        "s",
         Box::new(move |keys| {
-            let stale = keys.into_iter().filter(|key| !keep.contains(key)).collect();
-            remove_photo_keys(next.clone(), stale, Box::new(move || remove_photos_of(next, gone, done)));
+            let stale = keys
+                .into_iter()
+                .filter(|key| {
+                    let project = split_photo_key(key).0;
+                    !listed.iter().any(|copy| copy == project) || (project == id && !keep.contains(key))
+                })
+                .collect();
+            remove_photo_keys(remover, stale, done);
         }),
     );
 }

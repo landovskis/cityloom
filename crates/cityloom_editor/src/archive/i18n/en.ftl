@@ -60,3 +60,4 @@ archive-photos-not-imported = { $count ->
    *[other] { $count } photos could not be imported: the file does not hold usable copies, or this browser could not keep them.
 }
 archive-photos-added = Import finished. Photos added: { $count }.
+archive-busy = Still working on the last export or import. Try again in a moment.

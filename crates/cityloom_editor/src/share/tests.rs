@@ -1198,3 +1198,22 @@ fn the_share_page_carries_the_photos_and_says_how_many_it_left_out() {
         }
     }
 }
+
+#[test]
+fn photos_left_under_a_copy_that_was_never_listed_are_swept() {
+    let t = test_ports_full();
+    for key in ["s-dead:p-9", "s7:p-9", "first:p-own", "p1:p-own"] {
+        t.ports.photos.put(key, picture("p-9", 3), Box::new(|_| {}));
+    }
+    opened(&t, TOKEN, pictured_share(&five(10)[3..]).text);
+    assert_eq!(held(&t, ""), ["first:p-own", "p1:p-own", "s1:p-1", "s1:p-2"]);
+}
+
+#[test]
+fn a_replaced_copy_does_not_keep_the_old_picture_of_one_it_could_not_put() {
+    let t = test_ports_full();
+    opened(&t, TOKEN, pictured_share(&five(10)).text);
+    t.photos.set_full(true);
+    opened(&t, TOKEN, pictured_share(&five(20)).text);
+    assert_eq!(held(&t, ""), Vec::<String>::new());
+}

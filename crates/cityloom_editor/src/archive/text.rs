@@ -22,6 +22,8 @@ pub enum Outcome {
     },
     /// Nothing differed, but photos this device lacked were added.
     PhotosAdded(usize),
+    /// Asked while the export or import before still waits for the photo store.
+    Busy,
     NothingNew,
     /// Nothing was left to import because every street and junction record was stale.
     StaleOnly,
@@ -76,6 +78,7 @@ fn parts(outcome: &Outcome) -> Option<(&'static str, Args)> {
             Args::new().num("added", a.added as i64).num("replaced", a.replaced as i64).num("kept", a.kept as i64).num("same", a.same as i64),
         ),
         Outcome::PhotosAdded(n) => ("archive-photos-added", Args::new().num("count", *n as i64)),
+        Outcome::Busy => ("archive-busy", Args::new()),
         Outcome::NothingNew => ("archive-nothing-new", Args::new()),
         Outcome::StaleOnly => ("archive-stale-only", Args::new()),
         Outcome::Cancelled => ("archive-cancelled", Args::new()),

@@ -2447,3 +2447,33 @@ fn editing_a_copy_keeps_its_photos() {
     let gone = crate::sync::model::Id::new(crate::sync::model::Kind::Photo, &format!("{new}:p-gone"));
     assert!(sync.entry(&gone).is_none());
 }
+
+/// A photo store that never answers: the tab closed before it did.
+struct NeverPhotos;
+
+impl crate::shared::ports::PhotoStore for NeverPhotos {
+    fn put(&self, _: &str, _: crate::shared::ports::Photo, _: Box<dyn FnOnce(Result<(), crate::shared::ports::PhotoError>)>) {}
+    fn get(&self, _: &str, _: Box<dyn FnOnce(Option<crate::shared::ports::Photo>)>) {}
+    fn get_many(&self, _: Vec<String>, _: Box<dyn FnOnce(Vec<(String, crate::shared::ports::Photo)>)>) {}
+    fn remove(&self, _: &str, _: Box<dyn FnOnce(bool)>) {}
+    fn keys(&self, _: &str, _: Box<dyn FnOnce(Vec<String>)>) {}
+}
+
+/// Closed in the middle of "Edit a copy", the new project is whole: its presentation, naming no photo it was not given.
+#[test]
+fn a_fork_interrupted_while_its_photos_are_copied_is_a_whole_project() {
+    use crate::presentation::store::{PRESENTATION_KEY, RECORD};
+    let t = crate::shared::ports::test_ports_full();
+    let doc = serde_json::json!({"version": 1, "title": "Rachel", "later": true, "steps": [{"place": "w1", "photos": ["p-1"]}]});
+    let area = crate::place::area::default_area().to_query();
+    let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, &doc.to_string())]).unwrap();
+    let silent: std::rc::Rc<dyn crate::shared::ports::PhotoStore> = std::rc::Rc::new(NeverPhotos);
+    crate::project::copies::fork(&t.ports.storage, &silent, &copy, Box::new(|_| panic!("the store never answers")));
+    let new = ProjectStore::new(t.ports.storage.clone()).list()[0].id.clone();
+    let kept: serde_json::Value = serde_json::from_str(&t.storage.recall(&format!("{PRESENTATION_KEY}@{new}")).unwrap()).unwrap();
+    assert_eq!((&kept["title"], &kept["later"], &kept["steps"][0]["photos"]), (&"Rachel".into(), &true.into(), &serde_json::json!([])));
+    let sync = crate::sync::model::open(&*t.storage).unwrap();
+    let presentation = crate::sync::model::Id::new(crate::sync::model::Kind::Presentation, &format!("{new}:{RECORD}"));
+    assert!(sync.entry(&presentation).is_some_and(|e| e.pending && !e.deleted));
+    assert!(sync.records.keys().all(|name| !name.starts_with("picture/")), "no photo waits");
+}

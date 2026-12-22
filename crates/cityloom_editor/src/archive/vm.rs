@@ -13,7 +13,7 @@ use crate::presentation::model::named_photos;
 use crate::presentation::store::PresentationStore;
 use crate::shared::i18n::I18n;
 use crate::shared::ports::{Photo, Ports, put_photos, remove_photo_keys};
-use crate::shared::project_id::{FIRST, photo_key};
+use crate::shared::project_id::{FIRST, photo_key, split_photo_key};
 use crate::sync::model::{Kind, mark_all};
 
 /// Where focus is asked to go, so that the view can move it once the change is drawn.
@@ -139,19 +139,42 @@ impl ArchiveVm {
             keys,
             Box::new(move |found| {
                 vm.working.set(false);
-                let prefix = vm.photo_key("").len();
-                done(&vm, found.into_iter().map(|(key, photo)| (key[prefix..].to_string(), photo)).collect());
+                done(&vm, found.into_iter().map(|(key, photo)| (split_photo_key(&key).1.to_string(), photo)).collect());
             }),
         );
     }
 
+    /// The photo ids the project's presentation names now.
+    fn named_here(&self) -> Vec<String> {
+        PresentationStore::new(self.ports.storage.clone()).raw().as_ref().map(named_photos).unwrap_or_default()
+    }
+
+    /// Whether an export or an import still waits for the photo store; where one does, says so.
+    fn busy(&self) -> bool {
+        let busy = self.working.get();
+        if busy {
+            self.ports.announcer.say(&outcome_text_now(&self.i18n, &Outcome::Busy));
+            self.outcome.set(Some(Outcome::Busy));
+        }
+        busy
+    }
+
+    /// The photos a presentation may name after an import: those the project `has`, those the file carries, and those
+    /// its presentation names already, which the import takes nothing from by keeping them named. So a presentation that
+    /// differs only by a photo neither side has is the same.
+    fn nameable(&self, archive: &Archive, has: &BTreeSet<String>) -> BTreeSet<String> {
+        let mut ids = has.clone();
+        ids.extend(self.named_here());
+        ids.extend(archive.named_photos().into_iter().filter(|id| archive.photo(id).is_some()));
+        ids
+    }
+
     /// Offers this device's design work as a file, with the photos the presentation names.
     pub fn export(self: &Rc<Self>) {
-        if self.inert || self.working.get() {
+        if self.inert || self.busy() {
             return;
         }
-        let presentation = PresentationStore::new(self.ports.storage.clone()).raw();
-        let ids = presentation.as_ref().map(named_photos).unwrap_or_default();
+        let ids = self.named_here();
         let named = ids.len();
         self.read_photos(ids, move |vm, photos| vm.offer(&photos, named - photos.len()));
     }
@@ -179,7 +202,7 @@ impl ArchiveVm {
 
     /// Lets the person choose an archive and reads it.
     pub fn import(self: &Rc<Self>) {
-        if self.inert {
+        if self.inert || self.busy() {
             return;
         }
         let vm = self.clone();
@@ -193,7 +216,7 @@ impl ArchiveVm {
     /// Reads `text` as an archive. Nothing is written unless it is whole and the work it would change is readable;
     /// where places differ, nothing is written until the person chooses.
     pub fn import_text(self: &Rc<Self>, text: &str) {
-        if self.inert || self.working.get() {
+        if self.inert || self.busy() {
             return;
         }
         self.held.borrow_mut().take();
@@ -208,9 +231,7 @@ impl ArchiveVm {
     /// Compares the archive with local work, `here` being the photos it names that the project already has: imports at
     /// once where nothing differs, else asks.
     fn compare(self: &Rc<Self>, archive: Archive, here: BTreeSet<String>) {
-        let mut received = here.clone();
-        received.extend(archive.named_photos().into_iter().filter(|id| archive.photo(id).is_some()));
-        let plan = match model::plan_import(&archive.received(&received), &self.ports.storage) {
+        let plan = match model::plan_import(&archive.received(&self.nameable(&archive, &here)), &self.ports.storage) {
             Ok(p) => p,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
@@ -236,10 +257,8 @@ impl ArchiveVm {
     /// Puts the photos the presentation will name and the project lacks, then writes the documents.
     fn run(self: &Rc<Self>, archive: Archive, choice: Choice) {
         let here = self.here.take();
-        let mut received = here.clone();
-        received.extend(archive.named_photos().into_iter().filter(|id| archive.photo(id).is_some()));
         // The presentation that will be in place: the archive's where it is written, else the one here.
-        let plan = match model::plan_import(&archive.received(&received), &self.ports.storage) {
+        let plan = match model::plan_import(&archive.received(&self.nameable(&archive, &here)), &self.ports.storage) {
             Ok(plan) => plan,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
@@ -248,8 +267,7 @@ impl ArchiveVm {
         let named = if written {
             archive.named_photos()
         } else {
-            let local = PresentationStore::new(self.ports.storage.clone()).raw();
-            let local = local.as_ref().map(named_photos).unwrap_or_default();
+            let local = self.named_here();
             archive.named_photos().into_iter().filter(|id| local.contains(id)).collect()
         };
         // The photo store has no read-only guard, so it is asked here.
@@ -268,18 +286,22 @@ impl ArchiveVm {
             Box::new(move |failed| {
                 vm.working.set(false);
                 let put: Vec<String> = keys.into_iter().filter(|key| !failed.contains(key)).collect();
-                let prefix = vm.photo_key("").len();
                 let mut held = here;
-                held.extend(put.iter().map(|key| key[prefix..].to_string()));
+                held.extend(put.iter().map(|key| split_photo_key(key).1.to_string()));
                 // What the presentation was to name and will not, and what it names and could not be given.
                 let lost = if written { named.iter().filter(|id| !held.contains(*id)).count() } else { failed.len() };
+                // What the presentation here names already stays named, so one left as it was is not changed for a photo
+                // the store did not take.
+                held.extend(vm.named_here());
                 vm.write(&archive.received(&held), choice, put, lost);
             }),
         );
     }
 
     /// Writes the documents of an import whose photos `put` (their keys) are in the store; a refusal takes them back.
+    /// Photos the presentation it replaced named and the new one does not are deleted, here and for the sync.
     fn write(self: &Rc<Self>, archive: &Archive, choice: Choice, put: Vec<String>, photos_lost: usize) {
+        let before = self.named_here();
         let done = match model::apply(archive, &self.ports.storage, choice) {
             Ok(done) => done,
             Err(e) => {
@@ -287,9 +309,11 @@ impl ArchiveVm {
                 return remove_photo_keys(self.ports.photos.clone(), put, Box::new(move || vm.finish(Outcome::Failed(e), Focus::Result)));
             }
         };
-        let prefix = self.photo_key("").len();
-        let records: Vec<(Kind, String)> = put.iter().map(|key| (Kind::Photo, key[prefix..].to_string())).collect();
-        mark_all(&*self.ports.storage, &records, false);
+        let after = self.named_here();
+        let records = |ids: &mut dyn Iterator<Item = &str>| ids.map(|id| (Kind::Photo, id.to_string())).collect::<Vec<_>>();
+        mark_all(&*self.ports.storage, &records(&mut put.iter().map(|key| split_photo_key(key).1)), false);
+        let replaced: Vec<&str> = before.iter().filter(|id| !after.contains(id)).map(String::as_str).collect();
+        mark_all(&*self.ports.storage, &records(&mut replaced.iter().copied()), true);
         let unchanged = done.added + done.replaced == 0 && done.kept == 0 && !done.profile_replaced && !done.profile_kept;
         let outcome = match (unchanged, put.len(), photos_lost) {
             (true, 0, 0) if archive.stale() > 0 && archive.is_empty() => Outcome::StaleOnly,
@@ -297,7 +321,9 @@ impl ArchiveVm {
             (true, added, 0) => Outcome::PhotosAdded(added),
             _ => Outcome::Imported { done, photos_lost },
         };
-        self.finish(outcome, Focus::Result);
+        let keys = replaced.iter().map(|id| self.photo_key(id)).collect();
+        let vm = self.clone();
+        remove_photo_keys(self.ports.photos.clone(), keys, Box::new(move || vm.finish(outcome, Focus::Result)));
     }
 
     /// The person's answer to the confirmation. The plan is made again from what is stored now.

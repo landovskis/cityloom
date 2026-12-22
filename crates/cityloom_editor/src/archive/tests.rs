@@ -18,7 +18,7 @@ use crate::restriction::model::Rule;
 use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
 use crate::shared::i18n::Locale;
 use crate::shared::i18n::tests::parity_problems;
-use crate::shared::ports::{MemoryStorage, Photo, PhotoStore, Storage, TestPorts, test_ports_full};
+use crate::shared::ports::{MemoryStorage, Photo, PhotoError, PhotoStore, Storage, TestPorts, test_ports_full};
 use crate::shared::testing::html;
 use crate::sync::model::{self as sync, Id, Kind};
 
@@ -1447,5 +1447,103 @@ fn a_malformed_photo_in_a_file_is_ignored_with_its_reference() {
         let b = device();
         archive_vm(&b).import_text(&doc.to_string());
         assert_eq!((held(&b), named(&b)), (vec!["first:p-2".to_string()], json!(["p-2"])));
+    }
+}
+
+/// The sync entry of the first project's photo `id`: whether it says removed, and waits.
+fn photo_mark(t: &TestPorts, id: &str) -> Option<(bool, bool)> {
+    sync::open(&*t.storage).unwrap().entry(&Id::new(Kind::Photo, id)).map(|e| (e.deleted, e.pending))
+}
+
+#[test]
+fn a_replacing_import_deletes_the_photos_it_replaced() {
+    let (text, _) = exported(&pictured(&["p-both", "p-new"], &["p-both", "p-new"]));
+    let b = pictured(&["p-both", "p-old"], &["p-both", "p-old"]);
+    // Sent and received: the server holds it, so no sweep would ever take it.
+    let mut doc = sync::SyncDoc::new();
+    let entry = sync::Entry { edited_at: "2001-01-01T00:00:00.000Z".into(), pending: false, deleted: false, rev: 7, blocked: false };
+    doc.records.insert(Id::new(Kind::Photo, "p-old").name(), entry);
+    assert!(sync::save(&*b.storage, &doc));
+    let vm = archive_vm(&b);
+    vm.import_text(&text);
+    vm.choose(Choice::UseArchive);
+    assert_eq!(named(&b), json!(["p-both", "p-new"]));
+    assert_eq!(held(&b), ["first:p-both", "first:p-new"]);
+    assert_eq!(photo_mark(&b, "p-old"), Some((true, true)), "a removal waits to be sent");
+    assert_eq!(photo_mark(&b, "p-new"), Some((false, true)));
+}
+
+#[test]
+fn a_refused_or_kept_import_deletes_no_photo() {
+    let (text, _) = exported(&pictured(&["p-new"], &["p-new"]));
+    for refuse in [false, true] {
+        let b = pictured(&["p-old"], &["p-old"]);
+        if refuse {
+            b.storage.refuse(PRESENTATION_KEY);
+        }
+        let vm = archive_vm(&b);
+        vm.import_text(&text);
+        vm.choose(if refuse { Choice::UseArchive } else { Choice::KeepMine });
+        assert_eq!((held(&b), named(&b)), (vec!["first:p-old".to_string()], json!(["p-old"])), "{refuse}");
+    }
+}
+
+/// A device that names a photo it lacks exports, then imports its own file: nothing differs.
+#[test]
+fn importing_ones_own_file_that_lacks_a_photo_is_not_a_difference() {
+    let t = pictured(&["p-1", "p-gone"], &["p-1"]);
+    let (text, _) = exported(&t);
+    let vm = archive_vm(&t);
+    vm.import_text(&text);
+    assert!(!vm.confirming());
+    assert_eq!(vm.result_text().unwrap(), "Nothing to import: everything in this archive is already on this device.");
+    assert_eq!(named(&t), json!(["p-1", "p-gone"]));
+}
+
+#[test]
+fn a_photo_not_kept_for_an_unchanged_presentation_leaves_it_as_it_is() {
+    let (text, _) = exported(&pictured(&["p-1"], &["p-1"]));
+    let b = pictured(&["p-1"], &[]);
+    b.photos.set_full(true);
+    let before = b.storage.recall(PRESENTATION_KEY);
+    let vm = archive_vm(&b);
+    vm.import_text(&text);
+    assert!(!vm.confirming());
+    let said = vm.result_text().unwrap();
+    assert!(said.contains("Kept as they were here: 0. Already identical: 1.") && said.contains("1 photo could not be imported"), "{said}");
+    assert_eq!(b.storage.recall(PRESENTATION_KEY), before);
+    assert_eq!(photo_mark(&b, "p-1"), None);
+}
+
+/// A photo store whose reads never answer.
+struct SilentPhotos;
+
+impl PhotoStore for SilentPhotos {
+    fn put(&self, _: &str, _: Photo, _: Box<dyn FnOnce(Result<(), PhotoError>)>) {}
+    fn get(&self, _: &str, _: Box<dyn FnOnce(Option<Photo>)>) {}
+    fn get_many(&self, _: Vec<String>, _: Box<dyn FnOnce(Vec<(String, Photo)>)>) {}
+    fn remove(&self, _: &str, _: Box<dyn FnOnce(bool)>) {}
+    fn keys(&self, _: &str, _: Box<dyn FnOnce(Vec<String>)>) {}
+}
+
+#[test]
+fn an_export_or_import_asked_while_one_waits_is_said_to_be_busy() {
+    for (locale, words) in [
+        (Locale::En, "Still working on the last export or import. Try again in a moment."),
+        (Locale::FrCa, "L’exportation ou l’importation précédente est toujours en cours. Réessayez dans un instant."),
+    ] {
+        let t = pictured(&["p-1"], &[]);
+        let mut ports = t.ports.clone();
+        ports.photos = Rc::new(SilentPhotos);
+        let vm = ArchiveVm::new(ports, crate::i18n_for(locale));
+        vm.export();
+        assert_eq!(vm.result_text(), None, "waiting");
+        t.files.stage("x.cityloom-design.json", "{}");
+        for ask in [|vm: &Rc<ArchiveVm>| vm.export(), |vm: &Rc<ArchiveVm>| vm.import_text("{}"), |vm: &Rc<ArchiveVm>| vm.import()] {
+            t.announcer.take();
+            ask(&vm);
+            assert_eq!(t.announcer.take(), [words]);
+            assert_eq!(vm.result_text().as_deref(), Some(words));
+        }
     }
 }
