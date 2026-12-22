@@ -1,0 +1,4 @@
+Driving lane: Allowed 3.00 to 4.00 m Standard Québec (MTQ): 3.0 m to 4.0 m (built-in 2.7 m to 4.0 m); narrowest from Conception routière, Tome I, chapitre 5, Profils en travers (2019-06-15), § 5.4.3, checked on December 21, 2026
+Parking: Allowed 2.50 to 3.00 m Standard Québec (MTQ): 2.5 m to 3.0 m (built-in 2.1 m to 3.0 m); narrowest from Conception routière, Tome I, chapitre 5, Profils en travers (2019-06-15), § 5.4.3, checked on December 21, 2026
+Bike lane: Allowed 1.50 to 3.00 m Standard Québec (MTQ): 1.5 m to 3.0 m (built-in 1.2 m to 3.0 m); narrowest from Conception routière, Tome I, chapitre 15, Voies cyclables (2026-06-15), § 15.4.2.2, checked on December 21, 2026
+Sidewalk: Allowed 1.20 to 8.00 m

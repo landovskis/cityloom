@@ -1,0 +1,12 @@
+Running 10 tests using 7 workers
+  ✓   5 [ui] › tests/standards.spec.ts:46:3 › standards profiles on the street page › with no profile the checks name no standard and the built-in standards are in force (3.2s)
+  ✓   1 [ui] › tests/standards.spec.ts:138:3 › standards profiles on the street page › a looser figure is allowed and shown as a warning (3.4s)
+  ✓   4 [ui] › tests/standards.spec.ts:122:3 › standards profiles on the street page › an invalid figure is refused with its range and nothing is kept (3.6s)
+  ✓   3 [ui] › tests/standards.spec.ts:147:3 › standards profiles on the street page › a target speed adds a check for the street's class that names the standard (3.7s)
+  ✓   7 [ui] › tests/standards.spec.ts:160:3 › standards profiles on the street page › a piece's width range names the standard that sets it (3.7s)
+  ✓   2 [ui] › tests/standards.spec.ts:87:3 › standards profiles on the street page › the Québec profile that comes with CityLoom is chosen, names its Tome I widths, and is copied to change (3.8s)
+  ✓   6 [ui] › tests/standards.spec.ts:59:3 › standards profiles on the street page › a profile is created, edited, chosen, and the access check names it with both figures (4.1s)
+  ✓   8 [ui] › tests/standards.spec.ts:176:3 › standards profiles on the street page › a profile is exported as a file, imported again, and removed after a question (2.6s)
+  ✓   9 [ui] › tests/standards.spec.ts:237:3 › the figures of the street checks, grouped as the checks are › a calming figure set in its group changes the raised-element check, and the built-in standards give the result back (2.5s)
+  ✓  10 [ui] › tests/standards.spec.ts:279:1 › the profile chosen on the street page is named on the map and on the junction page (4.5s)
+  10 passed (9.6s)
