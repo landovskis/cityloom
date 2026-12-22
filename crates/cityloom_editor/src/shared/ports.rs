@@ -2,7 +2,7 @@
 //! browser's; tests supply fakes.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
@@ -678,6 +678,155 @@ impl ArchiveFiles for FakeArchiveFiles {
     }
 }
 
+/// A photo as it is kept: its id, its alternative text and the encoded picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Photo {
+    pub id: String,
+    pub alt: String,
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Why a photo was not chosen or kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhotoError {
+    /// There is nowhere to keep it (no IndexedDB, as in some private windows), or the browser could not do the work.
+    Unavailable,
+    /// The browser's quota is used up.
+    Full,
+    /// The chosen file is not a picture this browser can read.
+    NotAnImage,
+    /// It is still over `photo_plan::MAX_PHOTO_BYTES` after every try.
+    TooLarge,
+}
+
+/// Where photos are kept. Every method calls `done` exactly once, at once or later.
+pub trait PhotoStore {
+    /// Keys are `<project>:<photo id>`.
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>);
+    /// None where there is none, or it cannot be read.
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>);
+    /// The photos found among `keys`, in the order asked.
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>);
+    /// True once the key holds nothing, false where it could not be made to.
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>);
+    /// The keys that start with `prefix`; none where they cannot be read.
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>);
+}
+
+/// Lets the person choose a picture.
+pub trait PhotoPicker {
+    /// Opens the file chooser; resizes and encodes as `photo_plan` says, and calls `done` once with the JPEG, or why not.
+    /// Like `ArchiveFiles::pick`, it never calls `done` when the chooser is closed without a choice.
+    fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>);
+}
+
+/// The ports of a page without photos: nothing is kept and none can be chosen.
+pub struct NoPhotos;
+
+impl PhotoStore for NoPhotos {
+    fn put(&self, _: &str, _: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        done(Err(PhotoError::Unavailable));
+    }
+    fn get(&self, _: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        done(None);
+    }
+    fn get_many(&self, _: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        done(Vec::new());
+    }
+    fn remove(&self, _: &str, done: Box<dyn FnOnce(bool)>) {
+        done(false);
+    }
+    fn keys(&self, _: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        done(Vec::new());
+    }
+}
+
+impl PhotoPicker for NoPhotos {
+    fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>) {
+        done(Err(PhotoError::Unavailable));
+    }
+}
+
+/// Photos in memory, which can be made unavailable or full. It answers at once.
+#[derive(Default)]
+pub struct MemoryPhotos {
+    kept: RefCell<BTreeMap<String, Photo>>,
+    unavailable: std::cell::Cell<bool>,
+    full: std::cell::Cell<bool>,
+}
+
+impl MemoryPhotos {
+    /// Makes every later call fail, as where there is no IndexedDB.
+    pub fn set_unavailable(&self, unavailable: bool) {
+        self.unavailable.set(unavailable);
+    }
+
+    /// Makes every later `put` fail for want of room.
+    pub fn set_full(&self, full: bool) {
+        self.full.set(full);
+    }
+
+    fn found(&self, key: &str) -> Option<Photo> {
+        if self.unavailable.get() {
+            return None;
+        }
+        self.kept.borrow().get(key).cloned()
+    }
+}
+
+impl PhotoStore for MemoryPhotos {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        if self.unavailable.get() {
+            return done(Err(PhotoError::Unavailable));
+        }
+        if self.full.get() {
+            return done(Err(PhotoError::Full));
+        }
+        self.kept.borrow_mut().insert(key.to_string(), photo);
+        done(Ok(()));
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        done(self.found(key));
+    }
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        done(keys.into_iter().filter_map(|key| self.found(&key).map(|photo| (key, photo))).collect());
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        let available = !self.unavailable.get();
+        if available {
+            self.kept.borrow_mut().remove(key);
+        }
+        done(available);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        let keys = if self.unavailable.get() { Vec::new() } else { self.kept.borrow().keys().filter(|k| k.starts_with(prefix)).cloned().collect() };
+        done(keys);
+    }
+}
+
+/// A picker that gives what a test staged, in turn. With nothing staged it is a chooser closed without a choice.
+#[derive(Default)]
+pub struct FakePicker {
+    staged: RefCell<std::collections::VecDeque<Result<Vec<u8>, PhotoError>>>,
+}
+
+impl FakePicker {
+    /// What a later `pick` gives.
+    pub fn stage(&self, picked: Result<Vec<u8>, PhotoError>) {
+        self.staged.borrow_mut().push_back(picked);
+    }
+}
+
+impl PhotoPicker for FakePicker {
+    fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>) {
+        let staged = self.staged.borrow_mut().pop_front();
+        if let Some(picked) = staged {
+            done(picked);
+        }
+    }
+}
+
 /// The platform services a view-model is given.
 #[derive(Clone)]
 pub struct Ports {
@@ -694,6 +843,8 @@ pub struct Ports {
     pub work: Rc<dyn WorkSync>,
     pub files: Rc<dyn ArchiveFiles>,
     pub share: Rc<dyn ShareApi>,
+    pub photos: Rc<dyn PhotoStore>,
+    pub photo_picker: Rc<dyn PhotoPicker>,
 }
 
 /// An announcer that keeps what it was told.
@@ -1377,6 +1528,8 @@ pub fn test_ports_with_time() -> (Ports, Rc<RecordingAnnouncer>, Rc<MemoryStorag
             work: Rc::new(FakeWorkSync::default()),
             files: Rc::new(FakeArchiveFiles::default()),
             share: Rc::new(FakeShare::default()),
+            photos: Rc::new(MemoryPhotos::default()),
+            photo_picker: Rc::new(FakePicker::default()),
         },
         announcer,
         storage,
@@ -1403,6 +1556,8 @@ pub struct TestPorts {
     pub work: Rc<FakeWorkSync>,
     pub files: Rc<FakeArchiveFiles>,
     pub share: Rc<FakeShare>,
+    pub photos: Rc<MemoryPhotos>,
+    pub picker: Rc<FakePicker>,
     pub scheduler: Rc<ManualScheduler>,
 }
 
@@ -1419,7 +1574,11 @@ pub fn test_ports_full() -> TestPorts {
     ports.files = files.clone();
     let share = Rc::new(FakeShare::default());
     ports.share = share.clone();
-    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, scheduler }
+    let photos = Rc::new(MemoryPhotos::default());
+    ports.photos = photos.clone();
+    let picker = Rc::new(FakePicker::default());
+    ports.photo_picker = picker.clone();
+    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, scheduler }
 }
 
 /// The same, with the PDF writer and the downloads too.
@@ -1630,6 +1789,56 @@ mod tests {
         assert_eq!(*log.borrow(), vec!["first"]);
         s.advance(10);
         assert_eq!(*log.borrow(), vec!["first", "second"]);
+    }
+
+    fn photo(id: &str) -> Photo {
+        Photo { id: id.into(), alt: String::new(), mime: "image/jpeg".into(), bytes: id.as_bytes().to_vec() }
+    }
+
+    /// What a port's callback was given, each time it was called.
+    fn answers<T: 'static>(ask: impl FnOnce(Box<dyn FnOnce(T)>)) -> Vec<T> {
+        let got = Rc::new(RefCell::new(Vec::new()));
+        let into = got.clone();
+        ask(Box::new(move |answer| into.borrow_mut().push(answer)));
+        got.take()
+    }
+
+    #[test]
+    fn memory_photos_give_back_only_what_is_there_in_the_order_asked() {
+        let photos = MemoryPhotos::default();
+        for id in ["p1:a", "p1:b", "p2:c"] {
+            assert_eq!(answers(|done| photos.put(id, photo(id), done)), [Ok(())]);
+        }
+        let asked = vec!["p2:c".to_string(), "p1:gone".to_string(), "p1:a".to_string()];
+        assert_eq!(answers(|done| photos.get_many(asked, done)), [vec![("p2:c".to_string(), photo("p2:c")), ("p1:a".to_string(), photo("p1:a"))]]);
+        assert_eq!(answers(|done| photos.keys("p1:", done)), [vec!["p1:a".to_string(), "p1:b".to_string()]]);
+        assert_eq!(answers(|done| photos.remove("p1:gone", done)), [true], "nothing is there afterwards");
+    }
+
+    #[test]
+    fn unavailable_photo_stores_still_call_back_exactly_once() {
+        let memory = MemoryPhotos::default();
+        assert_eq!(answers(|done| memory.put("p1:a", photo("a"), done)), [Ok(())]);
+        memory.set_unavailable(true);
+        let none = NoPhotos;
+        for photos in [&memory as &dyn PhotoStore, &none] {
+            assert_eq!(answers(|done| photos.put("p1:a", photo("a"), done)), [Err(PhotoError::Unavailable)]);
+            assert_eq!(answers(|done| photos.get("p1:a", done)), [None]);
+            assert_eq!(answers(|done| photos.get_many(vec!["p1:a".to_string()], done)), [Vec::new()]);
+            assert_eq!(answers(|done| photos.remove("p1:a", done)), [false]);
+            assert_eq!(answers(|done| photos.keys("p1:", done)), [Vec::<String>::new()]);
+        }
+        assert_eq!(answers(|done| none.pick(done)), [Err(PhotoError::Unavailable)]);
+    }
+
+    #[test]
+    fn the_fake_picker_gives_what_was_staged_once_and_a_closed_chooser_says_nothing() {
+        let t = test_ports_full();
+        t.picker.stage(Ok(vec![1, 2]));
+        t.picker.stage(Err(PhotoError::NotAnImage));
+        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Ok(vec![1, 2])]);
+        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Err(PhotoError::NotAnImage)]);
+        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), []);
     }
 }
 

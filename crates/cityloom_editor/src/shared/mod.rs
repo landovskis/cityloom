@@ -26,6 +26,7 @@ pub mod iso;
 pub mod keeper;
 pub mod live;
 pub mod locked;
+pub mod photo_plan;
 pub mod platform;
 pub mod ports;
 pub mod project_id;

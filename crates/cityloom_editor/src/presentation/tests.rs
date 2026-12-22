@@ -4,11 +4,12 @@ use leptos::prelude::*;
 use serde_json::json;
 
 use super::model::*;
+use super::photos::*;
 use super::store::{DAMAGED_KEY, PRESENTATION_KEY, PresentationStore, RECORD};
 use super::vm::PanelVm;
 use crate::city::store::CityStore;
 use crate::shared::i18n::{Args, Locale};
-use crate::shared::ports::{MemoryStorage, RecordingAnnouncer, Storage, test_ports};
+use crate::shared::ports::{MemoryStorage, Photo, PhotoError, RecordingAnnouncer, Storage, test_ports, test_ports_full};
 use crate::shared::said::Said;
 use crate::shared::scoped::ScopedStorage;
 use crate::shared::testing::{count, html};
@@ -882,4 +883,57 @@ fn an_unknown_field_with_no_value_is_not_content() {
     assert_eq!(s.raw(), None);
     choose(&s, Locale::En, Locale::En);
     assert_eq!(pending(&storage), None);
+}
+
+// ---- photos ----
+
+#[test]
+fn encode_plan_keeps_1600_on_the_long_side() {
+    assert_eq!(encode_plan(4000, 3000), (1600, 1200));
+    assert_eq!(encode_plan(3000, 4000), (1200, 1600));
+    assert_eq!(encode_plan(1600, 900), (1600, 900));
+    assert_eq!(encode_plan(800, 600), (800, 600));
+    assert_eq!(encode_plan(100_000, 3), (1600, 1), "a sliver keeps a pixel");
+    assert_eq!(encode_plan(0, 0), (1, 1), "a canvas has a pixel");
+}
+
+#[test]
+fn attempts_are_08_then_06_then_1200_at_06() {
+    let attempts: Vec<(u32, f64)> = ATTEMPTS.iter().map(|a| (a.long_side, a.quality)).collect();
+    assert_eq!(attempts, [(1600, 0.8), (1600, 0.6), (1200, 0.6)]);
+    assert_eq!(scaled(4000, 3000, ATTEMPTS[2].long_side), (1200, 900));
+    assert_eq!((fits(MAX_PHOTO_BYTES), fits(MAX_PHOTO_BYTES + 1), MAX_PHOTO_BYTES), (true, false, 300_000));
+}
+
+#[test]
+fn photo_ids_are_p_and_12_hex() {
+    assert_eq!(photo_id("0123456789abcdef0123456789abcdef").as_deref(), Some("p-0123456789ab"));
+    assert_eq!(photo_id("0123456789a"), None);
+    let id = photo_id(&crate::shared::random::hex128()).unwrap();
+    assert!(id.len() == 14 && id.starts_with("p-") && id[2..].bytes().all(|c| c.is_ascii_hexdigit()), "{id}");
+}
+
+fn photo(id: &str) -> Photo {
+    Photo { id: id.into(), alt: "A crossing".into(), mime: "image/jpeg".into(), bytes: vec![0xff, 0xd8, 0xff] }
+}
+
+/// What a port's callback was given, each time it was called.
+fn answers<T: 'static>(ask: impl FnOnce(Box<dyn FnOnce(T)>)) -> Vec<T> {
+    let got = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let into = got.clone();
+    ask(Box::new(move |answer| into.borrow_mut().push(answer)));
+    got.take()
+}
+
+#[test]
+fn memory_photos_round_trip_and_report_full() {
+    let t = test_ports_full();
+    let photos = t.ports.photos.clone();
+    assert_eq!(answers(|done| photos.put("first:p-1", photo("p-1"), done)), [Ok(())]);
+    assert_eq!(answers(|done| photos.get("first:p-1", done)), [Some(photo("p-1"))]);
+    t.photos.set_full(true);
+    assert_eq!(answers(|done| photos.put("first:p-2", photo("p-2"), done)), [Err(PhotoError::Full)]);
+    assert_eq!(answers(|done| photos.get("first:p-2", done)), [None]);
+    assert_eq!(answers(|done| photos.remove("first:p-1", done)), [true], "a full store can still be emptied");
+    assert_eq!(answers(|done| photos.get("first:p-1", done)), [None]);
 }
