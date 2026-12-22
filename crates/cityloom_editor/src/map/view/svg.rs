@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use crate::city::model::{CityView, EdgeView, NodeView};
-use crate::map::vm::{junction_label, street_label};
+use crate::map::vm::{Design, junction_label, street_label};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::iso::format::esc;
 use crate::shared::said::say;
@@ -231,7 +231,7 @@ pub fn map_svg(v: &CityView, k: f64, units: Units, i18n: &I18n) -> String {
             "<a class=\"place\" href=\"{}\" data-hl=\"s-{}\" aria-label=\"{}\"><title>{}</title><line class=\"m-hit\" {} stroke-width=\"{}\"/></a>",
             crate::map::vm::street_href(l.e.uid, None, false),
             l.e.uid,
-            esc(&street_label(l.e, i18n, units)),
+            esc(&street_label(l.e, i18n, units, Design::After)),
             esc(&say(i18n, units, &l.e.name())),
             l.g.line(0.0, l.t0, l.t1.max(l.t0 + 0.01)),
             r2(l.row.max(px(18.0)))

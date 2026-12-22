@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::city::model::{CityView, EdgeView, NodeView};
 use crate::city::projection::Projection;
+use crate::map::vm::{Design, stretches};
 use crate::restriction::model::{LonLat, Restriction};
 use crate::shared::catalogue::Side;
 use crate::street::model::{CalmingKind, ZEBRA_MM};
@@ -551,14 +552,14 @@ fn drawn_span(e: &EdgeView, trims: &BTreeMap<u32, i32>) -> (i32, i32) {
 }
 
 /// The pieces of every street as a FeatureCollection of polygons along it, one for each piece of each stretch
-/// (`EdgeView::stretches`), saying its street (`hot`, `s-<uid>`), its `kind`, its width (`width_m`) and its stretch
+/// in `design` (`EdgeView::stretches` after the change, `EdgeView::imported` before it), saying its street (`hot`, `s-<uid>`), its `kind`, its width (`width_m`) and its stretch
 /// (`stretch`, from 0). A street's pieces stop short of a junction and of a meeting of three or more.
-pub fn pieces(v: &CityView, p: &Projection) -> String {
+pub fn pieces(v: &CityView, p: &Projection, design: Design) -> String {
     let trims = meeting_trims(v);
     let mut features: Vec<Value> = Vec::new();
     for e in &v.edges {
         let (start, end) = drawn_span(e, &trims);
-        for (i, s) in e.stretches.iter().enumerate() {
+        for (i, s) in stretches(e, design).iter().enumerate() {
             let (from, to) = (s.from_mm.max(start), s.to_mm.min(end));
             if from >= to {
                 continue;
@@ -591,18 +592,19 @@ fn across_line(shape: &[[i32; 2]], along_mm: f64, lo_mm: f64, hi_mm: f64) -> Vec
 /// The most zebra bars a raised crossing is given on the map: as many as an 80 m roadway takes, more than any road.
 const MAX_ZEBRA_BARS: i32 = 100;
 
-/// The traffic calming of every street as GeoJSON, each part of an element (`EdgeView::calming_mm`) told apart by its
+/// The traffic calming of every street in `design` as GeoJSON (`EdgeView::calming_mm` after the change,
+/// `EdgeView::imported_calming_mm` before it), each part of an element told apart by its
 /// shape as well as its colour: a `slab` (Polygon) over the part, and on it, for a raised table, a `ramp` line across
 /// where each ramp meets the plateau; for a raised crossing, zebra `bar`s (Polygons) along the plateau; for a modal
 /// filter, a row of `bollards` (a line across the element's middle, in the part that holds it). A chicane is its
 /// build-outs' slabs alone. Each feature says its street (`hot`, `s-<uid>`), the element's `kind` (its saved id) and
 /// which of the street's elements it is (`element`). Marks stop where the street's pieces do (`drawn_span`).
-pub fn calming(v: &CityView, p: &Projection) -> String {
+pub fn calming(v: &CityView, p: &Projection, design: Design) -> String {
     let trims = meeting_trims(v);
     let mut features: Vec<Value> = Vec::new();
     for e in &v.edges {
         let (start, end) = drawn_span(e, &trims);
-        for c in &e.calming_mm {
+        for c in crate::map::vm::calming(e, design) {
             let (from, to) = (c.from_mm.max(start), c.to_mm.min(end));
             if from >= to {
                 continue;
@@ -1738,7 +1740,7 @@ mod tests {
     /// The pieces of `v`: each feature's properties and its ring, in metres east and north of `origin`.
     fn drawn_pieces(v: &crate::city::model::CityView, p: &Projection, origin: [i32; 2]) -> Vec<(Value, Vec<[f64; 2]>)> {
         let to_m = metres_from(p, origin);
-        let fc = parse(&pieces(v, p));
+        let fc = parse(&pieces(v, p, Design::After));
         assert_eq!(fc["type"], "FeatureCollection");
         fc["features"]
             .as_array()
@@ -1876,6 +1878,25 @@ mod tests {
             vec![PieceStretch { from_mm: 0, to_mm: 20_000, pieces: lane() }, PieceStretch { from_mm: 20_000, to_mm: length, pieces: lane() }];
         let left: Vec<Value> = drawn_pieces(&v, &p, [0, 0]).into_iter().map(|(q, _)| q["stretch"].clone()).collect();
         assert_eq!(left, [json!(1)]);
+    }
+
+    #[test]
+    fn the_pieces_before_the_change_are_the_imported_ones() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        let length = v.edges[0].length_mm;
+        v.edges[0].stretches = vec![PieceStretch { from_mm: 0, to_mm: length, pieces: vec![PieceView { kind: "bike", offset_mm: 0, width_mm: 2_000 }] }];
+        v.edges[0].imported = vec![PieceStretch { from_mm: 0, to_mm: length, pieces: vec![PieceView { kind: "travel", offset_mm: 0, width_mm: 3_000 }] }];
+        let kinds = |design| -> Vec<(Value, Value)> {
+            parse(&pieces(&v, &p, design))["features"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|f| (f["properties"]["kind"].clone(), f["properties"]["width_m"].clone()))
+                .collect()
+        };
+        assert_eq!(kinds(Design::After), [(json!("bike"), json!(2.0))]);
+        assert_eq!(kinds(Design::Before), [(json!("travel"), json!(3.0))]);
     }
 
     use crate::street::model::{CalmingKind, MapCalming, MapStop, MapUse, StopKind, Use};
@@ -2080,7 +2101,7 @@ mod tests {
         let (origin, along) = axis(&v.edges[0]);
         let right = [along[1], -along[0]];
         let to_m = metres_from(p, origin);
-        let fc = parse(&calming(v, p));
+        let fc = parse(&calming(v, p, Design::After));
         assert_eq!(fc["type"], "FeatureCollection");
         fc["features"]
             .as_array()
@@ -2228,5 +2249,15 @@ mod tests {
         // and nothing with no calming at all
         v.edges[0].calming_mm.clear();
         assert!(drawn_calming(&v, &p).is_empty());
+    }
+
+    #[test]
+    fn the_calming_before_the_change_is_the_imported_one() {
+        let mut v = City::from_network(&straight_road(), "Bendville").view(0);
+        let p = projection(&v);
+        v.edges[0].calming_mm = vec![calming_part(CalmingKind::Table, 10_000, 17_000, (11_200, 15_800), -3_000, 3_000)];
+        v.edges[0].imported_calming_mm = Vec::new();
+        assert!(parse(&calming(&v, &p, Design::After))["features"].as_array().is_some_and(|f| !f.is_empty()));
+        assert_eq!(parse(&calming(&v, &p, Design::Before))["features"], json!([]));
     }
 }

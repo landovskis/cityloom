@@ -1215,11 +1215,26 @@ impl City {
             let now = &self.streets[&uid];
             let editor = Editor::from_street(today, now, region).with_frame(self.layout.zone_frame(i)).with_ends(self.street_end_infos(uid, region));
             let v = editor.view();
-            let at_first: Vec<&str> = Editor::from_street(today, today, region).view().checks.iter().filter(|c| !c.ok).map(|c| c.id).collect();
+            let first = Editor::from_street(today, today, region).view();
+            let at_first: Vec<&str> = first.checks.iter().filter(|c| !c.ok).map(|c| c.id).collect();
             let failing: Vec<Said> = v.checks.iter().filter(|c| !c.ok && !at_first.contains(&c.id)).map(|c| c.label.clone()).collect();
             let row = v.row_mm;
             let shape = self.layout.shape_of(i);
             let drawn = map_uses(now, self.layout.zone_frame(i));
+            let length = path_mm(&shape).round() as i32;
+            let stretches = piece_stretches(now, &zone_breaks(now, self.layout.zone_frame(i)), length, row, v.time_min);
+            // a street not edited is the same as imported: its stretches are not made twice
+            let calming = drawn.as_ref().map(|m| m.calming.clone()).unwrap_or_default();
+            // a street not edited is the same as imported: its stretches and calming are not made twice
+            let (imported, imported_calming) = if now == today {
+                (stretches.clone(), calming.clone())
+            } else {
+                (
+                    piece_stretches(today, &zone_breaks(today, self.layout.zone_frame(i)), length, first.row_mm, first.time_min),
+                    // the importer gives no calming today: the uses and stops are not laid out for nothing
+                    if today.calming.is_empty() { Vec::new() } else { map_uses(today, self.layout.zone_frame(i)).map(|m| m.calming).unwrap_or_default() },
+                )
+            };
             edges.push(EdgeView {
                 uid,
                 a: node_uid(e.a),
@@ -1239,7 +1254,8 @@ impl City {
                     .iter()
                     .map(|s| PieceView { kind: KINDS[s.kind].id, offset_mm: s.x_mm + s.width_mm / 2 - row / 2, width_mm: s.width_mm })
                     .collect(),
-                stretches: piece_stretches(now, &zone_breaks(now, self.layout.zone_frame(i)), path_mm(&shape).round() as i32, row, v.time_min),
+                stretches,
+                imported,
                 edited: now != today,
                 ok: failing.is_empty(),
                 failing,
@@ -1250,7 +1266,8 @@ impl City {
                 stop_count: drawn.as_ref().map_or(0, |m| m.drawn_stops),
                 curb_mm: drawn.as_ref().map(|m| m.uses.clone()).unwrap_or_default(),
                 stops_mm: drawn.as_ref().map(|m| m.stops.clone()).unwrap_or_default(),
-                calming_mm: drawn.map(|m| m.calming).unwrap_or_default(),
+                calming_mm: calming,
+                imported_calming_mm: imported_calming,
             });
         }
         for (i, def) in self.layout.nodes.iter().enumerate() {
@@ -1313,7 +1330,7 @@ impl City {
 
 // ---- serialised view ------------------------------------------------------
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct PieceView {
     pub kind: &'static str,
     /// Where the piece's middle lies across the street, to the right of its
@@ -1323,7 +1340,7 @@ pub struct PieceView {
 }
 
 /// A stretch of a street with one layout: its pieces from left to right, at their widths.
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct PieceStretch {
     /// Where it runs, in millimetres from node `a` along `shape_mm`.
     pub from_mm: i32,
@@ -1367,6 +1384,8 @@ pub struct EdgeView {
     /// The pieces of the current design, stretch by stretch: from node `a`, ascending, over the whole length (see
     /// `piece_stretches`).
     pub stretches: Vec<PieceStretch>,
+    /// The same of the street as imported from OpenStreetMap: the Before of the report (`City::street_editor_today`).
+    pub imported: Vec<PieceStretch>,
     pub edited: bool,
     pub ok: bool,
     pub failing: Vec<Said>,
@@ -1387,6 +1406,8 @@ pub struct EdgeView {
     pub stops_mm: Vec<MapStop>,
     /// The parts of the traffic-calming elements of the current design to draw, in the same terms as `curb_mm`.
     pub calming_mm: Vec<MapCalming>,
+    /// The same of the street as imported from OpenStreetMap: the Before of the report.
+    pub imported_calming_mm: Vec<MapCalming>,
     /// How many uses and stops the street has, the instances that draw at least one part, whatever the parts they are cut
     /// into; 0 where the programme cannot be placed on this road.
     pub curb_count: usize,
@@ -2817,6 +2838,22 @@ mod tests {
     }
 
     #[test]
+    fn the_imported_calming_is_the_streets_before_the_change() {
+        use crate::street::model::{Calming, CalmingKind};
+        let mut city = City::new();
+        let frame = city.layout.zone_frame(0).unwrap();
+        let edge = &city.view(0).edges[0];
+        assert_eq!(edge.imported_calming_mm, edge.calming_mm, "the same, unedited");
+        let mut s = with_one_use(&city, Some(frame.length_mm), frame.from_end);
+        s.curb.clear();
+        s.calming = vec![Calming { from_mm: 10_000, length_mm: 7_000, kind: CalmingKind::Table, first: None }];
+        assert!(city.keep_street(1, s));
+        let edge = &city.view(0).edges[0];
+        assert_eq!(edge.calming_mm.len(), 1, "the table added");
+        assert!(edge.imported_calming_mm.is_empty(), "none as imported");
+    }
+
+    #[test]
     fn edge_view_counts_a_stop_it_draws() {
         let mut city = City::new();
         let frame = city.layout.zone_frame(0).unwrap();
@@ -2894,7 +2931,18 @@ mod tests {
     /// The stretches of a street: where each runs and its pieces, as `laid` gives them.
     #[allow(clippy::type_complexity)]
     fn stretches_of(e: &EdgeView) -> Vec<(i32, i32, Vec<(&'static str, i32, i32)>)> {
-        e.stretches.iter().map(|s| (s.from_mm, s.to_mm, s.pieces.iter().map(|p| (p.kind, p.offset_mm, p.width_mm)).collect())).collect()
+        runs(&e.stretches)
+    }
+
+    /// The same of the street as imported.
+    #[allow(clippy::type_complexity)]
+    fn imported_of(e: &EdgeView) -> Vec<(i32, i32, Vec<(&'static str, i32, i32)>)> {
+        runs(&e.imported)
+    }
+
+    #[allow(clippy::type_complexity)]
+    fn runs(stretches: &[PieceStretch]) -> Vec<(i32, i32, Vec<(&'static str, i32, i32)>)> {
+        stretches.iter().map(|s| (s.from_mm, s.to_mm, s.pieces.iter().map(|p| (p.kind, p.offset_mm, p.width_mm)).collect())).collect()
     }
 
     #[test]
@@ -2975,6 +3023,41 @@ mod tests {
         let today = laid(&city.today_streets[&2].segments, e.row_mm);
         assert_eq!(e.stretches[0].pieces[0].width_mm, today[0].2 + 100);
         assert_eq!(stretches_of(e), vec![(0, e.length_mm, laid(&street.segments, e.row_mm))]);
+    }
+
+    #[test]
+    fn the_imported_stretches_are_the_reports_before_and_the_stretches_the_edit() {
+        let mut city = City::new();
+        let mut street = city.streets[&2].clone();
+        street.segments[0].width_mm += 100;
+        street.segments[1].width_mm -= 100;
+        assert!(city.keep_street(2, street.clone()));
+        let e = &city.view(0).edges[1];
+        let before = city.street_editor_today(2, 0).unwrap().snapshot();
+        assert_eq!(stretches_of(e), vec![(0, e.length_mm, laid(&street.segments, e.row_mm))]);
+        let imported = imported_of(e);
+        assert_eq!(imported, vec![(0, e.length_mm, laid(&before.segments, e.row_mm))]);
+        assert_ne!(imported, stretches_of(e));
+    }
+
+    #[test]
+    fn a_street_given_zones_is_one_imported_stretch() {
+        let mut city = City::new();
+        let street = zoned_street(&city, 2, &[0, 3, 7], Some(1));
+        assert!(city.keep_street(2, street));
+        let e = &city.view(0).edges[1];
+        assert_eq!(e.stretches.len(), 3);
+        let before = city.street_editor_today(2, 0).unwrap().snapshot();
+        assert_eq!(imported_of(e), vec![(0, e.length_mm, laid(&before.segments, e.row_mm))]);
+    }
+
+    #[test]
+    fn an_unedited_street_is_the_same_before_and_after() {
+        let city = City::new();
+        for e in &city.view(0).edges {
+            let imported = imported_of(e);
+            assert_eq!(imported, stretches_of(e), "street {}", e.uid);
+        }
     }
 
     #[test]

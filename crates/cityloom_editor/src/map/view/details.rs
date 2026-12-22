@@ -189,7 +189,7 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
         };
         let lists = vm.with(|v| v.picked_pieces());
         let pieces = (!lists.is_empty()).then(|| {
-            let heading = Signal::derive(move || vm.with(|v| v.word("map-place-pieces")));
+            let heading = Signal::derive(move || vm.with(|v| v.pieces_heading()));
             view! {
                 <Section id="map-place-pieces" heading=heading>
                     {lists

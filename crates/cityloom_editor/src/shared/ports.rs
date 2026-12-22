@@ -539,6 +539,8 @@ pub enum MapEvent {
     /// east, north, in degrees. Not said while the map has no size. When the insets together cover the whole
     /// width or height of the map (panels stacked on a phone), the adapter reports the whole map as open.
     View { bounds: [f64; 4] },
+    /// The map's zoom level, after every move and resize.
+    Zoom { zoom: f64 },
 }
 
 /// The map the page shows the city on. It answers by telling `listen`'s function what happened.
@@ -1692,6 +1694,12 @@ mod map_tests {
     fn the_open_view_of_the_map_is_read_from_its_json() {
         let read = |s: &str| serde_json::from_str::<MapEvent>(s).unwrap();
         assert_eq!(read(r#"{"kind":"view","bounds":[1,2,3,4]}"#), MapEvent::View { bounds: [1.0, 2.0, 3.0, 4.0] });
+    }
+
+    #[test]
+    fn the_zoom_of_the_map_is_read_from_its_json() {
+        let read = |s: &str| serde_json::from_str::<MapEvent>(s).unwrap();
+        assert_eq!(read(r#"{"kind":"zoom","zoom":17.25}"#), MapEvent::Zoom { zoom: 17.25 });
     }
 
     #[test]

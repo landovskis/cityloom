@@ -83,7 +83,7 @@ pub fn mount_map(canvas: crate::shared::platform::MapCanvas) -> Option<MapPage> 
         leptos::mount::mount_to(at(id), move || view).forget();
     };
     mount("search-slot", view! { <view::SearchBox vm=vm.clone()/> }.into_any());
-    mount("map-tools-slot", view! { <view::MapTools vm=vm.clone()/> }.into_any());
+    mount("map-tools-slot", view! { <view::DesignSwitch vm=vm.clone()/><view::MapTools vm=vm.clone()/> }.into_any());
     mount("map-slot", view! { <view::MapView vm=vm.clone()/> }.into_any());
     mount("plan-key", view! { <view::Legend vm=vm.clone()/> }.into_any());
     mount("fit-slot", view! { <view::Status vm=vm.clone()/><view::ReportNotice vm=vm.clone()/> }.into_any());

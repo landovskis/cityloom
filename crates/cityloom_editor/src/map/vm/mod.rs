@@ -34,7 +34,7 @@ use crate::shared::ports::{MapEvent, Ports};
 use crate::shared::project_id::link_in;
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
-use crate::street::model::{CalmingKind, CalmingKindExt};
+use crate::street::model::{CalmingKind, CalmingKindExt, MapCalming};
 
 /// How far a zoom button, or a key, zooms at once.
 const ZOOM_STEP: f64 = 1.4;
@@ -183,31 +183,70 @@ pub fn junction_label(n: &NodeView, i18n: &I18n, units: Units) -> String {
     label(i18n, units, what, (n.ok, &n.failing, n.edited), "map-opens-junction")
 }
 
-/// How a street on the map is told to a screen reader.
-pub fn street_label(e: &EdgeView, i18n: &I18n, units: Units) -> String {
+/// Which design of the streets the map draws in plan from `style::PIECES_MIN_ZOOM`, and its text says: the street as
+/// imported from OpenStreetMap (the report's Before) or as it is now. Chosen for the page alone: nothing is stored.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Design {
+    Before,
+    #[default]
+    After,
+}
+
+impl Design {
+    pub const ALL: [Design; 2] = [Design::Before, Design::After];
+
+    /// The message that names it.
+    pub fn key(self) -> &'static str {
+        match self {
+            Design::Before => "map-design-before",
+            Design::After => "map-design-after",
+        }
+    }
+}
+
+/// A street's pieces, stretch by stretch, in `design`.
+pub fn stretches(e: &EdgeView, design: Design) -> &[PieceStretch] {
+    match design {
+        Design::Before => &e.imported,
+        Design::After => &e.stretches,
+    }
+}
+
+/// The parts of a street's traffic-calming elements in `design`.
+pub fn calming(e: &EdgeView, design: Design) -> &[MapCalming] {
+    match design {
+        Design::Before => &e.imported_calming_mm,
+        Design::After => &e.calming_mm,
+    }
+}
+
+/// How a street on the map is told to a screen reader, its pieces as `design` has them.
+pub fn street_label(e: &EdgeView, i18n: &I18n, units: Units, design: Design) -> String {
     let what = said::say(i18n, units, &{
         street_said(["map-label-street", "map-label-street-zones", "map-label-street-programme", "map-label-street-zones-programme"], e)
             .with("street", Arg::Said(Box::new(e.called.clone())))
             .with("ends", Arg::Said(Box::new(e.ends.clone())))
             .with("width", Arg::Text(units.length_in(e.row_mm, i18n.locale())))
     });
-    let what = [what].into_iter().chain(pieces_named(e, i18n)).chain(calming_named(e, i18n, units)).collect::<Vec<_>>().join(" ");
+    let what = [what].into_iter().chain(pieces_named(e, i18n, design)).chain(calming_named(e, i18n, units, design)).collect::<Vec<_>>().join(" ");
     label(i18n, units, what, (e.ok, &e.failing, e.edited), "map-opens-street")
 }
 
-/// The sentence that names a street's pieces from left to right, stretch by stretch; none when it has none.
-fn pieces_named(e: &EdgeView, i18n: &I18n) -> Option<String> {
+/// The sentence that names a street's pieces in `design` from left to right, stretch by stretch, saying when they are
+/// the ones before the change; none when it has none.
+fn pieces_named(e: &EdgeView, i18n: &I18n, design: Design) -> Option<String> {
     let name = |p: &PieceView| i18n.tr(&kind_key(p.kind), &Args::new());
     let stretches: Vec<String> =
-        e.stretches.iter().filter(|s| !s.pieces.is_empty()).map(|s| s.pieces.iter().map(name).collect::<Vec<_>>().join(", ")).collect();
-    (!stretches.is_empty()).then(|| i18n.tr("map-label-pieces", &Args::new().str("pieces", stretches.join("; "))))
+        stretches(e, design).iter().filter(|s| !s.pieces.is_empty()).map(|s| s.pieces.iter().map(name).collect::<Vec<_>>().join(", ")).collect();
+    let key = if design == Design::Before { "map-label-pieces-before" } else { "map-label-pieces" };
+    (!stretches.is_empty()).then(|| i18n.tr(key, &Args::new().str("pieces", stretches.join("; "))))
 }
 
 /// Each traffic-calming element a street draws, in words: its kind and where it runs from the street's first end, once
 /// however many parts it is drawn in (a chicane's build-outs, the two sides of a zone boundary), in order along it.
-fn calming_items(e: &EdgeView, i18n: &I18n, units: Units) -> Vec<String> {
+fn calming_items(e: &EdgeView, i18n: &I18n, units: Units, design: Design) -> Vec<String> {
     let mut elements: Vec<(usize, CalmingKind, (i32, i32))> = Vec::new();
-    for c in &e.calming_mm {
+    for c in calming(e, design) {
         if !elements.iter().any(|(element, ..)| *element == c.element) {
             elements.push((c.element, c.kind, c.element_mm));
         }
@@ -224,8 +263,8 @@ fn calming_items(e: &EdgeView, i18n: &I18n, units: Units) -> Vec<String> {
 }
 
 /// The sentence that names a street's traffic calming and where each element lies; none when it draws none.
-fn calming_named(e: &EdgeView, i18n: &I18n, units: Units) -> Option<String> {
-    let items = calming_items(e, i18n, units);
+fn calming_named(e: &EdgeView, i18n: &I18n, units: Units, design: Design) -> Option<String> {
+    let items = calming_items(e, i18n, units, design);
     (!items.is_empty()).then(|| i18n.tr("map-label-calming", &Args::new().str("elements", items.join(", "))))
 }
 
@@ -424,8 +463,12 @@ pub struct MapVm {
     meetings: RefCell<Option<(Rc<CityView>, Rc<Vec<(String, Vec<String>)>>)>>,
     /// The curbside uses and the stops as last sent to the map, as (layers, data): they are sent only when they change.
     sent_curbside: RefCell<(String, String)>,
-    /// The city view the streets' pieces and traffic calming were last made for: they are made again only for another.
-    sent_pieces: RefCell<Option<Rc<CityView>>>,
+    /// The same for the streets' pieces and traffic calming: the city view and the design they were made for.
+    sent_pieces: RefCell<Option<(Rc<CityView>, Design)>>,
+    /// The design of the streets drawn in plan and named in their text.
+    design: ArcRwSignal<Design>,
+    /// The map's zoom level, as it last said it; none until it has.
+    zoom: ArcRwSignal<Option<f64>>,
     sent_stops: RefCell<(String, String)>,
     hot: ArcRwSignal<Option<String>>,
     search: ArcRwSignal<String>,
@@ -510,6 +553,8 @@ impl MapVm {
             meetings: RefCell::new(None),
             sent_curbside: RefCell::new((String::new(), String::new())),
             sent_pieces: RefCell::new(None),
+            design: ArcRwSignal::new(Design::After),
+            zoom: ArcRwSignal::new(None),
             sent_stops: RefCell::new((String::new(), String::new())),
             hot: ArcRwSignal::new(None),
             search: ArcRwSignal::new(String::new()),
@@ -783,9 +828,11 @@ impl MapVm {
         self.view().nodes.iter().find(|n| n.uid == uid).map(|n| junction_label(n, &self.i18n, units)).unwrap_or_default()
     }
 
+    /// How a street is told to a screen reader (the selected streets, their announcements, the review of a change to
+    /// them): its pieces in the design the map draws, which says when they are the ones before the change.
     pub fn street_label(&self, uid: u32) -> String {
         let units = self.units();
-        self.view().edges.iter().find(|e| e.uid == uid).map(|e| street_label(e, &self.i18n, units)).unwrap_or_default()
+        self.view().edges.iter().find(|e| e.uid == uid).map(|e| street_label(e, &self.i18n, units, self.design())).unwrap_or_default()
     }
 
     /// Every place, as the notes list them: junctions, then streets. Each is its link, its name still
@@ -1200,6 +1247,15 @@ impl MapVm {
                 self.viewport.set(Some(bounds));
                 self.sync_editable();
             }
+            MapEvent::Zoom { zoom } => {
+                if self.zoom.get_untracked() != Some(zoom) {
+                    self.zoom.set(Some(zoom));
+                }
+                // Before is in force only while its switch is there to say so and take it back
+                if zoom < f64::from(style::PIECES_MIN_ZOOM) {
+                    self.choose_design(Design::After);
+                }
+            }
         }
     }
 
@@ -1341,8 +1397,8 @@ impl MapVm {
         }
     }
 
-    /// The pieces of the street shown and their widths, stretch by stretch, as the map draws them; none for a junction.
-    /// Watched.
+    /// The pieces of the street shown and their widths, stretch by stretch, in the design the map draws; none for a
+    /// junction. Watched.
     pub fn picked_pieces(&self) -> Vec<PieceList> {
         let Some(Hot::Street(uid)) = self.picked().as_deref().and_then(parse_hot) else { return Vec::new() };
         let (v, units, locale) = (self.view(), self.units(), self.i18n.locale());
@@ -1350,7 +1406,13 @@ impl MapVm {
         let length = |mm: i32| units.length_in(mm, locale);
         let heading = |s: &PieceStretch| self.i18n.tr("map-place-stretch", &Args::new().str("from", length(s.from_mm)).str("to", length(s.to_mm)));
         let item = |p: &PieceView| self.i18n.tr("map-place-piece", &Args::new().str("kind", self.word(&kind_key(p.kind))).str("width", length(p.width_mm)));
-        e.stretches.iter().map(|s| PieceList { heading: (e.stretches.len() > 1).then(|| heading(s)), items: s.pieces.iter().map(item).collect() }).collect()
+        let shown = stretches(e, self.design());
+        shown.iter().map(|s| PieceList { heading: (shown.len() > 1).then(|| heading(s)), items: s.pieces.iter().map(item).collect() }).collect()
+    }
+
+    /// The heading of the picked street's pieces, which says when they are the ones before the change. Watched.
+    pub fn pieces_heading(&self) -> String {
+        self.word(if self.design() == Design::Before { "map-place-pieces-before" } else { "map-place-pieces" })
     }
 
     /// The traffic calming of the street shown, each element where it lies (from the street's first end, as the map
@@ -1359,7 +1421,7 @@ impl MapVm {
     pub fn picked_calming(&self) -> Vec<String> {
         let Some(Hot::Street(uid)) = self.picked().as_deref().and_then(parse_hot) else { return Vec::new() };
         let v = self.view();
-        v.edges.iter().find(|e| e.uid == uid).map(|e| calming_items(e, &self.i18n, self.units())).unwrap_or_default()
+        v.edges.iter().find(|e| e.uid == uid).map(|e| calming_items(e, &self.i18n, self.units(), self.design())).unwrap_or_default()
     }
 
     /// A first press on a place: show it, and say how to open it.
@@ -1403,12 +1465,7 @@ impl MapVm {
         let in_conflict: BTreeSet<u32> =
             self.findings_in(&view, &self.areas.list_now()).into_iter().filter(|s| !s.conflicts.is_empty()).map(|s| s.uid).collect();
         self.ports.mapper.set_places(&style::layers(area.lat), &overlay::places(&view, &projection, &in_conflict));
-        // many polygons to a street: made only for a city view they were not yet made for
-        if !self.sent_pieces.borrow().as_ref().is_some_and(|sent| Rc::ptr_eq(sent, &view)) {
-            self.ports.mapper.set_pieces(&style::piece_layers(area.lat), &overlay::pieces(&view, &projection));
-            self.ports.mapper.set_calming(&style::calming_layers(), &overlay::calming(&view, &projection));
-            *self.sent_pieces.borrow_mut() = Some(view.clone());
-        }
+        self.sync_pieces(&view, &projection);
         let curbside = (style::curbside_layers(), overlay::curbside(&view, &projection));
         if *self.sent_curbside.borrow() != curbside {
             self.ports.mapper.set_curbside(&curbside.0, &curbside.1);
@@ -1421,6 +1478,44 @@ impl MapVm {
         }
         self.ports.mapper.set_zone_ticks(&style::zone_tick_layers(), &overlay::zone_ticks(&view, &projection));
         self.sync_editable();
+    }
+
+    /// Sends the streets' pieces in the design chosen. Many polygons to a street: made only for a city view or a design
+    /// they were not yet made for.
+    fn sync_pieces(&self, view: &Rc<CityView>, projection: &Projection) {
+        let design = self.design.get_untracked();
+        if self.sent_pieces.borrow().as_ref().is_some_and(|(sent, was)| Rc::ptr_eq(sent, view) && *was == design) {
+            return;
+        }
+        // many polygons to a street: made only for a city view or a design they were not yet made for
+        self.ports.mapper.set_pieces(&style::piece_layers(self.store.area().lat), &overlay::pieces(view, projection, design));
+        self.ports.mapper.set_calming(&style::calming_layers(), &overlay::calming(view, projection, design));
+        *self.sent_pieces.borrow_mut() = Some((view.clone(), design));
+    }
+
+    /// The design of the streets the map draws in plan and their text names. Watched.
+    pub fn design(&self) -> Design {
+        self.design.get()
+    }
+
+    /// Draws the streets in `design`, and names their pieces as it has them. Changes nothing stored, so a read-only map
+    /// can do it too.
+    pub fn choose_design(&self, design: Design) {
+        if self.design.get_untracked() == design {
+            return;
+        }
+        self.design.set(design);
+        if self.canvas.get_untracked() == CanvasState::Ready
+            && let Some(projection) = self.projection()
+        {
+            self.sync_pieces(&self.core.view_now(), &projection);
+        }
+    }
+
+    /// Whether the page offers the choice of design: only from the zoom where the streets are drawn as their pieces.
+    /// Farther out the design goes back to After. Watched.
+    pub fn offers_design(&self) -> bool {
+        self.zoom.get().is_some_and(|z| z >= f64::from(style::PIECES_MIN_ZOOM))
     }
 
     /// The roads around the place, as `[lon, lat]` lines, to be drawn under the places as context: kept for the page's
@@ -3770,7 +3865,7 @@ mod tests {
         let (vm, mapper) = two_layouts_vm();
         mapper.say(COVERING);
         let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
-        assert_eq!(mapper.pieces(), (style::piece_layers(vm.store.area().lat), overlay::pieces(&view, &projection)));
+        assert_eq!(mapper.pieces(), (style::piece_layers(vm.store.area().lat), overlay::pieces(&view, &projection, Design::After)));
         assert!(mapper.pieces().1.contains("\"bike\""));
         assert_eq!(mapper.pieces_sent(), 1);
         vm.sync_places();
@@ -3810,7 +3905,7 @@ mod tests {
         let (vm, mapper) = calmed_vm();
         mapper.say(COVERING);
         let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
-        assert_eq!(mapper.calming(), (style::calming_layers(), overlay::calming(&view, &projection)));
+        assert_eq!(mapper.calming(), (style::calming_layers(), overlay::calming(&view, &projection, Design::After)));
         assert!(mapper.calming().1.contains("\"table\"") && mapper.calming().1.contains("\"modal_filter\""), "{}", mapper.calming().1);
         assert_eq!(mapper.calming_sent(), 1);
         vm.sync_places();
@@ -3828,8 +3923,27 @@ mod tests {
         // a street with none sends none
         let (vm, mapper, ..) = area_vm_all();
         mapper.say(COVERING);
-        assert_eq!(mapper.calming().1, overlay::calming(&vm.core.view_now(), &vm.projection().unwrap()));
+        assert_eq!(mapper.calming().1, overlay::calming(&vm.core.view_now(), &vm.projection().unwrap(), Design::After));
         assert!(!mapper.calming().1.contains("slab"));
+    }
+
+    #[test]
+    fn before_the_change_the_calming_drawn_listed_and_named_is_the_streets_as_imported() {
+        let (vm, mapper) = calmed_vm();
+        mapper.say(COVERING);
+        zoomed(&mapper, 18.0);
+        vm.pick(Some("s-1"));
+        let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
+        let after = overlay::calming(&view, &projection, Design::After);
+        assert!(after.contains("slab") && vm.street_label(1).contains("Traffic calming: ") && vm.picked_calming().len() == 3);
+        vm.choose_design(Design::Before);
+        assert_eq!(mapper.calming().1, overlay::calming(&view, &projection, Design::Before));
+        assert!(!mapper.calming().1.contains("slab"), "none as imported: {}", mapper.calming().1);
+        assert!(vm.picked_calming().is_empty());
+        assert!(!vm.street_label(1).contains("Traffic calming"), "{}", vm.street_label(1));
+        vm.choose_design(Design::After);
+        assert_eq!(mapper.calming().1, after);
+        assert_eq!(vm.picked_calming().len(), 3);
     }
 
     #[test]
@@ -3909,7 +4023,7 @@ mod tests {
         assert!(label.ends_with(pieces), "{label}");
         let mut e = vm.store.open().view(0).edges.remove(0);
         e.stretches.iter_mut().for_each(|s| s.pieces.clear());
-        assert!(!street_label(&e, vm.i18n(), Units::Metres).contains("Pieces"), "nothing to name");
+        assert!(!street_label(&e, vm.i18n(), Units::Metres, Design::After).contains("Pieces"), "nothing to name");
     }
 
     #[test]
@@ -3923,6 +4037,130 @@ mod tests {
         assert_eq!(vm.word("map-place-pieces"), "Éléments, de gauche à droite");
         let label = vm.street_label(1);
         assert!(label.contains("Éléments, de gauche à droite\u{a0}: Voie de circulation, Stationnement; Piste cyclable, Voie de circulation."), "{label}");
+    }
+
+    /// The map at zoom `zoom`.
+    fn zoomed(mapper: &FakeMapper, zoom: f64) {
+        mapper.say(MapEvent::Zoom { zoom });
+    }
+
+    #[test]
+    fn the_design_is_after_and_offered_only_from_the_zoom_where_pieces_are_drawn() {
+        let (vm, mapper) = two_layouts_vm();
+        assert_eq!(vm.design(), Design::After);
+        assert!(!vm.offers_design(), "the map has said no zoom yet");
+        for (zoom, offered) in [(16.99, false), (17.0, true), (19.5, true), (12.0, false)] {
+            zoomed(&mapper, zoom);
+            assert_eq!(vm.offers_design(), offered, "zoom {zoom}");
+        }
+    }
+
+    #[test]
+    fn zooming_out_past_the_pieces_goes_back_to_after() {
+        let (vm, mapper) = two_layouts_vm();
+        mapper.say(COVERING);
+        zoomed(&mapper, 18.0);
+        vm.choose_design(Design::Before);
+        zoomed(&mapper, 17.5);
+        assert_eq!(vm.design(), Design::Before, "still where the switch is");
+        zoomed(&mapper, 16.9);
+        assert_eq!(vm.design(), Design::After);
+        let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
+        assert_eq!(mapper.pieces().1, overlay::pieces(&view, &projection, Design::After));
+        zoomed(&mapper, 18.0);
+        assert_eq!(vm.design(), Design::After, "not chosen again by zooming in");
+    }
+
+    #[test]
+    fn the_selected_streets_their_announcements_and_the_review_name_the_pieces_of_the_design_shown() {
+        let (vm, mapper, _, said, _) = area_vm_over(two_layouts);
+        mapper.say(COVERING);
+        zoomed(&mapper, 18.0);
+        vm.choose_design(Design::Before);
+        said.take();
+        let before = vm.street_label(1);
+        assert!(before.contains("Pieces before the change, left to right: "), "{before}");
+        let heard = |what: &str| {
+            let said = said.take();
+            assert!(said.iter().any(|s| s.contains(what)), "{said:?}");
+        };
+        vm.toggle_selected(Some("s-1"));
+        heard(&before);
+        vm.review_corridor();
+        let rows = vm.corridor_rows();
+        assert!(!rows.is_empty() && rows.iter().all(|r| r.name == before), "{rows:?}");
+        vm.deselect(1);
+        heard(&before);
+        vm.choose_design(Design::After);
+        let now = vm.street_label(1);
+        assert!(now.contains(" Pieces, left to right: Driving lane, Parking; Bike lane, Driving lane.") && !now.contains("before"), "{now}");
+        vm.toggle_selected(Some("s-1"));
+        heard(&now);
+        vm.review_corridor();
+        assert!(vm.corridor_rows().iter().all(|r| r.name == now));
+        vm.deselect(1);
+        heard(&now);
+    }
+
+    #[test]
+    fn choosing_before_sends_the_imported_pieces_and_after_the_current_ones() {
+        let (vm, mapper) = two_layouts_vm();
+        mapper.say(COVERING);
+        let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
+        let after = overlay::pieces(&view, &projection, Design::After);
+        let before = overlay::pieces(&view, &projection, Design::Before);
+        assert_ne!(after, before);
+        assert!(!before.contains("\"bike\""), "Bend Street had no bike lane as imported");
+        assert_eq!((mapper.pieces().1, mapper.pieces_sent()), (after.clone(), 1));
+        vm.choose_design(Design::Before);
+        assert_eq!(vm.design(), Design::Before);
+        assert_eq!((mapper.pieces().1, mapper.pieces_sent()), (before, 2));
+        vm.choose_design(Design::Before);
+        vm.sync_places();
+        assert_eq!(mapper.pieces_sent(), 2, "nothing changed");
+        vm.choose_design(Design::After);
+        assert_eq!((mapper.pieces().1, mapper.pieces_sent()), (after, 3));
+    }
+
+    #[test]
+    fn a_design_chosen_before_the_map_is_ready_is_the_one_it_is_first_sent() {
+        let (vm, mapper) = two_layouts_vm();
+        vm.choose_design(Design::Before);
+        assert_eq!(mapper.pieces_sent(), 0);
+        mapper.say(COVERING);
+        let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
+        assert_eq!((mapper.pieces().1, mapper.pieces_sent()), (overlay::pieces(&view, &projection, Design::Before), 1));
+    }
+
+    #[test]
+    fn the_picked_streets_pieces_and_label_follow_the_design() {
+        let (vm, mapper) = two_layouts_vm();
+        mapper.say(COVERING);
+        vm.pick(Some("s-1"));
+        assert_eq!(vm.picked_pieces().len(), 2);
+        assert_eq!(vm.pieces_heading(), "Pieces, left to right");
+        vm.choose_design(Design::Before);
+        assert_eq!(vm.picked_pieces(), [PieceList { heading: None, items: vec!["Driving lane: 3.0 m".into(); 2] }]);
+        assert_eq!(vm.pieces_heading(), "Pieces before the change, left to right");
+        let label = vm.street_label(1);
+        assert!(
+            label.ends_with(" wide, 2 zones. Pieces before the change, left to right: Driving lane, Driving lane. Changed. Opens the street cross-section."),
+            "{label}"
+        );
+        vm.choose_design(Design::After);
+        assert_eq!(vm.picked_pieces().len(), 2);
+        assert!(vm.street_label(1).contains(" Pieces, left to right: Driving lane, Parking; Bike lane, Driving lane."));
+    }
+
+    #[test]
+    fn the_design_is_named_in_french() {
+        let (vm, _) = two_layouts_vm();
+        vm.i18n().set(Locale::FrCa);
+        let words: Vec<String> = [Design::Before.key(), Design::After.key(), "map-design"].iter().map(|k| vm.word(k)).collect();
+        assert_eq!(words, ["Avant", "Après", "Aménagement des rues"]);
+        vm.choose_design(Design::Before);
+        assert_eq!(vm.pieces_heading(), "Éléments avant le changement, de gauche à droite");
+        assert!(vm.street_label(1).contains("Éléments avant le changement, de gauche à droite\u{a0}: Voie de circulation, Voie de circulation."));
     }
 
     #[test]
@@ -4220,6 +4458,24 @@ mod read_only_tests {
         assert!(!r.vm.picked_pieces().is_empty());
         assert_eq!(r.vm.picked_pieces(), editing.picked_pieces());
         assert_eq!(r.vm.street_label(1), editing.street_label(1));
+    }
+
+    #[test]
+    fn a_read_only_map_switches_the_design_and_writes_nothing() {
+        let r = rig_in(Locale::En);
+        r.vm.attach();
+        r.mapper.say(MapEvent::Ready);
+        r.mapper.say(MapEvent::Zoom { zoom: 18.0 });
+        let kept = stored(&r.storage);
+        assert!(r.vm.offers_design());
+        r.vm.pick(Some("s-1"));
+        r.vm.choose_design(Design::Before);
+        assert_eq!((r.vm.design(), r.vm.pieces_heading().as_str()), (Design::Before, "Pieces before the change, left to right"));
+        assert!(!r.vm.picked_pieces().is_empty() && r.vm.street_label(1).contains("Pieces before the change"));
+        r.vm.choose_design(Design::After);
+        assert_eq!(r.vm.design(), Design::After);
+        assert!(!r.said.take().iter().any(|s| s == REFUSED), "not refused");
+        assert_eq!(stored(&r.storage), kept);
     }
 
     #[test]
