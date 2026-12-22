@@ -310,6 +310,11 @@ mod tests {
         assert_eq!(r.binding.claims(None), None, "nothing written");
         assert!(r.vm.set_note(key(ClaimKind::Walking), "Wider"), "another claim's words");
         assert!(r.vm.note_refused(key(ClaimKind::Speed)).is_some(), "leave its refusal under its field");
+        assert!(r.vm.move_claim(key(ClaimKind::Walking), -1), "another claim moved");
+        assert!(r.vm.note_refused(key(ClaimKind::Speed)).is_some(), "leaves it too");
+        assert!(r.vm.drop_claim(key(ClaimKind::Speed)) && r.vm.choose(key(ClaimKind::Speed)));
+        assert_eq!(r.vm.note_refused(key(ClaimKind::Speed)), None, "dropped and chosen again, its field starts clear");
+        assert!(!r.vm.set_note(key(ClaimKind::Speed), &"a".repeat(141)));
         assert!(r.vm.set_note(key(ClaimKind::Speed), "Safer for children"));
         assert_eq!(r.vm.note_refused(key(ClaimKind::Speed)), None, "words kept clear the refusal");
         assert!(!r.vm.set_note(key(ClaimKind::Speed), &"a".repeat(141)));
