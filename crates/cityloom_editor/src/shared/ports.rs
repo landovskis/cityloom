@@ -698,6 +698,8 @@ pub enum PhotoError {
     NotAnImage,
     /// It is still over `photo_plan::MAX_PHOTO_BYTES` after every try.
     TooLarge,
+    /// The person closed the file chooser without a choice. Not a failure: it is never shown as an error.
+    Cancelled,
 }
 
 /// Where photos are kept. Every method calls `done` exactly once, at once or later.
@@ -717,7 +719,11 @@ pub trait PhotoStore {
 /// Lets the person choose a picture.
 pub trait PhotoPicker {
     /// Opens the file chooser; resizes and encodes as `photo_plan` says, and calls `done` once with the JPEG, or why not.
-    /// Like `ArchiveFiles::pick`, it never calls `done` when the chooser is closed without a choice.
+    /// A chooser closed without a choice is `Cancelled`, which the caller takes quietly, never as an error. (A browser
+    /// too old to say that its chooser was closed, such as Safari before 16.4, then never calls `done`.)
+    ///
+    /// Call it directly from the person's press (a user gesture), not after anything that waits, or the browser does not
+    /// open the chooser.
     fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>);
 }
 
@@ -805,7 +811,8 @@ impl PhotoStore for MemoryPhotos {
     }
 }
 
-/// A picker that gives what a test staged, in turn. With nothing staged it is a chooser closed without a choice.
+/// A picker that gives what a test staged, in turn (`Err(PhotoError::Cancelled)` for a cancel). With nothing staged it is
+/// a chooser closed without a choice.
 #[derive(Default)]
 pub struct FakePicker {
     staged: RefCell<std::collections::VecDeque<Result<Vec<u8>, PhotoError>>>,
@@ -821,9 +828,7 @@ impl FakePicker {
 impl PhotoPicker for FakePicker {
     fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>) {
         let staged = self.staged.borrow_mut().pop_front();
-        if let Some(picked) = staged {
-            done(picked);
-        }
+        done(staged.unwrap_or(Err(PhotoError::Cancelled)));
     }
 }
 
@@ -1832,13 +1837,15 @@ mod tests {
     }
 
     #[test]
-    fn the_fake_picker_gives_what_was_staged_once_and_a_closed_chooser_says_nothing() {
+    fn the_fake_picker_gives_what_was_staged_once_and_reports_a_cancel() {
         let t = test_ports_full();
         t.picker.stage(Ok(vec![1, 2]));
         t.picker.stage(Err(PhotoError::NotAnImage));
+        t.picker.stage(Err(PhotoError::Cancelled));
         assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Ok(vec![1, 2])]);
         assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Err(PhotoError::NotAnImage)]);
-        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), []);
+        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Err(PhotoError::Cancelled)]);
+        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Err(PhotoError::Cancelled)], "with nothing staged, the chooser is closed");
     }
 }
 

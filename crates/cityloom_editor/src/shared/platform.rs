@@ -588,6 +588,7 @@ mod photo_db {
     use wasm_bindgen_futures::JsFuture;
     use web_sys::{IdbDatabase, IdbObjectStore, IdbRequest, IdbTransactionMode};
 
+    use crate::shared::photo_plan::write_error;
     use crate::shared::ports::{Photo, PhotoError};
 
     const DATABASE: &str = "cityloom";
@@ -597,16 +598,8 @@ mod photo_db {
         PhotoError::Unavailable
     }
 
-    /// Why a write failed, from the name of the browser's `DOMException`.
-    fn why(name: Option<String>) -> PhotoError {
-        match name.as_deref() {
-            Some("QuotaExceededError") => PhotoError::Full,
-            _ => PhotoError::Unavailable,
-        }
-    }
-
     fn thrown(error: JsValue) -> PhotoError {
-        why(error.dyn_into::<web_sys::DomException>().ok().map(|e| e.name()))
+        write_error(error.dyn_into::<web_sys::DomException>().ok().map(|e| e.name()).as_deref())
     }
 
     async fn open() -> Result<IdbDatabase, PhotoError> {
@@ -644,7 +637,7 @@ mod photo_db {
                 transaction.set_onabort(Some(&reject));
             });
             let asked = ask(&transaction.object_store(STORE).map_err(thrown)?).map_err(thrown)?;
-            JsFuture::from(ended).await.map_err(|_| why(transaction.error().map(|e| e.name())))?;
+            JsFuture::from(ended).await.map_err(|_| write_error(transaction.error().map(|e| e.name()).as_deref()))?;
             Ok(asked)
         }
         .await;
@@ -761,37 +754,45 @@ async fn encode_photo(file: web_sys::File) -> Result<Vec<u8>, PhotoError> {
         .map_err(|_| PhotoError::NotAnImage)?
         .dyn_into()
         .map_err(|_| PhotoError::NotAnImage)?;
-    let encoded = encode_bitmap(&bitmap).await;
+    let (w, h) = (bitmap.width(), bitmap.height());
+    let encoded = photo_plan::first_fit(|attempt| {
+        let (width, height) = photo_plan::scaled(w, h, attempt.long_side);
+        let bitmap = &bitmap;
+        async move { jpeg(bitmap, width, height, attempt.quality).await.map_err(|_| PhotoError::Unavailable) }
+    })
+    .await;
     bitmap.close();
     encoded
-}
-
-/// The first of `photo_plan::ATTEMPTS` that fits.
-#[cfg(target_arch = "wasm32")]
-async fn encode_bitmap(bitmap: &web_sys::ImageBitmap) -> Result<Vec<u8>, PhotoError> {
-    for attempt in photo_plan::ATTEMPTS {
-        let (width, height) = photo_plan::scaled(bitmap.width(), bitmap.height(), attempt.long_side);
-        let jpeg = jpeg(bitmap, width, height, attempt.quality).await.map_err(|_| PhotoError::Unavailable)?;
-        if photo_plan::fits(jpeg.len()) {
-            return Ok(jpeg);
-        }
-    }
-    Err(PhotoError::TooLarge)
 }
 
 /// `bitmap` drawn at `width` × `height` on white (a JPEG has no transparency) and encoded at `quality`.
 #[cfg(target_arch = "wasm32")]
 async fn jpeg(bitmap: &web_sys::ImageBitmap, width: u32, height: u32, quality: f64) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
     use wasm_bindgen::{JsCast, JsValue};
-    use wasm_bindgen_futures::JsFuture;
     let document = web_sys::window().and_then(|w| w.document()).ok_or(JsValue::NULL)?;
     let canvas: web_sys::HtmlCanvasElement = document.create_element("canvas")?.dyn_into()?;
     canvas.set_width(width);
     canvas.set_height(height);
+    let encoded = encode_canvas(&canvas, bitmap, quality).await;
+    // Gives the pixels back now rather than when the canvas is collected: iOS Safari has little room for canvases.
+    canvas.set_width(0);
+    canvas.set_height(0);
+    encoded
+}
+
+/// `bitmap` drawn over the whole of `canvas` and encoded at `quality`.
+#[cfg(target_arch = "wasm32")]
+async fn encode_canvas(canvas: &web_sys::HtmlCanvasElement, bitmap: &web_sys::ImageBitmap, quality: f64) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use wasm_bindgen::{JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+    let (width, height) = (f64::from(canvas.width()), f64::from(canvas.height()));
     let context: web_sys::CanvasRenderingContext2d = canvas.get_context("2d")?.ok_or(JsValue::NULL)?.dyn_into()?;
     context.set_fill_style_str("#fff");
-    context.fill_rect(0.0, 0.0, width.into(), height.into());
-    context.draw_image_with_image_bitmap_and_dw_and_dh(bitmap, 0.0, 0.0, width.into(), height.into())?;
+    context.fill_rect(0.0, 0.0, width, height);
+    // The picture is mostly made much smaller: the best smoothing the browser has. web-sys does not type the quality.
+    context.set_image_smoothing_enabled(true);
+    js_sys::Reflect::set(context.as_ref(), &"imageSmoothingQuality".into(), &"high".into())?;
+    context.draw_image_with_image_bitmap_and_dw_and_dh(bitmap, 0.0, 0.0, width, height)?;
     let mut asked = Ok(());
     let encoded = js_sys::Promise::new(&mut |resolve, _| {
         asked = canvas.to_blob_with_type_and_encoder_options(&resolve, "image/jpeg", &quality.into());
@@ -812,15 +813,25 @@ impl PhotoPicker for BrowserPicker {
             };
             input.set_type("file");
             input.set_accept("image/*");
-            let chosen = input.clone();
-            let on_change = Closure::once_into_js(move || {
-                // A change that leaves no file is a choice taken back, as a closed chooser is.
-                if let Some(file) = chosen.files().and_then(|f| f.get(0)) {
-                    wasm_bindgen_futures::spawn_local(async move { done(encode_photo(file).await) });
+            // A choice is a `change`, a closed chooser a `cancel`: one promise takes whichever comes first, so `done` is
+            // called once, and no closure of ours waits for the event that never comes.
+            let mut listening = Ok(());
+            let answered = js_sys::Promise::new(&mut |resolve, _| {
+                listening = ["change", "cancel"].into_iter().try_for_each(|event| input.add_event_listener_with_callback(event, &resolve));
+            });
+            if listening.is_err() {
+                return done(Err(PhotoError::Unavailable));
+            }
+            // Before anything is waited on, while the person's press still allows a chooser.
+            input.click();
+            wasm_bindgen_futures::spawn_local(async move {
+                let _ = wasm_bindgen_futures::JsFuture::from(answered).await;
+                // A `cancel`, or a `change` that leaves no file, is a choice not made.
+                match input.files().and_then(|f| f.get(0)) {
+                    Some(file) => done(encode_photo(file).await),
+                    None => done(Err(PhotoError::Cancelled)),
                 }
             });
-            let _ = input.add_event_listener_with_callback("change", on_change.unchecked_ref());
-            input.click();
         }
         #[cfg(not(target_arch = "wasm32"))]
         done(Err(PhotoError::Unavailable));
