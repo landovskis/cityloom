@@ -517,6 +517,11 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
             put_back(RESTRICTIONS_KEY, &before_rules, Restrictions::new().to_json());
         }
     };
+    let put_edits_back = || {
+        if !edit_writes.is_empty() {
+            put_back(EDITS_KEY, &before_edits, Draft::new().to_json());
+        }
+    };
     if !rule_writes.is_empty() {
         let store = local_rules(storage)?;
         for e in &rule_writes {
@@ -531,7 +536,7 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
         let kept = edit_writes.iter().all(|e| draft.put_raw(if e.kind == Kind::Street { STREETS } else { JUNCTIONS }, &e.key, record(e)));
         if !(kept && storage.remember(EDITS_KEY, &draft.to_json())) {
             put_rules_back();
-            put_back(EDITS_KEY, &before_edits, Draft::new().to_json());
+            put_edits_back();
             return Err(ArchiveError::StorageRefused);
         }
     }
@@ -540,9 +545,7 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
         && !local_presentation(storage)?.put_raw(presentation.clone())
     {
         put_rules_back();
-        if !edit_writes.is_empty() {
-            put_back(EDITS_KEY, &before_edits, Draft::new().to_json());
-        }
+        put_edits_back();
         return Err(ArchiveError::StorageRefused);
     }
     for e in &writes {

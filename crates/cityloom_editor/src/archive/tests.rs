@@ -166,6 +166,7 @@ fn a_place_that_differs_is_a_conflict_and_nothing_is_written_until_the_person_ch
     let (b, text, before) = conflict();
     let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
     vm.import_text(&text);
+    assert!(!vm.detail_text().unwrap().contains("presentation"), "nothing is said of one where there is none");
     assert!(vm.confirming());
     assert_eq!(snapshot(&b.storage), before, "asking writes nothing");
     assert!(vm.summary_text().unwrap().contains("1 differ"), "{:?}", vm.summary_text());
@@ -1026,13 +1027,21 @@ fn a_local_presentation_that_cannot_be_changed_stops_an_import_that_has_one() {
 
 #[test]
 fn a_presentation_write_that_fails_puts_back_the_rest() {
-    let a = device();
+    let (a, b) = (device(), device());
     design(&a.ports.storage);
     a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
     let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
-    let b = device();
+    // This device has work of its own, which the archive's would add to and replace.
+    design(&b.ports.storage);
+    assert!(RestrictionStore::new(b.ports.storage.clone()).add("Mine", Rule::CarFree, RING.to_vec()).is_some());
+    let mut edits = stored(&b.storage, EDITS_KEY);
+    edits["streets"].as_object_mut().unwrap().values_mut().next().unwrap()["mine"] = json!(true);
+    b.storage.remember(EDITS_KEY, &edits.to_string());
+    b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
+    let documents = |t: &TestPorts| [EDITS_KEY, RESTRICTIONS_KEY, PRESENTATION_KEY].map(|key| stored(&t.storage, key));
+    let (before, marks) = (documents(&b), b.storage.recall(sync::SYNC_KEY));
     b.storage.refuse(PRESENTATION_KEY);
-    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap_err(), ArchiveError::StorageRefused);
-    assert!(model::export(&b.ports.storage).is_ok_and(|text| model::parse_and_validate(&text).unwrap().is_empty()), "nothing kept");
-    assert!(sync::open(&*b.ports.storage).is_none_or(|doc| doc.records.is_empty()), "nothing marked");
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap_err(), ArchiveError::StorageRefused);
+    assert_eq!(documents(&b), before);
+    assert_eq!(b.storage.recall(sync::SYNC_KEY), marks, "nothing marked");
 }
