@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn a_rule_with_nothing_checked_and_no_profile_has_no_list_of_figures() {
-        let h = html(|| source_note("curb-bike", "Check", &crate::i18n_for(Locale::En), Units::Metres).into_any());
+        let h = html(|| source_note("curb-sidewalk", "Check", &crate::i18n_for(Locale::En), Units::Metres).into_any());
         assert!(!h.contains("src-figures"));
     }
 }

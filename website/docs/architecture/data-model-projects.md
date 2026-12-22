@@ -102,6 +102,7 @@ A few names look like keys and are not:
 - `cityloom-design` is the `kind` of a design archive (`archive/model.rs`).
 - `cityloom-share` is the `kind` of the share format (`share/model.rs`).
 - `cityloom-standards` is also the `schema` of an exported standards profile (`standards/store.rs`).
+- The `active` of `cityloom-standards` may name a profile that comes with CityLoom, such as `qc-mtq` (Québec, after the MTQ's Tome I; `standards/shipped.rs`): only its id is kept, and its figures are the code's, so a new version changes them for everyone. A build that does not know the id uses the built-in standards.
 - `cityloom-junction-view` was written by older builds; this build ignores it.
 - `cityloom-test-*` keys are used only by tests.
 

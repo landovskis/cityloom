@@ -53,7 +53,6 @@ standards-refused-speeds-order = Indiquez chaque limite de vitesse une seule foi
 standards-refused-kind = Aucun genre d’élément ne s’appelle { $id }.
 standards-refused-class = Aucune catégorie de rue ne s’appelle { $id }.
 standards-refused-width-order = La largeur minimale d’un élément de type { $kind } ne doit pas dépasser sa largeur maximale.
-standards-refused-width-default = Les largeurs d’un élément de type { $kind } doivent inclure sa largeur habituelle, { $default }.
 standards-refused-number = Ce n’est pas un nombre.
 standards-refused-unknown = Ce profil n’existe plus.
 standards-refused-many = Un navigateur garde { $max } profils au plus.
@@ -61,6 +60,7 @@ standards-refused-storage = Le navigateur n’a pas gardé le profil; son stocka
 standards-refused-newer = Les profils ont été enregistrés par une version plus récente de CityLoom, que cette version laisse intacts.
 standards-refused-import = Ce texte n’est pas un profil de normes CityLoom exporté.
 standards-refused-import-version = Ce fichier est de version { $found }, que cette version de CityLoom ne lit pas.
+standards-refused-shipped = Un profil fourni avec CityLoom n’est jamais modifié : copiez-le pour en modifier les valeurs.
 
 standards-warn-length = { $field } : { $value } est plus souple que la valeur de base, { $builtin }.
 standards-warn-speeds = { $field } : { $value }{" "}km/h dépasse la limite la plus élevée de base, { $builtin }{" "}km/h.
@@ -69,6 +69,7 @@ standards-warn-width = { $field } d’un élément de type { $kind } : de { $min
 standards-note-length = Norme { $name } : { $value } (de base : { $builtin })
 standards-note-speed = Norme { $name } : { $value }{" "}km/h (de base : { $builtin }{" "}km/h)
 standards-note-width = Norme { $name } : de { $min } à { $max } (de base : de { $builtin_min } à { $builtin_max })
+standards-note-width-checked = Norme { $name } : de { $min } à { $max } (de base : de { $builtin_min } à { $builtin_max }); largeur minimale tirée de { $title }, { $place }, vérifiée le { $date }
 standards-note-target = Norme { $name } : cible de { $kmh }{" "}km/h (les normes de base n’en fixent aucune)
 standards-note-speeds = Norme { $name } : limites de vitesse { $list }{" "}km/h
 
@@ -125,3 +126,14 @@ standards-said-in-force = Les vérifications utilisent maintenant la norme « { 
 standards-said-builtin = Les vérifications utilisent maintenant les normes de base.
 standards-said-widths = Largeurs fixées pour un élément de type { $kind }.
 standards-said-widths-reset = Les largeurs d’un élément de type { $kind } sont de nouveau celles de base.
+
+# The profiles that come with CityLoom (CLM-112). A profile's name is a proper name, the same in both languages.
+standards-profile-qc-mtq = Québec (MTQ)
+standards-shipped-label = Profils fournis avec CityLoom
+standards-shipped-intro = CityLoom les tient à jour. Pour en modifier une valeur, copiez-en un dans un profil à vous.
+standards-shipped-badge = Fourni avec CityLoom
+standards-copy = Copier
+standards-copy-named = Copier { $name }
+standards-copy-name = { $name } (copie)
+standards-copy-name-n = { $name } (copie { $n })
+standards-said-copied = Profil « { $from } » copié dans le profil « { $name } ».

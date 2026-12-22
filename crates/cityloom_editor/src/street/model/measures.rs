@@ -280,7 +280,7 @@ pub(super) fn lay_out(
         specs.remove(i);
         removed += 1;
     }
-    let mut w: Vec<i32> = specs.iter().map(|s| KINDS[kinds(s)].default_mm).collect();
+    let mut w: Vec<i32> = specs.iter().map(|s| crate::standards::model::kind_default(kinds(s))).collect();
     let sum = |w: &[i32]| w.iter().sum::<i32>();
     // Squeeze other traffic before the transit lanes: a transit lane wants its width.
     'squeeze: while sum(&w) > room {

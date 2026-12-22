@@ -2469,7 +2469,7 @@ mod tests {
         keep_profile(&storage, "Opened", 4_000);
         crate::standards::model::set_active(None);
         let vm = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
-        assert_eq!(crate::standards::model::active_name().as_deref(), Some("Opened"));
+        assert_eq!(crate::standards::model::active_name(), Some(crate::shared::said::Arg::Text("Opened".into())));
         assert_eq!(vm.standard_in_force(), "The checks use the standard \"Opened\".");
     }
 

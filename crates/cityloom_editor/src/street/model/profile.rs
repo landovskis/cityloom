@@ -162,6 +162,19 @@ mod tests {
     }
 
     #[test]
+    fn a_piece_added_under_a_profile_whose_narrowest_is_over_the_usual_width_is_at_least_that_narrowest() {
+        let parking = kind_index("parking").unwrap();
+        let mut s = Standards::default();
+        let narrowest = KINDS[parking].default_mm + 100;
+        s.kind_widths.insert("parking".into(), WidthRange { min_mm: narrowest, max_mm: 3000 });
+        let _p = activate_for_test("Wide parking", s);
+        let mut e = editor();
+        let uid = e.add(parking, 0);
+        let width = e.current().iter().find(|g| g.uid == uid).unwrap().width_mm;
+        assert!(width >= narrowest, "{width}");
+    }
+
+    #[test]
     fn the_speed_limits_offered_are_the_profiles() {
         let mut e = editor();
         assert!(e.set_speed(Some(40)));

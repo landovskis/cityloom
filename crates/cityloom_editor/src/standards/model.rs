@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::shared::catalogue::{KINDS, StreetClass, kind_index};
 use crate::shared::said::{Arg, Said};
+use crate::shared::sources;
 
 /// How near a pedestrian crossing parking or loading may stand, in millimetres. The Code de la sécurité routière of
 /// Québec forbids stopping within 5 m of a crosswalk; the article is UNVERIFIED.
@@ -526,11 +527,6 @@ pub enum Refusal {
     WidthOrder {
         kind: &'static str,
     },
-    /// The kind's own default width is outside the range.
-    WidthDefault {
-        kind: &'static str,
-        default_mm: i32,
-    },
     /// A figure typed that is no number.
     NotANumber,
     /// There is no such profile.
@@ -548,6 +544,8 @@ pub enum Refusal {
     ImportVersion {
         found: u32,
     },
+    /// A profile that comes with CityLoom is never changed, renamed or removed: it is copied.
+    Shipped,
 }
 
 impl Refusal {
@@ -575,9 +573,6 @@ impl Refusal {
             Refusal::UnknownKind(id) => Said::new("standards-refused-kind").with("id", Arg::Text(id.clone())),
             Refusal::UnknownClass(id) => Said::new("standards-refused-class").with("id", Arg::Text(id.clone())),
             Refusal::WidthOrder { kind } => Said::new("standards-refused-width-order").with("kind", Arg::KindLower(kind)),
-            Refusal::WidthDefault { kind, default_mm } => {
-                Said::new("standards-refused-width-default").with("kind", Arg::KindLower(kind)).with("default", Arg::Length(*default_mm))
-            }
             Refusal::NotANumber => Said::new("standards-refused-number"),
             Refusal::Unknown => Said::new("standards-refused-unknown"),
             Refusal::TooMany { max } => Said::new("standards-refused-many").with("max", Arg::Num(*max as i64)),
@@ -585,6 +580,7 @@ impl Refusal {
             Refusal::Newer => Said::new("standards-refused-newer"),
             Refusal::ImportUnreadable => Said::new("standards-refused-import"),
             Refusal::ImportVersion { found } => Said::new("standards-refused-import-version").with("found", Arg::Num((*found).into())),
+            Refusal::Shipped => Said::new("standards-refused-shipped"),
         }
     }
 }
@@ -761,10 +757,6 @@ impl Standards {
             if range.min_mm > range.max_mm {
                 return Err(Refusal::WidthOrder { kind });
             }
-            let default_mm = kind_index(kind).map_or(0, |k| KINDS[k].default_mm);
-            if !(range.min_mm..=range.max_mm).contains(&default_mm) {
-                return Err(Refusal::WidthDefault { kind, default_mm });
-            }
         }
         for (id, kmh) in &self.target_kmh {
             if !StreetClass::ALL.iter().any(|c| c.id() == id) {
@@ -832,11 +824,14 @@ enum SlotMut<'a> {
     Mm2(&'a mut i64),
 }
 
-/// The profile in force: its name, and its figures.
+/// The profile in force: its name, its figures, and, for one that comes with CityLoom, its id in
+/// `shipped::SHIPPED`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Active {
-    pub name: String,
+    /// The person's own name for it (`Arg::Text`), or the message naming a shipped one (`Arg::Msg`).
+    pub name: Arg,
     pub standards: Standards,
+    pub shipped: Option<&'static str>,
 }
 
 thread_local! {
@@ -853,14 +848,14 @@ fn current() -> Option<Rc<Active>> {
 }
 
 /// The name of the profile in force, when there is one.
-pub fn active_name() -> Option<String> {
+pub fn active_name() -> Option<Arg> {
     current().map(|a| a.name.clone())
 }
 
 /// Which standard the checks use, as the street page's Profiles row says it: the profile in force by name, else the built-in set.
 pub fn in_force() -> Said {
     match active_name() {
-        Some(name) => Said::new("standards-active-profile").with("name", Arg::Text(name)),
+        Some(name) => Said::new("standards-active-profile").with("name", name),
         None => Said::new("standards-active-builtin"),
     }
 }
@@ -940,6 +935,13 @@ pub fn kind_bounds(kind: usize) -> (i32, i32) {
     read(|s| s.kind_widths.get(k.id).map_or((k.min_mm, k.max_mm), |r| (r.min_mm, r.max_mm)), || (k.min_mm, k.max_mm))
 }
 
+/// The width a new piece of kind `kind` (an index into `KINDS`) starts at: its usual width, brought inside the widths the
+/// profile in force allows (a profile may leave the usual width out, as Québec's 2.5 m parking lane does).
+pub fn kind_default(kind: usize) -> i32 {
+    let (min_mm, max_mm) = kind_bounds(kind);
+    KINDS[kind].default_mm.clamp(min_mm, max_mm)
+}
+
 /// The speed a street of `class` should not exceed, when the profile in force names one.
 pub fn target_kmh(class: StreetClass) -> Option<u16> {
     read(|s| s.target_kmh.get(class.id()).copied(), || None)
@@ -955,37 +957,44 @@ pub fn note(field: Field) -> Option<Said> {
         Measure::Speed => ("standards-note-speed", Arg::Num),
         Measure::Area => ("standards-note-length", Arg::Area),
     };
-    Some(Said::new(key).with("name", Arg::Text(a.name.clone())).with("value", arg(value)).with("builtin", arg(builtin)))
+    Some(Said::new(key).with("name", a.name.clone()).with("value", arg(value)).with("builtin", arg(builtin)))
 }
 
 /// The same for the widths of a kind of piece: the range in force and the built-in one. None with no profile, or for a
 /// kind the profile leaves as it is.
+/// Under a profile that comes with CityLoom, it also names where the narrowest width was checked.
 pub fn note_width(kind: usize) -> Option<Said> {
     let a = current()?;
     let k = &KINDS[kind];
     let range = a.standards.kind_widths.get(k.id)?;
-    Some(
-        Said::new("standards-note-width")
-            .with("name", Arg::Text(a.name.clone()))
-            .with("min", Arg::Length(range.min_mm))
-            .with("max", Arg::Length(range.max_mm))
-            .with("builtin_min", Arg::Length(k.min_mm))
-            .with("builtin_max", Arg::Length(k.max_mm)),
-    )
+    let checked = a.shipped.and_then(crate::standards::shipped::shipped).and_then(|s| s.widths.iter().find(|w| w.kind == k.id)).map(|w| w.narrowest);
+    let said = Said::new(if checked.is_some() { "standards-note-width-checked" } else { "standards-note-width" })
+        .with("name", a.name.clone())
+        .with("min", Arg::Length(range.min_mm))
+        .with("max", Arg::Length(range.max_mm))
+        .with("builtin_min", Arg::Length(k.min_mm))
+        .with("builtin_max", Arg::Length(k.max_mm));
+    Some(match checked {
+        Some(v) => said
+            .with("title", Arg::Text(sources::title_of(v.source).into()))
+            .with("place", Arg::Said(Box::new(sources::place_said(v.place))))
+            .with("date", Arg::Said(Box::new(sources::day_said(v.checked)))),
+        None => said,
+    })
 }
 
 /// The same for the speed target of a class. None with no profile or no target for the class.
 pub fn note_target(class: StreetClass) -> Option<Said> {
     let a = current()?;
     let kmh = a.standards.target_kmh.get(class.id())?;
-    Some(Said::new("standards-note-target").with("name", Arg::Text(a.name.clone())).with("kmh", Arg::Num((*kmh).into())))
+    Some(Said::new("standards-note-target").with("name", a.name.clone()).with("kmh", Arg::Num((*kmh).into())))
 }
 
 /// The same for the speed limits on offer. None with no profile.
 pub fn note_speeds() -> Option<Said> {
     let a = current()?;
     let list = a.standards.speed_choices.iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
-    Some(Said::new("standards-note-speeds").with("name", Arg::Text(a.name.clone())).with("list", Arg::Text(list)))
+    Some(Said::new("standards-note-speeds").with("name", a.name.clone()).with("list", Arg::Text(list)))
 }
 
 /// Puts the built-in figures back when dropped (a test that activates a profile holds one).
@@ -1002,7 +1011,7 @@ impl Drop for Restore {
 /// Activates a profile for the rest of the test.
 #[cfg(test)]
 pub fn activate_for_test(name: &str, standards: Standards) -> Restore {
-    set_active(Some(Active { name: name.to_string(), standards }));
+    set_active(Some(Active { name: Arg::Text(name.to_string()), standards, shipped: None }));
     Restore
 }
 
@@ -1035,7 +1044,7 @@ mod tests {
         s.access_lane_mm = 3500;
         s.kind_widths.insert("travel".into(), WidthRange { min_mm: 2800, max_mm: 3600 });
         let _guard = activate_for_test("City of X", s);
-        assert_eq!(active_name().as_deref(), Some("City of X"));
+        assert_eq!(active_name(), Some(Arg::Text("City of X".into())));
         assert_eq!(access_lane_mm(), 3500);
         let travel = kind_index("travel").unwrap();
         assert_eq!(kind_bounds(travel), (2800, 3600));
@@ -1104,7 +1113,7 @@ mod tests {
     }
 
     #[test]
-    fn a_width_range_keeps_the_kinds_own_default_inside_it() {
+    fn a_width_range_is_plausible_and_in_order_and_may_leave_out_the_kinds_usual_width() {
         let travel = KINDS[kind_index("travel").unwrap()];
         let with = |min_mm, max_mm| {
             let mut s = Standards::default();
@@ -1112,13 +1121,28 @@ mod tests {
             s.validate()
         };
         assert_eq!(with(3600, 3000), Err(Refusal::WidthOrder { kind: "travel" }));
-        assert_eq!(with(travel.default_mm + 100, 4000), Err(Refusal::WidthDefault { kind: "travel", default_mm: travel.default_mm }));
-        assert_eq!(with(2000, travel.default_mm - 100), Err(Refusal::WidthDefault { kind: "travel", default_mm: travel.default_mm }));
+        assert_eq!(with(travel.default_mm + 100, 4000), Ok(()));
+        assert_eq!(with(2000, travel.default_mm - 100), Ok(()));
         assert_eq!(with(50, 4000), Err(Refusal::Length { field: Field::Width, min_mm: 100, max_mm: 30_000 }));
         assert_eq!(with(2500, 4200), Ok(()));
         let mut s = Standards::default();
         s.kind_widths.insert("nope".into(), WidthRange { min_mm: 2500, max_mm: 4200 });
         assert_eq!(s.validate(), Err(Refusal::UnknownKind("nope".into())));
+    }
+
+    #[test]
+    fn a_kinds_usual_width_is_brought_inside_the_widths_the_profile_in_force_allows() {
+        let parking = kind_index("parking").unwrap();
+        let usual = KINDS[parking].default_mm;
+        assert_eq!(kind_default(parking), usual);
+        let mut s = Standards::default();
+        s.kind_widths.insert("parking".into(), WidthRange { min_mm: usual + 100, max_mm: 3000 });
+        let _p = activate_for_test("Wide parking", s);
+        assert_eq!(kind_default(parking), usual + 100);
+        let mut s = Standards::default();
+        s.kind_widths.insert("parking".into(), WidthRange { min_mm: 2000, max_mm: usual - 200 });
+        let _q = activate_for_test("Narrow parking", s);
+        assert_eq!(kind_default(parking), usual - 200);
     }
 
     #[test]

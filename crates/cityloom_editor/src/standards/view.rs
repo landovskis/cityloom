@@ -9,7 +9,7 @@ use crate::shared::catalogue::kind_key;
 use crate::shared::i18n::Args;
 use crate::standards::model::{Field, Group, Measure};
 use crate::standards::text::{figure_label, say};
-use crate::standards::vm::{Form, FormView, Row, StandardsVm};
+use crate::standards::vm::{Form, FormView, Row, ShippedRow, StandardsVm};
 
 type Vm = StoredValue<Rc<StandardsVm>, LocalStorage>;
 
@@ -107,7 +107,31 @@ fn list_row(vm: Vm, row: Row) -> impl IntoView {
     }
 }
 
+/// A profile that comes with CityLoom: it is chosen in the menu and copied, never edited, exported or removed here.
+fn shipped_row(vm: Vm, row: ShippedRow) -> impl IntoView {
+    let (id, name) = (row.id, row.name.clone());
+    view! {
+        <li class="standards-row" class:in-force=row.in_force>
+            <span class="standards-name">{name.clone()}</span>
+            <span class="standards-badge">{move || word(vm, "standards-shipped-badge")}</span>
+            {row.in_force.then(|| view! { <span class="standards-badge">{move || word(vm, "standards-in-force-label")}</span> })}
+            <button type="button" class="secondary" id=format!("standards-copy-{id}") aria-label=move || named(vm, "standards-copy-named", &name)
+                on:click=move |_| { vm.with_value(|v| v.copy(id)); }>
+                {move || word(vm, "standards-copy")}
+            </button>
+        </li>
+    }
+}
+
 fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
+    // A copy opens the form unasked: the focus goes to its name, so a screen reader is where the copy is (effects do not
+    // run on the host).
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |_| {
+        if untrack(|| vm.with_value(|v| v.take_form_focus())) {
+            focus("standards-rename");
+        }
+    });
     let id = f.id.clone();
     let name_ref = NodeRef::<leptos::html::Input>::new();
     let length_refs: Vec<NodeRef<leptos::html::Input>> = f.lengths.iter().map(|_| NodeRef::new()).collect();
@@ -379,6 +403,12 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                 >
                     <option value="" selected=move || vm.with_value(|v| v.in_force()).is_none()>{move || word(vm, "standards-builtin")}</option>
                     {move || {
+                        vm.with_value(|v| v.shipped_rows())
+                            .into_iter()
+                            .map(|r| view! { <option value=r.id selected=r.in_force>{r.name.clone()}</option> })
+                            .collect_view()
+                    }}
+                    {move || {
                         vm.with_value(|v| v.rows())
                             .into_iter()
                             .map(|r| view! { <option value=r.id.clone() selected=r.in_force>{r.name.clone()}</option> })
@@ -394,6 +424,11 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
             <details class="standards-manage" node_ref=manage_ref open=busy()>
             <summary id="standards-manage">{move || word(vm, "standards-manage")}</summary>
             <p class="standards-intro">{move || word(vm, "standards-intro")}</p>
+            <h4 id="standards-shipped-label">{move || word(vm, "standards-shipped-label")}</h4>
+            <p class="standards-shipped-intro">{move || word(vm, "standards-shipped-intro")}</p>
+            <ul id="standards-shipped" class="standards-list" aria-labelledby="standards-shipped-label">
+                {move || vm.with_value(|v| v.shipped_rows()).into_iter().map(|r| shipped_row(vm, r)).collect_view()}
+            </ul>
             <h4>{move || word(vm, "standards-profiles-label")}</h4>
             {move || {
                 let rows = vm.with_value(|v| v.rows());

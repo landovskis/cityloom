@@ -81,6 +81,7 @@ pub const SOURCES: &[Source] = &[
         None,
     ),
     doc("mtq-t1-c1", "Conception routière, Tome I, chapitre 1, Classification fonctionnelle (2021-06-15)", MTQ, QC, None),
+    doc("mtq-t1-c5", "Conception routière, Tome I, chapitre 5, Profils en travers (2019-06-15)", MTQ, QC, None),
     doc("mtq-t1-c7", "Conception routière, Tome I, chapitre 7, Distance de visibilité (2024-06-15)", MTQ, QC, None),
     doc("mtq-t1-c8", "Conception routière, Tome I, chapitre 8, Carrefours plans (2026-06-15)", MTQ, QC, None),
     doc("mtq-t1-c14", "Conception routière, Tome I, chapitre 14, Stationnement (2026-06-15)", MTQ, QC, None),
@@ -160,6 +161,12 @@ const fn figure(id: &'static str, label: &'static str) -> Figure {
     Figure { id, label, verified: None }
 }
 
+/// A length checked on 2026-12-21 against a section of a document: the check of Tome I made for CLM-111, which both these
+/// figures and the shipped Québec profile's widths (`standards::shipped`) record, so its day is written once.
+pub const fn checked_on(source: &'static str, section: &'static str, mm: i32) -> Verification {
+    Verification { source, place: Place::Section(section), value: Value::Length(mm), checked: Day { year: 2026, month: 12, day: 21 } }
+}
+
 /// A figure a standards profile can set, by the id `standards::model::Field::figure_id` gives.
 macro_rules! field {
     ($id:literal) => {
@@ -171,8 +178,10 @@ macro_rules! field {
 /// value recorded is not the one CityLoom uses.
 pub const FIGURES: &[Figure] = &[
     field!("access-lane"),
-    field!("crossing-clearance"),
-    field!("door-buffer"),
+    // Both checked against Tome I (CLM-111): § 14.3.2.1 ends the last stall 5 m before the corner's curb return, which
+    // CityLoom measures from the crossing; § 15.4.2.2 keeps 0.5 m between a bike lane and the parking.
+    Figure { verified: Some(checked_on("mtq-t1-c14", "14.3.2.1", 5000)), ..field!("crossing-clearance") },
+    Figure { verified: Some(checked_on("mtq-t1-c15", "15.4.2.2", 500)), ..field!("door-buffer") },
     field!("patio-walk"),
     field!("stop-min"),
     field!("boarding"),
@@ -370,22 +379,33 @@ fn checked_line(f: &Figure, v: &Verification) -> Said {
         Value::Area(mm2) => Arg::Area(mm2),
         Value::Number(n) => Arg::Num(n),
     };
-    let (place, number) = match v.place {
-        Place::Section(n) => ("src-place-section", n),
-        Place::Table(n) => ("src-place-table", n),
-        Place::Drawing(n) => ("src-place-drawing", n),
-    };
-    // The year is text, so that it is not grouped as a number.
-    let date = Said::new("src-date")
-        .with("year", Arg::Text(v.checked.year.to_string()))
-        .with("month", Arg::Num(v.checked.month.into()))
-        .with("day", Arg::Num(v.checked.day.into()));
     Said::new("src-figure-verified")
         .with("figure", Arg::Msg(f.label))
         .with("value", value)
         .with("title", Arg::Text(source(v.source).title.into()))
-        .with("place", Arg::Said(Box::new(Said::new(place).with("number", Arg::Text(number.into())))))
-        .with("date", Arg::Said(Box::new(date)))
+        .with("place", Arg::Said(Box::new(place_said(v.place))))
+        .with("date", Arg::Said(Box::new(day_said(v.checked))))
+}
+
+/// The title of the document `id` of `SOURCES`.
+pub fn title_of(id: &str) -> &'static str {
+    source(id).title
+}
+
+/// Where in its document a figure stands, in words: "§ 5.4.3", "table 8.8–1".
+pub fn place_said(place: Place) -> Said {
+    let (key, number) = match place {
+        Place::Section(n) => ("src-place-section", n),
+        Place::Table(n) => ("src-place-table", n),
+        Place::Drawing(n) => ("src-place-drawing", n),
+    };
+    Said::new(key).with("number", Arg::Text(number.into()))
+}
+
+/// A day in words.
+pub fn day_said(day: Day) -> Said {
+    // The year is text, so that it is not grouped as a number.
+    Said::new("src-date").with("year", Arg::Text(day.year.to_string())).with("month", Arg::Num(day.month.into())).with("day", Arg::Num(day.day.into()))
 }
 
 /// One source in words.
@@ -505,17 +525,29 @@ mod tests {
 
     #[test]
     fn the_checks_the_mtq_speaks_to_cite_the_chapter_they_were_read_in() {
-        for (rule, chapter) in [
-            ("curb-bike", "chapitre 15"),
-            ("curb-crossing", "chapitre 14"),
-            ("curb-near", "chapitre 14"),
-            ("crossing", "chapitre 8"),
-            ("green-sightline", "chapitre 7"),
+        // The two clearances were checked against Tome I on 2026-12-21 (CLM-111); the others are not yet.
+        for (rule, chapter, confidence) in [
+            ("curb-bike", "chapitre 15", Confidence::Verified),
+            ("curb-crossing", "chapitre 14", Confidence::Verified),
+            ("curb-near", "chapitre 14", Confidence::Verified),
+            ("crossing", "chapitre 8", Confidence::Unchecked),
+            ("green-sightline", "chapitre 7", Confidence::Unchecked),
         ] {
             let c = citation(rule);
-            assert_eq!(c.confidence, Confidence::Unchecked, "{rule}");
+            assert_eq!(c.confidence, confidence, "{rule}");
             assert!(!c.sources.is_empty() && c.sources[0].title.contains(chapter) && c.sources[0].publisher.contains("Transports du Québec"), "{rule}");
         }
+    }
+
+    #[test]
+    fn the_clearances_are_recorded_against_the_sections_of_tome_i_they_were_checked_in() {
+        let day = Day { year: 2026, month: 12, day: 21 };
+        let at = |id: &str| FIGURES.iter().find(|f| f.id == id).and_then(|f| f.verified);
+        assert_eq!(
+            at("crossing-clearance"),
+            Some(Verification { source: "mtq-t1-c14", place: Place::Section("14.3.2.1"), value: Value::Length(5000), checked: day })
+        );
+        assert_eq!(at("door-buffer"), Some(Verification { source: "mtq-t1-c15", place: Place::Section("15.4.2.2"), value: Value::Length(500), checked: day }));
     }
 
     #[test]
@@ -555,7 +587,9 @@ mod tests {
             ("calming-length", "Trottoir et piste cyclable traversants"),
         ] {
             let c = citation(rule);
-            assert_eq!(c.confidence, Confidence::Unchecked, "{rule}");
+            // The MTQ's clearances are checked; the Ville de Montréal's sheets are not.
+            let verified = ["curb-crossing", "curb-near", "curb-bike"].contains(&rule);
+            assert_eq!(c.confidence, if verified { Confidence::Verified } else { Confidence::Unchecked }, "{rule}");
             let s = c.sources.iter().find(|s| s.title.contains(sheet)).unwrap_or_else(|| panic!("{rule} does not cite {sheet}"));
             assert!(s.url.is_some_and(|u| u.starts_with("https://montreal-amenagement-rues.powerappsportals.com/")), "{rule}");
         }
