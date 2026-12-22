@@ -1013,6 +1013,16 @@ impl City {
         self.junction_keys.iter().position(|k| k.as_deref() == Some(key)).map(node_uid)
     }
 
+    /// What the place kept under `key` (a street or a junction) is called, as `view` names it, without making the
+    /// view. None where the city has no such place.
+    pub fn place_name(&self, key: &str) -> Option<Said> {
+        if let Some(uid) = self.street_uid(key) {
+            return Some(self.layout.edge_title(uid as usize - 1, &self.streets[&uid]));
+        }
+        let node = self.junction_keys.iter().position(|k| k.as_deref() == Some(key))?;
+        Some(self.layout.node_name(node))
+    }
+
     /// Every distinct scenario name across the city's places, trimmed, the first spelling of each name (ignoring
     /// case) kept, sorted ignoring case.
     pub fn scenario_names(&self) -> Vec<String> {
@@ -2019,6 +2029,23 @@ mod tests {
         assert!(city.has_scenario(&key, " WIDER "));
         assert!(!city.has_scenario(&key, "narrow"));
         assert!(!city.has_scenario("no such key", "wider"));
+    }
+
+    #[test]
+    fn a_place_is_named_as_the_view_names_it() {
+        let city = City::new();
+        let view = city.view(0);
+        for e in &view.edges {
+            if let Some(key) = city.street_key(e.uid) {
+                assert_eq!(city.place_name(&key).as_ref(), Some(&e.called));
+            }
+        }
+        for n in view.nodes.iter().filter(|n| n.junction) {
+            if let Some(key) = city.junction_key(n.uid) {
+                assert_eq!(city.place_name(&key).as_ref(), Some(&n.name));
+            }
+        }
+        assert_eq!(city.place_name("no such key"), None);
     }
 
     #[test]

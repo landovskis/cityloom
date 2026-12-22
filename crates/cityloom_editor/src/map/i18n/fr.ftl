@@ -91,6 +91,7 @@ map-path-label = Ce que montrent les détails
 map-path-city = Ville
 map-areas-none = Aucune pour l’instant
 map-selection-none = Aucune pour l’instant
+map-add-to-presentation = Ajouter à la présentation
 map-changes-heading = Modifications
 map-changes-row-none = Aucune pour l’instant
 map-changes-row = { $n ->
