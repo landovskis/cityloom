@@ -23,7 +23,7 @@ pub use curb::{Instance, Use};
 pub use from_road::{class_of, legacy_pieces, one_way_bike_lanes, piece_lanes, pieces, refs};
 pub use green::{Green, GreenKind, TreeSize, sort_green};
 pub use segment::{SLOT_MIN, SLOTS, Segment, Variant, valid_window, window_mask};
-pub use source::{PieceSource, ReadLane, ReadWay, RoadSide, piece_sources};
+pub use source::{Deciding, PieceSource, ReadLane, ReadWay, Rewrite, RoadSide, deciding, piece_sources, rewrites};
 pub use speed::{Speed, max_kmh, speed_in};
 pub use stop::{Stop, StopKind};
 pub use zone::{Zone, ZoneEnd, ZoneFrame, same_pieces, settle_zones};

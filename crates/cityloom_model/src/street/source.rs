@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{piece_lanes, pieces};
 use crate::{BufferType, Direction, Lane, LaneKind, OsmRef, Road, SourceWay, WayRef};
@@ -113,6 +113,206 @@ pub fn piece_sources(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<Pie
             }
         })
         .collect()
+}
+
+/// The OSM keys that decide a kind of lane and give its width. `{side}` stands for the way's own side, `left` or `right`.
+/// A key is listed only where osm2streets or the importer reads it; the comment above each table says where.
+struct Keys {
+    /// What decides whether the lane is there and what it is, in the order they are shown.
+    kind: &'static [&'static str],
+    /// What gives its width, the first present first.
+    width: &'static [&'static str],
+    /// What decides the lane only where none of `kind` is tagged.
+    fallback: &'static [&'static str],
+}
+
+// Travel lanes: `highway` is `Lifecycle::from_osm` (muv-osm `highway_lanes`); the counts are read in `BaseLanes::add`
+// (`lanes`, `lanes:forward`, `lanes:backward`, `lanes:both_ways`); `oneway` by `parse_oneway`, which `junction` implies;
+// the width is `carriageway_width` (`width`, then `est_width`).
+const DRIVING: Keys = Keys {
+    kind: &["highway", "lanes", "lanes:forward", "lanes:backward", "lanes:both_ways", "oneway", "junction"],
+    width: &["width", "est_width"],
+    fallback: &[],
+};
+
+// Bike lanes: `parse_cycleway_lanes` and `parse_side_lanes` (muv-osm `highway/side_lanes.rs`) read `cycleway`,
+// `cycleway:both` and `cycleway:<side>`, with `oneway`, `segregated` and `width` of the side, else of `both`, else of
+// `cycleway` itself; `cycleway:lanes` and `bicycle:lanes` (and their `:forward` and `:backward`) take a side's lane away.
+// The importer rewrites the `separate` values (`explicit_cycleways`) and adds `cycleway:<side>:oneway` (`two_way_tracks`).
+const BIKE: Keys = Keys {
+    kind: &[
+        "cycleway",
+        "cycleway:both",
+        "cycleway:{side}",
+        "cycleway:oneway",
+        "cycleway:both:oneway",
+        "cycleway:{side}:oneway",
+        "cycleway:both:segregated",
+        "cycleway:{side}:segregated",
+        "cycleway:lanes",
+        "cycleway:lanes:forward",
+        "cycleway:lanes:backward",
+        "bicycle:lanes",
+        "bicycle:lanes:forward",
+        "bicycle:lanes:backward",
+    ],
+    width: &["cycleway:{side}:width", "cycleway:both:width", "cycleway:width"],
+    fallback: &[],
+};
+
+// Parking lanes: `parse_lane` (muv-osm `lanes/parking.rs`) reads `parking:<side>` or `parking:both`, with their
+// `orientation` and `width`; `parse_legacy_lane` reads `parking:lane:<side>` and `parking:lane:both`.
+const PARKING: Keys = Keys {
+    kind: &["parking:both", "parking:{side}", "parking:both:orientation", "parking:{side}:orientation", "parking:lane:both", "parking:lane:{side}"],
+    width: &["parking:{side}:width", "parking:both:width"],
+    fallback: &[],
+};
+
+// Sidewalks: `parse_sidewalk_lanes` (muv-osm `highway/side_lanes.rs`) reads `sidewalk` (as a whole), `sidewalk:both`
+// and `sidewalk:<side>`, with `segregated` and `width` as for bike lanes; the importer rewrites `separate`
+// (`explicit_sidewalks`). Where none is tagged osm2streets infers a sidewalk (`infer_sidewalk_tags`, switched on by
+// the importer's `MapConfig`) from `highway`, `foot`, `junction`, `oneway` and `dual_carriageway`.
+const SIDEWALK: Keys = Keys {
+    kind: &["sidewalk", "sidewalk:both", "sidewalk:{side}", "sidewalk:both:segregated", "sidewalk:{side}:segregated"],
+    width: &["sidewalk:{side}:width", "sidewalk:both:width", "sidewalk:width"],
+    fallback: &["highway", "foot", "junction", "oneway", "dual_carriageway"],
+};
+
+// Bus lanes: `highway` as for travel lanes; `parse_busway_lanes` and `parse_bus_bay_lanes` (muv-osm
+// `highway/side_lanes.rs`) read `busway` and `bus_bay` as `cycleway` is read; `highway_lanes` lets `bus:lanes` and
+// `psv:lanes` take a busway away, and `IndividualParser::mask_outer` reads `lanes:bus` and `lanes:psv`.
+const BUS: Keys = Keys {
+    kind: &[
+        "highway",
+        "busway",
+        "busway:both",
+        "busway:{side}",
+        "bus_bay",
+        "bus_bay:both",
+        "bus_bay:{side}",
+        "bus:lanes",
+        "psv:lanes",
+        "lanes:bus",
+        "lanes:psv",
+    ],
+    width: &["busway:{side}:width", "busway:both:width", "busway:width", "bus_bay:{side}:width", "bus_bay:both:width"],
+    fallback: &[],
+};
+
+// Buffers: `add_buffer` (muv-osm `highway/side_lanes.rs`) makes a lane of the width `cycleway:<side>:buffer` says,
+// else `cycleway:both:buffer`, else `cycleway:buffer`. Nothing reads a key for a planting strip: the importer and
+// osm2streets say none, so a strip is decided by the same keys.
+const BUFFER: Keys = Keys { kind: &[], width: &["cycleway:{side}:buffer", "cycleway:both:buffer", "cycleway:buffer"], fallback: &[] };
+
+fn keys_of(kind: LaneKind) -> Option<&'static Keys> {
+    match kind {
+        LaneKind::Driving => Some(&DRIVING),
+        LaneKind::Bike => Some(&BIKE),
+        LaneKind::Parking => Some(&PARKING),
+        LaneKind::Sidewalk => Some(&SIDEWALK),
+        LaneKind::Bus => Some(&BUS),
+        LaneKind::Buffer => Some(&BUFFER),
+        LaneKind::Other => None,
+    }
+}
+
+/// The side of its road, `left` or `right`, that a way's own side is: `side` as the way runs, which is the road's other
+/// side where the way is drawn against it. A piece in the middle of its road has no side.
+fn way_side(side: RoadSide, way: &ReadWay) -> Option<&'static str> {
+    match (side, way.against) {
+        (RoadSide::Middle, _) => None,
+        (RoadSide::Left, false) | (RoadSide::Right, true) => Some("left"),
+        (RoadSide::Right, false) | (RoadSide::Left, true) => Some("right"),
+    }
+}
+
+/// `keys` with `{side}` made `side`, leaving out those that need a side where there is none.
+fn with_side(keys: &'static [&'static str], side: Option<&'static str>) -> impl Iterator<Item = String> {
+    keys.iter().filter_map(move |key| match (key.contains("{side}"), side) {
+        (false, _) => Some((*key).to_string()),
+        (true, Some(side)) => Some(key.replace("{side}", side)),
+        (true, None) => None,
+    })
+}
+
+/// The OSM tags that decided a piece, and the one that gave its width.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Deciding {
+    /// The tags of the way that decided the piece, as the tables list them, with their values.
+    pub kind: Vec<(String, String)>,
+    /// The first tag the way has that gives a width.
+    pub width: Option<(String, String)>,
+}
+
+/// The tags of `tags`, the tags of `way`, that decided the piece `source` was read from: for each kind of lane among
+/// `source.lanes`, the keys of its table that the way has. A key that needs a side is that of the way's own side.
+pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, String>) -> Deciding {
+    let side = way_side(source.side, way);
+    let mut found = Deciding::default();
+    let mut kinds: Vec<LaneKind> = Vec::new();
+    for lane in &source.lanes {
+        if !kinds.contains(&lane.kind) {
+            kinds.push(lane.kind);
+        }
+    }
+    let has = |key: &String| tags.get(key).map(|value| (key.clone(), value.clone()));
+    for table in kinds.into_iter().filter_map(keys_of) {
+        let mut present: Vec<(String, String)> = with_side(table.kind, side).filter_map(|key| has(&key)).collect();
+        if present.is_empty() {
+            present = with_side(table.fallback, side).filter_map(|key| has(&key)).collect();
+        }
+        let widths: Vec<(String, String)> = with_side(table.width, side).filter_map(|key| has(&key)).collect();
+        if found.width.is_none() {
+            found.width = widths.first().cloned();
+        }
+        for tag in present.into_iter().chain(widths) {
+            if !found.kind.contains(&tag) {
+                found.kind.push(tag);
+            }
+        }
+    }
+    found
+}
+
+/// Where the importer read a tag of a way otherwise than OpenStreetMap says it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Rewrite {
+    /// The sidewalk of this side is mapped as a way of its own, so the road has none of its own.
+    SidewalkSeparate { key: String },
+    /// The bike track of this side is mapped as a way of its own and read as a track beside the road.
+    CyclewaySeparate { key: String },
+    /// The bike track of this side was mapped as ways running both ways, which the importer joined into one lane that
+    /// does, by tagging the road `cycleway:<side>:oneway=no`.
+    TwoWayTrack { key: String },
+}
+
+/// The importer's rewrites (`explicit_sidewalks`, `explicit_cycleways`, `two_way_tracks`) that bear on the piece
+/// `source` was read from, for the way's own side.
+pub fn rewrites(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, String>) -> Vec<Rewrite> {
+    let Some(side) = way_side(source.side, way) else {
+        return Vec::new();
+    };
+    let has_lane = |kind: LaneKind| source.lanes.iter().any(|l| l.kind == kind);
+    // the most precise of the side's key, `both` and the bare key, as the importer reads them
+    let separate = |base: &str| {
+        [format!("{base}:{side}"), format!("{base}:both"), base.to_string()]
+            .into_iter()
+            .find(|key| tags.contains_key(key))
+            .filter(|key| tags[key] == "separate")
+    };
+    let mut found = Vec::new();
+    if has_lane(LaneKind::Sidewalk) {
+        found.extend(separate("sidewalk").map(|key| Rewrite::SidewalkSeparate { key }));
+    }
+    if has_lane(LaneKind::Bike) && !source.tracks.is_empty() {
+        found.extend(separate("cycleway").map(|key| Rewrite::CyclewaySeparate { key }));
+    }
+    let two_way = source.lanes.iter().any(|l| l.kind == LaneKind::Bike && l.direction == Direction::Both);
+    let said_no = |key: String| tags.get(&key).is_some_and(|v| v == "no");
+    if two_way && !source.tracks.is_empty() && !said_no(format!("cycleway:{side}:oneway")) && !said_no("cycleway:both:oneway".to_string()) {
+        found.push(Rewrite::TwoWayTrack { key: format!("cycleway:{side}:oneway") });
+    }
+    found
 }
 
 #[cfg(test)]
@@ -246,5 +446,235 @@ mod tests {
         let (b, d) = (LaneKind::Bus, LaneKind::Driving);
         assert_eq!(sides(&[b, d, d, b]), [RoadSide::Left, RoadSide::Middle, RoadSide::Middle, RoadSide::Right]);
         assert_eq!(sides(&[d, b, d])[1], RoadSide::Middle);
+    }
+
+    fn read(kind: LaneKind, direction: Direction) -> ReadLane {
+        ReadLane { kind, direction, width_mm: 2_000, buffer_type: None }
+    }
+
+    fn piece_of(side: RoadSide, lanes: Vec<ReadLane>) -> PieceSource {
+        PieceSource { kind: 0, read_width_mm: 2_000, width_mm: 2_000, direction: None, side, lanes, ways: Vec::new(), tracks: Vec::new() }
+    }
+
+    fn piece(side: RoadSide, kind: LaneKind) -> PieceSource {
+        piece_of(side, vec![read(kind, Direction::Forward)])
+    }
+
+    fn tags(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    fn with(way: bool) -> ReadWay {
+        ReadWay { id: 1, version: None, against: way }
+    }
+
+    fn pairs(d: &Deciding) -> Vec<(&str, &str)> {
+        d.kind.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect()
+    }
+
+    #[test]
+    fn a_bike_lane_on_the_left_is_decided_by_the_left_cycleway_keys() {
+        let t = tags(&[
+            ("cycleway:left", "lane"),
+            ("cycleway:right", "track"),
+            ("cycleway:left:oneway", "no"),
+            ("cycleway:right:oneway", "yes"),
+            ("parking:left", "lane"),
+        ]);
+        let d = deciding(&piece(RoadSide::Left, LaneKind::Bike), &with(false), &t);
+        assert_eq!(pairs(&d), [("cycleway:left", "lane"), ("cycleway:left:oneway", "no")]);
+        assert_eq!(d.width, None);
+    }
+
+    #[test]
+    fn a_bike_lane_on_the_right_is_decided_by_the_right_cycleway_keys() {
+        let t = tags(&[
+            ("cycleway:left", "lane"),
+            ("cycleway:right", "track"),
+            ("cycleway:right:width", "1.8"),
+            ("cycleway:left:width", "1.2"),
+            ("cycleway", "lane"),
+            ("cycleway:both", "lane"),
+        ]);
+        let d = deciding(&piece(RoadSide::Right, LaneKind::Bike), &with(false), &t);
+        assert_eq!(pairs(&d), [("cycleway", "lane"), ("cycleway:both", "lane"), ("cycleway:right", "track"), ("cycleway:right:width", "1.8")]);
+        assert_eq!(d.width, Some(("cycleway:right:width".to_string(), "1.8".to_string())));
+    }
+
+    #[test]
+    fn a_parking_lane_on_the_left_is_decided_by_the_left_parking_keys() {
+        let t = tags(&[
+            ("parking:left", "lane"),
+            ("parking:right", "no"),
+            ("parking:left:orientation", "parallel"),
+            ("parking:lane:left", "parallel"),
+            ("parking:lane:right", "no"),
+            ("sidewalk:left", "yes"),
+        ]);
+        let d = deciding(&piece(RoadSide::Left, LaneKind::Parking), &with(false), &t);
+        assert_eq!(pairs(&d), [("parking:left", "lane"), ("parking:left:orientation", "parallel"), ("parking:lane:left", "parallel")]);
+    }
+
+    #[test]
+    fn a_parking_lane_on_the_right_is_decided_by_the_right_parking_keys() {
+        let t = tags(&[("parking:both", "lane"), ("parking:left:width", "2"), ("parking:right:width", "2.4"), ("highway", "residential")]);
+        let d = deciding(&piece(RoadSide::Right, LaneKind::Parking), &with(false), &t);
+        assert_eq!(pairs(&d), [("parking:both", "lane"), ("parking:right:width", "2.4")]);
+        assert_eq!(d.width, Some(("parking:right:width".to_string(), "2.4".to_string())));
+    }
+
+    #[test]
+    fn a_sidewalk_on_the_left_is_decided_by_the_left_sidewalk_keys() {
+        let t = tags(&[("sidewalk", "both"), ("sidewalk:left", "yes"), ("sidewalk:right", "no"), ("highway", "residential")]);
+        let d = deciding(&piece(RoadSide::Left, LaneKind::Sidewalk), &with(false), &t);
+        assert_eq!(pairs(&d), [("sidewalk", "both"), ("sidewalk:left", "yes")]);
+    }
+
+    #[test]
+    fn a_sidewalk_on_the_right_is_decided_by_the_right_sidewalk_keys() {
+        let t = tags(&[("sidewalk:left", "yes"), ("sidewalk:right", "yes"), ("sidewalk:right:width", "2.5"), ("sidewalk:left:width", "1")]);
+        let d = deciding(&piece(RoadSide::Right, LaneKind::Sidewalk), &with(false), &t);
+        assert_eq!(pairs(&d), [("sidewalk:right", "yes"), ("sidewalk:right:width", "2.5")]);
+        assert_eq!(d.width, Some(("sidewalk:right:width".to_string(), "2.5".to_string())));
+    }
+
+    #[test]
+    fn a_sidewalk_nobody_tagged_is_decided_by_what_osm2streets_infers_it_from() {
+        let t = tags(&[("highway", "residential"), ("oneway", "yes"), ("name", "Main")]);
+        let d = deciding(&piece(RoadSide::Left, LaneKind::Sidewalk), &with(false), &t);
+        assert_eq!(pairs(&d), [("highway", "residential"), ("oneway", "yes")]);
+        let tagged = tags(&[("sidewalk", "both"), ("highway", "residential")]);
+        assert_eq!(pairs(&deciding(&piece(RoadSide::Left, LaneKind::Sidewalk), &with(false), &tagged)), [("sidewalk", "both")]);
+    }
+
+    #[test]
+    fn a_bus_lane_is_decided_by_highway_and_the_busway_keys_of_its_side() {
+        let t =
+            tags(&[("highway", "primary"), ("busway:right", "lane"), ("busway:left", "lane"), ("busway:right:width", "3.2"), ("bus:lanes", "designated|yes")]);
+        let d = deciding(&piece(RoadSide::Right, LaneKind::Bus), &with(false), &t);
+        assert_eq!(pairs(&d), [("highway", "primary"), ("busway:right", "lane"), ("bus:lanes", "designated|yes"), ("busway:right:width", "3.2")]);
+        assert_eq!(d.width, Some(("busway:right:width".to_string(), "3.2".to_string())));
+        let middle = deciding(&piece(RoadSide::Middle, LaneKind::Bus), &with(false), &t);
+        assert_eq!(pairs(&middle), [("highway", "primary"), ("bus:lanes", "designated|yes")]);
+    }
+
+    #[test]
+    fn a_travel_lane_is_decided_by_the_ways_lane_counts_and_oneway() {
+        let t = tags(&[
+            ("highway", "secondary"),
+            ("lanes", "3"),
+            ("lanes:forward", "2"),
+            ("lanes:backward", "1"),
+            ("oneway", "no"),
+            ("width", "9"),
+            ("cycleway:left", "lane"),
+        ]);
+        let d = deciding(&piece(RoadSide::Middle, LaneKind::Driving), &with(false), &t);
+        assert_eq!(pairs(&d), [("highway", "secondary"), ("lanes", "3"), ("lanes:forward", "2"), ("lanes:backward", "1"), ("oneway", "no"), ("width", "9")]);
+        assert_eq!(d.width, Some(("width".to_string(), "9".to_string())));
+    }
+
+    #[test]
+    fn a_buffer_is_decided_by_the_buffer_keys_of_its_side() {
+        let t = tags(&[("cycleway:left:buffer", "0.5"), ("cycleway:right:buffer", "0.75"), ("cycleway:right", "track")]);
+        let d = deciding(&piece(RoadSide::Right, LaneKind::Buffer), &with(false), &t);
+        assert_eq!(pairs(&d), [("cycleway:right:buffer", "0.75")]);
+        assert_eq!(d.width, Some(("cycleway:right:buffer".to_string(), "0.75".to_string())));
+    }
+
+    #[test]
+    fn a_planting_strip_is_decided_by_the_buffer_keys_of_its_side() {
+        let mut source = piece(RoadSide::Left, LaneKind::Buffer);
+        source.lanes[0].buffer_type = Some(BufferType::Planters);
+        let t = tags(&[("cycleway:left:buffer", "1.5"), ("cycleway:right:buffer", "0.5")]);
+        assert_eq!(pairs(&deciding(&source, &with(false), &t)), [("cycleway:left:buffer", "1.5")]);
+    }
+
+    #[test]
+    fn a_median_has_no_deciding_tag() {
+        let t = tags(&[("highway", "primary"), ("lanes", "2"), ("cycleway:left", "lane")]);
+        assert_eq!(deciding(&piece(RoadSide::Middle, LaneKind::Other), &with(false), &t), Deciding::default());
+        assert_eq!(deciding(&piece_of(RoadSide::Middle, Vec::new()), &with(false), &t), Deciding::default());
+    }
+
+    #[test]
+    fn a_piece_of_several_lanes_gets_each_kinds_keys_once() {
+        let source = piece_of(
+            RoadSide::Left,
+            vec![read(LaneKind::Bike, Direction::Forward), read(LaneKind::Buffer, Direction::Both), read(LaneKind::Bike, Direction::Forward)],
+        );
+        let t = tags(&[("cycleway:left", "track"), ("cycleway:left:buffer", "0.5")]);
+        let d = deciding(&source, &with(false), &t);
+        assert_eq!(pairs(&d), [("cycleway:left", "track"), ("cycleway:left:buffer", "0.5")]);
+        assert_eq!(d.width, Some(("cycleway:left:buffer".to_string(), "0.5".to_string())));
+    }
+
+    #[test]
+    fn a_way_drawn_against_the_road_reads_its_other_sides_keys() {
+        let t = tags(&[("cycleway:left", "lane"), ("cycleway:right", "track")]);
+        let source = piece(RoadSide::Left, LaneKind::Bike);
+        assert_eq!(pairs(&deciding(&source, &with(true), &t)), [("cycleway:right", "track")]);
+        assert_eq!(pairs(&deciding(&source, &with(false), &t)), [("cycleway:left", "lane")]);
+    }
+
+    #[test]
+    fn a_tag_the_way_lacks_is_not_listed() {
+        let t = tags(&[("cycleway:left", "lane")]);
+        let d = deciding(&piece(RoadSide::Left, LaneKind::Bike), &with(false), &t);
+        assert_eq!(pairs(&d), [("cycleway:left", "lane")]);
+        assert_eq!(deciding(&piece(RoadSide::Left, LaneKind::Parking), &with(false), &t), Deciding::default());
+    }
+
+    #[test]
+    fn the_width_is_none_where_no_width_key_is_tagged() {
+        let t = tags(&[("cycleway:left", "lane"), ("cycleway:right:width", "1.8"), ("width:lanes", "3|3")]);
+        assert_eq!(deciding(&piece(RoadSide::Left, LaneKind::Bike), &with(false), &t).width, None);
+    }
+
+    fn tracked(side: RoadSide, lanes: Vec<ReadLane>) -> PieceSource {
+        PieceSource { tracks: vec![WayRef::new(9)], ..piece_of(side, lanes) }
+    }
+
+    #[test]
+    fn a_separate_sidewalk_on_its_side_is_a_rewrite() {
+        let source = piece(RoadSide::Right, LaneKind::Sidewalk);
+        assert_eq!(
+            rewrites(&source, &with(false), &tags(&[("sidewalk:right", "separate"), ("sidewalk:left", "yes")])),
+            [Rewrite::SidewalkSeparate { key: "sidewalk:right".into() }]
+        );
+        assert_eq!(rewrites(&source, &with(false), &tags(&[("sidewalk:both", "separate")])), [Rewrite::SidewalkSeparate { key: "sidewalk:both".into() }]);
+        assert_eq!(rewrites(&source, &with(false), &tags(&[("sidewalk", "separate")])), [Rewrite::SidewalkSeparate { key: "sidewalk".into() }]);
+        assert!(rewrites(&source, &with(false), &tags(&[("sidewalk:left", "separate"), ("sidewalk:right", "yes")])).is_empty());
+        assert_eq!(rewrites(&source, &with(true), &tags(&[("sidewalk:left", "separate")])), [Rewrite::SidewalkSeparate { key: "sidewalk:left".into() }]);
+    }
+
+    #[test]
+    fn a_separate_cycleway_with_tracks_is_a_rewrite() {
+        let bike = |direction| vec![read(LaneKind::Bike, direction)];
+        let t = tags(&[("cycleway:left", "separate")]);
+        assert_eq!(rewrites(&tracked(RoadSide::Left, bike(Direction::Forward)), &with(false), &t), [Rewrite::CyclewaySeparate { key: "cycleway:left".into() }]);
+        assert!(rewrites(&piece_of(RoadSide::Left, bike(Direction::Forward)), &with(false), &t).is_empty());
+        assert!(rewrites(&tracked(RoadSide::Right, bike(Direction::Forward)), &with(false), &t).is_empty());
+    }
+
+    #[test]
+    fn a_two_way_track_without_its_oneway_tag_is_a_rewrite() {
+        let source = tracked(RoadSide::Right, vec![read(LaneKind::Bike, Direction::Both)]);
+        assert_eq!(rewrites(&source, &with(false), &tags(&[("highway", "residential")])), [Rewrite::TwoWayTrack { key: "cycleway:right:oneway".into() }]);
+        assert!(rewrites(&source, &with(false), &tags(&[("cycleway:right:oneway", "no")])).is_empty());
+        assert!(rewrites(&source, &with(false), &tags(&[("cycleway:both:oneway", "no")])).is_empty());
+        let one_way = tracked(RoadSide::Right, vec![read(LaneKind::Bike, Direction::Forward)]);
+        assert!(rewrites(&one_way, &with(false), &tags(&[])).is_empty());
+        let no_tracks = piece_of(RoadSide::Right, vec![read(LaneKind::Bike, Direction::Both)]);
+        assert!(rewrites(&no_tracks, &with(false), &tags(&[])).is_empty());
+    }
+
+    #[test]
+    fn a_way_saying_nothing_separate_has_no_rewrite() {
+        let t = tags(&[("sidewalk", "both"), ("cycleway:left", "lane"), ("cycleway:left:oneway", "no")]);
+        for source in [piece(RoadSide::Left, LaneKind::Sidewalk), tracked(RoadSide::Left, vec![read(LaneKind::Bike, Direction::Forward)])] {
+            assert!(rewrites(&source, &with(false), &t).is_empty());
+        }
+        assert!(rewrites(&piece(RoadSide::Middle, LaneKind::Driving), &with(false), &t).is_empty());
     }
 }
