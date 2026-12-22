@@ -76,8 +76,8 @@ pub struct Chosen {
     /// The person's own name for it, or the message naming a shipped one.
     pub name: Arg,
     pub standards: Standards,
-    /// It comes with CityLoom (`shipped::SHIPPED`).
-    pub shipped: bool,
+    /// Its id in `shipped::SHIPPED`, for one that comes with CityLoom.
+    pub shipped: Option<&'static str>,
 }
 
 /// The browser's profiles.
@@ -134,10 +134,10 @@ impl StandardsStore {
     pub fn chosen(&self) -> Option<Chosen> {
         let id = self.active_id()?;
         if let Some(s) = shipped(&id) {
-            return Some(Chosen { id, name: Arg::Msg(s.name), standards: s.standards(), shipped: true });
+            return Some(Chosen { id, name: Arg::Msg(s.name), standards: s.standards(), shipped: Some(s.id) });
         }
         let p = self.get(&id)?;
-        Some(Chosen { id: p.id, name: Arg::Text(p.name), standards: p.standards, shipped: false })
+        Some(Chosen { id: p.id, name: Arg::Text(p.name), standards: p.standards, shipped: None })
     }
 
     /// Whether the document can be changed: none kept, or one of this version (a damaged one is replaced).
@@ -172,10 +172,7 @@ impl StandardsStore {
 
     /// Makes the browser's chosen profile the one in force on this page (the built-in figures where none is chosen).
     pub fn activate(&self) {
-        set_active(self.chosen().map(|c| {
-            let id = c.shipped.then(|| shipped(&c.id).map(|s| s.id)).flatten();
-            Active { name: c.name, standards: c.standards, shipped: id }
-        }));
+        set_active(self.chosen().map(|c| Active { name: c.name, standards: c.standards, shipped: c.shipped }));
     }
 
     fn taken(doc: &Doc, name: &str, except: Option<&str>) -> bool {
@@ -385,7 +382,7 @@ mod tests {
         assert_eq!(model::kind_bounds(kind_index("travel").unwrap()).0, 3000);
         assert_eq!(model::kind_bounds(kind_index("bike").unwrap()).0, 1500);
         assert_eq!(model::active_name(), Some(Arg::Msg("standards-profile-qc-mtq")));
-        assert_eq!(s.chosen().map(|c| c.shipped), Some(true));
+        assert_eq!(s.chosen().map(|c| c.shipped), Some(Some(QUEBEC_MTQ)));
         // Only the choice is kept: the figures are the code's, so a new version changes them for everyone.
         let kept: serde_json::Value = serde_json::from_str(&storage.recall(STANDARDS_KEY).unwrap()).unwrap();
         assert_eq!(kept["active"], QUEBEC_MTQ);
