@@ -11,7 +11,7 @@ use crate::city::model::{CityView, EdgeView, NodeView};
 use crate::city::projection::Projection;
 use crate::restriction::model::{LonLat, Restriction};
 use crate::shared::catalogue::Side;
-use crate::street::model::CalmingKind;
+use crate::street::model::{CalmingKind, ZEBRA_MM};
 
 /// How a place stands: needing attention beats having been changed.
 fn status(ok: bool, edited: bool) -> &'static str {
@@ -543,15 +543,21 @@ fn meeting_trims(v: &CityView) -> BTreeMap<u32, i32> {
     ends.into_iter().filter(|(_, (count, _))| *count >= 3).map(|(node, (_, widest))| (node, widest / 2)).collect()
 }
 
+/// Where along a street (mm from node `a`) its pieces, and what lies on them, are drawn: short of a junction by what
+/// its streets say (`trim_a_mm` / `trim_b_mm`) and of a meeting of three streets or more by `meeting_trims`.
+fn drawn_span(e: &EdgeView, trims: &BTreeMap<u32, i32>) -> (i32, i32) {
+    let trim = |node: u32, at_junction: i32| trims.get(&node).copied().unwrap_or(at_junction);
+    (trim(e.a, e.trim_a_mm), e.length_mm - trim(e.b, e.trim_b_mm))
+}
+
 /// The pieces of every street as a FeatureCollection of polygons along it, one for each piece of each stretch
 /// (`EdgeView::stretches`), saying its street (`hot`, `s-<uid>`), its `kind`, its width (`width_m`) and its stretch
 /// (`stretch`, from 0). A street's pieces stop short of a junction and of a meeting of three or more.
 pub fn pieces(v: &CityView, p: &Projection) -> String {
     let trims = meeting_trims(v);
-    let trim = |node: u32, at_junction: i32| trims.get(&node).copied().unwrap_or(at_junction);
     let mut features: Vec<Value> = Vec::new();
     for e in &v.edges {
-        let (start, end) = (trim(e.a, e.trim_a_mm), e.length_mm - trim(e.b, e.trim_b_mm));
+        let (start, end) = drawn_span(e, &trims);
         for (i, s) in e.stretches.iter().enumerate() {
             let (from, to) = (s.from_mm.max(start), s.to_mm.min(end));
             if from >= to {
@@ -575,10 +581,6 @@ pub fn pieces(v: &CityView, p: &Projection) -> String {
     json!({ "type": "FeatureCollection", "features": features }).to_string()
 }
 
-/// How wide a zebra bar of a raised crossing is, and the gap between two, in millimetres: the street page's 2.5D draws
-/// them so (an estimate pending MTQ Tome V's drawing).
-const ZEBRA_MM: i32 = 400;
-
 /// A line straight across a street `along_mm` from its node `a`, from `lo_mm` to `hi_mm` right of its axis, in layout
 /// millimetres; empty where the street has no direction there.
 fn across_line(shape: &[[i32; 2]], along_mm: f64, lo_mm: f64, hi_mm: f64) -> Vec<[f64; 2]> {
@@ -589,15 +591,14 @@ fn across_line(shape: &[[i32; 2]], along_mm: f64, lo_mm: f64, hi_mm: f64) -> Vec
 /// The traffic calming of every street as GeoJSON, each part of an element (`EdgeView::calming_mm`) told apart by its
 /// shape as well as its colour: a `slab` (Polygon) over the part, and on it, for a raised table, a `ramp` line across
 /// where each ramp meets the plateau; for a raised crossing, zebra `bar`s (Polygons) along the plateau; for a modal
-/// filter, a row of `bollards` (a line across the element's middle, in the part that holds it). A chicane is its build-outs' slabs alone. Each feature says
-/// its street (`hot`, `s-<uid>`), the element's `kind` (its saved id) and which of the street's elements it is
-/// (`element`). Marks stop where the street's pieces do, short of a junction or a meeting of three streets or more.
+/// filter, a row of `bollards` (a line across the element's middle, in the part that holds it). A chicane is its
+/// build-outs' slabs alone. Each feature says its street (`hot`, `s-<uid>`), the element's `kind` (its saved id) and
+/// which of the street's elements it is (`element`). Marks stop where the street's pieces do (`drawn_span`).
 pub fn calming(v: &CityView, p: &Projection) -> String {
     let trims = meeting_trims(v);
-    let trim = |node: u32, at_junction: i32| trims.get(&node).copied().unwrap_or(at_junction);
     let mut features: Vec<Value> = Vec::new();
     for e in &v.edges {
-        let (start, end) = (trim(e.a, e.trim_a_mm), e.length_mm - trim(e.b, e.trim_b_mm));
+        let (start, end) = drawn_span(e, &trims);
         for c in &e.calming_mm {
             let (from, to) = (c.from_mm.max(start), c.to_mm.min(end));
             if from >= to {
