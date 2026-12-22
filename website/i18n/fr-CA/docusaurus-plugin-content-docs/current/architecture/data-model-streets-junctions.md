@@ -525,7 +525,7 @@ erDiagram
     string name "60 caractères au plus"
   }
   Choice {
-    json chosen "64 constats au plus, en ordre"
+    json chosen "64 chiffres au plus, en ordre"
   }
 ```
 
@@ -541,11 +541,11 @@ erDiagram
   une `Street` dans l’enregistrement d’une rue, un `State` dans celui d’une jonction. Un lieu conserve au plus
   `MAX_SCENARIOS` (8) scénarios; les noms sont épurés de leurs espaces de début et de fin, ont au plus
   `MAX_NAME_CHARS` (60) caractères et sont uniques sans égard à la casse. `scenarios` est absent quand il n’y en a pas.
-- `Choice` (`shared/claims.rs`) : les constats phares que la personne qui défend le projet a choisis pour un
-  aménagement, dans leur ordre, chacun la clé d’un constat (son genre et, pour une jonction, la branche dont il parle) et
+- `Choice` (`shared/claims.rs`) : les chiffres clés que la personne qui défend le projet a choisis pour un
+  aménagement, dans leur ordre, chacun la clé d’un chiffre (son genre et, pour une jonction, la branche dont il parle) et
   une note de 140 caractères au plus. Celui de la référence est le `claims` de l’enregistrement, celui d’un scénario son
   propre `claims`; dupliquer un scénario le copie, un nouveau scénario n’en a pas. `claims` est absent quand aucun choix
-  n’a été fait. Un constat qui ne tient plus reste dans le choix, caché jusqu’à ce qu’il tienne de nouveau.
+  n’a été fait. Un chiffre qui ne tient plus reste dans le choix, caché jusqu’à ce qu’il tienne de nouveau.
 
 L’aménagement qu’affiche une page est choisi à chaque chargement de la page et n’est pas conservé; la carte et le
 rapport lisent la référence.

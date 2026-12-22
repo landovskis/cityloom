@@ -4,10 +4,14 @@
 //! order a council hears them (most telling first), the claim itself as data (a `Said`, never words), when a claim may
 //! name the standard it meets, and which claims a place shows given the advocate's choice. No wording here.
 
+use std::rc::Rc;
+
 use serde::{Deserialize, Serialize};
 
+use crate::shared::i18n::I18n;
 use crate::shared::said::{Arg, Said};
 use crate::shared::sources::{Confidence, FIGURES, Figure, cite_in, verified_sources};
+use crate::shared::units::Units;
 
 /// What a claim is about. The order of declaration is the order claims are offered in, most telling first, decided
 /// with a school-crossing proposal in mind: the street's, then the junction's.
@@ -41,6 +45,15 @@ impl ClaimKey {
     /// The key of a claim of `kind` about no arm.
     pub fn of(kind: ClaimKind) -> ClaimKey {
         ClaimKey { kind, arm: None }
+    }
+
+    /// A name for the claim unique among a place's claims, fit for an element id: its kind as saved, and its arm.
+    pub fn id(self) -> String {
+        let kind = serde_json::to_value(self.kind).ok().and_then(|v| v.as_str().map(str::to_string)).unwrap_or_default();
+        match self.arm {
+            Some(arm) => format!("{kind}-{arm}"),
+            None => kind,
+        }
     }
 }
 
@@ -132,6 +145,25 @@ impl NoteRefusal {
             NoteRefusal::TooLong => Said::new("claim-note-too-long").with("max", Arg::Num(MAX_NOTE_CHARS as i64)),
         }
     }
+}
+
+/// What the claims panel (`claims_view::ClaimsPanel`) asks of the page it is on: the street's and the junction's
+/// view-models implement it over the design shown. Every command says what it did in the page's live region and
+/// keeps the choice; on a page shown read-only it is refused as every edit is.
+pub trait ClaimsHost {
+    fn i18n(&self) -> Rc<I18n>;
+    fn units(&self) -> Units;
+    fn read_only(&self) -> bool;
+    /// Tracked: the claims of the design shown, against Before.
+    fn shown(&self) -> Shown;
+    /// Chooses `key`, last. Whether it was chosen.
+    fn choose(&self, key: ClaimKey) -> bool;
+    /// No longer chooses `key`. Whether it was dropped.
+    fn drop_claim(&self, key: ClaimKey) -> bool;
+    /// Moves `key` one place earlier (`by` < 0) or later. Whether it moved.
+    fn move_claim(&self, key: ClaimKey, by: i32) -> bool;
+    /// Sets the advocate's words on `key`. Whether they were kept (unchanged words are kept too).
+    fn set_note(&self, key: ClaimKey, text: &str) -> bool;
 }
 
 /// What a place shows of `offered` (in the fixed order) given the advocate's `choice`; `None`, never chosen, chooses
