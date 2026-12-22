@@ -161,6 +161,14 @@ prepare *args:
 pack *args:
     cargo run --release -q -p citymodel_builder -- pack {{args}}
 
+# Keep what the importer makes now of OSM files (XML or PBF, or folders of them; the repository's own by default) in data/importer-snapshot, for `just importer-check` to compare with after a change of the importer. A snapshot is not written over: remove the folder first.
+importer-snapshot *inputs:
+    cargo run --release -q -p citymodel_builder --example network_parity -- save data/importer-snapshot {{ if inputs == "" { "crates/citymodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
+
+# Import the files of data/importer-snapshot again and say what differs (roads, lanes, junctions, the keys of the edits); fails when anything does. `--tolerance-m 0.05` allows positions to be farther apart than 1 cm, `--show 20` shows more of each kind.
+importer-check *args:
+    cargo run --release -q -p citymodel_builder --example network_parity -- check data/importer-snapshot {{args}}
+
 # Serve the pages at http://127.0.0.1:8137/ (build first). The server answers range requests, as the map's tiles need.
 serve:
     cargo run -p cityloom_server
