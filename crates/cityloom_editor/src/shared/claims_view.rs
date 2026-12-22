@@ -79,6 +79,14 @@ fn named(host: StoredValue<Rc<dyn ClaimsHost>, LocalStorage>, message: &'static 
     }
 }
 
+/// Which button of a claim moved by `by` takes the focus, the claim now at `at` of a list whose last place is `last`:
+/// the one pressed, or the other where the claim reached an end of the list and the pressed one is disabled.
+fn focus_after_move(by: i32, at: Option<usize>, last: usize) -> &'static str {
+    let up = by < 0;
+    let at_end = if up { at == Some(0) } else { at == Some(last) };
+    if up != at_end { "up" } else { "down" }
+}
+
 /// One chosen claim: its words, a field for a line of the advocate's own, and the buttons that move and drop it. The
 /// item is a group named by the claim's words, so the field and each button are heard with the claim they belong to.
 #[component]
@@ -98,12 +106,7 @@ fn ChosenClaim(host: StoredValue<Rc<dyn ClaimsHost>, LocalStorage>, key: ClaimKe
                 if !host.with_value(|h| h.move_claim(key, by)) {
                     return;
                 }
-                let end = if by < 0 { at() == Some(0) } else { at() == Some(last()) };
-                let button = match (by < 0, end) {
-                    (true, false) | (false, true) => "up",
-                    _ => "down",
-                };
-                after_press_to(format!("claim-{button}-{id}"));
+                after_press_to(format!("claim-{}-{id}", focus_after_move(by, at(), last())));
             }
         }
     };
@@ -255,6 +258,33 @@ mod tests {
         let down = crate::shared::testing::button_tag(list, "claim-down-cycling");
         assert!(down.contains("disabled"), "{down}");
         assert!(!crate::shared::testing::button_tag(list, "claim-down-walking").contains("disabled"));
+    }
+
+    #[test]
+    fn a_move_gives_the_focus_back_to_the_button_pressed_unless_it_reached_the_end() {
+        assert_eq!(focus_after_move(-1, Some(1), 3), "up");
+        assert_eq!(focus_after_move(-1, Some(0), 3), "down", "at the top, Up is disabled");
+        assert_eq!(focus_after_move(1, Some(2), 3), "down");
+        assert_eq!(focus_after_move(1, Some(3), 3), "up", "at the bottom, Down is disabled");
+    }
+
+    #[test]
+    fn each_chosen_claim_is_a_group_named_by_its_words() {
+        let out = drawn(host(four(), chosen(&[ClaimKind::Speed])));
+        assert!(
+            out.contains(r#"<div role="group" aria-labelledby="claim-speed"><p id="claim-speed" class="claim-words">Speed limit 50 to 30 km/h</p>"#),
+            "{out}"
+        );
+        let up = crate::shared::testing::button_tag(&out, "claim-up-speed");
+        let down = crate::shared::testing::button_tag(&out, "claim-down-speed");
+        assert!(up.contains("disabled") && down.contains("disabled"), "a lone claim moves nowhere: {up} {down}");
+    }
+
+    #[test]
+    fn a_design_that_offers_nothing_still_counts_the_chosen_claims_it_hides() {
+        let out = drawn(host(Vec::new(), chosen(&[ClaimKind::Speed])));
+        assert!(out.contains("nothing to claim"), "{out}");
+        assert!(out.contains("1 chosen claim no longer holds and is hidden until it does."), "{out}");
     }
 
     #[test]

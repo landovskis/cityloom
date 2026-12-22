@@ -303,6 +303,31 @@ impl Choice {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_claim_key_names_an_element_by_its_kind_and_arm() {
+        assert_eq!(ClaimKey::of(ClaimKind::LongestStage).id(), "longest-stage");
+        assert_eq!(ClaimKey::of(ClaimKind::CrossingsAdded).id(), "crossings-added");
+        assert_eq!(ClaimKey { kind: ClaimKind::Crossing, arm: Some(4) }.id(), "crossing-4");
+        let all = [
+            ClaimKind::Speed,
+            ClaimKind::Raised,
+            ClaimKind::Walking,
+            ClaimKind::Cycling,
+            ClaimKind::Planting,
+            ClaimKind::Transit,
+            ClaimKind::Driving,
+            ClaimKind::Parking,
+            ClaimKind::Crossing,
+            ClaimKind::LongestStage,
+            ClaimKind::CrossingsAdded,
+            ClaimKind::Corners,
+            ClaimKind::Control,
+        ];
+        let ids: std::collections::HashSet<String> = all.iter().map(|k| ClaimKey::of(*k).id()).collect();
+        assert_eq!(ids.len(), all.len(), "{ids:?}");
+        assert!(ids.iter().all(|id| !id.is_empty() && id.chars().all(|c| c.is_ascii_lowercase() || c == '-')), "{ids:?}");
+    }
     use crate::shared::sources::{Day, Place, Value, Verification};
     use crate::shared::testing::{en, fr};
 
