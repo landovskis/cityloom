@@ -70,7 +70,8 @@ fn a_share_holds_the_project_as_it_is_and_reads_back_whole() {
 fn claims_ride_a_share_link_untouched() {
     let import = crate::city::edits::STALE_BEFORE_IMPORT;
     let claims = json!({"chosen": [{"key": {"kind": "walking"}, "note": "Twice as wide"}]});
-    let doc = json!({"version": 25, "streets": {"w1~n2~n3": {"ways": [1], "import": import, "street": {}, "claims": claims}}, "junctions": {}});
+    let version = crate::city::edits::CLAIMS_VERSION;
+    let doc = json!({"version": version, "streets": {"w1~n2~n3": {"ways": [1], "import": import, "street": {}, "claims": claims}}, "junctions": {}});
     let memory = Rc::new(MemoryStorage::default());
     memory.remember(EDITS_KEY, &doc.to_string());
     let storage: Rc<dyn Storage> = memory;
