@@ -177,7 +177,8 @@ fn compare_roads(old: &Places, new: &Places, tolerance_m: f64, report: &mut Repo
 }
 
 fn compare_road(place: &str, was: &Road, is: &Road, tolerance_m: f64, report: &mut Report) {
-    let Road { edge: _, provenance, against: _, name, road_type, zones, points } = was;
+    // `versions` reads the provenance and `against`; `edge` is the road's place
+    let Road { edge: _, provenance: _, against: _, name, road_type, zones: _, points } = was;
     report.same(Kind::RoadName, place, name, &is.name);
     report.same(Kind::RoadType, place, road_type, &is.road_type);
     if reversed(points, &is.points) {
@@ -186,10 +187,19 @@ fn compare_road(place: &str, was: &Road, is: &Road, tolerance_m: f64, report: &m
         return;
     }
     let versions = |road: &Road| road.provenance.ways().enumerate().map(|(i, w)| (w.id, w.version, road.drawn_against(i as u32))).collect::<BTreeSet<_>>();
-    debug_assert_eq!(provenance.ways().count(), provenance.refs.len(), "a road is made from ways");
     report.same(Kind::RoadSource, place, &versions(was), &versions(is));
     let ends = |f: fn(&[Point]) -> Option<&Point>| f(points).zip(f(&is.points)).map_or(f64::INFINITY, |(a, b)| a.distance(*b));
     report.moved(Kind::RoadLine, place, line_apart(points, &is.points).max(ends(<[Point]>::first)).max(ends(<[Point]>::last)), tolerance_m);
+    let (long, now_long) = (length_m(points), length_m(&is.points));
+    if (long - now_long).abs() > tolerance_m && !report.differences.last().is_some_and(|d| d.kind == Kind::RoadLine && d.place == place) {
+        // a line that goes back over itself lies on the other one all along
+        report.add(Kind::RoadLine, place, format!("was {long:.3} m long, is {now_long:.3} m"));
+    }
+    compare_zones(place, was, is, tolerance_m, report);
+}
+
+fn compare_zones(place: &str, was: &Road, is: &Road, tolerance_m: f64, report: &mut Report) {
+    let zones = &was.zones;
     let starts = |zones: &[Zone]| zones.iter().map(|z| z.from.metres()).collect::<Vec<_>>();
     if zones.len() != is.zones.len() || !zones.iter().zip(&is.zones).all(|(a, b)| within((a.from.metres() - b.from.metres()).abs(), tolerance_m)) {
         report.add(Kind::Zones, place, format!("started at {:?} m, start at {:?} m", starts(zones), starts(&is.zones)));
@@ -204,10 +214,30 @@ fn compare_road(place: &str, was: &Road, is: &Road, tolerance_m: f64, report: &m
     }
 }
 
-/// Whether `points` runs from about where `other` ends to about where it starts.
+/// Whether `points` runs about where `other` does, the other way round. A quarter of the way along tells it of a loop,
+/// whose ends do not.
 fn reversed(points: &[Point], other: &[Point]) -> bool {
-    let ([a, .., b], [c, .., d]) = (points, other) else { return false };
-    a.distance(*d) + b.distance(*c) < a.distance(*c) + b.distance(*d)
+    let at = |line: &[Point], shares: [f64; 4]| shares.map(|share| along(line, share));
+    let apart = |shares| at(points, [0.0, 0.25, 0.75, 1.0]).iter().zip(at(other, shares)).map(|(a, b)| a.distance(b)).sum::<f64>();
+    apart([1.0, 0.75, 0.25, 0.0]) < apart([0.0, 0.25, 0.75, 1.0])
+}
+
+/// The point of `line` a `share` (0 to 1) of its length from its start; not a number where it has no point.
+fn along(line: &[Point], share: f64) -> Point {
+    let mut left = share * length_m(line);
+    for step in line.windows(2) {
+        let long = step[0].distance(step[1]);
+        if left < long {
+            let t = left / long;
+            return Point::new(step[0].x_m() + t * (step[1].x_m() - step[0].x_m()), step[0].y_m() + t * (step[1].y_m() - step[0].y_m()));
+        }
+        left -= long;
+    }
+    line.last().copied().unwrap_or(Point::new(f64::NAN, f64::NAN))
+}
+
+fn length_m(line: &[Point]) -> f64 {
+    line.windows(2).map(|step| step[0].distance(step[1])).sum()
 }
 
 fn same_lane((road, lane): (&Road, &Lane), (other_road, other): (&Road, &Lane), tolerance_m: f64) -> bool {
@@ -265,10 +295,14 @@ fn compare_junctions(old: &Places, new: &Places, tolerance_m: f64, report: &mut 
     }
 }
 
-/// A junction's control, and the places of the roads that have priority there.
+/// A junction's control, and the places of the roads that have priority there, in an order of their own.
 fn control_at<'a>(places: &'a Places, control: &Control) -> (Control, Vec<Option<&'a RoadPlace>>) {
     match control {
-        Control::Priority(roads) => (Control::Priority(vec![]), roads.iter().map(|id| places.road_of.get(id)).collect()),
+        Control::Priority(roads) => {
+            let mut first: Vec<_> = roads.iter().map(|id| places.road_of.get(id)).collect();
+            first.sort();
+            (Control::Priority(vec![]), first)
+        }
         other => (other.clone(), vec![]),
     }
 }
@@ -409,6 +443,20 @@ mod tests {
     }
 
     #[test]
+    fn a_loop_drawn_the_other_way_round_is_told() {
+        // both ends are at one junction, so only the way round tells
+        let ring = |points: &[(f64, f64)]| Network { roads: vec![road(1, (1, 1), points)], ..network() };
+        let (there, back) = (ring(&[(0.0, 0.0), (50.0, 0.0), (50.0, 50.0), (0.0, 0.0)]), ring(&[(0.0, 0.0), (50.0, 50.0), (50.0, 0.0), (0.0, 0.0)]));
+        assert_eq!(compare(&there, &there, TOLERANCE_M).differences, []);
+        assert_eq!(compare(&there, &back, TOLERANCE_M).differences.iter().map(|d| d.kind).collect::<Vec<_>>(), [Kind::RoadReversed]);
+    }
+
+    #[test]
+    fn a_line_that_goes_back_over_itself_is_another_line() {
+        assert_eq!(after(|n| n.roads[1].points = [100.0, 180.0, 120.0, 200.0].map(|x| Point::new(x, 0.0)).into()), [Kind::RoadLine]);
+    }
+
+    #[test]
     fn a_roads_name_type_and_versions_are_compared() {
         assert_eq!(after(|n| n.roads[0].name = "Other".into()), [Kind::RoadName]);
         assert_eq!(after(|n| n.roads[0].road_type = RoadType::Arterial), [Kind::RoadType]);
@@ -501,6 +549,12 @@ mod tests {
         renumbered.roads[0].edge.id = RoadId(9);
         assert_eq!(compare(&priority(1), &renumbered, TOLERANCE_M).differences, []);
         assert_eq!(compare(&priority(1), &priority(2), TOLERANCE_M).differences.len(), 1);
+        let both = |roads: [u32; 2]| {
+            let mut n = network();
+            n.junctions[1].control = Control::Priority(roads.map(RoadId).into());
+            n
+        };
+        assert_eq!(compare(&both([1, 2]), &both([2, 1]), TOLERANCE_M).differences, [], "their order means nothing");
     }
 
     #[test]

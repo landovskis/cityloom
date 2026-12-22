@@ -21,20 +21,8 @@ pub fn save(folder: &Path, inputs: &[PathBuf]) -> Result<Vec<String>, String> {
     if folder.exists() && !files_under(folder)?.is_empty() {
         return Err(format!("{} is not empty: a snapshot is not written over", folder.display()));
     }
-    let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
-    for input in inputs {
-        for file in files_under(input)?.into_iter().filter(|f| is_osm(f)) {
-            let name = name_in(input, &file);
-            if let Some(other) = found.insert(name.clone(), file.clone()) {
-                return Err(format!("{} and {} would both be kept as {name}", other.display(), file.display()));
-            }
-        }
-    }
-    if found.is_empty() {
-        return Err("no OpenStreetMap file (.osm or .osm.pbf) to import".into());
-    }
     let mut made = Vec::new();
-    for (name, file) in found {
+    for (name, file) in osm_files(inputs)? {
         let osm = read(&file)?;
         let network = import(&osm).map_err(|e| format!("cannot import {}: {e}", file.display()))?;
         let json = serde_json::to_vec(&network).map_err(|e| format!("cannot write the network of {}: {e}", file.display()))?;
@@ -46,6 +34,26 @@ pub fn save(folder: &Path, inputs: &[PathBuf]) -> Result<Vec<String>, String> {
         write(&folder.join(format!("{name}.json")), json)?;
     }
     Ok(made.into_iter().map(|(name, ..)| name).collect())
+}
+
+/// The OSM files `inputs` are or hold, by the names they are kept under.
+fn osm_files(inputs: &[PathBuf]) -> Result<BTreeMap<String, PathBuf>, String> {
+    let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for input in inputs {
+        if input.is_file() && !is_osm(input) {
+            return Err(format!("{} is no OpenStreetMap file (.osm or .osm.pbf)", input.display()));
+        }
+        for file in files_under(input)?.into_iter().filter(|f| is_osm(f)) {
+            let name = name_in(input, &file);
+            if let Some(other) = found.insert(name.clone(), file.clone()) {
+                return Err(format!("{} and {} would both be kept as {name}", other.display(), file.display()));
+            }
+        }
+    }
+    if found.is_empty() {
+        return Err("no OpenStreetMap file (.osm or .osm.pbf) to import".into());
+    }
+    Ok(found)
 }
 
 /// Imports each file of the snapshot in `folder` again and compares: the networks, then the keys of their edits.
@@ -192,5 +200,23 @@ mod tests {
         let bad = dir.path().join("bad.osm");
         fs::write(&bad, "not a map").unwrap();
         assert!(save(&dir.path().join("snapshot"), &[bad]).unwrap_err().contains("bad.osm"));
+    }
+
+    #[test]
+    fn a_file_named_that_is_no_osm_file_is_refused_and_not_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let other = dir.path().join("area.txt");
+        fs::write(&other, "").unwrap();
+        let refused = save(&dir.path().join("snapshot"), &[fixtures().join("crossing.osm"), other]).unwrap_err();
+        assert!(refused.contains("area.txt"), "{refused}");
+    }
+
+    #[test]
+    fn a_pbf_file_is_kept_and_checked_like_an_xml_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("snapshot");
+        let pbf = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/e2e/fixtures/turbo.osm.pbf");
+        assert_eq!(save(&folder, &[pbf]).unwrap(), ["turbo.osm.pbf"]);
+        assert_eq!(check(&folder, TOLERANCE_M).unwrap().remove(0).1.unwrap().differences, []);
     }
 }
