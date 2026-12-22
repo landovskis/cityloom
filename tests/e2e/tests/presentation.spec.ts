@@ -197,6 +197,53 @@ test.describe("the presentation", () => {
     await expect(page.locator("#presentation-list-heading")).toBeFocused();
   });
 
+  test("what is typed and not yet entered stays when a sync brings a change from another device", async ({ page }) => {
+    // The account side, stubbed: every record sent is accepted, and `elsewhere` is what another device changed.
+    let rev = 1;
+    let elsewhere: object[] = [];
+    await page.route("**/api/me", (route) =>
+      route.fulfill({ json: { id: "ada", display_name: "Ada", store_on_server: true, identities: [] } }),
+    );
+    await page.route(/\/api\/work(\?|$)/, async (route) => {
+      if (route.request().method() === "GET") {
+        const records = elsewhere;
+        elsewhere = [];
+        return route.fulfill({ json: { epoch: "e1", rev, more: false, records, user: "ada" } });
+      }
+      const sent = route.request().postDataJSON();
+      const puts: { kind: string; key: string }[] = Array.isArray(sent) ? sent : sent.records;
+      const results = puts.map(({ kind, key }) => ({ kind, key, status: "accepted", rev: ++rev }));
+      return route.fulfill({ json: { rev, results } });
+    });
+    await openMap(page);
+    await pick(page, "junction");
+    await page.locator("#map-add-to-presentation").click();
+    await expect(page.locator("#map-presentation")).toBeVisible();
+    await expect(page.locator("#sync-status")).toHaveText("Synced");
+
+    /** Another device keeps the presentation with `changes`, and this tab is shown again. */
+    const changeElsewhere = async (changes: (p: any) => void) => {
+      const body = JSON.parse((await kept(page))!);
+      changes(body);
+      const record = { kind: "presentation", key: "current", rev: ++rev, deleted: false, body };
+      elsewhere = [{ ...record, edited_at: "2040-01-01T00:00:00.000Z" }];
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+    };
+
+    const title = page.locator("#presentation-title");
+    await title.pressSequentially("Still typing");
+    await changeElsewhere((p) => (p.presenter = "A neighbour"));
+    await expect(page.locator("#presentation-presenter")).toHaveValue("A neighbour");
+    await expect(title).toHaveValue("Still typing");
+    await expect(title).toBeFocused();
+
+    const stepTitle = titleOf(steps(page).nth(0));
+    await stepTitle.pressSequentially("Half a sen");
+    await changeElsewhere((p) => (p.steps[0].line = "Children cross here."));
+    await expect(lineOf(steps(page).nth(0))).toHaveValue("Children cross here.");
+    await expect(stepTitle).toHaveValue("Half a sen");
+  });
+
   test("the panel is usable by keyboard alone", async ({ page }) => {
     test.setTimeout(120_000);
     await openMap(page);

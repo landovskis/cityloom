@@ -58,7 +58,9 @@ fn changed(ev: leptos::ev::Event, set: impl FnOnce(&str), kept: impl FnOnce() ->
     let _ = (ev, set, kept);
 }
 
-/// A text field kept when the person is done with it (`change`), so typing is never redrawn under them.
+/// A text field kept when the person is done with it (`change`), so typing is never redrawn under them. `value` must
+/// notify only when it changes (a `Memo`): each notification sets the field's value, over what is being typed, and a
+/// sync refreshes the panel whatever it brought.
 fn field(
     vm: Vm,
     id: String,
@@ -84,7 +86,7 @@ fn field(
 }
 
 fn settings(vm: Vm) -> impl IntoView {
-    let own = move |get: fn(&PanelVm) -> String| Signal::derive(move || vm.with_value(|v| get(v)));
+    let own = move |get: fn(&PanelVm) -> String| Signal::from(Memo::new(move |_| vm.with_value(|v| get(v))));
     let language = Signal::derive(move || vm.with_value(|v| v.language().to_string()));
     let after = Signal::derive(move || vm.with_value(|v| v.after().unwrap_or_default()));
     let controls = view! {
@@ -195,8 +197,8 @@ fn button(
 /// One step: its place, the person's title and line, and what moves or removes it.
 fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
     let own = id.clone();
-    let row = Signal::derive(move || steps.get().into_iter().find(|r| r.id == own));
-    let part = move |get: fn(&StepRow) -> String| Signal::derive(move || row.get().map(|r| get(&r)).unwrap_or_default());
+    let row: Signal<Option<StepRow>> = Signal::from(Memo::new(move |_| steps.get().into_iter().find(|r| r.id == own)));
+    let part = move |get: fn(&StepRow) -> String| Signal::from(Memo::new(move |_| row.get().map(|r| get(&r)).unwrap_or_default()));
     let label = move |key: &'static str| Signal::derive(move || row.get().map(|r| vm.with_value(|v| v.named(key, r.index, &r.place_name))).unwrap_or_default());
     let name = move || row.get().map(|r| vm.with_value(|v| v.place_text(&r.place_name)));
     let (up_id, down_id, remove_id) = (step_element("up", &id), step_element("down", &id), step_element("remove", &id));
