@@ -536,8 +536,15 @@ impl StandardsVm {
         }
         self.changed();
         // One message: the page's live region keeps only the last one said.
-        let said =
-            if refused > 0 { format!("{said} {}", self.i18n.tr_now("standards-said-copies-refused", &Args::new().num("n", refused as i64))) } else { said };
+        let said = if refused > 0 {
+            // Shown in the section's notice too: the edit itself was kept, but those projects were not.
+            let refusal = Said::new("standards-said-copies-refused").with("n", Arg::Num(refused as i64));
+            let words = say_now(&self.i18n, self.units_now(), &refusal);
+            self.error.set(Some(refusal));
+            format!("{said} {words}")
+        } else {
+            said
+        };
         self.ports.announcer.say(&said);
     }
 

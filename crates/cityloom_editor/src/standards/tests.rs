@@ -981,6 +981,7 @@ mod project_choice {
         let said = p1.said.take();
         // one message: the page's live region keeps only the last one said
         assert!(said.iter().any(|s| s.contains("Set the widths") && s.contains("1 project using it could not be updated")), "{said:?}");
+        assert!(p1.vm.error().is_some_and(|e| e.contains("1 project using it could not be updated")), "shown, not only said");
     }
 
     #[test]
