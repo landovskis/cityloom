@@ -112,6 +112,26 @@ test.describe("the presentation", () => {
     await page.locator("#presentation-title").fill("  Safer crossings  ");
     await page.locator("#presentation-title").press("Tab");
     await expect(page.locator("#presentation-title")).toHaveValue("Safer crossings");
+    // The same words again, padded, over what is kept: the field shows them trimmed again.
+    await page.locator("#presentation-title").fill("  Safer crossings  ");
+    await page.locator("#presentation-title").press("Tab");
+    await expect(page.locator("#presentation-title")).toHaveValue("Safer crossings");
+    // A change the browser cannot store: nothing is drawn again, so the field itself goes back to what is kept.
+    await page.evaluate((key) => {
+      const set = Storage.prototype.setItem;
+      (window as any).storeAgain = () => (Storage.prototype.setItem = set);
+      Storage.prototype.setItem = function (k: string, v: string) {
+        if (k === key) throw new DOMException("full", "QuotaExceededError");
+        set.call(this, k, v);
+      };
+    }, KEY);
+    await page.locator("#presentation-title").fill("Not kept");
+    await page.locator("#presentation-title").press("Tab");
+    await expect(live(page)).toHaveText(
+      "This presentation was made by a newer version of CityLoom, or could not be saved. Nothing was changed.",
+    );
+    await expect(page.locator("#presentation-title")).toHaveValue("Safer crossings");
+    await page.evaluate(() => (window as any).storeAgain());
     await titleOf(steps(page).nth(1)).fill("  Our school street  ");
     await titleOf(steps(page).nth(1)).press("Tab");
     await expect(titleOf(steps(page).nth(1))).toHaveValue("Our school street");
