@@ -7,7 +7,7 @@ use std::rc::{Rc, Weak};
 use leptos::prelude::*;
 
 use crate::city::model::City;
-use crate::presentation::model::{Presentation, Refused, too_long_to_speak};
+use crate::presentation::model::{Presentation, Refused, Step, too_long_to_speak};
 use crate::presentation::store::PresentationStore;
 use crate::presentation::text::{gone_name, language_code, unread_name};
 use crate::shared::i18n::{Args, I18n, Locale};
@@ -33,6 +33,19 @@ pub struct StepRow {
     pub gone: bool,
     /// The place has no scenario by the name chosen as After.
     pub lacks_scenario: bool,
+}
+
+/// What names each step's row: its place's key, made distinct where a document holds a place twice. A command names a
+/// step by it, so it acts on that place whatever the order has become.
+fn row_ids(steps: &[Step]) -> Vec<String> {
+    steps
+        .iter()
+        .enumerate()
+        .map(|(i, step)| match steps[..i].iter().filter(|s| s.place == step.place).count() {
+            0 => step.place.clone(),
+            nth => format!("{}-{nth}", step.place),
+        })
+        .collect()
 }
 
 /// Where the city the places are in comes from; none where its roads cannot be read.
@@ -143,9 +156,10 @@ impl PanelVm {
         self.presentation().closing
     }
 
-    /// The presentation's language, as `en` or `fr`.
+    /// The presentation's language, as `en` or `fr`; the page's where none is kept yet, as a new one takes it.
     pub fn language(&self) -> &'static str {
-        language_code(self.presentation().language)
+        self.version.track();
+        language_code(if self.store.is_absent() { self.i18n.locale() } else { self.store.load().language })
     }
 
     /// The scenario every step shows as After; none for each place's design as it is now. In the city's spelling
@@ -176,7 +190,8 @@ impl PanelVm {
         }
         let city = self.city();
         let mut rows: Vec<StepRow> = Vec::with_capacity(p.steps.len());
-        for (index, step) in p.steps.into_iter().enumerate() {
+        let ids = row_ids(&p.steps);
+        for ((index, step), id) in p.steps.into_iter().enumerate().zip(ids) {
             let (place_name, gone, lacks_scenario) = match city.as_ref() {
                 None => (unread_name(), false, false),
                 Some(city) => match city.place_name(&step.place) {
@@ -184,8 +199,6 @@ impl PanelVm {
                     Some(name) => (name, false, p.after.as_ref().is_some_and(|after| !city.has_scenario(&step.place, after))),
                 },
             };
-            let nth = rows.iter().filter(|r| r.key == step.place).count();
-            let id = if nth == 0 { step.place.clone() } else { format!("{}-{nth}", step.place) };
             rows.push(StepRow { index, id, key: step.place, place_name, title: step.title, line: step.line, photos: step.photos, gone, lacks_scenario });
         }
         rows
@@ -271,7 +284,7 @@ impl PanelVm {
         if self.refuse_read_only() {
             return false;
         }
-        match self.store.change(edit) {
+        match self.store.change_in(self.i18n.locale_now(), edit) {
             Ok(()) => {
                 self.version.update(|v| *v = v.wrapping_add(1));
                 true
@@ -307,12 +320,35 @@ impl PanelVm {
         self.change(|p| p.set_after(after))
     }
 
-    pub fn set_step_title(&self, i: usize, title: &str) -> bool {
-        self.change(|p| p.set_step_title(i, title))
+    /// `edit` on the step named `id` (a row's), at the place it has now; gives that place in the order. A step no
+    /// longer there is left alone and the panel shows what is kept, naming no other step.
+    fn change_step(&self, id: &str, edit: impl FnOnce(&mut Presentation, usize) -> Result<(), Refused>) -> Option<usize> {
+        if self.refuse_read_only() {
+            return None;
+        }
+        let (mut at, mut gone) = (None, false);
+        let changed = self.store.change_in(self.i18n.locale_now(), |p| {
+            let Some(i) = row_ids(&p.steps).iter().position(|row| row == id) else {
+                gone = true;
+                return Err(Refused::Unknown);
+            };
+            at = Some(i);
+            edit(p, i)
+        });
+        match changed {
+            Ok(()) => self.version.update(|v| *v = v.wrapping_add(1)),
+            Err(_) if gone => self.refresh(),
+            Err(refused) => self.refuse(refused),
+        }
+        changed.ok().and(at)
     }
 
-    pub fn set_step_line(&self, i: usize, line: &str) -> bool {
-        self.change(|p| p.set_step_line(i, line))
+    pub fn set_step_title(&self, id: &str, title: &str) -> bool {
+        self.change_step(id, |p, i| p.set_step_title(i, title)).is_some()
+    }
+
+    pub fn set_step_line(&self, id: &str, line: &str) -> bool {
+        self.change_step(id, |p, i| p.set_step_line(i, line)).is_some()
     }
 
     /// A step for the place picked on the map; a place with no key of its own cannot be kept.
@@ -340,34 +376,32 @@ impl PanelVm {
         true
     }
 
-    /// Step `i` one place earlier. True where it moved.
-    pub fn move_up(&self, i: usize) -> bool {
-        match i.checked_sub(1) {
-            Some(to) => self.move_to(i, to),
-            None => {
-                if !self.refuse_read_only() {
-                    self.say("presentation-at-start", &Args::new());
-                }
-                false
+    /// The step named `id` one place earlier. True where it moved.
+    pub fn move_up(&self, id: &str) -> bool {
+        self.move_by(id, |i, _| i.checked_sub(1), "presentation-at-start")
+    }
+
+    /// The step named `id` one place later. True where it moved.
+    pub fn move_down(&self, id: &str) -> bool {
+        self.move_by(id, |i, len| Some(i + 1).filter(|to| *to < len), "presentation-at-end")
+    }
+
+    /// Moves the step where `to` says from its place and the number of steps; says `end` where it can go no further.
+    fn move_by(&self, id: &str, to: impl FnOnce(usize, usize) -> Option<usize>, end: &str) -> bool {
+        let mut moved_to = None;
+        let done = self.change_step(id, |p, i| match to(i, p.steps.len()) {
+            Some(to) => {
+                moved_to = Some(to);
+                p.move_step(i, to)
             }
-        }
-    }
-
-    /// Step `i` one place later. True where it moved.
-    pub fn move_down(&self, i: usize) -> bool {
-        if i + 1 < self.store.load().steps.len() {
-            return self.move_to(i, i + 1);
-        }
-        if !self.refuse_read_only() {
-            self.say("presentation-at-end", &Args::new());
-        }
-        false
-    }
-
-    fn move_to(&self, from: usize, to: usize) -> bool {
-        if !self.change(|p| p.move_step(from, to)) {
+            None => Ok(()),
+        });
+        let (Some(_), Some(to)) = (done, moved_to) else {
+            if done.is_some() {
+                self.say(end, &Args::new());
+            }
             return false;
-        }
+        };
         let steps = self.steps();
         if let Some(step) = steps.get(to) {
             let args = Args::new().str("place", self.name_now(&step.place_name)).num("n", to as i64 + 1).num("count", steps.len() as i64);
@@ -376,13 +410,11 @@ impl PanelVm {
         true
     }
 
-    /// Removes step `i`. Where it was removed: the id of the row now in its place (else of the one before), or none
-    /// where no step is left, which is where the focus belongs.
-    pub fn remove(&self, i: usize) -> Option<Option<String>> {
-        let name = self.steps().get(i).map(|s| self.name_now(&s.place_name));
-        if !self.change(|p| p.remove_step(i)) {
-            return None;
-        }
+    /// Removes the step named `id`. Where it was removed: the id of the row now in its place (else of the one before),
+    /// or none where no step is left, which is where the focus belongs.
+    pub fn remove(&self, id: &str) -> Option<Option<String>> {
+        let name = self.steps().iter().find(|s| s.id == id).map(|s| self.name_now(&s.place_name));
+        let i = self.change_step(id, |p, i| p.remove_step(i))?;
         let steps = self.steps();
         let args = Args::new().str("place", name.unwrap_or_default()).num("count", steps.len() as i64);
         self.say("presentation-removed", &args);

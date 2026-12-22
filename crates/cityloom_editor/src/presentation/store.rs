@@ -7,6 +7,7 @@ use std::rc::Rc;
 use serde_json::{Map, Value};
 
 use crate::presentation::model::{Presentation, Refused};
+use crate::shared::i18n::Locale;
 use crate::shared::ports::Storage;
 use crate::sync::model::{Kind, mark};
 
@@ -106,37 +107,48 @@ impl PresentationStore {
         }
     }
 
+    /// Whether no presentation is kept: none was ever made here, or it was removed. A damaged one counts as none, since
+    /// the next change starts a new one.
+    pub fn is_absent(&self) -> bool {
+        matches!(self.document(), Document::Empty | Document::Damaged(_))
+    }
+
+    /// `change_in`, a new presentation being in the default language.
+    pub fn change(&self, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) -> Result<(), Refused> {
+        self.change_in(Locale::default(), edit)
+    }
+
     /// Applies `edit` to the presentation as it is kept now, keeps the result and marks it for the sync, only where
     /// the document changed. Refused with `ReadOnly` where the project is shown read-only, with `Unusable` where the
     /// document is a newer build's (left alone) or cannot be kept, with whatever `edit` refuses (nothing is kept). A
-    /// damaged document is copied aside first, once, and replaced.
-    pub fn change(&self, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) -> Result<(), Refused> {
+    /// damaged document is copied aside first, once, and replaced. Where none is kept, `edit` starts from a blank
+    /// presentation in `language`, and nothing is kept unless it changes that.
+    pub fn change_in(&self, language: Locale, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) -> Result<(), Refused> {
         if self.storage.read_only() {
             return Err(Refused::ReadOnly);
         }
-        let (mut doc, before) = match self.document() {
+        let new = || {
+            let mut doc = Doc::blank();
+            doc.presentation.language = language;
+            doc
+        };
+        let mut doc = match self.document() {
             Document::Future => return Err(Refused::Unusable),
-            Document::Empty => (Doc::blank(), None),
-            Document::Current(doc) => {
-                let before = doc.to_value();
-                (doc, Some(before))
-            }
+            Document::Empty => new(),
+            Document::Current(doc) => doc,
             Document::Damaged(raw) => {
                 // The first copy may hold what can be recovered: a later one does not replace it.
                 if self.storage.recall(DAMAGED_KEY).is_none() && !self.storage.remember(DAMAGED_KEY, &raw) {
                     return Err(Refused::Unusable);
                 }
-                (Doc::blank(), None)
+                new()
             }
         };
+        let before = doc.to_value();
         edit(&mut doc.presentation)?;
         let after = doc.to_value();
-        // Nothing is kept for a blank presentation that was never kept, whatever was tried.
-        let changed = match &before {
-            Some(before) => *before != after,
-            None => !doc.is_blank(),
-        };
-        if !changed {
+        // Nothing is kept for an edit that changes nothing, of what is kept or of a new presentation.
+        if before == after {
             return Ok(());
         }
         if !self.storage.remember(PRESENTATION_KEY, &after.to_string()) {
@@ -147,7 +159,7 @@ impl PresentationStore {
     }
 
     /// The record as the document keeps it, word for word, none where nothing is kept or the document cannot be read. A blank
-    /// document is none too: it is what removing the record leaves.
+    /// document is none too: there is nothing in it to carry.
     pub fn raw(&self) -> Option<Value> {
         match self.document() {
             // As kept, not as this build would write it: the sync carries a record with nothing added or dropped.
@@ -168,13 +180,12 @@ impl PresentationStore {
         self.is_usable() && PresentationStore::can_keep(&record) && self.storage.remember(PRESENTATION_KEY, &record.to_string())
     }
 
-    /// Removes the record, as far as nothing is kept (the storage has no removal: a blank document is kept). Not an
+    /// Removes the record: the storage has no removal, so an empty text is kept, which reads as none. Not an
     /// edit: nothing is marked. False where the document cannot be changed.
     pub fn remove_raw(&self) -> bool {
         match self.document() {
             Document::Empty => true,
-            Document::Current(doc) if doc.is_blank() => true,
-            Document::Current(_) => self.storage.remember(PRESENTATION_KEY, &Doc::blank().to_value().to_string()),
+            Document::Current(_) => self.storage.remember(PRESENTATION_KEY, ""),
             Document::Future | Document::Damaged(_) => false,
         }
     }

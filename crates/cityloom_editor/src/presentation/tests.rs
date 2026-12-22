@@ -411,12 +411,12 @@ fn moving_announces_the_new_position() {
     vm.add_place(&keys[1]);
     let first = vm.steps()[0].place_name.clone();
     announcer.take();
-    assert!(vm.move_down(0));
+    assert!(vm.move_down(&keys[0]));
     assert_eq!(announcer.take(), [format!("{} moved to place 2 of 2.", said(&vm, &first))]);
     assert_eq!(vm.steps()[1].key, keys[0]);
-    assert!(vm.move_up(1));
+    assert!(vm.move_up(&keys[0]));
     assert_eq!(announcer.take(), [format!("{} moved to place 1 of 2.", said(&vm, &first))]);
-    assert!(!vm.move_up(0) && !vm.move_down(1));
+    assert!(!vm.move_up(&keys[0]) && !vm.move_down(&keys[1]));
     assert_eq!(announcer.take(), ["This place is already first.", "This place is already last."]);
 }
 
@@ -429,11 +429,13 @@ fn removing_announces_and_names_the_step_that_takes_its_place() {
     }
     let name = said(&vm, &vm.steps()[1].place_name);
     announcer.take();
-    assert_eq!(vm.remove(1), Some(Some(keys[2].clone())), "the step that moved up");
+    assert_eq!(vm.remove(&keys[1]), Some(Some(keys[2].clone())), "the step that moved up");
     assert_eq!(announcer.take(), [format!("{name} removed from the presentation. 2 places left.")]);
-    assert_eq!(vm.remove(1), Some(Some(keys[0].clone())), "else the one before");
-    assert_eq!(vm.remove(0), Some(None), "none left");
-    assert_eq!(vm.remove(0), None, "nothing to remove");
+    assert_eq!(vm.remove(&keys[2]), Some(Some(keys[0].clone())), "else the one before");
+    assert_eq!(vm.remove(&keys[0]), Some(None), "none left");
+    announcer.take();
+    assert_eq!(vm.remove(&keys[0]), None, "nothing to remove");
+    assert_eq!(announcer.take().len(), 0, "a step no longer there is not announced");
 }
 
 #[test]
@@ -463,6 +465,9 @@ fn a_place_without_the_named_scenario_is_flagged() {
     assert_eq!(vm.after().as_deref(), Some("Wider"));
     assert_eq!(vm.steps().iter().map(|s| s.lacks_scenario).collect::<Vec<_>>(), [false, true]);
     assert_eq!(vm.lacking_count(), 1);
+    assert_eq!(vm.lacking_notice().as_deref(), Some("One place has no scenario named Wider. It shows the design as it is now."));
+    vm.add_place(&keys[2]);
+    assert_eq!(vm.lacking_notice().as_deref(), Some("2 places have no scenario named Wider. They show the design as it is now."));
     assert!(vm.set_after(Some("Gone plan")));
     assert_eq!(vm.after_choices(), ["Wider", "Gone plan"], "a chosen name no place has stays chosen");
 }
@@ -493,11 +498,12 @@ fn a_newer_presentation_is_said_to_be_unusable() {
 #[test]
 fn there_are_no_notices_when_nothing_is_wrong_and_a_refused_step_edit_says_why() {
     let (vm, announcer, _, store) = panel();
-    vm.add_place(&street_keys(&store)[0]);
+    let key = street_keys(&store)[0].clone();
+    vm.add_place(&key);
     assert_eq!((vm.long_notice(), vm.gone_notice(), vm.lacking_notice()), (None, None, None));
     announcer.take();
-    assert!(!vm.set_step_title(0, &"a".repeat(81)) && !vm.set_step_line(5, "x"));
-    assert_eq!(announcer.take(), ["That text is too long.", "That could not be found."]);
+    assert!(!vm.set_step_title(&key, &"a".repeat(81)) && !vm.set_step_line("w999~n1~n2", "x"));
+    assert_eq!(announcer.take(), ["That text is too long."], "a step no longer there is a silent no-op");
 }
 
 #[test]
@@ -528,9 +534,10 @@ fn an_empty_presentation_says_how_to_add_a_place() {
 #[test]
 fn the_fields_are_kept() {
     let (vm, _, storage, store) = panel();
-    vm.add_place(&street_keys(&store)[0]);
+    let key = street_keys(&store)[0].clone();
+    vm.add_place(&key);
     assert!(vm.set_title(" Saint-Denis ") && vm.set_presenter("Ada") && vm.set_closing("Ask") && vm.set_language("fr"));
-    assert!(vm.set_step_title(0, "Now") && vm.set_step_line(0, "Calm"));
+    assert!(vm.set_step_title(&key, "Now") && vm.set_step_line(&key, "Calm"));
     let p = PresentationStore::new(storage).load();
     assert_eq!((p.title.as_str(), p.presenter.as_str(), p.closing.as_str(), p.language), ("Saint-Denis", "Ada", "Ask", Locale::FrCa));
     assert_eq!((p.steps[0].title.as_str(), p.steps[0].line.as_str()), ("Now", "Calm"));
@@ -546,8 +553,8 @@ fn read_only_changes_nothing_and_says_so() {
     let vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));
     assert!(vm.read_only());
     assert!(!vm.set_title("A") && !vm.set_presenter("A") && !vm.set_closing("A") && !vm.set_language("fr") && !vm.set_after(None));
-    assert!(!vm.set_step_title(0, "A") && !vm.set_step_line(0, "A") && !vm.add_place("n2") && !vm.move_up(0) && !vm.move_down(0));
-    assert_eq!(vm.remove(0), None);
+    assert!(!vm.set_step_title("n1", "A") && !vm.set_step_line("n1", "A") && !vm.add_place("n2") && !vm.move_up("n1") && !vm.move_down("n1"));
+    assert_eq!(vm.remove("n1"), None);
     let said = announcer.take();
     assert_eq!(said.len(), 11);
     assert!(said.iter().all(|s| s == "This design is open read-only: nothing can be changed."), "{said:?}");
@@ -563,6 +570,7 @@ fn six_places_warn() {
     assert!(!vm.warns_length());
     vm.add_place("w999~n1~n2");
     assert!(vm.warns_length());
+    assert_eq!(vm.long_notice().as_deref(), Some("More than 5 places: the talk may run long."));
 }
 
 #[test]
@@ -590,6 +598,108 @@ fn the_city_row_counts_the_places() {
     assert_eq!(vm.summary(), "One place");
     let (fr, ..) = panel_in(Locale::FrCa);
     assert_eq!(fr.summary(), "Aucun lieu pour l’instant");
+}
+
+/// The stored presentation changed behind the panel, as another tab does it.
+fn behind(storage: &Rc<MemoryStorage>, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) {
+    PresentationStore::new(storage.clone()).change(edit).unwrap();
+}
+
+#[test]
+fn a_press_on_a_row_drawn_before_another_change_acts_on_that_place_or_on_none() {
+    let (vm, announcer, storage, store) = panel();
+    let keys = street_keys(&store);
+    for key in &keys[..3] {
+        vm.add_place(key);
+    }
+    let drawn = vm.steps();
+    announcer.take();
+    let kept = || PresentationStore::new(storage.clone()).load().steps.iter().map(|s| (s.place.clone(), s.title.clone())).collect::<Vec<_>>();
+
+    // another tab turns the order about: c, a, b
+    behind(&storage, |p| p.move_step(2, 0));
+    assert!(vm.set_step_title(&drawn[0].id, "Mine"));
+    assert_eq!(kept()[1], (keys[0].clone(), "Mine".to_string()), "the title goes to its own place");
+    assert!(vm.move_down(&drawn[0].id));
+    assert_eq!(kept().iter().map(|s| s.0.clone()).collect::<Vec<_>>(), [keys[2].clone(), keys[1].clone(), keys[0].clone()]);
+    assert_eq!(announcer.take().len(), 1);
+    assert!(vm.remove(&drawn[1].id).is_some());
+    assert_eq!(kept().iter().map(|s| s.0.clone()).collect::<Vec<_>>(), [keys[2].clone(), keys[0].clone()]);
+    announcer.take();
+
+    // the other tab removes a place this one still draws
+    behind(&storage, |p| p.remove_step(0));
+    let before = kept();
+    assert!(!vm.move_up(&drawn[2].id) && !vm.move_down(&drawn[2].id) && !vm.set_step_line(&drawn[2].id, "x"));
+    assert_eq!(vm.remove(&drawn[2].id), None);
+    assert_eq!(kept(), before, "nothing else is touched");
+    assert_eq!(announcer.take(), Vec::<String>::new(), "and no wrong step is named");
+    assert_eq!(vm.steps().len(), 1, "the panel shows what is kept");
+}
+
+#[test]
+fn a_new_presentation_takes_the_page_s_language() {
+    let (vm, _, storage, store) = panel_in(Locale::FrCa);
+    let kept = || PresentationStore::new(storage.clone()).load().language;
+    assert_eq!(vm.language(), "fr", "nothing is kept yet");
+    assert!(storage.recall(PRESENTATION_KEY).is_none());
+    vm.add_place(&street_keys(&store)[0]);
+    assert_eq!((vm.language(), kept()), ("fr", Locale::FrCa));
+    // removed by the sync, it is new again
+    assert!(PresentationStore::new(storage.clone()).remove_raw());
+    assert_eq!(vm.language(), "fr");
+    assert!(vm.set_title("Talk"));
+    assert_eq!(kept(), Locale::FrCa);
+}
+
+#[test]
+fn a_language_chosen_first_of_all_is_kept() {
+    let (vm, _, storage, _) = panel_in(Locale::FrCa);
+    assert!(vm.set_language("en"));
+    assert_eq!(vm.language(), "en");
+    assert_eq!(PresentationStore::new(storage).load().language, Locale::En);
+}
+
+#[test]
+fn an_existing_presentation_keeps_its_own_language() {
+    let (vm, _, storage, store) = panel_in(Locale::FrCa);
+    behind(&storage, |p| p.set_title("Talk"));
+    assert_eq!(vm.language(), "en");
+    vm.add_place(&street_keys(&store)[0]);
+    assert_eq!(PresentationStore::new(storage.clone()).load().language, Locale::En);
+    // emptied by hand it is still the one that was
+    assert!(vm.set_title("") && vm.remove(&street_keys(&store)[0]).is_some());
+    assert_eq!(vm.language(), "en");
+}
+
+#[test]
+fn the_list_keeps_its_role_and_read_only_locks_the_controls() {
+    let page = |read_only: bool| {
+        let (mut ports, _, storage) = test_ports();
+        PresentationStore::new(storage.clone()).change(|p| p.add_step("n1")).unwrap();
+        if read_only {
+            // `first` keeps its records under the bare keys only when unscoped, so write the scoped one too
+            let own = ScopedStorage::new(ports.storage.clone(), "p1");
+            PresentationStore::new(Rc::new(own)).change(|p| p.add_step("n1")).unwrap();
+            ports.storage = Rc::new(ScopedStorage::new(ports.storage, "p1").only_to_read());
+        }
+        let vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));
+        vm.shown();
+        html(move || view! { <super::view::PresentationView vm=vm/> }.into_any())
+    };
+    let h = page(false);
+    assert!(h.contains("role=\"list\""), "{h}");
+    assert!(!h.contains("read-only-controls"), "{h}");
+    let h = page(true);
+    // the settings, and the step's fields and buttons
+    assert_eq!(count(&h, "class=\"read-only-controls\""), 2, "{h}");
+    for control in ["id=\"presentation-language\"", "id=\"presentation-after\"", "id=\"presentation-remove-n1\""] {
+        let at = h.find(control).unwrap_or_else(|| panic!("{control}: {h}"));
+        let open = h[..at].rfind("<fieldset disabled").expect("inside a locked fieldset");
+        assert!(!h[open..at].contains("</fieldset>"), "{control}: {h}");
+    }
+    let present = h.find("id=\"presentation-present\"").expect("Present is offered");
+    assert!(!h[..present].contains("<fieldset"), "and not locked");
 }
 
 #[test]

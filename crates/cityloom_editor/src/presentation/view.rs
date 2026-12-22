@@ -9,6 +9,7 @@ use leptos::prelude::*;
 use crate::presentation::model::{MAX_LINE_CHARS, MAX_TITLE_CHARS};
 use crate::presentation::vm::{PanelVm, StepRow};
 use crate::shared::focus::after_press;
+use crate::shared::locked::locked;
 
 type Vm = StoredValue<Rc<PanelVm>, LocalStorage>;
 
@@ -66,14 +67,12 @@ fn field(
     max: usize,
     set: impl Fn(&PanelVm, &str) + 'static + Send + Sync + Clone,
 ) -> impl IntoView {
-    let read_only = vm.with_value(|v| v.read_only());
     view! {
         <FormField id=id label=label>
             <TextInput
                 {..}
                 autocomplete="off"
                 maxlength=max.to_string()
-                readonly=read_only
                 prop:value=move || value.get()
                 on:change={
                     let set = set.clone();
@@ -88,61 +87,64 @@ fn settings(vm: Vm) -> impl IntoView {
     let own = move |get: fn(&PanelVm) -> String| Signal::derive(move || vm.with_value(|v| get(v)));
     let language = Signal::derive(move || vm.with_value(|v| v.language().to_string()));
     let after = Signal::derive(move || vm.with_value(|v| v.after().unwrap_or_default()));
-    view! {
-        <Section id="presentation-settings-heading" heading=words(vm, "presentation-settings") labelled=true>
-            {field(vm, "presentation-title".into(), words(vm, "presentation-title"), own(PanelVm::title), MAX_TITLE_CHARS, |v, t| {
-                v.set_title(t);
-            })}
-            {field(vm, "presentation-presenter".into(), words(vm, "presentation-presenter"), own(PanelVm::presenter), MAX_TITLE_CHARS, |v, t| {
-                v.set_presenter(t);
-            })}
-            {field(vm, "presentation-closing".into(), words(vm, "presentation-closing"), own(PanelVm::closing), MAX_LINE_CHARS, |v, t| {
-                v.set_closing(t);
-            })}
-            <FormField id="presentation-language" label=words(vm, "presentation-language")>
-                <Select
-                    {..}
-                    on:change=move |ev| changed(ev, |code| vm.with_value(|v| {
-                        v.set_language(code);
-                    }), || language.get_untracked())
-                >
-                    {[("en", "presentation-language-en"), ("fr", "presentation-language-fr")]
+    let controls = view! {
+        {field(vm, "presentation-title".into(), words(vm, "presentation-title"), own(PanelVm::title), MAX_TITLE_CHARS, |v, t| {
+            v.set_title(t);
+        })}
+        {field(vm, "presentation-presenter".into(), words(vm, "presentation-presenter"), own(PanelVm::presenter), MAX_TITLE_CHARS, |v, t| {
+            v.set_presenter(t);
+        })}
+        {field(vm, "presentation-closing".into(), words(vm, "presentation-closing"), own(PanelVm::closing), MAX_LINE_CHARS, |v, t| {
+            v.set_closing(t);
+        })}
+        <FormField id="presentation-language" label=words(vm, "presentation-language")>
+            <Select
+                {..}
+                on:change=move |ev| changed(ev, |code| vm.with_value(|v| {
+                    v.set_language(code);
+                }), || language.get_untracked())
+            >
+                {[("en", "presentation-language-en"), ("fr", "presentation-language-fr")]
+                    .into_iter()
+                    .map(|(code, key)| {
+                        view! {
+                            <option value=code selected=move || language.get() == code prop:selected=move || language.get() == code>
+                                {move || word(vm, key)}
+                            </option>
+                        }
+                    })
+                    .collect_view()}
+            </Select>
+        </FormField>
+        <FormField id="presentation-after" label=words(vm, "presentation-after")>
+            <Select
+                {..}
+                on:change=move |ev| changed(ev, |name| vm.with_value(|v| {
+                    v.set_after(Some(name));
+                }), || after.get_untracked())
+            >
+                <option value="" prop:selected=move || after.get().is_empty()>
+                    {move || word(vm, "presentation-after-baseline")}
+                </option>
+                {move || {
+                    vm.with_value(|v| v.after_choices())
                         .into_iter()
-                        .map(|(code, key)| {
+                        .map(|name| {
+                            let (value, here) = (name.clone(), name.clone());
                             view! {
-                                <option value=code selected=move || language.get() == code prop:selected=move || language.get() == code>
-                                    {move || word(vm, key)}
+                                <option value=value selected={let here = here.clone(); move || after.get() == here} prop:selected=move || after.get() == here>
+                                    {name}
                                 </option>
                             }
                         })
-                        .collect_view()}
-                </Select>
-            </FormField>
-            <FormField id="presentation-after" label=words(vm, "presentation-after")>
-                <Select
-                    {..}
-                    on:change=move |ev| changed(ev, |name| vm.with_value(|v| {
-                        v.set_after(Some(name));
-                    }), || after.get_untracked())
-                >
-                    <option value="" prop:selected=move || after.get().is_empty()>
-                        {move || word(vm, "presentation-after-baseline")}
-                    </option>
-                    {move || {
-                        vm.with_value(|v| v.after_choices())
-                            .into_iter()
-                            .map(|name| {
-                                let (value, here) = (name.clone(), name.clone());
-                                view! {
-                                    <option value=value selected={let here = here.clone(); move || after.get() == here} prop:selected=move || after.get() == here>
-                                        {name}
-                                    </option>
-                                }
-                            })
-                            .collect_view()
-                    }}
-                </Select>
-            </FormField>
+                        .collect_view()
+                }}
+            </Select>
+        </FormField>
+    };
+    view! {
+        <Section id="presentation-settings-heading" heading=words(vm, "presentation-settings") labelled=true>
+            {locked(vm.with_value(|v| v.read_only()), controls)}
         </Section>
     }
 }
@@ -169,7 +171,7 @@ fn button(
     named_key: &'static str,
     row: Signal<Option<StepRow>>,
     edge: Signal<bool>,
-    press: impl Fn(&PanelVm, usize) + 'static,
+    press: impl Fn(&PanelVm, &str) + 'static,
 ) -> impl IntoView {
     let name = move || row.get().map(|r| vm.with_value(|v| v.named(named_key, r.index, &r.place_name)));
     view! {
@@ -181,7 +183,7 @@ fn button(
             aria-disabled=move || edge.get().then_some("true")
             on:click=move |_| {
                 if let Some(r) = row.get_untracked() {
-                    vm.with_value(|v| press(v, r.index));
+                    vm.with_value(|v| press(v, &r.id));
                 }
             }
         >
@@ -202,6 +204,36 @@ fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
     let last = Signal::derive(move || row.get().is_some_and(|r| r.index + 1 == steps.get().len()));
     let never = Signal::derive(|| false);
     let (up_focus, down_focus) = (up_id.clone(), down_id.clone());
+    let controls = view! {
+        {field(vm, step_element("step-title", &id), label("presentation-step-title"), part(|r| r.title.clone()), MAX_TITLE_CHARS, move |v, t| {
+            if let Some(r) = row.get_untracked() {
+                v.set_step_title(&r.id, t);
+            }
+        })}
+        {field(vm, step_element("step-line", &id), label("presentation-step-line"), part(|r| r.line.clone()), MAX_LINE_CHARS, move |v, t| {
+            if let Some(r) = row.get_untracked() {
+                v.set_step_line(&r.id, t);
+            }
+        })}
+        <div class="presentation-buttons">
+            {button(vm, up_id, "presentation-move-up", "presentation-move-up-named", row, first, move |v, id| {
+                // asked before the list is redrawn, which moves the pressed button and drops its focus
+                after_press(up_focus.clone());
+                v.move_up(id);
+            })}
+            {button(vm, down_id, "presentation-move-down", "presentation-move-down-named", row, last, move |v, id| {
+                after_press(down_focus.clone());
+                v.move_down(id);
+            })}
+            {button(vm, remove_id, "presentation-remove", "presentation-remove-named", row, never, move |v, id| {
+                match v.remove(id) {
+                    Some(Some(next)) => after_press(step_element("remove", &next)),
+                    Some(None) => focus_heading(),
+                    None => {}
+                }
+            })}
+        </div>
+    };
     view! {
         <li class="presentation-step">
             <h4 class="presentation-place">{name}</h4>
@@ -215,34 +247,7 @@ fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
                     .filter(|r| r.lacks_scenario)
                     .map(|_| view! { <p class="hint presentation-lacks">{move || vm.with_value(|v| v.lacks_text())}</p> })
             }}
-            {field(vm, step_element("step-title", &id), label("presentation-step-title"), part(|r| r.title.clone()), MAX_TITLE_CHARS, move |v, t| {
-                if let Some(r) = row.get_untracked() {
-                    v.set_step_title(r.index, t);
-                }
-            })}
-            {field(vm, step_element("step-line", &id), label("presentation-step-line"), part(|r| r.line.clone()), MAX_LINE_CHARS, move |v, t| {
-                if let Some(r) = row.get_untracked() {
-                    v.set_step_line(r.index, t);
-                }
-            })}
-            <div class="presentation-buttons">
-                {button(vm, up_id, "presentation-move-up", "presentation-move-up-named", row, first, move |v, i| {
-                    // asked before the list is redrawn, which moves the pressed button and drops its focus
-                    after_press(up_focus.clone());
-                    v.move_up(i);
-                })}
-                {button(vm, down_id, "presentation-move-down", "presentation-move-down-named", row, last, move |v, i| {
-                    after_press(down_focus.clone());
-                    v.move_down(i);
-                })}
-                {button(vm, remove_id, "presentation-remove", "presentation-remove-named", row, never, move |v, i| {
-                    match v.remove(i) {
-                        Some(Some(next)) => after_press(step_element("remove", &next)),
-                        Some(None) => focus_heading(),
-                        None => {}
-                    }
-                })}
-            </div>
+            {locked(vm.with_value(|v| v.read_only()), controls)}
         </li>
     }
 }
@@ -268,7 +273,7 @@ fn places(vm: Vm) -> impl IntoView {
             {notice(PanelVm::gone_notice, "presentation-gone-notice", NoticeTone::Warning)}
             {notice(PanelVm::lacking_notice, "presentation-lacking-notice", NoticeTone::Info)}
             {move || empty.get().then(|| view! { <p class="hint">{move || word(vm, "presentation-empty")}</p> })}
-            <ol class="presentation-steps" aria-labelledby="presentation-list-heading">
+            <ol class="presentation-steps" role="list" aria-labelledby="presentation-list-heading">
                 <For each=move || steps.get() key=|r| r.id.clone() children=move |r| step(vm, r.id, steps)/>
             </ol>
         </Section>
