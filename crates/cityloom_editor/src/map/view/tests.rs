@@ -579,7 +579,7 @@ fn the_about_page_has_one_h1_a_skip_link_to_it_and_the_introduction_under_it() {
 
 #[test]
 fn the_about_page_sends_to_the_projects_and_never_to_a_map_it_has_no_project_for() {
-    assert!(ABOUT_HTML.contains(r#"<a class="btn" href="index.html" data-i18n="map-about-open-projects">Open your projects</a>"#));
+    assert!(ABOUT_HTML.contains(r#"<a class="btn btn--outline" href="index.html" data-i18n="map-about-open-projects">Open your projects</a>"#));
     assert!(!ABOUT_HTML.contains(r#"href="map.html"#), "no project is open on this page, so no map");
     let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
     assert_eq!(fr.tr_now("map-about-open-projects", &Args::new()), "Ouvrir vos projets");
@@ -599,7 +599,7 @@ fn the_openstreetmap_credit_stays_a_link_and_reads_naturally_in_both_languages()
 #[test]
 fn the_map_details_have_no_tabs_their_levels_are_reached_from_the_city() {
     assert!(!MAP_HTML.contains(r#"role="tab""#) && !MAP_HTML.contains(r#"role="tablist""#), "levels, not tabs");
-    for gone in ["t-checks", "t-changes", "p-checks", "p-changes"] {
+    for gone in ["t-checks", "t-changes", "t-checks-panel", "t-changes-panel"] {
         assert!(!MAP_HTML.contains(&format!(r#"id="{gone}""#)), "{gone}");
     }
     for gone in ["provenance", "source-slot", "source-lead", "h-source", "prov-"] {

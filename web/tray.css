@@ -70,6 +70,9 @@
 :root[data-notes="closed"] .tray-body {
   display: none;
 }
+.tray .tab-panel {
+  padding: 0;
+}
 @media (min-width: 900px) {
   /* The tray never takes more than about a quarter of the column, so the drawing keeps the rest; its body scrolls. */
   .tray {

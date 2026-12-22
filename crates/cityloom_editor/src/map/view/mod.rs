@@ -54,13 +54,13 @@ pub fn MapTools(vm: Rc<MapVm>) -> impl IntoView {
     let vm = Bound::new(vm);
     view! {
         <div class="map-tools" role="toolbar" aria-label=word(vm, "map-view-tools")>
-            <button type="button" id="zoom-out" class="btn" aria-label=word(vm, "map-zoom-out") on:click=move |_| vm.with(|v| v.zoom_out())>
+            <button type="button" id="zoom-out" class="btn btn--outline" aria-label=word(vm, "map-zoom-out") on:click=move |_| vm.with(|v| v.zoom_out())>
                 <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 8h9"/></svg>
             </button>
-            <button type="button" id="zoom-in" class="btn" aria-label=word(vm, "map-zoom-in") on:click=move |_| vm.with(|v| v.zoom_in())>
+            <button type="button" id="zoom-in" class="btn btn--outline" aria-label=word(vm, "map-zoom-in") on:click=move |_| vm.with(|v| v.zoom_in())>
                 <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 8h9M8 3.5v9"/></svg>
             </button>
-            <button type="button" id="zoom-fit" class="btn" title=word(vm, "map-whole-city") on:click=move |_| vm.with(|v| v.fit_camera())>
+            <button type="button" id="zoom-fit" class="btn btn--outline" title=word(vm, "map-whole-city") on:click=move |_| vm.with(|v| v.fit_camera())>
                 <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"/></svg>
                 <span class="lbl">{word(vm, "map-whole-city")}</span>
             </button>

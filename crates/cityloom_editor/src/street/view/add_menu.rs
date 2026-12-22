@@ -118,7 +118,7 @@ pub fn AddMenu(vm: Rc<StreetVm>) -> impl IntoView {
             <button
                 type="button"
                 id="add-btn"
-                class="btn"
+                class="btn btn--outline"
                 aria-expanded=move || open.get().to_string()
                 aria-controls="add-menu"
                 node_ref=button

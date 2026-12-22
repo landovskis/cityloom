@@ -31,6 +31,8 @@ pub struct Row {
     pub auto: bool,
     /// When it was saved, in the page's language; empty where that is not known.
     pub when: String,
+    /// The same for machines, as the milestone keeps it (`2026-12-22T08:00:00.000Z`).
+    pub stamp: String,
     /// "By Ada"; empty where nobody was signed in.
     pub author: String,
     /// "CityLoom 0.70.0".
@@ -194,6 +196,7 @@ impl TimelineVm {
             name: m.name.clone(),
             auto: m.auto,
             when: when_text(&self.i18n, &m.created_at),
+            stamp: m.created_at.clone(),
             author: author_text(&self.i18n, m),
             version: self.i18n.tr("timeline-version", &Args::new().str("version", m.app_version.clone())),
             summary: summary_text(&self.i18n, &m.summary),

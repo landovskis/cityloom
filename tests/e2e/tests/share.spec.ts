@@ -40,7 +40,7 @@ async function share(page: Page) {
   await expect(page.locator("#sharing-create")).toBeEnabled();
   await page.locator("#sharing-create").click();
   await expect(live(page)).toHaveText(/^Share link created\. It works until \w+ \d+, \d{4}\.$/);
-  const field = page.locator(".share-row input").first();
+  const field = page.locator(".record input").first();
   await expect(field).toBeFocused();
   const link = await field.inputValue();
   expect(link).toMatch(/\/share\.html#[A-Za-z0-9_-]{43}$/);
@@ -64,14 +64,14 @@ test("a project shared by a signed-in person opens read-only, rules and all, for
   await newAccount(page, context, baseURL!);
   const streets = await design(page);
   const link = await share(page);
-  await expect(page.locator(".share-row .form-field__hint").first()).toHaveText(/^Works until /);
+  await expect(page.locator(".record .form-field__hint").first()).toHaveText(/^Works until /);
   // Copying puts the link on the clipboard and says so beside the button.
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page
-    .locator(".share-row")
+    .locator(".record")
     .getByRole("button", { name: /^Copy link/ })
     .click();
-  await expect(page.locator(".share-row .copy-button__outcome")).toHaveText("Link copied.");
+  await expect(page.locator(".record .copy-button__outcome")).toHaveText("Link copied.");
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
 
   const other = await anotherBrowser(browser, baseURL!);
@@ -112,8 +112,8 @@ test("a project shared by a signed-in person opens read-only, rules and all, for
   await expect(other.page.locator("#read-only-tag")).toBeVisible();
   // no new project is listed as the person's own
   await other.page.goto("/index.html");
-  await expect(other.page.locator(".project-row")).toHaveCount(1);
-  await expect(other.page.locator(".project-row")).toContainText("First project");
+  await expect(other.page.locator(".record")).toHaveCount(1);
+  await expect(other.page.locator(".record")).toContainText("First project");
   await other.context.close();
 });
 
@@ -171,7 +171,7 @@ test("a shared design is forked by keyboard into a project of one's own, whose e
   ).toEqual(streets);
   // the fork is listed as the person's own; rules came with it
   await other.page.goto("/index.html");
-  await expect(other.page.locator(".project-row")).toHaveCount(2);
+  await expect(other.page.locator(".record")).toHaveCount(2);
   expect(
     await other.page.evaluate((id) => JSON.parse(localStorage.getItem(`cityloom-restrictions@${id}`)!), forked),
   ).toEqual(RULES);
@@ -243,11 +243,11 @@ test("a share its creator deleted says so", async ({ page, context, baseURL, bro
   );
   await page.keyboard.press("Escape");
   await expect(page.locator(`#sharing-delete-${token}`)).toBeFocused();
-  await expect(page.locator(".share-row")).toHaveCount(1);
+  await expect(page.locator(".record")).toHaveCount(1);
   await page.locator(`#sharing-delete-${token}`).click();
   await page.locator("#sharing-delete-yes").click();
   await expect(live(page)).toHaveText("Share link deleted. Anyone who opens it is told it was deleted.");
-  await expect(page.locator(".share-row")).toHaveCount(0);
+  await expect(page.locator(".record")).toHaveCount(0);
   await expect(page.locator("#sharing-create")).toBeFocused();
 
   const other = await opened(browser, baseURL!, token);

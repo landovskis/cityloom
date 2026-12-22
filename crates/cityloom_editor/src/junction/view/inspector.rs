@@ -6,7 +6,7 @@
 use std::rc::Rc;
 
 use cityloom_ui::{NumberField, RadioGroup, RadioOption, Section, Stepper, tick};
-use design_system_cityloom::DataTable;
+use design_system_cityloom::{DataTable, Fold};
 use leptos::prelude::*;
 use leptos::web_sys::{HtmlElement, HtmlInputElement, HtmlSelectElement};
 
@@ -377,7 +377,7 @@ fn turbo_main(w: Watch) -> impl IntoView {
                 "jn-insp-turbo-main",
                 view! {
                     <p class="insp-range">{which}</p>
-                    <button type="button" class="btn" on:click=move |_| { w.edit(|j| j.switch_turbo_main()); }>{label}</button>
+                    <button type="button" class="btn btn--outline" on:click=move |_| { w.edit(|j| j.switch_turbo_main()); }>{label}</button>
                 },
             )
         })
@@ -569,7 +569,7 @@ fn actions(w: Watch, edits: bool, buttons: impl IntoView + 'static) -> AnyView {
 
 /// The one action of a level that takes what it shows away.
 fn remove_action(w: Watch, label: &'static str, on_click: impl Fn() + 'static) -> AnyView {
-    actions(w, true, view! { <button type="button" class="btn danger" on:click=move |_| on_click()>{btn_icon(false)}{words(w, label)}</button> })
+    actions(w, true, view! { <button type="button" class="btn btn--outline danger" on:click=move |_| on_click()>{btn_icon(false)}{words(w, label)}</button> })
 }
 
 fn bus_panel(w: Watch) -> AnyView {
@@ -620,7 +620,7 @@ fn junction_panel(w: Watch) -> AnyView {
                 let street = w.say(&a.street);
                 view! {
                     <li>
-                        <button type="button" class="btn jn-go" id=format!("jn-go-{uid}") on:click=move |_| { w.select(Target::Arm(uid)); focus_current(); }>
+                        <button type="button" class="btn btn--outline jn-go" id=format!("jn-go-{uid}") on:click=move |_| { w.select(Target::Arm(uid)); focus_current(); }>
                             <b>{compass}</b>" "<span>{street}</span>
                         </button>
                     </li>
@@ -671,7 +671,7 @@ fn signal_summary(w: Watch) -> impl IntoView {
                 <div class="jn-cycle-bar" aria-hidden="true">{segments}</div>
                 <p class="insp-range">{line}</p>
                 {plan_note(w)}
-                <button type="button" class="btn jn-go" id="jn-go-plan" on:click=move |_| { w.show_plan(); focus_current(); }>
+                <button type="button" class="btn btn--outline jn-go" id="jn-go-plan" on:click=move |_| { w.show_plan(); focus_current(); }>
                     {words(w, "jn-path-plan")}
                 </button>
             },
@@ -883,7 +883,7 @@ fn lane_panel(w: Watch, uid: u32, lane: usize) -> AnyView {
         {actions(
             w,
             false,
-            view! { <button type="button" class="btn" on:click=move |_| w.select(Target::Arm(uid))>{words(w, "jn-insp-whole-street")}</button> },
+            view! { <button type="button" class="btn btn--outline" on:click=move |_| w.select(Target::Arm(uid))>{words(w, "jn-insp-whole-street")}</button> },
         )}
         {wide_edit_section(w, "i-h-serves", "jn-insp-lane-goes", view! {
             <ul class="opts"><For each=move || dests.get() key=|d| *d children=option/></ul>
@@ -1013,7 +1013,7 @@ fn crossing_entry(w: Watch, uid: u32) -> impl IntoView {
                 "i-h-cross",
                 "jn-insp-crossing",
                 view! {
-                    <button type="button" class="btn jn-go" id="i-cross-go" on:click=move |_| { w.select(Target::Crossing(uid)); focus_current(); }>
+                    <button type="button" class="btn btn--outline jn-go" id="i-cross-go" on:click=move |_| { w.select(Target::Crossing(uid)); focus_current(); }>
                         <span>{range}</span>
                     </button>
                 },
@@ -1038,7 +1038,7 @@ fn crossing_actions(w: Watch, uid: u32) -> impl IntoView {
 }
 
 fn mark_crossing(w: Watch, uid: u32) -> impl IntoView {
-    view! { <button type="button" class="btn" on:click=move |_| { w.edit(|j| j.set_crossing(uid, true)); }>{btn_icon(true)}{words(w, "jn-insp-crossing-mark")}</button> }
+    view! { <button type="button" class="btn btn--outline" on:click=move |_| { w.edit(|j| j.set_crossing(uid, true)); }>{btn_icon(true)}{words(w, "jn-insp-crossing-mark")}</button> }
 }
 
 /// A street's crossing: what it is, or the way to mark one.
@@ -1539,21 +1539,21 @@ fn signal_overview(w: Watch) -> impl IntoView {
         let (earlier, later) = (format!("sig-earlier-{i}"), format!("sig-later-{i}"));
         view! {
             <li>
-                <button type="button" class="btn quiet" on:click=move |_| { if let Some(p) = phase(i) { w.select(Target::Arm(p.uid)) } }>{select}</button>
+                <button type="button" class="btn btn--quiet" on:click=move |_| { if let Some(p) = phase(i) { w.select(Target::Arm(p.uid)) } }>{select}</button>
                 {locked(w.read_only(), view! {
                 {patterns}
                 {walks}
                 {rides}
                 <div class="signal-tools">
-                    <button type="button" class="btn" id=earlier.clone() disabled=is_first aria-label=named("jn-sig-earlier")
+                    <button type="button" class="btn btn--outline" id=earlier.clone() disabled=is_first aria-label=named("jn-sig-earlier")
                         on:click=move |_| { if w.edit(|j| j.move_phase(i, -1)) { focus_id(&phase_focus_id(i - 1, count.get_untracked(), -1)) } }>
                         {words(w, "jn-sig-earlier-short")}
                     </button>
-                    <button type="button" class="btn" id=later.clone() disabled=is_last aria-label=named("jn-sig-later")
+                    <button type="button" class="btn btn--outline" id=later.clone() disabled=is_last aria-label=named("jn-sig-later")
                         on:click=move |_| { if w.edit(|j| j.move_phase(i, 1)) { focus_id(&phase_focus_id(i + 1, count.get_untracked(), 1)) } }>
                         {words(w, "jn-sig-later-short")}
                     </button>
-                    <button type="button" class="btn danger" id=format!("sig-remove-{i}") aria-label=named("jn-sig-remove")
+                    <button type="button" class="btn btn--outline danger" id=format!("sig-remove-{i}") aria-label=named("jn-sig-remove")
                         on:click=move |_| { let left = count.get_untracked().saturating_sub(1); if w.edit(|j| j.remove_phase(i)) { focus_id(&phase_focus_id(i, left, 0)) } }>
                         {words(w, "jn-sig-remove-short")}
                     </button>
@@ -1584,10 +1584,10 @@ fn signal_overview(w: Watch) -> impl IntoView {
                             key=|uid| *uid
                             children=move |uid| {
                                 let label = move || tr(w, "jn-sig-add", Args::new().str("street", w.view().arms.iter().find(|a| a.uid == uid).map(|a| w.say(&a.street)).unwrap_or_default()));
-                                view! { <button type="button" class="btn" on:click=move |_| { w.edit(|j| j.add_phase(uid)); }>{label}</button> }
+                                view! { <button type="button" class="btn btn--outline" on:click=move |_| { w.edit(|j| j.add_phase(uid)); }>{label}</button> }
                             }
                         />
-                        <button type="button" class="btn" id="signal-restore" disabled=move || suggested.get()
+                        <button type="button" class="btn btn--outline" id="signal-restore" disabled=move || suggested.get()
                             on:click=move |_| { if w.edit(|j| j.restore_suggestion()) { focus_id("signal-plan-state") } }>
                             {words(w, "jn-sig-restore")}
                         </button>
@@ -1705,7 +1705,7 @@ fn plans_section(w: Watch) -> impl IntoView {
                                 // What the field holds is the model's name, whether it took the edit or refused it.
                                 input.set_value(&name_value());
                             } />
-                        <button type="button" class="btn danger" id=format!("plan-remove-{id}")
+                        <button type="button" class="btn btn--outline danger" id=format!("plan-remove-{id}")
                             aria-label=move || tr(w, "jn-plans-remove-of", Args::new().str("plan", name_of(id)))
                             on:click=move |_| { if w.edit(|j| j.remove_plan(id)) { focus_id("plan-shown") } }>
                             {words(w, "jn-plans-remove")}
@@ -1739,7 +1739,7 @@ fn plans_section(w: Watch) -> impl IntoView {
                 <label for="plan-new-name">{words(w, "jn-plans-new-name")}</label>
                 <input type="text" autocomplete="off" id="plan-new-name" maxlength=MAX_NAME_CHARS.to_string() node_ref=new_name
                     on:keydown=move |ev| { if ev.key() == "Enter" { ev.prevent_default(); add(); } } />
-                <button type="button" class="btn" id="plan-add" on:click=move |_| add()>{words(w, "jn-plans-add")}</button>
+                <button type="button" class="btn btn--outline" id="plan-add" on:click=move |_| add()>{words(w, "jn-plans-add")}</button>
             </div>
         },
     );
@@ -1838,7 +1838,7 @@ fn schedule_table(
         } else {
             view! {
                 <td>
-                    <button type="button" class="btn danger" id=format!("period-remove-{d}-{start}") aria-label=label("jn-period-remove-of", start)
+                    <button type="button" class="btn btn--outline danger" id=format!("period-remove-{d}-{start}") aria-label=label("jn-period-remove-of", start)
                         on:click=move |_| { if w.edit(|j| j.remove_period(day, start)) { focus_id(&format!("period-new-start-{d}")) } }>
                         {words(w, "jn-plans-remove")}
                     </button>
@@ -1903,7 +1903,7 @@ fn schedule_table(
                     aria-label=move || tr(w, "jn-period-new-plan", Args::new().str("day", w.tr(day.on_key())))>
                     {plan_options(ids, name_of, || DEFAULT_PLAN)}
                 </select>
-                <button type="button" class="btn" id=format!("period-add-{d}")
+                <button type="button" class="btn btn--outline" id=format!("period-add-{d}")
                     aria-label=move || tr(w, "jn-period-add-of", Args::new().str("day", w.tr(day.on_key())))
                     on:click=move |_| add()>
                     {words(w, "jn-period-add")}
@@ -2113,8 +2113,7 @@ fn calls_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
     let every_call = move || {
         (n_rows.get() > 0).then(|| {
             view! {
-                <details class="jn-fold" id="calls-rows">
-                    <summary>{move || tr(w, "jn-calls-rows", Args::new().num("n", n_rows.get() as i64))}</summary>
+                <Fold label=Signal::derive(move || tr(w, "jn-calls-rows", Args::new().num("n", n_rows.get() as i64))) attr:id="calls-rows">
                     <DataTable id="calls-rows-caption" caption=words(w, "jn-calls-rows-caption")>
                         <thead>
                             <tr>
@@ -2125,7 +2124,7 @@ fn calls_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                         </thead>
                         <tbody><For each=rows key=|r| r.call children=call_row/></tbody>
                     </DataTable>
-                </details>
+                </Fold>
             }
         })
     };
@@ -2582,14 +2581,13 @@ fn bikes_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
     let every_call = move || {
         (n_rows.get() > 0).then(|| {
             view! {
-                <details class="jn-fold" id="bikes-rows">
-                    <summary>{move || tr(w, "jn-bikes-rows", Args::new().num("n", n_rows.get() as i64))}</summary>
+                <Fold label=Signal::derive(move || tr(w, "jn-bikes-rows", Args::new().num("n", n_rows.get() as i64))) attr:id="bikes-rows">
                     {hour_table(
                         w,
                         Table { section: "bikes", part: "rows", named: false, caption: "jn-bikes-rows-caption", heads: &["jn-bikes-col-movement", "jn-calls-col-at", "jn-calls-col-outcome"] },
                         view! { <For each=rows key=|r| r.ride children=ride_row/> },
                     )}
-                </details>
+                </Fold>
             }
         })
     };
@@ -2778,8 +2776,7 @@ fn priority_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
     let every_bus = move || {
         (n_rows.get() > 0).then(|| {
             view! {
-                <details class="jn-fold" id="transit-rows">
-                    <summary>{move || tr(w, "jn-transit-rows", Args::new().num("n", n_rows.get() as i64))}</summary>
+                <Fold label=Signal::derive(move || tr(w, "jn-transit-rows", Args::new().num("n", n_rows.get() as i64))) attr:id="transit-rows">
                     {hour_table(
                         w,
                         Table {
@@ -2791,7 +2788,7 @@ fn priority_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                         },
                         view! { <For each=rows key=|r| r.bus children=bus_row/> },
                     )}
-                </details>
+                </Fold>
             }
         })
     };
@@ -2950,8 +2947,7 @@ fn preemption_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
     let every_call = move || {
         (n_rows.get() > 0).then(|| {
             view! {
-                <details class="jn-fold" id="preempt-rows">
-                    <summary>{move || tr(w, "jn-preempt-rows", Args::new().num("n", n_rows.get() as i64))}</summary>
+                <Fold label=Signal::derive(move || tr(w, "jn-preempt-rows", Args::new().num("n", n_rows.get() as i64))) attr:id="preempt-rows">
                     {hour_table(
                         w,
                         Table {
@@ -2969,7 +2965,7 @@ fn preemption_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                         },
                         view! { <For each=rows key=|r| r.call children=call_row/> },
                     )}
-                </details>
+                </Fold>
             }
         })
     };
@@ -3076,13 +3072,17 @@ fn fold(
 ) -> impl IntoView {
     let warn = Memo::new(move |_| warn());
     view! {
-        <details class="jn-fold" id=id>
-            <summary>
-                <h3 class="jn-fold-name" id=heading_id>{words(w, heading)}</h3>
-                <span class="jn-fold-set">{set}</span>
+        // The shared fold (`Fold`) in its markup, not the component: its name is a heading, and a warning follows what is set.
+        <details class="fold jn-fold" id=id>
+            <summary class="fold__summary">
+                <svg class="fold__arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
+                    <path d="M4.5 2.5 8 6l-3.5 3.5"></path>
+                </svg>
+                <h3 class="fold__label" id=heading_id>{words(w, heading)}</h3>
+                <span class="fold__aside">{set}</span>
                 {move || { let text = warn.get(); (!text.is_empty()).then(|| view! { <span class="jn-fold-warn">{text}</span> }) }}
             </summary>
-            {body}
+            <div class="fold__body">{body}</div>
         </details>
     }
 }
@@ -3165,7 +3165,7 @@ fn arm_panel(w: Watch, uid: u32, crossing_only: bool) -> AnyView {
             "i-h-street",
             "jn-insp-street",
             view! {
-                <a class="btn" href=w.link(&format!("street.html?street={edge}"))>{words(w, "jn-insp-cross-section")}</a>
+                <a class="btn btn--outline" href=w.link(&format!("street.html?street={edge}"))>{words(w, "jn-insp-cross-section")}</a>
                 <p class="insp-range">{words(w, "jn-insp-street-note")}</p>
             },
         )
@@ -3178,7 +3178,7 @@ fn arm_panel(w: Watch, uid: u32, crossing_only: bool) -> AnyView {
                 w,
                 true,
                 view! {
-                    <button type="button" class="btn danger" disabled=move || !can() on:click=move |_| { w.edit(|j| j.remove_arm(uid)); }>
+                    <button type="button" class="btn btn--outline danger" disabled=move || !can() on:click=move |_| { w.edit(|j| j.remove_arm(uid)); }>
                         {btn_icon(false)}{words(w, "jn-insp-remove-street")}
                     </button>
                 },

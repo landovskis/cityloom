@@ -26,7 +26,7 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 /// module mounts; the script only starts it up and hands it what the shell
 /// chooses (units, region).
 #[wasm_bindgen]
-pub struct Sheet(Rc<vm::StreetVm>, CityStore);
+pub struct Sheet(Rc<vm::StreetVm>, CityStore, RwSignal<String>);
 
 impl Sheet {
     /// The view-model behind the page (tests).
@@ -47,7 +47,7 @@ impl Sheet {
     /// Binds the shell every page shares (settings menu, sidebars, notes tabs)
     /// to this page.
     pub fn mount_shell(&self) {
-        crate::shell::mount(self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed);
+        crate::shell::mount_with_notes(self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed, self.2);
     }
 
     /// The page is being left: what is waiting to be kept in the city is kept now.
@@ -84,7 +84,7 @@ pub fn mount_street_page(sheet: &Sheet, edge: Option<u32>) {
         leptos::mount::mount_to(at(id), move || view).forget();
     };
     // The notes' tray first: its panels hold slots mounted below.
-    mount("notes-slot", view! { <view::notes_tray::StreetNotes vm=vm.clone()/> }.into_any());
+    mount("notes-slot", view! { <view::notes_tray::StreetNotes vm=vm.clone() chosen=sheet.2/> }.into_any());
     mount("scroll", view! { <view::StreetDrawing vm=vm.clone()/> }.into_any());
     mount("h-drawing", view! { <view::page::DrawingHeading vm=vm.clone()/> }.into_any());
     mount("street", view! { <view::page::StreetHeader vm=vm.clone() ends=ends.clone() neighbours=neighbours/> }.into_any());
@@ -103,7 +103,6 @@ pub fn mount_street_page(sheet: &Sheet, edge: Option<u32>) {
     mount("title-block", view! { <view::page::TitleBlock vm=vm.clone()/> }.into_any());
     mount("fit-slot", view! { <view::page::Fit vm=vm.clone()/> }.into_any());
     mount("fit-checks-slot", view! { <view::notes::FitChecks vm=vm.clone()/> }.into_any());
-    mount("checks-n-slot", view! { <view::notes::ChecksBadge vm=vm.clone()/> }.into_any());
     mount("history", view! { <view::page::History vm=vm.clone()/> }.into_any());
     mount("scenario-slot", view! { <view::page::Scenarios vm=vm.clone()/> }.into_any());
     mount("add", view! { <view::add_menu::AddMenu vm=vm.clone()/> }.into_any());
@@ -149,7 +148,7 @@ pub fn open_street_in(ports: Ports, edge: u32) -> Option<Sheet> {
     let i18n = crate::i18n_browser(&ports);
     let vm = vm::StreetVm::new(ports, i18n, street, Some(CityBinding { store: store.clone(), place }));
     vm.watch_sync();
-    Some(Sheet(vm, store))
+    Some(Sheet(vm, store, crate::shell::tray::chosen_tab()))
 }
 
 /// The street comparison page's street half (`street/view/compare.rs`), mounted into `#compare-slot`: the designs

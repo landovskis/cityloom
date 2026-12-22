@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, TextInput};
+use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, EventItem, EventList, FormField, TextInput};
 use leptos::prelude::*;
 
 use crate::timeline::vm::{Comparison, Row, TimelineVm};
@@ -62,10 +62,10 @@ fn question(vm: Vm, ask: Ask, text: fn(&TimelineVm) -> Option<String>, no: fn(&T
         <Confirm labelled_by=ask.question_id on_escape=Callback::new(move |_| vm.with_value(|v| no(v)))>
             <p id=ask.question_id>{move || vm.with_value(|v| text(v))}</p>
             <ConfirmActions>
-                <button type="button" id=ask.safe_id class="btn" on:click=move |_| vm.with_value(|v| no(v))>
+                <button type="button" id=ask.safe_id class="btn btn--outline" on:click=move |_| vm.with_value(|v| no(v))>
                     {move || word(vm, "timeline-cancel")}
                 </button>
-                <button type="button" id=ask.yes_id class=if ask.danger { "btn danger" } else { "btn" } on:click=move |_| {
+                <button type="button" id=ask.yes_id class=if ask.danger { "btn btn--danger" } else { "btn btn--outline" } on:click=move |_| {
                     vm.with_value(|v| yes(v));
                 }>
                     {move || word(vm, ask.yes_key)}
@@ -78,7 +78,7 @@ fn question(vm: Vm, ask: Ask, text: fn(&TimelineVm) -> Option<String>, no: fn(&T
 /// A button of a row, named for its milestone: its visible words first, then the milestone's name.
 fn row_button(vm: Vm, id: String, label_key: &'static str, named_key: &'static str, name: String, on_click: impl Fn() + 'static) -> impl IntoView {
     view! {
-        <button type="button" class="btn" id=id aria-label=move || vm.with_value(|v| v.named(named_key, &name)) on:click=move |_| on_click()>
+        <button type="button" class="btn btn--outline" id=id aria-label=move || vm.with_value(|v| v.named(named_key, &name)) on:click=move |_| on_click()>
             {move || word(vm, label_key)}
         </button>
     }
@@ -120,25 +120,25 @@ fn comparison_view(vm: Vm, c: Comparison) -> impl IntoView {
                         </ul>
                     }
                 })}
-            <button type="button" class="btn" on:click=move |_| vm.with_value(|v| v.close_compare())>
+            <button type="button" class="btn btn--outline" on:click=move |_| vm.with_value(|v| v.close_compare())>
                 {move || word(vm, "timeline-compare-close")}
             </button>
         </section>
     }
 }
 
-/// One milestone: its name, when and by whom it was saved, what it holds, and what can be done with it.
+/// One milestone: when it was saved, its name, by whom, what it holds, and what can be done with it.
 fn row_view(vm: Vm, row: Row) -> impl IntoView {
-    let (name_id, meta_id) = (part("name", &row.id), part("meta", &row.id));
-    let named_by = format!("{name_id} {meta_id}");
+    let name_id = part("name", &row.id);
+    // Named by what tells it from the others: its name, when it was saved and by whom.
+    let named = [&row.name, &row.when, &row.author].into_iter().filter(|part| !part.is_empty()).cloned().collect::<Vec<_>>().join(", ");
     let (compare_id, restore_id, delete_id) = (row.id.clone(), row.id.clone(), row.id.clone());
     let (here_compare, here_restore, here_delete) = (row.id.clone(), row.id.clone(), row.id.clone());
     view! {
-        <li class="timeline-row" aria-labelledby=named_by>
+        <EventItem date=row.when.clone() datetime=row.stamp.clone() attr:aria-label=named>
             <h3 class="timeline-name" id=name_id>{row.name.clone()}</h3>
             {row.auto.then(|| view! { <p class="timeline-auto">{move || vm.with_value(|v| v.auto_label())}</p> })}
-            <p class="timeline-meta" id=meta_id>
-                <span class="timeline-when">{row.when.clone()}</span>
+            <p class="timeline-meta">
                 {(!row.author.is_empty()).then(|| view! { <span class="timeline-author">{row.author.clone()}</span> })}
                 <span class="timeline-version">{row.version.clone()}</span>
             </p>
@@ -186,7 +186,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
                         question(vm, ask, TimelineVm::delete_question, TimelineVm::cancel_delete, TimelineVm::confirm_delete)
                     })
             }}
-        </li>
+        </EventItem>
     }
 }
 
@@ -210,7 +210,7 @@ fn create_form(vm: Vm) -> impl IntoView {
             <FormField id="timeline-name" label=words(vm, "timeline-create-name") hint=words(vm, "timeline-create-hint") error=error>
                 <TextInput {..} node_ref=field autocomplete="off"/>
             </FormField>
-            <button type="submit" class="btn timeline-create-go">{move || word(vm, "timeline-create-submit")}</button>
+            <button type="submit" class="btn btn--primary timeline-create-go">{move || word(vm, "timeline-create-submit")}</button>
         </form>
     }
 }
@@ -237,9 +237,9 @@ pub fn TimelineView(vm: Rc<TimelineVm>) -> impl IntoView {
             } else {
                 view! {
                     <h2 id="timeline-list-heading">{move || word(vm, "timeline-list-heading")}</h2>
-                    <ol class="timeline-list" aria-labelledby="timeline-list-heading">
+                    <EventList attr:aria-labelledby="timeline-list-heading">
                         {rows.into_iter().map(|row| row_view(vm, row)).collect_view()}
-                    </ol>
+                    </EventList>
                 }
                     .into_any()
             }

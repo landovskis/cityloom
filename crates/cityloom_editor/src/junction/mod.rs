@@ -25,14 +25,14 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 /// module mounts; the script only starts it up and hands it what the shell
 /// chooses (units, region).
 #[wasm_bindgen]
-pub struct Editor(Rc<vm::JunctionVm>);
+pub struct Editor(Rc<vm::JunctionVm>, RwSignal<String>);
 
 #[wasm_bindgen]
 impl Editor {
     /// Binds the shell every page shares (settings menu, sidebars, notes tabs)
     /// to this page.
     pub fn mount_shell(&self) {
-        crate::shell::mount(self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed);
+        crate::shell::mount_with_notes(self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed, self.1);
     }
 
     /// The page is being left: what is waiting to be kept in the city is kept now.
@@ -59,7 +59,7 @@ pub fn mount_page(editor: &Editor) {
         leptos::mount::mount_to(at(id), move || view).forget();
     };
     // The notes' tray first: its panels hold the slots mounted next.
-    mount("notes-slot", view! { <view::notes_tray::JunctionNotes vm=vm.clone()/> }.into_any());
+    mount("notes-slot", view! { <view::notes_tray::JunctionNotes vm=vm.clone() chosen=editor.1/> }.into_any());
     mount("scroll", view! { <view::drawing::Drawing vm=vm.clone()/> }.into_any());
     mount("street", view! { <view::page::Header vm=vm.clone()/> }.into_any());
     mount("title-block", view! { <view::page::TitleBlock vm=vm.clone()/> }.into_any());
@@ -158,7 +158,7 @@ pub fn open_junction_in(ports: Ports, node: u32) -> Option<Editor> {
     let i18n = page_i18n(&ports);
     let vm = vm::JunctionVm::new(ports, i18n, junction, Some(CityBinding { store, place }));
     vm.watch_sync();
-    Some(Editor(vm))
+    Some(Editor(vm, crate::shell::tray::chosen_tab()))
 }
 
 /// The junction comparison page's junction half (`junction/view/compare.rs`), mounted into `#compare-slot`: the

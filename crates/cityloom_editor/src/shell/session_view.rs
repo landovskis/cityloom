@@ -38,7 +38,7 @@ pub fn SessionMenu(vm: Rc<SessionVm>) -> impl IntoView {
             <button
                 type="button"
                 id="session-btn"
-                class="btn quiet"
+                class="btn btn--quiet"
 
                 aria-expanded="false"
                 aria-controls="session-menu"

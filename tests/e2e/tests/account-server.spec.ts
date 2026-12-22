@@ -84,7 +84,7 @@ test.describe("a first sign-in", () => {
     await page.goto("/map.html");
     await chooseProvider(page, "fake-apple");
     await expect(page.locator("#session-btn-label")).toHaveText("Grace Hopper");
-    await expect(page.locator(".linked")).toContainText("relay@privaterelay.example");
+    await expect(page.locator("ul[aria-labelledby=h-linked]")).toContainText("relay@privaterelay.example");
   });
 });
 
@@ -131,7 +131,7 @@ test.describe("linked sign-ins", () => {
     await page.getByRole("button", { name: "Link Fake (form post)" }).click();
     await expect(page).toHaveURL(/\/account\.html$/);
     await expect(live(page)).toHaveText("Account linked.");
-    await expect(page.locator(".linked li")).toHaveCount(2);
+    await expect(page.locator("ul[aria-labelledby=h-linked] li")).toHaveCount(2);
     // Signing in with the second identity, from a fresh browser context, is the same account.
     const { context: other, page: tab } = await anotherBrowser(browser, baseURL!);
     try {
@@ -140,7 +140,7 @@ test.describe("linked sign-ins", () => {
       await chooseProvider(tab, "fake-apple");
       await expect(tab.locator("#session-btn-label")).toHaveText("Ada");
       await tab.goto("/account.html");
-      await expect(tab.locator(".linked li")).toHaveCount(2);
+      await expect(tab.locator("ul[aria-labelledby=h-linked] li")).toHaveCount(2);
     } finally {
       await other.close();
     }
@@ -150,7 +150,7 @@ test.describe("linked sign-ins", () => {
       .first()
       .click();
     await expect(live(page)).toHaveText("Sign-in unlinked.");
-    await expect(page.locator(".linked li")).toHaveCount(1);
+    await expect(page.locator("ul[aria-labelledby=h-linked] li")).toHaveCount(1);
     await expect(page.getByRole("button", { name: "Unlink" })).toHaveCount(0);
   });
 
@@ -171,7 +171,7 @@ test.describe("linked sign-ins", () => {
       await page.getByRole("button", { name: "Link Fake", exact: true }).click();
       await expect(page).toHaveURL(/\/account\.html$/);
       await expect(live(page)).toContainText("is already linked to another CityLoom account.");
-      await expect(page.locator(".linked li")).toHaveCount(1);
+      await expect(page.locator("ul[aria-labelledby=h-linked] li")).toHaveCount(1);
     } finally {
       await other.close();
     }

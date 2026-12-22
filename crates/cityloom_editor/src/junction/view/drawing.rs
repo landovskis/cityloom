@@ -140,8 +140,8 @@ pub fn Drawing(vm: Rc<JunctionVm>) -> impl IntoView {
             inner_html=markup
         ></svg>
         <div class="part-steps">
-            <button type="button" class="btn" id="part-previous" on:click=move |_| w.apply(keys::Action::Select(-1))>{move || w.i18n().tr("jn-part-previous", &Args::new())}</button>
-            <button type="button" class="btn" id="part-next" on:click=move |_| w.apply(keys::Action::Select(1))>{move || w.i18n().tr("jn-part-next", &Args::new())}</button>
+            <button type="button" class="btn btn--outline" id="part-previous" on:click=move |_| w.apply(keys::Action::Select(-1))>{move || w.i18n().tr("jn-part-previous", &Args::new())}</button>
+            <button type="button" class="btn btn--outline" id="part-next" on:click=move |_| w.apply(keys::Action::Select(1))>{move || w.i18n().tr("jn-part-next", &Args::new())}</button>
         </div>
       </div>
     }

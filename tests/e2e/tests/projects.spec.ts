@@ -36,7 +36,7 @@ async function freshBrowser(browser: Browser, baseURL: string, seed: Record<stri
   return { context, page, errors };
 }
 
-const rows = (page: Page) => page.locator("li.project-row");
+const rows = (page: Page) => page.locator("li.record");
 
 /** The list is drawn once the page's module has run. */
 const listed = (page: Page) => expect(page.locator("#projects-heading")).toBeVisible();
@@ -99,7 +99,7 @@ test.describe("the list of projects", () => {
     await page.getByRole("button", { name: "Create project" }).click();
     const row = page.getByRole("listitem", { name: "Mile End study Montréal" });
     await expect(row).toBeVisible();
-    await expect(row.locator(".project-meta")).toContainText("Metropolitan area Montréal");
+    await expect(row.locator(".record__detail")).toContainText("Metropolitan area Montréal");
     // Nothing in the row, nor in its rename form, chooses a metropolitan area: it is fixed.
     await page.getByRole("button", { name: "Rename Mile End study" }).click();
     await expect(row.locator("select, input:not(#project-rename-field)")).toHaveCount(0);
@@ -254,7 +254,7 @@ test.describe("the list of projects", () => {
     await page.getByLabel("Nom du projet").fill("Mile End");
     await page.getByRole("button", { name: "Créer le projet" }).click();
     await expect(rows(page)).toHaveCount(2);
-    await expect(page.locator(".project-row", { hasText: "Mile End" }).locator(".project-changed")).toHaveText(
+    await expect(page.locator(".record", { hasText: "Mile End" }).locator(".project-changed")).toHaveText(
       /^Modifié le (1er|\d{1,2}) [a-zéû]+ \d{4}$/,
     );
     await expect(page).toHaveTitle("Projets CityLoom");

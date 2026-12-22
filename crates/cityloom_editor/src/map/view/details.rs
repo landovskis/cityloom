@@ -213,7 +213,7 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
             let hot = row.hot.clone();
             let label = move || vm.with(|v| v.word(if v.selection().contains(uid) { "map-drop-selection" } else { "map-add-selection" }));
             view! {
-                <button type="button" class="btn" id="map-place-select" on:click=move |_| {
+                <button type="button" class="btn btn--outline" id="map-place-select" on:click=move |_| {
                     let before = vm.with(|v| v.level());
                     vm.with(|v| v.toggle_selected(Some(&hot)));
                     // added, the street shows the selection, and this button goes with the place's level; dropped or
@@ -232,7 +232,7 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
             {pieces}
             {calming}
             <div class="map-place-actions">
-                <a class="btn primary" id="map-open-place" href=row.href.clone()>{open}</a>
+                <a class="btn btn--primary" id="map-open-place" href=row.href.clone()>{open}</a>
                 {select}
             </div>
         }

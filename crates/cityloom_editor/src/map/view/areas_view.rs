@@ -120,7 +120,7 @@ fn idle(vm: Vm, back: bool) -> impl IntoView {
         <p class="hint" id="areas-lead">{move || vm.with(|v| v.areas_lead())}</p>
         // A map shown read-only declares no area and brings none back: neither is offered.
         {(!vm.with(|v| v.read_only())).then(|| view! {
-            <button type="button" id="declare-area" class="btn" disabled=move || !vm.with(|v| v.can_declare()) on:click=move |_| {
+            <button type="button" id="declare-area" class="btn btn--outline" disabled=move || !vm.with(|v| v.can_declare()) on:click=move |_| {
                 vm.with(|v| v.areas().start());
             }>{word(vm, "restriction-declare")}</button>
         })}
@@ -128,7 +128,7 @@ fn idle(vm: Vm, back: bool) -> impl IntoView {
             <p class="hint area-undone">
                 {note}
                 " "
-                <button type="button" id="area-undo" class="btn quiet" on:click=move |_| {
+                <button type="button" id="area-undo" class="btn btn--quiet" on:click=move |_| {
                     if vm.with(|v| v.areas().undo_delete()) {
                         focus_list(vm);
                     }
@@ -196,10 +196,10 @@ fn details(vm: Vm, id: String) -> impl IntoView {
                 }
             />
             <div class="btns">
-                <button type="button" id="area-redraw" class="btn quiet" disabled=move || !vm.with(|v| v.can_declare()) on:click=move |_| {
+                <button type="button" id="area-redraw" class="btn btn--quiet" disabled=move || !vm.with(|v| v.can_declare()) on:click=move |_| {
                     vm.with(|v| v.areas().start_redraw(&redraw_id));
                 }>{word(vm, "restriction-redraw")}</button>
-                <button type="button" id="area-delete" class="btn quiet" on:click=move |_| {
+                <button type="button" id="area-delete" class="btn btn--quiet" on:click=move |_| {
                     if vm.with(|v| v.areas().delete(&delete_id)) {
                         focus_later("area-undo".to_string(), true);
                     }
@@ -300,10 +300,10 @@ fn drawing(vm: Vm) -> impl IntoView {
         <p class="hint">{word(vm, "restriction-drawing-help")}</p>
         <p class="hint"><b>{move || vm.with(|v| v.areas().corners_text())}</b></p>
         <div class="btns">
-            <button type="button" id="area-finish" class="btn" disabled=few on:click=move |_| {
+            <button type="button" id="area-finish" class="btn btn--outline" disabled=few on:click=move |_| {
                 vm.with(|v| v.areas().close());
             }>{word(vm, "restriction-finish")}</button>
-            <button type="button" id="area-cancel" class="btn quiet" on:click=move |_| {
+            <button type="button" id="area-cancel" class="btn btn--quiet" on:click=move |_| {
                 vm.with(|v| v.areas().cancel());
             }>{word(vm, "restriction-cancel")}</button>
         </div>
@@ -330,8 +330,8 @@ fn naming(vm: Vm) -> impl IntoView {
                 on:input=move |e| vm.with(|v| v.areas().set_form_name(&event_target_value(&e)))
             />
             <div class="btns">
-                <button type="submit" id="area-save" class="btn">{word(vm, "restriction-save")}</button>
-                <button type="button" id="area-cancel" class="btn quiet" on:click=move |_| {
+                <button type="submit" id="area-save" class="btn btn--outline">{word(vm, "restriction-save")}</button>
+                <button type="button" id="area-cancel" class="btn btn--quiet" on:click=move |_| {
                     vm.with(|v| v.areas().cancel());
                 }>{word(vm, "restriction-cancel")}</button>
             </div>

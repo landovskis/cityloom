@@ -164,7 +164,7 @@
   min-height: 32px;
 }
 .scenario-row label,
-.scenario-manage label {
+.scenarios .fold label {
   font-weight: 600;
 }
 #scenario-pick,
@@ -205,8 +205,9 @@
   border-left-color: var(--accent);
   color: var(--ink);
 }
-.scenario-manage[open] {
+.scenarios .fold__body {
   display: grid;
+  padding: 0;
   gap: 6px;
 }
 #scenario-name[aria-invalid="true"] {
@@ -1678,21 +1679,6 @@ svg pattern circle {
   min-height: 32px;
   min-width: 0;
 }
-/* A dialog's main action (the Transform dialog's Apply): the accent under its ink, also under the pointer; disabled,
-   a plain button with ink-3 on the panel (pinned in shared/contrast.rs). */
-.btn.primary {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.btn.primary:hover:not(:disabled) {
-  background: var(--accent);
-}
-.btn.primary:disabled {
-  border-color: var(--field-line);
-  background: var(--panel);
-  color: var(--ink-3);
-}
 .zone-hint {
   margin: 0;
   color: var(--ink-2);
@@ -1710,15 +1696,23 @@ svg pattern circle {
 #p-street .zone-row {
   padding: 12px 0;
 }
-.standards-manage > summary,
-.standards-import-open > summary,
-.scenario-manage > summary {
+/* What is set for the browser or the place, not for the piece in hand, waits in a fold: its name in the accent, no rules. */
+.standards .fold,
+.scenarios .fold {
+  border: 0;
+}
+.standards .fold__summary,
+.scenarios .fold__summary {
+  min-height: 32px;
+  padding: 0;
   color: var(--accent);
+}
+.standards .fold__label,
+.scenarios .fold__label {
   font-size: 13px;
   font-weight: 600;
-  cursor: pointer;
 }
-.standards-manage[open] {
+#standards-manage > .fold__body {
   display: grid;
   gap: 8px;
   padding: 10px;
@@ -2030,43 +2024,8 @@ svg pattern circle {
   align-items: center;
   gap: 6px;
 }
-.stepper .ico {
-  width: 40px;
-  height: 40px;
-}
-.stepper .wfield {
-  display: flex;
-  gap: 4px;
-  min-width: 0;
-}
-.stepper .wfield input {
-  flex: 1;
-  width: 100%;
-  min-width: 0;
-  min-height: 38px;
-  font-size: 20px;
-  font-weight: 600;
-  text-align: center;
-}
-.stepper .unit-tag {
-  font-size: 14px;
-}
-.ico {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 1px solid var(--field-line);
-  border-radius: 10px;
-  background: var(--panel);
-  color: var(--ink);
-  cursor: pointer;
-  transition:
-    background-color 120ms var(--ease-out),
-    border-color 120ms var(--ease-out);
-}
-.ico svg {
+.stepper /* The square buttons of a stepper or a row: the design system's `btn--icon`, their glyphs drawn here. */
+.btn--icon > svg:not(.btn-ico) {
   width: 14px;
   height: 14px;
   fill: none;
@@ -2075,20 +2034,8 @@ svg pattern circle {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.ico:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--fill);
-}
-.ico:disabled,
-.ico[aria-disabled="true"] {
-  border-color: var(--rule);
-  color: var(--ink-3);
-  cursor: not-allowed;
-}
-.ico.danger:hover:not(:disabled),
-.btn.danger:hover:not(:disabled) {
-  border-color: var(--danger);
-  background: var(--danger);
-  color: var(--panel);
+.stepper .btn--icon {
+  border-radius: 10px;
 }
 .opts {
   margin: 0;
@@ -2222,7 +2169,7 @@ svg pattern circle {
   flex: 1;
   min-width: 0;
 }
-.var .ico {
+.var .btn--icon {
   grid-column: 2;
   grid-row: 1;
 }
@@ -2258,10 +2205,6 @@ svg pattern circle {
 }
 .insp-actions .btn.danger {
   flex: 0 0 auto;
-  color: var(--danger);
-}
-.insp-actions .btn.danger:disabled {
-  color: var(--ink-3);
 }
 .insp-meter-track {
   display: block;
@@ -2596,8 +2539,8 @@ svg pattern circle {
   width: 100%;
   text-align: left;
 }
-#inspector > .insp-columns .jn-fold > summary + .insp-sec,
-#inspector > .insp-columns .jn-fold > summary + .read-only-controls > .insp-sec:first-child {
+#inspector > .insp-columns .jn-fold > .fold__body > .insp-sec:first-child,
+#inspector > .insp-columns .jn-fold > .fold__body > .read-only-controls > .insp-sec:first-child {
   padding-top: 0;
   border-top: 0;
 }
@@ -2651,27 +2594,23 @@ svg pattern circle {
     padding: 0 0 4px;
   }
 }
-/* A street's rarely set parts, folded, with what is set beside the name, an h3 in the summary (`fold` in the junction's inspector). */
-.jn-fold {
-  border-top: 1px solid var(--rule);
+/* A street's rarely set parts are the design system's folds, with what is set beside the name, an h3 in the summary (`fold`
+   in the junction's inspector), closer than on a page to read: the details are narrow and hold many. */
+.details .fold:last-of-type {
+  border-bottom: 0;
 }
-.jn-fold > summary {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 10px 0;
-  cursor: pointer;
-}
-.jn-fold-name {
-  color: var(--ink);
+.details .fold__label {
+  margin: 0;
   font-size: 14px;
   font-weight: 700;
 }
-.jn-fold-set {
-  margin-left: auto;
+.details .fold__aside {
   color: var(--ink-2);
   font-size: 12px;
   text-align: right;
+}
+.details .fold__body {
+  padding: 0 0 6px;
 }
 /* A signal option's warnings, beside what it has set (CLM-49): a closed fold never hides a problem. */
 .jn-fold-warn {
@@ -2679,9 +2618,6 @@ svg pattern circle {
   font-size: 12px;
   font-weight: 600;
   white-space: nowrap;
-}
-.jn-fold[open] > summary {
-  padding-bottom: 6px;
 }
 /* The junction's signal cycle as one bar: each phase's green, yellow and all-red, to scale. */
 .jn-cycle-bar {
@@ -2715,15 +2651,6 @@ svg pattern circle {
 
 /* ---- notes ------------------------------------------------------------------- */
 
-.tab-n {
-  margin-left: 6px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: var(--warn-wash);
-  color: var(--warn);
-  font-size: 12px;
-  font-weight: 700;
-}
 .sample {
   margin-left: 6px;
   color: var(--ink-3);
@@ -2861,7 +2788,7 @@ svg pattern circle {
 /* The Impact tab: one band of three parts side by side (the last change, the width, the people moved), stacked where
    the panel is narrow (the junction's sidebar, a phone). The bars and the figure are drawings of the two tables, which
    are hidden but read. */
-#p-space {
+#t-space-panel {
   container-type: inline-size;
 }
 .impact-band {
@@ -3290,10 +3217,6 @@ svg pattern circle {
   margin: 0;
   font-size: 18px;
 }
-.transform-x {
-  width: 40px;
-  padding: 0;
-}
 .transform-foot {
   justify-content: flex-end;
   border-top: 1px solid var(--rule);
@@ -3344,15 +3267,13 @@ svg pattern circle {
   align-self: start;
 }
 /* A group's tab: its name, and at its end how many choices it has. */
-.transform-groups .transform-tab {
+.transform-groups .tab-list__tab {
   justify-content: space-between;
-  gap: 8px;
   text-align: start;
 }
-.transform-tab .count {
-  color: var(--ink-2);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
+.transform-groups .tab-list__count {
+  flex: none;
+  white-space: nowrap;
 }
 .transform-item:hover {
   background: var(--fill);
@@ -3477,11 +3398,6 @@ svg pattern circle {
   .fit-checks {
     min-height: 44px;
   }
-  .ico,
-  .stepper .ico {
-    width: 44px;
-    height: 44px;
-  }
   .stepper {
     grid-template-columns: 44px minmax(0, 1fr) 44px;
   }
@@ -3493,10 +3409,6 @@ svg pattern circle {
   }
   .turn {
     min-width: 44px;
-    min-height: 44px;
-  }
-  .transform-x {
-    width: 44px;
     min-height: 44px;
   }
   .focus-hint {
@@ -3552,7 +3464,6 @@ svg pattern circle {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ico,
   .turn,
   .opt {
     transition: none;
