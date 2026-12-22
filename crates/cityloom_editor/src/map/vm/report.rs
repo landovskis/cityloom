@@ -349,7 +349,7 @@ fn claims_block(claims: &[Claim], choice: Option<&Choice>, i18n: &I18n, units: U
 
 /// One claim as the report lists it: what it says, with the standard it meets and, then, the figures checked for it; the
 /// advocate's own words after it.
-pub(crate) fn claim_item(claim: &Claim, note: &str, i18n: &I18n, units: Units) -> String {
+fn claim_item(claim: &Claim, note: &str, i18n: &I18n, units: Units) -> String {
     let mut text = say_now(i18n, units, &with_meets(claim));
     if let Some(figures) = claim.meets.as_ref().and_then(|m| listed(m.figures.clone())) {
         let args = Args::new().str("claim", text).str("figures", say_now(i18n, units, &figures));
@@ -506,13 +506,15 @@ mod tests {
         let en = crate::i18n_for(Locale::En);
         assert_eq!(claim_item(&claim, "", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.");
         assert_eq!(claim_item(&claim, "  Shorter  ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after. — Shorter");
+        assert_eq!(claim_item(&claim, "   ", &en, Units::Metres), "Crossing: 11.4 m before, 9.0 m after.", "blank words add nothing");
         claim.meets = meets_in(&figures, &["crossing"], &[("crossing", true)], &[]);
         let item = claim_item(&claim, "Shorter", &en, Units::Metres);
         assert!(item.starts_with("Crossing: 11.4 m before, 9.0 m after. Meets "), "{item}");
         assert!(item.contains("§ 8.10.2") && item.contains("2026"), "the section and the day it was checked: {item}");
         assert!(item.ends_with(") — Shorter"), "the figures in brackets, then the advocate's words: {item}");
-        let fr = claim_item(&claim, "", &crate::i18n_for(Locale::FrCa), Units::Metres);
+        let fr = claim_item(&claim, "Plus court", &crate::i18n_for(Locale::FrCa), Units::Metres);
         assert!(fr.contains("Conforme à\u{a0}:") && fr.contains("§ 8.10.2"), "{fr}");
+        assert!(fr.ends_with(") — Plus court"), "{fr}");
     }
 
     #[test]
