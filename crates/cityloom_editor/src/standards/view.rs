@@ -124,6 +124,14 @@ fn shipped_row(vm: Vm, row: ShippedRow) -> impl IntoView {
 }
 
 fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
+    // A copy opens the form unasked: the focus goes to its name, so a screen reader is where the copy is (effects do not
+    // run on the host).
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |_| {
+        if untrack(|| vm.with_value(|v| v.take_form_focus())) {
+            focus("standards-rename");
+        }
+    });
     let id = f.id.clone();
     let name_ref = NodeRef::<leptos::html::Input>::new();
     let length_refs: Vec<NodeRef<leptos::html::Input>> = f.lengths.iter().map(|_| NodeRef::new()).collect();

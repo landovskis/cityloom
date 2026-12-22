@@ -11,7 +11,7 @@ use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Ports;
 use crate::shared::said::{Arg, Said};
 use crate::shared::units::{Units, parse_area_mm2, parse_length_mm, parse_number};
-use crate::standards::model::{Field, Group, Measure, Refusal, SPEED_RANGE_KMH, Standards, WidthRange};
+use crate::standards::model::{Field, Group, MAX_NAME, Measure, Refusal, SPEED_RANGE_KMH, Standards, WidthRange};
 use crate::standards::shipped::{SHIPPED, shipped};
 use crate::standards::store::{MAX_PROFILES, Profile, StandardsStore};
 use crate::standards::text::say_now;
@@ -100,6 +100,8 @@ pub struct StandardsVm {
     /// The file of the profile just exported: its name and text.
     exported: ArcRwSignal<Option<(String, String)>>,
     error: ArcRwSignal<Option<Said>>,
+    /// A copy opened the form: the view moves the focus into it once (`take_form_focus`).
+    form_focus: std::cell::Cell<bool>,
 }
 
 impl StandardsVm {
@@ -117,6 +119,7 @@ impl StandardsVm {
             removing: ArcRwSignal::new(None),
             exported: ArcRwSignal::new(None),
             error: ArcRwSignal::new(None),
+            form_focus: std::cell::Cell::new(false),
         })
     }
 
@@ -315,9 +318,15 @@ impl StandardsVm {
                 None => return self.refuse(&Refusal::Unknown),
             },
         };
+        // The name with its suffix, the name cut where the whole would be longer than a name may be.
         let named = |n: usize| {
-            let args = Args::new().str("name", from.clone());
-            if n == 1 { self.i18n.tr_now("standards-copy-name", &args) } else { self.i18n.tr_now("standards-copy-name-n", &args.num("n", n as i64)) }
+            let with = |name: &str| {
+                let args = Args::new().str("name", name.to_string());
+                if n == 1 { self.i18n.tr_now("standards-copy-name", &args) } else { self.i18n.tr_now("standards-copy-name-n", &args.num("n", n as i64)) }
+            };
+            let over = with(&from).chars().count().saturating_sub(MAX_NAME);
+            let kept: String = from.chars().take(from.chars().count().saturating_sub(over)).collect();
+            with(kept.trim_end())
         };
         let mut outcome = Err(Refusal::NameTaken);
         for n in 1..=MAX_PROFILES + 1 {
@@ -329,6 +338,7 @@ impl StandardsVm {
         match outcome {
             Ok(new) => {
                 let kept = self.store.get(&new).map(|p| p.name).unwrap_or_default();
+                self.form_focus.set(true);
                 self.editing.set(Some(new));
                 self.removing.set(None);
                 self.changed();
@@ -337,6 +347,11 @@ impl StandardsVm {
             }
             Err(r) => self.refuse(&r),
         }
+    }
+
+    /// Whether the form just opened should take the focus (a copy opens it unasked); true once.
+    pub fn take_form_focus(&self) -> bool {
+        self.form_focus.replace(false)
     }
 
     fn word_now(&self, key: &str) -> String {

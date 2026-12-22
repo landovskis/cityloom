@@ -752,3 +752,25 @@ fn under_a_shipped_profile_a_widths_note_names_where_its_narrowest_was_checked()
     t.vm.select(Some(&id));
     assert_eq!(note(Locale::En, "parking"), "Standard Own: 2.5 m to 3.0 m (built-in 2.1 m to 3.0 m)");
 }
+
+#[test]
+fn a_copy_of_a_long_name_is_cut_so_that_its_suffix_fits() {
+    let t = setup();
+    let long = "x".repeat(model::MAX_NAME);
+    assert!(t.vm.create(&long));
+    let id = t.vm.rows()[0].id.clone();
+    assert!(t.vm.copy(&id), "{:?}", t.vm.error());
+    let copy = t.vm.rows()[1].name.clone();
+    assert!(copy.ends_with(" (copy)") && copy.chars().count() == model::MAX_NAME, "{copy}");
+    assert!(t.vm.copy(&id));
+    assert!(t.vm.rows()[2].name.ends_with(" (copy 2)"), "{}", t.vm.rows()[2].name);
+}
+
+#[test]
+fn a_copy_asks_once_for_the_focus_to_go_to_its_form() {
+    let t = setup();
+    assert!(!t.vm.take_form_focus());
+    assert!(t.vm.copy(super::shipped::QUEBEC_MTQ));
+    assert!(t.vm.take_form_focus(), "the form the copy opened takes the focus");
+    assert!(!t.vm.take_form_focus(), "once");
+}

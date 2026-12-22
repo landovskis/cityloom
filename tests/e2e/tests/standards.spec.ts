@@ -107,6 +107,8 @@ test.describe("standards profiles on the street page", () => {
     await manageProfiles(page);
     await page.locator("#standards-copy-qc-mtq").click();
     await expect(page.locator("#standards-edit-form")).toBeVisible();
+    // The form the copy opened takes the focus, at its name.
+    await expect(page.locator("#standards-rename")).toBeFocused();
     await expect(page.locator("#standards-list li")).toHaveText([/Québec \(MTQ\) \(copy\)/]);
     await expect(page.locator("#standards-widths li")).toHaveCount(3);
     await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');
