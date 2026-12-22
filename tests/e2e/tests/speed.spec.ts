@@ -144,6 +144,23 @@ test.describe("the details panel's path", () => {
     await expect(page.locator("#p-piece")).toBeVisible();
   });
 
+  test("a step gives the focus to the level shown, but not once the person has moved on to another control", async ({
+    page,
+  }) => {
+    await page.goto("/map.html");
+    await page.goto("/" + (await placesOnMap(page)).streets[0]);
+    await page.locator("#piece-list [role=option]").first().click();
+    await expect(page.locator("#p-piece")).toBeVisible();
+    // the street's step is pressed and the drawing taken before the next frame, when the step would take the focus
+    await page.evaluate(async () => {
+      document.querySelector<HTMLElement>('.panel-path .path-step[data-level="street"]')!.click();
+      document.getElementById("wrap")!.focus();
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+    await expect(here(page)).toHaveText("Street");
+    await expect(page.locator("#wrap")).toBeFocused();
+  });
+
   test("a stretch of the curbside shows along the street, not under a zone", async ({ page }) => {
     await page.goto("/map.html");
     for (const href of (await placesOnMap(page)).streets) {
