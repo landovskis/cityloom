@@ -111,6 +111,28 @@ A few names look like keys and are not:
 - `cityloom-junction-view` was written by older builds; this build ignores it.
 - `cityloom-test-*` keys are used only by tests.
 
+## Photos in IndexedDB
+
+A presentation's photos are too large for `localStorage`. They are kept in the browser's IndexedDB, through the
+`PhotoStore` port (`shared/ports.rs`; its browser side is `shared/platform.rs`): database `cityloom`, version 1, object
+store `photos`. Each value is `{id, alt, mime, bytes}`, a JPEG of at most 300 KB with its description. Its key is
+`<project>:<photo id>`, the first project's under `first:`, and a copy of a shared design's under `<copy id>:`. The
+presentation names its photos by id only.
+
+A photo is removed from this store:
+
+- when the person removes it, or removes its place, and no other place names it (the removal is also marked for the
+  sync);
+- when the Presentation panel is shown and no place names it, unless the server holds it: this removes it from this
+  device alone;
+- when its project is deleted, on this device or through the sync;
+- when the sync brings its removal, or a full pull no longer lists it;
+- when a design archive import replaces the presentation that named it, or is refused after putting it;
+- for a copy of a shared design: when a share link is next opened and no listed copy keeps it;
+- when "Edit a copy" cannot give the new project its presentation.
+
+Clearing the site's data removes them all. A browser with no IndexedDB, such as some private windows, keeps no photo.
+
 ## Damaged documents
 
 Eight documents have a damaged copy: `cityloom-edits`, `cityloom-restrictions`, `cityloom-milestones`,

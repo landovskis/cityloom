@@ -23,8 +23,8 @@ shows; choose **Create a share link**.
 - An account holds at most 50 links that still work, makes at most 100 links in any 24 hours (deleted ones count
   too), and a shared copy is at most 1 MB, presentation included: a larger project is not shared, never cut.
 - The presentation's photos go into the link in the order of its places, each whole, while the copy stays within 1 MB.
-  A link is never refused because of its photos: when some do not fit, or are not on your device, the page says how
-  many are not in the link. In the shared copy such a photo reads "not carried by this link".
+  That is usually about three photos, fewer where the pictures are detailed. A link is never refused because of its
+  photos: when some do not fit, or are not on your device, the page says how many are not in the link. In the shared copy such a photo reads "not carried by this link".
 
 ## Opening a link
 
@@ -48,7 +48,7 @@ reached, or the browser's storage refused the copy.
 
 - **What is shared**: a snapshot of the whole project when the link was made: its name, its area, its street and
   junction edits, its area rules, its presentation, and the standards profile its checks use (a profile of your own goes
-  as a copy under its name; the person who opens the link sees the design checked under it), and the presentation's photos that fit (a photo can show people and places: look at them before you share). Not its timeline, nor anything of your account, your settings or your other
+  as a copy under its name; the person who opens the link sees the design checked under it), and the presentation's photos that fit, usually about three (a photo can show people and places: look at them before you share). Not its timeline, nor anything of your account, your settings or your other
   projects. Changes you make to the project afterwards are not in the link: make a new one to share them.
 - **Who can see it**: anyone who has the link, and nobody else. The link's secret (256 random bits) is in the part of
   the address after `#`, which browsers never send to a server as part of an address, nor to another site in a

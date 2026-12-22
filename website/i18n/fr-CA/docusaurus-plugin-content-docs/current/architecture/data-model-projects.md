@@ -116,6 +116,31 @@ Quelques noms ressemblent à des clés et n’en sont pas :
 - `cityloom-junction-view` était écrite par des versions antérieures; cette version l’ignore.
 - Les clés `cityloom-test-*` ne servent qu’aux tests.
 
+## Les photos dans IndexedDB
+
+Les photos d’une présentation sont trop volumineuses pour `localStorage`. Elles sont gardées dans la base IndexedDB du
+navigateur, par le port `PhotoStore` (`shared/ports.rs`; son côté navigateur est `shared/platform.rs`) : base
+`cityloom`, version 1, magasin d’objets `photos`. Chaque valeur est `{id, alt, mime, bytes}`, une image JPEG d’au plus
+300 Ko avec sa description. Sa clé est `<projet>:<id de la photo>`, sous `first:` pour le premier projet et sous
+`<id de la copie>:` pour une copie d’un aménagement partagé. La présentation ne nomme ses photos que par leur id.
+
+Une photo est retirée de ce magasin :
+
+- quand la personne la retire, ou retire son lieu, et qu’aucun autre lieu ne la nomme (le retrait est aussi marqué pour
+  la synchronisation);
+- quand le panneau Présentation est affiché et qu’aucun lieu ne la nomme, sauf si le serveur la détient : elle n’est
+  alors retirée que de cet appareil;
+- quand son projet est supprimé, sur cet appareil ou par la synchronisation;
+- quand la synchronisation apporte son retrait, ou qu’une récupération complète ne l’énumère plus;
+- quand l’importation d’une archive de conception remplace la présentation qui la nommait, ou est refusée après l’avoir
+  enregistrée;
+- pour une copie d’un aménagement partagé : à l’ouverture suivante d’un lien de partage, si aucune copie listée ne la
+  garde;
+- quand « Modifier une copie » ne peut pas donner sa présentation au nouveau projet.
+
+Effacer les données du site les retire toutes. Un navigateur sans IndexedDB, comme certaines fenêtres privées, ne garde
+aucune photo.
+
 ## Documents endommagés
 
 Huit documents ont une copie endommagée : `cityloom-edits`, `cityloom-restrictions`, `cityloom-milestones`,

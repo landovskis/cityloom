@@ -25,7 +25,8 @@ Sur la page d’accueil, choisissez **Partager** dans la rangée d’un projet. 
   supprimés comptent aussi), et une copie partagée pèse au plus 1 Mo, présentation comprise : un projet plus lourd
   n’est pas partagé, et n’est jamais tronqué.
 - Les photos de la présentation entrent dans le lien dans l’ordre de ses lieux, chacune en entier, tant que la copie
-  tient dans 1 Mo. Un lien n’est jamais refusé à cause de ses photos : quand certaines ne tiennent pas, ou ne sont pas
+  tient dans 1 Mo. Cela fait habituellement environ trois photos, moins quand les images sont très détaillées. Un lien
+  n’est jamais refusé à cause de ses photos : quand certaines ne tiennent pas, ou ne sont pas
   sur votre appareil, la page dit combien ne sont pas dans le lien. Dans la copie partagée, une telle photo est dite
   « non transmise par ce lien ».
 
@@ -54,7 +55,7 @@ refusé la copie.
 - **Ce qui est partagé** : un instantané du projet entier au moment où le lien a été créé : son nom, sa zone, les
   modifications de ses rues et de ses jonctions, ses règles de zone, sa présentation et le profil de normes que ses
   vérifications utilisent (un profil à vous part en copie sous son nom; la personne qui ouvre le lien voit la conception
-  vérifiée selon ce profil), et les photos de la présentation qui y tiennent (une photo peut montrer des personnes et des lieux : regardez-les avant de partager). Ni sa chronologie, ni rien de votre compte, de
+  vérifiée selon ce profil), et les photos de la présentation qui y tiennent, habituellement environ trois (une photo peut montrer des personnes et des lieux : regardez-les avant de partager). Ni sa chronologie, ni rien de votre compte, de
   vos réglages ou de vos autres projets. Les modifications apportées au projet ensuite ne sont pas dans le lien : créez-en
   un nouveau pour les partager.
 - **Qui peut le consulter** : quiconque a le lien, et personne d’autre. Le secret du lien (256 bits aléatoires) se trouve
