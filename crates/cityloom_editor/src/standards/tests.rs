@@ -1177,7 +1177,10 @@ mod project_choice {
         assert!(StandardsStore::new(root.clone()).select(Some("qc-mtq")).is_ok());
         let p1 = open(&root, "p1", false);
         assert!(drawn(&p1.vm).contains(r#"id="standards-keep-current""#));
-        assert!(!open(&root, "p1", true).vm.keep_current(), "a read-only page cannot");
+        let read_only = open(&root, "p1", true);
+        let h = drawn(&read_only.vm);
+        assert!(h.contains("no profile of its own yet") && !h.contains("Choosing one"), "no invitation it cannot keep: {h}");
+        assert!(!read_only.vm.keep_current(), "a read-only page cannot");
         assert!(p1.vm.keep_current());
         assert!(!p1.vm.legacy());
         assert!(!drawn(&p1.vm).contains("standards-keep-current"));

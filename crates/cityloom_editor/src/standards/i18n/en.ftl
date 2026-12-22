@@ -140,6 +140,7 @@ standards-said-copied = Copied "{ $from }" as the profile "{ $name }".
 
 # A project keeps the profile it is designed under (CLM-113).
 standards-legacy = This project has no profile of its own yet: it uses this browser's last choice. Choosing one keeps it with the project.
+standards-legacy-read-only = This project has no profile of its own yet: it uses this browser's last choice.
 standards-option-foreign = { $name } (kept with this project)
 standards-keep-foreign = Add to my profiles
 standards-said-kept-foreign = Added the profile "{ $name }" to your profiles.

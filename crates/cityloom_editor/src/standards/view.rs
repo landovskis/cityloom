@@ -441,7 +441,9 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                 </select>
             <p id="standards-active" class="zone-hint" role="status">{move || vm.with_value(|v| v.in_force_text())}</p>
             <Show when=move || vm.with_value(|v| v.legacy())>
-                <p id="standards-legacy" class="zone-hint">{move || word(vm, "standards-legacy")}</p>
+                <p id="standards-legacy" class="zone-hint">
+                    {move || word(vm, if vm.with_value(|v| v.read_only()) { "standards-legacy-read-only" } else { "standards-legacy" })}
+                </p>
                 <Show when=move || !vm.with_value(|v| v.read_only())>
                     <button type="button" class="btn btn--outline" id="standards-keep-current" on:click=move |_| {
                         vm.with_value(|v| v.keep_current());
