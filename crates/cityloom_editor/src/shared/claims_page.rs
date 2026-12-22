@@ -206,9 +206,15 @@ impl<P: ClaimsPage> ClaimsHost for P {
                 self.claims_state().refused.set(Some((key, why.said())));
                 false
             }
-            (Ok(true), changed) => matches!(changed, Changed::Kept(_)),
+            (Ok(true), changed) => {
+                self.claims_state().refused.set(None);
+                matches!(changed, Changed::Kept(_))
+            }
             // the same words again, or a claim not chosen: nothing to write (refused read-only was said)
-            (Ok(false), _) => !ClaimsPage::read_only(self) && shown_now(self).chosen.iter().any(|(c, _)| c.key == key),
+            (Ok(false), _) => {
+                self.claims_state().refused.set(None);
+                !ClaimsPage::read_only(self) && shown_now(self).chosen.iter().any(|(c, _)| c.key == key)
+            }
         }
     }
 }

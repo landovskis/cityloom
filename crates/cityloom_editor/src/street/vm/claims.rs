@@ -310,6 +310,9 @@ mod tests {
         assert_eq!(r.binding.claims(None), None, "nothing written");
         assert!(r.vm.set_note(key(ClaimKind::Speed), "Safer for children"));
         assert_eq!(r.vm.note_refused(key(ClaimKind::Speed)), None, "words kept clear the refusal");
+        assert!(!r.vm.set_note(key(ClaimKind::Speed), &"a".repeat(141)));
+        assert!(r.vm.set_note(key(ClaimKind::Speed), "Safer for children"), "the words kept, typed again");
+        assert_eq!(r.vm.note_refused(key(ClaimKind::Speed)), None, "words that change nothing clear it too");
     }
 
     #[test]
