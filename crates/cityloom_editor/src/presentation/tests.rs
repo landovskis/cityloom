@@ -300,10 +300,13 @@ fn a_field_a_newer_build_adds_survives_a_change() {
     let (s, storage) = store();
     storage.remember(PRESENTATION_KEY, r#"{"version":1,"title":"A","theme":{"dark":true},"steps":[{"place":"n1","mood":"calm"}]}"#);
     assert_eq!(s.change(|p| p.set_title("B")), Ok(()));
+    assert_eq!(s.change(|p| p.set_step_title(0, "Corner")), Ok(()));
+    assert_eq!(s.change(|p| p.add_step("n2")), Ok(()));
+    assert_eq!(s.change(|p| p.move_step(0, 1)), Ok(()));
     let raw = s.raw().unwrap();
     assert_eq!((raw["title"].clone(), raw["theme"].clone()), (json!("B"), json!({"dark": true})));
-    assert_eq!(s.load().steps[0].place, "n1");
-    assert!(raw["steps"][0].get("mood").is_none(), "only the document's own fields are kept");
+    assert_eq!(s.load().steps[1].place, "n1");
+    assert_eq!((raw["steps"][1]["mood"].clone(), raw["steps"][1]["title"].clone()), (json!("calm"), json!("Corner")));
 }
 
 #[test]

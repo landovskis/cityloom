@@ -288,8 +288,8 @@ pub fn records(storage: &Rc<dyn Storage>, project: &str) -> Vec<(Kind, String)> 
     }
     out.extend(RestrictionStore::new(scoped.clone()).raw_ids().into_iter().map(|key| (Kind::Rule, key)));
     out.extend(MilestoneStore::new(scoped.clone()).raw_ids().into_iter().map(|key| (Kind::Milestone, key)));
-    if let Some(record) = PresentationStore::new(scoped.clone()).raw().map(|_| RECORD) {
-        out.push((Kind::Presentation, record.to_string()));
+    if PresentationStore::new(scoped.clone()).raw().is_some() {
+        out.push((Kind::Presentation, RECORD.to_string()));
     }
     if scoped.recall(AREA_KEY).is_some_and(|query| Area::from_query(&query).is_some()) {
         out.push((Kind::Area, AREA_RECORD.to_string()));

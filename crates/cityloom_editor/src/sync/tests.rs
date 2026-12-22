@@ -859,6 +859,50 @@ fn a_presentation_reaches_the_other_device_and_clearing_it_removes_it_there() {
 }
 
 #[test]
+fn a_photo_this_build_does_not_keep_is_left_alone_and_the_rest_still_syncs() {
+    hub::reset();
+    let server = ServerSim::new();
+    server.seed("photo", "ph-abc", json!({"jpeg": "AA=="}), &crate::sync::model::stamp(T0));
+    let laptop = device(&server, T0 + 1_000);
+    let key = edit_street(&laptop, 1, 100);
+    laptop.vm.known(&ada());
+    assert!(server.live().contains(&format!("street/{key}")), "{:?}", server.live());
+    assert_eq!(laptop.vm.status(), Status::Synced);
+    let doc = crate::sync::model::open(&*laptop.storage).unwrap();
+    assert_eq!(doc.entry(&Id::new(Kind::Photo, "ph-abc")), None, "not adopted");
+    assert_eq!(doc.rev, 0, "so it is pulled again, by a build that keeps photos");
+    laptop.storage.set_now(T0 + 2_000);
+    let second = edit_street(&laptop, 2, 100);
+    laptop.vm.refresh();
+    assert!(server.live().contains(&format!("street/{second}")), "{:?}", server.live());
+}
+
+#[test]
+fn a_presentation_this_build_cannot_read_is_left_alone_on_both_sides() {
+    let unreadable = [json!({"version": 2, "title": "Newer"}), json!({"version": 1, "title": 5})];
+    // Without a presentation of its own on this device, and with an older one still waiting to go up.
+    for (body, have_mine) in unreadable.iter().flat_map(|body| [(body, false), (body, true)]) {
+        hub::reset();
+        let server = ServerSim::new();
+        server.seed("presentation", "current", body.clone(), &crate::sync::model::stamp(T0 + 5_000));
+        let laptop = device(&server, T0 + 1_000);
+        let mine = PresentationStore::new(first(&laptop.ports.storage));
+        if have_mine {
+            mine.change(|p| p.set_title("Mine")).unwrap();
+        }
+        let key = edit_street(&laptop, 1, 100);
+        laptop.vm.known(&ada());
+        let case = format!("{body}, {have_mine}");
+        assert!(server.live().contains(&format!("street/{key}")), "{case}: {:?}", server.live());
+        // A change of this device's own that the server will not take still waits, and is said so.
+        assert_eq!(laptop.vm.status(), if have_mine { Status::NotSynced } else { Status::Synced }, "{case}");
+        assert_eq!(server.row("presentation", "current").unwrap().body.as_ref(), Some(body), "{case}: not written over");
+        assert_eq!(mine.load().title, if have_mine { "Mine" } else { "" }, "{case}");
+        assert_eq!(crate::sync::model::open(&*laptop.storage).unwrap().rev, 0, "{case}: pulled again later");
+    }
+}
+
+#[test]
 fn signing_out_stops_syncing_but_keeps_the_marks_and_disabling_clears_them() {
     hub::reset();
     let server = ServerSim::new();

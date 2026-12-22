@@ -151,15 +151,16 @@ impl PresentationStore {
         }
     }
 
+    /// Whether `record` is a presentation document this build can keep: an object of this version that it can read.
+    pub fn can_keep(record: &Value) -> bool {
+        matches!(parse(Some(&record.to_string())), Document::Current(_))
+    }
+
     /// Keeps `record` as given: an object of this version. Not an edit: nothing is marked. False where the document
     /// cannot be changed (a newer build's, or damaged: the editors copy it aside when the person next edits), the
     /// record is not one this build can keep, or storage refused.
     pub fn put_raw(&self, record: Value) -> bool {
-        if !self.is_usable() {
-            return false;
-        }
-        let text = record.to_string();
-        matches!(parse(Some(&text)), Document::Current(_)) && self.storage.remember(PRESENTATION_KEY, &text)
+        self.is_usable() && PresentationStore::can_keep(&record) && self.storage.remember(PRESENTATION_KEY, &record.to_string())
     }
 
     /// Removes the record, as far as nothing is kept (the storage has no removal: a blank document is kept). Not an

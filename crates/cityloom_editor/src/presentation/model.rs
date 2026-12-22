@@ -1,6 +1,7 @@
 //! What a presentation holds and the edits it takes. No I/O, no wording: a refusal is data and says its message by key.
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::shared::i18n::Locale;
 use crate::shared::said::Said;
@@ -43,6 +44,9 @@ pub struct Step {
     pub title: String,
     pub line: String,
     pub photos: Vec<String>,
+    /// The fields a newer build added to the step, kept as they came.
+    #[serde(flatten)]
+    pub others: Map<String, Value>,
 }
 
 /// Why an edit was not taken. Data only: the words come later, as `Said`.

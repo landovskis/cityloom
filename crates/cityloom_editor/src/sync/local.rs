@@ -221,6 +221,17 @@ pub fn write(storage: &Shared, id: &Id, body: &Value) -> bool {
     write_in(&scoped(storage, project), id.kind, key, body) && (listed || list.ensure(project))
 }
 
+/// Whether this build can ever keep `body` as the record `id`. Not a photo (kept from Part B on), and not a
+/// presentation a newer build wrote or one in a shape this build cannot read. A write that fails for any other record,
+/// or for want of room, is a failure to try again.
+pub fn keeps(id: &Id, body: &Value) -> bool {
+    match id.kind {
+        Kind::Photo => false,
+        Kind::Presentation => split_key(&id.key).1 == RECORD && PresentationStore::can_keep(body),
+        Kind::Street | Kind::Junction | Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone => true,
+    }
+}
+
 fn write_in(storage: &Shared, kind: Kind, key: &str, body: &Value) -> bool {
     match kind {
         Kind::Street | Kind::Junction => {
@@ -390,16 +401,6 @@ mod tests {
         assert_eq!((read(&s, &first), read(&s, &other)), (None, None));
         assert!(ids(&s).iter().all(|id| id.kind != Kind::Presentation));
         assert_eq!(memory.recall("cityloom-sync"), None, "reading and writing for the sync is not an edit");
-    }
-
-    #[test]
-    fn a_photo_is_kept_nowhere_yet_and_the_sync_stays_healthy() {
-        let (s, memory) = storage();
-        let photo = Id::new(Kind::Photo, "ph-abc");
-        assert!(usable(&s, Kind::Photo));
-        assert_eq!((read(&s, &photo), remove(&s, &photo), write(&s, &photo, &json!({"jpeg": "AA=="}))), (None, true, false));
-        assert!(ids(&s).iter().all(|id| id.kind != Kind::Photo));
-        assert_eq!(memory.recall("cityloom-sync"), None);
     }
 
     #[test]
