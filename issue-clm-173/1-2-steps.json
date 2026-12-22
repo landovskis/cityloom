@@ -1,0 +1,32 @@
+[
+  {
+    "step": "1-after",
+    "checked": "After",
+    "drawnPieces": [
+      "sidewalk 1.5",
+      "buffer 0.15",
+      "bike 1.5",
+      "sidewalk 3",
+      "sidewalk 3",
+      "bike 1.5",
+      "buffer 0.15",
+      "sidewalk 1.5"
+    ],
+    "selectedStreetAriaLabel": "Remove Avenue Laurier Ouest, Avenue Laurier Ouest, Boulevard Saint-Laurent and Avenue Laurier Est to a connection on Avenue Laurier Ouest, 12.3 m wide. Pieces, left to right: Sidewalk, Buffer, Bike lane, Sidewalk, Sidewalk, Bike lane, Buffer, Sidewalk. Changed. Opens the street cross-section."
+  },
+  {
+    "step": "2-before",
+    "checked": "Before",
+    "drawnPieces": [
+      "sidewalk 1.5",
+      "buffer 0.15",
+      "bike 1.5",
+      "travel 3",
+      "travel 3",
+      "bike 1.5",
+      "buffer 0.15",
+      "sidewalk 1.5"
+    ],
+    "selectedStreetAriaLabel": "Remove Avenue Laurier Ouest, Avenue Laurier Ouest, Boulevard Saint-Laurent and Avenue Laurier Est to a connection on Avenue Laurier Ouest, 12.3 m wide. Pieces before the change, left to right: Sidewalk, Buffer, Bike lane, Driving lane, Driving lane, Bike lane, Buffer, Sidewalk. Changed. Opens the street cross-section."
+  }
+]

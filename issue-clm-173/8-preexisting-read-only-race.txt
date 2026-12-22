@@ -1,0 +1,11 @@
+tests/read-only.spec.ts:247 (the map can be searched ...) under the same four-spec run, main 9b8c7e97 against this branch ae1ac553, alternated, port 8294:
+main run 1:  1 failed  83 passed (1.1m)  | failing: tests/read-only.spec.ts:247:3 
+branch run 1:  86 passed (46.0s)  | failing: 
+main run 2:  1 failed  83 passed (1.1m)  | failing: tests/read-only.spec.ts:247:3 
+branch run 2:  86 passed (44.3s)  | failing: 
+main run 3:  1 failed  83 passed (1.1m)  | failing: tests/read-only.spec.ts:247:3 
+branch run 3:  1 failed  85 passed (1.2m)  | failing: tests/read-only.spec.ts:247:3 
+
+[exited with code 0]
+
+Same cause on both: the click on '#search-results a.place-row >> nth=0' waits on 'element is not visible'. The search's pop is hidden by '.search:not(:focus-within) .search-pop' (web/app.css), and focus has moved to the details path's current step: details::focus_current (crates/cityloom_editor/src/map/view/details.rs, on main unchanged) focuses it on a requestAnimationFrame after #map-go-areas, which can land after the test's fill. Pre-existing on main; not touched by this branch.

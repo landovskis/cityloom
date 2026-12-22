@@ -1,0 +1,142 @@
+HEAD ae1ac553: just build, then E2E_PORT=8293 npx playwright test tests/map.spec.ts tests/a11y.spec.ts tests/read-only.spec.ts tests/footer.spec.ts
+  ✓   6 [ui] › tests/a11y.spec.ts:56:1 › under 380 px the end buttons do not run over the logo (2.1s)
+  ✓   7 [ui] › tests/a11y.spec.ts:38:1 › at 400% zoom the sticky bar does not cover the control the keyboard has reached (2.2s)
+  ✓   2 [ui] › tests/a11y.spec.ts:22:3 › the street editor's first stop is a skip link that shows when focused and leads to the drawing (2.4s)
+  ✓   3 [ui] › tests/a11y.spec.ts:22:3 › the junction editor's first stop is a skip link that shows when focused and leads to the drawing (2.4s)
+  ✓   1 [ui] › tests/a11y.spec.ts:89:1 › at 320 px the plan's point is kept in sight inside the plan as the keys move it (3.8s)
+  ✓   4 [ui] › tests/a11y.spec.ts:110:1 › at 320 px a boundary dragged on the plan is dropped where the pointer was released (4.3s)
+  ✓   8 [ui] › tests/a11y.spec.ts:130:1 › the plan's point is one tab stop under the drawing and is named (2.4s)
+  ✓  11 [ui] › tests/a11y.spec.ts:205:3 › the street's 2.5D drawing › every piece's cell and the buttons of the page are at least 24 by 24 px (2.5.8), also at 320 px (2.4s)
+  ✓  10 [ui] › tests/a11y.spec.ts:178:1 › the arrow keys still work after the plan's point had focus, and V changes nothing (2.4s)
+  ✓   9 [ui] › tests/a11y.spec.ts:165:1 › Alt and the arrows on the plan's point do not leave the page (2.8s)
+  ✓   5 [ui] › tests/a11y.spec.ts:66:1 › at 320 px a street too long for the column at the plan's smallest scale scrolls inside the plan, not the page (5.7s)
+  ✓  12 [ui] › tests/a11y.spec.ts:220:3 › the street's 2.5D drawing › width, order, removal and addition are all done with the keyboard alone (2.5s)
+  ✓  13 [ui] › tests/a11y.spec.ts:262:3 › the street's 2.5D drawing › the drawing keeps its screen-reader label and its list is the way to a piece the picture hides (2.1s)
+  ✓  14 [ui] › tests/a11y.spec.ts:275:3 › the street's 2.5D drawing › at 280 px the page does not scroll sideways, the drawing fits and a piece is chosen from the list (2.1s)
+  ✓  16 [ui] › tests/a11y.spec.ts:311:3 › the street's Transform dialog, open on a previewed choice, has no axe violations in light (2.5s)
+  ✓  22 [ui] › tests/footer.spec.ts:24:3 › the home page ends with a footer that says the version (177ms)
+  ✓  15 [ui] › tests/a11y.spec.ts:296:1 › the add menu open on Transit, its stops greyed, passes an axe scan (2.7s)
+  ✓  23 [ui] › tests/footer.spec.ts:29:3 › the home page's footer covers no control (222ms)
+  ✓  17 [ui] › tests/a11y.spec.ts:324:3 › the street's Transform dialog, open on a previewed transit measure, has no axe violations in light (2.7s)
+  ✓  24 [ui] › tests/footer.spec.ts:24:3 › the about page ends with a footer that says the version (424ms)
+  ✓  25 [ui] › tests/footer.spec.ts:29:3 › the about page's footer covers no control (495ms)
+  ✓  18 [ui] › tests/a11y.spec.ts:338:3 › the street's Transform dialog, open on its templates with one refused and School previewed, has no axe violations in light (2.6s)
+  ✓  19 [ui] › tests/a11y.spec.ts:311:3 › the street's Transform dialog, open on a previewed choice, has no axe violations in dark (2.6s)
+  ✓  20 [ui] › tests/a11y.spec.ts:324:3 › the street's Transform dialog, open on a previewed transit measure, has no axe violations in dark (2.7s)
+  ✓  21 [ui] › tests/a11y.spec.ts:338:3 › the street's Transform dialog, open on its templates with one refused and School previewed, has no axe violations in dark (2.7s)
+  ✓  26 [ui] › tests/footer.spec.ts:24:3 › the map page ends with a footer that says the version (1.7s)
+  ✓  27 [ui] › tests/footer.spec.ts:29:3 › the map page's footer covers no control (1.8s)
+  ✓  28 [ui] › tests/footer.spec.ts:24:3 › the street page ends with a footer that says the version (2.0s)
+  ✓  29 [ui] › tests/footer.spec.ts:29:3 › the street page's footer covers no control (2.0s)
+  ✓  30 [ui] › tests/footer.spec.ts:24:3 › the junction page ends with a footer that says the version (1.9s)
+  ✓  31 [ui] › tests/footer.spec.ts:29:3 › the junction page's footer covers no control (1.9s)
+  ✓  32 [ui] › tests/footer.spec.ts:50:1 › under 900px the footer ends the page, below the last card (1.7s)
+  ✓  33 [ui] › tests/map.spec.ts:115:3 › the city map › shows the area on the map, with its streets and junctions as places (1.6s)
+  ✓  34 [ui] › tests/map.spec.ts:131:3 › the city map › has no list of places and no left panel: the map runs to the edge of the window (1.8s)
+  ✓  35 [ui] › tests/map.spec.ts:139:3 › the city map › the button for the Notes is a tab down the right-hand side, outside the header, with vertical text (1.8s)
+  ✓  36 [ui] › tests/map.spec.ts:155:3 › the city map › pressing a place on the map opens it (2.2s)
+  ✓  37 [ui] › tests/map.spec.ts:168:3 › the city map › just past a junction's press target the pointer is on the street, so a short street between two can be reached (1.7s)
+  ✓  38 [ui] › tests/map.spec.ts:228:3 › the city map › a press on a place opens the details where they were closed, and says the place over the notes' own words (2.7s)
+  ✓  39 [ui] › tests/map.spec.ts:248:3 › the city map › a street added to the selection from its details is listed by its name, with a small Remove beside it (2.6s)
+  ✓  40 [ui] › tests/map.spec.ts:265:3 › the city map › zooming in and out moves the view and the whole city button brings it back (2.6s)
+  ✓  43 [ui] › tests/map.spec.ts:312:3 › the city map › the map is one stop for the keyboard: its canvas is not a second one (1.8s)
+  ✓  44 [ui] › tests/map.spec.ts:323:3 › the city map › the units change the scale (2.0s)
+  ✓  42 [ui] › tests/map.spec.ts:301:3 › the city map › with reduced motion the camera moves at once, without easing (3.3s)
+  ✓  45 [ui] › tests/map.spec.ts:330:3 › the city map › the scale and the attribution stay clear of the panels, the status bar and the zoom buttons (1.7s)
+  ✓  47 [ui] › tests/map.spec.ts:369:3 › the city map › a theme changes the ground and keeps the places, and the pointer on one still lights it (2.0s)
+  ✓  46 [ui] › tests/map.spec.ts:347:3 › the city map › on a phone the scale and the attribution stay clear of the status line and the zoom buttons (2.1s)
+  ✓  41 [ui] › tests/map.spec.ts:275:3 › the city map › the keys move the map when it has focus: zoom and the four directions (4.6s)
+  ✓  54 [ui] › tests/map.spec.ts:492:5 › a page for a project that is not here › /map.html?project=zzz goes to the home page with missing=1, and is not left in the history (655ms)
+  ✓  55 [ui] › tests/map.spec.ts:492:5 › a page for a project that is not here › /street.html?street=1&project=zzz goes to the home page with missing=1, and is not left in the history (531ms)
+  ✓  56 [ui] › tests/map.spec.ts:492:5 › a page for a project that is not here › /intersection.html?junction=1&project=zzz goes to the home page with missing=1, and is not left in the history (503ms)
+  ✓  49 [ui] › tests/map.spec.ts:412:3 › the city map › a place the open view does not wholly hold is muted and opens nothing, and one that it holds opens (3.4s)
+  ✓  50 [ui] › tests/map.spec.ts:438:3 › the city map › the muted places stay muted when the theme changes (2.8s)
+  ✓  57 [ui] › tests/map.spec.ts:503:3 › when there is no map › a browser without WebGL is told, and the page and its notes still work (530ms)
+  ✓  48 [ui] › tests/map.spec.ts:388:3 › the city map › a change made in a street's editor shows on the map (4.1s)
+  ✓  58 [ui] › tests/map.spec.ts:516:3 › when there is no map › an area whose roads could not be got says so (443ms)
+  ✓  51 [ui] › tests/map.spec.ts:448:3 › the city map › on a phone, where the panels stack, the places are not all muted (3.4s)
+  ✓  52 [ui] › tests/map.spec.ts:456:3 › the city map › the map draws pedestrian streets with a dotted line and says each street's class (3.4s)
+  ✓  59 [ui] › tests/map.spec.ts:592:3 › the roads around the place › the roads of the tiles the place touches are drawn as context, outside the place's box (1.7s)
+  ✓  60 [ui] › tests/map.spec.ts:613:3 › the roads around the place › the context lies under every place layer and follows the theme (2.0s)
+  ✓  61 [ui] › tests/map.spec.ts:638:3 › the roads around the place › a press on a context road is a press on nothing (2.3s)
+  ✓  65 [ui] › tests/map.spec.ts:783:3 › the zone boundaries on the map › a street without zones adds no ticks, only the merged blocks' boundaries are there (1.7s)
+  ✓  53 [ui] › tests/map.spec.ts:470:3 › the city map › a street made pedestrian is a pedestrian street on the map (5.7s)
+  ✓  62 [ui] › tests/map.spec.ts:693:3 › the roads around the place › a tile that cannot be had leaves the map without context and its places as today (3.1s)
+  ✓  63 [ui] › tests/map.spec.ts:715:3 › the roads around the place › a later open draws the context kept and asks for no tile (3.3s)
+  ✓  64 [ui] › tests/map.spec.ts:728:3 › the roads around the place › roads kept without their context have it fetched once, then kept (4.7s)
+  ✓  66 [ui] › tests/map.spec.ts:792:3 › the zone boundaries on the map › a zone boundary is a tick across its street (3.7s)
+  ✓  67 [ui] › tests/map.spec.ts:847:3 › the zone boundaries on the map › a boundary with a transition is a band along the street (3.8s)
+  ✓  68 [ui] › tests/map.spec.ts:858:3 › the zone boundaries on the map › the street's label gives its zone count (3.9s)
+  ✓  69 [ui] › tests/map.spec.ts:866:3 › the zone boundaries on the map › a theme change keeps the ticks (4.0s)
+  ✓  70 [ui] › tests/map.spec.ts:938:3 › the pieces of the streets on the map › the map draws a picked street as its pieces from zoom 17 and lists them (4.3s)
+  ✓  71 [ui] › tests/map.spec.ts:980:3 › the pieces of the streets on the map › the piece plan works read-only, in the dark theme and in French (4.7s)
+  ✓  75 [ui] › tests/map.spec.ts:1214:3 › the curbside uses and stops on the map › a city without a programme adds no curbside or stop features (1.8s)
+  ✓  76 [ui] › tests/map.spec.ts:1229:3 › the curbside uses and stops on the map › the uses and stops lie over the streets and under the junction marks, the ticks and the draft (1.7s)
+  ✓  72 [ui] › tests/map.spec.ts:1000:3 › the pieces of the streets on the map › the pieces of a street not wholly in view are muted (3.8s)
+  ✓  73 [ui] › tests/map.spec.ts:1034:3 › Before and After on the map › the switch shows from zoom 17, is worked by keyboard and changes the pieces and their list (8.0s)
+  ✓  74 [ui] › tests/map.spec.ts:1082:3 › Before and After on the map › it works read-only and in French (8.4s)
+  ✓  77 [ui] › tests/map.spec.ts:1256:3 › the curbside uses and stops on the map › a use added on the street page is a polygon beside its street on the map (7.4s)
+  ✓  78 [ui] › tests/map.spec.ts:1270:3 › the curbside uses and stops on the map › a stop is a dot and a platform, and its name is a property (7.4s)
+  ✓  81 [ui] › tests/map.spec.ts:1386:3 › the curbside uses and stops on the map › a street with a use says so in its row, in English and in French (7.1s)
+  ✓  79 [ui] › tests/map.spec.ts:1284:3 › the curbside uses and stops on the map › pressing a use opens its street (8.2s)
+  ✓  80 [ui] › tests/map.spec.ts:1319:3 › the curbside uses and stops on the map › a use of a street not wholly in view is muted and a press says so (8.1s)
+  ✓  82 [ui] › tests/read-only.spec.ts:55:3 › a design opened read-only › a street can be looked at and chosen in, and not changed by a control, a key or undo (5.4s)
+  ✓  86 [ui] › tests/read-only.spec.ts:273:3 › a design opened read-only › a project opened without view=1 can be edited as ever (3.2s)
+  ✓  84 [ui] › tests/read-only.spec.ts:123:3 › a design opened read-only › a junction's signal plan, its pedestrian calls, its actuation, its bicycle detection, its transit priority and its pre-emption can be read, and none of them changed (6.9s)
+  ✓  83 [ui] › tests/read-only.spec.ts:91:3 › a design opened read-only › a junction can be looked at, its streets gone to, and not changed (7.3s)
+  ✘  85 [ui] › tests/read-only.spec.ts:247:3 › a design opened read-only › the map can be searched and its places opened, read-only, and offers no area to declare (30.4s)
+    [pid=42055][err] [1221/193605.604731:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193605.706885:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193607.327075:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193607.657063:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193607.933934:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193608.245656:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193608.542818:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193608.845961:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193609.034788:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193609.795908:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193609.858271:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193611.526133:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193611.856705:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193611.906551:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193613.603687:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193614.386741:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193614.591617:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193614.663751:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193616.209315:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193616.499763:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193616.554893:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193619.226575:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193619.266595:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193620.955782:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193621.019136:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193622.773055:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193624.353301:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193624.402080:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193626.072442:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193627.606718:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193627.650347:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193629.277854:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193632.366074:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193632.408133:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193634.036193:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193634.329675:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193634.590812:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193634.859853:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193635.135105:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193635.341762:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193635.630228:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193635.918153:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193636.196021:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193636.464055:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193636.752403:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193637.041044:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193637.352666:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193638.041325:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193639.772223:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193639.818346:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193641.363961:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193641.704748:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+    [pid=42055][err] [1221/193642.949432:ERROR:ui/display/mac/cv_display_link_mac.mm:192] CVDisplayLinkCreateWithCGDisplay failed. CVReturn: -6670
+  1 failed
+  85 passed (1.1m)

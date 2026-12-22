@@ -1,0 +1,11 @@
+Map area (x 0-1049, y 90-839) of 1-after.png vs 2-before.png, every pixel compared.
+Pixels that differ: 25069
+Most common (After colour -> Before colour), count:
+  #cfd7de -> #c3cbd3: 15392
+  #ffffff -> #e8effd: 3802
+  #e8effd -> #ffffff: 3364
+  #e2e7ec -> #e1e6eb: 128
+  #e7eefc -> #fefefe: 112
+  #e5e8ec -> #e8effd: 44
+#cfd7de is the sidewalk fill and #c3cbd3 the driving-lane fill (crates/cityloom_editor/src/map/vm/style.rs, light theme);
+#ffffff <-> #e8effd is the switch's checked option moving. 3-pixel-diff.png paints the sidewalk->driving lane pixels magenta on 2-before.png.

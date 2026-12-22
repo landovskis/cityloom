@@ -1,0 +1,21 @@
+HEAD ae1ac553: RUSTFLAGS="-D warnings" cargo test -p cityloom_editor -p cityloom_ui@0.1.0; the branch's new tests, then each crate's result
+test city::model::tests::a_street_given_zones_is_one_imported_stretch ... ok
+test city::model::tests::an_unedited_street_is_the_same_before_and_after ... ok
+test city::model::tests::the_imported_stretches_are_the_reports_before_and_the_stretches_the_edit ... ok
+test map::view::tests::the_design_switch_is_a_named_radio_group_of_before_and_after_from_zoom_17 ... ok
+test map::view::tests::the_design_switch_speaks_french ... ok
+test map::view::tests::the_details_of_a_street_name_the_design_its_pieces_are_in ... ok
+test map::view::tests::the_design_switch_is_not_drawn_below_zoom_17_nor_before_the_map_says_its_zoom ... ok
+test map::view::tests::the_selected_streets_panel_names_the_streets_in_the_design_shown ... ok
+test map::vm::overlay::tests::the_pieces_before_the_change_are_the_imported_ones ... ok
+test map::vm::read_only_tests::a_read_only_map_switches_the_design_and_writes_nothing ... ok
+test map::vm::tests::a_design_chosen_before_the_map_is_ready_is_the_one_it_is_first_sent ... ok
+test map::vm::tests::choosing_before_sends_the_imported_pieces_and_after_the_current_ones ... ok
+test map::vm::tests::the_design_is_after_and_offered_only_from_the_zoom_where_pieces_are_drawn ... ok
+test map::vm::tests::the_design_is_named_in_french ... ok
+test map::vm::tests::the_picked_streets_pieces_and_label_follow_the_design ... ok
+test map::vm::tests::the_selected_streets_their_announcements_and_the_review_name_the_pieces_of_the_design_shown ... ok
+test map::vm::tests::zooming_out_past_the_pieces_goes_back_to_after ... ok
+test shared::ports::map_tests::the_zoom_of_the_map_is_read_from_its_json ... ok
+test result: ok. 4204 passed; 0 failed; 2 ignored; 0 measured; 0 filtered out; finished in 16.03s
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

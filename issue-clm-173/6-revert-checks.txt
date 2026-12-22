@@ -1,0 +1,13 @@
+HEAD ae1ac553. Each fix reverted alone, its test run, the fix put back.
+
+# 1. Selection label not following the switch (always the current pieces)
+test map::vm::tests::the_selected_streets_their_announcements_and_the_review_name_the_pieces_of_the_design_shown ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4205 filtered out; finished in 0.07s
+
+# 2. Before not sent to the map (choose_design no longer resends the pieces)
+test map::vm::tests::choosing_before_sends_the_imported_pieces_and_after_the_current_ones ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4205 filtered out; finished in 0.07s
+
+# 3. No return to After when zooming out
+test map::vm::tests::zooming_out_past_the_pieces_goes_back_to_after ... FAILED
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4205 filtered out; finished in 0.06s

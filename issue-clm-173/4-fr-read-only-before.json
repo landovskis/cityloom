@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8293/map.html?project=first&view=1",
+  "readOnlyTag": "Lecture seuleCet aménagement est ouvert en lecture seule : vous pouvez le consulter, mais pas le modifier.",
+  "checked": "Avant",
+  "heading": "Éléments avant le changement, de gauche à droite",
+  "detailsList": [
+    "Trottoir : 1,5 m",
+    "Zone tampon : 0,2 m",
+    "Piste cyclable : 1,5 m",
+    "Voie de circulation : 3,0 m",
+    "Voie de circulation : 3,0 m",
+    "Piste cyclable : 1,5 m",
+    "Zone tampon : 0,2 m",
+    "Trottoir : 1,5 m"
+  ],
+  "drawnPieces": [
+    "sidewalk 1.5",
+    "buffer 0.15",
+    "bike 1.5",
+    "travel 3",
+    "travel 3",
+    "bike 1.5",
+    "buffer 0.15",
+    "sidewalk 1.5"
+  ],
+  "afterPieces": [
+    "sidewalk 1.5",
+    "buffer 0.15",
+    "bike 1.5",
+    "sidewalk 3",
+    "sidewalk 3",
+    "bike 1.5",
+    "buffer 0.15",
+    "sidewalk 1.5"
+  ]
+}
