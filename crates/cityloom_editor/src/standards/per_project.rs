@@ -177,6 +177,8 @@ pub fn parse(document: &Value) -> Option<Kept> {
                 && !own.uid.is_empty()
                 && own.uid.chars().count() <= MAX_ID
                 && clean_name(&own.name).is_ok_and(|name| name == own.name)
+                // `<browser>:<id>`
+                && own.source.as_ref().is_none_or(|source| source.chars().count() <= 2 * MAX_ID + 1)
         }
     };
     sound.then_some(doc.profile)
@@ -293,6 +295,8 @@ mod tests {
         let uid = json!({"version": 1, "profile": {"own": {"uid": "u".repeat(MAX_ID + 1), "name": "City of X", "standards": {}}}});
         assert!(parse(&uid).is_none());
         assert!(parse(&json!({"version": 1, "profile": {"shipped": "q".repeat(MAX_ID + 1)}})).is_none());
+        let source = json!({"version": 1, "profile": {"own": {"uid": "u1", "name": "City of X", "standards": {}, "source": "s".repeat(2 * MAX_ID + 2)}}});
+        assert!(parse(&source).is_none(), "nor a source longer than a browser id and a profile id");
     }
 
     fn entry_times(root: &dyn Storage, name: &str) -> Option<String> {
