@@ -13,14 +13,12 @@ on:
       - "website/**"
       - ".github/workflows/docs.yml"
       # The image the build runs in, and how it is made.
-      - "dockerfiles/docs.Dockerfile"
       - ".github/workflows/images.yml"
   pull_request:
     paths:
       - "website/**"
       - ".github/workflows/docs.yml"
       # The image the build runs in, and how it is made.
-      - "dockerfiles/docs.Dockerfile"
       - ".github/workflows/images.yml"
   workflow_dispatch:
 
@@ -31,7 +29,7 @@ concurrency:
 
 permissions:
   contents: read
-  # The build runs in the docs image of dockerfiles/ (Node and Python), pulled from GHCR (images.yml).
+  # The build runs in the docs image of landovskis/build (Node and Python), pulled from GHCR (images.yml).
   packages: read
 
 # Actions are pinned to a commit; Dependabot proposes the updates.

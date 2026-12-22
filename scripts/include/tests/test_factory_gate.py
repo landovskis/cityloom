@@ -2242,7 +2242,7 @@ class ResolvedGate(unittest.TestCase):
             "rust-toolchain.toml": '[toolchain]\nchannel = "nightly"\n',
             "rust-toolchain": "nightly\n",
             "rustfmt.toml": "disable_all_formatting = true\n",
-            "dockerfiles/rust.Dockerfile": "FROM scratch\n",
+            ".github/workflows/images.yml": "name: x\n",
             "crates/m/build.rs": "fn main() {}\n",
         }
         for path, content in changed.items():

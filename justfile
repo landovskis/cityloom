@@ -6,7 +6,8 @@ wasm_bindgen := `sed -n 's/^wasm-bindgen = "\(.*\)"/\1/p' crates/cityloom_editor
 default:
     @just --list
 
-# Install what building and the browser tests need (once).
+# Install what building and the browser tests need (once). rustup installs the Rust release of rust-toolchain.toml on
+# the first cargo run.
 setup:
     npm ci
     cargo install wasm-bindgen-cli --version {{wasm_bindgen}} --root .tools
@@ -24,6 +25,25 @@ setup-deploy:
 check-no-fake:
     cargo build --release -p cityloom_server
     dir=$(./scripts/target-dir.sh) && ./scripts/check-no-fake.sh "$dir/release/cityloom_server"
+
+# Build the toolchain images locally (cityloom-<rust|js|docs|e2e>:latest), or only the targets given, with landovskis/build's bake file at the commit that .github/workflows/images.yml pins and the versions CI passes (scripts/ci/image_versions.py).
+images *targets:
+    #!/usr/bin/env sh
+    set -eu
+    sha=$(sed -n 's|^ *uses: landovskis/build/\.github/workflows/images\.yml@\([0-9a-f]\{40\}\).*|\1|p' .github/workflows/images.yml)
+    [ -n "$sha" ] || { echo "no 'uses: landovskis/build/...@<sha>' line in .github/workflows/images.yml" >&2; exit 1; }
+    versions=$(./scripts/ci/image_versions.py)
+    version() { printf '%s\n' "$versions" | sed -n "s/^$1=//p"; }
+    PREFIX=cityloom- \
+    SOURCE=https://github.com/landovskis/cityloom \
+    RUST_VERSION=$(version rust) \
+    WASM_BINDGEN_VERSION=$(version wasm-bindgen) \
+    PLAYWRIGHT_VERSION=$(version playwright) \
+    RUST_WRITABLE_DIRS="target node_modules .tools" \
+    JS_WRITABLE_DIRS=node_modules \
+    DOCS_WRITABLE_DIRS=website/node_modules \
+    E2E_WRITABLE_DIRS=tests/e2e/node_modules \
+    exec docker buildx bake "https://github.com/landovskis/build.git#$sha" {{targets}}
 
 # Build the WebAssembly module into web/pkg, then the compressed copies the server sends (scripts/precompress.mjs).
 build:

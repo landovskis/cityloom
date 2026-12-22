@@ -385,14 +385,14 @@ class PageFiles(unittest.TestCase):
             with self.subTest(f):
                 self.assertTrue(pick(f).all)
 
-    def test_a_change_to_an_image_runs_every_spec(self):
-        # CI's jobs run in the toolchain images: a pull request that changes one is tested on it, browser tiers included,
-        # not first on main. Its README is documentation.
-        for f in ("dockerfiles/e2e.Dockerfile", "dockerfiles/rust.Dockerfile", "dockerfiles/docker-bake.hcl"):
+    def test_a_change_to_the_images_workflow_runs_every_spec(self):
+        # CI's jobs run in the toolchain images, built by this workflow from landovskis/build: a pull request that
+        # changes how they are built is tested on them, browser tiers included, not first on main.
+        # The Rust release is in the images' tag: a bump of rust-toolchain.toml rebuilds them and runs every spec.
+        for f in (".github/workflows/images.yml", "rust-toolchain.toml"):
             with self.subTest(f):
                 self.assertTrue(pick(f).all)
                 self.assertTrue(pick(f).browser)
-        self.assertFalse(pick("dockerfiles/README.md").browser)
 
 
 class Globs(unittest.TestCase):
@@ -555,39 +555,20 @@ class Pipelines(unittest.TestCase):
             top = self.text(name).split("\njobs:", 1)[0]
             self.assertIn('\n  RUSTC_WRAPPER: ""\n', top, name)
 
-    def test_the_rust_image_builds_through_sccache_with_small_debug_info(self):
-        image = (ROOT / "dockerfiles" / "rust.Dockerfile").read_text(encoding="utf-8")
-        for setting in (
-            "RUSTC_WRAPPER=sccache",
-            "SCCACHE_DIR=/sccache",
-            "SCCACHE_CACHE_SIZE=10G",
-            "CARGO_INCREMENTAL=0",
-            "CARGO_PROFILE_DEV_DEBUG=line-tables-only",
-            # A socket in the container's own /tmp: over TCP, containers on the host's network would share one server,
-            # which compiles in its own container's files.
-            "SCCACHE_SERVER_UDS=/tmp/sccache.sock",
-            # The server, which counts what `sccache --show-stats` reports, lasts as long as its container.
-            "SCCACHE_IDLE_TIMEOUT=0",
-        ):
-            self.assertIn(setting, image)
-
-    def test_the_rust_image_installs_sccache_with_a_cache_any_user_can_write(self):
-        # CI turns the wrapper off, so no CI build would notice a missing sccache or an unwritable cache.
-        image = (ROOT / "dockerfiles" / "rust.Dockerfile").read_text(encoding="utf-8")
-        self.assertIn("cargo install sccache --locked", image)
-        self.assertRegex(image, r'mkdir -p [^\n]*"\$SCCACHE_DIR"')
-        self.assertRegex(image, r'chmod 1777 [^\n]*"\$SCCACHE_DIR"')
-
     def test_every_documented_rust_build_mounts_the_compile_cache(self):
-        readme = (ROOT / "dockerfiles" / "README.md").read_text(encoding="utf-8")
-        runs = [
-            line
-            for line in readme.splitlines()
-            if line.startswith("docker run") and re.search(r" cityloom-(rust|e2e) ", line)
-        ]
-        self.assertTrue(runs)
-        for line in runs:
-            self.assertIn("-v cityloom-sccache:/sccache", line)
+        # The `docker run` commands of the "In containers" section of Getting started, in both languages.
+        for page in (
+            ROOT / "website" / "docs" / "getting-started.md",
+            ROOT / "website" / "i18n" / "fr-CA" / "docusaurus-plugin-content-docs" / "current" / "getting-started.md",
+        ):
+            runs = [
+                line
+                for line in page.read_text(encoding="utf-8").splitlines()
+                if line.startswith("docker run") and re.search(r" cityloom-(rust|e2e) ", line)
+            ]
+            self.assertTrue(runs, page)
+            for line in runs:
+                self.assertIn("-v cityloom-sccache:/sccache", line, page)
 
     def test_ci_yml_is_gone(self):
         self.assertFalse((self.WORKFLOWS / "ci.yml").exists())
@@ -822,26 +803,15 @@ class Pipelines(unittest.TestCase):
         self.assertIn("cancel-in-progress: true", self.text("presubmit.yml"))
         self.assertIn("cancel-in-progress: false", self.text("postsubmit.yml"))
 
-    def test_the_images_workflow_is_called_and_gives_the_tag(self):
-        # The toolchain images of dockerfiles/, which the build and test jobs run in, are tagged by what they are built
-        # from (scripts/ci/image_tag.py); the callers read the tag from this workflow's output.
+    def test_the_images_workflow_calls_the_shared_build_repository_at_a_commit(self):
+        # The toolchain images are built by landovskis/build, pinned by a full commit SHA; the callers read the tag and
+        # the registry from this workflow's outputs, which it passes on.
         images = self.text("images.yml")
         self.assertIn("workflow_call:", images)
         self.assertRegex(images, r"outputs:\s*\n\s+tag:")
-        self.assertIn("scripts/ci/image_tag.py", images)
-
-    def test_the_images_are_pushed_only_when_missing(self):
-        # GHCR is asked first; the four images are baked and pushed only when one is missing at the tag.
-        images = self.text("images.yml")
-        inspect = images.find("docker buildx imagetools inspect")
-        bake = images.find("docker buildx bake")
-        self.assertGreater(inspect, -1)
-        self.assertGreater(bake, inspect)
-        self.assertIn("--push", images[bake:])
-        bake_step = images[: bake].rsplit("- ", 1)[-1]
-        self.assertRegex(bake_step, r"if: .*missing")
-        for image in ("rust", "js", "docs", "e2e"):
-            self.assertIn(f"cityloom-{image}", images)
+        self.assertRegex(images, r"uses: landovskis/build/\.github/workflows/images\.yml@[0-9a-f]{40} # v\d+\.\d+\.\d+")
+        self.assertIn("scripts/ci/image_versions.py", images)
+        self.assertIn("prefix: cityloom-", images)
 
     # The jobs that build or test run in the toolchain images, and which image each takes: Format and the browser build
     # need Rust and Node together, which only the e2e image has.
@@ -963,13 +933,13 @@ class Pipelines(unittest.TestCase):
 
     def test_the_deploy_builds_with_the_rust_ci_tests(self):
         # CI runs on the Rust image's pinned release; the deploy and Sonar build on the runner, with the same one, read
-        # from rust.Dockerfile, so what CI tested is what ships.
+        # from rust-toolchain.toml through image_versions.py, so what CI tested is what ships.
         for workflow, job in (("postsubmit.yml", "deploy-build"), ("sonar.yml", "sonar")):
             with self.subTest(workflow):
                 text = self.jobs(workflow)[job]
                 self.assertNotIn("toolchain: stable", text)
-                self.assertIn("dockerfiles/rust.Dockerfile", text)
-                self.assertIn("toolchain: ${{ steps.rust.outputs.version }}", text)
+                self.assertIn("scripts/ci/image_versions.py", text)
+                self.assertIn("toolchain: ${{ steps.versions.outputs.rust }}", text)
 
     def test_the_images_workflow_alone_writes_packages(self):
         # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
@@ -1048,21 +1018,11 @@ class Deploy(unittest.TestCase):
                 self.assertFalse(ci_changes.behind("0" * 40, head))
                 self.assertFalse(ci_changes.behind("HEAD~1; rm -rf /", head))
 
-    def test_the_rust_image_is_an_input_and_the_other_images_are_not(self):
-        # The deploy builds with rust.Dockerfile's RUST_VERSION, so a change to it can change what ships; the other
-        # images, their workflow and their notes are only where CI builds and tests.
-        self.assertTrue(ci_changes.deploys(["dockerfiles/rust.Dockerfile"]))
-        for f in (
-            "dockerfiles/e2e.Dockerfile",
-            "dockerfiles/js.Dockerfile",
-            "dockerfiles/docs.Dockerfile",
-            "dockerfiles/docker-bake.hcl",
-            "dockerfiles/rust.Dockerfile.dockerignore",
-            "dockerfiles/README.md",
-            ".github/workflows/images.yml",
-        ):
-            with self.subTest(f):
-                self.assertFalse(ci_changes.deploys([f]))
+    def test_the_rust_toolchain_file_is_an_input_and_the_images_workflow_is_not(self):
+        # The deploy builds with the release in rust-toolchain.toml, so a change to it can change what ships; the
+        # workflow that builds the images is only where CI builds and tests.
+        self.assertTrue(ci_changes.deploys(["rust-toolchain.toml"]))
+        self.assertFalse(ci_changes.deploys([".github/workflows/images.yml"]))
 
     def test_the_design_system_sync_is_no_input(self):
         # sync-design-system.sh is run by hand to copy the brand stylesheets into web/design-system/, which is served;

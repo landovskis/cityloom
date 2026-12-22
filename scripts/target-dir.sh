@@ -3,7 +3,7 @@
 # or CARGO_TARGET_DIR), so scripts and tests that need a built binary ask here instead of assuming ./target.
 # Callers must take the answer into a variable of its own (`dir=$(./scripts/target-dir.sh)`) so that a failure stops them:
 # the status of a command substitution inside another command's arguments is lost.
-# It needs cargo only, not Node: the Rust image (dockerfiles/rust.Dockerfile) has no Node.
+# It needs cargo only, not Node: the Rust image (landovskis/build) has no Node.
 set -eu
 cd "$(dirname "$0")/.."
 command -v cargo >/dev/null || { echo "target-dir.sh: cargo is not installed" >&2; exit 1; }

@@ -37,5 +37,5 @@ cp node_modules/maplibre-gl/dist/maplibre-gl.mjs node_modules/maplibre-gl/dist/m
   node_modules/maplibre-gl/dist/maplibre-gl-worker.mjs node_modules/maplibre-gl/dist/maplibre-gl.css web/vendor/
 # The compressed copies the server sends as they are come next, from `node scripts/precompress.mjs web/pkg web/vendor`,
 # which `just build` and scripts/deploy-build.sh run after this script: it needs Node, which the Rust image
-# (dockerfiles/rust.Dockerfile) does not have. Until it runs, a copy from an earlier build is left beside a newer file;
+# (landovskis/build's rust image) does not have. Until it runs, a copy from an earlier build is left beside a newer file;
 # the server does not send a copy older than its file (static_files.rs), so it compresses that file on the fly instead.
