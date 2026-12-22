@@ -117,6 +117,7 @@ mod tests {
         let road = Road {
             edge: Edge { id: RoadId(7), from: NodeId(1), to: NodeId(2) },
             provenance: Provenance::default(),
+            against: Vec::new(),
             name: "Main".into(),
             road_type: RoadType::Local,
             zones: vec![Zone::whole(vec![])],

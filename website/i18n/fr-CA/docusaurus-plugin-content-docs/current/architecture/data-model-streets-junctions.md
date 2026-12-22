@@ -73,6 +73,7 @@ erDiagram
   Road {
     string name "jamais vide"
     RoadType road_type
+    u32 against "positions dans sa provenance"
   }
   Edge {
     u32 id "RoadId, pas un chemin OSM"
@@ -121,7 +122,11 @@ erDiagram
   qui énumère les routes (`RoadId`) qui ont la priorité.
 - `Road` (`road.rs`) : une rue entre deux nœuds, faite d’un ou de plusieurs chemins OpenStreetMap. L’importateur laisse
   de côté une route sans nom. `road_type` vaut `Motorway`, `Highway`, `Arterial`, `Collector` ou `Local`, tiré de la
-  valeur `highway` d’OSM par `RoadType::from_osm` (`road_type.rs`). `points` est l’axe de la route.
+  valeur `highway` d’OSM par `RoadType::from_osm` (`road_type.rs`). `points` est l’axe de la route. `against` nomme,
+  par leurs positions dans sa `provenance`, les chemins tracés à contresens de la route (de son extrémité `to` vers son
+  extrémité `from`), dont les étiquettes `:left` et `:right` nomment l’autre côté de la route : osm2streets fait une
+  seule route de chemins qui se rencontrent bout à bout, et la seconde chaussée d’une rue divisée va à contresens de la
+  route qu’elles deviennent. Il est vide, et n’est pas écrit, pour la plupart des routes.
 - `Edge` (`graph.rs`) : l’identifiant de la route, un `RoadId` qui n’est pas un chemin OpenStreetMap, et les nœuds
   qu’elle relie, du premier au dernier. `Network::nodes` et `Network::edges` donnent le graphe nu de `Node` et d’`Edge`.
 - `Zone` (`zone.rs`) : un tronçon d’une route qui a une seule coupe transversale. `from` est en mètres le long de la

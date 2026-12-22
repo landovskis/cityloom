@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{Edge, Lane, Point, Provenance, RoadType, Street, Zone};
+use crate::{Edge, Lane, OsmRef, Point, Provenance, RoadType, Street, Zone};
 
 /// A road of the network, by its id in it. Not an OSM way: see `WayRef`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -15,6 +15,11 @@ pub struct Road {
     pub edge: Edge,
     /// The OSM ways it was made from, each with its version when known; the key an edit is kept under.
     pub provenance: Provenance,
+    /// The ways of `provenance` drawn against the road (from `edge.to` towards `edge.from`), by their positions in
+    /// it, in order: osm2streets makes one road of ways that meet head on, and a way's `:left` and `:right` tags
+    /// name the road's other side. Empty, and not written, for a road whose ways all run with it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub against: Vec<u32>,
     pub name: String,
     /// How the road ranks, from OSM's `highway` value.
     pub road_type: RoadType,
@@ -26,6 +31,25 @@ pub struct Road {
 }
 
 impl Road {
+    /// Whether the way at position `way` of `provenance` is drawn against the road.
+    pub fn drawn_against(&self, way: u32) -> bool {
+        self.against.binary_search(&way).is_ok()
+    }
+
+    /// Makes `against` that of the road seen from its other end: every way of `provenance` that ran with it runs
+    /// against it, and the other way round.
+    pub fn turn_ways(&mut self) {
+        let turned: Vec<u32> = self
+            .provenance
+            .refs
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| matches!(r, OsmRef::Way(_)) && !self.drawn_against(*i as u32))
+            .map(|(i, _)| i as u32)
+            .collect();
+        self.against = turned;
+    }
+
     /// Whether the road was made from the way with this OSM id, whatever version of it.
     /// Whether `name` can name a road: it is there and is not blank.
     pub fn is_name(name: Option<&str>) -> bool {
@@ -90,6 +114,7 @@ mod tests {
         Road {
             edge: Edge { id: RoadId(1), from: NodeId(1), to: NodeId(2) },
             provenance: Provenance::of_ways([WayRef::with_version(5, 49), WayRef::new(7)]),
+            against: Vec::new(),
             name: "Main".into(),
             road_type: RoadType::Local,
             zones,
@@ -108,6 +133,43 @@ mod tests {
             windows: vec![],
             shape: vec![],
         }
+    }
+
+    #[test]
+    fn a_road_whose_ways_all_run_with_it_writes_no_against() {
+        let road = road_of(vec![Zone::whole(vec![lane(3.0)])]);
+        let json = serde_json::to_value(&road).unwrap();
+        assert!(json.get("against").is_none(), "{json}");
+        assert!(!road.drawn_against(0) && !road.drawn_against(1));
+    }
+
+    #[test]
+    fn a_way_drawn_against_its_road_is_kept_by_its_position() {
+        let mut road = road_of(vec![Zone::whole(vec![lane(3.0)])]);
+        road.against = vec![1];
+        let json = serde_json::to_value(&road).unwrap();
+        assert_eq!(json["against"], serde_json::json!([1]));
+        let back: Road = serde_json::from_value(json).unwrap();
+        assert_eq!(back, road);
+        assert!(!back.drawn_against(0) && back.drawn_against(1));
+    }
+
+    #[test]
+    fn turning_a_road_turns_every_one_of_its_ways() {
+        let mut road = road_of(vec![Zone::whole(vec![lane(3.0)])]);
+        road.against = vec![1];
+        road.turn_ways();
+        assert_eq!(road.against, [0]);
+        road.turn_ways();
+        assert_eq!(road.against, [1], "turned twice, as it was");
+    }
+
+    #[test]
+    fn turning_counts_only_the_ways_of_the_provenance() {
+        let mut road = road_of(vec![Zone::whole(vec![lane(3.0)])]);
+        road.provenance.refs.insert(1, crate::NodeRef::new(9).into());
+        road.turn_ways();
+        assert_eq!(road.against, [0, 2], "the node at position 1 runs no way");
     }
 
     #[test]

@@ -134,6 +134,7 @@ fn joined(pieces: Vec<Road>) -> Road {
     let mut points: Vec<Point> = Vec::new();
     let mut zones: Vec<Zone> = Vec::with_capacity(pieces.len());
     let mut provenance = Provenance::default();
+    let mut against: Vec<u32> = Vec::new();
     let mut length = 0.0;
     for piece in pieces {
         let mut line = piece.points.as_slice();
@@ -160,6 +161,8 @@ fn joined(pieces: Vec<Road>) -> Road {
                 i as u32
             })
             .collect();
+        // a way two pieces share runs the same way along both, each turned as the run needs
+        against.extend(piece.against.iter().filter_map(|&w| at.get(w as usize).copied()));
         let mut zone = piece.zones.into_iter().next().expect("a piece has one zone");
         for lane in &mut zone.lanes {
             lane.ways = lane.ways.iter().filter_map(|&w| at.get(w as usize).copied()).collect();
@@ -181,7 +184,9 @@ fn joined(pieces: Vec<Road>) -> Road {
             _ => zones.push(Zone { from: Coordinate::new(from), ..zone }),
         }
     }
-    Road { edge, provenance, name, road_type, zones, points }
+    against.sort_unstable();
+    against.dedup();
+    Road { edge, provenance, against, name, road_type, zones, points }
 }
 
 /// Whether two zones' lanes are the same across the road, lane by lane; see `Lane::same_section`.
@@ -228,6 +233,7 @@ mod tests {
         Road {
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(id as i64 * 10, id as i32 + 50)]),
+            against: Vec::new(),
             name: name.into(),
             road_type: RoadType::Local,
             zones: vec![Zone { speed_kmh: speed, ..Zone::whole(lanes) }],
@@ -314,6 +320,24 @@ mod tests {
         assert_eq!(m.zones[1].from.metres(), 100.0);
         let seen: Vec<(LaneKind, Direction)> = m.zones[1].lanes.iter().map(|l| (l.kind, l.direction)).collect();
         assert_eq!(seen, [(LaneKind::Driving, Direction::Backward), (LaneKind::Driving, Direction::Forward), (LaneKind::Sidewalk, Direction::Backward)]);
+    }
+
+    #[test]
+    fn the_way_of_a_piece_drawn_the_other_way_is_drawn_against_the_merged_road() {
+        let mut net = block();
+        net.roads[1] = two_way(11, "Main", 3, 2, &[(250.0, 0.0), (100.0, 0.0)], driving(2), Some(40));
+        merge_blocks(&mut net, &through(&[2]));
+        let m = main_roads(&net)[0];
+        assert_eq!(m.provenance.ways().map(|w| w.id).collect::<Vec<_>>(), [100, 110]);
+        assert_eq!(m.against, [1]);
+    }
+
+    #[test]
+    fn a_way_drawn_against_its_piece_keeps_its_direction_in_the_merged_road() {
+        let mut net = block();
+        net.roads[1].against = vec![0];
+        merge_blocks(&mut net, &through(&[2]));
+        assert_eq!(main_roads(&net)[0].against, [1]);
     }
 
     #[test]
