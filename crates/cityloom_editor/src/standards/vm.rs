@@ -401,6 +401,9 @@ impl StandardsVm {
         }
         // A copy kept elsewhere (another browser's, or of a profile removed here) is added to the person's profiles
         // before another choice replaces it, so its figures are never lost; where it cannot be, nothing is chosen.
+        if id.is_some_and(|id| shipped(id).is_none() && self.store.get(id).is_none()) {
+            return Err(Refusal::Unknown);
+        }
         if let Some(copy) = self.foreign_copy() {
             let id = self.add_foreign(&copy)?;
             let name = self.store.get(&id).map_or(copy.name, |p| p.name);
@@ -459,8 +462,6 @@ impl StandardsVm {
         }
     }
 
-    /// Tries `attempt` with `from` named as a copy, in the page's language (the first of "(copy)", "(copy 2)", … that is
-    /// not taken), the name cut where the whole would be longer than a name may be.
     /// Adds the project's copy kept elsewhere to the person's profiles, named as a copy is where its name is taken, with
     /// its uid. The new profile's id.
     fn add_foreign(&self, copy: &OwnCopy) -> Result<String, Refusal> {
@@ -468,6 +469,8 @@ impl StandardsVm {
         if self.store.list().iter().any(|p| p.name.to_lowercase() == copy.name.to_lowercase()) { self.first_free(&copy.name, add) } else { add(&copy.name) }
     }
 
+    /// Tries `attempt` with `from` named as a copy, in the page's language (the first of "(copy)", "(copy 2)", … that is
+    /// not taken), the name cut where the whole would be longer than a name may be.
     fn first_free(&self, from: &str, attempt: impl Fn(&str) -> Result<String, Refusal>) -> Result<String, Refusal> {
         let named = |n: usize| {
             let with = |name: &str| {

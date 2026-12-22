@@ -1162,6 +1162,15 @@ mod project_choice {
     }
 
     #[test]
+    fn a_choice_of_no_such_profile_adds_nothing() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        foreign(&root, "p1", "City of Y");
+        assert!(!open(&root, "p1", false).vm.select(Some("s9")));
+        assert!(StandardsStore::new(root.clone()).list().is_empty());
+    }
+
+    #[test]
     fn a_legacy_project_keeps_the_profile_it_shows() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();
