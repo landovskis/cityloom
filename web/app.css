@@ -1597,6 +1597,9 @@ details.src ul {
 .osm-tags dt {
   font-weight: 600;
 }
+.osm-tags-label {
+  margin: 4px 0 0;
+}
 .osm-tags dd {
   margin: 0 0 4px;
 }
@@ -1604,6 +1607,13 @@ details.src ul {
   margin: 4px 0 0;
   padding: 0;
   list-style: none;
+}
+@media (any-pointer: coarse) {
+  .osm-way a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 /* Guided design goals (#72): the picker and the checks that bear on the chosen goal. Marked by an edge and by words,

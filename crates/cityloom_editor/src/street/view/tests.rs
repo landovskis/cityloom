@@ -3429,6 +3429,16 @@ fn sourced_street(locale: Locale, tags: Option<&[(&str, &str)]>, edit: impl FnOn
     (StreetVm::new(ports, crate::i18n_for(locale), Editor::from_street(&street, &street, 0), Some(binding)), uid)
 }
 
+/// The piece of a street kept before sources were, on a page that is `read_only` or not.
+fn saved_before_street(locale: Locale, read_only: bool) -> (Rc<StreetVm>, u32) {
+    let mut street = Editor::new(0).snapshot();
+    street.pieces_sourced = false;
+    let uid = street.segments[0].uid;
+    let (ports, ..) = crate::shared::ports::test_ports();
+    let storage = project_storage(read_only);
+    (StreetVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::i18n_for(locale), Editor::from_street(&street, &street, 0), None), uid)
+}
+
 fn osm_html(s: &Rc<StreetVm>, uid: u32) -> String {
     let w = SheetWatch::new(s.clone());
     street_html(|| crate::street::view::osm_source::osm_source_section(w, uid))
@@ -3451,6 +3461,47 @@ fn it_links_each_way_to_openstreetmap_in_a_new_tab() {
     assert!(h.contains("href=\"https://www.openstreetmap.org/way/7\""), "{h}");
     assert!(h.contains("target=\"_blank\"") && h.contains("rel=\"noopener noreferrer\""), "{h}");
     assert!(h.contains("Way 7 (v3)"), "{h}");
+}
+
+#[test]
+fn a_way_link_s_name_says_what_is_shown_and_that_it_opens_openstreetmap_in_a_new_tab() {
+    let (s, uid) = sourced_street(Locale::En, None, |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains("aria-label=\"Way 7 (v3) on OpenStreetMap (opens in a new tab)\""), "{h}");
+    let (s, uid) = sourced_street(Locale::FrCa, None, |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains("aria-label=\"Chemin 7 (v3) dans OpenStreetMap (s’ouvre dans un nouvel onglet)\""), "{h}");
+}
+
+#[test]
+fn the_deciding_tags_have_a_visible_label_and_the_rest_are_the_other_tags() {
+    let (s, uid) = sourced_street(Locale::En, Some(&[("highway", "residential"), ("name", "Main")]), |street| {
+        read_at_the_right(street, cityloom_model::LaneKind::Driving, cityloom_model::Direction::Forward, false)
+    });
+    let h = osm_html(&s, uid);
+    let id = format!("osm-{uid}-way-7");
+    let label = h.split("<p ").find(|p| p.starts_with(&format!("id=\"{id}\""))).expect("the label");
+    assert!(label.split("</p>").next().unwrap().ends_with(">Tags that decided this piece"), "{h}");
+    assert!(h.contains(&format!("aria-labelledby=\"{id}\"")), "{h}");
+    assert!(h.contains(">Other tags</summary>") && !h.contains("All tags"), "{h}");
+    let (s, uid) = sourced_street(Locale::FrCa, Some(&[("name", "Main")]), |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains(">Autres étiquettes</summary>"), "{h}");
+}
+
+#[test]
+fn only_a_page_that_can_be_edited_offers_start_over_for_a_source_not_kept() {
+    for (locale, note, start_over) in [
+        (Locale::En, "was saved before OpenStreetMap sources were kept", "Start over reads the street again."),
+        (Locale::FrCa, "avant que les sources", "Recommencer relit la rue."),
+    ] {
+        let (s, uid) = saved_before_street(locale, false);
+        let h = osm_html(&s, uid);
+        assert!(h.contains(note) && h.contains(start_over), "{h}");
+        let (s, uid) = saved_before_street(locale, true);
+        let h = osm_html(&s, uid);
+        assert!(h.contains(note) && !h.contains(start_over), "{h}");
+    }
 }
 
 #[test]

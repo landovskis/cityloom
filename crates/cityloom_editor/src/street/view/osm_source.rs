@@ -35,7 +35,7 @@ pub fn osm_source_section(w: SheetWatch, uid: u32) -> impl IntoView {
                     view! {
                         <details class="src osm-src">
                             <summary>{summary}</summary>
-                            {move || source.get().map(|s| body(w, s))}
+                            {move || source.get().map(|s| body(w, uid, s))}
                         </details>
                     }
                 })
@@ -49,21 +49,25 @@ fn text(w: SheetWatch, key: &str) -> String {
 }
 
 /// What opening the disclosure shows.
-fn body(w: SheetWatch, source: OsmSource) -> AnyView {
+fn body(w: SheetWatch, uid: u32, source: OsmSource) -> AnyView {
     match source {
         OsmSource::Added => view! { <p>{text(w, "osm-added-note")}</p> }.into_any(),
-        OsmSource::SavedBefore => view! { <p>{text(w, "osm-saved-before-note")}</p> }.into_any(),
-        OsmSource::AsRead(read) => read_view(w, read, false).into_any(),
+        OsmSource::SavedBefore => {
+            // Start over is not offered on a page that is read-only
+            let start_over = (!w.read_only()).then(|| format!(" {}", text(w, "osm-saved-before-start-over")));
+            view! { <p>{text(w, "osm-saved-before-note")}{start_over}</p> }.into_any()
+        }
+        OsmSource::AsRead(read) => read_view(w, uid, read, false).into_any(),
         OsmSource::Edited { was, read } => {
             let line = w.i18n().tr("osm-edited-was", &Args::new().str("was", say(&w.i18n(), w.units(), &was)));
-            view! { <p>{line}</p>{read_view(w, read, true)} }.into_any()
+            view! { <p>{line}</p>{read_view(w, uid, read, true)} }.into_any()
         }
     }
 }
 
 /// How the piece was read: its width, then the ways and tracks it came from. Over the ways of an `edited`
 /// piece, a line says that their tags describe it as it was read, not as it is.
-fn read_view(w: SheetWatch, read: Read, edited: bool) -> impl IntoView {
+fn read_view(w: SheetWatch, uid: u32, read: Read, edited: bool) -> impl IntoView {
     let i18n = w.i18n();
     let width = match &read.width {
         WidthRead::Tagged { key, value } => Some(i18n.tr("osm-width-tagged", &Args::new().str("key", key.clone()).str("value", value.clone()))),
@@ -74,8 +78,8 @@ fn read_view(w: SheetWatch, read: Read, edited: bool) -> impl IntoView {
         let said = Said::new("osm-width-fitted").with("read", Arg::Length(read_mm)).with("width", Arg::Length(width_mm));
         view! { <p>{say(&i18n, w.units(), &said)}</p> }
     });
-    let ways = read.ways.into_iter().map(|way| way_view(w, way, false)).collect_view();
-    let tracks = read.tracks.into_iter().map(|way| way_view(w, way, true)).collect_view();
+    let ways = read.ways.into_iter().map(|way| way_view(w, uid, way, false)).collect_view();
+    let tracks = read.tracks.into_iter().map(|way| way_view(w, uid, way, true)).collect_view();
     view! {
         {width.map(|width| view! { <p>{width}</p> })}
         {fitted}
@@ -87,7 +91,7 @@ fn read_view(w: SheetWatch, read: Read, edited: bool) -> impl IntoView {
 
 /// A way the piece was read from: a link to it on OpenStreetMap, then what is known of its tags. `track` is a way
 /// mapped beside the road.
-fn way_view(w: SheetWatch, way: WayShown, track: bool) -> impl IntoView {
+fn way_view(w: SheetWatch, uid: u32, way: WayShown, track: bool) -> impl IntoView {
     let i18n = w.i18n();
     let id = way.id.to_string();
     let (key, args) = match (track, way.version) {
@@ -98,19 +102,30 @@ fn way_view(w: SheetWatch, way: WayShown, track: bool) -> impl IntoView {
     };
     let tags = match way.tags {
         None => view! { <p>{text(w, "osm-tags-not-kept")}</p> }.into_any(),
-        Some(tags) => tags_view(w, tags).into_any(),
+        Some(tags) => {
+            // the piece's and the way's own, so that each list is named by its own label
+            let label = format!("osm-{uid}-{}-{}", if track { "track" } else { "way" }, way.id);
+            tags_view(w, tags, label).into_any()
+        }
     };
+    let shown = i18n.tr(key, &args);
+    let name = i18n.tr("osm-way-open", &Args::new().str("way", shown.clone()));
     view! {
         <div class="osm-way">
-            <p><a href=way.url target="_blank" rel="noopener noreferrer">{i18n.tr(key, &args)}</a></p>
+            <p><a href=way.url target="_blank" rel="noopener noreferrer" aria-label=name>{shown}</a></p>
             {tags}
         </div>
     }
 }
 
-fn tags_view(w: SheetWatch, tags: WayTags) -> impl IntoView {
+fn tags_view(w: SheetWatch, tags: WayTags, label: String) -> impl IntoView {
     let i18n = w.i18n();
-    let deciding = (!tags.deciding.is_empty()).then(|| view! { <dl class="osm-tags" aria-label=text(w, "osm-deciding-tags")>{pairs(tags.deciding)}</dl> });
+    let deciding = (!tags.deciding.is_empty()).then(|| {
+        view! {
+            <p class="osm-tags-label" id=label.clone()>{text(w, "osm-deciding-tags")}</p>
+            <dl class="osm-tags" aria-labelledby=label>{pairs(tags.deciding)}</dl>
+        }
+    });
     let rewrite = |r| {
         let (key, tag) = match r {
             Rewrite::SidewalkSeparate { key } => ("osm-rewrite-sidewalk-separate", key),
@@ -123,7 +138,7 @@ fn tags_view(w: SheetWatch, tags: WayTags) -> impl IntoView {
     let others = (!tags.others.is_empty()).then(|| {
         view! {
             <details class="src">
-                <summary>{text(w, "osm-all-tags")}</summary>
+                <summary>{text(w, "osm-other-tags")}</summary>
                 <dl class="osm-tags">{pairs(tags.others)}</dl>
             </details>
         }
