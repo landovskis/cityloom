@@ -84,11 +84,16 @@ mod tests {
     use crate::city::binding::{CityBinding, Place};
     use crate::city::store::CityStore;
     use crate::junction::model::Junction;
+    use crate::junction::model::{ALL_WAY_STOP, SIGNAL};
     use crate::junction::vm::JunctionVm;
-    use crate::shared::claims::{ClaimKey, ClaimKind, ClaimsHost};
+    use crate::shared::claims::{ClaimKey, ClaimKind, ClaimsHost, with_meets};
+    use crate::shared::claims_page::SETTLE_MS;
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{ManualScheduler, MemoryStorage, Ports, RecordingAnnouncer, Storage, test_ports, test_ports_with_time};
+    use crate::shared::scenarios::ScenarioHost;
     use crate::shared::scoped::ScopedStorage;
+    use crate::sync::hub;
+    use crate::sync::model::{Change, Origin};
 
     struct Rig {
         vm: Rc<JunctionVm>,
@@ -117,19 +122,28 @@ mod tests {
         open(r.storage.clone(), Ports { storage, ..ports }, said, time)
     }
 
-    fn chosen(vm: &JunctionVm) -> Vec<ClaimKey> {
-        vm.shown().chosen.into_iter().map(|(c, _)| c.key).collect()
+    fn chosen(vm: &JunctionVm) -> Vec<ClaimKind> {
+        vm.shown().chosen.into_iter().map(|(c, _)| c.key.kind).collect()
     }
 
-    /// Every corner tightened to 3 m and a crossing taken away: the corners and the crossings change.
-    fn tighten(r: &Rig) {
+    /// The chosen claims as the page says them.
+    fn words(vm: &JunctionVm) -> Vec<String> {
+        vm.shown().chosen.iter().map(|(c, _)| crate::shared::said::say_now(&vm.i18n, vm.units_now(), &with_meets(c))).collect()
+    }
+
+    /// Every corner tightened to 3 m, then the control changed: two claims, the control first, then the corners.
+    /// Returns how many edits it made, each a step Undo takes back.
+    fn tighten(r: &Rig) -> usize {
         let uids: Vec<u32> = r.vm.read(|j| j.current().arms.iter().map(|a| a.uid).collect());
         for uid in &uids {
             assert!(r.vm.apply(|j| j.set_corner(*uid, 3_000)));
         }
+        let other = if r.vm.read(|j| j.current().control) == ALL_WAY_STOP { SIGNAL } else { ALL_WAY_STOP };
+        assert!(r.vm.apply(|j| j.set_control(other)));
         r.vm.flush();
-        r.time.advance(1_000);
+        r.time.advance(SETTLE_MS);
         r.said.take();
+        uids.len() + 1
     }
 
     #[test]
@@ -142,11 +156,63 @@ mod tests {
     fn a_tightened_junction_is_claimed_on_the_junction_page() {
         let r = rig();
         tighten(&r);
-        let keys = chosen(&r.vm);
-        assert!(keys.iter().any(|k| k.kind == ClaimKind::Corners), "{keys:?}");
-        let words = super::claims_page_words(&r.vm);
-        assert!(words.iter().any(|w| w.contains("corners tightened")), "{words:?}");
+        assert_eq!(chosen(&r.vm), [ClaimKind::Corners, ClaimKind::Control], "most telling first: corners, then control");
+        let words = words(&r.vm);
+        assert!(words[0].contains("corners tightened"), "{words:?}");
+        assert!(words[1].starts_with("Control: "), "{words:?}");
         assert_eq!(r.binding.claims(None), None, "showing the default writes nothing");
+    }
+
+    #[test]
+    fn dropping_choosing_and_moving_are_kept_and_said() {
+        let r = rig();
+        tighten(&r);
+        let (corners, control) = (ClaimKey::of(ClaimKind::Corners), ClaimKey::of(ClaimKind::Control));
+        assert!(r.vm.move_claim(control, -1));
+        assert_eq!(chosen(&r.vm), [ClaimKind::Control, ClaimKind::Corners]);
+        assert!(r.said.take()[0].starts_with("Control: "), "the claim moved is said");
+        assert!(r.vm.drop_claim(corners));
+        assert_eq!(chosen(&r.vm), [ClaimKind::Control]);
+        assert!(r.said.take()[0].starts_with("Dropped: "));
+        assert_eq!(r.vm.shown().rest.iter().map(|c| c.key).collect::<Vec<_>>(), [corners], "a dropped claim is offered again");
+        assert!(r.vm.choose(corners));
+        assert!(r.said.take()[0].starts_with("Chosen: "));
+        assert_eq!(chosen(&r.vm), [ClaimKind::Control, ClaimKind::Corners], "chosen again, at the end");
+        let again = reopened(&r);
+        assert_eq!(chosen(&again.vm), [ClaimKind::Control, ClaimKind::Corners], "kept in the order the advocate gave");
+    }
+
+    #[test]
+    fn each_scenario_has_its_own_claims() {
+        let r = rig();
+        tighten(&r);
+        assert!(r.vm.drop_claim(ClaimKey::of(ClaimKind::Control)));
+        assert!(r.vm.create_scenario("Tight corners"));
+        let id = r.vm.scenario_state().active_now();
+        assert!(id.is_some());
+        assert_eq!(chosen(&r.vm), [ClaimKind::Corners, ClaimKind::Control], "a new scenario, a copy of the design, starts with none chosen");
+        assert!(r.vm.drop_claim(ClaimKey::of(ClaimKind::Corners)));
+        assert!(r.vm.switch_scenario(None));
+        assert_eq!(chosen(&r.vm), [ClaimKind::Corners], "the baseline keeps its own");
+        assert!(r.vm.switch_scenario(id));
+        assert_eq!(chosen(&r.vm), [ClaimKind::Control], "and the scenario its own");
+    }
+
+    #[test]
+    fn a_choice_changed_on_another_device_is_read_on_the_sync() {
+        hub::reset();
+        let r = rig();
+        r.vm.watch_sync();
+        tighten(&r);
+        assert!(r.vm.drop_claim(ClaimKey::of(ClaimKind::Control)));
+        let mut elsewhere = crate::shared::claims::Choice::from_shown(&r.vm.shown());
+        elsewhere.chosen[0].note = "From the other laptop".into();
+        assert!(r.binding.keep_claims(None, Some(elsewhere)));
+        r.said.take();
+        hub::publish(&[Change { id: r.binding.record().unwrap(), origin: Origin::Remote }]);
+        let shown = r.vm.shown();
+        assert_eq!(shown.chosen.len(), 1);
+        assert_eq!(shown.chosen[0].1, "From the other laptop", "the choice alone changed, and is read");
     }
 
     #[test]
@@ -164,22 +230,21 @@ mod tests {
     #[test]
     fn an_edit_that_ends_a_claim_hides_it_and_undo_brings_it_back() {
         let r = rig();
-        tighten(&r);
-        let corners = ClaimKey::of(ClaimKind::Corners);
+        let steps = tighten(&r);
+        let (corners, control) = (ClaimKey::of(ClaimKind::Corners), ClaimKey::of(ClaimKind::Control));
         assert!(r.vm.set_note(corners, "Tighter"));
         let kept = r.binding.claims(None);
         r.said.take();
-        let steps = r.vm.read(|j| j.current().arms.len());
         for _ in 0..steps {
             assert!(r.vm.undo());
         }
-        assert_eq!(r.vm.shown().hidden, [corners]);
+        assert_eq!(r.vm.shown().hidden, [corners, control]);
         r.said.take();
-        r.time.advance(crate::shared::claims_page::SETTLE_MS);
-        assert_eq!(r.said.take(), ["A chosen claim no longer holds and is hidden."]);
+        r.time.advance(SETTLE_MS);
+        assert_eq!(r.said.take(), ["2 chosen claims no longer hold and are hidden."], "said once, when the undos settle");
         assert!(r.vm.redo());
         r.said.take();
-        r.time.advance(crate::shared::claims_page::SETTLE_MS);
+        r.time.advance(SETTLE_MS);
         assert_eq!(r.said.take(), ["A hidden claim holds again and is shown."]);
         r.vm.flush();
         assert_eq!(r.binding.claims(None), kept, "the choice is unchanged throughout");
@@ -203,11 +268,12 @@ mod tests {
         let binding = CityBinding { store, place: Place::Junction(node) };
         let vm = JunctionVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), junction, Some(binding.clone()));
         let corners = ClaimKey::of(ClaimKind::Corners);
-        assert!(chosen(&vm).contains(&corners), "the claims can be read");
+        assert!(chosen(&vm).contains(&ClaimKind::Corners), "the claims can be read");
         let before = root.recall("cityloom-edits@p1");
         let refused = "This design is open read-only: nothing can be changed.";
+        assert!(!vm.drop_claim(corners) && said.take() == [refused], "drop");
         let actions: [(&str, &dyn Fn() -> bool); 3] =
-            [("drop", &|| vm.drop_claim(corners)), ("move", &|| vm.move_claim(corners, 1)), ("note", &|| vm.set_note(corners, "Tighter"))];
+            [("choose", &|| vm.choose(corners)), ("move", &|| vm.move_claim(corners, 1)), ("note", &|| vm.set_note(corners, "Tighter"))];
         for (what, action) in actions {
             assert!(!action(), "{what}");
             assert_eq!(said.take(), [refused], "{what}");
@@ -223,7 +289,7 @@ mod tests {
         assert!(vm.apply(|j| j.set_corner(uids[0], 3_000)));
         assert_eq!(vm.shown(), Default::default(), "no Before, no claim");
         said.take();
-        time.advance(crate::shared::claims_page::SETTLE_MS);
+        time.advance(SETTLE_MS);
         assert_eq!(said.take(), Vec::<String>::new(), "and nothing to settle");
         assert!(!vm.choose(ClaimKey::of(ClaimKind::Corners)));
     }
@@ -234,11 +300,8 @@ mod tests {
         let node = store.open().view(0).nodes.iter().find(|n| !n.junction).map(|n| n.uid).expect("the sample city has a meeting that is no junction");
         let binding = CityBinding { store, place: Place::Junction(node) };
         assert!(binding.junction_editor_today().is_none(), "a meeting the editor cannot draw has no Before to claim against");
+        let (ports, ..) = test_ports();
+        let vm = JunctionVm::new(ports, crate::i18n_for(Locale::En), Junction::new(0), Some(binding));
+        assert_eq!(vm.shown(), Default::default(), "so its page offers nothing");
     }
-}
-
-#[cfg(test)]
-fn claims_page_words(vm: &JunctionVm) -> Vec<String> {
-    use crate::shared::claims::{ClaimsHost, with_meets};
-    vm.shown().chosen.iter().map(|(c, _)| crate::shared::said::say_now(&vm.i18n, vm.units_now(), &with_meets(c))).collect()
 }
