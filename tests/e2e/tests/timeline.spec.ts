@@ -143,6 +143,8 @@ test.describe("the timeline page", () => {
     await page.goto("/");
     await page.getByRole("link", { name: "Timeline of First project" }).click();
     await expect(page).toHaveURL(/timeline\.html\?project=first$/);
+    // The menu's button is in the page's markup: it answers once the shell has bound it, which names it.
+    await expect(page.locator("#account-btn")).toHaveAccessibleName("Settings");
     await page.locator("#account-btn").click();
     await page.locator('[data-lang="fr-CA"]').click();
     await expect(page.locator("h1")).toHaveText("Chronologie de First project");
