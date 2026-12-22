@@ -1,4 +1,4 @@
-//! The PDF writer: Letter pages, Noto Sans, greedy word wrapping, and a structure tree (Document > H / P / Table).
+//! The PDF writer: Letter pages, Noto Sans, greedy word wrapping, and a structure tree (Document > H / P / Table / L).
 
 use std::collections::VecDeque;
 use std::num::NonZeroU16;
@@ -13,7 +13,7 @@ use krilla::outline::{Outline, OutlineNode};
 use krilla::page::PageSettings;
 use krilla::paint::{Fill, Stroke};
 use krilla::surface::Surface;
-use krilla::tagging::{ContentTag, Node, SpanTag, TableHeaderScope, Tag, TagGroup, TagTree};
+use krilla::tagging::{ContentTag, ListNumbering, Node, SpanTag, TableHeaderScope, Tag, TagGroup, TagTree};
 use krilla::text::{Font, TextDirection};
 use krilla::{Document, SerializeSettings};
 use wasm_bindgen::prelude::*;
@@ -31,6 +31,11 @@ const HALF: f32 = (PAGE_W - 2.0 * MARGIN - FIGURE_GAP) / 2.0;
 const FIGURE_GAP: f32 = 12.0;
 const CAPTION: f32 = 10.0;
 const NOTE: f32 = 8.0;
+/// How far a list item's text stands from the margin, its bullet before it.
+const INDENT: f32 = 14.0;
+/// The space between two items of a list.
+const ITEM_GAP: f32 = 2.0;
+const BULLET: &str = "•";
 /// The thinnest stroke a figure is drawn with, in points.
 const HAIRLINE: f32 = 0.25;
 
@@ -158,6 +163,53 @@ impl Pen<'_, '_> {
         self.y += GAP;
         let rest = (fit < lines.len() && fit > 0).then(|| lines[fit..].join("\n"));
         ((!drawn.is_empty()).then(|| Node::Group(TagGroup::with_children(Tag::P, drawn))), rest)
+    }
+
+    /// A bulleted list, its items as far as the page holds them: an item that does not fit goes on with its lines left,
+    /// without its bullet (`continues`: the first item is such a rest). The items left come back with whether the
+    /// first of them goes on.
+    fn list(&mut self, items: &[String], continues: bool) -> (Option<Node>, Option<(Vec<String>, bool)>) {
+        let step = BODY * LEADING;
+        let mut children = vec![];
+        let mut rest = None;
+        for (i, item) in items.iter().enumerate() {
+            let mut lines = wrap(self.regular, item, BODY, PAGE_W - 2.0 * MARGIN - INDENT);
+            if lines.is_empty() {
+                // an item with no words still is an item: it holds one space, as an empty table cell does
+                lines.push(" ".to_string());
+            }
+            let room = ((self.bottom() - self.y - BODY) / step).floor() + 1.0;
+            let fit = if room < 1.0 { 0 } else { (room as usize).min(lines.len()) };
+            if fit == 0 {
+                rest = Some((items[i..].to_vec(), continues && i == 0));
+                break;
+            }
+            let top = self.y;
+            let mut li = vec![];
+            if !(continues && i == 0) {
+                let label = self.lines(&[BULLET.to_string()], MARGIN, BODY, false);
+                if !label.is_empty() {
+                    li.push(Node::Group(TagGroup::with_children(Tag::Lbl, label)));
+                }
+                self.y = top;
+            }
+            let body = self.lines(&lines[..fit], MARGIN + INDENT, BODY, false);
+            if !body.is_empty() {
+                li.push(Node::Group(TagGroup::with_children(Tag::LBody, body)));
+            }
+            if !li.is_empty() {
+                children.push(Node::Group(TagGroup::with_children(Tag::LI, li)));
+            }
+            self.y += ITEM_GAP;
+            if fit < lines.len() {
+                let mut left = vec![lines[fit..].join("\n")];
+                left.extend_from_slice(&items[i + 1..]);
+                rest = Some((left, true));
+                break;
+            }
+        }
+        self.y += GAP;
+        ((!children.is_empty()).then(|| Node::Group(TagGroup::with_children(Tag::L(ListNumbering::Disc), children))), rest)
     }
 
     /// One or two figures side by side, each in half the text width with its caption above and its note below.
@@ -340,6 +392,7 @@ pub fn write_pdf(data: &ReportData, regular: &[u8], bold: &[u8]) -> Result<Vec<u
                 .map(|block| match block {
                     Block::Heading { level, text } => Block::Heading { level: *level, text: clean(text) },
                     Block::Paragraph { text } => Block::Paragraph { text: clean(text) },
+                    Block::List { items } => Block::List { items: items.iter().map(|i| clean(i)).collect() },
                     Block::Table { caption, head, rows } => Block::Table {
                         caption: clean(caption),
                         head: head.iter().map(|c| clean(c)).collect(),
@@ -359,14 +412,15 @@ pub fn write_pdf(data: &ReportData, regular: &[u8], bold: &[u8]) -> Result<Vec<u
     let mut index = 0;
     for blocks in &pages {
         // A logical page that does not fit goes on to further pages: paragraphs and tables continue, so nothing is cut.
-        let mut queue: VecDeque<Block> = blocks.iter().cloned().collect();
+        // each block with whether it goes on from the page before: only a list's first item draws no bullet then
+        let mut queue: VecDeque<(Block, bool)> = blocks.iter().cloned().map(|b| (b, false)).collect();
         let mut first = true;
         while first || !queue.is_empty() {
             first = false;
             let mut page = document.start_page_with(size.clone());
             let mut surface = page.surface();
             let mut pen = Pen { surface: &mut surface, regular: &regular, bold: &bold, y: MARGIN, cut: false };
-            while let Some(block) = queue.pop_front() {
+            while let Some((block, continues)) = queue.pop_front() {
                 let mut rest = None;
                 let node = match &block {
                     Block::Heading { level, text } => {
@@ -387,12 +441,17 @@ pub fn write_pdf(data: &ReportData, regular: &[u8], bold: &[u8]) -> Result<Vec<u
                     }
                     Block::Paragraph { text } => {
                         let (node, left) = pen.paragraph(text);
-                        rest = left.map(|text| Block::Paragraph { text });
+                        rest = left.map(|text| (Block::Paragraph { text }, false));
+                        node
+                    }
+                    Block::List { items } => {
+                        let (node, left) = pen.list(items, continues);
+                        rest = left.map(|(items, goes_on)| (Block::List { items }, goes_on));
                         node
                     }
                     Block::Table { caption, head, rows } => {
                         let (node, left) = pen.table(caption, head, rows);
-                        rest = left;
+                        rest = left.map(|b| (b, false));
                         node
                     }
                     Block::Figures { items } => {

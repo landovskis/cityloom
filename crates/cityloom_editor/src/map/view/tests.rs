@@ -1034,6 +1034,7 @@ mod report {
         page.iter()
             .flat_map(|b| match b {
                 Block::Heading { text, .. } | Block::Paragraph { text } => vec![text.clone()],
+                Block::List { items } => items.clone(),
                 Block::Table { caption, head, rows } => {
                     let mut v = vec![caption.clone()];
                     v.extend(head.clone());
