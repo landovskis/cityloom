@@ -154,7 +154,7 @@ RESOLVED_CHECKS = (
     "sonar-project.properties",
     "crates/*/src/**/*_guard.rs",
     "crates/*/build.rs",
-    "dockerfiles/**",
+    ".github/workflows/images.yml",
     "**/.cargo/**",
     "**/.prettierignore",
     "**/rust-toolchain*",

@@ -122,7 +122,7 @@ mod tests {
             zones: vec![Zone::whole(vec![])],
             points: vec![],
         };
-        let net = Network { left_hand: false, junctions: vec![junction(1), junction(2)], roads: vec![road], corridors: vec![] };
+        let net = Network { ways: Vec::new(), left_hand: false, junctions: vec![junction(1), junction(2)], roads: vec![road], corridors: vec![] };
         assert_eq!(net.nodes(), [Node { id: NodeId(1) }, Node { id: NodeId(2) }]);
         assert_eq!(net.edges(), [edge(7, 1, 2)]);
     }

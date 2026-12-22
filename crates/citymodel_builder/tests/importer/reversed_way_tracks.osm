@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6">
+<!-- One street drawn as two ways that meet head on at node 2 (100 runs east, 200 west), so osm2streets reads them as one road; each way has a two-way track mapped apart on each side (9001 and 9003 north, 9002 and 9004 south). -->
+<node id="1" lat="45.5" lon="-73.6000"/>
+<node id="2" lat="45.5" lon="-73.5980"/>
+<node id="3" lat="45.5" lon="-73.5960"/>
+<way id="100"><nd ref="1"/><nd ref="2"/><tag k="highway" v="tertiary"/><tag k="lanes" v="2"/><tag k="sidewalk:both" v="no"/><tag k="cycleway:both" v="separate"/><tag k="name" v="drawn both ways"/></way>
+<way id="200"><nd ref="3"/><nd ref="2"/><tag k="highway" v="tertiary"/><tag k="lanes" v="2"/><tag k="sidewalk:both" v="no"/><tag k="cycleway:both" v="separate"/><tag k="name" v="drawn both ways"/></way>
+<node id="11" lat="45.50009" lon="-73.59995"/>
+<node id="12" lat="45.50009" lon="-73.59805"/>
+<way id="9001"><nd ref="11"/><nd ref="12"/><tag k="highway" v="cycleway"/><tag k="oneway" v="no"/></way>
+<node id="13" lat="45.49991" lon="-73.59995"/>
+<node id="14" lat="45.49991" lon="-73.59805"/>
+<way id="9002"><nd ref="13"/><nd ref="14"/><tag k="highway" v="cycleway"/><tag k="oneway" v="no"/></way>
+<node id="21" lat="45.50009" lon="-73.59795"/>
+<node id="22" lat="45.50009" lon="-73.59605"/>
+<way id="9003"><nd ref="21"/><nd ref="22"/><tag k="highway" v="cycleway"/><tag k="oneway" v="no"/></way>
+<node id="23" lat="45.49991" lon="-73.59795"/>
+<node id="24" lat="45.49991" lon="-73.59605"/>
+<way id="9004"><nd ref="23"/><nd ref="24"/><tag k="highway" v="cycleway"/><tag k="oneway" v="no"/></way>
+</osm>

@@ -41,6 +41,7 @@ erDiagram
   Network ||--o{ Junction : "junctions"
   Network ||--o{ Road : "roads"
   Network ||--o{ Corridor : "corridors (kept only when there are some)"
+  Network ||--o{ SourceWay : "ways (the OSM ways read, in order of id)"
   Road ||--|| Edge : "edge"
   Edge }o--|| Junction : "from"
   Edge }o--|| Junction : "to"
@@ -85,6 +86,8 @@ erDiagram
     Direction direction "Forward, Backward or Both"
     f64 width_m
     BufferType buffer_type "optional"
+    u32 ways "positions in the road's provenance"
+    i64 tracks "OSM ids of a track mapped apart"
   }
   Window {
     LaneKind kind "the lane's kind during the hours"
@@ -101,10 +104,15 @@ erDiagram
     i64 id "a way or a node"
     i32 version "optional"
   }
+  SourceWay {
+    i64 id "an OSM way"
+    i32 version "optional"
+    map tags "as OSM has them"
+  }
 ```
 
-- `Network` (`network.rs`): whether traffic keeps to the left, the junctions, the roads and the corridors. The
-  corridors are kept only when there are some.
+- `Network` (`network.rs`): whether traffic keeps to the left, the junctions, the roads, the corridors and the
+  OpenStreetMap ways they were read from. The corridors are kept only when there are some.
 - `Junction` (`junction.rs`): a junction or a street end. `id` is a `NodeId`, its id in the network's graph and not an
   OpenStreetMap node. `junction` is true where three or more roads meet, as opposed to a street running off the data or
   ending. `control` is `None`, `Signs`, `Signals` or `Priority`, which lists the roads (`RoadId`) that have priority.
@@ -117,7 +125,9 @@ erDiagram
   and `speed_kmh` is OSM's `maxspeed` in km/h. A road has at least one zone, the first at 0 and each one after further
   along (`Road::is_zoned`).
 - `Lane` (`lane.rs`): lanes are listed left to right, facing from the road's `from` end to its `to` end. `width_m` is in
-  metres. `windows` say what else the lane is at certain hours.
+  metres. `windows` say what else the lane is at certain hours. `ways` names the road's ways the lane was read from,
+  as positions in its `provenance`; it is empty for the median between two carriageways. `tracks` names, by OSM id,
+  the ways of a bike track mapped apart from the road (`cycleway:<side>=separate`) that the lane is.
 - `Window` and `Hours` (`hours.rs`): during `hours`, the lane is of the window's `kind`. Times are minutes after
   midnight, on a quarter hour; a `to_min` of 0 runs to the end of the day. `Hours::parse` refuses hours that overlap or
   run past midnight.
@@ -126,6 +136,10 @@ erDiagram
 - `Provenance` (`provenance.rs`): the OpenStreetMap things a road or a junction was made from. Each `OsmRef` is a way
   (`WayRef`) or a node (`NodeRef`), with its OSM `id` and the `version` it had when the data was read, when that is
   known (`osm.rs`). A road's are ways and a junction's are nodes; the key an edit is kept under comes from them.
+- `SourceWay` (`osm.rs`): an OpenStreetMap way a road or a bike track was read from, with its `version` and all its
+  tags as OpenStreetMap has them, before the importer reads any of them otherwise. The network keeps each way its roads
+  and lanes name once, in order of id (`Network::keep_used_ways`), and a tile or a place cut from it keeps those of
+  its own roads (`Network::ways_for`). A network kept before them has none.
 
 ## The street
 
@@ -492,7 +506,7 @@ plan never changes, and a scenario an `id` unique in its place.
 
 The network and the edits document each have a version:
 
-- `IMPORTER_VERSION` (12, in `cityloom_model`'s `importer.rs`) is the version of what the importer makes of a tile. It
+- `IMPORTER_VERSION` (13, in `cityloom_model`'s `importer.rs`) is the version of what the importer makes of a tile. It
   is raised when the importer's output changes for the same data, so that the areas kept from a tile are read again.
   An area is kept with its tile's checksum as `<checksum>+i<N>` (`with_importer`, `importer_of`). The network's types
   are kept as they are written, so a change to one is a decision about `IMPORTER_VERSION`.

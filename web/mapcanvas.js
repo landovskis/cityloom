@@ -281,6 +281,7 @@ export async function createMapCanvas(container) {
   // The part of the map the panels leave open, as the module last said what floats over it: top, right, bottom, left.
   let insets = [0, 0, 0, 0];
   const emitView = () => {
+    emit({ kind: "zoom", zoom: map.getZoom() });
     const box = map.getContainer();
     const [w, h] = [box.clientWidth, box.clientHeight];
     if (!w || !h) return; // a map with no size has no view to hold anything

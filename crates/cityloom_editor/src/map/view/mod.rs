@@ -21,9 +21,11 @@ use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::Element;
 use leptos::web_sys::KeyboardEvent;
 
+use cityloom_ui::{RadioGroup, RadioOption};
+
 #[cfg(target_arch = "wasm32")]
 use crate::map::vm::camera::Insets;
-use crate::map::vm::{CanvasState, MapVm, NoteItem, PlaceRow, StateTag};
+use crate::map::vm::{CanvasState, Design, MapVm, NoteItem, PlaceRow, StateTag};
 use crate::shared::bind::Bound;
 use crate::shared::said::Said;
 use crate::shared::tick::Tick;
@@ -63,6 +65,35 @@ pub fn MapTools(vm: Rc<MapVm>) -> impl IntoView {
                 <span class="lbl">{word(vm, "map-whole-city")}</span>
             </button>
         </div>
+    }
+}
+
+/// Before / After: which design of the streets the map draws in plan, offered only from the zoom where they are drawn as
+/// their pieces. It changes only what the page shows, so a read-only map offers it too.
+#[component]
+pub fn DesignSwitch(vm: Rc<MapVm>) -> impl IntoView {
+    let vm = Bound::new(vm);
+    let draw = move |design: Design| RadioOption {
+        id: Some(match design {
+            Design::Before => "map-design-before".into(),
+            Design::After => "map-design-after".into(),
+        }),
+        ..RadioOption::new(Signal::derive(word(vm, design.key())))
+    };
+    move || {
+        vm.with(|v| v.offers_design()).then(|| {
+            view! {
+                <RadioGroup
+                    options=Signal::derive(|| Design::ALL.to_vec())
+                    chosen=Signal::derive(move || Some(vm.with(|v| v.design())))
+                    draw=draw
+                    choose=Callback::new(move |design| vm.with(|v| v.choose_design(design)))
+                    id="map-design"
+                    label=Signal::derive(word(vm, "map-design"))
+                    class="design-switch"
+                />
+            }
+        })
     }
 }
 

@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::merge::{drop_unknown_priority, reversed};
-use crate::importer::{Control, Coordinate, Edge, Network, NodeId, Point, Provenance, Road, RoadId, Zone};
+use crate::importer::{Control, Coordinate, Edge, Lane, Network, NodeId, Point, Provenance, Road, RoadId, Zone};
 
 /// Joins each run of roads that meet end to end at plain connections into one road, each piece a zone.
 ///
@@ -147,14 +147,46 @@ fn joined(pieces: Vec<Road>) -> Road {
         let from = length;
         length += piece.length_m();
         points.extend_from_slice(line);
-        let zone = piece.zones.into_iter().next().expect("a piece has one zone");
-        if !zones.last().is_some_and(|z| z.lanes == zone.lanes && z.speed_kmh == zone.speed_kmh) {
-            zones.push(Zone { from: Coordinate::new(from), ..zone });
+        // the piece's ways in the joined road's provenance, each once
+        let at: Vec<u32> = piece
+            .provenance
+            .refs
+            .iter()
+            .map(|r| {
+                let i = provenance.refs.iter().position(|kept| kept == r).unwrap_or_else(|| {
+                    provenance.refs.push(*r);
+                    provenance.refs.len() - 1
+                });
+                i as u32
+            })
+            .collect();
+        let mut zone = piece.zones.into_iter().next().expect("a piece has one zone");
+        for lane in &mut zone.lanes {
+            lane.ways = lane.ways.iter().filter_map(|&w| at.get(w as usize).copied()).collect();
+            lane.ways.sort_unstable();
+            lane.ways.dedup();
         }
-        let new: Vec<_> = piece.provenance.refs.into_iter().filter(|r| !provenance.refs.contains(r)).collect();
-        provenance.extend(Provenance { refs: new });
+        match zones.last_mut() {
+            // one zone for neighbours of the same lanes and speed, whatever ways each was read from
+            Some(last) if same_section(&last.lanes, &zone.lanes) && last.speed_kmh == zone.speed_kmh => {
+                for (kept, more) in last.lanes.iter_mut().zip(zone.lanes) {
+                    kept.ways.extend(more.ways);
+                    kept.ways.sort_unstable();
+                    kept.ways.dedup();
+                    kept.tracks.extend(more.tracks);
+                    kept.tracks.sort_unstable();
+                    kept.tracks.dedup();
+                }
+            }
+            _ => zones.push(Zone { from: Coordinate::new(from), ..zone }),
+        }
     }
     Road { edge, provenance, name, road_type, zones, points }
+}
+
+/// Whether two zones' lanes are the same across the road, lane by lane; see `Lane::same_section`.
+fn same_section(a: &[Lane], b: &[Lane]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.same_section(b))
 }
 
 #[cfg(test)]
@@ -180,7 +212,7 @@ mod tests {
     }
 
     fn lane(kind: LaneKind, way: Direction) -> Lane {
-        Lane { kind, direction: way, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] }
+        Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: way, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] }
     }
 
     /// `n` driving lanes, half each way, between two sidewalks: left to right as seen along the road.
@@ -213,6 +245,7 @@ mod tests {
     /// has 4 at 40.
     fn block() -> Network {
         Network {
+            ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![node(1, 0.0, 0.0), node(2, 100.0, 0.0), node(3, 250.0, 0.0), node(4, 0.0, 100.0), node(5, 250.0, 100.0)],
@@ -339,6 +372,7 @@ mod tests {
     #[test]
     fn a_ring_of_connections_is_left_alone() {
         let mut net = Network {
+            ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![node(1, 0.0, 0.0), node(2, 100.0, 0.0), node(3, 50.0, 100.0)],
@@ -400,5 +434,69 @@ mod tests {
         assert_eq!(net.roads.len(), N as usize);
         assert_eq!(net.junctions.len(), 2 * N as usize);
         assert!(took < std::time::Duration::from_secs(2), "took {took:?}");
+    }
+
+    /// The lanes of every zone of the network's roads, each read from the first of its road's ways.
+    fn read_from_their_way(net: &mut Network) {
+        for lane in net.roads.iter_mut().flat_map(|r| r.zones.iter_mut()).flat_map(|z| z.lanes.iter_mut()) {
+            lane.ways = vec![0];
+        }
+    }
+
+    #[test]
+    fn pieces_of_the_same_lanes_from_two_ways_are_one_zone_whose_lanes_name_both() {
+        let mut net = block();
+        net.roads[1].zones[0] = net.roads[0].zones[0].clone();
+        read_from_their_way(&mut net);
+        merge_blocks(&mut net, &through(&[2]));
+        let m = main_roads(&net)[0];
+        assert_eq!(m.zones.len(), 1, "the pieces differ only in the ways they were read from: {:?}", m.zones);
+        assert!(m.zones[0].lanes.iter().all(|l| l.ways == [0, 1]), "{:?}", m.zones[0].lanes);
+    }
+
+    #[test]
+    fn each_zone_of_a_merged_road_names_the_way_of_its_own_piece() {
+        let mut net = block();
+        read_from_their_way(&mut net);
+        merge_blocks(&mut net, &through(&[2]));
+        let m = main_roads(&net)[0];
+        assert_eq!(m.provenance.ways().map(|w| w.id).collect::<Vec<_>>(), [100, 110]);
+        assert!(m.zones[0].lanes.iter().all(|l| l.ways == [0]) && m.zones[1].lanes.iter().all(|l| l.ways == [1]), "{:?}", m.zones);
+    }
+
+    #[test]
+    fn a_way_two_pieces_share_is_named_once() {
+        let mut net = block();
+        net.roads[1].provenance = net.roads[0].provenance.clone();
+        read_from_their_way(&mut net);
+        merge_blocks(&mut net, &through(&[2]));
+        let m = main_roads(&net)[0];
+        assert_eq!(m.provenance.ways().count(), 1);
+        assert!(m.zones.iter().flat_map(|z| &z.lanes).all(|l| l.ways == [0]), "{:?}", m.zones);
+    }
+
+    #[test]
+    fn a_lane_that_is_a_track_and_one_that_is_not_stay_zones_of_their_own() {
+        let mut net = block();
+        net.roads[1].zones[0] = net.roads[0].zones[0].clone();
+        read_from_their_way(&mut net);
+        net.roads[0].zones[0].lanes[0].tracks = vec![9001];
+        merge_blocks(&mut net, &through(&[2]));
+        let m = main_roads(&net)[0];
+        assert_eq!(m.zones.len(), 2, "the second piece's lane is not the first's track: {:?}", m.zones);
+        assert_eq!((&m.zones[0].lanes[0].tracks, &m.zones[1].lanes[0].tracks), (&vec![9001], &vec![]));
+    }
+
+    #[test]
+    fn lanes_that_are_each_a_track_of_their_own_piece_are_one_zone_naming_both() {
+        let mut net = block();
+        net.roads[1].zones[0] = net.roads[0].zones[0].clone();
+        read_from_their_way(&mut net);
+        net.roads[0].zones[0].lanes[0].tracks = vec![9001];
+        net.roads[1].zones[0].lanes[0].tracks = vec![9003];
+        merge_blocks(&mut net, &through(&[2]));
+        let m = main_roads(&net)[0];
+        assert_eq!(m.zones.len(), 1, "{:?}", m.zones);
+        assert_eq!(m.zones[0].lanes[0].tracks, [9001, 9003]);
     }
 }

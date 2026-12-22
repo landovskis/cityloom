@@ -881,8 +881,10 @@ mod tests {
             junction,
             control: Control::None,
         };
-        let lane = |kind, way| Lane { kind, direction: way, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] };
+        let lane =
+            |kind, way| Lane { tracks: Vec::new(), ways: Vec::new(), kind, direction: way, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] };
         Network {
+            ways: Vec::new(),
             left_hand: false,
             corridors: vec![],
             junctions: vec![node(1, 0.0, false), node(2, 100.0, false)],
@@ -903,6 +905,8 @@ mod tests {
         use cityloom_model::{BufferType, Direction, Lane, LaneKind};
         let mut network = tiny_network();
         let curb = Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
             kind: if legacy { LaneKind::Other } else { LaneKind::Buffer },
             direction: Direction::Forward,
             width_m: 0.1,
@@ -910,7 +914,16 @@ mod tests {
             windows: vec![],
             shape: vec![],
         };
-        let walk = Lane { kind: LaneKind::Sidewalk, direction: Direction::Forward, width_m: 2.0, buffer_type: None, windows: vec![], shape: vec![] };
+        let walk = Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
+            kind: LaneKind::Sidewalk,
+            direction: Direction::Forward,
+            width_m: 2.0,
+            buffer_type: None,
+            windows: vec![],
+            shape: vec![],
+        };
         let road = network.roads[0].base_lanes().to_vec();
         *network.roads[0].base_lanes_mut() = [vec![walk.clone(), curb.clone()], road, vec![curb, walk]].concat();
         network
@@ -937,6 +950,8 @@ mod tests {
         use cityloom_model::{Direction, Lane, LaneKind};
         let mut network = tiny_network();
         let bike = Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
             kind: LaneKind::Bike,
             direction: if two_way { Direction::Both } else { Direction::Forward },
             width_m: if two_way { 3.0 } else { 1.5 },

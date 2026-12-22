@@ -79,13 +79,16 @@ pub fn cut(network: &Network, frame: &Frame, grid: &Grid, margin: &Margin) -> Ve
                 roads.iter().flat_map(|&i| [network.roads[i].edge.from, network.roads[i].edge.to]).filter_map(|id| junction_at.get(&id).copied()).collect();
             junctions.sort_unstable();
             junctions.dedup();
+            // without the ways, which the tile takes from the whole network once it knows its roads
             let near = Network {
+                ways: Vec::new(),
                 left_hand: network.left_hand,
                 junctions: junctions.iter().map(|&i| network.junctions[i].clone()).collect(),
                 roads: roads.iter().map(|&i| network.roads[i].clone()).collect(),
                 corridors: Vec::new(),
             };
-            let held = near.reaching(frame, &rect(grid, margin, x, y));
+            let mut held = near.reaching(frame, &rect(grid, margin, x, y));
+            held.ways = network.ways_for(&held.roads);
             if !held.roads.is_empty() {
                 tiles.push((x, y, NetworkTile { frame: *frame, network: held }));
             }
@@ -144,7 +147,16 @@ mod tests {
     }
 
     fn road(id: u32, from: u32, to: u32, points: &[Point]) -> Road {
-        let lane = Lane { kind: LaneKind::Driving, direction: Direction::Forward, width_m: 3.0, buffer_type: None, windows: vec![], shape: vec![] };
+        let lane = Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
+            kind: LaneKind::Driving,
+            direction: Direction::Forward,
+            width_m: 3.0,
+            buffer_type: None,
+            windows: vec![],
+            shape: vec![],
+        };
         Road {
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(500 + i64::from(id), 1)]),
@@ -161,6 +173,7 @@ mod tests {
         let (a, b) = (at(-73.59, 45.505), at(-73.585, 45.505));
         let (c, d) = (at(-73.578, 45.506), at(-73.570, 45.506));
         Network {
+            ways: Vec::new(),
             left_hand: false,
             junctions: vec![junction(1, a), junction(2, b), junction(3, c), junction(4, d)],
             roads: vec![road(1, 1, 2, &[a, b]), road(2, 3, 4, &[c, d])],
@@ -190,10 +203,28 @@ mod tests {
     }
 
     #[test]
+    fn a_tile_keeps_the_osm_ways_of_the_roads_it_holds() {
+        let mut whole = network();
+        whole.ways = [501, 502, 999]
+            .into_iter()
+            .map(|id| cityloom_model::SourceWay { id, version: Some(1), tags: [("highway".to_string(), "residential".to_string())].into() })
+            .collect();
+        let tiles = cut(&whole, &frame(), &small_grid(), &MARGIN);
+        let ways = |tile: &NetworkTile| tile.network.ways.iter().map(|w| w.id).collect::<Vec<_>>();
+        assert_eq!((ways(&tiles[0].2), ways(&tiles[1].2)), (vec![501, 502], vec![502]));
+    }
+
+    #[test]
     fn the_margin_takes_in_a_road_just_past_the_core() {
         // 300 m east of tile 0_0's core (its margin is about 500 m) and inside 1_0's core
         let (a, b) = (at(-73.5705, 45.51), at(-73.5700, 45.51));
-        let whole = Network { left_hand: false, junctions: vec![junction(1, a), junction(2, b)], roads: vec![road(7, 1, 2, &[a, b])], corridors: vec![] };
+        let whole = Network {
+            ways: Vec::new(),
+            left_hand: false,
+            junctions: vec![junction(1, a), junction(2, b)],
+            roads: vec![road(7, 1, 2, &[a, b])],
+            corridors: vec![],
+        };
         let at: Vec<(u16, u16)> = cut(&whole, &frame(), &small_grid(), &MARGIN).iter().map(|(x, y, _)| (*x, *y)).collect();
         assert_eq!(at, [(0, 0), (1, 0)]);
     }
@@ -202,7 +233,13 @@ mod tests {
     fn the_margin_given_decides_how_far_past_the_core_a_tile_reaches() {
         // 300 m east of tile 0_0's core and inside 1_0's core: within a margin of 500 m, past one of 80 m
         let (a, b) = (at(-73.5705, 45.51), at(-73.5700, 45.51));
-        let whole = Network { left_hand: false, junctions: vec![junction(1, a), junction(2, b)], roads: vec![road(7, 1, 2, &[a, b])], corridors: vec![] };
+        let whole = Network {
+            ways: Vec::new(),
+            left_hand: false,
+            junctions: vec![junction(1, a), junction(2, b)],
+            roads: vec![road(7, 1, 2, &[a, b])],
+            corridors: vec![],
+        };
         let holding = |margin: &Margin| -> Vec<(u16, u16)> { cut(&whole, &frame(), &small_grid(), margin).iter().map(|(x, y, _)| (*x, *y)).collect() };
         assert_eq!(holding(&MARGIN), [(0, 0), (1, 0)]);
         assert_eq!(holding(&Margin { lon: 0.001, lat: 0.001 }), [(1, 0)]);

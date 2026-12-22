@@ -114,7 +114,8 @@ RISKY = (
     ("**/rustfmt.toml", _DEPENDENCIES),
     ("**/.rustfmt.toml", _DEPENDENCIES),
     ("deploy/**", _DEPLOYMENT),
-    ("dockerfiles/**", _DEPLOYMENT),
+    ("rust-toolchain.toml", _DEPLOYMENT),
+    (".github/workflows/images.yml", _DEPLOYMENT),
     ("**/railway*", _DEPLOYMENT),
     ("**/.railway*", _DEPLOYMENT),
 )
