@@ -362,13 +362,17 @@ impl SyncVm {
             self.tell_paused();
             return Status::Paused;
         }
-        // Work on the server this build cannot keep is not here, and stays there until CityLoom is updated: the status
-        // says so where it is shown (a message in the live region would be replaced by the run's next one).
-        if newer {
-            return Status::Newer;
-        }
+        // Work on the server this build cannot keep is not here, and stays there: the status says so where it is shown
+        // (a message in the live region would be replaced by the run's next one).
+        // Work still to send comes first: it is what the person can act on.
         let waiting = model::open(&**storage).is_some_and(|doc| doc.has_pending(&|_| true));
-        if ok && !waiting { Status::Synced } else { Status::NotSynced }
+        if !ok || waiting {
+            Status::NotSynced
+        } else if newer {
+            Status::Newer
+        } else {
+            Status::Synced
+        }
     }
 }
 

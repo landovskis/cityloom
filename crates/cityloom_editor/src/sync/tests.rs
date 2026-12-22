@@ -45,6 +45,8 @@ pub(crate) struct ServerSim {
     floor: Cell<i64>,
     storing: Cell<bool>,
     down: Cell<bool>,
+    /// Pushes fail as `down` does; pulls still answer.
+    fail_pushes: Cell<bool>,
     /// The copy of the account's work: another one after `cycle`.
     epoch: RefCell<String>,
     /// The server's clock, as a stamp; None means no time is ahead of it.
@@ -62,6 +64,7 @@ impl ServerSim {
             floor: Cell::new(0),
             storing: Cell::new(true),
             down: Cell::new(false),
+            fail_pushes: Cell::new(false),
             epoch: RefCell::new("e1".into()),
             now: RefCell::new(None),
             calls: RefCell::new(Vec::new()),
@@ -146,7 +149,7 @@ impl ServerSim {
     }
 
     fn pushed(&self, batch: Vec<WorkPut>) -> Result<WorkPushed, WorkError> {
-        if self.down.get() {
+        if self.down.get() || self.fail_pushes.get() {
             return Err(WorkError::Unavailable);
         }
         if !self.storing.get() {
@@ -1632,7 +1635,12 @@ fn a_profile_this_build_cannot_read_is_left_alone_and_the_rest_still_syncs() {
     // Shown where the status is, in words that say why, rather than said once in the live region, where a later
     // message ("merged", "updated from another device") would replace it before it is heard.
     assert_eq!(d.vm.status(), Status::Newer, "not all of the work is here");
-    assert_eq!(d.vm.status_text().as_deref(), Some("Some work needs a newer CityLoom"));
+    assert_eq!(d.vm.status_text().as_deref(), Some("Some work on the server cannot be read by this version of CityLoom"));
     d.vm.refresh();
     assert_eq!(d.vm.status(), Status::Newer, "until CityLoom is updated");
+    // an edit not yet sent says so first: it is what the person can act on
+    server.fail_pushes.set(true);
+    edit_street(&d, 5, 100);
+    d.vm.refresh();
+    assert_eq!(d.vm.status(), Status::NotSynced);
 }
