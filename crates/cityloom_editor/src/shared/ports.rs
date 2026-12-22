@@ -898,7 +898,8 @@ impl MemoryStorage {
     }
 
     /// Whether `random_hex` gives digits or None. The digits are a counter, so a test can predict them, started
-    /// apart for each storage so that two storages (two devices) never draw the same ones.
+    /// apart for each storage so that two storages (two devices) never draw the same ones. They are written last
+    /// digit first: an id made of the first few (a photo's) is then as distinct as one made of them all.
     pub fn with_randomness(&self, on: bool) {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         self.randomness.set(on);
@@ -975,7 +976,7 @@ impl Storage for MemoryStorage {
             return None;
         }
         self.drawn.set(self.drawn.get() + 1);
-        Some(format!("{:032x}", self.drawn.get()))
+        Some(format!("{:032x}", self.drawn.get()).chars().rev().collect())
     }
 
     fn identity(&self) -> usize {

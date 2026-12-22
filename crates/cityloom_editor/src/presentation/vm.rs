@@ -2,21 +2,71 @@
 //! this and decides nothing. It works on the PROJECT's storage (`project::context::enter`).
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
+use std::sync::Arc;
 
 use leptos::prelude::*;
 
 use crate::city::model::City;
-use crate::presentation::model::{Presentation, Refused, Step, too_long_to_speak};
+use crate::presentation::model::{MAX_ALT_CHARS, MAX_PHOTOS_PER_STEP, Presentation, Refused, Step, too_long_to_speak};
+use crate::presentation::photos::photo_id;
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::presentation::text::{gone_name, language_code, unread_name};
 use crate::shared::i18n::{Args, I18n, Locale};
-use crate::shared::ports::Ports;
-use crate::shared::project_id::{link_for, wire_key};
+use crate::shared::ports::{Photo, PhotoError, Ports};
+use crate::shared::project_id::{FIRST, link_for, wire_key};
 use crate::shared::said::{self, Said};
 use crate::shared::units::Units;
 use crate::sync::hub;
-use crate::sync::model::{Change, Id, Kind, Origin};
+use crate::sync::model::{Change, Id, Kind, Origin, mark};
+
+/// A picture chosen for a step, which waits for its description.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PendingPhoto {
+    /// The row id of the step.
+    pub step: String,
+    bytes: Vec<u8>,
+}
+
+/// The JPEG the picker gives.
+const MIME: &str = "image/jpeg";
+
+/// What a step says about the last photo asked of it, where something went wrong: a message key and its number, if any.
+#[derive(Clone, Copy)]
+struct PhotoTrouble {
+    key: &'static str,
+    n: usize,
+}
+
+impl PhotoTrouble {
+    fn new(key: &'static str) -> PhotoTrouble {
+        PhotoTrouble { key, n: 0 }
+    }
+
+    /// Why the picture was not chosen or kept; none where the person only closed the chooser.
+    fn of(error: PhotoError) -> Option<PhotoTrouble> {
+        Some(PhotoTrouble::new(match error {
+            PhotoError::Unavailable => "presentation-photo-unavailable",
+            PhotoError::Full => "presentation-photo-no-room",
+            PhotoError::NotAnImage => "presentation-photo-not-an-image",
+            PhotoError::TooLarge => "presentation-photo-too-large",
+            PhotoError::Cancelled => return None,
+        }))
+    }
+
+    /// Why the presentation takes no photo.
+    fn refused(refused: Refused) -> PhotoTrouble {
+        match refused {
+            Refused::TooMany => PhotoTrouble { key: "presentation-photo-step-full", n: MAX_PHOTOS_PER_STEP },
+            other => PhotoTrouble::new(other.said().key),
+        }
+    }
+
+    fn args(&self) -> Args {
+        Args::new().num("n", self.n as i64)
+    }
+}
 
 /// One step as the panel shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,6 +99,11 @@ fn row_ids(steps: &[Step]) -> Vec<String> {
         .collect()
 }
 
+/// Whether any step names the photo `id`.
+fn held(p: &Presentation, id: &str) -> bool {
+    p.steps.iter().any(|step| step.photos.iter().any(|photo| photo == id))
+}
+
 /// Where the city the places are in comes from; none where its roads cannot be read.
 type CitySource = Rc<dyn Fn() -> Option<City>>;
 
@@ -63,12 +118,23 @@ pub struct PanelVm {
     version: ArcRwSignal<u32>,
     /// Whether the panel's level has been shown: nothing is drawn before, so the city is not read for a hidden panel.
     seen: ArcRwSignal<bool>,
+    /// The photos read from the store, by id; `None` for one that is not on this device.
+    photos: RefCell<HashMap<String, Option<Arc<Photo>>>>,
+    pending: RefCell<Option<PendingPhoto>>,
+    /// The step (its row id) something went wrong for, and what.
+    trouble: RefCell<Option<(String, PhotoTrouble)>>,
+    /// For the answers of the photo ports, which may come later.
+    me: Weak<PanelVm>,
 }
 
 impl PanelVm {
     /// The panel of the project whose storage `ports` has, over the city `city` gives.
     pub fn new(ports: Ports, i18n: Rc<I18n>, city: CitySource) -> Rc<PanelVm> {
-        let vm = Rc::new(PanelVm {
+        let vm = Rc::new_cyclic(|me| PanelVm {
+            photos: RefCell::default(),
+            pending: RefCell::new(None),
+            trouble: RefCell::new(None),
+            me: me.clone(),
             store: PresentationStore::new(ports.storage.clone()),
             ports,
             i18n,
@@ -93,6 +159,9 @@ impl PanelVm {
     /// Shows what a sync changed, and says so where it replaced a change of this device's to the presentation.
     fn synced(&self, changes: &[Change]) {
         self.refresh();
+        if self.seen.get_untracked() {
+            self.load_photos();
+        }
         let key = self.ports.storage.project().map_or_else(|| RECORD.to_string(), |project| wire_key(&project, RECORD));
         let own = Id::new(Kind::Presentation, &key);
         if changes.iter().any(|c| c.id == own && c.origin == Origin::Replaced) {
@@ -126,9 +195,27 @@ impl PanelVm {
         self.i18n.tr(key, &Args::new().num("n", index as i64 + 1).str("place", place))
     }
 
+    /// What names the button that removes photo number `p + 1`, described by `alt`, of the step number `index + 1` at
+    /// `place`, for a view.
+    pub fn photo_named(&self, p: usize, index: usize, place: &Said, alt: &str) -> String {
+        let place = self.place_text(place);
+        let args = Args::new().num("p", p as i64 + 1).num("n", index as i64 + 1).str("place", place).str("alt", alt);
+        self.i18n.tr("presentation-photo-remove-named", &args)
+    }
+
+    /// How many more characters a photo's description may take after `typed`, in words, for a view.
+    pub fn alt_left(&self, typed: &str) -> String {
+        let left = MAX_ALT_CHARS.saturating_sub(typed.chars().count());
+        self.i18n.tr("presentation-alt-left", &Args::new().num("n", left as i64))
+    }
+
     /// Reads the presentation and the city again: another tab, the sync or another page changed them.
     pub fn refresh(&self) {
         self.city.borrow_mut().take();
+        self.redraw();
+    }
+
+    fn redraw(&self) {
         self.version.update(|v| *v = v.wrapping_add(1));
     }
 
@@ -136,6 +223,8 @@ impl PanelVm {
     pub fn shown(&self) {
         self.refresh();
         self.seen.set(true);
+        self.sweep_photos();
+        self.load_photos();
     }
 
     /// Whether the panel's level has been shown; tracked.
@@ -276,7 +365,245 @@ impl PanelVm {
         link_for("present.html", &*self.ports.storage)
     }
 
+    /// The picture that waits for its description, if any; tracked.
+    pub fn pending_alt(&self) -> Option<PendingPhoto> {
+        self.version.track();
+        self.pending.borrow().clone()
+    }
+
+    /// The photo `id` as far as it is read: none while it is being read, `Some(None)` where this device does not have
+    /// it. The view makes what it shows from the bytes. Tracked.
+    pub fn thumb(&self, id: &str) -> Option<Option<Arc<Photo>>> {
+        self.version.track();
+        self.photos.borrow().get(id).cloned()
+    }
+
+    /// What went wrong with the last photo asked of the step `step`; tracked.
+    pub fn photo_notice(&self, step: &str) -> Option<String> {
+        self.version.track();
+        let trouble = self.trouble.borrow();
+        trouble.as_ref().filter(|(at, _)| at == step).map(|(_, t)| self.i18n.tr(t.key, &t.args()))
+    }
+
+    // ---- photos ----
+
+    /// The key of the photo `id` of this project in the photo store.
+    fn photo_key(&self, id: &str) -> String {
+        format!("{}:{id}", self.ports.storage.project().unwrap_or_else(|| FIRST.to_string()))
+    }
+
+    /// Reads the photos the steps name that have not been read, or were not here when last asked.
+    fn load_photos(&self) {
+        let wanted: Vec<String> = {
+            let read = self.photos.borrow();
+            self.store.load().steps.into_iter().flat_map(|step| step.photos).filter(|id| !matches!(read.get(id), Some(Some(_)))).collect()
+        };
+        if wanted.is_empty() {
+            return;
+        }
+        let keys = wanted.iter().map(|id| self.photo_key(id)).collect();
+        let me = self.me.clone();
+        self.ports.photos.get_many(
+            keys,
+            Box::new(move |found| {
+                let Some(vm) = me.upgrade() else { return };
+                let mut found: HashMap<String, Photo> = found.into_iter().collect();
+                for id in wanted {
+                    let photo = found.remove(&vm.photo_key(&id)).map(Arc::new);
+                    vm.photos.borrow_mut().insert(id, photo);
+                }
+                vm.redraw();
+            }),
+        );
+    }
+
+    /// Whether the presentation kept here says which photos are in use. Where none is kept, or it cannot be read, a
+    /// photo may belong to one this device does not have, or has not received yet.
+    fn says_which_photos_are_used(&self) -> bool {
+        !self.read_only() && self.store.is_usable() && !self.store.is_absent()
+    }
+
+    /// Removes this project's photos that no step names, from this device only: nothing is marked for the sync, so
+    /// another device keeps them. A deletion is sent only where the person removes a photo.
+    fn sweep_photos(&self) {
+        if !self.says_which_photos_are_used() {
+            return;
+        }
+        let prefix = self.photo_key("");
+        let me = self.me.clone();
+        self.ports.photos.keys(
+            &prefix.clone(),
+            Box::new(move |keys| {
+                // asked again: the presentation is read as it is once the keys are known
+                let Some(vm) = me.upgrade().filter(|vm| vm.says_which_photos_are_used()) else { return };
+                let p = vm.store.load();
+                for key in keys {
+                    if key.strip_prefix(&prefix).is_some_and(|id| !held(&p, id)) {
+                        vm.ports.photos.remove(&key, Box::new(|_| {}));
+                    }
+                }
+            }),
+        );
+    }
+
+    /// Takes the photos `ids`, which the person removed, from this device, and marks them deleted for the sync. One
+    /// the store could not remove is swept later.
+    fn drop_photos(&self, ids: &[String]) {
+        for id in ids {
+            self.photos.borrow_mut().remove(id);
+            mark(&*self.ports.storage, Kind::Photo, id, true);
+            self.ports.photos.remove(&self.photo_key(id), Box::new(|_| {}));
+        }
+    }
+
+    /// Says what went wrong, and keeps it shown at the step `step`.
+    fn trouble(&self, step: &str, trouble: PhotoTrouble) {
+        self.say(trouble.key, &trouble.args());
+        *self.trouble.borrow_mut() = Some((step.to_string(), trouble));
+        self.redraw();
+    }
+
+    /// Whether the step `step` can take one more photo, as the presentation is kept now. Where it cannot, says why; a
+    /// step no longer there is a silent refresh.
+    fn has_room(&self, step: &str) -> bool {
+        let mut p = self.store.load();
+        let Some(i) = row_ids(&p.steps).iter().position(|row| row == step) else {
+            self.refresh();
+            return false;
+        };
+        // tried on a copy, with an id no photo has
+        match p.add_photo(i, "new") {
+            Ok(()) => true,
+            Err(refused) => {
+                self.trouble(step, PhotoTrouble::refused(refused));
+                false
+            }
+        }
+    }
+
     // ---- commands ----
+
+    /// Asks for a picture for the step `step`, which then waits for its description (`pending_alt`). Call it from the
+    /// person's press: a browser opens its chooser only then. It may never answer (see `PhotoPicker`).
+    pub fn add_photo(&self, step: &str) {
+        if self.refuse_read_only() {
+            return;
+        }
+        self.trouble.borrow_mut().take();
+        self.redraw();
+        if !self.has_room(step) {
+            return;
+        }
+        let (me, step) = (self.me.clone(), step.to_string());
+        self.ports.photo_picker.pick(Box::new(move |picked| {
+            let Some(vm) = me.upgrade() else { return };
+            match picked {
+                Ok(bytes) => {
+                    *vm.pending.borrow_mut() = Some(PendingPhoto { step, bytes });
+                    vm.redraw();
+                }
+                Err(error) => {
+                    if let Some(trouble) = PhotoTrouble::of(error) {
+                        vm.trouble(&step, trouble);
+                    }
+                }
+            }
+        }));
+    }
+
+    /// Keeps the picture that waits, described by `alt`: in the store first, then in the step, so a step never names a
+    /// photo that could not be kept. False where nothing is waiting or it is not taken; a description that is empty or
+    /// too long leaves the question asked.
+    pub fn confirm_alt(&self, alt: &str) -> bool {
+        if self.refuse_read_only() {
+            return false;
+        }
+        let Some(step) = self.pending.borrow().as_ref().map(|p| p.step.clone()) else { return false };
+        let alt = alt.trim().to_string();
+        if alt.is_empty() {
+            self.trouble(&step, PhotoTrouble::new("presentation-alt-empty"));
+            return false;
+        }
+        if alt.chars().count() > MAX_ALT_CHARS {
+            self.trouble(&step, PhotoTrouble { key: "presentation-alt-too-long", n: MAX_ALT_CHARS });
+            return false;
+        }
+        let Some(pending) = self.pending.borrow_mut().take() else { return false };
+        self.trouble.borrow_mut().take();
+        self.redraw();
+        if !self.has_room(&step) {
+            return false;
+        }
+        let Some(id) = self.ports.storage.random_hex().and_then(|hex| photo_id(&hex)) else {
+            self.trouble(&step, PhotoTrouble::new("presentation-photo-unavailable"));
+            return false;
+        };
+        let photo = Photo { id: id.clone(), alt, mime: MIME.to_string(), bytes: pending.bytes };
+        let (me, key, kept) = (self.me.clone(), self.photo_key(&id), Arc::new(photo.clone()));
+        self.ports.photos.put(
+            &key,
+            photo,
+            Box::new(move |put| {
+                let Some(vm) = me.upgrade() else { return };
+                match put {
+                    Ok(()) => vm.photo_kept(&step, kept),
+                    Err(error) => {
+                        if let Some(trouble) = PhotoTrouble::of(error) {
+                            vm.trouble(&step, trouble);
+                        }
+                    }
+                }
+            }),
+        );
+        true
+    }
+
+    /// The store has `photo`: the step takes it, or it goes again where the step no longer can.
+    fn photo_kept(&self, step: &str, photo: Arc<Photo>) {
+        let id = photo.id.clone();
+        self.photos.borrow_mut().insert(id.clone(), Some(photo));
+        let Some(i) = self.change_step(step, |p, i| p.add_photo(i, &id)) else {
+            self.photos.borrow_mut().remove(&id);
+            self.ports.photos.remove(&self.photo_key(&id), Box::new(|_| {}));
+            return;
+        };
+        mark(&*self.ports.storage, Kind::Photo, &id, false);
+        self.say_of_step("presentation-photo-added", i);
+    }
+
+    /// Says `key` of the step number `i + 1` and its place.
+    fn say_of_step(&self, key: &str, i: usize) {
+        if let Some(step) = self.steps().get(i) {
+            let args = Args::new().str("place", self.name_now(&step.place_name)).num("n", i as i64 + 1);
+            self.say(key, &args);
+        }
+    }
+
+    /// Lets go of the picture that waits: nothing is kept.
+    pub fn cancel_alt(&self) {
+        self.pending.borrow_mut().take();
+        self.trouble.borrow_mut().take();
+        self.redraw();
+    }
+
+    /// Removes the photo `photo` from the step `step`. Where it was removed: the id of the photo now in its place (else
+    /// of the one before), or none where the step has no photo left, which is where the focus belongs.
+    pub fn remove_photo(&self, step: &str, photo: &str) -> Option<Option<String>> {
+        let (mut at, mut left, mut used) = (0, Vec::new(), false);
+        let i = self.change_step(step, |p, i| {
+            at = p.steps.get(i).and_then(|s| s.photos.iter().position(|id| id == photo)).unwrap_or_default();
+            p.remove_photo(i, photo)?;
+            left = p.steps[i].photos.clone();
+            used = held(p, photo);
+            Ok(())
+        })?;
+        self.trouble.borrow_mut().take();
+        if !used {
+            self.drop_photos(&[photo.to_string()]);
+        }
+        self.say_of_step("presentation-photo-removed", i);
+        Some(left.get(at).or_else(|| left.last()).cloned())
+    }
 
     fn say(&self, key: &str, args: &Args) {
         self.ports.announcer.say(&self.i18n.tr_now(key, args));
@@ -306,7 +633,7 @@ impl PanelVm {
         }
         match self.store.change_in(self.i18n.locale_now(), edit) {
             Ok(()) => {
-                self.version.update(|v| *v = v.wrapping_add(1));
+                self.redraw();
                 true
             }
             Err(refused) => {
@@ -356,7 +683,7 @@ impl PanelVm {
             edit(p, i)
         });
         match changed {
-            Ok(()) => self.version.update(|v| *v = v.wrapping_add(1)),
+            Ok(()) => self.redraw(),
             Err(_) if gone => self.refresh(),
             Err(refused) => self.refuse(refused),
         }
@@ -434,7 +761,18 @@ impl PanelVm {
     /// or none where no step is left, which is where the focus belongs.
     pub fn remove(&self, id: &str) -> Option<Option<String>> {
         let name = self.steps().iter().find(|s| s.id == id).map(|s| self.name_now(&s.place_name));
-        let i = self.change_step(id, |p, i| p.remove_step(i))?;
+        let mut dropped = Vec::new();
+        let i = self.change_step(id, |p, i| {
+            let photos = p.steps.get(i).map(|step| step.photos.clone()).unwrap_or_default();
+            p.remove_step(i)?;
+            dropped = photos.into_iter().filter(|photo| !held(p, photo)).collect();
+            Ok(())
+        })?;
+        self.drop_photos(&dropped);
+        // what was asked or said of the step goes with it
+        self.pending.borrow_mut().take_if(|p| p.step == id);
+        self.trouble.borrow_mut().take_if(|(step, _)| step == id);
+        self.redraw();
         let steps = self.steps();
         let args = Args::new().str("place", name.unwrap_or_default()).num("count", steps.len() as i64);
         self.say("presentation-removed", &args);

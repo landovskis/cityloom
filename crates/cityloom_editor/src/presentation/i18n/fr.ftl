@@ -58,3 +58,28 @@ presentation-refused-unknown = Introuvable.
 presentation-refused-unusable = Cette présentation vient d’une version plus récente de CityLoom, ou n’a pas pu être enregistrée. Rien n’a été changé.
 presentation-refused-read-only = Cet aménagement est ouvert en lecture seule : la présentation ne peut pas être modifiée.
 presentation-refused-photo-full = La présentation contient déjà le nombre maximal de photos.
+# Les photos d’un lieu.
+presentation-photo-add = Ajouter une photo
+presentation-photo-add-named = Ajouter une photo : lieu { $n }, { $place }
+presentation-photo-remove = Retirer la photo
+presentation-photo-remove-named = Retirer la photo { $p } du lieu { $n }, { $place }, { $alt }
+presentation-photo-missing = absente de cet appareil
+presentation-photo-added = Photo ajoutée au lieu { $n }, { $place }.
+presentation-photo-removed = Photo retirée du lieu { $n }, { $place }.
+presentation-photo-step-full = Un lieu peut contenir au plus { $n } photos.
+presentation-photo-unavailable = Ce navigateur n’a pas pu conserver la photo. Rien n’a été changé.
+presentation-photo-no-room = Ce navigateur n’a plus d’espace pour les photos. Rien n’a été changé.
+presentation-photo-not-an-image = Ce fichier n’est pas une image que ce navigateur peut lire.
+presentation-photo-too-large = Cette image est trop volumineuse, même réduite. Choisissez-en une autre.
+# La question posée au sujet d’une image choisie : sa description.
+presentation-alt-question = Décrivez la photo du lieu { $n }, { $place }
+presentation-alt = Description de la photo
+presentation-alt-left = { $n ->
+    [0] Il ne reste aucun caractère
+    [one] Il reste un caractère
+   *[other] Il reste { $n } caractères
+}
+presentation-alt-keep = Conserver la photo
+presentation-alt-cancel = Annuler
+presentation-alt-empty = Décrivez la photo avant de la conserver.
+presentation-alt-too-long = La description doit compter au plus { $n } caractères.

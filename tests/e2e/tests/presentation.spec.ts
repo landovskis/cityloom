@@ -93,7 +93,109 @@ async function tabOn(page: Page, target: Locator) {
   await expect(target).toBeFocused();
 }
 
+/** A one-pixel PNG, as a photo to choose. */
+const PICTURE = {
+  name: "crossing.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+};
+
+/** Presses `button`, which opens the file chooser, and chooses the picture. */
+async function choosePicture(page: Page, button: Locator) {
+  const chooser = page.waitForEvent("filechooser");
+  await button.press("Enter");
+  await (await chooser).setFiles(PICTURE);
+}
+
+/** Counts the object URLs made and given up, from before the page's scripts run; `held` gives those still held. */
+const watchAddresses = (page: Page) =>
+  page.addInitScript(() => {
+    const held = new Set<string>();
+    const make = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (of) => {
+      const url = make(of);
+      held.add(url);
+      return url;
+    };
+    URL.revokeObjectURL = (url) => {
+      held.delete(url);
+      revoke(url);
+    };
+    (window as any).heldAddresses = held;
+  });
+
+const held = (page: Page) => page.evaluate(() => [...(window as any).heldAddresses] as string[]);
+
 test.describe("the presentation", () => {
+  test("a person adds a described photo to a place by keyboard, keeps it over a reload and removes it", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await watchAddresses(page);
+    await openMap(page);
+    const place = await pick(page, "junction");
+    await page.locator("#map-add-to-presentation").click();
+    await expect(steps(page)).toHaveCount(1);
+
+    const add = steps(page).locator('button[id^="presentation-photo-add-"]');
+    const field = steps(page).locator('input[id^="presentation-alt-"]');
+    const image = steps(page).locator(".presentation-photo img");
+
+    // Escape lets the chosen picture go, and the keyboard is back where it was
+    await choosePicture(page, add);
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(field).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await expect(image).toHaveCount(0);
+
+    await choosePicture(page, add);
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(steps(page).locator(".notice")).toHaveText("Describe the photo before keeping it.");
+    await page.keyboard.type("A wide crossing");
+    await expect(steps(page).locator('[id^="presentation-alt-left-"]')).toHaveText("135 characters left");
+    await page.keyboard.press("Enter");
+    await expect(add).toBeFocused();
+    await expect(image).toHaveAttribute("alt", "A wide crossing");
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(live(page)).toHaveText(`Photo added to place 1, ${place}.`);
+
+    // another change to the step leaves the picture's address as it was
+    const address = (await image.getAttribute("src"))!;
+    await titleOf(steps(page)).fill("Crossing");
+    await titleOf(steps(page)).press("Tab");
+    await expect(image).toHaveAttribute("src", address);
+    expect(await held(page)).toEqual([address]);
+
+    await page.reload();
+    await mapReady(page);
+    await page.locator("#map-go-presentation").click();
+    await expect(image).toHaveAttribute("alt", "A wide crossing");
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
+    expect(await held(page)).toEqual([await image.getAttribute("src")]);
+    const remove = steps(page).getByRole("button", { name: `Remove photo 1 of place 1, ${place}, A wide crossing` });
+    await remove.press("Enter");
+    await expect(image).toHaveCount(0);
+    await expect(add).toBeFocused();
+    expect(await held(page), "the address is given up with the thumbnail").toEqual([]);
+
+    // removing the place gives up its thumbnails too
+    await choosePicture(page, add);
+    await expect(field).toBeFocused();
+    await page.keyboard.type("A bench");
+    await page.keyboard.press("Enter");
+    await expect(image).toHaveAttribute("alt", "A bench");
+    await steps(page).locator('button[id^="presentation-remove-"]').press("Enter");
+    await expect(steps(page)).toHaveCount(0);
+    expect(await held(page)).toEqual([]);
+  });
+
   test("a person makes a presentation from the map and it survives a reload", async ({ page }) => {
     test.setTimeout(120_000);
     await openMap(page);
@@ -179,7 +281,7 @@ test.describe("the presentation", () => {
     // the settings, and each of the two steps
     await expect(slot(page).locator("fieldset.read-only-controls[disabled]")).toHaveCount(3);
     const controls = slot(page).locator("input, select, button");
-    await expect(controls).toHaveCount(5 + 2 * 5);
+    await expect(controls).toHaveCount(5 + 2 * 6);
     for (const control of await controls.all()) await expect(control).toBeDisabled();
     expect(await kept(page)).toBe(before);
 
@@ -310,6 +412,7 @@ test.describe("the presentation", () => {
       await page.keyboard.type(`Title ${i + 1}`);
       await tabOn(page, lineOf(step));
       await page.keyboard.type(`Line ${i + 1}`);
+      await tabOn(page, step.locator('button[id^="presentation-photo-add-"]'));
       await tabOn(page, upOf(step));
       await tabOn(page, downOf(step));
       await tabOn(page, removeOf(step));

@@ -171,6 +171,29 @@ async fn write_pdf(json: &str) -> Result<Vec<u8>, String> {
     Ok(js_sys::Uint8Array::new(&bytes).to_vec())
 }
 
+/// An address for `bytes`, which an `img` can show; none where there is no browser to make one. The caller revokes it
+/// (`revoke_object_url`) once nothing shows it, or the bytes are held until the page is left.
+#[cfg(target_arch = "wasm32")]
+pub fn object_url(bytes: &[u8], mime: &str) -> Option<String> {
+    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
+    let options = web_sys::BlobPropertyBag::new();
+    options.set_type(mime);
+    let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).ok()?;
+    web_sys::Url::create_object_url_with_blob(&blob).ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn object_url(_bytes: &[u8], _mime: &str) -> Option<String> {
+    None
+}
+
+pub fn revoke_object_url(url: &str) {
+    #[cfg(target_arch = "wasm32")]
+    let _ = web_sys::Url::revoke_object_url(url);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = url;
+}
+
 /// Saves a file through a temporary link the browser is made to follow.
 struct BrowserDownloads;
 

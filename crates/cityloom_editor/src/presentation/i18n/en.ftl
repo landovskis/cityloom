@@ -58,3 +58,28 @@ presentation-refused-unknown = That could not be found.
 presentation-refused-unusable = This presentation was made by a newer version of CityLoom, or could not be saved. Nothing was changed.
 presentation-refused-read-only = This design is open read-only: the presentation cannot be changed.
 presentation-refused-photo-full = The presentation holds as many photos as it can.
+# A step's photos.
+presentation-photo-add = Add photo
+presentation-photo-add-named = Add photo: place { $n }, { $place }
+presentation-photo-remove = Remove photo
+presentation-photo-remove-named = Remove photo { $p } of place { $n }, { $place }, { $alt }
+presentation-photo-missing = not on this device
+presentation-photo-added = Photo added to place { $n }, { $place }.
+presentation-photo-removed = Photo removed from place { $n }, { $place }.
+presentation-photo-step-full = A place can hold { $n } photos at most.
+presentation-photo-unavailable = This browser could not keep the photo. Nothing was changed.
+presentation-photo-no-room = This browser has no room left for photos. Nothing was changed.
+presentation-photo-not-an-image = That file is not a picture this browser can read.
+presentation-photo-too-large = That picture is too large, even made smaller. Choose another one.
+# The question asked of a chosen picture: its description.
+presentation-alt-question = Describe the photo for place { $n }, { $place }
+presentation-alt = Photo description
+presentation-alt-left = { $n ->
+    [0] No characters left
+    [one] One character left
+   *[other] { $n } characters left
+}
+presentation-alt-keep = Keep photo
+presentation-alt-cancel = Cancel
+presentation-alt-empty = Describe the photo before keeping it.
+presentation-alt-too-long = Keep the description to { $n } characters or fewer.

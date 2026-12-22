@@ -1845,6 +1845,37 @@ body.map-page {
 .presentation-buttons .btn[aria-disabled="true"] {
   color: var(--ink-3);
 }
+/* A step's photos: small pictures, each above what removes it, then the description asked of a new one. */
+.presentation-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.presentation-photos:empty {
+  margin: 0 0 6px;
+}
+.presentation-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 140px;
+}
+.presentation-photo img {
+  width: 140px;
+  height: 105px;
+  object-fit: cover;
+  border: 1px solid var(--rule);
+}
+.presentation-photos + .presentation-buttons {
+  margin-bottom: 8px;
+}
+.presentation-alt {
+  margin: 8px 0 16px;
+}
 #presentation-slot .form-field {
   margin-bottom: 10px;
 }

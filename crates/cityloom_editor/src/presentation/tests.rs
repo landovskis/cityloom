@@ -9,7 +9,7 @@ use super::store::{DAMAGED_KEY, PRESENTATION_KEY, PresentationStore, RECORD};
 use super::vm::PanelVm;
 use crate::city::store::CityStore;
 use crate::shared::i18n::{Args, Locale};
-use crate::shared::ports::{MemoryStorage, Photo, PhotoError, RecordingAnnouncer, Storage, test_ports, test_ports_full};
+use crate::shared::ports::{MemoryStorage, Photo, PhotoError, RecordingAnnouncer, Storage, TestPorts, test_ports, test_ports_full};
 use crate::shared::said::Said;
 use crate::shared::scoped::ScopedStorage;
 use crate::shared::testing::{count, html};
@@ -936,4 +936,327 @@ fn memory_photos_round_trip_and_report_full() {
     assert_eq!(answers(|done| photos.get("first:p-2", done)), [None]);
     assert_eq!(answers(|done| photos.remove("first:p-1", done)), [true], "a full store can still be emptied");
     assert_eq!(answers(|done| photos.get("first:p-1", done)), [None]);
+}
+
+// ---- photos on a step --------------------------------------------------------------------------
+
+/// A panel over the sample city with `places` steps, fakes for the photos, and the steps' row ids.
+fn photo_panel(places: usize) -> (Rc<PanelVm>, TestPorts, Vec<String>) {
+    let t = test_ports_full();
+    t.storage.with_randomness(true);
+    let store = CityStore::sample(t.ports.storage.clone());
+    let keys: Vec<String> = street_keys(&store).into_iter().take(places).collect();
+    let vm = PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(move || Some(store.open())));
+    for key in &keys {
+        vm.add_place(key);
+    }
+    t.announcer.take();
+    (vm, t, keys)
+}
+
+/// Chooses a picture for the step `step` and keeps it under `alt`.
+fn keep(vm: &PanelVm, t: &TestPorts, step: &str, alt: &str) {
+    t.picker.stage(Ok(vec![0xff, 0xd8, 0xff]));
+    vm.add_photo(step);
+    assert!(vm.confirm_alt(alt), "{alt}");
+}
+
+/// The keys the photo store holds.
+fn kept_photos(t: &TestPorts) -> Vec<String> {
+    answers(|done| t.ports.photos.keys("", done)).pop().unwrap()
+}
+
+/// `(pending, deleted)` of the photo's sync entry, under the key it travels by.
+fn photo_entry(storage: &MemoryStorage, key: &str) -> Option<(bool, bool)> {
+    open(storage)?.entry(&Id::new(Kind::Photo, key)).map(|e| (e.pending, e.deleted))
+}
+
+fn photo_entries(storage: &MemoryStorage) -> usize {
+    open(storage).map_or(0, |doc| doc.records.keys().filter(|name| name.starts_with("photo/")).count())
+}
+
+fn photos_of(storage: &Rc<MemoryStorage>) -> Vec<Vec<String>> {
+    PresentationStore::new(storage.clone()).load().steps.into_iter().map(|s| s.photos).collect()
+}
+
+#[test]
+fn a_photo_needs_alt_text_before_it_is_kept() {
+    let (vm, t, steps) = photo_panel(1);
+    t.picker.stage(Ok(vec![1, 2, 3]));
+    vm.add_photo(&steps[0]);
+    assert_eq!(vm.pending_alt().map(|p| p.step), Some(steps[0].clone()));
+    for (alt, words) in
+        [("   ", "Describe the photo before keeping it.".to_string()), (&"é".repeat(151), "Keep the description to 150 characters or fewer.".to_string())]
+    {
+        assert!(!vm.confirm_alt(alt));
+        assert_eq!(vm.photo_notice(&steps[0]), Some(words.clone()));
+        assert_eq!(t.announcer.take(), [words]);
+        assert!(vm.pending_alt().is_some(), "still asked");
+        assert_eq!((kept_photos(&t), photos_of(&t.storage), photo_entries(&t.storage)), (Vec::<String>::new(), vec![Vec::<String>::new()], 0));
+    }
+    assert!(vm.confirm_alt(&format!("  {}  ", "é".repeat(150))));
+    assert!(vm.pending_alt().is_none() && vm.photo_notice(&steps[0]).is_none());
+    let id = photos_of(&t.storage)[0][0].clone();
+    assert!(id.starts_with("p-") && id.len() == 14, "{id}");
+    assert_eq!(kept_photos(&t), [format!("first:{id}")]);
+    let kept = vm.thumb(&id).flatten().expect("the thumbnail's bytes");
+    assert_eq!(
+        (kept.id.as_str(), kept.alt.as_str(), kept.mime.as_str(), kept.bytes.as_slice()),
+        (id.as_str(), "é".repeat(150).as_str(), "image/jpeg", &[1u8, 2, 3][..])
+    );
+    assert_eq!(photo_entry(&t.storage, &id), Some((true, false)));
+    assert_eq!(t.announcer.take().len(), 1, "said to be added");
+}
+
+#[test]
+fn a_cancelled_question_or_a_closed_chooser_changes_nothing_and_shows_no_error() {
+    let (vm, t, steps) = photo_panel(1);
+    vm.add_photo(&steps[0]);
+    assert!(vm.pending_alt().is_none() && vm.photo_notice(&steps[0]).is_none(), "the chooser was closed");
+    assert!(t.announcer.take().is_empty());
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    vm.cancel_alt();
+    assert!(vm.pending_alt().is_none());
+    assert!(!vm.confirm_alt("A crossing"), "nothing is asked any more");
+    assert_eq!((kept_photos(&t), photo_entries(&t.storage)), (Vec::<String>::new(), 0));
+}
+
+#[test]
+fn a_file_that_cannot_be_used_says_why() {
+    let (vm, t, steps) = photo_panel(1);
+    for (error, words) in [
+        (PhotoError::NotAnImage, "That file is not a picture this browser can read."),
+        (PhotoError::TooLarge, "That picture is too large, even made smaller. Choose another one."),
+        (PhotoError::Unavailable, "This browser could not keep the photo. Nothing was changed."),
+    ] {
+        t.picker.stage(Err(error));
+        vm.add_photo(&steps[0]);
+        assert_eq!(vm.photo_notice(&steps[0]).as_deref(), Some(words));
+        assert_eq!(t.announcer.take(), [words]);
+        assert!(vm.pending_alt().is_none());
+    }
+}
+
+/// Confirms a photo against a store that will not keep it, and expects `words` and nothing changed.
+fn refused_by_the_store(break_it: impl FnOnce(&TestPorts), words: &str) {
+    let (vm, t, steps) = photo_panel(1);
+    let before = t.storage.recall(PRESENTATION_KEY);
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    break_it(&t);
+    vm.confirm_alt("A crossing");
+    assert_eq!(vm.photo_notice(&steps[0]).as_deref(), Some(words));
+    assert_eq!(t.announcer.take(), [words]);
+    assert_eq!((t.storage.recall(PRESENTATION_KEY), photo_entries(&t.storage)), (before, 0));
+    t.photos.set_unavailable(false);
+    assert_eq!(kept_photos(&t), Vec::<String>::new());
+}
+
+#[test]
+fn the_store_unavailable_says_so_and_changes_nothing() {
+    refused_by_the_store(|t| t.photos.set_unavailable(true), "This browser could not keep the photo. Nothing was changed.");
+}
+
+#[test]
+fn the_store_full_says_so_and_changes_nothing() {
+    refused_by_the_store(|t| t.photos.set_full(true), "This browser has no room left for photos. Nothing was changed.");
+}
+
+#[test]
+fn a_photo_the_presentation_cannot_take_after_all_is_not_left_in_the_store() {
+    let (vm, t, steps) = photo_panel(1);
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    // another tab fills the step while the question is open
+    behind(&t.storage, |p| ["a", "b", "c"].iter().try_for_each(|id| p.add_photo(0, id)));
+    assert!(!vm.confirm_alt("A crossing"));
+    assert_eq!((kept_photos(&t), photo_entries(&t.storage)), (Vec::<String>::new(), 0));
+    assert_eq!(vm.photo_notice(&steps[0]).as_deref(), Some("A place can hold 3 photos at most."));
+}
+
+#[test]
+fn removing_a_photo_marks_it_deleted() {
+    let (vm, t, steps) = photo_panel(1);
+    keep(&vm, &t, &steps[0], "A crossing");
+    keep(&vm, &t, &steps[0], "A bench");
+    let ids = photos_of(&t.storage)[0].clone();
+    t.announcer.take();
+    assert_eq!(vm.remove_photo(&steps[0], &ids[0]), Some(Some(ids[1].clone())), "the photo that takes its place");
+    assert_eq!(photos_of(&t.storage), [vec![ids[1].clone()]]);
+    assert_eq!(kept_photos(&t), [format!("first:{}", ids[1])]);
+    assert_eq!(photo_entry(&t.storage, &ids[0]), Some((true, true)));
+    assert_eq!(photo_entry(&t.storage, &ids[1]), Some((true, false)));
+    assert_eq!(t.announcer.take().len(), 1);
+    assert_eq!(vm.remove_photo(&steps[0], &ids[1]), Some(None), "none left");
+    assert_eq!(vm.remove_photo(&steps[0], &ids[1]), None, "nothing to remove");
+}
+
+#[test]
+fn a_fourth_photo_on_a_step_is_refused() {
+    let (vm, t, steps) = photo_panel(1);
+    for alt in ["a", "b", "c"] {
+        keep(&vm, &t, &steps[0], alt);
+    }
+    assert_eq!(photos_of(&t.storage)[0].len(), 3, "each has an id of its own");
+    t.announcer.take();
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    assert!(vm.pending_alt().is_none());
+    assert_eq!(t.announcer.take(), ["A place can hold 3 photos at most."]);
+    assert_eq!(vm.photo_notice(&steps[0]).as_deref(), Some("A place can hold 3 photos at most."));
+    assert_eq!((kept_photos(&t).len(), photos_of(&t.storage)[0].len()), (3, 3));
+    assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Ok(vec![1])], "the chooser was never opened");
+}
+
+#[test]
+fn a_thirteenth_photo_is_refused() {
+    let (vm, t, steps) = photo_panel(5);
+    for step in &steps[..4] {
+        for alt in ["a", "b", "c"] {
+            keep(&vm, &t, step, alt);
+        }
+    }
+    t.announcer.take();
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[4]);
+    assert!(vm.pending_alt().is_none());
+    assert_eq!(t.announcer.take(), ["The presentation holds as many photos as it can."]);
+    assert_eq!(kept_photos(&t).len(), 12);
+}
+
+#[test]
+fn removing_a_step_drops_its_photos_but_not_one_another_step_holds() {
+    let (vm, t, steps) = photo_panel(2);
+    keep(&vm, &t, &steps[0], "mine");
+    keep(&vm, &t, &steps[0], "shared");
+    let ids = photos_of(&t.storage)[0].clone();
+    behind(&t.storage, |p| p.add_photo(1, &ids[1]));
+    assert!(vm.remove(&steps[0]).is_some());
+    assert_eq!(kept_photos(&t), [format!("first:{}", ids[1])]);
+    assert_eq!(photo_entry(&t.storage, &ids[0]), Some((true, true)));
+    assert_eq!(photo_entry(&t.storage, &ids[1]), Some((true, false)));
+}
+
+/// Puts a photo in the store under each of `keys`.
+fn plant(t: &TestPorts, keys: &[&str]) {
+    for key in keys {
+        assert_eq!(answers(|done| t.ports.photos.put(key, photo(key), done)), [Ok(())]);
+    }
+}
+
+#[test]
+fn an_orphan_photo_is_swept() {
+    let (vm, t, steps) = photo_panel(1);
+    keep(&vm, &t, &steps[0], "kept");
+    let kept = format!("first:{}", photos_of(&t.storage)[0][0]);
+    plant(&t, &["first:p-orphan", "p2:p-other"]);
+    let marked = photo_entries(&t.storage);
+    vm.shown();
+    let mut expected = vec![kept, "p2:p-other".to_string()];
+    expected.sort();
+    assert_eq!(kept_photos(&t), expected, "another project's photos are its own");
+    assert_eq!(photo_entries(&t.storage), marked, "swept here only: nothing for the sync");
+}
+
+#[test]
+fn nothing_is_swept_where_the_presentation_cannot_be_trusted() {
+    for document in [None, Some(""), Some("not json"), Some(r#"{"version":2}"#)] {
+        let (vm, t, _) = photo_panel(0);
+        if let Some(document) = document {
+            t.storage.remember(PRESENTATION_KEY, document);
+        }
+        plant(&t, &["first:p-1"]);
+        vm.shown();
+        assert_eq!(kept_photos(&t), ["first:p-1"], "{document:?}");
+        assert_eq!(photo_entries(&t.storage), 0);
+    }
+}
+
+#[test]
+fn a_read_only_project_keeps_every_photo_and_takes_none() {
+    let mut t = test_ports_full();
+    t.storage.with_randomness(true);
+    let own: Rc<dyn Storage> = Rc::new(ScopedStorage::new(t.ports.storage.clone(), "p1"));
+    let store = PresentationStore::new(own);
+    store.change_in(Locale::En, |p| p.add_step("n1")).unwrap();
+    store.change_in(Locale::En, |p| p.add_photo(0, "p-used")).unwrap();
+    plant(&t, &["p1:p-used", "p1:p-orphan"]);
+    t.ports.storage = Rc::new(ScopedStorage::new(t.ports.storage.clone(), "p1").only_to_read());
+    let vm = PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(|| None));
+    vm.shown();
+    let kept = t.storage.keys();
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo("n1");
+    assert!(vm.pending_alt().is_none() && !vm.confirm_alt("x"));
+    assert_eq!(vm.remove_photo("n1", "p-used"), None);
+    assert_eq!(kept_photos(&t), ["p1:p-orphan", "p1:p-used"]);
+    assert_eq!(t.storage.keys(), kept);
+    assert_eq!(photo_entries(&t.storage), 0);
+    assert!(t.announcer.take().iter().all(|s| s == "This design is open read-only: nothing can be changed."));
+    // shown, and locked
+    let h = html(move || view! { <super::view::PresentationView vm=vm/> }.into_any());
+    for control in ["id=\"presentation-photo-add-n1\"", "id=\"presentation-photo-remove-p-used\""] {
+        let at = h.find(control).unwrap_or_else(|| panic!("{control}: {h}"));
+        let open = h[..at].rfind("<fieldset disabled").expect("inside a locked fieldset");
+        assert!(!h[open..at].contains("</fieldset>"), "{control}: {h}");
+    }
+}
+
+#[test]
+fn a_project_s_photo_travels_under_its_own_key() {
+    let mut t = test_ports_full();
+    t.storage.with_randomness(true);
+    t.ports.storage = Rc::new(ScopedStorage::new(t.ports.storage.clone(), "p1"));
+    let vm = PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(|| None));
+    vm.add_place("n1");
+    keep(&vm, &t, "n1", "A crossing");
+    let id = PresentationStore::new(t.ports.storage.clone()).load().steps[0].photos[0].clone();
+    assert_eq!(kept_photos(&t), [format!("p1:{id}")]);
+    assert_eq!(photo_entry(&t.storage, &format!("p1:{id}")), Some((true, false)));
+}
+
+#[test]
+fn a_thumbnail_has_its_alt_text_and_a_remove_button_that_names_it() {
+    let (vm, t, steps) = photo_panel(1);
+    keep(&vm, &t, &steps[0], "A wide crossing");
+    let place = said(&vm, &vm.steps()[0].place_name);
+    behind(&t.storage, |p| p.add_photo(0, "p-elsewhere"));
+    // a new panel, as on the next visit: the bytes come from the store
+    let store = CityStore::sample(t.ports.storage.clone());
+    let vm = PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(move || Some(store.open())));
+    vm.shown();
+    let shown = vm.clone();
+    let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+    assert!(h.contains("alt=\"A wide crossing\""), "{h}");
+    assert!(h.contains(&format!("aria-label=\"Remove photo 1 of place 1, {place}, A wide crossing\"")), "{h}");
+    assert!(h.contains(&format!("aria-label=\"Remove photo 2 of place 1, {place}, not on this device\"")), "{h}");
+    assert!(h.contains(&format!("aria-label=\"Add photo: place 1, {place}\"")), "{h}");
+    assert!(!h.contains("role=\"group\""), "nothing asked: {h}");
+}
+
+#[test]
+fn the_alt_question_is_a_labelled_group_with_a_count() {
+    let (vm, t, steps) = photo_panel(1);
+    vm.shown();
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    let id = steps[0].clone();
+    let h = html(move || view! { <super::view::PresentationView vm=vm/> }.into_any());
+    let group = &h[h.find("role=\"group\"").unwrap_or_else(|| panic!("{h}"))..];
+    assert!(h.contains("Describe the photo for place 1"), "{h}");
+    assert!(group.contains(&format!("for=\"presentation-alt-{id}\"")) && group.contains(&format!("id=\"presentation-alt-{id}\"")), "{h}");
+    assert!(group.contains("150 characters left"), "{h}");
+    assert!(group.contains("Keep photo") && group.contains("Cancel"), "{h}");
+}
+
+#[test]
+fn a_question_goes_with_its_step() {
+    let (vm, t, steps) = photo_panel(1);
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    assert!(!vm.confirm_alt(""));
+    assert!(vm.remove(&steps[0]).is_some());
+    assert!(vm.add_place(&steps[0]));
+    assert_eq!((vm.pending_alt(), vm.photo_notice(&steps[0])), (None, None), "nothing is left over for the place added again");
 }
