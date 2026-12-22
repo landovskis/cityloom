@@ -130,3 +130,82 @@ fn a_refusal_names_its_message() {
     assert_eq!(Refused::PhotoFull.said().key, "presentation-refused-photo-full");
     assert_eq!(Refused::ReadOnly.said().key, "presentation-refused-read-only");
 }
+
+#[test]
+fn removing_a_step_keeps_the_others_and_an_unknown_one_is_refused() {
+    let mut p = with_places(&["a", "b", "c"]);
+    p.remove_step(1).unwrap();
+    assert_eq!(places(&p), ["a", "c"]);
+    assert_eq!(p.remove_step(2), Err(Refused::Unknown));
+    assert_eq!(places(&p), ["a", "c"]);
+}
+
+#[test]
+fn a_step_title_and_line_have_their_limits_and_a_refusal_changes_nothing() {
+    let mut p = with_places(&["a"]);
+    p.set_step_title(0, "Rachel").unwrap();
+    p.set_step_line(0, "Nine metres").unwrap();
+    assert_eq!(p.set_step_title(0, &"é".repeat(81)), Err(Refused::TooLong));
+    assert_eq!(p.set_step_line(0, &"é".repeat(201)), Err(Refused::TooLong));
+    assert_eq!(p.set_step_title(1, "x"), Err(Refused::Unknown));
+    assert_eq!(p.set_step_line(1, "x"), Err(Refused::Unknown));
+    assert_eq!((p.steps[0].title.as_str(), p.steps[0].line.as_str()), ("Rachel", "Nine metres"));
+    assert_eq!(p.set_step_title(0, &"é".repeat(80)), Ok(()));
+    assert_eq!(p.set_step_line(0, &"é".repeat(200)), Ok(()));
+}
+
+#[test]
+fn the_presenter_and_the_closing_have_their_limits() {
+    let mut p = Presentation::default();
+    assert_eq!(p.set_presenter(&"é".repeat(81)), Err(Refused::TooLong));
+    assert_eq!(p.set_presenter(&"é".repeat(80)), Ok(()));
+    assert_eq!(p.set_closing(&"é".repeat(201)), Err(Refused::TooLong));
+    assert_eq!(p.set_closing(&"é".repeat(200)), Ok(()));
+    assert_eq!(p.presenter.chars().count(), 80);
+    assert_eq!(p.closing.chars().count(), 200);
+}
+
+#[test]
+fn text_is_kept_trimmed() {
+    let mut p = with_places(&["a"]);
+    p.set_title("  Saint-Denis \n").unwrap();
+    p.set_step_line(0, " Nine metres ").unwrap();
+    assert_eq!(p.title, "Saint-Denis");
+    assert_eq!(p.steps[0].line, "Nine metres");
+    // Trimmed first: 80 characters with padding is allowed.
+    assert_eq!(p.set_title(&format!("  {}  ", "é".repeat(80))), Ok(()));
+}
+
+#[test]
+fn a_photo_is_added_once_to_a_step() {
+    let mut p = with_places(&["a"]);
+    p.add_photo(0, "p1").unwrap();
+    assert_eq!(p.add_photo(0, "p1"), Err(Refused::Duplicate));
+    assert_eq!(p.steps[0].photos, ["p1"]);
+}
+
+#[test]
+fn after_is_trimmed_blank_is_the_baseline_and_a_long_name_is_refused() {
+    let mut p = Presentation::default();
+    p.set_after(Some("  Plan B ")).unwrap();
+    assert_eq!(p.after.as_deref(), Some("Plan B"));
+    assert_eq!(p.set_after(Some(&"é".repeat(81))), Err(Refused::TooLong));
+    assert_eq!(p.after.as_deref(), Some("Plan B"));
+    p.set_after(Some("   ")).unwrap();
+    assert_eq!(p.after, None);
+    p.set_after(Some("Plan B")).unwrap();
+    p.set_after(None).unwrap();
+    assert_eq!(p.after, None);
+}
+
+#[test]
+fn an_empty_place_or_photo_id_is_refused() {
+    let mut p = Presentation::default();
+    assert_eq!(p.add_step(""), Err(Refused::Unknown));
+    assert_eq!(p.add_step("  "), Err(Refused::Unknown));
+    assert!(p.steps.is_empty());
+    p.add_step("a").unwrap();
+    assert_eq!(p.add_photo(0, ""), Err(Refused::Unknown));
+    assert_eq!(p.add_photo(0, " "), Err(Refused::Unknown));
+    assert!(p.steps[0].photos.is_empty());
+}

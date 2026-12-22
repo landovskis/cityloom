@@ -11,7 +11,9 @@ pub const MAX_TITLE_CHARS: usize = 80;
 pub const MAX_LINE_CHARS: usize = 200;
 /// The longest a photo's alternative text may be, in characters.
 pub const MAX_ALT_CHARS: usize = 150;
+/// The most photos one step may hold.
 pub const MAX_PHOTOS_PER_STEP: usize = 3;
+/// The most photos the whole presentation may hold, over all its steps.
 pub const MAX_PHOTOS: usize = 12;
 /// A hard limit, well past the soft one.
 pub const MAX_STEPS: usize = 20;
@@ -124,6 +126,9 @@ impl Presentation {
 
     /// A new last step for `place`, which the presentation has not got yet.
     pub fn add_step(&mut self, place: &str) -> Result<(), Refused> {
+        if place.trim().is_empty() {
+            return Err(Refused::Unknown);
+        }
         if self.steps.iter().any(|step| step.place == place) {
             return Err(Refused::Duplicate);
         }
@@ -135,7 +140,9 @@ impl Presentation {
     }
 
     pub fn remove_step(&mut self, i: usize) -> Result<(), Refused> {
-        self.step(i)?;
+        if i >= self.steps.len() {
+            return Err(Refused::Unknown);
+        }
         self.steps.remove(i);
         Ok(())
     }
@@ -163,6 +170,9 @@ impl Presentation {
     }
 
     pub fn add_photo(&mut self, i: usize, id: &str) -> Result<(), Refused> {
+        if id.trim().is_empty() {
+            return Err(Refused::Unknown);
+        }
         let held: usize = self.steps.iter().map(|step| step.photos.len()).sum();
         let step = self.step(i)?;
         if step.photos.iter().any(|photo| photo == id) {
