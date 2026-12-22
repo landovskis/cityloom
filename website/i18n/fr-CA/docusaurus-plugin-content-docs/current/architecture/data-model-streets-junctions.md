@@ -43,6 +43,7 @@ erDiagram
   Network ||--o{ Junction : "junctions"
   Network ||--o{ Road : "roads"
   Network ||--o{ Corridor : "corridors (conservés seulement s’il y en a)"
+  Network ||--o{ SourceWay : "ways (les chemins OSM lus, par ordre d’id)"
   Road ||--|| Edge : "edge"
   Edge }o--|| Junction : "from"
   Edge }o--|| Junction : "to"
@@ -87,6 +88,8 @@ erDiagram
     Direction direction "Forward, Backward ou Both"
     f64 width_m
     BufferType buffer_type "facultatif"
+    u32 ways "positions dans la provenance de la route"
+    i64 tracks "id OSM d’une piste tracée à part"
   }
   Window {
     LaneKind kind "le type de la voie pendant ces heures"
@@ -103,10 +106,15 @@ erDiagram
     i64 id "un chemin ou un nœud"
     i32 version "facultatif"
   }
+  SourceWay {
+    i64 id "un chemin OSM"
+    i32 version "facultatif"
+    map tags "tels qu’OSM les a"
+  }
 ```
 
-- `Network` (`network.rs`) : si la circulation se fait à gauche, les jonctions, les routes et les corridors. Les
-  corridors ne sont conservés que s’il y en a.
+- `Network` (`network.rs`) : si la circulation se fait à gauche, les jonctions, les routes, les corridors et les
+  chemins OpenStreetMap dont ils ont été lus. Les corridors ne sont conservés que s’il y en a.
 - `Junction` (`junction.rs`) : une jonction ou une extrémité de rue. `id` est un `NodeId`, son identifiant dans le
   graphe du réseau et non un nœud OpenStreetMap. `junction` est vrai là où trois routes ou plus se rencontrent, par
   opposition à une rue qui sort des données ou qui se termine. `control` vaut `None`, `Signs`, `Signals` ou `Priority`,
@@ -121,6 +129,9 @@ erDiagram
   première à 0 et chacune des suivantes plus loin que la précédente (`Road::is_zoned`).
 - `Lane` (`lane.rs`) : les voies sont énumérées de gauche à droite, face à la direction qui va de l’extrémité `from` de
   la route à son extrémité `to`. `width_m` est en mètres. `windows` dit ce que la voie est d’autre à certaines heures.
+  `ways` nomme les chemins de la route dont la voie a été lue, par leur position dans sa `provenance`; il est vide pour
+  le terre-plein entre deux chaussées. `tracks` nomme, par id OSM, les chemins de la piste cyclable tracée à part de la
+  route (`cycleway:<side>=separate`) que la voie est.
 - `Window` et `Hours` (`hours.rs`) : pendant `hours`, la voie est du type `kind` de la fenêtre. Les heures sont en
   minutes après minuit, au quart d’heure; un `to_min` de 0 va jusqu’à la fin de la journée. `Hours::parse` refuse des
   heures qui se chevauchent ou qui passent minuit.
@@ -130,6 +141,11 @@ erDiagram
   est un chemin (`WayRef`) ou un nœud (`NodeRef`), avec son `id` OSM et la `version` qu’il avait quand les données ont
   été lues, lorsqu’elle est connue (`osm.rs`). Ceux d’une route sont des chemins, ceux d’une jonction des nœuds; la clé
   sous laquelle une modification est conservée en vient.
+- `SourceWay` (`osm.rs`) : un chemin OpenStreetMap dont une route ou une piste cyclable a été lue, avec sa `version` et
+  tous ses attributs tels qu’OpenStreetMap les a, avant que l’importateur en lise aucun autrement. Le réseau conserve
+  une fois, par ordre d’id, chaque chemin que nomment ses routes et ses voies (`Network::keep_used_ways`), et une tuile
+  ou un lieu découpé dans le réseau conserve ceux de ses propres routes (`Network::ways_for`). Un réseau conservé avant
+  eux n’en a aucun.
 
 ## La rue
 
@@ -512,7 +528,7 @@ plan, et un scénario un `id` unique dans son lieu.
 
 Le réseau et le document des modifications ont chacun une version :
 
-- `IMPORTER_VERSION` (12, dans `importer.rs` de `cityloom_model`) est la version de ce que l’importateur fait d’une
+- `IMPORTER_VERSION` (13, dans `importer.rs` de `cityloom_model`) est la version de ce que l’importateur fait d’une
   tuile. Elle est augmentée quand la sortie de l’importateur change pour les mêmes données, pour que les lieux
   conservés à partir d’une tuile soient lus de nouveau. Un lieu est conservé avec la somme de contrôle de sa tuile
   sous la forme `<checksum>+i<N>` (`with_importer`, `importer_of`). Les types du réseau sont conservés tels qu’ils sont
