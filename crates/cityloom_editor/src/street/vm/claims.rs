@@ -43,11 +43,15 @@ impl StreetVm {
     }
 
     /// Takes what is hidden now as said, and drops a change waiting to be said.
-    pub(super) fn settle_claims(&self) {
+    fn settle_claims(&self) {
+        self.cancel_claims_timer();
+        *self.claims_hidden.borrow_mut() = self.shown_now().hidden;
+    }
+
+    fn cancel_claims_timer(&self) {
         if let Some(id) = self.claims_timer.take() {
             self.ports.scheduler.cancel(id);
         }
-        *self.claims_hidden.borrow_mut() = self.shown_now().hidden;
     }
 
     /// After an edit: says, once the edits have settled, which chosen claims it hid or brought back.
@@ -55,9 +59,7 @@ impl StreetVm {
         if self.today.is_none() {
             return;
         }
-        if let Some(id) = self.claims_timer.take() {
-            self.ports.scheduler.cancel(id);
-        }
+        self.cancel_claims_timer();
         let me = self.me.clone();
         let id = self.ports.scheduler.after(
             IMPACT_DELAY_MS,
@@ -92,9 +94,9 @@ impl StreetVm {
         if self.refuse_read_only() {
             return None;
         }
-        let shown = self.shown_now();
-        let offered: Vec<ClaimKey> = untrack(|| self.offered_claims()).iter().map(|c| c.key).collect();
-        let mut choice = self.claims.get_untracked().unwrap_or_else(|| Choice::from_shown(&shown));
+        let offered = untrack(|| self.offered_claims());
+        let mut choice = self.claims.with_untracked(|kept| kept.clone().unwrap_or_else(|| Choice::from_shown(&shown(&offered, None))));
+        let offered: Vec<ClaimKey> = offered.iter().map(|c| c.key).collect();
         if !f(&mut choice, &offered) {
             return None;
         }
@@ -305,8 +307,8 @@ mod tests {
         let r = rig();
         assert!(r.vm.set_speed(Some(20)));
         r.vm.flush();
-        assert!(r.vm.choose(key(ClaimKind::Speed)) || chosen(&r.vm) == [ClaimKind::Speed]);
-        // the default holds the speed claim: write it as the advocate's choice
+        assert_eq!(chosen(&r.vm), [ClaimKind::Speed], "chosen by default");
+        // words on it write the default as the advocate's choice
         assert!(r.vm.set_note(key(ClaimKind::Speed), "Slower by half"));
         let kept = r.binding.claims(None);
         assert!(kept.is_some());
@@ -343,7 +345,8 @@ mod tests {
         assert_eq!(chosen(&vm), [ClaimKind::Speed], "the claims can be read");
         let before = root.recall("cityloom-edits@p1");
         let refused = "This design is open read-only: nothing can be changed.";
-        let actions: [(&str, &dyn Fn() -> bool); 3] = [
+        let actions: [(&str, &dyn Fn() -> bool); 4] = [
+            ("choose", &|| vm.choose(key(ClaimKind::Speed))),
             ("drop", &|| vm.drop_claim(key(ClaimKind::Speed))),
             ("move", &|| vm.move_claim(key(ClaimKind::Speed), 1)),
             ("note", &|| vm.set_note(key(ClaimKind::Speed), "Slower")),
@@ -376,5 +379,57 @@ mod tests {
         assert!(!r.vm.set_note(key(ClaimKind::Speed), &"a".repeat(141)));
         assert_eq!(r.said.take(), ["Your own words can be at most 140 characters long."]);
         assert_eq!(r.binding.claims(None), None, "nothing written");
+    }
+
+    #[test]
+    fn commands_that_change_nothing_say_and_write_nothing() {
+        let r = rig();
+        widen(&r);
+        assert!(!r.vm.move_claim(key(ClaimKind::Speed), -1), "the first goes no higher");
+        assert!(!r.vm.move_claim(key(ClaimKind::Driving), 1), "the last no lower");
+        assert!(!r.vm.choose(key(ClaimKind::Speed)), "already chosen");
+        assert!(!r.vm.drop_claim(key(ClaimKind::Parking)), "not chosen");
+        assert!(!r.vm.set_note(key(ClaimKind::Parking), "Fewer spaces"), "words on a claim not chosen");
+        assert!(r.vm.set_note(key(ClaimKind::Speed), ""), "the same words are kept as they are");
+        assert_eq!(r.said.take(), Vec::<String>::new());
+        assert_eq!(r.binding.claims(None), None, "nothing written");
+    }
+
+    #[test]
+    fn a_run_of_edits_is_said_once_it_settles() {
+        let r = rig();
+        widen(&r);
+        assert!(r.vm.set_note(key(ClaimKind::Speed), "Slower"));
+        // both steps taken back before the claims are said: one sentence, counted
+        assert!(r.vm.undo());
+        assert!(r.vm.undo());
+        r.said.take();
+        r.time.advance(1_000);
+        assert_eq!(r.said.take(), ["3 chosen claims no longer hold and are hidden."]);
+        // taken back and done again before it settles: nothing to say
+        assert!(r.vm.redo());
+        assert!(r.vm.undo());
+        r.said.take();
+        r.time.advance(1_000);
+        assert_eq!(r.said.take(), Vec::<String>::new());
+        assert!(r.vm.redo());
+        r.said.take();
+        r.time.advance(1_000);
+        assert_eq!(r.said.take(), ["A hidden claim holds again and is shown."]);
+    }
+
+    #[test]
+    fn a_choice_not_kept_is_said_and_not_shown() {
+        let r = rig();
+        widen(&r);
+        assert!(r.vm.create_scenario("Car-free"));
+        let id = r.vm.scenario_state().active_now().unwrap();
+        // deleted in another tab
+        let Place::Street(edge) = r.binding.place else { unreachable!() };
+        assert!(r.binding.store.change_street_scenarios(edge, |s, _| s.delete(id)).is_ok());
+        r.said.take();
+        assert!(!r.vm.drop_claim(key(ClaimKind::Walking)));
+        assert_eq!(r.said.take(), [r.vm.i18n().tr_now("not-kept", &crate::shared::i18n::Args::new())]);
+        assert_eq!(chosen(&r.vm), [ClaimKind::Speed, ClaimKind::Walking, ClaimKind::Driving], "the page shows what is kept");
     }
 }
