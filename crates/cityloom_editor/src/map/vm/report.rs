@@ -88,6 +88,7 @@ fn lines_of(block: &Block) -> usize {
     match block {
         Block::Heading { text, .. } => 2 + text.chars().count() / LINE_CHARS,
         Block::Paragraph { text } => 1 + text.chars().count().div_ceil(LINE_CHARS),
+        Block::List { items } => 1 + items.iter().map(|item| item.chars().count().div_ceil(LINE_CHARS).max(1)).sum::<usize>(),
         Block::Table { .. } | Block::Figures { .. } => PAGE_LINES,
     }
 }
@@ -462,6 +463,14 @@ mod tests {
     use super::*;
     use crate::shared::i18n::Locale;
     use crate::shared::sources::{Confidence, NoteSource};
+
+    #[test]
+    fn a_list_costs_a_line_an_item_at_least_and_its_gap() {
+        let short = Block::List { items: vec!["a".into(), "b".into(), "c".into()] };
+        assert_eq!(lines_of(&short), 4, "three one-line items and the gap");
+        let long = Block::List { items: vec!["x".repeat(LINE_CHARS * 2 + 1), String::new()] };
+        assert_eq!(lines_of(&long), 1 + 3 + 1, "an item wraps as a paragraph does, and an empty one is still a line");
+    }
 
     #[test]
     fn the_time_is_written_in_utc() {

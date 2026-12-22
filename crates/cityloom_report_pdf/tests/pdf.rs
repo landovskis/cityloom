@@ -450,3 +450,62 @@ fn content_that_cannot_fit_a_page_is_an_error_and_never_dropped_silently() {
     let err = write_pdf(&data(vec![vec![block]]), REGULAR, BOLD).expect_err("a row taller than a page");
     assert!(err.contains("cut"), "{err}");
 }
+
+fn list(items: &[&str]) -> Block {
+    Block::List { items: items.iter().map(|i| i.to_string()).collect() }
+}
+
+fn bullets(text: &str) -> usize {
+    text.matches('•').count()
+}
+
+#[test]
+fn a_list_draws_a_bullet_per_item() {
+    let long = format!("Rue Saint-Denis {}", "trottoir ".repeat(30).trim());
+    let doc = load(&data(vec![vec![list(&[&long, "Avenue du Parc"])]]));
+    let text = page_text(&doc, 1);
+    assert_eq!(bullets(&text), 2, "{text}");
+    assert!(text.contains("Rue Saint-Denis") && text.contains("Avenue du Parc"), "{text}");
+    // the bullet at the margin, its item's lines indented after it, each inside the right margin
+    let starts = text_starts(&doc, 1);
+    assert!((starts[0].0 - 54.0).abs() < 0.5, "{starts:?}");
+    let indent = starts[1].0;
+    assert!(indent > 54.0 + 4.0, "the item's text stands after its bullet: {starts:?}");
+    let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty() && l.trim() != "•").collect();
+    assert!(lines.len() >= 3, "the long item wraps: {lines:?}");
+    for (x, _) in starts.iter().filter(|(x, _)| (*x - 54.0).abs() >= 0.5) {
+        assert!((x - indent).abs() < 0.5, "every line of an item starts at the same indent: {starts:?}");
+    }
+    for line in &lines {
+        let line = line.trim_start_matches('•').trim();
+        assert!(indent + measured(REGULAR, line, 11.0) <= 612.0 - 54.0, "{line:?} crosses the right margin");
+    }
+    let types = structure_types(&doc);
+    for tag in ["L", "LI", "Lbl", "LBody"] {
+        assert!(types.iter().any(|t| t == tag), "no {tag} in {types:?}");
+    }
+    assert_eq!(types.iter().filter(|t| *t == "LI").count(), 2);
+}
+
+#[test]
+fn a_long_list_breaks_across_pages_between_or_within_items() {
+    // between items: many short items run on to a second page, each with its one bullet
+    let many: Vec<String> = (0..120).map(|i| format!("élément{i}")).collect();
+    let refs: Vec<&str> = many.iter().map(String::as_str).collect();
+    let doc = load(&data(vec![vec![heading("Liste"), list(&refs)]]));
+    let pages = doc.get_pages().len() as u32;
+    assert!(pages >= 2);
+    let all: String = (1..=pages).map(|n| page_text(&doc, n)).collect();
+    assert!(all.contains("élément0") && all.contains("élément119"), "{all}");
+    assert_eq!(bullets(&all), 120, "one bullet an item, none repeated");
+    // within an item: one longer than what is left of the page goes on, and its bullet is not drawn again
+    let filler = para(&vec!["ligne"; 600].join(" "));
+    let words: Vec<String> = (0..400).map(|i| format!("mot{i}")).collect();
+    let doc = load(&data(vec![vec![filler, list(&["court", &words.join(" ")])]]));
+    let pages = doc.get_pages().len() as u32;
+    assert!(pages >= 2);
+    let all: String = (1..=pages).map(|n| page_text(&doc, n)).collect();
+    assert!(all.contains("mot0") && all.contains("mot399") && all.contains("court"), "{all}");
+    assert_eq!(bullets(&all), 2, "{all}");
+    assert!(!page_text(&doc, pages).trim_start().starts_with('•'), "the item goes on without a new bullet");
+}
