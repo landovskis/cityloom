@@ -1844,7 +1844,9 @@ body.map-page {
   font-size: 13px;
   font-weight: 600;
 }
-.map-place-pieces {
+/* A street's pieces, and its traffic calming. */
+.map-place-pieces,
+.map-place-calming {
   margin: 0;
   padding: 0 8px 0 26px;
 }

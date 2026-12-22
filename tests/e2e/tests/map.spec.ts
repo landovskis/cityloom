@@ -9,6 +9,7 @@ import {
   live,
   mapReady,
   mapStill,
+  openAnchoredStreet,
   openLongStreet,
   openStreet,
   placesOnMap,
@@ -896,13 +897,16 @@ const piecesDrawn = (page: Page, theme: "light" | "dark") =>
     return [...new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f: any) => f.properties.hot))] as string[];
   }, `pieces-fill-${theme}`);
 
-/** Goes to zoom `z` about a street the view then holds whole and the pointer can reach, and presses it. Says its id. */
-async function pressStreetAt(page: Page, z: number) {
+/** Goes to zoom `z` about a street the view then holds whole and the pointer can reach, and presses it. Says its id.
+ *  With `only`, that street (its `hot` id) and no other. */
+async function pressStreetAt(page: Page, z: number, only?: string) {
   // the page fits the whole city again, when its panels change, until the person has moved the map themself
   await mapStill(page);
   await page.locator("#zoom-in").click();
   await mapStill(page);
-  const all = (await features(page, "places")).filter((f: any) => f.type === "LineString");
+  const all = (await features(page, "places")).filter(
+    (f: any) => f.type === "LineString" && (!only || f.properties.hot === only),
+  );
   for (const street of all) {
     const line = street.coordinates;
     const mid = [(line[0][0] + line[line.length - 1][0]) / 2, (line[0][1] + line[line.length - 1][1]) / 2];
@@ -1009,6 +1013,86 @@ test.describe("the pieces of the streets on the map", () => {
     // one the view holds whole is not
     const whole = await pressStreetAt(page, 18);
     await expect.poll(() => editable(whole)).toBe(true);
+  });
+});
+
+// ---- traffic calming ---------------------------------------------------------------------------------------------
+
+/** The streets that have a calming element drawn in the view, by the layer of a theme's slabs. */
+const calmingDrawn = (page: Page, theme: "light" | "dark") =>
+  page.evaluate((layer) => {
+    const map = (window as any).cityloomMap;
+    if (!map.getLayer(layer)) return [];
+    return [...new Set(map.queryRenderedFeatures({ layers: [layer] }).map((f: any) => f.properties.hot))] as string[];
+  }, `calming-slab-${theme}`);
+
+/** What the map was given of a street's calming: each feature's kind and part. */
+const calmingOf = async (page: Page, hot: string) =>
+  (await features(page, "calming"))
+    .filter((f: any) => f.properties.hot === hot)
+    .map((f: any) => ({ kind: f.properties.kind, part: f.properties.part, type: f.type }));
+
+/** Opens the first street of at least 30 m with a raised-tables strip and adds a raised table halfway along it (one at
+ *  an end would lie under the junction's ground, where neither the pieces nor the calming are drawn), then goes back to
+ *  the map. Says the street's `hot` id. */
+async function tableOnAStreet(page: Page) {
+  const href = await openAnchoredStreet(page, 30);
+  const cells = page.locator("#calming-strip").locator('[role="option"]');
+  await pickToEnd(page, Math.floor((await streetLength(page)) / 2)); // the row's stretch at the pick's start
+  await addFromMenu(page, "Raised table");
+  await expect(cells).toHaveCount(3);
+  await page.goto("/map.html"); // leaving the page flushes the debounced write
+  await mapReady(page);
+  return `s-${href.match(/street=(\d+)/)![1]}`;
+}
+
+test.describe("traffic calming on the map", () => {
+  test.describe.configure({ timeout: 120_000 });
+
+  test("a raised table added on the street page is drawn from zoom 17 and listed in the street's details", async ({
+    page,
+  }) => {
+    const hot = await tableOnAStreet(page);
+    await expect.poll(async () => (await calmingOf(page, hot)).length, { timeout: 30_000 }).toBeGreaterThan(0);
+    const given = await calmingOf(page, hot);
+    expect(given.every((f) => f.kind === "table")).toBe(true);
+    expect(given.filter((f) => f.part === "slab" && f.type === "Polygon").length).toBeGreaterThan(0);
+    expect(given.filter((f) => f.part === "ramp" && f.type === "LineString").length).toBeGreaterThan(0);
+    // from the zoom the pieces are drawn at, over them and under a junction's ground
+    const layers: any[] = await page.evaluate(() => (window as any).cityloomMap.getStyle().layers);
+    const ids = layers.map((l) => l.id);
+    expect(layers.find((l) => l.id === "calming-slab-light").minzoom).toBe(17);
+    expect(ids.indexOf("pieces-fill-light")).toBeLessThan(ids.indexOf("calming-slab-light"));
+    expect(ids.indexOf("calming-bollards-dark")).toBeLessThan(ids.indexOf("places-ground"));
+    await pressStreetAt(page, 18, hot);
+    await expect.poll(async () => (await calmingDrawn(page, "light")).includes(hot)).toBe(true);
+    expect(await calmingDrawn(page, "dark"), "one theme's colours at a time").toEqual([]);
+    // the details say what is drawn
+    await expect(page.locator("#map-place-calming")).toHaveText("Traffic calming");
+    const items = page.locator("ul.map-place-calming li");
+    await expect(items).toHaveCount(1);
+    const [, from, to] = (await items.textContent())!.match(/^Raised table from (\d+\.\d) m to (\d+\.\d) m$/)!;
+    expect(Number(to) - Number(from)).toBeCloseTo(7, 1);
+    // farther out, none
+    await page.evaluate(() => (window as any).cityloomMap.jumpTo({ zoom: 16.9 }));
+    await mapStill(page);
+    await expect.poll(() => calmingDrawn(page, "light")).toEqual([]);
+  });
+
+  test("the calming is drawn and listed read-only, in the dark theme and in French", async ({ page }) => {
+    const hot = await tableOnAStreet(page);
+    await page.evaluate(() => localStorage.setItem("cityloom-lang", "fr-CA"));
+    await page.emulateMedia({ colorScheme: "dark" });
+    await page.goto("/map.html?project=first&view=1");
+    await mapReady(page);
+    await expect.poll(async () => (await calmingOf(page, hot)).length, { timeout: 30_000 }).toBeGreaterThan(0);
+    await pressStreetAt(page, 18, hot);
+    await expect.poll(async () => (await calmingDrawn(page, "dark")).includes(hot)).toBe(true);
+    expect(await calmingDrawn(page, "light")).toEqual([]);
+    await expect(page.locator("#map-place-calming")).toHaveText("Apaisement de la circulation");
+    await expect(page.locator("ul.map-place-calming li")).toHaveText(
+      /^Plateau surélevé de \d+,\d\u00a0m à \d+,\d\u00a0m$/,
+    );
   });
 });
 
