@@ -218,6 +218,28 @@ mod tests {
     }
 
     #[test]
+    fn a_bike_lane_and_a_bus_lane_are_cycling_and_transit_space() {
+        let mut s = Street::sample(0, Side::Right);
+        let park = piece(&mut s, "parking");
+        s.segments[park].kind = kind_index("bike").unwrap();
+        let lane = piece(&mut s, "travel");
+        s.segments[lane].kind = kind_index("bus").unwrap();
+        let c = claims_of(&s);
+        assert_eq!(kinds(&c), [ClaimKind::Cycling, ClaimKind::Transit, ClaimKind::Driving, ClaimKind::Parking]);
+        assert_eq!(en(&said(&c, ClaimKind::Cycling)), "Space for cycling: 0.0 m (0 %) before, 2.4 m (13 %) after.");
+        assert_eq!(en(&said(&c, ClaimKind::Transit)), "Space for transit: 0.0 m (0 %) before, 3.3 m (18 %) after.");
+        assert_eq!(en(&said(&c, ClaimKind::Driving)), "Space for driving: 6.6 m (37 %) before, 3.3 m (18 %) after.", "two travel lanes, then one");
+    }
+
+    #[test]
+    fn lengths_follow_the_units_chosen() {
+        let c = claims_of(&wider_sidewalk());
+        let i18n = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let feet = crate::shared::said::say_now(&i18n, crate::shared::units::Units::Feet, &said(&c, ClaimKind::Walking));
+        assert_eq!(feet, "Space for walking: 21.7 ft (37 %) before, 24.9 ft (42 %) after.");
+    }
+
+    #[test]
     fn raised_lists_each_kind_that_changed() {
         let mut s = Street::sample(0, Side::Right);
         s.calming.push(raised(CalmingKind::Crossing, 10_000));

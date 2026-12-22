@@ -158,9 +158,7 @@ mod tests {
             }
         });
         assert_eq!(kinds(&c), [ClaimKind::Corners]);
-        let text = en(&c[0].said);
-        assert!(text.starts_with("4 corners tightened: fastest turn "), "{text}");
-        assert!(text.ends_with(" km/h after."), "{text}");
+        assert_eq!(en(&c[0].said), "4 corners tightened: fastest turn 15 km/h before, 11 km/h after.");
         assert!(c[0].rules.is_empty(), "no rule judges a turn against a source");
     }
 
@@ -170,6 +168,16 @@ mod tests {
         assert_eq!(kinds(&c), [ClaimKind::Control]);
         assert_eq!(en(&c[0].said), "Control: Side streets stop before, All-way stop after.");
         assert_eq!(fr(&c[0].said), "Contrôle\u{a0}: Arrêt sur les rues secondaires avant, Arrêt toutes directions après.");
+    }
+
+    #[test]
+    fn a_signal_and_a_roundabout_are_claimed() {
+        use crate::junction::model::{ROUNDABOUT, SIGNAL};
+        let c = after(1, |j| assert!(j.set_control(SIGNAL)));
+        assert_eq!(en(&said(&c, ClaimKind::Control)), "Control: Side streets stop before, Traffic signal after.");
+        let c = after(1, |j| assert!(j.set_control(ROUNDABOUT)));
+        assert_eq!(en(&said(&c, ClaimKind::Control)), "Control: Side streets stop before, Roundabout after.");
+        assert_eq!(fr(&said(&c, ClaimKind::Control)), "Contrôle\u{a0}: Arrêt sur les rues secondaires avant, Carrefour giratoire après.");
     }
 
     #[test]
