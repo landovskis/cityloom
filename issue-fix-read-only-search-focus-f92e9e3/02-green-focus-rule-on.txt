@@ -1,0 +1,10 @@
+
+Running 4 tests using 4 workers
+
+EVIDENCE focused element: #search; search results visible: true
+  ✓  2 [ui] › tests/map.spec.ts:1554:1 › EVIDENCE: the search after the Area rules row is pressed and the search typed in before the next frame (2.9s)
+  ✓  4 [ui] › tests/map.spec.ts:249:3 › the city map › a level's row gives the focus to the path's current step, but not once the person has moved on to another control (2.7s)
+  ✓  1 [ui] › tests/speed.spec.ts:147:3 › the details panel's path › a step gives the focus to the level shown, but not once the person has moved on to another control (3.1s)
+  ✓  3 [ui] › tests/junction.spec.ts:42:3 › the junction editor on a junction of the city › a level's button gives the focus to the path's current step, but not once the person has moved on to another control (2.9s)
+
+  4 passed (4.1s)

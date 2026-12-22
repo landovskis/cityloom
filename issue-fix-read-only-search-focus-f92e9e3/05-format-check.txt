@@ -1,0 +1,6 @@
+$ just format-check (head f92e9e33)
+cargo fmt --check
+cd tests/e2e && npx prettier --ignore-path ../../.prettierignore --check . ../../web/*.js ../../website
+Checking formatting...
+All matched files use Prettier code style!
+exit 0

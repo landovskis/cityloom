@@ -1,0 +1,8 @@
+rule off, run 1: exit 1  2 failed  87 passed (1.1m) 
+ 1) [ui] › tests/map.spec.ts:249:3 › the city map › a level's row gives the focus to the path's current step, but not once the person has moved on to another control 
+ 2) [ui] › tests/read-only.spec.ts:247:3 › a design opened read-only › the map can be searched and its places opened, read-only, and offers no area to declare 
+rule off, run 2: exit 1  1 failed  88 passed (44.0s) 
+ 1) [ui] › tests/map.spec.ts:249:3 › the city map › a level's row gives the focus to the path's current step, but not once the person has moved on to another control 
+rule off, run 3: exit 1  2 failed  87 passed (1.3m) 
+ 1) [ui] › tests/map.spec.ts:249:3 › the city map › a level's row gives the focus to the path's current step, but not once the person has moved on to another control 
+ 2) [ui] › tests/read-only.spec.ts:247:3 › a design opened read-only › the map can be searched and its places opened, read-only, and offers no area to declare 

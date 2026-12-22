@@ -1,0 +1,7 @@
+$ RUSTFLAGS='-D warnings' just test (head f92e9e33)
+test results: passed 4952 failed 0
+
+the new rule's tests:
+test shared::focus::tests::the_focus_fallen_to_the_page_or_to_nothing_has_not_moved_on ... ok
+test shared::focus::tests::the_focus_on_another_control_has_moved_on ... ok
+test shared::focus::tests::the_focus_still_where_the_press_left_it_has_not_moved_on ... ok

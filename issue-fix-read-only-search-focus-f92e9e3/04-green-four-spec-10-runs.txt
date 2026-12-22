@@ -1,0 +1,11 @@
+Four-spec run (map, a11y, read-only, footer) 10 times at head f92e9e33, rule on:
+run 1:  89 passed (1.1m) 
+run 2:  89 passed (1.1m) 
+run 3:  89 passed (39.7s) 
+run 4:  89 passed (39.6s) 
+run 5:  89 passed (39.6s) 
+run 6:  89 passed (39.6s) 
+run 7:  89 passed (41.4s) 
+run 8:  89 passed (40.6s) 
+run 9:  89 passed (40.6s) 
+run 10:  89 passed (40.2s) 

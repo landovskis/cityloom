@@ -1,0 +1,120 @@
+
+Running 4 tests using 4 workers
+
+EVIDENCE focused element: #map-path-current; search results visible: false
+  ✓  2 [ui] › tests/map.spec.ts:1554:1 › EVIDENCE: the search after the Area rules row is pressed and the search typed in before the next frame (2.1s)
+  ✘  3 [ui] › tests/map.spec.ts:249:3 › the city map › a level's row gives the focus to the path's current step, but not once the person has moved on to another control (7.1s)
+  ✘  4 [ui] › tests/junction.spec.ts:42:3 › the junction editor on a junction of the city › a level's button gives the focus to the path's current step, but not once the person has moved on to another control (7.2s)
+  ✘  1 [ui] › tests/speed.spec.ts:147:3 › the details panel's path › a step gives the focus to the level shown, but not once the person has moved on to another control (7.3s)
+
+
+  1) [ui] › tests/junction.spec.ts:42:3 › the junction editor on a junction of the city › a level's button gives the focus to the path's current step, but not once the person has moved on to another control 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  locator('#wrap')
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" locator('#wrap') with timeout 5000ms
+      - waiting for locator('#wrap')
+        14 × locator resolved to <div id="wrap" class="wrap" tabindex="0" role="group" aria-describedby="keys" aria-label="Junction editor">…</div>
+           - unexpected value "inactive"
+
+
+      50 |     });
+      51 |     await expect(page.locator("#signal-plan-state")).toBeVisible();
+    > 52 |     await expect(page.locator("#wrap")).toBeFocused();
+         |                                         ^
+      53 |     // left where the press put it, the focus goes to the step
+      54 |     await page.locator("#jn-path-up-0").click();
+      55 |     await expect(page.locator("#jn-path-current")).toBeFocused();
+        at ~/src/cityloom/worktrees/read-only-search-focus/tests/e2e/tests/junction.spec.ts:52:41
+
+    Error Context: test-results/junction-the-junction-edit-dbaf8-moved-on-to-another-control-ui/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/junction-the-junction-edit-dbaf8-moved-on-to-another-control-ui/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/junction-the-junction-edit-dbaf8-moved-on-to-another-control-ui/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  2) [ui] › tests/map.spec.ts:249:3 › the city map › a level's row gives the focus to the path's current step, but not once the person has moved on to another control 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  locator('#search')
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" locator('#search') with timeout 5000ms
+      - waiting for locator('#search')
+        14 × locator resolved to <input name="q" id="search" type="search" role="combobox" enterkeyhint="go" autocomplete="off" spellcheck="false" aria-expanded="false" aria-autocomplete="list" aria-label="Search places" placeholder="Search places" aria-controls="search-results"/>
+           - unexpected value "inactive"
+
+
+      260 |     });
+      261 |     await expect(page.locator("#map-areas")).toBeVisible();
+    > 262 |     await expect(page.locator("#search")).toBeFocused();
+          |                                           ^
+      263 |     // left where the press put it, the focus goes to the step
+      264 |     await page.locator("#map-path-city").click();
+      265 |     await expect(page.locator("#map-path-current")).toBeFocused();
+        at ~/src/cityloom/worktrees/read-only-search-focus/tests/e2e/tests/map.spec.ts:262:43
+
+    Error Context: test-results/map-the-city-map-a-level-s-be750-moved-on-to-another-control-ui/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/map-the-city-map-a-level-s-be750-moved-on-to-another-control-ui/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/map-the-city-map-a-level-s-be750-moved-on-to-another-control-ui/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3) [ui] › tests/speed.spec.ts:147:3 › the details panel's path › a step gives the focus to the level shown, but not once the person has moved on to another control 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  locator('#wrap')
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" locator('#wrap') with timeout 5000ms
+      - waiting for locator('#wrap')
+        14 × locator resolved to <div id="wrap" tabindex="0" role="group" aria-describedby="keys" class="wrap views iso-view" aria-label="Street editor, 2.5D view">…</div>
+           - unexpected value "inactive"
+
+
+      159 |     });
+      160 |     await expect(here(page)).toHaveText("Street");
+    > 161 |     await expect(page.locator("#wrap")).toBeFocused();
+          |                                         ^
+      162 |   });
+      163 |
+      164 |   test("a stretch of the curbside shows along the street, not under a zone", async ({ page }) => {
+        at ~/src/cityloom/worktrees/read-only-search-focus/tests/e2e/tests/speed.spec.ts:161:41
+
+    Error Context: test-results/speed-the-details-panel-s--ceb24-moved-on-to-another-control-ui/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/speed-the-details-panel-s--ceb24-moved-on-to-another-control-ui/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/speed-the-details-panel-s--ceb24-moved-on-to-another-control-ui/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  3 failed
+    [ui] › tests/junction.spec.ts:42:3 › the junction editor on a junction of the city › a level's button gives the focus to the path's current step, but not once the person has moved on to another control 
+    [ui] › tests/map.spec.ts:249:3 › the city map › a level's row gives the focus to the path's current step, but not once the person has moved on to another control 
+    [ui] › tests/speed.spec.ts:147:3 › the details panel's path › a step gives the focus to the level shown, but not once the person has moved on to another control 
+  1 passed (9.2s)
