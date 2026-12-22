@@ -470,6 +470,48 @@ mod tests {
         reads_as_imported(&e, 3);
     }
 
+    /// An untouched sourced street of `pieces` (kind, width, direction, time windows), each read as it is, shown with
+    /// traffic on the right, then switched to a left-hand region.
+    fn switched_left(pieces: &[(&str, i32, Option<usize>, &[Variant])]) -> Street {
+        let uk = REGIONS.iter().position(|r| r.id == "united-kingdom").unwrap();
+        let mut s = two_way_street(&[]);
+        s.segments = (1..)
+            .zip(pieces)
+            .map(|(uid, &(kind, width_mm, direction, windows))| {
+                let mut p = Segment::new(uid, kind_index(kind).unwrap(), width_mm);
+                (p.direction, p.variants) = (direction, windows.to_vec());
+                let kind = p.kind;
+                p.source = Some(PieceSource { kind, read_width_mm: width_mm, width_mm, direction, variants: p.variants.clone(), ..bike_source() });
+                p
+            })
+            .collect();
+        s.next_uid = pieces.len() as u32 + 1;
+        s.row_mm = pieces.iter().map(|p| p.1).sum();
+        let mut e = Editor::from_street(&s, &s, 0);
+        assert!(e.set_region(uk));
+        let shown = e.snapshot();
+        for p in &shown.segments {
+            let o = osm_source(p, &shown, &[bike_way()]);
+            assert!(matches!(o, OsmSource::AsRead(_)), "piece {}: {o:?}", p.uid);
+        }
+        assert!(e.view().revisions.is_empty(), "an untouched street is only laid out anew");
+        shown
+    }
+
+    #[test]
+    fn an_untouched_one_way_street_switched_to_a_left_hand_region_stays_one_way() {
+        let shown = switched_left(&[("travel", 3_300, Some(0), &[]), ("travel", 3_300, Some(0), &[])]);
+        assert_eq!(shown.segments.iter().map(|p| p.direction).collect::<Vec<_>>(), [Some(1), Some(1)]);
+    }
+
+    #[test]
+    fn an_untouched_street_s_bike_lane_and_time_windows_switch_sides_with_its_lanes() {
+        let windows = [morning()];
+        let shown = switched_left(&[("bike", 1_500, Some(1), &[]), ("travel", 3_300, Some(1), &[]), ("travel", 3_300, Some(0), &windows)]);
+        assert_eq!(shown.segments.iter().map(|p| p.direction).collect::<Vec<_>>(), [Some(0), Some(0), Some(1)]);
+        assert_eq!(shown.segments[2].variants[0].direction, Some(1));
+    }
+
     #[test]
     fn a_reversed_street_s_unedited_piece_reads_as_imported() {
         let mut s = street(true);

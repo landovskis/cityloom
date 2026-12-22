@@ -989,8 +989,9 @@ impl Editor {
     /// Sets the region, by index into `REGIONS`. The region itself is a
     /// setting and stays out of the history. When it changes which side of the
     /// road traffic keeps to, the street's lanes are mirrored to match: silently
-    /// while the street is untouched (it is just laid out for that region), and
-    /// as one undoable change once it has edits.
+    /// while the street is untouched (it is just laid out for that region: a
+    /// street read with sources turns each piece, another takes the region's
+    /// directions), and as one undoable change once it has edits.
     pub fn set_region(&mut self, region: usize) -> bool {
         if region >= REGIONS.len() || region == self.region {
             return false;
@@ -1002,13 +1003,16 @@ impl Editor {
             return true;
         }
         if self.states.len() == 1 {
+            // a street read with sources keeps the layout it was read with, mirrored, which its sources are then still true
+            // of; laid out anew, its one-way street would run both ways
+            let sourced = self.states[0].sourced;
             let content = &mut self.states[0].content;
             let sections = std::iter::once(&mut content.segments).chain(content.zones.iter_mut().filter_map(|z| z.segments.as_mut()));
             for segs in sections {
-                default_directions(segs, side);
-                // what each piece was read from is said for the side the street is on
-                for source in segs.iter_mut().filter_map(|s| s.source.as_mut()) {
-                    source.turn();
+                if sourced {
+                    segs.iter_mut().for_each(Segment::turn);
+                } else {
+                    default_directions(segs, side);
                 }
             }
         } else {
