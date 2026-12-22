@@ -3,6 +3,7 @@
 use crate::city::scenario::Action;
 use crate::city::store::{CityStore, ScenarioFailure};
 use crate::junction::model::State;
+use crate::shared::claims::Choice;
 use crate::shared::project_id::wire_key;
 use crate::shared::said::Said;
 use crate::shared::scenarios::ScenarioHost;
@@ -89,6 +90,25 @@ impl CityBinding {
         match self.place {
             Place::Street(edge) => self.store.change_street_scenarios(edge, |s, baseline| s.act(action, baseline)),
             Place::Junction(node) => self.store.change_junction_scenarios(node, |s, baseline| s.act(action, baseline)),
+        }
+    }
+
+    /// The claims chosen for this page's place, for its baseline (`scenario` None) or one of its scenarios, as the
+    /// city keeps them now; none where none were chosen.
+    pub fn claims(&self, scenario: Option<u32>) -> Option<Choice> {
+        let city = self.store.open();
+        match self.place {
+            Place::Street(edge) => city.street_claims(edge, scenario),
+            Place::Junction(node) => city.junction_claims(node, scenario),
+        }
+    }
+
+    /// Keeps `claims` as those chosen for this page's place's baseline or one of its scenarios. Says whether they were
+    /// kept: not for a place the person has not edited, a scenario that is gone, or a storage failure.
+    pub fn keep_claims(&self, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        match self.place {
+            Place::Street(edge) => self.store.write_street_claims(edge, scenario, claims),
+            Place::Junction(node) => self.store.write_junction_claims(node, scenario, claims),
         }
     }
 

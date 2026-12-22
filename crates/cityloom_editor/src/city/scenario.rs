@@ -5,6 +5,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::shared::claims::Choice;
 use crate::shared::said::{Arg, Said};
 
 /// The most scenarios one place keeps: a record stays well inside the server's `MAX_RECORD_BYTES`.
@@ -19,6 +20,9 @@ pub struct Scenario<T> {
     pub id: u32,
     pub name: String,
     pub design: T,
+    /// The claims the advocate chose for this design (`shared::claims`); none where they never chose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claims: Option<Choice>,
 }
 
 /// Why a scenario action was refused.
@@ -146,14 +150,23 @@ impl<T: Clone> Scenarios<T> {
         }
         let name = self.checked(name, None)?;
         let id = self.next_id();
-        self.0.push(Scenario { id, name, design });
+        self.0.push(Scenario { id, name, design, claims: None });
         Ok(id)
     }
 
     /// A copy of scenario `id` under `name`; the copy's id.
     pub fn duplicate(&mut self, id: u32, name: &str) -> Result<u32, Refusal> {
-        let design = self.get(id).ok_or(Refusal::Missing)?.design.clone();
-        self.create(name, design)
+        let from = self.get(id).ok_or(Refusal::Missing)?;
+        let (design, claims) = (from.design.clone(), from.claims.clone());
+        let copy = self.create(name, design)?;
+        self.set_claims(copy, claims)?;
+        Ok(copy)
+    }
+
+    /// Keeps `claims` as the claims chosen for scenario `id`.
+    pub fn set_claims(&mut self, id: u32, claims: Option<Choice>) -> Result<(), Refusal> {
+        self.0.iter_mut().find(|s| s.id == id).ok_or(Refusal::Missing)?.claims = claims;
+        Ok(())
     }
 
     pub fn rename(&mut self, id: u32, name: &str) -> Result<(), Refusal> {
