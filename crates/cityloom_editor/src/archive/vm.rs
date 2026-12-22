@@ -114,7 +114,7 @@ impl ArchiveVm {
         };
         // The text just made is read back by the rules an import uses: what is offered is what an import accepts.
         let count = match model::parse_and_validate(&text) {
-            Ok(a) => a.streets() + a.junctions() + a.rules(),
+            Ok(a) => a.count(),
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
         if count == 0 {

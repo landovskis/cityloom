@@ -56,4 +56,6 @@ Le travail qu’une version antérieure de CityLoom a stocké sur le serveur app
 ## L’archive de conception
 
 **Exporter la conception**, sur la page Compte, enregistre le travail du projet que vous avez ouvert en dernier.
-**Importer une conception** ajoute le travail d’une archive à ce projet.
+**Importer une conception** ajoute le travail d’une archive à ce projet. L’archive contient aussi la présentation du
+projet; si cet appareil en a déjà une différente, elle suit le même choix que les lieux qui diffèrent : **Garder les
+miens** ou **Utiliser ceux de l’archive**.

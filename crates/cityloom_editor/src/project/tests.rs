@@ -1313,6 +1313,23 @@ mod context {
         assert!(!open_page(t.ports.clone()).unwrap().storage.read_only(), "the person's own projects are written as ever");
     }
 
+    /// "Edit a copy" takes the shared design's presentation with it, and sends it as the person's own (CLM-125).
+    #[test]
+    fn editing_a_copy_keeps_its_presentation() {
+        use crate::presentation::store::{PRESENTATION_KEY, RECORD};
+        let t = two_projects();
+        let doc = "{\"version\":1,\"title\":\"Rachel\",\"later\":true}";
+        let area = crate::place::area::default_area().to_query();
+        let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, doc)]).unwrap();
+        let forked = crate::project::copies::fork(&t.ports.storage, &copy).unwrap();
+        assert_eq!(t.storage.recall(&format!("{PRESENTATION_KEY}@{}", forked.id)).as_deref(), Some(doc));
+        let id = Id { kind: Kind::Presentation, key: format!("{}:{RECORD}", forked.id) };
+        assert!(
+            crate::sync::model::open(&*t.ports.storage).is_some_and(|doc| doc.entry(&id).is_some_and(|e| e.pending)),
+            "the fork's presentation waits to be sent"
+        );
+    }
+
     /// One question says whether a page shows its project only to read, for the storage the page gets and for the shell's
     /// top bar alike: its address says so, or the project is a copy of a shared design.
     #[test]

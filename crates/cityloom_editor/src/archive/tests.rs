@@ -13,6 +13,7 @@ use crate::archive::view::ArchiveView;
 use crate::archive::vm::ArchiveVm;
 use crate::city::edits::{self, EDITS_KEY, NEWEST};
 use crate::city::store::CityStore;
+use crate::presentation::store::{PRESENTATION_KEY, RECORD};
 use crate::restriction::model::Rule;
 use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
 use crate::shared::i18n::Locale;
@@ -898,4 +899,140 @@ fn the_french_section_is_in_french() {
     let vm = ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::FrCa));
     let page = section(&vm);
     assert!(page.contains("Archive de conception") && page.contains("Exporter la conception"));
+}
+
+// ---- the presentation (CLM-125) ----
+
+fn presentation(title: &str) -> Value {
+    json!({"version": 1, "language": "en", "title": title, "presenter": "", "closing": "", "after": null, "steps": [], "later": true})
+}
+
+fn current() -> Id {
+    Id { kind: Kind::Presentation, key: RECORD.to_string() }
+}
+
+fn pending(storage: &MemoryStorage, id: &Id) -> bool {
+    sync::open(storage).is_some_and(|doc| doc.entry(id).is_some_and(|e| e.pending))
+}
+
+#[test]
+fn an_archive_round_trips_the_presentation() {
+    let (a, b) = (device(), device());
+    design(&a.ports.storage);
+    a.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());
+    let text = archive_of(&a);
+    let doc: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(doc["presentation"], presentation("Rachel"), "the store's own document, a newer build's field too");
+    assert_eq!(doc["format_version"], 1);
+    let archive = model::parse_and_validate(&text).unwrap();
+    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    assert_eq!(done, Applied { added: 4, replaced: 0, kept: 0, same: 0 });
+    assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Rachel"));
+    assert!(pending(&b.storage, &current()), "marked, so that a device that syncs sends it");
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap(), Applied { same: 4, ..Applied::default() });
+}
+
+#[test]
+fn a_presentation_that_differs_follows_the_choice_made_for_the_import() {
+    let (a, b) = (device(), device());
+    a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
+    b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
+    let text = archive_of(&a);
+    let archive = model::parse_and_validate(&text).unwrap();
+    assert!(!archive.is_empty(), "a presentation alone is work");
+    let done = model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap();
+    assert_eq!(done, Applied { kept: 1, ..Applied::default() });
+    assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Mine"));
+    assert!(!pending(&b.storage, &current()));
+
+    // The person is asked, rather than theirs being kept without a word.
+    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+    vm.import_text(&text);
+    assert!(vm.summary_text().is_some());
+    assert_eq!(vm.detail_text().unwrap(), "Streets: 0. Junctions: 0. Area rules: 0. The presentation differs.");
+    vm.choose(Choice::UseArchive);
+    assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Theirs"));
+    assert!(pending(&b.storage, &current()));
+    assert!(vm.result_text().unwrap().contains("Replaced: 1."));
+}
+
+#[test]
+fn a_project_with_only_a_presentation_is_exported() {
+    let t = device();
+    t.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());
+    let vm = ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    vm.export();
+    assert_eq!(t.files.take_saved().len(), 1, "{:?}", vm.result_text());
+}
+
+#[test]
+fn an_import_into_a_project_writes_and_marks_its_presentation() {
+    let (a, b) = (device(), device());
+    a.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());
+    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+    let scoped = crate::shared::scoped::in_project(b.ports.clone(), "p1").storage;
+    model::apply(&archive, &scoped, Choice::KeepMine).unwrap();
+    assert_eq!(stored(&b.storage, &format!("{PRESENTATION_KEY}@p1")), presentation("Rachel"));
+    assert!(b.storage.recall(PRESENTATION_KEY).is_none());
+    assert!(pending(&b.storage, &Id { kind: Kind::Presentation, key: format!("p1:{RECORD}") }));
+}
+
+#[test]
+fn an_archive_from_before_presentations_imports_as_before() {
+    let (a, b) = (device(), device());
+    design(&a.ports.storage);
+    let text = archive_of(&a);
+    assert!(serde_json::from_str::<Value>(&text).unwrap().get("presentation").is_none(), "no field without one");
+    b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
+    let archive = model::parse_and_validate(&text).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap(), Applied { added: 3, ..Applied::default() });
+    assert_eq!(stored(&b.storage, PRESENTATION_KEY), presentation("Mine"));
+    assert!(!pending(&b.storage, &current()));
+}
+
+#[test]
+fn a_presentation_this_build_cannot_keep_is_ignored() {
+    for unkept in [json!({"version": 2}), json!({}), json!(7), json!("x"), Value::Null] {
+        let text = json!({"kind": "cityloom-design", "format_version": 1, "presentation": unkept}).to_string();
+        let archive = model::parse_and_validate(&text).expect("ignored, not an error");
+        assert!(archive.is_empty());
+        let b = device();
+        assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap(), Applied::default());
+        assert!(b.storage.keys().is_empty(), "{unkept}");
+    }
+}
+
+#[test]
+fn a_local_presentation_that_cannot_be_changed_stops_an_import_that_has_one() {
+    let a = device();
+    design(&a.ports.storage);
+    let without = model::parse_and_validate(&archive_of(&a)).unwrap();
+    a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
+    let with = model::parse_and_validate(&archive_of(&a)).unwrap();
+    for (bad, newer) in [("{not json", false), ("{\"version\":2}", true)] {
+        let b = device();
+        b.storage.remember(PRESENTATION_KEY, bad);
+        let before = snapshot(&b.storage);
+        let expected = ArchiveError::LocalPresentation { newer };
+        assert_eq!(model::apply(&with, &b.ports.storage, Choice::UseArchive).unwrap_err(), expected, "{bad}");
+        assert_eq!(snapshot(&b.storage), before, "{bad}: nothing written");
+        assert!(model::apply(&without, &b.ports.storage, Choice::KeepMine).is_ok(), "nothing of it to import: no matter");
+        assert_eq!(b.storage.recall(PRESENTATION_KEY).as_deref(), Some(bad));
+        assert_eq!(model::export(&b.ports.storage), Err(ArchiveError::ExportUnreadable), "{bad}: never exported without it");
+        let said = crate::shared::testing::en(&expected.said());
+        assert!(said.contains("presentation") && said.contains("Nothing"), "{said}");
+    }
+}
+
+#[test]
+fn a_presentation_write_that_fails_puts_back_the_rest() {
+    let a = device();
+    design(&a.ports.storage);
+    a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
+    let archive = model::parse_and_validate(&archive_of(&a)).unwrap();
+    let b = device();
+    b.storage.refuse(PRESENTATION_KEY);
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap_err(), ArchiveError::StorageRefused);
+    assert!(model::export(&b.ports.storage).is_ok_and(|text| model::parse_and_validate(&text).unwrap().is_empty()), "nothing kept");
+    assert!(sync::open(&*b.ports.storage).is_none_or(|doc| doc.records.is_empty()), "nothing marked");
 }

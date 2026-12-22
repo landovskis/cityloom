@@ -8,11 +8,12 @@
 //! { "kind": "cityloom-share", "format_version": 1, "app_version": "0.97.0", "created_at": "2027-01-15T08:00:00.000Z",
 //!   "project": { "name": "Plateau", "area": "area=45.5230,-73.5810&name=Plateau" },
 //!   "edits": { …the project's `cityloom-edits` document… },
-//!   "restrictions": { …the project's `cityloom-restrictions` document (its area rules)… } }
+//!   "restrictions": { …the project's `cityloom-restrictions` document (its area rules)… },
+//!   "presentation": { …the project's `cityloom-presentation` document… } }
 //! ```
 //!
-//! `edits` and `restrictions` are the stores' own documents taken as raw JSON, as the design archive and a milestone
-//! take them, so a record or a field this build does not know travels unchanged; either is left out where the project
+//! `edits`, `restrictions` and `presentation` are the stores' own documents taken as raw JSON, as the design archive
+//! takes them, so a record or a field this build does not know travels unchanged; each is left out where the project
 //! has none. The project's milestones are not in it (history, not work), nor anything of the account, the sync or the
 //! person's settings.
 //!
@@ -21,8 +22,8 @@
 //! raise it; one that only adds optional fields does not. The server checks `kind` and the version too.
 //!
 //! **Reading** checks everything before anything is kept (`parse_and_validate`): the header, the project's name and
-//! area, and the two documents by the archive's rules (`archive::model::{read_edits, read_rules}`: versions, objects,
-//! keys the sync could carry).
+//! area, the edits and rules by the archive's rules (`archive::model::{read_edits, read_rules}`: versions, objects,
+//! keys the sync could carry), and that a presentation is an object.
 
 use std::rc::Rc;
 
@@ -31,6 +32,7 @@ use serde_json::{Map, Value};
 use crate::archive::model::{ArchiveError, read_edits, read_rules};
 use crate::city::edits::EDITS_KEY;
 use crate::place::area::Area;
+use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::restriction::store::RESTRICTIONS_KEY;
 use crate::shared::ports::{ShareFailure, Storage};
 use crate::shared::said::{Arg, Said};
@@ -180,6 +182,7 @@ pub struct Shared {
     pub area: String,
     edits: Option<Value>,
     restrictions: Option<Value>,
+    presentation: Option<Value>,
     pub streets: usize,
     pub junctions: usize,
     pub rules: usize,
@@ -194,6 +197,9 @@ impl Shared {
         }
         if let Some(restrictions) = &self.restrictions {
             out.push((RESTRICTIONS_KEY, restrictions.to_string()));
+        }
+        if let Some(presentation) = &self.presentation {
+            out.push((PRESENTATION_KEY, presentation.to_string()));
         }
         out
     }
@@ -215,15 +221,20 @@ fn kept(storage: &Rc<dyn Storage>, key: &str) -> Result<Option<Value>, ShareErro
     }
 }
 
-/// The share document of the project whose storage is `storage` (its streets, junctions and area rules as they are
-/// now), named `name` in `area`. Refused where the project's work cannot be read (`Unusable`: what it holds is not
-/// known) or the document would be more than the server keeps (`TooLarge`, never cut). `created_at` is a sync stamp.
+/// The share document of the project whose storage is `storage` (its streets, junctions, area rules and presentation as
+/// they are now), named `name` in `area`. Refused where the project's work cannot be read (`Unusable`: what it holds is
+/// not known) or the document would be more than the server keeps (`TooLarge`, never cut). `created_at` is a sync
+/// stamp.
 pub fn compose(storage: &Rc<dyn Storage>, name: &str, area: &str, app_version: &str, created_at: &str) -> Result<String, ShareError> {
     let edits = kept(storage, EDITS_KEY)?;
     let restrictions = kept(storage, RESTRICTIONS_KEY)?;
     // What this build could not read back is not shared: the same checks as reading a share.
     read_edits(edits.as_ref()).map_err(|_| ShareError::Unusable)?;
     read_rules(restrictions.as_ref()).map_err(|_| ShareError::Unusable)?;
+    let presentation = PresentationStore::new(storage.clone());
+    if !presentation.is_usable() {
+        return Err(ShareError::Unusable);
+    }
     let mut project = Map::new();
     project.insert("name".into(), name.into());
     project.insert("area".into(), area.into());
@@ -238,6 +249,9 @@ pub fn compose(storage: &Rc<dyn Storage>, name: &str, area: &str, app_version: &
     }
     if let Some(restrictions) = restrictions {
         doc.insert("restrictions".into(), restrictions);
+    }
+    if let Some(presentation) = presentation.raw() {
+        doc.insert("presentation".into(), presentation);
     }
     let text = Value::Object(doc).to_string();
     if text.len() > MAX_BYTES { Err(ShareError::TooLarge) } else { Ok(text) }
@@ -269,6 +283,10 @@ pub fn parse_and_validate(text: &str) -> Result<Shared, ShareError> {
     let area = project.get("area").and_then(Value::as_str).filter(|a| Area::from_query(a).is_some()).ok_or(ShareError::Damaged)?.to_string();
     let present = |name: &str| doc.get(name).filter(|v| !v.is_null()).cloned();
     let (edits, restrictions) = (present("edits"), present("restrictions"));
+    let presentation = present("presentation");
+    if presentation.as_ref().is_some_and(|p| !p.is_object()) {
+        return Err(ShareError::Damaged);
+    }
     // Records made before importer 11 travel as the document holds them, and are never applied where it is opened.
     let (streets, junctions, _stale) = read_edits(edits.as_ref()).map_err(part_error)?;
     let rules = read_rules(restrictions.as_ref()).map_err(part_error)?;
@@ -280,6 +298,7 @@ pub fn parse_and_validate(text: &str) -> Result<Shared, ShareError> {
         area,
         edits,
         restrictions,
+        presentation,
         streets: streets.len(),
         junctions: junctions.len(),
         rules: rules.len(),

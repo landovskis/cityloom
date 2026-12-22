@@ -93,6 +93,11 @@ impl PresentationStore {
         matches!(self.document(), Document::Empty | Document::Current(_))
     }
 
+    /// Whether the document was written by a newer build, and so is neither read nor written.
+    pub fn is_future(&self) -> bool {
+        matches!(self.document(), Document::Future)
+    }
+
     /// The presentation; an empty one where none is kept, or the document is damaged or a newer build's.
     pub fn load(&self) -> Presentation {
         match self.document() {
