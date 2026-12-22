@@ -53,8 +53,23 @@ const ROOT: &str = "lib.rs";
 const SHARED: &str = "shared";
 
 /// The slices: every folder of `src/` but `shared`.
-const SLICES: &[&str] =
-    &["account", "archive", "city", "junction", "map", "place", "project", "restriction", "share", "shell", "standards", "street", "sync", "timeline"];
+const SLICES: &[&str] = &[
+    "account",
+    "archive",
+    "city",
+    "junction",
+    "map",
+    "place",
+    "presentation",
+    "project",
+    "restriction",
+    "share",
+    "shell",
+    "standards",
+    "street",
+    "sync",
+    "timeline",
+];
 
 /// Any slice of `SLICES`, as an entry's `by` or as the first component of its `uses`.
 const ANY: &str = "*";
