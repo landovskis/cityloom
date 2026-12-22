@@ -399,11 +399,11 @@ impl StandardsVm {
         if self.read_only() {
             return Err(Refusal::ReadOnly);
         }
-        // A copy kept elsewhere (another browser's, or of a profile removed here) is added to the person's profiles
-        // before another choice replaces it, so its figures are never lost; where it cannot be, nothing is chosen.
         if id.is_some_and(|id| shipped(id).is_none() && self.store.get(id).is_none()) {
             return Err(Refusal::Unknown);
         }
+        // A copy kept elsewhere (another browser's, or of a profile removed here) is added to the person's profiles
+        // before another choice replaces it, so its figures are never lost; where it cannot be, nothing is chosen.
         if let Some(copy) = self.foreign_copy() {
             let id = self.add_foreign(&copy)?;
             let name = self.store.get(&id).map_or(copy.name, |p| p.name);

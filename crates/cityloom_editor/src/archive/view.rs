@@ -19,7 +19,7 @@ fn confirmation(vm: Vm) -> impl IntoView {
     view! {
         <Confirm
             labelled_by="h-archive-confirm"
-            described_by="archive-confirm-summary"
+            described_by="archive-confirm-summary archive-confirm-profile"
             id="archive-confirm"
             on_escape=Callback::new(move |_| vm.with_value(|v| v.cancel()))
         >

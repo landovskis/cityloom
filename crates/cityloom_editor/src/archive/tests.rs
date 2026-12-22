@@ -882,9 +882,14 @@ fn the_section_has_labelled_buttons_and_shows_the_question_and_the_result() {
     assert!(!idle.contains("archive-confirm"));
     vm.import_text(&text);
     let asking = section(&vm);
-    for needle in
-        ["role=\"group\"", "id=\"archive-keep\"", "id=\"archive-use\"", "id=\"archive-cancel\"", "aria-describedby=\"archive-confirm-summary\"", "Keep mine"]
-    {
+    for needle in [
+        "role=\"group\"",
+        "id=\"archive-keep\"",
+        "id=\"archive-use\"",
+        "id=\"archive-cancel\"",
+        "aria-describedby=\"archive-confirm-summary archive-confirm-profile\"",
+        "Keep mine",
+    ] {
         assert!(asking.contains(needle), "{needle}");
     }
     vm.choose(Choice::UseArchive);
@@ -1035,6 +1040,10 @@ mod profile {
         vm.import_text(&text);
         assert!(vm.confirming());
         assert!(vm.profile_text().is_some_and(|t| t.contains("Québec (MTQ)")), "{:?}", vm.profile_text());
+        let said = b.announcer.take();
+        assert!(said.iter().any(|s| s.contains("Québec (MTQ)")), "a screen reader hears the profile too: {said:?}");
+        let html = super::section(&vm);
+        assert!(html.contains("aria-describedby=\"archive-confirm-summary archive-confirm-profile\""), "{html}");
     }
 
     #[test]

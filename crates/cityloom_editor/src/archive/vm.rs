@@ -170,7 +170,14 @@ impl ArchiveVm {
         }
         let differences = Differences { profile: model::profile_conflict(&archive, &self.ports.storage), ..Differences::of(&plan) };
         self.outcome.set(None);
-        self.ports.announcer.say(&differences_summary(&self.i18n, &differences, false));
+        // The profile's sentence too, where places differ beside it (it is the summary itself where they do not).
+        let mut said = differences_summary(&self.i18n, &differences, false);
+        if differences.differ > 0
+            && let Some(profile) = &differences.profile
+        {
+            said = format!("{said} {}", crate::shared::said::say_now(&self.i18n, crate::shared::units::Units::default(), profile));
+        }
+        self.ports.announcer.say(&said);
         self.waiting.set(Some(differences));
         *self.held.borrow_mut() = Some(archive);
         self.ask_focus(Focus::Safe);
