@@ -44,6 +44,7 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
 - Another account starts at rev 0, keeps pending, drops what was synced to the other.
 - Unreadable: copied once to `cityloom-sync-damaged`, replaced by an empty one with `unmarked_at` = epoch (`stamp(0)`), so the stores' records count as edited then and the server's copy wins (they go up only where the server has none; `claim_unmarked` clears it).
 - Newer version: neither read nor written.
+- `kinds` (CLM-113, `model::KINDS`, 1 since `standards`): the record kinds the revision accounts for. An older build moved its revision past records of a kind it did not know without keeping them, so a run on a document below `KINDS` (one an older build wrote: the field is absent) pulls from 0 once, as a resync does (pending work kept; synced ghosts dropped), and a full pull that skipped nothing sets it. A new document starts at `KINDS`.
 
 ## Marking
 

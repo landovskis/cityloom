@@ -23,6 +23,9 @@ pub const BATCH: usize = 100;
 pub const KEEPALIVE_BYTES: usize = 60_000;
 /// The key of the one record of kind `Area`: the area the person chose.
 pub const AREA_RECORD: &str = "current";
+/// The record kinds a sync document written now accounts for: 1 since `Kind::Standards` (CLM-113). Raised with each new
+/// kind an older build would step over.
+pub const KINDS: u32 = 1;
 /// The key of the one record of kind `Standards` in a project: the profile it is checked against.
 pub const STANDARDS_RECORD: &str = "current";
 
@@ -131,6 +134,10 @@ pub struct SyncDoc {
     /// them, and they go up only where the server has nothing. Cleared once every store has been usable and claimed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unmarked_at: Option<String>,
+    /// The record kinds this document's revision accounts for (`KINDS`). A build older than a kind moves the revision
+    /// past records of it without keeping them; a document below `KINDS` is therefore pulled from 0 once (`vm.rs`).
+    #[serde(default)]
+    pub kinds: u32,
 }
 
 impl Default for SyncDoc {
@@ -141,7 +148,7 @@ impl Default for SyncDoc {
 
 impl SyncDoc {
     pub fn new() -> SyncDoc {
-        SyncDoc { version: VERSION, user: None, epoch: None, rev: 0, records: BTreeMap::new(), unmarked_at: None }
+        SyncDoc { version: VERSION, user: None, epoch: None, rev: 0, records: BTreeMap::new(), unmarked_at: None, kinds: KINDS }
     }
 
     /// The document that replaces a damaged one: empty, and its unmarked records count as edited long ago.

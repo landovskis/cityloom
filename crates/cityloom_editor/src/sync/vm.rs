@@ -256,7 +256,16 @@ impl SyncVm {
             self.prepare(&mut doc, &user);
             model::save(&*storage, &doc);
         }
-        let (rev, epoch) = if switching { (0, None) } else { (doc.rev, doc.epoch.clone()) };
+        // A document an older build wrote may have stepped over records of a kind that build did not know: everything
+        // is pulled once, as after a purged tombstone (pending work stays: a full pull drops only synced ghosts).
+        let catch_up = doc.kinds < model::KINDS;
+        let (rev, epoch) = if switching {
+            (0, None)
+        } else if catch_up {
+            (0, doc.epoch.clone())
+        } else {
+            (doc.rev, doc.epoch.clone())
+        };
         let run = Rc::new(Run {
             vm: self.clone(),
             user,
@@ -584,6 +593,10 @@ impl Run {
         // A run that skipped a record leaves the revision where it was: the next run pulls the record again.
         if !self.skipped.get() {
             doc.rev = self.rev.get();
+            if self.full.get() {
+                // Everything the server holds was pulled and kept: no kind is stepped over any more.
+                doc.kinds = model::KINDS;
+            }
         }
         doc.epoch = self.epoch.borrow().clone();
         model::save(&*storage, &doc);

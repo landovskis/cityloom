@@ -1534,3 +1534,51 @@ fn a_stale_record_that_supersedes_a_stamped_copy_does_not_remove_it_and_the_copy
     assert_eq!(local::read(&root, &street_id("w1~n1~n2")), Some(mine.clone()), "the copy is kept");
     assert_eq!(the_push(&work), ("w1~n1~n2".to_string(), false, 5, Some(mine)), "and sent again on top of the stale revision");
 }
+
+/// Makes `d`'s sync document one an older build wrote: no `kinds`, and moved past the server's revision `rev` as such a
+/// build does past a record of a kind it does not know.
+fn as_older_build(d: &Device, rev: i64) {
+    let raw = d.storage.recall("cityloom-sync").expect("a sync document");
+    let mut doc: Value = serde_json::from_str(&raw).unwrap();
+    doc.as_object_mut().unwrap().remove("kinds");
+    doc["rev"] = json!(rev);
+    d.storage.remember("cityloom-sync", &doc.to_string());
+}
+
+#[test]
+fn a_document_from_before_the_kind_pulls_everything_once() {
+    hub::reset();
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    d.vm.known(&ada());
+    let profile = json!({"version": 1, "profile": {"shipped": "qc-mtq"}});
+    server.seed("standards", "current", profile.clone(), "2027-01-15T07:00:00.000Z");
+    as_older_build(&d, server.rev.get());
+    let before = server.calls.borrow().len();
+    d.vm.refresh();
+    assert_eq!(server.calls.borrow()[before], "pull 0", "the records an older build stepped over are pulled again");
+    assert_eq!(record_of(&d, &Id::new(Kind::Standards, "current")), Some(profile));
+    assert_eq!(model::open(&*d.storage).unwrap().kinds, model::KINDS);
+    let before = server.calls.borrow().len();
+    d.vm.refresh();
+    assert_eq!(server.calls.borrow()[before], format!("pull {}", server.rev.get()), "once is enough");
+}
+
+#[test]
+fn the_catch_up_pull_keeps_pending_work() {
+    hub::reset();
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    d.vm.known(&ada());
+    as_older_build(&d, server.rev.get());
+    d.storage.set_now(T0 + 50_000);
+    let key = edit_street(&d, 4, 100);
+    d.vm.refresh();
+    assert!(record_of(&d, &street_id(&key)).is_some(), "what waited is kept");
+    assert!(server.live().contains(&format!("street/{key}")), "and sent");
+}
+
+#[test]
+fn a_new_document_needs_no_catch_up() {
+    assert_eq!(model::SyncDoc::new().kinds, model::KINDS);
+}
