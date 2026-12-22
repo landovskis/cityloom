@@ -91,7 +91,9 @@ map-path-label = Ce que montrent les détails
 map-path-city = Ville
 map-areas-none = Aucune pour l’instant
 map-selection-none = Aucune pour l’instant
+# Le bouton du niveau d’un lieu.
 map-add-to-presentation = Ajouter à la présentation
+# La rangée de la ville vers les modifications, et leur niveau.
 map-changes-heading = Modifications
 map-changes-row-none = Aucune pour l’instant
 map-changes-row = { $n ->

@@ -958,6 +958,17 @@ fn a_presentation_that_differs_follows_the_choice_made_for_the_import() {
 }
 
 #[test]
+fn a_presentation_that_differs_is_said_in_french() {
+    let (a, b) = (device(), device());
+    a.storage.remember(PRESENTATION_KEY, &presentation("Theirs").to_string());
+    b.storage.remember(PRESENTATION_KEY, &presentation("Mine").to_string());
+    let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::FrCa));
+    vm.import_text(&archive_of(&a));
+    let detail = vm.detail_text().unwrap();
+    assert!(detail.ends_with(" La présentation diffère."), "{detail}");
+}
+
+#[test]
 fn a_project_with_only_a_presentation_is_exported() {
     let t = device();
     t.storage.remember(PRESENTATION_KEY, &presentation("Rachel").to_string());

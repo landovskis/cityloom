@@ -8,14 +8,15 @@ use leptos::prelude::*;
 
 use crate::city::model::City;
 use crate::presentation::model::{Presentation, Refused, Step, too_long_to_speak};
-use crate::presentation::store::PresentationStore;
+use crate::presentation::store::{PresentationStore, RECORD};
 use crate::presentation::text::{gone_name, language_code, unread_name};
 use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::ports::Ports;
-use crate::shared::project_id::link_for;
+use crate::shared::project_id::{link_for, wire_key};
 use crate::shared::said::{self, Said};
 use crate::shared::units::Units;
 use crate::sync::hub;
+use crate::sync::model::{Change, Id, Kind, Origin};
 
 /// One step as the panel shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,13 +81,23 @@ impl PanelVm {
         let me: Weak<PanelVm> = Rc::downgrade(&vm);
         hub::register(
             || {},
-            move |_| {
+            move |changes| {
                 if let Some(vm) = me.upgrade() {
-                    vm.refresh();
+                    vm.synced(changes);
                 }
             },
         );
         vm
+    }
+
+    /// Shows what a sync changed, and says so where it replaced a change of this device's to the presentation.
+    fn synced(&self, changes: &[Change]) {
+        self.refresh();
+        let key = self.ports.storage.project().map_or_else(|| RECORD.to_string(), |project| wire_key(&project, RECORD));
+        let own = Id::new(Kind::Presentation, &key);
+        if changes.iter().any(|c| c.id == own && c.origin == Origin::Replaced) {
+            self.say("presentation-replaced", &Args::new());
+        }
     }
 
     pub fn i18n(&self) -> Rc<I18n> {
@@ -238,7 +249,13 @@ impl PanelVm {
     /// Why the presentation cannot be changed at all, where a newer build wrote it; tracked.
     pub fn unusable_notice(&self) -> Option<String> {
         self.version.track();
-        self.store.is_future().then(|| self.word("presentation-refused-unusable"))
+        self.store.is_future().then(|| self.word("presentation-newer"))
+    }
+
+    /// That what is kept cannot be read, so the panel shows an empty presentation; tracked.
+    pub fn damaged_notice(&self) -> Option<String> {
+        self.version.track();
+        self.store.is_damaged().then(|| self.word("presentation-damaged"))
     }
 
     /// The city's row to the panel: how many places the presentation holds; tracked.

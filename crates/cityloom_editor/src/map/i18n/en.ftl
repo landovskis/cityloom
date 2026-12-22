@@ -93,8 +93,9 @@ map-path-city = City
 map-areas-none = None yet
 # The city's row to the selected streets (the row's title is sel-heading).
 map-selection-none = None yet
-# The city's row to the changes, and the changes' level.
+# The button on a place's level.
 map-add-to-presentation = Add to presentation
+# The city's row to the changes, and the changes' level.
 map-changes-heading = Changes
 map-changes-row-none = None yet
 map-changes-row = { $n ->

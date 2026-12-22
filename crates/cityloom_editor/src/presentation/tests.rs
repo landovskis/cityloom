@@ -538,9 +538,9 @@ fn a_newer_presentation_is_said_to_be_unusable() {
     let (vm, announcer, storage, _) = panel();
     assert_eq!(vm.unusable_notice(), None);
     storage.remember(PRESENTATION_KEY, r#"{"version":2}"#);
-    let notice = vm.unusable_notice().expect("a notice");
+    assert!(vm.unusable_notice().is_some());
     assert!(!vm.set_title("A"));
-    assert_eq!(announcer.take(), [notice]);
+    assert_eq!(announcer.take(), [vm.i18n().tr_now("presentation-refused-unusable", &Args::new())]);
 }
 
 #[test]
@@ -790,4 +790,84 @@ fn the_panel_draws_nothing_until_its_level_is_shown() {
     let shown = vm.clone();
     let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
     assert!(!h.contains("presentation-title"), "{h}");
+}
+
+#[test]
+fn a_newer_presentation_says_it_cannot_be_changed_here() {
+    for (locale, words) in [
+        (Locale::En, "This presentation was made by a newer version of CityLoom, so it cannot be changed here."),
+        (Locale::FrCa, "Cette présentation vient d’une version plus récente de CityLoom\u{a0}: elle ne peut pas être modifiée ici."),
+    ] {
+        let (vm, _, storage, _) = panel_in(locale);
+        storage.remember(PRESENTATION_KEY, r#"{"version":2}"#);
+        assert_eq!((vm.unusable_notice().as_deref(), vm.damaged_notice()), (Some(words), None));
+    }
+}
+
+#[test]
+fn a_damaged_presentation_says_so_until_the_next_change() {
+    let (vm, _, storage, _) = panel();
+    assert_eq!(vm.damaged_notice(), None);
+    storage.remember(PRESENTATION_KEY, "not json");
+    vm.shown();
+    let words = "The presentation kept here could not be read; a new one starts with your next change.";
+    assert_eq!((vm.damaged_notice().as_deref(), vm.unusable_notice()), (Some(words), None));
+    let shown = vm.clone();
+    let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+    assert!(h.contains(words), "{h}");
+    assert!(vm.set_title("A"));
+    assert_eq!(vm.damaged_notice(), None);
+}
+
+#[test]
+fn the_words_of_a_presentation_say_their_language() {
+    let (vm, _, _, store) = panel();
+    vm.add_place(&street_keys(&store)[0]);
+    vm.shown();
+    for language in ["en", "fr"] {
+        assert!(vm.set_language(language));
+        let shown = vm.clone();
+        let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+        for (code, name) in [("en", "English"), ("fr", "Français")] {
+            let at = h.find(&format!(">{name}</option>")).or_else(|| h.find(&format!(">{name}<!"))).unwrap_or_else(|| panic!("{name}: {h}"));
+            let tag = &h[h[..at].rfind("<option").unwrap()..at];
+            assert!(tag.contains(&format!("lang=\"{code}\"")), "{tag}");
+        }
+        let inputs: Vec<&str> = h.match_indices("<input").map(|(at, _)| &h[at..at + h[at..].find('>').unwrap()]).collect();
+        assert_eq!(inputs.len(), 5, "title, presenter, closing and the step's two: {h}");
+        for input in inputs {
+            assert!(input.contains(&format!("lang=\"{language}\"")), "{language}: {input}");
+        }
+    }
+}
+
+#[test]
+fn a_change_of_this_device_s_that_a_later_one_replaced_is_said() {
+    use crate::sync::model::{Change, Origin};
+    for (project, key) in [(None, "current"), (Some("p1"), "p1:current")] {
+        crate::sync::hub::reset();
+        let (mut ports, announcer, _) = test_ports();
+        if let Some(project) = project {
+            ports.storage = Rc::new(ScopedStorage::new(ports.storage, project));
+        }
+        let _vm = PanelVm::new(ports, crate::i18n_for(Locale::En), Rc::new(|| None));
+        let change = |kind, key: &str, origin| Change { id: Id::new(kind, key), origin };
+        crate::sync::hub::publish(&[
+            change(Kind::Presentation, key, Origin::Remote),
+            change(Kind::Presentation, "p2:current", Origin::Replaced),
+            change(Kind::Street, key, Origin::Replaced),
+        ]);
+        assert!(announcer.take().is_empty(), "nothing of this one's was lost");
+        crate::sync::hub::publish(&[change(Kind::Presentation, key, Origin::Replaced)]);
+        assert_eq!(announcer.take(), ["Your change to the presentation was replaced by a later one."], "{project:?}");
+    }
+}
+
+#[test]
+fn an_unknown_field_with_no_value_is_not_content() {
+    let (s, storage) = store();
+    storage.remember(PRESENTATION_KEY, r#"{"version":1,"language":"fr","music":null}"#);
+    assert_eq!(s.raw(), None);
+    choose(&s, Locale::En, Locale::En);
+    assert_eq!(pending(&storage), None);
 }

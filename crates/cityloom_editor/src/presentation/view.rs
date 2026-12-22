@@ -58,6 +58,11 @@ fn changed(ev: leptos::ev::Event, set: impl FnOnce(&str), kept: impl FnOnce() ->
     let _ = (ev, set, kept);
 }
 
+/// The presentation's language, which its words are in.
+fn presentation_language(vm: Vm) -> Signal<&'static str> {
+    Signal::from(Memo::new(move |_| vm.with_value(|v| v.language())))
+}
+
 /// A text field kept when the person is done with it (`change`), so typing is never redrawn under them. `value` must
 /// notify only when it changes (a `Memo`): each notification sets the field's value, over what is being typed, and a
 /// sync refreshes the panel whatever it brought.
@@ -66,6 +71,7 @@ fn field(
     id: String,
     label: Signal<String>,
     value: Signal<String>,
+    lang: Signal<&'static str>,
     max: usize,
     set: impl Fn(&PanelVm, &str) + 'static + Send + Sync + Clone,
 ) -> impl IntoView {
@@ -75,6 +81,7 @@ fn field(
                 {..}
                 autocomplete="off"
                 maxlength=max.to_string()
+                lang=move || lang.get()
                 prop:value=move || value.get()
                 on:change={
                     let set = set.clone();
@@ -87,16 +94,16 @@ fn field(
 
 fn settings(vm: Vm) -> impl IntoView {
     let own = move |get: fn(&PanelVm) -> String| Signal::from(Memo::new(move |_| vm.with_value(|v| get(v))));
-    let language = Signal::derive(move || vm.with_value(|v| v.language().to_string()));
+    let language = presentation_language(vm);
     let after = Signal::derive(move || vm.with_value(|v| v.after().unwrap_or_default()));
     let controls = view! {
-        {field(vm, "presentation-title".into(), words(vm, "presentation-title"), own(PanelVm::title), MAX_TITLE_CHARS, |v, t| {
+        {field(vm, "presentation-title".into(), words(vm, "presentation-title"), own(PanelVm::title), language, MAX_TITLE_CHARS, |v, t| {
             v.set_title(t);
         })}
-        {field(vm, "presentation-presenter".into(), words(vm, "presentation-presenter"), own(PanelVm::presenter), MAX_TITLE_CHARS, |v, t| {
+        {field(vm, "presentation-presenter".into(), words(vm, "presentation-presenter"), own(PanelVm::presenter), language, MAX_TITLE_CHARS, |v, t| {
             v.set_presenter(t);
         })}
-        {field(vm, "presentation-closing".into(), words(vm, "presentation-closing"), own(PanelVm::closing), MAX_LINE_CHARS, |v, t| {
+        {field(vm, "presentation-closing".into(), words(vm, "presentation-closing"), own(PanelVm::closing), language, MAX_LINE_CHARS, |v, t| {
             v.set_closing(t);
         })}
         <FormField id="presentation-language" label=words(vm, "presentation-language")>
@@ -104,13 +111,13 @@ fn settings(vm: Vm) -> impl IntoView {
                 {..}
                 on:change=move |ev| changed(ev, |code| vm.with_value(|v| {
                     v.set_language(code);
-                }), || language.get_untracked())
+                }), || language.get_untracked().to_string())
             >
                 {[("en", "presentation-language-en"), ("fr", "presentation-language-fr")]
                     .into_iter()
                     .map(|(code, key)| {
                         view! {
-                            <option value=code selected=move || language.get() == code prop:selected=move || language.get() == code>
+                            <option value=code lang=code selected=move || language.get() == code prop:selected=move || language.get() == code>
                                 {move || word(vm, key)}
                             </option>
                         }
@@ -205,14 +212,15 @@ fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
     let first = Signal::derive(move || row.get().is_some_and(|r| r.index == 0));
     let last = Signal::derive(move || row.get().is_some_and(|r| r.index + 1 == steps.get().len()));
     let never = Signal::derive(|| false);
+    let language = presentation_language(vm);
     let (up_focus, down_focus) = (up_id.clone(), down_id.clone());
     let controls = view! {
-        {field(vm, step_element("step-title", &id), label("presentation-step-title"), part(|r| r.title.clone()), MAX_TITLE_CHARS, move |v, t| {
+        {field(vm, step_element("step-title", &id), label("presentation-step-title"), part(|r| r.title.clone()), language, MAX_TITLE_CHARS, move |v, t| {
             if let Some(r) = row.get_untracked() {
                 v.set_step_title(&r.id, t);
             }
         })}
-        {field(vm, step_element("step-line", &id), label("presentation-step-line"), part(|r| r.line.clone()), MAX_LINE_CHARS, move |v, t| {
+        {field(vm, step_element("step-line", &id), label("presentation-step-line"), part(|r| r.line.clone()), language, MAX_LINE_CHARS, move |v, t| {
             if let Some(r) = row.get_untracked() {
                 v.set_step_line(&r.id, t);
             }
@@ -291,6 +299,7 @@ pub fn PresentationView(vm: Rc<PanelVm>) -> impl IntoView {
         seen.get().then(|| {
             view! {
                 {move || vm.with_value(|v| v.unusable_notice()).map(|text| view! { <Notice tone=NoticeTone::Error>{text}</Notice> })}
+                {move || vm.with_value(|v| v.damaged_notice()).map(|text| view! { <Notice tone=NoticeTone::Warning>{text}</Notice> })}
                 {settings(vm)}
                 {places(vm)}
             }

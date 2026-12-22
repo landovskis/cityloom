@@ -100,6 +100,11 @@ impl PresentationStore {
         matches!(self.document(), Document::Future)
     }
 
+    /// Whether what is kept cannot be read: the next change copies it aside and starts a new one.
+    pub fn is_damaged(&self) -> bool {
+        matches!(self.document(), Document::Damaged(_))
+    }
+
     /// The presentation; an empty one where none is kept, or the document is damaged or a newer build's.
     pub fn load(&self) -> Presentation {
         match self.document() {
