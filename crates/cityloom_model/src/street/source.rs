@@ -238,14 +238,14 @@ fn with_side(keys: &'static [&'static str], side: Option<&'static str>) -> impl 
 /// The OSM tags that decided a piece, and the one that gave its width.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Deciding {
-    /// The tags of the way that decided the piece, as the tables list them, with their values.
+    /// The tags of the way that decided the piece, as the tables list them, with their values; a width is not among them.
     pub kind: Vec<(String, String)>,
     /// The first tag the way has that gives a width.
     pub width: Option<(String, String)>,
 }
 
 /// The tags of `tags`, the tags of `way`, that decided the piece `source` was read from: for each kind of lane among
-/// `source.lanes`, the keys of its table that the way has. A key that needs a side is that of the way's own side.
+/// `source.lanes`, the keys of its table that decide it, and the first of its width keys that the way has. A key that needs a side is that of the way's own side.
 pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, String>) -> Deciding {
     let side = way_side(source.side, way);
     let mut found = Deciding::default();
@@ -265,7 +265,7 @@ pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, Str
         if found.width.is_none() {
             found.width = widths.first().cloned();
         }
-        for tag in present.into_iter().chain(widths) {
+        for tag in present {
             if !found.kind.contains(&tag) {
                 found.kind.push(tag);
             }
@@ -497,7 +497,7 @@ mod tests {
             ("cycleway:both", "lane"),
         ]);
         let d = deciding(&piece(RoadSide::Right, LaneKind::Bike), &with(false), &t);
-        assert_eq!(pairs(&d), [("cycleway", "lane"), ("cycleway:both", "lane"), ("cycleway:right", "track"), ("cycleway:right:width", "1.8")]);
+        assert_eq!(pairs(&d), [("cycleway", "lane"), ("cycleway:both", "lane"), ("cycleway:right", "track")]);
         assert_eq!(d.width, Some(("cycleway:right:width".to_string(), "1.8".to_string())));
     }
 
@@ -519,7 +519,7 @@ mod tests {
     fn a_parking_lane_on_the_right_is_decided_by_the_right_parking_keys() {
         let t = tags(&[("parking:both", "lane"), ("parking:left:width", "2"), ("parking:right:width", "2.4"), ("highway", "residential")]);
         let d = deciding(&piece(RoadSide::Right, LaneKind::Parking), &with(false), &t);
-        assert_eq!(pairs(&d), [("parking:both", "lane"), ("parking:right:width", "2.4")]);
+        assert_eq!(pairs(&d), [("parking:both", "lane")]);
         assert_eq!(d.width, Some(("parking:right:width".to_string(), "2.4".to_string())));
     }
 
@@ -534,7 +534,7 @@ mod tests {
     fn a_sidewalk_on_the_right_is_decided_by_the_right_sidewalk_keys() {
         let t = tags(&[("sidewalk:left", "yes"), ("sidewalk:right", "yes"), ("sidewalk:right:width", "2.5"), ("sidewalk:left:width", "1")]);
         let d = deciding(&piece(RoadSide::Right, LaneKind::Sidewalk), &with(false), &t);
-        assert_eq!(pairs(&d), [("sidewalk:right", "yes"), ("sidewalk:right:width", "2.5")]);
+        assert_eq!(pairs(&d), [("sidewalk:right", "yes")]);
         assert_eq!(d.width, Some(("sidewalk:right:width".to_string(), "2.5".to_string())));
     }
 
@@ -552,7 +552,7 @@ mod tests {
         let t =
             tags(&[("highway", "primary"), ("busway:right", "lane"), ("busway:left", "lane"), ("busway:right:width", "3.2"), ("bus:lanes", "designated|yes")]);
         let d = deciding(&piece(RoadSide::Right, LaneKind::Bus), &with(false), &t);
-        assert_eq!(pairs(&d), [("highway", "primary"), ("busway:right", "lane"), ("bus:lanes", "designated|yes"), ("busway:right:width", "3.2")]);
+        assert_eq!(pairs(&d), [("highway", "primary"), ("busway:right", "lane"), ("bus:lanes", "designated|yes")]);
         assert_eq!(d.width, Some(("busway:right:width".to_string(), "3.2".to_string())));
         let middle = deciding(&piece(RoadSide::Middle, LaneKind::Bus), &with(false), &t);
         assert_eq!(pairs(&middle), [("highway", "primary"), ("bus:lanes", "designated|yes")]);
@@ -570,7 +570,7 @@ mod tests {
             ("cycleway:left", "lane"),
         ]);
         let d = deciding(&piece(RoadSide::Middle, LaneKind::Driving), &with(false), &t);
-        assert_eq!(pairs(&d), [("highway", "secondary"), ("lanes", "3"), ("lanes:forward", "2"), ("lanes:backward", "1"), ("oneway", "no"), ("width", "9")]);
+        assert_eq!(pairs(&d), [("highway", "secondary"), ("lanes", "3"), ("lanes:forward", "2"), ("lanes:backward", "1"), ("oneway", "no")]);
         assert_eq!(d.width, Some(("width".to_string(), "9".to_string())));
     }
 
@@ -578,7 +578,7 @@ mod tests {
     fn a_buffer_is_decided_by_the_buffer_keys_of_its_side() {
         let t = tags(&[("cycleway:left:buffer", "0.5"), ("cycleway:right:buffer", "0.75"), ("cycleway:right", "track")]);
         let d = deciding(&piece(RoadSide::Right, LaneKind::Buffer), &with(false), &t);
-        assert_eq!(pairs(&d), [("cycleway:right:buffer", "0.75")]);
+        assert!(pairs(&d).is_empty());
         assert_eq!(d.width, Some(("cycleway:right:buffer".to_string(), "0.75".to_string())));
     }
 
@@ -587,7 +587,9 @@ mod tests {
         let mut source = piece(RoadSide::Left, LaneKind::Buffer);
         source.lanes[0].buffer_type = Some(BufferType::Planters);
         let t = tags(&[("cycleway:left:buffer", "1.5"), ("cycleway:right:buffer", "0.5")]);
-        assert_eq!(pairs(&deciding(&source, &with(false), &t)), [("cycleway:left:buffer", "1.5")]);
+        let d = deciding(&source, &with(false), &t);
+        assert!(pairs(&d).is_empty());
+        assert_eq!(d.width, Some(("cycleway:left:buffer".to_string(), "1.5".to_string())));
     }
 
     #[test]
@@ -605,7 +607,7 @@ mod tests {
         );
         let t = tags(&[("cycleway:left", "track"), ("cycleway:left:buffer", "0.5")]);
         let d = deciding(&source, &with(false), &t);
-        assert_eq!(pairs(&d), [("cycleway:left", "track"), ("cycleway:left:buffer", "0.5")]);
+        assert_eq!(pairs(&d), [("cycleway:left", "track")]);
         assert_eq!(d.width, Some(("cycleway:left:buffer".to_string(), "0.5".to_string())));
     }
 
@@ -629,6 +631,14 @@ mod tests {
     fn the_width_is_none_where_no_width_key_is_tagged() {
         let t = tags(&[("cycleway:left", "lane"), ("cycleway:right:width", "1.8"), ("width:lanes", "3|3")]);
         assert_eq!(deciding(&piece(RoadSide::Left, LaneKind::Bike), &with(false), &t).width, None);
+    }
+
+    #[test]
+    fn a_width_key_is_said_as_the_width_not_among_the_kind_keys() {
+        let t = tags(&[("cycleway:right", "lane"), ("cycleway:right:width", "1.8")]);
+        let d = deciding(&piece(RoadSide::Right, LaneKind::Bike), &with(false), &t);
+        assert_eq!(pairs(&d), [("cycleway:right", "lane")]);
+        assert_eq!(d.width, Some(("cycleway:right:width".to_string(), "1.8".to_string())));
     }
 
     fn tracked(side: RoadSide, lanes: Vec<ReadLane>) -> PieceSource {
