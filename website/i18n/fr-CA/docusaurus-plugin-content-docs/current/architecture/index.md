@@ -239,8 +239,8 @@ Le serveur conserve aussi les aménagements partagés à `/api/share` : l’ins
 ## Modifications dans le nuage
 
 Une personne qui a choisi « Stocker mon travail sur le serveur » voit le travail de chacun de ses projets conservé sous
-son compte : les projets eux-mêmes, leurs modifications de rues et de jonctions, leurs règles de zone, leur zone
-choisie et leurs jalons. Chaque appareil sur lequel elle se connecte les reçoit. Le stockage du navigateur reste la
+son compte : les projets eux-mêmes, leurs modifications de rues et de jonctions, leurs règles de zone, leur
+présentation, leur zone choisie et leurs jalons. Chaque appareil sur lequel elle se connecte les reçoit. Le stockage du navigateur reste la
 copie de travail : les éditeurs fonctionnent hors ligne et rattrapent leur retard au retour du réseau. Chaque lieu est
 un enregistrement dont la révision vient du compteur du compte; un appareil demande ce qui dépasse la dernière révision
 qu’il a vue et envoie ce qu’il a modifié. Quand deux appareils ont modifié le même lieu, la modification la plus

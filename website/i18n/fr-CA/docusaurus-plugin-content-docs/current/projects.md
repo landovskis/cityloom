@@ -7,8 +7,8 @@ sidebar_position: 2
 # Projets
 
 Votre travail dans CityLoom est conservé dans des projets. Un projet a un nom et une région métropolitaine : sa carte
-montre des rues et des jonctions de cette région, et ses modifications de rues, ses modifications de jonctions et ses règles de zone
-n’appartiennent qu’à lui. Deux projets peuvent modifier la même rue de deux façons différentes.
+montre des rues et des jonctions de cette région, et ses modifications de rues, ses modifications de jonctions, ses règles de zone
+et sa présentation n’appartiennent qu’à lui. Deux projets peuvent modifier la même rue de deux façons différentes.
 
 ## La liste des projets
 

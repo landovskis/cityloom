@@ -158,7 +158,8 @@ contient des modifications ou des règles d’une version plus récente est refu
 que rien n’a été modifié. Les lieux absents de l’appareil sont ajoutés; un lieu présent qui diffère n’est remplacé que si
 la personne choisit « Utiliser ceux de l’archive » pour cette importation; la présentation compte comme un de ces lieux.
 Une présentation de l’archive que cette version ne peut pas conserver est ignorée. Des modifications, des règles ou une
-présentation de l’appareil qui sont endommagées ou d’une version plus récente arrêtent l’importation. Les champs inconnus sont ignorés à la
+présentation de l’appareil qui sont endommagées ou d’une version plus récente n’arrêtent l’importation que si l’archive
+contient des enregistrements de ce genre. Les champs inconnus sont ignorés à la
 lecture, et `notes` et `scenarios` sont des noms réservés que la version 1 n’écrit ni ne lit. Les enregistrements
 importés sont marqués pour la synchronisation comme toute modification.
 

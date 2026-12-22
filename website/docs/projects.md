@@ -7,7 +7,7 @@ sidebar_position: 2
 # Projects
 
 Your work in CityLoom is kept in projects. A project has a name and a metropolitan area: its map shows streets and
-junctions of that area, and its street edits, junction edits and area rules belong to it alone. Two projects can change the same
+junctions of that area, and its street edits, junction edits, area rules and presentation belong to it alone. Two projects can change the same
 street in two different ways.
 
 ## The list of projects

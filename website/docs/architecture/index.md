@@ -222,7 +222,7 @@ The server also keeps shared designs at `/api/share`: the snapshot a share link 
 ## Cloud edits
 
 A person who chose "Store my work on the server" has the work of every project kept under their account: the projects
-themselves, their street and junction edits, area rules, chosen area and milestones. Every device they sign in on gets
+themselves, their street and junction edits, area rules, presentation, chosen area and milestones. Every device they sign in on gets
 them. The browser's storage stays the working copy, so the editors work offline and catch up when the network returns.
 Each place is a record with a revision the account's counter gives it; a device asks for what is above the last
 revision it saw, and sends what it changed. When two devices changed the same place, the later edit wins on both, and

@@ -148,7 +148,7 @@ damaged, larger than 10 MB, from a newer format, or holding edits or rules from 
 that says so and that nothing was changed. Places that are not on the device are added; a place that is on the device
 and differs is replaced only if the person chooses "Use the archive's" for that import; the presentation counts as one
 such place. A presentation in the archive that this build cannot keep is ignored. Edits, rules or a presentation on the
-device that are damaged or from a newer build stop the import. Unknown fields are ignored on read, and `notes` and `scenarios` are
+device that are damaged or from a newer build stop the import only when the archive carries records of that kind. Unknown fields are ignored on read, and `notes` and `scenarios` are
 reserved names that version 1 neither writes nor reads. Imported records are marked for the sync like any edit.
 
 ## The work from before projects
