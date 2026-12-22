@@ -105,7 +105,9 @@ pub fn mount_street_page(sheet: &Sheet, edge: Option<u32>) {
     mount("fit-checks-slot", view! { <view::notes::FitChecks vm=vm.clone()/> }.into_any());
     mount("history", view! { <view::page::History vm=vm.clone()/> }.into_any());
     mount("scenario-slot", view! { <view::page::Scenarios vm=vm.clone()/> }.into_any());
-    mount("claims-slot", view! { <view::page::Claims vm=vm.clone()/> }.into_any());
+    // built inside the mount, under its owner: the panel's keyed list (`For`) takes the owner it is made in
+    let claims_vm = vm.clone();
+    leptos::mount::mount_to(at("claims-slot"), move || view! { <view::page::Claims vm=claims_vm/> }).forget();
     mount("add", view! { <view::add_menu::AddMenu vm=vm.clone()/> }.into_any());
     mount("transform-slot", view! { <view::transform::TransformDialog vm=vm.clone()/> }.into_any());
     mount("clock-slot", view! { <view::page::Clock vm=vm.clone()/> }.into_any());
