@@ -3546,3 +3546,10 @@ fn a_two_way_track_is_said_to_be_a_way_that_runs_both_ways() {
     let h = osm_html(&s, uid);
     assert!(h.contains("a donc lu cycleway:right:oneway comme no."), "{h}");
 }
+
+#[test]
+fn a_way_with_no_rewrites_draws_no_list_of_them() {
+    let (s, uid) = sourced_street(Locale::En, Some(&[("lanes", "2")]), |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains("openstreetmap.org/way/7") && !h.contains("<ul"), "{h}");
+}

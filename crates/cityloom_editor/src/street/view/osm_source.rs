@@ -113,15 +113,15 @@ fn way_view(w: SheetWatch, way: WayShown, track: bool) -> impl IntoView {
 fn tags_view(w: SheetWatch, tags: WayTags) -> impl IntoView {
     let i18n = w.i18n();
     let deciding = (!tags.deciding.is_empty()).then(|| view! { <dl class="osm-tags" aria-label=text(w, "osm-deciding-tags")>{pairs(tags.deciding)}</dl> });
-    let rewrites = tags.rewrites.into_iter().map(|r| {
+    let rewrite = |r| {
         let (key, tag) = match r {
             Rewrite::SidewalkSeparate { key } => ("osm-rewrite-sidewalk-separate", key),
             Rewrite::CyclewaySeparate { key } => ("osm-rewrite-cycleway-separate", key),
             Rewrite::TwoWayTrack { key } => ("osm-rewrite-two-way-track", key),
         };
         view! { <li>{i18n.tr(key, &Args::new().str("key", tag))}</li> }
-    });
-    let rewrites = view! { <ul>{rewrites.collect_view()}</ul> };
+    };
+    let rewrites = (!tags.rewrites.is_empty()).then(|| view! { <ul>{tags.rewrites.into_iter().map(rewrite).collect_view()}</ul> });
     let others = (!tags.others.is_empty()).then(|| {
         view! {
             <details class="src">
