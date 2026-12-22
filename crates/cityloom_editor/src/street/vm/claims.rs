@@ -164,6 +164,8 @@ mod tests {
             "at noon the street is as imported, as the report reads it: {:?}",
             kinds(s.rest.iter().map(|c| c.key))
         );
+        assert!(r.vm.set_speed(Some(30)));
+        assert_eq!(chosen(&r.vm), [ClaimKind::Speed], "an edit that holds at noon is claimed");
     }
 
     #[test]
@@ -176,6 +178,10 @@ mod tests {
         assert_eq!(r.vm.view_now().zones.selected, 1);
         assert!(r.vm.set_speed(Some(40)), "the second stretch's own limit");
         assert_eq!(r.vm.shown(), whole, "the same claims as with the first stretch chosen, as the report gives them");
+        r.vm.pick_whole();
+        assert!(r.vm.set_speed(Some(30)), "the whole street picked: the street's own limit");
+        let speed = r.vm.shown().chosen.into_iter().find(|(c, _)| c.key.kind == ClaimKind::Speed).expect("the speed claimed").0;
+        assert!(format!("{:?}", speed.said).contains("Num(30)"), "the street's new limit is claimed: {:?}", speed.said);
     }
 
     #[test]

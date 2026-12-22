@@ -48,10 +48,15 @@ impl ClaimsPage for JunctionVm {
         JunctionVm::refuse_read_only(self)
     }
 
-    /// Against the junction as imported; none for a junction that is not of the city.
+    /// Against the junction as imported; none for a junction that is not of the city, nor for one whose own design is
+    /// as imported (its streets may have changed it): the report gives such a junction no page and keeps no choice of it.
     fn offered_claims(&self) -> Vec<Claim> {
         let Some(before) = &self.today else { return Vec::new() };
-        crate::junction::model::claims::claims(before, &self.view())
+        let after = self.view();
+        if !self.read(|j| j.changed()) {
+            return Vec::new();
+        }
+        crate::junction::model::claims::claims(before, &after)
     }
 
     fn claims_state(&self) -> &ClaimsState {
@@ -144,6 +149,37 @@ mod tests {
         r.time.advance(SETTLE_MS);
         r.said.take();
         uids.len() + 1
+    }
+
+    /// A street of the junction given narrower lanes, on its own page: the junction it ends at changes, unedited itself.
+    fn change_a_street_of(storage: &Rc<MemoryStorage>) {
+        let store = CityStore::sample(storage.clone());
+        let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let arm = store.open().junction_editor(node, 0).unwrap().current().arms[0].uid;
+        let mut street = store.open().street_editor(arm, 0).unwrap();
+        let lanes: Vec<(u32, i32)> =
+            street.view().segments.iter().filter(|s| crate::shared::catalogue::KINDS[s.kind].id == "travel").map(|s| (s.uid, s.width_mm)).collect();
+        assert!(!lanes.is_empty());
+        for (uid, width) in lanes {
+            assert!(street.set_width(uid, width - 500));
+        }
+        assert!(store.write_street(arm, street.snapshot()));
+    }
+
+    #[test]
+    fn a_junction_changed_only_by_its_streets_offers_nothing_as_the_report_gives_it_no_page() {
+        let (ports, said, storage, time) = test_ports_with_time();
+        change_a_street_of(&storage);
+        let r = open(storage, ports, said, time);
+        let moved = crate::junction::model::claims::claims(r.vm.today.as_ref().unwrap(), &r.vm.view());
+        assert!(!moved.is_empty(), "the street's change reaches the junction's figures");
+        let s = r.vm.shown();
+        assert!(s.chosen.is_empty() && s.rest.is_empty(), "nothing offered that no command could keep");
+        tighten(&r);
+        assert!(!chosen(&r.vm).is_empty(), "its own edit offers claims");
+        let first = r.vm.shown().chosen[0].0.key;
+        r.vm.drop_claim(first);
+        assert!(r.binding.claims(None).is_some_and(|c| !c.chosen.iter().any(|k| k.key == first)), "and a choice is kept");
     }
 
     #[test]
