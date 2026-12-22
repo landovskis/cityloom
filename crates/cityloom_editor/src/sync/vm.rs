@@ -12,7 +12,7 @@ use leptos::prelude::*;
 use crate::restriction::store::RestrictionStore;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{Me, Ports, WorkAsk, WorkError, WorkPushed, WorkPut, WorkRecord, WorkStatus};
-use crate::shared::project_id::wire_key;
+use crate::shared::project_id::{split_key, wire_key};
 use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, Origin, Report, SyncDoc};
 use crate::sync::{hub, local, text};
 
@@ -646,9 +646,25 @@ impl Run {
                     self.changes.borrow_mut().push(Change { id: id.clone(), origin: if replaced { Origin::Replaced } else { Origin::Remote } });
                 }
                 model::adopted(doc, &id, remote);
+                if id.kind == Kind::Presentation && !remote.deleted {
+                    self.spare_named_photos(doc, &id.key);
+                }
                 Applied::Done
             }
         }
+    }
+
+    /// The server's presentation stands: a removal of a photo it names, made with the change that lost, is taken back
+    /// before it is sent, and the photo's bytes are still here (`SyncDoc::removal_waits`).
+    fn spare_named_photos(&self, doc: &mut SyncDoc, presentation: &str) {
+        let (storage, project) = (&self.vm.ports.storage, split_key(presentation).0);
+        let spared: Vec<Id> = doc
+            .records
+            .keys()
+            .filter_map(|name| Id::from_name(name))
+            .filter(|id| id.kind == Kind::Photo && split_key(&id.key).0 == project && doc.removal_waits(id) && local::named(storage, &id.key))
+            .collect();
+        spared.iter().for_each(|id| doc.withdraw_removal(id));
     }
 
     /// Asks the photo store to take a pulled photo, or to remove it. The entry says so only once it has
@@ -903,6 +919,11 @@ impl Run {
             match result.status {
                 WorkStatus::Accepted => {
                     model::accepted(&mut doc, put, result.rev);
+                    // The server has a photo's removal: only now do its bytes go from this device.
+                    let id = Id { kind, key: put.key.clone() };
+                    if kind == Kind::Photo && put.deleted && doc.entry(&id).is_some_and(|e| e.deleted && !e.pending) {
+                        self.vm.photos.remove(&id, Box::new(|_| {}));
+                    }
                     if kind.is_place() {
                         self.sent.set(self.sent.get() + 1);
                     }

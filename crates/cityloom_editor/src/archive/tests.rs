@@ -1457,10 +1457,19 @@ fn photo_mark(t: &TestPorts, id: &str) -> Option<(bool, bool)> {
 
 #[test]
 fn a_replacing_import_deletes_the_photos_it_replaced() {
+    for user in [None, Some("ada".to_string())] {
+        replacing_import(user);
+    }
+}
+
+/// Where an account is synced, the replaced photo's bytes wait for the server to have its removal.
+fn replacing_import(user: Option<String>) {
     let (text, _) = exported(&pictured(&["p-both", "p-new"], &["p-both", "p-new"]));
     let b = pictured(&["p-both", "p-old"], &["p-both", "p-old"]);
     // Sent and received: the server holds it, so no sweep would ever take it.
     let mut doc = sync::SyncDoc::new();
+    let waits = user.is_some();
+    doc.user = user;
     let entry = sync::Entry { edited_at: "2001-01-01T00:00:00.000Z".into(), pending: false, deleted: false, rev: 7, blocked: false };
     doc.records.insert(Id::new(Kind::Photo, "p-old").name(), entry);
     assert!(sync::save(&*b.storage, &doc));
@@ -1468,7 +1477,8 @@ fn a_replacing_import_deletes_the_photos_it_replaced() {
     vm.import_text(&text);
     vm.choose(Choice::UseArchive);
     assert_eq!(named(&b), json!(["p-both", "p-new"]));
-    assert_eq!(held(&b), ["first:p-both", "first:p-new"]);
+    let left: &[&str] = if waits { &["first:p-both", "first:p-new", "first:p-old"] } else { &["first:p-both", "first:p-new"] };
+    assert_eq!(held(&b), left);
     assert_eq!(photo_mark(&b, "p-old"), Some((true, true)), "a removal waits to be sent");
     assert_eq!(photo_mark(&b, "p-new"), Some((false, true)));
 }

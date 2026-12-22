@@ -22,7 +22,7 @@ use crate::shared::project_id::{FIRST, link_for, wire_key};
 use crate::shared::said::{self, Said};
 use crate::shared::units::Units;
 use crate::sync::hub;
-use crate::sync::model::{Change, Id, Kind, Loaded, Origin, SyncDoc, load, mark};
+use crate::sync::model::{Change, Id, Kind, Loaded, Origin, SyncDoc, load, mark, removal_waits};
 
 /// A picture chosen for a step, which waits for its description.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -459,7 +459,8 @@ impl PanelVm {
 
     /// Removes this project's photos that no step names, from this device only: nothing is marked for the sync, so
     /// another device keeps them. A deletion is sent only where the person removes a photo. One the server holds stays:
-    /// its removal comes as a tombstone, and once swept it would not be pulled again. Where the sync document cannot be
+    /// its removal comes as a tombstone, and once swept it would not be pulled again; so does one whose removal waits to
+    /// be sent, which a later presentation may still take back. Where the sync document cannot be
     /// read, which those are is not known, and nothing is swept.
     fn sweep_photos(&self) {
         if !self.says_which_photos_are_used() {
@@ -479,7 +480,7 @@ impl PanelVm {
                     Loaded::Future | Loaded::Damaged(_) => return,
                 };
                 for key in keys {
-                    if key.strip_prefix(&prefix).is_some_and(|id| !held(&p, id) && !vm.server_holds(&doc, id)) {
+                    if key.strip_prefix(&prefix).is_some_and(|id| !held(&p, id) && !vm.sync_needs(&doc, id)) {
                         vm.ports.photos.remove(&key, Box::new(|_| {}));
                     }
                 }
@@ -487,19 +488,23 @@ impl PanelVm {
         );
     }
 
-    /// Whether the sync document says the server holds this project's photo `id`.
-    fn server_holds(&self, doc: &SyncDoc, id: &str) -> bool {
+    /// Whether the sync still needs this project's photo `id`: the server holds it, or its removal waits to be sent.
+    fn sync_needs(&self, doc: &SyncDoc, id: &str) -> bool {
         let wire = self.ports.storage.project().map_or_else(|| id.to_string(), |project| wire_key(&project, id));
-        doc.entry(&Id::new(Kind::Photo, &wire)).is_some_and(|e| e.rev > 0 && !e.deleted)
+        let id = Id::new(Kind::Photo, &wire);
+        doc.removal_waits(&id) || doc.entry(&id).is_some_and(|e| e.rev > 0 && !e.deleted)
     }
 
-    /// Takes the photos `ids`, which the person removed, from this device, and marks them deleted for the sync. One
-    /// the store could not remove is swept later.
+    /// Takes the photos `ids`, which the person removed, out of the panel, and marks them deleted for the sync. Where
+    /// the removal has a server to reach, the bytes stay until it has (`sync::model::removal_waits`, and the sync removes
+    /// them); else they go now. One the store could not remove is swept later.
     fn drop_photos(&self, ids: &[String]) {
         for id in ids {
             self.photos.borrow_mut().remove(id);
             mark(&*self.ports.storage, Kind::Photo, id, true);
-            self.ports.photos.remove(&self.photo_key(id), Box::new(|_| {}));
+            if !removal_waits(&*self.ports.storage, Kind::Photo, id) {
+                self.ports.photos.remove(&self.photo_key(id), Box::new(|_| {}));
+            }
         }
     }
 

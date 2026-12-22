@@ -1903,7 +1903,7 @@ fn a_photo_the_person_removed_goes_up_as_a_removal_whatever_the_store_says() {
     d.vm.known(&ada());
     photos.set_unavailable(true);
     d.storage.tick(5_000);
-    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-1", true);
+    remove_shot_step(&d.ports.storage);
     d.vm.refresh();
     assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
 }
@@ -1938,7 +1938,7 @@ fn a_pulled_photo_deletion_removes_it() {
     phone.vm.known(&ada());
     assert!(held(&*theirs, "first:p-1").is_some());
     laptop.storage.set_now(T0 + 3_000);
-    model::mark(&*first(&laptop.ports.storage), Kind::Photo, "p-1", true);
+    remove_shot_step(&laptop.ports.storage);
     laptop.vm.refresh();
     phone.vm.refresh();
     assert_eq!(held(&*theirs, "first:p-1"), None);
@@ -2429,4 +2429,116 @@ fn a_late_photo_answer_moves_the_revision_only_to_just_before_a_skipped_record()
         d.vm.refresh();
         assert_eq!(server.calls.borrow()[before], format!("pull {expected}"), "{case}: the next pull starts there");
     }
+}
+
+/// The step goes as the panel removes it: the presentation changes and the photo is marked removed. Its bytes stay until
+/// the server has the removal.
+fn remove_shot_step(storage: &Rc<dyn Storage>) {
+    let own = first(storage);
+    PresentationStore::new(own.clone()).change_in(Locale::En, |p| p.remove_step(0)).unwrap();
+    model::mark(&*own, Kind::Photo, "p-1", true);
+}
+
+#[test]
+fn a_removal_loses_with_the_presentation_change_it_came_with() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (laptop, mine) = photo_device(&server, T0 + 1_000);
+    add_shot(&laptop.ports.storage, &*mine, "first", "p-1");
+    laptop.vm.known(&ada());
+    let (phone, theirs) = photo_device(&server, T0 + 2_000);
+    phone.vm.known(&ada());
+    phone.storage.set_now(T0 + 3_000);
+    remove_shot_step(&phone.ports.storage);
+    // the laptop's later change, which still names the photo, is the one that stands
+    laptop.storage.set_now(T0 + 4_000);
+    PresentationStore::new(first(&laptop.ports.storage)).change_in(Locale::En, |p| p.add_step("n2")).unwrap();
+    laptop.vm.refresh();
+    let before = server.calls.borrow().len();
+    phone.vm.refresh();
+    assert!(server.calls.borrow()[before..].iter().all(|c| c != "pull 0"), "no full pull: the bytes were kept");
+    assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted), "the removal is never sent");
+    assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted && e.rev > 0));
+    assert_eq!(held(&*theirs, "first:p-1"), Some(shot("p-1")));
+    laptop.vm.refresh();
+    assert_eq!(held(&*mine, "first:p-1"), Some(shot("p-1")));
+}
+
+#[test]
+fn a_removal_of_a_photo_not_yet_sent_goes_up_after_all_where_the_presentation_that_stands_names_it() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (phone, theirs) = photo_device(&server, T0);
+    add_shot(&phone.ports.storage, &*theirs, "first", "p-1");
+    // the presentation goes, the photo does not: the store cannot be read
+    theirs.set_unavailable(true);
+    phone.vm.known(&ada());
+    assert!(server.row("photo", "p-1").is_none());
+    let mut stands = server.row("presentation", "current").and_then(|r| r.body).unwrap();
+    stands["title"] = json!("Rachel");
+    phone.storage.set_now(T0 + 1_000);
+    remove_shot_step(&phone.ports.storage);
+    server.seed("presentation", "current", stands, &model::stamp(T0 + 2_000));
+    theirs.set_unavailable(false);
+    phone.vm.refresh();
+    assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted));
+    assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted));
+}
+
+#[test]
+fn a_removal_is_not_sent_where_the_answer_to_the_presentation_supersedes_it() {
+    hub::reset();
+    let (mut ports, _, storage, _) = test_ports_with_time();
+    let work = Rc::new(FakeWorkSync::default());
+    let photos = Rc::new(MemoryPhotos::default());
+    ports.work = work.clone();
+    ports.photos = photos.clone();
+    storage.set_now(T0);
+    add_shot(&ports.storage, &*photos, "first", "p-1");
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    vm.known(&ada());
+    let naming = PresentationStore::new(first(&ports.storage)).raw().unwrap();
+    assert!(work.answer(WorkReply::Page(Ok(page(0)))));
+    for (kind, key, rev) in [("presentation", "current", 1), ("photo", "p-1", 2)] {
+        let taken = WorkResult { kind: kind.into(), key: key.into(), status: WorkStatus::Accepted, rev, record: None };
+        assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev, results: vec![taken] }))));
+    }
+    storage.set_now(T0 + 1_000);
+    remove_shot_step(&ports.storage);
+    vm.refresh();
+    work.calls();
+    assert!(work.answer(WorkReply::Page(Ok(page(2)))));
+    let record = WorkRecord {
+        kind: "presentation".into(),
+        key: "current".into(),
+        rev: 3,
+        edited_at: model::stamp(T0 + 9_000),
+        deleted: false,
+        body: Some(naming),
+        error: None,
+    };
+    let lost = WorkResult { kind: "presentation".into(), key: "current".into(), status: WorkStatus::Superseded, rev: 3, record: Some(record) };
+    work.calls();
+    assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev: 3, results: vec![lost] }))));
+    assert!(work.calls().is_empty(), "the removal is dropped");
+    assert!(photo_entry(&storage, "p-1").is_some_and(|e| !e.pending && !e.deleted && e.rev == 2));
+    assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
+}
+
+#[test]
+fn the_bytes_of_a_removed_photo_go_once_the_server_has_the_removal() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, photos) = photo_device(&server, T0);
+    add_shot(&d.ports.storage, &*photos, "first", "p-1");
+    d.vm.known(&ada());
+    d.storage.set_now(T0 + 1_000);
+    server.fail_pushes.set(true);
+    remove_shot_step(&d.ports.storage);
+    d.vm.refresh();
+    assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")), "the push failed");
+    server.fail_pushes.set(false);
+    d.vm.refresh();
+    assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
+    assert_eq!(held(&*photos, "first:p-1"), None);
 }

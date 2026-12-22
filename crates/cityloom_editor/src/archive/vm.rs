@@ -14,7 +14,7 @@ use crate::presentation::store::PresentationStore;
 use crate::shared::i18n::I18n;
 use crate::shared::ports::{Photo, Ports, put_photos, remove_photo_keys};
 use crate::shared::project_id::{FIRST, photo_key, split_photo_key};
-use crate::sync::model::{Kind, mark_all};
+use crate::sync::model::{Kind, mark_all, removal_waits};
 
 /// Where focus is asked to go, so that the view can move it once the change is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -299,7 +299,7 @@ impl ArchiveVm {
     }
 
     /// Writes the documents of an import whose photos `put` (their keys) are in the store; a refusal takes them back.
-    /// Photos the presentation it replaced named and the new one does not are deleted, here and for the sync.
+    /// Photos the presentation it replaced named and the new one does not are deleted, for the sync and then here.
     fn write(self: &Rc<Self>, archive: &Archive, choice: Choice, put: Vec<String>, photos_lost: usize) {
         let before = self.named_here();
         let done = match model::apply(archive, &self.ports.storage, choice) {
@@ -320,7 +320,8 @@ impl ArchiveVm {
             (true, added, 0) => Outcome::PhotosAdded(added),
             _ => Outcome::Imported { done, photos_lost },
         };
-        let keys = replaced.iter().map(|id| self.photo_key(id)).collect();
+        // One whose removal has a server to reach keeps its bytes until it has (`sync::model::removal_waits`).
+        let keys = replaced.iter().filter(|id| !removal_waits(&*self.ports.storage, Kind::Photo, id)).map(|id| self.photo_key(id)).collect();
         self.remove_then_finish(keys, outcome);
     }
 

@@ -209,6 +209,20 @@ impl SyncDoc {
         self.records.remove(&id.name());
     }
 
+    /// Whether the removal of `id` still has to reach a server: what a removal leaves behind (a photo's bytes) is kept
+    /// until it has, since a later presentation may name the photo again (`withdraw_removal`). Never where no account is
+    /// synced (nothing was ever chosen, or storage was turned off): there is no server to wait for.
+    pub fn removal_waits(&self, id: &Id) -> bool {
+        self.user.is_some() && self.entry(id).is_some_and(|e| e.pending && e.deleted)
+    }
+
+    /// Takes back a removal that waits to be sent: the record is kept after all. One the server never had is sent.
+    pub fn withdraw_removal(&mut self, id: &Id) {
+        if let Some(e) = self.records.get_mut(&id.name()).filter(|e| e.pending && e.deleted) {
+            (e.pending, e.deleted) = (e.rev == 0, false);
+        }
+    }
+
     /// Whether anything of a usable kind waits to be sent.
     pub fn has_pending(&self, usable: &dyn Fn(Kind) -> bool) -> bool {
         self.records.iter().any(|(name, e)| e.pending && Id::from_name(name).is_some_and(|id| usable(id.kind)))
@@ -315,6 +329,12 @@ pub fn mark_all(storage: &dyn Storage, records: &[(Kind, String)], deleted: bool
     let kept = save(storage, &doc);
     crate::sync::hub::marked(storage.identity());
     kept
+}
+
+/// `SyncDoc::removal_waits` for the record `key` of `storage`'s project; false where the sync document cannot be read.
+pub fn removal_waits(storage: &dyn Storage, kind: Kind, key: &str) -> bool {
+    let wire = storage.project().map_or_else(|| key.to_string(), |project| wire_key(&project, key));
+    matches!(load(storage), Loaded::Current(doc) if doc.removal_waits(&Id::new(kind, &wire)))
 }
 
 /// Gives the record `kind`/`key` (the key as it travels) an entry waiting to be sent, edited at `at`, where it has none;

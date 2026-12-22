@@ -1558,3 +1558,25 @@ fn a_shared_copy_says_a_photo_it_lacks_was_not_carried_by_its_link() {
         }
     }
 }
+
+/// Says the device's work goes to an account's server copy.
+fn syncing(storage: &MemoryStorage) {
+    let mut doc = open(storage).expect("the sync document");
+    doc.user = Some("ada".into());
+    assert!(crate::sync::model::save(storage, &doc));
+}
+
+#[test]
+fn a_removed_photo_is_hidden_at_once_and_kept_until_the_server_has_its_removal() {
+    let (vm, t, steps) = photo_panel(2);
+    keep(&vm, &t, &steps[0], "A crossing");
+    keep(&vm, &t, &steps[1], "A bench");
+    let ids: Vec<String> = photos_of(&t.storage).concat();
+    syncing(&t.storage);
+    assert!(vm.remove_photo(&steps[0], &ids[0]).is_some());
+    assert!(vm.remove(&steps[1]).is_some());
+    assert!(ids.iter().all(|id| photo_entry(&t.storage, id) == Some((true, true)) && vm.thumb(id).is_none()), "gone from the panel");
+    assert_eq!(kept_photos(&t).len(), 2, "the bytes wait for the server");
+    vm.shown();
+    assert_eq!(kept_photos(&t).len(), 2, "and the sweep spares them");
+}

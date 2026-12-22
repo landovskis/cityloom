@@ -126,8 +126,10 @@ navigateur, par le port `PhotoStore` (`shared/ports.rs`; son côté navigateur e
 
 Une photo est retirée de ce magasin :
 
-- quand la personne la retire, ou retire son lieu, et qu’aucun autre lieu ne la nomme (le retrait est aussi marqué pour
-  la synchronisation);
+- quand la personne la retire, ou retire son lieu, et qu’aucun autre lieu ne la nomme. Quand le travail du navigateur
+  est synchronisé, le panneau la masque aussitôt et le retrait est marqué pour la synchronisation, mais la photo reste
+  dans ce magasin jusqu’à ce que le serveur ait le retrait : une présentation plus récente d’un autre appareil qui la
+  nomme encore annule le retrait;
 - quand le panneau Présentation est affiché et qu’aucun lieu ne la nomme, sauf si le serveur la détient : elle n’est
   alors retirée que de cet appareil;
 - quand son projet est supprimé, sur cet appareil ou par la synchronisation;

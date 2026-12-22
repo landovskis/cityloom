@@ -121,8 +121,9 @@ presentation names its photos by id only.
 
 A photo is removed from this store:
 
-- when the person removes it, or removes its place, and no other place names it (the removal is also marked for the
-  sync);
+- when the person removes it, or removes its place, and no other place names it. Where the browser's work is synced,
+  the panel hides it at once and the removal is marked for the sync, but the photo stays in this store until the server
+  has the removal: a later presentation from another device that still names it takes the removal back;
 - when the Presentation panel is shown and no place names it, unless the server holds it: this removes it from this
   device alone;
 - when its project is deleted, on this device or through the sync;
