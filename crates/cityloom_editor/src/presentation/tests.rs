@@ -820,6 +820,18 @@ fn a_damaged_presentation_says_so_until_the_next_change() {
 }
 
 #[test]
+fn a_damaged_presentation_on_a_read_only_page_says_only_that_it_cannot_be_read() {
+    for (locale, words) in [(Locale::En, "The presentation kept here could not be read."), (Locale::FrCa, "La présentation conservée ici est illisible.")] {
+        let (mut ports, _, storage) = test_ports();
+        storage.remember(&format!("{PRESENTATION_KEY}@first"), "not json");
+        ports.storage = Rc::new(ScopedStorage::new(ports.storage.clone(), "first").only_to_read());
+        let vm = PanelVm::new(ports, crate::i18n_for(locale), Rc::new(|| None));
+        vm.shown();
+        assert_eq!(vm.damaged_notice().as_deref(), Some(words));
+    }
+}
+
+#[test]
 fn the_words_of_a_presentation_say_their_language() {
     let (vm, _, _, store) = panel();
     vm.add_place(&street_keys(&store)[0]);

@@ -252,10 +252,12 @@ impl PanelVm {
         self.store.is_future().then(|| self.word("presentation-newer"))
     }
 
-    /// That what is kept cannot be read, so the panel shows an empty presentation; tracked.
+    /// That what is kept cannot be read, so the panel shows an empty presentation; tracked. A read-only page promises no
+    /// new one, since every command there is refused.
     pub fn damaged_notice(&self) -> Option<String> {
         self.version.track();
-        self.store.is_damaged().then(|| self.word("presentation-damaged"))
+        let key = if self.read_only() { "presentation-damaged-read-only" } else { "presentation-damaged" };
+        self.store.is_damaged().then(|| self.word(key))
     }
 
     /// The city's row to the panel: how many places the presentation holds; tracked.

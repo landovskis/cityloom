@@ -48,6 +48,7 @@ presentation-summary = { $n ->
 }
 presentation-newer = This presentation was made by a newer version of CityLoom, so it cannot be changed here.
 presentation-damaged = The presentation kept here could not be read; a new one starts with your next change.
+presentation-damaged-read-only = The presentation kept here could not be read.
 presentation-replaced = Your change to the presentation was replaced by a later one.
 # Why a change was refused.
 presentation-refused-too-long = That text is too long.
