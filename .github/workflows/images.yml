@@ -40,7 +40,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: landovskis/build/.github/workflows/images.yml@4ee59467028912d505be33214bb499850c28f5d8 # v1.0.0
+    uses: landovskis/build/.github/workflows/images.yml@666a99deae774b07651f946864da5aa0fb5ee56a # v1.0.1
     with:
       prefix: cityloom-
       rust-version: ${{ needs.versions.outputs.rust }}
