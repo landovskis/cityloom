@@ -29,6 +29,9 @@ pub const TABLE_HEIGHT_MM: i32 = 150;
 /// The length a new element is given when none is typed, in millimetres, unless the profile in force asks for a longer
 /// one (`CalmingKindExt::default_mm`). A placeholder, UNVERIFIED.
 pub const DEFAULT_TABLE_MM: i32 = 7_000;
+/// How wide a zebra bar of a raised crossing is, and the gap between two, in millimetres, on the street page's 2.5D
+/// and the map alike. An estimate pending MTQ Tome V's drawing.
+pub const ZEBRA_MM: i32 = 400;
 /// How far a build-out reaches into the roadway from its curb, in millimetres. A placeholder, UNVERIFIED.
 pub const CHICANE_WIDTH_MM: i32 = 2_000;
 /// How high a build-out stands above the roadway, in millimetres. A placeholder, UNVERIFIED.

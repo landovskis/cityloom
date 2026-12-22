@@ -15,8 +15,8 @@ use super::order::Bx;
 use super::projection::drawn_mm;
 use super::raised::Strip;
 
-/// Width of a zebra bar and of the gap between two, in millimetres. An estimate pending MTQ Tome V's drawing.
-pub(super) const ZEBRA_MM: f64 = 400.0;
+/// Width of a zebra bar and of the gap between two, in millimetres (`street::model::ZEBRA_MM`, which the map draws too).
+pub(super) const ZEBRA_MM: f64 = crate::street::model::ZEBRA_MM as f64;
 
 /// One element to draw.
 #[derive(Clone, Copy, Debug)]
