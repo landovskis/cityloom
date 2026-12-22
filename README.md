@@ -42,7 +42,7 @@ Playwright drives the built pages in Chromium (`tests/e2e/`). `just e2e` builds 
 
 ## Continuous integration
 
-`.github/workflows/presubmit.yml` runs on pull requests and `.github/workflows/postsubmit.yml` on pushes to `main`: formatting, the unit tests (with warnings denied), and the browser tests, each through `just`. Presubmit runs only the browser specs a change can affect and checks the version; its final `CI` job passes only if all of its jobs did, so that is the one check to require in branch protection. Postsubmit runs every spec and then deploys. A failed browser run keeps its Playwright report and traces as an artifact. Actions are pinned to a commit, and Dependabot proposes weekly updates for them, the Cargo dependencies and the browser tests' npm packages.
+`.github/workflows/presubmit.yml` runs on pull requests and `.github/workflows/postsubmit.yml` on pushes to `main`: formatting, the unit tests (with warnings denied), and the browser tests, each through `just`. Presubmit runs only the browser specs a change can affect and checks the version; its final `CI` job passes only if all of its jobs did, and `main` requires that one check, on a branch up to date with it. Postsubmit runs every spec and then deploys. A failed browser run keeps its Playwright report and traces as an artifact. Actions are pinned to a commit, and Dependabot proposes weekly updates for them, the Cargo dependencies and the browser tests' npm packages.
 
 ## The Montréal data
 

@@ -187,7 +187,7 @@ of the gap's issue.
 - SonarCloud measures coverage from the host tests only: not the wasm-only code, not the browser tests, and not
   `cityloom_server`, `cityloom_report` or `cityloom_report_pdf`, which `sonar-project.properties` leaves out. Its
   figures are in [Line coverage](coverage-matrix.md#line-coverage). It does not block a merge.
-- No status check is required on `main`; the workflows say so.
+- `CI` is the only check required on `main`: neither SonarCloud nor the Documentation check is.
 - The E2E tier's archive is one Plateau tile. No test runs on the real Montréal data, which only the deploy makes.
 - Real sign-in providers are never exercised end to end: the specs use the fake provider, and the
   [manual checks](../getting-started.md#manual-checks-once-per-provider) are done by hand.

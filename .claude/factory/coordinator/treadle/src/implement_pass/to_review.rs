@@ -179,9 +179,9 @@ fn step_zero(env: &ImplementEnv, cx: &Ctx, pr: &PrRef) -> Result<Zero, End> {
     if reading.merge_state != "CLEAN" {
         return wait(format!("PR #{n} reads {}, not CLEAN", reading.merge_state));
     }
-    // An empty rollup is not a wait: a PR that changes only documentation requires no check (`ci::required_checks`), and the merge
-    // station judged that with `judge_ci` before it said ready. "Every check is complete and green" holds vacuously, and
-    // `CLEAN` above still has to hold. Waiting here would never end, since nothing counts these waits once the PR is ready.
+    // An empty rollup is not a wait here: the merge station waited for the required checks (`ci::required_checks`) with `judge_ci`
+    // before it said ready, and `CLEAN` above does not hold while a check `main` requires is missing. Waiting here would never
+    // end, since nothing counts these waits once the PR is ready.
     for check in &reading.checks {
         if !check.status.eq_ignore_ascii_case("COMPLETED") {
             return wait(format!("check {} is not complete", check.name));

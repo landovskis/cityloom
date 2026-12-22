@@ -93,8 +93,9 @@ Read every open factory PR on section 1's list first, its head and mergeable sta
    The check lines are those before `== standard error`; the exit status says nothing. Take the first that holds:
    - A check line is `fail` or `cancel`: **back to the implement loop**, approved or not.
    - A check line is `pending`: take **Before it waits**.
-   - There are check lines, and every one is `pass` or `skipping`: go on.
-   - There is no check line and standard error says `no checks reported`: go on only when `git -C "$CLAUDE_PROJECT_DIR" -c core.quotePath=false diff --name-only --no-renames origin/<github.base>...<head>` succeeds and every file it lists is documentation outside `website/` (`docs/…`, a `*.md`, a `LICENSE*` file at the root). With any other file CI has not started: take **Before it waits**.
+   - There are check lines, one of them is named `CI`, and every one is `pass` or `skipping`: go on.
+   - There are check lines, every one is `pass` or `skipping`, and none is named `CI`: CI has not started. Take **Before it waits**.
+   - There is no check line and standard error says `no checks reported`: CI has not started (Presubmit starts for every pull request, documentation alone included). Take **Before it waits**.
    - Anything else: leave it, and report it with the output.
 
    **Before it waits.** GitHub starts no `pull_request` workflow for a head that conflicts with its base, so such a wait may never end. Run step 3's trial merge now, and take the first that holds:
