@@ -1169,7 +1169,7 @@ fn a_corrupt_record_in_a_pull_does_not_move_the_revision_past_it_and_comes_back_
     d.vm.known(&ada());
     assert!(record_of(&d, &street_id("w1~n1~n2")).is_some(), "the readable record is applied");
     assert!(record_of(&d, &street_id("w2~n1~n2")).is_none());
-    assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "the revision stays before the record that was skipped");
+    assert_eq!(model::open(&*d.storage).unwrap().rev, 1, "the revision stops just before the record that was skipped, past the one kept");
     assert_eq!(server.calls.borrow().iter().filter(|c| c.starts_with("push")).count(), 0, "nothing is sent over it");
     // the server can open it now
     server.rows.borrow_mut().get_mut(&("street".to_string(), "w2~n1~n2".to_string())).map(|r| {
@@ -1565,6 +1565,27 @@ fn a_document_from_before_the_kind_pulls_everything_once() {
     let before = server.calls.borrow().len();
     d.vm.refresh();
     assert_eq!(server.calls.borrow()[before], format!("pull {}", server.rev.get()), "once is enough");
+}
+
+#[test]
+fn a_catch_up_that_skips_a_record_is_done_and_pulls_again_only_from_it() {
+    hub::reset();
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    d.vm.known(&ada());
+    let mtq = json!({"version": 1, "profile": {"shipped": "qc-mtq"}});
+    server.seed("standards", "p1:current", mtq.clone(), "2027-01-15T07:00:00.000Z");
+    server.seed("standards", "current", json!({"version": 2, "profile": {"later": true}}), "2027-01-15T07:00:00.000Z");
+    let unreadable = server.rev.get();
+    server.seed("standards", "p2:current", mtq, "2027-01-15T07:00:00.000Z");
+    as_older_build(&d, server.rev.get());
+    d.vm.refresh();
+    let doc = model::open(&*d.storage).unwrap();
+    assert_eq!(doc.kinds, model::KINDS, "the catch-up has seen everything");
+    assert_eq!(doc.rev, unreadable - 1, "the revision stops just before the record it could not keep");
+    let before = server.calls.borrow().len();
+    d.vm.refresh();
+    assert_eq!(server.calls.borrow()[before], format!("pull {}", unreadable - 1), "only from it, not everything again");
 }
 
 #[test]

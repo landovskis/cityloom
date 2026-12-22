@@ -44,7 +44,7 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
 - Another account starts at rev 0, keeps pending, drops what was synced to the other.
 - Unreadable: copied once to `cityloom-sync-damaged`, replaced by an empty one with `unmarked_at` = epoch (`stamp(0)`), so the stores' records count as edited then and the server's copy wins (they go up only where the server has none; `claim_unmarked` clears it).
 - Newer version: neither read nor written.
-- `kinds` (CLM-113, `model::KINDS`, 1 since `standards`): the record kinds the revision accounts for. An older build moved its revision past records of a kind it did not know without keeping them, so a run on a document below `KINDS` (one an older build wrote: the field is absent) pulls from 0 once, as a resync does (pending work kept; synced ghosts dropped), and a full pull that skipped nothing sets it. A new document starts at `KINDS`.
+- `kinds` (CLM-113, `model::KINDS`, 1 since `standards`): the record kinds the revision accounts for. An older build moved its revision past records of a kind it did not know without keeping them, so a run on a document below `KINDS` (one an older build wrote: the field is absent) pulls from 0 once, as a resync does (pending work kept; synced ghosts dropped), and a full pull sets it, a skipped record included (the revision stops before it, so it is pulled again). A new document starts at `KINDS`.
 
 ## Marking
 
@@ -62,7 +62,7 @@ Page open with storage on the server; 250 ms after a write (not within 2 s of th
 - `409 storage-off`: stop. `SyncVm::disable` forgets the server's numbers (`user`, `epoch`, `rev`, each record's `rev`) but keeps every record pending with its `edited_at`, so a stale copy cannot beat a later edit when storage is turned on again.
 - A batch (`next_batch`) takes the places first and a milestone last, alone: a milestone is a whole snapshot, so a full account (16 MiB) or an oversized request holds back history, never the work it describes.
 - `413`: retry one record at a time; the one refused alone is `blocked` (local, out of batches until the place is edited again), its limit said once.
-- A skipped record (paused kind, or `corrupt`, which goes through `decide`, or one this build cannot keep: a standards profile from a newer build or with figures it refuses, `local::readable`) does not advance `rev`, so it comes back; it never stops the run before its push. A place superseded by a record that cannot be applied stays marked but is not resent in that run.
+- A skipped record (paused kind, or `corrupt`, which goes through `decide`, or one this build cannot keep: a standards profile from a newer build or with figures it refuses, `local::readable`) stops `rev` just before the lowest such record (`Run::skip`), so it comes back and only it and what follows are pulled again; it never stops the run before its push. A place superseded by a record that cannot be applied stays marked but is not resent in that run.
 
 ## Rules, editors, account
 

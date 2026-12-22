@@ -278,7 +278,7 @@ impl SyncVm {
             changes: RefCell::new(Vec::new()),
             epoch: RefCell::new(epoch.clone()),
             paused: Cell::new(false),
-            skipped: Cell::new(false),
+            skipped: Cell::new(None),
             failed_apply: Cell::new(false),
             held: RefCell::new(BTreeSet::new()),
             single: Cell::new(false),
@@ -406,9 +406,10 @@ struct Run {
     epoch: RefCell<Option<String>>,
     /// A kind was not usable: the status says syncing is paused.
     paused: Cell<bool>,
-    /// A pulled record was left alone (a paused kind, or a body the server could not open): the revision stays where
-    /// it was, so the record is pulled again by the next run instead of being missed for good.
-    skipped: Cell<bool>,
+    /// The lowest revision of a pulled record left alone (a paused kind, a body the server could not open, one this
+    /// build cannot keep): the revision stops just before it, so the record is pulled again by the next run instead
+    /// of being missed for good, and only from there.
+    skipped: Cell<Option<i64>>,
     failed_apply: Cell<bool>,
     /// Places (by `Id::name`) the server superseded with a record that could not be applied: not sent again this run.
     held: RefCell<BTreeSet<String>>,
@@ -483,24 +484,29 @@ impl Run {
         self.pull(WorkAsk::first(0));
     }
 
+    /// Notes a pulled record of revision `rev` left alone.
+    fn skip(&self, rev: i64) {
+        self.skipped.set(Some(self.skipped.get().map_or(rev, |low| low.min(rev))));
+    }
+
     /// Applies a record from the server to the stores and the document.
     fn apply(&self, doc: &mut SyncDoc, remote: &WorkRecord) -> Applied {
         let Some(id) = Id::of_record(remote) else { return Applied::Done };
         let storage = &self.vm.ports.storage;
         if !local::usable(storage, id.kind) {
             self.paused.set(true);
-            self.skipped.set(true);
+            self.skip(remote.rev);
             return Applied::Left;
         }
         // A live record with no body the server did not explain is no record to apply: it is left alone as a corrupt one.
         if !remote.deleted && remote.body.is_none() && remote.error.is_none() {
-            self.skipped.set(true);
+            self.skip(remote.rev);
             return Applied::Left;
         }
         // A record this build cannot keep (a newer build's profile document) is left alone the same way: failing it
         // would stop every run before its push.
         if !remote.deleted && remote.body.as_ref().is_some_and(|body| !local::readable(id.kind, body)) {
-            self.skipped.set(true);
+            self.skip(remote.rev);
             return Applied::Left;
         }
         // A stale street or junction (made against a network from before the cutoff, `edits::is_stale`) is no record
@@ -519,7 +525,7 @@ impl Run {
         let here = local::read(storage, &id);
         match model::decide(doc.entry(&id), remote, here.as_ref()) {
             Decision::Skip => {
-                self.skipped.set(true);
+                self.skip(remote.rev);
                 Applied::Left
             }
             Decision::KeepLocal => {
@@ -596,13 +602,13 @@ impl Run {
             hub::publish(&self.changes.borrow());
             return self.finish(false);
         }
-        // A run that skipped a record leaves the revision where it was: the next run pulls the record again.
-        if !self.skipped.get() {
-            doc.rev = self.rev.get();
-            if self.full.get() {
-                // Everything the server holds was pulled and kept: no kind is stepped over any more.
-                doc.kinds = model::KINDS;
-            }
+        // A run that skipped a record stops the revision just before it: the next run pulls it again, and only from
+        // there (a revision older than the run's start is never reached: every record pulled is past it).
+        doc.rev = self.skipped.get().map_or(self.rev.get(), |low| self.rev.get().min(low - 1));
+        if self.full.get() {
+            // Everything the server holds was pulled, and what was left alone will be pulled again: no kind is stepped
+            // over any more.
+            doc.kinds = model::KINDS;
         }
         doc.epoch = self.epoch.borrow().clone();
         model::save(&*storage, &doc);
