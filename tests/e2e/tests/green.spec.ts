@@ -8,7 +8,7 @@ import {
   placesOnMap,
   streetLength,
   test,
-  EDITS_VERSION,
+  SOURCED_EDITS_VERSION,
 } from "./fixtures";
 
 // Street trees and green infrastructure: the tools, the Green row, the checks, the 2.5D and the saved document.
@@ -125,8 +125,8 @@ test.describe("street trees and green infrastructure", () => {
     await expect(page.locator("#drawing")).toHaveAttribute("aria-label", /Trees and plantings shown: /);
     await expect(crowns(page).first()).toBeAttached();
 
-    // EDITS_VERSION is the document that holds the import stamp every street record carries.
-    await expect.poll(() => editsVersion(page)).toBe(EDITS_VERSION);
+    // SOURCED_EDITS_VERSION is the document that holds the sources every imported street record carries.
+    await expect.poll(() => editsVersion(page)).toBe(SOURCED_EDITS_VERSION);
     await page.reload();
     await expect(page.locator("#green-strip").locator('[role="option"]')).toHaveCount(1);
 

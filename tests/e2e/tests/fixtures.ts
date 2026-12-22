@@ -7,6 +7,10 @@ import { expect, test as base, type Browser, type BrowserContext, type Locator, 
  *  import stamp makes the document hold. */
 export const EDITS_VERSION = 17;
 
+/** The version it is written as once it holds a record of a street of the city (`SOURCE_VERSION`): an imported street
+ *  is `sourced`, so its record holds the OpenStreetMap it was read from. */
+export const SOURCED_EDITS_VERSION = 25;
+
 /** `just e2e-archive`: the server serves the Plateau's tile from an unpacked `.citymodel` archive, so the
  *  fixtures do not route them (a route would answer before the server and the run would prove nothing). */
 const FROM_ARCHIVE = !!process.env.E2E_ARCHIVE;
