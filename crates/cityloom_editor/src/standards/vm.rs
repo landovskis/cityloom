@@ -9,9 +9,11 @@ use leptos::prelude::*;
 use crate::shared::catalogue::{KINDS, StreetClass, class_key, kind_index};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Ports;
+use crate::shared::ports::Storage;
 use crate::shared::said::{Arg, Said};
 use crate::shared::units::{Units, parse_area_mm2, parse_length_mm, parse_number};
 use crate::standards::model::{Field, Group, MAX_NAME, Measure, Refusal, SPEED_RANGE_KMH, Standards, WidthRange};
+use crate::standards::per_project::{self, Kept, OwnCopy, Read};
 use crate::standards::shipped::{SHIPPED, shipped};
 use crate::standards::store::{MAX_PROFILES, Profile, StandardsStore};
 use crate::standards::text::say_now;
@@ -86,8 +88,17 @@ pub struct FormView {
     pub warnings: Vec<Said>,
 }
 
+/// The menu's value for the project's copy of a profile kept elsewhere (the view's `#standards-in-force`).
+pub const FOREIGN: &str = "foreign";
+
 pub struct StandardsVm {
+    /// The page's ports: their storage is scoped to the page's project, whose profile a choice sets (CLM-113), or the
+    /// root storage where the page is in none (a choice is then the browser's).
     ports: Ports,
+    /// The browser's whole storage: an edit of an own profile reaches every project's copy of it there.
+    root: Rc<dyn Storage>,
+    /// Whether a project id is the person's own (not a copy of a shared design, which stays as it was shared).
+    owned: Rc<dyn Fn(&str) -> bool>,
     i18n: Rc<I18n>,
     store: StandardsStore,
     /// The units lengths are typed and shown in; read tracked by a view.
@@ -107,9 +118,25 @@ pub struct StandardsVm {
 impl StandardsVm {
     /// The section over `ports.storage` (the key is the browser's, whichever project the storage is scoped to).
     pub fn new(ports: Ports, i18n: Rc<I18n>, units: Rc<dyn Fn() -> Units>, on_change: Rc<dyn Fn()>) -> Rc<StandardsVm> {
+        let root = ports.storage.clone();
+        StandardsVm::new_in(ports, root, Rc::new(|_: &str| true), i18n, units, on_change)
+    }
+
+    /// The section over `ports.storage`, scoped to the page's project (CLM-113), with the browser's `root` storage and
+    /// what tells the person's own projects (`owned`) apart, for the copies an edit of an own profile reaches.
+    pub fn new_in(
+        ports: Ports,
+        root: Rc<dyn Storage>,
+        owned: Rc<dyn Fn(&str) -> bool>,
+        i18n: Rc<I18n>,
+        units: Rc<dyn Fn() -> Units>,
+        on_change: Rc<dyn Fn()>,
+    ) -> Rc<StandardsVm> {
         let store = StandardsStore::new(ports.storage.clone());
         Rc::new(StandardsVm {
             ports,
+            root,
+            owned,
             i18n,
             store,
             units,
@@ -145,7 +172,11 @@ impl StandardsVm {
     }
 
     fn say(&self, key: &str, name: &str) {
-        self.ports.announcer.say(&self.i18n.tr_now(key, &Args::new().str("name", name.to_string())));
+        self.ports.announcer.say(&self.named_now(key, name));
+    }
+
+    fn named_now(&self, key: &str, name: &str) -> String {
+        self.i18n.tr_now(key, &Args::new().str("name", name.to_string()))
     }
 
     /// Records and announces why something was refused; false.
@@ -167,30 +198,96 @@ impl StandardsVm {
     /// The profiles, in creation order; tracked.
     pub fn rows(&self) -> Vec<Row> {
         self.version.track();
-        let active = self.store.active_id();
+        let active = self.in_force_now();
         self.store.list().into_iter().map(|p| Row { in_force: active.as_deref() == Some(p.id.as_str()), id: p.id, name: p.name }).collect()
     }
 
     /// The profiles that come with CityLoom, in their order; tracked.
     pub fn shipped_rows(&self) -> Vec<ShippedRow> {
         self.version.track();
-        let active = self.store.active_id();
+        let active = self.in_force_now();
         SHIPPED.iter().map(|s| ShippedRow { id: s.id, name: self.word(s.name), in_force: active.as_deref() == Some(s.id) }).collect()
     }
 
     /// The id of the profile in force, if any; tracked.
     pub fn in_force(&self) -> Option<String> {
         self.version.track();
-        self.store.active_id()
+        self.in_force_now()
+    }
+
+    /// What the page's project keeps; None on a page in no project.
+    fn project_read(&self) -> Option<Read> {
+        self.ports.storage.project().map(|_| per_project::read(&*self.ports.storage))
+    }
+
+    /// The browser's own profile a project's copy was made from, here: the one whose source it names.
+    fn source_profile(&self, copy: &OwnCopy) -> Option<String> {
+        let source = copy.source.as_deref()?;
+        self.store.list().into_iter().map(|p| p.id).find(|id| self.store.source_known(id).as_deref() == Some(source))
+    }
+
+    /// The id of the profile in force: the project's (none for the built-in figures, an unreadable document or a copy
+    /// from elsewhere), else, for a project from before CLM-113 or a page in no project, the browser's choice.
+    fn in_force_now(&self) -> Option<String> {
+        match self.project_read() {
+            None | Some(Read::Legacy) => self.store.active_id(),
+            Some(Read::Unreadable | Read::Kept(Kept::Builtin)) => None,
+            Some(Read::Kept(Kept::Shipped(id))) => Some(id),
+            Some(Read::Kept(Kept::Own(copy))) => self.source_profile(&copy),
+        }
+    }
+
+    /// The name of the standard in force, none for the built-in figures.
+    fn in_force_name(&self) -> Option<Arg> {
+        match self.project_read() {
+            None | Some(Read::Legacy) => self.store.chosen().map(|c| c.name),
+            Some(Read::Unreadable) => None,
+            Some(Read::Kept(kept)) => kept.active().map(|a| a.name),
+        }
     }
 
     /// The sentence saying which standard the checks use; tracked.
     pub fn in_force_text(&self) -> String {
         self.version.track();
-        match self.store.chosen() {
-            Some(c) => crate::standards::text::say(&self.i18n, self.units(), &Said::new("standards-active-profile").with("name", c.name)),
+        match self.in_force_name() {
+            Some(name) => crate::standards::text::say(&self.i18n, self.units(), &Said::new("standards-active-profile").with("name", name)),
             None => self.word("standards-active-builtin"),
         }
+    }
+
+    /// Whether the page's project keeps no profile of its own yet (made before CLM-113: it follows the browser's
+    /// choice until one is chosen); tracked.
+    pub fn legacy(&self) -> bool {
+        self.version.track();
+        self.project_read() == Some(Read::Legacy)
+    }
+
+    /// The menu's value for what is in force: `FOREIGN` for the project's copy of a profile kept elsewhere, a profile's
+    /// id, or empty for the built-in standards; tracked.
+    pub fn menu_value(&self) -> String {
+        if self.foreign().is_some() {
+            return FOREIGN.to_string();
+        }
+        self.in_force().unwrap_or_default()
+    }
+
+    /// The name of the project's copy of an own profile this browser does not keep (made in another browser, or one
+    /// removed here since), offered to add to the person's profiles; tracked.
+    pub fn foreign(&self) -> Option<String> {
+        self.version.track();
+        self.foreign_copy().map(|c| c.name)
+    }
+
+    fn foreign_copy(&self) -> Option<OwnCopy> {
+        match self.project_read() {
+            Some(Read::Kept(Kept::Own(copy))) if self.source_profile(&copy).is_none() => Some(copy),
+            _ => None,
+        }
+    }
+
+    /// Whether the page shows its project read-only: nothing is chosen for it.
+    pub fn read_only(&self) -> bool {
+        self.ports.storage.read_only()
     }
 
     /// The reason the last command was refused, in words; tracked.
@@ -290,22 +387,170 @@ impl StandardsVm {
         }
     }
 
-    /// Chooses the profile in force (`None`: the built-in standards).
+    /// Chooses the profile in force (`None`: the built-in standards): the project's, kept with it (CLM-113), an own
+    /// profile as a copy that names where it comes from; on a page in no project, the browser's.
     pub fn select(&self, id: Option<&str>) -> bool {
-        match self.store.select(id) {
-            Ok(()) => {
+        let outcome = if self.ports.storage.project().is_some() { self.keep_for_project(id) } else { self.store.select(id).map(|()| None) };
+        match outcome {
+            Ok(added) => {
                 self.changed();
-                match self.store.chosen() {
-                    Some(c) => {
-                        let said = Said::new("standards-said-in-force").with("name", c.name);
-                        self.ports.announcer.say(&say_now(&self.i18n, self.units_now(), &said));
-                    }
-                    None => self.ports.announcer.say(&self.word_now("standards-said-builtin")),
+                // One message: the page's live region keeps only the last one said.
+                let in_force = self.said_in_force();
+                let said = match added {
+                    Some(name) => format!("{} {in_force}", self.named_now("standards-said-kept-foreign", &name)),
+                    None => in_force,
+                };
+                self.ports.announcer.say(&said);
+                true
+            }
+            Err(r) => self.refuse(&r),
+        }
+    }
+
+    /// "The checks now use …", in words.
+    fn said_in_force(&self) -> String {
+        match untrack(|| self.in_force_name()) {
+            Some(name) => say_now(&self.i18n, self.units_now(), &Said::new("standards-said-in-force").with("name", name)),
+            None => self.word_now("standards-said-builtin"),
+        }
+    }
+
+    /// Keeps the choice as the project's; the name of the copy kept elsewhere it added to the profiles first, if any.
+    fn keep_for_project(&self, id: Option<&str>) -> Result<Option<String>, Refusal> {
+        if self.read_only() {
+            return Err(Refusal::ReadOnly);
+        }
+        if id.is_some_and(|id| shipped(id).is_none() && self.store.get(id).is_none()) {
+            return Err(Refusal::Unknown);
+        }
+        // A copy kept elsewhere (another browser's, or of a profile removed here) is added to the person's profiles
+        // before another choice replaces it, so its figures are never lost; where it cannot be, nothing is chosen.
+        let added = match self.foreign_copy() {
+            Some(copy) => match self.add_foreign(&copy)? {
+                (id, true) => Some(self.store.get(&id).map_or(copy.name, |p| p.name)),
+                (_, false) => None,
+            },
+            None => None,
+        };
+        let kept = match id {
+            None => Kept::Builtin,
+            Some(id) if shipped(id).is_some() => Kept::Shipped(id.to_string()),
+            Some(id) => Kept::Own(self.own_copy(id)?),
+        };
+        self.keep_kept(&kept)?;
+        Ok(added)
+    }
+
+    /// The project's copy of own profile `id`: its name, figures, source and uid (`StandardsStore::copy_uid`).
+    fn own_copy(&self, id: &str) -> Result<OwnCopy, Refusal> {
+        let p = self.store.get(id).ok_or(Refusal::Unknown)?;
+        let uid = self.store.copy_uid(id).ok_or(Refusal::Storage)?;
+        let source = self.store.source_of(id).ok_or(Refusal::Storage)?;
+        Ok(OwnCopy { uid, name: p.name, standards: p.standards, source: Some(source) })
+    }
+
+    /// Keeps `kept` as the project's profile and puts it in force on the page.
+    fn keep_kept(&self, kept: &Kept) -> Result<(), Refusal> {
+        per_project::keep(&*self.ports.storage, kept)?;
+        crate::standards::store::activate(self.ports.storage.clone());
+        Ok(())
+    }
+
+    /// Keeps the profile a project from before CLM-113 shows (the browser's choice) as the project's own.
+    pub fn keep_current(&self) -> bool {
+        let active = self.store.active_id();
+        self.select(active.as_deref())
+    }
+
+    /// Adds the project's copy of a profile kept elsewhere (`foreign`) to the person's profiles, named after it as a
+    /// copy is where the name is taken, and makes the project's copy this browser's: the same profile (its uid), now
+    /// reached by edits here.
+    pub fn keep_foreign(&self) -> bool {
+        if self.read_only() {
+            return self.refuse(&Refusal::ReadOnly);
+        }
+        let Some(copy) = self.foreign_copy() else { return self.refuse(&Refusal::Unknown) };
+        let outcome = self.add_foreign(&copy).and_then(|(id, added)| {
+            let own = self.own_copy(&id)?;
+            let name = own.name.clone();
+            self.keep_kept(&Kept::Own(own))?;
+            Ok((name, added))
+        });
+        match outcome {
+            Ok((name, added)) => {
+                self.changed();
+                // A profile added already (from another project's copy) is only the project's again: say what is in force.
+                if added {
+                    self.say("standards-said-kept-foreign", &name);
+                } else {
+                    self.ports.announcer.say(&self.said_in_force());
                 }
                 true
             }
             Err(r) => self.refuse(&r),
         }
+    }
+
+    /// Adds the project's copy kept elsewhere to the person's profiles, named as a copy is where its name is taken, with
+    /// its uid: the profile's id, and whether it was added. A profile already added from the same copy (another
+    /// project's, as after a sync from another device) is that profile, not a second one.
+    fn add_foreign(&self, copy: &OwnCopy) -> Result<(String, bool), Refusal> {
+        if let Some(p) = self.store.list().into_iter().find(|p| p.uid.as_deref() == Some(copy.uid.as_str()) && p.standards == copy.standards) {
+            return Ok((p.id, false));
+        }
+        let add = |name: &str| self.store.add_kept(name, copy.standards.clone(), &copy.uid);
+        let id = if self.store.list().iter().any(|p| p.name.to_lowercase() == copy.name.to_lowercase()) {
+            self.first_free(&copy.name, add)
+        } else {
+            add(&copy.name)
+        }?;
+        Ok((id, true))
+    }
+
+    /// Tries `attempt` with `from` named as a copy, in the page's language (the first of "(copy)", "(copy 2)", … that is
+    /// not taken), the name cut where the whole would be longer than a name may be.
+    fn first_free(&self, from: &str, attempt: impl Fn(&str) -> Result<String, Refusal>) -> Result<String, Refusal> {
+        let named = |n: usize| {
+            let with = |name: &str| {
+                let args = Args::new().str("name", name.to_string());
+                if n == 1 { self.i18n.tr_now("standards-copy-name", &args) } else { self.i18n.tr_now("standards-copy-name-n", &args.num("n", n as i64)) }
+            };
+            let over = with(from).chars().count().saturating_sub(MAX_NAME);
+            let kept: String = from.chars().take(from.chars().count().saturating_sub(over)).collect();
+            with(kept.trim_end())
+        };
+        let mut outcome = Err(Refusal::NameTaken);
+        for n in 1..=MAX_PROFILES + 1 {
+            outcome = attempt(&named(n));
+            if outcome != Err(Refusal::NameTaken) {
+                break;
+            }
+        }
+        outcome
+    }
+
+    /// Carries own profile `id`'s name and figures to every project's copy made from it here, then puts the page's
+    /// project's profile in force again. Says, after what the edit said, how many projects the browser refused to
+    /// update (they keep the profile's previous figures until the next edit reaches them).
+    /// The page is told of the change (`changed`) once the figures are in force, before anything is said.
+    fn refresh(&self, id: &str, said: String) {
+        let mut refused = 0;
+        if let (Some(source), Some(p)) = (self.store.source_known(id), self.store.get(id)) {
+            refused = per_project::refresh(&self.root, &*self.owned, &source, &p.name, &p.standards).1;
+            crate::standards::store::activate(self.ports.storage.clone());
+        }
+        self.changed();
+        // One message: the page's live region keeps only the last one said.
+        let said = if refused > 0 {
+            // Shown in the section's notice too: the edit itself was kept, but those projects were not.
+            let refusal = Said::new("standards-said-copies-refused").with("n", Arg::Num(refused as i64));
+            let words = say_now(&self.i18n, self.units_now(), &refusal);
+            self.error.set(Some(refusal));
+            format!("{said} {words}")
+        } else {
+            said
+        };
+        self.ports.announcer.say(&said);
     }
 
     /// Copies profile `id` (one that comes with CityLoom or the browser's own) into a new profile of the browser's, named
@@ -318,24 +563,7 @@ impl StandardsVm {
                 None => return self.refuse(&Refusal::Unknown),
             },
         };
-        // The name with its suffix, the name cut where the whole would be longer than a name may be.
-        let named = |n: usize| {
-            let with = |name: &str| {
-                let args = Args::new().str("name", name.to_string());
-                if n == 1 { self.i18n.tr_now("standards-copy-name", &args) } else { self.i18n.tr_now("standards-copy-name-n", &args.num("n", n as i64)) }
-            };
-            let over = with(&from).chars().count().saturating_sub(MAX_NAME);
-            let kept: String = from.chars().take(from.chars().count().saturating_sub(over)).collect();
-            with(kept.trim_end())
-        };
-        let mut outcome = Err(Refusal::NameTaken);
-        for n in 1..=MAX_PROFILES + 1 {
-            outcome = self.store.copy(id, &named(n));
-            if outcome != Err(Refusal::NameTaken) {
-                break;
-            }
-        }
-        match outcome {
+        match self.first_free(&from, |name| self.store.copy(id, name)) {
             Ok(new) => {
                 let kept = self.store.get(&new).map(|p| p.name).unwrap_or_default();
                 self.form_focus.set(true);
@@ -421,8 +649,7 @@ impl StandardsVm {
         }
         match self.store.update(id, standards) {
             Ok(()) => {
-                self.changed();
-                self.say("standards-said-saved", &name);
+                self.refresh(id, self.named_now("standards-said-saved", &name));
                 true
             }
             Err(r) => self.refuse(&r),
@@ -441,8 +668,7 @@ impl StandardsVm {
         s.kind_widths.insert(KINDS[k].id.to_string(), WidthRange { min_mm, max_mm });
         match self.store.update(id, s) {
             Ok(()) => {
-                self.changed();
-                self.ports.announcer.say(&say_now(&self.i18n, units, &Said::new("standards-said-widths").with("kind", Arg::KindLower(KINDS[k].id))));
+                self.refresh(id, say_now(&self.i18n, units, &Said::new("standards-said-widths").with("kind", Arg::KindLower(KINDS[k].id))));
                 true
             }
             Err(r) => self.refuse(&r),
@@ -457,12 +683,7 @@ impl StandardsVm {
         s.kind_widths.remove(KINDS[k].id);
         match self.store.update(id, s) {
             Ok(()) => {
-                self.changed();
-                self.ports.announcer.say(&say_now(
-                    &self.i18n,
-                    self.units_now(),
-                    &Said::new("standards-said-widths-reset").with("kind", Arg::KindLower(KINDS[k].id)),
-                ));
+                self.refresh(id, say_now(&self.i18n, self.units_now(), &Said::new("standards-said-widths-reset").with("kind", Arg::KindLower(KINDS[k].id))));
                 true
             }
             Err(r) => self.refuse(&r),

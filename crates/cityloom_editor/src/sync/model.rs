@@ -23,7 +23,14 @@ pub const BATCH: usize = 100;
 pub const KEEPALIVE_BYTES: usize = 60_000;
 /// The key of the one record of kind `Area`: the area the person chose.
 pub const AREA_RECORD: &str = "current";
+/// The record kinds a sync document written now accounts for, past the first six: 3 since `Kind::Presentation`,
+/// `Kind::Photo` (CLM-125) and `Kind::Standards` (CLM-113); a document with no such field (any build before CLM-113)
+/// accounts for none. Raised with each new kind an older build would step over.
+pub const KINDS: u32 = 3;
+/// The key of the one record of kind `Standards` in a project: the profile it is checked against.
+pub const STANDARDS_RECORD: &str = "current";
 
+/// A new kind goes in `ALL` and raises `KINDS` (a test holds the two together).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Kind {
     Street,
@@ -37,10 +44,13 @@ pub enum Kind {
     Presentation,
     /// A photo of a presentation (`presentation`; kept from Part B on).
     Photo,
+    /// The standards profile a project is checked against (`standards::per_project`).
+    Standards,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 8] = [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area, Kind::Project, Kind::Milestone, Kind::Presentation, Kind::Photo];
+    pub const ALL: [Kind; 9] =
+        [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area, Kind::Project, Kind::Milestone, Kind::Presentation, Kind::Photo, Kind::Standards];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -52,6 +62,7 @@ impl Kind {
             Kind::Milestone => "milestone",
             Kind::Presentation => "presentation",
             Kind::Photo => "photo",
+            Kind::Standards => "standards",
         }
     }
 
@@ -60,9 +71,9 @@ impl Kind {
     }
 
     /// A place, as the merge report counts them (a street, a junction, a rule, the area); a project's own record, a
-    /// milestone, a presentation and a photo are not.
+    /// milestone, a presentation, a photo and a project's profile are not.
     pub fn is_place(self) -> bool {
-        !matches!(self, Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo)
+        !matches!(self, Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo | Kind::Standards)
     }
 }
 
@@ -132,6 +143,10 @@ pub struct SyncDoc {
     /// them, and they go up only where the server has nothing. Cleared once every store has been usable and claimed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unmarked_at: Option<String>,
+    /// The record kinds this document's revision accounts for (`KINDS`). A build older than a kind moves the revision
+    /// past records of it without keeping them; a document below `KINDS` is therefore pulled from 0 once (`vm.rs`).
+    #[serde(default)]
+    pub kinds: u32,
 }
 
 impl Default for SyncDoc {
@@ -142,7 +157,7 @@ impl Default for SyncDoc {
 
 impl SyncDoc {
     pub fn new() -> SyncDoc {
-        SyncDoc { version: VERSION, user: None, epoch: None, rev: 0, records: BTreeMap::new(), unmarked_at: None }
+        SyncDoc { version: VERSION, user: None, epoch: None, rev: 0, records: BTreeMap::new(), unmarked_at: None, kinds: KINDS }
     }
 
     /// The document that replaces a damaged one: empty, and its unmarked records count as edited long ago.

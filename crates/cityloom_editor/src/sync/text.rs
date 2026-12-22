@@ -10,6 +10,7 @@ pub fn status_text(i18n: &I18n, status: Status) -> Option<String> {
         Status::Synced => "sync-status-synced",
         Status::NotSynced => "sync-status-pending",
         Status::Paused => "sync-status-paused",
+        Status::Newer => "sync-status-newer",
     };
     Some(i18n.tr(key, &Args::new()))
 }

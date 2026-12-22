@@ -47,6 +47,9 @@ pub struct Milestone {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
     pub summary: Summary,
+    /// The standards profile the project's checks used when it was made (CLM-113); none on an older milestone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<crate::standards::per_project::ProfileTag>,
 }
 
 /// The work a milestone holds, as the stores keep it: the `cityloom-edits` and `cityloom-restrictions` documents.
@@ -115,9 +118,10 @@ mod tests {
             app_version: "0.68.0".into(),
             author: None,
             summary: Summary { streets: 2, junctions: 1, rules: 0 },
+            profile: None,
         };
         let json = serde_json::to_value(&m).unwrap();
-        assert!(json.get("auto").is_none() && json.get("author").is_none(), "{json}");
+        assert!(json.get("auto").is_none() && json.get("author").is_none() && json.get("profile").is_none(), "{json}");
         assert_eq!(json["summary"], serde_json::json!({ "streets": 2, "junctions": 1, "rules": 0 }));
         let back: Milestone = serde_json::from_value(json).unwrap();
         assert_eq!(back, m);

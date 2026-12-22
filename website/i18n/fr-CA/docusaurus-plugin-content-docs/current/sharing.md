@@ -47,7 +47,9 @@ refusé la copie.
 ## Confidentialité et conservation
 
 - **Ce qui est partagé** : un instantané du projet entier au moment où le lien a été créé : son nom, sa zone, les
-  modifications de ses rues et de ses jonctions, ses règles de zone et sa présentation. Ni sa chronologie, ni rien de votre compte, de
+  modifications de ses rues et de ses jonctions, ses règles de zone, sa présentation et le profil de normes que ses
+  vérifications utilisent (un profil à vous part en copie sous son nom; la personne qui ouvre le lien voit la conception
+  vérifiée selon ce profil). Ni sa chronologie, ni rien de votre compte, de
   vos réglages ou de vos autres projets. Les modifications apportées au projet ensuite ne sont pas dans le lien : créez-en
   un nouveau pour les partager.
 - **Qui peut le consulter** : quiconque a le lien, et personne d’autre. Le secret du lien (256 bits aléatoires) se trouve

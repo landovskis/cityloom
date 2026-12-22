@@ -93,3 +93,7 @@ timeline-refused-large = The work is too large to keep as one milestone.
 timeline-refused-full = The milestones of this project take all the room they may on this device. Delete one to make room.
 timeline-refused-unusable = The milestones or the work on this device could not be read or changed.
 timeline-refused-stale = This milestone was saved before the map was rebuilt with one street per block, so it cannot be restored. You can still compare it with now.
+
+# The profile a milestone was made under, where it is not the one in force (CLM-113).
+timeline-made-under = Made under { $name }
+timeline-made-under-builtin = Made under the built-in standards

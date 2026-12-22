@@ -11,7 +11,7 @@ use crate::shared::catalogue::kind_key;
 use crate::shared::i18n::Args;
 use crate::standards::model::{Field, Group, Measure};
 use crate::standards::text::{figure_label, say};
-use crate::standards::vm::{Form, FormView, Row, ShippedRow, StandardsVm};
+use crate::standards::vm::{FOREIGN, Form, FormView, Row, ShippedRow, StandardsVm};
 
 type Vm = StoredValue<Rc<StandardsVm>, LocalStorage>;
 
@@ -406,12 +406,26 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                     id="standards-in-force"
                     aria-label=move || word(vm, "standards-in-force-label")
                     node_ref=select_ref
+                    disabled=move || vm.with_value(|v| v.read_only())
                     on:change=move |ev| {
                         let value = event_target_value(&ev);
-                        vm.with_value(|v| v.select((!value.is_empty()).then_some(value.as_str())));
+                        // The project's copy of a profile kept elsewhere is already in force: nothing to choose.
+                        if value != FOREIGN && !vm.with_value(|v| v.select((!value.is_empty()).then_some(value.as_str()))) {
+                            // A refused choice: the menu shows again what is in force.
+                            if let Some(menu) = select_ref.get_untracked() {
+                                menu.set_value(&vm.with_value(|v| v.menu_value()));
+                            }
+                        }
                     }
                 >
-                    <option value="" selected=move || vm.with_value(|v| v.in_force()).is_none()>{move || word(vm, "standards-builtin")}</option>
+                    <option value="" selected=move || vm.with_value(|v| v.in_force().is_none() && v.foreign().is_none())>
+                        {move || word(vm, "standards-builtin")}
+                    </option>
+                    {move || {
+                        vm.with_value(|v| v.foreign()).map(|name| {
+                            view! { <option value=FOREIGN selected=true>{move || named(vm, "standards-option-foreign", &name)}</option> }
+                        })
+                    }}
                     {move || {
                         vm.with_value(|v| v.shipped_rows())
                             .into_iter()
@@ -426,6 +440,29 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                     }}
                 </select>
             <p id="standards-active" class="zone-hint" role="status">{move || vm.with_value(|v| v.in_force_text())}</p>
+            <Show when=move || vm.with_value(|v| v.legacy())>
+                <p id="standards-legacy" class="zone-hint">
+                    {move || word(vm, if vm.with_value(|v| v.read_only()) { "standards-legacy-read-only" } else { "standards-legacy" })}
+                </p>
+                <Show when=move || !vm.with_value(|v| v.read_only())>
+                    <button type="button" class="btn btn--outline" id="standards-keep-current" on:click=move |_| {
+                        // The button goes once it has done its work: the focus goes to the menu, which now shows the choice.
+                        if vm.with_value(|v| v.keep_current()) {
+                            #[cfg(target_arch = "wasm32")]
+                            focus("#standards-in-force");
+                        }
+                    }>{move || word(vm, "standards-keep-current")}</button>
+                </Show>
+            </Show>
+            <Show when=move || vm.with_value(|v| v.foreign().is_some() && !v.read_only())>
+                <button type="button" class="btn btn--outline" id="standards-keep-foreign" on:click=move |_| {
+                    // The button goes once it has done its work: the focus goes to the menu, which now shows the choice.
+                    if vm.with_value(|v| v.keep_foreign()) {
+                        #[cfg(target_arch = "wasm32")]
+                        focus("#standards-in-force");
+                    }
+                }>{move || word(vm, "standards-keep-foreign")}</button>
+            </Show>
             <Notice tone=NoticeTone::Error attr:id="standards-error" attr:hidden=move || vm.with_value(|v| v.error()).is_none()>
                 {move || vm.with_value(|v| v.error()).unwrap_or_default()}
             </Notice>

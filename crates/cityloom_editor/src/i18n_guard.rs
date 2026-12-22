@@ -28,6 +28,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("src/presentation/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/presentation/tests.rs", "test-only"),
     ("src/standards/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
+    ("src/standards/per_project.rs", "a project's profile document and its storage keys; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/standards/tests.rs", "test-only"),
     ("src/archive/tests.rs", "test-only"),
     ("src/sync/tests.rs", "test-only"),

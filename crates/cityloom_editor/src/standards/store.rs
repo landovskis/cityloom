@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::shared::ports::Storage;
 use crate::shared::said::Arg;
 use crate::standards::model::{Active, Refusal, Standards, clean_name, set_active};
+use crate::standards::per_project;
 use crate::standards::shipped::shipped;
 
 /// The shape of the document. Raised when the shape changes; version 1, before the figures of the calming, green, stop
@@ -33,6 +34,11 @@ pub struct Profile {
     pub id: String,
     pub name: String,
     pub standards: Standards,
+    /// The uid its projects' copies carry, where it was added from a copy kept elsewhere (`keep_foreign`), so that copy
+    /// and the milestones made under it stay the same profile; else none, and the uid is `per_project::uid_of` its
+    /// source (CLM-113).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub uid: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -44,11 +50,15 @@ struct Doc {
     next_id: u32,
     #[serde(default)]
     profiles: Vec<Profile>,
+    /// This browser's own id, given on the first write (CLM-113): a project's copy of an own profile names it
+    /// (`source_of`), so an edit here reaches only the copies made here, never another browser's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    browser: Option<String>,
 }
 
 impl Doc {
     fn new() -> Doc {
-        Doc { version: VERSION, active: None, next_id: 1, profiles: Vec::new() }
+        Doc { version: VERSION, active: None, next_id: 1, profiles: Vec::new(), browser: None }
     }
 }
 
@@ -145,8 +155,8 @@ impl StandardsStore {
         !matches!(self.load(), Loaded::Future)
     }
 
-    /// Applies `change` to the document as it is kept now and keeps the result, and makes the active profile the one
-    /// the street model reads.
+    /// Applies `change` to the document as it is kept now and keeps the result, and makes the profile in force on the
+    /// page the one the street model reads again (`activate`).
     fn write<R>(&self, change: impl FnOnce(&mut Doc) -> Result<R, Refusal>) -> Result<R, Refusal> {
         let (mut doc, damaged) = match self.load() {
             Loaded::Future => return Err(Refusal::Newer),
@@ -156,6 +166,10 @@ impl StandardsStore {
         };
         let done = change(&mut doc)?;
         doc.version = VERSION;
+        if doc.browser.is_none() {
+            // Random where the storage has randomness (every browser); a test fake's clock otherwise.
+            doc.browser = Some(self.storage.random_hex().unwrap_or_else(|| format!("b{:x}", self.storage.now_ms())));
+        }
         if let Some(raw) = damaged
             && self.storage.recall(DAMAGED_KEY).is_none()
             && !self.storage.remember(DAMAGED_KEY, &raw)
@@ -166,8 +180,43 @@ impl StandardsStore {
         if !self.storage.remember(STANDARDS_KEY, &text) {
             return Err(Refusal::Storage);
         }
-        self.activate();
+        // The page's project may keep a profile of its own, which stays in force whatever the browser's choice.
+        activate(self.storage.clone());
         Ok(done)
+    }
+
+    /// Where a project's copy of the own profile `id` says it comes from: `<browser>:<id>`, this browser's id first
+    /// (given now, by a write, to a document from before CLM-113). None for no such own profile.
+    pub fn source_of(&self, id: &str) -> Option<String> {
+        self.get(id)?;
+        if self.source_known(id).is_none() {
+            self.write(|_| Ok(())).ok()?;
+        }
+        self.source_known(id)
+    }
+
+    /// `source_of` without writing: None while this browser has no id yet (no copy can then name it).
+    pub fn source_known(&self, id: &str) -> Option<String> {
+        match self.load() {
+            Loaded::Current(doc) if doc.profiles.iter().any(|p| p.id == id) => doc.browser.map(|b| format!("{b}:{id}")),
+            _ => None,
+        }
+    }
+
+    /// Adds an own profile named `name` with `standards`, from a project's copy whose uid is `uid` (CLM-113): every copy
+    /// of the profile then carries that uid. Its id. It is not chosen.
+    pub fn add_kept(&self, name: &str, standards: Standards, uid: &str) -> Result<String, Refusal> {
+        self.write(|doc| Self::add(doc, name, standards, Some(uid.to_string())))
+    }
+
+    /// The uid a project's copy of own profile `id` carries: the one it was added with, else `per_project::uid_of`
+    /// its source (giving this browser its id first, so the uid never changes later). None for no such profile, or
+    /// where the browser's document cannot be written.
+    pub fn copy_uid(&self, id: &str) -> Option<String> {
+        if let Some(uid) = self.get(id)?.uid {
+            return Some(uid);
+        }
+        self.source_of(id).map(|source| crate::standards::per_project::uid_of(&source))
     }
 
     /// Makes the browser's chosen profile the one in force on this page (the built-in figures where none is chosen).
@@ -179,7 +228,7 @@ impl StandardsStore {
         doc.profiles.iter().any(|p| Some(p.id.as_str()) != except && p.name.to_lowercase() == name.to_lowercase())
     }
 
-    fn add(doc: &mut Doc, name: &str, standards: Standards) -> Result<String, Refusal> {
+    fn add(doc: &mut Doc, name: &str, standards: Standards, uid: Option<String>) -> Result<String, Refusal> {
         let name = clean_name(name)?;
         if Self::taken(doc, &name, None) {
             return Err(Refusal::NameTaken);
@@ -192,13 +241,13 @@ impl StandardsStore {
         let highest = doc.profiles.iter().filter_map(|p| p.id.strip_prefix('s')?.parse::<u32>().ok()).max().unwrap_or(0);
         let id = format!("s{}", doc.next_id.max(highest + 1));
         doc.next_id = doc.next_id.max(highest + 1) + 1;
-        doc.profiles.push(Profile { id: id.clone(), name, standards });
+        doc.profiles.push(Profile { id: id.clone(), name, standards, uid });
         Ok(id)
     }
 
     /// A new profile, with the built-in figures, to be edited. Its id.
     pub fn create(&self, name: &str) -> Result<String, Refusal> {
-        self.write(|doc| Self::add(doc, name, Standards::default()))
+        self.write(|doc| Self::add(doc, name, Standards::default(), None))
     }
 
     /// A new profile of the browser's own, named `name`, with the figures of profile `id` (its own or one that comes
@@ -209,7 +258,7 @@ impl StandardsStore {
                 Some(s) => s.standards(),
                 None => doc.profiles.iter().find(|p| p.id == id).ok_or(Refusal::Unknown)?.standards.clone(),
             };
-            Self::add(doc, name, standards)
+            Self::add(doc, name, standards, None)
         })
     }
 
@@ -290,13 +339,19 @@ impl StandardsStore {
             return Err(Refusal::ImportVersion { found: u32::try_from(found).unwrap_or(u32::MAX) });
         }
         let file: Export = serde_json::from_value(value).map_err(|_| Refusal::ImportUnreadable)?;
-        self.write(|doc| Self::add(doc, &file.name, file.standards))
+        self.write(|doc| Self::add(doc, &file.name, file.standards, None))
     }
 }
 
-/// Makes the browser's chosen profile the one in force on this page.
+/// Makes the profile of the page's project the one in force on this page (`per_project`, over the page's scoped
+/// storage): the one the project keeps; the built-in figures where its document cannot be read; the browser's chosen
+/// profile for a project from before projects kept one (legacy).
 pub fn activate(storage: Rc<dyn Storage>) {
-    StandardsStore::new(storage).activate();
+    match per_project::read(&*storage) {
+        per_project::Read::Kept(kept) => set_active(kept.active()),
+        per_project::Read::Unreadable => set_active(None),
+        per_project::Read::Legacy => StandardsStore::new(storage).activate(),
+    }
 }
 
 #[cfg(test)]
@@ -320,7 +375,7 @@ mod tests {
         let (s, _) = store();
         assert!(s.list().is_empty());
         let id = s.create(" City of X ").unwrap();
-        assert_eq!(s.list(), vec![Profile { id: id.clone(), name: "City of X".into(), standards: Standards::default() }]);
+        assert_eq!(s.list(), vec![Profile { id: id.clone(), name: "City of X".into(), standards: Standards::default(), uid: None }]);
         s.rename(&id, "Region of Y").unwrap();
         let mut edited = Standards::default();
         edited.access_lane_mm = 3500;

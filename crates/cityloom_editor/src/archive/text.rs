@@ -22,7 +22,7 @@ pub enum Outcome {
 }
 
 /// The differences an import is waiting on the person to settle.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Differences {
     pub differ: usize,
     pub new: usize,
@@ -31,6 +31,8 @@ pub struct Differences {
     pub rules: usize,
     /// Whether the presentation differs.
     pub presentation: bool,
+    /// The sentence naming the project's standards profile and the archive's, when they differ (CLM-113).
+    pub profile: Option<crate::shared::said::Said>,
 }
 
 impl Differences {
@@ -42,7 +44,7 @@ impl Differences {
                 Kind::Street => d.streets += 1,
                 Kind::Junction => d.junctions += 1,
                 Kind::Presentation => d.presentation = true,
-                Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Photo => d.rules += 1,
+                Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Photo | Kind::Standards => d.rules += 1,
             }
         }
         d
@@ -56,7 +58,13 @@ fn parts(outcome: &Outcome) -> Option<(&'static str, Args)> {
         Outcome::ExportEmpty => ("archive-export-empty", Args::new()),
         Outcome::ExportFailed => ("archive-export-failed", Args::new()),
         Outcome::Imported(a) => (
-            "archive-imported",
+            if a.profile_replaced {
+                "archive-imported-profile-replaced"
+            } else if a.profile_kept {
+                "archive-imported-profile-kept"
+            } else {
+                "archive-imported"
+            },
             Args::new().num("added", a.added as i64).num("replaced", a.replaced as i64).num("kept", a.kept as i64).num("same", a.same as i64),
         ),
         Outcome::NothingNew => ("archive-nothing-new", Args::new()),
@@ -84,7 +92,13 @@ pub fn outcome_text_now(i18n: &I18n, outcome: &Outcome) -> String {
     }
 }
 
+/// What the question says first: how many places differ, or, where none does, how the profiles differ.
 pub fn differences_summary(i18n: &I18n, d: &Differences, watched: bool) -> String {
+    if d.differ == 0
+        && let Some(profile) = &d.profile
+    {
+        return if watched { say(i18n, Units::default(), profile) } else { say_now(i18n, Units::default(), profile) };
+    }
     let args = Args::new().num("differ", d.differ as i64).num("new", d.new as i64);
     if watched { i18n.tr("archive-confirm-summary", &args) } else { i18n.tr_now("archive-confirm-summary", &args) }
 }
