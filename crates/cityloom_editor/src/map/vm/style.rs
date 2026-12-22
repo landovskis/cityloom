@@ -3,6 +3,8 @@
 
 use serde_json::{Value, json};
 
+use crate::street::model::CalmingKind;
+
 /// The name of the GeoJSON source the layers draw.
 pub const SOURCE: &str = "places";
 
@@ -70,6 +72,32 @@ const PIECE_FILLS: [(&str, &str, &str); 18] = [
     ("streetlamp", "#d9dcc0", "#5d6148"),
     ("buffer", "#bdb8ae", "#4d4a45"),
 ];
+/// The traffic calming's source, drawn from `PIECES_MIN_ZOOM`.
+pub const CALMING: &str = "calming";
+/// The edges of the calming marks, on each theme's ground: they lie over the pieces, so they stand out from those as
+/// well as from the ground (3:1, WCAG 1.4.11).
+pub const CALMING_INK_LIGHT: &str = "#111827";
+pub const CALMING_INK_DARK: &str = "#f9fafb";
+/// A raised table's ramp lines, on its slab.
+pub const CALMING_RAMP_LIGHT: &str = "#111827";
+pub const CALMING_RAMP_DARK: &str = "#111827";
+/// A raised crossing's zebra bars, on its slab, and a modal filter's bollards, on its.
+pub const CALMING_BAR_LIGHT: &str = "#ffffff";
+pub const CALMING_BAR_DARK: &str = "#1e1b4b";
+pub const CALMING_BOLLARD_LIGHT: &str = "#ffffff";
+pub const CALMING_BOLLARD_DARK: &str = "#0f172a";
+
+/// The slab of a calming element of `kind`, on the light theme or the dark one. Each kind has its own, but none is
+/// told apart by its colour alone: `calming_layers` gives each a shape of its own too.
+pub fn calming_fill(kind: CalmingKind, on_dark: bool) -> &'static str {
+    let (light, dark) = match kind {
+        CalmingKind::Table => ("#b45309", "#fbbf24"),
+        CalmingKind::Crossing => ("#6d28d9", "#c4b5fd"),
+        CalmingKind::Chicane => ("#15803d", "#86efac"),
+        CalmingKind::ModalFilter => ("#334155", "#cbd5e1"),
+    };
+    if on_dark { dark } else { light }
+}
 /// The roads around the place, drawn as context under everything else.
 pub const CONTEXT: &str = "context";
 /// The context roads' colour on each theme's ground: seen, but quieter than a place.
@@ -413,6 +441,89 @@ pub fn piece_layers(lat: f64) -> String {
             "layout": { "line-cap": "butt", "line-join": "round" },
             "paint": { "line-color": colour(), "line-opacity": opacity(1.0), "line-width": 5 }
         }
+    ])
+    .to_string()
+}
+
+/// The traffic calming (`overlay::calming`), from the zoom the pieces are drawn from, one layer of each part for each
+/// theme, shown by the map's `theme` global state. Each kind's slab has its own colour and each is told apart by its
+/// shape as well: a solid edge, but a dashed one round a chicane's build-outs; a raised table's ramp lines; a raised
+/// crossing's zebra bars; a modal filter's row of bollards.
+pub fn calming_layers() -> String {
+    let visible = |on_dark: bool| {
+        let (dark, light) = if on_dark { ("visible", "none") } else { ("none", "visible") };
+        json!(["match", ["global-state", "theme"], "dark", dark, light])
+    };
+    let part = |name: &str| json!(["==", ["get", "part"], name]);
+    let slab = |on_dark: bool| {
+        let theme = if on_dark { "dark" } else { "light" };
+        let mut colour = vec![json!("match"), json!(["get", "kind"])];
+        for kind in CalmingKind::ALL {
+            colour.extend([json!(kind.id()), json!(calming_fill(kind, on_dark))]);
+        }
+        colour.push(json!(if on_dark { CALMING_INK_DARK } else { CALMING_INK_LIGHT }));
+        json!({
+            "id": format!("calming-slab-{theme}"), "type": "fill", "source": CALMING, "minzoom": PIECES_MIN_ZOOM, "filter": part("slab"),
+            "layout": { "visibility": visible(on_dark) },
+            "paint": { "fill-color": colour, "fill-opacity": opacity(1.0) }
+        })
+    };
+    let bar = |on_dark: bool| {
+        json!({
+            "id": format!("calming-bar-{}", if on_dark { "dark" } else { "light" }), "type": "fill", "source": CALMING, "minzoom": PIECES_MIN_ZOOM,
+            "filter": part("bar"),
+            "layout": { "visibility": visible(on_dark) },
+            "paint": { "fill-color": if on_dark { CALMING_BAR_DARK } else { CALMING_BAR_LIGHT }, "fill-opacity": opacity(1.0) }
+        })
+    };
+    let ink = |on_dark: bool| if on_dark { CALMING_INK_DARK } else { CALMING_INK_LIGHT };
+    let edge = |name: &str, on_dark: bool, chicane: bool| {
+        let mut paint = json!({ "line-color": ink(on_dark), "line-width": 1.5, "line-opacity": opacity(1.0) });
+        if chicane {
+            paint["line-dasharray"] = json!([2, 1]);
+        }
+        json!({
+            "id": format!("calming-{name}-{}", if on_dark { "dark" } else { "light" }), "type": "line", "source": CALMING, "minzoom": PIECES_MIN_ZOOM,
+            "filter": ["all", part("slab"), [if chicane { "==" } else { "!=" }, ["get", "kind"], "chicane"]],
+            "layout": { "visibility": visible(on_dark), "line-join": "round" },
+            "paint": paint
+        })
+    };
+    let ramp = |on_dark: bool| {
+        json!({
+            "id": format!("calming-ramp-{}", if on_dark { "dark" } else { "light" }), "type": "line", "source": CALMING, "minzoom": PIECES_MIN_ZOOM,
+            "filter": part("ramp"),
+            "layout": { "visibility": visible(on_dark), "line-cap": "butt" },
+            "paint": {
+                "line-color": if on_dark { CALMING_RAMP_DARK } else { CALMING_RAMP_LIGHT },
+                "line-width": 1.5, "line-opacity": opacity(1.0)
+            }
+        })
+    };
+    let bollards = |on_dark: bool| {
+        json!({
+            "id": format!("calming-bollards-{}", if on_dark { "dark" } else { "light" }), "type": "line", "source": CALMING, "minzoom": PIECES_MIN_ZOOM,
+            "filter": part("bollards"),
+            "layout": { "visibility": visible(on_dark), "line-cap": "round" },
+            "paint": {
+                "line-color": if on_dark { CALMING_BOLLARD_DARK } else { CALMING_BOLLARD_LIGHT },
+                "line-width": 4, "line-dasharray": [0, 2], "line-opacity": opacity(1.0)
+            }
+        })
+    };
+    json!([
+        slab(false),
+        slab(true),
+        bar(false),
+        bar(true),
+        edge("edge", false, false),
+        edge("edge", true, false),
+        edge("buildout-edge", false, true),
+        edge("buildout-edge", true, true),
+        ramp(false),
+        ramp(true),
+        bollards(false),
+        bollards(true)
     ])
     .to_string()
 }
@@ -1016,6 +1127,113 @@ mod tests {
             let (seen, place) = (contrast(&colour, &land), contrast(OK, &land));
             assert!(seen >= 1.3, "{colour} on {land}: {seen:.2}");
             assert!(seen < place, "{colour} on {land}: {seen:.2}, a place {place:.2}");
+        }
+    }
+
+    fn calming_plan() -> Vec<Value> {
+        serde_json::from_str(&calming_layers()).unwrap()
+    }
+
+    #[test]
+    fn the_calming_marks_are_drawn_once_per_theme_from_the_pieces_zoom() {
+        let l = calming_plan();
+        let ids: Vec<&str> = l.iter().map(|l| l["id"].as_str().unwrap()).collect();
+        let parts = ["slab", "bar", "edge", "buildout-edge", "ramp", "bollards"];
+        let wanted: Vec<String> = parts.iter().flat_map(|part| ["light", "dark"].map(|theme| format!("calming-{part}-{theme}"))).collect();
+        assert_eq!(ids, wanted);
+        assert_eq!(CALMING, "calming", "the adapter's name");
+        for layer in &l {
+            assert_eq!((&layer["source"], &layer["minzoom"]), (&json!(CALMING), &json!(PIECES_MIN_ZOOM)), "{layer}");
+            let paint = layer["paint"].as_object().unwrap();
+            let (_, shown) = paint.iter().find(|(k, _)| k.ends_with("-opacity")).unwrap_or_else(|| panic!("no opacity: {layer}"));
+            assert_eq!(*shown, opacity(1.0), "muted where not editable: {layer}");
+        }
+        for theme in ["light", "dark"] {
+            let shown: Vec<&str> =
+                l.iter().filter(|layer| visibility_on(&layer["layout"]["visibility"], theme) == "visible").map(|l| l["id"].as_str().unwrap()).collect();
+            assert_eq!(shown, parts.map(|part| format!("calming-{part}-{theme}")));
+        }
+    }
+
+    /// The layer `id`'s filter, as the parts and kinds it draws.
+    fn drawn_by(id: &str) -> Value {
+        calming_plan().into_iter().find(|l| l["id"] == id).unwrap_or_else(|| panic!("no layer {id}"))["filter"].clone()
+    }
+
+    #[test]
+    fn each_kind_is_told_apart_by_its_shape_not_its_colour_alone() {
+        // a slab of each, edged with a solid line, but a chicane's build-outs with a dashed one; on a table, its ramp
+        // lines; on a crossing, its bars; on a filter, its bollards
+        assert_eq!(drawn_by("calming-slab-light"), json!(["==", ["get", "part"], "slab"]));
+        assert_eq!(drawn_by("calming-bar-light"), json!(["==", ["get", "part"], "bar"]));
+        assert_eq!(drawn_by("calming-edge-light"), json!(["all", ["==", ["get", "part"], "slab"], ["!=", ["get", "kind"], "chicane"]]));
+        assert_eq!(drawn_by("calming-buildout-edge-light"), json!(["all", ["==", ["get", "part"], "slab"], ["==", ["get", "kind"], "chicane"]]));
+        assert_eq!(drawn_by("calming-ramp-light"), json!(["==", ["get", "part"], "ramp"]));
+        assert_eq!(drawn_by("calming-bollards-light"), json!(["==", ["get", "part"], "bollards"]));
+        let layer = |id: &str| calming_plan().into_iter().find(|l| l["id"] == id).unwrap();
+        assert!(layer("calming-edge-light")["paint"].get("line-dasharray").is_none(), "solid");
+        assert_eq!(layer("calming-buildout-edge-light")["paint"]["line-dasharray"], json!([2, 1]));
+        let bollards = layer("calming-bollards-light");
+        assert_eq!((&bollards["layout"]["line-cap"], &bollards["paint"]["line-dasharray"]), (&json!("round"), &json!([0, 2])), "a row of dots");
+    }
+
+    #[test]
+    fn each_kind_has_a_colour_of_its_own_in_each_theme_that_stands_out_from_the_ground() {
+        use crate::shared::contrast::{app_css, contrast, token};
+        use crate::street::model::CalmingKind;
+        let (light, dark) = token(app_css(), "land");
+        let (light, dark) = (light.unwrap(), dark.unwrap());
+        for (theme, land, on_dark) in [("light", &light, false), ("dark", &dark, true)] {
+            let fill = &calming_plan().into_iter().find(|l| l["id"] == format!("calming-slab-{theme}")).unwrap()["paint"]["fill-color"];
+            let arms = fill.as_array().unwrap();
+            assert_eq!(arms[..2], [json!("match"), json!(["get", "kind"])]);
+            let colours: Vec<&str> = CalmingKind::ALL
+                .iter()
+                .map(|kind| {
+                    arms[2..arms.len() - 1].chunks(2).find(|p| p[0] == kind.id()).unwrap_or_else(|| panic!("{} has no colour", kind.id()))[1].as_str().unwrap()
+                })
+                .collect();
+            for (kind, colour) in CalmingKind::ALL.iter().zip(&colours) {
+                let seen = contrast(colour, land);
+                assert!(seen >= 3.0, "WCAG 1.4.11: {} {colour} on {land} ({theme}): {seen:.2}", kind.id());
+                assert_eq!(*colour, calming_fill(*kind, on_dark));
+            }
+            let mut distinct = colours.clone();
+            distinct.sort_unstable();
+            distinct.dedup();
+            assert_eq!(distinct.len(), colours.len(), "{theme}: {colours:?}");
+        }
+    }
+
+    #[test]
+    fn the_lines_on_a_mark_stand_out_from_the_ground_the_pieces_and_the_slab_they_lie_on() {
+        use crate::shared::catalogue::kind_index;
+        use crate::shared::contrast::{app_css, contrast, token};
+        use crate::street::model::CalmingKind;
+        let (light, dark) = token(app_css(), "land");
+        for (on_dark, land) in [(false, light.unwrap()), (true, dark.unwrap())] {
+            let ink = if on_dark { CALMING_INK_DARK } else { CALMING_INK_LIGHT };
+            // the edges and ramp lines, on the ground and on every piece a mark lies over
+            let mut grounds = vec![land.clone()];
+            grounds.extend(
+                PIECE_FILLS
+                    .iter()
+                    .filter(|(id, ..)| crate::street::model::calming_lifts(kind_index(id).unwrap()))
+                    .map(|(_, l, d)| (if on_dark { *d } else { *l }).to_string()),
+            );
+            for ground in &grounds {
+                assert!(contrast(ink, ground) >= 3.0, "{ink} on {ground}: {:.2}", contrast(ink, ground));
+            }
+            // the bars on a crossing's slab, the bollards on a filter's, the ramp lines on a table's
+            let (bar, bollard) = if on_dark { (CALMING_BAR_DARK, CALMING_BOLLARD_DARK) } else { (CALMING_BAR_LIGHT, CALMING_BOLLARD_LIGHT) };
+            let ramp = if on_dark { CALMING_RAMP_DARK } else { CALMING_RAMP_LIGHT };
+            for (mark, slab) in [
+                (bar, calming_fill(CalmingKind::Crossing, on_dark)),
+                (bollard, calming_fill(CalmingKind::ModalFilter, on_dark)),
+                (ramp, calming_fill(CalmingKind::Table, on_dark)),
+            ] {
+                assert!(contrast(mark, slab) >= 3.0, "{mark} on {slab}: {:.2}", contrast(mark, slab));
+            }
         }
     }
 }

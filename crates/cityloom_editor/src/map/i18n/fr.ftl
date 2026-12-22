@@ -79,6 +79,8 @@ map-label-street-zones-programme = { $street }, { $ends }, { $width } de large, 
 # `pieces` nomme les éléments d’une rue : une virgule entre les éléments, un point-virgule entre les tronçons.
 map-label-pieces = Éléments, de gauche à droite : { $pieces }.
 map-label-pieces-before = Éléments avant le changement, de gauche à droite : { $pieces }.
+# `elements` nomme chaque élément d’apaisement de la circulation d’une rue là où il se trouve, une virgule entre eux.
+map-label-calming = Apaisement de la circulation : { $elements }.
 map-needs-attention = À corriger : { $failing }.
 map-changed = Modifié.
 map-opens-junction = Ouvre le plan de la jonction.
@@ -120,6 +122,9 @@ map-place-pieces = Éléments, de gauche à droite
 map-place-pieces-before = Éléments avant le changement, de gauche à droite
 map-place-stretch = De { $from } à { $to }
 map-place-piece = { $kind } : { $width }
+# L’apaisement de la circulation d’une rue : chaque élément là où il se trouve, depuis la première extrémité de la rue.
+map-place-calming = Apaisement de la circulation
+map-place-calming-item = { $kind } de { $from } à { $to }
 
 ## La recherche
 map-search-label = Rechercher des lieux

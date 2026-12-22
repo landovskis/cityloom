@@ -79,6 +79,8 @@ map-label-street-zones-programme = { $street }, { $ends }, { $width } wide, { $z
 # `pieces` names a street's pieces: a comma between pieces, a semicolon between stretches.
 map-label-pieces = Pieces, left to right: { $pieces }.
 map-label-pieces-before = Pieces before the change, left to right: { $pieces }.
+# `elements` names each traffic-calming element of a street where it lies, a comma between them.
+map-label-calming = Traffic calming: { $elements }.
 map-needs-attention = Needs attention: { $failing }.
 map-changed = Changed.
 map-opens-junction = Opens the junction plan.
@@ -125,6 +127,9 @@ map-place-pieces = Pieces, left to right
 map-place-pieces-before = Pieces before the change, left to right
 map-place-stretch = From { $from } to { $to }
 map-place-piece = { $kind }: { $width }
+# A street's traffic calming: each element where it lies, from the street's first end.
+map-place-calming = Traffic calming
+map-place-calming-item = { $kind } from { $from } to { $to }
 
 ## The search
 map-search-label = Search places

@@ -167,8 +167,8 @@ pub fn AreasRow(vm: Rc<MapVm>) -> impl IntoView {
     go_row(Bound::new(vm), "map-go-areas", "restriction-panel", MapVm::areas_summary, MapVm::show_areas)
 }
 
-/// The place a press shows: its name and small print, the checks it fails (or that every one passes), and how to open
-/// it or, for a street, add it to the selection.
+/// The place a press shows: its name and small print, the checks it fails (or that every one passes), for a street its
+/// pieces and its traffic calming, and how to open it or, for a street, add it to the selection.
 #[component]
 pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
     let vm = Bound::new(vm);
@@ -204,6 +204,15 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
                 </Section>
             }
         });
+        let elements = vm.with(|v| v.picked_calming());
+        let calming = (!elements.is_empty()).then(|| {
+            let heading = Signal::derive(move || vm.with(|v| v.word("map-place-calming")));
+            view! {
+                <Section id="map-place-calming" heading=heading>
+                    <ul class="map-place-calming">{elements.into_iter().map(|i| view! { <li>{i}</li> }).collect_view()}</ul>
+                </Section>
+            }
+        });
         let open = vm.with(|v| v.word(if street { "map-open-street" } else { "map-open-junction" }));
         let select = street.then(|| {
             let hot = row.hot.clone();
@@ -226,6 +235,7 @@ pub fn PlacePane(vm: Rc<MapVm>) -> impl IntoView {
             <div class="insp-head"><div><h2 class="insp-name">{name}</h2><p class="insp-sub">{sub}</p></div></div>
             <section class="insp-sec">{checks}</section>
             {pieces}
+            {calming}
             <div class="map-place-actions">
                 <a class="btn primary" id="map-open-place" href=row.href.clone()>{open}</a>
                 {select}

@@ -34,6 +34,7 @@ use crate::shared::ports::{MapEvent, Ports};
 use crate::shared::project_id::link_in;
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
+use crate::street::model::{CalmingKind, CalmingKindExt, MapCalming};
 
 /// How far a zoom button, or a key, zooms at once.
 const ZOOM_STEP: f64 = 1.4;
@@ -211,6 +212,14 @@ pub fn stretches(e: &EdgeView, design: Design) -> &[PieceStretch] {
     }
 }
 
+/// The parts of a street's traffic-calming elements in `design`.
+pub fn calming(e: &EdgeView, design: Design) -> &[MapCalming] {
+    match design {
+        Design::Before => &e.imported_calming_mm,
+        Design::After => &e.calming_mm,
+    }
+}
+
 /// How a street on the map is told to a screen reader, its pieces as `design` has them.
 pub fn street_label(e: &EdgeView, i18n: &I18n, units: Units, design: Design) -> String {
     let what = said::say(i18n, units, &{
@@ -219,7 +228,7 @@ pub fn street_label(e: &EdgeView, i18n: &I18n, units: Units, design: Design) -> 
             .with("ends", Arg::Said(Box::new(e.ends.clone())))
             .with("width", Arg::Text(units.length_in(e.row_mm, i18n.locale())))
     });
-    let what = [what].into_iter().chain(pieces_named(e, i18n, design)).collect::<Vec<_>>().join(" ");
+    let what = [what].into_iter().chain(pieces_named(e, i18n, design)).chain(calming_named(e, i18n, units, design)).collect::<Vec<_>>().join(" ");
     label(i18n, units, what, (e.ok, &e.failing, e.edited), "map-opens-street")
 }
 
@@ -231,6 +240,32 @@ fn pieces_named(e: &EdgeView, i18n: &I18n, design: Design) -> Option<String> {
         stretches(e, design).iter().filter(|s| !s.pieces.is_empty()).map(|s| s.pieces.iter().map(name).collect::<Vec<_>>().join(", ")).collect();
     let key = if design == Design::Before { "map-label-pieces-before" } else { "map-label-pieces" };
     (!stretches.is_empty()).then(|| i18n.tr(key, &Args::new().str("pieces", stretches.join("; "))))
+}
+
+/// Each traffic-calming element a street draws, in words: its kind and where it runs from the street's first end, once
+/// however many parts it is drawn in (a chicane's build-outs, the two sides of a zone boundary), in order along it.
+fn calming_items(e: &EdgeView, i18n: &I18n, units: Units, design: Design) -> Vec<String> {
+    let mut elements: Vec<(usize, CalmingKind, (i32, i32))> = Vec::new();
+    for c in calming(e, design) {
+        if !elements.iter().any(|(element, ..)| *element == c.element) {
+            elements.push((c.element, c.kind, c.element_mm));
+        }
+    }
+    elements.sort_by_key(|(_, _, (from, _))| *from);
+    let length = |mm: i32| units.length_in(mm, i18n.locale());
+    elements
+        .into_iter()
+        .map(|(_, kind, (from, to))| {
+            let args = Args::new().str("kind", i18n.tr(kind.name_key(), &Args::new())).str("from", length(from)).str("to", length(to));
+            i18n.tr("map-place-calming-item", &args)
+        })
+        .collect()
+}
+
+/// The sentence that names a street's traffic calming and where each element lies; none when it draws none.
+fn calming_named(e: &EdgeView, i18n: &I18n, units: Units, design: Design) -> Option<String> {
+    let items = calming_items(e, i18n, units, design);
+    (!items.is_empty()).then(|| i18n.tr("map-label-calming", &Args::new().str("elements", items.join(", "))))
 }
 
 /// The pieces of one stretch of a street, as the details list them.
@@ -428,7 +463,7 @@ pub struct MapVm {
     meetings: RefCell<Option<(Rc<CityView>, Rc<Vec<(String, Vec<String>)>>)>>,
     /// The curbside uses and the stops as last sent to the map, as (layers, data): they are sent only when they change.
     sent_curbside: RefCell<(String, String)>,
-    /// The same for the streets' pieces: the city view and the design they were made for.
+    /// The same for the streets' pieces and traffic calming: the city view and the design they were made for.
     sent_pieces: RefCell<Option<(Rc<CityView>, Design)>>,
     /// The design of the streets drawn in plan and named in their text.
     design: ArcRwSignal<Design>,
@@ -1380,6 +1415,15 @@ impl MapVm {
         self.word(if self.design() == Design::Before { "map-place-pieces-before" } else { "map-place-pieces" })
     }
 
+    /// The traffic calming of the street shown, each element where it lies (from the street's first end, as the map
+    /// lays it, also one under a junction's ground, which the map does not draw); none for a junction.
+    /// Watched.
+    pub fn picked_calming(&self) -> Vec<String> {
+        let Some(Hot::Street(uid)) = self.picked().as_deref().and_then(parse_hot) else { return Vec::new() };
+        let v = self.view();
+        v.edges.iter().find(|e| e.uid == uid).map(|e| calming_items(e, &self.i18n, self.units(), self.design())).unwrap_or_default()
+    }
+
     /// A first press on a place: show it, and say how to open it.
     fn show_place(&self, hot: &str) {
         self.pick(Some(hot));
@@ -1443,7 +1487,9 @@ impl MapVm {
         if self.sent_pieces.borrow().as_ref().is_some_and(|(sent, was)| Rc::ptr_eq(sent, view) && *was == design) {
             return;
         }
+        // many polygons to a street: made only for a city view or a design they were not yet made for
         self.ports.mapper.set_pieces(&style::piece_layers(self.store.area().lat), &overlay::pieces(view, projection, design));
+        self.ports.mapper.set_calming(&style::calming_layers(), &overlay::calming(view, projection, design));
         *self.sent_pieces.borrow_mut() = Some((view.clone(), design));
     }
 
@@ -3838,6 +3884,110 @@ mod tests {
         assert!(mapper.pieces().1.contains("\"bus\""));
     }
 
+    /// Bend Street with a raised table 20 m from node `a`, 7 m long, a modal filter at 60 m, 2 m long, and a chicane of
+    /// three build-outs from 90 m to 114 m.
+    fn calmed(store: &CityStore) {
+        use crate::street::model::CalmingKind;
+        let mut editor = store.open().street_editor(1, 0).unwrap();
+        editor.add_calming(CalmingKind::Table, 20_000, 7_000).unwrap();
+        editor.add_calming(CalmingKind::ModalFilter, 60_000, 2_000).unwrap();
+        editor.add_calming(CalmingKind::Chicane, 90_000, 24_000).unwrap();
+        assert!(store.write_street(1, editor.snapshot()));
+    }
+
+    fn calmed_vm() -> (Rc<MapVm>, Rc<FakeMapper>) {
+        let (vm, mapper, ..) = area_vm_over(calmed);
+        (vm, mapper)
+    }
+
+    #[test]
+    fn places_sync_sends_the_calming_once_until_it_changes() {
+        let (vm, mapper) = calmed_vm();
+        mapper.say(COVERING);
+        let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
+        assert_eq!(mapper.calming(), (style::calming_layers(), overlay::calming(&view, &projection, Design::After)));
+        assert!(mapper.calming().1.contains("\"table\"") && mapper.calming().1.contains("\"modal_filter\""), "{}", mapper.calming().1);
+        assert_eq!(mapper.calming_sent(), 1);
+        vm.sync_places();
+        vm.set_units(Units::Feet);
+        vm.i18n().set(Locale::FrCa);
+        vm.sync_places();
+        assert_eq!(mapper.calming_sent(), 1, "nothing changed");
+        let mut street = vm.store.open().street_editor(1, 0).unwrap().snapshot();
+        street.calming.remove(1);
+        assert!(vm.store.write_street(1, street));
+        vm.reload();
+        vm.sync_places();
+        assert_eq!(mapper.calming_sent(), 2);
+        assert!(!mapper.calming().1.contains("\"modal_filter\""));
+        // a street with none sends none
+        let (vm, mapper, ..) = area_vm_all();
+        mapper.say(COVERING);
+        assert_eq!(mapper.calming().1, overlay::calming(&vm.core.view_now(), &vm.projection().unwrap(), Design::After));
+        assert!(!mapper.calming().1.contains("slab"));
+    }
+
+    #[test]
+    fn before_the_change_the_calming_drawn_listed_and_named_is_the_streets_as_imported() {
+        let (vm, mapper) = calmed_vm();
+        mapper.say(COVERING);
+        zoomed(&mapper, 18.0);
+        vm.pick(Some("s-1"));
+        let (view, projection) = (vm.core.view_now(), vm.projection().unwrap());
+        let after = overlay::calming(&view, &projection, Design::After);
+        assert!(after.contains("slab") && vm.street_label(1).contains("Traffic calming: ") && vm.picked_calming().len() == 3);
+        vm.choose_design(Design::Before);
+        assert_eq!(mapper.calming().1, overlay::calming(&view, &projection, Design::Before));
+        assert!(!mapper.calming().1.contains("slab"), "none as imported: {}", mapper.calming().1);
+        assert!(vm.picked_calming().is_empty());
+        assert!(!vm.street_label(1).contains("Traffic calming"), "{}", vm.street_label(1));
+        vm.choose_design(Design::After);
+        assert_eq!(mapper.calming().1, after);
+        assert_eq!(vm.picked_calming().len(), 3);
+    }
+
+    #[test]
+    fn the_picked_street_lists_each_calming_element_where_it_lies() {
+        let (vm, mapper) = calmed_vm();
+        mapper.say(COVERING);
+        assert_eq!(vm.picked_calming(), Vec::<String>::new(), "nothing picked");
+        vm.pick(Some("s-1"));
+        // a chicane drawn as three build-outs is one element, from its start to its end
+        assert_eq!(vm.picked_calming(), ["Raised table from 20.0 m to 27.0 m", "Modal filter from 60.0 m to 62.0 m", "Chicane from 90.0 m to 114.0 m"]);
+        vm.set_units(Units::Feet);
+        assert_eq!(vm.picked_calming()[0], "Raised table from 65.6 ft to 88.6 ft", "in the units shown");
+        // a street with none, and a junction, have none
+        let (vm, ..) = area_vm_all();
+        vm.pick(Some("s-1"));
+        assert_eq!(vm.picked_calming(), Vec::<String>::new());
+        let (vm, ..) = self::vm();
+        let junction = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
+        vm.pick(Some(&format!("j-{junction}")));
+        assert_eq!(vm.picked_calming(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_streets_label_names_its_calming_after_its_pieces() {
+        let (vm, _) = calmed_vm();
+        let label = vm.street_label(1);
+        let pieces = "Pieces, left to right: Driving lane, Driving lane.";
+        let calming = "Traffic calming: Raised table from 20.0 m to 27.0 m, Modal filter from 60.0 m to 62.0 m, Chicane from 90.0 m to 114.0 m.";
+        assert!(label.contains(&format!("{pieces} {calming} ")), "{label}");
+        let (vm, ..) = area_vm_all();
+        assert!(!vm.street_label(1).contains("Traffic calming"), "nothing to name");
+    }
+
+    #[test]
+    fn the_calming_is_listed_and_named_in_french() {
+        let (vm, _) = calmed_vm();
+        vm.i18n().set(Locale::FrCa);
+        vm.pick(Some("s-1"));
+        assert_eq!(vm.picked_calming()[0], "Plateau surélevé de 20,0\u{a0}m à 27,0\u{a0}m");
+        assert_eq!(vm.word("map-place-calming"), "Apaisement de la circulation");
+        let label = vm.street_label(1);
+        assert!(label.contains("Apaisement de la circulation\u{a0}: Plateau surélevé de 20,0\u{a0}m à 27,0\u{a0}m, Filtre modal de 60,0\u{a0}m à 62,0\u{a0}m, Chicane de 90,0\u{a0}m à 114,0\u{a0}m."), "{label}");
+    }
+
     #[test]
     fn the_picked_street_lists_each_piece_and_its_width_by_stretch() {
         let (vm, mapper) = two_layouts_vm();
@@ -4326,6 +4476,38 @@ mod read_only_tests {
         assert_eq!(r.vm.design(), Design::After);
         assert!(!r.said.take().iter().any(|s| s == REFUSED), "not refused");
         assert_eq!(stored(&r.storage), kept);
+    }
+
+    #[test]
+    fn a_read_only_map_sends_and_lists_the_same_calming() {
+        use crate::street::model::CalmingKind;
+        // the street of the sample city that first takes a raised crossing 5 m from its anchored end
+        let calm = |storage: Rc<dyn Storage>| {
+            let store = CityStore::sample(storage);
+            let city = store.open();
+            let uid = city.view(0).edges.iter().map(|e| e.uid).find(|&uid| {
+                let mut editor = city.street_editor(uid, 0).unwrap();
+                editor.add_calming(CalmingKind::Crossing, 5_000, 7_000).is_ok() && store.write_street(uid, editor.snapshot())
+            });
+            uid.expect("a street that takes a raised crossing")
+        };
+        let r = rig_in(Locale::En);
+        let uid = calm(Rc::new(ScopedStorage::new(r.storage.clone(), "p1")));
+        r.vm.reload();
+        let (ports, _, storage) = test_ports();
+        assert_eq!(calm(storage), uid);
+        let editing = MapVm::on_sample(ports, crate::i18n_for(Locale::En));
+        for vm in [&r.vm, &editing] {
+            vm.pick(Some(&format!("s-{uid}")));
+        }
+        assert!(r.vm.read_only() && !editing.read_only());
+        assert_eq!(r.vm.picked_calming(), ["Raised crossing from 5.0 m to 12.0 m"]);
+        assert_eq!(r.vm.picked_calming(), editing.picked_calming());
+        assert_eq!(r.vm.street_label(uid), editing.street_label(uid));
+        // drawn read-only too (the sample city lies nowhere on the earth, so its marks are not made)
+        let drawn = |vm: &MapVm| vm.view().edges.iter().find(|e| e.uid == uid).unwrap().calming_mm.clone();
+        assert!(!drawn(&r.vm).is_empty());
+        assert_eq!(drawn(&r.vm), drawn(&editing));
     }
 
     #[test]

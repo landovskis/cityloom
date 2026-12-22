@@ -2013,6 +2013,41 @@ fn the_place_level_lists_a_streets_pieces_and_widths_and_a_junction_has_none() {
 }
 
 #[test]
+fn the_place_level_lists_a_streets_calming_after_its_pieces_and_a_street_without_any_has_no_list() {
+    use crate::street::model::CalmingKind;
+    let (vm, storage) = map_vm();
+    let row = vm.street_rows().into_iter().next().unwrap();
+    vm.pick(Some(&row.hot));
+    let h = map_html(|| view! { <crate::map::view::details::PlacePane vm=vm.clone()/> });
+    assert!(!h.contains("map-place-calming") && !h.contains("Traffic calming"), "none yet: {h}");
+
+    // a street that takes a raised table and a chicane
+    let store = CityStore::sample(storage.clone());
+    let city = store.open();
+    let uid = city
+        .view(0)
+        .edges
+        .iter()
+        .map(|e| e.uid)
+        .find(|&uid| {
+            let mut editor = city.street_editor(uid, 0).unwrap();
+            editor.add_calming(CalmingKind::Table, 5_000, 7_000).is_ok()
+                && editor.add_calming(CalmingKind::Chicane, 15_000, 24_000).is_ok()
+                && store.write_street(uid, editor.snapshot())
+        })
+        .expect("a street that takes a table and a chicane");
+    vm.reload();
+    vm.pick(Some(&format!("s-{uid}")));
+    let h = map_html(|| view! { <crate::map::view::details::PlacePane vm=vm.clone()/> });
+    assert!(h.contains(r#"<h3 id="map-place-calming" class="note-h">Traffic calming</h3>"#), "{h}");
+    let items: String = vm.picked_calming().iter().map(|i| format!("<li>{i}</li>")).collect();
+    assert_eq!(vm.picked_calming().len(), 2);
+    assert!(h.replace("<!>", "").contains(&format!(r#"<ul class="map-place-calming">{items}</ul>"#)), "{items}: {h}");
+    let at = |needle: &str| h.find(needle).unwrap_or_else(|| panic!("{needle}: {h}"));
+    assert!(at("map-place-pieces") < at("map-place-calming") && at("map-place-calming") < at("map-place-actions"), "{h}");
+}
+
+#[test]
 fn a_street_pressed_that_fails_a_check_lists_each_check_it_fails() {
     let (vm, storage) = map_vm();
     change_a_street(&vm, &storage, 8_000);

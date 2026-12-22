@@ -58,7 +58,7 @@ mod unavailable;
 pub use calming::{
     CALMING_JUNCTION_CLEAR_MM, CALMING_STOP_CLEAR_MM, CHICANE_HEIGHT_MM, CHICANE_WIDTH_MM, CalmingExt, CalmingKindExt, CalmingRefusal, DEFAULT_CHICANE_MM,
     DEFAULT_TABLE_MM, FILTER_HEIGHT_MM, MAX_CHICANE_SPEED_KMH, MAX_TABLE_SPEED_KMH, MIN_CHICANE_MM, MIN_FILTER_MM, MIN_PLATEAU_MM, MIN_TABLE_MM, RAMP_MM,
-    TABLE_HEIGHT_MM,
+    TABLE_HEIGHT_MM, ZEBRA_MM,
 };
 pub use calming::{CalmingCell, CalmingStripView, CalmingView};
 pub use calming_shown::ShownCalming;
@@ -67,7 +67,7 @@ pub use curb::{CROSSING_CLEARANCE_MM, CurbCell, CurbRefusal, CurbSideView, CurbV
 pub use curb_end::EndUse;
 pub use curb_shown::{ShownGreen, ShownInstance, ShownStop};
 pub use green::{GreenCell, GreenExt, GreenForm, GreenKindExt, GreenRefusal, GreenRowView, TreeSizeExt, fills, host_at};
-pub use map_uses::{MapStop, MapUse, MapUses};
+pub use map_uses::{MapCalming, MapStop, MapUse, MapUses, calming_lifts};
 pub use stop::{MIN_STOP_MM, StopCell, StopKindExt, StopSideView, StopsView};
 pub use stop_end::{EndStop, STOP_CLEAR_MM, stop_gap_mm};
 pub use unavailable::Unavailable;

@@ -161,6 +161,13 @@ mod tests {
     use crate::street::view::iso::testing::{furnished, one_way_bikes};
 
     #[test]
+    fn the_map_raises_the_pieces_this_drawing_lays_flat() {
+        for (k, kind) in KINDS.iter().enumerate() {
+            assert_eq!(crate::street::model::calming_lifts(k), height_mm(kind.id) == 0, "{}", kind.id);
+        }
+    }
+
+    #[test]
     fn a_slab_over_a_reach_has_its_cut_at_the_near_end_of_the_reach() {
         use crate::street::view::iso::testing::xs_ys;
         let v = Editor::new(0).view();

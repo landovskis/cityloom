@@ -615,6 +615,8 @@ extern "C" {
     fn set_curbside(this: &MapCanvas, layers: &str, data: &str);
     #[wasm_bindgen(method, js_name = setPieces)]
     fn set_pieces(this: &MapCanvas, layers: &str, data: &str);
+    #[wasm_bindgen(method, js_name = setCalming)]
+    fn set_calming(this: &MapCanvas, layers: &str, data: &str);
     #[wasm_bindgen(method, js_name = setStops)]
     fn set_stops(this: &MapCanvas, layers: &str, data: &str);
     #[wasm_bindgen(method, js_name = setContext)]
@@ -669,6 +671,9 @@ impl crate::shared::ports::Mapper for BrowserMapper {
     }
     fn set_pieces(&self, layers: &str, data: &str) {
         self.0.set_pieces(layers, data);
+    }
+    fn set_calming(&self, layers: &str, data: &str) {
+        self.0.set_calming(layers, data);
     }
     fn set_stops(&self, layers: &str, data: &str) {
         self.0.set_stops(layers, data);
