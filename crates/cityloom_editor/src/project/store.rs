@@ -15,7 +15,8 @@ use crate::restriction::store::RestrictionStore;
 use crate::shared::ports::Storage;
 use crate::shared::project_id::{round_trips, split_key, valid, wire_key};
 use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
-use crate::sync::model::{AREA_RECORD, Id, Kind, Loaded, load, mark, mark_all, stamp};
+use crate::standards::per_project;
+use crate::sync::model::{AREA_RECORD, Id, Kind, Loaded, STANDARDS_RECORD, load, mark, mark_all, stamp};
 use crate::timeline::store::MilestoneStore;
 
 /// The shape of the document.
@@ -289,6 +290,9 @@ pub fn records(storage: &Rc<dyn Storage>, project: &str) -> Vec<(Kind, String)> 
     out.extend(MilestoneStore::new(scoped.clone()).raw_ids().into_iter().map(|key| (Kind::Milestone, key)));
     if scoped.recall(AREA_KEY).is_some_and(|query| Area::from_query(&query).is_some()) {
         out.push((Kind::Area, AREA_RECORD.to_string()));
+    }
+    if matches!(per_project::read(&*scoped), per_project::Read::Kept(_)) {
+        out.push((Kind::Standards, STANDARDS_RECORD.to_string()));
     }
     // A key whose wire key would name another project (`p-abc:w1` in `first`) is that project's, not this one's.
     out.retain(|(_, key)| round_trips(project, key));

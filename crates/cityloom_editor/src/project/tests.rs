@@ -2283,3 +2283,18 @@ mod page {
         assert_eq!(crate::i18n_for(Locale::FrCa).tr_now("project-page-title", &Args::new()), "Projets CityLoom");
     }
 }
+
+#[test]
+fn deleting_a_project_tombstones_its_standards_record() {
+    use crate::standards::per_project::{Kept, keep};
+    let root: std::rc::Rc<dyn crate::shared::ports::Storage> = std::rc::Rc::new(crate::shared::ports::MemoryStorage::default());
+    let store = crate::project::store::ProjectStore::new(root.clone());
+    let p = store.create("Plateau").unwrap();
+    keep(&crate::shared::scoped::ScopedStorage::new(root.clone(), &p.id), &Kept::Builtin).unwrap();
+    assert!(crate::project::store::records(&root, &p.id).contains(&(crate::sync::model::Kind::Standards, "current".to_string())));
+    assert!(store.delete(&p.id));
+    let crate::sync::model::Loaded::Current(doc) = crate::sync::model::load(&*root) else { panic!("a sync document") };
+    let entry = doc.records.get(&format!("standards/{}:current", p.id)).expect("the profile's record is marked");
+    assert!(entry.deleted && entry.pending);
+    assert_eq!(root.recall(&format!("cityloom-project-standards@{}", p.id)).as_deref().filter(|t| !t.is_empty()), None);
+}

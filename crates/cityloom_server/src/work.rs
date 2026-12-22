@@ -10,7 +10,8 @@ use time::format_description::well_known::Rfc3339;
 use uuid::Uuid;
 
 pub const MAX_KEY: usize = 200;
-/// A record is a place, a rule, a project or a design milestone (a snapshot of a project's work).
+/// A record is a place, a rule, a project, a design milestone (a snapshot of a project's work) or a project's standards
+/// profile.
 pub const MAX_RECORD_BYTES: usize = 1024 * 1024;
 pub const MAX_RECORDS: usize = 5_000;
 pub const MAX_SEALED_BYTES: usize = 16 * 1024 * 1024;
@@ -28,6 +29,8 @@ pub enum Kind {
     Area,
     Project,
     Milestone,
+    /// The standards profile a project is checked against (migration `0007_work_standards_kind.sql`).
+    Standards,
 }
 
 impl Kind {
@@ -39,6 +42,7 @@ impl Kind {
             Kind::Area => "area",
             Kind::Project => "project",
             Kind::Milestone => "milestone",
+            Kind::Standards => "standards",
         }
     }
 
@@ -50,6 +54,7 @@ impl Kind {
             "area" => Kind::Area,
             "project" => Kind::Project,
             "milestone" => Kind::Milestone,
+            "standards" => Kind::Standards,
             _ => return None,
         })
     }

@@ -462,3 +462,39 @@ async fn migration_0004_applies_over_0003_rows_and_leaves_them_readable(pool: Pg
     assert_eq!(r.push(user, vec![put(Kind::Milestone, "m1", 0, 2, "{}")], t(10)).await.unwrap().items[0].verdict, Verdict::Accepted);
     assert!(sqlx::query(insert).bind(user).bind("bogus").execute(&pool).await.is_err(), "the check still refuses other kinds");
 }
+
+#[test]
+fn a_project_profile_has_its_own_kind_and_its_body_is_bound_to_it() {
+    let user = Uuid::nil();
+    let id = Id { kind: Kind::Standards, key: "p-0123456789ab:current".into() };
+    assert_eq!(Kind::parse("standards"), Some(Kind::Standards));
+    assert_eq!(Kind::Standards.as_str(), "standards");
+    assert_eq!(work::aad(&id, user), format!("work.standards.p-0123456789ab:current.{user}"));
+}
+
+#[sqlx::test(migrations = false)]
+async fn migration_0007_applies_over_0006_rows_and_takes_the_standards_kind(pool: PgPool) {
+    for sql in [
+        include_str!("../migrations/0001_accounts.sql"),
+        include_str!("../migrations/0002_work.sql"),
+        include_str!("../migrations/0003_work_project_kind.sql"),
+        include_str!("../migrations/0004_work_milestone_kind.sql"),
+        include_str!("../migrations/0005_shares.sql"),
+        include_str!("../migrations/0006_share_bounds.sql"),
+    ] {
+        sqlx::raw_sql(sql).execute(&pool).await.unwrap();
+    }
+    let r = repo(pool.clone());
+    let user = storing(&r, "a").await;
+    r.push(user, vec![put(Kind::Milestone, "m1", 0, 1, "{\"n\":1}")], t(10)).await.unwrap();
+    let insert = "insert into work (user_id, kind, key, rev, edited_at, changed_at, deleted, body) values ($1, $2, 'k', 9, now(), now(), false, '\\x00')";
+    assert!(sqlx::query(insert).bind(user).bind("standards").execute(&pool).await.is_err(), "0006 does not know the standards kind");
+    sqlx::raw_sql(include_str!("../migrations/0007_work_standards_kind.sql")).execute(&pool).await.unwrap();
+    assert!(r.pull(user, Ask::first(0), t(10)).await.unwrap().records.iter().all(|rec| !rec.unreadable));
+    let body = "{\"version\":1,\"profile\":{\"shipped\":\"qc-mtq\"}}";
+    assert_eq!(r.push(user, vec![put(Kind::Standards, "current", 0, 2, body)], t(10)).await.unwrap().items[0].verdict, Verdict::Accepted);
+    let pulled = r.pull(user, Ask::first(0), t(10)).await.unwrap();
+    let rec = pulled.records.iter().find(|rec| rec.id.kind == Kind::Standards).expect("the profile comes back");
+    assert_eq!(text(&rec.body), body);
+    assert!(sqlx::query(insert).bind(user).bind("bogus").execute(&pool).await.is_err(), "the check still refuses other kinds");
+}
