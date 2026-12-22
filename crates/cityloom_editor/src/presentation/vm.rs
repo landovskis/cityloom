@@ -148,17 +148,20 @@ impl PanelVm {
         language_code(self.presentation().language)
     }
 
-    /// The scenario every step shows as After; none for each place's design as it is now.
+    /// The scenario every step shows as After; none for each place's design as it is now. In the city's spelling
+    /// where the city has the name in another case, so it matches the choice listed for it.
     pub fn after(&self) -> Option<String> {
-        self.presentation().after
+        let chosen = self.presentation().after?;
+        let names = self.city().as_ref().as_ref().map(City::scenario_names).unwrap_or_default();
+        Some(names.into_iter().find(|n| n.to_lowercase() == chosen.to_lowercase()).unwrap_or(chosen))
     }
 
     /// The scenario names that may be chosen as After: the city's, and the one chosen where no place has it.
     pub fn after_choices(&self) -> Vec<String> {
-        let after = self.presentation().after;
+        let after = self.after();
         let mut names = self.city().as_ref().as_ref().map(City::scenario_names).unwrap_or_default();
         if let Some(chosen) = after
-            && !names.iter().any(|n| n.to_lowercase() == chosen.to_lowercase())
+            && !names.contains(&chosen)
         {
             names.push(chosen);
         }

@@ -147,8 +147,8 @@ fn settings(vm: Vm) -> impl IntoView {
     }
 }
 
-/// Where the focus goes once a press has changed the list.
-fn step_button(what: &str, id: &str) -> String {
+/// The id of the element `what` of the step `id`: a field or a button.
+fn step_element(what: &str, id: &str) -> String {
     format!("presentation-{what}-{id}")
 }
 
@@ -197,7 +197,7 @@ fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
     let part = move |get: fn(&StepRow) -> String| Signal::derive(move || row.get().map(|r| get(&r)).unwrap_or_default());
     let label = move |key: &'static str| Signal::derive(move || row.get().map(|r| vm.with_value(|v| v.named(key, r.index, &r.place_name))).unwrap_or_default());
     let name = move || row.get().map(|r| vm.with_value(|v| v.place_text(&r.place_name)));
-    let (up_id, down_id, remove_id) = (step_button("up", &id), step_button("down", &id), step_button("remove", &id));
+    let (up_id, down_id, remove_id) = (step_element("up", &id), step_element("down", &id), step_element("remove", &id));
     let first = Signal::derive(move || row.get().is_some_and(|r| r.index == 0));
     let last = Signal::derive(move || row.get().is_some_and(|r| r.index + 1 == steps.get().len()));
     let never = Signal::derive(|| false);
@@ -215,12 +215,12 @@ fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
                     .filter(|r| r.lacks_scenario)
                     .map(|_| view! { <p class="hint presentation-lacks">{move || vm.with_value(|v| v.lacks_text())}</p> })
             }}
-            {field(vm, step_button("step-title", &id), label("presentation-step-title"), part(|r| r.title.clone()), MAX_TITLE_CHARS, move |v, t| {
+            {field(vm, step_element("step-title", &id), label("presentation-step-title"), part(|r| r.title.clone()), MAX_TITLE_CHARS, move |v, t| {
                 if let Some(r) = row.get_untracked() {
                     v.set_step_title(r.index, t);
                 }
             })}
-            {field(vm, step_button("step-line", &id), label("presentation-step-line"), part(|r| r.line.clone()), MAX_LINE_CHARS, move |v, t| {
+            {field(vm, step_element("step-line", &id), label("presentation-step-line"), part(|r| r.line.clone()), MAX_LINE_CHARS, move |v, t| {
                 if let Some(r) = row.get_untracked() {
                     v.set_step_line(r.index, t);
                 }
@@ -237,7 +237,7 @@ fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
                 })}
                 {button(vm, remove_id, "presentation-remove", "presentation-remove-named", row, never, move |v, i| {
                     match v.remove(i) {
-                        Some(Some(next)) => after_press(step_button("remove", &next)),
+                        Some(Some(next)) => after_press(step_element("remove", &next)),
                         Some(None) => focus_heading(),
                         None => {}
                     }

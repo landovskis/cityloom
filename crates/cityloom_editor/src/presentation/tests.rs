@@ -468,6 +468,64 @@ fn a_place_without_the_named_scenario_is_flagged() {
 }
 
 #[test]
+fn a_name_chosen_in_another_case_is_the_city_s_name() {
+    let (vm, _, storage, store) = panel();
+    store.change_street_scenarios(1, |s, base| s.create("Wider", base.clone())).unwrap();
+    PresentationStore::new(storage).change(|p| p.set_after(Some("WIDER"))).unwrap();
+    assert_eq!((vm.after().as_deref(), vm.after_choices()), (Some("Wider"), vec!["Wider".to_string()]));
+    vm.shown();
+    let shown = vm.clone();
+    let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+    let option = &h[h.find("<option value=\"Wider\"").expect("its option")..];
+    assert!(option[..option.find('>').unwrap()].contains("selected"), "{h}");
+}
+
+#[test]
+fn a_newer_presentation_is_said_to_be_unusable() {
+    let (vm, announcer, storage, _) = panel();
+    assert_eq!(vm.unusable_notice(), None);
+    storage.remember(PRESENTATION_KEY, r#"{"version":2}"#);
+    let notice = vm.unusable_notice().expect("a notice");
+    assert!(!vm.set_title("A"));
+    assert_eq!(announcer.take(), [notice]);
+}
+
+#[test]
+fn there_are_no_notices_when_nothing_is_wrong_and_a_refused_step_edit_says_why() {
+    let (vm, announcer, _, store) = panel();
+    vm.add_place(&street_keys(&store)[0]);
+    assert_eq!((vm.long_notice(), vm.gone_notice(), vm.lacking_notice()), (None, None, None));
+    announcer.take();
+    assert!(!vm.set_step_title(0, &"a".repeat(81)) && !vm.set_step_line(5, "x"));
+    assert_eq!(announcer.take(), ["That text is too long.", "That could not be found."]);
+}
+
+#[test]
+fn a_step_that_is_gone_or_lacks_the_scenario_says_so_and_the_ends_cannot_move_further() {
+    let (vm, _, _, store) = panel();
+    store.change_street_scenarios(1, |s, base| s.create("Wider", base.clone())).unwrap();
+    let keys = street_keys(&store);
+    vm.add_place(&keys[1]);
+    vm.add_place("w999~n1~n2");
+    assert!(vm.set_after(Some("Wider")));
+    vm.shown();
+    let shown = vm.clone();
+    let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+    assert!(h.contains("No longer in the city, so it is left out"), "{h}");
+    assert!(h.contains("Has no scenario named Wider"), "{h}");
+    assert_eq!(count(&h, "aria-disabled=\"true\""), 2, "the first cannot go up, the last cannot go down: {h}");
+    assert!(!h.contains("No places yet"), "{h}");
+}
+
+#[test]
+fn an_empty_presentation_says_how_to_add_a_place() {
+    let (vm, ..) = panel();
+    vm.shown();
+    let h = html(move || view! { <super::view::PresentationView vm=vm/> }.into_any());
+    assert!(h.contains("No places yet") && h.contains("Add to presentation"), "{h}");
+}
+
+#[test]
 fn the_fields_are_kept() {
     let (vm, _, storage, store) = panel();
     vm.add_place(&street_keys(&store)[0]);
