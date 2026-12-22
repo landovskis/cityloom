@@ -156,7 +156,6 @@ impl StreetVm {
         }
         let goal = crate::shared::goals::GoalChoice::new(ports.storage.clone());
         let today = binding.as_ref().and_then(|b| b.street_editor_today()).map(|e| (e.view(), e.snapshot()));
-        let chosen = binding.as_ref().and_then(|b| b.claims(None));
         let vm = Rc::new_cyclic(|me: &std::rc::Weak<StreetVm>| {
             let keeper = binding.is_some().then(|| {
                 let (keep, told) = (me.clone(), me.clone());
@@ -196,13 +195,13 @@ impl StreetVm {
                 scenarios,
                 offers_scenarios,
                 today,
-                claims: ArcRwSignal::new(chosen),
+                claims: ArcRwSignal::new(None),
                 claims_hidden: RefCell::new(Vec::new()),
                 claims_timer: Cell::new(None),
                 me: me.clone(),
             }
         });
-        vm.settle_claims();
+        vm.reload_claims(None);
         vm
     }
 
