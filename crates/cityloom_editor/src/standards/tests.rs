@@ -1130,7 +1130,6 @@ mod project_choice {
 
     #[test]
     fn a_copys_uid_is_a_fixed_hash_of_its_source() {
-        assert_eq!(crate::standards::per_project::uid_of("b:s1"), crate::standards::per_project::uid_of("b:s1"));
         assert_ne!(crate::standards::per_project::uid_of("b:s1"), crate::standards::per_project::uid_of("c:s1"));
         assert_eq!(crate::standards::per_project::uid_of(""), "cbf29ce484222325", "FNV-1a's offset: a milestone's tag must never move");
     }

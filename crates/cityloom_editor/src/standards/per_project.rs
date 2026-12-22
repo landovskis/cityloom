@@ -95,7 +95,8 @@ pub fn uid_of(source: &str) -> String {
 
 /// The profile the project's checks use now, as a tag (what a milestone records): the project's own, else, for a
 /// project from before CLM-113, the browser's choice (an own one as the tag its kept copy would have, `uid_of`); the built-in standards where the
-/// project's document cannot be read, as `store::activate` does.
+/// project's document cannot be read, as `store::activate` does. For a legacy project's own profile it may write the
+/// browser's document once, to give the browser its id (`StandardsStore::copy_uid`), so the tag never changes later.
 pub fn in_force_tag(storage: &Rc<dyn Storage>) -> ProfileTag {
     match read(&**storage) {
         Read::Kept(kept) => kept.tag(),

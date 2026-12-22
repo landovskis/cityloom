@@ -402,14 +402,17 @@ impl StandardsVm {
         let kept = match id {
             None => Kept::Builtin,
             Some(id) if shipped(id).is_some() => Kept::Shipped(id.to_string()),
-            Some(id) => {
-                let p = self.store.get(id).ok_or(Refusal::Unknown)?;
-                let uid = self.store.copy_uid(id).ok_or(Refusal::Storage)?;
-                let source = self.store.source_of(id).ok_or(Refusal::Storage)?;
-                Kept::Own(OwnCopy { uid, name: p.name, standards: p.standards, source: Some(source) })
-            }
+            Some(id) => Kept::Own(self.own_copy(id)?),
         };
         self.keep_kept(&kept)
+    }
+
+    /// The project's copy of own profile `id`: its name, figures, source and uid (`StandardsStore::copy_uid`).
+    fn own_copy(&self, id: &str) -> Result<OwnCopy, Refusal> {
+        let p = self.store.get(id).ok_or(Refusal::Unknown)?;
+        let uid = self.store.copy_uid(id).ok_or(Refusal::Storage)?;
+        let source = self.store.source_of(id).ok_or(Refusal::Storage)?;
+        Ok(OwnCopy { uid, name: p.name, standards: p.standards, source: Some(source) })
     }
 
     /// Keeps `kept` as the project's profile and puts it in force on the page.
@@ -440,10 +443,10 @@ impl StandardsVm {
             self.store.add_kept(&copy.name, standards.clone(), &copy.uid)
         };
         let outcome = added.and_then(|id| {
-            let p = self.store.get(&id).ok_or(Refusal::Unknown)?;
-            let source = self.store.source_of(&id).ok_or(Refusal::Storage)?;
-            self.keep_kept(&Kept::Own(OwnCopy { uid: copy.uid.clone(), name: p.name.clone(), standards: p.standards, source: Some(source) }))?;
-            Ok(p.name)
+            let own = self.own_copy(&id)?;
+            let name = own.name.clone();
+            self.keep_kept(&Kept::Own(own))?;
+            Ok(name)
         });
         match outcome {
             Ok(name) => {

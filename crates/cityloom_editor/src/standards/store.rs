@@ -203,21 +203,10 @@ impl StandardsStore {
         }
     }
 
-    /// Adds an own profile named `name` with `standards` (a project's copy of a profile kept by it, CLM-113). Its id.
-    /// It is not chosen.
-    pub fn add_profile(&self, name: &str, standards: Standards) -> Result<String, Refusal> {
-        self.write(|doc| Self::add(doc, name, standards))
-    }
-
-    /// `add_profile` of a project's copy whose uid is `uid`: every copy of the profile then carries that uid.
+    /// Adds an own profile named `name` with `standards`, from a project's copy whose uid is `uid` (CLM-113): every copy
+    /// of the profile then carries that uid. Its id. It is not chosen.
     pub fn add_kept(&self, name: &str, standards: Standards, uid: &str) -> Result<String, Refusal> {
-        self.write(|doc| {
-            let id = Self::add(doc, name, standards)?;
-            if let Some(p) = doc.profiles.iter_mut().find(|p| p.id == id) {
-                p.uid = Some(uid.to_string());
-            }
-            Ok(id)
-        })
+        self.write(|doc| Self::add(doc, name, standards, Some(uid.to_string())))
     }
 
     /// The uid a project's copy of own profile `id` carries: the one it was added with, else `per_project::uid_of`
@@ -239,7 +228,7 @@ impl StandardsStore {
         doc.profiles.iter().any(|p| Some(p.id.as_str()) != except && p.name.to_lowercase() == name.to_lowercase())
     }
 
-    fn add(doc: &mut Doc, name: &str, standards: Standards) -> Result<String, Refusal> {
+    fn add(doc: &mut Doc, name: &str, standards: Standards, uid: Option<String>) -> Result<String, Refusal> {
         let name = clean_name(name)?;
         if Self::taken(doc, &name, None) {
             return Err(Refusal::NameTaken);
@@ -252,13 +241,13 @@ impl StandardsStore {
         let highest = doc.profiles.iter().filter_map(|p| p.id.strip_prefix('s')?.parse::<u32>().ok()).max().unwrap_or(0);
         let id = format!("s{}", doc.next_id.max(highest + 1));
         doc.next_id = doc.next_id.max(highest + 1) + 1;
-        doc.profiles.push(Profile { id: id.clone(), name, standards, uid: None });
+        doc.profiles.push(Profile { id: id.clone(), name, standards, uid });
         Ok(id)
     }
 
     /// A new profile, with the built-in figures, to be edited. Its id.
     pub fn create(&self, name: &str) -> Result<String, Refusal> {
-        self.write(|doc| Self::add(doc, name, Standards::default()))
+        self.write(|doc| Self::add(doc, name, Standards::default(), None))
     }
 
     /// A new profile of the browser's own, named `name`, with the figures of profile `id` (its own or one that comes
@@ -269,7 +258,7 @@ impl StandardsStore {
                 Some(s) => s.standards(),
                 None => doc.profiles.iter().find(|p| p.id == id).ok_or(Refusal::Unknown)?.standards.clone(),
             };
-            Self::add(doc, name, standards)
+            Self::add(doc, name, standards, None)
         })
     }
 
@@ -350,7 +339,7 @@ impl StandardsStore {
             return Err(Refusal::ImportVersion { found: u32::try_from(found).unwrap_or(u32::MAX) });
         }
         let file: Export = serde_json::from_value(value).map_err(|_| Refusal::ImportUnreadable)?;
-        self.write(|doc| Self::add(doc, &file.name, file.standards))
+        self.write(|doc| Self::add(doc, &file.name, file.standards, None))
     }
 }
 
