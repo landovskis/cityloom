@@ -14,9 +14,11 @@ type Place = (BTreeSet<i64>, BTreeSet<i64>);
 /// a junction that cannot be drawn) is left out: an edit of it is not kept.
 pub fn keys(network: &Network) -> BTreeMap<String, Place> {
     let city = City::from_network(network, "Parity");
-    let view = city.view(0);
-    let streets = view.edges.iter().filter_map(|e| city.street_record(e.uid)).map(|(key, record)| (key, (record.ways, record.nodes)));
-    let junctions = view.nodes.iter().filter_map(|n| city.junction_record(n.uid)).map(|(key, record)| (key, (BTreeSet::new(), record.nodes)));
+    // the city numbers its places from 1 and has no more of them than the network; to ask its view for the numbers
+    // would draw it whole
+    let up_to = |count: usize| 1..=count as u32;
+    let streets = up_to(network.roads.len()).filter_map(|uid| city.street_record(uid)).map(|(key, record)| (key, (record.ways, record.nodes)));
+    let junctions = up_to(network.junctions.len()).filter_map(|uid| city.junction_record(uid)).map(|(key, record)| (key, (BTreeSet::new(), record.nodes)));
     streets.chain(junctions).collect()
 }
 
@@ -75,5 +77,15 @@ mod tests {
         junction.expect("the streets cross").provenance.refs.push(node.into());
         let found = differences(&crossing(), &after);
         assert!(found.iter().any(|d| d.kind == Kind::KeyMoved && d.place.starts_with('n')), "{found:?}");
+    }
+
+    #[test]
+    fn no_place_the_city_shows_is_left_out() {
+        let network = crossing();
+        let city = City::from_network(&network, "Parity");
+        let view = city.view(0);
+        let streets = view.edges.iter().filter_map(|e| city.street_record(e.uid)).map(|(key, _)| key);
+        let shown: BTreeSet<String> = streets.chain(view.nodes.iter().filter_map(|n| city.junction_record(n.uid)).map(|(key, _)| key)).collect();
+        assert_eq!(keys(&network).into_keys().collect::<BTreeSet<_>>(), shown);
     }
 }

@@ -93,10 +93,10 @@ just importer-check
 ```
 
 La commande importe de nouveau les mêmes fichiers et échoue dès que quelque chose diffère : une route, une voie, une
-jonction, une source ou une clé sous laquelle des modifications sont gardées. Les positions, les longueurs et les
-largeurs peuvent différer de 1 cm (`--tolerance-m` change cet écart). Le code est dans
-`crates/citymodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais aucune
-tâche de CI ne fait la comparaison.
+jonction, une source, l’emplacement sur la Terre ou une clé sous laquelle des modifications sont gardées. Les
+positions, les longueurs et les largeurs peuvent différer de 1 cm (`--tolerance-m` change cet écart). Le code est
+dans `crates/citymodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais
+aucune tâche de CI ne fait la comparaison.
 
 ## Tests du rapport et du PDF
 

@@ -86,10 +86,10 @@ It keeps the repository's OpenStreetMap extracts, and the networks the importer 
 just importer-check
 ```
 
-It imports the same files again and fails when anything differs: a road, a lane, a junction, a source, or a key that
-edits are kept under. Positions, lengths and widths may differ by 1 cm (`--tolerance-m` changes this). The code is in
-`crates/citymodel_builder/examples/network_parity/`; its own tests run with `cargo test`, but no CI job makes the
-comparison.
+It imports the same files again and fails when anything differs: a road, a lane, a junction, a source, the place on
+the earth, or a key that edits are kept under. Positions, lengths and widths may differ by 1 cm (`--tolerance-m`
+changes this). The code is in `crates/citymodel_builder/examples/network_parity/`; its own tests run with `cargo
+test`, but no CI job makes the comparison.
 
 ## Report and PDF tests
 

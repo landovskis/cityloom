@@ -72,15 +72,18 @@ fn run(command: Command) -> Result<bool, String> {
     match command {
         Command::Save { folder, inputs } => {
             let saved = snapshot::save(&folder, &inputs)?;
-            println!("{} files kept in {}", saved.len(), folder.display());
+            println!("{}\n{} files kept in {}", saved.join("\n"), saved.len(), folder.display());
             Ok(true)
         }
         Command::Check { folder, tolerance_m, show } => {
-            let checked = snapshot::check(&folder, tolerance_m)?;
-            checked.iter().for_each(|(name, found)| print!("{}", words(name, found, show)));
-            let same = checked.iter().filter(|(_, found)| found.as_ref().is_ok_and(|r| r.differences.is_empty())).count();
-            println!("{same} of {} files are the same", checked.len());
-            Ok(same == checked.len())
+            let (mut same, mut all) = (0, 0);
+            for (name, found) in snapshot::check(&folder, tolerance_m)? {
+                print!("{}", words(&name, &found, show));
+                same += usize::from(found.is_ok_and(|r| r.differences.is_empty()));
+                all += 1;
+            }
+            println!("{same} of {all} files are the same");
+            Ok(same == all)
         }
     }
 }

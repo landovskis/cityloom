@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use cityloom_model::{Control, Junction, Lane, Network, NodeId, Point, Provenance, Road, RoadId, SourceWay, Zone};
+use cityloom_model::{Control, Frame, Junction, Lane, Network, NodeId, Point, Provenance, Road, RoadId, SourceWay, Zone};
 
 /// What about a place differs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -25,6 +25,8 @@ pub enum Kind {
     JunctionPosition,
     SourceWay,
     DrivingSide,
+    Frame,
+    Derived,
     KeyLost,
     KeyGained,
     KeyMoved,
@@ -48,10 +50,11 @@ pub struct Report {
 
 /// `after` against `before`. Roads and junctions are matched by the OSM ways and nodes they were made from, so neither
 /// their order nor the network's own numbers matter; positions and lengths may be `tolerance_m` apart. Two things are
-/// left out, since `cityloom_model` works them out from what is compared: the corridors and the lanes' shapes. So is a
-/// node no road meets, which the editor leaves out.
+/// left to `stale`, since `cityloom_model` works them out from what is compared: the corridors and the lanes' shapes. A
+/// node no road meets is left out, as the editor leaves it out.
 ///
-/// Every type is taken apart field by field: a field it gains does not compile here until it is compared or left out.
+/// `Network`, `Road`, `Zone`, `Lane` and `Junction` are taken apart field by field: a field one of them gains does not
+/// compile here until it is compared or left out. What they are made of (`Edge`, `Provenance`) is not.
 pub fn compare(before: &Network, after: &Network, tolerance_m: f64) -> Report {
     let mut report = Report::default();
     let Network { left_hand, junctions: _, roads: _, corridors: _, ways } = before;
@@ -63,6 +66,38 @@ pub fn compare(before: &Network, after: &Network, tolerance_m: f64) -> Report {
     compare_junctions(&old, &new, tolerance_m, &mut report);
     compare_ways(ways, &after.ways, &mut report);
     report
+}
+
+/// A degree along a meridian, in metres: the most any degree is, near enough.
+const DEGREE_M: f64 = 111_200.0;
+
+/// Whether the networks' positions are measured from the same places on the earth.
+pub fn frames(before: &Frame, after: &Frame, tolerance_m: f64) -> Option<Difference> {
+    let sides = |f: &Frame| {
+        let Frame { south, west, north, east } = *f;
+        [south, west, north, east]
+    };
+    let same = sides(before).iter().zip(sides(after)).all(|(a, b)| within((a - b).abs() * DEGREE_M, tolerance_m));
+    (!same).then(|| Difference { kind: Kind::Frame, place: "the network".into(), detail: format!("was {before:?}, is {after:?}") })
+}
+
+/// What of `network` is not what `cityloom_model` works out of the rest of it: the corridors and the lanes' shapes.
+pub fn stale(network: &Network) -> Vec<Difference> {
+    let mut again = network.clone();
+    again.roads.iter_mut().for_each(Road::lay_out_lanes);
+    again.derive_corridors();
+    let told = |place: String, detail: &str| Difference { kind: Kind::Derived, place, detail: detail.into() };
+    let shapes = |road: &Road| road.zones.iter().flat_map(|z| &z.lanes).map(|l| l.shape.clone()).collect::<Vec<_>>();
+    let mut found: Vec<Difference> = (network.roads.iter().zip(&again.roads))
+        .filter(|(is, laid_out)| shapes(is) != shapes(laid_out))
+        .map(|(is, _)| {
+            told(format!("road {} ({})", ids_words('w', &is.provenance.ways().map(|w| w.id).collect()), is.name), "its lanes were not laid out last")
+        })
+        .collect();
+    if network.corridors != again.corridors {
+        found.push(told("the network".into(), "its corridors were not made of its roads"));
+    }
+    found
 }
 
 impl Report {
@@ -102,6 +137,7 @@ struct Places<'a> {
     roads: BTreeMap<RoadPlace, Vec<&'a Road>>,
     junctions: BTreeMap<Ids, Vec<&'a Junction>>,
     road_of: BTreeMap<RoadId, RoadPlace>,
+    position_of: BTreeMap<NodeId, Point>,
 }
 
 impl<'a> Places<'a> {
@@ -109,7 +145,8 @@ impl<'a> Places<'a> {
         let nodes: BTreeMap<NodeId, Ids> = network.junctions.iter().map(|j| (j.id, j.provenance.nodes().map(|n| n.id).collect())).collect();
         let ids = |id| nodes.get(&id).cloned().unwrap_or_default();
         let met: BTreeSet<NodeId> = network.roads.iter().flat_map(|r| [r.edge.from, r.edge.to]).collect();
-        let mut places = Places { roads: BTreeMap::new(), junctions: BTreeMap::new(), road_of: BTreeMap::new() };
+        let mut places = Places { roads: BTreeMap::new(), junctions: BTreeMap::new(), road_of: BTreeMap::new(), position_of: BTreeMap::new() };
+        places.position_of = network.junctions.iter().map(|j| (j.id, j.position)).collect();
         for road in &network.roads {
             let mut ends = [ids(road.edge.from), ids(road.edge.to)];
             ends.sort();
@@ -121,6 +158,11 @@ impl<'a> Places<'a> {
             places.junctions.entry(ids(junction.id)).or_default().push(junction);
         }
         places
+    }
+
+    /// Where the junctions at the first and the last end of `road` lie; nowhere for one the network lacks.
+    fn ends_of(&self, road: &Road) -> Vec<Point> {
+        [road.edge.from, road.edge.to].iter().filter_map(|id| self.position_of.get(id).copied()).collect()
     }
 }
 
@@ -166,7 +208,15 @@ fn compare_roads(old: &Places, new: &Places, tolerance_m: f64, report: &mut Repo
             report.add(Kind::RoadMissing, &road_words(place, road), format!("{:.1} m long", road.length_m()));
         }
         for (was, is) in &found.both {
-            compare_road(&road_words(place, was), was, is, tolerance_m, report);
+            let place = road_words(place, was);
+            // zones and lanes are told from the first end, so everything about a road that runs the other way differs
+            if reversed(&was.points, &is.points) {
+                report.add(Kind::RoadReversed, &place, "its line runs from its other end".into());
+            } else if reversed(&old.ends_of(was), &new.ends_of(is)) {
+                report.add(Kind::RoadReversed, &place, "its first and last junctions are swapped, and its line is not".into());
+            } else {
+                compare_road(&place, was, is, tolerance_m, report);
+            }
         }
     }
     for (place, found) in &matches {
@@ -177,15 +227,10 @@ fn compare_roads(old: &Places, new: &Places, tolerance_m: f64, report: &mut Repo
 }
 
 fn compare_road(place: &str, was: &Road, is: &Road, tolerance_m: f64, report: &mut Report) {
-    // `versions` reads the provenance and `against`; `edge` is the road's place
+    // `versions` reads the provenance and `against`; the caller compares `edge`
     let Road { edge: _, provenance: _, against: _, name, road_type, zones: _, points } = was;
     report.same(Kind::RoadName, place, name, &is.name);
     report.same(Kind::RoadType, place, road_type, &is.road_type);
-    if reversed(points, &is.points) {
-        // everything after this is told along the road, so all of it would differ
-        report.add(Kind::RoadReversed, place, "runs from its other end".into());
-        return;
-    }
     let versions = |road: &Road| road.provenance.ways().enumerate().map(|(i, w)| (w.id, w.version, road.drawn_against(i as u32))).collect::<BTreeSet<_>>();
     report.same(Kind::RoadSource, place, &versions(was), &versions(is));
     let ends = |f: fn(&[Point]) -> Option<&Point>| f(points).zip(f(&is.points)).map_or(f64::INFINITY, |(a, b)| a.distance(*b));
@@ -278,8 +323,10 @@ fn lanes_words(road: &Road, lanes: &[Lane]) -> String {
 fn compare_junctions(old: &Places, new: &Places, tolerance_m: f64, report: &mut Report) {
     let matches = matched(&old.junctions, &new.junctions, |a, b| a.position.distance(b.position));
     for (place, found) in &matches {
-        let place = format!("junction {}", ids_words('n', place));
+        let nodes = ids_words('n', place);
+        let word = |j: &Junction| format!("junction {nodes} at {:.1}, {:.1} m", j.position.x_m(), j.position.y_m());
         for (was, is) in &found.both {
+            let place = word(was);
             let Junction { id: _, provenance, position, junction, control } = was;
             report.same(Kind::JunctionKind, &place, junction, &is.junction);
             report.same(Kind::JunctionControl, &place, &control_at(old, control), &control_at(new, &is.control));
@@ -289,7 +336,7 @@ fn compare_junctions(old: &Places, new: &Places, tolerance_m: f64, report: &mut 
         }
         for (kind, junctions) in [(Kind::JunctionMissing, &found.missing), (Kind::JunctionAdded, &found.added)] {
             for j in junctions {
-                report.add(kind, &place, format!("at {:.1}, {:.1} m", j.position.x_m(), j.position.y_m()));
+                report.add(kind, &word(j), format!("it was {:?}", j.control));
             }
         }
     }
@@ -308,6 +355,9 @@ fn control_at<'a>(places: &'a Places, control: &Control) -> (Control, Vec<Option
 }
 
 fn compare_ways(old: &[SourceWay], new: &[SourceWay], report: &mut Report) {
+    if !new.is_sorted_by(|a, b| a.id < b.id) {
+        report.add(Kind::SourceWay, "the network", "its ways are not each once, in order of id, as they are looked up".into());
+    }
     let by_id = |ways: &'_ [SourceWay]| ways.iter().map(|w| (w.id, w.clone())).collect::<BTreeMap<_, _>>();
     let (old, new) = (by_id(old), by_id(new));
     for id in old.keys().chain(new.keys()).collect::<BTreeSet<_>>() {
@@ -592,5 +642,55 @@ mod tests {
         assert_eq!(after(|n| drop(n.ways.pop())), [Kind::SourceWay]);
         assert_eq!(after(|n| n.ways[0].version = None), [Kind::SourceWay]);
         assert_eq!(after(|n| n.left_hand = true), [Kind::DrivingSide]);
+    }
+
+    #[test]
+    fn a_junction_that_is_no_osm_node_is_told_by_where_it_lies() {
+        let open = |control: Control| {
+            let mut n = network();
+            n.junctions[2].provenance.clear();
+            n.junctions[2].control = control;
+            n
+        };
+        let found = compare(&open(Control::Signs), &open(Control::Signals), TOLERANCE_M).differences;
+        assert!(found[0].place.contains("200.0, 0.0"), "{found:?}");
+    }
+
+    #[test]
+    fn a_road_whose_ends_are_swapped_and_whose_line_is_not_is_told() {
+        let swapped = after(|n| {
+            let edge = n.roads[0].edge;
+            n.roads[0].edge = Edge { from: edge.to, to: edge.from, ..edge };
+        });
+        assert_eq!(swapped, [Kind::RoadReversed]);
+    }
+
+    #[test]
+    fn source_ways_out_of_order_or_repeated_are_told() {
+        // `Network::source_way` finds nothing in them
+        assert_eq!(after(|n| n.ways.reverse()), [Kind::SourceWay]);
+        assert_eq!(after(|n| n.ways.push(n.ways[1].clone())), [Kind::SourceWay]);
+    }
+
+    #[test]
+    fn a_frame_moved_by_more_than_the_tolerance_is_told() {
+        let frame = Frame { south: 45.5, west: -73.6, north: 45.6, east: -73.5 };
+        assert_eq!(frames(&frame, &Frame { north: 45.600_000_01, ..frame }, TOLERANCE_M), None);
+        for moved in [Frame { north: 45.601, ..frame }, Frame { south: 45.499, ..frame }, Frame { west: -73.601, ..frame }, Frame { east: f64::NAN, ..frame }] {
+            assert_eq!(frames(&frame, &moved, TOLERANCE_M).map(|d| d.kind), Some(Kind::Frame));
+        }
+    }
+
+    #[test]
+    fn corridors_and_lane_shapes_that_are_not_the_networks_own_are_told() {
+        let mut laid_out = network();
+        laid_out.roads.iter_mut().for_each(Road::lay_out_lanes);
+        laid_out.derive_corridors();
+        assert_eq!(stale(&laid_out), []);
+        let mut flat = laid_out.clone();
+        flat.roads[0].zones[0].lanes[0].shape.clear();
+        assert_eq!(stale(&flat).len(), 1);
+        laid_out.corridors.clear();
+        assert_eq!(stale(&laid_out).len(), 1);
     }
 }
