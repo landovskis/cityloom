@@ -1,0 +1,819 @@
+run https://github.com/landovskis/build/actions/runs/50942869304 (old fe806c3118433e82 vs new 074055ba7ef858c4)
+### cityloom-e2e: fe806c3118433e82 → 074055ba7ef858c4
+section config: old 18 lines, new 18 lines: differs (2 changed lines)
+section tools: old 14 lines, new 14 lines: differs (6 changed lines)
+section directories: old 25 lines, new 25 lines: identical
+section packages: old 232 lines, new 232 lines: identical
+```diff
+--- old.txt
++++ new.txt
+@@ -16,7 +16,7 @@
+ npm_config_cache=/tmp/npm-cache
+ WorkingDir=/src User= Entrypoint=null Cmd=["bash"] Exposed=null
+ 
+-label org.opencontainers.image.source=https://github.com/alandovskis/cityloom
++label org.opencontainers.image.source=https://github.com/landovskis/cityloom
+ ## tools
+ rustc --version: rustc 1.100.0 (0ef1bc386 2026-11-09) 
+ cargo --version: cargo 1.100.0 (3acc79c0c 2026-11-05) 
+@@ -24,9 +24,9 @@
+ cargo clippy --version: clippy 0.1.100 (0ef1bc3860 2026-11-09) 
+ rustup target list --installed: wasm32-unknown-unknown x86_64-unknown-linux-gnu 
+ wasm-bindgen --version: wasm-bindgen 0.2.130 
+-sccache --version: sccache 0.21.0 
+-just --version: just 1.59.0 
+-node --version: v26.14.0 
++sccache --version: sccache 0.22.0 
++just --version: just 1.60.0 
++node --version: v26.15.1 
+ npm --version: 11.21.3 
+ python3 --version: absent
+ ms-playwright: chromium-1255
+```
+#### full description of the new image
+```
+## config
+
+CARGO_HOME=/cargo
+CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=line-tables-only
+CARGO_TARGET_DIR=/target
+PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUSTC_WRAPPER=sccache
+RUSTUP_HOME=/usr/local/rustup
+RUST_VERSION=1.100.0
+SCCACHE_CACHE_SIZE=10G
+SCCACHE_DIR=/sccache
+SCCACHE_IDLE_TIMEOUT=0
+SCCACHE_SERVER_UDS=/tmp/sccache.sock
+npm_config_cache=/tmp/npm-cache
+WorkingDir=/src User= Entrypoint=null Cmd=["bash"] Exposed=null
+
+label org.opencontainers.image.source=https://github.com/landovskis/cityloom
+## tools
+rustc --version: rustc 1.100.0 (0ef1bc386 2026-11-09) 
+cargo --version: cargo 1.100.0 (3acc79c0c 2026-11-05) 
+rustfmt --version: rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09) 
+cargo clippy --version: clippy 0.1.100 (0ef1bc3860 2026-11-09) 
+rustup target list --installed: wasm32-unknown-unknown x86_64-unknown-linux-gnu 
+wasm-bindgen --version: wasm-bindgen 0.2.130 
+sccache --version: sccache 0.22.0 
+just --version: just 1.60.0 
+node --version: v26.15.1 
+npm --version: 11.21.3 
+python3 --version: absent
+ms-playwright: chromium-1255
+ms-playwright: chromium_headless_shell-1255
+ms-playwright: ffmpeg-1013
+## directories
+1777 root /cargo
+1777 root /sccache
+1777 root /src/.tools
+1777 root /src/node_modules
+1777 root /src/target
+1777 root /target
+644 root /ms-playwright/.links/04eb23f9ef891cd239f63caa0912b8987cb52de1
+644 root /ms-playwright/chromium-1255/DEPENDENCIES_VALIDATED
+644 root /ms-playwright/chromium-1255/INSTALLATION_COMPLETE
+644 root /ms-playwright/chromium_headless_shell-1255/DEPENDENCIES_VALIDATED
+644 root /ms-playwright/chromium_headless_shell-1255/INSTALLATION_COMPLETE
+644 root /ms-playwright/ffmpeg-1013/COPYING.LGPLv2.1
+644 root /ms-playwright/ffmpeg-1013/DEPENDENCIES_VALIDATED
+644 root /ms-playwright/ffmpeg-1013/INSTALLATION_COMPLETE
+755 root /ms-playwright
+755 root /ms-playwright/.links
+755 root /ms-playwright/chromium-1255
+755 root /ms-playwright/chromium-1255/chrome-linux64
+755 root /ms-playwright/chromium_headless_shell-1255
+755 root /ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-linux64
+755 root /ms-playwright/ffmpeg-1013
+755 root /ms-playwright/ffmpeg-1013/ffmpeg-linux
+755 root /src
+755 root /src/tests
+755 root /src/tests/e2e
+## packages
+apt
+at-spi2-common
+base-files
+base-passwd
+bash
+binutils
+binutils-common
+binutils-x86-64-linux-gnu
+bsdutils
+ca-certificates
+coreutils
+cpp
+cpp-14
+cpp-14-x86-64-linux-gnu
+cpp-x86-64-linux-gnu
+dash
+debconf
+debian-archive-keyring
+debianutils
+diffutils
+dpkg
+findutils
+fontconfig
+fontconfig-config
+fonts-freefont-ttf
+fonts-ipafont-gothic
+fonts-liberation
+fonts-noto-color-emoji
+fonts-tlwg-loma-otf
+fonts-unifont
+fonts-wqy-zenhei
+gcc
+gcc-14
+gcc-14-base
+gcc-14-x86-64-linux-gnu
+gcc-x86-64-linux-gnu
+grep
+gzip
+hostname
+init-system-helpers
+libacl1
+libapt-pkg7.0
+libasan8
+libasound2-data
+libasound2t64
+libatk-bridge2.0-0t64
+libatk1.0-0t64
+libatomic1
+libatspi2.0-0t64
+libattr1
+libaudit-common
+libaudit1
+libavahi-client3
+libavahi-common-data
+libavahi-common3
+libbinutils
+libblkid1
+libbrotli1
+libbsd0
+libbz2-1.0
+libc-bin
+libc-dev-bin
+libc6
+libc6-dev
+libcairo2
+libcap-ng0
+libcap2
+libcc1-0
+libcom-err2
+libcrypt-dev
+libcrypt1
+libctf-nobfd0
+libctf0
+libcups2t64
+libdatrie1
+libdb5.3t64
+libdbus-1-3
+libdebconfclient0
+libdrm-amdgpu1
+libdrm-common
+libdrm-intel1
+libdrm2
+libedit2
+libelf1t64
+libexpat1
+libffi8
+libfontconfig1
+libfontenc1
+libfreetype6
+libfribidi0
+libgbm1
+libgcc-14-dev
+libgcc-s1
+libgl1
+libgl1-mesa-dri
+libglib2.0-0t64
+libglvnd0
+libglx-mesa0
+libglx0
+libgmp10
+libgnutls30t64
+libgomp1
+libgprofng0
+libgraphite2-3
+libgssapi-krb5-2
+libharfbuzz0b
+libhogweed6t64
+libhwasan0
+libice6
+libidn2-0
+libisl23
+libitm1
+libjansson4
+libk5crypto3
+libkeyutils1
+libkrb5-3
+libkrb5support0
+liblastlog2-2
+libllvm19
+liblsan0
+liblz4-1
+liblzma5
+libmd0
+libmount1
+libmpc3
+libmpfr6
+libncursesw6
+libnettle8t64
+libnspr4
+libnss3
+libp11-kit0
+libpam-modules
+libpam-modules-bin
+libpam-runtime
+libpam0g
+libpango-1.0-0
+libpciaccess0
+libpcre2-8-0
+libpixman-1-0
+libpng16-16t64
+libproc2-0
+libquadmath0
+libseccomp2
+libselinux1
+libsemanage-common
+libsemanage2
+libsensors-config
+libsensors5
+libsepol2
+libsframe1
+libsm6
+libsmartcols1
+libsqlite3-0
+libssl3t64
+libstdc++6
+libsystemd0
+libtasn1-6
+libthai-data
+libthai0
+libtinfo6
+libtsan2
+libubsan1
+libudev1
+libunistring5
+libunwind8
+libuuid1
+libvulkan1
+libwayland-server0
+libx11-6
+libx11-data
+libx11-xcb1
+libxau6
+libxaw7
+libxcb-dri3-0
+libxcb-glx0
+libxcb-present0
+libxcb-randr0
+libxcb-render0
+libxcb-shm0
+libxcb-sync1
+libxcb-xfixes0
+libxcb1
+libxcomposite1
+libxdamage1
+libxdmcp6
+libxext6
+libxfixes3
+libxfont2
+libxi6
+libxkbcommon0
+libxkbfile1
+libxml2
+libxmu6
+libxpm4
+libxrandr2
+libxrender1
+libxshmfence1
+libxt6t64
+libxxf86vm1
+libxxhash0
+libz3-4
+libzstd1
+linux-libc-dev
+login
+login.defs
+mawk
+mesa-libgallium
+mount
+ncurses-base
+ncurses-bin
+openssl
+openssl-provider-legacy
+passwd
+perl-base
+procps
+rpcsvc-proto
+sed
+sqv
+sysvinit-utils
+tar
+tzdata
+util-linux
+wget
+x11-common
+x11-xkb-utils
+xfonts-encodings
+xfonts-scalable
+xfonts-utils
+xkb-data
+xserver-common
+xvfb
+zlib1g
+```
+﻿2026-12-22T01:16:22.2494339Z Cleaning up orphan processes
+### cityloom-js: fe806c3118433e82 → 074055ba7ef858c4
+section config: old 7 lines, new 7 lines: differs (4 changed lines)
+section tools: old 11 lines, new 11 lines: differs (2 changed lines)
+section directories: old 2 lines, new 2 lines: identical
+section packages: old 80 lines, new 80 lines: identical
+```diff
+--- old.txt
++++ new.txt
+@@ -1,11 +1,11 @@
+ ## config
+ 
+-NODE_VERSION=26.14.0
++NODE_VERSION=26.15.1
+ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ npm_config_cache=/tmp/npm-cache
+ WorkingDir=/src User= Entrypoint=["docker-entrypoint.sh"] Cmd=["node"] Exposed=null
+ 
+-label org.opencontainers.image.source=https://github.com/alandovskis/cityloom
++label org.opencontainers.image.source=https://github.com/landovskis/cityloom
+ ## tools
+ rustc --version: absent
+ cargo --version: absent
+@@ -15,7 +15,7 @@
+ wasm-bindgen --version: absent
+ sccache --version: absent
+ just --version: absent
+-node --version: v26.14.0 
++node --version: v26.15.1 
+ npm --version: 11.21.3 
+ python3 --version: absent
+ ## directories
+```
+#### full description of the new image
+```
+## config
+
+NODE_VERSION=26.15.1
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+npm_config_cache=/tmp/npm-cache
+WorkingDir=/src User= Entrypoint=["docker-entrypoint.sh"] Cmd=["node"] Exposed=null
+
+label org.opencontainers.image.source=https://github.com/landovskis/cityloom
+## tools
+rustc --version: absent
+cargo --version: absent
+rustfmt --version: absent
+cargo clippy --version: absent
+rustup target list --installed: absent
+wasm-bindgen --version: absent
+sccache --version: absent
+just --version: absent
+node --version: v26.15.1 
+npm --version: 11.21.3 
+python3 --version: absent
+## directories
+1777 root /src/node_modules
+755 root /src
+## packages
+adduser
+apt
+base-files
+base-passwd
+bash
+bsdutils
+coreutils
+dash
+debconf
+debian-archive-keyring
+debianutils
+diffutils
+dpkg
+findutils
+gcc-14-base
+grep
+gzip
+hostname
+init-system-helpers
+libacl1
+libapt-pkg7.0
+libatomic1
+libattr1
+libaudit-common
+libaudit1
+libblkid1
+libbsd0
+libbz2-1.0
+libc-bin
+libc6
+libcap-ng0
+libcap2
+libcrypt1
+libdb5.3t64
+libdebconfclient0
+libgcc-s1
+libgmp10
+libhogweed6t64
+liblastlog2-2
+liblz4-1
+liblzma5
+libmd0
+libmount1
+libnettle8t64
+libpam-modules
+libpam-modules-bin
+libpam-runtime
+libpam0g
+libpcre2-8-0
+libseccomp2
+libselinux1
+libsemanage-common
+libsemanage2
+libsepol2
+libsmartcols1
+libsqlite3-0
+libssl3t64
+libstdc++6
+libsystemd0
+libtinfo6
+libudev1
+libuuid1
+libxxhash0
+libzstd1
+login
+login.defs
+mawk
+mount
+ncurses-base
+ncurses-bin
+openssl-provider-legacy
+passwd
+perl-base
+sed
+sqv
+sysvinit-utils
+tar
+tzdata
+util-linux
+zlib1g
+```
+﻿2026-12-22T01:15:53.7025090Z Cleaning up orphan processes
+### cityloom-rust: fe806c3118433e82 → 074055ba7ef858c4
+section config: old 16 lines, new 16 lines: differs (2 changed lines)
+section tools: old 11 lines, new 11 lines: differs (4 changed lines)
+section directories: old 7 lines, new 7 lines: identical
+section packages: old 122 lines, new 122 lines: identical
+```diff
+--- old.txt
++++ new.txt
+@@ -14,7 +14,7 @@
+ SCCACHE_SERVER_UDS=/tmp/sccache.sock
+ WorkingDir=/src User= Entrypoint=null Cmd=["bash"] Exposed=null
+ 
+-label org.opencontainers.image.source=https://github.com/alandovskis/cityloom
++label org.opencontainers.image.source=https://github.com/landovskis/cityloom
+ ## tools
+ rustc --version: rustc 1.100.0 (0ef1bc386 2026-11-09) 
+ cargo --version: cargo 1.100.0 (3acc79c0c 2026-11-05) 
+@@ -22,8 +22,8 @@
+ cargo clippy --version: clippy 0.1.100 (0ef1bc3860 2026-11-09) 
+ rustup target list --installed: wasm32-unknown-unknown x86_64-unknown-linux-gnu 
+ wasm-bindgen --version: wasm-bindgen 0.2.130 
+-sccache --version: sccache 0.21.0 
+-just --version: just 1.59.0 
++sccache --version: sccache 0.22.0 
++just --version: just 1.60.0 
+ node --version: absent
+ npm --version: absent
+ python3 --version: absent
+```
+#### full description of the new image
+```
+## config
+
+CARGO_HOME=/cargo
+CARGO_INCREMENTAL=0
+CARGO_PROFILE_DEV_DEBUG=line-tables-only
+CARGO_TARGET_DIR=/target
+PATH=/usr/local/cargo/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+RUSTC_WRAPPER=sccache
+RUSTUP_HOME=/usr/local/rustup
+RUST_VERSION=1.100.0
+SCCACHE_CACHE_SIZE=10G
+SCCACHE_DIR=/sccache
+SCCACHE_IDLE_TIMEOUT=0
+SCCACHE_SERVER_UDS=/tmp/sccache.sock
+WorkingDir=/src User= Entrypoint=null Cmd=["bash"] Exposed=null
+
+label org.opencontainers.image.source=https://github.com/landovskis/cityloom
+## tools
+rustc --version: rustc 1.100.0 (0ef1bc386 2026-11-09) 
+cargo --version: cargo 1.100.0 (3acc79c0c 2026-11-05) 
+rustfmt --version: rustfmt 1.11.0-stable (0ef1bc3860 2026-11-09) 
+cargo clippy --version: clippy 0.1.100 (0ef1bc3860 2026-11-09) 
+rustup target list --installed: wasm32-unknown-unknown x86_64-unknown-linux-gnu 
+wasm-bindgen --version: wasm-bindgen 0.2.130 
+sccache --version: sccache 0.22.0 
+just --version: just 1.60.0 
+node --version: absent
+npm --version: absent
+python3 --version: absent
+## directories
+1777 root /cargo
+1777 root /sccache
+1777 root /src/.tools
+1777 root /src/node_modules
+1777 root /src/target
+1777 root /target
+755 root /src
+## packages
+apt
+base-files
+base-passwd
+bash
+binutils
+binutils-common
+binutils-x86-64-linux-gnu
+bsdutils
+ca-certificates
+coreutils
+cpp
+cpp-14
+cpp-14-x86-64-linux-gnu
+cpp-x86-64-linux-gnu
+dash
+debconf
+debian-archive-keyring
+debianutils
+diffutils
+dpkg
+findutils
+gcc
+gcc-14
+gcc-14-base
+gcc-14-x86-64-linux-gnu
+gcc-x86-64-linux-gnu
+grep
+gzip
+hostname
+init-system-helpers
+libacl1
+libapt-pkg7.0
+libasan8
+libatomic1
+libattr1
+libaudit-common
+libaudit1
+libbinutils
+libblkid1
+libbsd0
+libbz2-1.0
+libc-bin
+libc-dev-bin
+libc6
+libc6-dev
+libcap-ng0
+libcap2
+libcc1-0
+libcrypt-dev
+libcrypt1
+libctf-nobfd0
+libctf0
+libdb5.3t64
+libdebconfclient0
+libgcc-14-dev
+libgcc-s1
+libgmp10
+libgomp1
+libgprofng0
+libhogweed6t64
+libhwasan0
+libidn2-0
+libisl23
+libitm1
+libjansson4
+liblastlog2-2
+liblsan0
+liblz4-1
+liblzma5
+libmd0
+libmount1
+libmpc3
+libmpfr6
+libncursesw6
+libnettle8t64
+libpam-modules
+libpam-modules-bin
+libpam-runtime
+libpam0g
+libpcre2-8-0
+libproc2-0
+libquadmath0
+libseccomp2
+libselinux1
+libsemanage-common
+libsemanage2
+libsepol2
+libsframe1
+libsmartcols1
+libsqlite3-0
+libssl3t64
+libstdc++6
+libsystemd0
+libtinfo6
+libtsan2
+libubsan1
+libudev1
+libunistring5
+libuuid1
+libxxhash0
+libzstd1
+linux-libc-dev
+login
+login.defs
+mawk
+mount
+ncurses-base
+ncurses-bin
+openssl
+openssl-provider-legacy
+passwd
+perl-base
+procps
+rpcsvc-proto
+sed
+sqv
+sysvinit-utils
+tar
+tzdata
+util-linux
+wget
+zlib1g
+```
+﻿2026-12-22T01:16:05.6490979Z Cleaning up orphan processes
+### cityloom-docs: fe806c3118433e82 → 074055ba7ef858c4
+section config: old 8 lines, new 8 lines: differs (4 changed lines)
+section tools: old 11 lines, new 11 lines: differs (2 changed lines)
+section directories: old 3 lines, new 3 lines: identical
+section packages: old 94 lines, new 94 lines: identical
+```diff
+--- old.txt
++++ new.txt
+@@ -1,12 +1,12 @@
+ ## config
+ 
+-NODE_VERSION=26.14.0
++NODE_VERSION=26.15.1
+ NO_UPDATE_NOTIFIER=1
+ PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ npm_config_cache=/tmp/npm-cache
+ WorkingDir=/src User= Entrypoint=["docker-entrypoint.sh"] Cmd=["node"] Exposed={"3000/tcp":{}}
+ 
+-label org.opencontainers.image.source=https://github.com/alandovskis/cityloom
++label org.opencontainers.image.source=https://github.com/landovskis/cityloom
+ ## tools
+ rustc --version: absent
+ cargo --version: absent
+@@ -16,7 +16,7 @@
+ wasm-bindgen --version: absent
+ sccache --version: absent
+ just --version: absent
+-node --version: v26.14.0 
++node --version: v26.15.1 
+ npm --version: 11.21.3 
+ python3 --version: Python 3.13.5 
+ ## directories
+```
+#### full description of the new image
+```
+## config
+
+NODE_VERSION=26.15.1
+NO_UPDATE_NOTIFIER=1
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+npm_config_cache=/tmp/npm-cache
+WorkingDir=/src User= Entrypoint=["docker-entrypoint.sh"] Cmd=["node"] Exposed={"3000/tcp":{}}
+
+label org.opencontainers.image.source=https://github.com/landovskis/cityloom
+## tools
+rustc --version: absent
+cargo --version: absent
+rustfmt --version: absent
+cargo clippy --version: absent
+rustup target list --installed: absent
+wasm-bindgen --version: absent
+sccache --version: absent
+just --version: absent
+node --version: v26.15.1 
+npm --version: 11.21.3 
+python3 --version: Python 3.13.5 
+## directories
+1777 root /src/website/node_modules
+755 root /src
+755 root /src/website
+## packages
+adduser
+apt
+base-files
+base-passwd
+bash
+bsdutils
+coreutils
+dash
+debconf
+debian-archive-keyring
+debianutils
+diffutils
+dpkg
+findutils
+gcc-14-base
+grep
+gzip
+hostname
+init-system-helpers
+libacl1
+libapt-pkg7.0
+libatomic1
+libattr1
+libaudit-common
+libaudit1
+libblkid1
+libbsd0
+libbz2-1.0
+libc-bin
+libc6
+libcap-ng0
+libcap2
+libcrypt1
+libdb5.3t64
+libdebconfclient0
+libexpat1
+libffi8
+libgcc-s1
+libgmp10
+libhogweed6t64
+liblastlog2-2
+liblz4-1
+liblzma5
+libmd0
+libmount1
+libncursesw6
+libnettle8t64
+libpam-modules
+libpam-modules-bin
+libpam-runtime
+libpam0g
+libpcre2-8-0
+libpython3-stdlib
+libpython3.13-minimal
+libpython3.13-stdlib
+libreadline8t64
+libseccomp2
+libselinux1
+libsemanage-common
+libsemanage2
+libsepol2
+libsmartcols1
+libsqlite3-0
+libssl3t64
+libstdc++6
+libsystemd0
+libtinfo6
+libudev1
+libuuid1
+libxxhash0
+libzstd1
+login
+login.defs
+mawk
+media-types
+mount
+ncurses-base
+ncurses-bin
+netbase
+openssl-provider-legacy
+passwd
+perl-base
+python3
+python3-minimal
+python3.13
+python3.13-minimal
+readline-common
+sed
+sqv
+sysvinit-utils
+tar
+tzdata
+util-linux
+zlib1g
+```
+﻿2026-12-22T01:15:52.8778411Z Cleaning up orphan processes

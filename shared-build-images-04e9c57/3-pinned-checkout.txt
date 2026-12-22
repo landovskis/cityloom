@@ -1,0 +1,8 @@
+== CityLoom .github/workflows/images.yml at PR head 04e9c572:
+43:    uses: landovskis/build/.github/workflows/images.yml@666a99deae774b07651f946864da5aa0fb5ee56a # v1.0.1
+== presubmit run 50939539497, job 157251992570 (Toolchain images), checkout step:
+Uses: landovskis/build/.github/workflows/images.yml@666a99deae774b07651f946864da5aa0fb5ee56a
+  repository: landovskis/build
+  ref: 666a99deae774b07651f946864da5aa0fb5ee56a
+Syncing repository: landovskis/build
+[command]/usr/bin/git checkout --progress --force 666a99deae774b07651f946864da5aa0fb5ee56a

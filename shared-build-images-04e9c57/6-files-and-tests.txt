@@ -1,0 +1,59 @@
+$ git diff --stat 9b8c7e97 HEAD
+ .claude/factory/accept.py                          |   3 +-
+ .claude/factory/gate.py                            |   2 +-
+ .github/actions/browser-tests/action.yml           |   2 +-
+ .github/workflows/docs.yml                         |   4 +-
+ .github/workflows/images.yml                       |  86 +++++-------
+ .github/workflows/postsubmit.yml                   |  12 +-
+ .github/workflows/presubmit.yml                    |   4 +-
+ .github/workflows/sonar.yml                        |   8 +-
+ CLAUDE.md                                          |   2 +-
+ dockerfiles/README.md                              | 149 ---------------------
+ dockerfiles/docker-bake.hcl                        |  55 --------
+ dockerfiles/docs.Dockerfile                        |  17 ---
+ dockerfiles/e2e.Dockerfile                         |  35 -----
+ dockerfiles/e2e.Dockerfile.dockerignore            |   2 -
+ dockerfiles/js.Dockerfile                          |  10 --
+ dockerfiles/rust.Dockerfile                        |  62 ---------
+ dockerfiles/rust.Dockerfile.dockerignore           |   2 -
+ justfile                                           |  22 ++-
+ rust-toolchain.toml                                |   4 +
+ scripts/build.sh                                   |   2 +-
+ scripts/ci/ci_changes.py                           |   8 +-
+ scripts/ci/image_tag.py                            |  73 ----------
+ scripts/ci/image_versions.py                       |  72 ++++++++++
+ scripts/ci/spec-map.json                           |   2 +-
+ scripts/include/tests/test_ci_changes.py           | 104 +++++---------
+ scripts/include/tests/test_factory_accept.py       |   2 +-
+ scripts/include/tests/test_factory_gate.py         |   2 +-
+ scripts/include/tests/test_image_tag.py            | 132 ------------------
+ scripts/include/tests/test_image_versions.py       |  68 ++++++++++
+ scripts/target-dir.sh                              |   2 +-
+ website/docs/getting-started.md                    | 125 ++++++++++++++++-
+ website/docs/testing/when-tests-run.md             |  28 ++--
+ .../current/getting-started.md                     | 135 ++++++++++++++++++-
+ .../current/testing/when-tests-run.md              |  30 +++--
+ 34 files changed, 543 insertions(+), 723 deletions(-)
+
+$ cat rust-toolchain.toml
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
+
+$ scripts/ci/image_versions.py
+rust=1.100.0
+wasm-bindgen=0.2.130
+playwright=1.65.2
+
+$ grep -n "^## \|^### " website/docs/getting-started.md website/i18n/fr-CA/docusaurus-plugin-content-docs/current/getting-started.md | grep -i "contain\|conteneur"
+website/docs/getting-started.md:113:## In containers
+website/i18n/fr-CA/docusaurus-plugin-content-docs/current/getting-started.md:120:## Dans des conteneurs
+
+$ git ls-files dockerfiles scripts/ci/image_tag.py scripts/include/tests/test_image_tag.py | wc -l
+       0
+
+$ just test-scripts (tail)
+Ran 684 tests in 121.512s
+
+OK

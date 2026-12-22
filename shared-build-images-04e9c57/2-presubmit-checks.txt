@@ -1,0 +1,28 @@
+run 50939539497: Presubmit event=pull_request head=04e9c572c39b6f884c9faf24ee92a99e99b13d71 conclusion=success
+run 50939539358: Documentation event=pull_request head=04e9c572c39b6f884c9faf24ee92a99e99b13d71 conclusion=success
+run 50939538624: SonarCloud event=pull_request head=04e9c572c39b6f884c9faf24ee92a99e99b13d71 conclusion=success
+PR head: 04e9c572c39b6f884c9faf24ee92a99e99b13d71
+
+Build for the browser tests	pass	5m1s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157255804309	
+CI	pass	5s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157261868330	
+Changes	pass	7s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157251887708	
+Documentation	pass	47s	https://github.com/landovskis/cityloom/actions/runs/50939539358/job/157255149563	
+Format	pass	42s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157255804292	
+Integration tests	pass	2m53s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157258530200	
+Release server has no fake provider	pass	4m5s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157255804304	
+SonarCloud analysis	pass	10m17s	https://github.com/landovskis/cityloom/actions/runs/50939538624/job/157251884796	
+Toolchain images / Toolchain images / Toolchain images	pass	5m57s	https://github.com/landovskis/cityloom/actions/runs/50939539358/job/157251970472	
+Toolchain images / Toolchain images / Toolchain images	pass	7m5s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157251992570	
+Toolchain images / Toolchain versions	pass	5s	https://github.com/landovskis/cityloom/actions/runs/50939539358/job/157251887103	
+Toolchain images / Toolchain versions	pass	4s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157251888502	
+UI tests (1)	pass	3m44s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157258530459	
+UI tests (2)	pass	4m20s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157258530363	
+Deploy the documentation	skipping	0	https://github.com/landovskis/cityloom/actions/runs/50939539358/job/157255744691	
+UI tests (4)	pass	6m11s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157258530400	
+Version bump	pass	10s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157252016952	
+Treadle	skipping	0	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157255806893	
+UI tests (3)	pass	5m41s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157258530389	
+UI tests (5)	pass	4m10s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157258530373	
+UI tests (6)	pass	3m44s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157258530396	
+Unit tests	pass	5m54s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157255804211	
+Wasm type-check	pass	2m22s	https://github.com/landovskis/cityloom/actions/runs/50939539497/job/157255804322	
