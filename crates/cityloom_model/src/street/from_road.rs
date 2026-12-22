@@ -89,7 +89,7 @@ pub fn pieces(lanes: &[Lane]) -> Vec<Piece> {
 
 /// For each of `pieces(lanes)`, in order, the lanes it was made of, by their index in `lanes`: its own, and the curb
 /// it took in (a curb shared with the buffer left past the piece's maximum, or with the road lane given what was too
-/// little for a buffer, is a lane of both).
+/// little for a buffer, is a lane of both). For the editor's OSM source panel (CLM-179), which has yet to call it.
 pub fn piece_lanes(lanes: &[Lane]) -> Vec<Vec<usize>> {
     pieces_of(lanes).into_iter().map(|(_, of)| of).collect()
 }
