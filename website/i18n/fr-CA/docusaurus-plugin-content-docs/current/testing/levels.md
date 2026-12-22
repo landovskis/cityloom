@@ -110,7 +110,8 @@ aucune tâche de CI ne fait la comparaison.
 ## Tests des scripts
 
 `just test-scripts` exécute `python3 -m unittest discover -s scripts/include/tests`, avec la bibliothèque standard
-seulement. Les tests sont `test_ci_changes.py` (le sélecteur de changements de l’intégration continue, et le fait que
+seulement. Il exige Python 3.11 ou une version plus récente (`tomllib`) : avec un `python3` plus ancien, comme le 3.9
+fourni avec Xcode, des tests échouent. Les tests sont `test_ci_changes.py` (le sélecteur de changements de l’intégration continue, et le fait que
 chaque spécification est dans un seul niveau et un seul groupe), `test_deploy.py` (les scripts de déploiement : aucune
 étape de construction ne voit le jeton de Railway, et le téléversement envoie ce que la construction a préparé), `test_factory_config.py`, `test_factory_gate.py`,
 `test_factory_guard.py` et `test_factory_faults.py` (l’usine logicielle; le dernier, les défauts que son flux de tests
