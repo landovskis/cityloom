@@ -6,6 +6,11 @@
 /// if the person has moved the focus on to another control in between (typed in the search, say): only while it is
 /// still where it was when this was called, or has fallen to the page with the control pressed.
 pub fn after_press(id: &'static str) {
+    after_press_to(id.to_string());
+}
+
+/// `after_press` for an element whose id is made at run time.
+pub fn after_press_to(id: String) {
     #[cfg(target_arch = "wasm32")]
     {
         use leptos::prelude::{document, request_animation_frame};
@@ -17,7 +22,7 @@ pub fn after_press(id: &'static str) {
             if moved_on(doc.active_element().as_ref(), pressed.as_ref(), |el| el.tag_name() == "BODY") {
                 return;
             }
-            if let Some(el) = doc.get_element_by_id(id).and_then(|el| el.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
+            if let Some(el) = doc.get_element_by_id(&id).and_then(|el| el.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
                 let _ = el.focus();
             }
         });
