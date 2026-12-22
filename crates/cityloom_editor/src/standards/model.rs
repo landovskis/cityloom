@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::shared::catalogue::{KINDS, StreetClass, kind_index};
 use crate::shared::said::{Arg, Said};
+use crate::shared::sources;
 
 /// How near a pedestrian crossing parking or loading may stand, in millimetres. The Code de la sécurité routière of
 /// Québec forbids stopping within 5 m of a crosswalk; the article is UNVERIFIED.
@@ -961,18 +962,25 @@ pub fn note(field: Field) -> Option<Said> {
 
 /// The same for the widths of a kind of piece: the range in force and the built-in one. None with no profile, or for a
 /// kind the profile leaves as it is.
+/// Under a profile that comes with CityLoom, it also names where the narrowest width was checked.
 pub fn note_width(kind: usize) -> Option<Said> {
     let a = current()?;
     let k = &KINDS[kind];
     let range = a.standards.kind_widths.get(k.id)?;
-    Some(
-        Said::new("standards-note-width")
-            .with("name", a.name.clone())
-            .with("min", Arg::Length(range.min_mm))
-            .with("max", Arg::Length(range.max_mm))
-            .with("builtin_min", Arg::Length(k.min_mm))
-            .with("builtin_max", Arg::Length(k.max_mm)),
-    )
+    let checked = a.shipped.and_then(crate::standards::shipped::shipped).and_then(|s| s.widths.iter().find(|w| w.kind == k.id)).map(|w| w.narrowest);
+    let said = Said::new(if checked.is_some() { "standards-note-width-checked" } else { "standards-note-width" })
+        .with("name", a.name.clone())
+        .with("min", Arg::Length(range.min_mm))
+        .with("max", Arg::Length(range.max_mm))
+        .with("builtin_min", Arg::Length(k.min_mm))
+        .with("builtin_max", Arg::Length(k.max_mm));
+    Some(match checked {
+        Some(v) => said
+            .with("title", Arg::Text(sources::title_of(v.source).into()))
+            .with("place", Arg::Said(Box::new(sources::place_said(v.place))))
+            .with("date", Arg::Said(Box::new(sources::day_said(v.checked)))),
+        None => said,
+    })
 }
 
 /// The same for the speed target of a class. None with no profile or no target for the class.

@@ -378,22 +378,33 @@ fn checked_line(f: &Figure, v: &Verification) -> Said {
         Value::Area(mm2) => Arg::Area(mm2),
         Value::Number(n) => Arg::Num(n),
     };
-    let (place, number) = match v.place {
-        Place::Section(n) => ("src-place-section", n),
-        Place::Table(n) => ("src-place-table", n),
-        Place::Drawing(n) => ("src-place-drawing", n),
-    };
-    // The year is text, so that it is not grouped as a number.
-    let date = Said::new("src-date")
-        .with("year", Arg::Text(v.checked.year.to_string()))
-        .with("month", Arg::Num(v.checked.month.into()))
-        .with("day", Arg::Num(v.checked.day.into()));
     Said::new("src-figure-verified")
         .with("figure", Arg::Msg(f.label))
         .with("value", value)
         .with("title", Arg::Text(source(v.source).title.into()))
-        .with("place", Arg::Said(Box::new(Said::new(place).with("number", Arg::Text(number.into())))))
-        .with("date", Arg::Said(Box::new(date)))
+        .with("place", Arg::Said(Box::new(place_said(v.place))))
+        .with("date", Arg::Said(Box::new(day_said(v.checked))))
+}
+
+/// The title of the document `id` of `SOURCES`.
+pub fn title_of(id: &str) -> &'static str {
+    source(id).title
+}
+
+/// Where in its document a figure stands, in words: "§ 5.4.3", "table 8.8–1".
+pub fn place_said(place: Place) -> Said {
+    let (key, number) = match place {
+        Place::Section(n) => ("src-place-section", n),
+        Place::Table(n) => ("src-place-table", n),
+        Place::Drawing(n) => ("src-place-drawing", n),
+    };
+    Said::new(key).with("number", Arg::Text(number.into()))
+}
+
+/// A day in words.
+pub fn day_said(day: Day) -> Said {
+    // The year is text, so that it is not grouped as a number.
+    Said::new("src-date").with("year", Arg::Text(day.year.to_string())).with("month", Arg::Num(day.month.into())).with("day", Arg::Num(day.day.into()))
 }
 
 /// One source in words.

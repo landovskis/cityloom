@@ -69,6 +69,7 @@ standards-warn-width = { $field } d’un élément de type { $kind } : de { $min
 standards-note-length = Norme { $name } : { $value } (de base : { $builtin })
 standards-note-speed = Norme { $name } : { $value }{" "}km/h (de base : { $builtin }{" "}km/h)
 standards-note-width = Norme { $name } : de { $min } à { $max } (de base : de { $builtin_min } à { $builtin_max })
+standards-note-width-checked = Norme { $name } : de { $min } à { $max } (de base : de { $builtin_min } à { $builtin_max }); largeur minimale tirée de { $title }, { $place }, vérifiée le { $date }
 standards-note-target = Norme { $name } : cible de { $kmh }{" "}km/h (les normes de base n’en fixent aucune)
 standards-note-speeds = Norme { $name } : limites de vitesse { $list }{" "}km/h
 

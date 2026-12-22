@@ -69,6 +69,7 @@ standards-warn-width = { $field } of a { $kind }: { $min } to { $max } is wider 
 standards-note-length = Standard { $name }: { $value } (built-in { $builtin })
 standards-note-speed = Standard { $name }: { $value } km/h (built-in { $builtin } km/h)
 standards-note-width = Standard { $name }: { $min } to { $max } (built-in { $builtin_min } to { $builtin_max })
+standards-note-width-checked = Standard { $name }: { $min } to { $max } (built-in { $builtin_min } to { $builtin_max }); narrowest from { $title }, { $place }, checked on { $date }
 standards-note-target = Standard { $name }: target { $kmh } km/h (the built-in standards set none)
 standards-note-speeds = Standard { $name }: speed limits { $list } km/h
 

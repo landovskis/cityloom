@@ -722,3 +722,33 @@ fn the_section_lists_the_shipped_profiles_with_copy_only_and_offers_them_in_the_
     assert!(h.contains(r#"<option value="qc-mtq">Québec (MTQ)</option>"#) || h.contains(r#"<option value="qc-mtq" "#), "{h}");
     assert!(words(&inner(&h, "standards-shipped-label", "</h4>")).contains("Profiles that come with CityLoom"), "{h}");
 }
+
+#[test]
+fn under_a_shipped_profile_a_widths_note_names_where_its_narrowest_was_checked() {
+    use crate::shared::catalogue::kind_index;
+    let t = setup();
+    assert!(t.vm.select(Some(super::shipped::QUEBEC_MTQ)));
+    let note = |locale, kind: &str| {
+        let i18n = crate::i18n_for(locale);
+        let said = model::note_width(kind_index(kind).unwrap()).unwrap();
+        let text = crate::shared::said::say_now(&i18n, Units::Metres, &said);
+        assert!(i18n.missing().is_empty(), "{:?}", i18n.missing());
+        text
+    };
+    let ch5 = "Conception routière, Tome I, chapitre 5, Profils en travers (2019-06-15)";
+    assert_eq!(
+        note(Locale::En, "parking"),
+        format!("Standard Québec (MTQ): 2.5 m to 3.0 m (built-in 2.1 m to 3.0 m); narrowest from {ch5}, § 5.4.3, checked on December 21, 2026")
+    );
+    assert!(
+        note(Locale::FrCa, "bike").ends_with("chapitre 15, Voies cyclables (2026-06-15), § 15.4.2.2, vérifiée le 21 décembre 2026"),
+        "{}",
+        note(Locale::FrCa, "bike")
+    );
+    // An own profile's widths name no document.
+    t.vm.create("Own");
+    let id = t.vm.rows()[0].id.clone();
+    t.vm.set_widths(&id, "parking", "2.5", "3");
+    t.vm.select(Some(&id));
+    assert_eq!(note(Locale::En, "parking"), "Standard Own: 2.5 m to 3.0 m (built-in 2.1 m to 3.0 m)");
+}
