@@ -155,8 +155,9 @@ test.describe("the summary of the last change", () => {
     await page.keyboard.press("ArrowLeft");
     await expect(page.locator("#t-space")).toHaveAttribute("aria-selected", "true");
     await expect(card(page)).toBeVisible();
+    // End reaches the last tab, Headline numbers.
     await page.keyboard.press("End");
-    await expect(page.locator("#t-changes")).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#t-claims")).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("Home");
     await expect(page.locator("#t-space")).toHaveAttribute("aria-selected", "true");
     // Remembered across a reload, for the Impact tab as for another.
