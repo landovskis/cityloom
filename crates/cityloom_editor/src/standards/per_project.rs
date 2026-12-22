@@ -298,6 +298,47 @@ mod tests {
     }
 
     #[test]
+    fn a_refused_write_is_said_and_marks_nothing() {
+        let s = MemoryStorage::default();
+        s.refuse(KEY);
+        assert_eq!(keep(&s, &Kept::Builtin), Err(Refusal::Storage));
+        assert_eq!(entry_times(&s, "standards/current"), None);
+        assert_eq!(read(&s), Read::Legacy);
+    }
+
+    #[test]
+    fn a_changed_profile_is_written_again() {
+        let s = MemoryStorage::default();
+        keep(&s, &Kept::Builtin).unwrap();
+        keep(&s, &Kept::Shipped("qc-mtq".into())).unwrap();
+        assert_eq!(read(&s), Read::Kept(Kept::Shipped("qc-mtq".into())));
+    }
+
+    #[test]
+    fn an_own_copy_without_its_link_leaves_the_field_out() {
+        let kept = own("u1", 3500).without_source();
+        let doc = document(&kept);
+        assert!(doc["profile"]["own"].get("source").is_none());
+        assert_eq!(doc["profile"]["own"]["uid"], "u1");
+        assert_eq!(parse(&doc), Some(kept));
+    }
+
+    #[test]
+    fn a_blank_document_is_legacy_and_a_bad_version_unreadable() {
+        let s = MemoryStorage::default();
+        s.remember(KEY, "  ");
+        assert_eq!(read(&s), Read::Legacy);
+        s.remember(KEY, r#"{"version":0,"profile":"builtin"}"#);
+        assert_eq!(read(&s), Read::Unreadable);
+    }
+
+    #[test]
+    fn the_kind_is_named_standards_and_is_no_place() {
+        assert_eq!(Kind::parse("standards"), Some(Kind::Standards));
+        assert!(!Kind::Standards.is_place());
+    }
+
+    #[test]
     fn scoped_keys_hold_the_project_standards() {
         assert!(SCOPED_KEYS.contains(&KEY) && SCOPED_KEYS.contains(&DAMAGED_KEY));
     }
