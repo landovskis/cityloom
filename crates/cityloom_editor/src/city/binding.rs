@@ -43,6 +43,13 @@ impl CityBinding {
         self.store.open().street_editor_in(edge, self.store.region(), scenario)
     }
 
+    /// The street editor on this page's street as it was imported: the Before its claims are made against. None where
+    /// this page's place is no street.
+    pub fn street_editor_today(&self) -> Option<crate::street::model::Editor> {
+        let Place::Street(edge) = self.place else { return None };
+        self.store.open().street_editor_today(edge, self.store.region())
+    }
+
     /// The same for the junction.
     pub fn junction_editor(&self, scenario: Option<u32>) -> Option<crate::junction::model::Junction> {
         let Place::Junction(node) = self.place else { return None };

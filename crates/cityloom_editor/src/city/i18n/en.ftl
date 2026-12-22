@@ -82,8 +82,16 @@ claims-hidden = { $count ->
     [one] { $count } chosen claim no longer holds and is hidden until it does.
    *[other] { $count } chosen claims no longer hold and are hidden until they do.
 }
-claims-dropped = No longer holds, hidden: { $claims }
-claims-back = Holds again, shown: { $claims }
+claims-dropped = { $count ->
+    [one] A chosen claim no longer holds and is hidden.
+   *[other] { $count } chosen claims no longer hold and are hidden.
+}
+claims-back = { $count ->
+    [one] A hidden claim holds again and is shown.
+   *[other] { $count } hidden claims hold again and are shown.
+}
+claims-told-chosen = Chosen: { $claim }
+claims-told-dropped = Dropped: { $claim }
 claims-moved = { $claim }: now { $position } of { $count }.
 cmp-title = Compare designs · { $place }
 cmp-pick-a = Design A
