@@ -26,6 +26,7 @@ flowchart LR
     rules["cityloom-restrictions : règles de zone"]
     area["cityloom-area"]
     milestones["cityloom-milestones"]
+    presentation["cityloom-presentation"]
     shares["cityloom-shares : liens de partage"]
   end
   standards["cityloom-standards : profils de normes"]
@@ -42,14 +43,14 @@ flowchart LR
 ```
 
 Les clés propres à un projet sont celles de `SCOPED_KEYS` (`shared/scoped.rs`) : `cityloom-edits`,
-`cityloom-restrictions`, `cityloom-area`, `cityloom-milestones`, `cityloom-shares`, et les copies endommagées des
-documents des modifications, des règles et des jalons. `ScopedStorage` garde chacune sous la forme `<key>@<id>`, où
+`cityloom-restrictions`, `cityloom-area`, `cityloom-milestones`, `cityloom-presentation`, `cityloom-shares`, et les
+copies endommagées des documents des modifications, des règles, des jalons et de la présentation. `ScopedStorage` garde chacune sous la forme `<key>@<id>`, où
 `<id>` est l’identifiant du projet. Toute autre clé est celle de la personne et est commune à tous les projets.
 L’identifiant du premier projet est `first`, et il est traité comme tout autre : ses modifications sont
 `cityloom-edits@first`. Les autres projets ont pour identifiant `p-` et 12 chiffres hexadécimaux, ou `p<n>` là où le
 stockage n’a pas de hasard. `ProjectStore` (`project/store.rs`) prend le stockage racine, jamais celui d’un projet : la
-liste n’appartient à aucun projet. `project::store::records` lit les rues, les jonctions, les règles, les jalons et le
-lieu d’un projet dans ses documents, et la suppression d’un projet vide chacun de ses documents de `SCOPED_KEYS` et
+liste n’appartient à aucun projet. `project::store::records` lit les rues, les jonctions, les règles, les jalons, la
+présentation et le lieu d’un projet dans ses documents, et la suppression d’un projet vide chacun de ses documents de `SCOPED_KEYS` et
 marque ses enregistrements comme supprimés.
 
 Une copie d’un aménagement partagé est inscrite dans `cityloom-shared-copies` et garde ses documents sous
@@ -81,6 +82,7 @@ stocke son travail sur le serveur. Une version est le champ `version` du documen
 | `cityloom-restrictions`        | Les règles de zone : `{version, next_id, restrictions}`, chaque règle sous son identifiant, `r<n>` ou `r-<hex>` (`restriction/store.rs`).                                                                                                                                                                                                                              | Oui              | Oui, genre `rule`                                                                               | Oui, sous `restrictions`                                                      | 1                                                              | `cityloom-restrictions-damaged`, copiée avant la première écriture          |
 | `cityloom-area`                | Le lieu choisi, sous forme de requête de lieu. Une page ouvre le lieu que nomme l’enregistrement du projet, et celui-ci seulement là où l’enregistrement n’en nomme aucun (`city/store.rs`).                                                                                                                                                                           | Oui              | Oui, genre `area`, clé `current`                                                                | Non; les champs `area` et `source` de l’archive disent de quel lieu il s’agit | Aucune                                                         | Aucune                                                                      |
 | `cityloom-milestones`          | Les jalons du projet : `{"version":1,"milestones":{…}}`, chaque enregistrement un en-tête et son instantané, sous son identifiant, `m-<hex>` ou `m<n>` (`timeline/store.rs`).                                                                                                                                                                                          | Oui              | Oui, genre `milestone`                                                                          | Non : un jalon est de l’histoire, pas du travail                              | 1                                                              | `cityloom-milestones-damaged`, copiée avant la première écriture            |
+| `cityloom-presentation`        | La présentation du projet : `{"version":1, language, title, presenter, closing, after, steps}`, chaque étape `{place, title, line, photos}`, où `place` est la clé de la rue ou de la jonction (`presentation/store.rs`, `presentation/model.rs`).                                                                                                                     | Oui              | Oui, genre `presentation`, clé `current`                                                        | Oui, sous `presentation`                                                      | 1                                                              | `cityloom-presentation-damaged`, copiée avant la première écriture          |
 | `cityloom-shares`              | Les liens de partage faits sur cet appareil pour le projet : `{"version":1,"shares":[…]}`, chacun `{token, created_at, expires_at}` (`share/store.rs`).                                                                                                                                                                                                                | Oui              | Non : le serveur ne garde aucun jeton                                                           | Non                                                                           | 1                                                              | Aucune                                                                      |
 | `cityloom-shared-copies`       | Les copies d’aménagements partagés que ce navigateur a ouvertes, la plus ancienne d’abord : `{"version":1,"copies":[…]}`, chacune `{id, token, name, area, opened_at}`. Au plus 10 copies, et 2 Mio de leurs documents en tout (`project/copies.rs`).                                                                                                                  | Non              | Non                                                                                             | Non                                                                           | 1                                                              | Aucune                                                                      |
 | `cityloom-sync`                | Les enregistrements qui attendent d’être envoyés, et la révision jusqu’à laquelle on a tiré : `{version, user, epoch, rev, records}`, chaque entrée nommée `<kind>/<wire key>` (`sync/model.rs`).                                                                                                                                                                      | Non              | Non : c’est l’état propre de la synchronisation                                                 | Non                                                                           | 1                                                              | `cityloom-sync-damaged`, copiée avant la première écriture                  |
@@ -112,13 +114,13 @@ Quelques noms ressemblent à des clés et n’en sont pas :
 
 ## Documents endommagés
 
-Six documents ont une copie endommagée : `cityloom-edits`, `cityloom-restrictions`, `cityloom-milestones`,
-`cityloom-projects`, `cityloom-sync` et `cityloom-standards`, chacune sous sa clé suivie de `-damaged`. Un document est
+Sept documents ont une copie endommagée : `cityloom-edits`, `cityloom-restrictions`, `cityloom-milestones`,
+`cityloom-presentation`, `cityloom-projects`, `cityloom-sync` et `cityloom-standards`, chacune sous sa clé suivie de `-damaged`. Un document est
 endommagé quand il ne peut pas être lu comme un document de sa version. Un document d’une version plus récente n’est
 pas endommagé : il n’est ni lu ni écrasé.
 
 Quand un document endommagé est sur le point d’être remplacé, son texte est d’abord copié sous sa clé `-damaged`. Les
-documents des modifications, des règles, des jalons et de la synchronisation le copient avant leur première écriture.
+documents des modifications, des règles, des jalons, de la présentation et de la synchronisation le copient avant leur première écriture.
 La liste des projets et les profils de normes ne le copient qu’une fois une modification acceptée : une modification
 refusée ne copie rien. La copie n’est faite que là où aucune n’est déjà gardée : le premier dommage est celui qui vaut
 d’être gardé, et un dommage ultérieur ne l’écrase pas. Là où la copie ne peut pas être gardée, l’écriture est refusée.
@@ -141,7 +143,8 @@ La page Compte peut exporter le travail de conception d’un projet (celui ouver
 et y importer un tel fichier. Le format est décrit dans `archive/model.rs`; il porte un `format_version` entier (1) et
 un `kind` valant `cityloom-design`, la version de l’application, l’heure, ce sur quoi la conception a été faite (lieu,
 somme de contrôle de la tuile, version de l’importeur), le document `cityloom-edits` (lu à partir de la version 4 et
-écrit à la version que son contenu exige) et le document `cityloom-restrictions`. Il ne contient ni les jalons du
+écrit à la version que son contenu exige), le document `cityloom-restrictions` et, si le projet en a une, le document
+`cityloom-presentation`. Il ne contient ni les jalons du
 projet, ni le document de synchronisation, ni rien du compte, ni la langue et le thème, ni les réseaux de rues
 téléchargés. Le fichier se nomme `*.cityloom-design.json`, jamais un simple `.citymodel`, qui est l’archive de zone que
 construit `citymodel_builder`.
@@ -153,8 +156,9 @@ Une importation vérifie tout le fichier avant d’écrire quoi que ce soit. Un 
 une archive de conception CityLoom, qui est endommagé, qui dépasse 10 Mo, qui vient d’un format plus récent ou qui
 contient des modifications ou des règles d’une version plus récente est refusé avec un message qui le dit et qui précise
 que rien n’a été modifié. Les lieux absents de l’appareil sont ajoutés; un lieu présent qui diffère n’est remplacé que si
-la personne choisit « Utiliser ceux de l’archive » pour cette importation. Des modifications ou des règles de l’appareil
-qui sont endommagées ou d’une version plus récente arrêtent l’importation. Les champs inconnus sont ignorés à la
+la personne choisit « Utiliser ceux de l’archive » pour cette importation; la présentation compte comme un de ces lieux.
+Une présentation de l’archive que cette version ne peut pas conserver est ignorée. Des modifications, des règles ou une
+présentation de l’appareil qui sont endommagées ou d’une version plus récente arrêtent l’importation. Les champs inconnus sont ignorés à la
 lecture, et `notes` et `scenarios` sont des noms réservés que la version 1 n’écrit ni ne lit. Les enregistrements
 importés sont marqués pour la synchronisation comme toute modification.
 

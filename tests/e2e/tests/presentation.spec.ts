@@ -1,0 +1,292 @@
+import type { Locator, Page } from "@playwright/test";
+
+import { expect, live, mapReady, mapStill, test } from "./fixtures";
+
+// The presentation of a project (CLM-125), made from the map: places added from their level, worded, reordered and
+// removed in the Presentation panel, kept over a reload and only shown where the design is open read-only. What only
+// the wasm build does is covered here: where the focus lands after a move or a removal, what is announced, a row drawn
+// again after an edit, and the whole panel by keyboard.
+
+const KEY = "cityloom-presentation@first";
+
+const slot = (page: Page) => page.locator("#presentation-slot");
+const steps = (page: Page) => page.locator("#presentation-slot .presentation-step");
+const stepNames = (page: Page) => page.locator("#presentation-slot .presentation-place");
+const titleOf = (step: Locator) => step.locator('input[id^="presentation-step-title-"]');
+const lineOf = (step: Locator) => step.locator('input[id^="presentation-step-line-"]');
+const upOf = (step: Locator) => step.locator('button[id^="presentation-up-"]');
+const downOf = (step: Locator) => step.locator('button[id^="presentation-down-"]');
+const removeOf = (step: Locator) => step.locator('button[id^="presentation-remove-"]');
+
+/** The element with exactly this id: a step's holds its place's key, which is no CSS name. */
+const byId = (page: Page, id: string) => page.locator(`[id="${id}"]`);
+
+/** The presentation as the browser keeps it. */
+const kept = (page: Page) => page.evaluate((key) => localStorage.getItem(key), KEY);
+
+async function openMap(page: Page, query = "") {
+  await page.goto(`/map.html${query}`);
+  await mapReady(page);
+  await expect(page.locator("#map-go-presentation")).toBeVisible();
+}
+
+/** Where a place of the `kind` is under the pointer, in page pixels, with nothing else there and no panel over it. */
+const spot = (page: Page, kind: "junction" | "street") =>
+  page.evaluate((kind) => {
+    const map = (window as any).cityloomMap;
+    const r = map.getCanvas().getBoundingClientRect();
+    const layer = kind === "junction" ? "places-junction" : "places-street";
+    for (const f of map.queryRenderedFeatures({ layers: [layer] })) {
+      const g = f.geometry;
+      // a street: the middles of its segments, as its ends lie on a junction's ground
+      const at: number[][] =
+        g.type === "Point"
+          ? [g.coordinates]
+          : g.type === "LineString"
+            ? g.coordinates.slice(1).map((c: number[], i: number) => {
+                const d = g.coordinates[i];
+                return [(c[0] + d[0]) / 2, (c[1] + d[1]) / 2];
+              })
+            : [];
+      for (const c of at) {
+        const p = map.project(c);
+        const x = r.left + p.x;
+        const y = r.top + p.y;
+        if (p.x < 8 || p.y < 8 || p.x > r.width - 8 || p.y > r.height - 8) continue;
+        if (document.elementFromPoint(x, y) !== map.getCanvas()) continue;
+        const box = [
+          [p.x - 8, p.y - 8],
+          [p.x + 8, p.y + 8],
+        ];
+        const layers =
+          kind === "junction" ? ["places-junction"] : ["places-junction-hit", "places-ground", "places-street"];
+        const there = new Set(map.queryRenderedFeatures(box, { layers }).map((h: any) => h.properties.hot));
+        if (there.size === 1 && there.has(f.properties.hot)) return { x, y };
+      }
+    }
+    throw new Error(`no ${kind} on the map the pointer can reach`);
+  }, kind);
+
+/** Presses a place of the `kind` on the map. Says the name its level gives it. */
+async function pick(page: Page, kind: "junction" | "street") {
+  await mapStill(page);
+  const at = await spot(page, kind);
+  await page.mouse.click(at.x, at.y);
+  await expect(page.locator("#map-place")).toBeVisible();
+  await expect(page.locator("#map-open-place")).toBeVisible();
+  return (await page.locator("#map-place .insp-name").innerText()).trim();
+}
+
+/** Presses Tab until `target` has the keyboard. */
+async function tabTo(page: Page, target: Locator) {
+  await expect(target).toBeVisible();
+  for (let k = 0; k < 300; k++) {
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error(`Tab never reached ${target}`);
+}
+
+/** Tab, and the keyboard is now on `target`. */
+async function tabOn(page: Page, target: Locator) {
+  await page.keyboard.press("Tab");
+  await expect(target).toBeFocused();
+}
+
+test.describe("the presentation", () => {
+  test("a person makes a presentation from the map and it survives a reload", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openMap(page);
+
+    const first = await pick(page, "junction");
+    await page.locator("#map-add-to-presentation").click();
+    await expect(page.locator("#map-presentation")).toBeVisible();
+    await expect(live(page)).toHaveText(`${first} added to the presentation, place 1 of 1.`);
+    const second = await pick(page, "street");
+    expect(second).not.toBe(first);
+    await page.locator("#map-add-to-presentation").click();
+    await expect(live(page)).toHaveText(`${second} added to the presentation, place 2 of 2.`);
+    await expect(stepNames(page)).toHaveText([first, second]);
+
+    // An edit is kept, and the row drawn again from what is kept: the spaces around the words are gone.
+    await page.locator("#presentation-title").fill("  Safer crossings  ");
+    await page.locator("#presentation-title").press("Tab");
+    await expect(page.locator("#presentation-title")).toHaveValue("Safer crossings");
+    await titleOf(steps(page).nth(1)).fill("  Our school street  ");
+    await titleOf(steps(page).nth(1)).press("Tab");
+    await expect(titleOf(steps(page).nth(1))).toHaveValue("Our school street");
+    await lineOf(steps(page).nth(1)).fill("  Children cross here.  ");
+    await lineOf(steps(page).nth(1)).press("Tab");
+    await expect(lineOf(steps(page).nth(1))).toHaveValue("Children cross here.");
+
+    // Moved up, the step takes its words with it, the keyboard stays on the button pressed and the move is said.
+    const up = upOf(steps(page).nth(1));
+    const upId = (await up.getAttribute("id"))!;
+    await up.click();
+    await expect(stepNames(page)).toHaveText([second, first]);
+    await expect(live(page)).toHaveText(`${second} moved to place 1 of 2.`);
+    await expect(byId(page, upId)).toBeFocused();
+    await expect(byId(page, upId)).toHaveAttribute("aria-disabled", "true");
+    await expect(titleOf(steps(page).nth(0))).toHaveValue("Our school street");
+
+    const down = downOf(steps(page).nth(0));
+    const downId = (await down.getAttribute("id"))!;
+    await down.click();
+    await expect(stepNames(page)).toHaveText([first, second]);
+    await expect(live(page)).toHaveText(`${second} moved to place 2 of 2.`);
+    await expect(byId(page, downId)).toBeFocused();
+    await upOf(steps(page).nth(1)).click();
+    await expect(stepNames(page)).toHaveText([second, first]);
+
+    // Kept over a reload.
+    await openMap(page);
+    await expect(page.locator("#map-go-presentation")).toContainText("2 places");
+    await page.locator("#map-go-presentation").click();
+    await expect(page.locator("#presentation-title")).toHaveValue("Safer crossings");
+    await expect(stepNames(page)).toHaveText([second, first]);
+    await expect(titleOf(steps(page).nth(0))).toHaveValue("Our school street");
+    await expect(lineOf(steps(page).nth(0))).toHaveValue("Children cross here.");
+
+    // Read-only: everything is there to read, nothing to change, and no place is offered to be added.
+    const before = await kept(page);
+    await openMap(page, "?project=first&view=1");
+    await pick(page, "junction");
+    await expect(page.locator("#map-add-to-presentation")).toHaveCount(0);
+    await page.locator("#map-path-city").click();
+    await page.locator("#map-go-presentation").click();
+    await expect(stepNames(page)).toHaveText([second, first]);
+    await expect(titleOf(steps(page).nth(0))).toHaveValue("Our school street");
+    // the settings, and each of the two steps
+    await expect(slot(page).locator("fieldset.read-only-controls[disabled]")).toHaveCount(3);
+    const controls = slot(page).locator("input, select, button");
+    await expect(controls).toHaveCount(5 + 2 * 5);
+    for (const control of await controls.all()) await expect(control).toBeDisabled();
+    expect(await kept(page)).toBe(before);
+
+    // Removed, the keyboard goes to the next step's Remove, then to the list's heading once none is left.
+    await openMap(page);
+    await page.locator("#map-go-presentation").click();
+    const nextRemove = (await removeOf(steps(page).nth(1)).getAttribute("id"))!;
+    await removeOf(steps(page).nth(0)).click();
+    await expect(stepNames(page)).toHaveText([first]);
+    await expect(live(page)).toHaveText(`${second} removed from the presentation. One place left.`);
+    await expect(byId(page, nextRemove)).toBeFocused();
+    await removeOf(steps(page).nth(0)).click();
+    await expect(steps(page)).toHaveCount(0);
+    await expect(live(page)).toHaveText(`${first} removed from the presentation. No places left.`);
+    await expect(page.locator("#presentation-list-heading")).toBeFocused();
+  });
+
+  test("the panel is usable by keyboard alone", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openMap(page);
+    await expect(page.locator("#network-slot .net-rule")).toHaveCount(6);
+    // A network check that names two places or more: its findings are where the keyboard picks a place of the map.
+    const check = await page.evaluate(() => {
+      const rows = [...document.querySelectorAll<HTMLElement>("#network-slot .net-rule")];
+      return rows.find((r) => Number(r.querySelector(".net-count")!.getAttribute("data-count")) >= 2)?.dataset.rule;
+    });
+    expect(check, "a network check with two findings or more").toBeTruthy();
+
+    /** From the city, picks the first place the check names that is not one of `not`, and adds it with `key`. */
+    const addByKeyboard = async (not: string[], key: "Enter" | "Space") => {
+      await tabTo(page, page.locator(`#net-go-${check}`));
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#map-check")).toBeVisible();
+      const links = page.locator("#map-check-slot .net-link");
+      await expect(links.first()).toBeVisible();
+      const names = (await links.allInnerTexts()).map((n) => n.trim());
+      const at = names.findIndex((n) => !not.includes(n));
+      expect(at, `a place other than ${not}`).toBeGreaterThanOrEqual(0);
+      await tabTo(page, links.nth(at));
+      await page.keyboard.press(key);
+      await expect(page.locator("#map-place")).toBeVisible();
+      const name = (await page.locator("#map-place .insp-name").innerText()).trim();
+      await tabTo(page, page.locator("#map-add-to-presentation"));
+      await page.keyboard.press(key);
+      await expect(page.locator("#map-presentation")).toBeVisible();
+      await expect(page.locator("#map-path-current")).toBeFocused();
+      return { listed: names[at], name };
+    };
+
+    const one = await addByKeyboard([], "Enter");
+    await tabTo(page, page.locator("#map-path-city"));
+    await page.keyboard.press("Enter");
+    const two = await addByKeyboard([one.listed], "Space");
+    const [first, second] = [one.name, two.name];
+    await expect(stepNames(page)).toHaveText([first, second]);
+
+    // The city's row leads to the panel.
+    await tabTo(page, page.locator("#map-path-city"));
+    await page.keyboard.press("Space");
+    await tabTo(page, page.locator("#map-go-presentation"));
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#map-path-current")).toBeFocused();
+
+    // Tab goes through every control of the panel, in the order it is read; what is typed is kept on leaving.
+    const present = page.locator("#presentation-present");
+    await tabOn(page, present);
+    await expect(present).toHaveAttribute("href", /^present\.html\?project=first$/);
+    for (const [id, typed] of [
+      ["presentation-title", "Safer crossings"],
+      ["presentation-presenter", "A neighbour"],
+      ["presentation-closing", "Vote yes."],
+    ]) {
+      await tabOn(page, page.locator(`#${id}`));
+      await page.keyboard.type(typed);
+    }
+    const language = page.locator("#presentation-language");
+    await tabOn(page, language);
+    await page.keyboard.press("f"); // a list takes the choice whose name starts with what is typed
+    await expect(language).toHaveValue("fr");
+    await tabOn(page, page.locator("#presentation-after"));
+    for (let i = 0; i < 2; i++) {
+      const step = steps(page).nth(i);
+      await tabOn(page, titleOf(step));
+      await page.keyboard.type(`Title ${i + 1}`);
+      await tabOn(page, lineOf(step));
+      await page.keyboard.type(`Line ${i + 1}`);
+      await tabOn(page, upOf(step));
+      await tabOn(page, downOf(step));
+      await tabOn(page, removeOf(step));
+    }
+    await expect(page.locator("#presentation-title")).toHaveValue("Safer crossings");
+    await expect(titleOf(steps(page).nth(1))).toHaveValue("Title 2");
+
+    // Enter and Space work the buttons, and the keyboard stays where the list leaves it.
+    const downId = (await downOf(steps(page).nth(0)).getAttribute("id"))!;
+    await tabTo(page, downOf(steps(page).nth(0)));
+    await page.keyboard.press("Enter");
+    await expect(stepNames(page)).toHaveText([second, first]);
+    await expect(live(page)).toHaveText(`${first} moved to place 2 of 2.`);
+    await expect(byId(page, downId)).toBeFocused();
+    await page.keyboard.press("Enter"); // already last
+    await expect(live(page)).toHaveText("This place is already last.");
+    const upId = (await upOf(steps(page).nth(1)).getAttribute("id"))!;
+    await tabTo(page, upOf(steps(page).nth(1)));
+    await page.keyboard.press("Space");
+    await expect(stepNames(page)).toHaveText([first, second]);
+    await expect(live(page)).toHaveText(`${first} moved to place 1 of 2.`);
+    await expect(byId(page, upId)).toBeFocused();
+
+    const nextRemove = (await removeOf(steps(page).nth(1)).getAttribute("id"))!;
+    await tabTo(page, removeOf(steps(page).nth(0)));
+    await page.keyboard.press("Space");
+    await expect(stepNames(page)).toHaveText([second]);
+    await expect(live(page)).toHaveText(`${first} removed from the presentation. One place left.`);
+    await expect(byId(page, nextRemove)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(steps(page)).toHaveCount(0);
+    await expect(live(page)).toHaveText(`${second} removed from the presentation. No places left.`);
+    await expect(page.locator("#presentation-list-heading")).toBeFocused();
+
+    // All of it was kept.
+    const stored = JSON.parse((await kept(page))!);
+    expect(stored).toMatchObject({
+      language: "fr",
+      title: "Safer crossings",
+      presenter: "A neighbour",
+      closing: "Vote yes.",
+    });
+  });
+});
