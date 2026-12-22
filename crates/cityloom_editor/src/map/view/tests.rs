@@ -1549,11 +1549,16 @@ mod report {
         page.iter().find_map(|b| if let Block::List { items } = b { Some(items) } else { None })
     }
 
-    /// The street's claims as the page offers them, worded in English.
-    fn offered_claims(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<String> {
+    /// The street's claims, as the city now keeps it.
+    fn street_claims_of(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<crate::shared::claims::Claim> {
         let city = CityStore::sample(storage.clone()).open();
         let (before, after) = (city.street_editor_today(uid, 0).unwrap(), city.street_editor(uid, 0).unwrap());
-        let claims = crate::street::model::claims::claims(&before.view(), &before.snapshot(), &after.view(), &after.snapshot());
+        crate::street::model::claims::claims(&before.view(), &before.snapshot(), &after.view(), &after.snapshot())
+    }
+
+    /// The street's claims as the page offers them, worded in English.
+    fn offered_claims(storage: &Rc<MemoryStorage>, uid: u32) -> Vec<String> {
+        let claims = street_claims_of(storage, uid);
         let i18n = crate::i18n_for(Locale::En);
         claims.iter().map(|c| crate::shared::said::say_now(&i18n, crate::shared::units::Units::Metres, &crate::shared::claims::with_meets(c))).collect()
     }
@@ -1588,9 +1593,7 @@ mod report {
         let (vm, _, _, storage) = sample_in(Locale::En);
         let street = a_street(&vm);
         change_street(&storage, street);
-        let city = CityStore::sample(storage.clone()).open();
-        let (before, after) = (city.street_editor_today(street, 0).unwrap(), city.street_editor(street, 0).unwrap());
-        let claims = crate::street::model::claims::claims(&before.view(), &before.snapshot(), &after.view(), &after.snapshot());
+        let claims = street_claims_of(&storage, street);
         let (first, second) = (claims[0].key, claims[1].key);
         let choice = Choice { chosen: vec![Chosen { key: second, note: "For the school".into() }, Chosen { key: first, note: String::new() }] };
         assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(choice)));
@@ -1620,6 +1623,40 @@ mod report {
         let Block::List { items } = &page[1] else { panic!("the claims follow the heading: {page:?}") };
         assert_eq!(items.len(), 1, "{items:?}");
         assert!(items[0].starts_with("Control: "), "{items:?}");
+    }
+
+    #[test]
+    fn a_junction_page_follows_its_saved_choice() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        let (vm, _, _, storage) = sample_in(Locale::En);
+        let node = vm.view().nodes.iter().find(|n| n.junction).unwrap().uid;
+        change_junction(&storage, node);
+        let note = Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Control), note: "Safer at night".into() }] };
+        assert!(CityStore::sample(storage.clone()).write_junction_claims(node, None, Some(note)));
+        vm.reload();
+        let items = list_items(&pages(&vm)[0]).expect("a list").clone();
+        assert!(items.len() == 1 && items[0].ends_with(" — Safer at night"), "{items:?}");
+        assert!(CityStore::sample(storage.clone()).write_junction_claims(node, None, Some(Choice::default())));
+        vm.reload();
+        assert_eq!(list_items(&pages(&vm)[0]), None, "every claim dropped: no list");
+    }
+
+    #[test]
+    fn a_chosen_claim_that_no_longer_holds_is_left_out_and_not_replaced() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        let (vm, _, _, storage) = sample_in(Locale::En);
+        let street = a_street(&vm);
+        change_street(&storage, street);
+        let offered = offered_claims(&storage, street);
+        let gone = Chosen { key: ClaimKey::of(ClaimKind::Transit), note: "Bus lane".into() };
+        let first = street_claims_of(&storage, street)[0].key;
+        let choice = Choice { chosen: vec![gone.clone(), Chosen { key: first, note: String::new() }] };
+        assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(choice)));
+        vm.reload();
+        assert_eq!(list_items(&pages(&vm)[0]).expect("a list"), &vec![offered[0].clone()], "the one that holds, nothing added");
+        assert!(CityStore::sample(storage.clone()).write_street_claims(street, None, Some(Choice { chosen: vec![gone] })));
+        vm.reload();
+        assert_eq!(list_items(&pages(&vm)[0]), None, "only a claim that no longer holds: no list");
     }
 
     #[test]
