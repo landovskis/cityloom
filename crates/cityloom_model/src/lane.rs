@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Hours, Point, Street, Window};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum LaneKind {
     Driving,
@@ -15,7 +15,7 @@ pub enum LaneKind {
 }
 
 /// What a `Buffer` lane is made of, osm2streets' own types.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BufferType {
     /// Just paint.
@@ -33,7 +33,7 @@ pub enum BufferType {
 }
 
 /// Which way a lane runs along its road, from the road's first point to its last. A bike lane can run both ways.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
     Forward,

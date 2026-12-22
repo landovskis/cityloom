@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { chooseCell, expect, placesOnMap, planThing, streetLength, test, EDITS_VERSION } from "./fixtures";
+import { chooseCell, expect, placesOnMap, planThing, streetLength, test, SOURCED_EDITS_VERSION } from "./fixtures";
 
 // The curbside uses: the strip under the plan, the checks, the 2.5D and the saved document.
 
@@ -89,8 +89,8 @@ test.describe("the curbside strip", () => {
     await expect(page.locator("#drawing")).toHaveAttribute("aria-label", /One curbside use is shown\./);
     await expect(page.locator('#drawing .iso-piece:has(> title:text-is("Patio"))').first()).toBeAttached();
 
-    // Kept: the document is EDITS_VERSION (the import stamp) and the use is still there after a reload.
-    await expect.poll(() => editsVersion(page)).toBe(EDITS_VERSION);
+    // Kept: the document is SOURCED_EDITS_VERSION (the sources) and the use is still there after a reload.
+    await expect.poll(() => editsVersion(page)).toBe(SOURCED_EDITS_VERSION);
     await page.reload();
     await expect(page.locator("#plan svg")).toBeVisible();
     await expect(page.locator(".curb-strip").first().locator('[role="option"]').nth(0)).toHaveAttribute(

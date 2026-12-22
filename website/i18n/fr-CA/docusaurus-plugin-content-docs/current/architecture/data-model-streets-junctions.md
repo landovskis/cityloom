@@ -73,6 +73,7 @@ erDiagram
   Road {
     string name "jamais vide"
     RoadType road_type
+    u32 against "positions dans sa provenance"
   }
   Edge {
     u32 id "RoadId, pas un chemin OSM"
@@ -121,7 +122,11 @@ erDiagram
   qui énumère les routes (`RoadId`) qui ont la priorité.
 - `Road` (`road.rs`) : une rue entre deux nœuds, faite d’un ou de plusieurs chemins OpenStreetMap. L’importateur laisse
   de côté une route sans nom. `road_type` vaut `Motorway`, `Highway`, `Arterial`, `Collector` ou `Local`, tiré de la
-  valeur `highway` d’OSM par `RoadType::from_osm` (`road_type.rs`). `points` est l’axe de la route.
+  valeur `highway` d’OSM par `RoadType::from_osm` (`road_type.rs`). `points` est l’axe de la route. `against` nomme,
+  par leurs positions dans sa `provenance`, les chemins tracés à contresens de la route (de son extrémité `to` vers son
+  extrémité `from`), dont les étiquettes `:left` et `:right` nomment l’autre côté de la route : osm2streets fait une
+  seule route de chemins qui se rencontrent bout à bout, et la seconde chaussée d’une rue divisée va à contresens de la
+  route qu’elles deviennent. Il est vide, et n’est pas écrit, pour la plupart des routes.
 - `Edge` (`graph.rs`) : l’identifiant de la route, un `RoadId` qui n’est pas un chemin OpenStreetMap, et les nœuds
   qu’elle relie, du premier au dernier. `Network::nodes` et `Network::edges` donnent le graphe nu de `Node` et d’`Edge`.
 - `Zone` (`zone.rs`) : un tronçon d’une route qui a une seule coupe transversale. `from` est en mètres le long de la
@@ -166,6 +171,11 @@ erDiagram
   Street ||--o{ Calming : "calming"
   Street ||--o{ Green : "green"
   Street ||--o{ SourceRef : "source (chemins OSM)"
+  Segment ||--o| PieceSource : "source (facultatif)"
+  PieceSource ||--|{ ReadLane : "lanes"
+  PieceSource ||--o{ ReadWay : "ways"
+  PieceSource ||--o{ WayRef : "tracks"
+  PieceSource ||--o{ Variant : "variants (telles qu’importées)"
   Street {
     StreetClass class
     StreetClass class_before "facultatif"
@@ -176,6 +186,7 @@ erDiagram
     ZoneEnd from_end "First ou Last"
     i32 length_mm "facultatif"
     Speed speed "conservé comme speed_kmh"
+    bool pieces_sourced "éléments lus avec leur source"
   }
   Segment {
     u32 uid
@@ -185,6 +196,29 @@ erDiagram
     usize curb "facultatif, indice dans CURBS"
     usize direction "facultatif, indice dans DIRECTIONS"
     bool tram
+    PieceSource source "facultatif"
+  }
+  PieceSource {
+    usize kind "indice dans KINDS, tel que lu"
+    i32 read_width_mm "avant l’ajustement au type"
+    i32 width_mm "tel qu’importé"
+    usize direction "facultatif, indice dans DIRECTIONS"
+    RoadSide side "Left, Middle ou Right"
+  }
+  ReadLane {
+    LaneKind kind
+    Direction direction
+    i32 width_mm
+    BufferType buffer_type "facultatif"
+  }
+  ReadWay {
+    i64 id "chemin OSM"
+    i32 version "facultatif"
+    bool against "dessiné à l’inverse de la route"
+  }
+  WayRef {
+    i64 id "chemin OSM"
+    i32 version "facultatif"
   }
   Variant {
     usize kind "indice dans KINDS"
@@ -252,10 +286,18 @@ erDiagram
   coupe de base, ses éléments dans l’ordre. `next_uid` est au-dessus de l’uid de chaque élément de chaque coupe
   (`Street::is_sound`). `source` contient les chemins OpenStreetMap dont elle a été faite. `from_end` et `length_mm`
   disent de quelle extrémité se mesurent les positions le long de la rue et la longueur sur laquelle elles ont été
-  dessinées; ils ne sont écrits qu’avec des zones ou avec quelque chose de placé le long de la rue.
+  dessinées; ils ne sont écrits qu’avec des zones ou avec quelque chose de placé le long de la rue. `pieces_sourced` dit que
+  ses éléments ont été lus avec leur origine dans OpenStreetMap : un élément sans `source` a donc été ajouté depuis.
 - `Segment` (`street/segment.rs`) : un élément d’une coupe. `kind`, `material`, `curb` et `direction` sont des indices
   dans les listes `KINDS`, `MATERIALS`, `CURBS` et `DIRECTIONS` du catalogue. `tram` dit qu’une voie de transport en
-  commun accueille des tramways plutôt que des autobus.
+  commun accueille des tramways plutôt que des autobus. `source` est ce d’où l’élément a été lu; une modification la
+  conserve, et un élément ajouté dans l’éditeur n’en a pas.
+- `PieceSource` (`street/source.rs`) : la lecture d’un élément. `kind`, `read_width_mm` et `lanes` sont ce que les voies
+  de la route en ont fait, `width_mm`, `direction` et `variants` ceux de l’élément tel qu’importé, après l’ajustement de
+  la largeur à son type, et `side` la partie de la route d’où il a été lu. `ways` sont les chemins OpenStreetMap de ces
+  voies et `tracks` les chemins des pistes cyclables ou des allées piétonnes cartographiées à part. Leurs étiquettes ne
+  sont pas copiées : ce sont celles du réseau (`Network.ways`). L’éditeur de rue montre le tout dans la section « Source
+  OpenStreetMap » d’un élément.
 - `Variant` (`street/segment.rs`) : un autre type que prend l’élément entre deux heures de la journée. Les heures sont
   en minutes après minuit, des multiples de 15 (`SLOT_MIN`); un `to_min` sous `from_min` passe minuit. Les fenêtres
   d’un élément ne se chevauchent jamais : l’éditeur refuse une heure qui le ferait (`street/model/mod.rs`,
@@ -534,11 +576,12 @@ Le réseau et le document des modifications ont chacun une version :
   sous la forme `<checksum>+i<N>` (`with_importer`, `importer_of`). Les types du réseau sont conservés tels qu’ils sont
   écrits, si bien qu’en changer un est une décision sur `IMPORTER_VERSION`.
 - La `version` du document des modifications (`city/edits.rs`) est `VERSION` (5) pour un document qui n’a aucune des
-  fonctionnalités venues après. Chaque fonctionnalité a sa propre version, jusqu’à `PLANS_VERSION` (24), qui est
+  fonctionnalités venues après. Chaque fonctionnalité a sa propre version, jusqu’à `SOURCE_VERSION` (25), qui est
   `NEWEST` : `ZONES_VERSION` 6, `SPEED_VERSION` 7, `CURB_VERSION` 8, `STOP_VERSION` 9, `SIGNAL_VERSION` 10,
   `GREEN_VERSION` 11, `CALMING_VERSION` 12, `ZONE_SPEED_VERSION` 13, `CHICANE_VERSION` 14, `FILTER_VERSION` 15,
   `SCENARIO_VERSION` 16, `IMPORT_STAMP_VERSION` 17, `CALLS_VERSION` 18, `DETECTION_VERSION` 19, `ACTUATION_VERSION` 20,
-  `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22, `PREEMPTION_VERSION` 23 et `PLANS_VERSION` 24. Le document est écrit à
+  `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22, `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24 et `SOURCE_VERSION` 25 (une rue marquée `pieces_sourced`, ou un élément avec sa
+  `source` OpenStreetMap). Le document est écrit à
   la version qu’exige son contenu (`Edits::written_version`), si bien qu’une version du logiciel qui ne connaît pas une
   fonctionnalité laisse tel quel un document qui la contient. Les versions 4 à `NEWEST` sont lues; un document plus
   récent n’est ni lu ni écrasé.

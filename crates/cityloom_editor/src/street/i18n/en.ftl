@@ -912,3 +912,30 @@ claim-mode-transit = Space for transit
 claim-mode-driving = Space for driving
 claim-mode-parking = Space for parking
 claim-planting = Trees: { $before_trees } before, { $after_trees } after; planting: { $before } before, { $after } after.
+
+# The piece panel's OpenStreetMap source: where the piece was read from. Tag keys and values are shown as OpenStreetMap has them.
+inspector-osm = OpenStreetMap source
+osm-as-read = Matches what was read from OpenStreetMap
+osm-edited = Edited since it was read from OpenStreetMap
+osm-added = Added here, not read from OpenStreetMap
+osm-saved-before = Source not kept
+osm-was = { $width } { $kind }
+osm-edited-was = Edited; read as { $was }
+osm-as-it-was-read = These tags describe the piece as it was read.
+osm-added-note = This piece was added in CityLoom. It was not read from OpenStreetMap.
+osm-saved-before-note = This street was saved before OpenStreetMap sources were kept, so nothing can be said of where this piece came from.
+osm-saved-before-start-over = Start over reads the street again.
+osm-width-tagged = Width read from { $key } = { $value }
+osm-width-default = No width tag: the importer's default for this kind of piece
+osm-width-fitted = Read as { $read }, fitted to { $width } for this kind of piece
+osm-way = Way { $id } (v{ $version })
+osm-way-unversioned = Way { $id }
+osm-track = Track way { $id } (v{ $version })
+osm-track-unversioned = Track way { $id }
+osm-way-open = { $way } on OpenStreetMap (opens in a new tab)
+osm-deciding-tags = Tags that decided this piece
+osm-other-tags = Other tags
+osm-tags-not-kept = Its tags were not kept with this area.
+osm-rewrite-sidewalk-separate = { $key } is separate: the sidewalk is mapped as a way of its own; the importer still draws it beside the road.
+osm-rewrite-cycleway-separate = { $key } is separate: the bike track is a way of its own, read as a track beside the road.
+osm-rewrite-two-way-track = The track's way runs both ways (a cycleway's default), so the importer read { $key } as no.

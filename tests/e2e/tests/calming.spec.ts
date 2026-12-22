@@ -1,6 +1,14 @@
 import type { Page } from "@playwright/test";
 
-import { chooseCell, addFromMenu as addItem, expect, placesOnMap, streetLength, test, EDITS_VERSION } from "./fixtures";
+import {
+  chooseCell,
+  addFromMenu as addItem,
+  expect,
+  placesOnMap,
+  streetLength,
+  test,
+  SOURCED_EDITS_VERSION,
+} from "./fixtures";
 
 // Raised tables and crossings: the strip under the plan, its tools, the checks, the 2.5D and the saved document.
 
@@ -67,8 +75,8 @@ test.describe("raised tables and crossings", () => {
     await page.locator("#t-checks").click();
     await expect(page.locator("#checks li").filter({ hasText: "Raised elements long enough" })).toHaveCount(1);
 
-    // Kept: the document is written as EDITS_VERSION whatever it holds: every street record carries the importer stamp, and the table is there after a reload.
-    await expect.poll(() => editsVersion(page)).toBe(EDITS_VERSION);
+    // Kept: the document is written as SOURCED_EDITS_VERSION whatever it holds: every imported street record carries its sources, and the table is there after a reload.
+    await expect.poll(() => editsVersion(page)).toBe(SOURCED_EDITS_VERSION);
     await page.reload();
     await expect(page.locator("#plan svg")).toBeVisible();
     await expect(cells(page).nth(0)).toHaveAttribute("aria-label", /Raised table.*8\.0 m long/);
@@ -168,7 +176,7 @@ test.describe("raised tables and crossings", () => {
     // Its checks include the lane row, and the document takes the chicanes' version only while one is held.
     await page.locator("#t-checks").click();
     await expect(page.locator("#checks li").filter({ hasText: "Chicanes clear of bus and bike lanes" })).toHaveCount(1);
-    await expect.poll(() => editsVersion(page)).toBe(EDITS_VERSION);
+    await expect.poll(() => editsVersion(page)).toBe(SOURCED_EDITS_VERSION);
     await page.reload();
     await expect(page.locator("#plan svg")).toBeVisible();
     await expect(cells(page).nth(0)).toHaveAttribute("aria-label", /Chicane/);
@@ -203,13 +211,13 @@ test.describe("raised tables and crossings", () => {
     await expect(page.locator("#drawing")).toHaveAttribute("aria-label", /modal filter/);
     await page.screenshot({ path: "test-results/modal-filter.png", fullPage: true });
 
-    // Its checks include the bus-lane and passage rows, and the document is EDITS_VERSION (the import stamp, held whatever the street holds).
+    // Its checks include the bus-lane and passage rows, and the document is SOURCED_EDITS_VERSION (the sources, held whatever the street holds).
     await page.locator("#t-checks").click();
     await expect(page.locator("#checks li").filter({ hasText: "Modal filters clear of bus lanes" })).toHaveCount(1);
     await expect(
       page.locator("#checks li").filter({ hasText: "Modal filters passable on foot and by bike" }),
     ).toHaveCount(1);
-    await expect.poll(() => editsVersion(page)).toBe(EDITS_VERSION);
+    await expect.poll(() => editsVersion(page)).toBe(SOURCED_EDITS_VERSION);
     await page.reload();
     await expect(page.locator("#plan svg")).toBeVisible();
     await expect(cells(page).nth(0)).toHaveAttribute("aria-label", /Modal filter/);

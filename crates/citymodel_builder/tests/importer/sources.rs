@@ -122,3 +122,37 @@ fn a_road_made_of_ways_drawn_both_ways_names_each_track_on_its_own_side() {
     // way 200's left is the road's right: the north tracks on one side, the south ones on the other
     assert_eq!(sides, [vec![9001, 9003], vec![9002, 9004]]);
 }
+
+/// Which of the road's ways run against it, by id, given that way 100 is drawn east and way 200 west.
+fn against_ids(road: &importer::Road) -> Vec<i64> {
+    let ways: Vec<i64> = road.provenance.ways().map(|w| w.id).collect();
+    road.against.iter().map(|&i| ways[i as usize]).collect()
+}
+
+/// The way drawn against a road of ways 100 (east) and 200 (west), whichever way osm2streets runs the road.
+fn drawn_against(road: &importer::Road) -> i64 {
+    let east = road.points.last().unwrap().x_m() > road.points[0].x_m();
+    if east { 200 } else { 100 }
+}
+
+#[test]
+fn a_road_made_of_ways_drawn_both_ways_says_which_runs_against_it() {
+    let net = import(include_bytes!("reversed_way.osm")).unwrap();
+    let road = net.roads.iter().find(|r| r.name == "drawn both ways").unwrap();
+    assert_eq!(road.provenance.ways().count(), 2, "one road of both ways");
+    assert_eq!(against_ids(road), [drawn_against(road)], "a way with no track of its own is said too");
+}
+
+#[test]
+fn a_road_made_of_ways_drawn_both_ways_with_tracks_says_which_runs_against_it() {
+    let net = import(include_bytes!("reversed_way_tracks.osm")).unwrap();
+    let road = net.roads.iter().find(|r| r.name == "drawn both ways").unwrap();
+    assert_eq!(against_ids(road), [drawn_against(road)]);
+}
+
+#[test]
+fn a_road_of_one_way_drawn_along_it_has_none_against_it() {
+    let net = import(CROSSING).unwrap();
+    let main = net.roads.iter().find(|r| r.name == "Main Street").unwrap();
+    assert!(main.against.is_empty(), "{:?}", main.against);
+}

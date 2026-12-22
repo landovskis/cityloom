@@ -227,6 +227,7 @@ fn imported(class: StreetClass, side: Side, pieces: &[Piece]) -> Street {
         stops: Vec::new(),
         calming: Vec::new(),
         green: Vec::new(),
+        pieces_sourced: false,
     };
     street.settle_class();
     street
@@ -363,6 +364,10 @@ struct State {
     /// The room the street has as of this state. An edit never changes it; it differs between states only for a street
     /// taken by the width it had under an earlier importer, which Start over returns to the width it has now.
     row_mm: i32,
+    /// Whether the street was read with the sources of its pieces as of this state (`Street.pieces_sourced`). An edit never
+    /// changes it; it differs between states only for a street kept before the sources, which Start over returns to
+    /// the street as imported.
+    pieces_sourced: bool,
     /// The move of a use or of a stop that made this state (its side, where it started and where it ended up), so
     /// that undo and redo carry the chosen one with it.
     curb_move: Option<(Side, i32, i32)>,
@@ -509,6 +514,7 @@ impl Editor {
             stops: content.stops.clone(),
             calming: content.calming.clone(),
             green: content.green.clone(),
+            pieces_sourced: self.states[self.cursor].pieces_sourced,
         }
     }
 
@@ -530,6 +536,7 @@ impl Editor {
                 class: today.class,
                 class_before: today.class_before,
                 row_mm: today.row_mm,
+                pieces_sourced: today.pieces_sourced,
                 curb_move: None,
                 stop_move: None,
                 calming_move: None,
@@ -553,9 +560,11 @@ impl Editor {
             green_choice: green::GreenChoice::default(),
             pending_label: None,
         };
-        if Content::of(&now) != e.states[0].content || now.row_mm != e.states[0].row_mm {
+        // a street kept before sources differs from today's only by them, which is no edit
+        if Content::of(&now.without_sources()) != Content::of(&today.without_sources()) || now.row_mm != today.row_mm {
             e.push(Said::new("rev-earlier"), Content::of(&now));
             e.states[1].row_mm = now.row_mm;
+            e.states[1].pieces_sourced = now.pieces_sourced;
         }
         e
     }
@@ -666,9 +675,15 @@ impl Editor {
         })
     }
 
-    /// Gives every zone in the pick `section`, as one edit (`over_pick`): the pick becomes one run.
+    /// Gives every zone in the pick `section`, as one edit (`over_pick`): the pick becomes one run. A piece of it that a
+    /// zone already has (by uid) keeps what that zone's piece was read from; the others were read from nothing there.
     fn edit_uniform(&mut self, label: Said, section: Vec<Segment>) -> bool {
-        self.over_pick(label, |c, range, shown, whole| c.change_sections(range, shown, whole, |_, _| (section.clone(), None)))
+        self.over_pick(label, |c, range, shown, whole| {
+            c.change_sections(range, shown, whole, |_, own| {
+                let source_of = |uid: u32| own.iter().find(|p| p.uid == uid).and_then(|p| p.source.clone());
+                (section.iter().map(|p| Segment { source: source_of(p.uid), ..p.clone() }).collect(), None)
+            })
+        })
     }
 
     /// The shown zone's section as the drag under way found it (as its first changing step split it, once it did).
@@ -701,10 +716,10 @@ impl Editor {
     fn push(&mut self, label: Said, mut content: Content) {
         content.settle();
         let (class, class_before) = settled_class(content.has_motor(), self.class(), self.class_before());
-        let row_mm = self.row_mm();
+        let (row_mm, pieces_sourced) = (self.row_mm(), self.states[self.cursor].pieces_sourced);
         let (curb_move, stop_move, green_move) = (self.curb_choice.take_moved(), self.stop_choice.take_moved(), self.green_choice.take_moved());
         let calming_move = self.calming_choice.take_moved();
-        self.push_state(State { label, content, class, class_before, row_mm, curb_move, stop_move, green_move, calming_move });
+        self.push_state(State { label, content, class, class_before, row_mm, pieces_sourced, curb_move, stop_move, green_move, calming_move });
         // Settling can leave fewer zones than there were: the shown one is found again from the pick.
         self.clamp_pick();
     }
@@ -980,8 +995,9 @@ impl Editor {
     /// Sets the region, by index into `REGIONS`. The region itself is a
     /// setting and stays out of the history. When it changes which side of the
     /// road traffic keeps to, the street's lanes are mirrored to match: silently
-    /// while the street is untouched (it is just laid out for that region), and
-    /// as one undoable change once it has edits.
+    /// while the street is untouched (it is just laid out for that region: a
+    /// street read with sources turns each piece, another takes the region's
+    /// directions), and as one undoable change once it has edits.
     pub fn set_region(&mut self, region: usize) -> bool {
         if region >= REGIONS.len() || region == self.region {
             return false;
@@ -993,10 +1009,17 @@ impl Editor {
             return true;
         }
         if self.states.len() == 1 {
+            // a street read with sources keeps the layout it was read with, mirrored, which its sources are then still true
+            // of; laid out anew, its one-way street would run both ways
+            let pieces_sourced = self.states[0].pieces_sourced;
             let content = &mut self.states[0].content;
-            default_directions(&mut content.segments, side);
-            for own in content.zones.iter_mut().filter_map(|z| z.segments.as_mut()) {
-                default_directions(own, side);
+            let sections = std::iter::once(&mut content.segments).chain(content.zones.iter_mut().filter_map(|z| z.segments.as_mut()));
+            for segs in sections {
+                if pieces_sourced {
+                    segs.iter_mut().for_each(Segment::turn);
+                } else {
+                    default_directions(segs, side);
+                }
             }
         } else {
             // The side of the road is the street's, so every section is mirrored, not just the selected zone's.
@@ -1006,16 +1029,9 @@ impl Editor {
                 let sections = std::iter::once(&mut content.segments).chain(content.zones.iter_mut().filter_map(|z| z.segments.as_mut()));
                 for segs in sections {
                     for s in segs.iter_mut() {
-                        if let Some(d) = s.direction {
-                            s.direction = Some(1 - d);
-                            changed = true;
-                        }
-                        for v in &mut s.variants {
-                            if let Some(d) = v.direction {
-                                v.direction = Some(1 - d);
-                                changed = true;
-                            }
-                        }
+                        let before = s.clone();
+                        s.turn();
+                        changed |= *s != before;
                     }
                 }
                 changed
@@ -1210,7 +1226,7 @@ impl Editor {
         self.edit_each(Said::new("rev-made-pedestrian"), |segs| {
             let mut changed = false;
             for s in segs.iter_mut().filter(|s| s.has_motor()) {
-                *s = Segment::new(s.uid, kind, s.width_mm);
+                *s = Segment { source: s.source.take(), ..Segment::new(s.uid, kind, s.width_mm) };
                 changed = true;
             }
             changed
@@ -3243,6 +3259,94 @@ mod tests {
         let today = sample_street();
         let now = zoned(today.clone(), &[0, 20_000, 40_000], 60_000);
         Editor::from_street(&today, &now, 0)
+    }
+
+    /// A source for a test piece: nothing but its width and direction matter.
+    fn source_of(kind: usize, width_mm: i32, direction: Option<usize>) -> cityloom_model::street::PieceSource {
+        use cityloom_model::street::{PieceSource, RoadSide};
+        PieceSource {
+            kind,
+            read_width_mm: width_mm,
+            width_mm,
+            direction,
+            variants: Vec::new(),
+            side: RoadSide::Middle,
+            lanes: Vec::new(),
+            ways: Vec::new(),
+            tracks: Vec::new(),
+        }
+    }
+
+    fn one_travel_piece() -> Street {
+        let travel = kind("travel");
+        Street::imported(StreetClass::Local, Side::Right, &[Piece { kind: travel, width_mm: 3200, direction: Some(0), variants: Vec::new() }])
+    }
+
+    #[test]
+    fn a_sourced_streets_snapshot_stays_sourced() {
+        let mut street = one_travel_piece();
+        street.pieces_sourced = true;
+        let mut e = Editor::from_street(&street, &street, 0);
+        let uid = e.view().segments[0].uid;
+        assert!(e.nudge_width(uid, 100));
+        assert!(e.snapshot().pieces_sourced);
+        assert!(e.reset());
+        assert!(e.snapshot().pieces_sourced, "Start over gives the street as imported, which is sourced");
+        assert!(e.undo());
+        assert!(e.snapshot().pieces_sourced);
+    }
+
+    #[test]
+    fn an_unsourced_streets_snapshot_stays_unsourced_and_start_over_gives_it_sourced_as_imported() {
+        let mut today = one_travel_piece();
+        today.pieces_sourced = true;
+        today.segments[0].source = Some(source_of(kind("travel"), 3200, Some(0)));
+        let mut kept = Street { pieces_sourced: false, ..today.clone() };
+        kept.segments[0].source = None;
+        // as imported but for the sources: nothing was edited, and the street is the imported one
+        let unchanged = Editor::from_street(&today, &kept, 0);
+        assert!(unchanged.view().revisions.is_empty() && !unchanged.view().changed);
+        assert!(unchanged.snapshot().pieces_sourced);
+        kept.segments[0].width_mm -= 100;
+        let mut e = Editor::from_street(&today, &kept, 0);
+        let uid = e.view().segments[0].uid;
+        assert!(e.nudge_width(uid, 100));
+        assert!(!e.snapshot().pieces_sourced, "an edit does not make a street sourced");
+        assert!(e.reset());
+        assert!(e.snapshot().pieces_sourced);
+        assert!(e.undo());
+        assert!(!e.snapshot().pieces_sourced);
+        let plain = one_travel_piece();
+        let mut e = Editor::from_street(&plain, &plain, 0);
+        let uid = e.view().segments[0].uid;
+        assert!(e.nudge_width(uid, 100));
+        assert!(!e.snapshot().pieces_sourced);
+    }
+
+    #[test]
+    fn making_a_street_pedestrian_keeps_each_pieces_source() {
+        let (travel, sidewalk) = (kind("travel"), kind("sidewalk"));
+        let mut street = one_travel_piece();
+        let source = source_of(travel, 3200, Some(0));
+        street.segments[0].source = Some(source.clone());
+        let uid = street.segments[0].uid;
+        let mut e = Editor::from_street(&street, &street, 0);
+        assert!(e.make_pedestrian(sidewalk));
+        let s = e.snapshot();
+        assert_eq!((s.segments[0].uid, s.segments[0].kind), (uid, sidewalk));
+        assert_eq!(s.segments[0].source, Some(source));
+    }
+
+    #[test]
+    fn a_piece_added_has_no_source() {
+        let mut street = one_travel_piece();
+        street.segments[0].source = Some(source_of(kind("travel"), 3200, Some(0)));
+        let mut e = Editor::from_street(&street, &street, 0);
+        let uid = e.add(kind("bike"), 0);
+        assert_ne!(uid, 0);
+        let s = e.snapshot();
+        assert_eq!(s.segments.iter().find(|g| g.uid == uid).unwrap().source, None);
+        assert!(s.segments.iter().any(|g| g.source.is_some()), "the piece it was added beside keeps its own");
     }
 
     #[test]

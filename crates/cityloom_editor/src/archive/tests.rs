@@ -562,10 +562,11 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
         (21, plain.clone(), 5),
         (22, plain.clone(), 5),
         (23, plain.clone(), 5),
+        (24, plain.clone(), 5),
         (NEWEST.into(), plain.clone(), 5),
     ];
     assert_eq!(
-        NEWEST, 24,
+        NEWEST, 25,
         "a new edits version needs a row here (18, a crossing on call, 19, passive detection, 20, an actuated street, 21, a bike movement on detection, 22, a street given transit priority, 23, a street with pre-emption on, and 24, time-of-day plans, are a junction's: below)"
     );
     for (version, mut record, written) in cases {
@@ -636,6 +637,13 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
     let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
     assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
     assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::PLANS_VERSION);
+    // a street with the sources of its pieces needs version 25
+    let sourced = json!({"street": {"pieces_sourced": true}, "import": 11});
+    let doc = json!({"version": 25, "streets": {"w1~n2~n3": sourced}, "junctions": {}});
+    let b = device();
+    let archive = model::parse_and_validate(&raw(doc, Value::Null)).unwrap();
+    assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1);
+    assert_eq!(stored(&b.storage, EDITS_KEY)["version"], edits::SOURCE_VERSION);
     for refused in [3, NEWEST + 1] {
         assert!(model::parse_and_validate(&raw(edits_with(refused.into(), json!({})), Value::Null)).is_err(), "version {refused}");
     }

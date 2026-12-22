@@ -8,6 +8,7 @@ use crate::shared::said::Said;
 use crate::shared::scenarios::ScenarioHost;
 use crate::street::model::Street;
 use crate::sync::model::{Id, Kind};
+use cityloom_model::SourceWay;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
@@ -40,6 +41,11 @@ impl CityBinding {
     pub fn street_editor(&self, scenario: Option<u32>) -> Option<crate::street::model::Editor> {
         let Place::Street(edge) = self.place else { return None };
         self.store.open().street_editor_in(edge, self.store.region(), scenario)
+    }
+
+    /// The OSM ways the kept network holds, with their tags, which the street page shows a piece's source from.
+    pub fn source_ways(&self) -> Vec<SourceWay> {
+        self.store.source_ways()
     }
 
     /// The same for the junction.

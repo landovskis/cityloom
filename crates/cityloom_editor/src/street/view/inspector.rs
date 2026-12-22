@@ -432,6 +432,7 @@ fn piece_panel(w: SheetWatch, uid: u32) -> AnyView {
         {surface_section(w, uid)}
         {move || (KINDS[kind.get()].id == "bus").then(|| vehicle_section(w, uid))}
         {rarer_sections(w, uid)}
+        {crate::street::view::osm_source::osm_source_section(w, uid)}
     }
     .into_any()
 }

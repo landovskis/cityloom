@@ -215,13 +215,13 @@ pub fn pieces(a: &Street, b: &Street) -> (bool, Vec<PieceChange>) {
     (starts(a) != starts(b), changes)
 }
 
-/// The sections of a street with their uids cleared, which say nothing of what a design holds.
-fn without_uids(section: &[Segment]) -> Vec<Segment> {
-    section.iter().map(|p| Segment { uid: 0, ..p.clone() }).collect()
+/// The pieces of a section as they are compared: without what says nothing of what a design holds (`Segment::bare`).
+fn bare(section: &[Segment]) -> Vec<Segment> {
+    section.iter().map(Segment::bare).collect()
 }
 
-/// Whether the base sections differ in more than what `pieces` lists: a field other than uid, kind and width of a piece
-/// both have, as `pair` pairs them (a driving lane's direction is `lanes`'), or, when it pairs them by `uid` first, the
+/// Whether the base sections differ in more than what `pieces` lists: a field other than uid, source, kind and width of a
+/// piece both have, as `pair` pairs them (a driving lane's direction is `lanes`'), or, when it pairs them by `uid` first, the
 /// order of the pieces paired by `uid`: by kinds alone, a shared uid says nothing.
 fn piece_details_differ(a: &Street, b: &Street) -> bool {
     let shared =
@@ -231,7 +231,7 @@ fn piece_details_differ(a: &Street, b: &Street) -> bool {
         let (was, now) = (&a.segments[p.a], &b.segments[p.b]);
         let driving = |p: &Segment| KINDS[p.kind].direction == DirectionRule::Required;
         let direction = if driving(was) || driving(now) { now.direction } else { was.direction };
-        Segment { uid: now.uid, kind: now.kind, width_mm: now.width_mm, direction, ..was.clone() } != *now
+        Segment { kind: now.kind, width_mm: now.width_mm, direction, ..was.bare() } != now.bare()
     }) || (pairing.by_uid && shared(a, b) != shared(b, a))
 }
 
@@ -253,7 +253,7 @@ fn starts(s: &Street) -> Vec<i32> {
 pub fn others(a: &Street, b: &Street) -> Vec<Other> {
     let speeds = |s: &Street| (s.speed, s.zones.iter().map(|z| z.speed).collect::<Vec<_>>());
     // A zone's saved `name` is left out: the page never shows it (a stretch is named by where it lies).
-    let sections = |s: &Street| s.zones.iter().map(|z| z.segments.as_deref().map(without_uids)).collect::<Vec<_>>();
+    let sections = |s: &Street| s.zones.iter().map(|z| z.segments.as_deref().map(bare)).collect::<Vec<_>>();
     [
         (Other::Speed, speeds(a) != speeds(b)),
         (Other::Stretches, starts(a) == starts(b) && sections(a) != sections(b)),
@@ -282,6 +282,42 @@ mod tests {
 
     fn driving(s: &Street, direction: usize) -> usize {
         s.segments.iter().filter(|p| KINDS[p.kind].direction == DirectionRule::Required && p.direction == Some(direction)).count()
+    }
+
+    /// `street` with every piece, in its section and its zones' own, read from way `id`.
+    fn read_from(mut street: Street, id: i64) -> Street {
+        use cityloom_model::street::{PieceSource, ReadWay, RoadSide};
+        let own = street.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten();
+        for s in street.segments.iter_mut().chain(own) {
+            s.source = Some(PieceSource {
+                kind: s.kind,
+                read_width_mm: s.width_mm,
+                width_mm: s.width_mm,
+                direction: s.direction,
+                variants: Vec::new(),
+                side: RoadSide::Middle,
+                lanes: Vec::new(),
+                ways: vec![ReadWay { id, version: None, against: false }],
+                tracks: Vec::new(),
+            });
+        }
+        street
+    }
+
+    #[test]
+    fn pieces_that_differ_only_in_their_source_are_no_difference() {
+        let mut a = sample();
+        a.length_mm = Some(80_000);
+        a.zones = vec![
+            Zone { from_mm: 0, segments: None, name: None, speed: Speed::Undecided },
+            Zone { from_mm: 30_000, segments: Some(a.segments.clone()), name: None, speed: Speed::Undecided },
+        ];
+        for b in [read_from(a.clone(), 8), a.clone()] {
+            let a = read_from(a.clone(), 7);
+            assert!(lanes(&a, &b).is_empty());
+            assert_eq!(pieces(&a, &b), (false, vec![]));
+            assert_eq!(others(&a, &b), []);
+        }
     }
 
     #[test]

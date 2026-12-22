@@ -46,12 +46,13 @@ fn along(road: &Road) -> Option<Road> {
     Some(if first == Direction::Forward { road.clone() } else { reversed(road) })
 }
 
-/// The road seen from its other end: its ends swapped, its line run backwards, and its first zone's lanes in the
-/// other order, each running the other way.
+/// The road seen from its other end: its ends swapped, its line run backwards, its first zone's lanes in the
+/// other order, each running the other way, and each of its ways drawn the other way along it.
 pub(super) fn reversed(road: &Road) -> Road {
     let mut r = road.clone();
     std::mem::swap(&mut r.edge.from, &mut r.edge.to);
     r.points.reverse();
+    r.turn_ways();
     r.base_lanes_mut().reverse();
     for l in r.base_lanes_mut() {
         l.direction = match l.direction {
@@ -221,9 +222,11 @@ fn joined(a: &Road, b: &Road) -> Road {
         .collect();
     let mut provenance = a.provenance.clone();
     provenance.extend(b.provenance.clone());
+    let against = a.against.iter().copied().chain(b_here.against.iter().map(|w| w + shift)).collect();
     Road {
         edge: a.edge,
         provenance,
+        against,
         name: a.name.clone(),
         road_type: a.road_type,
         zones: vec![Zone { speed_kmh: lower(a.base_speed_kmh(), b.base_speed_kmh()), ..Zone::whole(lanes) }],
@@ -346,6 +349,7 @@ mod tests {
         Road {
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::with_version(id as i64 * 10, id as i32 + 50)]),
+            against: Vec::new(),
             name: name.into(),
             road_type: RoadType::Arterial,
             zones: vec![Zone::whole(vec![
@@ -366,6 +370,7 @@ mod tests {
         let cross = |id: u32, from: u32, to: u32, y| Road {
             edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
             provenance: Provenance::of_ways([WayRef::new(id as i64)]),
+            against: Vec::new(),
             name: "Cross".into(),
             road_type: RoadType::Local,
             zones: vec![Zone::whole(vec![lane(LaneKind::Driving, Direction::Forward, 3.0), lane(LaneKind::Driving, Direction::Backward, 3.0)])],
@@ -470,6 +475,7 @@ mod tests {
         net.roads.push(Road {
             edge: Edge { id: RoadId(9), from: NodeId(1), to: NodeId(5) },
             provenance: Provenance::of_ways([WayRef::new(9)]),
+            against: Vec::new(),
             name: "Cross".into(),
             road_type: RoadType::Local,
             zones: vec![Zone::whole(vec![lane(LaneKind::Driving, Direction::Forward, 3.0), lane(LaneKind::Driving, Direction::Backward, 3.0)])],
@@ -586,5 +592,24 @@ mod tests {
         assert!(median.len() == 1 && median[0].kind == LaneKind::Other, "{median:?}");
         // the westbound half lies north, on the left: its lanes come first
         assert!(b.base_lanes()[..3].iter().all(|l| l.ways == [1]), "{:?}", b.base_lanes());
+    }
+
+    #[test]
+    fn the_second_carriageways_way_is_drawn_against_the_merged_road() {
+        let mut net = shared_ends();
+        merge_dual_carriageways(&mut net);
+        let b = net.roads.iter().find(|r| r.name == "Boulevard").unwrap();
+        // the westbound way runs from the merged road's last end to its first
+        assert_eq!(b.against, [1]);
+    }
+
+    #[test]
+    fn a_way_drawn_against_the_second_carriageway_runs_with_the_merged_road() {
+        let mut net = shared_ends();
+        let west = net.roads.iter_mut().find(|r| r.name == "Boulevard" && r.provenance.has_way(20)).unwrap();
+        west.against = vec![0];
+        merge_dual_carriageways(&mut net);
+        let b = net.roads.iter().find(|r| r.name == "Boulevard").unwrap();
+        assert_eq!(b.against, Vec::<u32>::new(), "turned twice");
     }
 }

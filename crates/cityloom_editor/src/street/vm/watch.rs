@@ -83,6 +83,13 @@ impl SheetWatch {
         (self.view(), self.units())
     }
 
+    /// What the OpenStreetMap section says of piece `uid`, drawing again when the street is edited. It works the section
+    /// out afresh on each call (it clones the street), so ask once per drawing.
+    pub fn osm_source(&self, uid: u32) -> Option<crate::street::vm::osm_source::OsmSource> {
+        self.view();
+        self.vm.with_value(|v| v.osm_source(uid))
+    }
+
     /// What `f` makes of one piece of the view, or None when there is no such piece.
     pub fn segment<R>(&self, uid: u32, f: impl FnOnce(&SegView) -> R) -> Option<R> {
         self.view().segments.iter().find(|s| s.uid == uid).map(f)
