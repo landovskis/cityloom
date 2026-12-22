@@ -106,12 +106,12 @@ pub struct Required {
     pub documentation: bool,
 }
 
-/// 6.1: documentation is `website/`, `docs/`, any `*.md` and a `LICENSE*` file at the root. Any
-/// other file requires `CI` and `SonarCloud analysis`; any `website/` file requires `Documentation`.
+/// 6.1: `CI` is always required, as `main` itself requires it. Documentation is `website/`, `docs/`, any `*.md` and a
+/// `LICENSE*` file at the root. Any other file requires `SonarCloud analysis`; any `website/` file requires `Documentation`.
 pub fn required_checks(changed: &[String]) -> Required {
     let is_doc = |p: &str| p.starts_with("website/") || p.starts_with("docs/") || p.ends_with(".md") || (!p.contains('/') && p.starts_with("LICENSE"));
     let product = changed.iter().any(|p| !is_doc(p));
-    Required { ci: product, sonar: product, documentation: changed.iter().any(|p| p.starts_with("website/")) }
+    Required { ci: true, sonar: product, documentation: changed.iter().any(|p| p.starts_with("website/")) }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -333,9 +333,8 @@ mod tests {
     #[test]
     fn required_checks_docs_only() {
         let r = required_checks(&files(&["docs/a.md", "README.md", "LICENSE", "website/index.html"]));
-        assert_eq!(r, Required { ci: false, sonar: false, documentation: true });
-        assert_eq!(required_checks(&files(&["docs/a.md", "LICENSE-MIT"])), req_none());
-        assert_eq!(required_checks(&[]), req_none());
+        assert_eq!(r, Required { ci: true, sonar: false, documentation: true });
+        assert_eq!(required_checks(&files(&["docs/a.md", "LICENSE-MIT"])), Required { ci: true, sonar: false, documentation: false });
     }
 
     #[test]
@@ -347,7 +346,7 @@ mod tests {
     #[test]
     fn required_checks_website() {
         assert_eq!(required_checks(&files(&["website/a.html", "src/x.rs"])), Required { ci: true, sonar: true, documentation: true });
-        assert_eq!(required_checks(&files(&["website/a.css"])), Required { ci: false, sonar: false, documentation: true });
+        assert_eq!(required_checks(&files(&["website/a.css"])), Required { ci: true, sonar: false, documentation: true });
     }
 
     #[test]

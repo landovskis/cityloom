@@ -10,8 +10,8 @@ name: Postsubmit
 # the next push. When that commit cannot be found, the push deploys. The checks do not wait for it: they run in full.
 #
 # A change to documentation alone (the `docs` rule of scripts/ci/spec-map.json) does not start this workflow: it changes
-# nothing the site serves, and .github/workflows/docs.yml builds, checks and publishes the documentation. No check is
-# required on main, so a path filter is safe. scripts/include/tests/test_ci_changes.py fails when the list and that rule
+# nothing the site serves, and .github/workflows/docs.yml builds, checks and publishes the documentation. No
+# required check comes from this workflow, so a path filter is safe. scripts/include/tests/test_ci_changes.py fails when the list and that rule
 # differ.
 on:
   push:
