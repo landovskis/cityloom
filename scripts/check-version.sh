@@ -5,9 +5,9 @@
 #   (no flag)       a semantic version higher than the base's
 #   --unchanged     the base's version: for a change that leaves the bump to its integration branch
 #   --pull-request  presubmit's, reading the environment's HEAD_REF (the pull request's branch) and PR_BODY (its
-#                   description). An integration/* branch: a higher version. Else a description with a line
-#                   "Release: patch|minor|major|none": the base's; two different levels fail. A dependabot/* branch:
-#                   the base's, whatever the description. Else: a higher version.
+#                   description). An integration/* branch: a higher version. A dependabot/* branch: the base's, whatever
+#                   the description. Else a description with a line "Release: patch|minor|major|none": the base's; two
+#                   different levels fail. Else: a higher version.
 set -eu
 cd "$(dirname "$0")/.."
 mode=higher
