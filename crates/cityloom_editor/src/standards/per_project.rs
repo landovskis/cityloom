@@ -7,8 +7,12 @@
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use std::rc::Rc;
+
 use crate::shared::ports::Storage;
+use crate::shared::project_id::FIRST;
 use crate::shared::said::Arg;
+use crate::shared::scoped::ScopedStorage;
 use crate::standards::model::{Active, Refusal, Standards};
 pub use crate::standards::shipped::for_province;
 use crate::standards::shipped::shipped;
@@ -117,6 +121,31 @@ pub fn parse(document: &Value) -> Option<Kept> {
 /// The document that keeps `kept`.
 pub fn document(kept: &Kept) -> Value {
     json!({ "version": VERSION, "profile": kept })
+}
+
+/// Rewrites with `name` and `standards` every project's copy of the own profile whose source is `source`
+/// (`StandardsStore::source_of`: this browser's), over the root storage, so an edit of the profile reaches the
+/// projects using it; the copy keeps its uid. A project `owned` refuses (a copy of a shared design) is left as it was
+/// shared; so is a copy from another browser, a document that cannot be read and one a newer build wrote. How many
+/// copies were rewritten.
+pub fn refresh(root: &Rc<dyn Storage>, owned: &dyn Fn(&str) -> bool, source: &str, name: &str, standards: &Standards) -> usize {
+    let projects = root
+        .keys()
+        .into_iter()
+        .filter_map(|key| if key == KEY { Some(FIRST.to_string()) } else { key.strip_prefix(KEY)?.strip_prefix('@').map(str::to_string) });
+    let mut rewritten = 0;
+    for project in projects.filter(|p| owned(p)) {
+        let scoped = ScopedStorage::new(root.clone(), &project);
+        if let Read::Kept(Kept::Own(copy)) = read(&scoped)
+            && copy.source.as_deref() == Some(source)
+        {
+            let fresh = OwnCopy { uid: copy.uid, name: name.to_string(), standards: standards.clone(), source: copy.source };
+            if keep(&scoped, &Kept::Own(fresh)).is_ok() {
+                rewritten += 1;
+            }
+        }
+    }
+    rewritten
 }
 
 /// Keeps `kept` as the project's profile and marks the record for the sync, when it changed. Refused where the

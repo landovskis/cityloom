@@ -13,6 +13,9 @@ use crate::standards::vm::{Form, FormView, Row, ShippedRow, StandardsVm};
 
 type Vm = StoredValue<Rc<StandardsVm>, LocalStorage>;
 
+/// The menu's value for the project's copy of a profile this browser does not keep (CLM-113): no profile id is it.
+const FOREIGN: &str = "foreign";
+
 fn word(vm: Vm, key: &str) -> String {
     vm.with_value(|v| v.word(key))
 }
@@ -396,12 +399,23 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                     id="standards-in-force"
                     aria-label=move || word(vm, "standards-in-force-label")
                     node_ref=select_ref
+                    disabled=move || vm.with_value(|v| v.read_only())
                     on:change=move |ev| {
                         let value = event_target_value(&ev);
-                        vm.with_value(|v| v.select((!value.is_empty()).then_some(value.as_str())));
+                        // The project's copy of a profile kept elsewhere is already in force: nothing to choose.
+                        if value != FOREIGN {
+                            vm.with_value(|v| v.select((!value.is_empty()).then_some(value.as_str())));
+                        }
                     }
                 >
-                    <option value="" selected=move || vm.with_value(|v| v.in_force()).is_none()>{move || word(vm, "standards-builtin")}</option>
+                    <option value="" selected=move || vm.with_value(|v| v.in_force().is_none() && v.foreign().is_none())>
+                        {move || word(vm, "standards-builtin")}
+                    </option>
+                    {move || {
+                        vm.with_value(|v| v.foreign()).map(|name| {
+                            view! { <option value=FOREIGN selected=true>{move || named(vm, "standards-option-foreign", &name)}</option> }
+                        })
+                    }}
                     {move || {
                         vm.with_value(|v| v.shipped_rows())
                             .into_iter()
@@ -416,6 +430,14 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                     }}
                 </select>
             <p id="standards-active" class="zone-hint" role="status">{move || vm.with_value(|v| v.in_force_text())}</p>
+            <Show when=move || vm.with_value(|v| v.legacy())>
+                <p id="standards-legacy" class="zone-hint">{move || word(vm, "standards-legacy")}</p>
+            </Show>
+            <Show when=move || vm.with_value(|v| v.foreign().is_some() && !v.read_only())>
+                <button type="button" class="secondary" id="standards-keep-foreign" on:click=move |_| {
+                    vm.with_value(|v| v.keep_foreign());
+                }>{move || word(vm, "standards-keep-foreign")}</button>
+            </Show>
             <Notice tone=NoticeTone::Error attr:id="standards-error" attr:hidden=move || vm.with_value(|v| v.error()).is_none()>
                 {move || vm.with_value(|v| v.error()).unwrap_or_default()}
             </Notice>

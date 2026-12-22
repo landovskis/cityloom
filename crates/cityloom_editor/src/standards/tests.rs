@@ -860,3 +860,212 @@ mod per_project_in_force {
         assert_eq!((model::access_lane_mm(), model::active_name()), (model::ACCESS_LANE_MM, None));
     }
 }
+
+/// The Profiles section on a page opened in a project (CLM-113): a choice is the project's, not the browser's.
+mod project_choice {
+    use std::rc::Rc;
+
+    use crate::shared::i18n::Locale;
+    use crate::shared::ports::{MemoryStorage, RecordingAnnouncer, Storage, test_ports};
+    use crate::shared::scoped::ScopedStorage;
+    use crate::shared::units::Units;
+    use crate::standards::model::{self, Standards};
+    use crate::standards::per_project::{Kept, OwnCopy, Read, keep, read};
+    use crate::standards::store::StandardsStore;
+    use crate::standards::vm::StandardsVm;
+
+    struct P {
+        vm: Rc<StandardsVm>,
+        said: Rc<RecordingAnnouncer>,
+    }
+
+    /// The section on a page of project `id` over the browser `root`; copies of shared designs are the ids `s-…`.
+    fn open(root: &Rc<dyn Storage>, id: &str, read_only: bool) -> P {
+        let (mut ports, said, _) = test_ports();
+        let scoped = ScopedStorage::new(root.clone(), id);
+        ports.storage = Rc::new(if read_only { scoped.only_to_read() } else { scoped });
+        let owned: Rc<dyn Fn(&str) -> bool> = Rc::new(|p: &str| !p.starts_with("s-"));
+        let vm = StandardsVm::new_in(ports, root.clone(), owned, crate::i18n_for(Locale::En), Rc::new(|| Units::Metres), Rc::new(|| {}));
+        P { vm, said }
+    }
+
+    fn root() -> Rc<dyn Storage> {
+        Rc::new(MemoryStorage::default())
+    }
+
+    fn in_project(root: &Rc<dyn Storage>, id: &str) -> Read {
+        read(&ScopedStorage::new(root.clone(), id))
+    }
+
+    fn own_of(root: &Rc<dyn Storage>, id: &str) -> OwnCopy {
+        match in_project(root, id) {
+            Read::Kept(Kept::Own(copy)) => copy,
+            other => panic!("{id} keeps {other:?}"),
+        }
+    }
+
+    fn foreign(root: &Rc<dyn Storage>, project: &str, name: &str) {
+        let copy = OwnCopy { uid: "u3".into(), name: name.into(), standards: Standards::default(), source: Some("other:s1".into()) };
+        keep(&ScopedStorage::new(root.clone(), project), &Kept::Own(copy)).unwrap();
+    }
+
+    #[test]
+    fn choosing_writes_the_project_not_the_browser() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let p1 = open(&root, "p1", false);
+        assert!(p1.vm.select(Some("qc-mtq")));
+        assert_eq!(in_project(&root, "p1"), Read::Kept(Kept::Shipped("qc-mtq".into())));
+        assert_eq!(in_project(&root, "p2"), Read::Legacy, "another project is left as it was");
+        assert_eq!(StandardsStore::new(root.clone()).active_id(), None, "the browser's choice is left as it was");
+        assert_eq!(p1.vm.in_force().as_deref(), Some("qc-mtq"));
+        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Msg("standards-profile-qc-mtq")));
+        assert!(p1.said.take().last().is_some_and(|s| s.contains("Québec")));
+    }
+
+    #[test]
+    fn choosing_builtin_is_a_choice() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let p1 = open(&root, "p1", false);
+        assert!(p1.vm.legacy());
+        assert!(p1.vm.select(None));
+        assert_eq!(in_project(&root, "p1"), Read::Kept(Kept::Builtin));
+        assert!(!p1.vm.legacy());
+        assert_eq!(p1.vm.in_force(), None);
+    }
+
+    #[test]
+    fn choosing_an_own_profile_keeps_a_copy_of_it_with_the_project() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let p1 = open(&root, "p1", false);
+        assert!(p1.vm.create("Mine"));
+        assert!(p1.vm.select(Some("s1")));
+        let copy = own_of(&root, "p1");
+        assert_eq!((copy.name.as_str(), copy.source.clone()), ("Mine", StandardsStore::new(root.clone()).source_of("s1")));
+        assert!(!copy.uid.is_empty());
+        assert_eq!(p1.vm.in_force().as_deref(), Some("s1"));
+        assert!(p1.vm.rows()[0].in_force);
+    }
+
+    #[test]
+    fn an_edit_reaches_the_projects_using_the_profile() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let (p1, p2) = (open(&root, "p1", false), open(&root, "p2", false));
+        assert!(p1.vm.create("Mine"));
+        assert!(p1.vm.select(Some("s1")) && p2.vm.select(Some("s1")));
+        assert!(p1.vm.set_widths("s1", "travel", "3.2", "4.0"));
+        for p in ["p1", "p2"] {
+            assert_eq!(own_of(&root, p).standards.kind_widths.get("travel").map(|r| r.min_mm), Some(3200), "{p}");
+        }
+        let mut form = super::form(&p1.vm, "s1");
+        form.name = "Ours".into();
+        assert!(p1.vm.save("s1", &form));
+        assert_eq!(own_of(&root, "p2").name, "Ours", "a rename reaches it too");
+        assert_eq!(model::kind_bounds(crate::shared::catalogue::kind_index("travel").unwrap()).0, 3200, "and the page's figures follow");
+    }
+
+    #[test]
+    fn an_edit_never_reaches_a_copy_from_another_browser() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let p1 = open(&root, "p1", false);
+        assert!(p1.vm.create("Mine"));
+        assert!(p1.vm.select(Some("s1")));
+        foreign(&root, "p3", "Mine");
+        let before = own_of(&root, "p3");
+        assert!(p1.vm.set_widths("s1", "travel", "3.2", "4.0"));
+        assert_eq!(own_of(&root, "p3"), before);
+    }
+
+    #[test]
+    fn an_edit_skips_the_copies_of_shared_designs() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let p1 = open(&root, "p1", false);
+        assert!(p1.vm.create("Mine"));
+        assert!(p1.vm.select(Some("s1")));
+        let copy = own_of(&root, "p1");
+        keep(&ScopedStorage::new(root.clone(), "s-abc"), &Kept::Own(copy.clone())).unwrap();
+        assert!(p1.vm.set_widths("s1", "travel", "3.2", "4.0"));
+        assert_eq!(own_of(&root, "s-abc"), copy, "a shared design stays as it was shared");
+    }
+
+    #[test]
+    fn a_foreign_copy_is_offered_and_can_be_kept() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        foreign(&root, "p3", "Theirs");
+        let p3 = open(&root, "p3", false);
+        assert!(p3.vm.create("Theirs"), "a name the kept copy will not take");
+        assert_eq!(p3.vm.foreign().as_deref(), Some("Theirs"));
+        assert_eq!(p3.vm.in_force(), None);
+        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Text("Theirs".into())), "the project's copy is in force all the same");
+        assert!(p3.vm.keep_foreign());
+        let store = StandardsStore::new(root.clone());
+        let kept = store.list().into_iter().find(|p| p.name == "Theirs (copy)").expect("added to the profiles");
+        let copy = own_of(&root, "p3");
+        assert_eq!((copy.uid.as_str(), copy.source.clone()), ("u3", store.source_of(&kept.id)), "the same profile, now this browser's");
+        assert_eq!(p3.vm.foreign(), None);
+        assert_eq!(p3.vm.in_force(), Some(kept.id));
+        assert!(p3.said.take().last().is_some_and(|s| s.contains("Theirs (copy)")));
+    }
+
+    #[test]
+    fn a_read_only_page_cannot_choose() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        foreign(&root, "p3", "Theirs");
+        let p3 = open(&root, "p3", true);
+        let before = in_project(&root, "p3");
+        assert!(!p3.vm.select(Some("qc-mtq")));
+        assert!(!p3.vm.select(None));
+        assert!(!p3.vm.keep_foreign());
+        assert_eq!(in_project(&root, "p3"), before);
+        assert!(StandardsStore::new(root.clone()).list().is_empty());
+        assert!(p3.vm.read_only());
+        assert!(p3.vm.error().is_some());
+    }
+
+    #[test]
+    fn deleting_an_own_profile_leaves_the_copies() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let p1 = open(&root, "p1", false);
+        assert!(p1.vm.create("Mine"));
+        assert!(p1.vm.select(Some("s1")));
+        assert!(p1.vm.remove("s1"));
+        assert_eq!(own_of(&root, "p1").name, "Mine");
+        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Text("Mine".into())), "still in force");
+        assert_eq!(p1.vm.foreign().as_deref(), Some("Mine"), "offered to keep again");
+    }
+
+    fn drawn(vm: &Rc<StandardsVm>) -> String {
+        super::profiles(vm)
+    }
+
+    #[test]
+    fn a_legacy_project_says_so() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        let p1 = open(&root, "p1", false);
+        let h = drawn(&p1.vm);
+        assert!(h.contains(r#"id="standards-legacy""#) && h.contains("no profile of its own yet"), "{h}");
+        assert!(p1.vm.select(None));
+        assert!(!drawn(&p1.vm).contains("standards-legacy"));
+    }
+
+    #[test]
+    fn the_menu_offers_a_foreign_copy_and_keeping_it() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        foreign(&root, "p3", "Theirs");
+        let h = drawn(&open(&root, "p3", false).vm);
+        assert!(h.contains("Theirs (kept with this project)"), "{h}");
+        assert!(h.contains(r#"id="standards-keep-foreign""#) && h.contains("Add to my profiles"), "{h}");
+        let read_only = drawn(&open(&root, "p3", true).vm);
+        assert!(read_only.contains("disabled") && !read_only.contains("standards-keep-foreign"), "{read_only}");
+    }
+}

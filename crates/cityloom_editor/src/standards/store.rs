@@ -45,11 +45,15 @@ struct Doc {
     next_id: u32,
     #[serde(default)]
     profiles: Vec<Profile>,
+    /// This browser's own id, given on the first write (CLM-113): a project's copy of an own profile names it
+    /// (`source_of`), so an edit here reaches only the copies made here, never another browser's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    browser: Option<String>,
 }
 
 impl Doc {
     fn new() -> Doc {
-        Doc { version: VERSION, active: None, next_id: 1, profiles: Vec::new() }
+        Doc { version: VERSION, active: None, next_id: 1, profiles: Vec::new(), browser: None }
     }
 }
 
@@ -157,6 +161,10 @@ impl StandardsStore {
         };
         let done = change(&mut doc)?;
         doc.version = VERSION;
+        if doc.browser.is_none() {
+            // Random where the storage has randomness (every browser); a test fake's clock otherwise.
+            doc.browser = Some(self.storage.random_hex().unwrap_or_else(|| format!("b{:x}", self.storage.now_ms())));
+        }
         if let Some(raw) = damaged
             && self.storage.recall(DAMAGED_KEY).is_none()
             && !self.storage.remember(DAMAGED_KEY, &raw)
@@ -170,6 +178,30 @@ impl StandardsStore {
         // The page's project may keep a profile of its own, which stays in force whatever the browser's choice.
         activate(self.storage.clone());
         Ok(done)
+    }
+
+    /// Where a project's copy of the own profile `id` says it comes from: `<browser>:<id>`, this browser's id first
+    /// (given now, by a write, to a document from before CLM-113). None for no such own profile.
+    pub fn source_of(&self, id: &str) -> Option<String> {
+        self.get(id)?;
+        if self.source_known(id).is_none() {
+            self.write(|_| Ok(())).ok()?;
+        }
+        self.source_known(id)
+    }
+
+    /// `source_of` without writing: None while this browser has no id yet (no copy can then name it).
+    pub fn source_known(&self, id: &str) -> Option<String> {
+        match self.load() {
+            Loaded::Current(doc) if doc.profiles.iter().any(|p| p.id == id) => doc.browser.map(|b| format!("{b}:{id}")),
+            _ => None,
+        }
+    }
+
+    /// Adds an own profile named `name` with `standards` (a project's copy of a profile kept by it, CLM-113). Its id.
+    /// It is not chosen.
+    pub fn add_profile(&self, name: &str, standards: Standards) -> Result<String, Refusal> {
+        self.write(|doc| Self::add(doc, name, standards))
     }
 
     /// Makes the browser's chosen profile the one in force on this page (the built-in figures where none is chosen).

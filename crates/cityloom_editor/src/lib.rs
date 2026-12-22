@@ -74,9 +74,16 @@ pub fn mount_standards(sheet: &street::Sheet) {
     };
     let vm = sheet.view_model();
     let (for_units, for_change) = (vm.clone(), vm.clone());
+    // A choice is the page's project's (CLM-113); an edit of an own profile reaches every one of the person's projects
+    // using it, never a copy of a shared design.
+    let root = shared::platform::browser_ports().storage;
+    let copies = root.clone();
+    let ports = project::context::peek(shared::platform::browser_ports()).unwrap_or_else(shared::platform::browser_ports);
     standards::mount_profiles(
         slot,
-        shared::platform::browser_ports(),
+        ports,
+        root,
+        std::rc::Rc::new(move |id: &str| !project::copies::is_copy(&*copies, id)),
         vm.i18n().clone(),
         std::rc::Rc::new(move || for_units.units()),
         std::rc::Rc::new(move || {

@@ -546,6 +546,8 @@ pub enum Refusal {
     },
     /// A profile that comes with CityLoom is never changed, renamed or removed: it is copied.
     Shipped,
+    /// The page shows its project read-only (`Storage::read_only`): its profile is not chosen there (CLM-113).
+    ReadOnly,
 }
 
 impl Refusal {
@@ -581,6 +583,8 @@ impl Refusal {
             Refusal::ImportUnreadable => Said::new("standards-refused-import"),
             Refusal::ImportVersion { found } => Said::new("standards-refused-import-version").with("found", Arg::Num((*found).into())),
             Refusal::Shipped => Said::new("standards-refused-shipped"),
+            // The shell's message, as every edit of a read-only page says.
+            Refusal::ReadOnly => Said::new("read-only-refused"),
         }
     }
 }

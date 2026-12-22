@@ -137,3 +137,9 @@ standards-copy-named = Copier { $name }
 standards-copy-name = { $name } (copie)
 standards-copy-name-n = { $name } (copie { $n })
 standards-said-copied = Profil « { $from } » copié dans le profil « { $name } ».
+
+# A project keeps the profile it is designed under (CLM-113).
+standards-legacy = Ce projet n’a pas encore de profil à lui : il suit le dernier choix de ce navigateur. En choisir un le garde avec le projet.
+standards-option-foreign = { $name } (gardé avec ce projet)
+standards-keep-foreign = Ajouter à mes profils
+standards-said-kept-foreign = Profil « { $name } » ajouté à vos profils.
