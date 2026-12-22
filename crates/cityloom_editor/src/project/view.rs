@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::Confirm;
+use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Notice, NoticeTone, Select, TextInput};
 use leptos::prelude::*;
 
 use crate::project::vm::{ProjectsVm, Row};
@@ -11,6 +11,11 @@ type Vm = StoredValue<Rc<ProjectsVm>, LocalStorage>;
 
 fn word(vm: Vm, key: &'static str) -> String {
     vm.with_value(|v| v.word(key))
+}
+
+/// A word that follows a switch of language.
+fn words(vm: Vm, key: &'static str) -> Signal<String> {
+    Signal::derive(move || word(vm, key))
 }
 
 /// The id of an element of the row of project `id` (project ids are `a-z`, `0-9` and `-`, safe in an id).
@@ -44,8 +49,8 @@ fn follow_focus(vm: Vm) {
 /// The form that renames project `id`, in its row.
 fn rename_form(vm: Vm, row: Row) -> impl IntoView {
     let field = NodeRef::<leptos::html::Input>::new();
-    let (id, label) = (row.id.clone(), row.name.clone());
-    let invalid = move || vm.with_value(|v| v.rename_error()).is_some();
+    let (id, label, kept) = (row.id.clone(), row.name.clone(), row.name.clone());
+    let error = Signal::derive(move || vm.with_value(|v| v.rename_error()));
     view! {
         <form
             class="project-rename"
@@ -62,19 +67,9 @@ fn rename_form(vm: Vm, row: Row) -> impl IntoView {
                 }
             }
         >
-            <label for="project-rename-field">{move || word(vm, "project-create-name")}</label>
-            <input
-                id="project-rename-field"
-                type="text"
-                autocomplete="off"
-                node_ref=field
-                value=row.name.clone()
-                aria-invalid=move || if invalid() { "true" } else { "false" }
-                aria-describedby="project-rename-error"
-            />
-            <p id="project-rename-error" class="project-error">
-                {move || vm.with_value(|v| v.rename_error())}
-            </p>
+            <FormField id="project-rename-field" label=words(vm, "project-create-name") error=error>
+                <TextInput {..} node_ref=field autocomplete="off" value=kept.clone()/>
+            </FormField>
             <div class="project-buttons">
                 <button type="submit" class="btn">{move || word(vm, "project-rename-save")}</button>
                 <button type="button" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_rename())>
@@ -97,7 +92,7 @@ fn delete_question(vm: Vm) -> impl IntoView {
             <p class="project-error" hidden=move || vm.with_value(|v| v.delete_error()).is_none()>
                 {move || vm.with_value(|v| v.delete_error())}
             </p>
-            <div class="project-buttons">
+            <ConfirmActions>
                 // While the project's share links are deleted, both wait without leaving the tab order.
                 <button
                     type="button"
@@ -137,7 +132,7 @@ fn delete_question(vm: Vm) -> impl IntoView {
                             }
                         })
                 }}
-            </div>
+            </ConfirmActions>
         </Confirm>
     }
 }
@@ -224,7 +219,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
 /// The form that makes a new project: its name and the metropolitan area it is made in, which is fixed then.
 fn create_form(vm: Vm) -> impl IntoView {
     let field = NodeRef::<leptos::html::Input>::new();
-    let invalid = move || vm.with_value(|v| v.create_error()).is_some();
+    let error = Signal::derive(move || vm.with_value(|v| v.create_error()));
     view! {
         <form
             class="project-create"
@@ -238,22 +233,11 @@ fn create_form(vm: Vm) -> impl IntoView {
             }
         >
             <h2 id="project-create-heading">{move || word(vm, "project-create-heading")}</h2>
-            <div class="project-field">
-                <label for="project-name">{move || word(vm, "project-create-name")}</label>
-                <input
-                    id="project-name"
-                    type="text"
-                    autocomplete="off"
-                    node_ref=field
-                    aria-invalid=move || if invalid() { "true" } else { "false" }
-                    aria-describedby="project-create-error"
-                />
-            </div>
-            <div class="project-field">
-                <label for="project-metro-field">{move || word(vm, "project-metro")}</label>
-                <select
-                    id="project-metro-field"
-                    aria-describedby="project-metro-hint"
+            <FormField id="project-name" label=words(vm, "project-create-name") error=error>
+                <TextInput {..} node_ref=field autocomplete="off"/>
+            </FormField>
+            <FormField id="project-metro-field" label=words(vm, "project-metro") hint=words(vm, "project-metro-fixed")>
+                <Select
                     on:change=move |ev| {
                         vm.with_value(|v| v.choose_metro(&event_target_value(&ev)));
                     }
@@ -264,12 +248,8 @@ fn create_form(vm: Vm) -> impl IntoView {
                             .map(|o| view! { <option value=o.id selected=o.chosen>{o.label}</option> })
                             .collect_view()
                     }}
-                </select>
-                <p id="project-metro-hint" class="project-hint">{move || word(vm, "project-metro-fixed")}</p>
-            </div>
-            <p id="project-create-error" class="project-error">
-                {move || vm.with_value(|v| v.create_error())}
-            </p>
+                </Select>
+            </FormField>
             <button type="submit" class="btn project-create-go">{move || word(vm, "project-create-submit")}</button>
         </form>
     }
@@ -287,13 +267,13 @@ pub fn ProjectsView(vm: Rc<ProjectsVm>) -> impl IntoView {
     view! {
         <h1 id="projects-heading" tabindex="-1">{move || word(vm, "project-list-heading")}</h1>
         // One status for the page's life: its words follow a switch of language and it empties once the person acts.
-        <p class="project-notice" role="status" hidden=move || vm.with_value(|v| v.notice()).is_none()>
+        <Notice tone=NoticeTone::Warning attr:id="project-notice" attr:hidden=move || vm.with_value(|v| v.notice()).is_none()>
             {move || vm.with_value(|v| v.notice())}
-        </p>
+        </Notice>
         {move || {
             let rows = vm.with_value(|v| v.rows());
             if rows.is_empty() {
-                view! { <p class="project-empty">{move || word(vm, "project-empty")}</p> }.into_any()
+                view! { <EmptyState><p>{move || word(vm, "project-empty")}</p></EmptyState> }.into_any()
             } else {
                 view! { <ul class="project-list">{rows.into_iter().map(|row| row_view(vm, row)).collect_view()}</ul> }.into_any()
             }

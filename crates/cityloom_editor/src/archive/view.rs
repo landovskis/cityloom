@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::Confirm;
+use design_system_cityloom::{Confirm, ConfirmActions};
 use leptos::prelude::*;
 
 use crate::archive::model::Choice;
@@ -26,15 +26,17 @@ fn confirmation(vm: Vm) -> impl IntoView {
             <h3 id="h-archive-confirm">{move || tr(vm, "archive-confirm-heading")}</h3>
             <p id="archive-confirm-summary">{move || vm.with_value(|v| v.summary_text())}</p>
             <p class="hint">{move || vm.with_value(|v| v.detail_text())}</p>
-            <button type="button" id="archive-keep" class="btn" on:click=move |_| vm.with_value(|v| v.choose(Choice::KeepMine))>
-                {move || tr(vm, "archive-confirm-keep")}
-            </button>
-            <button type="button" id="archive-use" class="btn danger" on:click=move |_| vm.with_value(|v| v.choose(Choice::UseArchive))>
-                {move || tr(vm, "archive-confirm-use")}
-            </button>
-            <button type="button" id="archive-cancel" class="btn" on:click=move |_| vm.with_value(|v| v.cancel())>
-                {move || tr(vm, "archive-confirm-cancel")}
-            </button>
+            <ConfirmActions>
+                <button type="button" id="archive-keep" class="btn" on:click=move |_| vm.with_value(|v| v.choose(Choice::KeepMine))>
+                    {move || tr(vm, "archive-confirm-keep")}
+                </button>
+                <button type="button" id="archive-use" class="btn danger" on:click=move |_| vm.with_value(|v| v.choose(Choice::UseArchive))>
+                    {move || tr(vm, "archive-confirm-use")}
+                </button>
+                <button type="button" id="archive-cancel" class="btn" on:click=move |_| vm.with_value(|v| v.cancel())>
+                    {move || tr(vm, "archive-confirm-cancel")}
+                </button>
+            </ConfirmActions>
         </Confirm>
     }
 }
@@ -78,7 +80,7 @@ pub fn ArchiveView(vm: Rc<ArchiveVm>) -> impl IntoView {
             {move || {
                 vm.with_value(|v| v.result_text())
                     .map(|text| {
-                        let class = if vm.with_value(|v| v.result_is_error()) { "hint archive-error" } else { "hint" };
+                        let class = if vm.with_value(|v| v.result_is_error()) { "notice notice--error" } else { "notice" };
                         view! {
                             <p id="archive-result" class=class tabindex="-1">
                                 {text}

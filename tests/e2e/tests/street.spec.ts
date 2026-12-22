@@ -645,7 +645,7 @@ test.describe("the Transform dialog", () => {
     const preview = page.locator("#transform-preview");
     await expect(preview.locator("figcaption", { hasText: "Now" })).toBeVisible();
     await expect(preview.locator("figcaption", { hasText: "After" })).toBeVisible();
-    await expect(preview.locator(".transform-empty")).toHaveCount(0);
+    await expect(preview.locator(".empty-state")).toHaveCount(0);
     await expect(page.locator("#undo")).toBeDisabled();
     expect(await pieceNames(page)).toEqual(before);
     await page.locator("#transform-cancel").click();
@@ -674,10 +674,10 @@ test.describe("the Transform dialog", () => {
         for (const i of [0, 1]) expect(Math.abs(now[i] - before[i])).toBeLessThanOrEqual(2);
       };
       await items.nth(1).hover();
-      await expect(page.locator("#transform-preview .transform-empty")).toHaveCount(0);
+      await expect(page.locator("#transform-preview .empty-state")).toHaveCount(0);
       await stays();
       await items.nth(0).hover();
-      await expect(page.locator("#transform-preview .transform-empty")).toHaveCount(0);
+      await expect(page.locator("#transform-preview .empty-state")).toHaveCount(0);
       await stays();
     });
   }
@@ -690,7 +690,7 @@ test.describe("the Transform dialog", () => {
     // The first choice is the list's active one as it takes the focus (so a screen reader names it), not chosen.
     await expect(list).toHaveAttribute("aria-activedescendant", "transform-opt-ped-sidewalk");
     await expect(page.locator("#transform-opt-ped-sidewalk")).toHaveAttribute("aria-selected", "false");
-    await expect(page.locator("#transform-preview .transform-empty")).toBeVisible();
+    await expect(page.locator("#transform-preview .empty-state")).toBeVisible();
     await expect(page.locator("#transform-apply")).toBeDisabled();
     // Space chooses it, the arrows move and choose, and Enter applies the chosen one.
     await page.keyboard.press(" ");

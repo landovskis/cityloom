@@ -593,8 +593,8 @@ mod tests {
         let app = app_css();
         // It floats over the map, so its translucent dark wash is laid on the panel's colour, not on whatever is under it.
         let notice = rule(app, ".shell-notice");
-        assert!(notice.contains("background: linear-gradient(var(--warn-wash), var(--warn-wash)), var(--panel);"), "{notice}");
-        assert!(notice.contains("color: var(--warn);"), "{notice}");
+        assert!(notice.contains("background: var(--panel);"), "{notice}");
+        assert!(app.contains("--notice-warning-bg: var(--warn-wash);"), "the shared notice's warning is on CityLoom's wash");
         // A fork that failed (#223) is said in the same colours, inside the fork's accent notice, so it reads as a failure.
         let failed = rule(app, ".fork-notice .fork-error");
         assert!(failed.contains("background: linear-gradient(var(--warn-wash), var(--warn-wash)), var(--panel);"), "{failed}");
@@ -648,8 +648,8 @@ mod tests {
         assert!(rule(home, ".project-open").contains("color: var(--accent);"));
         assert!(rule(home, ".project-meta").contains("color: var(--ink-2);"));
         assert!(rule(home, ".project-error").contains("color: var(--warn);"));
-        assert!(rule(home, ".project-notice").contains("background: var(--warn-wash);") && rule(home, ".project-notice").contains("color: var(--ink);"));
-        assert!(rule(home, ".project-rename input").contains("border: 1.5px solid var(--field-line);"));
+        // The fields, the notice and the question are the design system's, on CityLoom's tokens.
+        assert!(app.contains("--field-error: var(--warn);") && app.contains("--notice-warning-bg: var(--warn-wash);"));
         assert!(rule(home, ".btn.danger").contains("border-color: var(--danger);"));
         assert!(rule(home, ".project-create-go").contains("color: var(--accent-ink);"));
     }
@@ -732,7 +732,7 @@ mod tests {
             assert!(contrast(&ink, &panel) >= 4.5, "ink (the Delete answer's words) on panel {theme}: {:.2}", contrast(&ink, &panel));
         }
         assert!(rule(share, ".btn.danger").contains("border-color: var(--danger);"));
-        assert!(rule(share, "\n.confirm").contains("background: var(--warn-wash);"));
+        assert!(app.contains("--notice-warning-bg: var(--warn-wash);"), "the design system's question is on the wash");
     }
 
     /// The inspector's Remove (`.insp-actions .btn.danger`) is the danger colour as text on the panel and, under the

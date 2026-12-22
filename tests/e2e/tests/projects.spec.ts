@@ -47,7 +47,7 @@ test.describe("the list of projects", () => {
     await page.goto("/");
     await listed(page);
     await expect(page.locator("h1")).toHaveText("Your projects");
-    await expect(page.locator(".project-empty")).toHaveText(
+    await expect(page.locator(".empty-state")).toHaveText(
       "You have no projects yet. Name your first one below to start.",
     );
     await expect(rows(page)).toHaveCount(0);
@@ -56,14 +56,14 @@ test.describe("the list of projects", () => {
 
     // An empty name is refused, and the field says why.
     await page.getByRole("button", { name: "Create project" }).click();
-    await expect(page.locator("#project-create-error")).toHaveText("Give the project a name.");
+    await expect(page.locator("#project-name-error")).toHaveText("Give the project a name.");
     await expect(page.locator("#project-name")).toHaveAttribute("aria-invalid", "true");
     await expect(page.locator("#project-name")).toBeFocused();
 
     await page.getByLabel("Project name").fill("Plateau study");
     await page.keyboard.press("Enter");
     await expect(rows(page)).toHaveCount(1);
-    await expect(page.locator(".project-empty")).toHaveCount(0);
+    await expect(page.locator(".empty-state")).toHaveCount(0);
     await expect(page.locator("#project-name")).toHaveValue("");
     await expect(live(page)).toHaveText("Project Plateau study created.");
     const row = page.getByRole("listitem", { name: "Plateau study Montréal" });
@@ -205,7 +205,7 @@ test.describe("the list of projects", () => {
   test("a page sent back from a project that is gone says so", async ({ page }) => {
     await page.goto("/map.html?project=zzz");
     await expect(page).toHaveURL(/\/index\.html\?missing=1$/);
-    const notice = page.locator(".project-notice");
+    const notice = page.locator("#project-notice");
     await expect(notice).toHaveAttribute("role", "status");
     await expect(notice).toHaveText("That project is no longer here.");
     await expect(rows(page)).toHaveCount(1);
@@ -226,7 +226,7 @@ test.describe("the list of projects", () => {
     await page.getByLabel("Project name").focus();
     await page.keyboard.press("Enter");
     await expect(live(page)).toHaveText("Give the project a name.");
-    await expect(page.getByLabel("Project name")).toHaveAttribute("aria-describedby", "project-create-error");
+    await expect(page.getByLabel("Project name")).toHaveAttribute("aria-describedby", "project-name-error");
   });
 
   test("the rename form says which project it renames", async ({ page }) => {
@@ -248,7 +248,7 @@ test.describe("the list of projects", () => {
     await expect(page.locator("html")).toHaveAttribute("lang", "fr-CA");
     await expect(page.locator("h1")).toHaveText("Vos projets");
     // Sent here by a bookmark from before projects: its work is the first project now, so nothing is gone.
-    await expect(page.locator(".project-notice")).toBeHidden();
+    await expect(page.locator("#project-notice")).toBeHidden();
     await expect(page.getByRole("link", { name: "Premier projet", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Renommer Premier projet" })).toBeVisible();
     await page.getByLabel("Nom du projet").fill("Mile End");

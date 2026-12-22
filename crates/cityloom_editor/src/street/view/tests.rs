@@ -1757,7 +1757,7 @@ fn the_list_s_first_choice_is_active_when_it_takes_the_focus_but_not_chosen() {
     assert_eq!(count(&h, "aria-selected=\"true\""), 0, "{h}");
     assert_eq!(count(&h, "transform-active"), 1, "{h}");
     assert_eq!(focused.shown(), None);
-    assert!(preview_html(&s, focused.shown()).contains("transform-empty"));
+    assert!(preview_html(&s, focused.shown()).contains("empty-state"));
 }
 
 #[test]
@@ -1794,12 +1794,12 @@ fn the_preview_is_empty_until_a_choice_is_shown() {
     assert_eq!(count(&h, "aria-live"), 1, "the said line is the dialog's only live region: {h}");
     // Closed (as it opens and after it closes), the dialog holds no drawing.
     assert!(!h.contains("<svg class=\"iso\""), "{h}");
-    assert!(h.contains("class=\"transform-empty\">Choose a change to see what it does to the street.<"), "{h}");
+    assert!(h.contains("class=\"empty-state\"") && h.contains("<p>Choose a change to see what it does to the street.</p>"), "{h}");
     assert!(!h.contains("transform-figure"), "{h}");
     // A kind the motor pieces become: Now and After, at one scale, and what changes.
     let sidewalk = Choice::Pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap());
     let h = preview_html(&s, Some(sidewalk));
-    assert!(!h.contains("transform-empty"));
+    assert!(!h.contains("empty-state"));
     assert!(tag_of(&h, "transform-preview-h").starts_with("<h3") && h.contains(">Sidewalk</h3>"), "{h}");
     assert_eq!(count(&h, "class=\"transform-figure\""), 2, "{h}");
     assert_eq!(count(&h, "role=\"img\""), 2, "{h}");

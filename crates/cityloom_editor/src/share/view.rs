@@ -2,8 +2,7 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::Confirm;
-use design_system_cityloom::Loader;
+use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Loader, Notice, NoticeTone, TextInput};
 use leptos::prelude::*;
 
 use crate::share::vm::{Account, LinkRow, OpenVm, Opening, ShareVm};
@@ -12,6 +11,11 @@ type Vm = StoredValue<Rc<ShareVm>, LocalStorage>;
 
 fn word(vm: Vm, key: &'static str) -> String {
     vm.with_value(|v| v.word(key))
+}
+
+/// A word that follows a switch of language.
+fn words(vm: Vm, key: &'static str) -> Signal<String> {
+    Signal::derive(move || word(vm, key))
 }
 
 /// The id of an element of the row of the link `token` (base64url, safe in an id).
@@ -44,7 +48,7 @@ fn delete_question(vm: Vm) -> impl IntoView {
     view! {
         <Confirm labelled_by="sharing-delete-question" on_escape=Callback::new(move |_| vm.with_value(|v| v.cancel_delete()))>
             <p id="sharing-delete-question">{move || vm.with_value(|v| v.delete_question())}</p>
-            <div class="share-buttons">
+            <ConfirmActions>
                 <button type="button" id="sharing-delete-safe" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_delete())>
                     {move || word(vm, "share-cancel")}
                 </button>
@@ -60,34 +64,30 @@ fn delete_question(vm: Vm) -> impl IntoView {
                 >
                     {move || word(vm, "share-delete-yes")}
                 </button>
-            </div>
+            </ConfirmActions>
         </Confirm>
     }
 }
 
 /// One link made here: the link itself, to select or copy, until when it works, and its two buttons.
 fn link_view(vm: Vm, row: LinkRow) -> impl IntoView {
-    let (field_id, expiry_id) = (part("link", &row.token), part("expiry", &row.token));
+    let (field_name, link, expiry) = (row.field_name.clone(), row.link.clone(), row.expiry.clone());
     let (copy_token, delete_token, here) = (row.token.clone(), row.token.clone(), row.token.clone());
     view! {
         <li class="share-row" class:share-expired=row.expired>
-            <label for=field_id.clone()>{move || word(vm, "share-link-label")}</label>
-            <input
-                id=field_id
-                class="share-link"
-                aria-label=row.field_name.clone()
-                type="text"
-                readonly
-                value=row.link.clone()
-                aria-describedby=expiry_id.clone()
-                on:focus=move |ev| {
-                    use wasm_bindgen::JsCast;
-                    if let Some(input) = ev.target().and_then(|t| t.dyn_into::<leptos::web_sys::HtmlInputElement>().ok()) {
-                        input.select();
+            <FormField id=part("link", &row.token) label=words(vm, "share-link-label") hint=expiry>
+                <TextInput
+                    attr:aria-label=field_name.clone()
+                    attr:readonly=true
+                    attr:value=link.clone()
+                    on:focus=move |ev| {
+                        use wasm_bindgen::JsCast;
+                        if let Some(input) = ev.target().and_then(|t| t.dyn_into::<leptos::web_sys::HtmlInputElement>().ok()) {
+                            input.select();
+                        }
                     }
-                }
-            />
-            <p class="share-expiry" id=expiry_id>{row.expiry.clone()}</p>
+                />
+            </FormField>
             <div class="share-buttons">
                 <button
                     type="button"
@@ -133,7 +133,7 @@ pub fn ShareView(vm: Rc<ShareVm>) -> impl IntoView {
         <h1 id="sharing-heading" tabindex="-1">{move || vm.with_value(|v| v.heading())}</h1>
         <p class="share-intro">{move || word(vm, "share-intro")}</p>
         <p class="share-intro">{move || vm.with_value(|v| v.retention())}</p>
-        <p id="sharing-blocked" class="sharing-blocked" hidden=move || blocked().is_none()>{blocked}</p>
+        <Notice tone=NoticeTone::Warning attr:id="sharing-blocked" attr:hidden=move || blocked().is_none()>{blocked}</Notice>
         <button
             type="button"
             id="sharing-create"
@@ -151,8 +151,9 @@ pub fn ShareView(vm: Rc<ShareVm>) -> impl IntoView {
         {move || {
             let outcome = vm.with_value(|v| v.outcome());
             let (error, none) = (outcome.as_ref().is_some_and(|(_, e)| *e), outcome.is_none());
+            // Drawn as the shared notice, without its role: the view-model announces the outcome when it happens.
             view! {
-                <p id="sharing-outcome" class="sharing-outcome" class:share-error=error hidden=none>
+                <p id="sharing-outcome" class="notice" class=("notice--warning", error) hidden=none>
                     {outcome.map(|(text, _)| text)}
                 </p>
             }
@@ -161,7 +162,7 @@ pub fn ShareView(vm: Rc<ShareVm>) -> impl IntoView {
         {move || {
             let rows = vm.with_value(|v| v.links());
             if rows.is_empty() {
-                view! { <p class="share-empty">{move || word(vm, "share-links-empty")}</p> }.into_any()
+                view! { <EmptyState><p>{move || word(vm, "share-links-empty")}</p></EmptyState> }.into_any()
             } else {
                 view! {
                     <ul class="share-list" aria-labelledby="sharing-links-heading">
@@ -185,9 +186,9 @@ pub fn OpenView(vm: Rc<OpenVm>) -> impl IntoView {
         <h1 id="sharing-heading" tabindex="-1">{move || vm.with_value(|v| v.word("share-open-heading"))}</h1>
         // The loader is the status while it works; the alert is one node for the page's life.
         {move || (!failed()).then(|| view! { <Loader label=vm.with_value(|v| v.message())/> })}
-        <p id="sharing-open-error" role="alert" class="sharing-outcome share-error">
+        <Notice tone=NoticeTone::Error attr:id="sharing-open-error" attr:hidden=move || !failed()>
             {move || failed().then(|| vm.with_value(|v| v.message()))}
-        </p>
+        </Notice>
         <p class="share-back-row" hidden=move || !failed()>
             <a class="share-back" href="index.html">{move || vm.with_value(|v| v.word("share-open-projects"))}</a>
         </p>

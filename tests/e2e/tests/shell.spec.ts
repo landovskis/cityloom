@@ -314,7 +314,7 @@ for (const p of NOTICE_PAGES) {
         );
       }, EDITS_VERSION);
       await page.reload();
-      const notice = page.locator("p.shell-notice");
+      const notice = page.locator(".shell-notice > .notice");
       await expect(notice).toHaveAttribute("role", "status");
       await expect(notice).toContainText(CLEARED);
       await expect(notice).toBeVisible();

@@ -40,7 +40,7 @@ balisage. Ils se trouvent dans le `tests.rs` de chaque tranche : `account`, `ar
 `project`, `share`, `shell`, `standards`, `street/view`, `sync` et `timeline`.
 
 Les tests de composant des commandes partagées sont dans le code, dans `crates/cityloom_ui/src/` : les `mod tests` de
-`radio.rs`, de `stepper.rs`, de `section.rs` et de `confirm.rs`, avec la fonction `testing::html` propre à cette caisse
+`radio.rs`, de `stepper.rs` et de `section.rs`, avec la fonction `testing::html` propre à cette caisse
 (`testing.rs`). `cargo test -p cityloom_ui` les exécute.
 
 ## La vérification de la construction wasm32
@@ -141,8 +141,9 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
   une autre valeur dans CityLoom, et sur un chiffre du tableau auquel aucune tranche ne donne de valeur.
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
   racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`.
-- **`ui_guard.rs`** échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et moins, une
-  section des détails avec son titre ou une question, au lieu d’utiliser ceux de `cityloom_ui`.
+- **`ui_guard.rs`** échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et moins ou une
+  section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question au lieu d’utiliser celle
+  du système de design.
 - **`atlas_contract.rs`** tient le tableau Atlas (`shared::atlas::MEASURES`) pour un contrat : chaque mesure qu’il
   énumère est construite, rien d’autre ne l’est, et chaque mesure est nommée dans les deux langues.
 - **`shared/contrast.rs`** mesure les jetons de couleur du CSS selon les critères 1.4.3 (texte) et 1.4.11 (le reste)

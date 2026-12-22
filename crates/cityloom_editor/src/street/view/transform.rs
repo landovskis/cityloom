@@ -8,6 +8,7 @@
 
 use std::rc::Rc;
 
+use design_system_cityloom::EmptyState;
 use leptos::prelude::*;
 
 use crate::shared::atlas::name_key;
@@ -296,7 +297,8 @@ fn figure(i18n: &I18n, caption: &'static str, prefix: &str, svg: IsoSvg, alt: St
 pub fn preview_markup(w: SheetWatch, shown: Option<(Choice, Rc<Preview>)>) -> AnyView {
     let i18n = w.i18n();
     let Some((c, preview)) = shown else {
-        return view! { <p class="transform-empty">{i18n.tr("transform-preview-empty", &Args::new())}</p> }.into_any();
+        let choose = i18n.tr("transform-preview-empty", &Args::new());
+        return view! { <EmptyState><p>{choose}</p></EmptyState> }.into_any();
     };
     let units = w.units();
     let Preview { before, outcome } = Preview::clone(&preview);

@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use design_system_cityloom::{Notice, NoticeTone};
 use leptos::prelude::*;
 use leptos::web_sys::{Element, Event, EventTarget, HtmlElement, HtmlSelectElement, KeyboardEvent, MediaQueryList, MouseEvent};
 use wasm_bindgen::prelude::*;
@@ -65,20 +66,28 @@ pub fn EditsClearedNotice(vm: Rc<ShellVm>) -> impl IntoView {
                 .edits_cleared()
                 .then(|| {
                     let i18n = vm.get_value().i18n();
-                    let dismiss = i18n.tr("shell-notice-dismiss", &Args::new());
+                    let (cleared, dismiss) = (i18n.tr("shell-edits-cleared", &Args::new()), i18n.tr("shell-notice-dismiss", &Args::new()));
                     view! {
-                        <p class="shell-notice" role="status">
-                            {i18n.tr("shell-edits-cleared", &Args::new())}
-                            <button
-                                type="button"
-                                on:click=move |_| {
-                                    vm.get_value().dismiss_edits_cleared();
-                                    focus_after_notice();
+                        <div class="shell-notice">
+                            <Notice
+                                tone=NoticeTone::Warning
+                                actions=move || {
+                                    view! {
+                                        <button
+                                            type="button"
+                                            on:click=move |_| {
+                                                vm.get_value().dismiss_edits_cleared();
+                                                focus_after_notice();
+                                            }
+                                        >
+                                            {dismiss}
+                                        </button>
+                                    }
                                 }
                             >
-                                {dismiss}
-                            </button>
-                        </p>
+                                {cleared}
+                            </Notice>
+                        </div>
                     }
                 })
         }}
@@ -238,14 +247,20 @@ pub fn ReadOnlyTag(i18n: Rc<I18n>) -> impl IntoView {
 
 /// What the pages of a copy of a shared design say under the top bar (#223): that the design was shared and how to
 /// change it, then that the copy was made (`ShellVm::fork_note`), and the fork (`ForkAction`). Not a live region: the
-/// fork's outcome is announced when it happens.
+/// fork's outcome is announced when it happens, so it is the shared notice's markup without its role.
 #[component]
 pub fn ForkNotice(vm: Rc<ShellVm>) -> impl IntoView {
     let note = StoredValue::new_local(vm.clone());
     view! {
         <div class="shell-notice fork-notice">
-            <p>{move || note.with_value(|v| v.fork_note())}</p>
-            <ForkAction vm=vm/>
+            <div class="notice">
+                <div class="notice__body">
+                    <p>{move || note.with_value(|v| v.fork_note())}</p>
+                </div>
+                <div class="notice__actions">
+                    <ForkAction vm=vm/>
+                </div>
+            </div>
         </div>
     }
 }

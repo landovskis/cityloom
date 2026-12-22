@@ -37,7 +37,7 @@ markup. They are in each slice's `tests.rs`: `account`, `archive`, `junction/vie
 `shell`, `standards`, `street/view`, `sync` and `timeline`.
 
 The shared controls' component tests are inline, in `crates/cityloom_ui/src/`: the `mod tests` of `radio.rs`,
-`stepper.rs`, `section.rs` and `confirm.rs`, with that crate's own `testing::html` (`testing.rs`).
+`stepper.rs` and `section.rs`, with that crate's own `testing::html` (`testing.rs`).
 `cargo test -p cityloom_ui` runs them.
 
 ## The wasm32 build check
@@ -127,8 +127,8 @@ The guards are tests about the code itself. They run with the host tests.
   another value in CityLoom, and on a figure of the table that no slice gives a value for.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
   roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`.
-- **`ui_guard.rs`** fails when a slice draws its own radio group, stepper, headed section of the details or question
-  instead of `cityloom_ui`'s.
+- **`ui_guard.rs`** fails when a slice draws its own radio group, stepper or headed section of the details instead of
+  `cityloom_ui`'s, or its own question instead of the design system's.
 - **`atlas_contract.rs`** holds the Atlas table (`shared::atlas::MEASURES`) as a contract: every measure it lists is
   built, nothing else is, and every measure is named in both languages.
 - **`shared/contrast.rs`** measures the colour tokens of the CSS against WCAG 1.4.3 (text) and 1.4.11 (the rest).

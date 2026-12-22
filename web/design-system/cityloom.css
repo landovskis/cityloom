@@ -197,6 +197,18 @@
   --nav-current-weight: 600;
 }
 
+/* The shared form fields, notice and confirm question (forge.css), CityLoom's way: 10px fields on the field line, already
+   a token above, a value that does not fit in amber, and notices on the washes at the control radius. */
+:root[data-brand='cityloom'] {
+  --field-radius: 10px;
+  --field-error: var(--warn);
+  --notice-radius: var(--r-ctl);
+  --notice-info-bg: var(--accent-wash);
+  --notice-info-line: var(--accent-line);
+  --notice-warning-bg: var(--warn-wash);
+  --notice-warning-line: var(--warn-line);
+}
+
 /* The shared loader (forge.css), CityLoom's way: a route finding its way through the blocks of a street plan. Blue only:
    amber means trouble here and green a pass. A design guess, not from the app. */
 :root[data-brand='cityloom'] {

@@ -240,6 +240,63 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--accent); }
 .card h3 { margin: 0 0 0.5rem; font-family: var(--font-display); font-weight: var(--weight-title); }
 .card p { margin: 0 0 1rem; color: var(--muted); }
 
+/* Form fields, notices and the confirm question. A brand restyles them only through these tokens, set on its own
+   :root[data-brand] block. Labels take the brand's label type. */
+:root {
+  --field-height: var(--touch);
+  --field-bg: var(--surface);
+  --field-line: var(--muted);          /* 3:1 on bg and surface: line is too faint for a control's edge */
+  --field-radius: var(--radius);
+  --field-error: var(--danger);
+  --notice-radius: var(--radius);
+  --notice-info-bg: color-mix(in srgb, var(--blue) 14%, var(--surface));
+  --notice-info-line: var(--blue);
+  --notice-info-text: var(--text);
+  --notice-warning-bg: color-mix(in srgb, var(--orange) 14%, var(--surface));
+  --notice-warning-line: var(--orange);
+  --notice-warning-text: var(--text);
+  --notice-error-bg: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  --notice-error-line: var(--danger);
+  --notice-error-text: var(--text);
+}
+
+/* div.form-field > label.form-field__label + input|select.form-field__control + p.form-field__hint + p.form-field__error.
+   The error's place stays on the page while empty (never display: none), so a screen reader hears it fill. */
+.form-field { display: flex; flex-direction: column; min-width: 0; }
+.form-field__label { margin: 0 0 0.4rem; font-family: var(--font-label); font-size: var(--text-label); font-weight: var(--weight-label); letter-spacing: var(--tracking-label); text-transform: var(--case-label); color: var(--text); }
+.form-field__control { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--field-height); padding: 0 0.75rem; background: var(--field-bg); color: var(--text); border: 1px solid var(--field-line); border-radius: var(--field-radius); font: inherit; }
+.form-field__control::placeholder { color: var(--muted); opacity: 1; }
+.form-field__control:disabled { opacity: 0.6; cursor: not-allowed; }
+/* The edge doubles, so an invalid field shows without colour too. */
+.form-field__control[aria-invalid='true'] { border-color: var(--field-error); box-shadow: inset 0 0 0 1px var(--field-error); }
+.form-field__hint, .form-field__error { margin: 0; font-size: 0.875rem; }
+.form-field__hint { margin-top: 0.4rem; color: var(--muted); }
+.form-field__error { color: var(--field-error); }
+.form-field__error:not(:empty) { margin-top: 0.4rem; }
+
+/* div.notice[role=status|alert] > div.notice__body + div.notice__actions. A plain p.notice works too. */
+.notice { margin: 0.5rem 0; padding: 0.5rem 1rem; background: var(--notice-info-bg); color: var(--notice-info-text); border: 1px solid var(--notice-info-line); border-radius: var(--notice-radius); }
+.notice--warning { background: var(--notice-warning-bg); color: var(--notice-warning-text); border-color: var(--notice-warning-line); }
+.notice--error { background: var(--notice-error-bg); color: var(--notice-error-text); border-color: var(--notice-error-line); }
+.notice:has(> .notice__actions) { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 1rem; }
+.notice__body { flex: 1 1 16rem; min-width: 0; }
+.notice__body > p { margin: 0; }
+.notice__body > p + p { margin-top: 0.5rem; }
+.notice__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* div.empty-state > .empty-state__heading + the reason + div.empty-state__actions */
+.empty-state { max-width: 56ch; padding: 1rem 0; color: var(--muted); }
+.empty-state > * { margin: 0; }
+.empty-state > * + * { margin-top: 0.75rem; }
+.empty-state__heading { font-family: var(--font-display); font-size: 1.125rem; font-weight: var(--weight-title); line-height: 1.3; color: var(--text); }
+.empty-state__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* div.confirm[role=group][aria-labelledby] > the question + div.confirm__actions, the safe answer first */
+.confirm { padding: 1rem; background: var(--notice-warning-bg); color: var(--notice-warning-text); border: 1px solid var(--notice-warning-line); border-radius: var(--notice-radius); }
+.confirm > * { margin: 0; }
+.confirm > * + * { margin-top: 0.75rem; }
+.confirm__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
 .tags { display: flex; flex-wrap: wrap; gap: 0.5rem; list-style: none; margin: 0; padding: 0; }
 .tag { font-family: var(--font-label); font-size: var(--text-label); padding: 0.15rem 0.6rem; background: var(--surface-2); color: var(--muted); border: 1px solid var(--line); border-radius: var(--radius); }
 

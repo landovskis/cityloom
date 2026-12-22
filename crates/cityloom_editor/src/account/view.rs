@@ -2,8 +2,8 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::{Confirm, RadioGroup, RadioOption};
-use design_system_cityloom::Loader;
+use cityloom_ui::{RadioGroup, RadioOption};
+use design_system_cityloom::{Confirm, ConfirmActions, Loader};
 use leptos::prelude::*;
 
 use crate::account::text::identity_text;
@@ -57,12 +57,14 @@ fn storage(vm: Vm) -> impl IntoView {
                             >
                                 <h3 id="h-stop">{move || tr(vm, "account-stop-heading")}</h3>
                                 <p id="stop-warning">{move || tr(vm, "account-stop-warning")}</p>
-                                <button type="button" id="stop-no" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_stop())>
-                                    {move || tr(vm, "account-stop-no")}
-                                </button>
-                                <button type="button" id="stop-yes" class="btn danger" on:click=move |_| vm.with_value(|v| v.confirm_stop())>
-                                    {move || tr(vm, "account-stop-yes")}
-                                </button>
+                                <ConfirmActions>
+                                    <button type="button" id="stop-no" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_stop())>
+                                        {move || tr(vm, "account-stop-no")}
+                                    </button>
+                                    <button type="button" id="stop-yes" class="btn danger" on:click=move |_| vm.with_value(|v| v.confirm_stop())>
+                                        {move || tr(vm, "account-stop-yes")}
+                                    </button>
+                                </ConfirmActions>
                             </Confirm>
                         }
                     })
@@ -166,12 +168,14 @@ fn delete(vm: Vm) -> impl IntoView {
                         >
                             <h3 id="h-confirm">{move || tr(vm, "account-delete-confirm-heading")}</h3>
                             <p id="delete-warning">{move || tr(vm, "account-delete-warning")}</p>
-                            <button type="button" id="delete-no" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_delete())>
-                                {move || tr(vm, "account-delete-no")}
-                            </button>
-                            <button type="button" class="btn danger" on:click=move |_| vm.with_value(|v| v.confirm_delete())>
-                                {move || tr(vm, "account-delete-yes")}
-                            </button>
+                            <ConfirmActions>
+                                <button type="button" id="delete-no" class="btn" on:click=move |_| vm.with_value(|v| v.cancel_delete())>
+                                    {move || tr(vm, "account-delete-no")}
+                                </button>
+                                <button type="button" class="btn danger" on:click=move |_| vm.with_value(|v| v.confirm_delete())>
+                                    {move || tr(vm, "account-delete-yes")}
+                                </button>
+                            </ConfirmActions>
                         </Confirm>
                     }
                         .into_any()
