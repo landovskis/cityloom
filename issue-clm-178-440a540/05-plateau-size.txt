@@ -1,0 +1,10 @@
+$ cargo run -q -p citymodel_builder --release -- fixture tests/e2e/fixtures/plateau.osm.pbf plateau13.json
+$ python3 measure.py plateau13.json   # compact JSON bytes; baseline origin/main (importer 12): 200,808
+network tile: 236,140 bytes (+17.6% on 200,808)
+ways table: 93 ways, 24,358 bytes (+12.1%)
+ways the roads use: 93 ; all in the table: True ; table holds only those (no tracks here): True
+lanes: 1013 ; lanes naming no way (other than medians): 0
+every lane index within its road's provenance: True
+example road of 2 ways: Rue Saint-Dominique [62417125, 961277245]
+  its zones' lanes' ways: [[[1], [1], [1], [1], [1], [], [0], [0], [0], [0], [0]]]
+example kept way: {"id": 4889437, "version": 0, "tags": {"cycleway": "lane", "hgv": "delivery", "highway": "tertiary", "lanes": "2", "lcn": "yes", "lit": "yes", "maxspeed": "30", "name": "Avenue Laurier Ouest", "oneway:bicycle": "no", "sidewalk:both": "separate", "surface": "asphalt"}}

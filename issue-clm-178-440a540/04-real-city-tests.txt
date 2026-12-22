@@ -1,0 +1,16 @@
+$ cargo test -p citymodel_builder --test importer real_city:: clip_agrees::
+test real_city::a_meeting_that_can_be_drawn_only_once_its_corners_are_tuned_is_still_a_junction ... ok
+test real_city::two_way_track::a_record_made_with_the_track_one_way_applies_to_the_street_when_it_is_two_way ... ok
+test clip_agrees::the_whole_kreuzbergs_frame_holds_the_areas_centre ... ok
+test real_city::a_real_neighbourhood_becomes_a_city_whose_places_can_all_be_opened ... ok
+test real_city::kept::every_place_of_the_default_area_has_a_key_no_other_place_shares ... ok
+test real_city::a_montreal_neighbourhood_opens_and_most_of_its_meetings_of_streets_are_junctions ... ok
+test real_city::no_street_of_the_montreal_extract_has_planting_the_data_does_not_show ... ok
+test real_city::no_street_of_the_montreal_extract_has_a_median_that_came_from_a_buffer ... ok
+test real_city::the_meetings_kept_as_junctions_are_the_same_as_when_corners_were_tuned_while_the_city_was_built ... ok
+test real_city::every_street_of_the_montreal_extract_that_changed_width_with_the_buffers_is_found_by_the_width_it_had ... ok
+test real_city::kept::every_street_and_junction_of_the_default_area_edited_and_opened_again_keeps_its_edit ... ok
+test clip_agrees::a_cut_that_drops_places_does_not_meet_the_criterion ... ok
+test real_city::kept::edits_follow_their_places_into_shifted_areas_and_never_onto_another_place ... ok
+test clip_agrees::clipping_the_whole_plateau_gives_the_places_the_clipped_import_gives ... ok
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 68 filtered out; finished in 9.45s

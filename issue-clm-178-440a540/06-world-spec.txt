@@ -1,0 +1,10 @@
+$ grep -n "IMPORTER =" tests/e2e/tests/world.spec.ts
+54:  const IMPORTER = "+i13";
+$ E2E_PORT=8193 just e2e tests/world.spec.ts
+Running 5 tests using 5 workers
+  ✓  3 [ui] › tests/world.spec.ts:23:1 › what is kept for the area is kept under its own keys (1.8s)
+  ✓  4 [ui] › tests/world.spec.ts:6:1 › the map opens on the default area, made of its real streets (1.8s)
+  ✓  2 [ui] › tests/world.spec.ts:71:1 › while the streets of the area are got the page says so with the loader, which goes once it has them (2.1s)
+  ✓  1 [ui] › tests/world.spec.ts:14:1 › a junction of the area opens in the junction editor and a street in the street editor (2.3s)
+  ✓  5 [ui] › tests/world.spec.ts:34:1 › an area is made again when the checksum of its tile changes, and not otherwise (2.7s)
+  5 passed (4.2s)
