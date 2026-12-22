@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use crate::shared::ports::Storage;
 use crate::shared::said::Arg;
 use crate::standards::model::{Active, Refusal, Standards};
+pub use crate::standards::shipped::for_province;
 use crate::standards::shipped::shipped;
 use crate::sync::model::{Kind, STANDARDS_RECORD, mark};
 

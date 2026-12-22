@@ -203,9 +203,16 @@ impl ProjectStore {
 
     /// Keeps a new project in the metropolitan area `metro`, and marks it for the sync. The record names the place in
     /// it that the project's map opens on (`Metro::start`), as an area query, the form every build reads; the
-    /// metropolitan area is the one that holds it (`place::area::metro_of`), and nothing changes it later.
+    /// metropolitan area is the one that holds it (`place::area::metro_of`), and nothing changes it later. Where
+    /// CityLoom comes with a standards profile for the metro's province (`standards::shipped::for_province`: Québec
+    /// (MTQ) in Quebec), the project starts on it (CLM-113); a refused write of it leaves the project following the
+    /// browser's choice.
     pub fn create_in(&self, name: &str, metro: &Metro) -> Result<Project, Refused> {
-        self.create_at(name, &metro.start().to_query())
+        let project = self.create_at(name, &metro.start().to_query())?;
+        if let Some(profile) = per_project::for_province(metro.province) {
+            let _ = per_project::keep(&ScopedStorage::new(self.storage.clone(), &project.id), &per_project::Kept::Shipped(profile.id.to_string()));
+        }
+        Ok(project)
     }
 
     /// Keeps a new project whose map opens on `area` (an area query, kept as it is), and marks it for the sync.

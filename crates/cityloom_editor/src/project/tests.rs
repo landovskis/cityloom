@@ -2298,3 +2298,62 @@ fn deleting_a_project_tombstones_its_standards_record() {
     assert!(entry.deleted && entry.pending);
     assert_eq!(root.recall(&format!("cityloom-project-standards@{}", p.id)).as_deref().filter(|t| !t.is_empty()), None);
 }
+
+mod profile_at_creation {
+    use std::rc::Rc;
+
+    use crate::place::area::{MONTREAL, metro};
+    use crate::project::copies;
+    use crate::project::store::ProjectStore;
+    use crate::shared::ports::{MemoryStorage, Storage};
+    use crate::shared::scoped::ScopedStorage;
+    use crate::standards::per_project::{Kept, Read, document, read};
+
+    fn root() -> Rc<dyn Storage> {
+        Rc::new(MemoryStorage::default())
+    }
+
+    fn kept(root: &Rc<dyn Storage>, id: &str) -> Read {
+        read(&ScopedStorage::new(root.clone(), id))
+    }
+
+    #[test]
+    fn a_project_made_in_quebec_starts_on_quebec() {
+        let root = root();
+        let p = ProjectStore::new(root.clone()).create_in("Plateau", metro(MONTREAL).unwrap()).unwrap();
+        assert_eq!(kept(&root, &p.id), Read::Kept(Kept::Shipped("qc-mtq".into())));
+        let crate::sync::model::Loaded::Current(doc) = crate::sync::model::load(&*root) else { panic!("a sync document") };
+        assert!(doc.records.get(&format!("standards/{}:current", p.id)).is_some_and(|e| e.pending), "it travels with the project");
+    }
+
+    #[test]
+    fn create_at_keeps_no_profile() {
+        let root = root();
+        let p = ProjectStore::new(root.clone()).create_at("Somewhere", &metro(MONTREAL).unwrap().start().to_query()).unwrap();
+        assert_eq!(kept(&root, &p.id), Read::Legacy);
+    }
+
+    #[test]
+    fn the_placeholder_project_is_legacy() {
+        let root = root();
+        assert!(ProjectStore::new(root.clone()).ensure("p7"));
+        assert_eq!(kept(&root, "p7"), Read::Legacy);
+    }
+
+    #[test]
+    fn a_fork_keeps_the_shared_profile() {
+        let root = root();
+        let profile = document(&Kept::Builtin).to_string();
+        let id = copies::keep(&root, "tok", "Shared", &metro(MONTREAL).unwrap().start().to_query(), &[(crate::standards::per_project::KEY, profile.as_str())])
+            .unwrap();
+        let forked = copies::fork(&root, &id).unwrap();
+        assert_eq!(kept(&root, &forked.id), Read::Kept(Kept::Builtin));
+    }
+
+    #[test]
+    fn montreal_is_in_quebec_and_quebec_ships_a_profile() {
+        assert_eq!(metro(MONTREAL).unwrap().province, "QC");
+        assert_eq!(crate::standards::shipped::for_province("QC").map(|s| s.id), Some("qc-mtq"));
+        assert!(crate::standards::shipped::for_province("ON").is_none());
+    }
+}

@@ -1333,6 +1333,9 @@ fn opting_in_uploads_all_local_projects() {
     let mut want = vec![
         format!("project/{}", a.id),
         format!("project/{}", b.id),
+        // each new project starts on Québec (MTQ), and its profile travels with it (CLM-113)
+        format!("standards/{}:current", a.id),
+        format!("standards/{}:current", b.id),
         format!("street/{}:{ka}", a.id),
         format!("street/{}:{kb}", b.id),
         format!("street/{kf}"),

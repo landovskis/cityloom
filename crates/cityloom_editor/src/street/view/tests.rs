@@ -277,6 +277,8 @@ fn bendville_in_p1(path: &str) -> crate::shared::ports::TestPorts {
     let projects = crate::project::ProjectStore::new(t.ports.storage.clone());
     let p = projects.create("Bendville").unwrap();
     assert_eq!(p.id, "p1");
+    // A project from before CLM-113, checked by the built-in figures: Québec's would refuse the narrowing below.
+    t.storage.forget("cityloom-project-standards@p1");
     assert!(projects.put_raw(crate::project::model::Project { area: crate::restriction::fixtures::bendville().to_query(), ..p }));
     crate::restriction::fixtures::bent_store(crate::shared::scoped::in_project(t.ports.clone(), "p1").storage);
     *t.page.path.borrow_mut() = path.into();
