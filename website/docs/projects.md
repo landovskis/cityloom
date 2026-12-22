@@ -54,5 +54,5 @@ Work an older CityLoom stored on the server belongs to the first project.
 ## The design archive
 
 **Export design** on the Account page saves the work of the project you opened last. **Import design** adds the work of
-an archive to that project. The archive carries the project's presentation too; where this device already has a
+an archive to that project. The archive carries the project's presentation and its photos too (the file can be up to 10 MB; a photo that is not on the device is not in it, and the page says so, as it does for one an import could not bring); where this device already has a
 different one, it follows the same choice as the places that differ: **Keep mine** or **Use the archive's**.

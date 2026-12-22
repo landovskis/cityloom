@@ -3,9 +3,16 @@
 //! carries (`share.html#<token>`, the root ports): it fetches the share with no account, checks it whole, keeps it as a
 //! copy (`project::copies`, never synced) and goes to its map, read-only. The views bind to these and decide nothing.
 
+use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 
 use leptos::prelude::*;
+
+use crate::presentation::model::named_photos;
+use crate::presentation::store::PresentationStore;
+use crate::project::copies;
+use crate::shared::ports::{Photo, PhotoStore, put_photos, remove_photo_keys};
+use crate::shared::project_id::{FIRST, photo_key};
 
 use crate::share::model::{self, ShareError, valid_token};
 use crate::share::store::{Made, ShareStore};
@@ -39,7 +46,7 @@ pub enum Account {
 /// What the last command did, as data: the words follow a language switch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    Created { expires_at: String },
+    Created { expires_at: String, photos_left_out: usize },
     Deleted,
     Failed(ShareError),
 }
@@ -169,7 +176,15 @@ impl ShareVm {
     fn outcome_words(&self, outcome: &Outcome, now: bool) -> String {
         let tr = |key: &str, args: &Args| if now { self.i18n.tr_now(key, args) } else { self.i18n.tr(key, args) };
         match outcome {
-            Outcome::Created { expires_at } => tr("share-created", &Args::new().str("date", date_text(&self.i18n, expires_at))),
+            Outcome::Created { expires_at, photos_left_out } => {
+                let created = tr("share-created", &Args::new().str("date", date_text(&self.i18n, expires_at)));
+                if *photos_left_out == 0 {
+                    return created;
+                }
+                let megabytes = (model::MAX_BYTES / (1024 * 1024)) as i64;
+                let args = Args::new().num("count", *photos_left_out as i64).num("megabytes", megabytes);
+                format!("{created} {}", tr("share-photos-left-out", &args))
+            }
             Outcome::Deleted => tr("share-deleted", &Args::new()),
             Outcome::Failed(e) => say_now(&self.i18n, Units::Metres, &e.said()),
         }
@@ -232,15 +247,40 @@ impl ShareVm {
             Account::SignedOut => return self.done(Outcome::Failed(ShareError::SignedOut)),
             Account::SignedIn | Account::Unchecked => {}
         }
-        let now = stamp(self.ports.storage.now_ms());
-        let body = match model::compose(&self.ports.storage, &self.context.project_name, &self.context.project_area, &self.context.app_version, &now) {
-            Ok(body) => body,
-            Err(e) => return self.done(Outcome::Failed(e)),
-        };
         self.busy.set(true);
+        let project = self.ports.storage.project().unwrap_or_else(|| FIRST.to_string());
+        let presentation = PresentationStore::new(self.ports.storage.clone()).raw();
+        let ids = presentation.as_ref().map(named_photos).unwrap_or_default();
+        if ids.is_empty() {
+            return self.send(Vec::new());
+        }
+        let keys = ids.iter().map(|id| photo_key(&project, id)).collect();
+        let me: Weak<ShareVm> = Rc::downgrade(self);
+        self.ports.photos.get_many(
+            keys,
+            Box::new(move |found| {
+                let Some(vm) = me.upgrade() else { return };
+                let prefix = photo_key(&project, "").len();
+                vm.send(found.into_iter().map(|(key, photo)| (key[prefix..].to_string(), photo)).collect());
+            }),
+        );
+    }
+
+    /// Composes the share with the `photos` read for it and asks the server to keep it.
+    fn send(self: &Rc<Self>, photos: Vec<(String, Photo)>) {
+        let now = stamp(self.ports.storage.now_ms());
+        let context = &self.context;
+        let composed = match model::compose(&self.ports.storage, &context.project_name, &context.project_area, &context.app_version, &now, &photos) {
+            Ok(composed) => composed,
+            Err(e) => {
+                self.busy.set(false);
+                return self.done(Outcome::Failed(e));
+            }
+        };
+        let photos_left_out = composed.photos_left_out;
         let me: Weak<ShareVm> = Rc::downgrade(self);
         self.ports.share.create(
-            body,
+            composed.text,
             Box::new(move |answer| {
                 let Some(vm) = me.upgrade() else { return };
                 vm.busy.set(false);
@@ -248,7 +288,7 @@ impl ShareVm {
                     Ok(made) => {
                         vm.store.add(Made { token: made.token.clone(), created_at: now, expires_at: made.expires_at.clone() });
                         vm.version.update(|v| *v = v.wrapping_add(1));
-                        vm.done(Outcome::Created { expires_at: made.expires_at });
+                        vm.done(Outcome::Created { expires_at: made.expires_at, photos_left_out });
                         vm.ask_focus(Focus::Link(made.token));
                     }
                     Err(failure) => {
@@ -343,6 +383,8 @@ impl ShareVm {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Opening {
     Working,
+    /// The copy is kept without this many of its photos, which the browser did not take: the page stays to say so.
+    PhotosLost(usize),
     Failed(ShareError),
 }
 
@@ -350,12 +392,14 @@ pub struct OpenVm {
     ports: Ports,
     i18n: Rc<I18n>,
     state: ArcRwSignal<Opening>,
+    /// The copy's address, once kept.
+    copy: RefCell<Option<String>>,
 }
 
 impl OpenVm {
     /// Opening the link of a page whose ports are the root's (the page is in no project).
     pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<OpenVm> {
-        Rc::new(OpenVm { ports, i18n, state: ArcRwSignal::new(Opening::Working) })
+        Rc::new(OpenVm { ports, i18n, state: ArcRwSignal::new(Opening::Working), copy: RefCell::new(None) })
     }
 
     /// The message `key`, for a view (tracked).
@@ -371,7 +415,16 @@ impl OpenVm {
     pub fn message(&self) -> String {
         match self.state.get() {
             Opening::Working => self.word("share-opening"),
+            Opening::PhotosLost(n) => self.i18n.tr("share-open-photos-lost", &Args::new().num("count", n as i64)),
             Opening::Failed(e) => say(&self.i18n, Units::Metres, &e.said_opening()),
+        }
+    }
+
+    /// The copy's address, where the page stays to say something before going to it; tracked.
+    pub fn copy_href(&self) -> Option<String> {
+        match self.state.get() {
+            Opening::PhotosLost(_) => self.copy.borrow().clone(),
+            Opening::Working | Opening::Failed(_) => None,
         }
     }
 
@@ -393,19 +446,75 @@ impl OpenVm {
             Box::new(move |answer| {
                 let Some(vm) = me.upgrade() else { return };
                 match answer.map_err(ShareError::from).and_then(|text| model::parse_and_validate(&text)) {
-                    Ok(shared) => vm.keep(&kept_token, &shared),
+                    Ok(shared) => vm.keep(kept_token.clone(), shared),
                     Err(e) => vm.fail(e),
                 }
             }),
         );
     }
 
-    fn keep(&self, token: &str, shared: &model::Shared) {
+    /// Keeps the share as the copy of the link `token`: its photos first, then its documents. A copy's photos are
+    /// written and removed here only (its pages open it to read).
+    fn keep(self: &Rc<Self>, token: String, mut shared: model::Shared) {
+        let id = copies::id_for(&self.ports.storage, &token);
+        let photos = shared.photos.iter().map(|(photo, body)| (photo_key(&id, photo), body.clone())).collect();
+        let me = self.clone();
+        put_photos(
+            self.ports.photos.clone(),
+            photos,
+            Box::new(move |failed| {
+                let prefix = photo_key(&id, "").len();
+                let lost: Vec<String> = failed.iter().map(|key| key[prefix..].to_string()).collect();
+                shared.drop_photos(&lost);
+                me.write_copy(&id, &token, &shared, lost.len());
+            }),
+        );
+    }
+
+    /// Writes the documents of the copy `id`, removes the photos nothing keeps any more, and goes to its map.
+    fn write_copy(self: &Rc<Self>, id: &str, token: &str, shared: &model::Shared, lost: usize) {
+        let before = copies::list(&*self.ports.storage);
         let documents = shared.documents();
         let documents: Vec<(&str, &str)> = documents.iter().map(|(key, text)| (*key, text.as_str())).collect();
-        match crate::project::copies::keep(&self.ports.storage, token, &shared.name, &shared.area, &documents) {
-            Ok(id) => self.ports.navigator.replace(&format!("map.html?project={id}&{}", crate::shared::project_id::VIEW)),
-            Err(_) => self.fail(ShareError::Storage),
-        }
+        let kept = copies::keep_as(&self.ports.storage, id, token, &shared.name, &shared.area, &documents);
+        let after = copies::list(&*self.ports.storage);
+        // The copies that went to make room, and this one where it was not kept, lose every photo; a copy replaced
+        // loses those the link no longer carries.
+        let mut gone: Vec<(String, Vec<String>)> =
+            before.into_iter().filter(|c| c.id != id && !after.iter().any(|a| a.id == c.id)).map(|c| (c.id, Vec::new())).collect();
+        let keep = if kept.is_ok() { shared.photos.keys().map(|photo| photo_key(id, photo)).collect() } else { Vec::new() };
+        gone.push((id.to_string(), keep));
+        let me = self.clone();
+        let copy = id.to_string();
+        remove_photos_of(
+            self.ports.photos.clone(),
+            gone,
+            Box::new(move || match kept {
+                Err(_) => me.fail(ShareError::Storage),
+                Ok(_) => {
+                    let href = format!("map.html?project={copy}&{}", crate::shared::project_id::VIEW);
+                    if lost == 0 {
+                        return me.ports.navigator.replace(&href);
+                    }
+                    *me.copy.borrow_mut() = Some(href);
+                    me.ports.announcer.say(&me.i18n.tr_now("share-open-photos-lost", &Args::new().num("count", lost as i64)));
+                    me.state.set(Opening::PhotosLost(lost));
+                }
+            }),
+        );
     }
+}
+
+/// Removes, for each project of `gone`, its photos but those listed with it, then calls `done`: the page leaves only
+/// once they are removed.
+fn remove_photos_of(store: Rc<dyn PhotoStore>, mut gone: Vec<(String, Vec<String>)>, done: Box<dyn FnOnce()>) {
+    let Some((project, keep)) = gone.pop() else { return done() };
+    let next = store.clone();
+    store.keys(
+        &photo_key(&project, ""),
+        Box::new(move |keys| {
+            let stale = keys.into_iter().filter(|key| !keep.contains(key)).collect();
+            remove_photo_keys(next.clone(), stale, Box::new(move || remove_photos_of(next, gone, done)));
+        }),
+    );
 }

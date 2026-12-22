@@ -1542,3 +1542,19 @@ fn the_sweep_looks_up_a_project_s_photo_under_its_own_key() {
     PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(|| None)).shown();
     assert_eq!(kept_photos(&t), ["p1:p-held"]);
 }
+
+#[test]
+fn a_shared_copy_says_a_photo_it_lacks_was_not_carried_by_its_link() {
+    for (locale, copy_words, own_words) in
+        [(Locale::En, "not carried by this link", "not on this device"), (Locale::FrCa, "non transmise par ce lien", "absente de cet appareil")]
+    {
+        let t = test_ports_full();
+        let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", "q", &[]).unwrap();
+        for (id, words) in [(copy.as_str(), copy_words), ("p1", own_words)] {
+            let mut ports = t.ports.clone();
+            ports.storage = Rc::new(ScopedStorage::new(t.ports.storage.clone(), id));
+            let vm = PanelVm::new(ports, crate::i18n_for(locale), Rc::new(|| None));
+            assert_eq!(vm.missing_photo(), words, "{id}");
+        }
+    }
+}

@@ -2313,3 +2313,67 @@ fn a_photo_removed_and_sent_while_the_store_was_taking_it_is_not_brought_back_by
     assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| e.deleted && e.rev == 2), "the older record is not adopted over it");
     assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
 }
+
+// ---- photos a design came without (CLM-125) ----
+
+/// A device that opens the share `text` and makes the copy its own: the new project's photos are all it was given.
+fn open_and_fork(d: &Device, text: String) {
+    use crate::shared::ports::{FakePage, FakeShare, ShareReply};
+    let token = "A".repeat(43);
+    let (share, page) = (Rc::new(FakeShare::default()), Rc::new(FakePage::default()));
+    *page.fragment.borrow_mut() = Some(token);
+    let mut ports = d.ports.clone();
+    ports.share = share.clone();
+    ports.page = page;
+    let open = crate::share::vm::OpenVm::new(ports, crate::i18n_for(Locale::En));
+    open.start();
+    assert!(share.answer(ShareReply::Opened(Ok(text))));
+    assert_eq!(open.message(), "Opening the shared design…");
+    let copy = crate::project::copies::list(&*d.ports.storage)[0].id.clone();
+    crate::project::copies::fork(&d.ports.storage, &d.ports.photos, &copy, Box::new(|forked| assert_eq!(forked.unwrap().photos_lost, 3)));
+}
+
+fn five_photo_presentation() -> Value {
+    json!({"version": 1, "title": "Rachel", "steps": [
+        {"place": "w1", "photos": ["p-1", "p-2", "p-3"]}, {"place": "w2", "photos": ["p-4", "p-5"]}]})
+}
+
+fn pending_names(storage: &MemoryStorage) -> Vec<String> {
+    model::open(storage).unwrap().records.into_iter().filter(|(_, e)| e.pending).map(|(name, _)| name).collect()
+}
+
+#[test]
+fn a_share_with_more_photos_than_fit_edited_as_a_copy_reaches_synced() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, _) = photo_device(&server, T0);
+    let maker: Rc<dyn Storage> = Rc::new(MemoryStorage::default());
+    maker.remember(crate::presentation::store::PRESENTATION_KEY, &five_photo_presentation().to_string());
+    let all: Vec<(String, Photo)> =
+        (1..=5).map(|n| (format!("p-{n}"), Photo { bytes: vec![1; crate::shared::photo_plan::MAX_PHOTO_BYTES], ..shot(&format!("p-{n}")) })).collect();
+    let area = crate::place::area::default_area().to_query();
+    let composed = crate::share::model::compose(&maker, "Plateau", &area, "1", "x", &all).unwrap();
+    assert_eq!(composed.photos_left_out, 3);
+    open_and_fork(&d, composed.text);
+    d.vm.known(&ada());
+    assert_eq!(pending_names(&d.storage), Vec::<String>::new(), "no photo waits that can never come");
+    assert_eq!(server.live().iter().filter(|name| name.starts_with("photo/")).count(), 2);
+    assert_eq!(d.vm.status(), Status::Synced);
+}
+
+#[test]
+fn an_archive_that_lacks_a_photo_reaches_synced() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, _) = photo_device(&server, T0);
+    let archive = json!({"kind": "cityloom-design", "format_version": 1, "presentation": five_photo_presentation(),
+        "photos": {"p-2": {"alt": "A crossing", "mime": "image/jpeg", "data": SHOT64}}});
+    // The pages give the archive the project's storage, here the first one's.
+    let mut ports = d.ports.clone();
+    ports.storage = first(&d.ports.storage);
+    crate::archive::vm::ArchiveVm::new(ports, crate::i18n_for(Locale::En)).import_text(&archive.to_string());
+    d.vm.known(&ada());
+    assert_eq!(pending_names(&d.storage), Vec::<String>::new());
+    assert_eq!(server.live(), ["photo/p-2", "presentation/current"]);
+    assert_eq!(d.vm.status(), Status::Synced);
+}

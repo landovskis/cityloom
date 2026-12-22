@@ -223,7 +223,7 @@ fn photo(vm: Vm, pid: String, row: Signal<Option<StepRow>>) -> impl IntoView {
     let name = move || {
         row.get().map(|r| {
             let p = r.photos.iter().position(|id| *id == own).unwrap_or_default();
-            let alt = read.get().flatten().map_or_else(|| word(vm, "presentation-photo-missing"), |photo| photo.alt.clone());
+            let alt = read.get().flatten().map_or_else(|| vm.with_value(|v| v.missing_photo()), |photo| photo.alt.clone());
             vm.with_value(|v| v.photo_named(p, r.index, &r.place_name, &alt))
         })
     };
@@ -233,7 +233,7 @@ fn photo(vm: Vm, pid: String, row: Signal<Option<StepRow>>) -> impl IntoView {
             {move || {
                 read.get().map(|photo| match photo {
                     Some(photo) => picture(vm, &photo).into_any(),
-                    None => view! { <p class="hint">{move || word(vm, "presentation-photo-missing")}</p> }.into_any(),
+                    None => view! { <p class="hint">{move || vm.with_value(|v| v.missing_photo())}</p> }.into_any(),
                 })
             }}
             <button

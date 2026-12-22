@@ -4,7 +4,7 @@ share-page-title = CityLoom share
 share-skip = Skip to sharing
 share-heading = Share { $project }
 share-back = Back to the map
-share-intro = A share link lets anyone who has it see this project as it is now, read-only and with no account: its streets, junctions, area rules and presentation. Changes you make later are not in it.
+share-intro = A share link lets anyone who has it see this project as it is now, read-only and with no account: its streets, junctions, area rules and presentation, with its photos. Changes you make later are not in it.
 share-retention = The server keeps each shared copy for { $days } days, then deletes it, and its link then says it has expired. You can delete a link sooner here, and deleting your account deletes them all.
 share-create = Create a share link
 share-links-heading = Links made on this device
@@ -52,6 +52,11 @@ share-date = { $month ->
    *[12] December
 } { $day }, { $year }
 share-created = Share link created. It works until { $date }.
+# Said after share-created where the link does not carry every photo of the presentation.
+share-photos-left-out = { $count ->
+    [one] 1 photo is not in this link. A link holds at most { $megabytes } MB, and only the photos kept on this device.
+   *[other] { $count } photos are not in this link. A link holds at most { $megabytes } MB, and only the photos kept on this device.
+}
 share-copied = Link copied.
 share-copy-failed = The link could not be copied. Select it and copy it yourself.
 share-deleted = Share link deleted. Anyone who opens it is told it was deleted.
@@ -59,6 +64,12 @@ share-deleted = Share link deleted. Anyone who opens it is told it was deleted.
 share-open-heading = Shared design
 share-opening = Opening the shared design…
 share-open-projects = Go to your projects
+# The copy is kept, but the browser did not take some of its photos.
+share-open-photos-lost = { $count ->
+    [one] The shared design is open, but this browser could not keep 1 of its photos.
+   *[other] The shared design is open, but this browser could not keep { $count } of its photos.
+}
+share-open-continue = Open the shared design
 # Why a link could not be opened, where making or deleting a link says it otherwise: nothing was kept.
 share-open-error-network = The server could not be reached. Check your connection and try again. Nothing was kept on this device.
 share-open-error-unavailable = The server that keeps shared designs cannot answer now. Try again later. Nothing was kept on this device.

@@ -15,10 +15,12 @@ use std::rc::Rc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::presentation::model::{keep_photos, named_photos};
+use crate::presentation::store::PRESENTATION_KEY;
 use crate::project::model::{Project, Refused};
 use crate::project::store::ProjectStore;
-use crate::shared::ports::Storage;
-use crate::shared::project_id::valid;
+use crate::shared::ports::{Photo, PhotoStore, Storage, put_photos, remove_photo_keys};
+use crate::shared::project_id::{photo_key, valid};
 use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
 
 /// Where the copies are listed.
@@ -113,8 +115,20 @@ fn size_of(storage: &Rc<dyn Storage>, id: &str) -> usize {
 /// storage. Nothing is marked. Where the copy cannot be kept, what was written of it is blanked and it is not listed
 /// (`Unusable`), a replaced copy gone with it: every copy can be opened again from its link. Returns the copy's id.
 pub fn keep(storage: &Rc<dyn Storage>, token: &str, name: &str, area: &str, documents: &[(&str, &str)]) -> Result<String, Refused> {
+    keep_as(storage, &id_for(storage, token), token, name, area, documents)
+}
+
+/// The id the copy of the link `token` is to have: the one it has, else a new one. For a caller that keeps the copy's
+/// photos before its documents (`keep_as`).
+pub fn id_for(storage: &Rc<dyn Storage>, token: &str) -> String {
     let copies = list(&**storage);
-    let id = copies.iter().find(|c| c.token == token).map(|c| c.id.clone()).unwrap_or_else(|| fresh_id(storage, &copies));
+    copies.iter().find(|c| c.token == token).map(|c| c.id.clone()).unwrap_or_else(|| fresh_id(storage, &copies))
+}
+
+/// `keep` under the id `id_for` gave.
+pub fn keep_as(storage: &Rc<dyn Storage>, id: &str, token: &str, name: &str, area: &str, documents: &[(&str, &str)]) -> Result<String, Refused> {
+    let copies = list(&**storage);
+    let id = id.to_string();
     blank(storage, &id);
     // The budget, newest first: once a copy does not fit, it and every older one go.
     let mut total: usize = documents.iter().map(|(_, text)| text.len()).sum();
@@ -176,15 +190,80 @@ pub enum Unforked {
     Newer,
 }
 
+/// A copy made one of the person's projects.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Forked {
+    pub project: Project,
+    /// How many photos the copy's presentation names that the new project did not receive.
+    pub photos_lost: usize,
+}
+
 /// Makes the copy `id` of a shared design one of the person's projects, to edit (#223): a new project, listed, with
 /// the copy's name and area and a copy of its design, marked for the sync with each of its places as the person's own
-/// work. The copy stays as it was shared, still a copy (its link opens it again, and replaces it, never the fork).
+/// work. Its photos are copied first, then the presentation that names them; one the copy does not have (its link did not
+/// carry it) or the browser does not keep is no longer named, and counted (`Forked::photos_lost`): the new project's
+/// sync would otherwise wait for it for good. The copy stays as it was shared, still a copy (its link opens it again,
+/// and replaces it, never the fork).
 /// Where it cannot be made (`Unforked`), nothing of it is left listed. Takes the root storage.
-pub fn fork(storage: &Rc<dyn Storage>, id: &str) -> Result<Project, Unforked> {
+pub fn fork(storage: &Rc<dyn Storage>, photos: &Rc<dyn PhotoStore>, id: &str, done: Box<dyn FnOnce(Result<Forked, Unforked>)>) {
+    let (project, presentation) = match fork_design(storage, id) {
+        Ok(forked) => forked,
+        Err(refused) => return done(Err(refused)),
+    };
+    let (storage, store, new) = (storage.clone(), photos.clone(), project.id.clone());
+    let finish =
+        move |lost: usize, presentation: Option<String>, kept: Vec<String>, done: Box<dyn FnOnce(Result<Forked, Unforked>)>, store: Rc<dyn PhotoStore>| {
+            let forked = ScopedStorage::new(storage.clone(), &project.id);
+            if presentation.is_some_and(|text| !forked.remember(PRESENTATION_KEY, &text)) {
+                ProjectStore::new(storage.clone()).delete(&project.id);
+                return remove_photo_keys(store, kept, Box::new(move || done(Err(Unforked::NotKept))));
+            }
+            let records = crate::project::store::records(&storage, &project.id);
+            crate::sync::model::mark_all(&forked, &records, false);
+            done(Ok(Forked { project, photos_lost: lost }));
+        };
+    // A presentation that is not JSON names nothing this build can find: it travels as it is.
+    let Some((text, mut document)) = presentation.map(|text| {
+        let document = serde_json::from_str::<Value>(&text).unwrap_or(Value::Null);
+        (text, document)
+    }) else {
+        return finish(0, None, Vec::new(), done, store);
+    };
+    let named = named_photos(&document);
+    if named.is_empty() {
+        return finish(0, Some(text), Vec::new(), done, store);
+    }
+    let (copy, from) = (id.to_string(), named.iter().map(|photo| photo_key(id, photo)).collect());
+    let reader = store.clone();
+    reader.get_many(
+        from,
+        Box::new(move |found| {
+            // Each as the new project keeps it.
+            let found: Vec<(String, Photo)> = found.into_iter().map(|(key, photo)| (photo_key(&new, &key[photo_key(&copy, "").len()..]), photo)).collect();
+            let keys: Vec<String> = found.iter().map(|(key, _)| key.clone()).collect();
+            put_photos(
+                store.clone(),
+                found,
+                Box::new(move |failed| {
+                    let kept: Vec<String> = keys.into_iter().filter(|key| !failed.contains(key)).collect();
+                    let lost = keep_photos(&mut document, |photo| kept.contains(&photo_key(&new, photo)));
+                    // Word for word where nothing was lost.
+                    let text = if lost == 0 { text } else { document.to_string() };
+                    finish(lost, Some(text), kept, done, store);
+                }),
+            );
+        }),
+    );
+}
+
+/// The new project of a fork with its streets, junctions and rules, and the copy's presentation, which is written once
+/// its photos are.
+fn fork_design(storage: &Rc<dyn Storage>, id: &str) -> Result<(Project, Option<String>), Unforked> {
     let copy = list(&**storage).into_iter().find(|c| c.id == id).ok_or(Unforked::Gone)?;
     let shared = ScopedStorage::new(storage.clone(), id);
-    let documents: Vec<(&str, String)> =
+    let mut documents: Vec<(&str, String)> =
         FORKED_KEYS.iter().filter_map(|key| shared.recall(key).filter(|text| !text.is_empty()).map(|text| (*key, text))).collect();
+    let presentation = documents.iter().position(|(key, _)| *key == PRESENTATION_KEY).map(|at| documents.remove(at).1);
     let store = ProjectStore::new(storage.clone());
     if store.is_newer() {
         return Err(Unforked::Newer);
@@ -195,9 +274,7 @@ pub fn fork(storage: &Rc<dyn Storage>, id: &str) -> Result<Project, Unforked> {
         store.delete(&project.id);
         return Err(Unforked::NotKept);
     }
-    let records = crate::project::store::records(storage, &project.id);
-    crate::sync::model::mark_all(&forked, &records, false);
-    Ok(project)
+    Ok((project, presentation))
 }
 
 #[cfg(test)]
@@ -319,6 +396,15 @@ mod tests {
         draft.to_json()
     }
 
+    /// `fork` over a photo store that answers at once.
+    fn forked_now(storage: &Rc<dyn Storage>, id: &str) -> Result<Project, Unforked> {
+        let out = Rc::new(std::cell::RefCell::new(None));
+        let answer = out.clone();
+        let photos: Rc<dyn PhotoStore> = Rc::new(crate::shared::ports::MemoryPhotos::default());
+        fork(storage, &photos, id, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+        out.take().expect("answered").map(|forked| forked.project)
+    }
+
     fn pending(storage: &dyn Storage) -> Vec<String> {
         crate::sync::model::open(storage).map(|doc| doc.records.into_iter().filter(|(_, e)| e.pending).map(|(name, _)| name).collect()).unwrap_or_default()
     }
@@ -330,7 +416,7 @@ mod tests {
         let area = "area=45.5,-73.5&name=Plateau";
         let copy = keep(&storage, "tok-a", "Plateau", area, &[(EDITS, &edits), (RULES, "{\"version\":1}")]).unwrap();
         memory.with_randomness(true);
-        let forked = fork(&storage, &copy).expect("forked");
+        let forked = forked_now(&storage, &copy).expect("forked");
         assert_ne!(forked.id, copy);
         assert!(forked.id.starts_with("p-"), "an id of the person's own: {}", forked.id);
         assert_eq!((forked.name.as_str(), forked.area.as_str(), forked.placeholder), ("Plateau", area, false));
@@ -355,7 +441,7 @@ mod tests {
         let (memory, storage) = root();
         let edits = edits_with_street("w1~n2~n3");
         let copy = keep(&storage, "tok-a", "A", "area=45.5,-73.5&name=A", &[(EDITS, &edits)]).unwrap();
-        let forked = fork(&storage, &copy).unwrap();
+        let forked = forked_now(&storage, &copy).unwrap();
         let scoped = ScopedStorage::new(storage.clone(), &forked.id);
         assert!(scoped.remember(EDITS, &edits_with_street("w9~n8~n7")));
         assert_eq!(memory.recall(&format!("cityloom-edits@{copy}")), Some(edits), "the copy keeps the shared design");
@@ -368,8 +454,8 @@ mod tests {
     fn forking_twice_makes_two_projects() {
         let (_, storage) = root();
         let copy = keep(&storage, "tok-a", "A", "area=45.5,-73.5&name=A", &[]).unwrap();
-        let one = fork(&storage, &copy).unwrap();
-        let two = fork(&storage, &copy).unwrap();
+        let one = forked_now(&storage, &copy).unwrap();
+        let two = forked_now(&storage, &copy).unwrap();
         assert_ne!(one.id, two.id);
         assert_eq!(ProjectStore::new(storage.clone()).list().len(), 2);
     }
@@ -378,8 +464,8 @@ mod tests {
     fn only_a_copy_can_be_forked() {
         let (_, storage) = root();
         let mine = ProjectStore::new(storage.clone()).create("Mine").unwrap();
-        assert_eq!(fork(&storage, &mine.id), Err(Unforked::Gone), "a project of the person's is not a copy");
-        assert_eq!(fork(&storage, "s9"), Err(Unforked::Gone));
+        assert_eq!(forked_now(&storage, &mine.id), Err(Unforked::Gone), "a project of the person's is not a copy");
+        assert_eq!(forked_now(&storage, "s9"), Err(Unforked::Gone));
         assert_eq!(ProjectStore::new(storage.clone()).list().len(), 1);
     }
 
@@ -389,14 +475,14 @@ mod tests {
         let copy = keep(&storage, "tok-a", "A", "area=45.5,-73.5&name=A", &[(EDITS, &edits_with_street("w1~n2~n3"))]).unwrap();
         // The new project's id is `p1` (no randomness): its edits cannot be written.
         memory.refuse("cityloom-edits@p1");
-        assert_eq!(fork(&storage, &copy), Err(Unforked::NotKept));
+        assert_eq!(forked_now(&storage, &copy), Err(Unforked::NotKept));
         assert!(ProjectStore::new(storage.clone()).list().is_empty(), "nothing listed");
         assert!(pending(&*storage).iter().all(|name| !name.starts_with("street/")), "none of its places is sent");
         assert!(is_copy(&*storage, &copy), "the copy is still there");
         // A list of projects the browser cannot write keeps no fork either.
         memory.refuse_nothing();
         memory.refuse(crate::project::store::PROJECTS_KEY);
-        assert_eq!(fork(&storage, &copy), Err(Unforked::NotKept));
+        assert_eq!(forked_now(&storage, &copy), Err(Unforked::NotKept));
     }
 
     /// A list of projects a newer CityLoom wrote cannot take the fork, and no free space would change that: it is a
@@ -407,11 +493,11 @@ mod tests {
         let copy = keep(&storage, "tok-a", "A", "area=45.5,-73.5&name=A", &[(EDITS, &edits_with_street("w1~n2~n3"))]).unwrap();
         let newer = "{\"version\":99,\"projects\":[]}";
         memory.remember(crate::project::store::PROJECTS_KEY, newer);
-        assert_eq!(fork(&storage, &copy), Err(Unforked::Newer));
+        assert_eq!(forked_now(&storage, &copy), Err(Unforked::Newer));
         assert_eq!(memory.recall(crate::project::store::PROJECTS_KEY).as_deref(), Some(newer), "the newer list is left as it was");
         // A damaged list is not a newer one: it is copied aside and replaced, and the fork is made.
         memory.remember(crate::project::store::PROJECTS_KEY, "{");
-        assert!(fork(&storage, &copy).is_ok());
+        assert!(forked_now(&storage, &copy).is_ok());
     }
 
     #[test]

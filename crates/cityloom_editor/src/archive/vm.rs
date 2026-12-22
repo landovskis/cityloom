@@ -1,15 +1,20 @@
 //! The Export and Import commands of the Account page's design archive section. The view binds to this and decides
 //! nothing; the files come and go through the `ArchiveFiles` port and the work through the `Storage` port.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::archive::model::{self, Archive, Choice};
+use crate::archive::model::{self, Archive, Choice, Status};
 use crate::archive::text::{Differences, Outcome, differences_detail, differences_summary, outcome_text, outcome_text_now};
+use crate::presentation::model::named_photos;
+use crate::presentation::store::PresentationStore;
 use crate::shared::i18n::I18n;
-use crate::shared::ports::Ports;
+use crate::shared::ports::{Photo, Ports, put_photos, remove_photo_keys};
+use crate::shared::project_id::{FIRST, photo_key};
+use crate::sync::model::{Kind, mark_all};
 
 /// Where focus is asked to go, so that the view can move it once the change is drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +34,10 @@ pub struct ArchiveVm {
     outcome: ArcRwSignal<Option<Outcome>>,
     waiting: ArcRwSignal<Option<Differences>>,
     held: RefCell<Option<Archive>>,
+    /// The photos of the held or running import's presentation that this project had when it was read.
+    here: RefCell<BTreeSet<String>>,
+    /// An export or an import waits for the photo store.
+    working: Cell<bool>,
     focus: ArcRwSignal<(u32, Focus)>,
     /// No project resolves on the page: there is nothing to export and nowhere to import into, so every command does
     /// nothing (the root storage is never written).
@@ -56,6 +65,8 @@ impl ArchiveVm {
             outcome: ArcRwSignal::new(None),
             waiting: ArcRwSignal::new(None),
             held: RefCell::new(None),
+            here: RefCell::default(),
+            working: Cell::new(false),
             focus: ArcRwSignal::new((0, Focus::None)),
             inert,
         })
@@ -111,12 +122,42 @@ impl ArchiveVm {
         d.profile.map(|said| crate::shared::said::say(&self.i18n, crate::shared::units::Units::default(), &said))
     }
 
-    /// Offers this device's design work as a file.
-    pub fn export(&self) {
-        if self.inert {
+    /// The key of the photo `id` of the page's project.
+    fn photo_key(&self, id: &str) -> String {
+        photo_key(&self.ports.storage.project().unwrap_or_else(|| FIRST.to_string()), id)
+    }
+
+    /// Reads those of the photos `ids` that the page's project has, by id. The store is not asked for none.
+    fn read_photos(self: &Rc<Self>, ids: Vec<String>, done: impl FnOnce(&Rc<Self>, Vec<(String, Photo)>) + 'static) {
+        if ids.is_empty() {
+            return done(self, Vec::new());
+        }
+        let keys = ids.iter().map(|id| self.photo_key(id)).collect();
+        let vm = self.clone();
+        self.working.set(true);
+        self.ports.photos.get_many(
+            keys,
+            Box::new(move |found| {
+                vm.working.set(false);
+                let prefix = vm.photo_key("").len();
+                done(&vm, found.into_iter().map(|(key, photo)| (key[prefix..].to_string(), photo)).collect());
+            }),
+        );
+    }
+
+    /// Offers this device's design work as a file, with the photos the presentation names.
+    pub fn export(self: &Rc<Self>) {
+        if self.inert || self.working.get() {
             return;
         }
-        let text = match model::export(&self.ports.storage) {
+        let presentation = PresentationStore::new(self.ports.storage.clone()).raw();
+        let ids = presentation.as_ref().map(named_photos).unwrap_or_default();
+        let named = ids.len();
+        self.read_photos(ids, move |vm, photos| vm.offer(&photos, named - photos.len()));
+    }
+
+    fn offer(&self, photos: &[(String, Photo)], photos_missing: usize) {
+        let text = match model::export(&self.ports.storage, photos) {
             Ok(text) => text,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
@@ -130,7 +171,7 @@ impl ArchiveVm {
         }
         let name = model::file_name(self.ports.storage.now_ms());
         if self.ports.files.save(&name, &text) {
-            self.finish(Outcome::Exported { name, count }, Focus::Result);
+            self.finish(Outcome::Exported { name, count, photos_missing }, Focus::Result);
         } else {
             self.finish(Outcome::ExportFailed, Focus::Result);
         }
@@ -151,8 +192,8 @@ impl ArchiveVm {
 
     /// Reads `text` as an archive. Nothing is written unless it is whole and the work it would change is readable;
     /// where places differ, nothing is written until the person chooses.
-    pub fn import_text(&self, text: &str) {
-        if self.inert {
+    pub fn import_text(self: &Rc<Self>, text: &str) {
+        if self.inert || self.working.get() {
             return;
         }
         self.held.borrow_mut().take();
@@ -161,12 +202,21 @@ impl ArchiveVm {
             Ok(a) => a,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
-        let plan = match model::plan_import(&archive, &self.ports.storage) {
+        self.read_photos(archive.named_photos(), move |vm, here| vm.compare(archive, here.into_iter().map(|(id, _)| id).collect()));
+    }
+
+    /// Compares the archive with local work, `here` being the photos it names that the project already has: imports at
+    /// once where nothing differs, else asks.
+    fn compare(self: &Rc<Self>, archive: Archive, here: BTreeSet<String>) {
+        let mut received = here.clone();
+        received.extend(archive.named_photos().into_iter().filter(|id| archive.photo(id).is_some()));
+        let plan = match model::plan_import(&archive.received(&received), &self.ports.storage) {
             Ok(p) => p,
             Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
         };
+        *self.here.borrow_mut() = here;
         if !plan.asks() {
-            return self.run(&archive, Choice::KeepMine);
+            return self.run(archive, Choice::KeepMine);
         }
         let differences = Differences { profile: model::profile_conflict(&archive, &self.ports.storage), ..Differences::of(&plan) };
         self.outcome.set(None);
@@ -183,22 +233,78 @@ impl ArchiveVm {
         self.ask_focus(Focus::Safe);
     }
 
-    fn run(&self, archive: &Archive, choice: Choice) {
-        match model::apply(archive, &self.ports.storage, choice) {
-            Ok(done) if done.added + done.replaced == 0 && done.kept == 0 && !done.profile_replaced && !done.profile_kept => {
-                let outcome = if archive.stale() > 0 && archive.is_empty() { Outcome::StaleOnly } else { Outcome::NothingNew };
-                self.finish(outcome, Focus::Result)
+    /// Puts the photos the presentation will name and the project lacks, then writes the documents.
+    fn run(self: &Rc<Self>, archive: Archive, choice: Choice) {
+        let here = self.here.take();
+        let mut received = here.clone();
+        received.extend(archive.named_photos().into_iter().filter(|id| archive.photo(id).is_some()));
+        // The presentation that will be in place: the archive's where it is written, else the one here.
+        let plan = match model::plan_import(&archive.received(&received), &self.ports.storage) {
+            Ok(plan) => plan,
+            Err(e) => return self.finish(Outcome::Failed(e), Focus::Result),
+        };
+        let status = plan.entries.iter().find(|e| e.kind == Kind::Presentation).map(|e| e.status);
+        let written = matches!(status, Some(Status::New)) || (status == Some(Status::Conflict) && choice == Choice::UseArchive);
+        let named = if written {
+            archive.named_photos()
+        } else {
+            let local = PresentationStore::new(self.ports.storage.clone()).raw();
+            let local = local.as_ref().map(named_photos).unwrap_or_default();
+            archive.named_photos().into_iter().filter(|id| local.contains(id)).collect()
+        };
+        // The photo store has no read-only guard, so it is asked here.
+        let writable = !self.ports.storage.read_only();
+        let photos: Vec<(String, Photo)> = named
+            .iter()
+            .filter(|id| writable && !here.contains(*id))
+            .filter_map(|id| archive.photo(id).map(|photo| (self.photo_key(id), photo.clone())))
+            .collect();
+        let keys: Vec<String> = photos.iter().map(|(key, _)| key.clone()).collect();
+        let vm = self.clone();
+        self.working.set(true);
+        put_photos(
+            self.ports.photos.clone(),
+            photos,
+            Box::new(move |failed| {
+                vm.working.set(false);
+                let put: Vec<String> = keys.into_iter().filter(|key| !failed.contains(key)).collect();
+                let prefix = vm.photo_key("").len();
+                let mut held = here;
+                held.extend(put.iter().map(|key| key[prefix..].to_string()));
+                // What the presentation was to name and will not, and what it names and could not be given.
+                let lost = if written { named.iter().filter(|id| !held.contains(*id)).count() } else { failed.len() };
+                vm.write(&archive.received(&held), choice, put, lost);
+            }),
+        );
+    }
+
+    /// Writes the documents of an import whose photos `put` (their keys) are in the store; a refusal takes them back.
+    fn write(self: &Rc<Self>, archive: &Archive, choice: Choice, put: Vec<String>, photos_lost: usize) {
+        let done = match model::apply(archive, &self.ports.storage, choice) {
+            Ok(done) => done,
+            Err(e) => {
+                let vm = self.clone();
+                return remove_photo_keys(self.ports.photos.clone(), put, Box::new(move || vm.finish(Outcome::Failed(e), Focus::Result)));
             }
-            Ok(done) => self.finish(Outcome::Imported(done), Focus::Result),
-            Err(e) => self.finish(Outcome::Failed(e), Focus::Result),
-        }
+        };
+        let prefix = self.photo_key("").len();
+        let records: Vec<(Kind, String)> = put.iter().map(|key| (Kind::Photo, key[prefix..].to_string())).collect();
+        mark_all(&*self.ports.storage, &records, false);
+        let unchanged = done.added + done.replaced == 0 && done.kept == 0 && !done.profile_replaced && !done.profile_kept;
+        let outcome = match (unchanged, put.len(), photos_lost) {
+            (true, 0, 0) if archive.stale() > 0 && archive.is_empty() => Outcome::StaleOnly,
+            (true, 0, 0) => Outcome::NothingNew,
+            (true, added, 0) => Outcome::PhotosAdded(added),
+            _ => Outcome::Imported { done, photos_lost },
+        };
+        self.finish(outcome, Focus::Result);
     }
 
     /// The person's answer to the confirmation. The plan is made again from what is stored now.
-    pub fn choose(&self, choice: Choice) {
+    pub fn choose(self: &Rc<Self>, choice: Choice) {
         let Some(archive) = self.held.borrow_mut().take() else { return };
         self.waiting.set(None);
-        self.run(&archive, choice);
+        self.run(archive, choice);
     }
 
     /// Leaves the import; nothing was written.

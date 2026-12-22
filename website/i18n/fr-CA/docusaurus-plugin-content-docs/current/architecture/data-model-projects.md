@@ -149,7 +149,7 @@ un `kind` valant `cityloom-design`, la version de l’application, l’heure, ce
 somme de contrôle de la tuile, version de l’importeur), le document `cityloom-edits` (lu à partir de la version 4 et
 écrit à la version que son contenu exige), le document `cityloom-restrictions` et, si le projet en a une, le document
 `cityloom-presentation`, ainsi que le profil de normes du projet (`cityloom-project-standards`, un profil à soi sans
-le `source` qui nomme son navigateur; absent pour un projet qui n’en garde aucun). Il ne contient ni les jalons du
+le `source` qui nomme son navigateur; absent pour un projet qui n’en garde aucun) et, dans un objet facultatif `photos` `{<id> : {alt, mime, data}}` (`data` en base64), les photos que la présentation nomme et que l’appareil a. Il ne contient ni les jalons du
 projet, ni le document de synchronisation, ni rien du compte, ni la langue et le thème, ni les réseaux de rues
 téléchargés. Le fichier se nomme `*.cityloom-design.json`, jamais un simple `.citymodel`, qui est l’archive de zone que
 construit `citymodel_builder`.
@@ -162,7 +162,11 @@ une archive de conception CityLoom, qui est endommagé, qui dépasse 10 Mo, qui 
 contient des modifications ou des règles d’une version plus récente est refusé avec un message qui le dit et qui précise
 que rien n’a été modifié. Les lieux absents de l’appareil sont ajoutés; un lieu présent qui diffère n’est remplacé que si
 la personne choisit « Utiliser ceux de l’archive » pour cette importation; la présentation compte comme un de ces lieux.
-Une présentation de l’archive que cette version ne peut pas conserver est ignorée. Des modifications, des règles ou une
+Une présentation de l’archive que cette version ne peut pas conserver est ignorée, tout comme une photo à laquelle on
+ne peut se fier (pas en base64, pas un JPEG, de plus de 300 Ko, ou dont la description dépasse 150 caractères). Une
+importation écrit les photos avant la présentation, les retire si elle est refusée, et enlève de la présentation chaque
+photo que le projet n’a pas alors, en disant combien, pour que la synchronisation n’attende jamais une photo qui ne peut
+pas venir. Des modifications, des règles ou une
 présentation de l’appareil qui sont endommagées ou d’une version plus récente n’arrêtent l’importation que si l’archive
 contient des enregistrements de ce genre. Un profil différent de celui du projet, ou un profil pour un projet qui n’en
 garde aucun et suit le choix du navigateur, fait l’objet de la même question, qui nomme les deux; le même choix le

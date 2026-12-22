@@ -1068,3 +1068,16 @@ fn every_page_loads_the_design_systems_brand_before_its_own_stylesheets() {
     let count = on_disk.filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == "html")).count();
     assert_eq!(count, pages.len(), "a page of web/ that is not in this list");
 }
+
+/// A photo the copy could not give the new project is said with the fork (CLM-125).
+#[test]
+fn a_fork_says_how_many_photos_it_did_not_receive() {
+    let (vm, said, storage, copy) = shell_of_a_copy(Locale::En);
+    let doc = r#"{"version":1,"title":"T","steps":[{"place":"w1","photos":["p-gone"]}]}"#;
+    crate::shared::ports::Storage::remember(&*storage, &format!("cityloom-presentation@{copy}"), doc);
+    vm.fork();
+    let words = "1 photo of the shared design is not in your copy: the link did not carry it, or this browser could not keep it.";
+    assert!(said.take().join(" ").contains(words));
+    assert!(vm.fork_note().contains(words), "{}", vm.fork_note());
+    crate::sync::hub::reset();
+}

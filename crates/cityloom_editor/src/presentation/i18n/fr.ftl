@@ -64,6 +64,7 @@ presentation-photo-add-named = Ajouter une photo : lieu { $n }, { $place }
 presentation-photo-remove = Retirer la photo
 presentation-photo-remove-named = Retirer la photo { $p } du lieu { $n }, { $place }, { $alt }
 presentation-photo-missing = absente de cet appareil
+presentation-photo-not-carried = non transmise par ce lien
 presentation-photo-added = Photo ajoutée au lieu { $n }, { $place }.
 presentation-photo-removed = Photo retirée du lieu { $n }, { $place }.
 presentation-photo-step-full = Un lieu peut contenir au plus { $n } photos.

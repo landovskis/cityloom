@@ -716,6 +716,35 @@ pub trait PhotoStore {
     fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>);
 }
 
+/// Puts `photos` (each under its key) one after another, then tells `done` the keys the store did not take.
+pub fn put_photos(store: Rc<dyn PhotoStore>, mut photos: Vec<(String, Photo)>, done: Box<dyn FnOnce(Vec<String>)>) {
+    photos.reverse();
+    put_next(store, photos, Vec::new(), done);
+}
+
+/// `left` is what is still to be put, the next one last.
+fn put_next(store: Rc<dyn PhotoStore>, mut left: Vec<(String, Photo)>, mut failed: Vec<String>, done: Box<dyn FnOnce(Vec<String>)>) {
+    let Some((key, photo)) = left.pop() else { return done(failed) };
+    let next = store.clone();
+    store.put(
+        &key.clone(),
+        photo,
+        Box::new(move |put| {
+            if put.is_err() {
+                failed.push(key);
+            }
+            put_next(next, left, failed, done);
+        }),
+    );
+}
+
+/// Removes `keys` one after another, then calls `done`. One that cannot be removed is left.
+pub fn remove_photo_keys(store: Rc<dyn PhotoStore>, mut keys: Vec<String>, done: Box<dyn FnOnce()>) {
+    let Some(key) = keys.pop() else { return done() };
+    let next = store.clone();
+    store.remove(&key, Box::new(move |_| remove_photo_keys(next, keys, done)));
+}
+
 /// Lets the person choose a picture.
 pub trait PhotoPicker {
     /// Opens the file chooser; resizes and encodes as `photo_plan` says, and calls `done` once with the JPEG, or why not.

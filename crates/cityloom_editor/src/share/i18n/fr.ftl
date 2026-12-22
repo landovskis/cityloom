@@ -4,7 +4,7 @@ share-page-title = Partage CityLoom
 share-skip = Aller au partage
 share-heading = Partager { $project }
 share-back = Retour à la carte
-share-intro = Un lien de partage permet à quiconque l’a de consulter ce projet tel qu’il est maintenant, en lecture seule et sans compte : ses rues, ses jonctions, ses règles de zone et sa présentation. Les modifications que vous ferez ensuite n’y seront pas.
+share-intro = Un lien de partage permet à quiconque l’a de consulter ce projet tel qu’il est maintenant, en lecture seule et sans compte : ses rues, ses jonctions, ses règles de zone et sa présentation, avec ses photos. Les modifications que vous ferez ensuite n’y seront pas.
 share-retention = Le serveur conserve chaque copie partagée pendant { $days } jours, puis la supprime; son lien indique alors qu’il a expiré. Vous pouvez supprimer un lien plus tôt ici, et supprimer votre compte les supprime tous.
 share-create = Créer un lien de partage
 share-links-heading = Liens créés sur cet appareil
@@ -55,6 +55,11 @@ share-date = { $day ->
    *[12] décembre
 } { $year }
 share-created = Lien de partage créé. Il fonctionne jusqu’au { $date }.
+# Dit après share-created quand le lien ne transmet pas toutes les photos de la présentation.
+share-photos-left-out = { $count ->
+    [one] 1 photo n’est pas dans ce lien. Un lien contient au plus { $megabytes } Mo, et seulement les photos conservées sur cet appareil.
+   *[other] { $count } photos ne sont pas dans ce lien. Un lien contient au plus { $megabytes } Mo, et seulement les photos conservées sur cet appareil.
+}
 share-copied = Lien copié.
 share-copy-failed = Le lien n’a pas pu être copié. Sélectionnez-le et copiez-le vous-même.
 share-deleted = Lien de partage supprimé. Quiconque l’ouvre apprend qu’il a été supprimé.
@@ -62,6 +67,12 @@ share-deleted = Lien de partage supprimé. Quiconque l’ouvre apprend qu’il a
 share-open-heading = Aménagement partagé
 share-opening = Ouverture de l’aménagement partagé…
 share-open-projects = Aller à vos projets
+# La copie est conservée, mais le navigateur n’a pas pris certaines de ses photos.
+share-open-photos-lost = { $count ->
+    [one] L’aménagement partagé est ouvert, mais ce navigateur n’a pas pu conserver 1 de ses photos.
+   *[other] L’aménagement partagé est ouvert, mais ce navigateur n’a pas pu conserver { $count } de ses photos.
+}
+share-open-continue = Ouvrir l’aménagement partagé
 # Pourquoi un lien n’a pas pu être ouvert, là où créer ou supprimer un lien le dit autrement : rien n’a été conservé.
 share-open-error-network = Le serveur n’a pas pu être joint. Vérifiez votre connexion et réessayez. Rien n’a été conservé sur cet appareil.
 share-open-error-unavailable = Le serveur qui conserve les aménagements partagés ne peut pas répondre pour le moment. Réessayez plus tard. Rien n’a été conservé sur cet appareil.

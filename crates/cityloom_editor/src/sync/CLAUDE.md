@@ -84,7 +84,7 @@ Page open with storage on the server; 250 ms after a write (not within 2 s of th
 
 ## Known limits
 
-- A step that names a photo this device cannot get (never uploaded, or a design that came without its pictures) leaves that photo waiting, so the status stays "not synced" until the photo arrives or no step names it.
+- A step that names a photo this device cannot get (never uploaded, or a presentation synced from a device that lacked them; "Edit a copy" and an archive import drop such references instead) leaves that photo waiting, so the status stays "not synced" until the photo arrives or no step names it.
 - A device with no photo store (no IndexedDB) never takes pulled photos, so its revision stays below the first of them and each run pulls from there again.
 - An editor reloaded by a sync keeps no undo history for that place.
 - The map page does not redraw a place a sync changed (reads the city on open).

@@ -122,6 +122,11 @@ const ALLOWED: &[Entry] = &[
         uses: &["project::copies::is_copy", "project::copies::fork", "project::copies::Unforked"],
         why: "The shell makes a copy one of the person's projects; Unforked is what fork refuses with.",
     },
+    Entry {
+        by: &["presentation/vm.rs"],
+        uses: &["project::copies::is_copy"],
+        why: "In a copy of a shared design, a photo that is not there was not carried by the link, and the panel says so.",
+    },
     Entry { by: &["shell"], uses: &["project::context::read_only"], why: "The shell says whether the page shows its project read-only." },
     Entry { by: &["shell"], uses: &["sync::SyncVm"], why: "The shell builds the sync's view-model." },
     Entry {

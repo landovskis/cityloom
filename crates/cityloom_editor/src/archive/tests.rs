@@ -18,7 +18,7 @@ use crate::restriction::model::Rule;
 use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
 use crate::shared::i18n::Locale;
 use crate::shared::i18n::tests::parity_problems;
-use crate::shared::ports::{MemoryStorage, Storage, TestPorts, test_ports_full};
+use crate::shared::ports::{MemoryStorage, Photo, PhotoStore, Storage, TestPorts, test_ports_full};
 use crate::shared::testing::html;
 use crate::sync::model::{self as sync, Id, Kind};
 
@@ -56,7 +56,7 @@ fn snapshot(storage: &MemoryStorage) -> BTreeMap<String, String> {
 }
 
 fn archive_of(t: &TestPorts) -> String {
-    model::export(&t.ports.storage).expect("exports")
+    model::export(&t.ports.storage, &[]).expect("exports")
 }
 
 fn raw(edits: Value, rules: Value) -> String {
@@ -957,7 +957,7 @@ mod profile {
     }
 
     fn archive(kept: Option<&Kept>) -> String {
-        model::export(&with_profile(kept).ports.storage).unwrap()
+        model::export(&with_profile(kept).ports.storage, &[]).unwrap()
     }
 
     fn device_keeping(kept: Option<&Kept>) -> TestPorts {
@@ -1049,7 +1049,7 @@ mod profile {
     #[test]
     fn when_places_differ_too_the_profile_is_named_beside_them() {
         let a = with_profile(Some(&qc()));
-        let text = model::export(&a.ports.storage).unwrap();
+        let text = model::export(&a.ports.storage, &[]).unwrap();
         let b = with_profile(Some(&Kept::Builtin));
         // the same places, made differently: every one differs
         let mut s: Value = serde_json::from_str(&b.storage.recall(crate::city::edits::EDITS_KEY).unwrap()).unwrap();
@@ -1253,7 +1253,7 @@ fn a_local_presentation_that_cannot_be_changed_stops_an_import_that_has_one() {
         assert_eq!(snapshot(&b.storage), before, "{bad}: nothing written");
         assert!(model::apply(&without, &b.ports.storage, Choice::KeepMine).is_ok(), "nothing of it to import: no matter");
         assert_eq!(b.storage.recall(PRESENTATION_KEY).as_deref(), Some(bad));
-        assert_eq!(model::export(&b.ports.storage), Err(ArchiveError::ExportUnreadable), "{bad}: never exported without it");
+        assert_eq!(model::export(&b.ports.storage, &[]), Err(ArchiveError::ExportUnreadable), "{bad}: never exported without it");
         let said = crate::shared::testing::en(&expected.said());
         assert!(said.contains("presentation") && said.contains("Nothing"), "{said}");
     }
@@ -1302,4 +1302,150 @@ fn a_presentation_write_that_fails_puts_back_the_rest() {
     assert_eq!(model::apply(&archive, &b.ports.storage, Choice::UseArchive).unwrap_err(), ArchiveError::StorageRefused);
     assert_eq!(documents(&b), before);
     assert_eq!(b.storage.recall(sync::SYNC_KEY), marks, "nothing marked");
+}
+
+// ---- the presentation's photos (CLM-125) ----
+
+fn picture(id: &str, size: usize) -> Photo {
+    Photo { id: id.into(), alt: format!("Photo {id}"), mime: "image/jpeg".into(), bytes: vec![7; size] }
+}
+
+/// A device whose presentation names `ids` in one step (the parser does not hold a step to three), holding `held`.
+fn pictured(ids: &[&str], held: &[&str]) -> TestPorts {
+    let t = device();
+    let doc = json!({"version": 1, "title": "Rachel", "steps": [{"place": "w1", "photos": ids}]});
+    t.storage.remember(PRESENTATION_KEY, &doc.to_string());
+    for id in held {
+        t.photos.put(&format!("first:{id}"), picture(id, 10), Box::new(|_| {}));
+    }
+    t
+}
+
+fn held(t: &TestPorts) -> Vec<String> {
+    let out = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let answer = out.clone();
+    t.photos.keys("", Box::new(move |keys| *answer.borrow_mut() = keys));
+    out.take()
+}
+
+fn named(t: &TestPorts) -> Value {
+    serde_json::from_str::<Value>(&t.storage.recall(PRESENTATION_KEY).unwrap()).unwrap()["steps"][0]["photos"].clone()
+}
+
+fn archive_vm(t: &TestPorts) -> Rc<ArchiveVm> {
+    ArchiveVm::new(t.ports.clone(), crate::i18n_for(Locale::En))
+}
+
+/// The archive `t` offers, with what it then says.
+fn exported(t: &TestPorts) -> (String, String) {
+    let vm = archive_vm(t);
+    vm.export();
+    let (_, text) = t.files.take_saved().pop().expect("a file");
+    (text, vm.result_text().unwrap())
+}
+
+#[test]
+fn an_archive_round_trips_photos() {
+    let a = pictured(&["p-1", "p-2"], &["p-1", "p-2", "p-unused"]);
+    let (text, said) = exported(&a);
+    assert!(!said.contains("photo"), "{said}");
+    let doc: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(doc["format_version"], 1);
+    assert_eq!(doc["photos"].as_object().unwrap().keys().collect::<Vec<_>>(), ["p-1", "p-2"], "only what the steps name");
+    let b = device();
+    let vm = archive_vm(&b);
+    vm.import_text(&text);
+    assert_eq!(vm.result_text().unwrap(), "Import finished. Added: 1. Replaced: 0. Kept as they were here: 0. Already identical: 0.");
+    assert_eq!(held(&b), ["first:p-1", "first:p-2"]);
+    assert_eq!(named(&b), json!(["p-1", "p-2"]));
+    let out = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let answer = out.clone();
+    b.photos.get_many(vec!["first:p-2".into()], Box::new(move |found| *answer.borrow_mut() = found));
+    assert_eq!(out.take(), [("first:p-2".to_string(), picture("p-2", 10))]);
+    for id in ["p-1", "p-2"] {
+        assert!(sync::open(&*b.storage).unwrap().entry(&Id::new(Kind::Photo, id)).is_some_and(|e| e.pending && !e.deleted), "{id}");
+    }
+}
+
+#[test]
+fn an_archive_without_photos_has_no_photos_field() {
+    let (text, _) = exported(&pictured(&["p-1"], &[]));
+    assert!(serde_json::from_str::<Value>(&text).unwrap().get("photos").is_none());
+}
+
+#[test]
+fn a_photo_the_exporting_or_importing_device_does_not_get_is_said_and_not_named() {
+    let (text, said) = exported(&pictured(&["p-1", "p-gone"], &["p-1"]));
+    assert!(said.contains("1 photo is not on this device, so it is not in the file."), "{said}");
+    let b = device();
+    let vm = archive_vm(&b);
+    vm.import_text(&text);
+    assert!(vm.result_text().unwrap().contains("1 photo could not be imported"), "{:?}", vm.result_text());
+    assert_eq!(named(&b), json!(["p-1"]));
+    let full = device();
+    full.photos.set_full(true);
+    let vm = archive_vm(&full);
+    vm.import_text(&text);
+    assert!(vm.result_text().unwrap().contains("2 photos could not be imported"), "{:?}", vm.result_text());
+    assert_eq!(named(&full), json!([]));
+}
+
+#[test]
+fn a_photo_already_here_is_kept_named_though_the_file_lacks_it() {
+    let (text, _) = exported(&pictured(&["p-1", "p-2"], &["p-1"]));
+    let b = pictured(&["p-1", "p-2"], &["p-2"]);
+    let vm = archive_vm(&b);
+    vm.import_text(&text);
+    assert!(!vm.confirming(), "the same presentation");
+    assert_eq!(vm.result_text().unwrap(), "Import finished. Photos added: 1.");
+    assert_eq!(held(&b), ["first:p-1", "first:p-2"]);
+    assert_eq!(named(&b), json!(["p-1", "p-2"]));
+}
+
+#[test]
+fn keeping_my_presentation_takes_no_photo_from_the_file() {
+    let (text, _) = exported(&pictured(&["p-1"], &["p-1"]));
+    let b = pictured(&["p-mine"], &["p-mine"]);
+    let vm = archive_vm(&b);
+    vm.import_text(&text);
+    vm.choose(Choice::KeepMine);
+    assert_eq!((held(&b), named(&b)), (vec!["first:p-mine".to_string()], json!(["p-mine"])));
+}
+
+#[test]
+fn a_refused_import_takes_back_the_photos_it_put() {
+    let (text, _) = exported(&pictured(&["p-1", "p-2"], &["p-1", "p-2"]));
+    let b = device();
+    b.photos.put("first:p-2", picture("p-2", 10), Box::new(|_| {}));
+    b.storage.refuse(PRESENTATION_KEY);
+    let vm = archive_vm(&b);
+    vm.import_text(&text);
+    assert!(vm.result_is_error());
+    assert_eq!(held(&b), ["first:p-2"], "only what this import put");
+}
+
+#[test]
+fn an_archive_over_the_limit_is_refused_and_not_offered() {
+    let ids: Vec<String> = (0..30).map(|n| format!("p-{n}")).collect();
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let a = pictured(&ids, &[]);
+    for id in &ids {
+        a.photos.put(&format!("first:{id}"), picture(id, 300_000), Box::new(|_| {}));
+    }
+    let vm = archive_vm(&a);
+    vm.export();
+    assert!(a.files.take_saved().is_empty());
+    assert_eq!(vm.result_text(), Some(crate::shared::said::say_now(&vm.i18n(), crate::shared::units::Units::Metres, &ArchiveError::TooLarge.said())));
+}
+
+#[test]
+fn a_malformed_photo_in_a_file_is_ignored_with_its_reference() {
+    let (text, _) = exported(&pictured(&["p-1", "p-2"], &["p-1", "p-2"]));
+    for broken in [json!({"alt": "a", "mime": "image/jpeg", "data": "%%%"}), json!({"alt": "a", "mime": "text/html", "data": "AQID"}), json!(3)] {
+        let mut doc: Value = serde_json::from_str(&text).unwrap();
+        doc["photos"]["p-1"] = broken;
+        let b = device();
+        archive_vm(&b).import_text(&doc.to_string());
+        assert_eq!((held(&b), named(&b)), (vec!["first:p-2".to_string()], json!(["p-2"])));
+    }
 }

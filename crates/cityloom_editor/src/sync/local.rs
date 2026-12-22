@@ -27,7 +27,7 @@ use crate::project::model::Project;
 use crate::project::store::{self as projects, ProjectStore};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::ports::{Photo, PhotoStore, Storage};
-use crate::shared::project_id::{FIRST, split_key, valid, wire_key};
+use crate::shared::project_id::{FIRST, photo_key, split_key, valid, wire_key};
 use crate::shared::scoped::ScopedStorage;
 use crate::standards::per_project;
 use crate::sync::model::{Id, Kind, valid_key};
@@ -324,7 +324,7 @@ pub fn remove(storage: &Shared, id: &Id) -> bool {
 /// The photo store's key of the photo with the wire key `wire`: `<project>:<photo id>`, `first:` for the first project.
 fn store_key(wire: &str) -> String {
     let (project, id) = split_key(wire);
-    format!("{project}:{id}")
+    photo_key(project, id)
 }
 
 /// A photo record's body: `{id, alt, mime, data}`, the picture in base64.

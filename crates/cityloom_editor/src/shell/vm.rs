@@ -150,7 +150,9 @@ pub struct ShellVm {
     /// Whether the project's earlier edits were just cleared (the importer changed) and the notice says so.
     edits_cleared: ArcRwSignal<bool>,
     /// The page of the project a copy of a shared design was just forked into, opened to edit, and its name (#223).
-    forked: ArcRwSignal<Option<(String, String)>>,
+    forked: ArcRwSignal<Option<(String, String, usize)>>,
+    /// Whether a fork is being made: its photos are copied later.
+    forking: std::cell::Cell<bool>,
     /// Why the last fork failed: a message key.
     fork_error: ArcRwSignal<Option<&'static str>>,
 }
@@ -216,6 +218,7 @@ impl ShellVm {
             tab: ArcRwSignal::new(tab),
             edits_cleared: ArcRwSignal::new(false),
             forked: ArcRwSignal::new(None),
+            forking: std::cell::Cell::new(false),
             fork_error: ArcRwSignal::new(None),
             ports,
         };
@@ -302,41 +305,62 @@ impl ShellVm {
     /// Makes the copy one of the person's projects, to edit (`project::copies::fork`), and says so; the page then
     /// offers the same page of the new project (`forked`). A failure is said and shown (`fork_error`), a copy gone since
     /// the page offered the fork (another tab's links made room) among them. Once forked, nothing more.
-    pub fn fork(&self) {
-        if self.forked.get_untracked().is_some() {
+    pub fn fork(self: &Rc<Self>) {
+        if self.forked.get_untracked().is_some() || self.forking.get() {
             return;
         }
         let Some(copy) = self.target.project() else { return };
-        match crate::project::copies::fork(&self.ports.storage, &copy) {
-            Ok(project) => {
-                self.fork_error.set(None);
-                let href = crate::shared::project_id::editable_in(&self.ports.page.path(), &project.id);
-                self.forked.set(Some((href, project.name.clone())));
-                let args = Args::new().str("name", project.name);
-                self.ports.announcer.say(&self.i18n.tr_now("shell-forked", &args));
-            }
-            Err(refused) => {
-                let key = match refused {
-                    crate::project::copies::Unforked::Gone => "shell-fork-gone",
-                    crate::project::copies::Unforked::NotKept => "shell-fork-failed",
-                    crate::project::copies::Unforked::Newer => "shell-fork-newer",
-                };
-                self.fork_error.set(Some(key));
-                self.ports.announcer.say(&self.say(key));
-            }
-        }
+        self.forking.set(true);
+        let me = Rc::downgrade(self);
+        crate::project::copies::fork(
+            &self.ports.storage,
+            &self.ports.photos,
+            &copy,
+            Box::new(move |forked| {
+                let Some(vm) = me.upgrade() else { return };
+                vm.forking.set(false);
+                match forked {
+                    Ok(forked) => {
+                        vm.fork_error.set(None);
+                        let href = crate::shared::project_id::editable_in(&vm.ports.page.path(), &forked.project.id);
+                        vm.forked.set(Some((href, forked.project.name.clone(), forked.photos_lost)));
+                        let mut said = vm.i18n.tr_now("shell-forked", &Args::new().str("name", forked.project.name));
+                        if forked.photos_lost > 0 {
+                            let lost = Args::new().num("count", forked.photos_lost as i64);
+                            said = format!("{said} {}", vm.i18n.tr_now("shell-fork-photos-lost", &lost));
+                        }
+                        vm.ports.announcer.say(&said);
+                    }
+                    Err(refused) => {
+                        let key = match refused {
+                            crate::project::copies::Unforked::Gone => "shell-fork-gone",
+                            crate::project::copies::Unforked::NotKept => "shell-fork-failed",
+                            crate::project::copies::Unforked::Newer => "shell-fork-newer",
+                        };
+                        vm.fork_error.set(Some(key));
+                        vm.ports.announcer.say(&vm.say(key));
+                    }
+                }
+            }),
+        );
     }
 
     /// The page of the project just forked, opened to edit; none before.
     pub fn forked(&self) -> Option<String> {
-        self.forked.get().map(|(href, _)| href)
+        self.forked.get().map(|(href, _, _)| href)
     }
 
     /// What the notice of a copy says: how to change the design, then, once forked, that the copy is the person's.
     pub fn fork_note(&self) -> String {
         match self.forked.get() {
             None => self.i18n.tr("shell-fork-intro", &Args::new()),
-            Some((_, name)) => self.i18n.tr("shell-forked", &Args::new().str("name", name)),
+            Some((_, name, lost)) => {
+                let made = self.i18n.tr("shell-forked", &Args::new().str("name", name));
+                if lost == 0 {
+                    return made;
+                }
+                format!("{made} {}", self.i18n.tr("shell-fork-photos-lost", &Args::new().num("count", lost as i64)))
+            }
         }
     }
 

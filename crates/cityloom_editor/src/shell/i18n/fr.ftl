@@ -13,6 +13,10 @@ shell-fork-intro = Cet aménagement a été partagé avec vous. Pour le modifier
 shell-fork = Modifier une copie
 shell-fork-hint = Ajoute une copie de cet aménagement à vos projets, où vous pourrez la modifier. L’aménagement partagé reste tel quel.
 shell-forked = Une copie de { $name } fait maintenant partie de vos projets. Ouvrez-la pour la modifier.
+shell-fork-photos-lost = { $count ->
+    [one] 1 photo de l’aménagement partagé n’est pas dans votre copie : le lien ne l’a pas transmise, ou ce navigateur n’a pas pu la conserver.
+   *[other] { $count } photos de l’aménagement partagé ne sont pas dans votre copie : le lien ne les a pas transmises, ou ce navigateur n’a pas pu les conserver.
+}
 shell-fork-open = Ouvrir votre copie
 shell-fork-failed = Aucune copie n’a été faite : ce navigateur n’a pas pu la conserver. Libérez de l’espace et réessayez.
 shell-fork-gone = Aucune copie n’a été faite : cet aménagement partagé n’est plus conservé sur cet appareil. Ouvrez de nouveau son lien.

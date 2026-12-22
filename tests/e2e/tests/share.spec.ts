@@ -295,3 +295,57 @@ test("deleting a project deletes its share links first, so its link then says it
   await expect(other.page.getByRole("alert")).toContainText("The person who shared this design deleted it.");
   await other.context.close();
 });
+
+/** A one-pixel PNG, as a photo to choose. */
+const PICTURE = {
+  name: "crossing.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+};
+
+/** The one photo of the presentation the map page shows: there, described and drawn. */
+async function photoIsShown(page: Page) {
+  await page.locator("#map-go-presentation").click();
+  const image = page.locator("#presentation-slot .presentation-photo img");
+  await expect(image).toHaveAttribute("alt", "A wide crossing");
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+}
+
+test("a presentation's photo travels in the link to the copy, and from the copy to the fork", async ({
+  page,
+  context,
+  baseURL,
+  browser,
+}) => {
+  test.slow(); // two browsers, the map opened three times
+  await newAccount(page, context, baseURL!);
+  await page.goto("/map.html");
+  // a step to hold the photo, without picking a place on the map
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "cityloom-presentation@first",
+      JSON.stringify({ version: 1, language: "en", title: "Talk", steps: [{ place: "n1" }] }),
+    ),
+  );
+  await page.reload();
+  await page.locator("#map-go-presentation").click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator('#presentation-slot button[id^="presentation-photo-add-"]').click();
+  await (await chooser).setFiles(PICTURE);
+  await page.locator('#presentation-slot input[id^="presentation-alt-"]').fill("A wide crossing");
+  await page.locator("#presentation-slot").getByRole("button", { name: "Keep photo" }).click();
+  await expect(page.locator("#presentation-slot .presentation-photo img")).toHaveCount(1);
+  const link = await share(page);
+
+  const other = await opened(browser, baseURL!, link.split("#")[1]);
+  await expect(other.page).toHaveURL(/\/map\.html\?project=s-[0-9a-f]{12}&view=1$/);
+  await photoIsShown(other.page);
+  await other.page.locator("#fork-btn").click();
+  await other.page.locator("#fork-open").click();
+  await expect(other.page).toHaveURL(/project=p-[0-9a-f]{12}$/);
+  await photoIsShown(other.page);
+  await other.context.close();
+});

@@ -13,6 +13,10 @@ shell-fork-intro = This design was shared with you. To change it, make a copy of
 shell-fork = Edit a copy
 shell-fork-hint = Adds a copy of this design to your projects, where you can change it. The shared design stays as it is.
 shell-forked = A copy of { $name } is now one of your projects. Open it to make changes.
+shell-fork-photos-lost = { $count ->
+    [one] 1 photo of the shared design is not in your copy: the link did not carry it, or this browser could not keep it.
+   *[other] { $count } photos of the shared design are not in your copy: the link did not carry them, or this browser could not keep them.
+}
 shell-fork-open = Open your copy
 shell-fork-failed = No copy was made: this browser could not keep it. Free some space and try again.
 shell-fork-gone = No copy was made: this shared design is no longer kept on this device. Open its link again.

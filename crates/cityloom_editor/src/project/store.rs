@@ -14,7 +14,7 @@ use crate::presentation::store::{PresentationStore, RECORD};
 use crate::project::model::{Project, Refused, clean_name};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::ports::{PhotoStore, Storage};
-use crate::shared::project_id::{round_trips, split_key, valid, wire_key};
+use crate::shared::project_id::{photo_key, round_trips, split_key, valid, wire_key};
 use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
 use crate::standards::per_project;
 use crate::sync::model::{AREA_RECORD, Id, Kind, Loaded, STANDARDS_RECORD, load, mark, mark_all, stamp};
@@ -288,7 +288,7 @@ impl ProjectStore {
 /// Removes a deleted project's photos from the photo store (keys `<project>:<photo id>`). Nothing is marked.
 pub fn remove_photos(photos: &Rc<dyn PhotoStore>, project: &str) {
     let store = photos.clone();
-    photos.keys(&format!("{project}:"), Box::new(move |keys| keys.iter().for_each(|key| store.remove(key, Box::new(|_| {})))));
+    photos.keys(&photo_key(project, ""), Box::new(move |keys| keys.iter().for_each(|key| store.remove(key, Box::new(|_| {})))));
 }
 
 /// The project's streets, junctions, rules, area, presentation and the photos it names, as kinds and the keys its own documents hold them under (not

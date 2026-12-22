@@ -190,10 +190,23 @@ pub fn OpenView(vm: Rc<OpenVm>) -> impl IntoView {
     #[cfg(target_arch = "wasm32")]
     Effect::new(move |_| document().set_title(&vm.with_value(|v| v.word("share-page-title"))));
     let failed = move || matches!(vm.with_value(|v| v.state()), Opening::Failed(_));
+    let working = move || matches!(vm.with_value(|v| v.state()), Opening::Working);
     view! {
         <h1 id="sharing-heading" tabindex="-1">{move || vm.with_value(|v| v.word("share-open-heading"))}</h1>
         // The loader is the status while it works; the alert is one node for the page's life.
-        {move || (!failed()).then(|| view! { <Loader label=vm.with_value(|v| v.message())/> })}
+        {move || working().then(|| view! { <Loader label=vm.with_value(|v| v.message())/> })}
+        // Announced by the view-model when the copy is kept.
+        {move || {
+            vm.with_value(|v| v.copy_href())
+                .map(|href| {
+                    view! {
+                        <p id="sharing-open-lost" class="notice notice--warning">{move || vm.with_value(|v| v.message())}</p>
+                        <p class="share-back-row">
+                            <a class="share-back" id="sharing-open-copy" href=href>{move || vm.with_value(|v| v.word("share-open-continue"))}</a>
+                        </p>
+                    }
+                })
+        }}
         <Notice tone=NoticeTone::Error attr:id="sharing-open-error" attr:hidden=move || !failed()>
             {move || failed().then(|| vm.with_value(|v| v.message()))}
         </Notice>

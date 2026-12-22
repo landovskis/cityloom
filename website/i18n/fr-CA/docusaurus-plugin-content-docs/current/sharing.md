@@ -24,6 +24,10 @@ Sur la page d’accueil, choisissez **Partager** dans la rangée d’un projet. 
 - Un compte peut avoir au plus 50 liens qui fonctionnent encore et créer au plus 100 liens en 24 heures (les liens
   supprimés comptent aussi), et une copie partagée pèse au plus 1 Mo, présentation comprise : un projet plus lourd
   n’est pas partagé, et n’est jamais tronqué.
+- Les photos de la présentation entrent dans le lien dans l’ordre de ses lieux, chacune en entier, tant que la copie
+  tient dans 1 Mo. Un lien n’est jamais refusé à cause de ses photos : quand certaines ne tiennent pas, ou ne sont pas
+  sur votre appareil, la page dit combien ne sont pas dans le lien. Dans la copie partagée, une telle photo est dite
+  « non transmise par ce lien ».
 
 ## Ouvrir un lien
 
@@ -34,10 +38,11 @@ n’apparaît pas parmi vos projets, n’est jamais envoyée au serveur avec vot
 même lien. Un navigateur conserve au plus dix de ces copies; la plus ancienne part en premier.
 
 Pour modifier un aménagement partagé, choisissez **Modifier une copie** dans l’avis sous la barre du haut. Aucun compte n’est nécessaire : l’aménagement devient un nouveau projet à vous, avec le même nom, la même
-zone, les mêmes modifications, les mêmes règles de zone et la même présentation, affiché sur la page d’accueil et synchronisé avec votre
+zone, les mêmes modifications, les mêmes règles de zone, la même présentation et les photos que le lien a transmises, affiché sur la page d’accueil et synchronisé avec votre
 travail comme tout autre projet, et la page propose **Ouvrir votre copie**. Votre projet est indépendant : ce que vous y
 changez n’atteint jamais l’aménagement partagé, la personne qui l’a créé ni quiconque ouvre le lien, et rouvrir le lien
-remplace la copie en lecture seule, pas votre projet.
+remplace la copie en lecture seule, pas votre projet. Une photo que le lien n’a pas transmise est retirée de la
+présentation de votre projet, et la page dit combien.
 
 Quand un lien ne peut pas être ouvert, la page dit pourquoi et ne conserve rien : le lien est incomplet, aucun
 aménagement partagé n’a ce lien, il a expiré, la personne qui l’a créé l’a supprimé, il a été créé par une version plus
@@ -49,7 +54,7 @@ refusé la copie.
 - **Ce qui est partagé** : un instantané du projet entier au moment où le lien a été créé : son nom, sa zone, les
   modifications de ses rues et de ses jonctions, ses règles de zone, sa présentation et le profil de normes que ses
   vérifications utilisent (un profil à vous part en copie sous son nom; la personne qui ouvre le lien voit la conception
-  vérifiée selon ce profil). Ni sa chronologie, ni rien de votre compte, de
+  vérifiée selon ce profil), et les photos de la présentation qui y tiennent (une photo peut montrer des personnes et des lieux : regardez-les avant de partager). Ni sa chronologie, ni rien de votre compte, de
   vos réglages ou de vos autres projets. Les modifications apportées au projet ensuite ne sont pas dans le lien : créez-en
   un nouveau pour les partager.
 - **Qui peut le consulter** : quiconque a le lien, et personne d’autre. Le secret du lien (256 bits aléatoires) se trouve

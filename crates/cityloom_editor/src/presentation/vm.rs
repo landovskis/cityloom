@@ -9,12 +9,15 @@ use std::sync::Arc;
 use leptos::prelude::*;
 
 use crate::city::model::City;
+use crate::presentation::model::PHOTO_MIME;
 use crate::presentation::model::{MAX_ALT_CHARS, MAX_PHOTOS_PER_STEP, Presentation, Refused, Step, too_long_to_speak};
 use crate::presentation::photos::photo_id;
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::presentation::text::{gone_name, language_code, unread_name};
+use crate::project::copies::is_copy;
 use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::ports::{Photo, PhotoError, Ports};
+use crate::shared::project_id::photo_key;
 use crate::shared::project_id::{FIRST, link_for, wire_key};
 use crate::shared::said::{self, Said};
 use crate::shared::units::Units;
@@ -28,9 +31,6 @@ pub struct PendingPhoto {
     pub step: String,
     bytes: Vec<u8>,
 }
-
-/// The JPEG the picker gives.
-const MIME: &str = "image/jpeg";
 
 /// What a step says about the last photo asked of it, where something went wrong: a message key and its number, if any.
 #[derive(Clone, Copy)]
@@ -398,6 +398,13 @@ impl PanelVm {
         self.photos.borrow().get(id).cloned()
     }
 
+    /// What stands for a photo that is not on this device; tracked.
+    pub fn missing_photo(&self) -> String {
+        // A copy of a shared design has what its link carried and no more.
+        let copied = self.ports.storage.project().is_some_and(|id| is_copy(&*self.ports.storage, &id));
+        self.word(if copied { "presentation-photo-not-carried" } else { "presentation-photo-missing" })
+    }
+
     /// What went wrong with the last photo asked of the step `step`; tracked.
     pub fn photo_notice(&self, step: &str) -> Option<String> {
         self.version.track();
@@ -409,7 +416,7 @@ impl PanelVm {
 
     /// The key of the photo `id` of this project in the photo store.
     fn photo_key(&self, id: &str) -> String {
-        format!("{}:{id}", self.ports.storage.project().unwrap_or_else(|| FIRST.to_string()))
+        photo_key(&self.ports.storage.project().unwrap_or_else(|| FIRST.to_string()), id)
     }
 
     /// Reads the photos the steps name that have not been read, nor asked for.
@@ -585,7 +592,7 @@ impl PanelVm {
             self.trouble(&step, PhotoTrouble::new("presentation-photo-unavailable"));
             return false;
         };
-        let photo = Photo { id: id.clone(), alt, mime: MIME.to_string(), bytes: pending.bytes };
+        let photo = Photo { id: id.clone(), alt, mime: PHOTO_MIME.to_string(), bytes: pending.bytes };
         let (me, key, kept) = (self.me.clone(), self.photo_key(&id), Arc::new(photo.clone()));
         self.ports.photos.put(
             &key,
