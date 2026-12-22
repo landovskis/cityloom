@@ -72,3 +72,11 @@ required-features = ["cli"]
 name = "importer"
 path = "tests/importer/main.rs"
 required-features = ["import"]
+
+# Compares what the importer makes of OpenStreetMap data with what it made before (`just importer-check`). An example, so
+# that it may use the editor for the keys of the edits and nothing of it is shipped; `test` has `cargo test` run its tests.
+[[example]]
+name = "network_parity"
+path = "examples/network_parity/main.rs"
+test = true
+required-features = ["cli"]
