@@ -53,7 +53,6 @@ standards-refused-speeds-order = List each speed limit once, from the lowest to 
 standards-refused-kind = There is no kind of piece called { $id }.
 standards-refused-class = There is no class of street called { $id }.
 standards-refused-width-order = The narrowest width of a { $kind } must not be over its widest.
-standards-refused-width-default = The widths of a { $kind } must include its usual width, { $default }.
 standards-refused-number = That is not a number.
 standards-refused-unknown = That profile is no longer here.
 standards-refused-many = A browser keeps { $max } profiles at most.

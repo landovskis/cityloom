@@ -139,7 +139,7 @@ impl Item {
     /// element shows none.
     pub fn size_mm(self) -> Option<i32> {
         match self {
-            Item::Piece(k) => Some(KINDS[k].default_mm),
+            Item::Piece(k) => Some(crate::standards::model::kind_default(k)),
             Item::Green(_) => None,
             Item::Stop(_) => Some(crate::standards::model::stop_min_mm()),
             Item::Calming(k) => Some(k.default_mm()),

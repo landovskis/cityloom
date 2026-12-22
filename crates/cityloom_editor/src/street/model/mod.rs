@@ -806,10 +806,10 @@ impl Editor {
         if kind >= KINDS.len() {
             return 0;
         }
-        let k = &KINDS[kind];
         let remaining = self.row_mm() - total(self.current());
         let min_mm = standards::kind_bounds(kind).0;
-        let width = if remaining >= min_mm { (remaining / SNAP_MM * SNAP_MM).clamp(min_mm, k.default_mm) } else { k.default_mm };
+        let usual = standards::kind_default(kind);
+        let width = if remaining >= min_mm { (remaining / SNAP_MM * SNAP_MM).clamp(min_mm, usual) } else { usual };
         let uid = self.new_uid();
         let seg = Segment::new(uid, kind, width);
         self.edit(Said::new("rev-add").with("kind", kind_lower(kind)), |segs| {

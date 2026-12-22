@@ -526,11 +526,6 @@ pub enum Refusal {
     WidthOrder {
         kind: &'static str,
     },
-    /// The kind's own default width is outside the range.
-    WidthDefault {
-        kind: &'static str,
-        default_mm: i32,
-    },
     /// A figure typed that is no number.
     NotANumber,
     /// There is no such profile.
@@ -575,9 +570,6 @@ impl Refusal {
             Refusal::UnknownKind(id) => Said::new("standards-refused-kind").with("id", Arg::Text(id.clone())),
             Refusal::UnknownClass(id) => Said::new("standards-refused-class").with("id", Arg::Text(id.clone())),
             Refusal::WidthOrder { kind } => Said::new("standards-refused-width-order").with("kind", Arg::KindLower(kind)),
-            Refusal::WidthDefault { kind, default_mm } => {
-                Said::new("standards-refused-width-default").with("kind", Arg::KindLower(kind)).with("default", Arg::Length(*default_mm))
-            }
             Refusal::NotANumber => Said::new("standards-refused-number"),
             Refusal::Unknown => Said::new("standards-refused-unknown"),
             Refusal::TooMany { max } => Said::new("standards-refused-many").with("max", Arg::Num(*max as i64)),
@@ -761,10 +753,6 @@ impl Standards {
             if range.min_mm > range.max_mm {
                 return Err(Refusal::WidthOrder { kind });
             }
-            let default_mm = kind_index(kind).map_or(0, |k| KINDS[k].default_mm);
-            if !(range.min_mm..=range.max_mm).contains(&default_mm) {
-                return Err(Refusal::WidthDefault { kind, default_mm });
-            }
         }
         for (id, kmh) in &self.target_kmh {
             if !StreetClass::ALL.iter().any(|c| c.id() == id) {
@@ -940,6 +928,13 @@ pub fn kind_bounds(kind: usize) -> (i32, i32) {
     read(|s| s.kind_widths.get(k.id).map_or((k.min_mm, k.max_mm), |r| (r.min_mm, r.max_mm)), || (k.min_mm, k.max_mm))
 }
 
+/// The width a new piece of kind `kind` (an index into `KINDS`) starts at: its usual width, brought inside the widths the
+/// profile in force allows (a profile may leave the usual width out, as Québec's 2.5 m parking lane does).
+pub fn kind_default(kind: usize) -> i32 {
+    let (min_mm, max_mm) = kind_bounds(kind);
+    KINDS[kind].default_mm.clamp(min_mm, max_mm)
+}
+
 /// The speed a street of `class` should not exceed, when the profile in force names one.
 pub fn target_kmh(class: StreetClass) -> Option<u16> {
     read(|s| s.target_kmh.get(class.id()).copied(), || None)
@@ -1104,7 +1099,7 @@ mod tests {
     }
 
     #[test]
-    fn a_width_range_keeps_the_kinds_own_default_inside_it() {
+    fn a_width_range_is_plausible_and_in_order_and_may_leave_out_the_kinds_usual_width() {
         let travel = KINDS[kind_index("travel").unwrap()];
         let with = |min_mm, max_mm| {
             let mut s = Standards::default();
@@ -1112,13 +1107,28 @@ mod tests {
             s.validate()
         };
         assert_eq!(with(3600, 3000), Err(Refusal::WidthOrder { kind: "travel" }));
-        assert_eq!(with(travel.default_mm + 100, 4000), Err(Refusal::WidthDefault { kind: "travel", default_mm: travel.default_mm }));
-        assert_eq!(with(2000, travel.default_mm - 100), Err(Refusal::WidthDefault { kind: "travel", default_mm: travel.default_mm }));
+        assert_eq!(with(travel.default_mm + 100, 4000), Ok(()));
+        assert_eq!(with(2000, travel.default_mm - 100), Ok(()));
         assert_eq!(with(50, 4000), Err(Refusal::Length { field: Field::Width, min_mm: 100, max_mm: 30_000 }));
         assert_eq!(with(2500, 4200), Ok(()));
         let mut s = Standards::default();
         s.kind_widths.insert("nope".into(), WidthRange { min_mm: 2500, max_mm: 4200 });
         assert_eq!(s.validate(), Err(Refusal::UnknownKind("nope".into())));
+    }
+
+    #[test]
+    fn a_kinds_usual_width_is_brought_inside_the_widths_the_profile_in_force_allows() {
+        let parking = kind_index("parking").unwrap();
+        let usual = KINDS[parking].default_mm;
+        assert_eq!(kind_default(parking), usual);
+        let mut s = Standards::default();
+        s.kind_widths.insert("parking".into(), WidthRange { min_mm: usual + 100, max_mm: 3000 });
+        let _p = activate_for_test("Wide parking", s);
+        assert_eq!(kind_default(parking), usual + 100);
+        let mut s = Standards::default();
+        s.kind_widths.insert("parking".into(), WidthRange { min_mm: 2000, max_mm: usual - 200 });
+        let _q = activate_for_test("Narrow parking", s);
+        assert_eq!(kind_default(parking), usual - 200);
     }
 
     #[test]

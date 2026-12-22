@@ -53,7 +53,6 @@ standards-refused-speeds-order = Indiquez chaque limite de vitesse une seule foi
 standards-refused-kind = Aucun genre d’élément ne s’appelle { $id }.
 standards-refused-class = Aucune catégorie de rue ne s’appelle { $id }.
 standards-refused-width-order = La largeur minimale d’un élément de type { $kind } ne doit pas dépasser sa largeur maximale.
-standards-refused-width-default = Les largeurs d’un élément de type { $kind } doivent inclure sa largeur habituelle, { $default }.
 standards-refused-number = Ce n’est pas un nombre.
 standards-refused-unknown = Ce profil n’existe plus.
 standards-refused-many = Un navigateur garde { $max } profils au plus.

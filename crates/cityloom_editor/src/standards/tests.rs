@@ -343,7 +343,6 @@ fn the_refusals_have_reasons_in_both_languages() {
         Refusal::UnknownKind("x".into()),
         Refusal::UnknownClass("x".into()),
         Refusal::WidthOrder { kind: "travel" },
-        Refusal::WidthDefault { kind: "travel", default_mm: 3300 },
         Refusal::NotANumber,
         Refusal::Unknown,
         Refusal::TooMany { max: 20 },
