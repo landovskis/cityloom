@@ -171,6 +171,10 @@ erDiagram
   Street ||--o{ Calming : "calming"
   Street ||--o{ Green : "green"
   Street ||--o{ SourceRef : "source (chemins OSM)"
+  Segment ||--o| PieceSource : "source (facultatif)"
+  PieceSource ||--|{ ReadLane : "lanes"
+  PieceSource ||--o{ ReadWay : "ways"
+  PieceSource ||--o{ WayRef : "tracks"
   Street {
     StreetClass class
     StreetClass class_before "facultatif"
@@ -181,6 +185,7 @@ erDiagram
     ZoneEnd from_end "First ou Last"
     i32 length_mm "facultatif"
     Speed speed "conservé comme speed_kmh"
+    bool sourced "éléments lus avec leur source"
   }
   Segment {
     u32 uid
@@ -190,6 +195,29 @@ erDiagram
     usize curb "facultatif, indice dans CURBS"
     usize direction "facultatif, indice dans DIRECTIONS"
     bool tram
+    PieceSource source "facultatif"
+  }
+  PieceSource {
+    usize kind "indice dans KINDS, tel que lu"
+    i32 read_width_mm "avant l’ajustement au type"
+    i32 width_mm "tel qu’importé"
+    usize direction "facultatif, indice dans DIRECTIONS"
+    RoadSide side "Left, Middle ou Right"
+  }
+  ReadLane {
+    LaneKind kind
+    Direction direction
+    i32 width_mm
+    BufferType buffer_type "facultatif"
+  }
+  ReadWay {
+    i64 id "chemin OSM"
+    i32 version "facultatif"
+    bool against "dessiné à l’inverse de la route"
+  }
+  WayRef {
+    i64 id "chemin OSM"
+    i32 version "facultatif"
   }
   Variant {
     usize kind "indice dans KINDS"
@@ -257,10 +285,18 @@ erDiagram
   coupe de base, ses éléments dans l’ordre. `next_uid` est au-dessus de l’uid de chaque élément de chaque coupe
   (`Street::is_sound`). `source` contient les chemins OpenStreetMap dont elle a été faite. `from_end` et `length_mm`
   disent de quelle extrémité se mesurent les positions le long de la rue et la longueur sur laquelle elles ont été
-  dessinées; ils ne sont écrits qu’avec des zones ou avec quelque chose de placé le long de la rue.
+  dessinées; ils ne sont écrits qu’avec des zones ou avec quelque chose de placé le long de la rue. `sourced` dit que
+  ses éléments ont été lus avec leur origine dans OpenStreetMap : un élément sans `source` a donc été ajouté depuis.
 - `Segment` (`street/segment.rs`) : un élément d’une coupe. `kind`, `material`, `curb` et `direction` sont des indices
   dans les listes `KINDS`, `MATERIALS`, `CURBS` et `DIRECTIONS` du catalogue. `tram` dit qu’une voie de transport en
-  commun accueille des tramways plutôt que des autobus.
+  commun accueille des tramways plutôt que des autobus. `source` est ce d’où l’élément a été lu; une modification la
+  conserve, et un élément ajouté dans l’éditeur n’en a pas.
+- `PieceSource` (`street/source.rs`) : la lecture d’un élément. `kind`, `read_width_mm` et `lanes` sont ce que les voies
+  de la route en ont fait, `width_mm` et `direction` ceux de l’élément tel qu’importé, après l’ajustement de la largeur à
+  son type, et `side` la partie de la route d’où il a été lu. `ways` sont les chemins OpenStreetMap de ces voies et
+  `tracks` les chemins des pistes cyclables ou des allées piétonnes cartographiées à part. Leurs étiquettes ne sont pas
+  copiées : ce sont celles du réseau (`Network.ways`). L’éditeur de rue montre le tout dans la section « Source
+  OpenStreetMap » d’un élément.
 - `Variant` (`street/segment.rs`) : un autre type que prend l’élément entre deux heures de la journée. Les heures sont
   en minutes après minuit, des multiples de 15 (`SLOT_MIN`); un `to_min` sous `from_min` passe minuit. Les fenêtres
   d’un élément ne se chevauchent jamais : l’éditeur refuse une heure qui le ferait (`street/model/mod.rs`,

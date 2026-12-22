@@ -164,6 +164,10 @@ erDiagram
   Street ||--o{ Calming : "calming"
   Street ||--o{ Green : "green"
   Street ||--o{ SourceRef : "source (OSM ways)"
+  Segment ||--o| PieceSource : "source (optional)"
+  PieceSource ||--|{ ReadLane : "lanes"
+  PieceSource ||--o{ ReadWay : "ways"
+  PieceSource ||--o{ WayRef : "tracks"
   Street {
     StreetClass class
     StreetClass class_before "optional"
@@ -174,6 +178,7 @@ erDiagram
     ZoneEnd from_end "First or Last"
     i32 length_mm "optional"
     Speed speed "kept as speed_kmh"
+    bool sourced "pieces read with their source"
   }
   Segment {
     u32 uid
@@ -183,6 +188,29 @@ erDiagram
     usize curb "optional, index into CURBS"
     usize direction "optional, index into DIRECTIONS"
     bool tram
+    PieceSource source "optional"
+  }
+  PieceSource {
+    usize kind "index into KINDS, as read"
+    i32 read_width_mm "before the fit to the kind"
+    i32 width_mm "as imported"
+    usize direction "optional, index into DIRECTIONS"
+    RoadSide side "Left, Middle or Right"
+  }
+  ReadLane {
+    LaneKind kind
+    Direction direction
+    i32 width_mm
+    BufferType buffer_type "optional"
+  }
+  ReadWay {
+    i64 id "OSM way"
+    i32 version "optional"
+    bool against "drawn against the road"
+  }
+  WayRef {
+    i64 id "OSM way"
+    i32 version "optional"
   }
   Variant {
     usize kind "index into KINDS"
@@ -250,10 +278,16 @@ erDiagram
   its pieces in order. `next_uid` is above the uid of every piece of every section (`Street::is_sound`). `source` holds
   the OpenStreetMap ways it was made from. `from_end` and `length_mm` say which end the positions along the street are
   measured from and the length they were drawn against; they are written only with zones or with something placed
-  along the street.
+  along the street. `sourced` says that its pieces were read with the OpenStreetMap they came from, so that a piece
+  without a `source` was added since.
 - `Segment` (`street/segment.rs`): a piece of a section. `kind`, `material`, `curb` and `direction` are indices into the
   catalogue's `KINDS`, `MATERIALS`, `CURBS` and `DIRECTIONS`. `tram` says that a transit lane carries trams rather than
-  buses.
+  buses. `source` is what the piece was read from; an edit keeps it, and a piece added in the editor has none.
+- `PieceSource` (`street/source.rs`): the reading of a piece. `kind`, `read_width_mm` and `lanes` are what the road's
+  lanes made of it, `width_mm` and `direction` the piece's own as imported, after the width was fitted to its kind, and
+  `side` the part of the road it was read from. `ways` are the OpenStreetMap ways of those lanes and `tracks` the ways
+  of the cycle tracks or footways mapped apart. Their tags are not copied: they are the network's (`Network.ways`). The
+  street editor shows all of it in a piece's "OpenStreetMap source" section.
 - `Variant` (`street/segment.rs`): another type the piece takes between two times of day. Times are minutes after
   midnight, multiples of 15 (`SLOT_MIN`); a `to_min` below `from_min` runs past midnight. A piece's windows never
   overlap: the editor refuses a time that would (`street/model/mod.rs`, `set_variant_time`).
