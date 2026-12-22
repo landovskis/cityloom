@@ -1,0 +1,3 @@
+Records the server holds for the account after device A chose its own profile in the first project:
+project/first
+standards/current
