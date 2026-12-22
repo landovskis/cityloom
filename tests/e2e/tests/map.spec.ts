@@ -1065,6 +1065,14 @@ test.describe("Before and After on the map", () => {
     // the attribution stands clear of it
     const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
     expect(overlaps(await box(".maplibregl-ctrl-attrib"), await box("#map-tools-slot"))).toBe(false);
+    // the street's label for a screen reader, here its Remove in the selected streets, follows the switch
+    await page.locator("#map-place-select").click();
+    const remove = page.locator("#selection-list .selection-item button").first();
+    await expect(remove).toHaveAttribute("aria-label", /Pieces, left to right: /);
+    await before.click();
+    await expect(remove).toHaveAttribute("aria-label", /Pieces before the change, left to right: /);
+    await afterRadio.click();
+    await expect(remove).toHaveAttribute("aria-label", /Pieces, left to right: /);
     // farther out it goes again
     await page.evaluate(() => (window as any).cityloomMap.jumpTo({ zoom: 16.5 }));
     await mapStill(page);
