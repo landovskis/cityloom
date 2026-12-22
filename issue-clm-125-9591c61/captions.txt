@@ -1,0 +1,7 @@
+01-street-picked-add-offered.png: Picked the street Avenue Laurier Ouest on the map page → its level offers "Add to presentation".
+02-two-places-panel-en.png: Added Avenue Laurier Ouest and then Rue Bernard Ouest → the Presentation panel (English) lists them in that order.
+03-titled-and-moved-panel-en.png: Titled the presentation and Rue Bernard Ouest ("Our school street"), then pressed Move up → Rue Bernard Ouest is place 1 with its title, Avenue Laurier Ouest is place 2.
+04-same-panel-fr-CA.png: Switched the interface to fr-CA → the same panel in French, same order and words (the presentation's own language stays English, as it was made).
+05a-read-only-street-no-add.png: Opened the map with &view=1 and picked Avenue Laurier Ouest → the Read-only tag shows and "Add to presentation" is not offered.
+05b-read-only-panel-locked.png: Opened the Presentation panel on &view=1 → all 15 fields and buttons are disabled; the kept presentation is unchanged.
+06-after-reload.png: Reloaded the map page and opened the panel → the title, the order and the place's title are still there.

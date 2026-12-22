@@ -1,0 +1,25 @@
+Head: 9591c6186da2467ebe1244ef541e0045dd4f768f
+$ E2E_PORT=8165 just e2e tests/e2e/tests/presentation.spec.ts   (exit 0; home directory shown as ~)
+./scripts/build.sh
+    Finished `release` profile [optimized] target(s) in 0.14s
+node scripts/precompress.mjs web/pkg web/vendor
+web/pkg/cityloom_editor.js: 96880 B, br 13130 B, gzip 15688 B
+web/pkg/cityloom_editor_bg.wasm: 9292319 B, br 1564970 B, gzip 2417457 B
+web/pkg/cityloom_report_pdf.js: 8144 B, br 2062 B, gzip 2309 B
+web/pkg/cityloom_report_pdf_bg.wasm: 2371429 B, br 562650 B, gzip 771355 B
+web/vendor/maplibre-gl-shared.mjs: 0 B, br 1 B, gzip 20 B
+web/vendor/maplibre-gl-worker.mjs: 524310 B, br 124820 B, gzip 150768 B
+web/vendor/maplibre-gl.css: 71596 B, br 8326 B, gzip 10191 B
+web/vendor/maplibre-gl.mjs: 1124871 B, br 249555 B, gzip 302602 B
+14 compressed copies
+cargo build -p cityloom_server --features test-provider
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.35s
+./scripts/pin-server.sh
+
+Running 3 tests using 3 workers
+
+  ✓  3 [ui] › tests/presentation.spec.ts:200:3 › the presentation › what is typed and not yet entered stays when a sync brings a change from another device (3.7s)
+  ✓  1 [ui] › tests/presentation.spec.ts:247:3 › the presentation › the panel is usable by keyboard alone (4.2s)
+  ✓  2 [ui] › tests/presentation.spec.ts:97:3 › the presentation › a person makes a presentation from the map and it survives a reload (7.5s)
+
+  3 passed (9.0s)
