@@ -1629,9 +1629,10 @@ fn a_profile_this_build_cannot_read_is_left_alone_and_the_rest_still_syncs() {
     assert_eq!(record_of(&d, &Id::new(Kind::Standards, "current")), None, "nothing this build cannot read is kept");
     assert!(d.storage.recall("cityloom-project-standards@first").is_none());
     assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "the revision stays before them, so a later build takes them");
-    assert_eq!(d.vm.status(), Status::NotSynced, "not all of the work is here");
-    let said = d.announcer.take();
-    assert_eq!(said.iter().filter(|s| s.contains("newer version of CityLoom")).count(), 1, "{said:?}");
+    // Shown where the status is, in words that say why, rather than said once in the live region, where a later
+    // message ("merged", "updated from another device") would replace it before it is heard.
+    assert_eq!(d.vm.status(), Status::Newer, "not all of the work is here");
+    assert_eq!(d.vm.status_text().as_deref(), Some("Some work needs a newer CityLoom"));
     d.vm.refresh();
-    assert!(d.announcer.take().iter().all(|s| !s.contains("newer version of CityLoom")), "said once");
+    assert_eq!(d.vm.status(), Status::Newer, "until CityLoom is updated");
 }

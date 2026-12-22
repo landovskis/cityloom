@@ -2,10 +2,10 @@
 sync-status-synced = Synced
 sync-status-pending = Not synced yet
 sync-status-paused = Syncing is paused
+sync-status-newer = Some work needs a newer CityLoom
 sync-updated = Updated from another device.
 sync-replaced = Your change to this place was replaced by a later one.
 sync-paused = Syncing is paused: some of the work saved in this browser was written by a newer version of CityLoom or cannot be read, so it is neither sent nor changed.
-sync-newer = Some of the work on the server was saved by a newer version of CityLoom or cannot be read, so this browser leaves it alone until CityLoom is updated.
 sync-merged = Your work was merged with your account: { $sent ->
     [one] 1 place sent
    *[other] { $sent } places sent

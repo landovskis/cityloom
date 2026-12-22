@@ -32,6 +32,8 @@ pub enum Status {
     NotSynced,
     /// A document of the browser is damaged or from a newer build: its records are neither sent nor changed.
     Paused,
+    /// The server holds work this build cannot keep (a newer build's): it is left there until CityLoom is updated.
+    Newer,
 }
 
 pub struct SyncVm {
@@ -46,8 +48,6 @@ pub struct SyncVm {
     timer: Cell<Option<u32>>,
     last_end: Cell<u64>,
     told_paused: Cell<bool>,
-    /// `sync-newer` was said (once, like `sync-paused`).
-    told_newer: Cell<bool>,
     told_large: Cell<bool>,
     /// The server refused the account's work for an account-wide limit (records or bytes): nothing is pushed on this
     /// page any more (the next page open tries again, and so does turning storage on), though pulls go on.
@@ -78,7 +78,6 @@ impl SyncVm {
             timer: Cell::new(None),
             last_end: Cell::new(0),
             told_paused: Cell::new(false),
-            told_newer: Cell::new(false),
             told_large: Cell::new(false),
             capped: Cell::new(false),
             account_changed: RefCell::new(None),
@@ -130,7 +129,6 @@ impl SyncVm {
         *self.user.borrow_mut() = Some(user.to_string());
         self.status.set(Status::NotSynced);
         self.told_paused.set(false);
-        self.told_newer.set(false);
         self.told_large.set(false);
         self.capped.set(false);
         self.sync_with(Some(done));
@@ -348,12 +346,6 @@ impl SyncVm {
         }
     }
 
-    fn tell_newer(&self) {
-        if !self.told_newer.replace(true) {
-            self.say("sync-newer");
-        }
-    }
-
     fn tell_large(&self, limit: &str) {
         if !self.told_large.replace(true) {
             self.say(text::too_large_key(limit));
@@ -370,12 +362,13 @@ impl SyncVm {
             self.tell_paused();
             return Status::Paused;
         }
-        // Work on the server this build cannot keep is not here: not synced, and said once.
+        // Work on the server this build cannot keep is not here, and stays there until CityLoom is updated: the status
+        // says so where it is shown (a message in the live region would be replaced by the run's next one).
         if newer {
-            self.tell_newer();
+            return Status::Newer;
         }
         let waiting = model::open(&**storage).is_some_and(|doc| doc.has_pending(&|_| true));
-        if ok && !waiting && !newer { Status::Synced } else { Status::NotSynced }
+        if ok && !waiting { Status::Synced } else { Status::NotSynced }
     }
 }
 
