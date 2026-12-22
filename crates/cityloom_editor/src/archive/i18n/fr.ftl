@@ -44,6 +44,6 @@ archive-error-profile-newer = Le profil de normes de cette archive est en versio
 archive-error-local-profile-newer = Le profil de normes de ce projet a été enregistré par une version de CityLoom plus récente que celle-ci : celui de l’archive ne peut pas le remplacer. Mettez CityLoom à jour et réessayez. Rien n’a été modifié sur cet appareil.
 archive-conflict-profile = Le profil diffère : ce projet utilise { $here }, la conception { $there }.
 archive-profile-follows-browser = le choix de ce navigateur
-archive-profile-builtin = les normes intégrées
+archive-profile-builtin = les normes de base
 archive-imported-profile-replaced = Importation terminée. Ajouts : { $added }. Remplacements : { $replaced }. Conservés tels quels ici : { $kept }. Déjà identiques : { $same }. Le projet utilise maintenant le profil de normes de l’archive.
 archive-imported-profile-kept = Importation terminée. Ajouts : { $added }. Remplacements : { $replaced }. Conservés tels quels ici : { $kept }. Déjà identiques : { $same }. Le projet garde son propre profil de normes.

@@ -1022,7 +1022,7 @@ mod profile {
         let vm = ArchiveVm::new(fr.ports.clone(), crate::i18n_for(Locale::FrCa));
         vm.import_text(&text);
         let summary = vm.summary_text().unwrap();
-        assert!(summary.contains("normes intégrées") && summary.contains("Québec (MTQ)"), "{summary}");
+        assert!(summary.contains("normes de base") && summary.contains("Québec (MTQ)"), "{summary}");
     }
 
     #[test]

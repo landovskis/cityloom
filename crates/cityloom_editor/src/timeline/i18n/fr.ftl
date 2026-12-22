@@ -99,4 +99,4 @@ timeline-refused-stale = Ce jalon a été enregistré avant que la carte soit re
 
 # The profile a milestone was made under, where it is not the one in force (CLM-113).
 timeline-made-under = Fait selon { $name }
-timeline-made-under-builtin = Fait selon les normes intégrées
+timeline-made-under-builtin = Fait selon les normes de base
