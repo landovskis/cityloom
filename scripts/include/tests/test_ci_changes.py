@@ -732,7 +732,7 @@ class Pipelines(unittest.TestCase):
         text = {s: (ROOT / "tests/e2e/tests" / f"{s}.spec.ts").read_text(encoding="utf-8") for s in SPECS}
         tagged = {s: t.count("@smoke") for s, t in text.items()}
         # Each on one test: a group's tag, or the word in a title, would select tests that this does not count.
-        alone = {s: len(re.findall(r'\{ tag: "@smoke" \}, async \(', t)) for s, t in text.items()}
+        alone = {s: len(re.findall(r'\{ tag: "@smoke" \},\s*async \(', t)) for s, t in text.items()}
         self.assertEqual(tagged, alone)
         self.assertEqual([s for s, n in tagged.items() if n and s not in TIERS["ui"]], [])
         self.assertGreater(sum(tagged.values()), 0)
