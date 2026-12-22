@@ -1064,7 +1064,7 @@ mod project_choice {
         let root = root();
         let p1 = open(&root, "p1", false);
         let h = drawn(&p1.vm);
-        assert!(h.contains(r#"id="standards-legacy""#) && h.contains("no profile of its own yet"), "{h}");
+        assert!(h.contains(r#"id="standards-legacy""#) && h.contains("no profile of its own yet") && h.contains("Choosing one"), "{h}");
         assert!(p1.vm.select(None));
         assert!(!drawn(&p1.vm).contains("standards-legacy"));
     }

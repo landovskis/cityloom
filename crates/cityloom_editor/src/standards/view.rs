@@ -446,13 +446,21 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                 </p>
                 <Show when=move || !vm.with_value(|v| v.read_only())>
                     <button type="button" class="btn btn--outline" id="standards-keep-current" on:click=move |_| {
-                        vm.with_value(|v| v.keep_current());
+                        // The button goes once it has done its work: the focus goes to the menu, which now shows the choice.
+                        if vm.with_value(|v| v.keep_current()) {
+                            #[cfg(target_arch = "wasm32")]
+                            focus("#standards-in-force");
+                        }
                     }>{move || word(vm, "standards-keep-current")}</button>
                 </Show>
             </Show>
             <Show when=move || vm.with_value(|v| v.foreign().is_some() && !v.read_only())>
                 <button type="button" class="btn btn--outline" id="standards-keep-foreign" on:click=move |_| {
-                    vm.with_value(|v| v.keep_foreign());
+                    // The button goes once it has done its work: the focus goes to the menu, which now shows the choice.
+                    if vm.with_value(|v| v.keep_foreign()) {
+                        #[cfg(target_arch = "wasm32")]
+                        focus("#standards-in-force");
+                    }
                 }>{move || word(vm, "standards-keep-foreign")}</button>
             </Show>
             <Notice tone=NoticeTone::Error attr:id="standards-error" attr:hidden=move || vm.with_value(|v| v.error()).is_none()>

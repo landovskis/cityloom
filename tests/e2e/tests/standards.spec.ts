@@ -347,4 +347,15 @@ test.describe("each project's profile", () => {
     await reopen(page, first);
     await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');
   });
+
+  test("a project from before keeps the profile it shows", async ({ page }) => {
+    const first = await openStreetIn(page, "first");
+    await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
+    await page.locator("#standards-keep-current").click();
+    await expect(page.locator("#standards-legacy")).toHaveCount(0);
+    await expect(page.locator("#standards-in-force")).toBeFocused();
+    await reopen(page, first);
+    await expect(page.locator("#standards-legacy")).toHaveCount(0);
+    await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
+  });
 });
