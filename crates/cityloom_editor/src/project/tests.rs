@@ -234,6 +234,7 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
             snapshot: Default::default(),
         };
         crate::timeline::store::MilestoneStore::new(scoped(&storage, &p.id)).create(milestone).unwrap();
+        crate::presentation::store::PresentationStore::new(scoped(&storage, &p.id)).change(|d| d.set_title("Walk")).unwrap();
         assert!(CityStore::choose(&*scoped(&storage, &p.id), &crate::place::area::default_area()));
     }
     // A junction known only to the sync document (its own document no longer holds it): marked deleted too.
@@ -245,6 +246,7 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
         wire(Kind::Street, &keys[0]),
         wire(Kind::Rule, "r1"),
         wire(Kind::Milestone, "m1"),
+        wire(Kind::Presentation, "current"),
         wire(Kind::Area, "current"),
         wire(Kind::Junction, "n7"),
         Id::new(Kind::Project, &a.id),
@@ -254,12 +256,19 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
         assert_eq!(e.edited_at, crate::sync::model::stamp(5_000), "{id:?}");
     }
     let other = |kind: Kind, key: &str| Id::new(kind, &crate::shared::project_id::wire_key(&b.id, key));
-    for id in [other(Kind::Street, &keys[1]), other(Kind::Rule, "r1"), other(Kind::Milestone, "m1"), other(Kind::Area, "current")] {
+    for id in [
+        other(Kind::Street, &keys[1]),
+        other(Kind::Rule, "r1"),
+        other(Kind::Milestone, "m1"),
+        other(Kind::Presentation, "current"),
+        other(Kind::Area, "current"),
+    ] {
         assert!(!entry_of(&storage, &id).unwrap_or_else(|| panic!("{id:?} has an entry")).deleted, "{id:?}");
     }
     let listed = crate::sync::local::ids(&(storage.clone() as Rc<dyn Storage>));
     assert!(listed.iter().all(|id| !id.key.starts_with(&format!("{}:", a.id))), "{listed:?}");
     assert!(listed.contains(&other(Kind::Street, &keys[1])));
+    assert!(listed.contains(&other(Kind::Presentation, "current")));
 }
 
 /// A first-project key starting with another project's id (an older build's tab kept a pulled `p-abc:` record under

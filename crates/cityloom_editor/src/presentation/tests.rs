@@ -303,6 +303,7 @@ fn a_field_a_newer_build_adds_survives_a_change() {
     let raw = s.raw().unwrap();
     assert_eq!((raw["title"].clone(), raw["theme"].clone()), (json!("B"), json!({"dark": true})));
     assert_eq!(s.load().steps[0].place, "n1");
+    assert!(raw["steps"][0].get("mood").is_none(), "only the document's own fields are kept");
 }
 
 #[test]
@@ -315,4 +316,22 @@ fn the_syncs_own_writes_are_never_marked_and_keep_the_record_as_it_came() {
     assert!(!s.put_raw(json!({"version": 2})) && !s.put_raw(json!("text")) && !s.put_raw(json!({"title": "no version"})));
     assert!(s.remove_raw() && s.remove_raw());
     assert_eq!((s.raw(), s.load(), pending(&storage)), (None, Presentation::default(), None));
+}
+
+#[test]
+fn a_write_the_storage_refuses_is_said_and_marks_nothing() {
+    let (s, storage) = store();
+    storage.refuse(PRESENTATION_KEY);
+    assert_eq!(s.change(|p| p.set_title("A")), Err(Refused::Unusable));
+    assert!(!s.put_raw(json!({"version": 1, "title": "A"})));
+    assert_eq!((storage.recall(PRESENTATION_KEY), pending(&storage)), (None, None));
+}
+
+#[test]
+fn a_damaged_document_that_cannot_be_copied_aside_is_not_written_over() {
+    let (s, storage) = store();
+    storage.remember(PRESENTATION_KEY, "not json");
+    storage.refuse(DAMAGED_KEY);
+    assert_eq!(s.change(|p| p.set_title("A")), Err(Refused::Unusable));
+    assert_eq!((storage.recall(PRESENTATION_KEY).as_deref(), pending(&storage)), (Some("not json"), None));
 }

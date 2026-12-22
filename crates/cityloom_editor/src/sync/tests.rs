@@ -8,6 +8,7 @@ use std::rc::Rc;
 use serde_json::{Value, json};
 
 use crate::city::store::CityStore;
+use crate::presentation::store::PresentationStore;
 use crate::project::ProjectStore;
 use crate::restriction::model::Rule;
 use crate::restriction::store::RestrictionStore;
@@ -834,6 +835,27 @@ fn a_rule_removed_on_one_device_is_removed_on_the_other() {
     assert_eq!(server.tombstones(), 1);
     phone.vm.refresh();
     assert_eq!(RestrictionStore::new(first(&phone.ports.storage)).all().len(), 0);
+}
+
+#[test]
+fn a_presentation_reaches_the_other_device_and_clearing_it_removes_it_there() {
+    hub::reset();
+    let server = ServerSim::new();
+    let laptop = device(&server, T0 + 1_000);
+    let written = PresentationStore::new(first(&laptop.ports.storage));
+    written.change(|p| p.set_title("Saint-Denis")).unwrap();
+    laptop.vm.known(&ada());
+    assert_eq!(server.live(), ["presentation/current"]);
+    let phone = device(&server, T0 + 2_000);
+    phone.vm.known(&ada());
+    let read = PresentationStore::new(first(&phone.ports.storage));
+    assert_eq!(read.load().title, "Saint-Denis");
+    laptop.storage.set_now(T0 + 3_000);
+    written.change(|p| p.set_title("")).unwrap();
+    laptop.vm.refresh();
+    assert_eq!((server.live().len(), server.tombstones()), (0, 1), "a blank presentation goes up as a removal");
+    phone.vm.refresh();
+    assert_eq!((read.load(), read.raw()), (Default::default(), None));
 }
 
 #[test]
