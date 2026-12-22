@@ -46,6 +46,8 @@ pub struct SyncVm {
     timer: Cell<Option<u32>>,
     last_end: Cell<u64>,
     told_paused: Cell<bool>,
+    /// `sync-newer` was said (once, like `sync-paused`).
+    told_newer: Cell<bool>,
     told_large: Cell<bool>,
     /// The server refused the account's work for an account-wide limit (records or bytes): nothing is pushed on this
     /// page any more (the next page open tries again, and so does turning storage on), though pulls go on.
@@ -76,6 +78,7 @@ impl SyncVm {
             timer: Cell::new(None),
             last_end: Cell::new(0),
             told_paused: Cell::new(false),
+            told_newer: Cell::new(false),
             told_large: Cell::new(false),
             capped: Cell::new(false),
             account_changed: RefCell::new(None),
@@ -127,6 +130,7 @@ impl SyncVm {
         *self.user.borrow_mut() = Some(user.to_string());
         self.status.set(Status::NotSynced);
         self.told_paused.set(false);
+        self.told_newer.set(false);
         self.told_large.set(false);
         self.capped.set(false);
         self.sync_with(Some(done));
@@ -279,6 +283,7 @@ impl SyncVm {
             epoch: RefCell::new(epoch.clone()),
             paused: Cell::new(false),
             skipped: Cell::new(None),
+            newer: Cell::new(false),
             failed_apply: Cell::new(false),
             held: RefCell::new(BTreeSet::new()),
             single: Cell::new(false),
@@ -343,6 +348,12 @@ impl SyncVm {
         }
     }
 
+    fn tell_newer(&self) {
+        if !self.told_newer.replace(true) {
+            self.say("sync-newer");
+        }
+    }
+
     fn tell_large(&self, limit: &str) {
         if !self.told_large.replace(true) {
             self.say(text::too_large_key(limit));
@@ -350,7 +361,7 @@ impl SyncVm {
     }
 
     /// The state a finished run leaves.
-    fn status_after(&self, ok: bool, paused: bool) -> Status {
+    fn status_after(&self, ok: bool, paused: bool, newer: bool) -> Status {
         if self.user.borrow().is_none() {
             return Status::Off;
         }
@@ -359,8 +370,12 @@ impl SyncVm {
             self.tell_paused();
             return Status::Paused;
         }
+        // Work on the server this build cannot keep is not here: not synced, and said once.
+        if newer {
+            self.tell_newer();
+        }
         let waiting = model::open(&**storage).is_some_and(|doc| doc.has_pending(&|_| true));
-        if ok && !waiting { Status::Synced } else { Status::NotSynced }
+        if ok && !waiting && !newer { Status::Synced } else { Status::NotSynced }
     }
 }
 
@@ -410,6 +425,8 @@ struct Run {
     /// build cannot keep): the revision stops just before it, so the record is pulled again by the next run instead
     /// of being missed for good, and only from there.
     skipped: Cell<Option<i64>>,
+    /// A pulled record was one this build cannot keep (a newer build's): the status says the work is not all here.
+    newer: Cell<bool>,
     failed_apply: Cell<bool>,
     /// Places (by `Id::name`) the server superseded with a record that could not be applied: not sent again this run.
     held: RefCell<BTreeSet<String>>,
@@ -507,6 +524,7 @@ impl Run {
         // would stop every run before its push.
         if !remote.deleted && remote.body.as_ref().is_some_and(|body| !local::readable(id.kind, body)) {
             self.skip(remote.rev);
+            self.newer.set(true);
             return Applied::Left;
         }
         // A stale street or junction (made against a network from before the cutoff, `edits::is_stale`) is no record
@@ -744,7 +762,7 @@ impl Run {
 
     fn finish(self: &Rc<Self>, ok: bool) {
         let report = Report { ok, sent: self.sent.get(), received: self.received.get() };
-        let status = self.vm.status_after(ok, self.paused.get());
+        let status = self.vm.status_after(ok, self.paused.get(), self.newer.get());
         self.vm.end(report, status);
     }
 }
