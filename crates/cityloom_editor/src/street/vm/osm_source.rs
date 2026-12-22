@@ -30,6 +30,8 @@ pub enum WidthRead {
     Tagged { key: String, value: String },
     /// From no tag: the importer's default for the kind.
     Default,
+    /// No width tag was found, but the kept network does not hold every way of the piece: one of them may have had it.
+    Unknown,
 }
 
 /// What a piece was read from.
@@ -109,8 +111,9 @@ fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
     };
     let ways_shown: Vec<WayShown> = source.ways.iter().map(|w| show(w.id, w.version, w.against, true)).collect();
     let tracks: Vec<WayShown> = source.tracks.iter().map(|w| show(w.id, w.version, false, false)).collect();
+    let all_held = ways_shown.iter().chain(&tracks).all(|way| way.tags.is_some());
     Read {
-        width: width.unwrap_or(WidthRead::Default),
+        width: width.unwrap_or(if all_held { WidthRead::Default } else { WidthRead::Unknown }),
         fitted: (source.read_width_mm != source.width_mm).then_some((source.read_width_mm, source.width_mm)),
         ways: ways_shown,
         tracks,
@@ -197,8 +200,18 @@ mod tests {
         let untagged = way(7, Some(3), &[("cycleway:left", "lane")]);
         let read = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[untagged]));
         assert_eq!(read.width, WidthRead::Default);
+    }
+
+    #[test]
+    fn a_piece_whose_ways_tags_were_not_kept_does_not_say_its_width_was_a_default() {
         let read = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[]));
-        assert_eq!(read.width, WidthRead::Default, "no way held, no tag to name");
+        assert_eq!(read.width, WidthRead::Unknown, "no way held");
+        let source = PieceSource { tracks: vec![WayRef::with_version(9, 2)], ..bike_source() };
+        let untagged = way(7, Some(3), &[("cycleway:left", "lane")]);
+        let read = read_of_piece(osm_source(&piece(Some(source.clone())), &street(true), &[untagged]));
+        assert_eq!(read.width, WidthRead::Unknown, "the track is not held");
+        let read = read_of_piece(osm_source(&piece(Some(source)), &street(true), &[bike_way()]));
+        assert!(matches!(read.width, WidthRead::Tagged { .. }), "a tag found on a held way is still said");
     }
 
     #[test]

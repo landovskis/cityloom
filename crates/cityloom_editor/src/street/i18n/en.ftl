@@ -921,6 +921,7 @@ osm-added = Added here, not read from OpenStreetMap
 osm-saved-before = Source not kept
 osm-was = { $width } { $kind }
 osm-edited-was = Edited; read as { $was }
+osm-as-it-was-read = These tags describe the piece as it was read.
 osm-added-note = This piece was added in CityLoom. It was not read from OpenStreetMap.
 osm-saved-before-note = This street was saved before OpenStreetMap sources were kept, so nothing can be said of where this piece came from. Start over reads the street again.
 osm-width-tagged = Width read from { $key } = { $value }

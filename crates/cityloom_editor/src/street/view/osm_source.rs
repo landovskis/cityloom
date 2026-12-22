@@ -53,20 +53,22 @@ fn body(w: SheetWatch, source: OsmSource) -> AnyView {
     match source {
         OsmSource::Added => view! { <p>{text(w, "osm-added-note")}</p> }.into_any(),
         OsmSource::SavedBefore => view! { <p>{text(w, "osm-saved-before-note")}</p> }.into_any(),
-        OsmSource::AsRead(read) => read_view(w, read).into_any(),
+        OsmSource::AsRead(read) => read_view(w, read, false).into_any(),
         OsmSource::Edited { was, read } => {
             let line = w.i18n().tr("osm-edited-was", &Args::new().str("was", say(&w.i18n(), w.units(), &was)));
-            view! { <p>{line}</p>{read_view(w, read)} }.into_any()
+            view! { <p>{line}</p>{read_view(w, read, true)} }.into_any()
         }
     }
 }
 
-/// How the piece was read: its width, the sidewalk, then the ways and tracks it came from.
-fn read_view(w: SheetWatch, read: Read) -> impl IntoView {
+/// How the piece was read: its width, the sidewalk, then the ways and tracks it came from. Over the ways of an `edited`
+/// piece, a line says that their tags describe it as it was read, not as it is.
+fn read_view(w: SheetWatch, read: Read, edited: bool) -> impl IntoView {
     let i18n = w.i18n();
     let width = match &read.width {
-        WidthRead::Tagged { key, value } => i18n.tr("osm-width-tagged", &Args::new().str("key", key.clone()).str("value", value.clone())),
-        WidthRead::Default => text(w, "osm-width-default"),
+        WidthRead::Tagged { key, value } => Some(i18n.tr("osm-width-tagged", &Args::new().str("key", key.clone()).str("value", value.clone()))),
+        WidthRead::Default => Some(text(w, "osm-width-default")),
+        WidthRead::Unknown => None,
     };
     let fitted = read.fitted.map(|(read_mm, width_mm)| {
         let said = Said::new("osm-width-fitted").with("read", Arg::Length(read_mm)).with("width", Arg::Length(width_mm));
@@ -76,9 +78,10 @@ fn read_view(w: SheetWatch, read: Read) -> impl IntoView {
     let ways = read.ways.into_iter().map(|way| way_view(w, way, false)).collect_view();
     let tracks = read.tracks.into_iter().map(|way| way_view(w, way, true)).collect_view();
     view! {
-        <p>{width}</p>
+        {width.map(|width| view! { <p>{width}</p> })}
         {fitted}
         {sidewalk}
+        {edited.then(|| view! { <p>{text(w, "osm-as-it-was-read")}</p> })}
         {ways}
         {tracks}
     }

@@ -3489,3 +3489,24 @@ fn it_is_worded_in_french() {
     assert!(h.contains(">Source OpenStreetMap</h3>") && h.contains("Chemin 7 (v3)"), "{h}");
     assert!(!h.contains("OpenStreetMap source") && !h.contains("Way 7"), "{h}");
 }
+
+#[test]
+fn a_piece_whose_tags_were_not_kept_is_not_said_to_have_a_default_width() {
+    let (s, uid) = sourced_street(Locale::En, Some(&[("lanes", "2")]), |_| {});
+    assert!(osm_html(&s, uid).contains("No width tag"), "the sentence is there when the way is held");
+    let (s, uid) = sourced_street(Locale::En, None, |_| {});
+    let h = osm_html(&s, uid);
+    assert!(h.contains("Its tags were not kept with this area.") && !h.contains("No width tag"), "{h}");
+}
+
+#[test]
+fn an_edited_piece_says_its_tags_describe_it_as_read() {
+    let line = "These tags describe the piece as it was read.";
+    let (s, uid) = sourced_street(Locale::En, Some(&[("lanes", "2")]), |street| street.segments[0].width_mm += 300);
+    let h = osm_html(&s, uid);
+    let at = h.find(line).unwrap_or_else(|| panic!("{h}"));
+    assert!(at < h.find("openstreetmap.org/way/7").unwrap(), "{h}");
+    let (s, uid) = sourced_street(Locale::En, Some(&[("lanes", "2")]), |_| {});
+    let h = osm_html(&s, uid);
+    assert!(!h.contains(line), "{h}");
+}
