@@ -414,6 +414,7 @@
       "code": [
         "crates/citymodel_builder/src/importer/**/*.rs",
         "crates/citymodel_builder/tests/importer/*.rs",
+        "crates/citymodel_builder/examples/network_parity/*.rs",
         "crates/cityloom_model/src/*.rs"
       ],
       "specs": []

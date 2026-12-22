@@ -70,6 +70,27 @@ The server's tests are `crates/cityloom_server/tests/`: `api`, `areas`, `auth_fl
 `cityloom_model`'s tests are inline (see [Model unit tests](#model-unit-tests)). `cityloom_model::IMPORTER_VERSION` is
 raised whenever the importer's output changes for the same data.
 
+### Comparing the importer with itself
+
+The importer's tests check chosen cases. To know that a change leaves everything the importer makes as it was, such as a
+new version of osm2streets, compare whole networks. Before the change:
+
+```sh
+just importer-snapshot
+```
+
+It keeps the repository's OpenStreetMap extracts, and the networks the importer makes of them, in
+`data/importer-snapshot`. Give it files or folders to keep others. After the change:
+
+```sh
+just importer-check
+```
+
+It imports the same files again and fails when anything differs: a road, a lane, a junction, a source, or a key that
+edits are kept under. Positions, lengths and widths may differ by 1 cm (`--tolerance-m` changes this). The code is in
+`crates/citymodel_builder/examples/network_parity/`; its own tests run with `cargo test`, but no CI job makes the
+comparison.
+
 ## Report and PDF tests
 
 - `cityloom_report` has its tests inline, in `crates/cityloom_report/src/lib.rs`.
