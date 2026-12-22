@@ -570,6 +570,7 @@ mod tests {
             read_width_mm: 3_000,
             width_mm: 3_000,
             direction: None,
+            variants: Vec::new(),
             side: RoadSide::Right,
             lanes: Vec::new(),
             ways: Vec::new(),

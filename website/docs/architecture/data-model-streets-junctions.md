@@ -168,6 +168,7 @@ erDiagram
   PieceSource ||--|{ ReadLane : "lanes"
   PieceSource ||--o{ ReadWay : "ways"
   PieceSource ||--o{ WayRef : "tracks"
+  PieceSource ||--o{ Variant : "variants (as imported)"
   Street {
     StreetClass class
     StreetClass class_before "optional"
@@ -284,9 +285,9 @@ erDiagram
   catalogue's `KINDS`, `MATERIALS`, `CURBS` and `DIRECTIONS`. `tram` says that a transit lane carries trams rather than
   buses. `source` is what the piece was read from; an edit keeps it, and a piece added in the editor has none.
 - `PieceSource` (`street/source.rs`): the reading of a piece. `kind`, `read_width_mm` and `lanes` are what the road's
-  lanes made of it, `width_mm` and `direction` the piece's own as imported, after the width was fitted to its kind, and
-  `side` the part of the road it was read from. `ways` are the OpenStreetMap ways of those lanes and `tracks` the ways
-  of the cycle tracks or footways mapped apart. Their tags are not copied: they are the network's (`Network.ways`). The
+  lanes made of it, `width_mm`, `direction` and `variants` the piece's own as imported, after the width was fitted to its
+  kind, and `side` the part of the road it was read from. `ways` are the OpenStreetMap ways of those lanes and `tracks`
+  the ways of the cycle tracks or footways mapped apart. Their tags are not copied: they are the network's (`Network.ways`). The
   street editor shows all of it in a piece's "OpenStreetMap source" section.
 - `Variant` (`street/segment.rs`): another type the piece takes between two times of day. Times are minutes after
   midnight, multiples of 15 (`SLOT_MIN`); a `to_min` below `from_min` runs past midnight. A piece's windows never

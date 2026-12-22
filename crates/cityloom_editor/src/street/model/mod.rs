@@ -3256,7 +3256,17 @@ mod tests {
     /// A source for a test piece: nothing but its width and direction matter.
     fn source_of(kind: usize, width_mm: i32, direction: Option<usize>) -> cityloom_model::street::PieceSource {
         use cityloom_model::street::{PieceSource, RoadSide};
-        PieceSource { kind, read_width_mm: width_mm, width_mm, direction, side: RoadSide::Middle, lanes: Vec::new(), ways: Vec::new(), tracks: Vec::new() }
+        PieceSource {
+            kind,
+            read_width_mm: width_mm,
+            width_mm,
+            direction,
+            variants: Vec::new(),
+            side: RoadSide::Middle,
+            lanes: Vec::new(),
+            ways: Vec::new(),
+            tracks: Vec::new(),
+        }
     }
 
     fn one_travel_piece() -> Street {

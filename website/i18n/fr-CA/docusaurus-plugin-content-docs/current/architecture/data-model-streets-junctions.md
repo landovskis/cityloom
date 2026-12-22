@@ -175,6 +175,7 @@ erDiagram
   PieceSource ||--|{ ReadLane : "lanes"
   PieceSource ||--o{ ReadWay : "ways"
   PieceSource ||--o{ WayRef : "tracks"
+  PieceSource ||--o{ Variant : "variants (telles qu’importées)"
   Street {
     StreetClass class
     StreetClass class_before "facultatif"
@@ -292,9 +293,9 @@ erDiagram
   commun accueille des tramways plutôt que des autobus. `source` est ce d’où l’élément a été lu; une modification la
   conserve, et un élément ajouté dans l’éditeur n’en a pas.
 - `PieceSource` (`street/source.rs`) : la lecture d’un élément. `kind`, `read_width_mm` et `lanes` sont ce que les voies
-  de la route en ont fait, `width_mm` et `direction` ceux de l’élément tel qu’importé, après l’ajustement de la largeur à
-  son type, et `side` la partie de la route d’où il a été lu. `ways` sont les chemins OpenStreetMap de ces voies et
-  `tracks` les chemins des pistes cyclables ou des allées piétonnes cartographiées à part. Leurs étiquettes ne sont pas
+  de la route en ont fait, `width_mm`, `direction` et `variants` ceux de l’élément tel qu’importé, après l’ajustement de
+  la largeur à son type, et `side` la partie de la route d’où il a été lu. `ways` sont les chemins OpenStreetMap de ces
+  voies et `tracks` les chemins des pistes cyclables ou des allées piétonnes cartographiées à part. Leurs étiquettes ne sont pas
   copiées : ce sont celles du réseau (`Network.ways`). L’éditeur de rue montre le tout dans la section « Source
   OpenStreetMap » d’un élément.
 - `Variant` (`street/segment.rs`) : un autre type que prend l’élément entre deux heures de la journée. Les heures sont

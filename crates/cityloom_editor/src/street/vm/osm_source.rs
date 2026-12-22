@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use crate::shared::catalogue::KINDS;
 use crate::shared::provenance::osm_url;
 use crate::shared::said::{Arg, Said};
-use crate::street::model::{Segment, Street};
+use crate::street::model::{Segment, Street, Variant};
 use cityloom_model::SourceWay;
 use cityloom_model::street::{PieceSource, ReadWay, Rewrite, deciding, rewrites};
 
@@ -71,13 +71,24 @@ fn held<'a>(ways: &'a [SourceWay], id: i64, version: Option<i32>) -> Option<&'a 
     ways.iter().find(|w| w.id == id && (version.is_none() || w.version.is_none() || w.version == version))
 }
 
+/// What OpenStreetMap says of time windows, in order of start (they never overlap): not the surface, the editor's own.
+fn windows(variants: &[Variant]) -> Vec<(i32, i32, usize, Option<usize>, Option<&str>)> {
+    let mut windows: Vec<_> = variants.iter().map(|v| (v.from_min, v.to_min, v.kind, v.direction, v.days.as_deref())).collect();
+    windows.sort_unstable();
+    windows
+}
+
 /// What the section says of `segment`, a piece of `street`'s section shown, given the ways the kept network holds.
 pub fn osm_source(segment: &Segment, street: &Street, ways: &[SourceWay]) -> OsmSource {
     let Some(source) = &segment.source else {
         return if street.sourced { OsmSource::Added } else { OsmSource::SavedBefore };
     };
     let read = read_of(source, ways);
-    if segment.kind == source.kind && segment.width_mm == source.width_mm && segment.direction == source.direction {
+    if segment.kind == source.kind
+        && segment.width_mm == source.width_mm
+        && segment.direction == source.direction
+        && windows(&segment.variants) == windows(&source.variants)
+    {
         return OsmSource::AsRead(read);
     }
     let kind = KINDS.get(source.kind).map_or(KINDS[segment.kind].id, |k| k.id);
@@ -125,7 +136,7 @@ fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
 mod tests {
     use super::*;
     use crate::shared::catalogue::{REGIONS, Side, kind_index};
-    use crate::street::model::{Editor, Speed, StreetExt, Zone};
+    use crate::street::model::{Editor, Speed, StreetExt, Variant, Zone};
     use cityloom_model::street::{ReadLane, RoadSide};
     use cityloom_model::{Direction, LaneKind, WayRef};
 
@@ -148,6 +159,7 @@ mod tests {
             read_width_mm: 1_500,
             width_mm: 1_500,
             direction: Some(0),
+            variants: Vec::new(),
             side: RoadSide::Left,
             lanes: vec![lane(LaneKind::Bike, Direction::Forward, 1_500)],
             ways: vec![ReadWay { id: 7, version: Some(3), against: false }],
@@ -255,6 +267,55 @@ mod tests {
         p.curb = Some(0);
         p.tram = true;
         assert!(matches!(osm_source(&p, &street(true), &[bike_way()]), OsmSource::AsRead(_)));
+    }
+
+    /// A window the piece was read with, a bus lane on weekday mornings.
+    fn morning() -> Variant {
+        Variant { kind: kind_index("bus").unwrap(), material: 0, direction: Some(0), from_min: 360, to_min: 600, days: Some("Mo-Fr".into()) }
+    }
+
+    /// A piece read with two windows, the morning's and the evening's, and holding them.
+    fn timed_piece() -> Segment {
+        let windows = vec![morning(), Variant { from_min: 870, to_min: 1140, ..morning() }];
+        let mut p = piece(Some(PieceSource { variants: windows.clone(), ..bike_source() }));
+        p.variants = windows;
+        p
+    }
+
+    #[test]
+    fn a_piece_holding_the_windows_it_was_read_with_reads_as_imported() {
+        let mut p = timed_piece();
+        assert!(matches!(osm_source(&p, &street(true), &[bike_way()]), OsmSource::AsRead(_)));
+        p.variants.reverse();
+        p.variants[0].material = 1;
+        assert!(matches!(osm_source(&p, &street(true), &[bike_way()]), OsmSource::AsRead(_)), "neither order nor surface is an edit");
+    }
+
+    #[test]
+    fn a_piece_whose_read_windows_were_removed_or_changed_is_edited() {
+        let change = |edit: fn(&mut Vec<Variant>)| {
+            let mut p = timed_piece();
+            edit(&mut p.variants);
+            osm_source(&p, &street(true), &[bike_way()])
+        };
+        for o in [
+            change(|v| v.clear()),
+            change(|v| v.truncate(1)),
+            change(|v| v[0].kind = kind_index("parking").unwrap()),
+            change(|v| v[0].from_min += 15),
+            change(|v| v[0].to_min += 15),
+            change(|v| v[0].direction = Some(1)),
+            change(|v| v[0].days = None),
+        ] {
+            assert!(matches!(o, OsmSource::Edited { .. }), "{o:?}");
+        }
+    }
+
+    #[test]
+    fn a_window_added_to_a_piece_read_with_none_is_an_edit() {
+        let mut p = piece(Some(bike_source()));
+        p.variants = vec![morning()];
+        assert!(matches!(osm_source(&p, &street(true), &[bike_way()]), OsmSource::Edited { .. }));
     }
 
     #[test]

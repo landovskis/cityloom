@@ -72,11 +72,12 @@ fn open_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneF
     }
 }
 
-/// Gives each of `segments` the source of the piece it was made from, with the width and direction `Street::imported`
-/// gave it, which the editor fits to its kind. Both come from `pieces(lanes)`, so they agree in number.
+/// Gives each of `segments` the source of the piece it was made from, with the width, direction and time windows
+/// `Street::imported` gave it, which the editor fits to its kind. Both come from `pieces(lanes)`, so they agree in number.
 fn give_sources(segments: &mut [Segment], sources: Vec<PieceSource>) {
     for (segment, source) in segments.iter_mut().zip(sources) {
-        segment.source = Some(PieceSource { width_mm: segment.width_mm, direction: segment.direction, ..source });
+        let (width_mm, direction, variants) = (segment.width_mm, segment.direction, segment.variants.clone());
+        segment.source = Some(PieceSource { width_mm, direction, variants, ..source });
     }
 }
 
@@ -895,6 +896,18 @@ mod tests {
         let own = street.zones[1].segments.as_deref().expect("its own section");
         assert_eq!(ways(own), [[200], [200]]);
         assert!(own.iter().all(|s| s.source.as_ref().is_some_and(|x| (x.width_mm, x.direction) == (s.width_mm, s.direction))));
+    }
+
+    #[test]
+    fn a_piece_with_a_time_window_carries_it_as_read() {
+        let mut bus = on_ways(&[0], lane(LaneKind::Bus, Direction::Forward, 3.2));
+        assert!(bus.only_during("Mo-Fr 06:00-10:00", LaneKind::Parking));
+        let mut net = two_way_road(vec![Zone::whole(vec![bus, on_ways(&[0], lane(LaneKind::Driving, Direction::Forward, 3.3))])]);
+        net.roads[0].provenance = Provenance::of_ways([WayRef::new(100)]);
+        let street = section_of(&net);
+        let piece = &street.segments[0];
+        assert!(!piece.variants.is_empty(), "the window is opened");
+        assert_eq!(piece.source.as_ref().unwrap().variants, piece.variants);
     }
 
     #[test]

@@ -1948,6 +1948,7 @@ mod tests {
                 read_width_mm: piece.width_mm,
                 width_mm: piece.width_mm,
                 direction: piece.direction,
+                variants: Vec::new(),
                 side: RoadSide::Middle,
                 lanes: Vec::new(),
                 ways: vec![ReadWay { id: 7, version: Some(3), against: false }],

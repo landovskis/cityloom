@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{piece_lanes, pieces};
+use super::{Variant, piece_lanes, pieces};
 use crate::{BufferType, Direction, Lane, LaneKind, OsmRef, Road, SourceWay, WayRef};
 
 fn is_false(b: &bool) -> bool {
@@ -52,6 +52,9 @@ pub struct PieceSource {
     pub width_mm: i32,
     /// The direction as imported, in the street's terms.
     pub direction: Option<usize>,
+    /// The time windows as imported (`Segment::variants`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub variants: Vec<Variant>,
     pub side: RoadSide,
     pub lanes: Vec<ReadLane>,
     pub ways: Vec<ReadWay>,
@@ -62,7 +65,8 @@ pub struct PieceSource {
 
 /// What each of `pieces(lanes)`, in order, was read from: the lanes of `lanes` it was made of (`piece_lanes`), the ways
 /// of `road` those lanes came from, and the tracks they were mapped as. `lanes` are those of one of the road's zones.
-/// `width_mm` and `direction` are the piece's own, as `read_width_mm` and the direction the editor then overwrites.
+/// `width_mm` and `direction` are the piece's own, as `read_width_mm` and the direction the editor then overwrites; its
+/// `variants` are left to the editor, which makes them of the piece's windows.
 pub fn piece_sources(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<PieceSource> {
     // only driving lanes are the road's core: parking and a curbside bus lane lie at its edge, so they are on that side
     let on_road = |l: &Lane| matches!(l.kind, LaneKind::Driving);
@@ -103,6 +107,7 @@ pub fn piece_sources(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<Pie
                 read_width_mm: piece.width_mm,
                 width_mm: piece.width_mm,
                 direction: piece.direction,
+                variants: Vec::new(),
                 side,
                 lanes: made_of
                     .iter()
@@ -325,6 +330,7 @@ mod tests {
             read_width_mm: 3_000,
             width_mm: 3_300,
             direction: Some(0),
+            variants: Vec::new(),
             side: RoadSide::Left,
             lanes: vec![ReadLane { kind: LaneKind::Driving, direction: Direction::Forward, width_mm: 3_000, buffer_type: None }],
             ways: vec![ReadWay { id: 7, version: Some(3), against: true }],
@@ -338,6 +344,18 @@ mod tests {
         assert!(text.contains(r#""side":"left""#), "{text}");
         assert!(text.contains(r#""against":true"#), "{text}");
         assert_eq!(serde_json::from_str::<PieceSource>(&text).unwrap(), sample());
+    }
+
+    #[test]
+    fn the_windows_a_piece_was_read_with_are_kept_and_written_only_when_there_are_some() {
+        let text = serde_json::to_string(&sample()).unwrap();
+        assert!(!text.contains("variants"), "{text}");
+        assert!(serde_json::from_str::<PieceSource>(&text).unwrap().variants.is_empty());
+        let window = Variant { kind: 4, material: 0, direction: Some(0), from_min: 360, to_min: 600, days: Some("Mo-Fr".into()) };
+        let timed = PieceSource { variants: vec![window], ..sample() };
+        let text = serde_json::to_string(&timed).unwrap();
+        assert!(text.contains(r#""variants":[{"kind":4"#), "{text}");
+        assert_eq!(serde_json::from_str::<PieceSource>(&text).unwrap(), timed);
     }
 
     #[test]
@@ -453,7 +471,7 @@ mod tests {
     }
 
     fn piece_of(side: RoadSide, lanes: Vec<ReadLane>) -> PieceSource {
-        PieceSource { kind: 0, read_width_mm: 2_000, width_mm: 2_000, direction: None, side, lanes, ways: Vec::new(), tracks: Vec::new() }
+        PieceSource { kind: 0, read_width_mm: 2_000, width_mm: 2_000, direction: None, variants: Vec::new(), side, lanes, ways: Vec::new(), tracks: Vec::new() }
     }
 
     fn piece(side: RoadSide, kind: LaneKind) -> PieceSource {
