@@ -54,7 +54,7 @@ test.describe("the search box on the city map", () => {
     await expect(page.locator(".search-note")).toContainText("match");
   });
 
-  test("finds a junction by its name", async ({ page }) => {
+  test("finds a junction by its name", { tag: "@smoke" }, async ({ page }) => {
     const name = await firstJunctionName(page);
     await page.locator("#search").fill(name);
     const options = page.locator('#search-results [role="option"]');

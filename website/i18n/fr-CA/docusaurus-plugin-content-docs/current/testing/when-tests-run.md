@@ -21,15 +21,19 @@ demande de fusion :
   wasm et celle du serveur de publication suivent les mêmes caisses.
   Une simple hausse de version (la ligne de version de `crates/cityloom_editor/Cargo.toml` et son entrée dans
   `Cargo.lock`) ne compte pas comme un changement à ces fichiers.
-- Seules les spécifications de navigateur que ses fichiers peuvent toucher : la première règle de
+- Les spécifications de navigateur que ses fichiers peuvent toucher : la première règle de
   `scripts/ci/spec-map.json` qui correspond à un fichier décide, par groupe. Un fichier qu’aucune règle ne nomme
   exécute toutes les spécifications.
   Les fichiers propres à une page dans `web/` exécutent le groupe de cette page et `@cross`, les spécifications
   communes aux pages. Ce que charge chaque page (`app.css`, `boot.js`, `city.js`), le serveur et
   `crates/citymodel_builder/**`, qui fait les tuiles des données d’essai, exécutent toutes les spécifications.
 - Chaque spécification choisie s’exécute dans son niveau, et un niveau sans spécification choisie ne s’exécute pas. Il
-  n’y a pas de tâche de bout en bout. Les spécifications choisies du niveau de l’interface sont réparties entre six
-  partitions Playwright, et une partition qui ne reçoit aucun test réussit.
+  n’y a pas de tâche de bout en bout. Le niveau d’intégration exécute ses spécifications choisies. Le niveau de
+  l’interface exécute ses tests de base, quelles que soient ses spécifications choisies : les tests marqués `@smoke`, au
+  plus 20, en deux partitions Playwright. La prévérification doit rester sous 5 minutes, et le niveau complet prend
+  50 minutes de temps de test. Tout autre test de l’interface, même nouveau, s’exécute dans l’intégration continue pour
+  la première fois après la fusion, dans la postvérification, et le déploiement l’attend. Exécutez une spécification de
+  l’interface modifiée avant de pousser : `just e2e tests/<nom>.spec.ts`.
 
 Les tâches sont Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests et Version bump, et `CI`, qui les rassemble.

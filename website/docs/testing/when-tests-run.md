@@ -20,13 +20,16 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
   release-server check follow the same crates.
   A version bump alone (the version line of `crates/cityloom_editor/Cargo.toml` and its entry in `Cargo.lock`) is not a
   change to those files.
-- Only the browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
+- Which browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
   decides, by group. A file no rule matches runs every spec.
   A page's own files in `web/` run that page's group and `@cross`, the cross-page specs. What every page loads
   (`app.css`, `boot.js`, `city.js`), the server and `crates/citymodel_builder/**`, which makes the fixtures' tiles, run
   every spec.
-- Each chosen spec runs in its tier, and a tier with no chosen spec does not run. There is no E2E job. The UI tier's
-  chosen specs are shared out over six Playwright shards, and a shard that gets no test passes.
+- Each chosen spec runs in its tier, and a tier with no chosen spec does not run. There is no E2E job. The
+  integration tier runs its chosen specs. The UI tier runs its smoke tests, whichever of its specs were chosen: the
+  tests tagged `@smoke`, at most 20, over two Playwright shards. Presubmit is kept under 5 minutes, and the whole tier
+  takes 50 minutes of test time. Every other UI test, a new one included, first runs in CI after the merge, in
+  postsubmit, and the deploy waits for it. Run a changed UI spec before pushing: `just e2e tests/<name>.spec.ts`.
 
 The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.

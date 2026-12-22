@@ -113,7 +113,7 @@ test.describe("the city map", () => {
     await mapStill(page); // the city is fitted: the view the tests start from
   });
 
-  test("shows the area on the map, with its streets and junctions as places", async ({ page }) => {
+  test("shows the area on the map, with its streets and junctions as places", { tag: "@smoke" }, async ({ page }) => {
     await expect(page.locator("#title-block")).toContainText("Plateau");
     await expect(page.locator("#map-canvas canvas")).toBeVisible();
     await expect(page.locator("#map-canvas")).toHaveAttribute("aria-label", "Map of the city, north up");
@@ -153,7 +153,7 @@ test.describe("the city map", () => {
     expect(shut.height).toBeGreaterThan(shut.width);
   });
 
-  test("pressing a place on the map opens it", async ({ page }) => {
+  test("pressing a place on the map opens it", { tag: "@smoke" }, async ({ page }) => {
     const spot = await junctionSpot(page);
     await page.mouse.move(spot.x, spot.y);
     // a first press shows the place in the details, with a way to open it; a second on it opens it

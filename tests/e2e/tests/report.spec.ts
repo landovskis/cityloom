@@ -83,7 +83,7 @@ async function read(bytes: Buffer): Promise<{ pages: number; text: string }> {
   return { pages: doc.numPages, text };
 }
 
-test("the Share menu downloads the report as a PDF", async ({ page }) => {
+test("the Share menu downloads the report as a PDF", { tag: "@smoke" }, async ({ page }) => {
   const { file, bytes } = await download(page);
   expect(file.suggestedFilename()).toMatch(/^cityloom-.*\.pdf$/);
   expect(bytes.subarray(0, 4).toString("latin1")).toBe("%PDF");

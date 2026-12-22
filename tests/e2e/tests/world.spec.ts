@@ -11,14 +11,18 @@ test("the map opens on the default area, made of its real streets", async ({ pag
   expect(places.junctions.length).toBeGreaterThan(10);
 });
 
-test("a junction of the area opens in the junction editor and a street in the street editor", async ({ page }) => {
-  await page.goto("/map.html");
-  const places = await placesOnMap(page);
-  await page.goto("/" + places.junctions[0]);
-  await expect(page.locator("#drawing .iso-junction")).toBeVisible();
-  await page.goto("/" + places.streets[0]);
-  await expect(page.locator("#drawing")).toBeVisible();
-});
+test(
+  "a junction of the area opens in the junction editor and a street in the street editor",
+  { tag: "@smoke" },
+  async ({ page }) => {
+    await page.goto("/map.html");
+    const places = await placesOnMap(page);
+    await page.goto("/" + places.junctions[0]);
+    await expect(page.locator("#drawing .iso-junction")).toBeVisible();
+    await page.goto("/" + places.streets[0]);
+    await expect(page.locator("#drawing")).toBeVisible();
+  },
+);
 
 test("what is kept for the area is kept under its own keys", async ({ page }) => {
   await page.goto("/map.html");

@@ -12,6 +12,7 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 ## Tiers
 
 - Each spec is in exactly one tier of `tests/e2e/tiers.json` (`playwright.config.ts` throws and `just test-scripts` fails otherwise) and in one group of `scripts/ci/spec-map.json`. `archive_also` (map, street) are UI specs the E2E tier runs again over the archive.
+- `{ tag: "@smoke" }` marks the UI tests that presubmit runs, at most 20 (`test_ci_changes.py`); presubmit is kept under 5 minutes, so the rest of the UI tier runs only in postsubmit, after the merge. Run a changed UI spec yourself before pushing: `just e2e tests/<name>.spec.ts`.
 - The tiers and their recipes: `website/docs/testing/levels.md`; their CI jobs: `website/docs/testing/when-tests-run.md`.
 
 ## Fixtures

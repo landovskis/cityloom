@@ -13,9 +13,9 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
     server_release   true when the server is among the selected crates (its release build is checked for the fake provider)
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
-    ui         true when the UI tier runs (tests/e2e/tiers.json: no database, no archive)
-    ui_specs   its Playwright arguments ("" runs every spec of the tier)
-    integration, integration_specs   the same for the integration tier (the server and a Postgres)
+    ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
+    integration   true when the integration tier runs (the server and a Postgres)
+    integration_specs   its Playwright arguments ("" runs every spec of the tier)
     e2e        true when the E2E tier runs (`just e2e-archive`: the unpacked archive and the delivery specs)
     e2e_specs  its Playwright arguments
     deploy     push only: true when a file the site is built from (DEPLOY_INPUTS) changed since --base, which
@@ -549,7 +549,6 @@ def main() -> int:
         "version": str(s.version).lower(),
         "browser": str(s.browser).lower(),
         "ui": str(s.ui).lower(),
-        "ui_specs": s.spec_args("ui"),
         "integration": str(s.integration).lower(),
         "integration_specs": s.spec_args("integration"),
         "e2e": str(s.e2e).lower(),

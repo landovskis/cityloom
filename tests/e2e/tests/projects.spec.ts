@@ -44,46 +44,50 @@ const rows = (page: Page) => page.locator("li.record");
 const listed = (page: Page) => expect(page.locator("#projects-heading")).toBeVisible();
 
 test.describe("the list of projects", () => {
-  test("starts empty, makes a project, keeps it over a reload and opens its map", async ({ browser, baseURL }) => {
-    const { context, page, errors } = await freshBrowser(browser, baseURL!);
-    await page.goto("/");
-    await listed(page);
-    await expect(page.locator("h1")).toHaveText("Your projects");
-    await expect(page.locator(".empty-state")).toHaveText(
-      "You have no projects yet. Name your first one below to start.",
-    );
-    await expect(rows(page)).toHaveCount(0);
-    // The metropolitan area is chosen in the form: Montréal, the first, is chosen already.
-    await expect(page.getByLabel("Metropolitan area")).toHaveValue("montreal");
+  test(
+    "starts empty, makes a project, keeps it over a reload and opens its map",
+    { tag: "@smoke" },
+    async ({ browser, baseURL }) => {
+      const { context, page, errors } = await freshBrowser(browser, baseURL!);
+      await page.goto("/");
+      await listed(page);
+      await expect(page.locator("h1")).toHaveText("Your projects");
+      await expect(page.locator(".empty-state")).toHaveText(
+        "You have no projects yet. Name your first one below to start.",
+      );
+      await expect(rows(page)).toHaveCount(0);
+      // The metropolitan area is chosen in the form: Montréal, the first, is chosen already.
+      await expect(page.getByLabel("Metropolitan area")).toHaveValue("montreal");
 
-    // An empty name is refused, and the field says why.
-    await page.getByRole("button", { name: "Create project" }).click();
-    await expect(page.locator("#project-name-error")).toHaveText("Give the project a name.");
-    await expect(page.locator("#project-name")).toHaveAttribute("aria-invalid", "true");
-    await expect(page.locator("#project-name")).toBeFocused();
+      // An empty name is refused, and the field says why.
+      await page.getByRole("button", { name: "Create project" }).click();
+      await expect(page.locator("#project-name-error")).toHaveText("Give the project a name.");
+      await expect(page.locator("#project-name")).toHaveAttribute("aria-invalid", "true");
+      await expect(page.locator("#project-name")).toBeFocused();
 
-    await page.getByLabel("Project name").fill("Plateau study");
-    await page.keyboard.press("Enter");
-    await expect(rows(page)).toHaveCount(1);
-    await expect(page.locator(".empty-state")).toHaveCount(0);
-    await expect(page.locator("#project-name")).toHaveValue("");
-    await expect(live(page)).toHaveText("Project Plateau study created.");
-    const row = page.getByRole("listitem", { name: "Plateau study Montréal" });
-    await expect(row).toBeVisible();
-    await expect(row.locator(".project-changed")).toHaveText(/^Changed [A-Z][a-z]+ \d{1,2}, \d{4}$/);
+      await page.getByLabel("Project name").fill("Plateau study");
+      await page.keyboard.press("Enter");
+      await expect(rows(page)).toHaveCount(1);
+      await expect(page.locator(".empty-state")).toHaveCount(0);
+      await expect(page.locator("#project-name")).toHaveValue("");
+      await expect(live(page)).toHaveText("Project Plateau study created.");
+      const row = page.getByRole("listitem", { name: "Plateau study Montréal" });
+      await expect(row).toBeVisible();
+      await expect(row.locator(".project-changed")).toHaveText(/^Changed [A-Z][a-z]+ \d{1,2}, \d{4}$/);
 
-    await page.reload();
-    await listed(page);
-    await expect(rows(page)).toHaveCount(1);
-    await expect(page.getByRole("link", { name: "Plateau study", exact: true })).toBeVisible();
+      await page.reload();
+      await listed(page);
+      await expect(rows(page)).toHaveCount(1);
+      await expect(page.getByRole("link", { name: "Plateau study", exact: true })).toBeVisible();
 
-    await page.getByRole("link", { name: "Plateau study", exact: true }).click();
-    await expect(page).toHaveURL(/\/map\.html\?project=p-[0-9a-f]{12}$/);
-    const id = new URL(page.url()).searchParams.get("project");
-    expect(await page.evaluate(() => localStorage.getItem("cityloom-project"))).toBe(id);
-    expect(errors).toEqual([]);
-    await context.close();
-  });
+      await page.getByRole("link", { name: "Plateau study", exact: true }).click();
+      await expect(page).toHaveURL(/\/map\.html\?project=p-[0-9a-f]{12}$/);
+      const id = new URL(page.url()).searchParams.get("project");
+      expect(await page.evaluate(() => localStorage.getItem("cityloom-project"))).toBe(id);
+      expect(errors).toEqual([]);
+      await context.close();
+    },
+  );
 
   test("a project is made in the metropolitan area chosen, which its row shows and nothing changes", async ({
     page,
