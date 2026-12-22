@@ -251,7 +251,8 @@ impl PanelVm {
         self.ports.storage.read_only()
     }
 
-    /// The address that presents this project, read-only where this page is.
+    /// The address that presents this project, read-only where this page is. The panel links to it once the page is
+    /// there (Part C).
     pub fn present_href(&self) -> String {
         link_for("present.html", &*self.ports.storage)
     }

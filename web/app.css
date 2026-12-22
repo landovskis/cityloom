@@ -1872,9 +1872,6 @@ body.map-page {
 #presentation-slot .form-field {
   margin-bottom: 10px;
 }
-.presentation-present-row {
-  margin: 8px 0;
-}
 /* Under the city's rows: what a press on the map does. */
 .map-city-hint {
   margin: 12px 0 4px;

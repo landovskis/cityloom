@@ -291,11 +291,6 @@ pub fn PresentationView(vm: Rc<PanelVm>) -> impl IntoView {
         seen.get().then(|| {
             view! {
                 {move || vm.with_value(|v| v.unusable_notice()).map(|text| view! { <Notice tone=NoticeTone::Error>{text}</Notice> })}
-                <p class="presentation-present-row">
-                    <a class="btn primary" id="presentation-present" href=vm.with_value(|v| v.present_href())>
-                        {move || word(vm, "presentation-present")}
-                    </a>
-                </p>
                 {settings(vm)}
                 {places(vm)}
             }

@@ -746,8 +746,6 @@ fn the_list_keeps_its_role_and_read_only_locks_the_controls() {
         let open = h[..at].rfind("<fieldset disabled").expect("inside a locked fieldset");
         assert!(!h[open..at].contains("</fieldset>"), "{control}: {h}");
     }
-    let present = h.find("id=\"presentation-present\"").expect("Present is offered");
-    assert!(!h[..present].contains("<fieldset"), "and not locked");
 }
 
 #[test]
@@ -782,7 +780,7 @@ fn every_control_has_a_name_and_the_list_is_a_list() {
     for id in ["presentation-title", "presentation-presenter", "presentation-closing", "presentation-language", "presentation-after"] {
         assert!(h.contains(&format!("for=\"{id}\"")) && h.contains(&format!("id=\"{id}\"")), "{id} labelled");
     }
-    assert!(h.contains("id=\"presentation-present\"") && h.contains("href=\"present.html\""));
+    assert!(!h.contains("present.html"), "no link to the page that is not there yet: {h}");
     assert!(!h.contains("presentation-long"), "two places do not warn");
 }
 

@@ -32,7 +32,6 @@ presentation-lacking = { $n ->
    *[other] { $n } places have no scenario named { $name }. They show the design as it is now.
 }
 presentation-long = More than { $n } places: the talk may run long.
-presentation-present = Present
 presentation-added = { $place } added to the presentation, place { $n } of { $count }.
 presentation-moved = { $place } moved to place { $n } of { $count }.
 presentation-removed = { $count ->

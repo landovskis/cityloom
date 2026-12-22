@@ -32,7 +32,6 @@ presentation-lacking = { $n ->
    *[other] { $n } lieux n’ont pas de scénario nommé { $name }. Leur aménagement actuel est montré.
 }
 presentation-long = Plus de { $n } lieux : l’exposé risque d’être long.
-presentation-present = Présenter
 presentation-added = { $place } : ajout à la présentation, lieu { $n } de { $count }.
 presentation-moved = { $place } : maintenant au lieu { $n } de { $count }.
 presentation-removed = { $count ->

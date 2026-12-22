@@ -291,9 +291,6 @@ test.describe("the presentation", () => {
     await expect(page.locator("#map-path-current")).toBeFocused();
 
     // Tab goes through every control of the panel, in the order it is read; what is typed is kept on leaving.
-    const present = page.locator("#presentation-present");
-    await tabOn(page, present);
-    await expect(present).toHaveAttribute("href", /^present\.html\?project=first$/);
     for (const [id, typed] of [
       ["presentation-title", "Safer crossings"],
       ["presentation-presenter", "A neighbour"],
