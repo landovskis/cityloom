@@ -64,8 +64,8 @@ pub struct PieceSource {
 /// of `road` those lanes came from, and the tracks they were mapped as. `lanes` are those of one of the road's zones.
 /// `width_mm` and `direction` are the piece's own, as `read_width_mm` and the direction the editor then overwrites.
 pub fn piece_sources(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<PieceSource> {
-    // parking is no road lane here: it lies at the road's edge, so a parking piece is on that side of it
-    let on_road = |l: &Lane| matches!(l.kind, LaneKind::Driving | LaneKind::Bus);
+    // only driving lanes are the road's core: parking and a curbside bus lane lie at its edge, so they are on that side
+    let on_road = |l: &Lane| matches!(l.kind, LaneKind::Driving);
     let first = lanes.iter().position(on_road);
     let last = lanes.iter().rposition(on_road);
     pieces(lanes)
@@ -234,5 +234,17 @@ mod tests {
         bike.tracks = vec![9002, 9001];
         let sources = piece_sources(&road(vec![WayRef::new(1)], vec![]), &[bike], &[way(9001, Some(4))]);
         assert_eq!(sources[0].tracks, [WayRef::with_version(9001, 4), WayRef::new(9002)]);
+    }
+
+    #[test]
+    fn a_curbside_bus_lane_is_on_its_side_and_a_centre_one_in_the_middle() {
+        let r = road(vec![WayRef::new(1)], vec![]);
+        let sides = |kinds: &[LaneKind]| -> Vec<RoadSide> {
+            let lanes: Vec<Lane> = kinds.iter().map(|&k| lane(k, Direction::Forward, 3.0)).collect();
+            piece_sources(&r, &lanes, &[]).iter().map(|s| s.side).collect()
+        };
+        let (b, d) = (LaneKind::Bus, LaneKind::Driving);
+        assert_eq!(sides(&[b, d, d, b]), [RoadSide::Left, RoadSide::Middle, RoadSide::Middle, RoadSide::Right]);
+        assert_eq!(sides(&[d, b, d])[1], RoadSide::Middle);
     }
 }
