@@ -1502,3 +1502,17 @@ fn a_refresh_during_a_read_asks_again_and_a_late_nothing_does_not_hide_the_photo
         assert!(vm.thumb("p-late").flatten().is_some(), "{answers_in:?}");
     }
 }
+
+#[test]
+fn the_sweep_spares_a_photo_the_server_holds() {
+    let (vm, t, _) = photo_panel(1);
+    plant(&t, &["first:p-held", "first:p-removed", "first:p-unsent"]);
+    let mut doc = open(&*t.storage).expect("the sync document");
+    let entry = |rev, deleted| crate::sync::model::Entry { edited_at: "2027-01-15T08:00:00.000Z".into(), pending: false, deleted, rev, blocked: false };
+    doc.records.insert("photo/p-held".into(), entry(4, false));
+    doc.records.insert("photo/p-removed".into(), entry(5, true));
+    doc.records.insert("photo/p-unsent".into(), entry(0, false));
+    assert!(crate::sync::model::save(&*t.storage, &doc));
+    vm.shown();
+    assert_eq!(kept_photos(&t), ["first:p-held"], "its removal comes as a tombstone");
+}

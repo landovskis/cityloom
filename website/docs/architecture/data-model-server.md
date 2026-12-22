@@ -172,17 +172,17 @@ it, sealed. Each kind other than `project` is a part of a project's documents in
 the project's entry of `cityloom-projects`, which no project holds (`crates/cityloom_editor/src/sync/local.rs`). Both
 are described on [Data model: projects](./data-model-projects.md#every-key-the-browser-keeps):
 
-| `kind`         | The browser document                                                                       | `key`              |
-| -------------- | ------------------------------------------------------------------------------------------ | ------------------ |
-| `street`       | A street of the `streets` section of `cityloom-edits`                                      | The street's key   |
-| `junction`     | A junction of the `junctions` section of `cityloom-edits`                                  | The junction's key |
-| `rule`         | An area rule of `cityloom-restrictions`                                                    | The rule's id      |
-| `area`         | `cityloom-area`, sent as `{"query": …}`                                                    | `current`          |
-| `milestone`    | A milestone of `cityloom-milestones`                                                       | The milestone's id |
-| `presentation` | `cityloom-presentation`, the whole document                                                | `current`          |
-| `photo`        | A photo of the presentation: the server accepts the kind, the editor does not send one yet | The photo's id     |
-| `standards`    | `cityloom-project-standards`, the project's profile                                        | `current`          |
-| `project`      | The project's entry of `cityloom-projects`                                                 | The project's id   |
+| `kind`         | The browser document                                                                        | `key`              |
+| -------------- | ------------------------------------------------------------------------------------------- | ------------------ |
+| `street`       | A street of the `streets` section of `cityloom-edits`                                       | The street's key   |
+| `junction`     | A junction of the `junctions` section of `cityloom-edits`                                   | The junction's key |
+| `rule`         | An area rule of `cityloom-restrictions`                                                     | The rule's id      |
+| `area`         | `cityloom-area`, sent as `{"query": …}`                                                     | `current`          |
+| `milestone`    | A milestone of `cityloom-milestones`                                                        | The milestone's id |
+| `presentation` | `cityloom-presentation`, the whole document                                                 | `current`          |
+| `photo`        | A photo of the presentation, `{id, alt, mime, data}` (base64), from the browser's IndexedDB | The photo's id     |
+| `standards`    | `cityloom-project-standards`, the project's profile                                         | `current`          |
+| `project`      | The project's entry of `cityloom-projects`                                                  | The project's id   |
 
 - `key` is the wire key. For `street`, `junction`, `rule`, `area`, `milestone`, `presentation`, `photo` and `standards`, a record of the first project, whose
   id is `first`, keeps its bare key, and a record of any other project has `<project>:<key>`

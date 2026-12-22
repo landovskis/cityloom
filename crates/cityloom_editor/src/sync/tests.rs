@@ -14,8 +14,8 @@ use crate::restriction::model::Rule;
 use crate::restriction::store::RestrictionStore;
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::ports::{
-    FakeWorkSync, ManualScheduler, Me, MemoryStorage, Ports, RecordingAnnouncer, Storage, WorkAnswer, WorkAsk, WorkCall, WorkError, WorkPage, WorkPushed,
-    WorkPut, WorkRecord, WorkReply, WorkResult, WorkStatus, WorkSync, test_ports_with_time,
+    FakeWorkSync, ManualScheduler, Me, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, Ports, RecordingAnnouncer, Storage, WorkAnswer, WorkAsk,
+    WorkCall, WorkError, WorkPage, WorkPushed, WorkPut, WorkRecord, WorkReply, WorkResult, WorkStatus, WorkSync, test_ports_with_time,
 };
 use crate::sync::model::{self, Change, Id, Kind, Origin, Report};
 use crate::sync::vm::{Status, SyncVm};
@@ -890,7 +890,7 @@ fn a_language_chosen_before_any_pull_does_not_remove_the_presentation_made_elsew
 }
 
 #[test]
-fn a_photo_this_build_does_not_keep_is_left_alone_and_the_rest_still_syncs() {
+fn a_photo_this_build_cannot_read_is_left_alone_and_the_rest_still_syncs() {
     hub::reset();
     let server = ServerSim::new();
     server.seed("photo", "ph-abc", json!({"jpeg": "AA=="}), &crate::sync::model::stamp(T0));
@@ -901,7 +901,7 @@ fn a_photo_this_build_does_not_keep_is_left_alone_and_the_rest_still_syncs() {
     assert_eq!(laptop.vm.status(), Status::Newer, "work on the server this build cannot keep, said where the status is");
     let doc = crate::sync::model::open(&*laptop.storage).unwrap();
     assert_eq!(doc.entry(&Id::new(Kind::Photo, "ph-abc")), None, "not adopted");
-    assert_eq!(doc.rev, 0, "so it is pulled again, by a build that keeps photos");
+    assert_eq!(doc.rev, 0, "so it is pulled again, by a build that can read it");
     laptop.storage.set_now(T0 + 2_000);
     let second = edit_street(&laptop, 2, 100);
     laptop.vm.refresh();
@@ -1737,4 +1737,462 @@ fn a_profile_this_build_cannot_read_is_left_alone_and_the_rest_still_syncs() {
     edit_street(&d, 5, 100);
     d.vm.refresh();
     assert_eq!(d.vm.status(), Status::NotSynced);
+}
+
+// ---- photos ----
+
+/// The bytes of every test photo, and as the record carries them.
+const SHOT: [u8; 3] = [1, 2, 3];
+const SHOT64: &str = "AQID";
+
+fn shot(id: &str) -> Photo {
+    Photo { id: id.to_string(), alt: "A crossing".into(), mime: "image/jpeg".into(), bytes: SHOT.to_vec() }
+}
+
+fn shot_body(id: &str) -> Value {
+    json!({"id": id, "alt": "A crossing", "mime": "image/jpeg", "data": SHOT64})
+}
+
+fn device_with(server: &Rc<ServerSim>, now: u64, photos: Rc<dyn PhotoStore>) -> Device {
+    let (mut ports, announcer, storage, scheduler) = test_ports_with_time();
+    storage.set_now(now);
+    ports.work = server.clone();
+    ports.photos = photos;
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    Device { ports, storage, scheduler, announcer, vm }
+}
+
+fn photo_device(server: &Rc<ServerSim>, now: u64) -> (Device, Rc<MemoryPhotos>) {
+    let photos = Rc::new(MemoryPhotos::default());
+    (device_with(server, now, photos.clone()), photos)
+}
+
+/// Keeps a photo in `project`'s presentation as the panel does: the store first, then the step, then the mark.
+fn add_shot(storage: &Rc<dyn Storage>, photos: &dyn PhotoStore, project: &str, id: &str) {
+    photos.put(&format!("{project}:{id}"), shot(id), Box::new(|_| {}));
+    name_shot(storage, project, id);
+    let own = local::scoped(storage, project);
+    model::mark(&*own, Kind::Photo, id, false);
+}
+
+/// Names the photo `id` in a step of `project`'s presentation, without a mark for the photo.
+fn name_shot(storage: &Rc<dyn Storage>, project: &str, id: &str) {
+    if project != "first" {
+        assert!(ProjectStore::new(storage.clone()).ensure(project));
+    }
+    PresentationStore::new(local::scoped(storage, project))
+        .change_in(Locale::En, |p| {
+            if p.steps.is_empty() {
+                p.add_step("n1")?;
+            }
+            p.add_photo(0, id)
+        })
+        .unwrap();
+}
+
+/// What the store holds under `key`.
+fn held(photos: &dyn PhotoStore, key: &str) -> Option<Photo> {
+    let found = Rc::new(RefCell::new(None));
+    let answer = found.clone();
+    photos.get(key, Box::new(move |photo| *answer.borrow_mut() = photo));
+    found.take()
+}
+
+fn photo_entry(storage: &MemoryStorage, wire: &str) -> Option<model::Entry> {
+    model::open(storage).unwrap().entry(&Id::new(Kind::Photo, wire)).cloned()
+}
+
+/// A photo store that reads and writes only when the test says, as IndexedDB answers later.
+#[derive(Default)]
+struct LateStore {
+    kept: Rc<MemoryPhotos>,
+    waiting: RefCell<Vec<Box<dyn FnOnce()>>>,
+    refusing: Rc<Cell<bool>>,
+}
+
+impl LateStore {
+    fn answer(&self) {
+        for answer in self.waiting.take() {
+            answer();
+        }
+    }
+}
+
+impl PhotoStore for LateStore {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        let (kept, refusing, key) = (self.kept.clone(), self.refusing.clone(), key.to_string());
+        self.waiting.borrow_mut().push(Box::new(move || if refusing.get() { done(Err(PhotoError::Full)) } else { kept.put(&key, photo, done) }));
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        self.kept.get(key, done);
+    }
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        let kept = self.kept.clone();
+        self.waiting.borrow_mut().push(Box::new(move || kept.get_many(keys, done)));
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        self.kept.remove(key, done);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        self.kept.keys(prefix, done);
+    }
+}
+
+#[test]
+fn a_pending_photo_goes_up_alone_with_its_bytes() {
+    for (project, wire) in [("first", "p-1"), ("p1", "p1:p-1")] {
+        hub::reset();
+        let server = ServerSim::new();
+        let (d, photos) = photo_device(&server, T0);
+        add_shot(&d.ports.storage, &*photos, project, "p-1");
+        edit_street(&d, 1, 100);
+        d.vm.known(&ada());
+        assert_eq!(server.row("photo", wire).and_then(|r| r.body), Some(shot_body("p-1")), "{project}");
+        assert_eq!(*server.calls.borrow(), ["pull 0", "push 2 keepalive=false", "push 1 keepalive=false"], "{project}: the photo goes last, alone");
+        assert!(photo_entry(&d.storage, wire).is_some_and(|e| !e.pending && e.rev > 0), "{project}");
+        assert_eq!(d.vm.status(), Status::Synced, "{project}");
+    }
+}
+
+#[test]
+fn a_photo_not_yet_read_stays_pending_and_other_kinds_go() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, photos) = photo_device(&server, T0);
+    add_shot(&d.ports.storage, &*photos, "first", "p-1");
+    photos.set_unavailable(true);
+    let street = edit_street(&d, 1, 100);
+    d.vm.known(&ada());
+    assert_eq!(server.live(), ["presentation/current".to_string(), format!("street/{street}")]);
+    assert_eq!(server.tombstones(), 0, "no body is not a removal");
+    assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| e.pending && !e.deleted && !e.blocked));
+    assert_eq!(d.vm.status(), Status::NotSynced, "not paused");
+    photos.set_unavailable(false);
+    d.vm.refresh();
+    assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted));
+    assert_eq!(d.vm.status(), Status::Synced);
+}
+
+#[test]
+fn a_photo_store_slow_to_answer_holds_back_no_other_kind_and_the_photo_goes_when_it_does() {
+    hub::reset();
+    let server = ServerSim::new();
+    let late = Rc::new(LateStore::default());
+    let d = device_with(&server, T0, late.clone());
+    add_shot(&d.ports.storage, &*late.kept, "first", "p-1");
+    edit_street(&d, 1, 100);
+    d.vm.known(&ada());
+    assert_eq!(server.live().len(), 2, "the street and the presentation: {:?}", server.live());
+    d.storage.tick(5_000);
+    let second = edit_street(&d, 2, 100);
+    d.scheduler.advance(10_000);
+    assert!(server.live().contains(&format!("street/{second}")), "a later write still goes");
+    assert_eq!(server.tombstones(), 0);
+    late.answer();
+    d.scheduler.advance(10_000);
+    assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted));
+    assert_eq!(d.vm.status(), Status::Synced);
+}
+
+#[test]
+fn a_photo_the_person_removed_goes_up_as_a_removal_whatever_the_store_says() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, photos) = photo_device(&server, T0);
+    add_shot(&d.ports.storage, &*photos, "first", "p-1");
+    d.vm.known(&ada());
+    photos.set_unavailable(true);
+    d.storage.tick(5_000);
+    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-1", true);
+    d.vm.refresh();
+    assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
+}
+
+#[test]
+fn a_pulled_photo_is_kept_in_the_photo_store() {
+    hub::reset();
+    let server = ServerSim::new();
+    let at = model::stamp(T0);
+    server.seed("photo", "p-1", shot_body("p-1"), &at);
+    server.seed("photo", "p1:p-2", shot_body("p-2"), &at);
+    let (d, photos) = photo_device(&server, T0 + 1_000);
+    d.vm.known(&ada());
+    assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
+    assert_eq!(held(&*photos, "p1:p-2"), Some(shot("p-2")));
+    assert!(ProjectStore::new(d.ports.storage.clone()).get("p1").is_some(), "its project is listed, so it can be reached");
+    for wire in ["p-1", "p1:p-2"] {
+        assert!(photo_entry(&d.storage, wire).is_some_and(|e| !e.pending && !e.deleted && e.rev > 0), "{wire}");
+    }
+    assert_eq!(model::open(&*d.storage).unwrap().rev, 2);
+    assert_eq!(*server.calls.borrow(), ["pull 0"], "nothing goes back up");
+}
+
+#[test]
+fn a_pulled_photo_deletion_removes_it() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (laptop, mine) = photo_device(&server, T0 + 1_000);
+    add_shot(&laptop.ports.storage, &*mine, "first", "p-1");
+    laptop.vm.known(&ada());
+    let (phone, theirs) = photo_device(&server, T0 + 2_000);
+    phone.vm.known(&ada());
+    assert!(held(&*theirs, "first:p-1").is_some());
+    laptop.storage.set_now(T0 + 3_000);
+    model::mark(&*first(&laptop.ports.storage), Kind::Photo, "p-1", true);
+    laptop.vm.refresh();
+    phone.vm.refresh();
+    assert_eq!(held(&*theirs, "first:p-1"), None);
+    assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && e.deleted));
+    assert_eq!(model::open(&*phone.storage).unwrap().rev, server.rev.get());
+}
+
+#[test]
+fn a_photo_refused_as_too_large_is_blocked_alone() {
+    for limit in ["record", "bytes", "records"] {
+        hub::reset();
+        let (mut ports, announcer, storage, _) = test_ports_with_time();
+        let work = Rc::new(FakeWorkSync::default());
+        let photos = Rc::new(MemoryPhotos::default());
+        ports.work = work.clone();
+        ports.photos = photos.clone();
+        storage.set_now(T0);
+        add_shot(&ports.storage, &*photos, "first", "p-1");
+        let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+        vm.known(&ada());
+        assert!(work.answer(WorkReply::Page(Ok(page(0)))));
+        let kinds = |work: &FakeWorkSync| match work.calls().as_slice() {
+            [WorkCall::Push { batch, .. }] => batch.iter().map(|p| p.kind.clone()).collect::<Vec<_>>(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(kinds(&work), ["presentation"]);
+        let taken = WorkResult { kind: "presentation".into(), key: "current".into(), status: WorkStatus::Accepted, rev: 1, record: None };
+        assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev: 1, results: vec![taken] }))));
+        assert_eq!(kinds(&work), ["photo"]);
+        assert!(work.answer(WorkReply::Pushed(Err(WorkError::TooLarge(limit.into())))));
+        assert!(work.calls().is_empty(), "{limit}");
+        assert!(photo_entry(&storage, "p-1").is_some_and(|e| e.blocked && e.pending), "{limit}");
+        assert_eq!(announcer.take(), ["The server has no room for a photo of your presentation, so it stays on this device only."], "{limit}");
+        // the account is not held to be full over one photo: later work still goes
+        let store = CityStore::sample(first(&ports.storage));
+        let mut s = store.open().street_editor(1, 0).unwrap().snapshot();
+        s.segments[0].width_mm -= 100;
+        s.segments[1].width_mm += 100;
+        assert!(store.write_street(1, s));
+        vm.refresh();
+        assert!(work.answer(WorkReply::Page(Ok(page(1)))));
+        assert_eq!(kinds(&work), ["street"], "{limit}");
+    }
+}
+
+#[test]
+fn the_keepalive_push_carries_no_photo() {
+    hub::reset();
+    let (mut ports, _, storage, _) = test_ports_with_time();
+    let work = Rc::new(FakeWorkSync::default());
+    let photos = Rc::new(MemoryPhotos::default());
+    ports.work = work.clone();
+    ports.photos = photos.clone();
+    storage.set_now(T0);
+    add_shot(&ports.storage, &*photos, "first", "p-1");
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    vm.known(&ada());
+    assert!(work.answer(WorkReply::Page(Ok(page(0)))));
+    // the first push is still unanswered, so both are listed
+    vm.leave();
+    match work.calls().as_slice() {
+        [WorkCall::Push { keepalive: false, .. }, WorkCall::Push { batch, keepalive: true }] => {
+            assert_eq!(batch.iter().map(|p| p.kind.as_str()).collect::<Vec<_>>(), ["presentation"])
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_waiting_photo_that_is_nowhere_is_forgotten_and_one_still_named_waits() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, _photos) = photo_device(&server, T0);
+    // swept before it was sent, or its presentation replaced
+    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-gone", false);
+    // named by a step, and not on this device (yet)
+    name_shot(&d.ports.storage, "first", "p-named");
+    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-named", false);
+    d.vm.known(&ada());
+    assert_eq!(photo_entry(&d.storage, "p-gone"), None, "dropped, not retried for ever");
+    assert!(photo_entry(&d.storage, "p-named").is_some_and(|e| e.pending && !e.deleted));
+    assert_eq!((server.live(), server.tombstones()), (vec!["presentation/current".to_string()], 0), "and never sent as a removal");
+}
+
+#[test]
+fn a_photo_the_server_no_longer_lists_is_removed_from_the_store() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (d, photos) = photo_device(&server, T0);
+    add_shot(&d.ports.storage, &*photos, "first", "p-1");
+    d.vm.known(&ada());
+    assert!(held(&*photos, "first:p-1").is_some());
+    server.purge("photo", "p-1");
+    d.vm.refresh();
+    assert_eq!(held(&*photos, "first:p-1"), None);
+    assert_eq!(photo_entry(&d.storage, "p-1"), None);
+    assert_eq!(server.tombstones(), 0);
+}
+
+#[test]
+fn a_photo_record_this_build_cannot_read_is_not_kept() {
+    let unreadable =
+        [json!({"id": "p-1"}), json!({"id": "p-1", "alt": "x", "mime": "image/jpeg", "data": "!!"}), json!({"alt": 1, "mime": "image/jpeg", "data": SHOT64})];
+    for body in unreadable {
+        hub::reset();
+        let server = ServerSim::new();
+        server.seed("photo", "p-1", body.clone(), &model::stamp(T0));
+        let (d, photos) = photo_device(&server, T0 + 1_000);
+        d.vm.known(&ada());
+        assert_eq!(held(&*photos, "first:p-1"), None, "{body}");
+        assert_eq!((photo_entry(&d.storage, "p-1"), model::open(&*d.storage).unwrap().rev), (None, 0), "{body}");
+    }
+}
+
+#[test]
+fn a_pulled_photo_the_store_refuses_is_brought_again_by_the_next_pull() {
+    hub::reset();
+    let server = ServerSim::new();
+    let at = model::stamp(T0);
+    server.seed("photo", "p-1", shot_body("p-1"), &at);
+    server.seed("street", "w2~n1~n2", stamped(json!({"theirs": true})), &at);
+    let (d, photos) = photo_device(&server, T0 + 1_000);
+    photos.set_full(true);
+    d.vm.known(&ada());
+    assert!(record_of(&d, &street_id("w2~n1~n2")).is_some(), "the other kinds arrive");
+    assert_eq!((photo_entry(&d.storage, "p-1"), model::open(&*d.storage).unwrap().rev), (None, 0));
+    photos.set_full(false);
+    d.vm.refresh();
+    assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
+    assert_eq!(model::open(&*d.storage).unwrap().rev, 2);
+}
+
+#[test]
+fn the_revision_moves_past_a_photo_only_once_the_store_has_it() {
+    hub::reset();
+    let server = ServerSim::new();
+    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    let late = Rc::new(LateStore::default());
+    let d = device_with(&server, T0 + 1_000, late.clone());
+    late.refusing.set(true);
+    d.vm.known(&ada());
+    let rev = || model::open(&*d.storage).unwrap().rev;
+    assert_eq!((photo_entry(&d.storage, "p-1"), rev()), (None, 0), "the put has not answered");
+    late.answer();
+    assert_eq!((photo_entry(&d.storage, "p-1"), rev()), (None, 0), "it failed");
+    late.refusing.set(false);
+    d.vm.refresh();
+    assert_eq!(rev(), 0);
+    late.answer();
+    assert_eq!(rev(), 1);
+    assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| !e.pending && e.rev == 1));
+    assert!(held(&*late.kept, "first:p-1").is_some());
+}
+
+/// A record this build cannot keep holds the revision below it (`local::keeps`), so what is above it comes again
+/// with each pull; a photo already taken is not written again.
+#[test]
+fn a_photo_above_a_record_this_build_cannot_keep_is_pulled_again_but_written_once() {
+    hub::reset();
+    let server = ServerSim::new();
+    let at = model::stamp(T0);
+    server.seed("presentation", "current", json!({"version": 2}), &at);
+    server.seed("photo", "p-1", shot_body("p-1"), &at);
+    let (d, photos) = photo_device(&server, T0 + 1_000);
+    d.vm.known(&ada());
+    assert!(held(&*photos, "first:p-1").is_some());
+    photos.remove("first:p-1", Box::new(|_| {}));
+    d.vm.refresh();
+    assert_eq!(*server.calls.borrow(), ["pull 0", "pull 0"]);
+    assert_eq!(held(&*photos, "first:p-1"), None, "not written again");
+}
+
+#[test]
+fn a_photo_claimed_before_it_arrived_takes_the_servers_copy() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (phone, theirs) = photo_device(&server, T0 + 60_000);
+    name_shot(&phone.ports.storage, "first", "p-1");
+    phone.vm.known(&ada());
+    assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| e.pending), "claimed: a step names it");
+    // made elsewhere before this device first saw the step, and sent only now
+    server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
+    phone.vm.refresh();
+    assert_eq!(held(&*theirs, "first:p-1"), Some(shot("p-1")));
+    assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted));
+}
+
+#[test]
+fn a_photo_the_server_supersedes_with_a_removal_goes_from_the_store_and_one_that_cannot_be_kept_is_not_sent_again() {
+    for removed in [true, false] {
+        hub::reset();
+        let (mut ports, _, storage, _) = test_ports_with_time();
+        let work = Rc::new(FakeWorkSync::default());
+        let photos = Rc::new(MemoryPhotos::default());
+        ports.work = work.clone();
+        ports.photos = photos.clone();
+        storage.set_now(T0);
+        photos.put("first:p-1", shot("p-1"), Box::new(|_| {}));
+        model::mark(&*first(&ports.storage), Kind::Photo, "p-1", false);
+        let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+        vm.known(&ada());
+        assert!(work.answer(WorkReply::Page(Ok(page(0)))));
+        work.calls();
+        if !removed {
+            photos.set_full(true);
+        }
+        let record = WorkRecord {
+            kind: "photo".into(),
+            key: "p-1".into(),
+            rev: 4,
+            edited_at: model::stamp(T0 + 9_000),
+            deleted: removed,
+            body: (!removed).then(|| shot_body("p-1")),
+            error: None,
+        };
+        let result = WorkResult { kind: "photo".into(), key: "p-1".into(), status: WorkStatus::Superseded, rev: 4, record: Some(record) };
+        assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev: 4, results: vec![result] }))));
+        assert!(work.calls().is_empty(), "{removed}: not sent again in this run");
+        assert_eq!(held(&*photos, "first:p-1").is_none(), removed);
+        assert_eq!(photo_entry(&storage, "p-1").map(|e| (e.pending, e.deleted)), Some(if removed { (false, true) } else { (true, false) }));
+    }
+}
+
+#[test]
+fn deleting_a_project_takes_its_photos_from_the_store_here_and_on_another_device() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (laptop, mine) = photo_device(&server, T0 + 1_000);
+    add_shot(&laptop.ports.storage, &*mine, "p1", "p-1");
+    name_shot(&laptop.ports.storage, "p1", "p-unmarked");
+    assert!(local::ids(&laptop.ports.storage).contains(&Id::new(Kind::Photo, "p1:p-unmarked")), "a photo a step names is a record of the project");
+    mine.put("p1:p-orphan", shot("p-orphan"), Box::new(|_| {}));
+    mine.put("p10:p-other", shot("p-other"), Box::new(|_| {}));
+    // a project of the person's own, which travels: a placeholder does not
+    ProjectStore::new(laptop.ports.storage.clone()).rename("p1", "Talk").unwrap();
+    laptop.vm.known(&ada());
+    let (phone, theirs) = photo_device(&server, T0 + 2_000);
+    phone.vm.known(&ada());
+    theirs.put("p1:p-orphan", shot("p-orphan"), Box::new(|_| {}));
+    theirs.put("p10:p-other", shot("p-other"), Box::new(|_| {}));
+    let keys = |photos: &MemoryPhotos| {
+        let found = Rc::new(RefCell::new(Vec::new()));
+        let answer = found.clone();
+        photos.keys("", Box::new(move |keys| *answer.borrow_mut() = keys));
+        found.take()
+    };
+    laptop.storage.set_now(T0 + 3_000);
+    let projects = crate::project::vm::ProjectsVm::new(laptop.ports.clone(), crate::i18n_for(Locale::En));
+    projects.ask_delete("p1");
+    assert!(projects.confirm_delete());
+    assert_eq!(keys(&mine), ["p10:p-other"]);
+    assert!(photo_entry(&laptop.storage, "p1:p-1").is_some_and(|e| e.pending && e.deleted));
+    laptop.vm.refresh();
+    assert!(server.row("photo", "p1:p-1").is_some_and(|r| r.deleted));
+    phone.vm.refresh();
+    assert_eq!(keys(&theirs), ["p10:p-other"], "the one no record names goes with its project too");
 }

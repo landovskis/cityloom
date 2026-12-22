@@ -8,7 +8,7 @@ use leptos::prelude::*;
 use crate::place::area::{Area, Metro, default_metro, metro, metro_of, metros};
 use crate::project::migrate::move_legacy_work;
 use crate::project::model::{Ending, NoLinks, Project, ProjectLinks};
-use crate::project::store::{ProjectStore, last_changed};
+use crate::project::store::{ProjectStore, last_changed, remove_photos};
 use crate::project::text::{changed_text, refused_key};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Ports;
@@ -482,6 +482,7 @@ impl ProjectsVm {
         let done = self.store.delete(id);
         self.refresh();
         if done {
+            remove_photos(&self.ports.photos, id);
             self.say("project-deleted", &name);
         } else {
             self.ports.announcer.say(&self.i18n.tr_now("project-refused-unusable", &Args::new()));

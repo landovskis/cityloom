@@ -42,7 +42,7 @@ pub enum Kind {
     Milestone,
     /// A project's presentation: the one record, key `current` (`presentation`).
     Presentation,
-    /// A photo of a presentation (`presentation`; kept from Part B on).
+    /// A photo of a presentation (`presentation`), kept in the photo store, one record each.
     Photo,
     /// The standards profile a project is checked against (`standards::per_project`).
     Standards,
@@ -400,22 +400,32 @@ pub fn block(doc: &mut SyncDoc, put: &WorkPut) {
 /// The records that wait to be sent, up to a batch: with their bodies read by `body_of`, or as removals (a record
 /// whose place has gone from the store is sent as a removal). `usable` says which kinds may be sent (a kind whose
 /// document is damaged or newer is not). A `keepalive` batch stops where the browser's 64 KiB would be passed; a
-/// record too big for that waits for the next page. A blocked record is left out. Places come first, and a milestone
-/// goes last and alone.
+/// record too big for that waits for the next page, and no photo goes in one. A blocked record is left out. Places
+/// come first, then milestones, then photos, each milestone and each photo alone.
+///
+/// A photo's bytes come from a store that answers later, so a photo with no body is not a removal: unless its own entry
+/// says it was removed, it is left out and waits.
 pub fn next_batch(doc: &SyncDoc, body_of: &dyn Fn(&Id) -> Option<Value>, usable: &dyn Fn(Kind) -> bool, keepalive: bool) -> Vec<WorkPut> {
     let mut out = Vec::new();
     let mut bytes = 0;
-    // Places first, milestones last: a milestone is a whole snapshot, so it goes in a batch of its own, and a full
-    // account or an oversized request holds back history, never the work it describes.
+    // Places first: a milestone is a whole snapshot and a photo is large, so each goes in a batch of its own, and a full
+    // account or an oversized request holds back history and pictures, never the work they describe.
     let mut waiting: Vec<(&String, &Entry)> = doc.records.iter().filter(|(_, e)| e.pending && !e.blocked).collect();
-    waiting.sort_by_key(|(name, _)| name.starts_with("milestone/"));
+    waiting.sort_by_key(|(name, _)| (name.starts_with("photo/"), name.starts_with("milestone/")));
     for (name, e) in waiting {
         let Some(id) = Id::from_name(name).filter(|id| usable(id.kind)) else { continue };
-        let milestone = id.kind == Kind::Milestone;
-        if milestone && !out.is_empty() {
-            break;
+        let photo = id.kind == Kind::Photo;
+        if photo && keepalive {
+            continue;
         }
         let body = if e.deleted { None } else { body_of(&id) };
+        if photo && !e.deleted && body.is_none() {
+            continue;
+        }
+        let alone = photo || id.kind == Kind::Milestone;
+        if alone && !out.is_empty() {
+            break;
+        }
         let put = WorkPut { kind: id.kind.as_str().into(), key: id.key, base_rev: e.rev, edited_at: e.edited_at.clone(), deleted: body.is_none(), body };
         if keepalive {
             let size = serde_json::to_string(&put).map_or(usize::MAX, |s| s.len()) + 1;
@@ -425,7 +435,7 @@ pub fn next_batch(doc: &SyncDoc, body_of: &dyn Fn(&Id) -> Option<Value>, usable:
             bytes += size;
         }
         out.push(put);
-        if milestone || out.len() == BATCH {
+        if alone || out.len() == BATCH {
             break;
         }
     }
