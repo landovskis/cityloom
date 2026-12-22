@@ -933,8 +933,8 @@ osm-width-fitted = Lue comme { $read }, ajustée à { $width } pour ce type d’
 osm-separate-sidewalk = Le trottoir est cartographié comme un chemin distinct ({ $key } = separate)
 osm-way = Chemin { $id } (v{ $version })
 osm-way-unversioned = Chemin { $id }
-osm-track = Chemin de piste { $id } (v{ $version })
-osm-track-unversioned = Chemin de piste { $id }
+osm-track = Chemin de la piste cyclable { $id } (v{ $version })
+osm-track-unversioned = Chemin de la piste cyclable { $id }
 osm-deciding-tags = Étiquettes qui ont déterminé cet élément
 osm-all-tags = Toutes les étiquettes
 osm-tags-not-kept = Ses étiquettes n’ont pas été conservées avec ce secteur.
