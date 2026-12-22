@@ -192,7 +192,8 @@ test.describe("standards profiles on the street page", () => {
     await page.locator("#standards-import").click();
     await expect(page.locator("#standards-error")).toContainText("must be between 2.0 m and 6.0 m");
 
-    // Removing asks first; the built-in standards are back when the profile in force goes.
+    // Removing asks first. The project keeps its copy of the profile it uses (CLM-113): removing it from the browser
+    // leaves the project checked under it, offered to add back; choosing the built-in standards gives them back.
     await page.locator("#standards-in-force").selectOption({ label: "City of Y" });
     await page.locator("[id^=standards-remove-]").filter({ hasText: "Remove" }).last().click();
     await expect(page.locator("#standards-list .confirm")).toContainText('Remove the profile "City of Y"?');
@@ -209,7 +210,12 @@ test.describe("standards profiles on the street page", () => {
     await page.locator("#standards-remove-yes").click();
     await expect(page.locator("#standards-list li")).toHaveCount(1);
     await expect(page.locator("#standards-manage")).toBeFocused();
+    await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "City of Y".');
+    await expect(page.locator("#standards-in-force option:checked")).toHaveText("City of Y (kept with this project)");
+    await expect(page.locator("#standards-keep-foreign")).toBeVisible();
+    await page.locator("#standards-in-force").selectOption({ label: "Built-in standards" });
     await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
+    await expect(page.locator("#standards-keep-foreign")).toHaveCount(0);
     await page.locator("#t-checks").click();
     await expect(page.locator("#checks .check-standard")).toHaveCount(0);
   });
@@ -285,4 +291,58 @@ test("the profile chosen on the street page is named on the map and on the junct
   await page.goto("/map.html");
   await placesOnMap(page);
   await expect(page.locator("#checks-standard")).toHaveText('The checks use the standard "City of X".');
+});
+
+// CLM-113: a project keeps the profile it is designed under; a new project in Quebec starts on Québec (MTQ).
+test.describe("each project's profile", () => {
+  /** The address of the project's first street, naming the project, so it opens there whichever project was opened
+   *  last; with the street page open at its Street level. */
+  async function openStreetIn(page: Page, project: string) {
+    await page.goto(`/map.html?project=${project}`);
+    const street = new URL("/" + (await placesOnMap(page)).streets[0], page.url());
+    street.searchParams.set("project", project);
+    const href = street.pathname + street.search + street.hash;
+    await page.goto(href);
+    await expect(page.locator("#drawing")).toBeVisible();
+    await showStreetLevel(page);
+    return href;
+  }
+
+  /** Makes a project from the home page and opens one of its streets; gives the street's address. */
+  async function newProjectStreet(page: Page, name: string) {
+    await page.goto("/");
+    await page.getByLabel("Project name").fill(name);
+    await page.getByRole("button", { name: "Create project" }).click();
+    await page.getByRole("link", { name, exact: true }).click();
+    return openStreetIn(page, new URL(page.url()).searchParams.get("project")!);
+  }
+
+  async function reopen(page: Page, href: string) {
+    await page.goto(href);
+    await showStreetLevel(page);
+  }
+
+  test("a new project starts on Québec (MTQ)", async ({ page }) => {
+    await newProjectStreet(page, "Verdun");
+    await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');
+    await expect(page.locator("#standards-legacy")).toHaveCount(0);
+  });
+
+  test("each project keeps its own profile", async ({ page }) => {
+    const verdun = await newProjectStreet(page, "Verdun");
+    await page.locator("#standards-in-force").selectOption({ label: "Built-in standards" });
+    await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
+
+    // The first project, from before CLM-113, follows the browser's choice until a profile is chosen for it.
+    const first = await openStreetIn(page, "first");
+    await expect(page.locator("#standards-legacy")).toBeVisible();
+    await page.locator("#standards-in-force").selectOption({ label: "Québec (MTQ)" });
+    await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');
+    await expect(page.locator("#standards-legacy")).toHaveCount(0);
+
+    await reopen(page, verdun);
+    await expect(page.locator("#standards-active")).toHaveText("The checks use the built-in standards.");
+    await reopen(page, first);
+    await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Québec (MTQ)".');
+  });
 });
