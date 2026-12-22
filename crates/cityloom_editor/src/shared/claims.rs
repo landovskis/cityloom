@@ -96,7 +96,7 @@ impl From<Loaded> for Choice {
             .into_iter()
             .filter(|c| seen.insert(c.key))
             .take(MAX_CHOSEN)
-            .map(|c| Chosen { key: c.key, note: c.note.trim().chars().take(MAX_NOTE_CHARS).collect() })
+            .map(|c| Chosen { key: c.key, note: c.note.trim().chars().take(MAX_NOTE_CHARS).collect::<String>().trim_end().to_string() })
             .collect();
         Choice { chosen }
     }
@@ -421,6 +421,18 @@ mod tests {
         let c: Choice = serde_json::from_str(&format!(r#"{{"chosen":[{}]}}"#, many.join(","))).unwrap();
         assert_eq!(c.chosen.len(), MAX_CHOSEN);
         assert_eq!(c.chosen[0].key, ClaimKey { kind: Crossing, arm: Some(0) }, "the first are kept");
+        assert_eq!(c.chosen[MAX_CHOSEN - 1].key, ClaimKey { kind: Crossing, arm: Some(MAX_CHOSEN as u32 - 1) }, "in order");
+        let twice = format!(r#"{{"chosen":[{},{}]}}"#, many[0], many.join(","));
+        let c: Choice = serde_json::from_str(&twice).unwrap();
+        assert_eq!(c.chosen.len(), MAX_CHOSEN, "a key repeated takes no place of its own");
+        assert_eq!(c.chosen[MAX_CHOSEN - 1].key.arm, Some(MAX_CHOSEN as u32 - 1));
+    }
+
+    #[test]
+    fn a_loaded_note_cut_at_the_limit_ends_in_no_space() {
+        let note = format!("{} tail", "x".repeat(MAX_NOTE_CHARS - 1));
+        let c: Choice = serde_json::from_str(&format!(r#"{{"chosen":[{{"key":{{"kind":"speed"}},"note":"{note}"}}]}}"#)).unwrap();
+        assert_eq!(c.chosen[0].note, "x".repeat(MAX_NOTE_CHARS - 1));
     }
 
     #[test]
