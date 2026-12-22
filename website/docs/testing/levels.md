@@ -102,7 +102,8 @@ test`, but no CI job makes the comparison.
 
 ## Script tests
 
-`just test-scripts` runs `python3 -m unittest discover -s scripts/include/tests`, with the standard library only. The
+`just test-scripts` runs `python3 -m unittest discover -s scripts/include/tests`, with the standard library only. It
+needs Python 3.11 or later (`tomllib`): with an older `python3`, such as the 3.9 that comes with Xcode, some tests fail. The
 tests are `test_ci_changes.py` (CI's change selector, and that every spec is in one tier and one group),
 `test_deploy.py` (the deploy scripts: no build step sees the Railway token, and the upload sends what the build staged),
 `test_factory_config.py`, `test_factory_gate.py`, `test_factory_guard.py` and `test_factory_faults.py` (the software
