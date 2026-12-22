@@ -309,7 +309,7 @@ fn an_archive_pack_writes_unpacks_to_the_same_files() {
     fs::create_dir_all(&folder).unwrap();
     pack_to(&folder.join("a.citymodel"), &networks).unwrap();
     let got = archive::unpack_folder(&folder, &data).unwrap();
-    assert_eq!((got.area.as_str(), got.tiles), ("montreal", 2));
+    assert_eq!(got.iter().map(|u| (u.area.as_str(), u.tiles)).collect::<Vec<_>>(), [("montreal", 2)]);
     for (x, y, path) in &networks {
         assert_eq!(fs::read(data.join(format!("montreal/metro/{x}_{y}.json"))).unwrap(), fs::read(path).unwrap());
     }
@@ -617,18 +617,46 @@ fn leftovers_of_a_crashed_start_are_removed() {
 }
 
 #[test]
-fn unpack_folder_takes_exactly_one_archive() {
+fn unpack_folder_takes_every_archive_by_area() {
     let (tmp, archives, data) = roots();
     assert!(matches!(archive::unpack_folder(&archives, &data).unwrap_err(), ArchiveError::NoArchive(_)));
     fs::create_dir(archives.join("x.citymodel")).unwrap();
     assert!(matches!(archive::unpack_folder(&archives, &data).unwrap_err(), ArchiveError::NoArchive(_)));
     write_archive(&archives, "a.citymodel", &header("montreal"), &good());
-    write_archive(&archives, "b.citymodel", &header("montreal"), &good());
-    assert!(matches!(archive::unpack_folder(&archives, &data).unwrap_err(), ArchiveError::TooMany(_)));
-    fs::remove_file(archives.join("b.citymodel")).unwrap();
     fs::write(archives.join("notes.txt"), b"hello").unwrap();
-    assert_eq!(archive::unpack_folder(&archives, &data).unwrap().area, "montreal");
+    let areas = |unpacked: Vec<archive::Unpacked>| unpacked.into_iter().map(|u| (u.dir, u.area, u.reused)).collect::<Vec<_>>();
+    let montreal = |reused| (data.join("montreal"), "montreal".to_string(), reused);
+    assert_eq!(areas(archive::unpack_folder(&archives, &data).unwrap()), [montreal(false)]);
+    // named so that the files' order is not the areas'
+    write_archive(&archives, "0.citymodel", &header("toronto"), &good());
+    let toronto = (data.join("toronto"), "toronto".to_string(), false);
+    assert_eq!(areas(archive::unpack_folder(&archives, &data).unwrap()), [montreal(true), toronto]);
     assert!(matches!(archive::unpack_folder(&tmp.path().join("missing"), &data).unwrap_err(), ArchiveError::Io { .. }));
+}
+
+#[test]
+fn two_archives_of_one_area_are_refused_before_either_is_unpacked() {
+    let (_tmp, archives, data) = roots();
+    for name in ["a.citymodel", "b.citymodel"] {
+        write_archive(&archives, name, &header("montreal"), &good());
+    }
+    let error = archive::unpack_folder(&archives, &data).unwrap_err().to_string();
+    for part in ["montreal", "a.citymodel", "b.citymodel"] {
+        assert!(error.contains(part), "{error}");
+    }
+    assert!(names(&data).is_empty());
+}
+
+#[test]
+fn a_refused_archive_among_several_is_named() {
+    let (_tmp, archives, data) = roots();
+    write_archive(&archives, "a.citymodel", &header("montreal"), &good());
+    let mut pieces = good();
+    pieces[0].1[0] ^= 1;
+    write_archive(&archives, "b.citymodel", &header("toronto"), &pieces);
+    let error = archive::unpack_folder(&archives, &data).unwrap_err().to_string();
+    assert!(error.contains("b.citymodel") && error.contains("checksum"), "{error}");
+    assert!(!data.join("toronto").exists());
 }
 
 #[cfg(unix)]

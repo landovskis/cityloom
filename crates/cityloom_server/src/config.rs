@@ -17,8 +17,15 @@ pub struct Config {
     pub cache_control: String,
     pub account: AccountSide,
     pub areas: Option<Areas>,
-    /// Where `/data/metro/` is served from; set by `run` once an area is unpacked.
-    pub data_mount: Option<PathBuf>,
+    /// The unpacked areas the cities' tiles are served from; set by `run` once they are unpacked.
+    pub data_mounts: Vec<Mount>,
+}
+
+/// An unpacked area: its name and its directory, `DATA_ROOT/<area>`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Mount {
+    pub area: String,
+    pub dir: PathBuf,
 }
 
 /// Where the area archives are (`CITYLOOM_AREAS`) and where they are unpacked (`DATA_ROOT`: writable; the image's
@@ -122,7 +129,7 @@ impl Config {
             cache_control: get("CACHE_CONTROL").unwrap_or_else(|| "no-store".into()),
             account: account_side(get),
             areas,
-            data_mount: None,
+            data_mounts: Vec::new(),
         })
     }
 }
@@ -252,7 +259,7 @@ mod tests {
     #[test]
     fn no_archive_variables_means_no_areas_and_no_mount() {
         let c = config(&[]).unwrap();
-        assert!(c.areas.is_none() && c.data_mount.is_none());
+        assert!(c.areas.is_none() && c.data_mounts.is_empty());
         assert!(config(&[("DATA_ROOT", "/var/data")]).unwrap().areas.is_none());
         assert!(config(&[("CITYLOOM_AREAS", ""), ("DATA_ROOT", "")]).unwrap().areas.is_none());
     }
