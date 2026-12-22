@@ -927,7 +927,6 @@ osm-saved-before-note = This street was saved before OpenStreetMap sources were 
 osm-width-tagged = Width read from { $key } = { $value }
 osm-width-default = No width tag: the importer's default for this kind of piece
 osm-width-fitted = Read as { $read }, fitted to { $width } for this kind of piece
-osm-separate-sidewalk = The sidewalk is mapped as a way of its own ({ $key } = separate)
 osm-way = Way { $id } (v{ $version })
 osm-way-unversioned = Way { $id }
 osm-track = Track way { $id } (v{ $version })

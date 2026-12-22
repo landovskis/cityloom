@@ -61,7 +61,7 @@ fn body(w: SheetWatch, source: OsmSource) -> AnyView {
     }
 }
 
-/// How the piece was read: its width, the sidewalk, then the ways and tracks it came from. Over the ways of an `edited`
+/// How the piece was read: its width, then the ways and tracks it came from. Over the ways of an `edited`
 /// piece, a line says that their tags describe it as it was read, not as it is.
 fn read_view(w: SheetWatch, read: Read, edited: bool) -> impl IntoView {
     let i18n = w.i18n();
@@ -74,13 +74,11 @@ fn read_view(w: SheetWatch, read: Read, edited: bool) -> impl IntoView {
         let said = Said::new("osm-width-fitted").with("read", Arg::Length(read_mm)).with("width", Arg::Length(width_mm));
         view! { <p>{say(&i18n, w.units(), &said)}</p> }
     });
-    let sidewalk = read.separate_sidewalk.map(|key| view! { <p>{i18n.tr("osm-separate-sidewalk", &Args::new().str("key", key))}</p> });
     let ways = read.ways.into_iter().map(|way| way_view(w, way, false)).collect_view();
     let tracks = read.tracks.into_iter().map(|way| way_view(w, way, true)).collect_view();
     view! {
         {width.map(|width| view! { <p>{width}</p> })}
         {fitted}
-        {sidewalk}
         {edited.then(|| view! { <p>{text(w, "osm-as-it-was-read")}</p> })}
         {ways}
         {tracks}

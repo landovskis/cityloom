@@ -930,7 +930,6 @@ osm-saved-before-note = Cette rue a été enregistrée avant que les sources Ope
 osm-width-tagged = Largeur lue dans { $key } = { $value }
 osm-width-default = Aucune étiquette de largeur : la valeur par défaut de l’importation pour ce type d’élément
 osm-width-fitted = Lue comme { $read }, ajustée à { $width } pour ce type d’élément
-osm-separate-sidewalk = Le trottoir est cartographié comme un chemin distinct ({ $key } = separate)
 osm-way = Chemin { $id } (v{ $version })
 osm-way-unversioned = Chemin { $id }
 osm-track = Chemin de la piste cyclable { $id } (v{ $version })

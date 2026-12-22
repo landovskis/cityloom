@@ -3531,6 +3531,7 @@ fn a_separately_mapped_sidewalk_is_said_to_be_drawn_beside_the_road() {
     let (s, uid) = sourced_street(Locale::En, Some(&[("sidewalk:right", "separate")]), separate);
     let h = osm_html(&s, uid);
     assert!(h.contains("the sidewalk is mapped as a way of its own; the importer still draws it beside the road."), "{h}");
+    assert_eq!(h.matches("mapped as a way of its own").count(), 1, "said once: {h}");
     let (s, uid) = sourced_street(Locale::FrCa, Some(&[("sidewalk:right", "separate")]), separate);
     let h = osm_html(&s, uid);
     assert!(h.contains("le trottoir est cartographié comme un chemin distinct; l’importation le dessine quand même à côté de la chaussée."), "{h}");

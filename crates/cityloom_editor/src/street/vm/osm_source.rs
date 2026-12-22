@@ -43,8 +43,6 @@ pub struct Read {
     pub fitted: Option<(i32, i32)>,
     pub ways: Vec<WayShown>,
     pub tracks: Vec<WayShown>,
-    /// The road's `sidewalk:<side>` (or `:both`, or bare) key, where it says `separate`.
-    pub separate_sidewalk: Option<String>,
 }
 
 /// A way a piece was read from.
@@ -100,7 +98,6 @@ pub fn osm_source(segment: &Segment, street: &Street, ways: &[SourceWay]) -> Osm
 fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
     let mut width = None;
     let mut width_by_side = false;
-    let mut separate_sidewalk = None;
     let mut show = |id: i64, version: Option<i32>, against: bool, is_road: bool| {
         let tags = held(ways, id, version).map(|way| {
             let read_way = ReadWay { id, version, against };
@@ -111,12 +108,6 @@ fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
             width_by_side |= found.width_by_side;
             // the importer's rewrites are of the road's own tags, not of a track's
             let rewrites = if is_road { rewrites(source, &read_way, &way.tags) } else { Vec::new() };
-            if separate_sidewalk.is_none() {
-                separate_sidewalk = rewrites.iter().find_map(|r| match r {
-                    Rewrite::SidewalkSeparate { key } => Some(key.clone()),
-                    _ => None,
-                });
-            }
             // a map keeps its tags by key
             let others: BTreeMap<&String, &String> = way.tags.iter().filter(|(key, _)| !found.kind.iter().any(|(k, _)| k == *key)).collect();
             WayTags { deciding: found.kind, rewrites, others: others.into_iter().map(|(k, v)| (k.clone(), v.clone())).collect() }
@@ -131,7 +122,6 @@ fn read_of(source: &PieceSource, ways: &[SourceWay]) -> Read {
         fitted: (source.read_width_mm != source.width_mm).then_some((source.read_width_mm, source.width_mm)),
         ways: ways_shown,
         tracks,
-        separate_sidewalk,
     }
 }
 
@@ -380,9 +370,7 @@ mod tests {
         };
         let road = way(7, None, &[("highway", "residential"), ("sidewalk:right", "separate")]);
         let read = read_of_piece(osm_source(&piece(Some(source)), &street(true), &[road]));
-        assert_eq!(read.separate_sidewalk.as_deref(), Some("sidewalk:right"));
-        let plain = read_of_piece(osm_source(&piece(Some(bike_source())), &street(true), &[bike_way()]));
-        assert_eq!(plain.separate_sidewalk, None);
+        assert_eq!(read.ways[0].tags.as_ref().unwrap().rewrites, [Rewrite::SidewalkSeparate { key: "sidewalk:right".into() }]);
     }
 
     #[test]
