@@ -543,6 +543,8 @@ pub enum Refusal {
     ImportVersion {
         found: u32,
     },
+    /// A profile that comes with CityLoom is never changed, renamed or removed: it is copied.
+    Shipped,
 }
 
 impl Refusal {
@@ -577,6 +579,7 @@ impl Refusal {
             Refusal::Newer => Said::new("standards-refused-newer"),
             Refusal::ImportUnreadable => Said::new("standards-refused-import"),
             Refusal::ImportVersion { found } => Said::new("standards-refused-import-version").with("found", Arg::Num((*found).into())),
+            Refusal::Shipped => Said::new("standards-refused-shipped"),
         }
     }
 }
@@ -820,11 +823,14 @@ enum SlotMut<'a> {
     Mm2(&'a mut i64),
 }
 
-/// The profile in force: its name, and its figures.
+/// The profile in force: its name, its figures, and, for one that comes with CityLoom, its id in
+/// `shipped::SHIPPED`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Active {
-    pub name: String,
+    /// The person's own name for it (`Arg::Text`), or the message naming a shipped one (`Arg::Msg`).
+    pub name: Arg,
     pub standards: Standards,
+    pub shipped: Option<&'static str>,
 }
 
 thread_local! {
@@ -841,14 +847,14 @@ fn current() -> Option<Rc<Active>> {
 }
 
 /// The name of the profile in force, when there is one.
-pub fn active_name() -> Option<String> {
+pub fn active_name() -> Option<Arg> {
     current().map(|a| a.name.clone())
 }
 
 /// Which standard the checks use, as the street page's Profiles row says it: the profile in force by name, else the built-in set.
 pub fn in_force() -> Said {
     match active_name() {
-        Some(name) => Said::new("standards-active-profile").with("name", Arg::Text(name)),
+        Some(name) => Said::new("standards-active-profile").with("name", name),
         None => Said::new("standards-active-builtin"),
     }
 }
@@ -950,7 +956,7 @@ pub fn note(field: Field) -> Option<Said> {
         Measure::Speed => ("standards-note-speed", Arg::Num),
         Measure::Area => ("standards-note-length", Arg::Area),
     };
-    Some(Said::new(key).with("name", Arg::Text(a.name.clone())).with("value", arg(value)).with("builtin", arg(builtin)))
+    Some(Said::new(key).with("name", a.name.clone()).with("value", arg(value)).with("builtin", arg(builtin)))
 }
 
 /// The same for the widths of a kind of piece: the range in force and the built-in one. None with no profile, or for a
@@ -961,7 +967,7 @@ pub fn note_width(kind: usize) -> Option<Said> {
     let range = a.standards.kind_widths.get(k.id)?;
     Some(
         Said::new("standards-note-width")
-            .with("name", Arg::Text(a.name.clone()))
+            .with("name", a.name.clone())
             .with("min", Arg::Length(range.min_mm))
             .with("max", Arg::Length(range.max_mm))
             .with("builtin_min", Arg::Length(k.min_mm))
@@ -973,14 +979,14 @@ pub fn note_width(kind: usize) -> Option<Said> {
 pub fn note_target(class: StreetClass) -> Option<Said> {
     let a = current()?;
     let kmh = a.standards.target_kmh.get(class.id())?;
-    Some(Said::new("standards-note-target").with("name", Arg::Text(a.name.clone())).with("kmh", Arg::Num((*kmh).into())))
+    Some(Said::new("standards-note-target").with("name", a.name.clone()).with("kmh", Arg::Num((*kmh).into())))
 }
 
 /// The same for the speed limits on offer. None with no profile.
 pub fn note_speeds() -> Option<Said> {
     let a = current()?;
     let list = a.standards.speed_choices.iter().map(u16::to_string).collect::<Vec<_>>().join(", ");
-    Some(Said::new("standards-note-speeds").with("name", Arg::Text(a.name.clone())).with("list", Arg::Text(list)))
+    Some(Said::new("standards-note-speeds").with("name", a.name.clone()).with("list", Arg::Text(list)))
 }
 
 /// Puts the built-in figures back when dropped (a test that activates a profile holds one).
@@ -997,7 +1003,7 @@ impl Drop for Restore {
 /// Activates a profile for the rest of the test.
 #[cfg(test)]
 pub fn activate_for_test(name: &str, standards: Standards) -> Restore {
-    set_active(Some(Active { name: name.to_string(), standards }));
+    set_active(Some(Active { name: Arg::Text(name.to_string()), standards, shipped: None }));
     Restore
 }
 
@@ -1030,7 +1036,7 @@ mod tests {
         s.access_lane_mm = 3500;
         s.kind_widths.insert("travel".into(), WidthRange { min_mm: 2800, max_mm: 3600 });
         let _guard = activate_for_test("City of X", s);
-        assert_eq!(active_name().as_deref(), Some("City of X"));
+        assert_eq!(active_name(), Some(Arg::Text("City of X".into())));
         assert_eq!(access_lane_mm(), 3500);
         let travel = kind_index("travel").unwrap();
         assert_eq!(kind_bounds(travel), (2800, 3600));

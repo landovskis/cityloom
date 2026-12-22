@@ -60,6 +60,7 @@ standards-refused-storage = Le navigateur n’a pas gardé le profil; son stocka
 standards-refused-newer = Les profils ont été enregistrés par une version plus récente de CityLoom, que cette version laisse intacts.
 standards-refused-import = Ce texte n’est pas un profil de normes CityLoom exporté.
 standards-refused-import-version = Ce fichier est de version { $found }, que cette version de CityLoom ne lit pas.
+standards-refused-shipped = Un profil fourni avec CityLoom n’est jamais modifié : copiez-le pour en modifier les valeurs.
 
 standards-warn-length = { $field } : { $value } est plus souple que la valeur de base, { $builtin }.
 standards-warn-speeds = { $field } : { $value }{" "}km/h dépasse la limite la plus élevée de base, { $builtin }{" "}km/h.
@@ -124,3 +125,14 @@ standards-said-in-force = Les vérifications utilisent maintenant la norme « { 
 standards-said-builtin = Les vérifications utilisent maintenant les normes de base.
 standards-said-widths = Largeurs fixées pour un élément de type { $kind }.
 standards-said-widths-reset = Les largeurs d’un élément de type { $kind } sont de nouveau celles de base.
+
+# The profiles that come with CityLoom (CLM-112). A profile's name is a proper name, the same in both languages.
+standards-profile-qc-mtq = Québec (MTQ)
+standards-shipped-label = Profils fournis avec CityLoom
+standards-shipped-intro = CityLoom les tient à jour. Pour en modifier une valeur, copiez-en un dans un profil à vous.
+standards-shipped-badge = Fourni avec CityLoom
+standards-copy = Copier
+standards-copy-named = Copier { $name }
+standards-copy-name = { $name } (copie)
+standards-copy-name-n = { $name } (copie { $n })
+standards-said-copied = Profil « { $from } » copié dans le profil « { $name } ».

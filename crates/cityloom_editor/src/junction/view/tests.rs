@@ -4163,7 +4163,7 @@ fn opening_the_junction_page_puts_the_stored_profile_in_force() {
     crate::standards::model::set_active(None);
     *t.page.path.borrow_mut() = "/intersection.html?junction=999&project=p1".into();
     let _ = crate::junction::open_junction_in(t.ports.clone(), 999);
-    assert_eq!(crate::standards::model::active_name().as_deref(), Some("Clear"), "in force before any junction is read");
+    assert_eq!(crate::standards::model::active_name(), Some(crate::shared::said::Arg::Text("Clear".into())), "in force before any junction is read");
 }
 
 #[test]

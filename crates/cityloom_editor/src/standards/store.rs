@@ -8,7 +8,9 @@ use std::rc::Rc;
 use serde::{Deserialize, Serialize};
 
 use crate::shared::ports::Storage;
+use crate::shared::said::Arg;
 use crate::standards::model::{Active, Refusal, Standards, clean_name, set_active};
+use crate::standards::shipped::shipped;
 
 /// The shape of the document. Raised when the shape changes; version 1, before the figures of the calming, green, stop
 /// and transition checks, is read as this one (a figure it does not hold is the built-in one) and written back as it.
@@ -67,6 +69,17 @@ struct Export {
     standards: Standards,
 }
 
+/// The profile chosen, whether the browser's own or one that comes with CityLoom.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Chosen {
+    pub id: String,
+    /// The person's own name for it, or the message naming a shipped one.
+    pub name: Arg,
+    pub standards: Standards,
+    /// It comes with CityLoom (`shipped::SHIPPED`).
+    pub shipped: bool,
+}
+
 /// The browser's profiles.
 #[derive(Clone)]
 pub struct StandardsStore {
@@ -104,17 +117,27 @@ impl StandardsStore {
         self.list().into_iter().find(|p| p.id == id)
     }
 
-    /// The id of the profile in force, when the document names one that is still there.
+    /// The id of the profile in force, when the document names one that is still there or one that comes with CityLoom.
     pub fn active_id(&self) -> Option<String> {
         match self.load() {
-            Loaded::Current(doc) => doc.active.filter(|id| doc.profiles.iter().any(|p| &p.id == id)),
+            Loaded::Current(doc) => doc.active.filter(|id| shipped(id).is_some() || doc.profiles.iter().any(|p| &p.id == id)),
             _ => None,
         }
     }
 
-    /// The profile in force.
+    /// The browser's own profile in force; none when the one in force comes with CityLoom.
     pub fn active(&self) -> Option<Profile> {
         self.active_id().and_then(|id| self.get(&id))
+    }
+
+    /// The profile in force, whichever it is.
+    pub fn chosen(&self) -> Option<Chosen> {
+        let id = self.active_id()?;
+        if let Some(s) = shipped(&id) {
+            return Some(Chosen { id, name: Arg::Msg(s.name), standards: s.standards(), shipped: true });
+        }
+        let p = self.get(&id)?;
+        Some(Chosen { id: p.id, name: Arg::Text(p.name), standards: p.standards, shipped: false })
     }
 
     /// Whether the document can be changed: none kept, or one of this version (a damaged one is replaced).
@@ -149,7 +172,10 @@ impl StandardsStore {
 
     /// Makes the browser's chosen profile the one in force on this page (the built-in figures where none is chosen).
     pub fn activate(&self) {
-        set_active(self.active().map(|p| Active { name: p.name, standards: p.standards }));
+        set_active(self.chosen().map(|c| {
+            let id = c.shipped.then(|| shipped(&c.id).map(|s| s.id)).flatten();
+            Active { name: c.name, standards: c.standards, shipped: id }
+        }));
     }
 
     fn taken(doc: &Doc, name: &str, except: Option<&str>) -> bool {
@@ -178,8 +204,26 @@ impl StandardsStore {
         self.write(|doc| Self::add(doc, name, Standards::default()))
     }
 
+    /// A new profile of the browser's own, named `name`, with the figures of profile `id` (its own or one that comes
+    /// with CityLoom). Its id. It is not chosen.
+    pub fn copy(&self, id: &str, name: &str) -> Result<String, Refusal> {
+        self.write(|doc| {
+            let standards = match shipped(id) {
+                Some(s) => s.standards(),
+                None => doc.profiles.iter().find(|p| p.id == id).ok_or(Refusal::Unknown)?.standards.clone(),
+            };
+            Self::add(doc, name, standards)
+        })
+    }
+
+    /// Refuses a profile that comes with CityLoom.
+    fn own(id: &str) -> Result<(), Refusal> {
+        if shipped(id).is_some() { Err(Refusal::Shipped) } else { Ok(()) }
+    }
+
     /// Gives a profile another name.
     pub fn rename(&self, id: &str, name: &str) -> Result<(), Refusal> {
+        Self::own(id)?;
         self.write(|doc| {
             let name = clean_name(name)?;
             if Self::taken(doc, &name, Some(id)) {
@@ -192,6 +236,7 @@ impl StandardsStore {
 
     /// Replaces a profile's figures, which must be valid.
     pub fn update(&self, id: &str, standards: Standards) -> Result<(), Refusal> {
+        Self::own(id)?;
         self.write(|doc| {
             standards.validate()?;
             doc.profiles.iter_mut().find(|p| p.id == id).ok_or(Refusal::Unknown)?.standards = standards;
@@ -199,10 +244,11 @@ impl StandardsStore {
         })
     }
 
-    /// Chooses the profile in force, or none (the built-in figures).
+    /// Chooses the profile in force (the browser's own or one that comes with CityLoom), or none (the built-in figures).
     pub fn select(&self, id: Option<&str>) -> Result<(), Refusal> {
         self.write(|doc| {
             if let Some(id) = id
+                && shipped(id).is_none()
                 && !doc.profiles.iter().any(|p| p.id == id)
             {
                 return Err(Refusal::Unknown);
@@ -214,6 +260,7 @@ impl StandardsStore {
 
     /// Removes a profile; if it was in force the built-in figures are again.
     pub fn remove(&self, id: &str) -> Result<(), Refusal> {
+        Self::own(id)?;
         self.write(|doc| {
             let before = doc.profiles.len();
             doc.profiles.retain(|p| p.id != id);
@@ -314,7 +361,7 @@ mod tests {
         s.select(Some(&id)).unwrap();
         assert_eq!(s.active_id(), Some(id.clone()));
         assert_eq!(model::access_lane_mm(), 3500);
-        assert_eq!(model::active_name().as_deref(), Some("City of X"));
+        assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Text("City of X".into())));
         s.select(None).unwrap();
         assert_eq!(model::access_lane_mm(), ACCESS_LANE_MM);
         s.select(Some(&id)).unwrap();
@@ -322,6 +369,58 @@ mod tests {
         assert_eq!(s.active_id(), None);
         assert_eq!(model::active_name(), None);
         assert_eq!(s.select(Some("nope")), Err(Refusal::Unknown));
+    }
+
+    #[test]
+    fn a_shipped_profile_is_chosen_as_an_own_one_and_puts_its_figures_in_force() {
+        use crate::shared::catalogue::kind_index;
+        use crate::shared::said::Arg;
+        use crate::standards::shipped::QUEBEC_MTQ;
+        let _r = tidy();
+        let (s, storage) = store();
+        assert!(s.list().is_empty(), "a shipped profile is not one of the browser's");
+        s.select(Some(QUEBEC_MTQ)).unwrap();
+        assert_eq!(s.active_id().as_deref(), Some(QUEBEC_MTQ));
+        assert_eq!(model::kind_bounds(kind_index("parking").unwrap()), (2500, 3000));
+        assert_eq!(model::kind_bounds(kind_index("travel").unwrap()).0, 3000);
+        assert_eq!(model::kind_bounds(kind_index("bike").unwrap()).0, 1500);
+        assert_eq!(model::active_name(), Some(Arg::Msg("standards-profile-qc-mtq")));
+        assert_eq!(s.chosen().map(|c| c.shipped), Some(true));
+        // Only the choice is kept: the figures are the code's, so a new version changes them for everyone.
+        let kept: serde_json::Value = serde_json::from_str(&storage.recall(STANDARDS_KEY).unwrap()).unwrap();
+        assert_eq!(kept["active"], QUEBEC_MTQ);
+        assert_eq!(kept["profiles"], serde_json::json!([]));
+        // Opened again, it is in force again.
+        set_active(None);
+        StandardsStore::new(storage.clone()).activate();
+        assert_eq!(model::kind_bounds(kind_index("parking").unwrap()).0, 2500);
+    }
+
+    #[test]
+    fn a_shipped_profile_is_never_changed_renamed_or_removed() {
+        use crate::standards::shipped::QUEBEC_MTQ;
+        let _r = tidy();
+        let (s, _) = store();
+        assert_eq!(s.update(QUEBEC_MTQ, Standards::default()), Err(Refusal::Shipped));
+        assert_eq!(s.rename(QUEBEC_MTQ, "Mine"), Err(Refusal::Shipped));
+        assert_eq!(s.remove(QUEBEC_MTQ), Err(Refusal::Shipped));
+        assert_eq!(s.export(QUEBEC_MTQ), None, "copy it first");
+    }
+
+    #[test]
+    fn copying_a_profile_makes_an_own_one_with_its_figures_that_can_then_be_changed() {
+        use crate::standards::shipped::{QUEBEC_MTQ, shipped};
+        let _r = tidy();
+        let (s, _) = store();
+        let id = s.copy(QUEBEC_MTQ, "Québec, adapted").unwrap();
+        let copy = s.get(&id).unwrap();
+        assert_eq!((copy.name.as_str(), &copy.standards), ("Québec, adapted", &shipped(QUEBEC_MTQ).unwrap().standards()));
+        assert_eq!(s.active_id(), None, "a copy is not chosen");
+        assert_eq!(s.update(&id, Standards::default()), Ok(()));
+        let again = s.copy(&id, "Again").unwrap();
+        assert_eq!(s.get(&again).unwrap().standards, Standards::default());
+        assert_eq!(s.copy(QUEBEC_MTQ, "again"), Err(Refusal::NameTaken));
+        assert_eq!(s.copy("nope", "Other"), Err(Refusal::Unknown));
     }
 
     #[test]

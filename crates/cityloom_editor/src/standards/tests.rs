@@ -72,7 +72,7 @@ fn choosing_a_profile_puts_it_in_force_and_names_it_where_the_page_asks() {
     assert!(t.vm.select(Some(&id)));
     assert_eq!(t.vm.in_force().as_deref(), Some(id.as_str()));
     assert_eq!(t.vm.in_force_text(), "The checks use the standard \"City of X\".");
-    assert_eq!(model::active_name().as_deref(), Some("City of X"));
+    assert_eq!(model::active_name(), Some(crate::shared::said::Arg::Text("City of X".into())));
     assert!(t.vm.select(None));
     assert_eq!(model::active_name(), None);
     assert_eq!(t.vm.in_force_text(), "The checks use the built-in standards.");
@@ -350,6 +350,7 @@ fn the_refusals_have_reasons_in_both_languages() {
         Refusal::Newer,
         Refusal::ImportUnreadable,
         Refusal::ImportVersion { found: 2 },
+        Refusal::Shipped,
     ];
     for r in refusals {
         let said: Said = r.said();
@@ -661,4 +662,63 @@ fn the_groups_and_new_figures_are_worded_in_french() {
     let ramp = field_words(&h, "ramp");
     assert!(ramp.contains("Rampe d’un plateau surélevé (m)"), "{ramp}");
     assert!(ramp.contains("De base\u{a0}: 1,2\u{a0}m"), "{ramp}");
+}
+
+// ---- the profiles that come with CityLoom (CLM-112) ----
+
+#[test]
+fn a_profile_that_comes_with_cityloom_is_listed_apart_and_chosen_as_an_own_one() {
+    use super::shipped::QUEBEC_MTQ;
+    let t = setup();
+    assert!(t.vm.rows().is_empty(), "the browser's own list stays empty");
+    let shipped = t.vm.shipped_rows();
+    assert_eq!(shipped.iter().map(|r| (r.id, r.name.as_str(), r.in_force)).collect::<Vec<_>>(), [(QUEBEC_MTQ, "Québec (MTQ)", false)]);
+    assert!(t.vm.select(Some(QUEBEC_MTQ)));
+    assert!(t.vm.shipped_rows()[0].in_force);
+    assert_eq!(t.vm.in_force().as_deref(), Some(QUEBEC_MTQ));
+    assert_eq!(t.vm.in_force_text(), "The checks use the standard \"Québec (MTQ)\".");
+    assert_eq!(t.said.take(), vec!["The checks now use the standard \"Québec (MTQ)\".".to_string()]);
+    assert_eq!(model::kind_bounds(crate::shared::catalogue::kind_index("parking").unwrap()).0, 2500);
+    assert_eq!(t.changes.get(), 1);
+}
+
+#[test]
+fn copying_a_profile_that_comes_with_cityloom_makes_an_own_one_and_opens_it_to_edit() {
+    use super::shipped::{QUEBEC_MTQ, shipped};
+    let t = setup();
+    assert!(t.vm.copy(QUEBEC_MTQ));
+    let rows = t.vm.rows();
+    assert_eq!(rows.iter().map(|r| r.name.as_str()).collect::<Vec<_>>(), ["Québec (MTQ) (copy)"]);
+    assert_eq!(t.vm.editing().as_deref(), Some(rows[0].id.as_str()));
+    assert_eq!(kept(&t, &rows[0].id), shipped(QUEBEC_MTQ).unwrap().standards());
+    assert_eq!(t.said.take(), vec!["Copied \"Québec (MTQ)\" as the profile \"Québec (MTQ) (copy)\".".to_string()]);
+    assert_eq!(t.vm.in_force(), None, "the copy is not chosen");
+    // A second copy takes the next free name.
+    assert!(t.vm.copy(QUEBEC_MTQ));
+    assert_eq!(t.vm.rows()[1].name, "Québec (MTQ) (copy 2)");
+    // The shipped profile itself is never edited.
+    t.vm.begin_edit(QUEBEC_MTQ);
+    assert_ne!(t.vm.editing().as_deref(), Some(QUEBEC_MTQ));
+}
+
+#[test]
+fn a_copy_is_named_in_the_pages_language() {
+    let t = setup_in(Locale::FrCa, Units::Metres);
+    assert!(t.vm.copy(super::shipped::QUEBEC_MTQ));
+    assert_eq!(t.vm.rows()[0].name, "Québec (MTQ) (copie)");
+    assert_eq!(t.said.take(), vec!["Profil «\u{a0}Québec (MTQ)\u{a0}» copié dans le profil «\u{a0}Québec (MTQ) (copie)\u{a0}».".to_string()]);
+}
+
+#[test]
+fn the_section_lists_the_shipped_profiles_with_copy_only_and_offers_them_in_the_menu() {
+    let t = setup();
+    let h = profiles(&t.vm);
+    let list = inner(&h, "standards-shipped", "</ul>");
+    assert!(list.contains("Québec (MTQ)") && list.contains("Comes with CityLoom"), "{list}");
+    assert!(tag(&h, "standards-copy-qc-mtq").contains(r#"aria-label="Copy Québec (MTQ)""#), "{h}");
+    for id in ["standards-edit-qc-mtq", "standards-export-qc-mtq", "standards-remove-qc-mtq"] {
+        assert!(!h.contains(id), "{id}: a shipped profile is only copied");
+    }
+    assert!(h.contains(r#"<option value="qc-mtq">Québec (MTQ)</option>"#) || h.contains(r#"<option value="qc-mtq" "#), "{h}");
+    assert!(words(&inner(&h, "standards-shipped-label", "</h4>")).contains("Profiles that come with CityLoom"), "{h}");
 }

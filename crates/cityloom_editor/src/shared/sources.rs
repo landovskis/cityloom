@@ -81,6 +81,7 @@ pub const SOURCES: &[Source] = &[
         None,
     ),
     doc("mtq-t1-c1", "Conception routière, Tome I, chapitre 1, Classification fonctionnelle (2021-06-15)", MTQ, QC, None),
+    doc("mtq-t1-c5", "Conception routière, Tome I, chapitre 5, Profils en travers (2019-06-15)", MTQ, QC, None),
     doc("mtq-t1-c7", "Conception routière, Tome I, chapitre 7, Distance de visibilité (2024-06-15)", MTQ, QC, None),
     doc("mtq-t1-c8", "Conception routière, Tome I, chapitre 8, Carrefours plans (2026-06-15)", MTQ, QC, None),
     doc("mtq-t1-c14", "Conception routière, Tome I, chapitre 14, Stationnement (2026-06-15)", MTQ, QC, None),

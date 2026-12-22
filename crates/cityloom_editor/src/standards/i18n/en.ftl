@@ -60,6 +60,7 @@ standards-refused-storage = The browser would not keep the profile; its storage 
 standards-refused-newer = The profiles were saved by a newer version of CityLoom, which this version leaves alone.
 standards-refused-import = That text is not an exported CityLoom standards profile.
 standards-refused-import-version = That file is version { $found }, which this version of CityLoom does not read.
+standards-refused-shipped = A profile that comes with CityLoom is never changed: copy it to change its figures.
 
 standards-warn-length = { $field }: { $value } is looser than the built-in { $builtin }.
 standards-warn-speeds = { $field }: { $value } km/h is above the built-in highest, { $builtin } km/h.
@@ -124,3 +125,14 @@ standards-said-in-force = The checks now use the standard "{ $name }".
 standards-said-builtin = The checks now use the built-in standards.
 standards-said-widths = Set the widths of a { $kind }.
 standards-said-widths-reset = The widths of a { $kind } are the built-in ones again.
+
+# The profiles that come with CityLoom (CLM-112). A profile's name is a proper name, the same in both languages.
+standards-profile-qc-mtq = Québec (MTQ)
+standards-shipped-label = Profiles that come with CityLoom
+standards-shipped-intro = CityLoom keeps these up to date. To change a figure, copy one into a profile of your own.
+standards-shipped-badge = Comes with CityLoom
+standards-copy = Copy
+standards-copy-named = Copy { $name }
+standards-copy-name = { $name } (copy)
+standards-copy-name-n = { $name } (copy { $n })
+standards-said-copied = Copied "{ $from }" as the profile "{ $name }".

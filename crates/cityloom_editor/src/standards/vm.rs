@@ -12,13 +12,23 @@ use crate::shared::ports::Ports;
 use crate::shared::said::{Arg, Said};
 use crate::shared::units::{Units, parse_area_mm2, parse_length_mm, parse_number};
 use crate::standards::model::{Field, Group, Measure, Refusal, SPEED_RANGE_KMH, Standards, WidthRange};
-use crate::standards::store::{Profile, StandardsStore};
+use crate::standards::shipped::{SHIPPED, shipped};
+use crate::standards::store::{MAX_PROFILES, Profile, StandardsStore};
 use crate::standards::text::say_now;
 
 /// A profile as the list shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub id: String,
+    pub name: String,
+    pub in_force: bool,
+}
+
+/// A profile that comes with CityLoom, as its list shows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ShippedRow {
+    pub id: &'static str,
+    /// Its name in the page's language.
     pub name: String,
     pub in_force: bool,
 }
@@ -158,6 +168,13 @@ impl StandardsVm {
         self.store.list().into_iter().map(|p| Row { in_force: active.as_deref() == Some(p.id.as_str()), id: p.id, name: p.name }).collect()
     }
 
+    /// The profiles that come with CityLoom, in their order; tracked.
+    pub fn shipped_rows(&self) -> Vec<ShippedRow> {
+        self.version.track();
+        let active = self.store.active_id();
+        SHIPPED.iter().map(|s| ShippedRow { id: s.id, name: self.word(s.name), in_force: active.as_deref() == Some(s.id) }).collect()
+    }
+
     /// The id of the profile in force, if any; tracked.
     pub fn in_force(&self) -> Option<String> {
         self.version.track();
@@ -167,8 +184,8 @@ impl StandardsVm {
     /// The sentence saying which standard the checks use; tracked.
     pub fn in_force_text(&self) -> String {
         self.version.track();
-        match self.store.active() {
-            Some(p) => self.named("standards-active-profile", &p.name),
+        match self.store.chosen() {
+            Some(c) => crate::standards::text::say(&self.i18n, self.units(), &Said::new("standards-active-profile").with("name", c.name)),
             None => self.word("standards-active-builtin"),
         }
     }
@@ -275,10 +292,47 @@ impl StandardsVm {
         match self.store.select(id) {
             Ok(()) => {
                 self.changed();
-                match id.and_then(|id| self.store.get(id)) {
-                    Some(p) => self.say("standards-said-in-force", &p.name),
+                match self.store.chosen() {
+                    Some(c) => {
+                        let said = Said::new("standards-said-in-force").with("name", c.name);
+                        self.ports.announcer.say(&say_now(&self.i18n, self.units_now(), &said));
+                    }
                     None => self.ports.announcer.say(&self.word_now("standards-said-builtin")),
                 }
+                true
+            }
+            Err(r) => self.refuse(&r),
+        }
+    }
+
+    /// Copies profile `id` (one that comes with CityLoom or the browser's own) into a new profile of the browser's, named
+    /// after it in the page's language (the first of "(copy)", "(copy 2)", … no profile has), and opens it for editing.
+    pub fn copy(&self, id: &str) -> bool {
+        let from = match shipped(id) {
+            Some(s) => self.word_now(s.name),
+            None => match self.store.get(id) {
+                Some(p) => p.name,
+                None => return self.refuse(&Refusal::Unknown),
+            },
+        };
+        let named = |n: usize| {
+            let args = Args::new().str("name", from.clone());
+            if n == 1 { self.i18n.tr_now("standards-copy-name", &args) } else { self.i18n.tr_now("standards-copy-name-n", &args.num("n", n as i64)) }
+        };
+        let mut outcome = Err(Refusal::NameTaken);
+        for n in 1..=MAX_PROFILES + 1 {
+            outcome = self.store.copy(id, &named(n));
+            if outcome != Err(Refusal::NameTaken) {
+                break;
+            }
+        }
+        match outcome {
+            Ok(new) => {
+                let kept = self.store.get(&new).map(|p| p.name).unwrap_or_default();
+                self.editing.set(Some(new));
+                self.removing.set(None);
+                self.changed();
+                self.ports.announcer.say(&self.i18n.tr_now("standards-said-copied", &Args::new().str("from", from).str("name", kept)));
                 true
             }
             Err(r) => self.refuse(&r),

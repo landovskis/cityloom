@@ -47,6 +47,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/archive/vm.rs", include_str!("archive/vm.rs")),
     ("src/standards/mod.rs", include_str!("standards/mod.rs")),
     ("src/standards/model.rs", include_str!("standards/model.rs")),
+    ("src/standards/shipped.rs", include_str!("standards/shipped.rs")),
     ("src/standards/text.rs", include_str!("standards/text.rs")),
     ("src/standards/view.rs", include_str!("standards/view.rs")),
     ("src/standards/vm.rs", include_str!("standards/vm.rs")),
@@ -551,6 +552,9 @@ fn is_message_id(s: &str) -> bool {
 const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("access-lane", "the end of the id of a standards profile field's input, not a message"),
     ("crossing-clearance", "the end of the id of a standards profile field's input, not a message"),
+    ("qc-mtq", "the id of the Québec profile that comes with CityLoom, kept as the profile in force; not a message"),
+    ("mtq-t1-c5", "the id in shared::sources::SOURCES of Tome I, chapter 5, which the Québec profile's widths were checked against; not a message"),
+    ("mtq-t1-c15", "the id in shared::sources::SOURCES of Tome I, chapter 15, which the Québec profile's bike lane was checked against; not a message"),
     ("door-buffer", "the end of the id of a standards profile field's input, not a message"),
     ("patio-walk", "the end of the id of a standards profile field's input, not a message"),
     ("stop-min", "the end of the id of a standards profile field's input, not a message"),
