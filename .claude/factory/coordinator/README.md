@@ -1,7 +1,8 @@
 # Treadle
 
 Treadle is the software factory's coordinator, written in Rust. It is a Cargo workspace of its own, outside CityLoom's
-product workspace and version; CI checks it in the `Treadle` job when a path under this folder changes.
+product workspace and version; no CI job checks it. Before pushing a change here, run
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` in this folder.
 
 - `treadle-core`: the library, including the placement function (the factory README's "Where an issue is").
 - `treadle`: the command, `treadle`.

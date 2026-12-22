@@ -56,19 +56,10 @@ def pick(*files: str) -> ci_changes.Selection:
 
 
 class Selection(unittest.TestCase):
-    def test_coordinator_change_selects_the_treadle_job(self):
+    def test_a_coordinator_change_runs_no_product_test(self):
+        # Treadle is a Cargo workspace of its own, which no CI job builds: its tests are run by hand.
         s = pick(".claude/factory/coordinator/treadle-core/src/lib.rs")
-        self.assertTrue(s.treadle)
         self.assertFalse(s.rust)
-
-    def test_other_claude_change_does_not_select_treadle(self):
-        self.assertFalse(pick(".claude/factory/gate.py").treadle)
-
-    def test_documentation_in_the_coordinator_selects_nothing(self):
-        self.assertFalse(pick(".claude/factory/coordinator/README.md").treadle)
-
-    def test_an_unknown_change_selects_treadle(self):
-        self.assertTrue(ci_changes.select(MAP, SPECS, [], tiers=TIERS).treadle)
 
     def test_documentation_alone_skips_everything(self):
         s = pick("website/docs/intro.md", "README.md", "website/i18n/fr-CA/x.md", "docs/superpowers/plans/a.md")
@@ -753,18 +744,6 @@ class Pipelines(unittest.TestCase):
     def test_the_test_builds_carry_no_debug_info(self):
         # Debug info is most of the time the linker spends on the test binaries, and a CI log never shows it.
         self.assertIn('CARGO_PROFILE_TEST_DEBUG: "0"', self.text("presubmit.yml"))
-
-    def test_the_treadle_job_is_wired_to_its_output(self):
-        jobs = self.jobs("presubmit.yml")
-        self.assertIn("treadle == 'true'", jobs["treadle"])
-        for command in ("cargo fmt --check", "cargo clippy --all-targets -- -D warnings", "cargo test"):
-            self.assertIn(command, jobs["treadle"])
-        # The image has no git, and Treadle's tests make small repositories: git is installed before any cargo step.
-        self.assertIn("Install git", jobs["treadle"])
-        self.assertIn("apt-get install -y --no-install-recommends git", jobs["treadle"])
-        self.assertLess(jobs["treadle"].index("Install git"), jobs["treadle"].index("cargo test"))
-        self.assertIn("treadle: ${{ steps.select.outputs.treadle }}", jobs["changes"])
-        self.assertNotIn("treadle", self.jobs("postsubmit.yml"))
 
     def test_the_rust_jobs_run_what_the_change_selects(self):
         jobs = self.jobs("presubmit.yml")
