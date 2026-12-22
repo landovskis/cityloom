@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::shared::ports::Storage;
 use crate::shared::said::Arg;
 use crate::standards::model::{Active, Refusal, Standards, clean_name, set_active};
+use crate::standards::per_project;
 use crate::standards::shipped::shipped;
 
 /// The shape of the document. Raised when the shape changes; version 1, before the figures of the calming, green, stop
@@ -145,8 +146,8 @@ impl StandardsStore {
         !matches!(self.load(), Loaded::Future)
     }
 
-    /// Applies `change` to the document as it is kept now and keeps the result, and makes the active profile the one
-    /// the street model reads.
+    /// Applies `change` to the document as it is kept now and keeps the result, and makes the profile in force on the
+    /// page the one the street model reads again (`activate`).
     fn write<R>(&self, change: impl FnOnce(&mut Doc) -> Result<R, Refusal>) -> Result<R, Refusal> {
         let (mut doc, damaged) = match self.load() {
             Loaded::Future => return Err(Refusal::Newer),
@@ -166,7 +167,8 @@ impl StandardsStore {
         if !self.storage.remember(STANDARDS_KEY, &text) {
             return Err(Refusal::Storage);
         }
-        self.activate();
+        // The page's project may keep a profile of its own, which stays in force whatever the browser's choice.
+        activate(self.storage.clone());
         Ok(done)
     }
 
@@ -294,9 +296,15 @@ impl StandardsStore {
     }
 }
 
-/// Makes the browser's chosen profile the one in force on this page.
+/// Makes the profile of the page's project the one in force on this page (`per_project`, over the page's scoped
+/// storage): the one the project keeps; the built-in figures where its document cannot be read; the browser's chosen
+/// profile for a project from before projects kept one (legacy).
 pub fn activate(storage: Rc<dyn Storage>) {
-    StandardsStore::new(storage).activate();
+    match per_project::read(&*storage) {
+        per_project::Read::Kept(kept) => set_active(kept.active()),
+        per_project::Read::Unreadable => set_active(None),
+        per_project::Read::Legacy => StandardsStore::new(storage).activate(),
+    }
 }
 
 #[cfg(test)]

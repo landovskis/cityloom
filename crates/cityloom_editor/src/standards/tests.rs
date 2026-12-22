@@ -774,3 +774,89 @@ fn a_copy_asks_once_for_the_focus_to_go_to_its_form() {
     assert!(t.vm.take_form_focus(), "the form the copy opened takes the focus");
     assert!(!t.vm.take_form_focus(), "once");
 }
+
+mod per_project_in_force {
+    use std::rc::Rc;
+
+    use crate::shared::ports::{MemoryStorage, Storage};
+    use crate::shared::said::Arg;
+    use crate::shared::scoped::ScopedStorage;
+    use crate::standards::model::{self, Standards};
+    use crate::standards::per_project::{KEY, Kept, OwnCopy, keep};
+    use crate::standards::store::{StandardsStore, activate};
+
+    fn own(uid: &str, access: i32) -> Kept {
+        let mut standards = Standards::default();
+        standards.access_lane_mm = access;
+        Kept::Own(OwnCopy { uid: uid.into(), name: format!("Own {access}"), standards, source: None })
+    }
+
+    /// The root storage with the browser's own profile `s1` (access 3500) chosen.
+    fn browser() -> Rc<dyn Storage> {
+        let root: Rc<dyn Storage> = Rc::new(MemoryStorage::default());
+        let store = StandardsStore::new(root.clone());
+        let id = store.create("Browser's").unwrap();
+        let mut s = Standards::default();
+        s.access_lane_mm = 3500;
+        store.update(&id, s).unwrap();
+        store.select(Some(&id)).unwrap();
+        root
+    }
+
+    fn scoped(root: &Rc<dyn Storage>, project: &str) -> Rc<dyn Storage> {
+        Rc::new(ScopedStorage::new(root.clone(), project))
+    }
+
+    #[test]
+    fn a_project_profile_wins_over_the_browser() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = browser();
+        let p1 = scoped(&root, "p1");
+        keep(&*p1, &Kept::Shipped("qc-mtq".into())).unwrap();
+        activate(p1);
+        assert_eq!(model::active_name(), Some(Arg::Msg("standards-profile-qc-mtq")));
+        assert_eq!(model::standards(), crate::standards::shipped::shipped("qc-mtq").unwrap().standards());
+    }
+
+    #[test]
+    fn two_projects_keep_two_profiles() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = browser();
+        let (p1, p2) = (scoped(&root, "p1"), scoped(&root, "p2"));
+        keep(&*p1, &Kept::Builtin).unwrap();
+        keep(&*p2, &own("u2", 4000)).unwrap();
+        activate(p1);
+        assert_eq!((model::access_lane_mm(), model::active_name()), (model::ACCESS_LANE_MM, None));
+        activate(p2);
+        assert_eq!((model::access_lane_mm(), model::active_name()), (4000, Some(Arg::Text("Own 4000".into()))));
+    }
+
+    #[test]
+    fn a_legacy_project_follows_the_browser() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = browser();
+        activate(scoped(&root, "p3"));
+        assert_eq!(model::access_lane_mm(), 3500);
+    }
+
+    #[test]
+    fn an_unreadable_document_is_the_builtin_figures() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = browser();
+        let p4 = scoped(&root, "p4");
+        p4.remember(KEY, "{damaged");
+        activate(p4);
+        assert_eq!((model::access_lane_mm(), model::active_name()), (model::ACCESS_LANE_MM, None));
+    }
+
+    #[test]
+    fn a_change_to_the_library_keeps_the_projects_profile_in_force() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = browser();
+        let p1 = scoped(&root, "p1");
+        keep(&*p1, &Kept::Builtin).unwrap();
+        activate(p1.clone());
+        StandardsStore::new(p1).create("Another").unwrap();
+        assert_eq!((model::access_lane_mm(), model::active_name()), (model::ACCESS_LANE_MM, None));
+    }
+}
