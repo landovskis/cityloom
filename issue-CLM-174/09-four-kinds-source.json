@@ -1,0 +1,82 @@
+[
+ {
+  "kind": "table",
+  "part": "slab",
+  "type": "Polygon"
+ },
+ {
+  "kind": "table",
+  "part": "ramp",
+  "type": "LineString"
+ },
+ {
+  "kind": "table",
+  "part": "ramp",
+  "type": "LineString"
+ },
+ {
+  "kind": "crossing",
+  "part": "slab",
+  "type": "Polygon"
+ },
+ {
+  "kind": "crossing",
+  "part": "bar",
+  "type": "Polygon"
+ },
+ {
+  "kind": "crossing",
+  "part": "bar",
+  "type": "Polygon"
+ },
+ {
+  "kind": "crossing",
+  "part": "bar",
+  "type": "Polygon"
+ },
+ {
+  "kind": "crossing",
+  "part": "bar",
+  "type": "Polygon"
+ },
+ {
+  "kind": "crossing",
+  "part": "bar",
+  "type": "Polygon"
+ },
+ {
+  "kind": "crossing",
+  "part": "bar",
+  "type": "Polygon"
+ },
+ {
+  "kind": "crossing",
+  "part": "bar",
+  "type": "Polygon"
+ },
+ {
+  "kind": "chicane",
+  "part": "slab",
+  "type": "Polygon"
+ },
+ {
+  "kind": "chicane",
+  "part": "slab",
+  "type": "Polygon"
+ },
+ {
+  "kind": "chicane",
+  "part": "slab",
+  "type": "Polygon"
+ },
+ {
+  "kind": "modal_filter",
+  "part": "slab",
+  "type": "Polygon"
+ },
+ {
+  "kind": "modal_filter",
+  "part": "bollards",
+  "type": "LineString"
+ }
+]
