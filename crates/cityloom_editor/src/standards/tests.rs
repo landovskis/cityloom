@@ -1070,6 +1070,19 @@ mod project_choice {
     }
 
     #[test]
+    fn a_legacy_project_keeps_the_profile_it_shows() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        assert!(StandardsStore::new(root.clone()).select(Some("qc-mtq")).is_ok());
+        let p1 = open(&root, "p1", false);
+        assert!(drawn(&p1.vm).contains(r#"id="standards-keep-current""#));
+        assert!(!open(&root, "p1", true).vm.keep_current(), "a read-only page cannot");
+        assert!(p1.vm.keep_current());
+        assert!(!p1.vm.legacy());
+        assert!(!drawn(&p1.vm).contains("standards-keep-current"));
+    }
+
+    #[test]
     fn the_menu_offers_a_foreign_copy_and_keeping_it() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();

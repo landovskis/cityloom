@@ -421,6 +421,12 @@ impl StandardsVm {
     /// Adds the project's copy of a profile kept elsewhere (`foreign`) to the person's profiles, named after it as a
     /// copy is where the name is taken, and makes the project's copy this browser's: the same profile (its uid), now
     /// reached by edits here.
+    /// Keeps the profile a project from before CLM-113 shows (the browser's choice) as the project's own.
+    pub fn keep_current(&self) -> bool {
+        let active = self.store.active_id();
+        self.select(active.as_deref())
+    }
+
     pub fn keep_foreign(&self) -> bool {
         if self.read_only() {
             return self.refuse(&Refusal::ReadOnly);

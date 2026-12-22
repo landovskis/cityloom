@@ -143,3 +143,4 @@ standards-legacy = Ce projet n’a pas encore de profil à lui : il suit le der
 standards-option-foreign = { $name } (gardé avec ce projet)
 standards-keep-foreign = Ajouter à mes profils
 standards-said-kept-foreign = Profil « { $name } » ajouté à vos profils.
+standards-keep-current = Garder avec ce projet

@@ -143,3 +143,4 @@ standards-legacy = This project has no profile of its own yet: it uses this brow
 standards-option-foreign = { $name } (kept with this project)
 standards-keep-foreign = Add to my profiles
 standards-said-kept-foreign = Added the profile "{ $name }" to your profiles.
+standards-keep-current = Keep with this project
