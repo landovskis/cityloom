@@ -58,6 +58,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/restriction/draw.rs", include_str!("restriction/draw.rs")),
     ("src/restriction/mod.rs", include_str!("restriction/mod.rs")),
     ("src/restriction/model.rs", include_str!("restriction/model.rs")),
+    ("src/street/model/claims.rs", include_str!("street/model/claims.rs")),
     ("src/street/model/calming.rs", include_str!("street/model/calming.rs")),
     ("src/street/model/curb.rs", include_str!("street/model/curb.rs")),
     ("src/street/model/green.rs", include_str!("street/model/green.rs")),
