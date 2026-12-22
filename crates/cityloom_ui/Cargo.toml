@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+design_system_cityloom.workspace = true
 leptos = { version = "0.8.23", features = ["csr"] }
 web-sys = { version = "0.3.107", features = ["Element", "HtmlElement", "HtmlInputElement", "KeyboardEvent", "Event", "EventTarget", "Node", "NodeList"] }
 

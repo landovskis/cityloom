@@ -37,7 +37,7 @@ Clippy denies nothing: it runs only for [SonarCloud](testing/when-tests-run.md#s
 
 - Types, functions and constants have the names Rust expects: the compiler warns about a name of another form.
   Example: `street/model/pick.rs` (`PickRefusal`, `said`). **Tool**
-- The type of a view-model ends in `Vm`, except `PopoverViewModel` and `ShareViewModel` of the shell. Example:
+- The type of a view-model ends in `Vm`. Example:
   `project/vm.rs` (`ProjectsVm`). **Review**
 - A trait that is used outside its file and adds the editor's rules to a type of `cityloom_model` has the type's name
   followed by `Ext`. Example: `street/model/curb.rs` (`UseExt`). **Review**

@@ -319,7 +319,9 @@ The page is a stack of layers: the drawing at the back, floating cards on top. A
 
 **Telling and asking.** A notice, an empty list's sentence and the question asked before something is deleted or replaced are the design system's (`Notice`, `EmptyState`, `Confirm`): blue wash for information, amber wash for a warning or a question, red wash for a failure, always in ink text. The safe answer comes first and has the focus; Escape answers no.
 
-**Tabs, tables and menus.** Tabs (the notes, the topics of Add a piece, the groups of Transform), the tables that scroll in the details and the menus of the bar look as the design system draws them (`.tab-list`, `.data-table`, `.menu-button__panel`): the chosen tab is a raised pill with accent text on the fill, a table sits in a hairline box, and a menu's commands are full-width rows.
+**Tabs, tables and menus.** Tabs (the notes, the topics of Add a piece, the groups of Transform), the tables that scroll in the details and the menus of the bar look as the design system draws them (`.tab-list`, `.data-table`, `.menu-button__panel`): the chosen tab is a raised pill with accent text on the fill, a tab's count sits after its name, a table sits in a hairline box, and a menu's commands are full-width rows.
+
+**Buttons, lists and folds.** These are the design system's too. A page's main action is filled with the accent (`.btn--primary`), the others are outlined (`.btn--outline`) or quiet (`.btn--quiet`), and the answer that deletes is filled red (`.btn--danger`). Projects, share links, standards profiles and devices are rows between hairlines (`.record`), a project's milestones a list of events (`.event-list`), a state a small tag (`.status-tag`), what is rarely needed a fold (`.fold`), and a choice between a few, such as the units, a switch (`.choice-switch`).
 
 **Waiting.** Where a page waits on data (the streets of the area, the account, a shared design being opened) it shows the design system's loader (`Loader`, `.loader`): a route finding its way through city blocks, with the wait said in words under it. The one over a page (`.city-loading`) appears only after 0.3s.
 

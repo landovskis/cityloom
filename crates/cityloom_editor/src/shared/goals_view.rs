@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use design_system_cityloom::Fold;
 use leptos::prelude::*;
 
 use crate::shared::atlas::name_key;
@@ -60,7 +61,7 @@ pub fn goal_guidance(goal: Option<Goal>, place: Place, i18n: &I18n, pick_change:
                     Some(pick) => {
                         let (pick, op) = (pick.clone(), p.code);
                         view! {
-                            <button type="button" class="btn quiet goal-use" data-op=op on:click=move |_| pick(op)>
+                            <button type="button" class="btn btn--quiet goal-use" data-op=op on:click=move |_| pick(op)>
                                 {i18n.tr("goal-use", &Args::new().str("change", plain(p.name.unwrap_or(""))))}
                             </button>
                         }
@@ -86,10 +87,9 @@ pub fn goal_guidance(goal: Option<Goal>, place: Place, i18n: &I18n, pick_change:
                 view! { <p>{plain("goal-no-picks")}</p> }.into_any()
             } else {
                 view! {
-                    <details class="goal-measures" open>
-                        <summary>{i18n.tr("goal-picks-summary", &Args::new().num("n", count as i64))}</summary>
+                    <Fold label=i18n.tr("goal-picks-summary", &Args::new().num("n", count as i64)) open=true>
                         <ul class="goal-picks">{picks}</ul>
-                    </details>
+                    </Fold>
                 }
                 .into_any()
             }}
@@ -130,10 +130,10 @@ mod tests {
     #[test]
     fn the_measures_are_listed_open_and_counted() {
         let h = drawn(Some(Goal::Buses), Place::Junction, Locale::En);
-        assert!(h.contains(r#"<details open class="goal-measures">"#), "open, in the goal's own column: {h}");
+        assert!(h.contains(r#"<details open class="fold">"#), "open, in the goal's own column: {h}");
         assert!(h.contains("Measures to consider (8)"), "{h}");
         let none = drawn(Some(Goal::SchoolRoute), Place::Street, Locale::En);
-        assert!(none.contains(r#"<details open class="goal-measures">"#));
+        assert!(none.contains(r#"<details open class="fold">"#));
     }
 
     #[test]
@@ -144,7 +144,7 @@ mod tests {
         assert!(without.contains("School street") && without.contains("Select streets on the map"), "{without}");
         assert!(!without.contains("goal-use"));
         let with = html(move || goal_guidance(Some(Goal::SchoolRoute), Place::Map, &crate::i18n_for(Locale::En), Some(Rc::new(|_| {}))).into_any());
-        assert!(with.contains("class=\"btn quiet goal-use\"") && with.contains("data-op=\"school\"") && with.contains("Review School street"), "{with}");
+        assert!(with.contains("class=\"btn btn--quiet goal-use\"") && with.contains("data-op=\"school\"") && with.contains("Review School street"), "{with}");
     }
 
     #[test]

@@ -47,56 +47,11 @@
 .share-intro {
   font-size: 16px;
 }
-.btn.sharing-create {
+.sharing-create {
   justify-self: start;
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.btn.sharing-create:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--accent);
-  filter: brightness(1.08);
 }
 
-.share-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.share-row {
-  display: grid;
-  gap: 6px;
-  padding: 14px 0;
-}
-.share-row + .share-row {
-  border-top: 1px solid var(--rule);
-}
 /* A link is read character by character. */
-.share-row .form-field__control {
+.record .form-field__control {
   font: 15px/1.2 var(--mono);
-}
-.share-buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-/* The question asked in a row before its link is deleted, as the home page's before a project is. */
-.share-row > .confirm {
-  margin-top: 8px;
-}
-/* A Delete answer, as the home page's (`shared/contrast.rs` measures its edge on the panel). */
-.btn.danger {
-  border-color: var(--danger);
-}
-/* A button whose request is on its way, or that cannot be used yet, waits without leaving the tab order
-   (`aria-disabled`), so focus stays on it; it looks as a disabled one does (`app.css`). */
-.btn[aria-disabled="true"] {
-  opacity: 0.6;
-  cursor: default;
-}
-.btn[aria-disabled="true"]:hover {
-  background: var(--panel);
-}
-.btn.sharing-create[aria-disabled="true"]:hover {
-  background: var(--accent);
 }

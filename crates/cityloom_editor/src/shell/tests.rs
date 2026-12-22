@@ -504,16 +504,17 @@ fn a_page_opened_offline_learns_it_is_signed_in_when_the_network_returns_and_sta
 // ---- the notes' tray (`shell::tray`) ----------------------------------------------------------
 
 fn tray_html(locale: Locale) -> String {
-    use crate::shell::tray::{TrayPage, TrayTab};
+    use crate::shell::tray::TrayPage;
     use cityloom_ui::tray::Tray;
+    use design_system_cityloom::{StatusTone, TabItem};
     use leptos::prelude::*;
     let i18n = crate::i18n_for(locale);
     crate::shared::testing::html(move || {
         let w = StoredValue::new_local(i18n.clone());
         let tr = move |key: &'static str| Signal::derive(move || w.with_value(|i| i.tr(key, &crate::shared::i18n::Args::new())));
         let pages = vec![
-            TrayPage::new(TrayTab { id: "t-one", panel: "p-one", label: tr("ui-tab-checks"), badge: Some("one-n-slot") }, view! { <p>"one"</p> }),
-            TrayPage::new(TrayTab { id: "t-two", panel: "p-two", label: tr("ui-tab-changes"), badge: None }, view! { <p>"two"</p> }),
+            TrayPage::new(TabItem::new("t-one", tr("ui-tab-checks")).with_count("2", "2 fail", StatusTone::Warning), view! { <p>"one"</p> }),
+            TrayPage::new(TabItem::new("t-two", tr("ui-tab-changes")), view! { <p>"two"</p> }),
         ];
         view! {
             <Tray
@@ -522,6 +523,7 @@ fn tray_html(locale: Locale) -> String {
                 sections_label=tr("ui-notes-sections")
                 pages=pages
                 status=vec!["first-slot", "second-slot"]
+                chosen=RwSignal::new("t-one".to_string())
             >
                 <div id="after-panels"></div>
             </Tray>
@@ -563,13 +565,14 @@ fn the_tray_is_the_notes_with_a_handle_of_status_tabs_and_toggle_over_a_body_of_
     }
     assert!(handle.contains(r#"aria-label="Notes sections""#), "{handle}");
     let one = crate::shared::testing::button_tag(&h, "t-one");
-    has_all(&one, &[r#"role="tab""#, r#"class="tab-list__tab""#, r#"aria-controls="p-one""#, r#"aria-selected="true""#]);
-    assert!(!one.contains("tabindex"), "the first tab is chosen and in the tab order: {one}");
+    has_all(&one, &[r#"role="tab""#, r#"class="tab-list__tab""#, r#"aria-controls="t-one-panel""#, r#"aria-selected="true""#]);
+    assert!(one.contains(r#"tabindex="0""#), "the chosen tab is in the tab order: {one}");
     let two = crate::shared::testing::button_tag(&h, "t-two");
-    has_all(&two, &[r#"aria-controls="p-two""#, r#"aria-selected="false""#, r#"tabindex="-1""#]);
-    assert!(h.contains(r#"<span>Checks</span><span id="one-n-slot""#), "a badge slot after the label: {h}");
+    has_all(&two, &[r#"aria-controls="t-two-panel""#, r#"aria-selected="false""#, r#"tabindex="-1""#]);
+    let count = &h[h.find("<span>Checks</span>").expect(&h)..h.find("<span>Changes</span>").expect(&h)];
+    assert!(count.contains("tab-list__count") && count.contains(">2</span>") && count.contains("2 fail"), "a count after the label: {count}");
     assert!(h.contains("<span>Changes</span>"), "{h}");
-    assert_eq!(h.matches("one-n-slot").count(), 1, "a slot only where the tab asks for one");
+    assert_eq!(h.matches("tab-list__count").count(), 1, "a count only where the tab has one");
     has_all(
         &crate::shared::testing::button_tag(&h, "notes-toggle"),
         &[
@@ -585,11 +588,9 @@ fn the_tray_is_the_notes_with_a_handle_of_status_tabs_and_toggle_over_a_body_of_
     // else the page gives
     has_all(&tag_of(&h, "notes-body"), &[r#"class="tray-body""#]);
     let body = &h[h.find(r#"id="notes-body""#).unwrap()..];
-    let panels = concat!(
-        r#"<div id="p-one" role="tabpanel" aria-labelledby="t-one" class="panel-tab"><p>one</p></div>"#,
-        r#"<div id="p-two" role="tabpanel" aria-labelledby="t-two" hidden class="panel-tab"><p>two</p></div>"#,
-    );
-    let (at, after) = (body.find(panels).expect(body), body.find(r#"<div id="after-panels">"#).expect(body));
+    has_all(&tag_of(body, "t-one-panel"), &[r#"role="tabpanel""#, r#"aria-labelledby="t-one""#]);
+    assert!(!tag_of(body, "t-one-panel").contains("hidden") && tag_of(body, "t-two-panel").contains("hidden"), "{body}");
+    let (at, after) = (body.find("<p>two</p>").expect(body), body.find(r#"<div id="after-panels">"#).expect(body));
     assert!(at < after, "the page's other content follows the panels: {body}");
 }
 

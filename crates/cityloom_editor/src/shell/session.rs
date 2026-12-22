@@ -8,7 +8,6 @@ use leptos::prelude::*;
 
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{AccountError, Ports, ProviderInfo};
-use crate::shell::popover::PopoverViewModel;
 use crate::sync::SyncVm;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,7 +84,6 @@ pub struct SessionVm {
     i18n: Rc<I18n>,
     state: ArcRwSignal<Session>,
     providers: ArcRwSignal<Vec<ProviderInfo>>,
-    popover: Rc<PopoverViewModel>,
     started: Cell<bool>,
     /// `/api/me` has been asked and not answered.
     asking: Cell<bool>,
@@ -96,13 +94,11 @@ pub struct SessionVm {
 
 impl SessionVm {
     pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<SessionVm> {
-        let popover = PopoverViewModel::new(i18n.clone(), "session-sign-in", "session-sign-in");
         Rc::new(SessionVm {
             ports,
             i18n,
             state: ArcRwSignal::new(Session::Loading),
             providers: ArcRwSignal::new(Vec::new()),
-            popover,
             started: Cell::new(false),
             asking: Cell::new(false),
             focus: ArcRwSignal::new((0, Focus::None)),
@@ -244,16 +240,11 @@ impl SessionVm {
         self.i18n.clone()
     }
 
-    pub fn popover(&self) -> Rc<PopoverViewModel> {
-        self.popover.clone()
-    }
-
     pub fn sign_in(&self, slug: &str) {
         self.ports.navigator.go(&format!("/auth/{slug}/start?return={}", encode_component(&self.ports.page.path())));
     }
 
     pub fn sign_out(self: &Rc<Self>) {
-        self.popover.close();
         let vm = self.clone();
         self.ports.account.sign_out(Box::new(move |done| match done {
             // A session that was already over (another tab signed out) is the outcome the person asked for.
@@ -504,10 +495,8 @@ mod tests {
         let (vm, t) = vm(Locale::En);
         vm.start();
         t.account.answer(AccountReply::Me(Ok(me("Ada"))));
-        vm.popover().toggle();
         vm.sign_out();
         assert_eq!(t.account.calls(), [AccountCall::SignOut]);
-        assert!(!vm.popover().is_open_now(), "the menu closes");
         t.account.answer(AccountReply::Done(Err(AccountError::Unavailable)));
         assert_eq!(vm.state(), Session::SignedIn { name: "Ada".into() });
         assert_eq!(t.announcer.take(), ["Sign-out failed. Try again."]);

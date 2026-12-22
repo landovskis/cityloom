@@ -166,7 +166,7 @@ fn step(w: SheetWatch, previous: bool, place: said::Said, to: Option<u32>) -> im
     let icon = view! { <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d=arrow/></svg> };
     match to {
         Some(street) => view! {
-            <a class="btn street-step" href=w.link(&format!("street.html?street={street}"))>
+            <a class="btn btn--outline street-step" href=w.link(&format!("street.html?street={street}"))>
                 {icon}
                 {say(w, label)}
                 <span class="sr-only">", " {toward}</span>
@@ -174,7 +174,7 @@ fn step(w: SheetWatch, previous: bool, place: said::Said, to: Option<u32>) -> im
         }
         .into_any(),
         None => view! {
-            <span class="btn street-step street-step-none" aria-disabled="true">
+            <span class="btn btn--outline street-step street-step-none" aria-disabled="true">
                 {icon}
                 {say(w, label)}
                 <span class="sr-only">". " {say(w, "header-step-none")}</span>
@@ -281,16 +281,16 @@ pub fn History(vm: Rc<StreetVm>) -> impl IntoView {
     // A street shown read-only has no history to go back and forth in: undo, redo and Start over are not offered.
     (!w.read_only()).then(move || view! {
         <div class="btns" role="toolbar" aria-label=say(w, "history-tools")>
-            <button type="button" id="undo" class="btn" disabled=move || !w.view().can_undo on:click=move |_| { w.undo(); }>
+            <button type="button" id="undo" class="btn btn--outline" disabled=move || !w.view().can_undo on:click=move |_| { w.undo(); }>
                 <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M5.5 3 2.5 6l3 3M2.5 6H10a3.5 3.5 0 0 1 0 7H6"/></svg>
                 <span class="lbl">{say(w, "history-undo")}</span>
             </button>
-            <button type="button" id="redo" class="btn" disabled=move || !w.view().can_redo on:click=move |_| { w.redo(); }>
+            <button type="button" id="redo" class="btn btn--outline" disabled=move || !w.view().can_redo on:click=move |_| { w.redo(); }>
                 <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M10.5 3l3 3-3 3M13.5 6H6a3.5 3.5 0 0 0 0 7h4"/></svg>
                 <span class="lbl">{say(w, "history-redo")}</span>
             </button>
         </div>
-        <button type="button" id="reset" class="btn" title=say(w, "history-reset-title") disabled=move || !w.view().changed on:click=move |_| { w.reset(); }>
+        <button type="button" id="reset" class="btn btn--outline" title=say(w, "history-reset-title") disabled=move || !w.view().changed on:click=move |_| { w.reset(); }>
             <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M2.5 8a5.5 5.5 0 1 0 1.8-4.1M2.5 2.5v3h3"/></svg>
             <span class="lbl">{say(w, "history-reset")}</span>
         </button>
@@ -521,7 +521,7 @@ pub fn Welcome(vm: Rc<StreetVm>) -> impl IntoView {
             <button
                 type="button"
                 id="welcome-dismiss"
-                class="btn"
+                class="btn btn--outline"
                 on:click=move |_| {
                     dismiss();
                     if let Some(wrap) = document().get_element_by_id("wrap") {

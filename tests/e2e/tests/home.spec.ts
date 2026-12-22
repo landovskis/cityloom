@@ -33,7 +33,7 @@ test("the list asks for no city: no road tile and no other host", async ({ page,
   page.on("request", (request) => asked.push(request.url()));
   await page.goto("/");
   await expect(page.locator("[data-version]")).not.toBeEmpty();
-  await expect(page.locator(".project-row").first()).toBeVisible();
+  await expect(page.locator(".record").first()).toBeVisible();
   expect(asked.filter((url) => url.includes("/data/metro/"))).toEqual([]);
   expect([...new Set(asked.map((url) => new URL(url).host))]).toEqual([new URL(baseURL!).host]);
 });

@@ -4,14 +4,14 @@
 # fonts (the woff2 files beside their stylesheet, whose url()s are relative, and their licences). Every page loads
 # fonts/cityloom.css, forge.css and cityloom.css before app.css, the street, junction and comparison pages
 # cityloom-editor.css between app.css and editor.css, and <html data-brand="cityloom"> scopes them. The release is the
-# `tag` of `design_system_cityloom` in crates/cityloom_editor/Cargo.toml (a test fails when a file and that crate
+# `tag` of `design_system_cityloom` in Cargo.toml (a test fails when a file and that crate
 # differ); to move to another, change it there, run `cargo check` and run this.
 #
-#   scripts/sync-design-system.sh [tag]    # default: the tag in crates/cityloom_editor/Cargo.toml
+#   scripts/sync-design-system.sh [tag]    # default: the tag in Cargo.toml
 set -euo pipefail
 cd "$(dirname "$0")/.."
 dest=web/design-system
-tag="${1:-$(sed -n 's/^design_system_cityloom = .*tag = "\([^"]*\)".*/\1/p' crates/cityloom_editor/Cargo.toml)}"
+tag="${1:-$(sed -n 's/^design_system_cityloom = .*tag = "\([^"]*\)".*/\1/p' Cargo.toml)}"
 [ -n "$tag" ] || { echo "no tag: pass one" >&2; exit 1; }
 mkdir -p "$dest/fonts/licenses"
 get() {

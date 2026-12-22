@@ -697,7 +697,7 @@ test.describe("signal timing on a junction of the city", () => {
     }
     await expect(live(page)).toContainText("no longer walk across");
     await page.locator("#t-checks").click();
-    await expect(page.locator("#p-checks")).toContainText("Not enough time to cross at");
+    await expect(page.locator("#t-checks-panel")).toContainText("Not enough time to cross at");
   });
 
   test("movements that meet in a phase are warned about on the card, the drawing and the checks, said aloud, never refused, and the warning goes with its cause", async ({
@@ -706,7 +706,7 @@ test.describe("signal timing on a junction of the city", () => {
     const walks = page.getByRole("group", { name: /^People walking in phase 1, / });
     const card = page.locator("#inspector .signal-phases .phase-card").first();
     const warning = page.locator("#inspector .phase-conflicts");
-    const meetCheck = page.locator("#p-checks li", { hasText: "Movements that meet" });
+    const meetCheck = page.locator("#t-checks-panel li", { hasText: "Movements that meet" });
 
     // The suggested plan meets nothing: no list, no mark, a passing check.
     await expect(warning).toHaveCount(0);
@@ -772,7 +772,7 @@ test.describe("signal timing on a junction of the city", () => {
     await expect(live(page)).toContainText("rencontrent les piétons qui traversent du côté");
     await expect(page.getByRole("list", { name: "Avertissements de la phase 1" })).toBeVisible();
     await page.locator("#t-checks").click();
-    await expect(page.locator("#p-checks li", { hasText: "Mouvements qui se rencontrent" })).toContainText(
+    await expect(page.locator("#t-checks-panel li", { hasText: "Mouvements qui se rencontrent" })).toContainText(
       "rencontrent les piétons",
     );
   });
@@ -829,8 +829,8 @@ test.describe("signal timing on a junction of the city", () => {
     await green.press("Enter");
     await expect(green).toHaveValue("120");
     await page.locator("#t-checks").click();
-    await expect(page.locator("#p-checks")).toContainText("Signal cycle");
-    await expect(page.locator("#p-checks")).toContainText("over the 120 s");
+    await expect(page.locator("#t-checks-panel")).toContainText("Signal cycle");
+    await expect(page.locator("#t-checks-panel")).toContainText("over the 120 s");
   });
 
   test("stepping a time with the keyboard keeps the focus on the button, so it can be stepped again", async ({
@@ -881,7 +881,7 @@ test.describe("signal timing on a junction of the city", () => {
     await expect(live(page)).toContainText("removed");
     await expect(page.locator("#sig-remove-0")).toBeFocused();
     await page.locator("#t-checks").click();
-    await expect(page.locator("#p-checks")).toContainText("No phase serves the traffic entering from");
+    await expect(page.locator("#t-checks-panel")).toContainText("No phase serves the traffic entering from");
     await page
       .getByRole("button", { name: new RegExp(`^Add a phase for ${lastStreet.replace(/[()]/g, "\\$&")}`) })
       .focus();

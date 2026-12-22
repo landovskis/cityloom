@@ -354,7 +354,7 @@ fn a_city_street_has_arrows_to_the_streets_that_carry_on_from_its_ends() {
     assert!(h.contains("href=\"street.html?street=3\"") && h.contains("Next street") && h.contains("toward Junction 4"), "{h}");
     assert_eq!(count(&h, "href=\"street.html"), 1, "{h}");
     // Both are drawn as the page's secondary buttons, the one with nowhere to go as a disabled one.
-    assert_eq!(count(&h, "class=\"btn street-step"), 2, "{h}");
+    assert_eq!(count(&h, "class=\"btn btn--outline street-step"), 2, "{h}");
     assert_eq!(count(&h, "class=\"btn-ico\""), 2, "{h}");
     assert!(h.contains("Previous street") && h.contains("aria-disabled=\"true\"") && h.contains("No street carries on from this end."), "{h}");
     s.i18n().set(Locale::FrCa);
@@ -840,8 +840,8 @@ fn people_moved_is_one_figure_with_its_change_from_today() {
 #[test]
 fn the_impact_tab_is_one_band_of_the_last_change_the_width_and_the_people_moved() {
     let (s, _) = street_watch();
-    let h = html(|| view! { <view::notes_tray::StreetNotes vm=s.clone()/> }.into_any());
-    let panel = &h[h.find(r#"id="p-space""#).unwrap()..h.find(r#"id="p-checks""#).unwrap()];
+    let h = html(|| view! { <view::notes_tray::StreetNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
+    let panel = &h[h.find(r#"id="t-space-panel""#).unwrap()..h.find(r#"id="t-checks-panel""#).unwrap()];
     let at = |s: &str| panel.find(s).unwrap_or_else(|| panic!("{s}: {panel}"));
     assert!(at(r#"class="impact-band""#) < at(r#"id="impact-card""#), "{panel}");
     assert!(at(r#"id="impact-card""#) < at(r#"id="h-space""#) && at(r#"id="h-space""#) < at(r#"id="h-cap""#), "{panel}");
@@ -898,19 +898,26 @@ fn every_check_carries_its_sources_or_says_it_is_a_placeholder() {
     assert!(h.contains("Source: placeholder, no source"));
 }
 
+/// The Checks tab of the street's notes, with the count of failing checks after its name.
+fn checks_tab(vm: &Rc<StreetVm>) -> String {
+    let h = street_html(|| view! { <view::notes_tray::StreetNotes vm=vm.clone() chosen=crate::shell::tray::chosen_tab()/> });
+    let at = h.find("id=\"t-checks\"").expect("the Checks tab");
+    h[at..at + h[at..].find("</button>").unwrap()].to_string()
+}
+
 #[test]
 fn the_count_of_failing_checks_shows_under_the_drawing_and_on_the_tab_only_when_there_are_some() {
     let s = street_shared(0);
     let pill = street_html(|| view! { <notes::FitChecks vm=s.clone()/> });
     assert!(button_tag(&pill, "fit-checks").contains("hidden"));
-    let badge = street_html(|| view! { <notes::ChecksBadge vm=s.clone()/> });
-    assert!(badge.contains("hidden") && !badge.contains("sr-only"));
+    let badge = checks_tab(&s);
+    assert!(!badge.contains("tab-list__count"), "{badge}");
     let u = segment(&s, 0);
     s.edit(|e| e.set_width(u, 3_800));
     let pill = street_html(|| view! { <notes::FitChecks vm=s.clone()/> });
     assert!(!button_tag(&pill, "fit-checks").contains("hidden") && pill.contains("1 check fails"));
-    let badge = street_html(|| view! { <notes::ChecksBadge vm=s.clone()/> });
-    assert!(badge.contains(">1<") && badge.contains("sr-only"));
+    let badge = checks_tab(&s);
+    assert!(badge.contains(">1<") && badge.contains("1 check fails"), "{badge}");
 }
 
 /// The cards of the changes list, in order: each card's opening tag and its text.
@@ -1203,8 +1210,8 @@ fn the_checks_and_their_count_are_in_french() {
     s.edit(|e| e.set_width(u, 3_800));
     let pill = street_html(|| view! { <notes::FitChecks vm=s.clone()/> });
     assert!(pill.contains("1 vérification échoue") && !pill.contains("1 check fails"));
-    let badge = street_html(|| view! { <notes::ChecksBadge vm=s.clone()/> });
-    assert!(badge.contains("en échec") && !badge.contains(" fail"));
+    let badge = checks_tab(&s);
+    assert!(badge.contains("1 vérification échoue") && !badge.contains("fails"), "{badge}");
 }
 
 #[test]
@@ -1239,8 +1246,8 @@ fn the_checks_and_their_count_are_said_in_english_with_no_stray_space() {
     s.edit(|e| e.set_width(u, 3_800));
     let h = street_html(|| view! { <notes::Checks vm=s.clone()/> });
     assert!(h.contains("<span class=\"sr-only\">: fails</span>"), "{h}");
-    let badge = street_html(|| view! { <notes::ChecksBadge vm=s.clone()/> });
-    assert!(badge.contains("<span class=\"sr-only\"> fail</span>"), "{badge}");
+    let badge = checks_tab(&s);
+    assert!(badge.contains("<span class=\"visually-hidden\">1 check fails</span>"), "{badge}");
 }
 
 #[test]
@@ -1509,8 +1516,8 @@ fn each_area_holding_the_street_is_a_check_and_a_failing_one_is_counted() {
     let n = editor_failing + 1;
     let pill = street_html(|| view! { <notes::FitChecks vm=vm.clone()/> });
     assert!(pill.contains(&format!("{n} check")), "the car-free row counts, a speed limit with no speed does not: {pill}");
-    let badge = street_html(|| view! { <notes::ChecksBadge vm=vm.clone()/> });
-    assert!(badge.contains(&format!("id=\"checks-n\"")) && badge.contains(&format!(">{n}<span class=\"sr-only\">")), "{badge}");
+    let badge = checks_tab(&vm);
+    assert!(badge.contains("tab-list__count") && badge.contains(&format!(">{n}<")), "{badge}");
 }
 
 #[test]
@@ -1525,8 +1532,8 @@ fn the_area_rows_are_said_in_french_too() {
     let n = editor_failing + 1;
     let pill = street_html(|| view! { <notes::FitChecks vm=vm.clone()/> });
     assert!(pill.contains(&n.to_string()), "{pill}");
-    let badge = street_html(|| view! { <notes::ChecksBadge vm=vm.clone()/> });
-    assert!(badge.contains(&format!(">{n}<span class=\"sr-only\">")), "{badge}");
+    let badge = checks_tab(&vm);
+    assert!(badge.contains(&format!(">{n}<")), "{badge}");
 }
 
 #[test]
@@ -1589,7 +1596,7 @@ fn the_transform_button_opens_a_dialog() {
     let s = street_shared(0);
     let h = street_html(|| view! { <transform::TransformDialog vm=s.clone()/> });
     let button = button_tag(&h, "transform-btn");
-    assert!(button.contains("aria-haspopup=\"dialog\"") && button.contains("class=\"btn\""), "{button}");
+    assert!(button.contains("aria-haspopup=\"dialog\"") && button.contains("class=\"btn btn--outline\""), "{button}");
     assert!(h.contains(">Transform<"), "{h}");
     let dialog = tag_of(&h, "transform-dialog");
     assert!(dialog.starts_with("<dialog") && dialog.contains("aria-labelledby=\"transform-dialog-h\""), "{dialog}");
@@ -1605,8 +1612,7 @@ fn the_dialog_has_a_tab_per_group_with_its_count() {
     let s = street_shared(0);
     let h = street_html(|| view! { <transform::TransformDialog vm=s.clone()/> });
     let choices = s.transform_choices();
-    let list = tag_of(&h, "transform-groups");
-    assert!(list.contains("role=\"tablist\"") && list.contains("aria-orientation=\"vertical\""), "{list}");
+    assert!(h.contains("role=\"tablist\"") && h.contains("aria-orientation=\"vertical\""), "{h}");
     assert_eq!(count(&h, "role=\"tab\""), 3, "{h}");
     let transit: usize = choices.transit.iter().map(|(_, codes)| codes.len()).sum();
     let fit = choices.templates.iter().filter(|t| t.refusal.is_none()).count();
@@ -1616,18 +1622,18 @@ fn the_dialog_has_a_tab_per_group_with_its_count() {
         ("templates", "Street templates", format!("{fit} of 5"), false),
     ] {
         let tab = button_tag(&h, &format!("transform-tab-{id}"));
-        assert!(tab.contains("role=\"tab\"") && tab.contains("aria-controls=\"transform-panel\""), "{tab}");
+        assert!(tab.contains("role=\"tab\"") && tab.contains(&format!("aria-controls=\"transform-tab-{id}-panel\"")), "{tab}");
         assert!(tab.contains(&format!("aria-selected=\"{selected}\"")), "{tab}");
         let body = &h[h.find(&tab).unwrap()..];
         let body = &body[..body.find("</button>").unwrap()];
-        assert!(body.contains(name) && body.contains(&format!("class=\"count\">{n}<")), "{body}");
+        assert!(body.contains(name) && body.contains("tab-list__count") && body.contains(&format!(">{n}<")), "{body}");
     }
     assert_eq!(choices.pedestrian.len(), 3);
     assert!(transit > 0, "the sample is offered a measure");
     // The first group is open: its tab names the panel, which holds its hint and its choices.
-    let panel = tag_of(&h, "transform-panel");
+    let panel = tag_of(&h, "transform-tab-ped-panel");
     assert!(panel.contains("role=\"tabpanel\"") && panel.contains("aria-labelledby=\"transform-tab-ped\""), "{panel}");
-    let inside = &h[h.find("id=\"transform-panel\"").unwrap()..];
+    let inside = &h[h.find("id=\"transform-tab-ped-panel\"").unwrap()..];
     assert!(inside.find("id=\"transform-hint\"").unwrap() < inside.find("id=\"transform-choices\"").unwrap());
     let list = tag_of(&h, "transform-choices");
     assert!(list.contains("role=\"listbox\"") && list.contains("aria-labelledby=\"transform-tab-ped\""), "{list}");
@@ -1899,7 +1905,7 @@ fn apply_is_disabled_until_a_choice_that_fits_is_chosen() {
     let s = street_shared(2);
     let h = street_html(|| view! { <transform::TransformDialog vm=s.clone()/> });
     let apply = button_tag(&h, "transform-apply");
-    assert!(apply.contains("disabled") && apply.contains("class=\"btn primary\""), "{apply}");
+    assert!(apply.contains("disabled") && apply.contains("class=\"btn btn--primary\""), "{apply}");
     assert!(!button_tag(&h, "transform-cancel").contains("disabled"));
     let can = |c: Option<Choice>| {
         let s = s.clone();
@@ -1924,7 +1930,7 @@ fn the_transform_dialog_speaks_french() {
     assert!(h.contains("Trottoir") && h.contains("Terrasse de café"), "{h}");
     assert!(h.contains(">Annuler<") && h.contains(">Appliquer<") && h.contains("aria-label=\"Fermer\""), "{h}");
     let fit = s.transform_choices().templates.iter().filter(|t| t.refusal.is_none()).count();
-    assert!(h.contains(&format!("class=\"count\">{fit} sur 5<")), "{h}");
+    assert!(h.contains(&format!(">{fit} sur 5<")), "{h}");
     let h = choices_html(&s, Group::Transit, None);
     assert!(h.contains("Voies centrales réservées au transport en commun") && !h.contains("Center-Running Transit Lanes"), "{h}");
     let h = preview_html(&s, Some(Choice::Measure("B1")));
@@ -2835,13 +2841,13 @@ fn the_card_is_in_french_with_plurals_and_follows_a_switch_of_language() {
 #[test]
 fn the_card_is_a_polite_live_region_in_the_page_and_the_first_tab_is_called_impact() {
     let (vm, _) = street_watch();
-    let page = html(|| view! { <view::notes_tray::StreetNotes vm=vm.clone()/> }.into_any());
+    let page = html(|| view! { <view::notes_tray::StreetNotes vm=vm.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
     let card = &page[..page.find("id=\"impact-card\"").unwrap()];
     let card = &page[card.rfind('<').unwrap()..];
     let card = &card[..card.find('>').unwrap()];
     assert!(card.contains("aria-live=\"polite\"") && !card.contains("assertive") && card.contains("aria-atomic=\"true\""), "{card}");
     let first = button_tag(&page, "t-space");
-    assert!(first.contains("aria-controls=\"p-space\"") && first.contains("aria-selected=\"true\""), "{first}");
+    assert!(first.contains("aria-controls=\"t-space-panel\"") && first.contains("aria-selected=\"true\""), "{first}");
     assert!(page.contains("<span>Impact</span>"), "{page}");
     // The card is in the first tab's panel, above the width table.
     assert!(page.find("id=\"impact-card\"").unwrap() < page.find("id=\"h-space\"").unwrap());
@@ -3130,9 +3136,9 @@ fn choosing_a_goal_marks_the_checks_that_bear_on_it_and_leaves_the_street_as_it_
 #[test]
 fn the_street_s_notes_are_the_shell_s_tray_with_its_three_tabs_and_the_slots_the_page_fills() {
     let (s, _) = street_watch();
-    let h = html(|| view! { <view::notes_tray::StreetNotes vm=s.clone()/> }.into_any());
+    let h = html(|| view! { <view::notes_tray::StreetNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
     assert!(h.starts_with("<aside ") && h.contains(r#"class="notes tray""#), "{h}");
-    for (tab, panel, label) in [("t-space", "p-space", "Impact"), ("t-checks", "p-checks", "Checks"), ("t-changes", "p-changes", "Changes")] {
+    for (tab, panel, label) in [("t-space", "t-space-panel", "Impact"), ("t-checks", "t-checks-panel", "Checks"), ("t-changes", "t-changes-panel", "Changes")] {
         let b = button_tag(&h, tab);
         assert!(b.contains(&format!(r#"aria-controls="{panel}""#)), "{b}");
         let at = h.find(&format!(r#"id="{panel}""#)).unwrap_or_else(|| panic!("{panel}"));
@@ -3146,21 +3152,9 @@ fn the_street_s_notes_are_the_shell_s_tray_with_its_three_tabs_and_the_slots_the
         assert!(!h.contains(gone), "where the street came from is in the title block, under every tab: {gone}");
     }
     // every slot `mount_street_page` fills, once each, inside the tray
-    for id in [
-        "fit-slot",
-        "fit-checks-slot",
-        "checks-n-slot",
-        "impact",
-        "space",
-        "cap",
-        "time-note",
-        "goal-slot",
-        "checks",
-        "checks-fold-slot",
-        "atlas-source",
-        "revs",
-        "title-block",
-    ] {
+    for id in
+        ["fit-slot", "fit-checks-slot", "impact", "space", "cap", "time-note", "goal-slot", "checks", "checks-fold-slot", "atlas-source", "revs", "title-block"]
+    {
         assert_eq!(count(&h, &format!(r#"id="{id}""#)), 1, "{id}");
     }
     for heading in [
@@ -3187,8 +3181,8 @@ fn the_street_s_notes_are_the_shell_s_tray_with_its_three_tabs_and_the_slots_the
 #[test]
 fn the_checks_tab_puts_the_checks_first_and_the_goal_and_its_measures_in_a_column_beside_them() {
     let (s, _) = street_watch();
-    let h = html(|| view! { <view::notes_tray::StreetNotes vm=s.clone()/> }.into_any());
-    let panel = &h[h.find(r#"id="p-checks""#).unwrap()..h.find(r#"id="p-changes""#).unwrap()];
+    let h = html(|| view! { <view::notes_tray::StreetNotes vm=s.clone() chosen=crate::shell::tray::chosen_tab()/> }.into_any());
+    let panel = &h[h.find(r#"id="t-checks-panel""#).unwrap()..h.find(r#"id="t-changes-panel""#).unwrap()];
     let at = |s: &str| panel.find(s).unwrap_or_else(|| panic!("{s}: {panel}"));
     assert!(at(r#"class="checks-split""#) < at(r#"id="h-checks""#), "{panel}");
     assert!(at(r#"id="checks""#) < at(r#"id="checks-fold-slot""#), "the fold's button under the list: {panel}");
@@ -3245,7 +3239,7 @@ fn the_scenarios_are_a_labelled_menu_with_the_baseline_first_and_the_actions_und
     let baseline = h.find(r#"<option value="">Baseline (what the map shows)</option>"#).expect("the baseline is offered");
     assert!(h.find(">Wider bike lane</option>").unwrap() > baseline, "the baseline first: {h}");
     assert!(h.contains("Baseline: edits change the design the map shows."), "{h}");
-    assert!(h.contains("<details class=\"scenario-manage\"><summary>Manage scenarios</summary>"), "{h}");
+    assert!(h.contains("<details id=\"scenario-manage\" class=\"fold\">") && h.contains(">Manage scenarios</span>"), "{h}");
     assert!(h.contains(r#"<label for="scenario-name">Scenario name</label>"#) && h.contains(r#"aria-describedby="scenario-refusal""#), "{h}");
     assert!(!button_tag(&h, "scenario-new").contains("disabled"));
     for id in ["scenario-duplicate", "scenario-rename", "scenario-delete"] {
@@ -3343,9 +3337,9 @@ fn the_compare_link_appears_with_the_first_scenario_names_the_design_shown_and_g
     assert!(!scenarios_drawn(&s).contains("scenario-compare"), "no scenario, nothing to compare");
     assert!(s.create_scenario("Wider"));
     let h = scenarios_drawn(&s);
-    assert!(h.contains(&format!(r#"id="scenario-compare" href="compare.html?street={edge}&amp;b=1&amp;project=p1" class="btn""#)), "{h}");
+    assert!(h.contains(&format!(r#"id="scenario-compare" href="compare.html?street={edge}&amp;b=1&amp;project=p1" class="btn btn--outline""#)), "{h}");
     assert!(h.contains(">Compare designs</a>"), "{h}");
-    let manage = h.find(r#"<details class="scenario-manage""#).unwrap();
+    let manage = h.find(r#"<details id="scenario-manage""#).unwrap();
     assert!(h.find("scenario-compare").unwrap() < manage, "outside the management disclosure: {h}");
     // the baseline shown: no design B is named
     assert!(s.switch_scenario(None));

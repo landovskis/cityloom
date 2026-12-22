@@ -11,7 +11,6 @@ use wasm_bindgen::prelude::*;
 
 use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::units::Units;
-use crate::shell::popover::PopoverViewModel;
 use crate::shell::session_view::SessionMenu;
 use crate::shell::share_view::{ShareMenu, share_has_report};
 use crate::shell::vm::{NotesAtStart, RegionOption, ShellVm, Target, Theme};
@@ -110,6 +109,15 @@ fn focus_after_notice() {
 /// Binds the page's shell markup to a view-model made for `target`. `details_word`
 /// is the message that names what the details panel holds on this page.
 pub fn mount(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, notes: NotesAtStart) {
+    bind(i18n, target, details_word, notes, None);
+}
+
+/// `mount` on a page with a notes' tray (`shell::tray`), whose tab shown is `notes_tab`.
+pub fn mount_with_notes(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, notes: NotesAtStart, notes_tab: RwSignal<String>) {
+    bind(i18n, target, details_word, notes, Some(notes_tab));
+}
+
+fn bind(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, notes: NotesAtStart, notes_tab: Option<RwSignal<String>>) {
     let tabs = all(".notes [role=tab]").iter().map(|t| t.id()).collect();
     let dark = leptos::prelude::window().match_media("(prefers-color-scheme: dark)").ok().flatten();
     // An editor has too little room for its notes beside the drawing below this width.
@@ -143,7 +151,7 @@ pub fn mount(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str,
         leptos::mount::mount_to(slot.unchecked_into(), move || view! { <ReadOnlyTag i18n=i18n/> }).forget();
     }
     // The pages that have a Share button keep a slot for it; its markup is made here, once. This comes before
-    // `bind_menu` and the Print binding below, which find the button, the menu and Print by id.
+    // the bindings below, which find Print and the menu by id.
     if let Some(slot) = by_id("share-slot") {
         let i18n = vm.i18n();
         let report = share_has_report(slot.get_attribute("data-share").as_deref());
@@ -184,45 +192,23 @@ pub fn mount(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str,
         bind_units(&vm);
         bind_region(&vm);
         bind_theme(&vm, dark);
-        bind_menu(&vm);
         bind_sidebars(&vm);
-        bind_tabs(&vm);
+        if let Some(chosen) = notes_tab {
+            bind_tabs(&vm, chosen);
+        }
     });
     if let Some(print) = by_id("print") {
-        let v = vm.clone();
         listen(&print, "click", move |_: MouseEvent| {
-            v.close_share();
-            // The menu is hidden under the focus; the Share button takes it so it is not lost.
-            if let Some(share) = by_id("share-btn").and_then(|b| b.dyn_into::<HtmlElement>().ok()) {
-                let _ = share.focus();
-            }
             let _ = leptos::prelude::window().print();
         });
     }
     if let Some(export) = by_id("share-export") {
-        let v = vm.clone();
         // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
         let archive = crate::archive::vm::ArchiveVm::for_page(crate::shared::platform::browser_ports(), vm.i18n());
-        listen(&export, "click", move |_: MouseEvent| {
-            v.close_share();
-            // As for Print: the menu is hidden under the focus, so the Share button takes it. The result is announced.
-            if let Some(share) = by_id("share-btn").and_then(|b| b.dyn_into::<HtmlElement>().ok()) {
-                let _ = share.focus();
-            }
-            archive.export();
-        });
+        listen(&export, "click", move |_: MouseEvent| archive.export());
     }
-    // The map page's Share menu downloads the report; the map slice does that on its own listener on the same
-    // button, and the shell only closes the menu and returns the focus, as for Print.
-    if let Some(report) = by_id("report") {
-        let v = vm.clone();
-        listen(&report, "click", move |_: MouseEvent| {
-            v.close_share();
-            if let Some(share) = by_id("share-btn").and_then(|b| b.dyn_into::<HtmlElement>().ok()) {
-                let _ = share.focus();
-            }
-        });
-    }
+    // The map page's report item is the map slice's to answer, on its own listener.
+    bind_menus();
     crate::shell::header::watch();
     std::mem::forget(owner);
 }
@@ -234,7 +220,7 @@ pub fn ReadOnlyTag(i18n: Rc<I18n>) -> impl IntoView {
     let i18n = StoredValue::new_local(i18n);
     let say = move |key: &'static str| move || i18n.with_value(|i| i.tr(key, &Args::new()));
     view! {
-        <p class="read-only-tag" id="read-only-tag">
+        <p class="status-tag status-tag--accent read-only-tag" id="read-only-tag">
             <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">
                 <rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/>
                 <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>
@@ -404,7 +390,7 @@ fn bind_language(vm: &Rc<ShellVm>) {
 }
 
 fn bind_units(vm: &Rc<ShellVm>) {
-    for b in all(".unit[data-unit]") {
+    for b in all("[data-unit]") {
         let (v, units) = (vm.clone(), b.get_attribute("data-unit").unwrap_or_default());
         listen(&b, "click", move |_: MouseEvent| v.set_units(Units::parse(&units)));
         let v = vm.clone();
@@ -443,7 +429,7 @@ fn bind_theme(vm: &Rc<ShellVm>, dark: Option<MediaQueryList>) {
         let d = dark.clone();
         listen(&dark, "change", move |_: Event| v.follow_system(d.matches()));
     }
-    for b in all(".theme") {
+    for b in all("[data-theme-set]") {
         let theme = if b.get_attribute("data-theme-set").as_deref() == Some("dark") { Theme::Dark } else { Theme::Light };
         let v = vm.clone();
         listen(&b, "click", move |_: MouseEvent| v.choose_theme(theme));
@@ -461,72 +447,13 @@ fn bind_theme(vm: &Rc<ShellVm>, dark: Option<MediaQueryList>) {
 }
 
 /// The settings, the help (the keyboard shortcuts), the share menu and the sign-in menu are popovers that work alike.
-fn bind_menu(vm: &Rc<ShellVm>) {
-    let account = bind_popover(&vm.settings(), "account-btn", "account-menu", "account-btn-label", "account-heading", true);
-    let help = bind_popover(&vm.help(), "help-btn", "help-menu", "help-btn-label", "help-heading", true);
-    let share = bind_popover(&vm.share(), "share-btn", "share-menu", "share-btn-label", "share-heading", true);
-    // The sign-in button says the person's name: its words (and its heading's) are the component's.
-    let session = bind_popover(&vm.session().popover(), "session-btn", "session-menu", "", "", false);
-    let popovers: Vec<(Element, Rc<PopoverViewModel>)> = [(account, vm.settings()), (help, vm.help()), (share, vm.share()), (session, vm.session().popover())]
-        .into_iter()
-        .filter_map(|(b, p)| b.map(|b| (b, p)))
-        .collect();
-    let v = vm.clone();
-    listen(&document(), "keydown", move |e: KeyboardEvent| {
-        if e.key() != "Escape" {
-            return;
-        }
-        let open = popovers.iter().find(|(_, p)| p.is_open_now()).map(|(b, _)| b.clone());
-        if v.escape() {
-            e.stop_propagation();
-            if let Some(b) = open.and_then(|b| b.dyn_into::<HtmlElement>().ok()) {
-                let _ = b.focus();
-            }
-        }
-    });
-}
-
-/// Binds a button and the popover it opens to `vm`; none of this if the page has not both. The words of the
-/// button and of the heading come from `vm`, unless `name_button` is false: then the component that drew the
-/// button words it. Gives back the button.
-fn bind_popover(vm: &Rc<PopoverViewModel>, button: &str, popover: &str, label: &str, heading: &str, name_button: bool) -> Option<Element> {
-    let (btn, menu) = (by_id(button)?, by_id(popover)?);
-    let v = vm.clone();
-    listen(&btn, "click", move |_: MouseEvent| v.toggle());
-    let (v, m, b) = (vm.clone(), menu.clone(), btn.clone());
-    listen(&document(), "pointerdown", move |e: Event| {
-        let inside = |el: &Element| e.target().and_then(|t| t.dyn_into::<leptos::web_sys::Node>().ok()).is_some_and(|n| el.contains(Some(&n)));
-        if v.is_open_now() && !inside(&m) && !inside(&b) {
-            v.close();
-        }
-    });
-    let (v, m, b) = (vm.clone(), menu.clone(), btn.clone());
-    listen(&menu, "focusout", move |e: leptos::web_sys::FocusEvent| {
-        let Some(to) = e.related_target().and_then(|t| t.dyn_into::<leptos::web_sys::Node>().ok()) else { return };
-        if !m.contains(Some(&to)) && !b.contains(Some(&to)) {
-            v.close();
-        }
-    });
-    let (v, b) = (vm.clone(), btn.clone());
-    Effect::new(move |_| {
-        let open = v.open();
-        menu.unchecked_ref::<HtmlElement>().set_hidden(!open);
-        let _ = b.set_attribute("aria-expanded", &open.to_string());
-    });
-    // The label is hidden on a narrow screen, so the button is named for assistive technology by attribute too.
-    if name_button {
-        let (v, b) = (vm.clone(), btn.clone());
-        Effect::new(move |_| {
-            let _ = b.set_attribute("aria-label", &v.label());
-        });
-        for (id, words) in [(label, PopoverViewModel::label as fn(&PopoverViewModel) -> String), (heading, PopoverViewModel::heading)] {
-            if let Some(el) = by_id(id) {
-                let v = vm.clone();
-                Effect::new(move |_| el.set_text_content(Some(&words(&v))));
-            }
-        }
+/// Turns on the header's menus (settings, help, share, sign in), which the design system opens and closes
+/// (`bind_menus`, called as the module loads, `lib.rs`). They wait for this mark so that none opens before what is in it
+/// works, and the pages' tests wait for it too.
+fn bind_menus() {
+    for menu in all(".top-end .menu-button") {
+        let _ = menu.set_attribute("data-menu", "");
     }
-    Some(btn)
 }
 
 fn bind_sidebars(vm: &Rc<ShellVm>) {
@@ -557,27 +484,15 @@ fn bind_sidebars(vm: &Rc<ShellVm>) {
     }
 }
 
-fn bind_tabs(vm: &Rc<ShellVm>) {
-    for t in all(".notes [role=tab]") {
-        let (v, id) = (vm.clone(), t.id());
-        listen(&t, "click", move |_: MouseEvent| v.show_tab(&id));
-        let (v, id) = (vm.clone(), t.id());
-        listen(&t, "keydown", move |e: KeyboardEvent| {
-            if let Some(to) = v.tab_key(&id, &e.key()) {
-                e.prevent_default();
-                if let Some(el) = by_id(&to).and_then(|el| el.dyn_into::<HtmlElement>().ok()) {
-                    let _ = el.focus();
-                }
-            }
-        });
-        let v = vm.clone();
-        Effect::new(move |_| {
-            let on = v.tab() == t.id();
-            let _ = t.set_attribute("aria-selected", &on.to_string());
-            t.unchecked_ref::<HtmlElement>().set_tab_index(if on { 0 } else { -1 });
-            if let Some(panel) = t.get_attribute("aria-controls").and_then(|id| by_id(&id)) {
-                panel.unchecked_into::<HtmlElement>().set_hidden(!on);
-            }
-        });
-    }
+/// Shows the tab remembered, then keeps the one chosen. Every choice counts, the tab shown again too: it opens the notes
+/// when they are closed.
+fn bind_tabs(vm: &Rc<ShellVm>, chosen: RwSignal<String>) {
+    chosen.set(vm.tab_now());
+    let v = vm.clone();
+    Effect::new(move |bound: Option<()>| {
+        let tab = chosen.get();
+        if bound.is_some() {
+            v.show_tab(&tab);
+        }
+    });
 }
