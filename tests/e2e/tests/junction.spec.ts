@@ -39,6 +39,14 @@ test.describe("the junction editor on a junction of the city", () => {
     await expect(page.locator('.site-nav a[href="street.html"]')).toHaveCount(0);
   });
 
+  test("the Headline numbers tab is drawn, with nothing to claim before an edit", async ({ page }) => {
+    await page.locator("#t-claims").click();
+    await expect(page.locator("#claims-slot h2")).toHaveText("Headline numbers");
+    await expect(page.locator("#claims-slot")).toContainText(
+      "Nothing here has changed yet, so there is nothing to claim.",
+    );
+  });
+
   test("a level's button gives the focus to the path's current step, but not once the person has moved on to another control", async ({
     page,
   }) => {

@@ -3391,3 +3391,15 @@ fn compare_draws_a_plan_and_an_iso_for_each_design_and_the_summary() {
     assert_eq!(count(&h, "aria-label=\""), 4, "{h}");
     assert!(h.contains("What differs in B"), "{h}");
 }
+
+#[test]
+fn the_claims_panel_draws_for_a_street_of_the_city() {
+    let owner = Owner::new();
+    owner.set();
+    let s = city_street();
+    let h = html({
+        let s = s.clone();
+        move || view! { <page::Claims vm=s/> }.into_any()
+    });
+    assert!(h.contains("Nothing here has changed yet, so there is nothing to claim."), "{h}");
+}
