@@ -12,7 +12,7 @@ use std::rc::Rc;
 use crate::shared::ports::Storage;
 use crate::shared::said::Arg;
 use crate::shared::scoped::ScopedStorage;
-use crate::standards::model::{Active, MAX_NAME, Refusal, Standards, clean_name};
+use crate::standards::model::{Active, Refusal, Standards, clean_name};
 pub use crate::standards::shipped::for_province;
 use crate::standards::shipped::shipped;
 use crate::sync::model::{Kind, STANDARDS_RECORD, mark};
@@ -279,6 +279,7 @@ mod tests {
     use super::*;
     use crate::shared::ports::MemoryStorage;
     use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
+    use crate::standards::model::MAX_NAME;
     use crate::sync::model::{Loaded as SyncLoaded, load as load_sync};
 
     fn own(uid: &str, access: i32) -> Kept {
