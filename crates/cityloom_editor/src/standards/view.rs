@@ -16,7 +16,7 @@ use crate::standards::vm::{Form, FormView, Row, ShippedRow, StandardsVm};
 type Vm = StoredValue<Rc<StandardsVm>, LocalStorage>;
 
 /// The menu's value for the project's copy of a profile this browser does not keep (CLM-113): no profile id is it.
-const FOREIGN: &str = "foreign";
+use crate::standards::vm::FOREIGN;
 
 fn word(vm: Vm, key: &str) -> String {
     vm.with_value(|v| v.word(key))
@@ -413,8 +413,11 @@ pub fn Profiles(vm: Rc<StandardsVm>) -> impl IntoView {
                     on:change=move |ev| {
                         let value = event_target_value(&ev);
                         // The project's copy of a profile kept elsewhere is already in force: nothing to choose.
-                        if value != FOREIGN {
-                            vm.with_value(|v| v.select((!value.is_empty()).then_some(value.as_str())));
+                        if value != FOREIGN && !vm.with_value(|v| v.select((!value.is_empty()).then_some(value.as_str()))) {
+                            // A refused choice: the menu shows again what is in force.
+                            if let Some(menu) = select_ref.get_untracked() {
+                                menu.set_value(&vm.with_value(|v| v.menu_value()));
+                            }
                         }
                     }
                 >

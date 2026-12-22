@@ -1165,6 +1165,21 @@ mod project_choice {
     }
 
     #[test]
+    fn the_same_foreign_copy_in_two_projects_is_added_once() {
+        let _r = model::activate_for_test("", Standards::default());
+        let root = root();
+        foreign(&root, "p1", "City of Y");
+        foreign(&root, "p2", "City of Y");
+        assert!(open(&root, "p1", false).vm.select(None));
+        let p2 = open(&root, "p2", false);
+        p2.said.take();
+        assert!(p2.vm.select(None));
+        let names: Vec<String> = StandardsStore::new(root.clone()).list().into_iter().map(|p| p.name).collect();
+        assert_eq!(names, ["City of Y"], "the profile it already has, not a second copy");
+        assert!(p2.said.take().iter().all(|s| !s.contains("Added the profile")), "nothing was added");
+    }
+
+    #[test]
     fn a_foreign_copy_that_cannot_be_added_refuses_the_choice() {
         let _r = model::activate_for_test("", Standards::default());
         let root = root();
@@ -1176,6 +1191,7 @@ mod project_choice {
         let p1 = open(&root, "p1", false);
         assert!(!p1.vm.select(None));
         assert!(matches!(in_project(&root, "p1"), Read::Kept(Kept::Own(_))), "the project keeps its copy");
+        assert_eq!(p1.vm.menu_value(), crate::standards::vm::FOREIGN, "the menu goes back to what is in force");
     }
 
     #[test]

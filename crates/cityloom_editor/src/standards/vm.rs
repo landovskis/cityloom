@@ -88,6 +88,9 @@ pub struct FormView {
     pub warnings: Vec<Said>,
 }
 
+/// The menu's value for the project's copy of a profile kept elsewhere (the view's `#standards-in-force`).
+pub const FOREIGN: &str = "foreign";
+
 pub struct StandardsVm {
     /// The page's ports: their storage is scoped to the page's project, whose profile a choice sets (CLM-113), or the
     /// root storage where the page is in none (a choice is then the browser's).
@@ -259,6 +262,15 @@ impl StandardsVm {
         self.project_read() == Some(Read::Legacy)
     }
 
+    /// The menu's value for what is in force: `FOREIGN` for the project's copy of a profile kept elsewhere, a profile's
+    /// id, or empty for the built-in standards; tracked.
+    pub fn menu_value(&self) -> String {
+        if self.foreign().is_some() {
+            return FOREIGN.to_string();
+        }
+        self.in_force().unwrap_or_default()
+    }
+
     /// The name of the project's copy of an own profile this browser does not keep (made in another browser, or one
     /// removed here since), offered to add to the person's profiles; tracked.
     pub fn foreign(&self) -> Option<String> {
@@ -414,10 +426,10 @@ impl StandardsVm {
         // A copy kept elsewhere (another browser's, or of a profile removed here) is added to the person's profiles
         // before another choice replaces it, so its figures are never lost; where it cannot be, nothing is chosen.
         let added = match self.foreign_copy() {
-            Some(copy) => {
-                let id = self.add_foreign(&copy)?;
-                Some(self.store.get(&id).map_or(copy.name, |p| p.name))
-            }
+            Some(copy) => match self.add_foreign(&copy)? {
+                (id, true) => Some(self.store.get(&id).map_or(copy.name, |p| p.name)),
+                (_, false) => None,
+            },
             None => None,
         };
         let kept = match id {
@@ -458,7 +470,7 @@ impl StandardsVm {
             return self.refuse(&Refusal::ReadOnly);
         }
         let Some(copy) = self.foreign_copy() else { return self.refuse(&Refusal::Unknown) };
-        let outcome = self.add_foreign(&copy).and_then(|id| {
+        let outcome = self.add_foreign(&copy).and_then(|(id, _)| {
             let own = self.own_copy(&id)?;
             let name = own.name.clone();
             self.keep_kept(&Kept::Own(own))?;
@@ -475,10 +487,19 @@ impl StandardsVm {
     }
 
     /// Adds the project's copy kept elsewhere to the person's profiles, named as a copy is where its name is taken, with
-    /// its uid. The new profile's id.
-    fn add_foreign(&self, copy: &OwnCopy) -> Result<String, Refusal> {
+    /// its uid: the profile's id, and whether it was added. A profile already added from the same copy (another
+    /// project's, as after a sync from another device) is that profile, not a second one.
+    fn add_foreign(&self, copy: &OwnCopy) -> Result<(String, bool), Refusal> {
+        if let Some(p) = self.store.list().into_iter().find(|p| p.uid.as_deref() == Some(copy.uid.as_str()) && p.standards == copy.standards) {
+            return Ok((p.id, false));
+        }
         let add = |name: &str| self.store.add_kept(name, copy.standards.clone(), &copy.uid);
-        if self.store.list().iter().any(|p| p.name.to_lowercase() == copy.name.to_lowercase()) { self.first_free(&copy.name, add) } else { add(&copy.name) }
+        let id = if self.store.list().iter().any(|p| p.name.to_lowercase() == copy.name.to_lowercase()) {
+            self.first_free(&copy.name, add)
+        } else {
+            add(&copy.name)
+        }?;
+        Ok((id, true))
     }
 
     /// Tries `attempt` with `from` named as a copy, in the page's language (the first of "(copy)", "(copy 2)", … that is
