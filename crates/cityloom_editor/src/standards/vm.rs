@@ -169,7 +169,11 @@ impl StandardsVm {
     }
 
     fn say(&self, key: &str, name: &str) {
-        self.ports.announcer.say(&self.i18n.tr_now(key, &Args::new().str("name", name.to_string())));
+        self.ports.announcer.say(&self.named_now(key, name));
+    }
+
+    fn named_now(&self, key: &str, name: &str) -> String {
+        self.i18n.tr_now(key, &Args::new().str("name", name.to_string()))
     }
 
     /// Records and announces why something was refused; false.
@@ -374,28 +378,33 @@ impl StandardsVm {
     /// Chooses the profile in force (`None`: the built-in standards): the project's, kept with it (CLM-113), an own
     /// profile as a copy that names where it comes from; on a page in no project, the browser's.
     pub fn select(&self, id: Option<&str>) -> bool {
-        let outcome = if self.ports.storage.project().is_some() { self.keep_for_project(id) } else { self.store.select(id) };
+        let outcome = if self.ports.storage.project().is_some() { self.keep_for_project(id) } else { self.store.select(id).map(|()| None) };
         match outcome {
-            Ok(()) => {
+            Ok(added) => {
                 self.changed();
-                self.say_in_force();
+                // One message: the page's live region keeps only the last one said.
+                let in_force = self.said_in_force();
+                let said = match added {
+                    Some(name) => format!("{} {in_force}", self.named_now("standards-said-kept-foreign", &name)),
+                    None => in_force,
+                };
+                self.ports.announcer.say(&said);
                 true
             }
             Err(r) => self.refuse(&r),
         }
     }
 
-    fn say_in_force(&self) {
+    /// "The checks now use …", in words.
+    fn said_in_force(&self) -> String {
         match untrack(|| self.in_force_name()) {
-            Some(name) => {
-                let said = Said::new("standards-said-in-force").with("name", name);
-                self.ports.announcer.say(&say_now(&self.i18n, self.units_now(), &said));
-            }
-            None => self.ports.announcer.say(&self.word_now("standards-said-builtin")),
+            Some(name) => say_now(&self.i18n, self.units_now(), &Said::new("standards-said-in-force").with("name", name)),
+            None => self.word_now("standards-said-builtin"),
         }
     }
 
-    fn keep_for_project(&self, id: Option<&str>) -> Result<(), Refusal> {
+    /// Keeps the choice as the project's; the name of the copy kept elsewhere it added to the profiles first, if any.
+    fn keep_for_project(&self, id: Option<&str>) -> Result<Option<String>, Refusal> {
         if self.read_only() {
             return Err(Refusal::ReadOnly);
         }
@@ -404,17 +413,20 @@ impl StandardsVm {
         }
         // A copy kept elsewhere (another browser's, or of a profile removed here) is added to the person's profiles
         // before another choice replaces it, so its figures are never lost; where it cannot be, nothing is chosen.
-        if let Some(copy) = self.foreign_copy() {
-            let id = self.add_foreign(&copy)?;
-            let name = self.store.get(&id).map_or(copy.name, |p| p.name);
-            self.say("standards-said-kept-foreign", &name);
-        }
+        let added = match self.foreign_copy() {
+            Some(copy) => {
+                let id = self.add_foreign(&copy)?;
+                Some(self.store.get(&id).map_or(copy.name, |p| p.name))
+            }
+            None => None,
+        };
         let kept = match id {
             None => Kept::Builtin,
             Some(id) if shipped(id).is_some() => Kept::Shipped(id.to_string()),
             Some(id) => Kept::Own(self.own_copy(id)?),
         };
-        self.keep_kept(&kept)
+        self.keep_kept(&kept)?;
+        Ok(added)
     }
 
     /// The project's copy of own profile `id`: its name, figures, source and uid (`StandardsStore::copy_uid`).
@@ -495,17 +507,17 @@ impl StandardsVm {
     /// project's profile in force again. Says, after what the edit said, how many projects the browser refused to
     /// update (they keep the profile's previous figures until the next edit reaches them).
     /// The page is told of the change (`changed`) once the figures are in force, before anything is said.
-    fn refresh(&self, id: &str, said: impl FnOnce()) {
+    fn refresh(&self, id: &str, said: String) {
         let mut refused = 0;
         if let (Some(source), Some(p)) = (self.store.source_known(id), self.store.get(id)) {
             refused = per_project::refresh(&self.root, &*self.owned, &source, &p.name, &p.standards).1;
             crate::standards::store::activate(self.ports.storage.clone());
         }
         self.changed();
-        said();
-        if refused > 0 {
-            self.ports.announcer.say(&self.i18n.tr_now("standards-said-copies-refused", &Args::new().num("n", refused as i64)));
-        }
+        // One message: the page's live region keeps only the last one said.
+        let said =
+            if refused > 0 { format!("{said} {}", self.i18n.tr_now("standards-said-copies-refused", &Args::new().num("n", refused as i64))) } else { said };
+        self.ports.announcer.say(&said);
     }
 
     /// Copies profile `id` (one that comes with CityLoom or the browser's own) into a new profile of the browser's, named
@@ -604,7 +616,7 @@ impl StandardsVm {
         }
         match self.store.update(id, standards) {
             Ok(()) => {
-                self.refresh(id, || self.say("standards-said-saved", &name));
+                self.refresh(id, self.named_now("standards-said-saved", &name));
                 true
             }
             Err(r) => self.refuse(&r),
@@ -623,9 +635,7 @@ impl StandardsVm {
         s.kind_widths.insert(KINDS[k].id.to_string(), WidthRange { min_mm, max_mm });
         match self.store.update(id, s) {
             Ok(()) => {
-                self.refresh(id, || {
-                    self.ports.announcer.say(&say_now(&self.i18n, units, &Said::new("standards-said-widths").with("kind", Arg::KindLower(KINDS[k].id))))
-                });
+                self.refresh(id, say_now(&self.i18n, units, &Said::new("standards-said-widths").with("kind", Arg::KindLower(KINDS[k].id))));
                 true
             }
             Err(r) => self.refuse(&r),
@@ -640,13 +650,7 @@ impl StandardsVm {
         s.kind_widths.remove(KINDS[k].id);
         match self.store.update(id, s) {
             Ok(()) => {
-                self.refresh(id, || {
-                    self.ports.announcer.say(&say_now(
-                        &self.i18n,
-                        self.units_now(),
-                        &Said::new("standards-said-widths-reset").with("kind", Arg::KindLower(KINDS[k].id)),
-                    ))
-                });
+                self.refresh(id, say_now(&self.i18n, self.units_now(), &Said::new("standards-said-widths-reset").with("kind", Arg::KindLower(KINDS[k].id))));
                 true
             }
             Err(r) => self.refuse(&r),

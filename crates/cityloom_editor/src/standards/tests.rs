@@ -979,7 +979,8 @@ mod project_choice {
         memory.refuse(&format!("{}@p2", crate::standards::per_project::KEY));
         assert!(p1.vm.set_widths("s1", "travel", "3.2", "4.0"), "the profile itself is saved");
         let said = p1.said.take();
-        assert!(said.iter().any(|s| s.contains("1 project using it could not be updated")), "{said:?}");
+        // one message: the page's live region keeps only the last one said
+        assert!(said.iter().any(|s| s.contains("Set the widths") && s.contains("1 project using it could not be updated")), "{said:?}");
     }
 
     #[test]
@@ -1159,7 +1160,8 @@ mod project_choice {
         let names: Vec<String> = StandardsStore::new(root.clone()).list().into_iter().map(|p| p.name).collect();
         assert_eq!(names, ["City of Y"], "its figures are not lost");
         assert_eq!(in_project(&root, "p1"), Read::Kept(Kept::Builtin));
-        assert!(p1.said.take().iter().any(|s| s.contains("Added the profile \"City of Y\"")));
+        let said = p1.said.take();
+        assert!(said.iter().any(|s| s.contains("Added the profile \"City of Y\"") && s.contains("built-in standards")), "one message: {said:?}");
     }
 
     #[test]
