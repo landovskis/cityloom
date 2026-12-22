@@ -524,7 +524,9 @@ fn holds_plans(doc: &Map<String, Value>) -> bool {
 fn holds_claims(doc: &Map<String, Value>) -> bool {
     [STREETS, JUNCTIONS].iter().any(|section| {
         let mut records = doc.get(*section).and_then(Value::as_object).into_iter().flatten();
-        records.any(|(_, r)| r.get("claims").is_some() || r.get("scenarios").and_then(Value::as_array).is_some_and(|l| l.iter().any(|sc| sc.get("claims").is_some())))
+        records.any(|(_, r)| {
+            r.get("claims").is_some() || r.get("scenarios").and_then(Value::as_array).is_some_and(|l| l.iter().any(|sc| sc.get("claims").is_some()))
+        })
     })
 }
 

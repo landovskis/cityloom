@@ -19,11 +19,11 @@ pub use network_read::{ArmRead, EndRead, NetworkRead, NodeRead, StreetRead};
 
 use super::edits::{ArmStreet, Edits, Ids, JunctionRecord, SAME_WAY_DEG, StreetRecord, assign, degrees_apart, is_stale_record};
 use super::scenario::Scenarios;
-use crate::shared::claims::Choice;
 use crate::junction::model::{self as junction, Arm, Junction, State};
 #[cfg(test)]
 use crate::junction::model::{ALL_WAY_STOP, PRIORITY, SIGNAL};
 use crate::shared::catalogue::{KINDS, REGIONS, Side, StreetClass};
+use crate::shared::claims::Choice;
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
 #[cfg(test)]
