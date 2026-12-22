@@ -71,9 +71,10 @@ fn share_mm(v: &View, mode: Mode) -> i32 {
     v.outcomes.share.iter().find(|s| s.mode == mode).map_or(0, |s| s.mm)
 }
 
-/// The width of the parking and loading lanes.
+/// The width of the parking and loading lanes, by each piece's own kind (not the one it takes at the time of day
+/// the view is drawn at), as the width table counts the modes.
 fn parking_mm(segments: &[SegView]) -> i32 {
-    segments.iter().filter(|s| matches!(KINDS[s.kind].id, "parking" | "loading")).map(|s| s.width_mm).sum()
+    segments.iter().filter(|s| matches!(KINDS[s.base_kind].id, "parking" | "loading")).map(|s| s.width_mm).sum()
 }
 
 /// `mm` as a whole percentage of `total_mm`, rounded as the width table rounds it.
@@ -184,6 +185,24 @@ mod tests {
         let c = claims_of(&s);
         assert!(kinds(&c).contains(&ClaimKind::Parking));
         assert!(!kinds(&c).contains(&ClaimKind::Driving), "no lane of travel changed: {:?}", kinds(&c));
+    }
+
+    #[test]
+    fn a_lane_that_changes_with_the_clock_is_measured_as_its_own_kind() {
+        let mut s = Street::sample(0, Side::Right);
+        let park = piece(&mut s, "parking");
+        let travel = kind_index("travel").unwrap();
+        // A rush-hour lane over the noon the views are drawn at: the piece is still parking.
+        s.segments[park].variants.push(crate::street::model::Variant {
+            kind: travel,
+            material: KINDS[travel].materials[0],
+            direction: Some(0),
+            from_min: 11 * 60,
+            to_min: 14 * 60,
+            days: None,
+        });
+        let c = claims_of(&s);
+        assert!(c.is_empty(), "a window alone changes no width: {:?}", kinds(&c));
     }
 
     #[test]
