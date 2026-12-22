@@ -126,11 +126,11 @@ fn the_storage_choices_are_radio_buttons_with_their_help_and_nothing_chosen_puts
     assert_eq!(buttons.len(), 2, "{out}");
     for ((tag, inside), (label, tabindex)) in buttons.into_iter().zip([(DEVICE, "0"), (SERVER, "-1")]) {
         assert!(tag.contains(r#"aria-checked="false""#) && tag.contains(&format!(r#"tabindex="{tabindex}""#)), "{label}: {tag}");
-        assert!(inside.contains(label) && inside.contains(r#"class="choice-help""#), "{label}, with its help: {inside}");
+        assert!(inside.contains(label) && inside.contains(r#"class="radio-group__help""#), "{label}, with its help: {inside}");
     }
     assert!(!out.contains(r#"type="radio""#), "{out}");
-    let group = out.split("<ul").skip(1).map(|u| u.split('>').next().unwrap()).find(|tag| tag.contains(r#"role="radiogroup""#));
-    let group = group.unwrap_or_else(|| panic!("a list that is the group: {out}"));
+    let group = out.split("<div").skip(1).map(|u| u.split('>').next().unwrap()).find(|tag| tag.contains(r#"role="radiogroup""#));
+    let group = group.unwrap_or_else(|| panic!("an element that is the group: {out}"));
     assert!(group.contains(r#"aria-labelledby="h-storage""#), "{group}");
 }
 

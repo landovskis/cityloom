@@ -455,15 +455,14 @@ test.describe("the signal options' radio groups (CLM-48)", () => {
           const bad = await tiles.evaluateAll((all) =>
             all.flatMap((t) => {
               const css = getComputedStyle(t);
-              const sides = [css.borderTopWidth, css.borderRightWidth, css.borderBottomWidth, css.borderLeftWidth];
-              const said = t.querySelector("span")!;
+              const said = t.querySelector(".radio-group__label")!;
               const name = said.getBoundingClientRect();
-              const tick = t.querySelector(".tick")!.getBoundingClientRect();
+              const tick = t.querySelector(".radio-group__tick")!.getBoundingClientRect();
               const marked =
                 tick.left < name.right && tick.right > name.left && tick.top < name.bottom && tick.bottom > name.top;
               const cut = t.scrollWidth > t.clientWidth;
               return [
-                ...(sides.some((s) => parseFloat(s) < 1) ? [`${t.textContent}: border ${sides}`] : []),
+                ...(css.boxShadow === "none" ? [`${t.textContent}: no edge`] : []),
                 ...(cut ? [`${t.textContent}: cut`] : []),
                 ...(marked ? [`${t.textContent}: under its tick`] : []),
               ];

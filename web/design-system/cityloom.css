@@ -261,6 +261,13 @@
   --record-radius: 0;
 }
 
+/* The shared card, search field and radio choices (forge.css), CityLoom's way: a Soft shadow, and the 14px and 12px corners. */
+:root[data-brand='cityloom'] {
+  --card-shadow: var(--shadow-soft);
+  --search-radius: 14px;
+  --radio-radius: var(--r-ctl);
+}
+
 /* The shared loader (forge.css), CityLoom's way: a route finding its way through the blocks of a street plan. Blue only:
    amber means trouble here and green a pass. A design guess, not from the app. */
 :root[data-brand='cityloom'] {
@@ -298,12 +305,3 @@
   97% { transform: translate(-75%, 37.5%); opacity: 0; }
   100% { transform: translate(-75%, 37.5%); opacity: 1; }
 }
-
-/* Components (class names prefixed cl-; values from app.css) */
-.cl-card { background: var(--panel); color: var(--ink); border: 1px solid var(--accent-2); border-radius: var(--r-card); box-shadow: var(--shadow-soft); padding: 18px 20px; max-width: 28rem; }
-.cl-card--float { box-shadow: var(--shadow); }
-.cl-card--chosen { border-color: var(--accent); }
-.cl-field { min-height: 36px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--panel); color: var(--ink); font: 400 15px/1.45 var(--font); }
-.cl-field:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
-.cl-swatch { display: inline-flex; flex-direction: column; gap: 4px; margin: 0 12px 12px 0; font: 12px var(--font); color: var(--ink-2); }
-.cl-swatch i { display: block; width: 5rem; height: 2.5rem; border: 1px solid var(--rule); border-radius: 8px; }

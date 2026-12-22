@@ -4,8 +4,8 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::{NumberField, RadioGroup, RadioOption, Section, Stepper};
-use design_system_cityloom::{Choice, ChoiceSwitch};
+use cityloom_ui::{NumberField, Section, Stepper};
+use design_system_cityloom::{Choice, ChoiceSwitch, RadioGroup, RadioOption};
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
 use leptos::web_sys::HtmlSelectElement;
@@ -132,7 +132,7 @@ fn direction_swatch(id: Option<&'static str>) -> AnyView {
 
 /// An option of a group: its picture and its name.
 fn option(w: SheetWatch, glyph: AnyView, name: impl Into<String>) -> RadioOption {
-    RadioOption { glyph: Some(glyph), ..RadioOption::new(word(w, name)) }
+    RadioOption::new(word(w, name)).with_glyph(glyph)
 }
 
 fn section(id: &'static str, heading: Signal<String>, note: impl IntoView + 'static, body: impl IntoView + 'static) -> impl IntoView {
@@ -211,9 +211,9 @@ fn surface_section(w: SheetWatch, uid: u32) -> impl IntoView {
                 <p class="insp-range">{say(w, if planting { "inspector-planting-note" } else { "inspector-surface-note" })}</p>
                 <RadioGroup
                     options=Signal::derive(move || k.materials.to_vec())
-                    chosen=Signal::derive(chosen)
+                    selected=Signal::derive(chosen)
                     draw=move |m: usize| option(w, surface_swatch(MATERIALS[m].id), material_key(MATERIALS[m].id))
-                    choose=Callback::new(move |m| {
+                    on_select=Callback::new(move |m| {
                         w.edit(|e| e.set_material(uid, m));
                     })
                     labelled_by="i-h-surface"
@@ -343,9 +343,9 @@ fn direction_section(w: SheetWatch, uid: u32, optional: bool) -> impl IntoView {
         view! {
             <RadioGroup
                 options=Signal::derive(options)
-                chosen=Signal::derive(chosen)
+                selected=Signal::derive(chosen)
                 draw=draw
-                choose=Callback::new(move |i| {
+                on_select=Callback::new(move |i| {
                     w.edit(|e| e.set_direction(uid, i));
                 })
                 labelled_by="i-h-dir"
@@ -369,9 +369,9 @@ fn curb_section(w: SheetWatch, uid: u32, curbs: &'static [usize]) -> impl IntoVi
         view! {
             <RadioGroup
                 options=Signal::derive(options)
-                chosen=Signal::derive(chosen)
+                selected=Signal::derive(chosen)
                 draw=draw
-                choose=Callback::new(move |i| {
+                on_select=Callback::new(move |i| {
                     w.edit(|e| e.set_curb(uid, i));
                 })
                 labelled_by="i-h-curb"

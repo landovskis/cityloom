@@ -1707,8 +1707,8 @@ svg pattern circle {
   padding: 0;
   color: var(--accent);
 }
-.standards .fold__label,
-.scenarios .fold__label {
+.standards .fold > .fold__summary > .fold__label,
+.scenarios .fold > .fold__summary > .fold__label {
   font-size: 13px;
   font-weight: 600;
 }
@@ -2080,15 +2080,9 @@ svg pattern circle {
 .opt[aria-checked="true"] .tick {
   opacity: 1;
 }
-.opt[role="checkbox"],
-.opt[role="radio"] {
+.opt[role="checkbox"] {
   grid-template-columns: minmax(0, 1fr) 16px;
   padding-left: 8px;
-}
-/* A choice drawn with a swatch (a surface, a curb) keeps the swatch's column: its name is in the middle one. */
-.opt[role="radio"]:has(.swatch) {
-  grid-template-columns: 44px minmax(0, 1fr) 16px;
-  padding-left: 4px;
 }
 .opt[role="checkbox"]:has(.turn-ico) {
   grid-template-columns: 26px minmax(0, 1fr) 16px;
@@ -2101,20 +2095,10 @@ svg pattern circle {
 .opt[role="checkbox"]:disabled:hover {
   background: transparent;
 }
-.opt[role="radio"][aria-disabled="true"] {
-  cursor: default;
-}
-/* Inside a page's locked controls (`shared::locked`, a disabled fieldset on a page shown read-only) a choice is greyed:
-   ink-3, the chosen one ink-2 with its tick and no wash, no pointer and no hover fill (pinned in shared/contrast.rs). */
-.opt[role="radio"]:disabled {
-  color: var(--ink-3);
-  cursor: default;
-}
-.opt[role="radio"]:disabled:hover {
-  background: transparent;
-}
-.opt[role="checkbox"][aria-checked="true"]:disabled,
-.opt[role="radio"][aria-checked="true"]:disabled {
+/* Inside a page's locked controls (`shared::locked`, a disabled fieldset on a page shown read-only) a choice is greyed: the
+   design system's muted ink, the chosen one ink-2 with its tick and no wash (pinned in shared/contrast.rs). */
+.inspector .radio-group__option[aria-checked="true"]:disabled :is(.radio-group__label, .radio-group__tick),
+.opt[role="checkbox"][aria-checked="true"]:disabled {
   background: transparent;
   color: var(--ink-2);
 }
@@ -2273,39 +2257,47 @@ svg pattern circle {
 .insp-columns .vars:empty {
   display: none;
 }
-.insp-columns .insp-sec > .opts[role="radiogroup"] {
-  display: grid;
+/* The choices of the details are the design system's radio buttons as small tiles, three across: a picture, if there is one,
+   over the name, and the tick in the corner. (A plain list where each has a line under it: `compact`.) */
+.inspector .radio-group:not(.radio-group--compact) {
+  --radio-radius: 8px;
+  --radio-line: var(--rule);
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
-.insp-columns .insp-sec > .opts[role="radiogroup"] .opt[role="radio"],
-:is(.act-mode, .bike-mode, .transit-mode, .preempt-mode, .call-detect) .opt[role="radio"] {
+.inspector .radio-group:not(.radio-group--compact) .radio-group__option {
   position: relative;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
+  flex-direction: column;
+  justify-content: center;
   gap: 4px;
   height: 100%;
+  min-height: 0;
   padding: 6px 4px;
-  border: 1px solid var(--rule);
-  border-radius: 8px;
   font-size: 12px;
   line-height: 1.2;
   text-align: center;
 }
-.insp-columns .insp-sec > .opts[role="radiogroup"] .opt[role="radio"][aria-checked="true"],
-:is(.act-mode, .bike-mode, .transit-mode, .preempt-mode, .call-detect) .opt[role="radio"][aria-checked="true"] {
-  padding: 5px 3px;
-  border: 2px solid var(--accent);
+.inspector .radio-group:not(.radio-group--compact) .radio-group__words {
+  flex: none;
+  max-width: 100%;
 }
-.insp-columns .insp-sec > .opts[role="radiogroup"] .opt[role="radio"] .tick,
-:is(.act-mode, .bike-mode, .transit-mode, .preempt-mode, .call-detect) .opt[role="radio"] .tick {
+.inspector .radio-group:not(.radio-group--compact) .radio-group__label {
+  font-weight: inherit;
+}
+.inspector .radio-group:not(.radio-group--compact) [aria-checked="true"] .radio-group__label {
+  font-weight: 600;
+}
+.inspector .radio-group:not(.radio-group--compact) .radio-group__tick {
   position: absolute;
   top: 3px;
   right: 3px;
   width: 12px;
   height: 12px;
 }
-.insp-columns .insp-sec > .opts[role="radiogroup"] .opt[role="radio"] .swatch {
+.inspector .radio-group__note {
+  font-size: 12px;
+}
+.inspector .radio-group__option .swatch {
   width: 100%;
   max-width: 64px;
   height: 20px;
@@ -2559,16 +2551,11 @@ svg pattern circle {
   text-align: center;
 }
 /* A tile's tick has the corner to itself: a layout's or a mode's name is words alone, with no picture above it. */
-#inspector > .insp-columns .insp-sec > .opts[role="radiogroup"] .opt[role="radio"],
-#inspector :is(.act-mode, .bike-mode, .transit-mode, .preempt-mode, .call-detect) .opt[role="radio"] {
-  padding-top: 17px;
-  overflow-wrap: anywhere;
-}
-#inspector > .insp-columns .insp-sec > .opts[role="radiogroup"] .opt[role="radio"][aria-checked="true"],
+#inspector > .insp-columns .radio-group:not(.radio-group--compact) .radio-group__option,
 #inspector
-  :is(.act-mode, .bike-mode, .transit-mode, .preempt-mode, .call-detect)
-  .opt[role="radio"][aria-checked="true"] {
-  padding-top: 16px;
+  .radio-group:is(.act-mode, .bike-mode, .transit-mode, .preempt-mode, .call-detect)
+  .radio-group__option {
+  padding-top: 17px;
 }
 @media (any-pointer: coarse) {
   #inspector > .insp-columns .insp-actions .btn,
@@ -2599,8 +2586,7 @@ svg pattern circle {
 .details .fold:last-of-type {
   border-bottom: 0;
 }
-.details .fold__label {
-  margin: 0;
+.details .fold > .fold__summary > .fold__label {
   font-size: 14px;
   font-weight: 700;
 }
@@ -2611,13 +2597,6 @@ svg pattern circle {
 }
 .details .fold__body {
   padding: 0 0 6px;
-}
-/* A signal option's warnings, beside what it has set (CLM-49): a closed fold never hides a problem. */
-.jn-fold-warn {
-  color: var(--warn);
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
 }
 /* The junction's signal cycle as one bar: each phase's green, yellow and all-red, to scale. */
 .jn-cycle-bar {
@@ -3046,20 +3025,8 @@ svg pattern circle {
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }
-.add-search {
-  width: 100%;
-  min-height: 40px;
+.add-menu > .search-field {
   margin: 0 0 12px;
-  padding: 0 12px;
-  border: 1px solid var(--field-line);
-  border-radius: 10px;
-  background: var(--panel);
-  color: var(--ink);
-  -webkit-appearance: none;
-  appearance: none;
-}
-.add-search::placeholder {
-  color: var(--ink-3);
 }
 /* The topics beside the chosen topic's items (one row of tabs across the top on a narrow screen, below), or the
    search's results. */
@@ -3392,7 +3359,6 @@ svg pattern circle {
 @media (any-pointer: coarse) {
   /* The toggle is 44px tall here, not the 32px the row above is sized for: it gives up 6px each side, not 3. */
   .add-item,
-  .add-search,
   .transform-item,
   .check,
   .fit-checks {
@@ -3581,15 +3547,9 @@ svg pattern circle {
 /* The choices of a signal option, under their heading, as the inspector's tiles, as many across as fit: how a crossing on
    call detects people (CLM-17), a street's actuation (CLM-12, then its four settings with steppers), a bike movement's
    detection (CLM-13), a street's transit priority (CLM-14) and pre-emption (CLM-15). */
-.act-mode,
-.bike-mode,
-.transit-mode,
-.preempt-mode,
-.call-detect {
-  display: grid;
+#inspector .radio-group:is(.act-mode, .bike-mode, .transit-mode, .preempt-mode, .call-detect) {
   flex-basis: 100%;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 88px), 1fr));
-  gap: 6px;
   min-width: 0;
 }
 .act-mode-h,

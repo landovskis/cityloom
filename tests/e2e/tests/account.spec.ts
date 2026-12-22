@@ -199,17 +199,16 @@ test("the storage choices are cards with their help line, at 280 px, in both lan
     await expect(page.locator("html")).toHaveAttribute("lang", lang);
     const cards = page.locator('button[role="radio"]');
     await expect(cards).toHaveCount(2);
-    for (const card of await cards.all()) await expect(card.locator(".choice-help")).toBeVisible();
+    for (const card of await cards.all()) await expect(card.locator(".radio-group__help")).toBeVisible();
     const bad = await cards.evaluateAll((all) =>
       all.flatMap((card) => {
         const css = getComputedStyle(card);
-        const sides = [css.borderTopWidth, css.borderRightWidth, css.borderBottomWidth, css.borderLeftWidth];
-        const help = card.querySelector(".choice-help")!;
+        const help = card.querySelector(".radio-group__help")!;
         const [c, h] = [card.getBoundingClientRect(), help.getBoundingClientRect()];
         const within = h.left >= c.left && h.right <= c.right && h.top >= c.top && h.bottom <= c.bottom;
         const cut = card.scrollWidth > card.clientWidth || help.scrollWidth > help.clientWidth;
         return [
-          ...(sides.some((s) => parseFloat(s) < 1) ? [`border ${sides}`] : []),
+          ...(css.boxShadow === "none" ? ["no edge"] : []),
           ...(within && !cut ? [] : [`the help is cut: ${help.textContent}`]),
         ];
       }),

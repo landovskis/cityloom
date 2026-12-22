@@ -246,76 +246,32 @@ kbd {
   }
 }
 
-/* The search: the first thing in the bar, and the largest. */
+/* The search: the first thing in the bar, and the largest: the design system's search field on the ground colour, white
+   while it is written in. */
 .search {
   position: relative;
   width: 100%;
 }
-.search input {
-  width: 100%;
-  height: 46px;
-  padding: 0 52px 0 46px;
-  border: 1px solid var(--field-line);
-  border-radius: 14px;
+.search .search-field {
+  min-height: 46px;
   background: var(--land);
-  color: var(--ink);
-  font-size: 16px;
-  -webkit-appearance: none;
-  appearance: none;
-  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
 }
-.search input::placeholder {
-  color: var(--ink-3);
-}
-.search input::-webkit-search-cancel-button,
-.search input::-webkit-search-decoration {
-  -webkit-appearance: none;
-}
-.search input:hover {
-  border-color: var(--ink-3);
-}
-.search input:focus {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-color: var(--accent);
+.search .search-field:focus-within {
   background: var(--panel);
-  box-shadow: 0 0 0 3px var(--accent-wash);
 }
-.search-ico {
-  position: absolute;
-  left: 15px;
-  top: 13px;
-  fill: none;
-  stroke: var(--ink-3);
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  pointer-events: none;
+/* The input fills the box, so all of its height takes a press. */
+.search .search-field__input {
+  align-self: stretch;
 }
-.site-header .search-go {
+.search .search-field__input::-webkit-search-cancel-button {
+  appearance: none;
+}
+/* Enter opens the place; the button is there for what submits a form with one. */
+.search-go {
   display: none;
 }
-.search-go {
-  position: absolute;
-  right: 8px;
-  top: 8px;
-  min-height: 0;
-  height: 40px;
-  padding: 0 18px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--accent-ink);
-  font-size: 15px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.search-go:hover {
-  filter: brightness(0.94);
-}
 .search-key {
-  position: absolute;
-  right: 12px;
-  top: 12px;
+  flex: none;
   pointer-events: none;
 }
 .search-pop {
@@ -999,61 +955,28 @@ kbd {
 }
 /* Before / After (`DesignSwitch`), over the zoom buttons from the zoom where the streets are drawn as their pieces:
    one 44px row of two options, the chosen one marked by its wash, its weight and its tick, not by colour alone. */
-.design-switch {
+.design-switch.radio-group {
   display: flex;
-  margin: 0;
-  padding: 0;
-  list-style: none;
   border-radius: 14px;
   background: var(--panel);
   box-shadow: var(--shadow);
 }
-.design-switch li {
-  display: flex;
-}
-.design-switch .opt {
-  display: flex;
-  align-items: center;
+.design-switch .radio-group__option {
   gap: 6px;
   min-height: 44px;
   min-width: 44px;
   padding: 0 14px;
-  border: 0;
-  background: transparent;
-  color: var(--ink);
-  font: inherit;
+  border-radius: 0;
   font-size: 14px;
-  cursor: pointer;
 }
-.design-switch li:first-child .opt {
+.design-switch .radio-group__item:first-child .radio-group__option {
   border-radius: 14px 0 0 14px;
 }
-.design-switch li:last-child .opt {
+.design-switch .radio-group__item:last-child .radio-group__option {
   border-radius: 0 14px 14px 0;
 }
-.design-switch li + li .opt {
+.design-switch .radio-group__item + .radio-group__item {
   border-left: 1px solid var(--rule);
-}
-.design-switch .opt:hover {
-  background: var(--fill);
-}
-.design-switch .opt[aria-checked="true"] {
-  background: var(--accent-wash);
-  color: var(--accent);
-  font-weight: 600;
-}
-.design-switch .tick {
-  visibility: hidden; /* its room is kept, so the options do not move when the choice does */
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.design-switch .opt[aria-checked="true"] .tick {
-  visibility: visible;
 }
 .map-tools {
   display: flex;
@@ -1441,7 +1364,6 @@ kbd {
 
 @media (prefers-reduced-motion: reduce) {
   .btn,
-  .search input,
   .place-row {
     transition: none;
   }

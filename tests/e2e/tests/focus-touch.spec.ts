@@ -22,9 +22,9 @@ for (const theme of ["light", "dark"]) {
       await page.goto("/map.html");
       await mapReady(page);
       await page.evaluate((t) => (document.documentElement.dataset.theme = t), theme);
-      const field = page.locator(".search input").first();
-      await field.focus();
-      const r = await ring(field);
+      const box = page.locator(".search .search-field");
+      await box.locator("input").focus();
+      const r = await ring(box);
       expect(r.style).not.toBe("none");
       expect(r.width).toBeGreaterThanOrEqual(2);
       expect(r.color).toBe(r.accent);

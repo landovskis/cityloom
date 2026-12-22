@@ -2,8 +2,7 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::{RadioGroup, RadioOption};
-use design_system_cityloom::{Confirm, ConfirmActions, Loader, Record, RecordList};
+use design_system_cityloom::{Confirm, ConfirmActions, Loader, RadioGroup, RadioOption, Record, RecordList};
 use leptos::prelude::*;
 
 use crate::account::text::identity_text;
@@ -21,7 +20,7 @@ fn storage(vm: Vm) -> impl IntoView {
     let draw = move |store| {
         let (label, help) =
             if store { ("account-storage-server", "account-storage-server-help") } else { ("account-storage-device", "account-storage-device-help") };
-        RadioOption { help: Some(word(help)), ..RadioOption::new(word(label)) }
+        RadioOption::new(word(label)).with_help(word(help))
     };
     let choose = move |store| {
         vm.with_value(|v| {
@@ -39,11 +38,10 @@ fn storage(vm: Vm) -> impl IntoView {
             <p class="hint">{move || tr(vm, "account-storage-lead")}</p>
             <RadioGroup
                 options=Signal::derive(|| vec![false, true])
-                chosen=Signal::derive(move || vm.with_value(|v| v.storage()))
+                selected=Signal::derive(move || vm.with_value(|v| v.storage()))
                 draw=draw
-                choose=Callback::new(choose)
+                on_select=Callback::new(choose)
                 labelled_by="h-storage"
-                class="opts choices"
             />
             {move || {
                 vm.with_value(|v| v.confirming_stop())

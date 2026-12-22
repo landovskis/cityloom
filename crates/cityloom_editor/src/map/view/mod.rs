@@ -13,15 +13,13 @@ mod tests;
 
 use std::rc::Rc;
 
-use design_system_cityloom::{Notice, NoticeTone};
+use design_system_cityloom::{Notice, NoticeTone, RadioGroup, RadioOption, SearchField, SearchInput};
 use leptos::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use leptos::wasm_bindgen::JsCast;
 #[cfg(target_arch = "wasm32")]
 use leptos::web_sys::Element;
 use leptos::web_sys::KeyboardEvent;
-
-use cityloom_ui::{RadioGroup, RadioOption};
 
 #[cfg(target_arch = "wasm32")]
 use crate::map::vm::camera::Insets;
@@ -73,24 +71,23 @@ pub fn MapTools(vm: Rc<MapVm>) -> impl IntoView {
 #[component]
 pub fn DesignSwitch(vm: Rc<MapVm>) -> impl IntoView {
     let vm = Bound::new(vm);
-    let draw = move |design: Design| RadioOption {
-        id: Some(match design {
-            Design::Before => "map-design-before".into(),
-            Design::After => "map-design-after".into(),
-        }),
-        ..RadioOption::new(Signal::derive(word(vm, design.key())))
+    let draw = move |design: Design| {
+        RadioOption::new(Signal::derive(word(vm, design.key()))).with_id(match design {
+            Design::Before => "map-design-before",
+            Design::After => "map-design-after",
+        })
     };
     move || {
         vm.with(|v| v.offers_design()).then(|| {
             view! {
                 <RadioGroup
                     options=Signal::derive(|| Design::ALL.to_vec())
-                    chosen=Signal::derive(move || Some(vm.with(|v| v.design())))
+                    selected=Signal::derive(move || Some(vm.with(|v| v.design())))
                     draw=draw
-                    choose=Callback::new(move |design| vm.with(|v| v.choose_design(design)))
-                    id="map-design"
+                    on_select=Callback::new(move |design| vm.with(|v| v.choose_design(design)))
                     label=Signal::derive(word(vm, "map-design"))
-                    class="design-switch"
+                    compact=true
+                    {..} id="map-design" class:design-switch=true
                 />
             }
         })
@@ -394,14 +391,14 @@ pub fn SearchBox(vm: Rc<MapVm>) -> impl IntoView {
                 }
             }
         >
-            <svg class="search-ico" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m12.8 12.8 4 4"/></svg>
-            <input
+            <SearchField>
+            <SearchInput
+                label=Signal::derive(word(vm, "map-search-label"))
+                {..}
                 id="search"
-                type="search"
                 name="q"
                 node_ref=input
                 placeholder=word(vm, "map-search-label")
-                aria-label=word(vm, "map-search-label")
                 role="combobox"
                 aria-autocomplete="list"
                 aria-controls="search-results"
@@ -422,6 +419,7 @@ pub fn SearchBox(vm: Rc<MapVm>) -> impl IntoView {
                 </ul>
                 <p class="search-note" role="status">{move || vm.with(|v| v.search_note())}</p>
             </div>
+            </SearchField>
         </form>
     }
 }

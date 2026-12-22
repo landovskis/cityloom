@@ -225,17 +225,16 @@ mod tests {
     fn the_scenarios_disclosure_shares_the_standards_one_rule_in_the_accent_measured_on_the_panel() {
         let editor = editor_css();
         assert!(rule(editor, ".standards .fold__summary,\n.scenarios .fold__summary").contains("color: var(--accent);"));
-        assert!(rule(editor, ".standards .fold__label,\n.scenarios .fold__label").contains("font-size: 13px;"));
+        assert!(
+            rule(editor, ".standards .fold > .fold__summary > .fold__label,\n.scenarios .fold > .fold__summary > .fold__label").contains("font-size: 13px;")
+        );
     }
 
     #[test]
-    fn a_disabled_radio_option_does_not_look_pressable_and_keeps_its_checked_fill() {
-        let editor = editor_css();
-        let rule_of = rule(editor, r#".opt[role="radio"][aria-disabled="true"]"#);
-        assert!(rule_of.contains("cursor: default;"), "{rule_of}");
-        // The checked fill is declared after the hover fill, so a checked option keeps it under the pointer.
-        let (hover, checked) = (editor.find(".opt:hover {").unwrap(), editor.find(r#".opt[aria-checked="true"] {"#).unwrap());
-        assert!(hover < checked);
+    fn a_disabled_radio_option_does_not_look_pressable() {
+        let forge = include_str!("../../../../web/design-system/forge.css");
+        let off = rule(forge, ".radio-group__option:is(:disabled, [aria-disabled='true'])");
+        assert!(off.contains("cursor: default;") && off.contains("color: var(--muted);") && off.contains("background: transparent;"), "{off}");
     }
 
     /// Inside a page's locked controls (`shared::locked`, a disabled fieldset on a page shown read-only), a surface or
@@ -244,10 +243,10 @@ mod tests {
     #[test]
     fn a_locked_choice_field_and_turn_look_disabled_in_pinned_inks() {
         let (app, editor) = (app_css(), editor_css());
-        let off = rule(editor, ".opt[role=\"radio\"]:disabled");
-        assert!(off.contains("color: var(--ink-3);") && off.contains("cursor: default;"), "{off}");
-        assert!(rule(editor, ".opt[role=\"radio\"]:disabled:hover").contains("background: transparent;"));
-        let chosen = rule(editor, ".opt[role=\"checkbox\"][aria-checked=\"true\"]:disabled,\n.opt[role=\"radio\"][aria-checked=\"true\"]:disabled");
+        let chosen = rule(
+            editor,
+            ".inspector .radio-group__option[aria-checked=\"true\"]:disabled :is(.radio-group__label, .radio-group__tick),\n.opt[role=\"checkbox\"][aria-checked=\"true\"]:disabled",
+        );
         assert!(chosen.contains("background: transparent;") && chosen.contains("color: var(--ink-2);"), "{chosen}");
         let field = rule(editor, ".wfield input:disabled,\n.var select:disabled,\n.var input[type=\"time\"]:disabled,\n.inspector select:disabled");
         assert!(field.contains("color: var(--ink-2);") && field.contains("cursor: default;") && field.contains("border-color: var(--rule);"), "{field}");

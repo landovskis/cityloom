@@ -1628,7 +1628,7 @@ test.describe("signal timing on a junction of the city", () => {
       `The crossing of ${name} cannot be served safely: its walk and clearance need 21 s of green, and no phase that walks it can give more than 20 s.`,
     );
     // the calls' fold says so on its line, apart from what is set, and so does its name for a screen reader (CLM-49)
-    await expect(page.locator("#jn-fold-calls > summary .jn-fold-warn")).toHaveText("· 1 warning");
+    await expect(page.locator("#jn-fold-calls > summary .fold__warning")).toHaveText("· 1 warning");
     await expect(page.locator("#jn-fold-calls > summary")).toHaveAccessibleName(
       /^Pedestrian calls\s*\d+ crossings on call\s*· 1 warning$/,
     );
@@ -1850,8 +1850,8 @@ for (const lang of ["en", "fr-CA"] as const) {
     const tiles = page.locator('[role="radiogroup"][aria-labelledby="i-h-turbo"] [role="radio"]');
     const boxes = await tiles.evaluateAll((all) =>
       all.map((t) => {
-        const name = t.querySelector("span")!.getBoundingClientRect();
-        const tick = t.querySelector(".tick")!.getBoundingClientRect();
+        const name = t.querySelector(".radio-group__label")!.getBoundingClientRect();
+        const tick = t.querySelector(".radio-group__tick")!.getBoundingClientRect();
         const marked =
           tick.left < name.right && tick.right > name.left && tick.top < name.bottom && tick.bottom > name.top;
         return { name: t.textContent, top: t.getBoundingClientRect().top, cut: t.scrollWidth > t.clientWidth, marked };

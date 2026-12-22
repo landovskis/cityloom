@@ -273,7 +273,7 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--accent); }
   --tag-stopped-line: var(--notice-error-line);
   --tag-stopped-text: var(--notice-error-text);
 }
-.status-tag { display: inline-block; padding: 0.125rem 0.625rem; background: var(--tag-bg); color: var(--tag-text); border: 1px solid var(--tag-line); border-radius: var(--tag-radius); font: 600 0.8125rem/1.4 var(--sans); }
+.status-tag { display: inline-block; max-width: 100%; box-sizing: border-box; padding: 0.125rem 0.625rem; overflow-wrap: break-word; background: var(--tag-bg); color: var(--tag-text); border: 1px solid var(--tag-line); border-radius: var(--tag-radius); font: 600 0.8125rem/1.4 var(--sans); }
 .status-tag--accent { background: var(--tag-accent-bg); color: var(--tag-accent-text); border-color: var(--tag-accent-line); }
 .status-tag--good { background: var(--tag-good-bg); color: var(--tag-good-text); border-color: var(--tag-good-line); }
 .status-tag--warning { background: var(--tag-warning-bg); color: var(--tag-warning-text); border-color: var(--tag-warning-line); }
@@ -293,17 +293,23 @@ code { font-family: var(--mono); font-size: 0.92em; color: var(--accent); }
 .record__main { flex: 1 1 14rem; min-width: 0; }
 .record__title { display: inline; font-weight: 600; overflow-wrap: anywhere; }
 a.record__title { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; min-height: var(--touch); }
-.record__code { font-family: var(--mono); white-space: nowrap; }
+/* A code keeps to one line until it is longer than the row. */
+.record__code { display: inline-block; max-width: 100%; font-family: var(--mono); overflow-wrap: anywhere; }
 .record__detail { color: var(--muted); overflow-wrap: anywhere; }
-.record__aside { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.record__aside { max-width: 100%; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .record__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .record__more { flex: 1 0 100%; min-width: 0; }
 
 /* Every card has an accent-2 edge; a chosen card (.card--chosen) takes the full accent. */
-.card { background: var(--surface); border: 1px solid var(--accent-2); border-radius: var(--radius); padding: 1.25rem; max-width: 28rem; }
+:root { --card-shadow: none; }
+.card { box-shadow: var(--card-shadow); background: var(--surface); border: 1px solid var(--accent-2); border-radius: var(--radius); padding: 1.25rem; max-width: 28rem; }
 .card--chosen { border-color: var(--accent); }
 .card h3 { margin: 0 0 0.5rem; font-family: var(--font-display); font-weight: var(--weight-title); }
 .card p { margin: 0 0 1rem; color: var(--muted); }
+/* A card is narrow: its facts give their labels more of the line, and an empty state takes no more room than its words. */
+.card .fact-list { grid-template-columns: fit-content(65%) minmax(0, 1fr); }
+.card .status-tag + .fact-list { margin-top: 0.5rem; }
+.card .empty-state { padding: 0; }
 
 /* Form fields, notices and the confirm question. A brand restyles them only through these tokens, set on its own
    :root[data-brand] block. Labels take the brand's label type. */
@@ -338,6 +344,21 @@ a.record__title { display: inline-flex; flex-wrap: wrap; align-items: center; ga
 .form-field__hint { margin-top: 0.4rem; color: var(--muted); }
 .form-field__error { color: var(--field-error); }
 .form-field__error:not(:empty) { margin-top: 0.4rem; }
+
+/* div.search-field > svg.search-field__icon + input.search-field__input[type=search] + button or anything else. The box is
+   drawn round all of it, in the field's tokens, and takes the focus ring of the input. Suggestions can be placed under it. */
+:root { --search-radius: var(--field-radius); }
+.search-field { position: relative; display: flex; align-items: center; gap: 0.5rem; box-sizing: border-box; width: 100%; min-height: var(--field-height); padding: 0 0.75rem; background: var(--field-bg); color: var(--text); border: 1px solid var(--field-line); border-radius: var(--search-radius); }
+.search-field:has(> .btn) { padding: 0.25rem 0.25rem 0.25rem 0.75rem; }
+.search-field__icon { flex: none; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; }
+.search-field__input { flex: 1; box-sizing: border-box; width: 100%; min-width: 0; min-height: calc(var(--field-height) - 2px); padding: 0; background: transparent; color: inherit; border: 0; font: inherit; font-size: 1rem; appearance: none; }
+.search-field__input::placeholder { color: var(--muted); opacity: 1; }
+.search-field__input::-webkit-search-decoration { appearance: none; }
+.search-field:has(> .search-field__input:focus-visible) { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
+.search-field > .search-field__input:focus-visible { outline: none; }
+.search-field:has(> .search-field__input[aria-invalid='true']) { border-color: var(--field-error); box-shadow: inset 0 0 0 1px var(--field-error); }
+.search-field:has(> .search-field__input:disabled) { opacity: 0.6; }
+.search-field > .btn { flex: none; border-radius: calc(var(--search-radius) - 0.25rem); }
 
 /* div.notice[role=status|alert] > div.notice__body + div.notice__actions. A plain p.notice works too. */
 .notice { margin: 0.5rem 0; padding: 0.5rem 1rem; background: var(--notice-info-bg); color: var(--notice-info-text); border: 1px solid var(--notice-info-line); border-radius: var(--notice-radius); }
@@ -424,22 +445,59 @@ a.record__title { display: inline-flex; flex-wrap: wrap; align-items: center; ga
   .choice-switch__choice:is([aria-pressed='true'], [aria-current='true']) { forced-color-adjust: none; background: SelectedItem; color: SelectedItemText; }
 }
 
+/* div.radio-group[role=radiogroup] > div.radio-group__item > button.radio-group__option[role=radio] (a glyph, the words, the
+   tick) + p.radio-group__note. Each option in a box, or with --compact a plain list. The tick and a 2px edge mark the chosen
+   one as well as its colour. */
+:root {
+  --radio-radius: var(--radius);
+  --radio-line: var(--btn-line);
+  --radio-chosen: var(--tag-accent-text);
+  --radio-chosen-bg: var(--tag-accent-bg);
+}
+.radio-group { display: grid; gap: 0.5rem; }
+.radio-group__option { display: flex; align-items: center; gap: 0.75rem; box-sizing: border-box; width: 100%; min-height: var(--touch); padding: 0.75rem 1rem; background: var(--surface); color: var(--text); border: 0; border-radius: var(--radio-radius); box-shadow: inset 0 0 0 1px var(--radio-line); font: inherit; text-align: left; cursor: pointer; }
+.radio-group__option:hover { background: var(--surface-2); }
+.radio-group__option[aria-checked='true'] { background: var(--radio-chosen-bg); box-shadow: inset 0 0 0 2px var(--accent); }
+.radio-group__option[aria-checked='true'] :is(.radio-group__label, .radio-group__tick) { color: var(--radio-chosen); }
+.radio-group__option > :first-child:not(.radio-group__words) { flex: none; }
+.radio-group__words { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.radio-group__label { font-weight: 600; }
+.radio-group__help { display: block; color: var(--muted); font-size: 0.875rem; }
+.radio-group__option[aria-checked='true'] .radio-group__help { color: var(--text); }
+.radio-group__tick { flex: none; visibility: hidden; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.radio-group__option[aria-checked='true'] .radio-group__tick { visibility: visible; }
+.radio-group__note { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.875rem; }
+.radio-group__option:is(:disabled, [aria-disabled='true']) { color: var(--muted); background: transparent; cursor: default; }
+.radio-group--compact { gap: 0; }
+.radio-group--compact .radio-group__option { padding: 0.25rem 0.5rem; background: transparent; box-shadow: none; }
+.radio-group--compact .radio-group__option:not(:disabled, [aria-disabled='true']):hover { background: var(--surface-2); }
+.radio-group--compact .radio-group__option[aria-checked='true'] { background: var(--radio-chosen-bg); }
+.radio-group--compact .radio-group__label { font-weight: inherit; }
+.radio-group--compact [aria-checked='true'] .radio-group__label { font-weight: 600; }
+.radio-group--compact .radio-group__note { margin: 0 0.5rem 0.25rem; }
+/* Forced colours drop shadows and backgrounds; the tick stays. */
+@media (forced-colors: active) {
+  .radio-group__option { border: 1px solid ButtonBorder; }
+  .radio-group__option[aria-checked='true'] { border-color: Highlight; }
+}
+
 /* dl.fact-list > div.fact-list__item > dt + dd */
 .fact-list { display: grid; grid-template-columns: fit-content(45%) minmax(0, 1fr); gap: 0.375rem 1rem; margin: 0; }
 .fact-list__item { display: contents; }
 .fact-list dt { color: var(--muted); }
 .fact-list dd { margin: 0; overflow-wrap: anywhere; }
 
-/* details.fold > summary.fold__summary (arrow, label, aside) + .fold__body */
+/* details.fold > summary.fold__summary (arrow, label or heading, aside, warning) + .fold__body */
 .fold { border-top: 1px solid var(--line); }
 .fold:last-of-type { border-bottom: 1px solid var(--line); }
 .fold__summary { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.5rem; box-sizing: border-box; min-height: var(--touch); padding: 0.25rem 0; list-style: none; cursor: pointer; }
 .fold__summary::-webkit-details-marker { display: none; }
 .fold__arrow { flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .fold[open] > .fold__summary > .fold__arrow { transform: rotate(90deg); }
-.fold__label { font-weight: 600; }
+/* Longer than a brand's own rules for a bare heading, which it may be. */
+.fold > .fold__summary > .fold__label { margin: 0 auto 0 0; color: inherit; font: 600 1em/1.4 var(--sans); letter-spacing: normal; text-transform: none; }
 .fold__summary:hover .fold__label { text-decoration: underline; }
-.fold__aside { margin-left: auto; color: var(--muted); font-size: 0.875rem; }
+.fold__aside { color: var(--muted); font-size: 0.875rem; }
 .fold__body { padding: 0.25rem 0 1rem; }
 
 /* ol.event-list > li.event-list__item > time.event-list__date + div; a dot for each along a line */

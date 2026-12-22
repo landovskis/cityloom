@@ -232,7 +232,7 @@ test("a surface's name is shown whole beside its swatch, at a desktop width and 
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await page.locator("#piece-list [role=option]").first().click();
-    const name = page.locator("#inspector .opt[role=radio]:has(.swatch) span").first();
+    const name = page.locator("#inspector [role=radio]:has(.swatch) .radio-group__words").first();
     await expect(name).toBeVisible();
     const fit = await name.evaluate((el) => ({ width: el.clientWidth, needs: el.scrollWidth }));
     expect(fit.width).toBeGreaterThan(40);

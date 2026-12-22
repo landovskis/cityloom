@@ -48,28 +48,9 @@ pub fn on_drawing(key: &str, shift: bool, selected: Option<&str>) -> Option<(Act
     }
 }
 
-// What the keys do in a radio group is the UI crate's.
-pub use cityloom_ui::keys::{Press, radio_choice, radio_choice_from_none, radio_tab_stop};
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn press(key: &str) -> Press<'_> {
-        Press { key, ctrl: false, meta: false, alt: false, repeat: false, composing: false, taken: false }
-    }
-
-    #[test]
-    fn with_no_radio_to_start_from_the_arrows_go_to_the_ends() {
-        assert_eq!(radio_choice_from_none(&press("ArrowDown"), 4), Some(0));
-        assert_eq!(radio_choice_from_none(&press("ArrowRight"), 4), Some(0));
-        assert_eq!(radio_choice_from_none(&press("ArrowUp"), 4), Some(3));
-        assert_eq!(radio_choice_from_none(&press("ArrowLeft"), 4), Some(3));
-        assert_eq!(radio_choice_from_none(&press("Home"), 4), Some(0));
-        assert_eq!(radio_choice_from_none(&press("End"), 4), Some(3));
-        assert_eq!(radio_choice_from_none(&press("a"), 4), None);
-        assert_eq!(radio_choice_from_none(&press("ArrowDown"), 0), None);
-    }
 
     #[test]
     fn the_arrows_move_the_selection_round_the_junction() {
@@ -118,43 +99,5 @@ mod tests {
     fn other_keys_are_not_ours() {
         assert_eq!(on_drawing("a", false, Some("arm")), None);
         assert_eq!(on_drawing("Tab", false, None), None);
-    }
-
-    #[test]
-    fn the_arrows_choose_the_next_and_previous_radio_and_wrap() {
-        assert_eq!(radio_choice(&press("ArrowDown"), 5, 1), Some(2));
-        assert_eq!(radio_choice(&press("ArrowRight"), 5, 1), Some(2));
-        assert_eq!(radio_choice(&press("ArrowUp"), 5, 1), Some(0));
-        assert_eq!(radio_choice(&press("ArrowLeft"), 5, 1), Some(0));
-        assert_eq!(radio_choice(&press("ArrowDown"), 5, 4), Some(0), "past the last is the first");
-        assert_eq!(radio_choice(&press("ArrowUp"), 5, 0), Some(4), "before the first is the last");
-        assert_eq!(radio_choice(&press("Home"), 5, 3), Some(0));
-        assert_eq!(radio_choice(&press("End"), 5, 3), Some(4));
-    }
-
-    #[test]
-    fn other_keys_and_pressed_modifiers_are_not_a_choice_of_a_radio() {
-        assert_eq!(radio_choice(&press("a"), 5, 1), None);
-        assert_eq!(radio_choice(&press("Tab"), 5, 1), None);
-        assert_eq!(radio_choice(&press(" "), 5, 1), None);
-        assert_eq!(radio_choice(&press("ArrowDown"), 0, 0), None, "no radios, no choice");
-        for held in [
-            Press { ctrl: true, ..press("ArrowDown") },
-            Press { meta: true, ..press("ArrowDown") },
-            Press { alt: true, ..press("ArrowDown") },
-            Press { repeat: true, ..press("ArrowDown") },
-            Press { composing: true, ..press("ArrowDown") },
-            Press { taken: true, ..press("ArrowDown") },
-        ] {
-            assert_eq!(radio_choice(&held, 5, 1), None, "{held:?}");
-        }
-    }
-
-    #[test]
-    fn a_radio_group_has_one_tab_stop_the_chosen_radio_or_else_the_first() {
-        let stops = |chosen| (0..4).filter(|i| radio_tab_stop(chosen, *i)).collect::<Vec<_>>();
-        assert_eq!(stops(Some(2)), [2]);
-        assert_eq!(stops(Some(0)), [0]);
-        assert_eq!(stops(None), [0]);
     }
 }

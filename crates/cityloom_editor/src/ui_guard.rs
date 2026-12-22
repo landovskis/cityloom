@@ -8,6 +8,7 @@ mod tests {
     const STREET: &str = "street/view/inspector.rs";
     const JUNCTION: &str = "junction/view/inspector.rs";
     const ACCOUNT: &str = "account/view.rs";
+    const MAP: &str = "map/view/mod.rs";
 
     fn src() -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
@@ -27,12 +28,13 @@ mod tests {
         found
     }
 
-    /// The part of a file before its first test module (`#[cfg(test)]`, then `mod` or `pub mod`).
+    /// The part of a file before its first test module (`#[cfg(test)]`, then `mod` or `pub mod` with its body: `mod tests;` is
+    /// another file, and what follows it is still code).
     fn before_tests(text: &str) -> &str {
         let cut = text.match_indices("#[cfg(test)]").find(|(at, attribute)| {
             let next = text[at + attribute.len()..].trim_start();
             let next = next.strip_prefix("pub ").unwrap_or(next);
-            next.starts_with("mod ")
+            next.starts_with("mod ") && next.find('{').unwrap_or(usize::MAX) < next.find(';').unwrap_or(usize::MAX)
         });
         cut.map_or(text, |(at, _)| &text[..at])
     }
@@ -76,12 +78,16 @@ mod tests {
     }
 
     #[test]
-    fn every_radio_group_is_the_ui_crate_s() {
+    fn every_radio_group_search_field_and_fold_is_the_design_system_s() {
         let code = code();
         for own in [r#"role="radiogroup""#, r#"role="radio""#, r#"type="radio""#] {
-            assert_eq!(holding(&code, own), Vec::<&str>::new(), "{own}: use cityloom_ui's RadioGroup");
+            assert_eq!(holding(&code, own), Vec::<&str>::new(), "{own}: use design_system_cityloom's RadioGroup");
         }
-        assert_eq!(without(&code, "RadioGroup", &[STREET, JUNCTION, ACCOUNT]), Vec::<&str>::new());
+        assert_eq!(without(&code, "RadioGroup", &[STREET, JUNCTION, ACCOUNT, MAP]), Vec::<&str>::new());
+        assert_eq!(holding(&code, r#"type="search""#), Vec::<&str>::new(), "use design_system_cityloom's SearchField");
+        assert_eq!(without(&code, "SearchInput", &[MAP, "street/view/add_menu.rs"]), Vec::<&str>::new());
+        assert_eq!(holding(&code, r#"class="fold"#), Vec::<&str>::new(), "use design_system_cityloom's Fold");
+        assert_eq!(without(&code, "Fold", &[JUNCTION]), Vec::<&str>::new());
     }
 
     #[test]

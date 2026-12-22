@@ -5,6 +5,7 @@
 
 use std::rc::Rc;
 
+use design_system_cityloom::{SearchField, SearchInput};
 use leptos::either::Either;
 use leptos::prelude::*;
 
@@ -135,18 +136,19 @@ pub fn AddMenu(vm: Rc<StreetVm>) -> impl IntoView {
             </button>
             <div id="add-menu" class="menu-button__panel add-menu" hidden=move || !open.get() node_ref=menu on:keydown=keys on:focusout=focus_out>
                 <p class="menu-h">{say(w, "add-button")}</p>
-                <label class="sr-only" for="add-search">{say(w, "add-search-label")}</label>
-                <input
-                    type="search"
-                    id="add-search"
-                    class="add-search"
-                    autocomplete="off"
-                    spellcheck="false"
-                    placeholder=say(w, "add-search-label")
-                    node_ref=search
-                    prop:value=move || query.get()
-                    on:input=typed
-                />
+                <SearchField>
+                    <SearchInput
+                        label=Signal::derive(say(w, "add-search-label"))
+                        {..}
+                        id="add-search"
+                        autocomplete="off"
+                        spellcheck="false"
+                        placeholder=say(w, "add-search-label")
+                        node_ref=search
+                        prop:value=move || query.get()
+                        on:input=typed
+                    />
+                </SearchField>
                 <div class="add-body">{body}</div>
             </div>
         }

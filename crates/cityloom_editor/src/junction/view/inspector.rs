@@ -5,8 +5,8 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::{NumberField, RadioGroup, RadioOption, Section, Stepper, tick};
-use design_system_cityloom::{DataTable, Fold};
+use cityloom_ui::{NumberField, Section, Stepper, tick};
+use design_system_cityloom::{DataTable, Fold, RadioGroup, RadioOption};
 use leptos::prelude::*;
 use leptos::web_sys::{HtmlElement, HtmlInputElement, HtmlSelectElement};
 
@@ -321,10 +321,10 @@ fn turbo_layout(w: Watch) -> impl IntoView {
         "jn-insp-turbo",
         view! {
             <RadioGroup
-                options=choices.into()
-                chosen=Signal::derive(chosen)
+                options=choices
+                selected=Signal::derive(chosen)
                 draw=move |(_, key): Choice| RadioOption::new(Signal::derive(words(w, key)))
-                choose=Callback::new(move |(layout, _): Choice| {
+                on_select=Callback::new(move |(layout, _): Choice| {
                     w.choose_turbo(layout);
                 })
                 labelled_by="i-h-turbo"
@@ -1429,25 +1429,25 @@ fn pattern_group(w: Watch, i: usize) -> impl IntoView {
         let street = w.view().signal.as_ref().and_then(|s| s.phases.get(i)).map(|p| w.say(&p.street)).unwrap_or_default();
         tr(w, "jn-pattern-group", Args::new().num("n", i as i64 + 1).str("street", street))
     };
-    let draw = move |pattern: Pattern| RadioOption {
-        id: Some(pattern_id(i, pattern)),
-        description: Some((format!("{}-desc", pattern_id(i, pattern)), Signal::derive(words(w, pattern.description_key())))),
-        enabled: pattern != Pattern::Custom,
-        ..RadioOption::new(Signal::derive(words(w, pattern.name_key())))
+    let draw = move |pattern: Pattern| {
+        RadioOption::new(Signal::derive(words(w, pattern.name_key())))
+            .with_id(pattern_id(i, pattern))
+            .with_note(format!("{}-desc", pattern_id(i, pattern)), Signal::derive(words(w, pattern.description_key())))
+            .enabled(pattern != Pattern::Custom)
     };
     view! {
         <RadioGroup
-            options=shown.into()
-            chosen=Signal::derive(move || Some(current.get()))
+            options=shown
+            selected=Signal::derive(move || Some(current.get()))
             draw=draw
-            choose=Callback::new(move |pattern| {
+            on_select=Callback::new(move |pattern| {
                 if w.choose_pattern(i, pattern) {
                     focus_after_swap(pattern_id(i, pattern));
                 }
             })
-            id=format!("sig-pattern-{i}")
             label=Signal::derive(label)
-            class="opts phase-patterns"
+            compact=true
+            {..} id=format!("sig-pattern-{i}")
         />
     }
 }
@@ -1606,7 +1606,7 @@ fn signal_overview(w: Watch) -> impl IntoView {
 /// An option of the radio group `group` of a signal option: the end of its id and the message of its name. A choice the
 /// model refuses leaves the group as it was: what is checked is what the model kept.
 fn mode_option(w: Watch, group: &str, (id, key): (&'static str, &'static str)) -> RadioOption {
-    RadioOption { id: Some(format!("{group}-{id}")), ..RadioOption::new(Signal::derive(words(w, key))) }
+    RadioOption::new(Signal::derive(words(w, key))).with_id(format!("{group}-{id}"))
 }
 
 /// Which time-of-day plan's timing and response settings are shown (and edited), said where a street's timing or the
@@ -2004,16 +2004,15 @@ fn calls_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                 view! {
                     <span class="call-detect-h" id=head>{words(w, "jn-calls-detection")}</span>
                     <RadioGroup
-                        options=Signal::derive(|| vec![Detection::PushButton, Detection::Passive])
-                        chosen=Signal::derive(move || Some(detection()))
-                        draw=draw
-                        choose=Callback::new(move |choice| {
-                            w.set_detection(uid, choice);
-                        })
-                        id=group
                         labelled_by=named_by
                         described_by=described_by
-                        class="opts call-detect"
+                        options=Signal::derive(|| vec![Detection::PushButton, Detection::Passive])
+                        selected=Signal::derive(move || Some(detection()))
+                        draw=draw
+                        on_select=Callback::new(move |choice| {
+                            w.set_detection(uid, choice);
+                        })
+                        {..} id=group class:call-detect=true
                     />
                     <p class="insp-range" id=help>{help_text}</p>
                 }
@@ -2214,16 +2213,15 @@ fn actuation_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                     <span class="act-name">{move || name_of(uid)}</span>
                     <span class="act-mode-h" id=head>{words(w, "jn-act-mode")}</span>
                     <RadioGroup
-                        options=Signal::derive(|| vec![false, true])
-                        chosen=Signal::derive(move || Some(actuated.get()))
-                        draw=draw
-                        choose=Callback::new(move |on| {
-                            w.set_actuated(uid, on);
-                        })
-                        id=group
                         labelled_by=named_by
                         described_by=described_by
-                        class="opts act-mode"
+                        options=Signal::derive(|| vec![false, true])
+                        selected=Signal::derive(move || Some(actuated.get()))
+                        draw=draw
+                        on_select=Callback::new(move |on| {
+                            w.set_actuated(uid, on);
+                        })
+                        {..} id=group class:act-mode=true
                     />
                     <p class="insp-range" id=status_id>{status}</p>
                     {fields}
@@ -2519,16 +2517,15 @@ fn bikes_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                     <span class="bike-name">{move || name_of(uid)}</span>
                     <span class="bike-mode-h" id=head>{words(w, "jn-bikes-mode")}</span>
                     <RadioGroup
-                        options=Signal::derive(|| vec![false, true])
-                        chosen=Signal::derive(move || Some(on.get()))
-                        draw=draw
-                        choose=Callback::new(move |detection| {
-                            w.set_bike_detection(uid, detection);
-                        })
-                        id=group
                         labelled_by=named_by
                         described_by=described_by
-                        class="opts bike-mode"
+                        options=Signal::derive(|| vec![false, true])
+                        selected=Signal::derive(move || Some(on.get()))
+                        draw=draw
+                        on_select=Callback::new(move |detection| {
+                            w.set_bike_detection(uid, detection);
+                        })
+                        {..} id=group class:bike-mode=true
                     />
                     <p class="insp-range" id=status_id>{status}</p>
                     {rate}
@@ -2702,16 +2699,15 @@ fn priority_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                     <span class="transit-name">{move || tr(w, "jn-transit-group", Args::new().str("street", name_of(uid)))}</span>
                     <span class="transit-mode-h" id=head>{words(w, "jn-transit-mode")}</span>
                     <RadioGroup
-                        options=Signal::derive(|| vec![None, Some(Mode::EarlyGreen), Some(Mode::Extension), Some(Mode::Both)])
-                        chosen=Signal::derive(move || Some(mode.get()))
-                        draw=draw
-                        choose=Callback::new(move |choice| {
-                            w.set_transit_priority(uid, choice);
-                        })
-                        id=group
                         labelled_by=named_by
                         described_by=described_by
-                        class="opts transit-mode"
+                        options=Signal::derive(|| vec![None, Some(Mode::EarlyGreen), Some(Mode::Extension), Some(Mode::Both)])
+                        selected=Signal::derive(move || Some(mode.get()))
+                        draw=draw
+                        on_select=Callback::new(move |choice| {
+                            w.set_transit_priority(uid, choice);
+                        })
+                        {..} id=group class:transit-mode=true
                     />
                     <p class="insp-range" id=status_id>{status}</p>
                     {rate}
@@ -2881,16 +2877,15 @@ fn preemption_section(w: Watch, drawn: Memo<bool>) -> impl IntoView {
                     <span class="preempt-name">{move || tr(w, "jn-preempt-group", Args::new().str("street", name_of(uid)))}</span>
                     <span class="preempt-mode-h" id=head>{words(w, "jn-preempt-mode")}</span>
                     <RadioGroup
-                        options=Signal::derive(|| vec![false, true])
-                        chosen=Signal::derive(move || Some(on.get()))
-                        draw=draw
-                        choose=Callback::new(move |choice| {
-                            w.set_preemption(uid, choice);
-                        })
-                        id=group
                         labelled_by=named_by
                         described_by=described_by
-                        class="opts preempt-mode"
+                        options=Signal::derive(|| vec![false, true])
+                        selected=Signal::derive(move || Some(on.get()))
+                        draw=draw
+                        on_select=Callback::new(move |choice| {
+                            w.set_preemption(uid, choice);
+                        })
+                        {..} id=group class:preempt-mode=true
                     />
                     <p class="insp-range" id=status_id>{status}</p>
                     {rate}
@@ -3072,18 +3067,18 @@ fn fold(
 ) -> impl IntoView {
     let warn = Memo::new(move |_| warn());
     view! {
-        // The shared fold (`Fold`) in its markup, not the component: its name is a heading, and a warning follows what is set.
-        <details class="fold jn-fold" id=id>
-            <summary class="fold__summary">
-                <svg class="fold__arrow" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">
-                    <path d="M4.5 2.5 8 6l-3.5 3.5"></path>
-                </svg>
-                <h3 class="fold__label" id=heading_id>{words(w, heading)}</h3>
-                <span class="fold__aside">{set}</span>
-                {move || { let text = warn.get(); (!text.is_empty()).then(|| view! { <span class="jn-fold-warn">{text}</span> }) }}
-            </summary>
-            <div class="fold__body">{body}</div>
-        </details>
+        <Fold
+            label=Signal::derive(words(w, heading))
+            aside=Signal::derive(set)
+            warning=Signal::derive(move || warn.get())
+            label_id=heading_id
+            heading=3
+            {..}
+            id=id
+            class:jn-fold=true
+        >
+            {body}
+        </Fold>
     }
 }
 

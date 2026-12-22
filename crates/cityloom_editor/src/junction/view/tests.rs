@@ -605,7 +605,7 @@ fn the_signal_plan_folds_each_option_and_says_what_is_set_and_its_warnings() {
         let line = summary(&h, f.id());
         assert!(line.contains(&en.tr_now(f.heading(), &crate::shared::i18n::Args::new())), "{line}");
         assert!(line.contains(&set_line(*f, &v, &en)), "{line}");
-        assert!(!line.contains("jn-fold-warn"), "no warning: {line}");
+        assert!(!line.contains("fold__warning"), "no warning: {line}");
         // the section is inside its fold, as it was
         let next = on.iter().position(|g| g == f).and_then(|i| on.get(i + 1)).map_or(h.len(), |g| at(&h, g.id()));
         let section = h.find(&format!("id=\"{inside}\"")).unwrap_or_else(|| panic!("{inside}"));
@@ -623,7 +623,7 @@ fn the_signal_plan_folds_each_option_and_says_what_is_set_and_its_warnings() {
     }
     let h = panel(&s).replace('\u{a0}', " ");
     let calls = summary(&h, "jn-fold-calls");
-    assert!(calls.contains("jn-fold-warn") && calls.contains("· 1 warning"), "{calls}");
+    assert!(calls.contains("fold__warning") && calls.contains("· 1 warning"), "{calls}");
 }
 
 #[test]
@@ -936,7 +936,7 @@ fn a_crossing_on_call_chooses_its_detection_and_the_plan_shows_what_a_cancellati
     for r in ["push-button", "passive"].map(|which| tag_of(calls, &format!("call-detect-{e}-{which}"))) {
         assert!(r.contains(r#"type="radio""#) || r.contains(r#"role="radio""#), "{r}");
     }
-    assert!(calls.contains("<span>Push button</span>") && calls.contains("<span>Passive detection</span>"), "{calls}");
+    assert!(calls.contains(&option_words("Push button")) && calls.contains(&option_words("Passive detection")), "{calls}");
     assert!(calls.contains("the call stays placed after they leave"), "{calls}");
     assert!(!calls.contains(&format!(r#"id="call-detect-{n}""#)), "north is on recall");
     // Passive: the help says what a cancellation does, the totals count the cancelled calls and skipped walks, and the
@@ -1042,7 +1042,6 @@ fn a_roundabout_offers_its_turbo_layouts_and_a_chosen_one_its_size_and_main_road
     }
     assert!(!h.contains(">Rotor<"), "three lanes on Sample Street 1 would pass its property line: not offered");
     assert_eq!(count(&h, "role=\"radio\""), 5, "the single lane and four layouts");
-    assert_eq!(count(&h, "role=\"none\""), 5, "each radio is in an item that says it is not a list item of its own");
     assert!(!h.contains("Turbo size") && !h.contains("Main road"));
     assert!(h.contains("Size of the roundabout") && h.contains("Bus lane through the middle"));
 
@@ -2823,7 +2822,17 @@ fn the_checks_list_fails_while_movements_meet_and_passes_again() {
 /// The radio group of phase `i` in the panel's markup.
 fn pattern_group(h: &str, i: usize) -> String {
     let at = h.find(&format!("id=\"sig-pattern-{i}\"")).expect("the group is there");
-    h[at..at + h[at..].find("</ul>").unwrap()].to_string()
+    // The group ends with its last option: each is a `div`, its button and the sentence after it.
+    let mut end = at + h[at..].find('>').unwrap() + 1;
+    while h[end..].starts_with(r#"<div class="radio-group__item">"#) {
+        end += h[end..].find("</div>").unwrap() + "</div>".len();
+    }
+    h[at..end].to_string()
+}
+
+/// How the radio group writes the words of an option.
+fn option_words(words: &str) -> String {
+    format!(r#"<span class="radio-group__label">{words}</span>"#)
 }
 
 /// The group `id_part` ("walks" or "rides") of phase `i` in the panel's markup.
@@ -2910,7 +2919,7 @@ fn each_phase_has_a_pattern_radio_group_with_one_tab_stop_and_the_patterns_that_
             && g.contains("Pedestrian scramble")
             && g.contains("All movements")
     );
-    let checked: Vec<&str> = g.split("<li").filter(|r| r.contains("aria-checked=\"true\"")).collect();
+    let checked: Vec<&str> = g.split("radio-group__item").filter(|r| r.contains("aria-checked=\"true\"")).collect();
     assert_eq!(checked.len(), 1);
     assert!(checked[0].contains("All movements") && checked[0].contains("tabindex=\"0\""), "the suggestion is all movements, and holds the tab stop");
     assert!(g.contains("Only the traffic going straight on moves"), "each pattern has its sentence");
@@ -2926,7 +2935,7 @@ fn a_phase_that_matches_no_pattern_shows_custom_checked_and_not_selectable() {
         s.edit(|j| j.set_lane_dest(n, lane, so, false));
     }
     let g = pattern_group(&plan_plain(&s), 0);
-    let custom: Vec<&str> = g.split("<li").filter(|r| r.contains("Custom")).collect();
+    let custom: Vec<&str> = g.split("radio-group__item").filter(|r| r.contains("Custom")).collect();
     assert_eq!(custom.len(), 1, "{g}");
     assert!(
         custom[0].contains("aria-checked=\"true\"") && custom[0].contains("aria-disabled=\"true\"") && custom[0].contains("tabindex=\"0\""),
@@ -4644,8 +4653,8 @@ fn vehicle_actuation_speaks_french() {
     for words in [
         "Valeurs provisoires",
         "un vert minimal de 7 s, un intervalle de passage de 3 s, un vert maximal de 45 s et 300 véhicules par heure",
-        "<span>En rappel</span>",
-        "<span>À la demande</span>",
+        "\"radio-group__label\">En rappel</span>",
+        "\"radio-group__label\">À la demande</span>",
         "Son vert dure au moins 7 s, chaque véhicule le retient 3 s de plus, jusqu’à 45 s.",
         ">Vert minimal</label>",
         ">Intervalle de passage</label>",
@@ -4809,8 +4818,8 @@ fn bicycle_detection_speaks_french() {
         "Valeurs provisoires",
         "un mouvement vélo mis sur détection a 30 cyclistes par heure",
         "un dégagement à 4,0 m/s",
-        "<span>En rappel</span>",
-        "<span>Sur détection</span>",
+        "\"radio-group__label\">En rappel</span>",
+        "\"radio-group__label\">Sur détection</span>",
         "Sur détection",
         "un cycliste détecté à l’approche appelle le mouvement",
         ">Cyclistes par heure</label>",
@@ -4998,10 +5007,10 @@ fn transit_signal_priority_speaks_french() {
     for words in [
         "Valeurs provisoires",
         "une rue qui reçoit la priorité a 12 autobus par heure",
-        "<span>Aucune</span>",
-        "<span>Vert hâtif</span>",
-        "<span>Prolongation du vert</span>",
-        "<span>Les deux</span>",
+        "\"radio-group__label\">Aucune</span>",
+        "\"radio-group__label\">Vert hâtif</span>",
+        "\"radio-group__label\">Prolongation du vert</span>",
+        "\"radio-group__label\">Les deux</span>",
         "Vert hâtif\u{a0}: un autobus qui arrive au rouge",
         ">Autobus par heure</label>",
         "De 0 à 60 autobus par heure (borne provisoire)",
@@ -5158,8 +5167,8 @@ fn emergency_vehicle_pre_emption_speaks_french() {
         "La préemption a la plus haute priorité de toutes",
         "Valeurs provisoires",
         "une rue qui reçoit la préemption a 2 appels d’urgence par heure",
-        "<span>Désactivée</span>",
-        "<span>Activée</span>",
+        "\"radio-group__label\">Désactivée</span>",
+        "\"radio-group__label\">Activée</span>",
         "Activée, la plus haute priorité\u{a0}: un appel d’urgence sur cette rue",
         "(l’entrée sécuritaire)",
         ">Appels d’urgence par heure</label>",
@@ -5198,7 +5207,7 @@ fn the_signal_options_are_radio_buttons_with_one_tab_stop_on_the_chosen_one() {
     for (group, options) in groups {
         let tag = tag_of(&h, &group);
         let class = tag.split(" class=\"").nth(1).and_then(|c| c.split('"').next()).unwrap_or_default();
-        assert!(tag.starts_with("<ul") && class.split_whitespace().any(|c| c == "opts"), "{group}: {tag}");
+        assert!(tag.starts_with("<div") && class.split_whitespace().any(|c| c == "radio-group"), "{group}: {tag}");
         for (i, option) in options.iter().enumerate() {
             let tabindex = if i == 0 { "0" } else { "-1" };
             assert_eq!(radio_button(&h, &format!("{group}-{option}")), (true, i == 0, tabindex.to_string()), "{group}-{option}");

@@ -26,7 +26,6 @@
         "crates/cityloom_model/src/catalogue.rs",
         "crates/cityloom_model/src/street/*.rs",
         "crates/cityloom_ui/src/keys.rs",
-        "crates/cityloom_ui/src/radio.rs",
         "crates/cityloom_ui/src/stepper.rs",
         "crates/cityloom_ui/src/section.rs"
       ],
@@ -179,7 +178,6 @@
         "crates/cityloom_editor/src/junction/view/*.rs",
         "crates/cityloom_editor/src/junction/view/iso/*.rs",
         "crates/cityloom_ui/src/keys.rs",
-        "crates/cityloom_ui/src/radio.rs",
         "crates/cityloom_ui/src/stepper.rs",
         "crates/cityloom_ui/src/section.rs"
       ],
@@ -514,9 +512,7 @@
         "crates/cityloom_server/src/session.rs",
         "crates/cityloom_server/src/crypto.rs",
         "crates/cityloom_server/src/db.rs",
-        "crates/cityloom_server/tests/auth_flow.rs",
-        "crates/cityloom_ui/src/keys.rs",
-        "crates/cityloom_ui/src/radio.rs"
+        "crates/cityloom_server/tests/auth_flow.rs"
       ],
       "specs": ["account", "account-server"]
     },
