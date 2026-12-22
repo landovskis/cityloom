@@ -308,6 +308,8 @@ mod tests {
         assert!(r.said.take().is_empty(), "said by the field's own live error, not twice");
         assert_eq!(r.vm.note_refused(key(ClaimKind::Walking)), None, "of that claim alone");
         assert_eq!(r.binding.claims(None), None, "nothing written");
+        assert!(r.vm.set_note(key(ClaimKind::Walking), "Wider"), "another claim's words");
+        assert!(r.vm.note_refused(key(ClaimKind::Speed)).is_some(), "leave its refusal under its field");
         assert!(r.vm.set_note(key(ClaimKind::Speed), "Safer for children"));
         assert_eq!(r.vm.note_refused(key(ClaimKind::Speed)), None, "words kept clear the refusal");
         assert!(!r.vm.set_note(key(ClaimKind::Speed), &"a".repeat(141)));

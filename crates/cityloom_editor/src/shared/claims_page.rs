@@ -141,8 +141,24 @@ fn change<P: ClaimsPage>(page: &P, f: impl FnOnce(&mut Choice, &[ClaimKey]) -> b
         say(page, &Said::new("not-kept"));
         return Changed::NotKept;
     }
-    reload(page, Some(choice));
+    // a refusal stays under its field while that claim is chosen: another claim's command is no answer to it
+    state.refused.update(|r| {
+        if r.as_ref().is_some_and(|(k, _)| !choice.chosen.iter().any(|c| c.key == *k)) {
+            *r = None;
+        }
+    });
+    state.choice.set(Some(choice));
+    settle(page);
     Changed::Kept(claims)
+}
+
+/// Takes away the refusal shown under `key`'s field, if it is that claim's: its words were taken.
+fn clear_refused<P: ClaimsPage>(page: &P, key: ClaimKey) {
+    page.claims_state().refused.update(|r| {
+        if r.as_ref().is_some_and(|(k, _)| *k == key) {
+            *r = None;
+        }
+    });
 }
 
 /// Says `message` of `key`, the claim as offered in `claims`, with what `more` adds.
@@ -207,12 +223,12 @@ impl<P: ClaimsPage> ClaimsHost for P {
                 false
             }
             (Ok(true), changed) => {
-                self.claims_state().refused.set(None);
+                clear_refused(self, key);
                 matches!(changed, Changed::Kept(_))
             }
             // the same words again, or a claim not chosen: nothing to write (refused read-only was said)
             (Ok(false), _) => {
-                self.claims_state().refused.set(None);
+                clear_refused(self, key);
                 !ClaimsPage::read_only(self) && shown_now(self).chosen.iter().any(|(c, _)| c.key == key)
             }
         }
