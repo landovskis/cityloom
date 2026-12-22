@@ -161,8 +161,9 @@ const fn figure(id: &'static str, label: &'static str) -> Figure {
     Figure { id, label, verified: None }
 }
 
-/// A length checked on 2026-12-21 against a section of a document (CLM-111).
-const fn checked_on(source: &'static str, section: &'static str, mm: i32) -> Verification {
+/// A length checked on 2026-12-21 against a section of a document: the check of Tome I made for CLM-111, which both these
+/// figures and the shipped Québec profile's widths (`standards::shipped`) record, so its day is written once.
+pub const fn checked_on(source: &'static str, section: &'static str, mm: i32) -> Verification {
     Verification { source, place: Place::Section(section), value: Value::Length(mm), checked: Day { year: 2026, month: 12, day: 21 } }
 }
 

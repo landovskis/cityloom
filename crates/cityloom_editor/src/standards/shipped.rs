@@ -6,7 +6,7 @@
 //! checked against; a test holds the record's value equal to the profile's. Only values and section numbers are kept,
 //! never a document's words.
 
-use crate::shared::sources::{Day, Place, Value, Verification};
+use crate::shared::sources::{Verification, checked_on};
 use crate::standards::model::{Standards, WidthRange};
 
 /// The id of the Québec profile, after the MTQ's Tome I.
@@ -43,13 +43,6 @@ impl Shipped {
     }
 }
 
-/// The day the Québec figures were checked against Tome I (CLM-111).
-const CHECKED: Day = Day { year: 2026, month: 12, day: 21 };
-
-const fn section(source: &'static str, number: &'static str, mm: i32) -> Verification {
-    Verification { source, place: Place::Section(number), value: Value::Length(mm), checked: CHECKED }
-}
-
 /// Every profile that comes with CityLoom, in the order they are listed.
 pub const SHIPPED: &[Shipped] = &[Shipped {
     id: QUEBEC_MTQ,
@@ -58,11 +51,11 @@ pub const SHIPPED: &[Shipped] = &[Shipped {
     // built-in figures, verified in `shared::sources::FIGURES`, so it does not set them apart.
     widths: &[
         // A travel lane of an urban street with parking or bike lanes: 3.0 m (§ 5.4.3).
-        ShippedWidth { kind: "travel", range: WidthRange { min_mm: 3000, max_mm: 4000 }, narrowest: section("mtq-t1-c5", "5.4.3", 3000) },
+        ShippedWidth { kind: "travel", range: WidthRange { min_mm: 3000, max_mm: 4000 }, narrowest: checked_on("mtq-t1-c5", "5.4.3", 3000) },
         // A parking lane: 2.5 m (§ 5.4.3).
-        ShippedWidth { kind: "parking", range: WidthRange { min_mm: 2500, max_mm: 3000 }, narrowest: section("mtq-t1-c5", "5.4.3", 2500) },
+        ShippedWidth { kind: "parking", range: WidthRange { min_mm: 2500, max_mm: 3000 }, narrowest: checked_on("mtq-t1-c5", "5.4.3", 2500) },
         // A bike lane: 1.5 m (§ 15.4.2.2).
-        ShippedWidth { kind: "bike", range: WidthRange { min_mm: 1500, max_mm: 3000 }, narrowest: section("mtq-t1-c15", "15.4.2.2", 1500) },
+        ShippedWidth { kind: "bike", range: WidthRange { min_mm: 1500, max_mm: 3000 }, narrowest: checked_on("mtq-t1-c15", "15.4.2.2", 1500) },
     ],
 }];
 
@@ -75,7 +68,7 @@ pub fn shipped(id: &str) -> Option<&'static Shipped> {
 mod tests {
     use super::*;
     use crate::shared::catalogue::{KINDS, kind_index};
-    use crate::shared::sources::SOURCES;
+    use crate::shared::sources::{SOURCES, Value};
 
     #[test]
     fn quebec_sets_the_narrowest_travel_parking_and_bike_lanes_of_tome_i_and_nothing_else() {
