@@ -39,6 +39,22 @@ test.describe("the junction editor on a junction of the city", () => {
     await expect(page.locator('.site-nav a[href="street.html"]')).toHaveCount(0);
   });
 
+  test("a level's button gives the focus to the path's current step, but not once the person has moved on to another control", async ({
+    page,
+  }) => {
+    // the plan's button is pressed and the drawing taken before the next frame, when the step would take the focus
+    await page.evaluate(async () => {
+      document.getElementById("jn-go-plan")!.click();
+      document.getElementById("wrap")!.focus();
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+    await expect(page.locator("#signal-plan-state")).toBeVisible();
+    await expect(page.locator("#wrap")).toBeFocused();
+    // left where the press put it, the focus goes to the step
+    await page.locator("#jn-path-up-0").click();
+    await expect(page.locator("#jn-path-current")).toBeFocused();
+  });
+
   test("a raised table is switched on from the details and drawn with its ramps", async ({ page }) => {
     await expect(page.locator("#drawing .iso-ramp")).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Raise the whole junction to sidewalk height" }).check();

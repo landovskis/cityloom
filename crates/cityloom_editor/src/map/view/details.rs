@@ -18,15 +18,10 @@ use crate::shared::bind::Bound;
 /// The id of the path's current step, which takes the focus after its City step is pressed.
 const CURRENT: &str = "map-path-current";
 
-/// Moves the focus to the path's current step once the details are drawn again: from there Tab enters the level.
+/// Moves the focus to the path's current step once the details are drawn again: from there Tab enters the level. Not
+/// if the person has moved the focus on to another control before that frame (`shared::focus::after_press`).
 pub(crate) fn focus_current() {
-    #[cfg(target_arch = "wasm32")]
-    request_animation_frame(|| {
-        use leptos::wasm_bindgen::JsCast;
-        if let Some(step) = document().get_element_by_id(CURRENT).and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
-            let _ = step.focus();
-        }
-    });
+    crate::shared::focus::after_press(CURRENT);
 }
 
 /// The shell's own control to press so the details are shown, given the notes toggle's `aria-expanded`: the toggle,

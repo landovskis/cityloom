@@ -682,15 +682,10 @@ fn signal_summary(w: Watch) -> impl IntoView {
 /// The id of the path's current step, which takes the focus after a step is pressed.
 const PATH_CURRENT: &str = "jn-path-current";
 
-/// Moves the focus to the path's current step once the panel is drawn again: from there Tab enters the level.
+/// Moves the focus to the path's current step once the panel is drawn again: from there Tab enters the level. Not if
+/// the person has moved the focus on to another control before that frame (`shared::focus::after_press`).
 fn focus_current() {
-    #[cfg(target_arch = "wasm32")]
-    request_animation_frame(|| {
-        use leptos::wasm_bindgen::JsCast;
-        if let Some(step) = document().get_element_by_id(PATH_CURRENT).and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
-            let _ = step.focus();
-        }
-    });
+    crate::shared::focus::after_press(PATH_CURRENT);
 }
 
 /// The path from the junction to what is chosen: Junction › a street › its crossing or one of its lanes, or Junction ›

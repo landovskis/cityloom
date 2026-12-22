@@ -64,16 +64,7 @@ pub fn PanelPath(vm: Rc<StreetVm>) -> impl IntoView {
 }
 
 /// Moves the focus to the step that is the level shown, once the path is drawn again: from there Tab enters the level.
+/// Not if the person has moved the focus on to another control before that frame (`shared::focus::after_press`).
 fn focus_current() {
-    #[cfg(target_arch = "wasm32")]
-    {
-        use leptos::wasm_bindgen::JsCast;
-        request_animation_frame(|| {
-            if let Some(step) = leptos::prelude::document().get_element_by_id(CURRENT_ID) {
-                if let Ok(step) = step.dyn_into::<leptos::web_sys::HtmlElement>() {
-                    let _ = step.focus();
-                }
-            }
-        });
-    }
+    crate::shared::focus::after_press(CURRENT_ID);
 }

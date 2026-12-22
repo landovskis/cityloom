@@ -246,6 +246,25 @@ test.describe("the city map", () => {
     await expect(live(page)).toHaveText(/\. Press it again, or Open, to edit it\.$/);
   });
 
+  test("a level's row gives the focus to the path's current step, but not once the person has moved on to another control", async ({
+    page,
+  }) => {
+    if ((await page.locator("#notes-toggle").getAttribute("aria-expanded")) === "false") {
+      await page.locator("#notes-toggle").click();
+    }
+    // the row is pressed and the search taken before the next frame, when the step would take the focus
+    await page.evaluate(async () => {
+      document.getElementById("map-go-areas")!.click();
+      document.getElementById("search")!.focus();
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    });
+    await expect(page.locator("#map-areas")).toBeVisible();
+    await expect(page.locator("#search")).toBeFocused();
+    // left where the press put it, the focus goes to the step
+    await page.locator("#map-path-city").click();
+    await expect(page.locator("#map-path-current")).toBeFocused();
+  });
+
   test("a street added to the selection from its details is listed by its name, with a small Remove beside it", async ({
     page,
   }) => {
