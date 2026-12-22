@@ -101,12 +101,16 @@ fn the_details_of_a_street_name_the_design_its_pieces_are_in() {
 }
 
 #[test]
-fn the_selected_streets_panel_names_the_streets_as_they_are_now_with_before_shown() {
+fn the_selected_streets_panel_names_the_streets_in_the_design_shown() {
     let vm = zoomed_map_vm(Locale::En, 18.0);
     vm.toggle_selected(Some("s-1"));
+    let panel = || map_html(|| view! { <crate::map::view::selection_view::SelectedStreets vm=vm.clone()/> });
     vm.choose_design(crate::map::vm::Design::Before);
-    let h = map_html(|| view! { <crate::map::view::selection_view::SelectedStreets vm=vm.clone()/> });
-    assert!(h.contains(&format!(">{}</span>", vm.selected_label(1))) && !h.contains("before the change"), "{h}");
+    let h = panel();
+    assert!(vm.street_label(1).contains("before the change") && h.contains(&format!(">{}</span>", vm.street_label(1))), "{h}");
+    vm.choose_design(crate::map::vm::Design::After);
+    let h = panel();
+    assert!(h.contains(&format!(">{}</span>", vm.current_label(1))) && !h.contains("before the change"), "{h}");
 }
 
 #[test]
@@ -1725,8 +1729,8 @@ mod selection {
         let h = map_html(|| view! { <crate::map::view::selection_view::SelectedStreets vm=vm.clone()/> });
         assert!(h.contains("2 streets selected."), "{h}");
         assert_eq!(count(&h, "<li"), 2, "{h}");
-        assert!(h.contains(&format!("aria-label=\"Remove {}\"", vm.selected_label(1))), "{h}");
-        assert!(h.contains(&format!(">{}</span>", vm.selected_label(2))), "{h}");
+        assert!(h.contains(&format!("aria-label=\"Remove {}\"", vm.street_label(1))), "{h}");
+        assert!(h.contains(&format!(">{}</span>", vm.street_label(2))), "{h}");
         assert!(h.contains("Clear the selection"), "{h}");
         vm.deselect(1);
         let h = map_html(|| view! { <crate::map::view::selection_view::SelectedStreets vm=vm.clone()/> });

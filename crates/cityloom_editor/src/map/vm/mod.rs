@@ -793,14 +793,15 @@ impl MapVm {
         self.view().nodes.iter().find(|n| n.uid == uid).map(|n| junction_label(n, &self.i18n, units)).unwrap_or_default()
     }
 
-    /// How a street is told on the map and in its details: its pieces in the design the map draws.
+    /// How a street is told to a screen reader (the selected streets, their announcements): its pieces in the design
+    /// the map draws, which says when they are the ones before the change.
     pub fn street_label(&self, uid: u32) -> String {
         self.street_label_in(uid, self.design())
     }
 
-    /// How a selected street is told: its pieces as they are now, since a change to the selection acts on that design
-    /// whatever the map draws.
-    pub fn selected_label(&self, uid: u32) -> String {
+    /// How a street is told in the review of a change to the selection: its pieces as they are now, the design the
+    /// change acts on, whatever the map draws.
+    pub fn current_label(&self, uid: u32) -> String {
         self.street_label_in(uid, Design::After)
     }
 
@@ -1586,7 +1587,7 @@ impl MapVm {
         if !self.selection.contains(uid) {
             self.show_selected_streets();
         }
-        self.selection.toggle(uid, &self.selected_label(uid));
+        self.selection.toggle(uid, &self.street_label(uid));
         self.show_selection();
         self.corridor.set(Stage::Idle);
     }
@@ -1626,7 +1627,7 @@ impl MapVm {
 
     /// Drops one street from the selection (the panel's button).
     pub fn deselect(&self, uid: u32) {
-        self.selection.remove(uid, &self.selected_label(uid));
+        self.selection.remove(uid, &self.street_label(uid));
         self.show_selection();
         self.corridor.set(Stage::Idle);
     }
@@ -1741,7 +1742,7 @@ impl MapVm {
     pub fn corridor_rows(&self) -> Vec<CorridorRow> {
         let units = self.units();
         let say = |s: &Said| said::say(&self.i18n, units, s);
-        let row = |street: u32, ready: bool, text: String| CorridorRow { street, name: self.selected_label(street), ready, text };
+        let row = |street: u32, ready: bool, text: String| CorridorRow { street, name: self.current_label(street), ready, text };
         match self.corridor.get() {
             Stage::Idle => Vec::new(),
             Stage::Reviewing(plan) => plan
@@ -3931,32 +3932,23 @@ mod tests {
     }
 
     #[test]
-    fn the_selected_streets_are_named_as_they_are_now_whatever_the_map_draws() {
-        let (vm, mapper) = two_layouts_vm();
-        mapper.say(COVERING);
-        zoomed(&mapper, 18.0);
-        vm.choose_design(Design::Before);
-        assert!(vm.street_label(1).contains("Pieces before the change"));
-        let now = vm.selected_label(1);
-        assert!(now.contains(" Pieces, left to right: Driving lane, Parking; Bike lane, Driving lane.") && !now.contains("before"), "{now}");
-    }
-
-    #[test]
-    fn with_before_shown_the_selection_says_and_reviews_the_streets_as_they_are_now() {
+    fn with_before_shown_the_selection_says_the_pieces_before_and_the_change_is_reviewed_on_the_current_ones() {
         let (vm, mapper, _, said, _) = area_vm_over(two_layouts);
         mapper.say(COVERING);
         zoomed(&mapper, 18.0);
         vm.choose_design(Design::Before);
         said.take();
-        let now = vm.selected_label(1);
+        let (before, now) = (vm.street_label(1), vm.current_label(1));
+        assert!(before.contains("Pieces before the change, left to right: "), "{before}");
+        assert!(now.contains(" Pieces, left to right: Driving lane, Parking; Bike lane, Driving lane.") && !now.contains("before"), "{now}");
         vm.toggle_selected(Some("s-1"));
         let added = said.take();
-        assert!(added.iter().any(|s| s.contains(&now)), "{added:?}");
-        assert!(!added.iter().any(|s| s.contains("before the change")), "{added:?}");
+        assert!(added.iter().any(|s| s.contains(&before)), "the label follows the switch: {added:?}");
         vm.review_corridor();
         let rows = vm.corridor_rows();
         assert!(!rows.is_empty());
-        assert!(rows.iter().all(|r| r.name == now), "{rows:?}");
+        assert!(rows.iter().all(|r| r.name == now), "the change acts on the current pieces: {rows:?}");
+        vm.choose_design(Design::After);
         vm.deselect(1);
         let dropped = said.take();
         assert!(dropped.iter().any(|s| s.contains(&now)) && !dropped.iter().any(|s| s.contains("before the change")), "{dropped:?}");
