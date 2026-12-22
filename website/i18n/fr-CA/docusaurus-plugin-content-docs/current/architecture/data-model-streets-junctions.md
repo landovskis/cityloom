@@ -287,17 +287,17 @@ erDiagram
   (`Street::is_sound`). `source` contient les chemins OpenStreetMap dont elle a été faite. `from_end` et `length_mm`
   disent de quelle extrémité se mesurent les positions le long de la rue et la longueur sur laquelle elles ont été
   dessinées; ils ne sont écrits qu’avec des zones ou avec quelque chose de placé le long de la rue. `sourced` dit que
-  ses éléments ont été lus avec leur origine dans OpenStreetMap : un élément sans `source` a donc été ajouté depuis.
+  ses éléments ont été lus avec leur origine dans OpenStreetMap : un élément sans `source` a donc été ajouté depuis.
 - `Segment` (`street/segment.rs`) : un élément d’une coupe. `kind`, `material`, `curb` et `direction` sont des indices
   dans les listes `KINDS`, `MATERIALS`, `CURBS` et `DIRECTIONS` du catalogue. `tram` dit qu’une voie de transport en
   commun accueille des tramways plutôt que des autobus. `source` est ce d’où l’élément a été lu; une modification la
   conserve, et un élément ajouté dans l’éditeur n’en a pas.
-- `PieceSource` (`street/source.rs`) : la lecture d’un élément. `kind`, `read_width_mm` et `lanes` sont ce que les voies
+- `PieceSource` (`street/source.rs`) : la lecture d’un élément. `kind`, `read_width_mm` et `lanes` sont ce que les voies
   de la route en ont fait, `width_mm`, `direction` et `variants` ceux de l’élément tel qu’importé, après l’ajustement de
   la largeur à son type, et `side` la partie de la route d’où il a été lu. `ways` sont les chemins OpenStreetMap de ces
-  voies et `tracks` les chemins des pistes cyclables ou des allées piétonnes cartographiées à part. Leurs étiquettes ne sont pas
-  copiées : ce sont celles du réseau (`Network.ways`). L’éditeur de rue montre le tout dans la section « Source
-  OpenStreetMap » d’un élément.
+  voies et `tracks` les chemins des pistes cyclables ou des allées piétonnes cartographiées à part. Leurs étiquettes ne
+  sont pas copiées : ce sont celles du réseau (`Network.ways`). L’éditeur de rue montre le tout dans la section « Source
+  OpenStreetMap » d’un élément.
 - `Variant` (`street/segment.rs`) : un autre type que prend l’élément entre deux heures de la journée. Les heures sont
   en minutes après minuit, des multiples de 15 (`SLOT_MIN`); un `to_min` sous `from_min` passe minuit. Les fenêtres
   d’un élément ne se chevauchent jamais : l’éditeur refuse une heure qui le ferait (`street/model/mod.rs`,
@@ -580,7 +580,7 @@ Le réseau et le document des modifications ont chacun une version :
   `NEWEST` : `ZONES_VERSION` 6, `SPEED_VERSION` 7, `CURB_VERSION` 8, `STOP_VERSION` 9, `SIGNAL_VERSION` 10,
   `GREEN_VERSION` 11, `CALMING_VERSION` 12, `ZONE_SPEED_VERSION` 13, `CHICANE_VERSION` 14, `FILTER_VERSION` 15,
   `SCENARIO_VERSION` 16, `IMPORT_STAMP_VERSION` 17, `CALLS_VERSION` 18, `DETECTION_VERSION` 19, `ACTUATION_VERSION` 20,
-  `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22, `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24 et `SOURCE_VERSION` 25 (une rue marquée `sourced`, ou un tronçon avec sa
+  `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22, `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24 et `SOURCE_VERSION` 25 (une rue marquée `sourced`, ou un élément avec sa
   `source` OpenStreetMap). Le document est écrit à
   la version qu’exige son contenu (`Edits::written_version`), si bien qu’une version du logiciel qui ne connaît pas une
   fonctionnalité laisse tel quel un document qui la contient. Les versions 4 à `NEWEST` sont lues; un document plus
