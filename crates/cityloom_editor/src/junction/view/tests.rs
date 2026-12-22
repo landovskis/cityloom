@@ -4157,6 +4157,8 @@ fn opening_the_junction_page_puts_the_stored_profile_in_force() {
     let _restore = crate::standards::model::Restore;
     let t = crate::shared::ports::test_ports_full();
     assert_eq!(crate::project::ProjectStore::new(t.ports.storage.clone()).create("P").unwrap().id, "p1");
+    // A project from before CLM-113: it follows the browser's chosen profile.
+    t.storage.forget("cityloom-project-standards@p1");
     let profiles = crate::standards::store::StandardsStore::new(t.ports.storage.clone());
     let id = profiles.create("Clear").unwrap();
     assert!(profiles.select(Some(&id)).is_ok());

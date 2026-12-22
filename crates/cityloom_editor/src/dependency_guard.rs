@@ -111,6 +111,11 @@ const ALLOWED: &[Entry] = &[
         uses: &["standards::store"],
         why: "The street, junction and map pages activate and read the standards profile that is kept, so the three agree on a design's figures.",
     },
+    Entry {
+        by: &["sync", "project", "share", "archive", "timeline"],
+        uses: &["standards::per_project"],
+        why: "A project's standards profile is one of its records (CLM-113): the sync reads, checks and writes it, the project lists and tombstones it with the project's other records, a share link and a design archive carry it with the design, and a milestone records which one it was made under.",
+    },
     Entry { by: &["share"], uses: &["project::copies"], why: "Opening a share link makes the copy of a shared design." },
     Entry {
         by: &["shell"],

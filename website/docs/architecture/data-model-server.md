@@ -73,8 +73,8 @@ one transaction, and `remove_identity` refuses to remove the last one (`Removal:
 
 The checks:
 
-- `work.kind` is one of `street`, `junction`, `rule`, `area`, `project`, `milestone`, `presentation`
-  and `photo`.
+- `work.kind` is one of `street`, `junction`, `rule`, `area`, `project`, `milestone`, `presentation`,
+  `photo` and `standards`.
 - `work.key` is 1 to 200 characters long.
 - A `work` row is either deleted with no body, or not deleted with a body.
 - `shares.lookup` is 32 bytes long.
@@ -98,6 +98,7 @@ Later migrations changed the tables of earlier ones:
   and `shares_live`.
 - `0007_work_presentation_photo_kinds.sql` drops and adds `work_kind_check` again, with the kinds `presentation` and
   `photo`.
+- `0008_work_standards_kind.sql` drops and adds `work_kind_check` again, adding the kind `standards`.
 
 ## Keys and secrets
 
@@ -180,9 +181,10 @@ are described on [Data model: projects](./data-model-projects.md#every-key-the-b
 | `milestone`    | A milestone of `cityloom-milestones`                                                       | The milestone's id |
 | `presentation` | `cityloom-presentation`, the whole document                                                | `current`          |
 | `photo`        | A photo of the presentation: the server accepts the kind, the editor does not send one yet | The photo's id     |
+| `standards`    | `cityloom-project-standards`, the project's profile                                        | `current`          |
 | `project`      | The project's entry of `cityloom-projects`                                                 | The project's id   |
 
-- `key` is the wire key. For `street`, `junction`, `rule`, `area`, `milestone`, `presentation` and `photo`, a record of the first project, whose
+- `key` is the wire key. For `street`, `junction`, `rule`, `area`, `milestone`, `presentation`, `photo` and `standards`, a record of the first project, whose
   id is `first`, keeps its bare key, and a record of any other project has `<project>:<key>`
   (`crates/cityloom_editor/src/shared/project_id.rs`). A `project` record's key is the project's id itself, for every
   project. A key is 1 to 200 characters of letters, digits and `~_.:-` (`src/work.rs`, `valid_key`).

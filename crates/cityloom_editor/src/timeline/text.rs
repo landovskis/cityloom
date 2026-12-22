@@ -4,6 +4,9 @@
 use serde_json::Value;
 
 use crate::shared::i18n::{Args, I18n};
+use crate::shared::said::{Said, say};
+use crate::shared::units::Units;
+use crate::standards::per_project::ProfileTag;
 use crate::sync::model::Kind;
 use crate::timeline::model::{Milestone, Refused, Summary};
 use crate::timeline::work::{Aspect, How};
@@ -20,6 +23,14 @@ fn parts(stamp: &str) -> Option<(String, i64, i64, String)> {
     let known = year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) && (1..=12).contains(&month) && (1..=31).contains(&day);
     let clock = time.len() == 5 && time.as_bytes()[2] == b':';
     (known && clock).then(|| (year.to_string(), month, day, time.to_string()))
+}
+
+/// "Made under Québec (MTQ)": the profile a milestone was made under (tracked).
+pub fn made_under_text(i18n: &I18n, tag: &ProfileTag) -> String {
+    match tag.name() {
+        None => i18n.tr("timeline-made-under-builtin", &Args::new()),
+        Some(name) => say(i18n, Units::default(), &Said::new("timeline-made-under").with("name", name)),
+    }
 }
 
 /// When a milestone was made, in the page's language (tracked); empty where the time is not known.

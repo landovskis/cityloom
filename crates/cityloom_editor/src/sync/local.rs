@@ -23,6 +23,7 @@ use crate::restriction::store::RestrictionStore;
 use crate::shared::ports::Storage;
 use crate::shared::project_id::{FIRST, split_key, valid, wire_key};
 use crate::shared::scoped::ScopedStorage;
+use crate::standards::per_project;
 use crate::sync::model::{Id, Kind, valid_key};
 use crate::timeline::store::MilestoneStore;
 
@@ -52,7 +53,7 @@ fn section(kind: Kind) -> Option<&'static str> {
     match kind {
         Kind::Street => Some(STREETS),
         Kind::Junction => Some(JUNCTIONS),
-        Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo => None,
+        Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo | Kind::Standards => None,
     }
 }
 
@@ -63,6 +64,9 @@ fn usable_in(scoped: &Shared, kind: Kind) -> bool {
         Kind::Rule => RestrictionStore::new(scoped.clone()).is_usable(),
         Kind::Milestone => MilestoneStore::new(scoped.clone()).is_usable(),
         Kind::Presentation => PresentationStore::new(scoped.clone()).is_usable(),
+        // A damaged or newer profile document is never written over by the sync (the person's next choice replaces a
+        // damaged one).
+        Kind::Standards => per_project::read(&**scoped) != per_project::Read::Unreadable,
         // Photos are kept from Part B on: nothing of them can be damaged yet.
         Kind::Area | Kind::Project | Kind::Photo => true,
     }
@@ -115,6 +119,10 @@ pub fn read(storage: &Shared, id: &Id) -> Option<Value> {
         Kind::Milestone => MilestoneStore::new(storage.clone()).raw(key),
         Kind::Presentation => PresentationStore::new(storage.clone()).raw().filter(|_| key == RECORD),
         Kind::Area => storage.recall(AREA_KEY).filter(|q| Area::from_query(q).is_some()).map(|query| json!({ "query": query })),
+        Kind::Standards => match per_project::read(&**storage) {
+            per_project::Read::Kept(kept) => Some(per_project::document(&kept)),
+            _ => None,
+        },
         Kind::Project | Kind::Photo => None,
     }
 }
@@ -192,7 +200,7 @@ impl LegacyHold {
             Kind::Rule => !self.first_rules.contains(key) && self.rules.has(key),
             Kind::Area => !self.first_area && self.area,
             // Milestones began with projects: no document from before them holds any.
-            Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo => false,
+            Kind::Project | Kind::Milestone | Kind::Presentation | Kind::Photo | Kind::Standards => false,
         }
     }
 }
@@ -200,7 +208,9 @@ impl LegacyHold {
 /// Keeps `body` as the record. False where the kind's document is unusable (damaged or a newer build's: it is not
 /// written or replaced), the body is not what the kind holds (an area that is not an area) or storage refused. A record
 /// of a project the list does not hold adds a placeholder project, so it can be reached; the project's own record
-/// replaces the placeholder. A stale street or junction body (`edits::is_stale`) is not kept, and the write says yes.
+/// replaces the placeholder. A project's profile alone adds none: it is kept under the project's keys, in force once the
+/// project's own record arrives, and a project an older build deleted (its profile record left on the server) never
+/// comes back for it. A stale street or junction body (`edits::is_stale`) is not kept, and the write says yes.
 pub fn write(storage: &Shared, id: &Id, body: &Value) -> bool {
     let list = ProjectStore::new(storage.clone());
     if id.kind == Kind::Project {
@@ -218,16 +228,18 @@ pub fn write(storage: &Shared, id: &Id, body: &Value) -> bool {
     if !listed && !list.is_usable() {
         return false;
     }
-    write_in(&scoped(storage, project), id.kind, key, body) && (listed || list.ensure(project))
+    write_in(&scoped(storage, project), id.kind, key, body) && (listed || id.kind == Kind::Standards || list.ensure(project))
 }
 
-/// Whether this build can ever keep `body` as the record `id`. Not a photo (kept from Part B on), and not a
-/// presentation a newer build wrote or one in a shape this build cannot read. A write that fails for any other record,
-/// or for want of room, is a failure to try again.
+/// Whether this build can ever keep `body` as the record `id`. Not a photo (kept from Part B on), not a presentation a
+/// newer build wrote or one in a shape this build cannot read, and not a standards profile the pages could not read
+/// (a newer build's, or with figures this build refuses: checked as `per_project::parse` reads it). A write that fails
+/// for any other record, or for want of room, is a failure to try again.
 pub fn keeps(id: &Id, body: &Value) -> bool {
     match id.kind {
         Kind::Photo => false,
         Kind::Presentation => split_key(&id.key).1 == RECORD && PresentationStore::can_keep(body),
+        Kind::Standards => per_project::parse(body).is_some(),
         Kind::Street | Kind::Junction | Kind::Rule | Kind::Area | Kind::Project | Kind::Milestone => true,
     }
 }
@@ -258,6 +270,7 @@ fn write_in(storage: &Shared, kind: Kind, key: &str, body: &Value) -> bool {
             Some(query) if Area::from_query(query).is_some() => storage.remember(AREA_KEY, query),
             _ => false,
         },
+        Kind::Standards => usable_in(storage, kind) && per_project::parse(body).is_some() && storage.remember(per_project::KEY, &body.to_string()),
         // Part B keeps photos.
         Kind::Project | Kind::Photo => false,
     }
@@ -290,6 +303,10 @@ pub fn remove(storage: &Shared, id: &Id) -> bool {
             milestones.is_usable() && (!milestones.raw_ids().iter().any(|held| held == key) || milestones.remove_raw(key))
         }
         Kind::Presentation => key != RECORD || PresentationStore::new(storage.clone()).remove_raw(),
+        // Without its record the project is one from before (it follows the browser's choice).
+        Kind::Standards => {
+            usable_in(storage, id.kind) && (storage.recall(per_project::KEY).is_none_or(|t| t.is_empty()) || storage.remember(per_project::KEY, ""))
+        }
         // The chosen area is never removed; photos are not kept yet, so there is nothing to remove.
         Kind::Area | Kind::Project | Kind::Photo => true,
     }
@@ -379,6 +396,47 @@ mod tests {
         assert!(remove(&s, &first) && remove(&s, &other) && remove(&s, &other), "removing what is gone is done");
         assert_eq!((read(&s, &first), read(&s, &other)), (None, None));
         assert_eq!(memory.recall("cityloom-sync"), None, "reading and writing for the sync is not an edit");
+    }
+
+    #[test]
+    fn a_standards_record_is_listed_read_written_and_removed_in_its_project_without_marking() {
+        let (s, memory) = storage();
+        assert!(write(&s, &Id::new(Kind::Project, "p1"), &project_body("Plateau")));
+        let first = Id::new(Kind::Standards, "current");
+        let other = Id::new(Kind::Standards, "p1:current");
+        let shipped = json!({"version": 1, "profile": {"shipped": "qc-mtq"}});
+        let builtin = json!({"version": 1, "profile": "builtin"});
+        for (id, body) in [(&first, &shipped), (&other, &builtin)] {
+            assert!(write(&s, id, body), "{id:?}");
+            assert_eq!(read(&s, id).as_ref(), Some(body), "{id:?}");
+        }
+        assert!(memory.recall("cityloom-project-standards@first").is_some() && memory.recall("cityloom-project-standards@p1").is_some());
+        let mut listed: Vec<Id> = ids(&s).into_iter().filter(|id| id.kind == Kind::Standards).collect();
+        listed.sort();
+        assert_eq!(listed, [first.clone(), other.clone()]);
+        assert!(!write(&s, &other, &json!({"version": 1, "profile": "nothing"})), "a body that is no profile is not kept");
+        assert!(remove(&s, &first) && remove(&s, &other) && remove(&s, &other), "removing what is gone is done");
+        assert_eq!((read(&s, &first), read(&s, &other)), (None, None));
+        assert_eq!(memory.recall("cityloom-sync"), None, "reading and writing for the sync is not an edit");
+    }
+
+    #[test]
+    fn a_standards_record_before_its_project_creates_no_project() {
+        let (s, _) = storage();
+        let body = json!({"version": 1, "profile": {"shipped": "qc-mtq"}});
+        assert!(write(&s, &Id::new(Kind::Standards, "p9:current"), &body), "kept, waiting for its project");
+        assert!(ProjectStore::new(s.clone()).get("p9").is_none(), "no placeholder project is made for a profile");
+        assert!(write(&s, &Id::new(Kind::Project, "p9"), &project_body("Later")));
+        assert_eq!(read(&s, &Id::new(Kind::Standards, "p9:current")), Some(body));
+    }
+
+    #[test]
+    fn a_newer_standards_document_pauses_the_kind() {
+        let (s, memory) = storage();
+        memory.remember("cityloom-project-standards@first", r#"{"version":9,"profile":"later"}"#);
+        assert!(!usable(&s, Kind::Standards));
+        assert!(usable(&s, Kind::Street));
+        assert!(!write(&s, &Id::new(Kind::Standards, "current"), &json!({"version": 1, "profile": "builtin"})));
     }
 
     #[test]

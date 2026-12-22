@@ -374,9 +374,19 @@ test("each project's street reaches a clean device in its own project", async ({
   await expect.poll(async () => Object.keys(await projectEdits(page, verdun)).length).toBe(1);
   const [inFirst] = Object.keys(await projectEdits(page, "first"));
   const [inVerdun] = Object.keys(await projectEdits(page, verdun));
+  // A new project in Quebec starts on the Québec (MTQ) profile, a record of its own (CLM-113); the first project, from
+  // before, keeps none.
   await expect
     .poll(async () => await serverRecords(context))
-    .toEqual(["project/first", `project/${verdun}`, `street/${inFirst}`, `street/${verdun}:${inVerdun}`].sort());
+    .toEqual(
+      [
+        "project/first",
+        `project/${verdun}`,
+        `standards/${verdun}:current`,
+        `street/${inFirst}`,
+        `street/${verdun}:${inVerdun}`,
+      ].sort(),
+    );
 
   const tablet = await cleanBrowser(browser, baseURL!);
   await signInAtHome(tablet.page, tablet.context, baseURL!, sub);

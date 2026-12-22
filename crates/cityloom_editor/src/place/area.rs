@@ -18,6 +18,9 @@ pub struct Metro {
     pub id: &'static str,
     /// The message that names it (`place/i18n`).
     name: &'static str,
+    /// The province or territory it lies in (its postal abbreviation): which standards profile a new project in it
+    /// starts on (`standards::shipped::for_province`).
+    pub province: &'static str,
     /// What it covers, in degrees: an area whose centre lies in it belongs to it.
     south: f64,
     west: f64,
@@ -35,6 +38,7 @@ const METROS: &[Metro] = &[
     Metro {
         id: MONTREAL,
         name: "place-metro-montreal",
+        province: "QC",
         // the island and its surroundings, from Saint-Jérôme to Saint-Jean-sur-Richelieu
         south: 45.2,
         west: -74.3,
@@ -46,6 +50,7 @@ const METROS: &[Metro] = &[
     Metro {
         id: "toronto",
         name: "place-metro-toronto",
+        province: "ON",
         // from Orangeville and Milton to Ajax and Lake Simcoe
         south: 43.36,
         west: -80.16,
@@ -57,6 +62,7 @@ const METROS: &[Metro] = &[
     Metro {
         id: "vancouver",
         name: "place-metro-vancouver",
+        province: "BC",
         // from Bowen Island to Langley and Maple Ridge
         south: 49.0,
         west: -123.44,
