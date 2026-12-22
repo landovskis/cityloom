@@ -56,6 +56,13 @@ impl CityBinding {
         self.store.open().junction_editor_in(node, self.store.region(), scenario)
     }
 
+    /// The junction editor on this page's junction as it was imported: the Before its claims are made against. None
+    /// where this page's place is no junction, or one that cannot be drawn.
+    pub fn junction_editor_today(&self) -> Option<crate::junction::model::Junction> {
+        let Place::Junction(node) = self.place else { return None };
+        self.store.open().junction_editor_today(node, self.store.region())
+    }
+
     /// Writes a street as it now is back to the city, as scenario `scenario`'s design (`None`: the baseline, as
     /// `keep_street`). Why it was not kept: `Refused(Missing)` where the scenario is gone (deleted elsewhere), which is
     /// no fault of the storage; `NotKept` otherwise.
