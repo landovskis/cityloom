@@ -49,7 +49,7 @@ pub fn Tray(
                 <button
                     type="button"
                     role="tab"
-                    class="tab"
+                    class="tab-list__tab"
                     id=id
                     aria-controls=panel
                     aria-selected=if first { "true" } else { "false" }
@@ -76,7 +76,7 @@ pub fn Tray(
         <aside class="notes tray" id="notes" aria-label=move || label.get()>
             <div class="tray-handle">
                 <div class="fit-row">{slots}</div>
-                <div class="tabs" role="tablist" aria-label=move || sections_label.get()>
+                <div class="tab-list" role="tablist" aria-label=move || sections_label.get()>
                     {tabs}
                 </div>
                 <button

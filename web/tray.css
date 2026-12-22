@@ -21,8 +21,13 @@
 .tray .fit-row {
   justify-content: flex-start;
 }
-.tray .tabs {
+.tray .tab-list {
   flex: 1 1 auto;
+}
+.tray .tab-list__tab {
+  flex: 1 1 auto;
+  padding-inline: 8px;
+  white-space: nowrap;
 }
 .tray-toggle {
   display: inline-flex;

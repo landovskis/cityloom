@@ -502,11 +502,6 @@ pub trait Page {
     fn origin(&self) -> String {
         String::new()
     }
-    /// Puts `text` on the clipboard; `done` hears whether the browser took it.
-    fn copy_text(&self, text: &str, done: Box<dyn FnOnce(bool)>) {
-        let _ = text;
-        done(false);
-    }
 }
 
 /// What the map tells the page.
@@ -1013,21 +1008,11 @@ pub struct FakePage {
     pub lang: RefCell<String>,
     pub path: RefCell<String>,
     pub fragment: RefCell<Option<String>>,
-    /// What the clipboard was given, and whether it takes it (it does unless a test says not).
-    pub copied: RefCell<Vec<String>>,
-    pub clipboard_refuses: std::cell::Cell<bool>,
 }
 
 impl Default for FakePage {
     fn default() -> Self {
-        FakePage {
-            languages: RefCell::new(Vec::new()),
-            lang: RefCell::new(String::new()),
-            path: RefCell::new("/".into()),
-            fragment: RefCell::new(None),
-            copied: RefCell::new(Vec::new()),
-            clipboard_refuses: std::cell::Cell::new(false),
-        }
+        FakePage { languages: RefCell::new(Vec::new()), lang: RefCell::new(String::new()), path: RefCell::new("/".into()), fragment: RefCell::new(None) }
     }
 }
 
@@ -1056,13 +1041,6 @@ impl Page for FakePage {
     }
     fn origin(&self) -> String {
         FAKE_ORIGIN.to_string()
-    }
-    fn copy_text(&self, text: &str, done: Box<dyn FnOnce(bool)>) {
-        let taken = !self.clipboard_refuses.get();
-        if taken {
-            self.copied.borrow_mut().push(text.to_string());
-        }
-        done(taken);
     }
 }
 
@@ -1795,20 +1773,12 @@ mod map_tests {
     }
 
     #[test]
-    fn a_fake_page_tells_its_fragment_and_origin_and_keeps_what_was_copied() {
+    fn a_fake_page_tells_its_fragment_and_origin() {
         let page = FakePage::default();
         assert_eq!((page.hash(), page.origin()), (String::new(), FAKE_ORIGIN.to_string()));
         *page.fragment.borrow_mut() = Some("tok".into());
         assert_eq!(page.hash(), "tok");
         assert_eq!(page.take_fragment(), None, "not the account's: left where it is");
-        let took = Rc::new(std::cell::Cell::new(None));
-        let t = took.clone();
-        page.copy_text("link", Box::new(move |ok| t.set(Some(ok))));
-        assert_eq!((took.get(), page.copied.borrow().clone()), (Some(true), vec!["link".to_string()]));
-        page.clipboard_refuses.set(true);
-        let t = took.clone();
-        page.copy_text("again", Box::new(move |ok| t.set(Some(ok))));
-        assert_eq!((took.get(), page.copied.borrow().len()), (Some(false), 1));
     }
 
     #[test]

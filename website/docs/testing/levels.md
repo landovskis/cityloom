@@ -128,7 +128,7 @@ The guards are tests about the code itself. They run with the host tests.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
   roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`.
 - **`ui_guard.rs`** fails when a slice draws its own radio group, stepper or headed section of the details instead of
-  `cityloom_ui`'s, or its own question instead of the design system's.
+  `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
 - **`atlas_contract.rs`** holds the Atlas table (`shared::atlas::MEASURES`) as a contract: every measure it lists is
   built, nothing else is, and every measure is named in both languages.
 - **`shared/contrast.rs`** measures the colour tokens of the CSS against WCAG 1.4.3 (text) and 1.4.11 (the rest).

@@ -10,7 +10,7 @@ cityloom_ui = { path = "../cityloom_ui" }
 # The Forge design system's CityLoom brand, at a release: the pages draw its `Loader`, and a test holds the copies in
 # `web/design-system/` to it (`shared::contrast`; `scripts/sync-design-system.sh` makes them). Renamed, since the editor has a
 # `cityloom_ui` of its own.
-design_system_cityloom = { package = "cityloom_ui", git = "https://github.com/landovskis/design-system", tag = "v0.3.0" }
+design_system_cityloom = { package = "cityloom_ui", git = "https://github.com/landovskis/design-system", tag = "v0.4.0" }
 any_spawner = { version = "0.3.0", features = ["wasm-bindgen"] }
 js-sys = "0.3.107"
 leptos = { version = "0.8.23", features = ["csr"] }

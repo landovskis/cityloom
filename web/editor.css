@@ -11,10 +11,6 @@
 .site-header .site-nav {
   justify-self: start;
 }
-.tab {
-  white-space: nowrap;
-  padding-inline: 8px;
-}
 .panel-body {
   padding: 14px 20px 18px;
   /* a row never ends in a hard cut: the scroller fades out into the bottom padding */
@@ -2719,9 +2715,6 @@ svg pattern circle {
 
 /* ---- notes ------------------------------------------------------------------- */
 
-.notes .tabs {
-  margin: 0 0 4px;
-}
 .tab-n {
   margin-left: 6px;
   padding: 0 6px;
@@ -3121,6 +3114,8 @@ svg pattern circle {
   left: 8px;
   top: 8px;
   width: min(720px, calc(100vw - 16px));
+  max-width: none;
+  padding: 14px;
   max-height: calc(100vh - 16px);
   overflow-y: auto;
 }
@@ -3154,40 +3149,7 @@ svg pattern circle {
 .add-topics {
   position: sticky;
   top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-.add-topic {
-  min-height: 32px;
-  padding: 6px 12px 6px 9px;
-  border: 0;
-  border-inline-start: 3px solid transparent;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--ink);
-  font-size: 14px;
-  text-align: start;
   white-space: nowrap;
-  cursor: pointer;
-}
-.add-topic:hover {
-  background: var(--fill);
-}
-/* The chosen topic: bold, filled and a bar on its leading edge, not colour alone (shared/contrast.rs). */
-.add-topic[aria-selected="true"] {
-  border-inline-start-color: var(--accent);
-  background: var(--fill);
-  color: var(--ink);
-  font-weight: 700;
-}
-@media (forced-colors: active) {
-  .add-topic {
-    border-inline-start-color: Canvas;
-  }
-  .add-topic[aria-selected="true"] {
-    border-inline-start-color: Highlight;
-  }
 }
 .add-menu .hint {
   padding: 0 0 4px;
@@ -3280,11 +3242,10 @@ svg pattern circle {
   }
   .add-topics {
     position: static;
-    flex-direction: row;
+    flex-wrap: nowrap;
     overflow-x: auto;
-    padding-bottom: 4px;
   }
-  .add-topic {
+  .add-topics .tab-list__tab {
     flex: none;
   }
 }
@@ -3358,7 +3319,6 @@ svg pattern circle {
   align-content: start;
   min-width: 0;
 }
-.transform-groups,
 .transform-list {
   gap: 2px;
 }
@@ -3367,8 +3327,7 @@ svg pattern circle {
 .transform-pair {
   gap: 8px;
 }
-/* A group's tab and a choice: the open or chosen one is washed, with the accent's bar at its start. */
-.transform-tab,
+/* A choice: the chosen one is washed, with the accent's bar at its start. */
 .transform-item {
   min-height: 40px;
   padding: 6px 10px;
@@ -3381,24 +3340,23 @@ svg pattern circle {
   text-align: start;
   cursor: pointer;
 }
-.transform-tab {
-  display: flex;
-  align-items: baseline;
+.transform-groups {
+  align-self: start;
+}
+/* A group's tab: its name, and at its end how many choices it has. */
+.transform-groups .transform-tab {
   justify-content: space-between;
   gap: 8px;
-  font-size: 14px;
-  font-weight: 600;
+  text-align: start;
 }
 .transform-tab .count {
   color: var(--ink-2);
   font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
-.transform-tab:hover,
 .transform-item:hover {
   background: var(--fill);
 }
-.transform-tab[aria-selected="true"],
 .transform-item[aria-selected="true"] {
   border-inline-start-color: var(--accent);
   background: var(--accent-wash);
@@ -3503,7 +3461,6 @@ svg pattern circle {
   }
 }
 @media (forced-colors: active) {
-  .transform-tab[aria-selected="true"],
   .transform-item[aria-selected="true"] {
     border-inline-start-color: Highlight;
   }
@@ -3514,9 +3471,7 @@ svg pattern circle {
 @media (any-pointer: coarse) {
   /* The toggle is 44px tall here, not the 32px the row above is sized for: it gives up 6px each side, not 3. */
   .add-item,
-  .add-topic,
   .add-search,
-  .transform-tab,
   .transform-item,
   .check,
   .fit-checks {
@@ -3747,25 +3702,35 @@ svg pattern circle {
 .act-field > .insp-range {
   margin: 0;
 }
-.calls-table {
-  max-width: 100%;
-  overflow-x: auto;
+.data-table {
   margin-top: 8px;
+  font-size: 14px;
+}
+/* The details panel is narrow, and all but the names are figures or short answers, set at the end of their column. */
+.data-table :is(th, td) {
+  padding: 6px 8px;
+}
+.data-table :is(th, td):not(:first-child) {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.data-table td.bad {
+  color: var(--warn);
+  font-weight: 600;
 }
 /* A crossing's name keeps a few words a line; the box scrolls sideways instead (it is a focusable region), and the
    names' column (with its heading) stays at the left edge on the panel's own background, in either theme. */
-.calls-table th[scope="row"] {
+.data-table th[scope="row"] {
   min-width: 9em;
 }
-.calls-table th:first-child {
+.data-table th:first-child {
   position: sticky;
   left: 0;
   z-index: 1;
   background: var(--panel);
 }
-.calls-table caption {
-  padding-bottom: 4px;
-  text-align: start;
+.data-table caption:not(.visually-hidden) {
+  padding: 6px 8px;
   font-size: 13px;
   font-weight: 600;
 }
@@ -3831,7 +3796,7 @@ svg pattern circle {
   color: var(--ink-2);
   cursor: default;
 }
-.plan-schedule select,
+.data-table select,
 .period-add select {
   width: auto;
   max-width: 100%;

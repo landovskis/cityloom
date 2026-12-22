@@ -158,7 +158,7 @@ for (const p of PAGES) {
         await page.keyboard.press("ArrowLeft");
         await expect(first).toHaveAttribute("aria-selected", "true");
         await page.keyboard.press("End");
-        await expect(page.locator(".notes .tab").last()).toHaveAttribute("aria-selected", "true");
+        await expect(page.locator(".notes [role=tab]").last()).toHaveAttribute("aria-selected", "true");
       });
     }
   });

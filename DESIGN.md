@@ -319,6 +319,8 @@ The page is a stack of layers: the drawing at the back, floating cards on top. A
 
 **Telling and asking.** A notice, an empty list's sentence and the question asked before something is deleted or replaced are the design system's (`Notice`, `EmptyState`, `Confirm`): blue wash for information, amber wash for a warning or a question, red wash for a failure, always in ink text. The safe answer comes first and has the focus; Escape answers no.
 
+**Tabs, tables and menus.** Tabs (the notes, the topics of Add a piece, the groups of Transform), the tables that scroll in the details and the menus of the bar look as the design system draws them (`.tab-list`, `.data-table`, `.menu-button__panel`): the chosen tab is a raised pill with accent text on the fill, a table sits in a hairline box, and a menu's commands are full-width rows.
+
 **Waiting.** Where a page waits on data (the streets of the area, the account, a shared design being opened) it shows the design system's loader (`Loader`, `.loader`): a route finding its way through city blocks, with the wait said in words under it. The one over a page (`.city-loading`) appears only after 0.3s.
 
 **Editors (street and intersection).** A three-part arrangement under the bar: a left details card (300px), a right Notes card (340px, tabs), and a centre column between them. The centre column is a vertical stack with 12px gaps: a **stage head** (title card plus tool strip), the **plate** (the drawing on a white 16px card), the status chip, and for junctions two **tray** cards. Under 1360px wide the Notes card starts closed (the person can open it); under 900px every card stacks below the drawing and the bar wraps to a second and third row.

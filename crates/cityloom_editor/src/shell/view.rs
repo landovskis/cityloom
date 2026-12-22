@@ -110,7 +110,7 @@ fn focus_after_notice() {
 /// Binds the page's shell markup to a view-model made for `target`. `details_word`
 /// is the message that names what the details panel holds on this page.
 pub fn mount(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, notes: NotesAtStart) {
-    let tabs = all(".notes .tab").iter().map(|t| t.id()).collect();
+    let tabs = all(".notes [role=tab]").iter().map(|t| t.id()).collect();
     let dark = leptos::prelude::window().match_media("(prefers-color-scheme: dark)").ok().flatten();
     // An editor has too little room for its notes beside the drawing below this width.
     let roomy = leptos::prelude::window().match_media("(min-width: 1360px)").ok().flatten().is_none_or(|m| m.matches());
@@ -558,7 +558,7 @@ fn bind_sidebars(vm: &Rc<ShellVm>) {
 }
 
 fn bind_tabs(vm: &Rc<ShellVm>) {
-    for t in all(".notes .tab") {
+    for t in all(".notes [role=tab]") {
         let (v, id) = (vm.clone(), t.id());
         listen(&t, "click", move |_: MouseEvent| v.show_tab(&id));
         let (v, id) = (vm.clone(), t.id());

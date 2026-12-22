@@ -65,6 +65,14 @@ test("a project shared by a signed-in person opens read-only, rules and all, for
   const streets = await design(page);
   const link = await share(page);
   await expect(page.locator(".share-row .form-field__hint").first()).toHaveText(/^Works until /);
+  // Copying puts the link on the clipboard and says so beside the button.
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page
+    .locator(".share-row")
+    .getByRole("button", { name: /^Copy link/ })
+    .click();
+  await expect(page.locator(".share-row .copy-button__outcome")).toHaveText("Link copied.");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
 
   const other = await anotherBrowser(browser, baseURL!);
   // The link's secret goes to the server in a header only: no address the page fetches holds it (the page's own

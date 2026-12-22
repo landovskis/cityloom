@@ -756,10 +756,10 @@ fn the_plan_marks_each_crossing_on_call_or_on_recall_and_shows_its_bounds_as_pla
         let labelled = format!(r#"aria-labelledby="{caption}""#);
         let at = calls.find(&labelled).unwrap_or_else(|| panic!("{caption}: {calls}"));
         let tag = &calls[calls[..at].rfind("<div").unwrap()..at + calls[at..].find('>').unwrap()];
-        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="calls-table""#] {
+        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="data-table""#] {
             assert!(tag.contains(attr), "{caption} {attr}: {tag}");
         }
-        assert!(calls.contains(&format!(r#"<caption id="{caption}">"#)), "{caption}: {calls}");
+        assert!(calls.contains(&format!(r#"<caption id="{caption}""#)), "{caption}: {calls}");
     }
     assert!(calls.contains(r#"id="calls-rows""#) && calls.contains("Every call, one row each (12)"), "{calls}");
     let rows = &calls[calls.find(r#"id="calls-rows""#).unwrap()..];
@@ -4537,7 +4537,7 @@ fn the_plan_offers_each_street_with_a_phase_recall_or_actuated_and_shows_the_pla
         let labelled = format!(r#"aria-labelledby="{caption}""#);
         let at = act.find(&labelled).unwrap_or_else(|| panic!("{caption}: {act}"));
         let tag = &act[act[..at].rfind("<div").unwrap()..at + act[at..].find('>').unwrap()];
-        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="calls-table""#] {
+        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="data-table""#] {
             assert!(tag.contains(attr), "{caption} {attr}: {tag}");
         }
     }
@@ -4726,7 +4726,7 @@ fn the_plan_offers_each_bike_movement_it_runs_recall_or_on_detection_named_by_it
         let labelled = format!(r#"aria-labelledby="{caption}""#);
         let at = bikes.find(&labelled).unwrap_or_else(|| panic!("{caption}: {bikes}"));
         let tag = &bikes[bikes[..at].rfind("<div").unwrap()..at + bikes[at..].find('>').unwrap()];
-        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="calls-table""#] {
+        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="data-table""#] {
             assert!(tag.contains(attr), "{caption} {attr}: {tag}");
         }
     }
@@ -4886,7 +4886,7 @@ fn the_plan_offers_each_street_with_transit_no_priority_an_early_green_an_extens
         let labelled = format!(r#"aria-labelledby="{caption}""#);
         let at = t.find(&labelled).unwrap_or_else(|| panic!("{caption}: {t}"));
         let tag = &t[t[..at].rfind("<div").unwrap()..at + t[at..].find('>').unwrap()];
-        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="calls-table""#] {
+        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="data-table""#] {
             assert!(tag.contains(attr), "{caption} {attr}: {tag}");
         }
     }
@@ -5086,7 +5086,7 @@ fn the_plan_offers_each_street_with_a_phase_pre_emption_off_or_on_with_its_trigg
         let labelled = format!(r#"aria-labelledby="{caption}""#);
         let at = p.find(&labelled).unwrap_or_else(|| panic!("{caption}: {p}"));
         let tag = &p[p[..at].rfind("<div").unwrap()..at + p[at..].find('>').unwrap()];
-        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="calls-table""#] {
+        for attr in [r#"role="region""#, r#"tabindex="0""#, r#"class="data-table""#] {
             assert!(tag.contains(attr), "{caption} {attr}: {tag}");
         }
     }
@@ -5257,7 +5257,7 @@ fn the_plan_level_opens_on_the_time_of_day_plans_with_the_default_shown_and_sche
     assert!(p.contains(r#"<label for="plan-new-name">Name of a new plan</label>"#) && p.contains(r#"id="plan-add""#), "{p}");
     assert!(p.contains("Up to 8 plans with the default, names of up to 40 characters, up to 12 periods a day"), "{p}");
     for (day, caption) in [("weekday", "Weekdays (Monday to Friday)"), ("saturday", "Saturday"), ("sunday", "Sunday")] {
-        assert!(p.contains(&format!(r#"<caption id="schedule-{day}-caption">{caption}</caption>"#)), "{day}: {p}");
+        assert!(p.contains(&format!(r#"<caption id="schedule-{day}-caption" class="">{caption}</caption>"#)), "{day}: {p}");
         assert!(p.contains(&format!(r#"role="region" tabindex="0" aria-labelledby="schedule-{day}-caption""#)), "{day}: {p}");
         assert!(select_of(p, &format!("period-plan-{day}-0")).contains("Default plan"), "{day}");
         assert!(p.contains(&format!(r#"id="period-new-start-{day}""#)) && p.contains(&format!(r#"id="period-add-{day}""#)), "{day}");

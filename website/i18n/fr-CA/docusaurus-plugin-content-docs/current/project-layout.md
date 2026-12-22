@@ -104,8 +104,8 @@ trouvent au sommet de `src/` :
 - `layout_guard.rs` : un test qui échoue quand un fichier est laissé à la racine de `street/`, `junction/` ou
   `map/` au lieu d’être dans l’une de ses couches.
 - `ui_guard.rs` : un test qui échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et
-  moins ou une section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question au lieu
-  d’utiliser celle du système de design.
+  moins ou une section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des
+  onglets ou un tableau à défilement au lieu d’utiliser ceux du système de design.
 - `atlas_contract.rs` : un test qui garde accordés ce qui est construit et la liste des mesures du tableau Atlas.
 
 ## `web/`
@@ -132,7 +132,7 @@ Les autres fichiers :
   hors de `v/<build>/`.
 - `city.js` : lit, dans l’adresse d’une page, le lieu pour lequel elle a été ouverte (`?street=7`, `?junction=3`).
 - `report.js` : charge le générateur de PDF et ses polices la première fois qu’un rapport est demandé.
-- `design-system/` : ce que les pages chargent du [système de design](https://github.com/landovskis/design-system), copié à la version que `design_system_cityloom` fixe dans `crates/cityloom_editor/Cargo.toml` : `forge.css` (l’en-tête de site, l’indicateur de chargement, les champs de formulaire, les avis, les états vides et les questions communs), `cityloom.css` et `cityloom-editor.css` (la marque CityLoom : les jetons de couleur, clairs et sombres, les ombres, les rayons et les dimensions de mise en page) et `fonts/` (Overpass et Overpass Mono, avec leurs licences). Chaque page pose `data-brand="cityloom"` sur `<html>` et charge `fonts/cityloom.css`, `forge.css` et `cityloom.css`, dans cet ordre, avant `app.css` ; les pages de rue, de jonction et de comparaison chargent `cityloom-editor.css` (les jetons propres aux éditeurs) entre `app.css` et `editor.css`. `scripts/sync-design-system.sh` les met tous à jour.
+- `design-system/` : ce que les pages chargent du [système de design](https://github.com/landovskis/design-system), copié à la version que `design_system_cityloom` fixe dans `crates/cityloom_editor/Cargo.toml` : `forge.css` (l’en-tête de site, l’indicateur de chargement, les champs de formulaire, les avis, les états vides, les questions, les onglets, les tableaux à défilement, les menus et le bouton de copie communs), `cityloom.css` et `cityloom-editor.css` (la marque CityLoom : les jetons de couleur, clairs et sombres, les ombres, les rayons et les dimensions de mise en page) et `fonts/` (Overpass et Overpass Mono, avec leurs licences). Chaque page pose `data-brand="cityloom"` sur `<html>` et charge `fonts/cityloom.css`, `forge.css` et `cityloom.css`, dans cet ordre, avant `app.css` ; les pages de rue, de jonction et de comparaison chargent `cityloom-editor.css` (les jetons propres aux éditeurs) entre `app.css` et `editor.css`. `scripts/sync-design-system.sh` les met tous à jour.
 - `app.css` (toutes les pages), `editor.css` (les éditeurs de rue et de jonction), `home.css` (l’accueil et À propos), et
   `about.css`, `account.css`, `compare.css` et `timeline.css` pour leurs pages. La page de la carte utilise la feuille de style de
   MapLibre, dans `vendor/`.

@@ -121,6 +121,17 @@ mod tests {
     }
 
     #[test]
+    fn every_tab_and_scrolling_table_is_the_design_system_s() {
+        let code = code();
+        // Tabs that carry a count or a badge are our own markup, under the design system's class.
+        for (path, text) in &code {
+            assert_eq!(text.matches(r#"role="tab""#).count(), text.matches(r#"class="tab-list__tab"#).count(), "{path}: a tab is a .tab-list__tab");
+        }
+        assert_eq!(holding(&code, r#"class="data-table""#), Vec::<&str>::new(), "use design_system_cityloom's DataTable");
+        assert_eq!(without(&code, "DataTable", &[JUNCTION]), Vec::<&str>::new());
+    }
+
+    #[test]
     fn every_tray_is_the_ui_crate_s() {
         let code = code();
         for own in [r#"class="tray-toggle""#, r#"class="tray-handle""#, r#"class="tray-body""#] {

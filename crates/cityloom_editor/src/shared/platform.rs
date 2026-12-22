@@ -573,30 +573,6 @@ impl Page for BrowserPage {
         #[cfg(not(target_arch = "wasm32"))]
         String::new()
     }
-
-    fn copy_text(&self, text: &str, done: Box<dyn FnOnce(bool)>) {
-        #[cfg(target_arch = "wasm32")]
-        {
-            // `navigator.clipboard.writeText`, reached by name: it needs no web-sys feature, and a browser without it
-            // (or a page not allowed it) answers no.
-            let navigator: wasm_bindgen::JsValue = leptos::prelude::window().navigator().into();
-            let clipboard = js_sys::Reflect::get(&navigator, &"clipboard".into()).ok().filter(|c| !c.is_undefined() && !c.is_null());
-            let write = clipboard.as_ref().and_then(|c| js_sys::Reflect::get(c, &"writeText".into()).ok()).and_then(|f| f.dyn_into::<js_sys::Function>().ok());
-            let promise = match (clipboard, write) {
-                (Some(clipboard), Some(write)) => write.call1(&clipboard, &text.into()).ok().and_then(|p| p.dyn_into::<js_sys::Promise>().ok()),
-                _ => None,
-            };
-            match promise {
-                Some(promise) => wasm_bindgen_futures::spawn_local(async move { done(wasm_bindgen_futures::JsFuture::from(promise).await.is_ok()) }),
-                None => done(false),
-            }
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let _ = text;
-            done(false);
-        }
-    }
 }
 
 #[wasm_bindgen]

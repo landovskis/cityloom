@@ -142,8 +142,8 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
   racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`.
 - **`ui_guard.rs`** échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et moins ou une
-  section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question au lieu d’utiliser celle
-  du système de design.
+  section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des onglets ou un
+  tableau à défilement au lieu d’utiliser ceux du système de design.
 - **`atlas_contract.rs`** tient le tableau Atlas (`shared::atlas::MEASURES`) pour un contrat : chaque mesure qu’il
   énumère est construite, rien d’autre ne l’est, et chaque mesure est nommée dans les deux langues.
 - **`shared/contrast.rs`** mesure les jetons de couleur du CSS selon les critères 1.4.3 (texte) et 1.4.11 (le reste)

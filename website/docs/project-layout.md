@@ -100,7 +100,7 @@ slices, `street/`, `junction/` and `map/`, each layer has a folder of its own: `
 - `layout_guard.rs`: a test that fails when a file is left at the root of `street/`, `junction/` or `map/` instead of in
   one of its layers.
 - `ui_guard.rs`: a test that fails when a slice draws its own radio group, stepper or headed section of the details
-  instead of `cityloom_ui`'s, or its own question instead of the design system's.
+  instead of `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
 - `atlas_contract.rs`: a test that keeps what is built and the Atlas table's list of measures in step.
 
 ## `web/`
@@ -125,7 +125,7 @@ The page scripts are start-up glue: they load the WebAssembly module and call it
 - `boot.js`: the message shown when a page's code cannot be loaded or started. It is the one script outside `v/<build>/`.
 - `city.js`: reads which place a page was opened for from its address (`?street=7`, `?junction=3`).
 - `report.js`: loads the PDF writer and its fonts the first time a report is asked for.
-- `design-system/`: what the pages load of the [design system](https://github.com/landovskis/design-system), vendored at the release `design_system_cityloom` pins in `crates/cityloom_editor/Cargo.toml`: `forge.css` (the shared site header, loader, form fields, notices, empty states and questions), `cityloom.css` and `cityloom-editor.css` (the CityLoom brand: the colour tokens, light and dark, the shadows, radii and layout sizes) and `fonts/` (Overpass and Overpass Mono, with their licences). Every page sets `data-brand="cityloom"` on `<html>` and loads `fonts/cityloom.css`, `forge.css` and `cityloom.css`, in that order, before `app.css`; the street, junction and comparison pages load `cityloom-editor.css` (the editors' own tokens) between `app.css` and `editor.css`. `scripts/sync-design-system.sh` updates them all.
+- `design-system/`: what the pages load of the [design system](https://github.com/landovskis/design-system), vendored at the release `design_system_cityloom` pins in `crates/cityloom_editor/Cargo.toml`: `forge.css` (the shared site header, loader, form fields, notices, empty states, questions, tabs, scrolling tables, menus and copy button), `cityloom.css` and `cityloom-editor.css` (the CityLoom brand: the colour tokens, light and dark, the shadows, radii and layout sizes) and `fonts/` (Overpass and Overpass Mono, with their licences). Every page sets `data-brand="cityloom"` on `<html>` and loads `fonts/cityloom.css`, `forge.css` and `cityloom.css`, in that order, before `app.css`; the street, junction and comparison pages load `cityloom-editor.css` (the editors' own tokens) between `app.css` and `editor.css`. `scripts/sync-design-system.sh` updates them all.
 - `app.css` (every page), `editor.css` (the street and junction editors), `home.css` (home and About), and
   `about.css`, `account.css`, `compare.css` and `timeline.css` for their pages. The map page uses MapLibre's stylesheet from
   `vendor/`.

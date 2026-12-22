@@ -563,7 +563,7 @@ fn the_tray_is_the_notes_with_a_handle_of_status_tabs_and_toggle_over_a_body_of_
     }
     assert!(handle.contains(r#"aria-label="Notes sections""#), "{handle}");
     let one = crate::shared::testing::button_tag(&h, "t-one");
-    has_all(&one, &[r#"role="tab""#, r#"class="tab""#, r#"aria-controls="p-one""#, r#"aria-selected="true""#]);
+    has_all(&one, &[r#"role="tab""#, r#"class="tab-list__tab""#, r#"aria-controls="p-one""#, r#"aria-selected="true""#]);
     assert!(!one.contains("tabindex"), "the first tab is chosen and in the tab order: {one}");
     let two = crate::shared::testing::button_tag(&h, "t-two");
     has_all(&two, &[r#"aria-controls="p-two""#, r#"aria-selected="false""#, r#"tabindex="-1""#]);

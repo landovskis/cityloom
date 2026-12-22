@@ -140,7 +140,7 @@ fn tabs_markup(w: SheetWatch, choices: &TransformChoices, state: RwSignal<Dialog
                     type="button"
                     role="tab"
                     id=format!("transform-tab-{}", group_id(g))
-                    class="transform-tab"
+                    class="tab-list__tab transform-tab"
                     aria-selected=move || selected().to_string()
                     aria-controls="transform-panel"
                     tabindex=move || if selected() { "0" } else { "-1" }
@@ -484,7 +484,7 @@ pub fn TransformDialog(vm: Rc<StreetVm>) -> impl IntoView {
             <div class="transform-body">
                 <div
                     id="transform-groups"
-                    class="transform-groups"
+                    class="tab-list tab-list--vertical transform-groups"
                     role="tablist"
                     aria-orientation="vertical"
                     aria-labelledby="transform-dialog-h"

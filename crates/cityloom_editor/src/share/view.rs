@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Loader, Notice, NoticeTone, TextInput};
+use design_system_cityloom::{Confirm, ConfirmActions, CopyButton, EmptyState, FormField, Loader, Notice, NoticeTone, TextInput};
 use leptos::prelude::*;
 
 use crate::share::vm::{Account, LinkRow, OpenVm, Opening, ShareVm};
@@ -72,7 +72,8 @@ fn delete_question(vm: Vm) -> impl IntoView {
 /// One link made here: the link itself, to select or copy, until when it works, and its two buttons.
 fn link_view(vm: Vm, row: LinkRow) -> impl IntoView {
     let (field_name, link, expiry) = (row.field_name.clone(), row.link.clone(), row.expiry.clone());
-    let (copy_token, delete_token, here) = (row.token.clone(), row.token.clone(), row.token.clone());
+    let (delete_token, here) = (row.token.clone(), row.token.clone());
+    let copy_name: Signal<String> = row.copy_name.clone().into();
     view! {
         <li class="share-row" class:share-expired=row.expired>
             <FormField id=part("link", &row.token) label=words(vm, "share-link-label") hint=expiry>
@@ -89,16 +90,19 @@ fn link_view(vm: Vm, row: LinkRow) -> impl IntoView {
                 />
             </FormField>
             <div class="share-buttons">
-                <button
-                    type="button"
-                    class="btn"
-                    id=part("copy", &row.token)
-                    aria-label=row.copy_name.clone()
-                    disabled=row.expired
-                    on:click=move |_| vm.with_value(|v| v.copy(&copy_token))
-                >
-                    {move || word(vm, "share-copy")}
-                </button>
+                // A link that no longer works is not worth copying.
+                {(!row.expired)
+                    .then(|| {
+                        view! {
+                            <CopyButton
+                                text=row.link.clone()
+                                label=words(vm, "share-copy")
+                                copied=words(vm, "share-copied")
+                                failed=words(vm, "share-copy-failed")
+                                name=copy_name
+                            />
+                        }
+                    })}
                 <button
                     type="button"
                     class="btn danger"

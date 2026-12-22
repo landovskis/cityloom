@@ -443,17 +443,21 @@ mod tests {
     }
 
     #[test]
-    fn the_add_menu_s_chosen_topic_is_bold_ink_on_the_fill_with_an_accent_bar_in_both_themes() {
-        let (app, editor) = (app_css(), editor_css());
+    fn a_tab_reads_on_its_track_and_the_chosen_one_on_its_own_ground_in_both_themes() {
+        let app = app_css();
         let pick = |t: &(Option<String>, Option<String>), i: usize| if i == 0 { t.0.clone() } else { t.1.clone() }.unwrap();
-        // Marked by more than colour: bold, a fill and a bar on its leading edge.
-        let chosen = rule(editor, ".add-topic[aria-selected=\"true\"]");
-        assert!(chosen.contains("font-weight: 700;") && chosen.contains("background: var(--fill);") && chosen.contains("var(--accent)"), "{chosen}");
-        assert!(chosen.contains("color: var(--ink);"), "{chosen}");
+        // The design system's tabs under CityLoom's tokens (the notes, the add menu's topics, the Transform groups).
+        for (token, value) in
+            [("--tabs-bg", "var(--fill)"), ("--tab-color", "var(--ink-2)"), ("--tab-current", "var(--accent)"), ("--tab-current-bg", "var(--panel)")]
+        {
+            assert!(app.contains(&format!("{token}: {value};")), "{token}");
+        }
         for (theme, i) in [("light", 0), ("dark", 1)] {
-            let (ink, accent, fill) = (pick(&token(app, "ink"), i), pick(&token(app, "accent"), i), pick(&token(app, "fill"), i));
-            assert!(contrast(&ink, &fill) >= 4.5, "ink on the fill {theme}: {:.2}", contrast(&ink, &fill));
-            assert!(contrast(&accent, &fill) >= 3.0, "the bar on the fill {theme}: {:.2}", contrast(&accent, &fill));
+            for (ink, ground) in [("ink-2", "fill"), ("accent", "panel"), ("ink-2", "panel")] {
+                let (ink_colour, ground_colour) = (pick(&token(app, ink), i), pick(&token(app, ground), i));
+                let ratio = contrast(&ink_colour, &ground_colour);
+                assert!(ratio >= 4.5, "{ink} on {ground} {theme}: {ratio:.2}");
+            }
         }
     }
 

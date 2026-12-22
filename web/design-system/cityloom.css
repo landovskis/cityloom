@@ -209,6 +209,24 @@
   --notice-warning-line: var(--warn-line);
 }
 
+/* The shared tabs and menu (forge.css), CityLoom's way: a fill well of flat segments, the chosen one white with a Soft
+   shadow and no underline; the menu a Float card with no border. */
+:root[data-brand='cityloom'] {
+  --tabs-bg: var(--fill);
+  --tabs-line: transparent;
+  --tabs-pad: 3px;
+  --tabs-gap: 2px;
+  --tabs-radius: var(--r-ctl);
+  --tab-radius: 9px;
+  --tab-color: var(--ink-2);
+  --tab-current: var(--accent);
+  --tab-current-bg: var(--panel);
+  --tab-current-edge: transparent;
+  --tab-current-shadow: var(--shadow-soft);
+  --menu-line: transparent;
+  --menu-shadow: var(--shadow);
+}
+
 /* The shared loader (forge.css), CityLoom's way: a route finding its way through the blocks of a street plan. Blue only:
    amber means trouble here and green a pass. A design guess, not from the app. */
 :root[data-brand='cityloom'] {
@@ -263,9 +281,6 @@
 .cl-pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font: 600 12px/1.45 var(--font); background: var(--accent-wash); color: var(--accent); }
 .cl-pill--warn { background: var(--warn-wash); color: var(--warn); }
 .cl-pill--ok { background: var(--ok-wash); color: var(--ok); }
-.cl-tabs { display: inline-flex; gap: 2px; padding: 3px; background: var(--fill); border-radius: var(--r-ctl); }
-.cl-tab { border: 0; background: transparent; padding: 6px 12px; border-radius: 9px; font: 600 13px/1.45 var(--font); color: var(--ink-2); cursor: pointer; }
-.cl-tab[aria-selected='true'] { background: var(--panel); color: var(--accent); box-shadow: var(--shadow-soft); }
 .cl-field { min-height: 36px; padding: 0 10px; border: 1px solid var(--field-line); border-radius: 10px; background: var(--panel); color: var(--ink); font: 400 15px/1.45 var(--font); }
 .cl-field:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-wash); }
 .cl-swatch { display: inline-flex; flex-direction: column; gap: 4px; margin: 0 12px 12px 0; font: 12px var(--font); color: var(--ink-2); }

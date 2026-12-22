@@ -493,7 +493,7 @@ fn the_add_menu_has_a_search_and_eight_topics() {
     let s = street_shared(0);
     let h = street_html(|| view! { <add_menu::AddMenu vm=s.clone()/> });
     let menu = tag_of(&h, "add-menu");
-    assert!(menu.contains(" hidden") && menu.contains("class=\"menu add-menu\""), "{menu}");
+    assert!(menu.contains(" hidden") && menu.contains("class=\"menu-button__panel add-menu\""), "{menu}");
     // A disclosure of a panel, not a menu: no popup role.
     let button = button_tag(&h, "add-btn");
     assert!(button.contains("aria-expanded=\"false\"") && button.contains("aria-controls=\"add-menu\"") && !button.contains("aria-haspopup"), "{button}");

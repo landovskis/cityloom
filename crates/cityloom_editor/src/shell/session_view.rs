@@ -52,20 +52,16 @@ pub fn SessionMenu(vm: Rc<SessionVm>) -> impl IntoView {
                 </svg>
                 <span id="session-btn-label">{move || vm.with_value(|v| v.label())}</span>
             </button>
-            <div id="session-menu" class="menu" hidden>
+            <div id="session-menu" class="menu-button__panel menu-button__panel--end" role="group" aria-labelledby="session-btn" tabindex="-1" hidden>
                 {move || match vm.with_value(|v| v.state()) {
                     Session::SignedIn { name } => {
                         view! {
                             <p class="menu-h" id="session-heading">{name}</p>
                             {move || vm.with_value(|v| v.sync_status()).map(|text| view! { <p class="menu-note" id="sync-status">{text}</p> })}
-                            <p class="menu-act">
-                                <a class="btn" href="account.html">{move || tr("session-account")}</a>
-                            </p>
-                            <p class="menu-act">
-                                <button type="button" class="btn" on:click=move |_| vm.with_value(|v| v.sign_out())>
-                                    {move || tr("session-sign-out")}
-                                </button>
-                            </p>
+                            <a class="menu-button__item" href="account.html">{move || tr("session-account")}</a>
+                            <button type="button" class="menu-button__item" on:click=move |_| vm.with_value(|v| v.sign_out())>
+                                {move || tr("session-sign-out")}
+                            </button>
                         }
                             .into_any()
                     }
@@ -77,11 +73,9 @@ pub fn SessionMenu(vm: Rc<SessionVm>) -> impl IntoView {
                                 .map(|p| {
                                     let slug = p.slug.clone();
                                     view! {
-                                        <p class="menu-act">
-                                            <button type="button" class="btn" data-provider=p.slug on:click=move |_| vm.with_value(|v| v.sign_in(&slug))>
-                                                {p.name}
-                                            </button>
-                                        </p>
+                                        <button type="button" class="menu-button__item" data-provider=p.slug on:click=move |_| vm.with_value(|v| v.sign_in(&slug))>
+                                            {p.name}
+                                        </button>
                                     }
                                 })
                                 .collect_view()}

@@ -306,7 +306,7 @@ const ALLOWED_LITERALS: &[(&str, &str)] = &[
     ("(prefers-reduced-motion: reduce)", "a media query"),
     ("input, select, textarea", "a CSS selector"),
     ("the page has no #", "a panic message about the page's markup, for the developer"),
-    (".notes .tab", "a CSS selector"),
+    (".notes [role=tab]", "a CSS selector"),
     ("(prefers-color-scheme: dark)", "a media query"),
     ("(min-width: 1360px)", "a media query"),
     ("recipes use catalogue kinds", "a panic message about the code, never shown"),

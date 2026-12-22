@@ -360,23 +360,16 @@ a.btn {
   background: var(--accent-wash);
 }
 
-/* The settings menu. */
-.menu {
-  position: absolute;
-  z-index: 50;
-  right: 0;
-  top: calc(100% + 12px);
+/* The header's menus: the design system's menu button panel, which shell/view.rs opens and closes. */
+.top-end .menu-button__panel {
   width: 300px;
-  padding: 14px;
-  border-radius: var(--r-card);
-  background: var(--panel);
-  box-shadow: var(--shadow);
 }
-.menu[hidden] {
-  display: none;
+/* Its words and controls start where the words of its choices (.menu-button__item) do. */
+.top-end .menu-button__panel > :not(.menu-button__item) {
+  margin-inline: 0.75rem;
 }
 .menu-h {
-  margin-bottom: 6px;
+  margin-block: 6px;
   font-size: 16px;
   font-weight: 700;
 }
@@ -398,7 +391,7 @@ a.btn {
 .menu-row:first-of-type {
   border-top: 0;
 }
-.menu select {
+.menu-row select {
   max-width: 170px;
   min-height: 36px;
   padding: 0 10px;
@@ -604,36 +597,6 @@ a.btn {
   color: var(--warn);
 }
 
-/* Notes. */
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: 12px 12px 0;
-  padding: 3px;
-  border-radius: 12px;
-  background: var(--fill);
-}
-.tab {
-  flex: 1 1 auto;
-  min-height: 40px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--ink-2);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.tab:hover {
-  color: var(--ink);
-}
-.tab[aria-selected="true"] {
-  background: var(--panel);
-  color: var(--ink);
-  box-shadow: var(--shadow-soft);
-}
 .panel-tab[hidden],
 .panel-level[hidden] {
   display: none;
@@ -1293,7 +1256,6 @@ a.btn {
 
 @media (any-pointer: coarse) {
   .btn,
-  .tab,
   .unit {
     min-height: 44px;
   }
@@ -1364,8 +1326,9 @@ a.btn {
   .session {
     position: static;
   }
-  .menu {
+  .top-end .menu-button__panel {
     right: 10px;
+    max-width: none;
     width: min(300px, calc(100% - 20px));
   }
   .top-end {

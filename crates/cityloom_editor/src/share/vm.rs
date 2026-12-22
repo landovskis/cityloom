@@ -40,8 +40,6 @@ pub enum Account {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Created { expires_at: String },
-    Copied,
-    CopyFailed,
     Deleted,
     Failed(ShareError),
 }
@@ -172,8 +170,6 @@ impl ShareVm {
         let tr = |key: &str, args: &Args| if now { self.i18n.tr_now(key, args) } else { self.i18n.tr(key, args) };
         match outcome {
             Outcome::Created { expires_at } => tr("share-created", &Args::new().str("date", date_text(&self.i18n, expires_at))),
-            Outcome::Copied => tr("share-copied", &Args::new()),
-            Outcome::CopyFailed => tr("share-copy-failed", &Args::new()),
             Outcome::Deleted => tr("share-deleted", &Args::new()),
             Outcome::Failed(e) => say_now(&self.i18n, Units::Metres, &e.said()),
         }
@@ -263,20 +259,6 @@ impl ShareVm {
                         // The button waited without leaving the page: focus is on it again.
                         vm.ask_focus(Focus::Create);
                     }
-                }
-            }),
-        );
-    }
-
-    /// Puts the link of `token` on the clipboard and says whether it went.
-    pub fn copy(self: &Rc<Self>, token: &str) {
-        let link = model::link(&self.ports.page.origin(), token);
-        let me: Weak<ShareVm> = Rc::downgrade(self);
-        self.ports.page.copy_text(
-            &link,
-            Box::new(move |taken| {
-                if let Some(vm) = me.upgrade() {
-                    vm.done(if taken { Outcome::Copied } else { Outcome::CopyFailed });
                 }
             }),
         );

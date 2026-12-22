@@ -685,7 +685,7 @@ dependencies = [
  "cityloom_report",
  "cityloom_report_pdf",
  "cityloom_ui 0.1.0",
- "cityloom_ui 0.3.0",
+ "cityloom_ui 0.4.0",
  "fluent-bundle",
  "fluent-syntax",
  "js-sys",
@@ -779,8 +779,8 @@ dependencies = [
 
 [[package]]
 name = "cityloom_ui"
-version = "0.3.0"
-source = "git+https://github.com/landovskis/design-system?tag=v0.3.0#9d03c0e9f31db50e2aaf242988c78cf7fe77ebdc"
+version = "0.4.0"
+source = "git+https://github.com/landovskis/design-system?tag=v0.4.0#120b929cbd77c6a431e09f12e17c374fce17214b"
 dependencies = [
  "forge_ui",
  "leptos",
@@ -1957,10 +1957,12 @@ dependencies = [
 
 [[package]]
 name = "forge_ui"
-version = "0.3.0"
-source = "git+https://github.com/landovskis/design-system?tag=v0.3.0#9d03c0e9f31db50e2aaf242988c78cf7fe77ebdc"
+version = "0.4.0"
+source = "git+https://github.com/landovskis/design-system?tag=v0.4.0#120b929cbd77c6a431e09f12e17c374fce17214b"
 dependencies = [
  "leptos",
+ "wasm-bindgen-futures",
+ "web-sys",
 ]
 
 [[package]]
