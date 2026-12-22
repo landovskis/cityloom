@@ -515,11 +515,12 @@ The network and the edits document each have a version:
   An area is kept with its tile's checksum as `<checksum>+i<N>` (`with_importer`, `importer_of`). The network's types
   are kept as they are written, so a change to one is a decision about `IMPORTER_VERSION`.
 - The edits document's `version` (`city/edits.rs`) is `VERSION` (5) for a document with none of the later features.
-  Each feature has its own version, up to `PLANS_VERSION` (24), which is `NEWEST`: `ZONES_VERSION` 6, `SPEED_VERSION`
+  Each feature has its own version, up to `SOURCE_VERSION` (25), which is `NEWEST`: `ZONES_VERSION` 6, `SPEED_VERSION`
   7, `CURB_VERSION` 8, `STOP_VERSION` 9, `SIGNAL_VERSION` 10, `GREEN_VERSION` 11, `CALMING_VERSION` 12,
   `ZONE_SPEED_VERSION` 13, `CHICANE_VERSION` 14, `FILTER_VERSION` 15, `SCENARIO_VERSION` 16, `IMPORT_STAMP_VERSION` 17,
   `CALLS_VERSION` 18, `DETECTION_VERSION` 19, `ACTUATION_VERSION` 20, `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22,
-  `PREEMPTION_VERSION` 23 and `PLANS_VERSION` 24. The document is written at the version its content needs
+  `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24 and `SOURCE_VERSION` 25 (a street marked `sourced`, or a piece with its
+  OpenStreetMap `source`). The document is written at the version its content needs
   (`Edits::written_version`), so a build that does not know a feature leaves alone a document that holds it. Versions
   4 to `NEWEST` are read; a newer document is neither read nor written over.
 - A record's `import` is the `IMPORTER_VERSION` of the network its place came from. A record without it, or below

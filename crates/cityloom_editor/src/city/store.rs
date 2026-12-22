@@ -556,6 +556,33 @@ mod tests {
     }
 
     #[test]
+    fn a_street_written_back_keeps_its_pieces_sources() {
+        use cityloom_model::street::{PieceSource, RoadSide};
+        let (store, storage) = store();
+        let source = PieceSource {
+            kind: 0,
+            read_width_mm: 3_000,
+            width_mm: 3_000,
+            direction: None,
+            side: RoadSide::Right,
+            lanes: Vec::new(),
+            ways: Vec::new(),
+            tracks: Vec::new(),
+        };
+        let mut edited = narrowed(&store, 1);
+        edited.sourced = true;
+        for piece in &mut edited.segments {
+            piece.source = Some(PieceSource { kind: piece.kind, ..source.clone() });
+        }
+        assert!(store.write_street(1, edited.clone()));
+        assert!(storage.recall(EDITS_KEY).unwrap().contains(&format!("\"version\":{}", edits::SOURCE_VERSION)), "a sourced record is the source version");
+        let back = store.open().street_editor(1, 0).unwrap().snapshot();
+        assert!(back.sourced);
+        assert_eq!(back.segments[0].source, edited.segments[0].source, "the edited piece's source is the imported one");
+        assert_eq!(back, edited);
+    }
+
+    #[test]
     fn a_zoned_street_is_kept_and_comes_back_through_the_store_with_its_zones() {
         let (store, storage) = store();
         let mut e = store.open().street_editor(2, 0).unwrap();
