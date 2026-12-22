@@ -1030,6 +1030,45 @@ mod profile {
     }
 
     #[test]
+    fn a_failed_import_leaves_the_profile_unmarked_and_as_it_was() {
+        let a = model::parse_and_validate(&archive(Some(&qc()))).unwrap();
+        for here in [None, Some(Kept::Builtin)] {
+            let b = device_keeping(here.as_ref());
+            let before = b.storage.recall(KEY);
+            b.storage.refuse(crate::city::edits::EDITS_KEY);
+            assert_eq!(model::apply(&a, &b.ports.storage, Choice::UseArchive), Err(ArchiveError::StorageRefused));
+            assert_eq!(b.storage.recall(KEY), before, "{here:?}");
+            let marked = crate::sync::model::open(&*b.ports.storage).map(|d| d.records.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
+            assert!(marked.iter().all(|k| !k.starts_with("standards/") || here.is_some()), "nothing sends the archive's profile: {marked:?}");
+        }
+    }
+
+    #[test]
+    fn an_import_that_only_changes_the_profile_says_so() {
+        let text = archive(Some(&qc()));
+        let b = with_profile(Some(&Kept::Builtin));
+        let vm = ArchiveVm::new(b.ports.clone(), crate::i18n_for(Locale::En));
+        vm.import_text(&text);
+        assert!(vm.confirming() && vm.detail_text().is_none() && vm.profile_text().is_none(), "the summary says it alone");
+        vm.choose(Choice::UseArchive);
+        assert!(vm.result_text().unwrap().contains("now uses the archive's standards profile"), "{:?}", vm.result_text());
+        vm.import_text(&archive(Some(&Kept::Builtin)));
+        vm.choose(Choice::KeepMine);
+        assert!(vm.result_text().unwrap().contains("keeps its own standards profile"), "{:?}", vm.result_text());
+    }
+
+    #[test]
+    fn a_refused_profile_write_puts_the_places_back() {
+        let a = model::parse_and_validate(&archive(Some(&qc()))).unwrap();
+        let b = device_keeping(Some(&Kept::Builtin));
+        b.storage.refuse(KEY);
+        assert_eq!(model::apply(&a, &b.ports.storage, Choice::UseArchive), Err(ArchiveError::StorageRefused));
+        let draft = crate::city::edits::draft(b.storage.recall(crate::city::edits::EDITS_KEY).as_deref()).unwrap();
+        assert!(draft.raw_keys(crate::city::edits::STREETS).is_empty(), "the places went back");
+        assert_eq!(read(&*b.ports.storage), Read::Kept(Kept::Builtin));
+    }
+
+    #[test]
     fn a_damaged_or_newer_profile_is_refused() {
         let text = archive(Some(&qc()));
         let mut v: Value = serde_json::from_str(&text).unwrap();

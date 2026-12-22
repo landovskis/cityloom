@@ -549,18 +549,11 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
         }
         _ => None,
     };
-    // The profile first: a refused write leaves everything as it was; a later refusal puts it back.
-    let before_profile = storage.recall(per_project::KEY);
-    if let Some(theirs) = profile {
-        per_project::keep(&**storage, theirs).map_err(|_| ArchiveError::StorageRefused)?;
-        done.profile_replaced = true;
-    }
-    let put_back_profile = || {
-        if profile.is_some() {
-            storage.remember(per_project::KEY, before_profile.as_deref().unwrap_or(""));
-        }
-    };
     if writes.is_empty() {
+        if let Some(theirs) = profile {
+            per_project::keep(&**storage, theirs).map_err(|_| ArchiveError::StorageRefused)?;
+            done.profile_replaced = true;
+        }
         return Ok(done);
     }
     let record = |e: &Entry| archive.records(e.kind)[&e.key].clone();
@@ -575,7 +568,6 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
         for e in &rule_writes {
             if !store.put_raw(&e.key, record(e)) {
                 put_back(RESTRICTIONS_KEY, &before_rules, Restrictions::new().to_json());
-                put_back_profile();
                 return Err(ArchiveError::StorageRefused);
             }
         }
@@ -588,9 +580,22 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
                 put_back(RESTRICTIONS_KEY, &before_rules, Restrictions::new().to_json());
             }
             put_back(EDITS_KEY, &before_edits, Draft::new().to_json());
-            put_back_profile();
             return Err(ArchiveError::StorageRefused);
         }
+    }
+    // The profile last, once the places are written (it marks itself): a refusal puts the places back, so a failed
+    // import leaves no profile written and nothing of it marked for the sync.
+    if let Some(theirs) = profile {
+        if per_project::keep(&**storage, theirs).is_err() {
+            if !rule_writes.is_empty() {
+                put_back(RESTRICTIONS_KEY, &before_rules, Restrictions::new().to_json());
+            }
+            if !edit_writes.is_empty() {
+                put_back(EDITS_KEY, &before_edits, Draft::new().to_json());
+            }
+            return Err(ArchiveError::StorageRefused);
+        }
+        done.profile_replaced = true;
     }
     for e in &writes {
         mark(&**storage, e.kind, &e.key, false);
