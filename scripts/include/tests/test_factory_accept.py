@@ -102,7 +102,7 @@ class Scope(unittest.TestCase):
             "website/package.json",
             "rustfmt.toml",
             "deploy/Dockerfile",
-            "dockerfiles/rust.Dockerfile",
+            ".github/workflows/images.yml",
             "railway.toml",
             ".railwayignore",
             "crates/cityloom_model/Cargo.toml",
