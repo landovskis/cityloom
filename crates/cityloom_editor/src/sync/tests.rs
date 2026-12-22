@@ -860,22 +860,30 @@ fn a_presentation_reaches_the_other_device_and_clearing_it_removes_it_there() {
 
 #[test]
 fn a_language_chosen_before_any_pull_does_not_remove_the_presentation_made_elsewhere() {
-    hub::reset();
-    let server = ServerSim::new();
     let theirs = json!({"version": 1, "language": "en", "title": "Theirs"});
-    server.seed("presentation", "current", theirs.clone(), &crate::sync::model::stamp(T0));
-    let laptop = device(&server, T0 + 5_000);
-    let mine = PresentationStore::new(first(&laptop.ports.storage));
-    // on a French page, English chosen with nothing else filled in, later than the other device's work
-    mine.change_in(Locale::FrCa, |p| {
-        p.language = Locale::En;
-        Ok(())
-    })
-    .unwrap();
-    laptop.vm.known(&ada());
-    assert_eq!((server.live(), server.tombstones()), (vec!["presentation/current".to_string()], 0));
-    assert_eq!(server.row("presentation", "current").unwrap().body, Some(theirs));
-    assert_eq!(mine.load().title, "Theirs", "and it arrives here");
+    // The page's language, and what is chosen on it, with nothing else filled in.
+    let cases: [(Locale, &[Locale]); 3] = [(Locale::FrCa, &[Locale::En]), (Locale::En, &[Locale::FrCa]), (Locale::FrCa, &[Locale::En, Locale::FrCa])];
+    for (page, choices) in cases {
+        hub::reset();
+        let server = ServerSim::new();
+        server.seed("presentation", "current", theirs.clone(), &crate::sync::model::stamp(T0));
+        let laptop = device(&server, T0 + 5_000);
+        let mine = PresentationStore::new(first(&laptop.ports.storage));
+        // later than the other device's work
+        for language in choices {
+            mine.change_in(page, |p| {
+                p.language = *language;
+                Ok(())
+            })
+            .unwrap();
+        }
+        let case = format!("{page:?} {choices:?}");
+        assert!(local::ids(&laptop.ports.storage).iter().all(|id| id.kind != Kind::Presentation), "{case}: nothing to claim");
+        laptop.vm.known(&ada());
+        assert_eq!((server.live(), server.tombstones()), (vec!["presentation/current".to_string()], 0), "{case}");
+        assert_eq!(server.row("presentation", "current").unwrap().body.as_ref(), Some(&theirs), "{case}");
+        assert_eq!(mine.load().title, "Theirs", "{case}: and it arrives here");
+    }
 }
 
 #[test]

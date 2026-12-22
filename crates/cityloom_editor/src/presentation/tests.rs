@@ -233,30 +233,52 @@ fn pending(storage: &MemoryStorage) -> Option<(bool, bool)> {
     open(storage)?.entry(&Id::new(Kind::Presentation, RECORD)).map(|e| (e.pending, e.deleted))
 }
 
+/// Chooses `language` on a page in `page`.
+fn choose(s: &PresentationStore, page: Locale, language: Locale) {
+    let chosen = s.change_in(page, |p| {
+        p.language = language;
+        Ok(())
+    });
+    assert_eq!(chosen, Ok(()));
+}
+
 #[test]
-fn a_language_chosen_before_any_content_is_kept_and_marks_nothing() {
-    for damaged in [false, true] {
+fn a_language_chosen_before_any_content_is_kept_here_and_marks_nothing() {
+    let cases: [(Locale, &[Locale]); 3] = [(Locale::FrCa, &[Locale::En]), (Locale::En, &[Locale::FrCa]), (Locale::FrCa, &[Locale::En, Locale::FrCa])];
+    for ((page, choices), damaged) in cases.iter().flat_map(|c| [(*c, false), (*c, true)]) {
         let (s, storage) = store();
         if damaged {
             storage.remember(PRESENTATION_KEY, "not a document");
         }
-        let english = |p: &mut Presentation| {
-            p.language = Locale::En;
-            Ok(())
-        };
-        assert_eq!(s.change_in(Locale::FrCa, english), Ok(()));
-        assert!(!s.is_absent() && s.load().language == Locale::En, "kept");
-        assert_eq!(pending(&storage), None, "damaged: {damaged}");
+        for language in choices {
+            choose(&s, page, *language);
+            assert_eq!(s.load().language, *language, "kept here");
+            assert_eq!((s.raw(), pending(&storage)), (None, None), "{page:?} {choices:?}, damaged: {damaged}");
+        }
     }
 }
 
 #[test]
-fn a_kept_presentation_that_is_emptied_is_marked() {
+fn a_field_this_build_does_not_know_is_content() {
     let (s, storage) = store();
-    s.change_in(Locale::En, |p| p.set_title("A")).unwrap();
-    storage.remember(crate::sync::model::SYNC_KEY, "");
-    assert_eq!(s.change_in(Locale::En, |p| p.set_title("")), Ok(()));
-    assert_eq!((s.raw(), pending(&storage)), (None, Some((true, false))), "so the sync sends it as a removal");
+    storage.remember(PRESENTATION_KEY, r#"{"version":1,"language":"fr","music":"calm"}"#);
+    assert_eq!(s.raw().map(|r| r["music"].clone()), Some(serde_json::json!("calm")));
+    choose(&s, Locale::En, Locale::En);
+    assert_eq!(pending(&storage), Some((true, false)));
+}
+
+#[test]
+fn a_presentation_with_content_that_is_emptied_is_marked_once() {
+    for language in [Locale::En, Locale::FrCa] {
+        let (s, storage) = store();
+        s.change_in(language, |p| p.set_title("A")).unwrap();
+        storage.remember(crate::sync::model::SYNC_KEY, "");
+        assert_eq!(s.change_in(language, |p| p.set_title("")), Ok(()));
+        assert_eq!((s.raw(), pending(&storage)), (None, Some((true, false))), "so the sync sends it as a removal");
+        storage.remember(crate::sync::model::SYNC_KEY, "");
+        choose(&s, language, if language == Locale::En { Locale::FrCa } else { Locale::En });
+        assert_eq!(pending(&storage), None, "blank to blank");
+    }
 }
 
 #[test]

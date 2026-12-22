@@ -31,9 +31,10 @@ impl Doc {
         Doc { presentation: Presentation::default(), others: Map::new() }
     }
 
-    /// Nothing is kept for a presentation with no content.
+    /// No content: nothing to carry, whatever its language, which stays on this device until there is some. A field
+    /// this build does not know is content, unless it is null.
     fn is_blank(&self) -> bool {
-        self.presentation == Presentation::default() && self.others.is_empty()
+        self.presentation == Presentation { language: self.presentation.language, ..Presentation::default() } && self.others.values().all(Value::is_null)
     }
 
     fn to_value(&self) -> Value {
@@ -117,9 +118,10 @@ impl PresentationStore {
     /// the document changed. Refused with `ReadOnly` where the project is shown read-only, with `Unusable` where the
     /// document is a newer build's (left alone) or cannot be kept, with whatever `edit` refuses (nothing is kept). A
     /// damaged document is copied aside first, once, and replaced. Where none is kept, `edit` starts from a blank
-    /// presentation in `language`, and nothing is kept unless it changes that. A new one that is still blank (only its
-    /// language chosen) is kept but not marked: the sync would send a blank record as a removal, which would take away a
-    /// presentation another device made and this one has not pulled yet.
+    /// presentation in `language`, and nothing is kept unless it changes that. A change from no content to no content
+    /// (only the language) is kept but not marked: the sync would send it as a removal, which would take away a
+    /// presentation another device made and this one has not pulled yet. One emptied of its content is marked, so that
+    /// the removal is sent.
     pub fn change_in(&self, language: Locale, edit: impl FnOnce(&mut Presentation) -> Result<(), Refused>) -> Result<(), Refused> {
         if self.storage.read_only() {
             return Err(Refused::ReadOnly);
@@ -129,14 +131,10 @@ impl PresentationStore {
             doc.presentation.language = language;
             doc
         };
-        let mut kept = false;
         let mut doc = match self.document() {
             Document::Future => return Err(Refused::Unusable),
             Document::Empty => new(),
-            Document::Current(doc) => {
-                kept = true;
-                doc
-            }
+            Document::Current(doc) => doc,
             Document::Damaged(raw) => {
                 // The first copy may hold what can be recovered: a later one does not replace it.
                 if self.storage.recall(DAMAGED_KEY).is_none() && !self.storage.remember(DAMAGED_KEY, &raw) {
@@ -145,7 +143,7 @@ impl PresentationStore {
                 new()
             }
         };
-        let before = doc.to_value();
+        let (before, had_content) = (doc.to_value(), !doc.is_blank());
         edit(&mut doc.presentation)?;
         let after = doc.to_value();
         // Nothing is kept for an edit that changes nothing, of what is kept or of a new presentation.
@@ -155,14 +153,14 @@ impl PresentationStore {
         if !self.storage.remember(PRESENTATION_KEY, &after.to_string()) {
             return Err(Refused::Unusable);
         }
-        if kept || !doc.is_blank() {
+        if had_content || !doc.is_blank() {
             mark(&*self.storage, Kind::Presentation, RECORD, false);
         }
         Ok(())
     }
 
-    /// The record as the document keeps it, word for word, none where nothing is kept or the document cannot be read. A blank
-    /// document is none too: there is nothing in it to carry.
+    /// The record as the document keeps it, word for word, none where nothing is kept or the document cannot be read. One with no
+    /// content is none too (`is_blank`): the sync, the share link and the archive treat it as absent.
     pub fn raw(&self) -> Option<Value> {
         match self.document() {
             // As kept, not as this build would write it: the sync carries a record with nothing added or dropped.
