@@ -300,6 +300,17 @@ mod tests {
     }
 
     #[test]
+    fn claims_ride_the_sync_untouched_and_lock_older_builds_out() {
+        let (s, memory) = storage();
+        let street = Id::new(Kind::Street, "w1~n2~n3");
+        let body = stamped(json!({"ways": [1], "street": {}, "claims": {"chosen": [{"key": {"kind": "walking"}, "note": "Twice as wide"}]}}));
+        assert!(write(&s, &street, &body));
+        assert_eq!(read(&s, &street).as_ref(), Some(&body), "sent and received as kept");
+        let doc: Value = serde_json::from_str(&memory.recall(FIRST_EDITS).unwrap()).unwrap();
+        assert_eq!(doc["version"], json!(edits::CLAIMS_VERSION), "a build that does not know claims leaves the document alone");
+    }
+
+    #[test]
     fn each_kind_is_listed_read_written_and_removed_without_marking() {
         let (s, memory) = storage();
         let street = Id::new(Kind::Street, "w1~n2~n3");
@@ -381,6 +392,7 @@ mod tests {
             leaving: [(1, 90)].into(),
             street,
             scenarios: Default::default(),
+            claims: None,
             import: Some(edits::STALE_BEFORE_IMPORT),
         };
         serde_json::to_value(record).unwrap()

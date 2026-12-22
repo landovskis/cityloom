@@ -12,6 +12,7 @@ use crate::city::model::{City, Layout};
 use crate::city::scenario::{Refusal, Scenarios};
 use crate::junction::model::State;
 use crate::place::area::{Area, default_area};
+use crate::shared::claims::Choice;
 use crate::shared::ports::Storage;
 use crate::street::model::Street;
 use crate::sync::model::Kind;
@@ -352,6 +353,28 @@ impl CityStore {
         self.change_junction_scenarios_on(&city, node, |scenarios, _| scenarios.set_design(id, design))
     }
 
+    /// Keeps `claims` as those chosen for street `edge`'s baseline (`scenario` None) or one of its scenarios, in its
+    /// record, through the same write as a design's (the sync marks it). False, writing nothing, where the street took
+    /// no record, has no such scenario or no key of its own, or the document could not be written.
+    pub fn write_street_claims(&self, edge: u32, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        let mut city = self.open();
+        if !city.set_street_claims(edge, scenario, claims) {
+            return false;
+        }
+        let Some((key, record)) = city.street_record(edge) else { return false };
+        self.put_street(&city, edge, key, record)
+    }
+
+    /// The same for the junction at `node`.
+    pub fn write_junction_claims(&self, node: u32, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        let mut city = self.open();
+        if !city.set_junction_claims(node, scenario, claims) {
+            return false;
+        }
+        let Some((key, record)) = city.junction_record(node) else { return false };
+        self.put_junction(&city, node, key, record)
+    }
+
     /// The city as first laid out, with no edit: what a place's record is until the person changes it.
     fn unedited(&self) -> City {
         City::load_on(self.layout(), &Edits::new())
@@ -609,6 +632,7 @@ mod tests {
             leaving: [(1, 90)].into(),
             street: narrowed(&store, 3),
             scenarios: Default::default(),
+            claims: None,
             import: None,
         };
         stranger.streets.insert("w77~n1~n2".into(), record.clone());
@@ -628,6 +652,7 @@ mod tests {
             nodes: [8, 9].into(),
             leaving: [(8, 90)].into(),
             scenarios: Default::default(),
+            claims: None,
             import: None,
             street: CityStore::sample(ports.storage).open().street_editor(1, 0).unwrap().snapshot(),
         };
@@ -1451,6 +1476,66 @@ mod tests {
         assert_eq!(names, ["Parking kept, wider"]);
         let (keyless, _) = (CityStore::sample_without_osm_ids(test_ports().0.storage), ());
         assert_eq!(keyless.change_street_scenarios(1, |s, base| s.create("A", base.clone())), Err(ScenarioFailure::NotKept), "a place with no key keeps none");
+    }
+
+    fn choice(note: &str) -> crate::shared::claims::Choice {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: note.into() }] }
+    }
+
+    #[test]
+    fn a_design_write_keeps_the_claims() {
+        let (store, storage) = store();
+        assert!(store.write_street(1, narrowed(&store, 1)));
+        assert!(store.write_street_claims(1, None, Some(choice("Wider"))));
+        assert!(marked(&storage, &format!("street/{}", document(&storage).streets.keys().next().unwrap())).unwrap().pending, "the sync carries it");
+        let mut wider = narrowed(&store, 1);
+        wider.segments[0].width_mm += 100;
+        assert!(store.write_street(1, wider));
+        assert_eq!(store.open().street_claims(1, None), Some(choice("Wider")), "the design write kept the choice");
+        assert!(store.write_street_claims(1, None, None));
+        assert_eq!(store.open().street_claims(1, None), None, "never chosen again");
+        assert!(!document(&storage).to_json().contains("claims"));
+    }
+
+    #[test]
+    fn a_junction_design_write_keeps_the_claims() {
+        let (store, _) = store();
+        let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let mut j = store.open().junction_editor(node, 0).unwrap();
+        assert!(j.set_corner(j.current().arms[0].uid, 7_000));
+        assert!(store.write_junction(node, j.snapshot()));
+        assert!(store.write_junction_claims(node, None, Some(choice("Tighter"))));
+        let mut j = store.open().junction_editor(node, 0).unwrap();
+        assert!(j.set_corner(j.current().arms[0].uid, 6_000));
+        assert!(store.write_junction(node, j.snapshot()));
+        assert_eq!(store.open().junction_claims(node, None), Some(choice("Tighter")));
+    }
+
+    #[test]
+    fn a_scenario_keeps_its_own_claims_and_duplicate_copies_them() {
+        let (store, _) = store();
+        let id = store.change_street_scenarios(1, |s, base| s.create("Wider bike lane", base.clone())).unwrap();
+        assert!(store.write_street_claims(1, Some(id), Some(choice("In the scenario"))));
+        assert_eq!(store.open().street_claims(1, Some(id)), Some(choice("In the scenario")));
+        assert_eq!(store.open().street_claims(1, None), None, "the baseline keeps its own");
+        assert_eq!(store.write_street_scenario(1, id, narrowed(&store, 1)), Ok(()));
+        assert_eq!(store.open().street_claims(1, Some(id)), Some(choice("In the scenario")), "an edit in it keeps them");
+        let copy = store.change_street_scenarios(1, |s, _| s.duplicate(id, "Copy")).unwrap();
+        assert_eq!(store.open().street_claims(1, Some(copy)), Some(choice("In the scenario")));
+        let fresh = store.change_street_scenarios(1, |s, base| s.create("Fresh", base.clone())).unwrap();
+        assert_eq!(store.open().street_claims(1, Some(fresh)), None, "a new scenario starts with none");
+        assert!(!store.write_street_claims(1, Some(fresh + 1), Some(choice("x"))), "no such scenario");
+    }
+
+    #[test]
+    fn claims_on_an_unedited_place_are_refused() {
+        let (store, storage) = store();
+        assert!(!store.write_street_claims(1, None, Some(choice("x"))));
+        assert!(!store.open().set_street_claims(1, None, Some(choice("x"))));
+        let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        assert!(!store.write_junction_claims(node, None, Some(choice("x"))));
+        assert_eq!(storage.recall(EDITS_KEY), None, "nothing was written");
     }
 
     /// A storage that counts how often the edits document is read: each read is a load of the city or of the draft.

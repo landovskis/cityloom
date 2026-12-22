@@ -19,6 +19,7 @@ pub use network_read::{ArmRead, EndRead, NetworkRead, NodeRead, StreetRead};
 
 use super::edits::{ArmStreet, Edits, Ids, JunctionRecord, SAME_WAY_DEG, StreetRecord, assign, degrees_apart, is_stale_record};
 use super::scenario::Scenarios;
+use crate::shared::claims::Choice;
 use crate::junction::model::{self as junction, Arm, Junction, State};
 #[cfg(test)]
 use crate::junction::model::{ALL_WAY_STOP, PRIORITY, SIGNAL};
@@ -291,6 +292,19 @@ pub struct City {
     street_scenarios: BTreeMap<u32, Scenarios<Street>>,
     /// The same for the junctions, each scenario's arms with `edge` 0 as in the record.
     junction_scenarios: BTreeMap<u32, Scenarios<State>>,
+    /// The claims chosen for the baseline of each street (by uid) whose record keeps a choice.
+    street_claims: BTreeMap<u32, Choice>,
+    /// The same for the junctions.
+    junction_claims: BTreeMap<u32, Choice>,
+}
+
+/// Keeps `claims` under `uid`, or takes away what was kept there for none; always true.
+fn set_or_clear(kept: &mut BTreeMap<u32, Choice>, uid: u32, claims: Option<Choice>) -> bool {
+    match claims {
+        Some(c) => kept.insert(uid, c),
+        None => kept.remove(&uid),
+    };
+    true
 }
 
 /// A street as a record keeps it: its speed left undecided where it is the road's (`today`'s), so that the record
@@ -791,6 +805,8 @@ impl City {
             took_junctions: BTreeMap::new(),
             street_scenarios: BTreeMap::new(),
             junction_scenarios: BTreeMap::new(),
+            street_claims: BTreeMap::new(),
+            junction_claims: BTreeMap::new(),
         }
     }
 
@@ -825,6 +841,9 @@ impl City {
                 if !records[ri].1.scenarios.is_empty() {
                     self.street_scenarios.insert(uid, records[ri].1.scenarios.clone());
                 }
+                if let Some(claims) = &records[ri].1.claims {
+                    self.street_claims.insert(uid, claims.clone());
+                }
             }
         }
     }
@@ -852,6 +871,9 @@ impl City {
                 self.took_junctions.insert(uid, records[ri].0.clone());
                 if !record.scenarios.is_empty() {
                     self.junction_scenarios.insert(uid, record.scenarios.clone());
+                }
+                if let Some(claims) = &record.claims {
+                    self.junction_claims.insert(uid, claims.clone());
                 }
             }
         }
@@ -894,6 +916,7 @@ impl City {
                 leaving: ids.leaving,
                 street,
                 scenarios: self.street_scenarios.get(&edge).cloned().unwrap_or_default(),
+                claims: self.street_claims.get(&edge).cloned(),
                 import: None,
             },
         ))
@@ -943,7 +966,8 @@ impl City {
             arm.edge = 0;
         }
         let scenarios = self.junction_scenarios.get(&node).cloned().unwrap_or_default();
-        Some((key, JunctionRecord { nodes: self.layout.junction_ids(n, None).nodes, state, arm_streets, scenarios, import: None }))
+        let claims = self.junction_claims.get(&node).cloned();
+        Some((key, JunctionRecord { nodes: self.layout.junction_ids(n, None).nodes, state, arm_streets, scenarios, claims, import: None }))
     }
 
     /// The scenarios of street `edge`, as its record keeps them (none where it keeps none).
@@ -954,6 +978,42 @@ impl City {
     /// The same for the junction at `node` (each arm's `edge` 0, as the record keeps it).
     pub fn junction_scenarios(&self, node: u32) -> Option<&Scenarios<State>> {
         self.junction_scenarios.get(&node)
+    }
+
+    /// The claims chosen for street `edge`'s baseline (`scenario` None) or for one of its scenarios; none where none
+    /// were chosen.
+    pub fn street_claims(&self, edge: u32, scenario: Option<u32>) -> Option<Choice> {
+        match scenario {
+            None => self.street_claims.get(&edge).cloned(),
+            Some(id) => self.street_scenarios.get(&edge)?.get(id)?.claims.clone(),
+        }
+    }
+
+    /// The same for the junction at `node`.
+    pub fn junction_claims(&self, node: u32, scenario: Option<u32>) -> Option<Choice> {
+        match scenario {
+            None => self.junction_claims.get(&node).cloned(),
+            Some(id) => self.junction_scenarios.get(&node)?.get(id)?.claims.clone(),
+        }
+    }
+
+    /// Keeps `claims` as those chosen for street `edge`'s baseline or one of its scenarios. False, changing nothing,
+    /// where the street took no record (its baseline is unedited, so it offers no claim) or has no such scenario.
+    pub fn set_street_claims(&mut self, edge: u32, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        match scenario {
+            None if self.took_streets.contains_key(&edge) => set_or_clear(&mut self.street_claims, edge, claims),
+            None => false,
+            Some(id) => self.street_scenarios.get_mut(&edge).is_some_and(|s| s.set_claims(id, claims).is_ok()),
+        }
+    }
+
+    /// The same for the junction at `node`.
+    pub fn set_junction_claims(&mut self, node: u32, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        match scenario {
+            None if self.took_junctions.contains_key(&node) => set_or_clear(&mut self.junction_claims, node, claims),
+            None => false,
+            Some(id) => self.junction_scenarios.get_mut(&node).is_some_and(|s| s.set_claims(id, claims).is_ok()),
+        }
     }
 
     /// `street` as scenario design of street `edge` is kept: None where the street could not take it as its own

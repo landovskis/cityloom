@@ -92,7 +92,11 @@ pub const PREEMPTION_VERSION: u32 = TRANSIT_VERSION + 1;
 /// week and drop them on its next write, so it must treat the document as a newer one. A junction with its default
 /// plan alone is written as before.
 pub const PLANS_VERSION: u32 = PREEMPTION_VERSION + 1;
-pub const NEWEST: u32 = PLANS_VERSION;
+/// What a document is written as while a street or junction record (its baseline or a scenario) keeps the claims the
+/// advocate chose (`claims`, CLM-121): a build that does not know them would drop them on its next write, so it must
+/// treat the document as a newer one. A record with no choice is written as before.
+pub const CLAIMS_VERSION: u32 = PLANS_VERSION + 1;
+pub const NEWEST: u32 = CLAIMS_VERSION;
 /// A record made against an importer older than this (or against none, as before the stamp) is stale: it is never
 /// applied, listed or sent, put back from an archive, or restored from a milestone. A fixed cutoff, not the current
 /// importer version: raising it discards everyone's edits again, so it is a decision, not a side effect of an
@@ -152,6 +156,9 @@ pub struct StreetRecord {
     /// Alternative designs of the street; `street` is the baseline.
     #[serde(default, skip_serializing_if = "Scenarios::is_empty")]
     pub scenarios: Scenarios<Street>,
+    /// The claims the advocate chose for the baseline (`shared::claims`); none where they never chose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claims: Option<crate::shared::claims::Choice>,
     /// The `IMPORTER_VERSION` of the network the place came from; none in a record from before importer 11, which is
     /// stale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -179,6 +186,9 @@ pub struct JunctionRecord {
     /// Alternative states of the junction; `state` is the baseline.
     #[serde(default, skip_serializing_if = "Scenarios::is_empty")]
     pub scenarios: Scenarios<State>,
+    /// The claims the advocate chose for the baseline (`shared::claims`); none where they never chose.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub claims: Option<crate::shared::claims::Choice>,
     /// The `IMPORTER_VERSION` of the network the place came from; none in a record from before importer 11, which is
     /// stale.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -231,6 +241,8 @@ impl Edits {
         let transit = self.junctions.values().any(|r| given(&r.state) || r.scenarios.iter().any(|sc| given(&sc.design)));
         let preempting = |s: &State| s.arms.iter().any(|a| a.preemption.is_some());
         let preemption = self.junctions.values().any(|r| preempting(&r.state) || r.scenarios.iter().any(|sc| preempting(&sc.design)));
+        let claims = self.streets.values().any(|r| r.claims.is_some() || r.scenarios.iter().any(|sc| sc.claims.is_some()))
+            || self.junctions.values().any(|r| r.claims.is_some() || r.scenarios.iter().any(|sc| sc.claims.is_some()));
         let planned = |s: &State| !s.plans.is_empty() || !s.schedule.is_empty();
         let plans = self.junctions.values().any(|r| planned(&r.state) || r.scenarios.iter().any(|sc| planned(&sc.design)));
         written_as(
@@ -254,6 +266,7 @@ impl Edits {
             transit,
             preemption,
             plans,
+            claims,
         )
     }
 
@@ -294,10 +307,11 @@ fn written_as(
     transit: bool,
     preemption: bool,
     plans: bool,
+    claims: bool,
 ) -> u32 {
     version_for(
         import, zones, speed, curb, stops, signal, green, calming, zone_speed, chicane, filter, scenarios, calls, detection, actuation, bicycles, transit,
-        preemption, plans,
+        preemption, plans, claims,
     )
     .max(stamp_floor(held))
 }
@@ -324,8 +338,11 @@ fn version_for(
     transit: bool,
     preemption: bool,
     plans: bool,
+    claims: bool,
 ) -> u32 {
-    if plans {
+    if claims {
+        CLAIMS_VERSION
+    } else if plans {
         PLANS_VERSION
     } else if preemption {
         PREEMPTION_VERSION
@@ -487,6 +504,15 @@ fn holds_plans(doc: &Map<String, Value>) -> bool {
         .any(|(_, r)| planned(r.get("state")) || r.get("scenarios").and_then(Value::as_array).is_some_and(|l| l.iter().any(|sc| planned(sc.get("design")))))
 }
 
+/// Whether any street or junction record keeps a choice of claims: a `claims` key on the record or on one of its
+/// scenarios (decided on the raw JSON).
+fn holds_claims(doc: &Map<String, Value>) -> bool {
+    [STREETS, JUNCTIONS].iter().any(|section| {
+        let mut records = doc.get(*section).and_then(Value::as_object).into_iter().flatten();
+        records.any(|(_, r)| r.get("claims").is_some() || r.get("scenarios").and_then(Value::as_array).is_some_and(|l| l.iter().any(|sc| sc.get("claims").is_some())))
+    })
+}
+
 /// Whether any junction record holds a street with pre-emption on: an arm with `preemption` that is not null, in its
 /// state or in one of its scenarios' designs (decided on the raw JSON).
 fn holds_preemption(doc: &Map<String, Value>) -> bool {
@@ -559,7 +585,7 @@ fn object(stored: Option<&str>) -> Result<Map<String, Value>, Document> {
         // and 12 with raised elements, 13 with a zone's speed, 14 with chicanes, 15 with modal filters, 16 with scenarios,
         // 17 with the import stamp, 18 with crossings on call, 19 with passive detection, 20 with actuated streets,
         // 21 with bike movements on detection, 22 with streets given transit priority, 23 with streets with
-        // pre-emption on and 24 with time-of-day plans.
+        // pre-emption on, 24 with time-of-day plans and 25 with chosen claims.
         Some(v) if v >= u64::from(VERSION) - 1 => {}
         _ => return Err(damaged()),
     }
@@ -585,6 +611,7 @@ fn object(stored: Option<&str>) -> Result<Map<String, Value>, Document> {
         holds_transit(&doc),
         holds_preemption(&doc),
         holds_plans(&doc),
+        holds_claims(&doc),
     );
     doc.insert("version".into(), written.into());
     if [STREETS, JUNCTIONS].iter().any(|section| doc.get(*section).is_some_and(|v| !v.is_object())) {
@@ -730,6 +757,7 @@ impl Draft {
             holds_transit(&doc),
             holds_preemption(&doc),
             holds_plans(&doc),
+            holds_claims(&doc),
         );
         doc.insert("version".into(), written.into());
         Value::Object(doc).to_string()
@@ -870,6 +898,7 @@ mod tests {
                 nodes: [2, 3].into(),
                 leaving: [(2, 90)].into(),
                 scenarios: Default::default(),
+                claims: None,
                 import: None,
                 street: crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right),
             },
@@ -1240,10 +1269,49 @@ mod tests {
     }
 
     #[test]
-    fn a_build_before_time_of_day_plans_leaves_a_document_with_them_alone() {
-        assert_eq!(NEWEST, PLANS_VERSION);
-        let newer = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, PLANS_VERSION + 1);
+    fn a_document_with_time_of_day_plans_is_still_read_at_version_24() {
+        assert_eq!(PLANS_VERSION + 1, CLAIMS_VERSION, "the version after time-of-day plans is the claims'");
+        let older = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, PLANS_VERSION);
+        assert!(matches!(parse(Some(&older)), Document::Current(_)));
+    }
+
+    #[test]
+    fn claims_version_follows_plans() {
+        assert_eq!(CLAIMS_VERSION, 25);
+        assert_eq!(NEWEST, CLAIMS_VERSION);
+        let newer = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, CLAIMS_VERSION + 1);
         assert!(matches!(parse(Some(&newer)), Document::Future));
+    }
+
+    #[test]
+    fn claims_make_the_document_the_claims_version() {
+        use crate::shared::claims::{Choice, Chosen, ClaimKey, ClaimKind};
+        let choice = Choice { chosen: vec![Chosen { key: ClaimKey::of(ClaimKind::Walking), note: "Twice as wide".into() }] };
+        let mut e = Edits::new();
+        e.streets.insert("w7~n1~n2".into(), street_record());
+        let plain = e.to_json();
+        assert!(!plain.contains("claims"), "{plain}");
+        assert_eq!(e.written_version(), VERSION);
+        e.streets.insert("w7~n1~n2".into(), StreetRecord { claims: Some(choice.clone()), ..street_record() });
+        assert_eq!(e.written_version(), CLAIMS_VERSION);
+        let Document::Current(back) = parse(Some(&e.to_json())) else { panic!("not read back") };
+        assert_eq!(back.streets["w7~n1~n2"].claims, Some(choice.clone()));
+        // An explicit empty choice is a choice (none shown), kept and versioned as one.
+        e.streets.insert("w7~n1~n2".into(), StreetRecord { claims: Some(Choice::default()), ..street_record() });
+        assert_eq!(e.written_version(), CLAIMS_VERSION);
+        // A junction scenario's choice is one too.
+        let mut e = Edits::new();
+        let (key, mut record) = signal_record(None);
+        record.scenarios.create("A", record.state.clone()).unwrap();
+        record.scenarios.set_claims(1, Some(choice)).unwrap();
+        e.junctions.insert(key, record);
+        assert_eq!(e.written_version(), CLAIMS_VERSION);
+        // The draft decides on the raw JSON, a scenario included.
+        let Ok(draft) = draft(Some(&e.to_json())) else { panic!("a draft") };
+        assert!(draft.to_json().contains(r#""version":25"#), "{}", draft.to_json());
+        let in_a_record = r#"{"version":5,"streets":{"w1~n1~n2":{"claims":{"chosen":[]}}},"junctions":{}}"#;
+        let Ok(draft) = super::draft(Some(in_a_record)) else { panic!("a draft") };
+        assert!(draft.to_json().contains(r#""version":25"#), "{}", draft.to_json());
     }
 
     fn pedestrian_record() -> StreetRecord {
@@ -1255,6 +1323,7 @@ mod tests {
             nodes: [1, 2].into(),
             leaving: [(1, 90)].into(),
             scenarios: Default::default(),
+            claims: None,
             import: None,
             street: Street::imported(StreetClass::Local, Side::Right, &[walk]).named("Rue Piétonne"),
         }
@@ -1337,6 +1406,7 @@ mod tests {
             nodes: [1, 2].into(),
             leaving: [(1, 90)].into(),
             scenarios: Default::default(),
+            claims: None,
             import: None,
             street: crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right),
         }
@@ -1374,7 +1444,8 @@ mod tests {
         assert_eq!(BICYCLE_VERSION, 21);
         assert_eq!(TRANSIT_VERSION, 22);
         assert_eq!(PREEMPTION_VERSION, 23);
-        assert_eq!(NEWEST, PLANS_VERSION);
+        assert_eq!(PLANS_VERSION, 24);
+        assert_eq!(NEWEST, CLAIMS_VERSION);
         let record = street_record();
         let text = serde_json::to_string(&record).unwrap();
         for absent in ["zones", "from_end", "length_mm", "speed_kmh"] {
@@ -1604,7 +1675,7 @@ mod tests {
 
     #[test]
     fn a_document_above_newest_is_not_read() {
-        assert_eq!(NEWEST, PLANS_VERSION);
+        assert_eq!(NEWEST, CLAIMS_VERSION);
         let text = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, NEWEST + 1);
         assert!(matches!(parse(Some(&text)), Document::Future));
         assert!(matches!(draft(Some(&text)), Err(Document::Future)));
@@ -2040,6 +2111,12 @@ mod tests {
             kind: crate::street::model::CalmingKind::Crossing,
             first: None,
         });
+        pedestrian.claims = Some(crate::shared::claims::Choice {
+            chosen: vec![crate::shared::claims::Chosen {
+                key: crate::shared::claims::ClaimKey::of(crate::shared::claims::ClaimKind::Walking),
+                note: "Twice as wide".into(),
+            }],
+        });
         e.streets.insert("w8~n1~n2".into(), pedestrian);
         e.streets.insert("w9~n1~n2".into(), speed_record(crate::street::model::Speed::NotSet));
         let (key, mut record) = city.junction_record(junction).unwrap();
@@ -2126,6 +2203,12 @@ mod tests {
     ".junctions.<key>.state: object",
     ".junctions.<key>: object",
     ".junctions: object",
+    ".streets.<key>.claims.chosen: array",
+    ".streets.<key>.claims.chosen[].key.kind: string",
+    ".streets.<key>.claims.chosen[].key: object",
+    ".streets.<key>.claims.chosen[].note: string",
+    ".streets.<key>.claims.chosen[]: object",
+    ".streets.<key>.claims: object",
     ".streets.<key>.import: number",
     ".streets.<key>.leaving.<key>: number",
     ".streets.<key>.leaving: object",
@@ -2177,7 +2260,7 @@ mod tests {
     ".streets: object",
     ".version: number",
     ": object",
-    ];
+];
 
     fn ids(key: Option<&str>, ways: &[i64], nodes: &[i64]) -> Ids {
         Ids { key: key.map(str::to_string), ways: ways.iter().copied().collect(), nodes: nodes.iter().copied().collect(), leaving: BTreeMap::new() }
@@ -2284,6 +2367,7 @@ mod tests {
             nodes: [1, 2].into(),
             leaving: [(1, 90)].into(),
             scenarios: Default::default(),
+            claims: None,
             import: None,
             street: crate::street::model::Street::sample(0, crate::shared::catalogue::Side::Right),
         };
@@ -2291,6 +2375,7 @@ mod tests {
         let junction = JunctionRecord {
             nodes: [4, 5].into(),
             scenarios: Default::default(),
+            claims: None,
             import: None,
             state: State {
                 label: crate::junction::model::unlabelled(),
