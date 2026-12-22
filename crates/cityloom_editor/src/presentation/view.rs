@@ -176,8 +176,8 @@ fn focus_heading() {
 fn button(
     vm: Vm,
     id: String,
-    label_key: &'static str,
-    named_key: &'static str,
+    (label_key, named_key): (&'static str, &'static str),
+    danger: bool,
     row: Signal<Option<StepRow>>,
     edge: Signal<bool>,
     press: impl Fn(&PanelVm, &str) + 'static,
@@ -186,7 +186,7 @@ fn button(
     view! {
         <button
             type="button"
-            class="btn"
+            class=if danger { "btn btn--outline danger" } else { "btn btn--outline" }
             id=id
             aria-label=name
             aria-disabled=move || edge.get().then_some("true")
@@ -226,16 +226,16 @@ fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
             }
         })}
         <div class="presentation-buttons">
-            {button(vm, up_id, "presentation-move-up", "presentation-move-up-named", row, first, move |v, id| {
+            {button(vm, up_id, ("presentation-move-up", "presentation-move-up-named"), false, row, first, move |v, id| {
                 // asked before the list is redrawn, which moves the pressed button and drops its focus
                 after_press(up_focus.clone());
                 v.move_up(id);
             })}
-            {button(vm, down_id, "presentation-move-down", "presentation-move-down-named", row, last, move |v, id| {
+            {button(vm, down_id, ("presentation-move-down", "presentation-move-down-named"), false, row, last, move |v, id| {
                 after_press(down_focus.clone());
                 v.move_down(id);
             })}
-            {button(vm, remove_id, "presentation-remove", "presentation-remove-named", row, never, move |v, id| {
+            {button(vm, remove_id, ("presentation-remove", "presentation-remove-named"), true, row, never, move |v, id| {
                 match v.remove(id) {
                     Some(Some(next)) => after_press(step_element("remove", &next)),
                     Some(None) => focus_heading(),
