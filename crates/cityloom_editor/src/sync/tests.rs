@@ -1585,3 +1585,20 @@ fn the_catch_up_pull_keeps_pending_work() {
 fn a_new_document_needs_no_catch_up() {
     assert_eq!(model::SyncDoc::new().kinds, model::KINDS);
 }
+
+#[test]
+fn a_profile_this_build_cannot_read_is_left_alone_and_the_rest_still_syncs() {
+    hub::reset();
+    let server = ServerSim::new();
+    let d = device(&server, T0);
+    for (key, body) in [("current", json!({"version": 2, "profile": {"later": true}})), ("p9:current", json!({"version": 1, "profile": 7}))] {
+        server.seed("standards", key, body, "2027-01-15T07:00:00.000Z");
+    }
+    d.storage.set_now(T0 + 50_000);
+    let key = edit_street(&d, 4, 100);
+    d.vm.known(&ada());
+    assert!(server.live().contains(&format!("street/{key}")), "the device's work still goes up");
+    assert_eq!(record_of(&d, &Id::new(Kind::Standards, "current")), None, "nothing this build cannot read is kept");
+    assert!(d.storage.recall("cityloom-project-standards@first").is_none());
+    assert_eq!(model::open(&*d.storage).unwrap().rev, 0, "the revision stays before them, so a later build takes them");
+}

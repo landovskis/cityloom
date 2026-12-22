@@ -497,6 +497,12 @@ impl Run {
             self.skipped.set(true);
             return Applied::Left;
         }
+        // A record this build cannot keep (a newer build's profile document) is left alone the same way: failing it
+        // would stop every run before its push.
+        if !remote.deleted && remote.body.as_ref().is_some_and(|body| !local::readable(id.kind, body)) {
+            self.skipped.set(true);
+            return Applied::Left;
+        }
         // A stale street or junction (made against a network from before the cutoff, `edits::is_stale`) is no record
         // to keep. A stamped copy here (`local::read` gives no stale one), waiting or synced, stays and goes up again on
         // top of the server's revision, replacing the stale record there; otherwise any stale copy here goes and the

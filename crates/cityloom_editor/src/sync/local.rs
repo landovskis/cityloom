@@ -69,6 +69,13 @@ fn usable_in(scoped: &Shared, kind: Kind) -> bool {
     }
 }
 
+/// Whether this build can keep `body` as a record of `kind`. A standards profile is a whole document, checked as the
+/// pages read it: one from a newer build, or with figures this build refuses, is not (the sync leaves it alone, as a
+/// corrupt record, so a later build takes it). Every other kind's records are kept as raw JSON.
+pub fn readable(kind: Kind, body: &Value) -> bool {
+    kind != Kind::Standards || per_project::parse(body).is_some()
+}
+
 /// Whether this kind's documents can be read and changed: the list for projects, else the kind's document in every
 /// project (one damaged project pauses the kind, so nothing is ever written over it).
 /// While the work from before projects waits to be moved into `first` (`project::migrate::legacy_waiting`), no place
