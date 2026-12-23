@@ -15,37 +15,18 @@ on:
         value: ${{ jobs.images.outputs.registry }}
 
 jobs:
-  versions:
-    name: Toolchain versions
-    runs-on: ubuntu-26.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-    outputs:
-      rust: ${{ steps.versions.outputs.rust }}
-      wasm-bindgen: ${{ steps.versions.outputs['wasm-bindgen'] }}
-      playwright: ${{ steps.versions.outputs.playwright }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - id: versions
-        run: scripts/ci/image_versions.py
-
   images:
     name: Toolchain images
-    needs: versions
     # Pushing is the one thing here that needs more than reading; a pull request from a fork cannot push, so it can
     # use only images a maintainer's run has already pushed.
     permissions:
       contents: read
       packages: write
-    uses: landovskis/build/.github/workflows/images.yml@0d37c7c0bdecf2b8b2b3c9fcb3e0ac6419c80b62 # v1.1.0
+    uses: landovskis/build/.github/workflows/images.yml@385c700a3dfa942a10b934470412ab1503d3ce65 # v2.0.0
     with:
       prefix: cityloom-
-      rust-version: ${{ needs.versions.outputs.rust }}
-      wasm-bindgen-version: ${{ needs.versions.outputs['wasm-bindgen'] }}
-      playwright-version: ${{ needs.versions.outputs.playwright }}
+      # Read in the called job: a job here to pass them on would make every run wait for one more start.
+      versions-script: scripts/ci/image_versions.py
       rust-writable-dirs: target node_modules .tools
       js-writable-dirs: node_modules
       docs-writable-dirs: website/node_modules
