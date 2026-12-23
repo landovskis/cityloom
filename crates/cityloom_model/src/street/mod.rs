@@ -185,7 +185,7 @@ impl Street {
         s.reverse_zones();
         s.reverse_curb();
         s.reverse_stops();
-        // a raised element spans the roadway: no side to swap, and its place stays measured from the same end
+        s.reverse_calming();
         s.reverse_green();
         s
     }
@@ -455,6 +455,19 @@ mod tests {
         assert_eq!(r.segments.iter().map(|g| (g.uid, g.direction)).collect::<Vec<_>>(), [(4, None), (3, Some(0)), (2, Some(1)), (1, None)]);
         assert_eq!(r.curb[0].side, Side::Right, "a use keeps its place, on the other side");
         assert_eq!(r.from_end, ZoneEnd::Last, "positions stay measured from the same physical end");
+        assert_eq!(r.reversed(), s);
+    }
+
+    #[test]
+    fn seen_from_its_other_end_a_chicane_starts_on_the_other_side_and_a_table_has_no_side() {
+        let mut s = plain();
+        s.length_mm = Some(80_000);
+        s.calming = [(CalmingKind::Chicane, None), (CalmingKind::Chicane, Some(Side::Left)), (CalmingKind::Table, None)]
+            .map(|(kind, first)| Calming { from_mm: 10_000, length_mm: 7_000, kind, first })
+            .to_vec();
+        let r = s.reversed();
+        assert_eq!(r.calming.iter().map(|c| c.first).collect::<Vec<_>>(), [Some(Side::Left), None, None]);
+        assert!(r.calming.iter().all(|c| c.from_mm == 10_000), "its place stays measured from the same end");
         assert_eq!(r.reversed(), s);
     }
 
