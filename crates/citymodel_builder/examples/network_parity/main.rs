@@ -104,7 +104,7 @@ fn run(command: Command) -> Result<bool, String> {
             for (name, file) in snapshot::osm_files(&inputs)? {
                 match snapshot::read(&file).and_then(|osm| snapshot::guarded(|| lane_differences(&osm))) {
                     Ok(check) => {
-                        println!("{name}: {} of {} ways differ", check.differences.len(), check.ways);
+                        println!("{name}: {} of {} ways differ{}", check.differences.len(), check.ways, lanes::undecided(&check.undecided, ids));
                         print!("{}", lanes::words(&check.differences, show, ids));
                         same &= check.differences.is_empty();
                     }

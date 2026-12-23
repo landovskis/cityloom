@@ -73,6 +73,15 @@ pub fn words(differences: &[LaneDifference], show: usize, ids: usize) -> String 
     text
 }
 
+/// What is said of the ways left out of the differences because their own lists disagree, the first `ids` of them named.
+pub fn undecided(ways: &[i64], ids: usize) -> String {
+    if ways.is_empty() {
+        return String::new();
+    }
+    let some: Vec<String> = ways.iter().take(ids).map(i64::to_string).collect();
+    format!("; {} more whose own lists of lanes disagree, such as {}", ways.len(), some.join(", "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -90,6 +99,12 @@ mod tests {
             way(3, "dd", &[("cycleway:left", "lane"), ("lanes", "3"), ("name", "A")]),
         ];
         assert_eq!(words(&found, 1, 3), "  2 ways\n    ours   dd\n    theirs bd\n    such as 2, 3\n    all have cycleway:left=lane\n  … and 1 more groups\n");
+    }
+
+    #[test]
+    fn ways_whose_lists_disagree_are_named() {
+        assert_eq!(undecided(&[], 2), "");
+        assert_eq!(undecided(&[4, 5, 6], 2), "; 3 more whose own lists of lanes disagree, such as 4, 5");
     }
 
     #[test]

@@ -23,6 +23,10 @@ pub struct LaneDifference {
 #[derive(Clone, Debug)]
 pub struct LaneCheck {
     pub ways: usize,
+    /// The ways that differ where their own lists disagree on how many lanes there are (`bus:lanes` of four beside
+    /// `psv:lanes` of three): osm2streets' answer to them changes with tags that say nothing of lanes, such as `name`,
+    /// so no rule can give it. They are not among `differences`.
+    pub undecided: Vec<i64>,
     pub differences: Vec<LaneDifference>,
 }
 
@@ -30,18 +34,30 @@ pub struct LaneCheck {
 pub fn lane_differences(osm: &[u8]) -> Result<LaneCheck, String> {
     let (streets, mut doc) = open(osm, None, config(), &mut Timer::throwaway())?;
     prepare_ways(&mut doc);
-    let mut check = LaneCheck { ways: 0, differences: Vec::new() };
+    let mut check = LaneCheck { ways: 0, undecided: Vec::new(), differences: Vec::new() };
     let mut extract = OsmExtract::new();
     for (id, way) in &doc.ways {
         if is_off_road(&way.tags) || !extract.handle_way(*id, way, &streets.config) {
             continue;
         }
         check.ways += 1;
-        if let Some((ours, theirs)) = differs(&way.tags, &streets.config) {
+        let Some((ours, theirs)) = differs(&way.tags, &streets.config) else { continue };
+        if lists_disagree(way.tags.inner()) {
+            check.undecided.push(id.0);
+        } else {
             check.differences.push(LaneDifference { way: id.0, tags: way.tags.inner().clone(), ours, theirs });
         }
     }
     Ok(check)
+}
+
+/// Whether two lists of the same lanes (`bus:lanes` and `turn:lanes`, or both of `:forward`) have different lengths.
+fn lists_disagree(tags: &BTreeMap<String, String>) -> bool {
+    ["", ":forward", ":backward", ":both_ways"].iter().any(|rest| {
+        let end = format!(":lanes{rest}");
+        let mut lengths = tags.iter().filter(|(key, _)| key.ends_with(&end)).map(|(_, list)| list.split('|').count());
+        lengths.next().is_some_and(|first| lengths.any(|other| other != first))
+    })
 }
 
 /// Our lanes and theirs for a way with these tags, in words; none when they are the same.
@@ -105,6 +121,23 @@ mod tests {
     #[test]
     fn a_way_the_importer_leaves_out_is_not_compared() {
         assert_eq!(found("highway=footway footway=sidewalk").ways, 0);
+    }
+
+    #[test]
+    fn lists_disagree_when_they_count_the_same_lanes_differently() {
+        let disagree = |tags: &[(&str, &str)]| lists_disagree(&tags.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+        assert!(disagree(&[("bus:lanes", "yes|yes|designated"), ("psv:lanes", "yes|designated")]));
+        assert!(disagree(&[("bus:lanes:forward", "yes|yes"), ("turn:lanes:forward", "left||")]));
+        assert!(!disagree(&[("bus:lanes", "yes|designated"), ("turn:lanes", "left|"), ("lanes", "3")]));
+        assert!(!disagree(&[("turn:lanes:backward", "left"), ("turn:lanes:forward", "left||")]), "two directions are not the same lanes");
+    }
+
+    #[test]
+    fn a_way_whose_lists_disagree_is_counted_apart_only_when_it_differs() {
+        let check = found("highway=primary oneway=yes sidewalk=none bus:lanes=yes|yes|yes|designated psv:lanes=yes|yes|designated maxspeed=50 name=b lit=yes");
+        assert_eq!((check.ways, check.undecided, check.differences.len()), (1, vec![7], 0));
+        let check = found("highway=primary oneway=yes sidewalk=none change:lanes=yes|no turn:lanes=left");
+        assert_eq!((check.undecided.len(), check.differences.len()), (0, 0));
     }
 
     #[test]

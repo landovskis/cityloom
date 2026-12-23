@@ -75,6 +75,11 @@ pub fn text(lanes: &[WayLane]) -> String {
 
 /// The lanes of a way with these tags, left to right looking along it. `left_hand`: traffic drives on the left.
 pub fn lanes_of(tags: &BTreeMap<String, String>, left_hand: bool) -> Vec<WayLane> {
+    let left_hand = match tags.get("driving_side").map(String::as_str) {
+        Some("left") => true,
+        Some("right") => false,
+        _ => left_hand,
+    };
     Way { tags, left_hand }.lanes()
 }
 
@@ -119,6 +124,12 @@ struct Draft {
     share: Option<f64>,
 }
 
+impl Draft {
+    fn is_curb(&self) -> bool {
+        self.kind == Kind::Buffer(BufferType::Curb)
+    }
+}
+
 /// A way being read.
 struct Way<'a> {
     tags: &'a BTreeMap<String, String>,
@@ -136,12 +147,17 @@ impl Way<'_> {
 
     /// What `key` says of a side: `key:left`, else `key:both`, else `key`. `rest` is what follows the side (`:width`).
     fn of_side(&self, key: &str, side: Side, rest: &str) -> Option<&str> {
-        self.own_side(key, side, rest).or_else(|| self.get(&format!("{key}{rest}")))
+        self.own_side(key, side, rest).or_else(|| self.of_no_side(key, rest))
     }
 
     /// `of_side`, without the key that names no side.
     fn own_side(&self, key: &str, side: Side, rest: &str) -> Option<&str> {
         self.get(&format!("{key}:{}{rest}", side.name())).or_else(|| self.get(&format!("{key}:both{rest}")))
+    }
+
+    /// What `key` says without naming a side. A value for `both` hides it: `cycleway:both=lane` with `cycleway:width`.
+    fn of_no_side(&self, key: &str, rest: &str) -> Option<&str> {
+        if self.get(&format!("{key}:both")).is_some() { None } else { self.get(&format!("{key}{rest}")) }
     }
 
     /// The kind of street (`highway`), also of one being built (`construction`).
@@ -172,10 +188,16 @@ impl Way<'_> {
         }
         let left = self.beside(Side::Left);
         let layout = self.layout();
-        let centre = 2 * left.iter().filter(|l| l.kind != Kind::Buffer(BufferType::Curb)).count() + layout.centre(self.left_hand);
+        let mut right = self.beside(Side::Right);
+        right.reverse();
+        // osm2streets takes a lane for nobody on the right to move the centre half a lane its way
+        let closed = right.iter().filter(|l| l.kind == Kind::Construction).count();
+        let centre = 2 * left.iter().filter(|l| !l.is_curb()).count() + layout.centre(self.left_hand) + closed;
         let mut drafts = left;
         drafts.extend(self.carriageway(&layout));
-        drafts.extend(self.beside(Side::Right).into_iter().rev());
+        // with no lanes between them, the two curbs are one
+        let one_curb = drafts.last().is_some_and(Draft::is_curb) && right.first().is_some_and(Draft::is_curb);
+        drafts.extend(right.into_iter().skip(usize::from(one_curb)));
 
         let widths = self.widths(&drafts);
         let mut place = 0;
@@ -185,7 +207,7 @@ impl Way<'_> {
             let kind = if self.is_being_built() { Kind::Construction } else { draft.kind };
             lanes.push(WayLane { kind, direction, width_m });
             // a curb takes no place of its own: it has that of the lane after it
-            place += usize::from(draft.kind != Kind::Buffer(BufferType::Curb));
+            place += usize::from(!draft.is_curb());
         }
         lanes
     }
@@ -194,6 +216,11 @@ impl Way<'_> {
     /// osm2streets does, which takes the lane whose middle is the centre to run forward.
     fn traffic_at(&self, place: usize, centre: usize) -> Direction {
         if place + 1 == centre || (place < centre) == self.left_hand { Direction::Forward } else { Direction::Backward }
+    }
+
+    /// Which way a lane for traffic on a side runs: with a one-way street, else as the traffic on its side.
+    fn traffic_along(&self, side: Side) -> Direction {
+        if let OneWay::Only(direction) = self.one_way() { direction } else { self.traffic_on(side) }
     }
 
     /// Which way the traffic on a side runs on a two-way street.
