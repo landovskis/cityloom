@@ -439,4 +439,31 @@ mod tests {
         assert_eq!((w.ahead(60_000.0).sections.len(), of(&w.ahead(60_000.0))), (1, vec![(Use::BikeParking.name_key(), 1, 10_000)]));
         assert_eq!(of(&w.ahead(100_000.0)), []);
     }
+
+    #[test]
+    fn stops_trees_and_calming_are_ahead_too_and_nothing_past_what_can_be_told_apart() {
+        let s = crate::street::model::Street::sample(0, Side::Right);
+        let mut e = Editor::from_street(&s, &s, 0).with_frame(Some(ZoneFrame { length_mm: 600_000, from_end: ZoneEnd::First }));
+        e.add_calming(CalmingKind::Crossing, 40_000, 6_000).unwrap();
+        e.add_curb(Side::Right, 20_000, 6_000, Use::BikeParking).unwrap();
+        e.add_curb(Side::Right, 400_000, 6_000, Use::Parking).unwrap();
+        let w = e.walk();
+        let names = |at: f64| w.ahead(at).things.iter().map(|t| t.name_key).collect::<Vec<_>>();
+        assert_eq!(names(0.0), [Use::BikeParking.name_key(), CalmingKind::Crossing.name_key()]);
+        assert_eq!(names(200_000.0), [Use::Parking.name_key()]);
+    }
+
+    #[test]
+    fn where_the_sidewalks_share_nothing_a_person_stands_on_the_first_design_s() {
+        let a = zoned(ZoneEnd::First).walk();
+        let mut b = a.clone();
+        for run in &mut b.runs {
+            for seg in &mut run.segments {
+                seg.x_mm += 50_000;
+            }
+        }
+        let alone = standing_mm(&a, &a, 0.0, Side::Left);
+        assert_eq!(standing_mm(&a, &b, 0.0, Side::Left), alone);
+        assert_eq!(standing_mm(&b, &a, 0.0, Side::Left), alone + 50_000.0);
+    }
 }
