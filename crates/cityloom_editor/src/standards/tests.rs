@@ -613,9 +613,9 @@ fn the_edit_form_has_one_group_per_family_of_checks() {
     }
     assert_eq!(
         groups.iter().map(|g| legend(g)).collect::<Vec<_>>(),
-        ["Street", "Curbside", "Transit stops", "Traffic calming", "Trees and planting", "Transitions between zones", "Junctions"]
+        ["Street", "Curbside", "Transit stops", "Traffic calming", "Trees and planting", "Transitions between zones", "Junctions", "Network"]
     );
-    let inputs: [&[&str]; 7] = [
+    let inputs: [&[&str]; 8] = [
         &["access-lane", "speeds"],
         &["crossing-clearance", "door-buffer", "patio-walk"],
         &["stop-min", "boarding", "shelter-depth", "island-bike", "stop-junction-clear"],
@@ -634,11 +634,12 @@ fn the_edit_form_has_one_group_per_family_of_checks() {
         &["clear-path", "sightline", "bioswale-min", "tree-spacing-s", "tree-spacing-m", "tree-spacing-l", "tree-soil-s", "tree-soil-m", "tree-soil-l"],
         &["transition-speed"],
         &["crossing-stage", "refuge-island", "turn-speed", "raised-turn-speed", "corner-sidewalk", "walk-speed", "max-cycle", "signal-arms", "turbo-skew"],
+        &["crossing-width", "block-length", "lane-step"],
     ];
     for (k, slugs) in inputs.iter().enumerate() {
         for slug in *slugs {
             let id = format!("id=\"standards-{slug}\"");
-            assert_eq!(groups.iter().map(|g| count(g, &id)).collect::<Vec<_>>(), (0..7).map(|j| usize::from(j == k)).collect::<Vec<_>>(), "{slug}");
+            assert_eq!(groups.iter().map(|g| count(g, &id)).collect::<Vec<_>>(), (0..8).map(|j| usize::from(j == k)).collect::<Vec<_>>(), "{slug}");
         }
     }
     for class in crate::shared::catalogue::StreetClass::ALL {
@@ -657,6 +658,9 @@ fn the_edit_form_has_one_group_per_family_of_checks() {
         ("max-cycle", "Longest signal cycle (s)", "Built-in: 120 s"),
         ("signal-arms", "Most streets at a signal", "Built-in: 4"),
         ("turbo-skew", "Off-square angle a turbo roundabout warns of (°)", "Built-in: 10°"),
+        ("crossing-width", "Widest pedestrian crossing (m)", "Built-in: 4.5 m"),
+        ("block-length", "Longest block (m)", "Built-in: 250.0 m"),
+        ("lane-step", "Most lanes gained or lost from one street to the next", "Built-in: 1"),
     ] {
         let said = field_words(&h, slug).replace('\u{a0}', " ");
         assert!(said.contains(label) && said.contains(hint), "{slug}: {said}");
@@ -748,13 +752,16 @@ fn the_groups_and_new_figures_are_worded_in_french() {
     let ramp = field_words(&h, "ramp");
     assert!(ramp.contains("Rampe d’un plateau surélevé (m)"), "{ramp}");
     assert!(ramp.contains("De base\u{a0}: 1,2\u{a0}m"), "{ramp}");
-    assert_eq!(legends.last().map(String::as_str), Some("Jonctions"));
+    assert_eq!(legends.last().map(String::as_str), Some("Réseau"));
     for (slug, label, hint) in [
         ("crossing-stage", "Plus longue traversée d’un seul coup (m)", "De base\u{a0}: 15,0\u{a0}m"),
         ("walk-speed", "Vitesse de marche pour traverser une rue (m/s)", "De base\u{a0}: 1,0\u{a0}m/s"),
         ("max-cycle", "Cycle de feux le plus long (s)", "De base\u{a0}: 120\u{a0}s"),
         ("signal-arms", "Nombre maximal de rues à des feux", "De base\u{a0}: 4"),
         ("turbo-skew", "Écart à l’équerre signalé à un giratoire turbo (°)", "De base\u{a0}: 10°"),
+        ("crossing-width", "Largeur maximale d’un passage pour piétons (m)", "De base\u{a0}: 4,5\u{a0}m"),
+        ("block-length", "Longueur maximale d’un îlot (m)", "De base\u{a0}: 250,0\u{a0}m"),
+        ("lane-step", "Nombre maximal de voies gagnées ou perdues d’une rue à la suivante", "De base\u{a0}: 1"),
     ] {
         let said = field_words(&h, slug);
         assert!(said.contains(label) && said.contains(hint), "{slug}: {said}");

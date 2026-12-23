@@ -333,6 +333,9 @@ fn slug(field: Field) -> &'static str {
         Field::MaxCycle => "max-cycle",
         Field::SignalArms => "signal-arms",
         Field::TurboSkew => "turbo-skew",
+        Field::CrossingWidth => "crossing-width",
+        Field::BlockLength => "block-length",
+        Field::LaneStep => "lane-step",
     }
 }
 

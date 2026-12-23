@@ -175,6 +175,7 @@
         "crates/cityloom_editor/src/junction/model/beyond.rs",
         "crates/cityloom_editor/src/junction/model/curbside.rs",
         "crates/cityloom_editor/src/junction/model/stops.rs",
+        "crates/cityloom_editor/src/junction/model/paths.rs",
         "crates/cityloom_editor/src/junction/vm/*.rs",
         "crates/cityloom_editor/src/junction/view/*.rs",
         "crates/cityloom_editor/src/junction/view/iso/*.rs",
