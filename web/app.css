@@ -1963,6 +1963,11 @@ body.map-page {
   font: inherit;
   cursor: pointer;
 }
+/* A button that waits (the fork, while its photos are copied): said, and still in the tab order. */
+.shell-notice button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
+}
 .shell-notice button:focus-visible {
   outline: 2px solid currentColor;
   outline-offset: 2px;

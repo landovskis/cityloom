@@ -17,6 +17,10 @@ shell-fork-photos-lost = { $count ->
     [one] 1 photo of the shared design is not in your copy: the link did not carry it, or this browser could not keep it.
    *[other] { $count } photos of the shared design are not in your copy: the link did not carry them, or this browser could not keep them.
 }
+shell-fork-photos-left = { $count ->
+    [one] 1 photo of the shared design was not copied: your copy was changed or deleted while the photos were being copied.
+   *[other] { $count } photos of the shared design were not copied: your copy was changed or deleted while the photos were being copied.
+}
 shell-fork-open = Open your copy
 shell-fork-failed = No copy was made: this browser could not keep it. Free some space and try again.
 shell-fork-gone = No copy was made: this shared design is no longer kept on this device. Open its link again.

@@ -662,6 +662,105 @@ fn a_fork_is_said_in_french() {
     crate::sync::hub::reset();
 }
 
+/// A photo store that keeps back the answer to `get_many`, as IndexedDB answers later, or never.
+#[derive(Default)]
+struct HeldPhotos {
+    kept: crate::shared::ports::MemoryPhotos,
+    held: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+}
+
+impl crate::shared::ports::PhotoStore for HeldPhotos {
+    fn put(&self, key: &str, photo: crate::shared::ports::Photo, done: Box<dyn FnOnce(Result<(), crate::shared::ports::PhotoError>)>) {
+        self.kept.put(key, photo, done);
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<crate::shared::ports::Photo>)>) {
+        self.kept.get(key, done);
+    }
+    fn get_many(&self, _: Vec<String>, done: Box<dyn FnOnce(Vec<(String, crate::shared::ports::Photo)>)>) {
+        self.held.borrow_mut().push(Box::new(move || done(Vec::new())));
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        self.kept.remove(key, done);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        self.kept.keys(prefix, done);
+    }
+}
+
+/// A shell over a copy whose presentation names one photo, forked, its photo not yet copied.
+fn forking_a_pictured_copy(
+    locale: Locale,
+) -> (
+    std::rc::Rc<crate::shell::vm::ShellVm>,
+    std::rc::Rc<crate::shared::ports::RecordingAnnouncer>,
+    std::rc::Rc<crate::shared::ports::MemoryStorage>,
+    std::rc::Rc<HeldPhotos>,
+) {
+    crate::sync::hub::reset();
+    let (mut ports, page, storage) = crate::shared::ports::test_ports_with_page();
+    let said = std::rc::Rc::new(crate::shared::ports::RecordingAnnouncer::default());
+    let photos = std::rc::Rc::new(HeldPhotos::default());
+    ports.announcer = said.clone();
+    ports.photos = photos.clone();
+    let root: std::rc::Rc<dyn crate::shared::ports::Storage> = storage.clone();
+    let presentation = r#"{"version":1,"title":"Rachel","steps":[{"place":"w1","photos":["p-1"]}]}"#;
+    let copy = crate::project::copies::keep(&root, "tok", "Shared", "area=45.5,-73.5&name=Plateau", &[("cityloom-presentation", presentation)]).unwrap();
+    *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}&view=1");
+    let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy)));
+    let vm = crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(locale), target, "details-details", vec![], false, true);
+    vm.fork();
+    (vm, said, storage, photos)
+}
+
+#[test]
+fn the_fork_button_waits_while_the_photos_are_copied_and_stays_in_the_tab_order() {
+    let (vm, _, _, _) = shell_of_a_copy(Locale::En);
+    assert!(!fork_html(vm).contains("aria-disabled"));
+    let (vm, _, _, _) = forking_a_pictured_copy(Locale::En);
+    assert!(vm.forked().is_none(), "the store has not answered");
+    let html = fork_html(vm);
+    let button = crate::shared::testing::button_tag(&html, "fork-btn");
+    assert!(button.contains(r#"aria-disabled="true""#) && !button.contains(" disabled"), "{button}");
+    crate::sync::hub::reset();
+}
+
+/// The copy was changed, or deleted, while its photos were copied: said as such, and a deleted one is not offered.
+#[test]
+fn a_copy_changed_or_deleted_while_its_photos_were_copied_is_said_as_such() {
+    for (locale, left) in [
+        (Locale::En, "1 photo of the shared design was not copied: your copy was changed or deleted while the photos were being copied."),
+        (Locale::FrCa, "1 photo de l’aménagement partagé n’a pas été copiée\u{a0}: votre copie a été modifiée ou supprimée pendant la copie des photos."),
+    ] {
+        for deleted in [false, true] {
+            let (vm, said, storage, photos) = forking_a_pictured_copy(locale);
+            let store = crate::project::ProjectStore::new(storage.clone());
+            let new = store.list()[0].id.clone();
+            if deleted {
+                store.delete(&new);
+            } else {
+                use crate::shared::ports::Storage as _;
+                assert!(storage.remember(&format!("cityloom-presentation@{new}"), r#"{"version":1,"title":"Mine","steps":[]}"#));
+            }
+            for answer in photos.held.take() {
+                answer();
+            }
+            let said = said.take().join(" ");
+            assert!(said.ends_with(left), "{said}");
+            assert_eq!(vm.forked().is_none(), deleted);
+            let html = fork_html(vm.clone());
+            assert_eq!(html.contains(r#"id="fork-open""#), !deleted, "{html}");
+            if deleted {
+                assert_eq!(said, left, "a copy that is gone is not said to be among the projects");
+                assert_eq!(vm.fork_error().as_deref(), Some(left));
+                assert!(html.contains(left) && !crate::shared::testing::button_tag(&html, "fork-btn").contains("aria-disabled"), "{html}");
+            } else {
+                assert!(vm.fork_note().ends_with(left), "{}", vm.fork_note());
+            }
+            crate::sync::hub::reset();
+        }
+    }
+}
+
 /// Only a copy of a shared design is forked: a project of the person's own opened with `view=1` is theirs already.
 #[test]
 fn a_project_of_ones_own_shown_read_only_offers_no_fork() {

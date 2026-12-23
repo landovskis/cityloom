@@ -197,23 +197,32 @@ pub struct Forked {
     pub project: Project,
     /// How many photos the copy's presentation names that the new project did not receive.
     pub photos_lost: usize,
+    /// What happened to the new project while its photos were copied, which cost it every one of them.
+    pub meanwhile: Option<Overtaken>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overtaken {
+    /// Its presentation was changed.
+    Changed,
+    Deleted,
 }
 
 /// Makes the copy `id` of a shared design one of the person's projects, to edit (#223): a new project, listed, with
 /// the copy's name and area and a copy of its design, marked for the sync with each of its places as the person's own
 /// work. The design is written at once, its presentation naming no photo; the photos are then copied, and the
-/// presentation written again to name them; one the copy does not have (its link did not
-/// carry it) or the browser does not keep is no longer named, and counted (`Forked::photos_lost`): the new project's
-/// sync would otherwise wait for it for good. Where the presentation is no longer as first written by then (the person
-/// changed it, or deleted the project), it is left alone, the photos just copied are removed and every one is counted. The copy stays as it was shared, still a copy (its link opens it again,
-/// and replaces it, never the fork).
+/// presentation written again to name them; one the copy does not have (its link did not carry it) or the browser does
+/// not keep is no longer named, and counted (`Forked::photos_lost`): the new project's sync would otherwise wait for it
+/// for good. Where the presentation is no longer as first written by then (the person changed it, or deleted the
+/// project), it is left alone, the photos just copied are removed, every one is counted and `Forked::meanwhile` says
+/// which. The copy stays as it was shared, still a copy (its link opens it again, and replaces it, never the fork).
 /// Where it cannot be made (`Unforked`), nothing of it is left listed. Takes the root storage.
 pub fn fork(storage: &Rc<dyn Storage>, photos: &Rc<dyn PhotoStore>, id: &str, done: Box<dyn FnOnce(Result<Forked, Unforked>)>) {
     let (project, presentation) = match fork_design(storage, id) {
         Ok(forked) => forked,
         Err(refused) => return done(Err(refused)),
     };
-    let Some(Pictured { text, bare, mut document }) = presentation else { return done(Ok(Forked { project, photos_lost: 0 })) };
+    let Some(Pictured { text, bare, mut document }) = presentation else { return done(Ok(Forked { project, photos_lost: 0, meanwhile: None })) };
     let (storage, store, new, copy) = (storage.clone(), photos.clone(), project.id.clone(), id.to_string());
     let from = named_photos(&document).iter().map(|photo| photo_key(id, photo)).collect();
     photos.get_many(
@@ -235,7 +244,9 @@ pub fn fork(storage: &Rc<dyn Storage>, photos: &Rc<dyn PhotoStore>, id: &str, do
                     // Changed, or blanked with the project's deletion, while the photos were copied: not written over.
                     if forked.recall(PRESENTATION_KEY).as_ref() != Some(&bare) {
                         let lost = keep_photos(&mut document, |_| false);
-                        return remove_photo_keys(store, kept, Box::new(move || done(Ok(Forked { project, photos_lost: lost }))));
+                        let listed = ProjectStore::new(storage).list().iter().any(|p| p.id == new);
+                        let meanwhile = Some(if listed { Overtaken::Changed } else { Overtaken::Deleted });
+                        return remove_photo_keys(store, kept, Box::new(move || done(Ok(Forked { project, photos_lost: lost, meanwhile }))));
                     }
                     let lost = keep_photos(&mut document, |photo| kept.contains(&photo_key(&new, photo)));
                     // Word for word where nothing was lost.
@@ -248,7 +259,7 @@ pub fn fork(storage: &Rc<dyn Storage>, photos: &Rc<dyn PhotoStore>, id: &str, do
                     let mut records = crate::project::store::records(&storage, &new);
                     records.retain(|(kind, _)| matches!(kind, Kind::Presentation | Kind::Photo));
                     crate::sync::model::mark_all(&forked, &records, false);
-                    done(Ok(Forked { project, photos_lost: lost }));
+                    done(Ok(Forked { project, photos_lost: lost, meanwhile: None }));
                 }),
             );
         }),
@@ -587,7 +598,7 @@ mod tests {
             assert!(ScopedStorage::new(storage, &new).remember(PRESENTATION_KEY, &theirs));
         });
         assert_eq!(memory.recall(&format!("{PRESENTATION_KEY}@{}", forked.project.id)), Some(edited));
-        assert_eq!(forked.photos_lost, 2);
+        assert_eq!((forked.photos_lost, forked.meanwhile), (2, Some(Overtaken::Changed)));
         assert_eq!(photos, ["s1:p-1", "s1:p-2"], "what it copied is removed");
         assert!(pending(&*memory).iter().all(|name| !name.starts_with("picture/")), "{:?}", pending(&*memory));
     }
@@ -599,7 +610,7 @@ mod tests {
         });
         assert!(ProjectStore::new(memory.clone()).list().is_empty());
         assert_eq!(memory.recall(&format!("{PRESENTATION_KEY}@{}", forked.project.id)).as_deref(), Some(""), "nothing written over the deletion");
-        assert_eq!(forked.photos_lost, 2);
+        assert_eq!((forked.photos_lost, forked.meanwhile), (2, Some(Overtaken::Deleted)));
         assert_eq!(photos, ["s1:p-1", "s1:p-2"]);
         assert!(pending(&*memory).iter().all(|name| !name.starts_with("picture/")), "{:?}", pending(&*memory));
     }

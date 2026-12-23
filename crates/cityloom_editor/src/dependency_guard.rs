@@ -119,8 +119,8 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &["share"], uses: &["project::copies"], why: "Opening a share link makes the copy of a shared design." },
     Entry {
         by: &["shell"],
-        uses: &["project::copies::is_copy", "project::copies::fork", "project::copies::Unforked"],
-        why: "The shell makes a copy one of the person's projects; Unforked is what fork refuses with.",
+        uses: &["project::copies::is_copy", "project::copies::fork", "project::copies::Unforked", "project::copies::Overtaken"],
+        why: "The shell makes a copy one of the person's projects; Unforked is what fork refuses with, Overtaken what cost a fork its photos.",
     },
     Entry {
         by: &["presentation/vm.rs"],
