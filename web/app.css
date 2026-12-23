@@ -1837,6 +1837,18 @@ body.map-page {
   font-size: 16px;
   overflow-wrap: anywhere;
 }
+.presentation-offline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.presentation-offline p {
+  margin: 0;
+}
+.presentation-offline .btn[aria-disabled="true"] {
+  color: var(--ink-3);
+}
 .presentation-buttons {
   display: flex;
   flex-wrap: wrap;

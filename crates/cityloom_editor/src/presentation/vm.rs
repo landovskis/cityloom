@@ -11,6 +11,8 @@ use leptos::prelude::*;
 use crate::city::model::City;
 use crate::presentation::model::PHOTO_MIME;
 use crate::presentation::model::{MAX_ALT_CHARS, MAX_PHOTOS_PER_STEP, Presentation, Refused, Step, too_long_to_speak};
+use crate::presentation::offline::Readiness;
+use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::photos::photo_id;
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::presentation::text::{gone_name, language_code, unread_name};
@@ -135,9 +137,25 @@ pub struct PanelVm {
     trouble: RefCell<Option<(String, PhotoTrouble)>>,
     /// For the answers of the photo ports, which may come later.
     me: Weak<PanelVm>,
+    offline: Rc<OfflineVm>,
 }
 
 impl PanelVm {
+    /// Whether the presentation can run offline, which the panel shows.
+    pub fn offline(&self) -> &Rc<OfflineVm> {
+        &self.offline
+    }
+
+    /// Tracked.
+    pub fn readiness(&self) -> Readiness {
+        self.offline.readiness()
+    }
+
+    /// Keeps what the presentation needs to run offline. Called from a press.
+    pub fn make_ready(&self) {
+        self.offline.make_ready();
+    }
+
     /// The panel of the project whose storage `ports` has, over the city `city` gives.
     pub fn new(ports: Ports, i18n: Rc<I18n>, city: CitySource) -> Rc<PanelVm> {
         let vm = Rc::new_cyclic(|me| PanelVm {
@@ -146,6 +164,7 @@ impl PanelVm {
             pending: RefCell::new(None),
             trouble: RefCell::new(None),
             me: me.clone(),
+            offline: OfflineVm::new(ports.clone(), i18n.clone()),
             store: PresentationStore::new(ports.storage.clone()),
             ports,
             i18n,
@@ -251,6 +270,7 @@ impl PanelVm {
     pub fn shown(&self) {
         self.refresh();
         self.seen.set(true);
+        self.offline.check();
         self.sweep_photos();
         self.load_photos();
     }

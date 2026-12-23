@@ -1,0 +1,224 @@
+//! Whether the presentation can run offline, and what makes it so: the map's panel and the present page's title step
+//! each hold one. It asks the offline worker (the `Offline` port) what is kept and compares it with what the
+//! presentation needs (`offline.rs`), which is known only once the tile index of the project's area has been read.
+
+use std::cell::Cell;
+use std::rc::{Rc, Weak};
+
+use leptos::prelude::*;
+
+use crate::city::store::CityStore;
+use crate::place::area::{Area, tiles_of};
+use crate::place::tiles::{Index, index_url};
+use crate::presentation::offline::{Readiness, files_to_keep, holds, readiness};
+use crate::presentation::text::readiness_text;
+use crate::shared::i18n::{Args, I18n};
+use crate::shared::ports::{Kept, Ports};
+use crate::sync::model::stamp;
+
+#[derive(Clone, PartialEq)]
+struct State {
+    readiness: Readiness,
+    making: bool,
+    failed: bool,
+}
+
+/// The files the presentation needs, or none where the tile index could not be had.
+type Wanted = Box<dyn FnOnce(&OfflineVm, Option<Vec<String>>)>;
+
+pub struct OfflineVm {
+    ports: Ports,
+    i18n: Rc<I18n>,
+    /// The build of this page; empty where the page names none, which has no worker.
+    build: String,
+    /// The project's area, whose tiles are kept.
+    area: Area,
+    state: ArcRwSignal<State>,
+    /// Counts what was asked, so that a late answer to an older question is let go.
+    asked: Cell<u32>,
+    me: Weak<OfflineVm>,
+}
+
+impl OfflineVm {
+    /// Over the project `ports.storage` keeps, in the words of `i18n`.
+    pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<OfflineVm> {
+        let area = CityStore::current(ports.storage.clone()).area().clone();
+        let build = ports.page.build();
+        Rc::new_cyclic(|me| OfflineVm {
+            ports,
+            i18n,
+            build,
+            area,
+            state: ArcRwSignal::new(State { readiness: Readiness::NotReady, making: false, failed: false }),
+            asked: Cell::default(),
+            me: me.clone(),
+        })
+    }
+
+    /// Registers this build's worker.
+    pub fn register(&self) {
+        if !self.build.is_empty() {
+            self.ports.offline.register(&self.build);
+        }
+    }
+
+    /// Asks what is kept. Where an older build's files are kept and they held this presentation's tiles, it was ready:
+    /// this build's files are kept in their place without a press.
+    pub fn check(&self) {
+        if self.build.is_empty() || self.state.get_untracked().making {
+            return;
+        }
+        let (ask, me) = (self.next_ask(), self.me.clone());
+        self.ports.offline.status(Box::new(move |kept| {
+            let Some(vm) = me.upgrade().filter(|vm| vm.asked.get() == ask) else { return };
+            let Some(kept) = kept else {
+                vm.set_readiness(Readiness::NotReady);
+                return;
+            };
+            if kept.build != vm.build {
+                vm.set_readiness(Readiness::OutOfDate);
+            }
+            vm.wanted(Box::new(move |vm, wanted| {
+                if vm.asked.get() != ask {
+                    return;
+                }
+                let Some(wanted) = wanted else {
+                    if kept.build == vm.build {
+                        vm.set_readiness(Readiness::NotReady);
+                    }
+                    return;
+                };
+                if kept.build == vm.build {
+                    vm.set_readiness(vm.judged(&kept, &wanted));
+                } else {
+                    let data: Vec<String> = wanted.into_iter().filter(|file| file.starts_with("data/")).collect();
+                    if holds(&kept.files, &data) {
+                        vm.make(false);
+                    }
+                }
+            }));
+        }));
+    }
+
+    /// Keeps what the presentation needs. Called from a press.
+    pub fn make_ready(&self) {
+        self.make(true);
+    }
+
+    /// `pressed`: the person asked, and is told how it goes.
+    fn make(&self, pressed: bool) {
+        if self.build.is_empty() || self.state.get_untracked().making {
+            return;
+        }
+        // a check still out answers for before this
+        self.next_ask();
+        self.state.update(|s| (s.making, s.failed) = (true, false));
+        if pressed {
+            self.announce("presentation-offline-making");
+        }
+        self.wanted(Box::new(move |vm, wanted| {
+            let Some(wanted) = wanted else {
+                vm.fail();
+                return;
+            };
+            let me = vm.me.clone();
+            vm.ports.offline.keep(
+                &vm.build,
+                wanted.clone(),
+                Box::new(move |kept| {
+                    let Some(vm) = me.upgrade() else { return };
+                    match kept {
+                        Ok(_) => vm.confirm(wanted, pressed),
+                        Err(_) => vm.fail(),
+                    }
+                }),
+            );
+        }));
+    }
+
+    /// The files were kept: ready is what the worker then says it holds.
+    fn confirm(&self, wanted: Vec<String>, pressed: bool) {
+        let me = self.me.clone();
+        self.ports.offline.status(Box::new(move |kept| {
+            let Some(vm) = me.upgrade() else { return };
+            let readiness = kept.map_or(Readiness::NotReady, |kept| vm.judged(&kept, &wanted));
+            let ready = matches!(readiness, Readiness::Ready { .. });
+            vm.state.set(State { readiness, making: false, failed: !ready });
+            if ready && pressed {
+                vm.ports.announcer.say(&vm.status_text_now());
+            }
+        }));
+    }
+
+    /// The failure is shown in a notice that announces itself.
+    fn fail(&self) {
+        self.state.update(|s| (s.making, s.failed) = (false, true));
+    }
+
+    fn judged(&self, kept: &Kept, wanted: &[String]) -> Readiness {
+        readiness(Some(&kept.build), &self.build, &kept.files, wanted, &stamp(kept.at))
+    }
+
+    /// Reads the tile index of the area's folder, and gives the files wanted.
+    fn wanted(&self, done: Wanted) {
+        let dir = tiles_of(&self.area);
+        let me = self.me.clone();
+        self.ports.fetcher.fetch(
+            &index_url(dir),
+            None,
+            Box::new(move |fetched| {
+                let Some(vm) = me.upgrade() else { return };
+                let index = fetched.ok().and_then(|bytes| Index::parse(&bytes, dir).ok());
+                let wanted = index.map(|index| files_to_keep(&vm.build, dir, &index.tiles_touching(vm.area.bounds()), &[]));
+                done(&vm, wanted);
+            }),
+        );
+    }
+
+    fn next_ask(&self) -> u32 {
+        let ask = self.asked.get().wrapping_add(1);
+        self.asked.set(ask);
+        ask
+    }
+
+    fn set_readiness(&self, readiness: Readiness) {
+        // a failure said earlier no longer holds once everything is kept
+        self.state.update(|s| {
+            s.failed &= !matches!(readiness, Readiness::Ready { .. });
+            s.readiness = readiness;
+        });
+    }
+
+    fn announce(&self, key: &'static str) {
+        self.ports.announcer.say(&self.i18n.tr_now(key, &Args::new()));
+    }
+
+    fn status_text_now(&self) -> String {
+        readiness_text(&self.i18n, &self.state.get_untracked().readiness)
+    }
+
+    /// Tracked.
+    pub fn readiness(&self) -> Readiness {
+        self.state.get().readiness
+    }
+
+    /// Whether the files are being kept; tracked.
+    pub fn making(&self) -> bool {
+        self.state.get().making
+    }
+
+    /// Whether the last try did not keep everything; tracked.
+    pub fn failed(&self) -> bool {
+        self.state.get().failed
+    }
+
+    /// How it stands, in words: that it is being made ready, else what is kept; tracked.
+    pub fn status_text(&self) -> String {
+        if self.making() { self.word("presentation-offline-making") } else { readiness_text(&self.i18n, &self.readiness()) }
+    }
+
+    /// The words of `key`, for a view.
+    pub fn word(&self, key: &'static str) -> String {
+        self.i18n.tr(key, &Args::new())
+    }
+}

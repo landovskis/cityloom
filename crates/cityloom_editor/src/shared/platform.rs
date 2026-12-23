@@ -9,9 +9,9 @@ use wasm_bindgen::prelude::*;
 #[cfg(target_arch = "wasm32")]
 use crate::shared::photo_plan;
 use crate::shared::ports::{
-    Account, AccountError, Announcer, Answer, ArchiveFiles, Downloads, Fetched, Fetcher, Me, Navigator, Page, PdfWriter, Photo, PhotoError, PhotoPicker,
-    PhotoStore, Picked, Ports, ProviderInfo, Scheduler, Screen, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage, WorkAnswer, WorkAsk, WorkError,
-    WorkPage, WorkPushed, WorkPut, WorkSync,
+    Account, AccountError, Announcer, Answer, ArchiveFiles, Downloads, Fetched, Fetcher, Kept, Me, Navigator, Offline, Page, PdfWriter, Photo, PhotoError,
+    PhotoPicker, PhotoStore, Picked, Ports, ProviderInfo, Scheduler, Screen, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage, WorkAnswer, WorkAsk,
+    WorkError, WorkPage, WorkPushed, WorkPut, WorkSync,
 };
 use crate::shared::{live, store};
 
@@ -553,9 +553,130 @@ impl ShareApi for BrowserShare {
     }
 }
 
+/// The offline worker, `web/sw.js`, registered at the site's root. Natively there is none.
+#[derive(Default)]
+struct BrowserOffline {
+    /// The registration under way, which what is asked waits for.
+    #[cfg(target_arch = "wasm32")]
+    registered: std::cell::RefCell<Option<js_sys::Promise>>,
+}
+
+impl Offline for BrowserOffline {
+    fn register(&self, build: &str) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let Some(container) = service_workers() else { return };
+            let options = web_sys::RegistrationOptions::new();
+            options.set_scope("/");
+            let registered = container.register_with_options(&format!("/sw.js?build={build}"), &options);
+            // a refusal is for `keep` to say; taken here too, so one nobody waits for is no unhandled rejection
+            let taken = registered.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                let _ = wasm_bindgen_futures::JsFuture::from(taken).await;
+            });
+            *self.registered.borrow_mut() = Some(registered);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let _ = build;
+    }
+
+    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, String>)>) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let registered = self.registered.borrow().clone();
+            let message = keep_message(build, &files);
+            wasm_bindgen_futures::spawn_local(async move { done(ask_worker(registered, message).await.and_then(|reply| kept_count(&reply))) });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (build, files);
+            done(Err("no offline worker".to_string()));
+        }
+    }
+
+    fn status(&self, done: Box<dyn FnOnce(Option<Kept>)>) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let registered = self.registered.borrow().clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                done(ask_worker(registered, STATUS_MESSAGE.to_string()).await.ok().and_then(|reply| kept_status(&reply)))
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        done(None);
+    }
+}
+
+/// What the worker is asked (`web/sw.js`), and how its answers are read.
+#[cfg(any(test, target_arch = "wasm32"))]
+const STATUS_MESSAGE: &str = r#"{"type":"status"}"#;
+
+#[cfg(any(test, target_arch = "wasm32"))]
+fn keep_message(build: &str, files: &[String]) -> String {
+    serde_json::json!({ "type": "keep", "build": build, "files": files }).to_string()
+}
+
+/// How many files the answer to a keep says were kept, or why not all of them.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn kept_count(reply: &str) -> Result<usize, String> {
+    let reply: serde_json::Value = serde_json::from_str(reply).map_err(|e| e.to_string())?;
+    let count = (reply["type"] == "kept").then(|| reply["count"].as_u64()).flatten();
+    count.map(|count| count as usize).ok_or_else(|| reply["error"].as_str().unwrap_or("not understood").to_string())
+}
+
+/// What the answer to a status says is kept; none for `null` and for what is not understood.
+#[cfg(any(test, target_arch = "wasm32"))]
+fn kept_status(reply: &str) -> Option<Kept> {
+    serde_json::from_str(reply).ok()
+}
+
+#[cfg(target_arch = "wasm32")]
+fn service_workers() -> Option<web_sys::ServiceWorkerContainer> {
+    // `navigator.serviceWorker` is not there on an insecure address, nor where the browser turns workers off
+    let found = js_sys::Reflect::get(&leptos::prelude::window().navigator(), &"serviceWorker".into()).ok()?;
+    (!found.is_undefined()).then(|| found.unchecked_into())
+}
+
+/// Sends `message` (JSON) to the worker once it is active, and gives its answer as JSON.
+#[cfg(target_arch = "wasm32")]
+async fn ask_worker(registered: Option<js_sys::Promise>, message: String) -> Result<String, String> {
+    use wasm_bindgen::{JsValue, closure::Closure};
+    use wasm_bindgen_futures::JsFuture;
+
+    let words = |e: JsValue| format!("{e:?}");
+    let container = service_workers().ok_or("no offline worker")?;
+    if let Some(registered) = registered {
+        JsFuture::from(registered).await.map_err(words)?;
+    }
+    let registration: web_sys::ServiceWorkerRegistration = JsFuture::from(container.ready().map_err(words)?).await.map_err(words)?.dyn_into().map_err(words)?;
+    let worker = registration.active().ok_or("no active offline worker")?;
+    let channel = web_sys::MessageChannel::new().map_err(words)?;
+    let port = channel.port1();
+    let answer = js_sys::Promise::new(&mut |resolve, _| {
+        let answered = Closure::once_into_js(move |event: web_sys::MessageEvent| {
+            let _ = resolve.call1(&JsValue::NULL, &event.data());
+        });
+        port.set_onmessage(Some(answered.unchecked_ref()));
+    });
+    let message = js_sys::JSON::parse(&message).map_err(words)?;
+    worker.post_message_with_transferable(&message, &js_sys::Array::of1(&channel.port2())).map_err(words)?;
+    let answer = JsFuture::from(answer).await.map_err(words)?;
+    js_sys::JSON::stringify(&answer).map(String::from).map_err(words)
+}
+
 struct BrowserPage;
 
 impl Page for BrowserPage {
+    fn build(&self) -> String {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let meta = leptos::prelude::document().query_selector("meta[name=cityloom-build]").ok().flatten();
+            meta.and_then(|meta| meta.get_attribute("content")).unwrap_or_default()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        String::new()
+    }
+
     fn path(&self) -> String {
         #[cfg(target_arch = "wasm32")]
         {
@@ -1035,6 +1156,7 @@ pub fn browser_ports() -> Ports {
         share: Rc::new(BrowserShare),
         photos: Rc::new(BrowserPhotos),
         photo_picker: Rc::new(BrowserPicker),
+        offline: Rc::new(BrowserOffline::default()),
     }
 }
 
@@ -1118,5 +1240,22 @@ mod tests {
     fn every_browser_storage_is_the_same_storage_whatever_handle_reaches_it() {
         // each mount calls browser_ports() again, and the editor's store and the shell's sync must still meet
         assert_eq!(browser_ports().storage.identity(), browser_ports().storage.identity());
+    }
+}
+
+#[cfg(test)]
+mod offline_tests {
+    use super::*;
+
+    #[test]
+    fn the_worker_s_messages_are_written_and_read_as_it_writes_them() {
+        assert_eq!(keep_message("b1", &["present.html".to_string()]), r#"{"build":"b1","files":["present.html"],"type":"keep"}"#);
+        assert_eq!(STATUS_MESSAGE, r#"{"type":"status"}"#);
+        assert_eq!(kept_count(r#"{"type":"kept","build":"b1","count":17}"#), Ok(17));
+        assert_eq!(kept_count(r#"{"type":"failed","build":"b1","error":"TypeError"}"#), Err("TypeError".to_string()));
+        assert!(kept_count("null").is_err());
+        let kept = kept_status(r#"{"build":"b1","files":["https://a.example/present.html"],"at":5}"#);
+        assert_eq!(kept, Some(Kept { build: "b1".to_string(), files: vec!["https://a.example/present.html".to_string()], at: 5 }));
+        assert_eq!(kept_status("null"), None);
     }
 }

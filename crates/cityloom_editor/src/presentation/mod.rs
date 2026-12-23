@@ -4,6 +4,8 @@ pub mod figure_svg;
 pub mod keys;
 pub mod model;
 pub mod offline;
+pub mod offline_view;
+pub mod offline_vm;
 pub mod photos;
 pub mod present;
 pub mod present_view;
@@ -93,6 +95,8 @@ pub fn mount_canvases(vm: &Rc<present::PresentVm>, before: MapCanvas, after: Map
 pub fn mount_panel(ports: Ports, i18n: Rc<I18n>) -> Rc<vm::PanelVm> {
     let store = CityStore::current(ports.storage.clone());
     let panel = vm::PanelVm::new(ports, i18n, Rc::new(move || store.has_network().then(|| store.open())));
+    // the map is where a presentation is made ready: a new build's worker is installed as the page is opened
+    panel.offline().register();
     let slot_id = "presentation-slot";
     let slot = leptos::prelude::document().get_element_by_id(slot_id).unwrap_or_else(|| panic!("the page has no #{slot_id}"));
     let shown = panel.clone();

@@ -107,3 +107,12 @@ presentation-map-list = { $first }, { $next }
 presentation-map-stretches = { $first }; { $next }
 presentation-map-raised = { $kind }
 presentation-map-same = Dessin identique à celui d’avant.
+
+# Si la présentation peut fonctionner sans réseau (le panneau de la carte et la première étape de la page de présentation).
+# $when : une date et une heure, comme les écrit la chronologie.
+presentation-offline-ready = Prête à fonctionner hors ligne (en date du { $when })
+presentation-offline-not-ready = Pas prête à fonctionner hors ligne
+presentation-offline-out-of-date = Périmée (nouvelle version)
+presentation-offline-making = Préparation en cours…
+presentation-offline-failed = La présentation n’a pas pu être préparée pour fonctionner hors ligne. Vérifiez votre connexion, ou rechargez la page, puis réessayez.
+presentation-offline-make-ready = Préparer

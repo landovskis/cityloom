@@ -6,7 +6,8 @@ use serde_json::json;
 use super::figure_svg::{labels, svg};
 use super::keys::Go;
 use super::model::*;
-use super::offline::{PRESENT_ASSETS, Readiness, files_to_keep, readiness};
+use super::offline::{PRESENT_ASSETS, Readiness, files_to_keep, readiness, site_path};
+use super::offline_view::OfflineControl;
 use super::photos::*;
 use super::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, STEP_MIN_ZOOM, Seen, StepDrawing, page_language};
 use super::present_view::PresentView;
@@ -20,8 +21,8 @@ use crate::map::vm::{Design, overlay};
 use crate::place::area::Area;
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::ports::{
-    FakeMapper, MapCall, MapEvent, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, RecordingAnnouncer, Storage, TestPorts, test_ports,
-    test_ports_full,
+    FakeFetcher, FakeMapper, Kept, MapCall, MapEvent, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, RecordingAnnouncer, Storage, TestPorts,
+    test_ports, test_ports_full,
 };
 use crate::shared::said::Said;
 use crate::shared::scoped::ScopedStorage;
@@ -2554,7 +2555,7 @@ fn texts(list: &[&str]) -> Vec<String> {
 fn the_list_holds_the_page_its_code_glyphs_index_and_tiles() {
     let tiles = texts(&["data/metro-toronto/3_4.json", "data/metro-toronto/3_5.json"]);
     let list = files_to_keep("abc123", "data/metro-toronto", &tiles, &["0-255", "256-511"]);
-    let mut wanted = texts(&["present.html"]);
+    let mut wanted = texts(&["present.html", "boot.js"]);
     wanted.extend(PRESENT_ASSETS.iter().map(|asset| format!("v/abc123/{asset}")));
     wanted.extend(texts(&[
         "glyphs/Noto Sans Regular/0-255.pbf",
@@ -2573,27 +2574,66 @@ fn quoted<'a>(text: &'a str, opening: &str, closing: char) -> impl Iterator<Item
     text.split(opening).skip(1).filter_map(move |rest| rest.split_once(closing)).map(|(name, _)| name)
 }
 
+/// The relative imports of `script`: every literal that starts `./` in any kind of quotes, so a static import, a
+/// side-effect one and a dynamic one. A computed path, or one that climbs (`../`), is not seen.
+fn relative_imports(script: &str) -> impl Iterator<Item = &str> {
+    ['"', '\'', '`'].into_iter().flat_map(move |quote| {
+        // the quote and `./` before each literal
+        let starts = script.match_indices("./").filter(move |(at, _)| script[..*at].ends_with(quote));
+        starts.filter_map(move |(at, _)| script[at + 2..].split_once(quote)).map(|(name, _)| name)
+    })
+}
+
+/// Every file `scripts` import, as paths from `web/`, and every file those import in turn: each `.js` outside `vendor/`
+/// and `pkg/`, which are built, is read with `read`.
+fn imported(scripts: Vec<String>, read: impl Fn(&str) -> String) -> std::collections::BTreeSet<String> {
+    let mut found = std::collections::BTreeSet::new();
+    let mut next = scripts;
+    while let Some(script) = next.pop() {
+        if !found.insert(script.clone()) || !script.ends_with(".js") || script.starts_with("vendor/") || script.starts_with("pkg/") {
+            continue;
+        }
+        let folder = script.rsplit_once('/').map(|(folder, _)| format!("{folder}/")).unwrap_or_default();
+        next.extend(relative_imports(&read(&script)).map(|name| format!("{folder}{name}")));
+    }
+    found
+}
+
 /// What the present page loads under `/v/<build>/`, as its sources name it:
 /// - every `v/{{build}}/…"` of `present.html`;
-/// - every import of `present.js` and of `mapcanvas.js`, which it imports, written as a `"./…"` literal (a static or a
-///   dynamic import; a computed path or one that climbs, `../`, is not seen);
+/// - what each of those scripts imports, and so on (`imported`);
 /// - every `url('./…')` of the listed stylesheets that are in the repository;
 /// - every MapLibre file `scripts/build.sh` copies into `web/vendor`: MapLibre finds its worker beside itself, which
 ///   no source of ours names. (`vendor/` and `pkg/` are built, so their own contents are not read here.)
 fn present_page_references() -> std::collections::BTreeSet<String> {
-    let mut found: std::collections::BTreeSet<String> = quoted(include_str!("../../../../web/present.html"), "v/{{build}}/", '"').map(String::from).collect();
-    for script in [include_str!("../../../../web/present.js"), include_str!("../../../../web/mapcanvas.js")] {
-        found.extend(quoted(script, "\"./", '"').map(String::from));
-    }
     let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let read = |file: &str| std::fs::read_to_string(web.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let page = quoted(include_str!("../../../../web/present.html"), "v/{{build}}/", '"').map(String::from).collect();
+    let mut found = imported(page, read);
     for sheet in PRESENT_ASSETS.iter().filter(|asset| asset.ends_with(".css") && !asset.starts_with("vendor/")) {
-        let css = std::fs::read_to_string(web.join(sheet)).unwrap_or_else(|e| panic!("{sheet}: {e}"));
         let folder = sheet.rsplit_once('/').map(|(folder, _)| format!("{folder}/")).unwrap_or_default();
-        found.extend(quoted(&css, "url('./", '\'').map(|name| format!("{folder}{name}")));
+        found.extend(quoted(&read(sheet), "url('./", '\'').map(|name| format!("{folder}{name}")));
     }
     let build = include_str!("../../../../scripts/build.sh");
     found.extend(build.split_whitespace().filter_map(|word| word.strip_prefix("node_modules/maplibre-gl/dist/")).map(|name| format!("vendor/{name}")));
     found
+}
+
+#[test]
+fn a_module_only_another_module_imports_is_found() {
+    let read = |file: &str| {
+        match file {
+            "present.js" => r#"const [a, b] = await Promise.all([import("./pkg/glue.js"), import("./mapcanvas.js")]);"#,
+            "mapcanvas.js" => "import { x } from './lib/only.js';\nimport(`./late.js`);",
+            "lib/only.js" => r#"import "./deeper.js";"#,
+            "late.js" | "lib/deeper.js" => "",
+            other => panic!("{other} is built or is no script: it is not read"),
+        }
+        .to_string()
+    };
+    let found = imported(vec!["present.js".to_string()], read);
+    let wanted = ["late.js", "lib/deeper.js", "lib/only.js", "mapcanvas.js", "pkg/glue.js", "present.js"];
+    assert_eq!(found.iter().map(String::as_str).collect::<Vec<_>>(), wanted);
 }
 
 #[test]
@@ -2648,5 +2688,227 @@ fn the_present_maps_write_no_text_so_need_no_glyphs() {
             let layers: Vec<serde_json::Value> = serde_json::from_str(&layers).unwrap();
             assert!(layers.iter().all(|layer| layer["type"] != "symbol"), "{layers:?}");
         }
+    }
+}
+
+#[test]
+fn a_kept_address_is_compared_as_a_path_of_the_site() {
+    let path = "glyphs/Noto Sans Regular/0-255.pbf";
+    assert_eq!(site_path("https://cityloom.example/glyphs/Noto%20Sans%20Regular/0-255.pbf"), path);
+    assert_eq!(site_path("http://127.0.0.1:8137/present.html?project=p1#x"), "present.html");
+    assert_eq!(site_path("/data/metro/index.json"), "data/metro/index.json");
+    assert_eq!(site_path(path), path);
+    assert_eq!(site_path("v/a/fonts/Caf%C3%A9%2.woff2"), "v/a/fonts/Café%2.woff2", "what is no escape stays");
+    let kept = texts(&["https://cityloom.example/glyphs/Noto%20Sans%20Regular/0-255.pbf"]);
+    assert_eq!(readiness(Some("a"), "a", &kept, &texts(&[path]), "t"), Readiness::Ready { at: "t".to_string() });
+}
+
+const BUILD: &str = "b2";
+
+/// The index of the Montréal tiles naming the one that holds the sample city's area, and another far from it.
+fn offline_index() -> Vec<u8> {
+    let area = crate::place::area::default_area();
+    let (x, y) = (((area.lon + 74.40) / 0.0257).floor() as i64, ((area.lat - 45.20) / 0.018).floor() as i64);
+    let mut names = Vec::new();
+    for x in x - 1..=x + 1 {
+        names.extend((y - 1..=y + 1).map(|y| format!("{x}_{y}")));
+    }
+    names.push("0_0".to_string());
+    json!({ "lon0": -74.40, "lat0": 45.20, "dlon": 0.0257, "dlat": 0.018, "tiles": names }).to_string().into_bytes()
+}
+
+/// The tiles of `offline_index` the sample city's area touches.
+fn offline_tiles() -> Vec<String> {
+    let area = crate::place::area::default_area();
+    crate::place::tiles::Index::parse(&offline_index(), "data/metro").unwrap().tiles_touching(area.bounds())
+}
+
+fn offline_wanted() -> Vec<String> {
+    files_to_keep(BUILD, "data/metro", &offline_tiles(), &[])
+}
+
+/// Ports of a page of build `BUILD`, with the fetcher that answers for the tile index.
+fn offline_ports() -> (TestPorts, Rc<FakeFetcher>) {
+    let mut t = test_ports_full();
+    *t.page.build.borrow_mut() = BUILD.to_string();
+    let fetcher = Rc::new(FakeFetcher::default());
+    t.ports.fetcher = fetcher.clone();
+    // 2026-11-12T15:04:00Z
+    t.offline.set_now(1_794_495_840_000);
+    (t, fetcher)
+}
+
+fn kept_by(build: &str, files: &[String]) -> Kept {
+    Kept { build: build.to_string(), files: files.iter().map(|file| format!("https://cityloom.example/{file}")).collect(), at: 1_794_495_840_000 }
+}
+
+/// Answers every fetch still out with the index.
+fn answer_index(fetcher: &FakeFetcher) {
+    while let Some((url, _)) = fetcher.asked().first() {
+        assert_eq!(url, "data/metro/index.json");
+        fetcher.answer(Ok(offline_index()));
+    }
+}
+
+fn offline_panel(t: &TestPorts) -> Rc<PanelVm> {
+    let store = CityStore::sample(t.ports.storage.clone());
+    PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(move || Some(store.open())))
+}
+
+#[test]
+fn make_ready_keeps_this_builds_files_and_says_ready() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    vm.make_ready();
+    assert!(vm.offline().making() && t.offline.asked().is_empty(), "nothing is kept before the tiles are known");
+    assert_eq!(t.announcer.take(), ["Making it ready…"]);
+    answer_index(&fetcher);
+    assert!(!offline_tiles().is_empty());
+    assert_eq!(t.offline.asked(), [(BUILD.to_string(), offline_wanted())]);
+    vm.make_ready();
+    assert_eq!(t.offline.asked().len(), 1, "one keep at a time");
+    t.offline.answer_keep(Ok(()));
+    assert_eq!(vm.readiness(), Readiness::Ready { at: "2026-11-12T15:04:00.000Z".to_string() });
+    assert!(!vm.offline().making() && !vm.offline().failed());
+    assert_eq!(vm.offline().status_text(), "Ready to run offline (as of November 12, 2026, 15:04 UTC)");
+    assert_eq!(t.announcer.take(), ["Ready to run offline (as of November 12, 2026, 15:04 UTC)"]);
+}
+
+#[test]
+fn a_failed_keep_says_so_and_stays_not_ready() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.shown();
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err("404"));
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    assert!(vm.offline().failed() && !vm.offline().making());
+    let shown = vm.offline().clone();
+    let html = html(move || view! { <OfflineControl vm=shown/> }.into_any());
+    assert!(html.contains("role=\"alert\"") && html.contains("It could not be made ready to run offline."), "{html}");
+    // pressed again, the failure goes while it tries
+    vm.make_ready();
+    assert!(!vm.offline().failed() && vm.offline().making());
+}
+
+#[test]
+fn a_tile_index_that_cannot_be_had_is_never_ready() {
+    let (t, fetcher) = offline_ports();
+    // everything but the tiles is kept, as of this build
+    t.offline.set_kept(kept_by(BUILD, &files_to_keep(BUILD, "data/metro", &[], &[])));
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::NotReady, "the tiles are not known yet");
+    fetcher.answer(Err("offline".into()));
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::NotReady, "a tile is missing");
+    vm.make_ready();
+    fetcher.answer(Ok(b"<html>".to_vec()));
+    assert!(t.offline.asked().is_empty(), "nothing is kept without the tiles");
+    assert!(vm.offline().failed() && !vm.offline().making());
+}
+
+#[test]
+fn a_cache_of_this_build_with_every_file_is_ready_when_the_page_opens() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::Ready { at: "2026-11-12T15:04:00.000Z".to_string() });
+    assert!(t.offline.asked().is_empty());
+}
+
+#[test]
+fn opening_online_with_an_older_cache_says_out_of_date() {
+    let (t, fetcher) = offline_ports();
+    let older: Vec<String> = offline_wanted().iter().map(|file| file.replace(BUILD, "b1")).collect();
+    t.offline.set_kept(kept_by("b1", &older));
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert_eq!(vm.offline().status_text(), "Out of date (new version)");
+    // it was ready: this build's files are kept without a press, and it is said to be out of date until they are
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked(), [(BUILD.to_string(), offline_wanted())]);
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert!(t.announcer.take().is_empty(), "nobody pressed");
+    t.offline.answer_keep(Ok(()));
+    assert!(matches!(vm.readiness(), Readiness::Ready { .. }));
+}
+
+#[test]
+fn an_older_cache_of_another_area_is_not_replaced_without_a_press() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &texts(&["present.html", "data/metro/index.json", "data/metro/0_0.json"])));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert!(t.offline.asked().is_empty());
+}
+
+#[test]
+fn the_present_page_registers_the_worker_and_the_panel_when_mounted() {
+    let (t, _fetcher) = offline_ports();
+    let (city, streets, junction) = presented_city(&t);
+    keep_presented(&t, &[&streets[0], &junction]);
+    let vm = present(&t, city);
+    assert_eq!(t.offline.registered(), [BUILD]);
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    let panel = offline_panel(&t);
+    assert_eq!(t.offline.registered(), [BUILD], "the panel's vm registers as it is mounted, not as it is made");
+    panel.offline().register();
+    assert_eq!(t.offline.registered(), [BUILD, BUILD]);
+    // a page that names no build has no worker to register
+    let none = test_ports_full();
+    offline_panel(&none).offline().register();
+    assert!(none.offline.registered().is_empty());
+}
+
+#[test]
+fn the_title_step_alone_offers_to_make_the_presentation_ready() {
+    let (t, fetcher) = offline_ports();
+    let (city, streets, junction) = presented_city(&t);
+    keep_presented(&t, &[&streets[0], &junction]);
+    let vm = present(&t, city);
+    let shown = vm.clone();
+    let title = html(move || view! { <PresentView vm=shown/> }.into_any());
+    assert!(title.contains("Not ready to run offline") && title.contains(r#"id="presentation-offline-make""#), "{title}");
+    assert!(title.contains("status-tag") && title.contains("btn btn--outline"));
+    vm.make_ready();
+    let shown = vm.clone();
+    let making = html(move || view! { <PresentView vm=shown/> }.into_any());
+    assert!(making.contains("Making it ready…") && making.contains(r#"aria-disabled="true""#), "{making}");
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    let shown = vm.clone();
+    let ready = html(move || view! { <PresentView vm=shown/> }.into_any());
+    assert!(ready.contains("Ready to run offline (as of"));
+    vm.start();
+    let step = html(move || view! { <PresentView vm=vm/> }.into_any());
+    assert!(!step.contains("presentation-offline-make"));
+}
+
+#[test]
+fn the_panel_says_whether_the_presentation_can_run_offline() {
+    let (t, _fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.shown();
+    let html = html(move || view! { <PresentationView vm=vm/> }.into_any());
+    assert!(html.contains("Not ready to run offline") && html.contains("Make ready"), "{html}");
+    assert!(html.contains(r#"id="presentation-offline-make""#));
+}
+
+#[test]
+fn the_pages_with_the_offline_worker_name_their_build() {
+    let meta = r#"<meta name="cityloom-build" content="{{build}}">"#;
+    for (name, page) in [("present", include_str!("../../../../web/present.html")), ("map", include_str!("../../../../web/map.html"))] {
+        assert!(page.contains(meta), "{name}");
     }
 }

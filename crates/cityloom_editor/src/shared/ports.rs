@@ -79,6 +79,29 @@ pub trait Screen {
     fn exit_fullscreen(&self);
 }
 
+/// What the offline worker keeps: the files of its newest complete cache.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+pub struct Kept {
+    /// The build the files are of.
+    pub build: String,
+    /// The files, as the worker names them: absolute, percent-encoded addresses.
+    pub files: Vec<String>,
+    /// When caching them completed, in milliseconds since 1970.
+    pub at: u64,
+}
+
+/// The offline worker (`web/sw.js`), which keeps the files a presentation needs for when there is no network. The
+/// page decides what to keep; the worker only fetches, stores and answers.
+pub trait Offline {
+    /// Registers the worker of `build`, so that a new build installs a new one.
+    fn register(&self, build: &str);
+    /// Asks the worker to fetch and keep `files` as `build`'s. The answer arrives later, once, to `done`: how many
+    /// were kept, or why not all of them.
+    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, String>)>);
+    /// What the worker keeps; none where it keeps nothing, or the browser has no worker. Answered once, later.
+    fn status(&self, done: Box<dyn FnOnce(Option<Kept>)>);
+}
+
 /// Opens another page of the site.
 pub trait Navigator {
     fn go(&self, href: &str);
@@ -499,6 +522,10 @@ pub trait Page {
     fn languages(&self) -> Vec<String>;
     /// Sets the `lang` of the document.
     fn set_lang(&self, tag: &str);
+    /// The build the page was made for (its `cityloom-build` meta); empty where it names none.
+    fn build(&self) -> String {
+        String::new()
+    }
     /// The text after `#` in the address, without it; empty where there is none. Only read: the address is left as it is.
     fn hash(&self) -> String {
         String::new()
@@ -862,6 +889,74 @@ pub struct Ports {
     pub share: Rc<dyn ShareApi>,
     pub photos: Rc<dyn PhotoStore>,
     pub photo_picker: Rc<dyn PhotoPicker>,
+    pub offline: Rc<dyn Offline>,
+}
+
+/// An offline worker that keeps what a test has it keep. A keep waits for `answer_keep`.
+#[derive(Default)]
+pub struct FakeOffline {
+    registered: RefCell<Vec<String>>,
+    kept: RefCell<Option<Kept>>,
+    asked: RefCell<Vec<KeepAsked>>,
+    /// The time it gives the files it keeps.
+    now: Cell<u64>,
+}
+
+/// A keep a test has not answered yet.
+struct KeepAsked {
+    build: String,
+    files: Vec<String>,
+    done: Box<dyn FnOnce(Result<usize, String>)>,
+}
+
+impl FakeOffline {
+    /// The builds it was registered for.
+    pub fn registered(&self) -> Vec<String> {
+        self.registered.borrow().clone()
+    }
+
+    /// Makes it keep `kept`, as a worker does from an earlier visit.
+    pub fn set_kept(&self, kept: Kept) {
+        *self.kept.borrow_mut() = Some(kept);
+    }
+
+    pub fn set_now(&self, ms: u64) {
+        self.now.set(ms);
+    }
+
+    /// The keeps not answered yet, each as its build and files.
+    pub fn asked(&self) -> Vec<(String, Vec<String>)> {
+        self.asked.borrow().iter().map(|asked| (asked.build.clone(), asked.files.clone())).collect()
+    }
+
+    /// Answers the first keep not answered. A success keeps the files, named by their addresses on a test site.
+    pub fn answer_keep(&self, result: Result<(), &str>) {
+        let KeepAsked { build, files, done } = self.asked.borrow_mut().remove(0);
+        match result {
+            Ok(()) => {
+                let count = files.len();
+                let files = files.iter().map(|file| format!("https://cityloom.example/{}", file.replace(' ', "%20"))).collect();
+                *self.kept.borrow_mut() = Some(Kept { build, files, at: self.now.get() });
+                done(Ok(count));
+            }
+            Err(why) => done(Err(why.to_string())),
+        }
+    }
+}
+
+impl Offline for FakeOffline {
+    fn register(&self, build: &str) {
+        self.registered.borrow_mut().push(build.to_string());
+    }
+
+    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, String>)>) {
+        self.asked.borrow_mut().push(KeepAsked { build: build.to_string(), files, done });
+    }
+
+    fn status(&self, done: Box<dyn FnOnce(Option<Kept>)>) {
+        let kept = self.kept.borrow().clone();
+        done(kept);
+    }
 }
 
 /// An announcer that keeps what it was told.
@@ -1201,11 +1296,18 @@ pub struct FakePage {
     pub lang: RefCell<String>,
     pub path: RefCell<String>,
     pub fragment: RefCell<Option<String>>,
+    pub build: RefCell<String>,
 }
 
 impl Default for FakePage {
     fn default() -> Self {
-        FakePage { languages: RefCell::new(Vec::new()), lang: RefCell::new(String::new()), path: RefCell::new("/".into()), fragment: RefCell::new(None) }
+        FakePage {
+            languages: RefCell::new(Vec::new()),
+            lang: RefCell::new(String::new()),
+            path: RefCell::new("/".into()),
+            fragment: RefCell::new(None),
+            build: RefCell::default(),
+        }
     }
 }
 
@@ -1213,6 +1315,9 @@ impl Default for FakePage {
 pub const FAKE_ORIGIN: &str = "https://cityloom.test";
 
 impl Page for FakePage {
+    fn build(&self) -> String {
+        self.build.borrow().clone()
+    }
     fn path(&self) -> String {
         self.path.borrow().clone()
     }
@@ -1571,6 +1676,7 @@ pub fn test_ports_with_time() -> (Ports, Rc<RecordingAnnouncer>, Rc<MemoryStorag
             share: Rc::new(FakeShare::default()),
             photos: Rc::new(MemoryPhotos::default()),
             photo_picker: Rc::new(FakePicker::default()),
+            offline: Rc::new(FakeOffline::default()),
         },
         announcer,
         storage,
@@ -1601,6 +1707,7 @@ pub struct TestPorts {
     pub picker: Rc<FakePicker>,
     pub scheduler: Rc<ManualScheduler>,
     pub screen: Rc<FakeScreen>,
+    pub offline: Rc<FakeOffline>,
 }
 
 /// The same, with the account, the navigator and the page too.
@@ -1622,7 +1729,9 @@ pub fn test_ports_full() -> TestPorts {
     ports.photo_picker = picker.clone();
     let screen = Rc::new(FakeScreen::default());
     ports.screen = screen.clone();
-    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, scheduler, screen }
+    let offline = Rc::new(FakeOffline::default());
+    ports.offline = offline.clone();
+    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, scheduler, screen, offline }
 }
 
 /// The same, with the PDF writer and the downloads too.

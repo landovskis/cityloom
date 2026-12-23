@@ -108,3 +108,12 @@ presentation-map-list = { $first }, { $next }
 presentation-map-stretches = { $first }; { $next }
 presentation-map-raised = { $kind }
 presentation-map-same = Drawn the same as Before.
+
+# Whether the presentation can run with no network (the map's panel and the present page's first step).
+# $when: a date and a time, as the timeline writes one.
+presentation-offline-ready = Ready to run offline (as of { $when })
+presentation-offline-not-ready = Not ready to run offline
+presentation-offline-out-of-date = Out of date (new version)
+presentation-offline-making = Making it ready…
+presentation-offline-failed = It could not be made ready to run offline. Check your connection, or reload the page, and try again.
+presentation-offline-make-ready = Make ready

@@ -48,6 +48,8 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/presentation/figure_svg.rs", include_str!("presentation/figure_svg.rs")),
     ("src/presentation/keys.rs", include_str!("presentation/keys.rs")),
     ("src/presentation/model.rs", include_str!("presentation/model.rs")),
+    ("src/presentation/offline_view.rs", include_str!("presentation/offline_view.rs")),
+    ("src/presentation/offline_vm.rs", include_str!("presentation/offline_vm.rs")),
     ("src/presentation/photos.rs", include_str!("presentation/photos.rs")),
     ("src/presentation/present.rs", include_str!("presentation/present.rs")),
     ("src/presentation/present_view.rs", include_str!("presentation/present_view.rs")),
