@@ -100,6 +100,7 @@ NOT_SERVED = (
     ".impeccable/**",
     ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
     ".github/workflows/images.yml",
+    ".github/workflows/bazel.yml",
     ".github/actions/**",
     ".github/ISSUE_TEMPLATE/**",
     ".github/dependabot.yml",

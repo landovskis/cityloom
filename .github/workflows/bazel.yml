@@ -1,0 +1,92 @@
+name: Bazel
+
+# The Bazel build that sits beside Cargo (MODULE.bazel), checked on Linux: its tests, and that it builds and tests what
+# Cargo does (scripts/bazel). Nothing requires it and it saves no cache. It never runs for a pull request: it starts by
+# hand, or with a push to a branch of the Bazel work.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["alex/bazel-*"]
+
+# A newer push to the same branch supersedes the run in progress.
+concurrency:
+  group: bazel-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  # The job runs in the Rust image of landovskis/build, pulled from GHCR (images.yml).
+  packages: read
+
+# Actions are pinned to a commit; Dependabot proposes the updates.
+jobs:
+  images:
+    name: Toolchain images
+    uses: ./.github/workflows/images.yml
+    permissions:
+      contents: read
+      packages: write
+
+  test:
+    name: Tests and parity with Cargo
+    needs: images
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ needs.images.outputs.registry }}cityloom-rust:${{ needs.images.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    # No RUSTFLAGS: Bazel does not read it, and feature_parity.py's `cargo tree` does. With --cfg erase_components, as
+    # presubmit.yml's unit tests have, Cargo would list features that what ships does not have. Bazel denies warnings
+    # through --config=ci.
+    env:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
+      # Turns off the image's sccache, as presubmit.yml does.
+      RUSTC_WRAPPER: ""
+      # Debug info takes disk, and Cargo builds here only to list the tests.
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      # bazelisk runs the Bazel release of .bazelversion. The sum is the one that bazelisk's release publishes for this
+      # file (bazelisk-linux-amd64.sha256).
+      BAZELISK_VERSION: v1.31.0
+      BAZELISK_SHA256: 37c6c243a5a0d2cb6a16a74012c108c47ae9eb5c0455251881e66e7f393a4ce1
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: cityloom
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    # Everything is built from nothing, by Bazel and again by Cargo.
+    timeout-minutes: 45
+    steps:
+      # What the image lacks: curl to fetch bazelisk, git for the design system's stylesheets and crates, g++ for the
+      # libstdc++ that Bazel's C++ toolchain links with, and python3 for the parity scripts.
+      - name: Install what Bazel needs
+        run: |
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl g++ git python3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install bazelisk
+        run: |
+          curl -fsSL --proto '=https' --retry 3 -o /usr/local/bin/bazel \
+            "https://github.com/bazelbuild/bazelisk/releases/download/$BAZELISK_VERSION/bazelisk-linux-amd64"
+          echo "$BAZELISK_SHA256  /usr/local/bin/bazel" | sha256sum -c -
+          chmod +x /usr/local/bin/bazel
+      # For every Bazel command of the job, the scripts' too. --config=ci on the test alone would have
+      # test_parity.py build everything a second time, without it.
+      - run: echo "build --config=ci" > user.bazelrc
+      - run: bazel test //crates/...
+      - run: scripts/bazel/test_parity.py
+      - run: scripts/bazel/feature_parity.py web
+      - run: scripts/bazel/feature_parity.py server
+      # The steps' times are on the run's page. Bazel's folders are under HOME, which GitHub moves for a container. The
+      # disk cache of .bazelrc is under `~`, which may be root's own home instead, so both are listed.
+      - name: Disk space used
+        if: always()
+        run: |
+          df -h
+          du -sh "$HOME"/.cache/* /root/.cache/* /target 2>/dev/null || true
