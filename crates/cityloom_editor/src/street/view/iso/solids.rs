@@ -128,13 +128,13 @@ pub(super) fn blocks_among(segs: &[SegView], i: usize, p: &Projection, explicit:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::street::view::iso::projection::{EYE_BACK_MM, drawn_mm};
     use crate::shared::catalogue::kind_index;
     use crate::shared::diagram::render::layer_markup;
     use crate::shared::diagram::{Layer, LayerKind};
     use crate::street::model::Editor;
     use crate::street::view::iso::iso_svg;
     use crate::street::view::iso::projection::points;
+    use crate::street::view::iso::projection::{EYE_BACK_MM, drawn_mm};
     use crate::street::view::iso::testing::{count, drawn, en, furnished};
 
     /// A box as markup, in a layer of its own.

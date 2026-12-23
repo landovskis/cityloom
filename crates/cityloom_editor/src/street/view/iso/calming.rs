@@ -199,9 +199,9 @@ pub(super) fn outside(span: (f64, f64), cuts: &[(f64, f64)]) -> Vec<(f64, f64)> 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::street::view::iso::projection::drawn_mm;
     use crate::street::model::Editor;
     use crate::street::view::iso::iso_svg;
+    use crate::street::view::iso::projection::drawn_mm;
     use crate::street::view::iso::scene::testing::{curbed, racked};
     use crate::street::view::iso::testing::{drawn, en, furnished, joined, joined_from_last, marked, seen};
 
@@ -261,7 +261,6 @@ mod tests {
 #[cfg(test)]
 mod drawing {
     use super::*;
-    use crate::street::view::iso::projection::drawn_mm;
     use crate::shared::catalogue::Side;
     use crate::shared::units::Units;
     use crate::street::model::StreetExt;

@@ -32,10 +32,7 @@ fn symbol(p: &Projection, segs: &[SegView], mark: &Mark, draw: Option<&Draw>, at
     }
     let cx = x0 + w / 2.0;
     let white = class(Paint::White);
-    let shapes = shapes(mark.symbol, w)
-        .iter()
-        .map(|shape| polygon(white, shape.iter().map(|&(across, along)| (cx + across, 0.0, at + along))))
-        .collect();
+    let shapes = shapes(mark.symbol, w).iter().map(|shape| polygon(white, shape.iter().map(|&(across, along)| (cx + across, 0.0, at + along)))).collect();
     Some(Shape::Group { class: "iso-mark".into(), uid: None, data: Some(("data-mark", mark.uid)), hidden: false, title: None, shapes })
 }
 
