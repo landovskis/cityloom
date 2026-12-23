@@ -16,7 +16,7 @@ Commit, and merge `origin/main` first if it moved: `main` takes only a branch th
 ```sh
 just test            # needs DATABASE_URL: `just db` prints it
 just format-check
-just test-scripts    # when scripts/, .claude/, website/ or the issue system changed
+just test-scripts    # when scripts/, .claude/, website/ or the issue system changed; macOS's own Python 3.9 fails two of them, a current one first on PATH does not
 just docs-build      # when website/ changed (`just setup-docs` once)
 just verify          # the browser tests the change needs, in all three tiers; `--list` says which
 ```
