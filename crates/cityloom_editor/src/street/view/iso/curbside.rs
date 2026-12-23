@@ -5,12 +5,12 @@
 //! the middle of its use and bike parking a rack every metre.
 
 use crate::shared::catalogue::{KINDS, MATERIALS, kind_index};
-use crate::street::model::{SegView, ShownInstance, ShownStop};
+use crate::street::model::{SegView, ShownInstance, ShownStop, TreeSize};
 use crate::street::model::{StopKindExt, UseExt};
 
 use super::order::Bx;
 use super::projection::{Projection, Reach};
-use super::solids::{Block, CROWN_HALF_DEPTH_MM, Solid, wide_enough};
+use super::solids::{Block, CROWN_HALF_DEPTH_MM, Solid, tree, wide_enough};
 use super::taper::Draw;
 
 /// One stretch of a curbside piece, drawn flat.
@@ -113,14 +113,14 @@ pub(super) fn lifted(shown: &[Over]) -> Vec<Lift> {
 pub(super) fn edges<'a>(segs: &[SegView], l: &Lift, p: &'a Projection, taper: Option<&'a Draw>) -> Option<impl Fn(f64) -> (f64, f64) + 'a> {
     let d = taper?;
     let shape = d.shape_of(&segs[l.piece])?;
-    let reach = p.reach;
+    let reach = p.whole();
     Some(move |z: f64| d.edges(shape, reach, z))
 }
 
 /// The box a lifted strip fills, for ordering.
 pub(super) fn lift_box(segs: &[SegView], l: &Lift, p: &Projection, taper: Option<&Draw>) -> Bx {
     let s = &segs[l.piece];
-    let h = super::projection::drawn_mm(super::raised::height_mm(KINDS[l.kind].id));
+    let h = p.drawn_mm(super::raised::height_mm(KINDS[l.kind].id));
     let x = match edges(segs, l, p, taper) {
         Some(e) => {
             let (a, b) = (e(l.along.0), e(l.along.1));
@@ -139,21 +139,15 @@ pub(super) fn blocks(segs: &[SegView], shown: &[ShownInstance], p: &Projection) 
     for m in shown {
         let s = &segs[m.piece];
         let (cx, w) = (s.x_mm as f64 + s.width_mm as f64 / 2.0, s.width_mm as f64);
-        let h = super::projection::drawn_mm(super::raised::height_mm(m.use_.kind_id()));
+        let h = p.drawn_mm(super::raised::height_mm(m.use_.kind_id()));
         match m.use_ {
             Use::Tree => {
                 // At the middle of the whole use, drawn only if that lies in the reach (the retain below).
                 let z = (m.full.0 + m.full.1) / 2.0;
                 // Whole or not at all: the crown is the widest part along the street, so it decides.
-                if wide_enough(p, w, z) && z - CROWN_HALF_DEPTH_MM >= p.reach.near && z + CROWN_HALF_DEPTH_MM <= p.reach.far {
-                    let crown = (w * 0.9).min(2_400.0);
-                    out.push(Block { solid: Solid::Trunk, x: (cx - 125.0, cx + 125.0), y: (h, h + 2_000.0), z: (z - 125.0, z + 125.0) });
-                    out.push(Block {
-                        solid: Solid::Crown,
-                        x: (cx - crown / 2.0, cx + crown / 2.0),
-                        y: (h + 2_000.0, h + 5_000.0),
-                        z: (z - CROWN_HALF_DEPTH_MM, z + CROWN_HALF_DEPTH_MM),
-                    });
+                let [trunk, crown] = tree(p, (cx, z), h, ((w * 0.9).min(2_400.0), 2.0 * CROWN_HALF_DEPTH_MM), TreeSize::M);
+                if wide_enough(p, w, z) && p.holds(crown.z) {
+                    out.extend([trunk, crown]);
                 }
             }
             Use::BikeParking => {
@@ -167,7 +161,7 @@ pub(super) fn blocks(segs: &[SegView], shown: &[ShownInstance], p: &Projection) 
         }
     }
     // A box stands only where it lies wholly in the reach.
-    out.retain(|b| b.z.0 >= p.reach.near && b.z.1 <= p.reach.far);
+    out.retain(|b| p.holds(b.z));
     out
 }
 

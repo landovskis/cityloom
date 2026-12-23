@@ -99,6 +99,7 @@ cmp-pick-b = Design B
 cmp-baseline = Baseline
 cmp-col-a = A: { $name }
 cmp-col-b = B: { $name }
+cmp-eye-h = At eye level
 cmp-summary-h = What differs in B
 cmp-same = { $b } and { $a } are the same.
 cmp-differs =
@@ -131,3 +132,10 @@ cmp-other-ring = the roundabout ring
 cmp-other-raised = the raised table
 cmp-other-bus = bus priority
 cmp-other-corners = corners
+
+# The eye-level view, on the street and junction pages: the design as it was found and as it is planned, seen by a person standing there.
+eye-button = Eye level
+eye-close = Close
+eye-before = Before
+eye-after = After
+eye-design = The design

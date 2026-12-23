@@ -36,11 +36,12 @@ pub(super) fn course_level(p: &Projection, h: f64, course_mm: f64, z: f64) -> u3
 /// near end: as far as the lines left after halving its set as often as its index is divisible by 2 (a line at index 0
 /// is never dropped) are `MIN_JOINT_GAP_PX` apart across the screen. Nothing (0) when even the near end is too close.
 pub(super) fn along_reach(p: &Projection, unit_mm: f64, i: u64) -> f64 {
+    let length = p.run.map_or(STRETCH_MM, |run| run.far);
     if i == 0 {
-        return STRETCH_MM;
+        return length;
     }
     let apart = unit_mm * f64::from(1u32 << i.trailing_zeros().min(24));
-    (EYE_BACK_MM * (p.scale * apart / MIN_JOINT_GAP_PX - 1.0)).clamp(0.0, STRETCH_MM)
+    (EYE_BACK_MM * p.scale * apart / MIN_JOINT_GAP_PX - p.eye.back).clamp(0.0, length)
 }
 
 fn run(x0: f64, z0: f64, x1: f64, z1: f64, h: f64, flat: bool) -> JointRun {
@@ -72,6 +73,10 @@ pub(super) fn runs(p: &Projection, j: &Joints, x0: f64, x1: f64, h: f64) -> Vec<
         // A running bond: the short joints between the units of each course, a half unit out in every other one.
         for k in 0.. {
             let z = k as f64 * j.course_mm;
+            if z + j.course_mm <= near {
+                // It ends before the reach begins, and may lie behind the eye.
+                continue;
+            }
             if z >= far - EDGE || course_level(p, h, j.course_mm, z) > 0 || j.unit_mm * p.scale_at(z) < MIN_JOINT_GAP_PX {
                 break;
             }
@@ -194,7 +199,7 @@ mod tests {
         let (p, h) = sidewalk();
         let segs = segments(&path(&p, &joints("concrete").unwrap(), 0.0, 3_300.0, h));
         let along = segs.iter().find(|s| s.0.1 != s.1.1).unwrap();
-        for z in band_edges(Reach::STRETCH) {
+        for z in band_edges(Reach::STRETCH, EYE_BACK_MM) {
             let (x, y) = p.at(1_800.0, h, z);
             // The distance from the point to the line through the joint's ends.
             let (dx, dy) = (along.1.0 - along.0.0, along.1.1 - along.0.1);
@@ -202,7 +207,7 @@ mod tests {
             assert!(dist < 0.1, "{z}: {dist}");
         }
         // And the across joints near a seam are at their own depth, a seam or none.
-        let seam = band_edges(Reach::STRETCH)[3];
+        let seam = band_edges(Reach::STRETCH, EYE_BACK_MM)[3];
         let k = (seam / 1_800.0).floor();
         let want = p.at(0.0, h, 1_800.0 * k).1;
         assert!(segs.iter().any(|s| s.0.1 == s.1.1 && (s.0.1 - want).abs() < 0.06));

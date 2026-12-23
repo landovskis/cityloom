@@ -99,6 +99,7 @@ cmp-pick-b = Conception B
 cmp-baseline = Référence
 cmp-col-a = A : { $name }
 cmp-col-b = B : { $name }
+cmp-eye-h = À hauteur d’yeux
 cmp-summary-h = Ce qui diffère dans B
 cmp-same = { $b } et { $a } sont identiques.
 cmp-differs =
@@ -131,3 +132,10 @@ cmp-other-ring = l’anneau du carrefour giratoire
 cmp-other-raised = le carrefour surélevé
 cmp-other-bus = la priorité aux autobus
 cmp-other-corners = les coins
+
+# The eye-level view, on the street and junction pages: the design as it was found and as it is planned, seen by a person standing there.
+eye-button = À hauteur d’yeux
+eye-close = Fermer
+eye-before = Avant
+eye-after = Après
+eye-design = L’aménagement

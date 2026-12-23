@@ -4456,11 +4456,54 @@ fn compare_draws_an_iso_for_each_design_and_the_summary() {
     let vm = JunctionCompareVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), binding).unwrap();
     let h = html(move || view! { <crate::junction::view::compare::JunctionCompare vm=vm/> }.into_any());
     assert_eq!(count(&h, "class=\"compare-iso\""), 2, "{h}");
-    assert_eq!(count(&h, "role=\"img\""), 2, "{h}");
-    assert_eq!(count(&h, "<svg"), 2, "{h}");
+    assert_eq!(count(&h, "class=\"eye-frame\""), 2, "the two at eye level: {h}");
+    assert_eq!(count(&h, "role=\"img\""), 4, "{h}");
+    assert_eq!(count(&h, "<svg"), 4, "{h}");
     assert!(!h.contains("aria-label=\"\""), "{h}");
-    assert_eq!(count(&h, "aria-label=\""), 2, "{h}");
+    assert_eq!(count(&h, "aria-label=\""), 4, "{h}");
     assert!(h.contains("What differs in B"), "{h}");
+}
+
+// ---- the junction at eye level (CLM-118) --------------------------------------------------
+
+fn eye_html(s: &Rc<JunctionVm>) -> String {
+    let w = crate::junction::vm::watch::Watch::new(s.clone());
+    let designs = move || ["Before", "After"].map(str::to_string).into_iter().zip(w.eye_designs()).collect();
+    html(|| view! { <crate::junction::view::eye::EyeLevel i18n=s.i18n().clone() designs=designs units=|| Units::Metres/> }.into_any())
+}
+
+#[test]
+fn the_eye_level_button_opens_a_dialog_that_is_empty_until_then_read_only_or_not() {
+    for s in [read_only_junction(0), city_junction()] {
+        let h = html(|| view! { <crate::junction::view::eye::JunctionEye vm=s.clone()/> }.into_any());
+        assert!(h.contains("id=\"eye-btn\"") && h.contains("aria-haspopup=\"dialog\""), "{h}");
+        assert!(!h.contains("eye-picture") && !h.contains("eye-corner"), "nothing is drawn while it is closed: {h}");
+    }
+}
+
+#[test]
+fn a_junction_of_the_city_is_seen_before_and_after_from_one_corner_with_words_for_each() {
+    let s = city_junction();
+    let across = crate::junction::vm::eye::chosen(&s.eye_designs(), None, None).unwrap().across;
+    s.apply(|j| j.set_crossing(across, false));
+    let h = eye_html(&s);
+    assert_eq!((count(&h, "<figcaption>"), count(&h, "eye-sky"), count(&h, "class=\"eye-words\"")), (2, 2, 2), "{h}");
+    assert_eq!((count(&h, "The crossing of "), count(&h, "No crossing of ")), (1, 1), "{h}");
+    assert_eq!(count(&h, "<select"), 2, "{h}");
+}
+
+#[test]
+fn a_junction_with_no_crossing_says_there_is_nothing_to_look_across() {
+    let s = shared(0);
+    for a in s.view_now().arms.iter().filter(|a| a.crossing.is_some()) {
+        s.apply(|j| j.set_crossing(a.uid, false));
+    }
+    assert_eq!(s.eye_designs().len(), 1, "a junction of no city has no Before");
+    let h = eye_html(&s);
+    assert!(h.contains("This junction has no crossing to look across.") && !h.contains("eye-picture"), "{h}");
+    // The menus are hidden, which the class's own `display` would otherwise undo.
+    assert!(h.contains("hidden class=\"eye-controls\""), "{h}");
+    assert!(crate::shared::contrast::editor_css().contains(".eye-controls[hidden] {\n  display: none;"));
 }
 
 // ---- vehicle actuation (CLM-12) ---------------------------------------------------------------------------------------

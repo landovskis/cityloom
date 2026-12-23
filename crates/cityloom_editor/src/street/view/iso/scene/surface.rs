@@ -8,7 +8,7 @@ use crate::street::model::SegView;
 
 use crate::street::view::iso::curbside::{Over, flat_parts};
 use crate::street::view::iso::joints::runs;
-use crate::street::view::iso::projection::{Projection, Reach, drawn_mm};
+use crate::street::view::iso::projection::{Projection, Reach};
 use crate::street::view::iso::raised::{Strip, height_mm};
 use crate::street::view::iso::taper::Draw;
 
@@ -37,7 +37,7 @@ fn piece(p: &Projection, segs: &[SegView], i18n: &I18n, strip: Strip, across: bo
     let (_, i, _) = strip;
     let s = &segs[i];
     let id = KINDS[s.kind].id;
-    let taper = draw.and_then(|d| d.shape_of(s).map(|shape| move |z: f64| d.edges(shape, p.reach, z)));
+    let taper = draw.and_then(|d| d.shape_of(s).map(|shape| move |z: f64| d.edges(shape, p.whole(), z)));
     let taper = taper.as_ref().map(|f| f as &dyn Fn(f64) -> (f64, f64));
     let (x0, x1) = (s.x_mm as f64, (s.x_mm + s.width_mm) as f64);
     let shapes = match (taper, flat_parts(segs, i, p.reach, shown)) {
@@ -52,8 +52,8 @@ fn piece(p: &Projection, segs: &[SegView], i18n: &I18n, strip: Strip, across: bo
                 }
             })
             .collect(),
-        (Some(edge), None) => top(p, id, s.material, drawn_mm(height_mm(id)), edge, false),
-        (None, None) => top(p, id, s.material, drawn_mm(height_mm(id)), &|_| (x0, x1), true),
+        (Some(edge), None) => top(p, id, s.material, p.drawn_mm(height_mm(id)), edge, false),
+        (None, None) => top(p, id, s.material, p.drawn_mm(height_mm(id)), &|_| (x0, x1), true),
     };
     Shape::Group {
         class: if across { "iso-piece iso-across" } else { "iso-piece" }.into(),
@@ -81,14 +81,14 @@ pub(in crate::street::view::iso) fn surface(
     if let Some(draw) = draw {
         for (kind, shape) in draw.slivers() {
             let k = &KINDS[kind];
-            let edge = |z: f64| draw.edges(shape, p.reach, z);
+            let edge = |z: f64| draw.edges(shape, p.whole(), z);
             shapes.push(Shape::Group {
                 class: "iso-piece iso-taper".into(),
                 uid: None,
                 data: None,
                 hidden: false,
                 title: Some(i18n.tr(&kind_key(k.id), &Args::new())),
-                shapes: top(p, k.id, MATERIALS[k.materials[0]].id, drawn_mm(height_mm(k.id)), &edge, false),
+                shapes: top(p, k.id, MATERIALS[k.materials[0]].id, p.drawn_mm(height_mm(k.id)), &edge, false),
             });
         }
     }
