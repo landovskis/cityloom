@@ -110,7 +110,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "ci"))
 
-from ci_changes import ROOT, glob, rule_for  # noqa: E402
+from ci_changes import ROOT, crate_spec, glob, rule_for  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -1461,7 +1461,7 @@ class Gate:
             report.problems.append(f"the new tests' binaries could not be built for the faults: {_last_error(out) if code else ', '.join(missing)}")
             return
         packages = sorted({binaries[t.split("::", 1)[0]].package for t in tests})
-        build = ["cargo", "test", "--no-run", "--message-format=json"] + [a for p in packages for a in ("-p", p)]
+        build = ["cargo", "test", "--no-run", "--message-format=json"] + [a for p in packages for a in ("-p", crate_spec(p, self.repo))]
         if "cityloom_server" in packages:
             build += ["--features", "cityloom_server/test-provider"]
         code, out = self.run(build, self.repo)

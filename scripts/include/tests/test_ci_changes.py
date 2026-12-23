@@ -270,6 +270,32 @@ class Crates(unittest.TestCase):
         self.assertEqual(pick("tests/e2e/tests/street.spec.ts").rust_parts, [])
         self.assertEqual(pick("website/docs/a.md").rust_parts, [])
 
+    def test_cargo_is_told_which_of_two_crates_of_one_name(self):
+        # The design system has a crate called cityloom_ui too, and `cargo test -p cityloom_ui` is then an error.
+        s = pick("crates/cityloom_ui/src/radio.rs")
+        self.assertIn("cityloom_ui", s.crates)
+        for args in (s.rust_parts[-1]["args"], s.wasm_args):
+            self.assertRegex(args, r"-p cityloom_ui@\d+\.\d+\.\d+( |$)")
+
+    def test_every_crate_is_named_so_that_the_lock_has_one(self):
+        lock = re.findall(r'(?m)^name = "(.+)"\nversion = "(.+)"$', (ROOT / "Cargo.lock").read_text(encoding="utf-8"))
+        for crate in ci_changes.crate_dependents():
+            with self.subTest(crate):
+                name, _, version = ci_changes.crate_spec(crate).partition("@")
+                self.assertEqual(len([1 for n, v in lock if n == name and version in ("", v)]), 1)
+
+    def test_a_crate_is_named_with_its_version_only_when_it_has_to_be(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(ci_changes.crate_spec("a", root), "a", "nothing to read")
+            (root / "crates" / "a").mkdir(parents=True)
+            (root / "crates" / "a" / "Cargo.toml").write_text('[package]\nname = "a"\nversion = "1.2.3"\n', encoding="utf-8")
+            one = '[[package]]\nname = "a"\nversion = "1.2.3"\n\n[[package]]\nname = "ab"\nversion = "1.0.0"\n'
+            (root / "Cargo.lock").write_text(one, encoding="utf-8")
+            self.assertEqual(ci_changes.crate_spec("a", root), "a")
+            (root / "Cargo.lock").write_text(one + '\n[[package]]\nname = "a"\nversion = "4.0.0"\n', encoding="utf-8")
+            self.assertEqual(ci_changes.crate_spec("a", root), "a@1.2.3")
+
     def test_the_wasm_check_leaves_out_what_the_browser_does_not_load(self):
         s = pick("crates/cityloom_report/src/lib.rs")
         self.assertEqual(s.wasm_args, "-p cityloom_editor -p cityloom_report -p cityloom_report_pdf")

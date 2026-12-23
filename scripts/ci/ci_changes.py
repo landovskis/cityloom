@@ -160,6 +160,18 @@ def crate_dependents() -> dict[str, set[str]]:
     return dependents
 
 
+def crate_spec(crate: str, root: Path = ROOT) -> str:
+    """What `cargo -p` calls a crate of crates/: its name, or `name@version` when Cargo.lock has another package of that
+    name (the design system has a `cityloom_ui` too), which cargo refuses to choose between."""
+    try:
+        packages = re.findall(rf'(?m)^name = "{re.escape(crate)}"$', (root / "Cargo.lock").read_text(encoding="utf-8"))
+        manifest = (root / "crates" / crate / "Cargo.toml").read_text(encoding="utf-8")
+    except OSError:
+        return crate
+    version = re.search(r'(?m)^version = "([^"]+)"', manifest)
+    return f"{crate}@{version.group(1)}" if len(packages) > 1 and version else crate
+
+
 def rust_crates(rules: dict, files: list[str], dependents: dict[str, set[str]]) -> list[str] | None:
     """The crates whose tests a change needs, sorted: the crates it touches and every crate depending on them, directly or
     not. None is every crate (a file that no crate owns and that the crates may read). Empty is none."""
@@ -202,7 +214,7 @@ class Selection:
         if self.crates is None:
             editor, others = True, f"--workspace --exclude {EDITOR}"
         else:
-            editor, others = EDITOR in self.crates, " ".join(f"-p {c}" for c in self.crates if c != EDITOR)
+            editor, others = EDITOR in self.crates, " ".join(f"-p {crate_spec(c)}" for c in self.crates if c != EDITOR)
         parts = [("editor", f"-p {EDITOR}" if editor else ""), ("others", others)]
         return [{"name": name, "args": args} for name, args in parts if args]
 
@@ -217,7 +229,7 @@ class Selection:
 
     @property
     def wasm_args(self) -> str:
-        return "" if self.crates is None else " ".join(f"-p {c}" for c in self.wasm_crates or [])
+        return "" if self.crates is None else " ".join(f"-p {crate_spec(c)}" for c in self.wasm_crates or [])
 
     @property
     def server_release(self) -> bool:
