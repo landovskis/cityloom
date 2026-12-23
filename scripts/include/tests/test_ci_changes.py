@@ -232,7 +232,9 @@ class Crates(unittest.TestCase):
     def test_the_dependents_are_read_from_the_manifests(self):
         d = ci_changes.crate_dependents()
         self.assertEqual(
-            d["cityloom_model"], {"cityloom_editor", "citymodel_builder"}, "the crates that name it as a path dependency"
+            d["cityloom_model"],
+            {"cityloom_editor", "cityloom_server", "citymodel_builder"},
+            "the crates that name it as a path dependency",
         )
         self.assertEqual(d["cityloom_server"], set(), "nothing depends on the server")
         self.assertIn("cityloom_report_pdf", d["cityloom_report"])
