@@ -35,7 +35,7 @@ env:
 # Actions are pinned to a commit; Dependabot proposes the updates.
 jobs:
   # What the change touches decides what runs (scripts/ci/ci_changes.py, rules in scripts/ci/spec-map.json): a pull
-  # request runs the Rust tests of the crates it touches and of their dependents (rust_args) and, by the browser specs its files can affect, the tiers that own
+  # request runs the Rust tests of the crates it touches and of their dependents (rust_parts) and, by the browser specs its files can affect, the tiers that own
   # them (tests/e2e/tiers.json): the smoke tests of the UI and integration tiers. postsubmit.yml runs
   # every spec of the three tiers on main.
   changes:
@@ -44,7 +44,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.select.outputs.rust }}
-      rust_args: ${{ steps.select.outputs.rust_args }}
+      rust_parts: ${{ steps.select.outputs.rust_parts }}
       wasm: ${{ steps.select.outputs.wasm }}
       wasm_args: ${{ steps.select.outputs.wasm_args }}
       server_release: ${{ steps.select.outputs.server_release }}
@@ -89,7 +89,7 @@ jobs:
         working-directory: tests/e2e
       - run: just format-check
 
-  # The crates the change touches and the crates that depend on them (`rust_args`; every crate when something they all read
+  # The crates the change touches and the crates that depend on them (`rust_parts`; every crate when something they all read
   # changed, such as web/ or Cargo.lock).
   test:
     name: Unit tests
@@ -101,9 +101,17 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
+    # The editor's tests take as long as every other crate's, so they are a part of their own. `erase_components` has Leptos
+    # box its views, which compiles the editor's tests in a third of the time; the site is built without it. The cache is
+    # found by the job, the part and RUSTFLAGS, so presubmit.yml and postsubmit.yml keep the three the same.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changes.outputs.rust_parts) }}
     # From inside the container the service is reached by its name.
     env:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
+      RUSTFLAGS: -D warnings --cfg erase_components
     services:
       postgres:
         image: postgres:18
@@ -120,9 +128,11 @@ jobs:
       # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.part.name }}
       - run: just test-host $CRATES
         env:
-          CRATES: ${{ needs.changes.outputs.rust_args }}
+          CRATES: ${{ matrix.part.args }}
 
   # A type-check of the code only the wasm32 target compiles, beside the host tests (`just test` runs both in turn).
   wasm:
