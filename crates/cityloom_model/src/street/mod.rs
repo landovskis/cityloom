@@ -469,6 +469,11 @@ mod tests {
         assert_eq!(r.calming.iter().map(|c| c.first).collect::<Vec<_>>(), [Some(Side::Left), None, None]);
         assert!(r.calming.iter().all(|c| c.from_mm == 10_000), "its place stays measured from the same end");
         assert_eq!(r.reversed(), s);
+        // the right, said outright, comes back left out: the same side
+        s.calming.truncate(1);
+        s.calming[0].first = Some(Side::Right);
+        assert_eq!(s.reversed().calming[0].first, Some(Side::Left));
+        assert_eq!(s.reversed().reversed().calming[0].first_side(), Side::Right);
     }
 
     #[test]
