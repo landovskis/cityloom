@@ -8,9 +8,10 @@ use std::sync::Arc;
 use design_system_cityloom::{Notice, NoticeTone};
 use leptos::prelude::*;
 
+use crate::presentation::figure_svg::Label;
 use crate::presentation::keys::Go;
 use crate::presentation::model::Shown;
-use crate::presentation::present::{Drawing, Figures, PresentVm};
+use crate::presentation::present::{Drawing, Figures, Picture, PresentVm};
 use crate::shared::platform::{object_url, revoke_object_url};
 use crate::shared::ports::Photo;
 
@@ -65,16 +66,31 @@ fn canvas(side: &'static str, label: impl Fn() -> String + Send + 'static, alt: 
     }
 }
 
-/// A figure with its label, and under it the streets it draws.
-fn figure_box(label: String, svg: String, names: Vec<String>) -> impl IntoView {
+/// A figure with its label, and over its picture the names of the streets it draws. The names are hidden from a screen
+/// reader, which reads the picture as one image.
+fn figure_box(label: String, picture: Picture) -> impl IntoView {
+    let Picture { svg, ratio, labels } = picture;
     view! {
         <figure class="present-box">
             <figcaption>{label}</figcaption>
-            <div class="present-figure" inner_html=svg></div>
-            {(!names.is_empty())
-                .then(|| view! { <ul class="present-names">{names.into_iter().map(|name| view! { <li>{name}</li> }).collect_view()}</ul> })}
+            <div class="present-figure">
+                <div class="present-plan" style=format!("--ratio: {ratio}")>
+                    <div class="present-drawing" inner_html=svg></div>
+                    <div aria-hidden="true">{labels.into_iter().map(name_at).collect_view()}</div>
+                </div>
+            </div>
         </figure>
     }
+}
+
+/// A name centred on its place over a picture, moved in by whatever of it would stick out, however long it is (`cqw`
+/// and `cqh` are the picture's, `100%` the name's own size).
+fn name_at(Label { text, left, top }: Label) -> impl IntoView {
+    let (right, bottom) = (100.0 - left, 100.0 - top);
+    let style = format!(
+        "left: {left:.2}%; top: {top:.2}%; transform: translate(clamp(-{left:.2}cqw, -50%, {right:.2}cqw - 100%), clamp(-{top:.2}cqh, -50%, {bottom:.2}cqh - 100%))"
+    );
+    view! { <span class="present-label" style=style>{text}</span> }
 }
 
 /// A photo, at an address made from its bytes for as long as it is shown.
@@ -148,8 +164,8 @@ pub fn PresentView(vm: Rc<PresentVm>) -> impl IntoView {
                             .map(|figures| {
                                 view! {
                                     <div class="present-figures">
-                                        {figure_box(word(vm, "presentation-before"), figures.before_svg.clone(), figures.before_names.clone())}
-                                        {figure_box(after(), figures.after_svg.clone(), figures.after_names.clone())}
+                                        {figure_box(word(vm, "presentation-before"), figures.before.clone())}
+                                        {figure_box(after(), figures.after.clone())}
                                     </div>
                                 }
                             })

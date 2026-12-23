@@ -288,6 +288,10 @@ const ALLOWED_LITERALS: &[(&str, &str)] = &[
     ("notice notice--error", "two CSS classes of the design archive's refusal, drawn as the shared notice"),
     ("an archive serialises", "a panic message about the code, never shown"),
     ("lit warn", "two CSS classes of a movement in a phase drawing"),
+    (
+        "left: %; top: %; transform: translate(clamp(-cqw, -50%, cqw - 100%), clamp(-cqh, -50%, cqh - 100%))",
+        "the style that places a street's name over a present-page figure, CSS",
+    ),
     ("input, select, textarea, [contenteditable]", "a CSS selector: the fields that keep every key of the present page"),
     ("button, a[href], summary", "a CSS selector: what Enter and Space press on the present page"),
     ("(any-pointer: coarse)", "a CSS media query the street plan asks for its target size (street/view/plan/component.rs), not words"),

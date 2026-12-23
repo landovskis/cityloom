@@ -100,3 +100,7 @@ presentation-places-missing = Aucun des lieux de cette présentation ne peut êt
 presentation-previous = Précédent
 presentation-next = Suivant
 presentation-newer-unpresentable = Cette présentation vient d’une version plus récente de CityLoom : la présente version ne peut pas la présenter.
+presentation-map-alt = { $name }, en vue de dessus : { $pieces }.
+presentation-map-piece = { $kind } { $width }
+presentation-map-stretch = { $stretch } : { $pieces }
+presentation-map-same = Identique à « Avant ».

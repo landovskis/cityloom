@@ -660,7 +660,8 @@ mod tests {
         let edge = contrast(&pick("field-line"), &panel);
         assert!(edge >= 3.0, "the edge of a canvas, a figure and Leave: {edge:.2}");
         declares(present, ".present-stage", &["background: var(--panel);", "color: var(--ink);"]);
-        declares(present, ".present-box figcaption,\n.present-names,\n.present-counter", &["color: var(--ink-2);"]);
+        declares(present, ".present-box figcaption,\n.present-counter", &["color: var(--ink-2);"]);
+        declares(present, ".present-label", &["background: var(--panel);", "color: var(--ink);"]);
         declares(present, ".present-notice .notice", &["background: var(--warn-wash);", "color: var(--ink);"]);
         declares(present, "#present-leave", &["border-color: var(--field-line);"]);
     }

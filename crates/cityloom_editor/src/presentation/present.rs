@@ -13,16 +13,17 @@ use crate::city::model::{City, CityView};
 use crate::city::projection::Projection;
 use crate::junction::view::figure;
 use crate::map::vm::{Design, overlay, style};
-use crate::presentation::figure_svg::{names, svg};
+use crate::presentation::figure_svg::{Label, labels, svg};
 use crate::presentation::keys::Go;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
 use crate::presentation::store::PresentationStore;
+use crate::shared::catalogue::{KINDS, Side};
 use crate::shared::i18n::{Args, I18n, Locale, detect};
 use crate::shared::ports::{MapEvent, Mapper, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
-use crate::street::model::View;
+use crate::street::model::{CalmingKind, Editor, View};
 use crate::street::view::drawing;
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
@@ -62,20 +63,80 @@ pub struct StepDrawing {
     pub alts: Option<[String; 2]>,
 }
 
-/// A step's two 2.5D figures, as SVG: a junction's, or a street's where no map can be drawn.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Figures {
-    pub before_svg: String,
-    pub after_svg: String,
-    /// The street names each figure draws, which the page writes under it.
-    pub before_names: Vec<String>,
-    pub after_names: Vec<String>,
+/// One of a step's 2.5D figures: its shapes as SVG, its width over its height, and the words to write over it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Picture {
+    pub svg: String,
+    pub ratio: f32,
+    pub labels: Vec<Label>,
 }
 
-impl Figures {
-    /// The two pictures, each with what a screen reader is told of it.
-    fn new((before, before_alt): (&Figure, &str), (after, after_alt): (&Figure, &str)) -> Figures {
-        Figures { before_svg: svg(before, before_alt), after_svg: svg(after, after_alt), before_names: names(before), after_names: names(after) }
+impl Picture {
+    fn new(figure: &Figure, alt: &str) -> Picture {
+        Picture { svg: svg(figure, alt), ratio: figure.width / figure.height, labels: labels(figure) }
+    }
+}
+
+/// A step's two 2.5D figures: a junction's, or a street's where no map can be drawn.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Figures {
+    pub before: Picture,
+    pub after: Picture,
+}
+
+/// What a street's map draws, as far as words tell two designs apart: each stretch's pieces in order and the raised
+/// elements along the street.
+#[derive(PartialEq)]
+struct Seen {
+    /// The stretch's name where the street has more than one, and its pieces.
+    stretches: Vec<(Option<Said>, Vec<SeenPiece>)>,
+    /// Where each raised element starts and ends, what it is and the side a chicane starts on.
+    raised: Vec<(i32, i32, CalmingKind, Option<Side>, Said)>,
+}
+
+#[derive(PartialEq)]
+struct SeenPiece {
+    kind: usize,
+    width_mm: i32,
+    /// Not said, but two pieces that differ by these are not the same.
+    direction: Option<&'static str>,
+    tram: bool,
+}
+
+impl Seen {
+    fn of(mut editor: Editor) -> Seen {
+        let whole = editor.view();
+        let several = whole.zones.zones.len() > 1;
+        let mut stretches = Vec::new();
+        for zone in 0..whole.zones.zones.len().max(1) {
+            // a stretch past the loaded end of the street cannot be chosen, and is not drawn
+            if several && !editor.select_zone(zone) {
+                continue;
+            }
+            let view = editor.view();
+            let pieces = view.segments.iter().map(|s| SeenPiece { kind: s.kind, width_mm: s.width_mm, direction: s.direction, tram: s.tram }).collect();
+            stretches.push((several.then(|| view.zones.zones[zone].label.clone()), pieces));
+        }
+        let raised = whole.calming.iter().map(|c| (c.from_mm, c.length_mm, c.kind, c.first, c.name.clone())).collect();
+        Seen { stretches, raised }
+    }
+
+    /// "{ name }, seen from above: { pieces }." A list is put together from `say`'s words, having no message of its own.
+    fn said(&self, name: &Said, say: impl Fn(&Said) -> String) -> Said {
+        let stretch = |(label, pieces): &(Option<Said>, Vec<SeenPiece>)| {
+            let piece =
+                |p: &SeenPiece| say(&Said::new("presentation-map-piece").with("kind", Arg::KindLower(KINDS[p.kind].id)).with("width", Arg::Length(p.width_mm)));
+            let pieces = pieces.iter().map(piece).collect::<Vec<_>>().join(", ");
+            match label {
+                Some(label) => say(&Said::new("presentation-map-stretch").with("stretch", Arg::Text(say(label))).with("pieces", Arg::Text(pieces))),
+                None => pieces,
+            }
+        };
+        let mut pieces = self.stretches.iter().map(stretch).collect::<Vec<_>>().join("; ");
+        for (.., raised) in &self.raised {
+            pieces = format!("{pieces}, {}", say(raised).to_lowercase());
+        }
+        Said::new("presentation-map-alt").with("name", Arg::Text(say(name))).with("pieces", Arg::Text(pieces))
     }
 }
 
@@ -510,24 +571,35 @@ impl PresentVm {
             calming: overlay::calming(view, &self.projection, design),
             context: context.clone(),
         };
-        let alts = self.street_views(uid).map(|(before, after)| [before, after].map(|v| drawing::alt(&v, &self.i18n, Units::default())));
+        let alts = self.map_words(uid);
         Some(StepDrawing { before: data(before, Design::Before), after: data(after, Design::After), frame, alts })
     }
 
-    /// The street as it is today and with the chosen scenario, where it has it.
-    fn street_views(&self, uid: u32) -> Option<(View, View)> {
-        let before = self.city.street_editor_today(uid, self.region)?.view();
+    /// The street's editors as it is today and with the chosen scenario, where it has it.
+    fn street_editors(&self, uid: u32) -> Option<(Editor, Editor)> {
+        let before = self.city.street_editor_today(uid, self.region)?;
         let scenario = self.scenario().and_then(|name| self.city.street_scenario_named(uid, &name));
-        let after = self.city.street_editor_in(uid, self.region, scenario)?.view();
-        Some((before, after))
+        Some((before, self.city.street_editor_in(uid, self.region, scenario)?))
+    }
+
+    /// What a screen reader is told each of a street's maps draws: the pieces in order, seen from above. Where After
+    /// draws the same as Before it says that instead.
+    fn map_words(&self, uid: u32) -> Option<[String; 2]> {
+        let (before, after) = self.street_editors(uid)?;
+        let name = before.view().name;
+        let (before, after) = (Seen::of(before), Seen::of(after));
+        let words = |seen: &Seen| self.say(&seen.said(&name, |said| self.say(said)));
+        let after_words = if after == before { self.word("presentation-map-same") } else { words(&after) };
+        Some([words(&before), after_words])
     }
 
     /// The street's two designs as the report draws them.
     fn make_street_figures(&self, uid: u32) -> Option<Figures> {
-        let (before, after) = self.street_views(uid)?;
+        let (before, after) = self.street_editors(uid)?;
+        let (before, after) = (before.view(), after.view());
         let (before_figure, after_figure) = drawing::figures(&before, &after, &self.i18n, FIGURE_W, FIGURE_H);
         let alt = |v: &View| drawing::alt(v, &self.i18n, Units::default());
-        Some(Figures::new((&before_figure, &alt(&before)), (&after_figure, &alt(&after))))
+        Some(Figures { before: Picture::new(&before_figure, &alt(&before)), after: Picture::new(&after_figure, &alt(&after)) })
     }
 
     fn junction_drawing(&self, uid: u32) -> Option<Figures> {
@@ -535,6 +607,7 @@ impl PresentVm {
         let after = self.city.junction_editor_in(uid, self.region, self.junction_scenario(uid))?.view();
         // the present page has no choice of units: metres, as a page starts
         let (before_figure, after_figure) = figure::figures(&before, &after, &self.i18n, Units::default(), FIGURE_W, FIGURE_H);
-        Some(Figures::new((&before_figure, &figure::alt(&before, &self.i18n)), (&after_figure, &figure::alt(&after, &self.i18n))))
+        let picture = |drawn, view| Picture::new(drawn, &figure::alt(view, &self.i18n));
+        Some(Figures { before: picture(&before_figure, &before), after: picture(&after_figure, &after) })
     }
 }

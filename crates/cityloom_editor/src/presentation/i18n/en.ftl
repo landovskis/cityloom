@@ -100,3 +100,8 @@ presentation-places-missing = None of the places of this presentation can be sho
 presentation-previous = Previous
 presentation-next = Next
 presentation-newer-unpresentable = This presentation was made by a newer version of CityLoom and cannot be presented by this one.
+# A street's map in words, for a screen reader: its pieces in order.
+presentation-map-alt = { $name }, seen from above: { $pieces }.
+presentation-map-piece = { $kind } { $width }
+presentation-map-stretch = { $stretch }: { $pieces }
+presentation-map-same = The same as Before.
