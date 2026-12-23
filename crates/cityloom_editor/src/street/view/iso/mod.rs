@@ -21,10 +21,11 @@ use crate::shared::iso::shading::shade_filters;
 use crate::shared::said::say;
 use crate::shared::units::Units;
 use crate::street::model::StopKindExt;
-use crate::street::model::{CalmingKind, SegView, ShownGreen, ShownInstance, ShownStop, View};
+use crate::street::model::{CalmingKind, SegView, ShownCalming, ShownGreen, ShownInstance, ShownStop, View};
 
 mod calming;
 mod curbside;
+mod eye;
 mod green;
 mod joints;
 mod markings;
@@ -42,6 +43,7 @@ mod taper;
 #[cfg(test)]
 mod testing;
 
+pub use eye::{EyePoint, eye_svg};
 #[cfg(test)]
 pub use projection::drawn_mm;
 pub use projection::{ARROW_AT_MM, EYE_BACK_MM, EYE_HEIGHT_MM, MIN_SOLID_PX, Projection, RISE, Reach, STRETCH_MM, TALLEST_MM, fit, max_height};
@@ -106,30 +108,57 @@ pub(crate) fn diagram_and_projection(v: &View, i18n: &I18n, width: f64) -> (Diag
     (diagram(v, i18n, width), Projection::fit(width, span_mm(v)))
 }
 
-/// One section's layers, bottom to top, over `run`'s half of the stretch.
-fn section(base: &Projection, v: &View, i18n: &I18n, run: &Run, class: Option<&str>) -> Section {
+/// What stands on a run's pieces, and what is laid over them.
+#[derive(Clone, Copy, Default)]
+struct Standing<'a> {
+    uses: &'a [ShownInstance],
+    stops: &'a [ShownStop],
+    green: &'a [ShownGreen],
+    calming: &'a [ShownCalming],
+}
+
+impl<'a> Standing<'a> {
+    /// What the 2.5D shows on a run: the selected zone's things; none across the boundary, on the neighbour's.
+    fn of(v: &'a View, across: bool) -> Standing<'a> {
+        if across {
+            return Standing::default();
+        }
+        Standing { uses: &v.curb_shown, stops: &v.stops_shown, green: &v.green_shown, calming: &v.calming_shown }
+    }
+}
+
+/// One section's layers, bottom to top, over `run`'s reach.
+fn section(base: &Projection, i18n: &I18n, run: &Run, on: &Standing, class: Option<&str>) -> Section {
     let p = base.over(run.reach);
     let segs = run.segs;
     let (flat, standing) = surface::split(strips(segs, &p));
-    // The selected zone's run shows the curbside uses, the stops and the green elements; the neighbour's, across the
-    // boundary, none.
-    let (uses, stops, shown_green): (&[ShownInstance], &[ShownStop], &[ShownGreen]) =
-        if run.across { (&[], &[], &[]) } else { (&v.curb_shown, &v.stops_shown, &v.green_shown) };
-    let patches = green::patches(&p, segs, shown_green);
-    let laid = curbside::overs(segs, uses, stops);
+    let patches = green::patches(&p, segs, on.green);
+    let laid = curbside::overs(segs, on.uses, on.stops);
     let lifted = curbside::lifted(&laid);
-    // Raised tables lie on the selected zone's run only, over its flat roadway pieces.
-    let tables = if run.across { calming::Laid::default() } else { calming::Laid::of(&v.calming_shown, &flat) };
+    // Raised tables lie over the flat roadway pieces only.
+    let tables = calming::Laid::of(on.calming, &flat).within(p.reach);
     Section {
         class: class.map(str::to_string),
         layers: vec![
             scene::surface(&p, segs, i18n, &flat, run.across, run.taper.as_ref(), &laid),
             scene::markings_cut(&p, segs, run.taper.as_ref(), &tables.cuts()),
             scene::raised(&p, segs, i18n, &standing, &lifted, &patches, run.across, run.taper.as_ref(), &tables),
-            scene::objects(&p, segs, uses, stops, shown_green),
-            scene::signs(v, segs, &p, run.across),
+            scene::objects(&p, segs, on.uses, on.stops, on.green),
+            scene::signs(segs, on.stops, &p),
         ],
     }
+}
+
+/// The drawing's defs: the shades, the ramps' only when a table is drawn (`ramps`), so that every other street is written
+/// as before, and the materials' patterns, with that of a material only a laid thing is drawn in when the drawing has one.
+fn defs(diagram: &Diagram, ramps: bool) -> String {
+    let ramp = if ramps { shade_filters(&[("iso-shade-ramp", "0.85")]) } else { String::new() };
+    format!("<defs>{}{}{}</defs>", shades(), ramp, materials(diagram.uses_material("rain_garden")))
+}
+
+/// Whether any of the elements `shown` is drawn with ramps: a table or a crossing.
+fn has_ramps(shown: &[ShownCalming]) -> bool {
+    shown.iter().any(|c| !matches!(c.kind, CalmingKind::Chicane | CalmingKind::ModalFilter) && c.drawn())
 }
 
 /// The street in 2.5D as a diagram: the ground, the section or sections, and the selected piece's outline (see
@@ -152,7 +181,7 @@ fn diagram_through(v: &View, i18n: &I18n, p: &Projection) -> Diagram {
     };
     let mut selected = Reach::STRETCH;
     let sections = match &v.zones.joint {
-        None => vec![section(p, v, i18n, &Run { segs: &v.segments, reach: selected, across: false, taper: None }, None)],
+        None => vec![section(p, i18n, &Run { segs: &v.segments, reach: selected, across: false, taper: None }, &Standing::of(v, false), None)],
         Some(j) => {
             let (near, far) = (Reach { near: 0.0, far: l / 2.0 }, Reach { near: l / 2.0, far: l });
             // The neighbour lies beyond the selected zone (`far`), or before it.
@@ -163,16 +192,16 @@ fn diagram_through(v: &View, i18n: &I18n, p: &Projection) -> Diagram {
                 segs: &v.segments,
                 reach: own,
                 across: false,
-                taper: j.taper.as_ref().filter(|t| t.host_is_selected).map(|t| taper::Draw::new(t, j.far)),
+                taper: j.taper.as_ref().filter(|t| t.host_is_selected).map(|t| taper::Draw::new(&t.changes, j.far)),
             };
             let across_run = Run {
                 segs: &j.segments,
                 reach: across,
                 across: true,
-                taper: j.taper.as_ref().filter(|t| !t.host_is_selected).map(|t| taper::Draw::new(t, !j.far)),
+                taper: j.taper.as_ref().filter(|t| !t.host_is_selected).map(|t| taper::Draw::new(&t.changes, !j.far)),
             };
             let runs = if j.far { [&across_run, &own_run] } else { [&own_run, &across_run] };
-            runs.map(|run| section(p, v, i18n, run, Some(if run.across { "iso-section iso-across" } else { "iso-section" }))).into()
+            runs.map(|run| section(p, i18n, run, &Standing::of(v, run.across), Some(if run.across { "iso-section iso-across" } else { "iso-section" }))).into()
         }
     };
     let outline = match v.selected.and_then(|u| v.segments.iter().position(|s| s.uid == u)) {
@@ -182,14 +211,7 @@ fn diagram_through(v: &View, i18n: &I18n, p: &Projection) -> Diagram {
     // The press targets are the selected run's pieces, over everything.
     let hits = scene::hits(&p.over(selected), &v.segments, i18n);
     let mut diagram = Diagram { defs: String::new(), ground, sections, outline, hits };
-    // The ramps' shade is in the defs only when a table is drawn, so that every other street is written as before.
-    let ramp = if v.calming_shown.iter().any(|c| !matches!(c.kind, CalmingKind::Chicane | CalmingKind::ModalFilter) && c.drawn()) {
-        shade_filters(&[("iso-shade-ramp", "0.85")])
-    } else {
-        String::new()
-    };
-    // The defs carry the pattern of a material only a laid thing is drawn in when the drawing has one.
-    diagram.defs = format!("<defs>{}{}{}</defs>", shades(), ramp, materials(diagram.uses_material("rain_garden")));
+    diagram.defs = defs(&diagram, has_ramps(&v.calming_shown));
     diagram
 }
 
@@ -1014,9 +1036,9 @@ mod tests {
         v.speed_kmh = Some(30);
         let p = Projection::fit(1050.0, span_mm(&v)).over(Reach::STRETCH);
         let j = v.zones.joint.as_ref().unwrap();
-        assert!(scene::signs(&v, &j.segments, &p, true).shapes.is_empty());
+        assert!(scene::signs(&j.segments, Standing::of(&v, true).stops, &p).shapes.is_empty());
         // With no stop there is no sign to draw, and the speed limit has none of its own.
-        assert!(scene::signs(&v, &v.segments, &p, false).shapes.is_empty());
+        assert!(scene::signs(&v.segments, Standing::of(&v, false).stops, &p).shapes.is_empty());
         let m = iso_svg(&v, &en(), 1050.0).markup;
         assert_eq!(count(&m, "class=\"iso-sign\""), 0, "{m}");
     }

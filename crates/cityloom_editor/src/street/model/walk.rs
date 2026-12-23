@@ -78,7 +78,8 @@ pub fn standing_mm(before: &Walk, after: &Walk, at_mm: f64, side: Side) -> f64 {
     match shared.or(a).or(b) {
         Some((lo, hi)) => f64::from(lo + hi) / 2.0,
         None if side == Side::Left => f64::from(EDGE_MM),
-        None => f64::from(before.width_mm - EDGE_MM),
+        // The narrower street's edge, so that the person stands on both.
+        None => f64::from(before.width_mm.min(after.width_mm) - EDGE_MM),
     }
 }
 
@@ -103,47 +104,72 @@ impl Editor {
             };
             return walk(SHOWN_MM, vec![run]);
         };
-        let transitions: Vec<_> = self.transitions().into_iter().map(|(b, t)| (b, t.length_mm, from_host(b, t))).collect();
+        let transitions: Vec<Hosted> = self
+            .transitions()
+            .into_iter()
+            .map(|(boundary, t)| {
+                let length_mm = t.length_mm;
+                let (host, changes) = from_host(boundary, t);
+                Hosted { boundary, host, length_mm, changes }
+            })
+            .collect();
         let mut runs = Vec::new();
         for z in 0..content.zone_count() {
-            let (from, ends_at) = content.span(z, length_mm);
-            let to = ends_at.min(length_mm);
-            if from >= to {
-                // The road is shorter than the one the zones were drawn on: this one is off its end.
-                continue;
-            }
-            // The transitions the zone holds: at its start (the boundary before it) and at its end. Two that would
-            // overlap share the zone.
-            let held = |boundary: Option<usize>| {
-                let b = boundary?;
-                transitions.iter().find(|(at, _, (host, _))| *at == b && *host == z).map(|(_, length, (_, changes))| (*length, changes.clone()))
-            };
-            // A boundary past the road's end has no transition on this road.
-            let (first, last) = (held(z.checked_sub(1)), held(Some(z).filter(|_| ends_at <= length_mm)));
-            let room = if first.is_some() && last.is_some() { (to - from) / 2 } else { to - from };
-            let starts = from + first.as_ref().map_or(0, |(l, _)| (*l).min(room));
-            let ends = to - last.as_ref().map_or(0, |(l, _)| (*l).min(room));
-            let whole = Stretch::of_street((from, to), length_mm, content.from_end);
-            let segs = content.section(z);
-            let is_first = content.from_end.is_first();
-            let parts = [((from, starts), first.map(|(_, c)| (!is_first, c))), ((starts, ends), None), ((ends, to), last.map(|(_, c)| (is_first, c)))];
-            for (part, taper) in parts.into_iter().filter(|((a, b), _)| a < b) {
-                runs.push(WalkRun {
-                    along: Stretch::of_street(part, length_mm, content.from_end).reach(),
-                    stretch: stretch_between(whole.reach().0 as i32, whole.reach().1 as i32),
-                    zone: z,
-                    segments: self.seg_views(segs),
-                    curb: self.curb_on(segs, &whole),
-                    stops: self.stops_on(segs, &whole),
-                    green: self.green_on(segs, &whole),
-                    calming: self.calming_on(&whole),
-                    taper: taper.map(|(seam_far, changes)| WalkTaper { seam_far, changes }),
-                });
-            }
+            runs.extend(self.zone_runs(z, length_mm, &transitions));
         }
         runs.sort_by(|a, b| a.along.0.total_cmp(&b.along.0));
         walk(length_mm, runs)
     }
+
+    /// The runs of zone `z` on a street `length_mm` long: its own section, and the transitions it holds at its start (the
+    /// boundary before it) and at its end. None for a zone off the road's end, on a road shorter than the one the zones
+    /// were drawn on.
+    fn zone_runs(&self, z: usize, length_mm: i32, transitions: &[Hosted]) -> Vec<WalkRun> {
+        let content = &self.states[self.cursor].content;
+        let (from, ends_at) = content.span(z, length_mm);
+        let to = ends_at.min(length_mm);
+        if from >= to {
+            return Vec::new();
+        }
+        let held = |boundary: Option<usize>| transitions.iter().find(|t| Some(t.boundary) == boundary && t.host == z);
+        // A boundary past the road's end has no transition on this road.
+        let (first, last) = (held(z.checked_sub(1)), held(Some(z).filter(|_| ends_at <= length_mm)));
+        // Two that would overlap share the zone.
+        let room = if first.is_some() && last.is_some() { (to - from) / 2 } else { to - from };
+        let own_from = from + first.map_or(0, |t| t.length_mm.min(room));
+        let own_to = to - last.map_or(0, |t| t.length_mm.min(room));
+        // The street's first end is the zone's near end unless positions are measured from the last.
+        let is_first = content.from_end.is_first();
+        let taper = |t: &Hosted, seam_far| WalkTaper { seam_far, changes: t.changes.clone() };
+        let parts = [((from, own_from), first.map(|t| taper(t, !is_first))), ((own_from, own_to), None), ((own_to, to), last.map(|t| taper(t, is_first)))];
+        let whole = Stretch::of_street((from, to), length_mm, content.from_end);
+        let segs = content.section(z);
+        let zone = WalkRun {
+            along: whole.reach(),
+            stretch: stretch_between(whole.reach().0 as i32, whole.reach().1 as i32),
+            zone: z,
+            segments: self.seg_views(segs),
+            curb: self.curb_on(segs, &whole),
+            stops: self.stops_on(segs, &whole),
+            green: self.green_on(segs, &whole),
+            calming: self.calming_on(&whole),
+            taper: None,
+        };
+        parts
+            .into_iter()
+            .filter(|((a, b), _)| a < b)
+            .map(|(part, taper)| WalkRun { along: Stretch::of_street(part, length_mm, content.from_end).reach(), taper, ..zone.clone() })
+            .collect()
+    }
+}
+
+/// A transition and the zone that holds it.
+struct Hosted {
+    boundary: usize,
+    host: usize,
+    length_mm: i32,
+    /// Seen from the host: `before` its own side.
+    changes: Vec<Change>,
 }
 
 #[cfg(test)]
@@ -261,5 +287,64 @@ mod tests {
         let w = e.walk();
         assert_eq!(standing_mm(&w, &w, 0.0, Side::Left), 500.0);
         assert_eq!(standing_mm(&w, &w, 0.0, Side::Right), f64::from(w.width_mm - 500));
+    }
+
+    /// Three zones, the middle one 10 m long, each with a piece the one before it lacks: transitions longer than it.
+    #[test]
+    fn a_zone_shorter_than_its_transitions_is_shared_between_them_and_nothing_overlaps() {
+        for from_end in [ZoneEnd::First, ZoneEnd::Last] {
+            let mut e = editor(from_end);
+            e.split_zone(Some(50_000)).unwrap();
+            e.select_zone(1);
+            e.split_zone(Some(60_000)).unwrap();
+            e.select_zone(0);
+            e.add(kind_index("bike").unwrap(), 2);
+            e.select_zone(2);
+            e.add(kind_index("travel").unwrap(), 2);
+            let w = e.walk();
+            assert!(w.runs.iter().all(|r| r.along.0 < r.along.1));
+            assert!(w.runs.windows(2).all(|r| r[0].along.1 == r[1].along.0), "{:?}", w.runs.iter().map(|r| r.along).collect::<Vec<_>>());
+            let middle: Vec<&WalkRun> = w.runs.iter().filter(|r| r.zone == 1).collect();
+            assert_eq!(middle.iter().map(|r| r.along.1 - r.along.0).sum::<f64>(), 10_000.0);
+            assert!(middle.iter().any(|r| r.taper.is_some()));
+        }
+    }
+
+    #[test]
+    fn a_road_cut_past_a_boundary_keeps_its_transition_and_the_part_of_the_next_zone_that_is_on_it() {
+        let mut s = zoned(ZoneEnd::First).snapshot();
+        s.length_mm = Some(60_000);
+        let w = Editor::from_street(&s, &s, 0).with_frame(Some(ZoneFrame { length_mm: 60_000, from_end: ZoneEnd::First })).walk();
+        assert_eq!(w.runs.last().unwrap().along.1, 60_000.0);
+        assert!(w.runs.iter().any(|r| r.zone == 1) && w.runs.iter().any(|r| r.taper.is_some()));
+    }
+
+    #[test]
+    fn where_only_one_design_has_a_sidewalk_the_person_stands_on_it() {
+        let with = editor(ZoneEnd::First);
+        let mut without = with.clone();
+        let left = with.view().segments[0].uid;
+        assert!(without.remove(left));
+        let (a, b) = (with.walk(), without.walk());
+        let middle = f64::from(with.view().segments[0].width_mm) / 2.0;
+        assert_eq!(standing_mm(&a, &b, 0.0, Side::Left), middle);
+        assert_eq!(standing_mm(&b, &a, 0.0, Side::Left), middle);
+    }
+
+    #[test]
+    fn where_neither_has_one_the_place_is_the_same_whichever_design_comes_first() {
+        let mut e = editor(ZoneEnd::First);
+        for uid in e.view().segments.iter().filter(|s| KINDS[s.kind].id == "sidewalk").map(|s| s.uid).collect::<Vec<_>>() {
+            assert!(e.remove(uid));
+        }
+        let a = e.walk();
+        let b = Walk { width_mm: a.width_mm + 4_000, ..a.clone() };
+        assert_eq!(standing_mm(&a, &b, 0.0, Side::Right), standing_mm(&b, &a, 0.0, Side::Right));
+    }
+
+    #[test]
+    fn a_boundary_belongs_to_the_run_that_begins_there() {
+        let w = zoned(ZoneEnd::First).walk();
+        assert_eq!(w.at(w.runs[0].along.1).along.0, w.runs[1].along.0);
     }
 }

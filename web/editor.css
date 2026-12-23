@@ -3387,6 +3387,24 @@ svg pattern circle {
   }
 }
 
+/* ---- the street at eye level ------------------------------------------------ */
+
+/* The picture (street/view/iso/eye.rs) is the 2.5D's own shapes seen from the sidewalk: thinner outlines, since most of
+   what it shows is far, and a shelter one sees through, as glass, since the person may stand right behind it. */
+.eye-sky {
+  fill: var(--sky);
+}
+.eye-picture .iso-top,
+.eye-picture .iso-front,
+.eye-picture .iso-side,
+.eye-picture .iso-curb,
+.eye-picture .iso-solid polygon {
+  stroke-width: 0.4;
+}
+.eye-picture .s-shelter polygon {
+  fill-opacity: 0.35;
+}
+
 /* ---- touch, small screens, motion --------------------------------------------- */
 
 @media (any-pointer: coarse) {

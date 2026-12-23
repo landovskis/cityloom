@@ -46,7 +46,7 @@ impl Panel {
 
     /// Whether the whole post stands in the reach.
     pub(super) fn in_reach(&self, p: &Projection) -> bool {
-        self.z0 >= p.reach.near && self.z0 + self.post_w <= p.reach.far
+        p.holds((self.z0, self.z0 + self.post_w))
     }
 
     /// The post, from its foot to the top of the panel.

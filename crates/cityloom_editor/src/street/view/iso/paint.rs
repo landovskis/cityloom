@@ -225,7 +225,7 @@ mod tests {
             length_mm: 50_000,
             changes: vec![Change { kind: lane.base_kind, before: Some((x0, x1)), after: Some((x0 + 3_500, x1 + 3_500)) }],
         };
-        let draw = Draw::new(&t, true);
+        let draw = Draw::new(&t.changes, true);
         let p = fit(&v, 1050.0).over(Reach { near: 0.0, far: 20_000.0 });
         let m = layer_markup(&crate::street::view::iso::scene::markings(&p, &v.segments, Some(&draw)), &p);
         let (e0, e1) = draw.edges(draw.shape_of(lane).unwrap(), p.reach, ARROW_AT_MM);

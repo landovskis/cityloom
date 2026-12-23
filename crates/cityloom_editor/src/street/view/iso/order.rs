@@ -121,4 +121,12 @@ mod tests {
         assert_eq!(paint_order(&[(b, false), (a, false)], 5_000.0, Eye::OVERHEAD), vec![0, 1]);
         assert!(paint_order(&[], 0.0, Eye::OVERHEAD).is_empty());
     }
+
+    #[test]
+    fn an_eye_under_a_tree_sees_its_trunk_in_front_of_the_crown() {
+        let (trunk, crown) = (Bx { x: (0.0, 1.0), y: (0.0, 2_000.0), z: (0.0, 1.0) }, Bx { x: (0.0, 1.0), y: (2_000.0, 5_000.0), z: (0.0, 1.0) });
+        let person = Eye { up: 1_600.0, back: 5_000.0, rise: 1.0, lifelike: true };
+        assert!(trunk.in_front_of(&crown, 0.5, person) && !crown.in_front_of(&trunk, 0.5, person));
+        assert!(crown.in_front_of(&trunk, 0.5, Eye::OVERHEAD) && !trunk.in_front_of(&crown, 0.5, Eye::OVERHEAD));
+    }
 }

@@ -271,8 +271,11 @@ mod tests {
             let (near, far) = (Reach { near: 0.0, far: l / 2.0 }, Reach { near: l / 2.0, far: l });
             let (own, across) = if j.far { (near, far) } else { (far, near) };
             // The host's run holds the transition: the selected zone's when it is the host, else the neighbour's.
-            let (segs, reach, is_across, draw) =
-                if t.host_is_selected { (&v.segments, own, false, Draw::new(t, j.far)) } else { (&j.segments, across, true, Draw::new(t, !j.far)) };
+            let (segs, reach, is_across, draw) = if t.host_is_selected {
+                (&v.segments, own, false, Draw::new(&t.changes, j.far))
+            } else {
+                (&j.segments, across, true, Draw::new(&t.changes, !j.far))
+            };
             let p = Projection::fit(1050.0, span_mm(&v)).over(reach);
             let i = segs.iter().position(|s| draw.shape_of(s).is_some()).expect("a piece that tapers");
             let on = curbside::Over {

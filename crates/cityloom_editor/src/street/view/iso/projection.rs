@@ -534,4 +534,23 @@ mod tests {
         let want = format!(r#"<polyline class="c" points="{}"/>"#, points(&p, &corners));
         assert!(render(&d, &p).contains(&want));
     }
+
+    #[test]
+    fn a_thing_at_the_edge_of_the_reach_is_drawn_whole_or_not_and_a_lifelike_one_where_its_middle_is() {
+        let overhead = Projection::fit(1050.0, 12_000).over(Reach { near: 10_000.0, far: 20_000.0 });
+        assert!(overhead.holds((10_000.0, 12_000.0)) && !overhead.holds((9_000.0, 12_000.0)));
+        // An eye at 8 m.
+        let person = Projection { eye: Eye { up: 1_600.0, back: -8_000.0, rise: 1.0, lifelike: true }, ..overhead };
+        assert!(person.holds((9_000.0, 12_000.0)), "its middle is in the reach");
+        assert!(!person.holds((7_000.0, 12_000.0)) && !person.holds((8_200.0, 14_000.0)), "it begins behind the eye, or at it");
+        assert!(!person.holds((19_000.0, 23_000.0)) && !person.holds((19_000.0, 21_000.0)), "the next run holds it");
+    }
+
+    #[test]
+    fn a_reach_that_is_a_part_of_a_run_knows_the_whole_of_it() {
+        let p = Projection::fit(1050.0, 12_000);
+        assert_eq!(p.whole(), Reach::STRETCH);
+        let run = Reach { near: 0.0, far: 90_000.0 };
+        assert_eq!(Projection { run: Some(run), ..p }.over(Reach { near: 5_000.0, far: 6_000.0 }).whole(), run);
+    }
 }

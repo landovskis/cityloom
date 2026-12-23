@@ -1,8 +1,8 @@
 //! The things that stand on the pieces, drawn as plain boxes: a tree, a bus shelter, a post on a curb.
 
 use crate::shared::catalogue::KINDS;
-use crate::street::model::SegView;
 use crate::street::model::pieces::{curb_edges, curb_width_mm};
+use crate::street::model::{SegView, TreeSize, TreeSizeExt};
 
 use super::green::AUTOMATIC_CLEAR_MM;
 use super::order::Bx;
@@ -56,9 +56,10 @@ impl Block {
 }
 
 /// Whether a piece `w` mm wide is wide enough on the screen, where it is `along` mm from the near end, to carry
-/// something standing on it: a piece shrinks with distance, so each thing is judged where it stands.
+/// something standing on it: a piece shrinks with distance, so each thing is judged where it stands. Nothing is seen
+/// beside the eye or behind it.
 pub(super) fn wide_enough(p: &Projection, w: f64, along: f64) -> bool {
-    w * p.scale_at(along) >= MIN_STANDING_PX
+    p.eye.back + along > 0.0 && w * p.scale_at(along) >= MIN_STANDING_PX
 }
 
 /// How long a shelter box is along the street, in millimetres. Unverified (TAC / STM to check).
@@ -74,6 +75,33 @@ pub(super) fn shelter(p: &Projection, x: (f64, f64), along: (f64, f64), base_mm:
     let z = (middle - SHELTER_LONG_MM / 2.0, middle + SHELTER_LONG_MM / 2.0);
     let fits = wide_enough(p, w, middle) && p.holds(z);
     fits.then(|| Block { solid: Solid::Shelter, x: (cx - d / 2.0, cx + d / 2.0), y: (base_mm, base_mm + 2_500.0), z }).into_iter().collect()
+}
+
+/// Half the side of a tree's trunk, how tall the trunk is and how tall the crown the 2.5D sets on it, in millimetres.
+const TRUNK_HALF_MM: f64 = 125.0;
+const TRUNK_MM: f64 = 2_000.0;
+const CROWN_MM: f64 = 3_000.0;
+/// How tall a crown is for its canopy in a lifelike picture.
+///
+/// UNVERIFIED (placeholder): 75%.
+const CROWN_TALL: f64 = 0.75;
+
+/// A tree at `(cx, z)` across and along, standing on `base`: its trunk and its crown. The 2.5D draws the crown smaller than
+/// it grows, `crown` across and along, so that a street's trees do not hide it; a lifelike picture draws the canopy
+/// of a tree of `size`, a round shape facing the eye where the trunk is, so that one over the person is still seen.
+pub(super) fn tree(p: &Projection, (cx, z): (f64, f64), base: f64, crown: (f64, f64), size: TreeSize) -> [Block; 2] {
+    let (across, deep, tall) = if p.eye.lifelike {
+        let canopy = f64::from(size.canopy_mm());
+        (canopy, 0.0, canopy * CROWN_TALL)
+    } else {
+        (crown.0, crown.1, CROWN_MM)
+    };
+    let around = |at: f64, half: f64| (at - half, at + half);
+    let foot = base + TRUNK_MM;
+    [
+        Block { solid: Solid::Trunk, x: around(cx, TRUNK_HALF_MM), y: (base, foot), z: around(z, TRUNK_HALF_MM) },
+        Block { solid: Solid::Crown, x: around(cx, across / 2.0), y: (foot, foot + tall), z: around(z, deep / 2.0) },
+    ]
 }
 
 /// What stands on the piece at `i`: a tree every 8 m on street trees, a shelter on a bus shelter's
@@ -99,13 +127,7 @@ pub(super) fn blocks_among(segs: &[SegView], i: usize, p: &Projection, explicit:
     if s.material == "trees" {
         let crown = (w * 0.9).min(2_400.0);
         for z in along(4_000.0, 8_000.0).filter(|&z| wide_enough(p, w, z) && explicit.iter().all(|e| (z - e).abs() > AUTOMATIC_CLEAR_MM)) {
-            out.push(Block { solid: Solid::Trunk, x: (cx - 125.0, cx + 125.0), y: (h, h + 2_000.0), z: (z - 125.0, z + 125.0) });
-            out.push(Block {
-                solid: Solid::Crown,
-                x: (cx - crown / 2.0, cx + crown / 2.0),
-                y: (h + 2_000.0, h + 5_000.0),
-                z: (z - CROWN_HALF_DEPTH_MM, z + CROWN_HALF_DEPTH_MM),
-            });
+            out.extend(tree(p, (cx, z), h, (crown, 2.0 * CROWN_HALF_DEPTH_MM), TreeSize::M));
         }
     }
     if id == "busshelter" {

@@ -73,6 +73,10 @@ pub(super) fn runs(p: &Projection, j: &Joints, x0: f64, x1: f64, h: f64) -> Vec<
         // A running bond: the short joints between the units of each course, a half unit out in every other one.
         for k in 0.. {
             let z = k as f64 * j.course_mm;
+            if z + j.course_mm <= near {
+                // It ends before the reach begins, and may lie behind the eye.
+                continue;
+            }
             if z >= far - EDGE || course_level(p, h, j.course_mm, z) > 0 || j.unit_mm * p.scale_at(z) < MIN_JOINT_GAP_PX {
                 break;
             }

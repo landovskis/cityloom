@@ -17,7 +17,7 @@ fn face(corners: [(f64, f64, f64); 4], class: &str, face: Face) -> Shape {
 }
 
 /// How many corners a round crown is drawn with.
-const CROWN_CORNERS: usize = 24;
+const CROWN_CORNERS: usize = 48;
 
 /// A tree's crown as a person sees it: the round shape its box holds, facing the eye at the middle of the box.
 fn crown(b: &Block) -> Shape {
