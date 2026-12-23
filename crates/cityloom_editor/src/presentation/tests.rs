@@ -989,13 +989,14 @@ fn a_photo_needs_alt_text_before_it_is_kept() {
         [("   ", "Describe the photo before keeping it.".to_string()), (&"é".repeat(151), "Keep the description to 150 characters or fewer.".to_string())]
     {
         assert!(!vm.confirm_alt(alt));
-        assert_eq!(vm.photo_notice(&steps[0]), Some(words.clone()));
-        assert_eq!(t.announcer.take(), [words]);
+        // the field's own error says it (`FormField`: a polite live region), so it is not announced a second time
+        assert_eq!((vm.alt_error(&steps[0]), vm.photo_notice(&steps[0])), (Some(words), None));
+        assert_eq!(t.announcer.take(), Vec::<String>::new());
         assert!(vm.pending_alt().is_some(), "still asked");
         assert_eq!((kept_photos(&t), photos_of(&t.storage), photo_entries(&t.storage)), (Vec::<String>::new(), vec![Vec::<String>::new()], 0));
     }
     assert!(vm.confirm_alt(&format!("  {}  ", "é".repeat(150))));
-    assert!(vm.pending_alt().is_none() && vm.photo_notice(&steps[0]).is_none());
+    assert!(vm.pending_alt().is_none() && vm.alt_error(&steps[0]).is_none());
     let id = photos_of(&t.storage)[0][0].clone();
     assert!(id.starts_with("p-") && id.len() == 14, "{id}");
     assert_eq!(kept_photos(&t), [format!("first:{id}")]);
@@ -1628,4 +1629,29 @@ fn a_photo_a_step_takes_while_the_sweep_waits_for_the_keys_is_kept() {
     let answer = left.clone();
     late.kept.keys("", Box::new(move |keys| *answer.borrow_mut() = keys));
     assert_eq!(left.take(), ["first:p-new"]);
+}
+
+#[test]
+fn a_refused_description_is_the_field_s_error_and_the_field_takes_any_length() {
+    let (vm, t, steps) = photo_panel(1);
+    vm.shown();
+    t.picker.stage(Ok(vec![1]));
+    vm.add_photo(&steps[0]);
+    let id = steps[0].clone();
+    let field = |vm: &Rc<PanelVm>| {
+        let shown = vm.clone();
+        let h = html(move || view! { <super::view::PresentationView vm=shown/> }.into_any());
+        let at = h.find(&format!("id=\"presentation-alt-{id}\"")).unwrap_or_else(|| panic!("{h}"));
+        let tag = h[h[..at].rfind("<input").unwrap()..].split_inclusive('>').next().unwrap().to_string();
+        (h, tag)
+    };
+    let (_, tag) = field(&vm);
+    assert!(!tag.contains("aria-invalid") && !tag.contains("maxlength"), "{tag}");
+    assert!(tag.contains(&format!("aria-describedby=\"presentation-alt-{id}-hint\"")), "{tag}");
+    assert!(!vm.confirm_alt(""));
+    let (h, tag) = field(&vm);
+    assert!(tag.contains("aria-invalid=\"true\""), "{tag}");
+    assert!(tag.contains(&format!("aria-describedby=\"presentation-alt-{id}-hint presentation-alt-{id}-error\"")), "{tag}");
+    assert!(h.contains("Describe the photo before keeping it."), "{h}");
+    assert!(!h.contains("presentation-photo-trouble"), "said once: {h}");
 }

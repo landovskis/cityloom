@@ -7,7 +7,7 @@ use cityloom_ui::Section;
 use design_system_cityloom::{FormField, Notice, NoticeTone, Select, TextInput};
 use leptos::prelude::*;
 
-use crate::presentation::model::{MAX_ALT_CHARS, MAX_LINE_CHARS, MAX_PHOTOS_PER_STEP, MAX_TITLE_CHARS};
+use crate::presentation::model::{MAX_LINE_CHARS, MAX_PHOTOS_PER_STEP, MAX_TITLE_CHARS};
 use crate::presentation::vm::{PanelVm, StepRow};
 use crate::shared::focus::after_press;
 use crate::shared::locked::locked;
@@ -261,9 +261,11 @@ fn photo(vm: Vm, pid: String, row: Signal<Option<StepRow>>) -> impl IntoView {
 fn question(vm: Vm, id: String, row: Signal<Option<StepRow>>) -> impl IntoView {
     let typed = RwSignal::new(String::new());
     let (field_id, add_id) = (step_element("alt", &id), step_element("photo-add", &id));
-    let (heading_id, left_id) = (step_element("alt-question", &id), step_element("alt-left", &id));
+    let heading_id = step_element("alt-question", &id);
     let language = presentation_language(vm);
-    let described_by = left_id.clone();
+    let own = id.clone();
+    let error = Signal::derive(move || vm.with_value(|v| v.alt_error(&own)));
+    let left = Signal::derive(move || vm.with_value(|v| v.alt_left(&typed.get())));
     let heading = move || row.get().map(|r| vm.with_value(|v| v.named("presentation-alt-question", r.index, &r.place_name)));
     let back = add_id.clone();
     let keep = Callback::new(move |()| {
@@ -293,13 +295,11 @@ fn question(vm: Vm, id: String, row: Signal<Option<StepRow>>) -> impl IntoView {
             }
         >
             <p id=heading_id.clone()>{heading}</p>
-            <FormField id=field_id label=words(vm, "presentation-alt")>
+            <FormField id=field_id label=words(vm, "presentation-alt") hint=left error=error>
                 <TextInput
                     {..}
                     autocomplete="off"
-                    maxlength=MAX_ALT_CHARS.to_string()
                     lang=move || language.get()
-                    aria-describedby=described_by.clone()
                     on:input=move |ev| typed_in(ev, typed)
                     on:keydown=move |ev: leptos::ev::KeyboardEvent| {
                         if ev.key() == "Enter" && !ev.is_composing() {
@@ -309,9 +309,6 @@ fn question(vm: Vm, id: String, row: Signal<Option<StepRow>>) -> impl IntoView {
                     }
                 />
             </FormField>
-            <p class="hint" id=left_id.clone()>
-                {move || vm.with_value(|v| v.alt_left(&typed.get()))}
-            </p>
             <div class="presentation-buttons">
                 <button type="button" class="btn btn--outline" on:click=move |_| keep.run(())>
                     {move || word(vm, "presentation-alt-keep")}

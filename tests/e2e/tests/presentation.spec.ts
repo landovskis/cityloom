@@ -175,11 +175,10 @@ test.describe("the presentation", () => {
     await expect(field).toHaveValue("");
     await expect(field).toBeFocused();
     await page.keyboard.press("Enter");
-    await expect(steps(page).locator(".presentation-photo-trouble")).toHaveText(
-      "Describe the photo before keeping it.",
-    );
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(/Describe the photo before keeping it\./);
     await page.keyboard.type("A wide crossing");
-    await expect(steps(page).locator('[id^="presentation-alt-left-"]')).toHaveText("135 characters left");
+    await expect(steps(page).locator('[id^="presentation-alt-"][id$="-hint"]')).toHaveText("135 characters left");
     await page.keyboard.press("Enter");
     await expect(add).toBeFocused();
     await expect(image).toHaveAttribute("alt", "A wide crossing");

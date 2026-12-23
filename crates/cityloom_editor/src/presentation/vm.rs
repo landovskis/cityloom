@@ -39,7 +39,15 @@ struct PhotoTrouble {
     n: usize,
 }
 
+const ALT_EMPTY: &str = "presentation-alt-empty";
+const ALT_TOO_LONG: &str = "presentation-alt-too-long";
+
 impl PhotoTrouble {
+    /// Whether it is the typed description that is refused.
+    fn of_alt(&self) -> bool {
+        matches!(self.key, ALT_EMPTY | ALT_TOO_LONG)
+    }
+
     fn new(key: &'static str) -> PhotoTrouble {
         PhotoTrouble { key, n: 0 }
     }
@@ -409,7 +417,14 @@ impl PanelVm {
     pub fn photo_notice(&self, step: &str) -> Option<String> {
         self.version.track();
         let trouble = self.trouble.borrow();
-        trouble.as_ref().filter(|(at, _)| at == step).map(|(_, t)| self.i18n.tr(t.key, &t.args()))
+        trouble.as_ref().filter(|(at, t)| at == step && !t.of_alt()).map(|(_, t)| self.i18n.tr(t.key, &t.args()))
+    }
+
+    /// What is wrong with the description typed for the step `step`, for the field's own error; tracked.
+    pub fn alt_error(&self, step: &str) -> Option<String> {
+        self.version.track();
+        let trouble = self.trouble.borrow();
+        trouble.as_ref().filter(|(at, t)| at == step && t.of_alt()).map(|(_, t)| self.i18n.tr(t.key, &t.args()))
     }
 
     // ---- photos ----
@@ -511,6 +526,11 @@ impl PanelVm {
     /// Says what went wrong, and keeps it shown at the step `step`.
     fn trouble(&self, step: &str, trouble: PhotoTrouble) {
         self.say(trouble.key, &trouble.args());
+        self.refuse_alt(step, trouble);
+    }
+
+    /// Keeps `trouble` without saying it: a description's is read out by the field that shows it.
+    fn refuse_alt(&self, step: &str, trouble: PhotoTrouble) {
         *self.trouble.borrow_mut() = Some((step.to_string(), trouble));
         self.redraw();
     }
@@ -580,11 +600,11 @@ impl PanelVm {
         let Some(step) = self.pending.borrow().as_ref().map(|p| p.step.clone()) else { return false };
         let alt = alt.trim().to_string();
         if alt.is_empty() {
-            self.trouble(&step, PhotoTrouble::new("presentation-alt-empty"));
+            self.refuse_alt(&step, PhotoTrouble::new(ALT_EMPTY));
             return false;
         }
         if alt.chars().count() > MAX_ALT_CHARS {
-            self.trouble(&step, PhotoTrouble { key: "presentation-alt-too-long", n: MAX_ALT_CHARS });
+            self.refuse_alt(&step, PhotoTrouble { key: ALT_TOO_LONG, n: MAX_ALT_CHARS });
             return false;
         }
         let Some(pending) = self.pending.borrow_mut().take() else { return false };
