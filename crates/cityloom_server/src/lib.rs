@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod api;
 pub mod app;
+pub mod area;
 pub mod auth;
 pub mod clock;
 pub mod commands;

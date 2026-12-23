@@ -5,7 +5,7 @@ sidebar_label: "Modèle de données : serveur"
 
 # Modèle de données : la base de données du serveur
 
-Cette page décrit le schéma Postgres de `cityloom_server` tel que le laissent les migrations `0001` à `0007`
+Cette page décrit le schéma Postgres de `cityloom_server` tel que le laissent les migrations `0001` à `0009`
 (`crates/cityloom_server/migrations/`). Le serveur les exécute au démarrage. Les chemins ci-dessous sont relatifs à
 `crates/cityloom_server/`. L’endroit où le serveur et sa base de données fonctionnent est décrit dans
 [Fonctionnement de CityLoom](./runtime.md); ce que garde le navigateur, dans
@@ -13,8 +13,9 @@ Cette page décrit le schéma Postgres de `cityloom_server` tel que le laissent 
 
 ## Les tables
 
-La base de données compte cinq tables. Toutes les autres tables renvoient à `users`, et chaque clé étrangère est
-`user_id references users (id) on delete cascade` : une suppression en cascade.
+La base de données compte six tables. `areas` ne renvoie à aucune autre table et `users` non plus; chacune des quatre
+autres renvoie à `users`, par la clé étrangère `user_id references users (id) on delete cascade` : une suppression en
+cascade.
 
 ```mermaid
 erDiagram
@@ -67,6 +68,15 @@ erDiagram
     boolean deleted
     bytea body "scellé sous la clé du jeton"
   }
+  areas {
+    integer lat_e4 PK
+    integer lon_e4 PK
+    date data_date PK
+    bytea osm "XML OSM compressé (gzip)"
+    bytea tile "JSON compressé (gzip)"
+    integer importer
+    timestamptz created_at
+  }
 ```
 
 Chaque personne a au moins une identité. `PgRepo::create_user` (`src/db.rs`) insère l’utilisateur et sa première
@@ -80,6 +90,8 @@ Les contraintes de vérification :
 - Une ligne de `work` est soit supprimée sans contenu, soit non supprimée avec un contenu.
 - `shares.lookup` compte 32 octets.
 - Un partage supprimé n’a pas de contenu (`not deleted or body is null`).
+- `areas.lat_e4` est entre -900 000 et 900 000 et `areas.lon_e4` entre -1 800 000 et 1 800 000 : une position en
+  dix-millièmes de degré.
 
 Les index, outre ceux des clés primaires et l’index unique de `shares.lookup` :
 
@@ -100,6 +112,8 @@ Des migrations ultérieures ont modifié les tables de migrations antérieures 
 - `0007_work_presentation_photo_kinds.sql` supprime et ajoute de nouveau `work_kind_check`, avec les genres
   `presentation` et `photo`.
 - `0008_work_standards_kind.sql` supprime et ajoute de nouveau `work_kind_check`, en y ajoutant le genre `standards`.
+
+`0009_areas.sql` crée `areas` et ne modifie aucune table antérieure.
 
 ## Clés et secrets
 
@@ -125,7 +139,8 @@ une autre table la refuse. Les données associées de la clé de données elle-m
 ## Comment chaque colonne est conservée
 
 « Scellé » veut dire chiffré en AES-256-GCM sous la clé de données de la personne, sauf si la ligne dit autre chose.
-L’identifiant de ligne des données associées est donné pour chacune.
+L’identifiant de ligne des données associées est donné pour chacune. Rien dans `areas` n’est scellé : ce sont des données
+publiques d’OpenStreetMap, et elle ne contient rien qui appartienne à une personne.
 
 | Table        | Colonne           | Conservée comme                                                                                    | Pourquoi                                                                                                                                                                                                                  |
 | ------------ | ----------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -164,6 +179,13 @@ L’identifiant de ligne des données associées est donné pour chacune.
 | `shares`     | `expires_at`      | En clair                                                                                           | Le partage prend fin à ce moment, et son marqueur est supprimé 365 jours plus tard.                                                                                                                                       |
 | `shares`     | `deleted`         | En clair                                                                                           | Le lien d’un partage supprimé le dit.                                                                                                                                                                                     |
 | `shares`     | `body`            | Scellée sous une clé tirée du jeton, données associées `share.body.<id>`; null une fois retirée    | Ni une clé maîtresse ni une clé de données ne l’ouvre.                                                                                                                                                                    |
+| `areas`      | `lat_e4`          | En clair                                                                                           | Avec `lon_e4` et `data_date`, le serveur retrouve le lieu par elle.                                                                                                                                                       |
+| `areas`      | `lon_e4`          | En clair                                                                                           | Comme `lat_e4`.                                                                                                                                                                                                           |
+| `areas`      | `data_date`       | En clair                                                                                           | La date des données : chaque date garde son propre lieu, de sorte que des données plus récentes n’en remplacent aucun.                                                                                                    |
+| `areas`      | `osm`             | En clair, XML OSM compressé (gzip)                                                                 | Une version plus récente de l’importateur y relit les mêmes données.                                                                                                                                                      |
+| `areas`      | `tile`            | En clair, JSON `NetworkTile` compressé (gzip)                                                      | Les rues du lieu.                                                                                                                                                                                                         |
+| `areas`      | `importer`        | En clair                                                                                           | La version de l’importateur qui a fait `tile` : seule la tuile d’une version plus récente la remplace.                                                                                                                    |
+| `areas`      | `created_at`      | En clair                                                                                           | Le moment où le lieu a été conservé la première fois; le serveur ne la lit pas.                                                                                                                                           |
 
 Le commentaire de la table `work` donne la raison de ses colonnes en clair : le serveur fait la correspondance et trie
 sur elles, et elles ne disent rien de la personne à elles seules.
@@ -212,6 +234,13 @@ Un compte contient au plus 5 000 enregistrements (`MAX_RECORDS`) et 16 Mio de c
 Le contenu d’un enregistrement fait au plus 1 Mio (`MAX_RECORD_BYTES`), et un envoi porte au plus 100 enregistrements
 (`MAX_BATCH`).
 
+## Les lieux
+
+Une ligne de `areas` garde pour de bon les rues d’un lieu (`src/area.rs`, `src/db/area.rs`), de sorte qu’un projet
+garde les rues à partir desquelles il a été fait quand les données sont actualisées. Une ligne correspond à une
+position dans les données d’une date, et la première conservée pour elles reste : ensuite, seuls `tile` et `importer`
+changent, et seulement pour une version plus récente de l’importateur. Aucune ligne ne dit qui l’a demandée.
+
 ## Liens de partage
 
 Un lien de partage porte un jeton : 32 octets aléatoires en base64url. Le serveur ne conserve jamais le jeton et ne le
@@ -240,7 +269,8 @@ comptés pendant que la ligne du compte est verrouillée, sur des index que les 
 
 **Supprimer un compte** supprime sa ligne de `users` (`src/db.rs`, `delete_user`). Les clés étrangères retirent le
 reste aussitôt : chaque ligne de `identities`, `sessions`, `work` et `shares` du compte, les marqueurs de ses partages
-compris. Un lien vers l’un de ses partages répond alors `404 not-found`, comme un lien qui n’a jamais existé.
+compris. Un lien vers l’un de ses partages répond alors `404 not-found`, comme un lien qui n’a jamais existé. Les
+lignes de `areas` restent : elles ne sont à aucun compte.
 
 **Désactiver le stockage sur le serveur** (`set_storage`, dans une seule transaction) enregistre le choix, supprime
 chaque ligne de `work` du compte et remet `work_rev` et `work_floor` à 0. Le compte, ses identités, ses sessions et ses

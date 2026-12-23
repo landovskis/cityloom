@@ -12,6 +12,7 @@ use uuid::Uuid;
 use crate::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, SessionRow, UserView};
 use crate::crypto::{self, Key, LookupKey, MasterKeys};
 
+mod area;
 pub mod rotate;
 mod share;
 mod work;

@@ -125,8 +125,8 @@ flowchart LR
   `<build>` is a hash of their content that the server computes.
 - The four providers are OpenStreetMap, Google, Microsoft and Apple (`osm`, `google`, `microsoft`, `apple`), all as one
   OpenID Connect client.
-- Postgres holds the tables `users`, `identities`, `sessions`, `work` and `shares` (`cityloom_server/migrations/`). On
-  Railway, `DATABASE_URL` refers to the Postgres service's. Without `DATABASE_URL`, `/auth/*` and `/api/*` answer 503
+- Postgres holds the tables `users`, `identities`, `sessions`, `work`, `shares` and `areas`
+  (`cityloom_server/migrations/`). On Railway, `DATABASE_URL` refers to the Postgres service's. Without `DATABASE_URL`, `/auth/*` and `/api/*` answer 503
   and the site is still served.
 
 How accounts, stored work and shared designs are kept, and how they are encrypted, is on the

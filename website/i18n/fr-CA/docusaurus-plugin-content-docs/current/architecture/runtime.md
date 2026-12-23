@@ -130,8 +130,8 @@ flowchart LR
   `/v/<build>/`, où `<build>` est un hachage de leur contenu que calcule le serveur.
 - Les quatre fournisseurs sont OpenStreetMap, Google, Microsoft et Apple (`osm`, `google`, `microsoft`, `apple`), tous
   par un seul client OpenID Connect.
-- Postgres contient les tables `users`, `identities`, `sessions`, `work` et `shares` (`cityloom_server/migrations/`).
-  Sur Railway, `DATABASE_URL` renvoie à celle du service Postgres. Sans `DATABASE_URL`, `/auth/*` et `/api/*` répondent
+- Postgres contient les tables `users`, `identities`, `sessions`, `work`, `shares` et `areas`
+  (`cityloom_server/migrations/`). Sur Railway, `DATABASE_URL` renvoie à celle du service Postgres. Sans `DATABASE_URL`, `/auth/*` et `/api/*` répondent
   503 et le site est encore servi.
 
 La façon dont les comptes, le travail stocké et les aménagements partagés sont conservés, et chiffrés, est décrite dans
