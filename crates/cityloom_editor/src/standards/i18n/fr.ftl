@@ -42,6 +42,9 @@ standards-field-walk-speed = Vitesse de marche pour traverser une rue
 standards-field-max-cycle = Cycle de feux le plus long
 standards-field-signal-arms = Nombre maximal de rues à des feux
 standards-field-turbo-skew = Écart à l’équerre signalé à un giratoire turbo
+standards-field-crossing-width = Largeur maximale d’un passage pour piétons
+standards-field-block-length = Longueur maximale d’un îlot
+standards-field-lane-step = Nombre maximal de voies gagnées ou perdues d’une rue à la suivante
 
 standards-group-street = Rue
 standards-group-curbside = Bord de rue
@@ -50,6 +53,7 @@ standards-group-calming = Apaisement de la circulation
 standards-group-green = Arbres et plantations
 standards-group-transitions = Transitions entre les zones
 standards-group-junctions = Jonctions
+standards-group-network = Réseau
 
 standards-refused-name-empty = Donnez un nom au profil.
 standards-refused-name-long = Le nom est trop long : { $max } caractères au plus.

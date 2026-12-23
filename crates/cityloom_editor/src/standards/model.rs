@@ -120,6 +120,16 @@ pub const MAX_SIGNAL_ARMS: u32 = 4;
 /// UNVERIFIED placeholder.
 pub const TURBO_SKEW_DEG: u32 = 10;
 
+/// A pedestrian crossing wider than this is unsuitable for the people crossing, in millimetres. UNVERIFIED (the junction
+/// editor allows up to 6 m).
+pub const MAX_CROSSING_WIDTH_MM: i32 = 4_500;
+/// A street longer than this between its ends is a block too long to walk round, in millimetres. UNVERIFIED: a
+/// placeholder, since the figure a design manual gives depends on the setting.
+pub const MAX_BLOCK_MM: i32 = 250_000;
+/// A lane count that changes by more than this many lanes where two streets join is abrupt. UNVERIFIED: a lane added or
+/// dropped on its own is the usual way a street changes.
+pub const MAX_LANE_STEP: u32 = 1;
+
 /// The speed limits an editor sets, in kilometres an hour.
 pub const SPEED_CHOICES: [u16; 12] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120];
 
@@ -176,6 +186,9 @@ pub enum Field {
     MaxCycle,
     SignalArms,
     TurboSkew,
+    CrossingWidth,
+    BlockLength,
+    LaneStep,
 }
 
 /// What a one-value figure measures, which says how it is typed, shown and refused.
@@ -219,11 +232,13 @@ pub enum Group {
     Green,
     Transitions,
     Junctions,
+    Network,
 }
 
 impl Group {
     /// Every group, in the order the form shows them.
-    pub const ALL: [Group; 7] = [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions, Group::Junctions];
+    pub const ALL: [Group; 8] =
+        [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions, Group::Junctions, Group::Network];
 
     /// The message that names the group.
     pub fn key(self) -> &'static str {
@@ -235,6 +250,7 @@ impl Group {
             Group::Green => "standards-group-green",
             Group::Transitions => "standards-group-transitions",
             Group::Junctions => "standards-group-junctions",
+            Group::Network => "standards-group-network",
         }
     }
 
@@ -248,6 +264,7 @@ impl Group {
             Group::Green => (19, 28),
             Group::Transitions => (28, 29),
             Group::Junctions => (29, 38),
+            Group::Network => (38, 41),
         };
         &Field::FORM[from..to]
     }
@@ -259,7 +276,7 @@ impl Field {
 
     /// Every figure that is one value, group by group (`Group::ALL`), in the order the form lists them: the five of
     /// `LENGTHS` first.
-    pub const FORM: [Field; 38] = [
+    pub const FORM: [Field; 41] = [
         Field::AccessLane,
         Field::CrossingClearance,
         Field::DoorBuffer,
@@ -298,6 +315,9 @@ impl Field {
         Field::MaxCycle,
         Field::SignalArms,
         Field::TurboSkew,
+        Field::CrossingWidth,
+        Field::BlockLength,
+        Field::LaneStep,
     ];
 
     /// What the figure measures.
@@ -313,7 +333,7 @@ impl Field {
             Field::TreeSoilS | Field::TreeSoilM | Field::TreeSoilL => Measure::Area,
             Field::WalkSpeed => Measure::Pace,
             Field::MaxCycle => Measure::Seconds,
-            Field::SignalArms => Measure::Count,
+            Field::SignalArms | Field::LaneStep => Measure::Count,
             Field::TurboSkew => Measure::Angle,
             _ => Measure::Length,
         }
@@ -383,6 +403,9 @@ impl Field {
             Field::MaxCycle => "standards-field-max-cycle",
             Field::SignalArms => "standards-field-signal-arms",
             Field::TurboSkew => "standards-field-turbo-skew",
+            Field::CrossingWidth => "standards-field-crossing-width",
+            Field::BlockLength => "standards-field-block-length",
+            Field::LaneStep => "standards-field-lane-step",
         }
     }
 
@@ -510,6 +533,29 @@ impl Default for JunctionFigures {
     }
 }
 
+/// The figures of the map's network checks (`map::model::network`). Whatever a profile does not set is the built-in
+/// figure.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkFigures {
+    pub max_crossing_mm: i32,
+    pub max_block_mm: i32,
+    pub max_lane_step: u32,
+}
+
+impl NetworkFigures {
+    /// Whether every figure is the built-in one: the group is then not written, as the junction's.
+    pub fn is_built_in(&self) -> bool {
+        *self == NetworkFigures::default()
+    }
+}
+
+impl Default for NetworkFigures {
+    fn default() -> Self {
+        NetworkFigures { max_crossing_mm: MAX_CROSSING_WIDTH_MM, max_block_mm: MAX_BLOCK_MM, max_lane_step: MAX_LANE_STEP }
+    }
+}
+
 impl Default for CalmingFigures {
     fn default() -> Self {
         CalmingFigures {
@@ -588,6 +634,9 @@ pub struct Standards {
     /// The junction figures.
     #[serde(skip_serializing_if = "JunctionFigures::is_built_in")]
     pub junctions: JunctionFigures,
+    /// The network checks' figures.
+    #[serde(skip_serializing_if = "NetworkFigures::is_built_in")]
+    pub network: NetworkFigures,
 }
 
 impl Default for Standards {
@@ -606,6 +655,7 @@ impl Default for Standards {
             stops: StopFigures::default(),
             transitions: TransitionFigures::default(),
             junctions: JunctionFigures::default(),
+            network: NetworkFigures::default(),
         }
     }
 }
@@ -797,7 +847,7 @@ impl Standards {
     }
 
     fn slot(&self, field: Field) -> Option<Slot<'_>> {
-        let (c, g, st, t, j) = (&self.calming, &self.green, &self.stops, &self.transitions, &self.junctions);
+        let (c, g, st, t, j, n) = (&self.calming, &self.green, &self.stops, &self.transitions, &self.junctions, &self.network);
         Some(match field {
             Field::AccessLane => Slot::Mm(&self.access_lane_mm),
             Field::CrossingClearance => Slot::Mm(&self.curb_crossing_clearance_mm),
@@ -837,12 +887,15 @@ impl Standards {
             Field::MaxCycle => Slot::Whole(&j.max_cycle_s),
             Field::SignalArms => Slot::Whole(&j.max_signal_arms),
             Field::TurboSkew => Slot::Whole(&j.turbo_skew_deg),
+            Field::CrossingWidth => Slot::Mm(&n.max_crossing_mm),
+            Field::BlockLength => Slot::Mm(&n.max_block_mm),
+            Field::LaneStep => Slot::Whole(&n.max_lane_step),
             Field::SpeedChoices | Field::Width | Field::TargetSpeed => return None,
         })
     }
 
     fn slot_mut(&mut self, field: Field) -> Option<SlotMut<'_>> {
-        let (c, g, st, t, j) = (&mut self.calming, &mut self.green, &mut self.stops, &mut self.transitions, &mut self.junctions);
+        let (c, g, st, t, j, n) = (&mut self.calming, &mut self.green, &mut self.stops, &mut self.transitions, &mut self.junctions, &mut self.network);
         Some(match field {
             Field::AccessLane => SlotMut::Mm(&mut self.access_lane_mm),
             Field::CrossingClearance => SlotMut::Mm(&mut self.curb_crossing_clearance_mm),
@@ -882,6 +935,9 @@ impl Standards {
             Field::MaxCycle => SlotMut::Whole(&mut j.max_cycle_s),
             Field::SignalArms => SlotMut::Whole(&mut j.max_signal_arms),
             Field::TurboSkew => SlotMut::Whole(&mut j.turbo_skew_deg),
+            Field::CrossingWidth => SlotMut::Mm(&mut n.max_crossing_mm),
+            Field::BlockLength => SlotMut::Mm(&mut n.max_block_mm),
+            Field::LaneStep => SlotMut::Whole(&mut n.max_lane_step),
             Field::SpeedChoices | Field::Width | Field::TargetSpeed => return None,
         })
     }
@@ -1384,7 +1440,7 @@ mod tests {
     }
 
     /// Every one-value figure and the value the code has held for it until now, in `Field::FORM` order.
-    const TODAY: [(Field, i64); 38] = [
+    const TODAY: [(Field, i64); 41] = [
         (Field::AccessLane, 3_000),
         (Field::CrossingClearance, 5_000),
         (Field::DoorBuffer, 500),
@@ -1423,6 +1479,9 @@ mod tests {
         (Field::MaxCycle, 120),
         (Field::SignalArms, 4),
         (Field::TurboSkew, 10),
+        (Field::CrossingWidth, 4_500),
+        (Field::BlockLength, 250_000),
+        (Field::LaneStep, 1),
     ];
 
     const SPEEDS: [Field; 5] = [Field::TableSpeed, Field::ChicaneSpeed, Field::TransitionSpeed, Field::TurnSpeed, Field::RaisedTurnSpeed];
@@ -1463,7 +1522,7 @@ mod tests {
             let measure = match field {
                 Field::WalkSpeed => Measure::Pace,
                 Field::MaxCycle => Measure::Seconds,
-                Field::SignalArms => Measure::Count,
+                Field::SignalArms | Field::LaneStep => Measure::Count,
                 Field::TurboSkew => Measure::Angle,
                 f if SPEEDS.contains(&f) => Measure::Speed,
                 f if AREAS.contains(&f) => Measure::Area,
@@ -1577,6 +1636,47 @@ mod tests {
     }
 
     #[test]
+    fn a_network_figure_s_refusal_says_it_in_its_unit_in_both_languages() {
+        use crate::shared::testing::{en, fr};
+        let refused = |field: Field| {
+            let mut s = Standards::default();
+            assert!(s.set_figure(field, 1_000_000));
+            let said = s.validate().unwrap_err().said();
+            (en(&said).replace('\u{a0}', " "), fr(&said).replace('\u{a0}', " "))
+        };
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(
+            refused(Field::CrossingWidth),
+            pair(
+                "Widest pedestrian crossing must be between 2.25 m and 9.0 m.",
+                "Largeur maximale d’un passage pour piétons doit se situer entre 2,25 m et 9,0 m."
+            )
+        );
+        assert_eq!(
+            refused(Field::BlockLength),
+            pair("Longest block must be between 125.0 m and 500.0 m.", "Longueur maximale d’un îlot doit se situer entre 125,0 m et 500,0 m.")
+        );
+        assert_eq!(
+            refused(Field::LaneStep),
+            pair(
+                "Most lanes gained or lost from one street to the next must be between 1 and 2.",
+                "Nombre maximal de voies gagnées ou perdues d’une rue à la suivante doit se situer entre 1 et 2."
+            )
+        );
+    }
+
+    #[test]
+    fn a_profile_that_leaves_the_network_figures_is_written_as_before_them() {
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::MaxCycle, 90));
+        assert!(serde_json::to_value(&s).unwrap().get("network").is_none(), "an older build reads it");
+        assert!(s.set_figure(Field::BlockLength, 200_000));
+        let value = serde_json::to_value(&s).unwrap();
+        assert_eq!(value["network"]["max_block_mm"], 200_000);
+        assert_eq!(serde_json::from_value::<Standards>(value).unwrap(), s);
+    }
+
+    #[test]
     fn built_in_figures_stand_in_for_the_profile_only_while_they_are_asked_for() {
         let mut s = Standards::default();
         assert!(s.set_figure(Field::TurnSpeed, 15));
@@ -1591,8 +1691,8 @@ mod tests {
         assert_eq!(s.access_lane_mm, 3500);
         let builtin = Standards::default();
         assert_eq!(
-            (&s.calming, &s.green, &s.stops, &s.transitions, &s.junctions),
-            (&builtin.calming, &builtin.green, &builtin.stops, &builtin.transitions, &builtin.junctions)
+            (&s.calming, &s.green, &s.stops, &s.transitions, &s.junctions, &s.network),
+            (&builtin.calming, &builtin.green, &builtin.stops, &builtin.transitions, &builtin.junctions, &builtin.network)
         );
         for field in &Field::FORM[1..] {
             assert_eq!(s.figure(*field), field.builtin(), "{field:?}");
@@ -1631,7 +1731,10 @@ mod tests {
 
     #[test]
     fn the_groups_hold_every_figure_once_in_form_order() {
-        assert_eq!(Group::ALL, [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions, Group::Junctions]);
+        assert_eq!(
+            Group::ALL,
+            [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions, Group::Junctions, Group::Network]
+        );
         assert_eq!(
             Group::ALL.map(Group::key),
             [
@@ -1641,7 +1744,8 @@ mod tests {
                 "standards-group-calming",
                 "standards-group-green",
                 "standards-group-transitions",
-                "standards-group-junctions"
+                "standards-group-junctions",
+                "standards-group-network"
             ]
         );
         assert_eq!(Group::Street.fields(), &[Field::AccessLane]);
@@ -1691,6 +1795,7 @@ mod tests {
                 Field::TurboSkew
             ]
         );
+        assert_eq!(Group::Network.fields(), &[Field::CrossingWidth, Field::BlockLength, Field::LaneStep]);
         let flat: Vec<Field> = Group::ALL.iter().flat_map(|g| g.fields().iter().copied()).collect();
         assert_eq!(flat, Field::FORM.to_vec(), "the form is the groups one after the other");
         assert_eq!(Field::FORM[..5], Field::LENGTHS, "the five figures of before keep their places");
