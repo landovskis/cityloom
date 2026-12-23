@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use super::area::{Area, is_date, metros};
+use super::area::{Area, is_date, metro, metros};
 use crate::shared::said::{Arg, Said};
 use crate::shared::search::fold;
 
@@ -81,6 +81,11 @@ impl Gazetteer {
         }
         let mut gazetteer = Gazetteer::cities();
         for place in list.places {
+            let name = key(&place.name);
+            // The list's own entry of a pre-built city (its centre) would be a second one of its name.
+            if place.city.as_deref().and_then(metro).is_some_and(|city| key(city.id) == name) {
+                continue;
+            }
             let area = Area::new(&place.name, place.lat, place.lon);
             let area = if place.city.is_some() { area } else { area.dated(&list.data) };
             let (kind, class) = match place.kind.as_str() {
@@ -95,7 +100,7 @@ impl Gazetteer {
                 _ => (None, 3),
             };
             gazetteer.entries.push(Entry {
-                name: key(&place.name),
+                name,
                 near: place.near.as_deref().map(key).unwrap_or_default(),
                 class,
                 found: Found {
@@ -142,11 +147,11 @@ impl Gazetteer {
 }
 
 /// A name, or what is typed, as the two are compared: folded, `œ` as `oe`, its words one space apart, `st` and `ste`
-/// written out. Hyphens, dashes, slashes and parentheses are between words as spaces are.
+/// written out. Apostrophes, hyphens, dashes, slashes and parentheses are between words as spaces are.
 fn key(text: &str) -> String {
     fold(text)
         .replace('œ', "oe")
-        .split(|c: char| c.is_whitespace() || matches!(c, '-' | '–' | '/' | '(' | ')'))
+        .split(|c: char| c.is_whitespace() || matches!(c, '\'' | '-' | '–' | '/' | '(' | ')'))
         .filter(|word| !word.is_empty())
         .map(|word| match word {
             "st" => "saint",
@@ -236,6 +241,9 @@ mod tests {
             ("Rimouski", "Rimouski"),
             ("trois rivieres", "Trois-Rivières"),
             ("l'ancienne", "L’Ancienne-Lorette"),
+            ("L’Ancienne", "L’Ancienne-Lorette"),
+            ("l ancienne", "L’Ancienne-Lorette"),
+            ("ancienne", "L’Ancienne-Lorette"),
             ("st-georges", "Saint-Georges"),
             ("ste-adele", "Sainte-Adèle"),
             ("sacre coeur", "Sacré-Cœur"),
@@ -266,9 +274,8 @@ mod tests {
     #[test]
     fn the_whole_name_comes_before_its_start_and_a_city_before_a_town_and_the_rest() {
         let (found, matched) = list().search("montreal");
-        assert_eq!((names(&found), matched), (vec!["Montréal".to_string(), "Montréal".into(), "Montréal-Ouest".into()], 3));
-        assert_eq!(found[0].area, crate::place::area::default_area(), "the pre-built city first");
-        assert_eq!(found[1].area, Area::new("Montréal", 45.5032, -73.5698));
+        assert_eq!((names(&found), matched), (vec!["Montréal".to_string(), "Montréal-Ouest".into()], 2));
+        assert_eq!(found[0].area, crate::place::area::default_area(), "the pre-built city");
 
         // A start of the name before a start of a word, whatever the kinds; a town before the rest.
         assert_eq!(names(&list().search("sainte").0), ["Sainte-Adèle", "Chauveau (Sainte-Foy)"]);
@@ -291,6 +298,33 @@ mod tests {
         let gazetteer = Gazetteer::parse(br#"{"data":"2026-04-23","places":[]}"#).unwrap();
         assert_eq!(gazetteer.search(""), Gazetteer::cities().search(""));
         assert_eq!(gazetteer.search("a"), Gazetteer::cities().search("a"));
+    }
+
+    #[test]
+    fn the_lists_entry_of_a_pre_built_city_is_left_out_and_another_place_of_that_name_stays() {
+        let places = [("MONTREAL", Some("montreal")), ("Montréal", None), ("Montréal", Some("toronto")), ("Toronto", Some("toronto"))].map(|(name, city)| {
+            let city = city.map(|city| format!(r#","city":"{city}""#)).unwrap_or_default();
+            format!(r#"{{"name":"{name}","kind":"hamlet","lat":46.0,"lon":-72.0{city}}}"#)
+        });
+        let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
+        let gazetteer = Gazetteer::parse(json.as_bytes()).unwrap();
+        let (found, matched) = gazetteer.search("montreal");
+        assert_eq!((names(&found), matched), (vec!["Montréal".to_string(); 3], 3));
+        assert_eq!(found.iter().map(|f| f.area.data.as_deref()).collect::<Vec<_>>(), [None, Some("2026-04-23"), None]);
+        assert_eq!(gazetteer.search("toronto").1, 1);
+        for found in found {
+            assert_eq!(gazetteer.by_id(&found.id).as_ref(), Some(&found));
+        }
+    }
+
+    #[test]
+    fn the_list_the_server_is_tested_with_is_read() {
+        // The server's own test list: if the shape of the list changes on one side, this fails.
+        let gazetteer = Gazetteer::parse(include_bytes!("../../../cityloom_server/tests/data/places/places.json")).expect("the list is read");
+        let (found, matched) = gazetteer.search("plateau mont royal");
+        assert_eq!((names(&found), matched), (vec!["Le Plateau-Mont-Royal".to_string()], 1));
+        assert_eq!(found[0].area, Area::new("Le Plateau-Mont-Royal", 45.5258, -73.5982).dated("2026-04-23"));
+        assert!(found[0].kind.is_some());
     }
 
     #[test]
