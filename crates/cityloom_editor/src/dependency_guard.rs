@@ -172,8 +172,8 @@ const ALLOWED: &[Entry] = &[
     },
     Entry {
         by: &["map/mod.rs"],
-        uses: &["place::loader::Loader"],
-        why: "The map page asks the place slice's loader for the roads around its place: those kept with its roads, else fetched once from the tiles and kept; the loader is the only code that reads the tile index and tiles.",
+        uses: &["place::loader::Loader", "place::why_no_roads"],
+        why: "The map page asks the place slice's loader for the roads around its place: those kept with its roads, else fetched once from the tiles and kept; the loader is the only code that reads the tile index and tiles. A map with no roads shows why the page's load could not have them, which the place slice alone knows.",
     },
     Entry {
         by: &["map/vm/report.rs"],

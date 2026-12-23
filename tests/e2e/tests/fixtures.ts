@@ -90,7 +90,8 @@ export const tileFrom = (file: string) => ({ contentType: "application/json", bo
  *  with and the importer's version after it, so an edit made on it is stamped with that version (without one, an
  *  edit is unstamped and so stale). */
 export async function serveWorld(page: Page) {
-  // The home page's list of places, which no test server has: empty here, so only the pre-built cities are offered.
+  // The home page's list of places: the server serves its tests' own (playwright.config.ts), so it is stubbed empty
+  // here, and only the pre-built cities are offered.
   await page.route("**/data/places.json", (route) => route.fulfill({ json: { data: "2026-04-23", places: [] } }));
   if (FROM_ARCHIVE) return;
   await page.route("**/data/metro/index.json", (route) =>

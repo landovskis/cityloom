@@ -159,6 +159,16 @@ mod tests {
     }
 }
 
+/// Why the roads of this page's area could not be had, as the last `load_for_page` found it; none when they were.
+pub fn why_no_roads() -> Option<Said> {
+    WHY_NO_ROADS.with_borrow(Option::clone)
+}
+
+thread_local! {
+    /// What `why_no_roads` gives: a page is one thread, and loads its area's roads once, before it opens the city.
+    static WHY_NO_ROADS: std::cell::RefCell<Option<Said>> = const { std::cell::RefCell::new(None) };
+}
+
 /// Gets the roads of the area of the page whose ports these are (`Loader::load`). A project whose data is gone is
 /// noted (`project::getting`), so that the home page, where the current streets are offered, offers them, though the
 /// project was made on another device.
@@ -171,6 +181,7 @@ pub fn load_for_page(ports: Ports, done: impl FnOnce(Result<(), Problem>) + 'sta
         {
             crate::project::getting::add(&*storage, &project);
         }
+        WHY_NO_ROADS.set(result.as_ref().err().map(|problem| problem.said.clone()));
         done(result);
     });
 }

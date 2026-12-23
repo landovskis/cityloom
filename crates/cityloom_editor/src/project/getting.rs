@@ -634,6 +634,16 @@ mod tests {
     }
 
     #[test]
+    fn the_page_s_load_keeps_why_there_are_no_roads_until_one_goes_well() {
+        let h = with_a_pulled_project();
+        assert_eq!(crate::place::why_no_roads(), None);
+        let problem = map_page_of(&h, "p9", gone()).unwrap_err();
+        assert_eq!(crate::place::why_no_roads(), Some(problem.said));
+        map_page_of(&h, "p9", Ok(rimouski_streets())).unwrap();
+        assert_eq!(crate::place::why_no_roads(), None);
+    }
+
+    #[test]
     fn a_shared_design_s_copy_whose_data_is_gone_leaves_no_id_behind() {
         let h = home();
         let copy = crate::project::copies::keep(&h.t.ports.storage, "tok", "Shared", &rimouski_area().to_query(), &[]).unwrap();

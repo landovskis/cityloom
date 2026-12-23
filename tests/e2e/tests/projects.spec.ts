@@ -514,9 +514,9 @@ test.describe("a project in any town", () => {
 
   test("two dates of one place are kept apart: each project shows its own streets", async ({ page }) => {
     const names: Record<string, string> = { [DATE]: "Rue du Printemps", [NEWER]: "Rue de l’Automne" };
-    let listed_date = DATE;
+    let listedDate = DATE;
     await page.route("**/data/places.json", (route) =>
-      route.fulfill({ json: { data: listed_date, places: [{ name: "Rimouski", kind: "city", ...RIMOUSKI }] } }),
+      route.fulfill({ json: { data: listedDate, places: [{ name: "Rimouski", kind: "city", ...RIMOUSKI }] } }),
     );
     const asked: string[] = [];
     await page.route("**/api/area", (route) => {
@@ -532,7 +532,7 @@ test.describe("a project in any town", () => {
       ["Spring", DATE],
       ["Autumn", NEWER],
     ]) {
-      listed_date = date;
+      listedDate = date;
       projects.push([await createProject(page, name, "Rimouski"), names[date]]);
       await expect(live(page)).toHaveText(`The map of ${name} is ready.`);
     }
@@ -555,6 +555,39 @@ test.describe("a project in any town", () => {
       expect(await streetNames()).toEqual([street]);
     }
     expect(asked, "each date asked once: what is kept stands").toEqual([DATE, NEWER]);
+  });
+
+  test("the map of a project from another device says why it has no streets, and the list offers them", async ({
+    browser,
+    baseURL,
+  }) => {
+    // A dated project this browser never made, as a sync brings it: its row was never waiting here.
+    const project = {
+      id: "p9",
+      name: "Elsewhere",
+      area: `area=${RIMOUSKI.lat},${RIMOUSKI.lon}&name=Rimouski&data=${DATE}`,
+      created_at: "2026-05-01T00:00:00.000Z",
+    };
+    const seed = { "cityloom-projects": JSON.stringify({ version: 1, projects: [project] }) };
+    const { context, page, errors } = await freshBrowser(browser, baseURL!, seed);
+    await page.route("**/api/area", (route) =>
+      route.fulfill({ status: 410, json: { error: "data-gone", current: NEWER } }),
+    );
+    await page.goto("/map.html?project=p9");
+    const why =
+      "The streets of Rimouski as they were when this project was made are no longer available. Open Projects to use the current ones.";
+    const note = page.locator(".map-canvas-note");
+    await expect(note).toHaveText(why);
+    await expect(note).toBeVisible();
+    // The page's load has said it: the note is not a second live region.
+    await expect(live(page)).toHaveText(why);
+    await expect(note).not.toHaveAttribute("role");
+
+    await page.getByRole("link", { name: "Projects", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Use the current streets Elsewhere" })).toBeVisible();
+    forgive(errors, /410/);
+    expect(errors).toEqual([]);
+    await context.close();
   });
 
   test("a town elsewhere is not covered yet", async ({ page }) => {

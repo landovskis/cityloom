@@ -466,6 +466,7 @@ pub struct MapVm {
     i18n: Rc<I18n>,
     camera: ArcRwSignal<Camera>,
     canvas: ArcRwSignal<CanvasState>,
+    why_no_roads: ArcRwSignal<Option<Said>>,
     moved: Cell<bool>,
     /// The part of the map the panels leave open, once the map has said it.
     viewport: Cell<Option<[f64; 4]>>,
@@ -563,6 +564,7 @@ impl MapVm {
             i18n,
             camera: ArcRwSignal::new(Camera::new(world, 800.0, 520.0)),
             canvas: ArcRwSignal::new(canvas),
+            why_no_roads: ArcRwSignal::new(None),
             moved: Cell::new(false),
             viewport: Cell::new(None),
             editable: RefCell::new(None),
@@ -1226,6 +1228,30 @@ impl MapVm {
 
     pub fn canvas_state(&self) -> CanvasState {
         self.canvas.get()
+    }
+
+    /// Why the page's load could not have the area's roads (`place::why_no_roads`), for a map that has none.
+    pub fn set_why_no_roads(&self, why: Option<Said>) {
+        self.why_no_roads.set(why);
+    }
+
+    /// The reason the note shows: the load's, where the map cannot be drawn for want of roads.
+    fn shown_reason(&self) -> Option<Said> {
+        (self.canvas.get() == CanvasState::Unavailable(NO_ROADS)).then(|| self.why_no_roads.get()).flatten()
+    }
+
+    /// What the note over the map says while the map cannot be drawn; none while it can, or may yet.
+    pub fn canvas_note(&self) -> Option<String> {
+        match self.canvas_state() {
+            CanvasState::Unavailable(key) => Some(self.shown_reason().map_or_else(|| self.word(key), |why| self.say(&why))),
+            _ => None,
+        }
+    }
+
+    /// Whether a screen reader has yet to be told what the note says: the page's load announces its own reason
+    /// (`place::prepare_city`), so the note that shows it is not a live region.
+    pub fn canvas_note_is_news(&self) -> bool {
+        self.shown_reason().is_none()
     }
 
     /// Where the city lies on the earth: known once its area's roads are.
@@ -2990,6 +3016,42 @@ mod tests {
         mapper.say(MapEvent::Failed);
         assert_eq!(vm.canvas_state(), CanvasState::Unavailable(NO_ROADS), "the reason stays the roads");
         assert!(mapper.take().is_empty(), "nothing is drawn");
+    }
+
+    fn gone() -> Said {
+        Said::new("place-area-gone").with("area", Arg::Text("Rimouski".into()))
+    }
+
+    #[test]
+    fn a_map_with_no_roads_says_why_where_the_page_knows_and_in_the_page_s_language() {
+        let (vm, ..) = roadless_map_vm();
+        let owner = Owner::new();
+        owner.set();
+        let general = "The roads of this place could not be loaded, so there is no map to show.";
+        assert_eq!((vm.canvas_note().as_deref(), vm.canvas_note_is_news()), (Some(general), true));
+        vm.set_why_no_roads(Some(gone()));
+        let why = "The streets of Rimouski as they were when this project was made are no longer available. Open Projects to use the current ones.";
+        assert_eq!((vm.canvas_note().as_deref(), vm.canvas_note_is_news()), (Some(why), false), "the page's load has said it");
+        vm.i18n().set(Locale::FrCa);
+        let note = vm.canvas_note().unwrap();
+        assert!(note.contains("Rimouski") && note.contains("Projets"), "{note}");
+        vm.set_why_no_roads(None);
+        assert!(vm.canvas_note().unwrap().starts_with("Les rues de ce lieu n’ont pas pu être chargées"));
+    }
+
+    #[test]
+    fn a_map_with_roads_has_no_note_whatever_the_last_load_found() {
+        let (vm, mapper, ..) = area_vm();
+        vm.set_why_no_roads(Some(gone()));
+        assert_eq!(vm.canvas_note(), None);
+        mapper.say(COVERING);
+        assert_eq!(vm.canvas_note(), None);
+        // a map that could not be started keeps its own reason, which nothing else has said
+        let (vm, mapper, ..) = area_vm();
+        vm.set_why_no_roads(Some(gone()));
+        mapper.say(MapEvent::Failed);
+        assert!(vm.canvas_note().is_some_and(|note| note.starts_with("The map could not be started")));
+        assert!(vm.canvas_note_is_news());
     }
 
     #[test]
