@@ -325,12 +325,12 @@ impl Field {
     }
 
     /// The widest range a profile may give a one-value figure, in its measure's unit: the five figures of before keep
-    /// their own, every other ranges from half to double its built-in value.
+    /// their own, every other ranges from half (rounded up, so never under it) to double its built-in value.
     pub fn range(self) -> Option<(i64, i64)> {
         if Field::LENGTHS.contains(&self) {
             return self.range_mm().map(|(lo, hi)| (i64::from(lo), i64::from(hi)));
         }
-        self.builtin().map(|b| (b / 2, b * 2))
+        self.builtin().map(|b| ((b + 1) / 2, b * 2))
     }
 
     /// The figure's id in the table of the figures the rules read (`shared::sources::FIGURES`).
@@ -1470,7 +1470,7 @@ mod tests {
                 _ => Measure::Length,
             };
             assert_eq!(field.measure(), measure, "{field:?}");
-            let (lo, hi) = (value / 2, value * 2);
+            let (lo, hi) = ((value + 1) / 2, value * 2); // never under half: 12 km/h of 23
             assert_eq!(field.range(), Some((lo, hi)), "{field:?}");
             let with = |v: i64| {
                 let mut s = Standards::default();

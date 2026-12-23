@@ -496,7 +496,7 @@ fn english_and_french_hold_the_same_messages() {
 
 // ---- the figures of the street checks, grouped as the checks are (CLM-109) ----
 
-use super::model::Group;
+use super::model::{Group, Measure};
 use super::store::StandardsStore;
 
 /// The section in `locale`, its lengths typed in `units`.
@@ -702,6 +702,36 @@ fn a_figure_left_as_it_is_shown_in_feet_is_kept_to_the_millimetre() {
     let st = kept(&t, &id);
     for field in Field::FORM.into_iter().filter(|f| *f != Field::MaxCycle) {
         assert_eq!(st.figure(field), field.builtin(), "{field:?}: its rounded feet are not a new figure");
+    }
+}
+
+#[test]
+fn a_limit_typed_as_the_refusal_words_it_is_accepted_in_both_units() {
+    for units in [Units::Metres, Units::Feet] {
+        let t = setup_in(Locale::En, units);
+        assert!(t.vm.create("X"));
+        let id = t.vm.rows()[0].id.clone();
+        for field in Field::FORM {
+            let (lo, hi) = field.range().unwrap();
+            for limit in [lo, hi] {
+                let mut f = form(&t.vm, &id);
+                f.lengths[at(field)] = match field.measure() {
+                    Measure::Length | Measure::Pace => units.fine_in(limit as i32, Locale::En),
+                    Measure::Area => units.area_fixed_in(limit, if units == Units::Feet { 1 } else { 2 }, Locale::En),
+                    _ => limit.to_string(),
+                };
+                assert!(t.vm.save(&id, &f), "{field:?} {:?}: {:?}", f.lengths[at(field)], t.vm.error());
+                let saved = kept(&t, &id).figure(field).unwrap();
+                assert!((lo..=hi).contains(&saved), "{field:?} {units:?}: {saved}");
+            }
+        }
+        let mut f = form(&t.vm, &id);
+        f.lengths[at(Field::WalkSpeed)] = if units == Units::Feet { "1.6" } else { "0.5" }.into();
+        assert!(t.vm.save(&id, &f));
+        assert_eq!(kept(&t, &id).figure(Field::WalkSpeed), Some(500), "the limit itself, not 488 mm/s");
+        let mut f = form(&t.vm, &id);
+        f.lengths[at(Field::WalkSpeed)] = "0.4".into();
+        assert!(!t.vm.save(&id, &f), "what is truly outside is still refused");
     }
 }
 

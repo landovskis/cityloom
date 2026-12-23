@@ -101,6 +101,31 @@ fn shown(s: &Standards, field: Field, units: Units, locale: Locale) -> String {
     }
 }
 
+/// What is typed in a one-value figure's field, in the figure's own unit.
+fn parsed(field: Field, typed: &str, units: Units) -> Option<i64> {
+    match field.measure() {
+        Measure::Length => parse_length_mm(typed, units).map(i64::from),
+        Measure::Speed | Measure::Seconds | Measure::Count | Measure::Angle => {
+            parse_number(typed).filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u16::MAX)).map(|n| n as i64)
+        }
+        Measure::Area => parse_area_mm2(typed, units),
+        // `1,2 m/s` as `1,2`: the length walked in a second.
+        Measure::Pace => parse_length_mm(typed.trim().trim_end_matches("/s"), units).map(i64::from),
+    }
+}
+
+/// `value`, or the limit of the figure's range it is the rounded words of: a refusal says "1.6 ft/s" of 500 mm/s, and
+/// 1.6 ft/s is 488 mm/s, so typing the limit it names would be refused again.
+fn at_limit(field: Field, value: i64, units: Units) -> i64 {
+    let Some((lo, hi)) = field.range().filter(|(lo, hi)| value < *lo || value > *hi) else { return value };
+    let worded = |limit: i64| match field.measure() {
+        Measure::Length | Measure::Pace => parse_length_mm(&units.fine_in(limit as i32, Locale::En), units).map(i64::from),
+        Measure::Area => parse_area_mm2(units.area_in(limit, Locale::En).trim_end_matches(units.area_word()), units),
+        Measure::Speed | Measure::Seconds | Measure::Count | Measure::Angle => None,
+    };
+    [lo, hi].into_iter().find(|limit| worded(*limit) == Some(value)).unwrap_or(value)
+}
+
 pub struct StandardsVm {
     /// The page's ports: their storage is scoped to the page's project, whose profile a choice sets (CLM-113), or the
     /// root storage where the page is in none (a choice is then the browser's).
@@ -618,16 +643,8 @@ impl StandardsVm {
             if *typed == shown(&s, *field, units, locale) {
                 continue;
             }
-            let value = match field.measure() {
-                Measure::Length => parse_length_mm(typed, units).map(i64::from),
-                Measure::Speed | Measure::Seconds | Measure::Count | Measure::Angle => {
-                    parse_number(typed).filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u16::MAX)).map(|n| n as i64)
-                }
-                Measure::Area => parse_area_mm2(typed, units),
-                // `1,2 m/s` as `1,2`: the length walked in a second.
-                Measure::Pace => parse_length_mm(typed.trim().trim_end_matches("/s"), units).map(i64::from),
-            };
-            s.set_figure(*field, value.ok_or(Refusal::NotANumber)?);
+            let value = parsed(*field, typed, units).ok_or(Refusal::NotANumber)?;
+            s.set_figure(*field, at_limit(*field, value, units));
         }
         let mut speeds = Vec::new();
         for word in form.speeds.split([',', ';', ' ']).map(str::trim).filter(|w| !w.is_empty()) {
