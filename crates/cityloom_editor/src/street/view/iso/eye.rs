@@ -11,7 +11,7 @@ use crate::shared::catalogue::Side;
 use crate::shared::diagram::render::render;
 use crate::shared::diagram::{Diagram, Layer, LayerKind, Pt, Shape};
 use crate::shared::i18n::I18n;
-use crate::street::model::{ShownGreen, ShownInstance, ShownStop, Walk, WalkRun};
+use crate::street::model::{EyePoint, SEEN_MM, ShownGreen, ShownInstance, ShownStop, Walk, WalkRun};
 
 use super::projection::{EYE_BACK_MM, Eye, Projection, Reach};
 use super::{IsoSvg, Run, Standing, defs, has_ramps, section, taper};
@@ -27,42 +27,23 @@ const FOCAL_PX: f64 = WIDTH * 0.866;
 /// the top and of the width from that side.
 const HORIZON: f64 = 0.45;
 const VANISH: f64 = 0.35;
-/// How far ahead of the person the street is drawn from, and to, in millimetres: from what is under the picture's foot,
-/// to where a street is a few pixels high.
+/// How far ahead of the person the street is drawn from, in millimetres: from what is under the picture's foot.
 const NEAR_MM: f64 = 2_000.0;
-const FAR_MM: f64 = 250_000.0;
 /// How far the ground beside and beyond the street runs, in millimetres.
 const GROUND_MM: f64 = 10_000_000.0;
 
-/// Where a person stands, looking toward the street's last end.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct EyePoint {
-    /// Across the street, from its left edge, in millimetres (`standing_mm`).
-    pub x_mm: f64,
-    /// Along it, from its first end, in millimetres.
-    pub along_mm: f64,
-    /// The side of the street the person is on.
-    pub side: Side,
-}
-
-impl EyePoint {
-    fn projection(&self) -> Projection {
-        Projection {
-            scale: FOCAL_PX / EYE_BACK_MM,
-            centre_mm: self.x_mm,
-            centre_px: WIDTH * if self.side == Side::Left { VANISH } else { 1.0 - VANISH },
-            horizon: HEIGHT * HORIZON,
-            width: WIDTH,
-            height: HEIGHT,
-            reach: self.seen(),
-            run: None,
-            eye: Eye { up: PERSON_MM, back: -self.along_mm, rise: 1.0, lifelike: true },
-        }
-    }
-
-    /// The part of the street the picture shows.
-    fn seen(&self) -> Reach {
-        Reach { near: self.along_mm + NEAR_MM, far: self.along_mm + FAR_MM }
+/// The projection for the person at `eye`, its reach the part of the street the picture shows.
+fn projection(eye: &EyePoint) -> Projection {
+    Projection {
+        scale: FOCAL_PX / EYE_BACK_MM,
+        centre_mm: eye.x_mm,
+        centre_px: WIDTH * if eye.side == Side::Left { VANISH } else { 1.0 - VANISH },
+        horizon: HEIGHT * HORIZON,
+        width: WIDTH,
+        height: HEIGHT,
+        reach: Reach { near: eye.along_mm + NEAR_MM, far: eye.along_mm + SEEN_MM },
+        run: None,
+        eye: Eye { up: PERSON_MM, back: -eye.along_mm, rise: 1.0, lifelike: true },
     }
 }
 
@@ -74,7 +55,7 @@ fn cut(along: (f64, f64), reach: Reach) -> Option<(f64, f64)> {
 
 /// The street as the person at `eye` sees it. Two designs seen from one eye point are drawn at one scale.
 pub fn eye_svg(walk: &Walk, i18n: &I18n, eye: &EyePoint) -> IsoSvg {
-    let p = eye.projection();
+    let p = projection(eye);
     IsoSvg { markup: render(&diagram(walk, i18n, &p), &p), width: p.width, height: p.height }
 }
 
@@ -115,9 +96,7 @@ fn part(p: &Projection, i18n: &I18n, run: &WalkRun, reach: Reach) -> crate::shar
 mod tests {
     use super::*;
     use crate::shared::catalogue::kind_index;
-    use crate::street::model::{
-        CalmingKind, Editor, Green, GreenKind, StopKind, Street, StreetExt, TreeSize, TreeSizeExt, Use, ZoneEnd, ZoneFrame, standing_mm,
-    };
+    use crate::street::model::{CalmingKind, Editor, Green, GreenKind, StopKind, Street, StreetExt, TreeSize, TreeSizeExt, Use, ZoneEnd, ZoneFrame};
     use crate::street::view::iso::iso_svg;
     use crate::street::view::iso::testing::{count, en};
 
@@ -148,7 +127,7 @@ mod tests {
     }
 
     fn eye(walk: &Walk, along_mm: f64, side: Side) -> EyePoint {
-        EyePoint { x_mm: standing_mm(walk, walk, along_mm, side), along_mm, side }
+        EyePoint::on(&[std::rc::Rc::new(walk.clone())], along_mm, side)
     }
 
     fn seen(walk: &Walk, along_mm: f64, side: Side) -> String {
@@ -170,7 +149,7 @@ mod tests {
 
     #[test]
     fn the_eye_is_a_persons_on_the_horizon_and_a_thing_is_as_big_as_it_is_far() {
-        let p = EyePoint { x_mm: 1_500.0, along_mm: 30_000.0, side: Side::Left }.projection();
+        let p = projection(&EyePoint { x_mm: 1_500.0, along_mm: 30_000.0, side: Side::Left });
         for along in [33_000.0, 60_000.0, 200_000.0] {
             assert_eq!(p.at(0.0, PERSON_MM, along).1, HEIGHT * HORIZON, "what is as high as the eye is on the horizon");
         }
@@ -182,7 +161,7 @@ mod tests {
 
     #[test]
     fn the_street_fills_the_side_of_the_picture_it_is_on() {
-        let at = |side| EyePoint { x_mm: 0.0, along_mm: 0.0, side }.projection().centre_px;
+        let at = |side| projection(&EyePoint { x_mm: 0.0, along_mm: 0.0, side }).centre_px;
         assert!(at(Side::Left) < WIDTH / 2.0 && at(Side::Right) > WIDTH / 2.0);
         assert_eq!(at(Side::Left) + at(Side::Right), WIDTH);
     }
@@ -235,7 +214,7 @@ mod tests {
         e.add_green(Green { kind: GreenKind::Tree, from_mm: 40_000, length_mm: 1_900, offset_mm: sidewalk / 2, width_mm: 1_900, size: Some(TreeSize::L) })
             .unwrap();
         let w = e.walk();
-        let p = eye(&w, 0.0, Side::Right).projection();
+        let p = projection(&eye(&w, 0.0, Side::Right));
         let m = seen(&w, 0.0, Side::Right);
         let crown = m.split("s-crown").nth(1).expect("a crown");
         let at = crown.find("points=\"").unwrap() + 8;
@@ -260,7 +239,7 @@ mod tests {
     fn the_far_runs_are_painted_before_the_near_ones() {
         let e = busy(ZoneEnd::First);
         let w = e.walk();
-        let p = eye(&w, 0.0, Side::Right).projection();
+        let p = projection(&eye(&w, 0.0, Side::Right));
         let d = diagram(&w, &en(), &p);
         assert_eq!(d.sections.len(), w.runs.len());
         // The nearest point of each section's first top, down the picture: each lower than the one before it.
@@ -299,6 +278,18 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_transition_ahead_is_drawn_as_its_taper_and_one_passed_is_not() {
+        let mut e = street();
+        e.split_zone(Some(60_000)).unwrap();
+        e.select_zone(1);
+        assert!(e.add(kind_index("bike").unwrap(), 2) > 0);
+        let w = e.walk();
+        assert!(w.runs.iter().any(|r| r.taper.is_some()));
+        assert!(seen(&w, 0.0, Side::Right).contains("iso-taper"));
+        assert!(!seen(&w, 100_000.0, Side::Right).contains("iso-taper"));
     }
 
     #[test]

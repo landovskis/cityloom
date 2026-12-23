@@ -43,7 +43,7 @@ mod taper;
 #[cfg(test)]
 mod testing;
 
-pub use eye::{EyePoint, eye_svg};
+pub use eye::eye_svg;
 #[cfg(test)]
 pub use projection::drawn_mm;
 pub use projection::{ARROW_AT_MM, EYE_BACK_MM, EYE_HEIGHT_MM, MIN_SOLID_PX, Projection, RISE, Reach, STRETCH_MM, TALLEST_MM, fit, max_height};

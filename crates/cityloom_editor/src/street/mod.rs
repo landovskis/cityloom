@@ -110,6 +110,7 @@ pub fn mount_street_page(sheet: &Sheet, edge: Option<u32>) {
     leptos::mount::mount_to(at("claims-slot"), move || view! { <view::page::Claims vm=claims_vm/> }).forget();
     mount("add", view! { <view::add_menu::AddMenu vm=vm.clone()/> }.into_any());
     mount("transform-slot", view! { <view::transform::TransformDialog vm=vm.clone()/> }.into_any());
+    mount("eye-slot", view! { <view::eye::StreetEye vm=vm.clone()/> }.into_any());
     mount("clock-slot", view! { <view::page::Clock vm=vm.clone()/> }.into_any());
     mount("time-note", view! { <view::page::TimeNote vm=vm.clone()/> }.into_any());
     mount("welcome-slot", view! { <view::page::Welcome vm=vm.clone()/> }.into_any());

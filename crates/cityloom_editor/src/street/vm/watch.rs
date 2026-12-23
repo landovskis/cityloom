@@ -374,6 +374,11 @@ impl SheetWatch {
         self.vm.with_value(|v| v.reset())
     }
 
+    /// The designs the eye-level view shows, drawing again when the street is edited.
+    pub fn eye_designs(&self) -> Vec<Rc<crate::street::model::Walk>> {
+        self.vm.with_value(|v| v.eye_designs())
+    }
+
     /// What the Transform dialog offers, drawing again when the street is edited.
     pub fn transform_choices(&self) -> crate::street::vm::transform::TransformChoices {
         self.vm.with_value(|v| v.transform_choices())

@@ -293,6 +293,21 @@
       "specs": []
     },
     {
+      "id": "design.eye-level",
+      "en": "A street is seen at eye level from its sidewalk, before and after, from a place that moves along it",
+      "fr-CA": "Une rue se voit à hauteur d’yeux depuis son trottoir, avant et après, d’un endroit qui se déplace le long de celle-ci",
+      "pages": ["street.html", "compare.html"],
+      "owner": "crates/cityloom_editor/src/street",
+      "code": [
+        "crates/cityloom_editor/src/shared/eye_view.rs",
+        "crates/cityloom_editor/src/street/model/walk.rs",
+        "crates/cityloom_editor/src/street/vm/eye.rs",
+        "crates/cityloom_editor/src/street/view/eye.rs",
+        "crates/cityloom_editor/src/street/view/iso/eye.rs"
+      ],
+      "specs": ["eye-level"]
+    },
+    {
       "id": "design.compare",
       "en": "Two designs of one street or junction are compared side by side, with what differs in the second",
       "fr-CA": "Deux aménagements d’une même rue ou jonction se comparent côte à côte, avec ce qui diffère dans le second",

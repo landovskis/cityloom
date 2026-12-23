@@ -3394,6 +3394,70 @@ svg pattern circle {
 .eye-sky {
   fill: var(--sky);
 }
+.transform-dialog.eye-dialog {
+  width: min(1320px, 100vw - 32px);
+  max-width: min(1320px, 100vw - 32px);
+  height: auto;
+}
+.eye-body {
+  min-height: 0;
+  padding: 16px;
+  overflow: auto;
+}
+.eye-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 32px;
+  margin-bottom: 16px;
+}
+.eye-control {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.eye-label {
+  font-weight: 600;
+}
+.eye-walk {
+  flex: 1 1 320px;
+}
+.eye-walk input {
+  flex: 1 1 180px;
+  min-width: 0;
+  min-height: 24px;
+  accent-color: var(--accent);
+}
+/* Before and After beside each other, one under the other where they would be too small to read. */
+.eye-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr));
+  gap: 16px;
+}
+.eye-side {
+  min-width: 0;
+  margin: 0;
+}
+.eye-side figcaption {
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.eye-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-ctl);
+  pointer-events: none;
+}
+.eye-words {
+  margin-top: 8px;
+  color: var(--ink-2);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.eye-words p {
+  margin: 0 0 4px;
+}
 .eye-picture .iso-top,
 .eye-picture .iso-front,
 .eye-picture .iso-side,

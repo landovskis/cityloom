@@ -73,7 +73,7 @@ pub use map_uses::{MapCalming, MapStop, MapUse, MapUses, calming_lifts};
 pub use stop::{MIN_STOP_MM, StopCell, StopKindExt, StopSideView, StopsView};
 pub use stop_end::{EndStop, STOP_CLEAR_MM, stop_gap_mm};
 pub use unavailable::Unavailable;
-pub use walk::{Walk, WalkRun, WalkTaper, standing_mm};
+pub use walk::{Ahead, EyePoint, SEEN_MM, Thing, Walk, WalkRun, WalkTaper};
 mod zones;
 use zones::Failing;
 pub use zones::{Elsewhere, LENGTH_TOLERANCE_MM, MIN_ZONE_MM, ZoneRefusal, ZoneView, ZonesView, stretch_between};

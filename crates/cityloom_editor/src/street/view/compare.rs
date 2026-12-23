@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
+use super::eye::EyeLevel;
 use super::iso::{IsoSvg, iso_label, iso_pair};
 use super::plan::plan_pair;
 use crate::shared::compare::CompareHost;
@@ -61,5 +62,13 @@ pub fn StreetCompare(vm: Rc<StreetCompareVm>) -> impl IntoView {
             .into_any()
         }
     };
-    view! { <CompareFrame host=vm column_a=column(0) column_b=column(1)/> }
+    let designs = move || {
+        held.with_value(|vm| {
+            let (a, b) = vm.walks();
+            vm.headings().into_iter().zip([a, b]).collect::<Vec<_>>()
+        })
+    };
+    let units = move || held.with_value(|vm| vm.units());
+    let eye = view! { <EyeLevel i18n=held.with_value(|vm| vm.i18n()) designs=designs units=units/> }.into_any();
+    view! { <CompareFrame host=vm column_a=column(0) column_b=column(1) eye_level=eye/> }
 }

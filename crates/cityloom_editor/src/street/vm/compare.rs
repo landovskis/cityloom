@@ -14,13 +14,15 @@ use crate::shared::ports::Ports;
 use crate::shared::said::{Arg, Said};
 use crate::shared::units::Units;
 use crate::street::model::compare::{lanes, others, pieces};
-use crate::street::model::{Street, StreetExt, View};
+use crate::street::model::{Street, StreetExt, View, Walk};
 use crate::street::vm::impact::{Cause, Input, diff};
 
 /// One side's design: the street as kept, and what the drawings and the summary read of it.
 struct Side {
     street: Street,
     view: Rc<View>,
+    /// The whole street, to see it from the sidewalk.
+    walk: Rc<Walk>,
     findings: Vec<Finding>,
 }
 
@@ -46,12 +48,17 @@ impl StreetCompareVm {
         let editor = binding.street_editor(id)?;
         let street = editor.snapshot();
         let findings = areas.iter().map(|r| Finding::of(r, &street)).collect();
-        Some(Side { street, view: Rc::new(editor.view()), findings })
+        Some(Side { street, view: Rc::new(editor.view()), walk: Rc::new(editor.walk()), findings })
     }
 
     /// The two designs' views, for the drawings (watched: they change when a side is chosen again).
     pub fn views(&self) -> (Rc<View>, Rc<View>) {
         self.shared.read(|a, b| (a.view.clone(), b.view.clone()))
+    }
+
+    /// The two designs' whole streets, for the eye-level view, watched as `views` are.
+    pub fn walks(&self) -> (Rc<Walk>, Rc<Walk>) {
+        self.shared.read(|a, b| (a.walk.clone(), b.walk.clone()))
     }
 
     fn summary_of(a: &Side, b: &Side) -> Summary {

@@ -5,7 +5,9 @@
 use super::curb_shown::Stretch;
 use super::joint::{SHOWN_MM, from_host};
 use super::zones::stretch_between;
-use super::{Change, Editor, Said, SegView, ShownCalming, ShownGreen, ShownInstance, ShownStop, title_of};
+use std::rc::Rc;
+
+use super::{CalmingKindExt, Change, Editor, GreenKindExt, Said, SegView, ShownCalming, ShownGreen, ShownInstance, ShownStop, StopKindExt, UseExt, title_of};
 use crate::shared::catalogue::{KINDS, Side, is_roadway};
 
 /// A street along its whole length.
@@ -66,20 +68,86 @@ impl Walk {
     }
 }
 
+/// How far along the street is told apart from where a person stands, in millimetres: a street 12 m wide is a few pixels
+/// wide at the end of it.
+pub const SEEN_MM: f64 = 250_000.0;
+
+/// What a person somewhere along the street has ahead of them, as far as `SEEN_MM`: what the eye-level view shows, as data.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Ahead {
+    /// Each section of the street ahead: how far ahead it begins, in millimetres (0 for the one the person is in), and its
+    /// pieces from left to right, a kind and a width each.
+    pub sections: Vec<(i32, Vec<(usize, i32)>)>,
+    /// What stands on them or is laid over them, a line for each sort of thing, the nearest first.
+    pub things: Vec<Thing>,
+}
+
+/// How many of one sort of thing are ahead, and how far the nearest is, in millimetres (0 for one the person is beside).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Thing {
+    /// The message that names it.
+    pub name_key: &'static str,
+    pub count: usize,
+    pub nearest_mm: i32,
+}
+
+impl Walk {
+    /// What is ahead of a person `at_mm` along the street.
+    pub fn ahead(&self, at_mm: f64) -> Ahead {
+        let away = |near: f64| (near - at_mm).max(0.0) as i32;
+        let seen = |along: (f64, f64)| along.1 > at_mm && along.0 < at_mm + SEEN_MM;
+        let mut ahead = Ahead { sections: Vec::new(), things: Vec::new() };
+        let mut zone = None;
+        for run in self.runs.iter().filter(|r| seen(r.along)) {
+            // A transition's run is a part of its zone, whose pieces and things are already listed.
+            if zone.replace(run.zone) == Some(run.zone) {
+                continue;
+            }
+            ahead.sections.push((away(run.along.0), run.segments.iter().map(|s| (s.kind, s.width_mm)).collect()));
+            let uses = run.curb.iter().map(|u| (u.use_.name_key(), u.full));
+            let stops = run.stops.iter().map(|s| (s.kind.name_key(), s.full));
+            let green = run.green.iter().map(|g| (g.kind.name_key(), g.full));
+            let calming = run.calming.iter().filter(|c| c.drawn()).map(|c| (c.kind.name_key(), c.full));
+            for (name_key, along) in uses.chain(stops).chain(green).chain(calming).filter(|(_, along)| seen(*along)) {
+                let nearest_mm = away(along.0);
+                match ahead.things.iter_mut().find(|t| t.name_key == name_key) {
+                    Some(t) => (t.count, t.nearest_mm) = (t.count + 1, t.nearest_mm.min(nearest_mm)),
+                    None => ahead.things.push(Thing { name_key, count: 1, nearest_mm }),
+                }
+            }
+        }
+        ahead.things.sort_by_key(|t| t.nearest_mm);
+        ahead
+    }
+}
+
+/// Where a person stands, looking toward the street's last end.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EyePoint {
+    /// Across the street, from its left edge, in millimetres.
+    pub x_mm: f64,
+    /// Along it, from its first end, in millimetres.
+    pub along_mm: f64,
+    /// The side of the street the person is on.
+    pub side: Side,
+}
+
 /// How far in from the street's edge a person stands where neither design has a sidewalk, in millimetres.
 const EDGE_MM: i32 = 500;
 
-/// Where across the street, from its left edge, a person stands `at_mm` along it on `side` to see both designs from the
-/// one place: the middle of what the two sidewalks share. Where they share nothing, the first's sidewalk, or else
-/// the second's; where there is none, just inside the street's edge.
-pub fn standing_mm(before: &Walk, after: &Walk, at_mm: f64, side: Side) -> f64 {
-    let (a, b) = (before.sidewalk(at_mm, side), after.sidewalk(at_mm, side));
-    let shared = a.zip(b).map(|(a, b)| (a.0.max(b.0), a.1.min(b.1))).filter(|(lo, hi)| lo < hi);
-    match shared.or(a).or(b) {
-        Some((lo, hi)) => f64::from(lo + hi) / 2.0,
-        None if side == Side::Left => f64::from(EDGE_MM),
-        // The narrower street's edge, so that the person stands on both.
-        None => f64::from(before.width_mm.min(after.width_mm) - EDGE_MM),
+impl EyePoint {
+    /// Where a person stands `along_mm` along the street on `side` to see every one of `designs` from the one place: the middle
+    /// of what their sidewalks share. Where they share nothing, on the first sidewalk there is; where there is none, just
+    /// inside the edge of the narrowest.
+    pub fn on(designs: &[Rc<Walk>], along_mm: f64, side: Side) -> EyePoint {
+        let sidewalks: Vec<(i32, i32)> = designs.iter().filter_map(|w| w.sidewalk(along_mm, side)).collect();
+        let shared = sidewalks.iter().copied().reduce(|a, b| (a.0.max(b.0), a.1.min(b.1))).filter(|(lo, hi)| lo < hi);
+        let x_mm = match (shared.or(sidewalks.first().copied()), side) {
+            (Some((lo, hi)), _) => f64::from(lo + hi) / 2.0,
+            (None, Side::Left) => f64::from(EDGE_MM),
+            (None, Side::Right) => f64::from(designs.iter().map(|w| w.width_mm).min().unwrap_or(0) - EDGE_MM),
+        };
+        EyePoint { x_mm, along_mm, side }
     }
 }
 
@@ -178,6 +246,10 @@ mod tests {
     use crate::street::model::{CalmingKind, Street, StreetExt, Use, ZoneEnd, ZoneFrame, kind_index};
 
     const LEN: i32 = 120_000;
+
+    fn standing_mm(a: &Walk, b: &Walk, at_mm: f64, side: Side) -> f64 {
+        EyePoint::on(&[Rc::new(a.clone()), Rc::new(b.clone())], at_mm, side).x_mm
+    }
 
     fn editor(from_end: ZoneEnd) -> Editor {
         let s = Street::sample(0, Side::Right);
@@ -346,5 +418,25 @@ mod tests {
     fn a_boundary_belongs_to_the_run_that_begins_there() {
         let w = zoned(ZoneEnd::First).walk();
         assert_eq!(w.at(w.runs[0].along.1).along.0, w.runs[1].along.0);
+    }
+
+    #[test]
+    fn what_is_ahead_is_each_section_once_and_the_things_by_sort_nearest_first() {
+        let mut e = zoned(ZoneEnd::First);
+        for (at, use_) in [(20_000, Use::BikeParking), (10_000, Use::Parking), (30_000, Use::Parking), (70_000, Use::BikeParking)] {
+            e.select_zone(usize::from(at > 50_000));
+            e.add_curb(Side::Right, at, 6_000, use_).unwrap();
+        }
+        let (w, v) = (e.walk(), e.view());
+        let far = v.segments.iter().map(|s| (s.kind, s.width_mm)).collect::<Vec<_>>();
+        let a = w.ahead(0.0);
+        assert_eq!(a.sections.iter().map(|s| s.0).collect::<Vec<_>>(), [0, 50_000]);
+        assert_eq!(a.sections[1].1, far);
+        let of = |a: &Ahead| a.things.iter().map(|t| (t.name_key, t.count, t.nearest_mm)).collect::<Vec<_>>();
+        assert_eq!(of(&a), [(Use::Parking.name_key(), 2, 10_000), (Use::BikeParking.name_key(), 2, 20_000)]);
+        // Beside the first corral, past the first parking; then in the second section alone.
+        assert_eq!(of(&w.ahead(22_000.0)), [(Use::BikeParking.name_key(), 2, 0), (Use::Parking.name_key(), 1, 8_000)]);
+        assert_eq!((w.ahead(60_000.0).sections.len(), of(&w.ahead(60_000.0))), (1, vec![(Use::BikeParking.name_key(), 1, 10_000)]));
+        assert_eq!(of(&w.ahead(100_000.0)), []);
     }
 }

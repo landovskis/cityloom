@@ -38,6 +38,9 @@ pub fn CompareFrame<H: CompareHost + 'static>(
     host: Rc<H>,
     column_a: impl Fn() -> AnyView + 'static,
     column_b: impl Fn() -> AnyView + 'static,
+    /// The two designs at eye level, under the columns.
+    #[prop(optional)]
+    eye_level: Option<AnyView>,
 ) -> impl IntoView {
     let words = StoredValue::new_local(host.i18n());
     let host = StoredValue::new_local(host);
@@ -56,7 +59,7 @@ pub fn CompareFrame<H: CompareHost + 'static>(
         let state = state();
         state.name_of(state.pick(side), &baseline)
     };
-    let heading = move |key: &'static str, side: Pick| move || words.with_value(|i18n| i18n.tr(key, &Args::new().str("name", name_of(side))));
+    let heading = move |at: usize| move || host.with_value(|h| h.headings()[at].clone());
     let menu = move |side: Pick, id: &'static str, label: &'static str| {
         let options = move || {
             state()
@@ -135,14 +138,22 @@ pub fn CompareFrame<H: CompareHost + 'static>(
         </p>
         <div class="compare-cols">
             <section class="compare-col" aria-labelledby="compare-a-h">
-                <h2 id="compare-a-h">{heading("cmp-col-a", Pick::A)}</h2>
+                <h2 id="compare-a-h">{heading(0)}</h2>
                 {move || column_a.with_value(|column| column())}
             </section>
             <section class="compare-col" aria-labelledby="compare-b-h">
-                <h2 id="compare-b-h">{heading("cmp-col-b", Pick::B)}</h2>
+                <h2 id="compare-b-h">{heading(1)}</h2>
                 {move || column_b.with_value(|column| column())}
             </section>
         </div>
+        {eye_level.map(|pictures| {
+            view! {
+                <section id="compare-eye" aria-labelledby="compare-eye-h">
+                    <h2 id="compare-eye-h">{tr("cmp-eye-h")}</h2>
+                    {pictures}
+                </section>
+            }
+        })}
         <section id="compare-summary" aria-labelledby="compare-summary-h">
             <h2 id="compare-summary-h">{tr("cmp-summary-h")}</h2>
             {summary}
