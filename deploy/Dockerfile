@@ -7,6 +7,7 @@ RUN apk add --no-cache ca-certificates && ls /etc/ssl/certs/ca-certificates.crt
 # The server needs no privileges: Railway's PORT is above 1024.
 RUN adduser -D -u 10001 app
 WORKDIR /app
+# scripts/deploy-tiles.sh puts here a COPY of each city's tiles, from its image, into web/data/.
 COPY cityloom_server cityloom_server
 COPY web web
 USER app

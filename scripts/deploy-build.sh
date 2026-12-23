@@ -1,6 +1,6 @@
 #!/bin/sh
 # The first half of a deploy: builds the site and the server and copies what is uploaded into STAGE, an empty or new
-# folder, for scripts/deploy-upload.sh.
+# folder, for scripts/deploy-tiles.sh and then scripts/deploy-upload.sh.
 #   scripts/deploy-build.sh STAGE
 # `railway up` skips what git ignores, as web/pkg, web/vendor and the tiles are, so STAGE is a folder outside the
 # repository. The server is built here for Linux (musl, so it runs on a bare Alpine image); no Rust is compiled on

@@ -68,6 +68,7 @@ DEPLOY_INPUTS = (
     "scripts/build.sh",
     "scripts/deploy.sh",
     "scripts/deploy-build.sh",
+    "scripts/deploy-tiles.sh",
     "scripts/deploy-upload.sh",
     "scripts/target-dir.sh",
     "scripts/retry.sh",

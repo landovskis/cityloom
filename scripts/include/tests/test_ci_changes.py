@@ -677,6 +677,7 @@ class Pipelines(unittest.TestCase):
         self.assertEqual(
             re.findall(r"run: (.*)", upload),
             [
+                'scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"',
                 "npm install --global @railway/cli@${{ env.RAILWAY_CLI_VERSION }}",
                 'scripts/deploy-upload.sh "$RUNNER_TEMP/deploy-stage"',
             ],
@@ -900,13 +901,14 @@ class Pipelines(unittest.TestCase):
                 self.assertIn("packages: write", images)
 
     def test_only_the_images_job_writes_packages(self):
-        # The callers read the images (`packages: read`); only their images job may push.
+        # The callers read the images (`packages: read`); only their images job may push, and postsubmit.yml's deploy job,
+        # which compiles nothing and publishes the cities' tiles (scripts/deploy-tiles.sh).
         for workflow in self.IMAGE_JOBS:
             with self.subTest(workflow):
                 text = self.text(workflow)
                 self.assertNotIn("packages: write", text.split("\njobs:")[0])
                 for job, body in self.jobs(workflow).items():
-                    if job != "images":
+                    if job != "images" and (workflow, job) != ("postsubmit.yml", "deploy"):
                         self.assertNotIn("packages: write", body, job)
 
     def test_a_container_job_reaches_postgres_by_its_name(self):
@@ -957,6 +959,18 @@ class Pipelines(unittest.TestCase):
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", condition.group(1))
         self.assertIn("github.actor != 'dependabot[bot]'", condition.group(1))
 
+    def test_the_deploy_publishes_the_tiles_and_the_build_cannot(self):
+        # What compiles could reach a token that writes packages, so the job that builds nothing publishes them.
+        jobs = self.jobs("postsubmit.yml")
+        self.assertIn("packages: write", jobs["deploy"])
+        self.assertIn("contents: read", jobs["deploy"])
+        self.assertNotIn("packages: write", jobs["deploy-build"])
+        self.assertNotIn("deploy-tiles", jobs["deploy-build"])
+        given = [s for s in self.steps(jobs["deploy"]) if "github.token" in s]
+        self.assertEqual(len(given), 1)
+        self.assertIn('run: scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"', given[0])
+        self.assertNotIn("RAILWAY", given[0])
+
     def test_the_images_workflow_alone_writes_packages(self):
         # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
         images = self.text("images.yml")
@@ -999,6 +1013,7 @@ class Deploy(unittest.TestCase):
             "justfile",
             "scripts/deploy.sh",
             "scripts/deploy-build.sh",
+            "scripts/deploy-tiles.sh",
             "scripts/deploy-upload.sh",
             "scripts/precompress.mjs",
             ".github/workflows/postsubmit.yml",
