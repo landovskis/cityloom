@@ -761,8 +761,8 @@ impl Run {
     }
 
     /// Takes back the waiting removal of a photo the server's presentation names, now that the store has said whether it
-    /// has the bytes. Without them there is nothing to keep: the entry is forgotten and everything is pulled again,
-    /// since the photo may be far below the revision.
+    /// has the bytes. Without them there is nothing to keep: the entry is forgotten and, where the server may have the
+    /// photo, everything is pulled again, since it may be far below the revision.
     fn settle_withdrawn(&self, doc: &mut SyncDoc, id: &Id, has: bool) {
         self.held.borrow_mut().remove(&id.name());
         // Removed again, or sent, since it was asked: that stands.
@@ -772,9 +772,12 @@ impl Run {
         if has {
             doc.withdraw_removal(id);
         } else {
+            let seen = doc.entry(id).map_or(0, |e| e.rev);
             doc.forget(id);
-            doc.rev = 0;
-            self.photo_lost.set(true);
+            if seen > 0 {
+                doc.rev = 0;
+                self.photo_lost.set(true);
+            }
         }
         // It may be too late for this run's push, or for its status.
         self.vm.touch();

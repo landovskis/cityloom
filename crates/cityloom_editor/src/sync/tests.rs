@@ -2887,3 +2887,23 @@ fn a_superseding_presentation_without_the_bytes_forgets_the_removal_and_pulls_ev
     SyncVm::new(ports.clone(), crate::i18n_for(Locale::En)).known(&ada());
     assert!(matches!(&work.calls()[..], [WorkCall::Pull(ask)] if ask.since == 0 && ask.start == 0), "everything is pulled");
 }
+
+#[test]
+fn a_photo_never_sent_and_gone_is_forgotten_without_pulling_everything() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (phone, theirs) = photo_device(&server, T0);
+    add_shot(&phone.ports.storage, &*theirs, "first", "p-1");
+    theirs.set_unavailable(true);
+    phone.vm.known(&ada());
+    let mut stands = server.row("presentation", "current").and_then(|r| r.body).unwrap();
+    stands["title"] = json!("Rachel");
+    phone.storage.set_now(T0 + 1_000);
+    remove_shot_step(&phone.ports.storage);
+    theirs.set_unavailable(false);
+    theirs.remove("first:p-1", Box::new(|_| {}));
+    server.seed("presentation", "current", stands, &model::stamp(T0 + 2_000));
+    phone.vm.refresh();
+    assert_eq!(photo_entry(&phone.storage, "p-1"), None);
+    assert!(model::open(&*phone.storage).unwrap().rev > 0, "the server never had it: there is nothing to pull back");
+}
