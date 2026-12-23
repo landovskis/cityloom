@@ -122,6 +122,9 @@ async function makeReady(page: Page) {
 /** Cuts the network, and sees that it is cut: a page the worker never kept is not answered. */
 async function cut(context: BrowserContext, page: Page, errors: string[]) {
   await context.unrouteAll({ behavior: "wait" });
+  // Chromium's own cache holds the files under /v/ for a year and would answer for them: what is left must be the
+  // worker's doing.
+  await (await context.newCDPSession(page)).send("Network.clearBrowserCache");
   await context.setOffline(true);
   const seen = errors.length;
   expect(
