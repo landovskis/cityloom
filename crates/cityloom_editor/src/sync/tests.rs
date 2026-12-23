@@ -2579,3 +2579,67 @@ fn a_photo_the_store_cannot_take_is_asked_for_again_by_the_next_page_and_not_by_
     assert_eq!(held(&*photos, "first:p-1"), Some(shot("p-1")));
     assert_eq!(model::open(&*d.storage).unwrap().rev, above);
 }
+
+#[test]
+fn a_presentation_takes_back_only_its_own_project_s_removals_of_photos_it_names() {
+    hub::reset();
+    let server = ServerSim::new();
+    let (laptop, mine) = photo_device(&server, T0 + 1_000);
+    add_shot(&laptop.ports.storage, &*mine, "p1", "p-1");
+    add_shot(&laptop.ports.storage, &*mine, "first", "p-1");
+    ProjectStore::new(laptop.ports.storage.clone()).rename("p1", "Talk").unwrap();
+    laptop.vm.known(&ada());
+    let (phone, theirs) = photo_device(&server, T0 + 2_000);
+    phone.vm.known(&ada());
+    phone.storage.set_now(T0 + 3_000);
+    let own = local::scoped(&phone.ports.storage, "p1");
+    for storage in [first(&phone.ports.storage), own] {
+        PresentationStore::new(storage.clone()).change_in(Locale::En, |p| p.remove_step(0)).unwrap();
+        model::mark(&*storage, Kind::Photo, "p-1", true);
+    }
+    // only p1's presentation is changed later elsewhere; the first project's removal stands
+    laptop.storage.set_now(T0 + 4_000);
+    PresentationStore::new(local::scoped(&laptop.ports.storage, "p1")).change_in(Locale::En, |p| p.add_step("n2")).unwrap();
+    laptop.vm.refresh();
+    phone.vm.refresh();
+    assert!(server.row("photo", "p1:p-1").is_some_and(|r| !r.deleted));
+    assert_eq!(held(&*theirs, "p1:p-1"), Some(shot("p-1")));
+    assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
+    assert_eq!(held(&*theirs, "first:p-1"), None);
+}
+
+#[test]
+fn a_removal_waits_only_for_a_server_and_can_be_taken_back_until_sent() {
+    let id = Id::new(Kind::Photo, "p-1");
+    let entry = |pending, deleted, rev| model::Entry { edited_at: model::stamp(T0), pending, deleted, rev, blocked: false };
+    let mut doc = model::SyncDoc::new();
+    doc.records.insert(id.name(), entry(true, true, 3));
+    assert!(!doc.removal_waits(&id), "nothing is synced");
+    doc.user = Some("ada".into());
+    assert!(doc.removal_waits(&id));
+    for (rev, pending) in [(3, false), (0, true)] {
+        doc.records.insert(id.name(), entry(true, true, rev));
+        doc.withdraw_removal(&id);
+        assert_eq!(doc.entry(&id), Some(&entry(pending, false, rev)), "rev {rev}");
+    }
+    for (pending, deleted) in [(false, true), (true, false), (false, false)] {
+        doc.records.insert(id.name(), entry(pending, deleted, 3));
+        assert!(!doc.removal_waits(&id));
+        doc.withdraw_removal(&id);
+        assert_eq!(doc.entry(&id), Some(&entry(pending, deleted, 3)), "not a waiting removal: left as it is");
+    }
+}
+
+#[test]
+fn a_pulled_photo_at_the_description_s_limit_is_kept_and_one_under_an_unusable_id_is_not() {
+    hub::reset();
+    let server = ServerSim::new();
+    let at = model::stamp(T0);
+    let longest = json!({"id": "p-1", "alt": "é".repeat(150), "mime": "image/jpeg", "data": SHOT64});
+    server.seed("photo", "p-1", longest, &at);
+    server.seed("photo", "p1:p.2", shot_body("p.2"), &at);
+    let (d, photos) = photo_device(&server, T0 + 1_000);
+    d.vm.known(&ada());
+    assert_eq!(held(&*photos, "first:p-1").map(|p| p.alt.chars().count()), Some(150), "characters, not bytes");
+    assert_eq!(held(&*photos, "p1:p.2"), None);
+}
