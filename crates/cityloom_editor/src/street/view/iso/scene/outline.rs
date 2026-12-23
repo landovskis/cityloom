@@ -39,3 +39,28 @@ pub(in crate::street::view::iso) fn silhouette(p: &Projection, segs: &[SegView],
     };
     corners.into_iter().map(|(x, y, z)| Pt::new(x, y, z)).collect()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shared::catalogue::kind_index;
+    use crate::street::model::Editor;
+
+    #[test]
+    fn the_outline_of_a_bike_lane_behind_a_buffer_reaches_the_top_of_its_curb() {
+        let mut e = Editor::new(0);
+        let bike = e.add(kind_index("bike").unwrap(), 1);
+        e.add(kind_index("buffer").unwrap(), 2);
+        let highest = |e: &Editor| {
+            let v = e.view();
+            let p = Projection::fit(1050.0, v.row_mm.max(v.total_mm));
+            let curb = v.segments[1].curb.map(|c| curb_top_mm(&p, c, "bike"));
+            (silhouette(&p, &v.segments, 1).iter().map(|q| q.y).fold(0.0, f64::max), curb)
+        };
+        let (top, curb) = highest(&e);
+        assert_eq!(Some(top), curb);
+        assert!(top > 0.0);
+        assert!(e.set_curb(bike, None));
+        assert_eq!(highest(&e), (0.0, None));
+    }
+}
