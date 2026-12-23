@@ -529,7 +529,7 @@ mod tests {
         assert_eq!((a.area_rate.period_secs, a.area_rate.burst), (3, 7));
         for variable in ["AREA_RATE_PERIOD_SECS", "AREA_RATE_BURST"] {
             let c = with(&account_vars(), &[], &[(variable, "0")]);
-            assert!(matches!(off(&c), OffReason::Invalid { variable: v, .. } if *v == variable), "{variable}: {:?}", c.account);
+            assert!(matches!(off(&c), OffReason::Invalid { variable: v, .. } if *v == variable), "{variable}");
         }
     }
 }
