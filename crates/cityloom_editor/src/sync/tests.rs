@@ -2734,3 +2734,22 @@ fn a_tombstone_for_a_photo_this_device_does_not_hold_is_taken() {
     assert_eq!(server.tombstones(), 1);
     assert!(photo_entry(&laptop.storage, "p-1").is_some_and(|e| !e.pending && e.deleted));
 }
+
+/// A removal taken back where the bytes are already gone: the entry is forgotten and everything is pulled again, by the
+/// next page at the latest, so that the photo comes back.
+#[test]
+fn a_removal_taken_back_without_the_bytes_pulls_the_photo_again() {
+    let (server, _laptop, (phone, theirs)) = two_with_a_shot("first");
+    let mut stands = server.row("presentation", "current").and_then(|r| r.body).unwrap();
+    stands["title"] = json!("Rachel");
+    phone.storage.set_now(T0 + 3_000);
+    remove_shot_step(&phone.ports.storage);
+    theirs.remove("first:p-1", Box::new(|_| {}));
+    server.seed("presentation", "current", stands, &model::stamp(T0 + 4_000));
+    phone.vm.refresh();
+    assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted), "the removal is never sent");
+    let next = SyncVm::new(phone.ports.clone(), crate::i18n_for(Locale::En));
+    next.known(&ada());
+    assert_eq!(held(&*theirs, "first:p-1"), Some(shot("p-1")));
+    assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted && e.rev > 0));
+}

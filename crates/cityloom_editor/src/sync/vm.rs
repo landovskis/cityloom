@@ -491,6 +491,8 @@ enum Answer {
     Applied(Id, WorkRecord, bool),
     /// Whether it has a photo removed on the server that the presentation here names (`Run::settle_named`).
     Named { id: Id, rev: i64, tombstone: Option<WorkRecord>, has: bool },
+    /// Whether it has a photo whose waiting removal was taken back.
+    Withdrawn { id: Id, has: bool },
 }
 
 /// One pass: pull everything above the revision seen, merge it, push what waits.
@@ -682,7 +684,7 @@ impl Run {
 
     /// The server's presentation stands: a removal of a photo it names, made with the change that lost, is taken back
     /// before it is sent, and the photo's bytes are still here (`SyncDoc::removal_waits`).
-    fn spare_named_photos(&self, doc: &mut SyncDoc, presentation: &str) {
+    fn spare_named_photos(self: &Rc<Self>, doc: &mut SyncDoc, presentation: &str) {
         let (storage, project) = (&self.vm.ports.storage, split_key(presentation).0);
         let spared: Vec<Id> = doc
             .records
@@ -690,7 +692,11 @@ impl Run {
             .filter_map(|name| Id::from_name(name))
             .filter(|id| id.kind == Kind::Photo && split_key(&id.key).0 == project && doc.removal_waits(id) && local::named(storage, &id.key))
             .collect();
-        spared.iter().for_each(|id| doc.withdraw_removal(id));
+        for id in spared {
+            doc.withdraw_removal(&id);
+            // Withdrawn at once, so that it is not sent; whether the bytes are still here is the store's to say.
+            self.ask_photo(id, |id, has| Answer::Withdrawn { id, has });
+        }
     }
 
     /// Asks the photo store whether it has `id`; the answer is written into the document by `take_answers`.
@@ -748,6 +754,15 @@ impl Run {
                 Answer::Applied(id, remote, true) => self.adopt_photo(doc, id, &remote),
                 Answer::Applied(..) => self.photo_lost.set(true),
                 Answer::Named { id, rev, tombstone, has } => self.settle_named(doc, id, rev, tombstone, has),
+                // Nothing to keep: the photo is pulled again, with everything since it may be far below the revision.
+                Answer::Withdrawn { id, has: false } => {
+                    if doc.entry(&id).is_some_and(|e| !e.deleted) {
+                        doc.forget(&id);
+                        doc.rev = 0;
+                        self.photo_lost.set(true);
+                    }
+                }
+                Answer::Withdrawn { has: true, .. } => {}
             }
         }
     }
