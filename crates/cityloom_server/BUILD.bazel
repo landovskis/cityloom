@@ -81,10 +81,11 @@ cityloom_integration_tests(
     env_inherit = ["DATABASE_URL"],
     lib = ":lib",
     shared = ["tests/support/mod.rs"],
-    # One database test at a time, as under Cargo: each takes up to 20 of Postgres's 100 connections, and Bazel would
-    # run them all side by side. .bazelrc says that there is one `postgres` to take.
+    # One database test binary at a time, as under Cargo: each takes 20 connections or more of Postgres's 100, and Bazel
+    # would run them all side by side. .bazelrc says that there is one `postgres` to take.
     tags = ["resources:postgres:1"],
-    # These use no database. A new test is taken to use it until it is named here.
+    # These use no database. A new test is taken to use it until it is named here. Take a name off when that test starts
+    # to use one.
     untagged = [
         "areas",
         "data_mount",
