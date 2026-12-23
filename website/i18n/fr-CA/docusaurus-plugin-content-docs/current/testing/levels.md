@@ -106,8 +106,10 @@ just lanes-check data/metro-work/montreal/roads.osm.pbf
 ```
 
 La commande échoue lorsque les voies d’un chemin diffèrent et réunit en un groupe les chemins qui diffèrent de la même
-façon. Les rues dont les étiquettes se contredisent sur le nombre de voies sont comptées à part. Sans fichier, elle lit
-les données d’essai du dépôt, ce que `cargo test` fait aussi.
+façon. Les rues dont les étiquettes se contredisent sur le nombre de voies sont comptées à part. Les zones tampons
+peintes le long des voies cyclables (`cycleway:right:buffer`) sont laissées de côté : l’importateur les lit comme des
+zones tampons, osm2streets comme des voies fermées. Sans fichier, la commande lit les données d’essai du dépôt, ce que
+`cargo test` fait aussi.
 
 ## Tests du rapport et du PDF
 

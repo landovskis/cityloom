@@ -20,7 +20,7 @@ mod zone;
 
 pub use calming::{Calming, Kind as CalmingKind};
 pub use curb::{Instance, Use};
-pub use from_road::{class_of, legacy_pieces, one_way_bike_lanes, piece_lanes, pieces, refs};
+pub use from_road::{class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_lanes, pieces, refs};
 pub use green::{Green, GreenKind, TreeSize, sort_green};
 pub use segment::{SLOT_MIN, SLOTS, Segment, Variant, valid_window, window_mask};
 pub use source::{Deciding, PieceSource, ReadLane, ReadWay, Rewrite, RoadSide, deciding, piece_sources, rewrites};
