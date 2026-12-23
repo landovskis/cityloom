@@ -22,9 +22,10 @@ struct State {
     failed: Option<KeepFailure>,
 }
 
-/// How long a press or a keep waits before it stops saying the presentation is being made ready: a worker the browser
-/// killed never answers. A minute, because a keep downloads the page's code and the area's tiles, which takes tens of
-/// seconds on a slow connection.
+/// How long a keep waits before the line stops saying the presentation is being made ready and says what is kept: a
+/// request can hang, and another tab's keep holds the lock this one waits for. That is no failure, and the keep still
+/// counts when it answers. A minute, because a keep downloads the page's code and the area's tiles, which takes tens
+/// of seconds on a slow connection.
 const ANSWER_MS: u32 = 60_000;
 
 /// The files the presentation needs, or none where the tile index could not be had.
@@ -136,7 +137,7 @@ impl OfflineVm {
             ANSWER_MS,
             Box::new(move || {
                 if let Some(vm) = me.upgrade() {
-                    vm.give_up(pressed);
+                    vm.give_up();
                 }
             }),
         )));
@@ -182,8 +183,8 @@ impl OfflineVm {
     }
 
     /// Nothing answered in `ANSWER_MS`: stop saying it is being made, and ask what is kept.
-    fn give_up(&self, pressed: bool) {
-        self.fail(pressed.then_some(KeepFailure::Other));
+    fn give_up(&self) {
+        self.fail(None);
         self.look(false);
     }
 

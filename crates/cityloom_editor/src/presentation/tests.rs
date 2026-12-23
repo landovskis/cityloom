@@ -2968,7 +2968,10 @@ fn a_keep_that_is_never_answered_stops_saying_it_is_making() {
     t.scheduler.advance(59_999);
     assert!(vm.offline().making() && !vm.offline().failed());
     t.scheduler.advance(1);
-    assert!(!vm.offline().making() && vm.offline().failed());
+    assert!(!vm.offline().making() && !vm.offline().failed(), "a wait that ran out is no failure");
+    // the line says what a fresh check finds
+    answer_index(&fetcher);
+    assert_eq!(vm.offline().status_text(), "Not ready to run offline");
     // a keep that was only slow still counts when it answers
     t.offline.answer_keep(Ok(()));
     assert!(matches!(vm.readiness(), Readiness::Ready { .. }) && !vm.offline().failed());
@@ -2984,7 +2987,7 @@ fn a_status_that_is_never_answered_is_asked_again_after_the_wait() {
     t.offline.answer_keep(Ok(()));
     assert!(vm.offline().making(), "ready is what the worker says it holds");
     t.scheduler.advance(60_000);
-    assert!(!vm.offline().making() && vm.offline().failed());
+    assert!(!vm.offline().making() && !vm.offline().failed());
     // the first question and the one asked again
     assert!(t.offline.answer_status() && t.offline.answer_status());
     answer_index(&fetcher);
@@ -3137,7 +3140,7 @@ fn a_tile_index_that_arrives_after_giving_up_starts_no_keep() {
     t.scheduler.advance(60_000);
     answer_index(&fetcher);
     assert!(t.offline.asked().is_empty());
-    assert!(vm.offline().failed() && !vm.offline().making());
+    assert!(!vm.offline().failed() && !vm.offline().making());
 }
 
 #[test]
@@ -3209,4 +3212,16 @@ fn a_keep_nobody_pressed_for_without_the_tile_index_says_nothing() {
     fetcher.answer(Err("offline".into()));
     assert!(t.offline.asked().is_empty());
     assert!(!vm.offline().failed() && !vm.offline().making());
+}
+
+#[test]
+fn a_keep_given_up_on_that_then_reports_a_failure_says_so() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.scheduler.advance(60_000);
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err(KeepFailure::Quota));
+    assert_eq!(vm.offline().failure(), Some(KeepFailure::Quota));
 }
