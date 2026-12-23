@@ -630,10 +630,13 @@ fn layer(file: &str) -> Option<&'static str> {
     if !SLICES.contains(&slice) {
         return None;
     }
+    // the presenting page's view-model, beside the panel's `vm.rs`
+    if file == "presentation/present.rs" {
+        return Some(VIEW_MODEL);
+    }
     match rest.split('/').next()? {
         "model" | "model.rs" => Some(MODEL),
-        // the presenting page's view-model, beside the panel's `vm.rs`
-        "vm" | "vm.rs" | "present.rs" => Some(VIEW_MODEL),
+        "vm" | "vm.rs" => Some(VIEW_MODEL),
         _ => None,
     }
 }
@@ -758,6 +761,12 @@ mod tests {
         for (file, path) in yes {
             assert_eq!(refused(&[one(file, path)], allowed), Vec::<String>::new(), "{file} may use {path}");
         }
+    }
+
+    #[test]
+    fn the_present_view_model_is_one_file_of_one_slice() {
+        assert_eq!(layer("presentation/present.rs"), Some(VIEW_MODEL));
+        assert_eq!(layer("street/present.rs"), None, "a file of that name elsewhere is no view-model for it");
     }
 
     #[test]
