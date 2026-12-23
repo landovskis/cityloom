@@ -47,6 +47,7 @@ The files at the top level:
 | `web/vendor/`                             | `just build`          | MapLibre's script, worker and stylesheet, copied from `node_modules/`.                                                                                                             |
 | `web/data/metro/`, `web/data/metro-<id>/` | `just prepare <city>` | The network tiles (`<x>_<y>.json`) of Montréal, and of each other city, with their `index.json`.                                                                                   |
 | `data/`                                   | `just prepare <city>` | Each city's extract, its osmium work files in `metro-work/<id>/`, and its packed area archive, `<id>.citymodel` (Montréal's: Geofabrik's Quebec extract and `montreal.citymodel`). |
+| `data/quebec/`                            | `just places quebec`  | Quebec's list of places, `places.json`, and each place's roads in `cuts/`, which the server imports from and the deploy ships.                                                     |
 | `tests/e2e/fixtures/generated/`           | `just e2e-fixtures`   | The test fixtures made into network tiles.                                                                                                                                         |
 | `website/build/`                          | `just docs-build`     | This site, built.                                                                                                                                                                  |
 

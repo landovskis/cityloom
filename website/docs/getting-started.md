@@ -270,7 +270,9 @@ run `cityloom_server rehash`: a sign-in during the run could create a duplicate 
 it checked, how many it rehashed and how many were already on the new key.
 
 `just deploy` builds the wasm and the server for Linux (`x86_64-unknown-linux-musl`), refuses a server that holds the
-fake provider, publishes the cities' tiles as container images and uploads the rest of `web/` and the binary to Railway.
+fake provider, publishes the cities' tiles as container images and uploads the rest of `web/`, Quebec's places and the
+binary to Railway. The image reads those places from `CITYLOOM_PLACES=/app/places`; make them first with
+`just places quebec` (needs osmium-tool), which downloads Geofabrik's Quebec extract unless `data/` has it.
 It needs `just setup-deploy` (cargo-zigbuild and the musl target), zig (`brew install zig` or
 `python3 -m pip install ziglang`) and Docker. When the tiles have changed, log in first with an account that may write the
 packages of `landovskis`: `docker login ghcr.io`. `just check-no-fake` runs the same check on a

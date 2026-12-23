@@ -451,6 +451,25 @@
       "specs": ["archive"]
     },
     {
+      "id": "data.areas",
+      "en": "The streets of any listed place in Quebec are made when first asked for, and kept",
+      "fr-CA": "Les rues de tout lieu répertorié au Québec sont créées à la première demande, puis conservées",
+      "pages": [],
+      "owner": "crates/cityloom_server",
+      "code": [
+        "crates/cityloom_server/src/area.rs",
+        "crates/cityloom_server/src/area/**/*.rs",
+        "crates/cityloom_server/src/db/area.rs",
+        "crates/cityloom_server/src/api/area.rs",
+        "crates/cityloom_server/tests/area_api.rs",
+        "crates/cityloom_server/tests/area_db.rs",
+        "crates/citymodel_builder/src/places.rs",
+        "crates/citymodel_builder/src/region.rs",
+        "crates/citymodel_builder/tests/places.rs"
+      ],
+      "specs": []
+    },
+    {
       "id": "projects.list",
       "en": "The home page lists the person's projects; a project is made in a metropolitan area and opens on its map",
       "fr-CA": "La page d’accueil liste les projets de la personne; un projet se crée dans une région métropolitaine et s’ouvre sur sa carte",

@@ -428,18 +428,40 @@ jobs:
           path: |
             web/data/metro-vancouver
           key: tiles-vancouver-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/vancouver.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
-      - name: Prepare the cities whose tiles are not cached
+      # Quebec's places and the roads near each, from the extract Montréal is cut from: about 30 MB, kept the same way.
+      # Its key hashes what decides them: the places, region and tiles modules (the list and the cuts, the date
+      # of the data, the roads osmium keeps), the road test the places share with the importer (OFF_ROAD_HIGHWAYS in its
+      # module, Road::is_name in cityloom_model's road module), the region's config and every city's, whose grid says
+      # which places have no cut. The importer's other modules decide none of this: the server imports the cuts itself.
+      - id: places-quebec
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            data/quebec
+          key: places-quebec-${{ hashFiles('crates/citymodel_builder/src/places.rs', 'crates/citymodel_builder/src/region.rs', 'crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/importer/mod.rs', 'crates/cityloom_model/src/road.rs', 'regions/quebec.toml', 'cities/*.toml') }}
+      - name: Prepare the cities and places that are not cached
         env:
           CITIES: >-
             ${{ steps.tiles-montreal.outputs.cache-hit != 'true' && 'montreal' || '' }}
             ${{ steps.tiles-toronto.outputs.cache-hit != 'true' && 'toronto' || '' }}
             ${{ steps.tiles-vancouver.outputs.cache-hit != 'true' && 'vancouver' || '' }}
+          PLACES: ${{ steps.places-quebec.outputs.cache-hit != 'true' && 'quebec' || '' }}
         run: |
           # shellcheck disable=SC2086 # one argument per city
           set -- $CITIES
-          [ "$#" -gt 0 ] || exit 0
+          [ "$#" -gt 0 ] || [ -n "$PLACES" ] || exit 0
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends osmium-tool
+          # Before the cities, which delete the extracts, so that Montréal and Quebec share one download. When Montréal
+          # is not being prepared nothing else reads it: delete it, for the disk.
+          if [ -n "$PLACES" ]; then
+            just places "$PLACES"
+            rm -rf data/places-work
+            case " $* " in
+              *" montreal "*) ;;
+              *) rm -f data/*-latest.osm.pbf ;;
+            esac
+          fi
           # osmium keeps the area's roads; the importer then reads them whole (several GB of the runner's 16 GB) and
           # the network is cut into tiles. One city at a time, for the memory, and only its tiles are kept, for the disk.
           for city in "$@"; do

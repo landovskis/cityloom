@@ -18,13 +18,14 @@ just prepare montreal # the city of cities/montreal.toml: downloads its extract 
                      # the importer reads them once, the network is cut along the city's grid into JSON tiles), packs them into data/montreal.citymodel; all gitignored; --refresh, --extract <path>.
                      # No city lists the cities. A city is one file, cities/<id>.toml. A place no tile holds is "not covered": without tiles no place opens
 just pack montreal   # citymodel_builder pack only; `cargo run -p citymodel_builder --release -- tiles|pack <city>` runs one step (`fixture` and `import` turn one OSM file into a tile or a network)
+just places quebec   # the region of regions/quebec.toml: its list of places and each place's roads, in data/quebec, from Geofabrik's Quebec extract (needs osmium-tool); the server imports new areas from it (CITYLOOM_PLACES) and the deploy ships it
 just e2e-fixtures    # imports tests/e2e/fixtures/*.osm.pbf into tests/e2e/fixtures/generated/*.json (gitignored); the browser recipes run it first
 just test-scripts    # scripts/include/tests (the issue system's consistency test, the CI selector's, the factory's (its gates, guard, configuration and faults), the Architecture pages' and the feature list's); no CI job runs it (the factory's green gate does)
 just e2e-ui          # UI tier of the browser tests (tests/e2e/tiers.json): one page, network stubbed, static server only; no database, no archive; builds first
 just e2e-integration # integration tier: the real server and a Postgres (needs DATABASE_URL): account-server, share and sync specs; builds first
 just e2e-archive     # E2E tier: packs the e2e fixtures into target/e2e-archive and runs archive, delivery and serve specs, and the map and street specs again, against a fresh server that unpacks it (E2E_ARCHIVE=1); builds first; E2E_PORT moves the port
 just e2e             # builds wasm and server, then the three tiers; with arguments only those specs (`just e2e tests/street.spec.ts`), whatever their tier; the integration tier needs DATABASE_URL
-just deploy          # build and upload to Railway (needs the CLI logged in, `just prepare` tiles of every city of cities/, zig; musl build; refuses a fake-provider server): scripts/deploy-build.sh, scripts/deploy-tiles.sh (publishes the tiles as images; docker, and a GHCR login when they changed), then scripts/deploy-upload.sh
+just deploy          # build and upload to Railway (needs the CLI logged in, `just prepare` tiles of every city of cities/, `just places quebec`'s data/quebec, zig; musl build; refuses a fake-provider server): scripts/deploy-build.sh, scripts/deploy-tiles.sh (publishes the tiles as images; docker, and a GHCR login when they changed), then scripts/deploy-upload.sh
 just check           # everything
 just format          # rustfmt + Prettier; `just format-check` only checks, as CI does
 just serve           # server on http://127.0.0.1:8137/ (E2E_PORT moves it); without DATABASE_URL the account side answers 503

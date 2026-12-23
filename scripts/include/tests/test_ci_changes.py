@@ -1025,6 +1025,95 @@ class Pipelines(unittest.TestCase):
         self.assertIn('run: scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"', given[0])
         self.assertNotIn("RAILWAY", given[0])
 
+    def places_key(self) -> list[str]:
+        key = re.search(r"key: places-quebec-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
+        self.assertIsNotNone(key, "the places have no cache of their own")
+        return re.findall(r"'([^']*)'", key.group(1))
+
+    def test_the_places_cache_key_hashes_what_decides_the_places(self):
+        patterns = self.places_key()
+        for pattern in patterns:
+            with self.subTest(pattern):
+                self.assertTrue(list(ROOT.glob(pattern)), "matches no file")
+                self.assertTrue(ci_changes.served(pattern.replace("*", "x")))
+        for needed in ("crates/citymodel_builder/src/places.rs", "crates/citymodel_builder/src/region.rs",
+                       "crates/citymodel_builder/src/tiles.rs", "regions/quebec.toml", "cities/*.toml"):
+            self.assertIn(needed, patterns)
+        # The road test places.rs shares with the importer: the file that defines each half of it.
+        for definition in (r"const OFF_ROAD_HIGHWAYS\b", r"fn is_name\("):
+            with self.subTest(definition):
+                found = [p.relative_to(ROOT).as_posix() for p in ROOT.glob("crates/*/src/**/*.rs")
+                         if re.search(definition, p.read_text(encoding="utf-8"))]
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(found[0], patterns)
+
+    def test_what_the_places_are_made_with_is_hashed_or_known_to_decide_none(self):
+        # A module that places.rs or region.rs comes to use goes into the key, or here with why it changes no place.
+        hashed = {"places", "tiles", "importer"}
+        decides_no_place = {
+            "archive",  # checks the region's id
+            "city",  # reads cities/*.toml, which the key hashes
+            "commands",  # reads the extract's date
+            "metro_index",  # the shape of a grid; cities/*.toml gives its numbers
+            "prepare",  # downloads the extract
+            "progress",  # the display
+        }
+        used, model = set(), set()
+        for name in ("places.rs", "region.rs"):
+            text = (ROOT / "crates" / "citymodel_builder" / "src" / name).read_text(encoding="utf-8").split("#[cfg(test)]")[0]
+            used.update(re.findall(r"\bcrate::(\w+)", text))
+            for names in re.findall(r"\bcityloom_model::(\{[^}]*\}|\w+)", text):
+                model.update(re.findall(r"\w+", names))
+        self.assertEqual(used, hashed | decides_no_place)
+        self.assertEqual(model, {"Frame", "Road"}, "Road is hashed (road.rs); Frame is four numbers")
+
+    def test_the_places_are_cached_and_made_on_a_miss(self):
+        steps = self.steps(self.jobs("postsubmit.yml")["deploy-build"])
+        cached = [s for s in steps if s.startswith("id: places-quebec\n")]
+        self.assertEqual(len(cached), 1)
+        self.assertIn("actions/cache@", cached[0])
+        self.assertRegex(cached[0], r"path: \|\n +data/quebec\n")
+        made = [s for s in steps if "just places" in s]
+        self.assertEqual(len(made), 1)
+        self.assertIn("PLACES: ${{ steps.places-quebec.outputs.cache-hit != 'true' && 'quebec' || '' }}", made[0])
+
+    def prepared(self, cities: str, places: str) -> list[str]:
+        """What the step that prepares what was not cached does, run with stand-ins for what installs, makes and packs.
+        Each line is what was asked for, and whether the extract Montréal and Quebec are cut from was there; the last
+        ones are what it leaves in data/."""
+        step = next(s for s in self.steps(self.jobs("postsubmit.yml")["deploy-build"]) if "just places" in s)
+        script = "\n".join(line[10:] for line in step.split("run: |\n", 1)[1].splitlines())
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run.sh"
+            extract = "data/quebec-latest.osm.pbf"
+            # Each recipe leaves what the real one does: a download unless it is there, and its work files.
+            run.write_text(
+                f'''set -e
+log() {{ echo "$* $([ -f {extract} ] && echo kept || echo none)" >> log; }}
+sudo() {{ echo "$*" >> log; }}
+just() {{ log "$@"; mkdir -p data; [ "$1" != places ] || mkdir -p data/places-work data/quebec; [ "$2" = toronto ] || : > {extract}; }}
+{script}
+ls data >> log 2>/dev/null || :
+''',
+                encoding="utf-8",
+            )
+            done = subprocess.run(["bash", "run.sh"], cwd=tmp, env={"PATH": "/usr/bin:/bin", "CITIES": cities, "PLACES": places},
+                                  capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            log = Path(tmp) / "log"
+            return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+    def test_the_places_are_made_before_the_cities_delete_the_extract(self):
+        installed = ["apt-get update", "apt-get install --yes --no-install-recommends osmium-tool"]
+        # Montréal and Quebec share one download: the places leave it for Montréal, whose turn deletes it.
+        self.assertEqual(self.prepared("montreal toronto", "quebec"),
+                         [*installed, "places quebec none", "prepare montreal kept", "prepare toronto none", "quebec"])
+        # Montréal's tiles are cached: nothing else reads the extract, so it goes, for the disk, with the work files.
+        self.assertEqual(self.prepared("toronto", "quebec"), [*installed, "places quebec none", "prepare toronto none", "quebec"])
+        self.assertEqual(self.prepared("", "quebec"), [*installed, "places quebec none", "quebec"])
+        self.assertEqual(self.prepared("montreal", ""), [*installed, "prepare montreal none"])
+        self.assertEqual(self.prepared("  ", ""), [])
+
     def test_the_images_workflow_alone_writes_packages(self):
         # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
         images = self.text("images.yml")
