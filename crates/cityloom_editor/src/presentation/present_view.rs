@@ -8,7 +8,7 @@ use std::sync::Arc;
 use design_system_cityloom::{Notice, NoticeTone};
 use leptos::prelude::*;
 
-use crate::presentation::figure_svg::Label;
+use crate::presentation::figure_svg::{Label, labels, svg};
 use crate::presentation::keys::Go;
 use crate::presentation::model::Shown;
 use crate::presentation::present::{Drawing, Figures, Picture, PresentVm};
@@ -69,14 +69,16 @@ fn canvas(side: &'static str, label: impl Fn() -> String + Send + 'static, alt: 
 /// A figure with its label, and over its picture the names of the streets it draws. The names are hidden from a screen
 /// reader, which reads the picture as one image.
 fn figure_box(label: String, picture: Picture) -> impl IntoView {
-    let Picture { svg, ratio, labels } = picture;
+    let Picture { figure, alt } = picture;
+    let ratio = figure.width / figure.height;
+    let drawn = svg(&figure, &alt);
     view! {
         <figure class="present-box">
             <figcaption>{label}</figcaption>
             <div class="present-figure">
                 <div class="present-plan" style=format!("--ratio: {ratio}")>
-                    <div class="present-drawing" inner_html=svg></div>
-                    <div aria-hidden="true">{labels.into_iter().map(name_at).collect_view()}</div>
+                    <div class="present-drawing" inner_html=drawn></div>
+                    <div aria-hidden="true">{labels(&figure).into_iter().map(name_at).collect_view()}</div>
                 </div>
             </div>
         </figure>

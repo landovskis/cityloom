@@ -53,22 +53,6 @@ impl Screen for BrowserScreen {
             }
         }
     }
-
-    fn listen_left(&self, on: Box<dyn Fn()>) {
-        #[cfg(target_arch = "wasm32")]
-        {
-            let changed = Closure::<dyn Fn()>::new(move || {
-                if leptos::prelude::document().fullscreen_element().is_none() {
-                    on();
-                }
-            });
-            let _ = leptos::prelude::document().add_event_listener_with_callback("fullscreenchange", changed.as_ref().unchecked_ref());
-            // for the page's life
-            changed.forget();
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        drop(on);
-    }
 }
 
 struct BrowserStorage;

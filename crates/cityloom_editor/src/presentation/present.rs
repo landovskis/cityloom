@@ -13,7 +13,6 @@ use crate::city::model::{City, CityView};
 use crate::city::projection::Projection;
 use crate::junction::view::figure;
 use crate::map::vm::{Design, overlay, style};
-use crate::presentation::figure_svg::{Label, labels, svg};
 use crate::presentation::keys::Go;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
 use crate::presentation::store::PresentationStore;
@@ -23,7 +22,7 @@ use crate::shared::ports::{MapEvent, Mapper, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
-use crate::street::model::{CalmingKind, Editor, View};
+use crate::street::model::{CalmingKind, CalmingKindExt, Editor, View};
 use crate::street::view::drawing;
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
@@ -44,7 +43,7 @@ pub struct CanvasPort {
     pub size: Box<dyn Fn() -> [f64; 2]>,
 }
 
-/// What one canvas of a street step draws: the overlays the map draws, as GeoJSON.
+/// What one canvas draws on every street step: the city's overlays as the map draws them, as GeoJSON.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapData {
     pub places: String,
@@ -53,28 +52,19 @@ pub struct MapData {
     pub context: String,
 }
 
-/// A street step's two canvases and the box they frame (west, south, east, north, in degrees).
+/// The box a street step's canvases frame (west, south, east, north, in degrees).
 #[derive(Clone, Debug, PartialEq)]
 pub struct StepDrawing {
-    pub before: MapData,
-    pub after: MapData,
     pub frame: [f64; 4],
     /// What a screen reader is told each map draws, Before and After, where the street opens.
     pub alts: Option<[String; 2]>,
 }
 
-/// One of a step's 2.5D figures: its shapes as SVG, its width over its height, and the words to write over it.
+/// One of a step's 2.5D figures, and what a screen reader is told it shows.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Picture {
-    pub svg: String,
-    pub ratio: f32,
-    pub labels: Vec<Label>,
-}
-
-impl Picture {
-    fn new(figure: &Figure, alt: &str) -> Picture {
-        Picture { svg: svg(figure, alt), ratio: figure.width / figure.height, labels: labels(figure) }
-    }
+    pub figure: Figure,
+    pub alt: String,
 }
 
 /// A step's two 2.5D figures: a junction's, or a street's where no map can be drawn.
@@ -87,15 +77,15 @@ pub struct Figures {
 /// What a street's map draws, as far as words tell two designs apart: each stretch's pieces in order and the raised
 /// elements along the street.
 #[derive(PartialEq)]
-struct Seen {
+pub(super) struct Seen {
     /// The stretch's name where the street has more than one, and its pieces.
-    stretches: Vec<(Option<Said>, Vec<SeenPiece>)>,
+    pub(super) stretches: Vec<(Option<Said>, Vec<SeenPiece>)>,
     /// Where each raised element starts and ends, what it is and the side a chicane starts on.
-    raised: Vec<(i32, i32, CalmingKind, Option<Side>, Said)>,
+    pub(super) raised: Vec<(i32, i32, CalmingKind, Option<Side>)>,
 }
 
 #[derive(PartialEq)]
-struct SeenPiece {
+pub(super) struct SeenPiece {
     kind: usize,
     width_mm: i32,
     /// Not said, but two pieces that differ by these are not the same.
@@ -117,27 +107,42 @@ impl Seen {
             let pieces = view.segments.iter().map(|s| SeenPiece { kind: s.kind, width_mm: s.width_mm, direction: s.direction, tram: s.tram }).collect();
             stretches.push((several.then(|| view.zones.zones[zone].label.clone()), pieces));
         }
-        let raised = whole.calming.iter().map(|c| (c.from_mm, c.length_mm, c.kind, c.first, c.name.clone())).collect();
+        let raised = whole.calming.iter().map(|c| (c.from_mm, c.length_mm, c.kind, c.first)).collect();
         Seen { stretches, raised }
     }
 
-    /// "{ name }, seen from above: { pieces }." A list is put together from `say`'s words, having no message of its own.
-    fn said(&self, name: &Said, say: impl Fn(&Said) -> String) -> Said {
+    /// "{ name }, seen from above: { pieces }." A list is put together from `say`'s words, two at a time.
+    pub(super) fn said(&self, name: &Said, say: impl Fn(&Said) -> String) -> Said {
+        let joined = |key, items: Vec<String>| {
+            items.into_iter().reduce(|first, next| say(&Said::new(key).with("first", Arg::Text(first)).with("next", Arg::Text(next)))).unwrap_or_default()
+        };
         let stretch = |(label, pieces): &(Option<Said>, Vec<SeenPiece>)| {
             let piece =
                 |p: &SeenPiece| say(&Said::new("presentation-map-piece").with("kind", Arg::KindLower(KINDS[p.kind].id)).with("width", Arg::Length(p.width_mm)));
-            let pieces = pieces.iter().map(piece).collect::<Vec<_>>().join(", ");
+            let pieces = joined("presentation-map-list", pieces.iter().map(piece).collect());
             match label {
                 Some(label) => say(&Said::new("presentation-map-stretch").with("stretch", Arg::Text(say(label))).with("pieces", Arg::Text(pieces))),
                 None => pieces,
             }
         };
-        let mut pieces = self.stretches.iter().map(stretch).collect::<Vec<_>>().join("; ");
-        for (.., raised) in &self.raised {
-            pieces = format!("{pieces}, {}", say(raised).to_lowercase());
-        }
+        let stretches = joined("presentation-map-stretches", self.stretches.iter().map(stretch).collect());
+        let raised = self.raised.iter().map(|(.., kind, _)| say(&Said::new("presentation-map-raised").with("kind", Arg::MsgLower(kind.name_key()))));
+        let pieces = joined("presentation-map-list", (!stretches.is_empty()).then_some(stretches).into_iter().chain(raised).collect());
         Said::new("presentation-map-alt").with("name", Arg::Text(say(name))).with("pieces", Arg::Text(pieces))
     }
+}
+
+/// The overlays of the city as it is and as After, the same on every street step.
+pub struct CityMaps {
+    pub before: MapData,
+    pub after: MapData,
+}
+
+/// What the maps of the street steps are made from, read from the city once.
+struct CityDrawn {
+    maps: CityMaps,
+    /// Each place's box, by the id the map gives it.
+    boxes: Vec<(String, [f64; 4])>,
 }
 
 /// The Before and After of the step that is up, where it is a place.
@@ -199,8 +204,8 @@ pub struct PresentVm {
     screens: Vec<Shown>,
     /// The key that says why the kept presentation is not the one shown, where it cannot be read.
     unreadable: Option<&'static str>,
-    /// The city as it is and as After, made when the first street step is drawn.
-    views: OnceCell<(CityView, CityView)>,
+    /// The city's overlays as it is and as After, made when the first street step is drawn or the canvases come.
+    drawn: OnceCell<CityDrawn>,
     /// The photos found on this device, by id.
     photos: RefCell<HashMap<String, Arc<Photo>>>,
     photos_read: ArcRwSignal<u32>,
@@ -213,7 +218,6 @@ pub struct PresentVm {
     no_webgl: ArcRwSignal<bool>,
     at: ArcRwSignal<usize>,
     started: ArcRwSignal<bool>,
-    fullscreen_left: ArcRwSignal<bool>,
 }
 
 impl PresentVm {
@@ -245,7 +249,7 @@ impl PresentVm {
             presentation,
             screens,
             unreadable,
-            views: OnceCell::new(),
+            drawn: OnceCell::new(),
             photos: RefCell::default(),
             photos_read: ArcRwSignal::new(0),
             drawings: RefCell::default(),
@@ -254,14 +258,7 @@ impl PresentVm {
             no_webgl: ArcRwSignal::new(false),
             at: ArcRwSignal::new(0),
             started: ArcRwSignal::new(false),
-            fullscreen_left: ArcRwSignal::new(false),
         });
-        let me = Rc::downgrade(&vm);
-        vm.ports.screen.listen_left(Box::new(move || {
-            if let Some(vm) = me.upgrade() {
-                vm.on_fullscreen_left();
-            }
-        }));
         vm.read_photos(Rc::downgrade(&vm));
         vm
     }
@@ -410,15 +407,9 @@ impl PresentVm {
         self.started.get()
     }
 
-    /// Whether full screen ended since the start, so that the page offers its own way out; tracked.
-    pub fn fullscreen_left(&self) -> bool {
-        self.fullscreen_left.get()
-    }
-
     /// Fills the screen and goes to the first place (the closing where there is none). Called from a press.
     pub fn start(&self) {
         self.ports.screen.enter_fullscreen();
-        self.fullscreen_left.set(false);
         self.started.set(true);
         self.move_to(1);
     }
@@ -439,17 +430,12 @@ impl PresentVm {
         }
     }
 
-    /// The page no longer fills the screen. The presentation goes on in its window.
-    pub fn on_fullscreen_left(&self) {
-        self.fullscreen_left.set(true);
-    }
-
     fn move_to(&self, to: usize) {
         let to = to.min(self.count() - 1);
         if to != self.at.get_untracked() {
             self.at.set(to);
             self.ports.announcer.say(&self.title_of(self.screens[to]));
-            self.draw_canvases();
+            self.fit_canvases();
         }
     }
 
@@ -481,12 +467,35 @@ impl PresentVm {
         self.flat.borrow_mut().entry(at).or_insert_with(|| self.make_street_figures(uid).map(Rc::new)).clone()
     }
 
+    /// What both canvases draw on every street step.
+    pub fn city_maps(&self) -> &CityMaps {
+        &self.drawn().maps
+    }
+
+    fn drawn(&self) -> &CityDrawn {
+        self.drawn.get_or_init(|| {
+            let before = self.city.view(self.region);
+            let after = self.city.view_after(self.region, self.presentation.after.as_deref());
+            let context = overlay::context(&self.context);
+            let data = |view: &CityView, design| MapData {
+                // a presentation marks no conflict with a rule
+                places: overlay::places(view, &self.projection, &BTreeSet::new()),
+                pieces: overlay::pieces(view, &self.projection, design),
+                calming: overlay::calming(view, &self.projection, design),
+                context: context.clone(),
+            };
+            let maps = CityMaps { before: data(&before, Design::Before), after: data(&after, Design::After) };
+            CityDrawn { maps, boxes: overlay::place_boxes(&before, &self.projection) }
+        })
+    }
+
     /// Whether the browser could start no map (no WebGL); tracked.
     pub fn no_webgl(&self) -> bool {
         self.no_webgl.get()
     }
 
-    /// Takes the page's two canvases, Before and After, draws the step that is up on them and listens to them.
+    /// Takes the page's two canvases, Before and After, listens to them, gives them the city's streets and frames the
+    /// step that is up.
     pub fn mount_canvases(self: &Rc<Self>, before: CanvasPort, after: CanvasPort) {
         let canvases = Rc::new([before, after].map(|port| Canvas { port, fitted: Cell::default() }));
         *self.canvases.borrow_mut() = Some(canvases.clone());
@@ -498,28 +507,48 @@ impl PresentVm {
                 }
             }));
         }
-        self.draw_canvases();
+        self.send_city(&canvases);
+        self.fit_canvases();
     }
 
     fn canvases(&self) -> Option<Rc<[Canvas; 2]>> {
         self.canvases.borrow().clone()
     }
 
-    /// Sends the street step that is up to both canvases; any other step is none of theirs.
-    fn draw_canvases(&self) {
-        let Some(canvases) = self.canvases() else { return };
-        let Some(drawing) = self.drawing_at(self.at.get_untracked()) else { return };
-        let Drawing::Street(street) = &*drawing else { return };
-        // the lines' widths on the ground are a matter of the latitude
-        let lat = (street.frame[1] + street.frame[3]) / 2.0;
-        for (canvas, data) in canvases.iter().zip([&street.before, &street.after]) {
+    /// Sends both canvases the city's streets, once: they are the same on every step. A presentation that shows no
+    /// street sends nothing.
+    fn send_city(&self, canvases: &[Canvas; 2]) {
+        let Some(frame) = self.screens.iter().find_map(|screen| match screen {
+            Shown::Place { uid: Place::Street(uid), .. } => self.frame_of(*uid),
+            _ => None,
+        }) else {
+            return;
+        };
+        // the lines' widths on the ground are a matter of the latitude, which the places of one city share
+        let lat = (frame[1] + frame[3]) / 2.0;
+        let maps = self.city_maps();
+        for (canvas, data) in canvases.iter().zip([&maps.before, &maps.after]) {
             let mapper = &canvas.port.mapper;
             mapper.set_context(&style::context_layers(), &data.context);
             mapper.set_places(&style::layers(lat), &data.places);
             mapper.set_pieces(&style::piece_layers(lat), &data.pieces);
             mapper.set_calming(&style::calming_layers(), &data.calming);
+        }
+    }
+
+    /// Frames the street step that is up on both canvases; any other step is none of theirs.
+    fn fit_canvases(&self) {
+        let Some(canvases) = self.canvases() else { return };
+        let Some(drawing) = self.drawing_at(self.at.get_untracked()) else { return };
+        let Drawing::Street(street) = &*drawing else { return };
+        for canvas in canvases.iter() {
             self.fit(canvas, street);
         }
+    }
+
+    fn frame_of(&self, uid: u32) -> Option<[f64; 4]> {
+        let id = format!("s-{uid}");
+        self.drawn().boxes.iter().find(|(place, _)| *place == id).map(|(_, frame)| *frame)
     }
 
     fn fit(&self, canvas: &Canvas, street: &StepDrawing) {
@@ -560,19 +589,8 @@ impl PresentVm {
     }
 
     fn street_drawing(&self, uid: u32) -> Option<StepDrawing> {
-        let (before, after) = self.views.get_or_init(|| (self.city.view(self.region), self.city.view_after(self.region, self.presentation.after.as_deref())));
-        let id = format!("s-{uid}");
-        let (_, frame) = overlay::place_boxes(before, &self.projection).into_iter().find(|(place, _)| *place == id)?;
-        let context = overlay::context(&self.context);
-        let data = |view: &CityView, design| MapData {
-            // a presentation marks no conflict with a rule
-            places: overlay::places(view, &self.projection, &BTreeSet::new()),
-            pieces: overlay::pieces(view, &self.projection, design),
-            calming: overlay::calming(view, &self.projection, design),
-            context: context.clone(),
-        };
-        let alts = self.map_words(uid);
-        Some(StepDrawing { before: data(before, Design::Before), after: data(after, Design::After), frame, alts })
+        let frame = self.frame_of(uid)?;
+        Some(StepDrawing { frame, alts: self.map_words(uid) })
     }
 
     /// The street's editors as it is today and with the chosen scenario, where it has it.
@@ -599,7 +617,7 @@ impl PresentVm {
         let (before, after) = (before.view(), after.view());
         let (before_figure, after_figure) = drawing::figures(&before, &after, &self.i18n, FIGURE_W, FIGURE_H);
         let alt = |v: &View| drawing::alt(v, &self.i18n, Units::default());
-        Some(Figures { before: Picture::new(&before_figure, &alt(&before)), after: Picture::new(&after_figure, &alt(&after)) })
+        Some(Figures { before: Picture { figure: before_figure, alt: alt(&before) }, after: Picture { figure: after_figure, alt: alt(&after) } })
     }
 
     fn junction_drawing(&self, uid: u32) -> Option<Figures> {
@@ -607,7 +625,7 @@ impl PresentVm {
         let after = self.city.junction_editor_in(uid, self.region, self.junction_scenario(uid))?.view();
         // the present page has no choice of units: metres, as a page starts
         let (before_figure, after_figure) = figure::figures(&before, &after, &self.i18n, Units::default(), FIGURE_W, FIGURE_H);
-        let picture = |drawn, view| Picture::new(drawn, &figure::alt(view, &self.i18n));
-        Some(Figures { before: picture(&before_figure, &before), after: picture(&after_figure, &after) })
+        let picture = |figure, view| Picture { figure, alt: figure::alt(view, &self.i18n) };
+        Some(Figures { before: picture(before_figure, &before), after: picture(after_figure, &after) })
     }
 }

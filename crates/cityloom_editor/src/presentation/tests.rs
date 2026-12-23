@@ -3,10 +3,11 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use serde_json::json;
 
+use super::figure_svg::{labels, svg};
 use super::keys::Go;
 use super::model::*;
 use super::photos::*;
-use super::present::{CanvasPort, Drawing, FRAME_PAD, MapData, PresentVm, STEP_MIN_ZOOM, StepDrawing, page_language};
+use super::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, STEP_MIN_ZOOM, Seen, StepDrawing, page_language};
 use super::present_view::PresentView;
 use super::store::{DAMAGED_KEY, PRESENTATION_KEY, PresentationStore, RECORD};
 use super::view::PresentationView;
@@ -25,6 +26,7 @@ use crate::shared::said::Said;
 use crate::shared::scoped::ScopedStorage;
 use crate::shared::testing::{count, html};
 use crate::shared::units::Units;
+use crate::street::model::CalmingKind;
 use crate::sync::model::{Id, Kind, open};
 
 fn with_places(places: &[&str]) -> Presentation {
@@ -1829,15 +1831,16 @@ fn a_street_step_frames_its_box_and_after_draws_the_scenario() {
     );
     vm.start();
     let Some(Drawing::Street(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a street step draws a street") };
+    let maps = vm.city_maps();
     let (before, after) = (city.view(0), city.view_after(0, Some("Wider")));
-    assert_eq!(drawing.before.pieces, overlay::pieces(&before, &projection(), Design::Before));
-    assert_eq!(drawing.after.pieces, overlay::pieces(&after, &projection(), Design::After));
-    assert_ne!(drawing.after.pieces, overlay::pieces(&before, &projection(), Design::After), "the scenario is what differs");
-    assert_eq!(drawing.before.places, overlay::places(&before, &projection(), &Default::default()));
-    assert_eq!(drawing.after.places, overlay::places(&after, &projection(), &Default::default()));
-    assert_eq!(drawing.before.calming, overlay::calming(&before, &projection(), Design::Before));
-    assert_eq!(drawing.after.calming, overlay::calming(&after, &projection(), Design::After));
-    assert_eq!((drawing.before.context, drawing.after.context), (overlay::context(&lines), overlay::context(&lines)));
+    assert_eq!(maps.before.pieces, overlay::pieces(&before, &projection(), Design::Before));
+    assert_eq!(maps.after.pieces, overlay::pieces(&after, &projection(), Design::After));
+    assert_ne!(maps.after.pieces, overlay::pieces(&before, &projection(), Design::After), "the scenario is what differs");
+    assert_eq!(maps.before.places, overlay::places(&before, &projection(), &Default::default()));
+    assert_eq!(maps.after.places, overlay::places(&after, &projection(), &Default::default()));
+    assert_eq!(maps.before.calming, overlay::calming(&before, &projection(), Design::Before));
+    assert_eq!(maps.after.calming, overlay::calming(&after, &projection(), Design::After));
+    assert_eq!((maps.before.context.clone(), maps.after.context.clone()), (overlay::context(&lines), overlay::context(&lines)));
     let boxed = overlay::place_boxes(&before, &projection()).into_iter().find(|(id, _)| id == "s-1").unwrap().1;
     assert_eq!(drawing.frame, boxed);
     assert_eq!(words(&vm, &vm.after_label()), "After · Wider");
@@ -1855,6 +1858,11 @@ fn a_place_without_the_scenario_is_labelled_as_it_is_now() {
     assert_eq!(words(&vm, &vm.after_label()), "After · the design as it is now");
 }
 
+/// A figure as the view draws it.
+fn drawn_svg(picture: &Picture) -> String {
+    svg(&picture.figure, &picture.alt)
+}
+
 #[test]
 fn a_junction_step_draws_two_figures() {
     let (vm, _t) = presenting();
@@ -1863,7 +1871,7 @@ fn a_junction_step_draws_two_figures() {
     vm.go(Go::Next);
     assert!(matches!(vm.shown(), Shown::Place { index: 2, uid: Place::Junction(_) }));
     let Some(Drawing::Junction(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a junction step draws figures") };
-    for svg in [&drawing.before.svg, &drawing.after.svg] {
+    for svg in [&drawing.before, &drawing.after].map(drawn_svg) {
         assert!(svg.starts_with("<svg ") && svg.ends_with("</svg>"), "{svg}");
         assert!(svg.contains("<polygon "), "{svg}");
         assert!(svg.contains("role=\"img\" aria-label=\""), "{svg}");
@@ -1887,7 +1895,7 @@ fn a_junction_steps_after_draws_its_scenario() {
     let vm = present(&t, store.open());
     vm.start();
     let Some(Drawing::Junction(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a junction step draws figures") };
-    assert_ne!(drawing.before.svg, drawing.after.svg);
+    assert_ne!(drawn_svg(&drawing.before), drawn_svg(&drawing.after));
     assert_eq!(words(&vm, &vm.after_label()), "After · Wider");
 }
 
@@ -1913,18 +1921,6 @@ fn next_on_the_unstarted_title_starts() {
 }
 
 #[test]
-fn the_browser_ending_full_screen_is_known() {
-    let (vm, t) = presenting();
-    vm.start();
-    assert!(!vm.fullscreen_left());
-    t.screen.leave();
-    assert!(vm.fullscreen_left());
-    assert_eq!(vm.at(), 1, "the presentation goes on in the window");
-    vm.start();
-    assert!(!vm.fullscreen_left());
-}
-
-#[test]
 fn a_steps_photos_are_those_on_this_device_with_their_descriptions() {
     let t = test_ports_full();
     let (city, streets, _) = presented_city(&t);
@@ -1947,6 +1943,16 @@ fn a_word_of_a_figure_is_placed_by_its_middle_as_shares_of_the_figure() {
     let middle = 90.0 + crate::shared::flat::text_width("ab", 10.0) / 2.0;
     assert!((labels[0].left - middle / 2.0).abs() < 1e-3 && (labels[0].top - 50.0).abs() < 1e-3, "{labels:?}");
     assert_eq!((labels[1].left, labels[1].top), (0.0, 100.0), "never outside");
+}
+
+#[test]
+fn a_map_s_words_join_their_list_with_the_language_s_own_marks() {
+    let table = (0, 4_000, CalmingKind::Table, None);
+    // a street with no stretch left to draw, only a raised element: no separator leads the list
+    let seen = Seen { stretches: Vec::new(), raised: vec![table] };
+    let (vm, _t) = presenting();
+    let said = seen.said(&Said::new("presentation-closing-heading"), |said| vm.say(said));
+    assert_eq!(vm.say(&said), "Our request, seen from above: raised table.");
 }
 
 #[test]
@@ -2047,11 +2053,10 @@ fn the_title_step_offers_start_and_leave() {
 
 #[test]
 fn leave_is_always_there_whatever_became_of_full_screen() {
-    let (vm, t) = presenting();
+    let (vm, _t) = presenting();
     vm.start();
-    // a refusal is never reported: started, and nothing said
+    // a refusal is never reported, and neither is the browser ending full screen: the button is there whatever
     assert!(drawn_page(&vm).contains("id=\"present-leave\""));
-    t.screen.leave();
     vm.go(Go::Last);
     let page = drawn_page(&vm);
     assert!(tag_of(&page, "present-leave").starts_with("<button") && !page.contains("id=\"present-start\""), "{page}");
@@ -2080,10 +2085,11 @@ fn a_junction_step_has_two_figures() {
     assert_eq!(count(&page, "<text"), 0, "{page}");
     let Some(Drawing::Junction(figures)) = vm.drawing().as_deref().cloned() else { panic!("a junction step") };
     for picture in [&figures.before, &figures.after] {
-        assert_eq!(picture.labels.len(), 4, "{:?}", picture.labels);
-        for (at, label) in picture.labels.iter().enumerate() {
+        let names = labels(&picture.figure);
+        assert_eq!(names.len(), 4, "{names:?}");
+        for (at, label) in names.iter().enumerate() {
             assert!((0.0..=100.0).contains(&label.left) && (0.0..=100.0).contains(&label.top), "{label:?}");
-            assert!(picture.labels[..at].iter().all(|o| (o.left, o.top) != (label.left, label.top)), "one place each");
+            assert!(names[..at].iter().all(|o| (o.left, o.top) != (label.left, label.top)), "one place each");
             // centred on its place, and moved in only by what would stick out of the picture
             let style = format!(
                 "left: {l:.2}%; top: {t:.2}%; transform: translate(clamp(-{l:.2}cqw, -50%, {r:.2}cqw - 100%), clamp(-{t:.2}cqh, -50%, {b:.2}cqh - 100%))",
@@ -2094,7 +2100,7 @@ fn a_junction_step_has_two_figures() {
             );
             assert!(page.contains(&style) && page.contains(&format!(">{}</span>", label.text)), "{style}: {page}");
         }
-        assert!(page.contains(&format!("--ratio: {}", picture.ratio)), "{page}");
+        assert!(page.contains(&format!("--ratio: {}", picture.figure.width / picture.figure.height)), "{page}");
     }
     assert_eq!(count(&page, "class=\"present-label\""), 8, "{page}");
     assert!(maps_tag(&page).contains("present-off"), "{page}");
@@ -2327,22 +2333,47 @@ fn fitted(calls: &[MapCall]) -> Vec<[f64; 4]> {
 #[test]
 fn each_street_step_is_sent_to_its_canvases_once() {
     let (vm, _t) = presenting();
+    // the city's streets are the same on every step: sent as the canvases come, not as a step is up
     let maps = canvases(&vm);
-    assert!(maps.before.take().is_empty(), "nothing to draw on the title");
-    vm.start();
-    let Some(drawing) = vm.drawing() else { panic!("a street step") };
-    let Drawing::Street(street) = &*drawing else { panic!("a street step") };
-    for (map, data) in [(&maps.before, &street.before), (&maps.after, &street.after)] {
+    let city = vm.city_maps();
+    for (map, data) in [(&maps.before, &city.before), (&maps.after, &city.after)] {
         let calls = map.take();
         assert!(calls.iter().any(|c| matches!(c, MapCall::Context { data: sent, .. } if *sent == data.context)), "{calls:?}");
         assert!(calls.iter().any(|c| matches!(c, MapCall::Places { data: sent, .. } if *sent == data.places)), "{calls:?}");
         assert_eq!((map.pieces().1, map.calming().1), (data.pieces.clone(), data.calming.clone()));
-        assert_eq!(fitted(&calls), [street.framed([600.0 - 2.0 * FRAME_PAD, 400.0 - 2.0 * FRAME_PAD])]);
+        assert!(fitted(&calls).is_empty(), "nothing to frame on the title");
     }
+    let framed = |vm: &PresentVm| {
+        let Some(Drawing::Street(street)) = vm.drawing().as_deref().cloned() else { panic!("a street step") };
+        street.framed([600.0 - 2.0 * FRAME_PAD, 400.0 - 2.0 * FRAME_PAD])
+    };
+    let only_fitted = |vm: &PresentVm| {
+        for map in [&maps.before, &maps.after] {
+            let calls = map.take();
+            assert_eq!((calls.len(), fitted(&calls)), (1, vec![framed(vm)]), "{calls:?}");
+            assert_eq!((map.pieces_sent(), map.calming_sent()), (1, 1));
+        }
+    };
+    vm.start();
+    only_fitted(&vm);
     vm.go(Go::Next);
-    assert_eq!(maps.before.take().len(), 3, "the next street");
-    vm.go(Go::Next);
-    assert!(maps.before.take().is_empty(), "a junction is no map's");
+    only_fitted(&vm);
+    vm.go(Go::Previous);
+    only_fitted(&vm);
+    vm.go(Go::Last);
+    assert!(maps.before.take().is_empty(), "the closing is no map's");
+}
+
+#[test]
+fn a_presentation_with_no_street_sends_the_maps_nothing() {
+    let t = test_ports_full();
+    let (city, _, junction) = presented_city(&t);
+    keep_presented(&t, &[&junction]);
+    let vm = present(&t, city);
+    let maps = canvases(&vm);
+    vm.start();
+    assert!(maps.before.take().is_empty());
+    assert_eq!(maps.after.pieces_sent(), 0);
 }
 
 #[test]
@@ -2373,7 +2404,7 @@ fn a_canvas_that_changes_size_is_fitted_again_and_no_other_move_fits_it() {
 
 #[test]
 fn a_long_street_is_framed_no_farther_than_its_pieces_show_and_a_short_one_as_it_is() {
-    let frame = |bounds| StepDrawing { before: MapData::default(), after: MapData::default(), frame: bounds, alts: None };
+    let frame = |bounds| StepDrawing { frame: bounds, alts: None };
     let size = [600.0, 400.0];
     let short = [-73.5980, 45.5260, -73.5975, 45.5262];
     assert_eq!(frame(short).framed(size), short);
@@ -2403,8 +2434,8 @@ fn a_street_s_figures_are_today_s_and_the_scenario_s() {
     assert!(vm.street_figures().is_none(), "none on the title");
     vm.start();
     let figures = vm.street_figures().unwrap();
-    assert!(figures.before.svg.starts_with("<svg ") && figures.after.svg.contains("<polygon "));
-    assert_ne!(figures.before.svg, figures.after.svg, "Wider");
+    assert!(drawn_svg(&figures.before).starts_with("<svg ") && drawn_svg(&figures.after).contains("<polygon "));
+    assert_ne!(drawn_svg(&figures.before), drawn_svg(&figures.after), "Wider");
     assert!(Rc::ptr_eq(&figures, &vm.street_figures().unwrap()));
     to_junction(&vm);
     vm.go(Go::Last);

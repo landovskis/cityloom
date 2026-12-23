@@ -77,8 +77,6 @@ pub trait Screen {
     fn enter_fullscreen(&self);
     /// Gives the screen back; nothing where the page does not fill it.
     fn exit_fullscreen(&self);
-    /// Calls `on` each time the page stops filling the screen, whoever ended it (the browser takes Escape itself).
-    fn listen_left(&self, on: Box<dyn Fn()>);
 }
 
 /// Opens another page of the site.
@@ -1175,21 +1173,16 @@ impl Navigator for RecordingNavigator {
     }
 }
 
-/// A screen that records what was asked of it; `leave` is the browser ending fullscreen.
+/// A screen that records what was asked of it.
 #[derive(Default)]
 pub struct FakeScreen {
     calls: RefCell<Vec<&'static str>>,
-    left: RefCell<Vec<Box<dyn Fn()>>>,
 }
 
 impl FakeScreen {
     /// What was asked (`enter`, `exit`) since this was last called.
     pub fn take(&self) -> Vec<&'static str> {
         std::mem::take(&mut *self.calls.borrow_mut())
-    }
-
-    pub fn leave(&self) {
-        self.left.borrow().iter().for_each(|on| on());
     }
 }
 
@@ -1199,9 +1192,6 @@ impl Screen for FakeScreen {
     }
     fn exit_fullscreen(&self) {
         self.calls.borrow_mut().push("exit");
-    }
-    fn listen_left(&self, on: Box<dyn Fn()>) {
-        self.left.borrow_mut().push(on);
     }
 }
 
