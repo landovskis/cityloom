@@ -14,10 +14,9 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
     ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
-    integration   true when the integration tier runs (the server and a Postgres)
-    integration_specs   its Playwright arguments ("" runs every spec of the tier)
+    integration   the same for the integration tier (the server and a Postgres)
     e2e        true when the E2E tier runs (`just e2e-archive`: the unpacked archive and the delivery specs)
-    e2e_specs  its Playwright arguments
+    e2e_specs  its Playwright arguments ("" runs every spec of the tier)
     deploy     push only: true when a file the site is built from (DEPLOY_INPUTS) changed since --base, which
                postsubmit.yml sets to the last deployed commit; also true when that base is not known or not behind HEAD.
                A Rust file whose only change is inside #[cfg(test)] items is not a change (outside_tests); one it
@@ -550,7 +549,6 @@ def main() -> int:
         "browser": str(s.browser).lower(),
         "ui": str(s.ui).lower(),
         "integration": str(s.integration).lower(),
-        "integration_specs": s.spec_args("integration"),
         "e2e": str(s.e2e).lower(),
         "e2e_specs": s.spec_args("e2e"),
     }

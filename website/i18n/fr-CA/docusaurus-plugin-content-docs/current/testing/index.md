@@ -46,7 +46,7 @@ flowchart LR
   host --> unitjob["Unit tests<br/>prévérification et postvérification"]
   wasm --> wasmjob["Wasm type-check<br/>prévérification et postvérification"]
   ui --> uijob["UI tests<br/>prévérification : les tests de base; postvérification : tous, en 6 partitions"]
-  integration --> integrationjob["Integration tests<br/>prévérification et postvérification"]
+  integration --> integrationjob["Integration tests<br/>prévérification : les tests de base; postvérification : tous"]
   e2e --> e2ejob["E2E tests<br/>postvérification seulement"]
 ```
 
@@ -191,7 +191,7 @@ ne couvre, ce palier et le numéro de son billet.
 
 ### Autres limites et risques
 
-- Le niveau de bout en bout, et tout test de l’interface qui n’est pas marqué `@smoke`, ne s’exécutent que dans le flux
+- Le niveau de bout en bout, et tout test de l’interface ou d’intégration qui n’est pas marqué `@smoke`, ne s’exécutent que dans le flux
   de postvérification, après la fusion.
 - La construction de la documentation ne fait pas partie de la vérification `CI`.
 - Seul Chromium est testé : chaque projet Playwright est Desktop Chrome, et `just setup` n’installe que Chromium.

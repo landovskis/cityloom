@@ -46,7 +46,7 @@ flowchart LR
   host --> unitjob["Unit tests<br/>presubmit and postsubmit"]
   wasm --> wasmjob["Wasm type-check<br/>presubmit and postsubmit"]
   ui --> uijob["UI tests<br/>presubmit: the smoke tests; postsubmit: all, in 6 shards"]
-  integration --> integrationjob["Integration tests<br/>presubmit and postsubmit"]
+  integration --> integrationjob["Integration tests<br/>presubmit: the smoke tests; postsubmit: all"]
   e2e --> e2ejob["E2E tests<br/>postsubmit only"]
 ```
 
@@ -180,7 +180,7 @@ of the gap's issue.
 
 ### Other limits and risks
 
-- The E2E tier, and every UI test not tagged `@smoke`, run only in postsubmit, after the merge.
+- The E2E tier, and every UI or integration test not tagged `@smoke`, run only in postsubmit, after the merge.
 - The documentation build is not part of the `CI` check.
 - Only Chromium is tested: every Playwright project is Desktop Chrome, and `just setup` installs only Chromium.
 - In CI a failed browser test is retried once, so a flaky test can pass.

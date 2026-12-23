@@ -25,11 +25,12 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
   A page's own files in `web/` run that page's group and `@cross`, the cross-page specs. What every page loads
   (`app.css`, `boot.js`, `city.js`), the server and `crates/citymodel_builder/**`, which makes the fixtures' tiles, run
   every spec.
-- Each chosen spec runs in its tier, and a tier with no chosen spec does not run. There is no E2E job. The
-  integration tier runs its chosen specs. The UI tier runs its smoke tests, whichever of its specs were chosen: the
-  tests tagged `@smoke`, at most 20, over two Playwright shards. Presubmit is kept under 5 minutes, and the whole tier
-  takes 50 minutes of test time. Every other UI test, a new one included, first runs in CI after the merge, in
-  postsubmit, and the deploy waits for it. Run a changed UI spec before pushing: `just e2e tests/<name>.spec.ts`.
+- Each chosen spec runs in its tier, and a tier with no chosen spec does not run. There is no E2E job. The UI
+  and integration tiers run their smoke tests, whichever of their specs were chosen: the tests tagged `@smoke`, at most
+  20 for the UI tier, over two Playwright shards, and 3 for the integration tier. Presubmit is kept under 5 minutes, and
+  the UI tier alone takes 50 minutes of test time. Every other test of the two tiers, a new one included, first runs in
+  CI after the merge, in postsubmit, and the deploy waits for it. Run a changed spec before pushing:
+  `just e2e tests/<name>.spec.ts`.
 
 The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
