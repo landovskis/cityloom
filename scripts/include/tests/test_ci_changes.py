@@ -251,10 +251,50 @@ class Crates(unittest.TestCase):
     def test_the_server_alone_runs_alone(self):
         s = pick("crates/cityloom_server/src/app.rs")
         self.assertEqual(s.crates, ["cityloom_server"])
-        self.assertEqual(s.rust_args, "-p cityloom_server")
+        self.assertEqual(s.rust_parts, [{"name": "others", "args": "-p cityloom_server"}])
         self.assertTrue(s.server_release)
         self.assertFalse(s.wasm, "the server is not built for the browser")
         self.assertEqual(s.wasm_args, "")
+
+    # The editor's tests take as long as all the others, so they are a part of their own.
+    EVERY_CRATE = [{"name": "editor", "args": "-p cityloom_editor"}, {"name": "others", "args": "--workspace --exclude cityloom_editor"}]
+
+    def test_the_parts_hold_each_selected_crate_once(self):
+        s = pick("crates/cityloom_report/src/lib.rs")
+        self.assertEqual([p["name"] for p in s.rust_parts], ["editor", "others"])
+        named = " ".join(p["args"] for p in s.rust_parts).replace("-p ", "").split()
+        self.assertEqual(sorted(named), s.crates)
+        self.assertEqual(s.rust_parts[0]["args"], "-p cityloom_editor")
+
+    def test_no_crate_is_no_part(self):
+        self.assertEqual(pick("tests/e2e/tests/street.spec.ts").rust_parts, [])
+        self.assertEqual(pick("website/docs/a.md").rust_parts, [])
+
+    def test_cargo_is_told_which_of_two_crates_of_one_name(self):
+        # The design system has a crate called cityloom_ui too, and `cargo test -p cityloom_ui` is then an error.
+        s = pick("crates/cityloom_ui/src/radio.rs")
+        self.assertIn("cityloom_ui", s.crates)
+        for args in (s.rust_parts[-1]["args"], s.wasm_args):
+            self.assertRegex(args, r"-p cityloom_ui@\d+\.\d+\.\d+( |$)")
+
+    def test_every_crate_is_named_so_that_the_lock_has_one(self):
+        lock = re.findall(r'(?m)^name = "(.+)"\nversion = "(.+)"$', (ROOT / "Cargo.lock").read_text(encoding="utf-8"))
+        for crate in ci_changes.crate_dependents():
+            with self.subTest(crate):
+                name, _, version = ci_changes.crate_spec(crate).partition("@")
+                self.assertEqual(len([1 for n, v in lock if n == name and version in ("", v)]), 1)
+
+    def test_a_crate_is_named_with_its_version_only_when_it_has_to_be(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(ci_changes.crate_spec("a", root), "a", "nothing to read")
+            (root / "crates" / "a").mkdir(parents=True)
+            (root / "crates" / "a" / "Cargo.toml").write_text('[package]\nname = "a"\nversion = "1.2.3"\n', encoding="utf-8")
+            one = '[[package]]\nname = "a"\nversion = "1.2.3"\n\n[[package]]\nname = "ab"\nversion = "1.0.0"\n'
+            (root / "Cargo.lock").write_text(one, encoding="utf-8")
+            self.assertEqual(ci_changes.crate_spec("a", root), "a")
+            (root / "Cargo.lock").write_text(one + '\n[[package]]\nname = "a"\nversion = "4.0.0"\n', encoding="utf-8")
+            self.assertEqual(ci_changes.crate_spec("a", root), "a@1.2.3")
 
     def test_the_wasm_check_leaves_out_what_the_browser_does_not_load(self):
         s = pick("crates/cityloom_report/src/lib.rs")
@@ -296,7 +336,7 @@ class Crates(unittest.TestCase):
             with self.subTest(f):
                 s = pick(f)
                 self.assertIsNone(s.crates)
-                self.assertEqual((s.rust_args, s.wasm_args), ("", ""))
+                self.assertEqual((s.rust_parts, s.wasm_args), (self.EVERY_CRATE, ""))
                 self.assertTrue(s.rust and s.wasm and s.server_release)
 
     def test_a_file_among_changed_crates_does_not_narrow_a_wider_change(self):
@@ -318,9 +358,10 @@ class Crates(unittest.TestCase):
         self.assertLessEqual(set(ci_changes.NOT_WASM), crates)
 
     def test_the_server_feature_is_only_asked_when_the_server_is_tested(self):
-        # `cargo test -p other --features cityloom_server/test-provider` is an error: the recipe adds it for the server alone.
+        # `cargo test -p other --features cityloom_server/test-provider` is an error: the recipe adds it when it is given the
+        # server, by name or in the workspace.
         just = (ROOT / "justfile").read_text(encoding="utf-8")
-        self.assertRegex(just, r'\*"-p cityloom_server "\*\) exec cargo test \{\{crates\}\} --features cityloom_server/test-provider')
+        self.assertRegex(just, r'\*"-p cityloom_server "\* \| \*" --workspace "\*\) exec cargo test \{\{crates\}\} --features cityloom_server/test-provider')
         self.assertRegex(just, r"\*\) exec cargo test \{\{crates\}\} ;;")
 
 
@@ -598,7 +639,8 @@ class Pipelines(unittest.TestCase):
         self.assertRegex(jobs["deploy"], r"needs: deploy-build\n")
         # A job-level condition such as always() would run the upload past a failed or skipped build.
         self.assertNotRegex(jobs["deploy"], r"(?m)^    if:")
-        checks = set(jobs) - {"ci", "deploy-build", "deploy"}
+        # The job that fills presubmit's cache checks nothing, so the deploy does not wait for it.
+        checks = set(jobs) - {"ci", "deploy-build", "deploy", "presubmit-cache"}
         needed = re.search(r"needs: \[([^\]]*)\]", jobs["ci"])
         self.assertIsNotNone(needed)
         self.assertEqual(checks, {n.strip() for n in needed.group(1).split(",")})
@@ -763,7 +805,7 @@ class Pipelines(unittest.TestCase):
         jobs = self.jobs("presubmit.yml")
         self.assertIn("rust == 'true'", jobs["test"])
         self.assertIn("just test-host $CRATES", jobs["test"])
-        self.assertIn("rust_args", jobs["test"])
+        self.assertIn("part: ${{ fromJSON(needs.changes.outputs.rust_parts) }}", jobs["test"])
         self.assertIn("wasm == 'true'", jobs["wasm"])
         self.assertIn("just test-wasm $CRATES", jobs["wasm"])
         self.assertIn("server_release == 'true'", jobs["server-release"])
@@ -772,13 +814,56 @@ class Pipelines(unittest.TestCase):
         self.assertNotIn("scripts", jobs)
         self.assertNotIn("scripts", jobs["ci"])
         outputs = self.text("presubmit.yml").split("steps:")[0]
-        for name in ("rust", "rust_args", "wasm", "wasm_args", "server_release"):
+        for name in ("rust", "rust_parts", "wasm", "wasm_args", "server_release"):
             self.assertIn(f"{name}: ${{{{ steps.select.outputs.{name} }}}}", outputs)
 
     def test_main_runs_every_crate(self):
         post = self.text("postsubmit.yml")
-        self.assertNotIn("$CRATES", post)
-        self.assertNotIn("rust_args", post)
+        self.assertNotIn("rust_parts", post)
+        found = re.findall(r"- \{ name: (\w+), args: ([^}]*) \}", self.jobs("postsubmit.yml")["test"])
+        self.assertEqual([{"name": n, "args": a.strip()} for n, a in found], ci_changes.Selection(all=True).rust_parts)
+
+    def test_a_pull_request_finds_the_cache_main_saved_for_its_unit_tests(self):
+        # The cache's key holds the job's id, `key` and RUSTFLAGS: were one of them another on main, every pull request
+        # would compile every dependency.
+        pre, post = (self.jobs(w)["test"] for w in ("presubmit.yml", "postsubmit.yml"))
+        for line in ("key: ${{ matrix.part.name }}", "RUSTFLAGS: -D warnings --cfg erase_components", "CRATES: ${{ matrix.part.args }}", "fail-fast: false"):
+            with self.subTest(line):
+                self.assertIn(line, pre)
+                self.assertIn(line, post)
+
+    def test_a_pull_request_builds_the_site_without_what_only_the_release_needs(self):
+        # Link-time optimisation and the smallest compressed copies are about a third of the build, which the browser tests wait for.
+        pre, post = (self.jobs(w)["build"] for w in ("presubmit.yml", "postsubmit.yml"))
+        self.assertIn('CARGO_PROFILE_RELEASE_LTO: "off"', pre)
+        self.assertIn("- run: ./scripts/build.sh\n", pre)
+        self.assertNotIn("run: just build\n", pre)
+        # Compressed all the same: the server compresses a file that has no copy at each request, which takes the tests'
+        # server seconds for the module, and the pages are then not ready when a test starts.
+        self.assertIn("- run: node scripts/precompress.mjs --quick web/pkg web/vendor\n", pre)
+        # Main tests the build that is deployed.
+        self.assertNotIn("CARGO_PROFILE_RELEASE", post)
+        self.assertIn("- run: just build\n", post)
+        for quick in ("justfile", "scripts/deploy-build.sh"):
+            self.assertNotIn("--quick", (ROOT / quick).read_text(encoding="utf-8"), quick)
+        for other in ("deploy-build", "server-release"):
+            self.assertNotIn("CARGO_PROFILE_RELEASE", self.jobs("postsubmit.yml")[other])
+
+    def test_main_saves_the_cache_of_the_pull_requests_browser_build(self):
+        # The key holds `shared-key` and each CARGO and RUST variable: were one another here, every pull request would
+        # compile every dependency.
+        pre, fill = self.jobs("presubmit.yml")["build"], self.jobs("postsubmit.yml")["presubmit-cache"]
+        for line in ("shared-key: presubmit-browser-build\n", 'CARGO_PROFILE_RELEASE_LTO: "off"\n'):
+            with self.subTest(line):
+                self.assertIn(line, pre)
+                self.assertIn(line, fill)
+        commands = [re.findall(r"run: (.+)", job) for job in (pre, fill)]
+        self.assertEqual(*commands)
+        # With the cache there already, it is neither fetched nor built again.
+        self.assertIn("lookup-only: true\n", fill)
+        self.assertNotIn("lookup-only", pre)
+        after = fill.split("rust-cache@", 1)[1]
+        self.assertEqual(after.count("run: "), after.count("if: steps.cache.outputs.cache-hit != 'true'\n"))
 
     def test_the_e2e_tier_runs_only_after_the_merge(self):
         # The E2E tier (an archive packed and served, the real server's headers) is the slowest to set up and proves what
@@ -844,6 +929,7 @@ class Pipelines(unittest.TestCase):
             "ui": "e2e",
             "integration": "e2e",
             "e2e": "e2e",
+            "presubmit-cache": "e2e",
         },
         "docs.yml": {"build": "docs"},
     }

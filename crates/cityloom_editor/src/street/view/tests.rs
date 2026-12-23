@@ -2074,7 +2074,7 @@ fn the_plan_point_is_one_tab_stop_with_slider_semantics() {
 fn the_plan_shows_the_ends_and_a_notice_when_the_zones_were_drawn_elsewhere() {
     let s = zoned_street(&[0, 10_000, 30_000], Some(40_000), Locale::En);
     let h = plan_html(&s);
-    assert!(h.contains("role=\"status\" class=\"plan-notice\"><!></p>"), "an empty live region, to be filled: {h}");
+    assert!(h.contains("role=\"status\" class=\"plan-notice\"></p>"), "an empty live region, to be filled: {h}");
     let at = h.find("class=\"plan-ends\"").expect("the ends");
     let ends = &h[h[..at].rfind('<').unwrap()..];
     assert!(ends[..ends.find('>').unwrap()].contains("aria-hidden=\"true\""), "said by the slider instead: {ends}");

@@ -5,6 +5,10 @@
 // smaller is not kept, and the copies of a file that is gone are removed.
 //
 //   node scripts/precompress.mjs web/pkg web/vendor
+//   node scripts/precompress.mjs --quick web/pkg web/vendor
+//
+// `--quick` takes the fastest level of both, half a second for all of them instead of half a minute, for presubmit's browser
+// tests. Without any copy the server would compress the module at each request.
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import { readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,8 +23,12 @@ function* files(dir) {
   }
 }
 
+const args = process.argv.slice(2);
+const quick = args[0] === "--quick";
+const [brotli, gzip] = quick ? [1, 1] : [11, 9];
+
 let kept = 0;
-for (const dir of process.argv.slice(2)) {
+for (const dir of quick ? args.slice(1) : args) {
   const all = [...files(dir)];
   const present = new Set(all);
   for (const path of all) {
@@ -30,9 +38,9 @@ for (const dir of process.argv.slice(2)) {
     const raw = readFileSync(path);
     const copies = {
       br: brotliCompressSync(raw, {
-        params: { [constants.BROTLI_PARAM_QUALITY]: 11, [constants.BROTLI_PARAM_SIZE_HINT]: raw.length, [constants.BROTLI_PARAM_LGWIN]: 24 },
+        params: { [constants.BROTLI_PARAM_QUALITY]: brotli, [constants.BROTLI_PARAM_SIZE_HINT]: raw.length, [constants.BROTLI_PARAM_LGWIN]: 24 },
       }),
-      gz: gzipSync(raw, { level: 9 }),
+      gz: gzipSync(raw, { level: gzip }),
     };
     for (const [extension, bytes] of Object.entries(copies)) {
       const target = `${path}.${extension}`;

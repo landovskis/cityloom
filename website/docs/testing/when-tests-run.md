@@ -35,6 +35,17 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
 The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
 
+Unit tests is two jobs that run at once, in presubmit and in postsubmit: the editor's tests, and every other crate's. CI
+builds them with Leptos's `--cfg erase_components`, which compiles the editor's tests in a third of the time. The site is
+built without it, and so are the tests that `just test` and the SonarCloud analysis run. Leptos then puts more empty
+comments (`<!>`) in the HTML, so the tests' `html` helper removes them.
+
+Presubmit builds the site for the browser tests without link-time optimisation and compresses it at the fastest level,
+which saves about a third of that job. Postsubmit builds it as it is deployed and runs every browser test on that build. A fault
+that only the optimised build has is therefore found after the merge, before the deploy. The postsubmit job "Cache for
+presubmit's browser build" saves the compiled dependencies that presubmit reuses. It does nothing when they are already
+saved, and the deploy does not wait for it.
+
 Neither presubmit nor postsubmit runs the script tests (`just test-scripts`). A pull request that breaks one, such as the
 selector's, the issue system's, the feature list's or the Architecture pages' tests, is not stopped by `CI`, and nothing
 in CI catches it later. They still run on the factory's pull requests (its green gate runs them before the pull request

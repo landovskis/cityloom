@@ -1445,6 +1445,14 @@ class TestsGate(unittest.TestCase):
         self.assertEqual((self.repo / "crates/m/src/street.rs").read_text(), PRODUCT.replace("    #[test]\n    fn keeps() {}\n", NEW_TEST))
         self.assertFalse(gate.Gate(self.repo).note_path().exists())
 
+    def test_the_faults_builds_name_a_crate_as_cargo_needs_it(self):
+        # Two packages of one name need the version too (ci_changes.crate_spec, which test_ci_changes.py tests).
+        runner = self.runner(self.tests_commit())
+        with mock.patch.object(gate, "crate_spec", lambda crate, root: f"{crate}@{Path(root).name}"):
+            self.gate(runner).tests(self.base, self.spec)
+        named = {c[c.index("-p") + 1] for c in runner.commands if c[:2] == ("cargo", "test") and "-p" in c}
+        self.assertEqual(named, {f"m@{self.repo.name}"})
+
     def test_a_new_test_that_catches_nothing_fails(self):
         head = self.tests_commit()
         runner = self.runner(head, outcomes={"tests::word_is_two": lambda repo: "ok"})

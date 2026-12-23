@@ -11,7 +11,8 @@ const selectFirstPiece = async (page: Page) => {
 };
 
 const chooseFrench = async (page: Page) => {
-  await page.locator("#account-btn").click();
+  // The header's menus open only once the page has marked them (`bind_menus`): a press before that does nothing.
+  await page.locator(".menu-button[data-menu] > #account-btn").click();
   await page.locator('[data-lang="fr-CA"]').click();
   await expect(page.locator("html")).toHaveAttribute("lang", "fr-CA");
 };
