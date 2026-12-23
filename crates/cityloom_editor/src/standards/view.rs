@@ -169,7 +169,7 @@ fn edit_form(vm: Vm, f: FormView) -> impl IntoView {
         let input_id = format!("standards-{}", slug(field));
         let label = Signal::derive(move || vm.with_value(|v| figure_label(&v.i18n(), v.units(), field)));
         let hint = Signal::derive(move || vm.with_value(|v| say(&v.i18n(), v.units(), &hint)));
-        let inputmode = if field.measure() == Measure::Speed { "numeric" } else { "decimal" };
+        let inputmode = if matches!(field.measure(), Measure::Length | Measure::Area | Measure::Pace) { "decimal" } else { "numeric" };
         let k = Group::ALL.iter().position(|&g| g == l.group).unwrap_or(0);
         by_group[k].push(
             view! {
@@ -324,6 +324,15 @@ fn slug(field: Field) -> &'static str {
         Field::IslandBike => "island-bike",
         Field::StopJunctionClear => "stop-junction-clear",
         Field::TransitionSpeed => "transition-speed",
+        Field::CrossingStage => "crossing-stage",
+        Field::RefugeIsland => "refuge-island",
+        Field::TurnSpeed => "turn-speed",
+        Field::RaisedTurnSpeed => "raised-turn-speed",
+        Field::CornerSidewalk => "corner-sidewalk",
+        Field::WalkSpeed => "walk-speed",
+        Field::MaxCycle => "max-cycle",
+        Field::SignalArms => "signal-arms",
+        Field::TurboSkew => "turbo-skew",
     }
 }
 

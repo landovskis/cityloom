@@ -7,7 +7,7 @@ use std::rc::Rc;
 use leptos::prelude::*;
 
 use crate::shared::catalogue::{KINDS, StreetClass, class_key, kind_index};
-use crate::shared::i18n::{Args, I18n};
+use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::ports::Ports;
 use crate::shared::ports::Storage;
 use crate::shared::said::{Arg, Said};
@@ -90,6 +90,16 @@ pub struct FormView {
 
 /// The menu's value for the project's copy of a profile kept elsewhere (the view's `#standards-in-force`).
 pub const FOREIGN: &str = "foreign";
+
+/// A one-value figure of `s` as its field shows it, in the page's units.
+fn shown(s: &Standards, field: Field, units: Units, locale: Locale) -> String {
+    let value = s.figure(field).unwrap_or(0);
+    match field.measure() {
+        Measure::Length | Measure::Pace => units.fixed_in(value as i32, 2, locale),
+        Measure::Area => units.area_fixed_in(value, 2, locale),
+        Measure::Speed | Measure::Seconds | Measure::Count | Measure::Angle => value.to_string(),
+    }
+}
 
 pub struct StandardsVm {
     /// The page's ports: their storage is scoped to the page's project, whose profile a choice sets (CLM-113), or the
@@ -322,21 +332,17 @@ impl StandardsVm {
         let (units, locale) = (self.units(), self.i18n.locale());
         let s = &profile.standards;
         let builtin = |field: Field| {
-            let value = field.builtin().unwrap_or(0);
-            match field.measure() {
-                Measure::Length => Said::new("standards-builtin-hint").with("value", Arg::Length(value as i32)),
-                Measure::Speed => Said::new("standards-builtin-hint-speed").with("value", Arg::Num(value)),
-                Measure::Area => Said::new("standards-builtin-hint").with("value", Arg::Area(value)),
-            }
+            let measure = field.measure();
+            let key = match measure {
+                Measure::Length | Measure::Area | Measure::Count => "standards-builtin-hint",
+                Measure::Speed => "standards-builtin-hint-speed",
+                Measure::Pace => "standards-builtin-hint-pace",
+                Measure::Seconds => "standards-builtin-hint-seconds",
+                Measure::Angle => "standards-builtin-hint-angle",
+            };
+            Said::new(key).with("value", measure.arg(field.builtin().unwrap_or(0)))
         };
-        let shown = |field: Field| {
-            let value = s.figure(field).unwrap_or(0);
-            match field.measure() {
-                Measure::Length => units.fixed_in(value as i32, 2, locale),
-                Measure::Speed => value.to_string(),
-                Measure::Area => units.area_fixed_in(value, 2, locale),
-            }
-        };
+        let shown = |field: Field| shown(s, field, units, locale);
         FormView {
             id: profile.id.clone(),
             name: profile.name.clone(),
@@ -609,8 +615,12 @@ impl StandardsVm {
         for (field, typed) in Field::FORM.iter().zip(&form.lengths) {
             let value = match field.measure() {
                 Measure::Length => parse_length_mm(typed, units).map(i64::from),
-                Measure::Speed => parse_number(typed).filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u16::MAX)).map(|n| n as i64),
+                Measure::Speed | Measure::Seconds | Measure::Count | Measure::Angle => {
+                    parse_number(typed).filter(|n| n.fract() == 0.0 && *n >= 0.0 && *n <= f64::from(u16::MAX)).map(|n| n as i64)
+                }
                 Measure::Area => parse_area_mm2(typed, units),
+                // `1,2 m/s` as `1,2`: the length walked in a second.
+                Measure::Pace => parse_length_mm(typed.trim().trim_end_matches("/s"), units).map(i64::from),
             };
             s.set_figure(*field, value.ok_or(Refusal::NotANumber)?);
         }

@@ -613,9 +613,9 @@ fn the_edit_form_has_one_group_per_family_of_checks() {
     }
     assert_eq!(
         groups.iter().map(|g| legend(g)).collect::<Vec<_>>(),
-        ["Street", "Curbside", "Transit stops", "Traffic calming", "Trees and planting", "Transitions between zones"]
+        ["Street", "Curbside", "Transit stops", "Traffic calming", "Trees and planting", "Transitions between zones", "Junctions"]
     );
-    let inputs: [&[&str]; 6] = [
+    let inputs: [&[&str]; 7] = [
         &["access-lane", "speeds"],
         &["crossing-clearance", "door-buffer", "patio-walk"],
         &["stop-min", "boarding", "shelter-depth", "island-bike", "stop-junction-clear"],
@@ -633,11 +633,12 @@ fn the_edit_form_has_one_group_per_family_of_checks() {
         ],
         &["clear-path", "sightline", "bioswale-min", "tree-spacing-s", "tree-spacing-m", "tree-spacing-l", "tree-soil-s", "tree-soil-m", "tree-soil-l"],
         &["transition-speed"],
+        &["crossing-stage", "refuge-island", "turn-speed", "raised-turn-speed", "corner-sidewalk", "walk-speed", "max-cycle", "signal-arms", "turbo-skew"],
     ];
     for (k, slugs) in inputs.iter().enumerate() {
         for slug in *slugs {
             let id = format!("id=\"standards-{slug}\"");
-            assert_eq!(groups.iter().map(|g| count(g, &id)).collect::<Vec<_>>(), (0..6).map(|j| usize::from(j == k)).collect::<Vec<_>>(), "{slug}");
+            assert_eq!(groups.iter().map(|g| count(g, &id)).collect::<Vec<_>>(), (0..7).map(|j| usize::from(j == k)).collect::<Vec<_>>(), "{slug}");
         }
     }
     for class in crate::shared::catalogue::StreetClass::ALL {
@@ -649,6 +650,45 @@ fn the_edit_form_has_one_group_per_family_of_checks() {
     assert!(speed.contains("Highest speed limit for a raised table (km/h)") && speed.contains("Built-in: 50 km/h"), "{speed}");
     let soil = field_words(&h, "tree-soil-s");
     assert!(soil.contains("Soil area for a small tree (m²)") && soil.contains("Built-in: 2.25 m²"), "{soil}");
+    for (slug, label, hint) in [
+        ("crossing-stage", "Longest crossing in one go (m)", "Built-in: 15.0 m"),
+        ("turn-speed", "Fastest turn beside a crossing (km/h)", "Built-in: 20 km/h"),
+        ("walk-speed", "Walking speed across a street (m/s)", "Built-in: 1.0 m/s"),
+        ("max-cycle", "Longest signal cycle (s)", "Built-in: 120 s"),
+        ("signal-arms", "Most streets at a signal", "Built-in: 4"),
+        ("turbo-skew", "Off-square angle a turbo roundabout warns of (°)", "Built-in: 10°"),
+    ] {
+        let said = field_words(&h, slug).replace('\u{a0}', " ");
+        assert!(said.contains(label) && said.contains(hint), "{slug}: {said}");
+    }
+}
+
+#[test]
+fn the_junction_figures_are_typed_in_their_units_and_saved() {
+    let t = setup();
+    assert!(t.vm.create("X"));
+    let id = t.vm.rows()[0].id.clone();
+    let shown = |t: &T, field: Field| t.vm.form().unwrap().lengths[at(field)].value.clone();
+    let before = [Field::WalkSpeed, Field::MaxCycle, Field::SignalArms, Field::TurboSkew].map(|f| shown(&t, f));
+    assert_eq!(before, ["1.00", "120", "4", "10"]);
+    let mut f = form(&t.vm, &id);
+    for (field, typed) in [(Field::WalkSpeed, "0.8 m/s"), (Field::MaxCycle, "90"), (Field::SignalArms, "5"), (Field::TurboSkew, "8")] {
+        f.lengths[at(field)] = typed.into();
+    }
+    assert!(t.vm.save(&id, &f), "{:?}", t.vm.error());
+    let st = kept(&t, &id);
+    assert_eq!([Field::WalkSpeed, Field::MaxCycle, Field::SignalArms, Field::TurboSkew].map(|f| st.figure(f)), [Some(800), Some(90), Some(5), Some(8)]);
+    let mut f = form(&t.vm, &id);
+    f.lengths[at(Field::MaxCycle)] = "90.5".into();
+    assert!(!t.vm.save(&id, &f), "a whole number of seconds");
+    assert_eq!(t.vm.error().as_deref(), Some("That is not a number."));
+    let feet = setup_in(Locale::En, Units::Feet);
+    assert!(feet.vm.create("Y"));
+    let id = feet.vm.rows()[0].id.clone();
+    let mut f = form(&feet.vm, &id);
+    f.lengths[at(Field::WalkSpeed)] = "4 ft/s".into();
+    assert!(feet.vm.save(&id, &f), "{:?}", feet.vm.error());
+    assert_eq!(kept(&feet, &id).figure(Field::WalkSpeed), Some(1_219));
 }
 
 #[test]
@@ -662,6 +702,17 @@ fn the_groups_and_new_figures_are_worded_in_french() {
     let ramp = field_words(&h, "ramp");
     assert!(ramp.contains("Rampe d’un plateau surélevé (m)"), "{ramp}");
     assert!(ramp.contains("De base\u{a0}: 1,2\u{a0}m"), "{ramp}");
+    assert_eq!(legends.last().map(String::as_str), Some("Jonctions"));
+    for (slug, label, hint) in [
+        ("crossing-stage", "Plus longue traversée d’un seul coup (m)", "De base\u{a0}: 15,0\u{a0}m"),
+        ("walk-speed", "Vitesse de marche pour traverser une rue (m/s)", "De base\u{a0}: 1,0\u{a0}m/s"),
+        ("max-cycle", "Cycle de feux le plus long (s)", "De base\u{a0}: 120\u{a0}s"),
+        ("signal-arms", "Nombre maximal de rues à des feux", "De base\u{a0}: 4"),
+        ("turbo-skew", "Écart à l’équerre signalé à un giratoire turbo (°)", "De base\u{a0}: 10°"),
+    ] {
+        let said = field_words(&h, slug);
+        assert!(said.contains(label) && said.contains(hint), "{slug}: {said}");
+    }
 }
 
 // ---- the profiles that come with CityLoom (CLM-112) ----
