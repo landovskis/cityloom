@@ -5,6 +5,9 @@
 use std::collections::HashSet;
 
 use crate::place::tiles;
+use crate::shared::offline::site_path;
+use crate::shared::ports::Kept;
+use crate::sync::model::stamp;
 
 /// What `web/present.html` loads under `/v/<build>/`, itself or through what it loads (a test holds the list to the
 /// sources). The names are the uncompressed ones: the server picks a `.br` or `.gz` copy by what the browser takes.
@@ -57,52 +60,20 @@ pub fn files_to_keep(build: &str, tiles_dir: &str, tiles: &[String], glyph_range
     files
 }
 
-/// An address as a path from the site's root, with no leading slash, no query and no percent-encoding: what the
-/// worker lists (`https://…/glyphs/Noto%20Sans%20Regular/0-255.pbf`) as `files_to_keep` names it.
-pub fn site_path(url: &str) -> String {
-    let url = url.split(['?', '#']).next().unwrap_or_default();
-    let path = match url.split_once("://") {
-        Some((_, rest)) => rest.split_once('/').map_or("", |(_, path)| path),
-        None => url.trim_start_matches('/'),
-    };
-    percent_decoded(path)
-}
-
-/// `text` with each `%xx` as its byte; a `%` that begins no escape stays. (`place::decode` reads a query, where `+` is
-/// a space, which in a path it is not.)
-fn percent_decoded(text: &str) -> String {
-    let bytes = text.as_bytes();
-    let hex = |at: usize| bytes.get(at).and_then(|&b| (b as char).to_digit(16));
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while at < bytes.len() {
-        match (bytes[at], hex(at + 1), hex(at + 2)) {
-            (b'%', Some(high), Some(low)) => {
-                out.push((high * 16 + low) as u8);
-                at += 3;
-            }
-            (byte, ..) => {
-                out.push(byte);
-                at += 1;
-            }
-        }
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// Whether `kept_files`, addresses as the worker lists them, hold every file `wanted`.
 pub fn holds(kept_files: &[String], wanted: &[String]) -> bool {
     let kept: HashSet<String> = kept_files.iter().map(|url| site_path(url)).collect();
     wanted.iter().all(|file| kept.contains(file))
 }
 
-/// Whether `kept_files`, kept for `kept_build` (none where nothing is kept) at `at`, hold every file `wanted` by
-/// `build`.
-pub fn readiness(kept_build: Option<&str>, build: &str, kept_files: &[String], wanted: &[String], at: &str) -> Readiness {
-    match kept_build {
-        None => Readiness::NotReady,
-        Some(kept) if kept != build => Readiness::OutOfDate,
-        Some(_) if holds(kept_files, wanted) => Readiness::Ready { at: at.to_string() },
-        Some(_) => Readiness::NotReady,
+/// Whether what is kept holds every file `wanted` by `build`: in a copy of this build it is ready, since that copy's
+/// time; in a copy of another build alone it is out of date.
+pub fn readiness(build: &str, kept: &[Kept], wanted: &[String]) -> Readiness {
+    if let Some(copy) = kept.iter().find(|copy| copy.build == build && holds(&copy.files, wanted)) {
+        return Readiness::Ready { at: stamp(copy.at) };
+    }
+    match kept.iter().any(|copy| copy.build != build) {
+        true => Readiness::OutOfDate,
+        false => Readiness::NotReady,
     }
 }

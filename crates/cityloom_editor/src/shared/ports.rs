@@ -79,27 +79,37 @@ pub trait Screen {
     fn exit_fullscreen(&self);
 }
 
-/// What the offline worker keeps: the files of its newest complete cache.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+/// What one complete offline copy holds (`shared::offline`).
+#[derive(Clone, Debug, PartialEq)]
 pub struct Kept {
     /// The build the files are of.
     pub build: String,
-    /// The files, as the worker names them: absolute, percent-encoded addresses.
+    /// The files, as the cache names them: absolute, percent-encoded addresses.
     pub files: Vec<String>,
-    /// When caching them completed, in milliseconds since 1970.
+    /// When the keep completed, in milliseconds since 1970.
     pub at: u64,
 }
 
-/// The offline worker (`web/sw.js`), which keeps the files a presentation needs for when there is no network. The
-/// page decides what to keep; the worker only fetches, stores and answers.
+/// Why a keep did not keep everything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum KeepFailure {
+    /// The browser has no room for the files.
+    Quota,
+    /// The browser keeps nothing: no offline worker or no caches, as in some private windows.
+    Unavailable,
+    Other,
+}
+
+/// The site's offline copies, and the worker that answers from them.
 pub trait Offline {
     /// Registers the worker of `build`, so that a new build installs a new one.
     fn register(&self, build: &str);
-    /// Asks the worker to fetch and keep `files` as `build`'s. The answer arrives later, once, to `done`: how many
-    /// were kept, or why not all of them.
-    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, String>)>);
-    /// What the worker keeps; none where it keeps nothing, or the browser has no worker. Answered once, later.
-    fn status(&self, done: Box<dyn FnOnce(Option<Kept>)>);
+    /// Whether this browser can keep anything.
+    fn available(&self) -> bool;
+    /// Fetches and keeps `files` as `build`'s. The answer arrives later, once, to `done`: how many, or why not all.
+    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>);
+    /// The complete copies, given to `done` once.
+    fn status(&self, done: Box<dyn FnOnce(Vec<Kept>)>);
 }
 
 /// Opens another page of the site.
@@ -896,20 +906,23 @@ pub struct Ports {
 #[derive(Default)]
 pub struct FakeOffline {
     registered: RefCell<Vec<String>>,
-    kept: RefCell<Option<Kept>>,
+    kept: RefCell<Vec<Kept>>,
+    unavailable: Cell<bool>,
     asked: RefCell<Vec<KeepAsked>>,
     /// The time it gives the files it keeps.
     now: Cell<u64>,
     /// Whether a status waits for `answer_status`.
     holding: Cell<bool>,
-    waiting: RefCell<Vec<Box<dyn FnOnce(Option<Kept>)>>>,
+    waiting: RefCell<Vec<StatusWaiting>>,
 }
+
+type StatusWaiting = Box<dyn FnOnce(Vec<Kept>)>;
 
 /// A keep a test has not answered yet.
 struct KeepAsked {
     build: String,
     files: Vec<String>,
-    done: Box<dyn FnOnce(Result<usize, String>)>,
+    done: Box<dyn FnOnce(Result<usize, KeepFailure>)>,
 }
 
 impl FakeOffline {
@@ -936,9 +949,19 @@ impl FakeOffline {
         self.registered.borrow().clone()
     }
 
-    /// Makes it keep `kept`, as a worker does from an earlier visit.
+    /// Makes `kept` the one copy it has, as from an earlier visit.
     pub fn set_kept(&self, kept: Kept) {
-        *self.kept.borrow_mut() = Some(kept);
+        *self.kept.borrow_mut() = vec![kept];
+    }
+
+    /// One copy more.
+    pub fn add_kept(&self, kept: Kept) {
+        self.kept.borrow_mut().push(kept);
+    }
+
+    /// A browser that keeps nothing.
+    pub fn set_unavailable(&self) {
+        self.unavailable.set(true);
     }
 
     pub fn set_now(&self, ms: u64) {
@@ -951,16 +974,16 @@ impl FakeOffline {
     }
 
     /// Answers the first keep not answered. A success keeps the files, named by their addresses on a test site.
-    pub fn answer_keep(&self, result: Result<(), &str>) {
+    pub fn answer_keep(&self, result: Result<(), KeepFailure>) {
         let KeepAsked { build, files, done } = self.asked.borrow_mut().remove(0);
         match result {
             Ok(()) => {
                 let count = files.len();
                 let files = files.iter().map(|file| format!("https://cityloom.example/{}", file.replace(' ', "%20"))).collect();
-                *self.kept.borrow_mut() = Some(Kept { build, files, at: self.now.get() });
+                *self.kept.borrow_mut() = vec![Kept { build, files, at: self.now.get() }];
                 done(Ok(count));
             }
-            Err(why) => done(Err(why.to_string())),
+            Err(why) => done(Err(why)),
         }
     }
 }
@@ -970,11 +993,15 @@ impl Offline for FakeOffline {
         self.registered.borrow_mut().push(build.to_string());
     }
 
-    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, String>)>) {
+    fn available(&self) -> bool {
+        !self.unavailable.get()
+    }
+
+    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>) {
         self.asked.borrow_mut().push(KeepAsked { build: build.to_string(), files, done });
     }
 
-    fn status(&self, done: Box<dyn FnOnce(Option<Kept>)>) {
+    fn status(&self, done: Box<dyn FnOnce(Vec<Kept>)>) {
         if self.holding.get() {
             self.waiting.borrow_mut().push(done);
             return;

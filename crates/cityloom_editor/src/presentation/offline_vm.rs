@@ -14,7 +14,6 @@ use crate::presentation::offline::{Readiness, files_to_keep, holds, readiness};
 use crate::presentation::text::readiness_text;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{Kept, Ports};
-use crate::sync::model::stamp;
 
 #[derive(Clone, PartialEq)]
 struct State {
@@ -87,11 +86,11 @@ impl OfflineVm {
         let (ask, me) = (self.next_ask(), self.me.clone());
         self.ports.offline.status(Box::new(move |kept| {
             let Some(vm) = me.upgrade().filter(|vm| vm.asked.get() == ask) else { return };
-            let Some(kept) = kept else {
+            if kept.is_empty() {
                 vm.set_readiness(Readiness::NotReady);
                 return;
-            };
-            if kept.build != vm.build {
+            }
+            if kept.iter().all(|copy| copy.build != vm.build) {
                 vm.set_readiness(Readiness::OutOfDate);
             }
             vm.wanted(Box::new(move |vm, wanted| {
@@ -99,21 +98,23 @@ impl OfflineVm {
                     return;
                 }
                 let Some(wanted) = wanted else {
-                    if kept.build == vm.build {
+                    if kept.iter().any(|copy| copy.build == vm.build) {
                         vm.set_readiness(Readiness::NotReady);
                     }
                     return;
                 };
-                if kept.build == vm.build {
-                    vm.set_readiness(vm.judged(&kept, &wanted));
-                } else {
-                    let data: Vec<String> = wanted.into_iter().filter(|file| file.starts_with("data/")).collect();
-                    if rekeep && holds(&kept.files, &data) {
-                        vm.make(false);
-                    }
+                vm.set_readiness(readiness(&vm.build, &kept, &wanted));
+                if rekeep && vm.older_holds_tiles(&kept, &wanted) {
+                    vm.make(false);
                 }
             }));
         }));
+    }
+
+    /// Whether a copy of another build holds this presentation's tiles and none of this build does.
+    fn older_holds_tiles(&self, kept: &[Kept], wanted: &[String]) -> bool {
+        let data: Vec<String> = wanted.iter().filter(|file| file.starts_with("data/")).cloned().collect();
+        kept.iter().all(|copy| copy.build != self.build) && kept.iter().any(|copy| holds(&copy.files, &data))
     }
 
     /// Keeps what the presentation needs. Called from a press.
@@ -176,7 +177,7 @@ impl OfflineVm {
             vm.stop_waiting();
             // a check still out answers for before this
             vm.next_ask();
-            let readiness = kept.map_or(Readiness::NotReady, |kept| vm.judged(&kept, &wanted));
+            let readiness = readiness(&vm.build, &kept, &wanted);
             let ready = matches!(readiness, Readiness::Ready { .. });
             vm.state.set(State { readiness, making: false, failed: !ready });
             if ready && pressed {
@@ -201,10 +202,6 @@ impl OfflineVm {
     fn fail(&self) {
         self.stop_waiting();
         self.state.update(|s| (s.making, s.failed) = (false, true));
-    }
-
-    fn judged(&self, kept: &Kept, wanted: &[String]) -> Readiness {
-        readiness(Some(&kept.build), &self.build, &kept.files, wanted, &stamp(kept.at))
     }
 
     /// Reads the tile index of the area's folder, and gives the files wanted.

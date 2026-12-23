@@ -5,9 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { BrowserContext, Page, Response } from "@playwright/test";
+import type { BrowserContext, Page, Request, Response } from "@playwright/test";
 
-import { expect, mapReady, placesOnMap, PLATEAU_TILE, test } from "./fixtures";
+import { expect, forgive, mapReady, placesOnMap, PLATEAU_TILE, test } from "./fixtures";
 import { counter, expectMaps, heading, JUNCTION, keep, stage, STREET } from "./present-helpers";
 
 // A presentation that runs with no connection (CLM-127): the offline worker (`web/sw.js`), which only a real browser
@@ -135,21 +135,12 @@ const kept = (page: Page) =>
     return held;
   });
 
-/** Sends each message to the worker at once, and gives its answers. */
-const ask = (page: Page, ...messages: object[]) =>
-  page.evaluate(async (messages) => {
-    const { active } = await navigator.serviceWorker.ready;
-    return Promise.all(
-      messages.map(
-        (message) =>
-          new Promise<any>((resolve) => {
-            const channel = new MessageChannel();
-            channel.port1.onmessage = (event) => resolve(event.data);
-            active!.postMessage(message, [channel.port2]);
-          }),
-      ),
-    );
-  }, messages);
+/** Whether a request is one a keep makes: the worker passes those to the network only, so a route can fail them. */
+const ofKeep = (request: Request) => !!request.headers()["x-cityloom-keep"];
+
+/** Answers the keeps' requests for `url` with `status`, and every other request as before. */
+const refuseKeeps = (context: BrowserContext, url: string, status = 404) =>
+  context.route(url, (route) => (ofKeep(route.request()) ? route.fulfill({ status }) : route.fallback()));
 
 test("a presentation made ready runs with the network cut", async ({ page, context, errors }) => {
   await serveWorkerWorld(context);
@@ -217,50 +208,58 @@ test("a newer build leaves the kept one running with the network cut", async ({ 
   }
 });
 
-test("keeps sent at once leave a complete cache, and failed ones leave the older one", async ({ page }) => {
+test("two tabs that keep at once leave a complete cache, though one of them fails", async ({ page, context }) => {
   const site = await ownSite();
   try {
     await keep(page, "en");
     await open(page, site.origin);
-    const old = await site.build();
     await makeReady(page);
-    const first = await kept(page);
     const build = await site.deploy();
-    // a page that asks nothing of the worker by itself
-    await page.goto(`${site.origin}/about.html`);
-    const files = first[`cityloom-${old}`]
-      .filter((path) => path !== "/cityloom-kept")
-      .map((path) => path.slice(1).replace(old, build));
-    const good = { type: "keep", build, files };
-    const bad = { type: "keep", build, files: [...files, "data/metro/missing.json"] };
+    const second = await context.newPage();
+    await keep(second, "en");
+    // The first keep is held on a tile, and the second one fails on it: the first request for the tile is the first
+    // tab's. The release is a timer and not the second keep's request: under the lock that request is not made until
+    // the first keep is over.
+    let asked = 0;
+    await context.route(`${site.origin}/data/metro/0_0.json`, async (route) => {
+      if (!ofKeep(route.request())) return route.fallback();
+      if (++asked > 1) return route.fulfill({ status: 404 });
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.fallback();
+    });
 
-    expect((await ask(page, bad, bad)).map((reply) => reply.type)).toEqual(["failed", "failed"]);
-    expect(await kept(page)).toEqual(first);
+    // each tab, opened on the new build with an older cache, keeps by itself
+    await page.reload();
+    await expect.poll(() => asked).toBe(1);
+    await open(second, site.origin);
+    await expect(status(second)).toHaveText("Making it ready…");
 
-    // the one that fails is done first where they run side by side, which would take the other's cache with it
-    expect(
-      (await ask(page, good, { type: "keep", build, files: ["data/metro/missing.json"] })).map((r) => r.type),
-    ).toEqual(["kept", "failed"]);
+    await expect(status(page)).toHaveText(READY, { timeout: 30_000 });
+    await expect(status(second)).not.toHaveText("Making it ready…", { timeout: 30_000 });
     const after = await kept(page);
     expect(Object.keys(after)).toEqual([`cityloom-${build}`]);
-    expect(after[`cityloom-${build}`]).toEqual([...files.map((file) => `/${file}`), "/cityloom-kept"].sort());
+    expect(after[`cityloom-${build}`]).toEqual(expect.arrayContaining(["/cityloom-kept", "/data/metro/0_0.json"]));
+    await second.close();
   } finally {
     site.stop();
   }
 });
 
-test("a status that cannot be read is still answered", async ({ page, context }) => {
+test("a cache whose record cannot be read is passed over", async ({ page, context }) => {
   await serveWorkerWorld(context);
   await keep(page, "en");
   await open(page);
-  // a record that is not JSON, which makes the worker's status throw
   await page.evaluate(async () => {
-    await (await caches.open("cityloom-broken")).put("cityloom-kept", new Response("not JSON"));
+    await (await caches.open("cityloom-broken")).put("/cityloom-kept", new Response("not JSON"));
   });
-  expect(await ask(page, { type: "status" })).toEqual([null]);
+  await page.reload();
+  await expect(status(page)).toHaveText("Not ready to run offline");
+  await makeReady(page);
+  // and the next keep removes it
+  expect(Object.keys(await kept(page)).filter((name) => name === "cityloom-broken")).toEqual([]);
 });
 
-test("a newer build says the kept one is out of date until it is kept again", async ({ page, context }) => {
+test("a newer build says the kept one is out of date until it is kept again", async ({ page, context, errors }) => {
   const site = await ownSite();
   try {
     await keep(page, "en");
@@ -268,16 +267,16 @@ test("a newer build says the kept one is out of date until it is kept again", as
     const old = await site.build();
     await makeReady(page);
     const build = await site.deploy();
-    // the keep the page starts by itself first asks for the page with no query: refuse that, and only that
+    // the keep the page starts by itself first asks for the page: refuse that
     const refused = `${site.origin}/present.html`;
-    await context.route(refused, (route) =>
-      route.request().serviceWorker() ? route.fulfill({ status: 404 }) : route.fallback(),
-    );
+    await refuseKeeps(context, refused);
 
     await page.reload();
     await expect(failure(page)).toContainText("It could not be made ready to run offline.");
     await expect(status(page)).toHaveText("Out of date (new version)");
     expect(Object.keys(await kept(page))).toEqual([`cityloom-${old}`]);
+    // the browser logs the refused request
+    forgive(errors, /status of 404/);
 
     await context.unroute(refused);
     await makeReady(page);
@@ -299,13 +298,13 @@ test("a failed keep leaves the earlier cache, and the page says it could not be 
     await open(page, site.origin);
     await makeReady(page);
     const first = await kept(page);
-    await context.route(`${site.origin}/data/metro/0_0.json`, (route) =>
-      route.request().serviceWorker() ? route.fulfill({ status: 404 }) : route.fallback(),
-    );
+    await refuseKeeps(context, `${site.origin}/data/metro/0_0.json`);
 
     await make(page).click();
     await expect(failure(page)).toContainText("It could not be made ready to run offline.");
     expect(await kept(page)).toEqual(first);
+    // the browser logs the refused request and the addAll it failed
+    forgive(errors, /status of 404/, /Cache\.addAll\(\) failed/);
 
     await cut(context, page, errors);
     await page.reload();

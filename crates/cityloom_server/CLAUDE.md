@@ -64,7 +64,7 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 ### The offline worker (`web/sw.js`, CLM-127)
 
 - Served at the root as `/sw.js`, unversioned, with the site's `Cache-Control` as `boot.js` is (`sw_js_is_served_unversioned`): a service worker's scope is the folder it is served from, so under `/v/<build>/` it could not answer for the pages. `present.html` and `map.html` register it as `sw.js?build=<build>` (their `cityloom-build` meta), so a new build installs a new one. It is part of the build hash, as every root script is.
-- It keeps only what a page asks it to (`presentation/offline.rs`), in one cache per build; every GET is network first and the cache answers only when the network fails, so the site online is unchanged.
+- It writes no cache: the page does (`cityloom_editor` `shared/offline.rs`), one cache per build. The worker answers a GET from the network first and from a cache only when the network fails, so the site online is unchanged.
 
 ### Boot failure
 

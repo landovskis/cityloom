@@ -6,7 +6,7 @@ use serde_json::json;
 use super::figure_svg::{labels, svg};
 use super::keys::Go;
 use super::model::*;
-use super::offline::{PRESENT_ASSETS, Readiness, files_to_keep, readiness, site_path};
+use super::offline::{PRESENT_ASSETS, Readiness, files_to_keep, holds, readiness};
 use super::offline_view::OfflineControl;
 use super::photos::*;
 use super::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, STEP_MIN_ZOOM, Seen, StepDrawing, page_language};
@@ -21,8 +21,8 @@ use crate::map::vm::{Design, overlay};
 use crate::place::area::Area;
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::ports::{
-    FakeFetcher, FakeMapper, Kept, MapCall, MapEvent, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, RecordingAnnouncer, Storage, TestPorts,
-    test_ports, test_ports_full,
+    FakeFetcher, FakeMapper, KeepFailure, Kept, MapCall, MapEvent, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, RecordingAnnouncer, Storage,
+    TestPorts, test_ports, test_ports_full,
 };
 use crate::shared::said::Said;
 use crate::shared::scoped::ScopedStorage;
@@ -2643,31 +2643,36 @@ fn every_present_page_reference_is_listed() {
     assert_eq!(listed.len(), PRESENT_ASSETS.len(), "each file is listed once");
 }
 
+/// A copy of `build` holding `files`, kept at 14:05 UTC on the first day of 1970.
+fn copy(build: &str, files: &[String]) -> Kept {
+    Kept { build: build.to_string(), files: files.to_vec(), at: 50_700_000 }
+}
+
 #[test]
 fn ready_only_with_every_file_of_this_build() {
     let wanted = texts(&["present.html", "v/abc/present.js", "data/metro/index.json"]);
-    let ready = |kept_build, kept: &[String]| readiness(kept_build, "abc", kept, &wanted, "14:05");
+    let ready = |kept: &[Kept]| readiness("abc", kept, &wanted);
+    let at = Readiness::Ready { at: "1970-01-01T14:05:00.000Z".to_string() };
     let mut more = wanted.clone();
     more.push("data/metro/1_1.json".to_string());
-    assert_eq!(ready(Some("abc"), &wanted), Readiness::Ready { at: "14:05".to_string() });
-    assert_eq!(ready(Some("abc"), &more), Readiness::Ready { at: "14:05".to_string() });
-    assert_eq!(ready(Some("abc"), &wanted[..2]), Readiness::NotReady);
-    assert_eq!(ready(Some("abc"), &[]), Readiness::NotReady);
-    assert_eq!(ready(None, &[]), Readiness::NotReady);
-    assert_eq!(ready(None, &wanted), Readiness::NotReady);
+    assert_eq!(ready(&[copy("abc", &wanted)]), at);
+    assert_eq!(ready(&[copy("abc", &more)]), at);
+    assert_eq!(ready(&[copy("abc", &wanted[..2])]), Readiness::NotReady);
+    assert_eq!(ready(&[copy("abc", &[])]), Readiness::NotReady);
+    assert_eq!(ready(&[]), Readiness::NotReady);
+    // an older copy that stayed beside this build's one does not change it
+    assert_eq!(ready(&[copy("old", &wanted), copy("abc", &wanted)]), at);
 }
 
 #[test]
 fn an_older_build_is_out_of_date() {
     let wanted = texts(&["present.html", "v/new/present.js"]);
     let kept = texts(&["present.html", "v/old/present.js"]);
-    assert_eq!(readiness(Some("old"), "new", &kept, &wanted, "14:05"), Readiness::OutOfDate);
+    assert_eq!(readiness("new", &[copy("old", &kept)], &wanted), Readiness::OutOfDate);
     // whatever it holds: an older build's page runs none of this build's files
-    assert_eq!(readiness(Some("old"), "new", &wanted, &wanted, "14:05"), Readiness::OutOfDate);
+    assert_eq!(readiness("new", &[copy("old", &wanted)], &wanted), Readiness::OutOfDate);
 }
 
-/// Glyphs are fetched only for a symbol layer's text. The present maps have none; a change that gives them one must
-/// keep its glyph ranges for offline use.
 #[test]
 fn the_present_maps_write_no_text_so_need_no_glyphs() {
     let (vm, _t) = presenting();
@@ -2693,14 +2698,8 @@ fn the_present_maps_write_no_text_so_need_no_glyphs() {
 
 #[test]
 fn a_kept_address_is_compared_as_a_path_of_the_site() {
-    let path = "glyphs/Noto Sans Regular/0-255.pbf";
-    assert_eq!(site_path("https://cityloom.example/glyphs/Noto%20Sans%20Regular/0-255.pbf"), path);
-    assert_eq!(site_path("http://127.0.0.1:8137/present.html?project=p1#x"), "present.html");
-    assert_eq!(site_path("/data/metro/index.json"), "data/metro/index.json");
-    assert_eq!(site_path(path), path);
-    assert_eq!(site_path("v/a/fonts/Caf%C3%A9%2.woff2"), "v/a/fonts/Café%2.woff2", "what is no escape stays");
     let kept = texts(&["https://cityloom.example/glyphs/Noto%20Sans%20Regular/0-255.pbf"]);
-    assert_eq!(readiness(Some("a"), "a", &kept, &texts(&[path]), "t"), Readiness::Ready { at: "t".to_string() });
+    assert!(holds(&kept, &texts(&["glyphs/Noto Sans Regular/0-255.pbf"])));
 }
 
 const BUILD: &str = "b2";
@@ -2783,7 +2782,7 @@ fn a_failed_keep_says_so_and_stays_not_ready() {
     vm.shown();
     vm.make_ready();
     answer_index(&fetcher);
-    t.offline.answer_keep(Err("404"));
+    t.offline.answer_keep(Err(KeepFailure::Other));
     assert_eq!(vm.readiness(), Readiness::NotReady);
     assert!(vm.offline().failed() && !vm.offline().making());
     let shown = vm.offline().clone();
@@ -3032,7 +3031,7 @@ fn a_failed_keep_without_a_press_stays_out_of_date_and_says_it_failed() {
     vm.shown();
     answer_index(&fetcher);
     answer_index(&fetcher);
-    t.offline.answer_keep(Err("404"));
+    t.offline.answer_keep(Err(KeepFailure::Other));
     assert_eq!(vm.readiness(), Readiness::OutOfDate);
     assert!(vm.offline().failed() && !vm.offline().making());
     assert!(t.announcer.take().is_empty(), "the notice announces itself");
@@ -3044,7 +3043,7 @@ fn a_later_check_that_finds_everything_clears_a_failure() {
     let vm = offline_panel(&t);
     vm.make_ready();
     answer_index(&fetcher);
-    t.offline.answer_keep(Err("404"));
+    t.offline.answer_keep(Err(KeepFailure::Other));
     assert!(vm.offline().failed());
     t.offline.set_kept(kept_by(BUILD, &offline_wanted()));
     vm.shown();
@@ -3061,7 +3060,7 @@ fn an_answer_to_a_keep_given_up_on_is_dropped_once_another_has_begun() {
     t.scheduler.advance(60_000);
     answer_index(&fetcher);
     vm.make_ready();
-    t.offline.answer_keep(Err("404"));
+    t.offline.answer_keep(Err(KeepFailure::Other));
     assert!(vm.offline().making() && !vm.offline().failed());
 }
 
