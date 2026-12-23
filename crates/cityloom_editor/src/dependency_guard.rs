@@ -212,6 +212,7 @@ const ALLOWED: &[Entry] = &[
         why: "The present page draws a place in plan exactly as the map does.",
     },
     Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
+    Entry { by: &["presentation"], uses: &["street::view::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.

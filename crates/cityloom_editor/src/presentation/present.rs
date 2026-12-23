@@ -1,7 +1,7 @@
 //! A presentation as it is shown: which step is up, what it says and draws, and what a person's keys and presses do.
 //! The present page binds to this and decides nothing. It works on the PROJECT's storage, and it only reads.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
@@ -16,23 +16,33 @@ use crate::presentation::figure_svg::svg;
 use crate::presentation::keys::Go;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
 use crate::presentation::store::PresentationStore;
-use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{Photo, Ports};
+use crate::shared::i18n::{Args, I18n, Locale, detect};
+use crate::shared::ports::{MapEvent, Mapper, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
+use crate::street::view::drawing;
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
 /// than shows the street among its neighbours.
 pub const STEP_MIN_ZOOM: f64 = style::PIECES_MIN_ZOOM as f64;
 pub const STEP_MAX_ZOOM: f64 = 19.0;
 
-/// The box a junction's figures are fitted into, each the same; the page scales the picture to its place.
+/// The box a step's figures are fitted into, each the same; the page scales the picture to its place.
 const FIGURE_W: f32 = 800.0;
 const FIGURE_H: f32 = 600.0;
 
+/// The room left round a street's box on its canvas, in pixels.
+pub const FRAME_PAD: f64 = 24.0;
+
+/// One canvas of the page: the map on it, and its size in pixels.
+pub struct CanvasPort {
+    pub mapper: Rc<dyn Mapper>,
+    pub size: Box<dyn Fn() -> [f64; 2]>,
+}
+
 /// What one canvas of a street step draws: the overlays the map draws, as GeoJSON.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct MapData {
     pub places: String,
     pub pieces: String,
@@ -48,9 +58,9 @@ pub struct StepDrawing {
     pub frame: [f64; 4],
 }
 
-/// A junction step's two 2.5D figures, as SVG.
+/// A step's two 2.5D figures, as SVG: a junction's, or a street's where no map can be drawn.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct JunctionDrawing {
+pub struct Figures {
     pub before_svg: String,
     pub after_svg: String,
 }
@@ -59,7 +69,46 @@ pub struct JunctionDrawing {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Drawing {
     Street(StepDrawing),
-    Junction(JunctionDrawing),
+    Junction(Rc<Figures>),
+}
+
+impl StepDrawing {
+    /// The box to fit on a canvas with `size` pixels of room: the frame, cut back about its middle where fitting all of
+    /// it would zoom farther out than the pieces are drawn (`STEP_MIN_ZOOM`). The map itself stops at `STEP_MAX_ZOOM`.
+    pub fn framed(&self, [width, height]: [f64; 2]) -> [f64; 4] {
+        let [west, south, east, north] = self.frame;
+        // Web Mercator, the world 1 wide: what a canvas of `px` pixels shows just above the lowest zoom (a fit that
+        // lands a rounding error under it would draw no pieces)
+        let widest = |px: f64| px / (512.0 * 2f64.powf(STEP_MIN_ZOOM + 0.01));
+        let y_of = |lat: f64| (1.0 - lat.to_radians().tan().asinh() / std::f64::consts::PI) / 2.0;
+        let lat_of = |y: f64| (std::f64::consts::PI * (1.0 - 2.0 * y)).sinh().atan().to_degrees();
+        let (mut w, mut e) = (west, east);
+        let most = widest(width) * 360.0;
+        if e - w > most {
+            let middle = (w + e) / 2.0;
+            (w, e) = (middle - most / 2.0, middle + most / 2.0);
+        }
+        let (mut s, mut n) = (south, north);
+        let (top, bottom) = (y_of(north), y_of(south));
+        let most = widest(height);
+        if bottom - top > most {
+            let middle = (top + bottom) / 2.0;
+            (s, n) = (lat_of(middle + most / 2.0), lat_of(middle - most / 2.0));
+        }
+        [w, s, e, n]
+    }
+}
+
+/// The language of the present page: that of the presentation the project keeps, else the person's.
+pub fn page_language(ports: &Ports) -> Locale {
+    let store = PresentationStore::new(ports.storage.clone());
+    if store.is_absent() || store.is_future() { detect(ports) } else { store.load().language }
+}
+
+/// A canvas and the size it had when it was last fitted.
+struct Canvas {
+    port: CanvasPort,
+    fitted: Cell<[f64; 2]>,
 }
 
 pub struct PresentVm {
@@ -78,6 +127,13 @@ pub struct PresentVm {
     /// The photos found on this device, by id.
     photos: RefCell<HashMap<String, Arc<Photo>>>,
     photos_read: ArcRwSignal<u32>,
+    /// What each step draws, made once: the city is read once, so it does not change.
+    drawings: RefCell<HashMap<usize, Option<Rc<Drawing>>>>,
+    /// The same for the figures of a street step, which only a page with no map asks for.
+    flat: RefCell<HashMap<usize, Option<Rc<Figures>>>>,
+    /// Before and After, once the page has made them.
+    canvases: RefCell<Option<Rc<[Canvas; 2]>>>,
+    no_webgl: ArcRwSignal<bool>,
     at: ArcRwSignal<usize>,
     started: ArcRwSignal<bool>,
     fullscreen_left: ArcRwSignal<bool>,
@@ -111,6 +167,10 @@ impl PresentVm {
             views: OnceCell::new(),
             photos: RefCell::default(),
             photos_read: ArcRwSignal::new(0),
+            drawings: RefCell::default(),
+            flat: RefCell::default(),
+            canvases: RefCell::default(),
+            no_webgl: ArcRwSignal::new(false),
             at: ArcRwSignal::new(0),
             started: ArcRwSignal::new(false),
             fullscreen_left: ArcRwSignal::new(false),
@@ -148,6 +208,21 @@ impl PresentVm {
         self.i18n.clone()
     }
 
+    /// The words of `key` in the presentation's language, which does not change while the page is open.
+    pub fn word(&self, key: &'static str) -> String {
+        self.i18n.tr_now(key, &Args::new())
+    }
+
+    /// What `said` says in the presentation's language.
+    pub fn say(&self, said: &Said) -> String {
+        said::say_now(&self.i18n, Units::default(), said)
+    }
+
+    /// Whether the presentation has places and none of them can be shown: all gone, or the city's roads are not here.
+    pub fn places_missing(&self) -> bool {
+        !self.presentation.steps.is_empty() && !self.screens.iter().any(|screen| matches!(screen, Shown::Place { .. }))
+    }
+
     /// The step that is up, from 0 (the title); tracked.
     pub fn at(&self) -> usize {
         self.at.get()
@@ -174,7 +249,7 @@ impl PresentVm {
     }
 
     fn title_of(&self, screen: Shown) -> String {
-        let word = |key| self.i18n.tr_now(key, &Args::new());
+        let word = |key| self.word(key);
         let or = |own: &str, other: &dyn Fn() -> String| if own.is_empty() { other() } else { own.to_string() };
         match screen {
             Shown::Title => or(&self.presentation.title, &|| word("presentation-heading")),
@@ -184,7 +259,7 @@ impl PresentVm {
                 or(&step.title, &|| {
                     // a step is shown only where the city has its place
                     let name = self.city.place_name(&step.place);
-                    name.map(|name| said::say_now(&self.i18n, Units::default(), &name)).unwrap_or_default()
+                    name.map(|name| self.say(&name)).unwrap_or_default()
                 })
             }
         }
@@ -288,15 +363,112 @@ impl PresentVm {
         if to != self.at.get_untracked() {
             self.at.set(to);
             self.ports.announcer.say(&self.title_of(self.screens[to]));
+            self.draw_canvases();
         }
     }
 
     /// The Before and After of the step that is up: none on the title and the closing, nor for a place that cannot be
-    /// drawn. Tracked.
-    pub fn drawing(&self) -> Option<Drawing> {
-        match self.shown() {
+    /// drawn. Tracked: it changes with the step alone, and is the same one each time a step is up.
+    pub fn drawing(&self) -> Option<Rc<Drawing>> {
+        self.drawing_at(self.at())
+    }
+
+    fn drawing_at(&self, at: usize) -> Option<Rc<Drawing>> {
+        if let Some(made) = self.drawings.borrow().get(&at) {
+            return made.clone();
+        }
+        let made = self.make_drawing(self.screens[at]).map(Rc::new);
+        self.drawings.borrow_mut().insert(at, made.clone());
+        made
+    }
+
+    /// Makes step `step` one that cannot be drawn, which no place of the sample city is.
+    #[cfg(test)]
+    pub fn lose_drawing(&self, step: usize) {
+        self.drawings.borrow_mut().insert(step, None);
+    }
+
+    /// The 2.5D figures of the street that is up, for a page that can draw no map; none on another step. Tracked.
+    pub fn street_figures(&self) -> Option<Rc<Figures>> {
+        let at = self.at();
+        let Shown::Place { uid: Place::Street(uid), .. } = self.screens[at] else { return None };
+        self.flat.borrow_mut().entry(at).or_insert_with(|| self.make_street_figures(uid).map(Rc::new)).clone()
+    }
+
+    /// Whether the browser could start no map (no WebGL); tracked.
+    pub fn no_webgl(&self) -> bool {
+        self.no_webgl.get()
+    }
+
+    /// Takes the page's two canvases, Before and After, draws the step that is up on them and listens to them.
+    pub fn mount_canvases(self: &Rc<Self>, before: CanvasPort, after: CanvasPort) {
+        let canvases = Rc::new([before, after].map(|port| Canvas { port, fitted: Cell::default() }));
+        *self.canvases.borrow_mut() = Some(canvases.clone());
+        for (side, canvas) in canvases.iter().enumerate() {
+            let me = Rc::downgrade(self);
+            canvas.port.mapper.listen(Box::new(move |event| {
+                if let Some(vm) = me.upgrade() {
+                    vm.on_canvas_event(side, event);
+                }
+            }));
+        }
+        self.draw_canvases();
+    }
+
+    fn canvases(&self) -> Option<Rc<[Canvas; 2]>> {
+        self.canvases.borrow().clone()
+    }
+
+    /// Sends the street step that is up to both canvases; any other step is none of theirs.
+    fn draw_canvases(&self) {
+        let Some(canvases) = self.canvases() else { return };
+        let Some(drawing) = self.drawing_at(self.at.get_untracked()) else { return };
+        let Drawing::Street(street) = &*drawing else { return };
+        // the lines' widths on the ground are a matter of the latitude
+        let lat = (street.frame[1] + street.frame[3]) / 2.0;
+        for (canvas, data) in canvases.iter().zip([&street.before, &street.after]) {
+            let mapper = &canvas.port.mapper;
+            mapper.set_context(&style::context_layers(), &data.context);
+            mapper.set_places(&style::layers(lat), &data.places);
+            mapper.set_pieces(&style::piece_layers(lat), &data.pieces);
+            mapper.set_calming(&style::calming_layers(), &data.calming);
+            self.fit(canvas, street);
+        }
+    }
+
+    fn fit(&self, canvas: &Canvas, street: &StepDrawing) {
+        let size = (canvas.port.size)();
+        // kept before the fit: the map answers a fit at once, and that answer must find nothing to do
+        canvas.fitted.set(size);
+        let room = size.map(|side| side - 2.0 * FRAME_PAD);
+        if room.iter().all(|&side| side > 0.0) {
+            canvas.port.mapper.fit(street.framed(room), [FRAME_PAD; 4]);
+        }
+    }
+
+    /// What canvas `side` says. A map says its zoom after every move and resize: one whose size is not the one it was
+    /// fitted to (full screen, a window resized) is fitted again.
+    fn on_canvas_event(&self, side: usize, event: MapEvent) {
+        match event {
+            MapEvent::Failed if !self.no_webgl.get_untracked() => self.no_webgl.set(true),
+            MapEvent::Zoom { .. } => {
+                let Some(canvases) = self.canvases() else { return };
+                let canvas = &canvases[side];
+                if (canvas.port.size)() == canvas.fitted.get() {
+                    return;
+                }
+                if let Some(Drawing::Street(street)) = self.drawing_at(self.at.get_untracked()).as_deref() {
+                    self.fit(canvas, street);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn make_drawing(&self, screen: Shown) -> Option<Drawing> {
+        match screen {
             Shown::Place { uid: Place::Street(uid), .. } => self.street_drawing(uid).map(Drawing::Street),
-            Shown::Place { uid: Place::Junction(uid), .. } => self.junction_drawing(uid).map(Drawing::Junction),
+            Shown::Place { uid: Place::Junction(uid), .. } => self.junction_drawing(uid).map(Rc::new).map(Drawing::Junction),
             Shown::Title | Shown::Closing => None,
         }
     }
@@ -316,14 +488,23 @@ impl PresentVm {
         Some(StepDrawing { before: data(before, Design::Before), after: data(after, Design::After), frame })
     }
 
-    fn junction_drawing(&self, uid: u32) -> Option<JunctionDrawing> {
+    /// Today's design and the chosen scenario's, where the street has it, as the report draws them.
+    fn make_street_figures(&self, uid: u32) -> Option<Figures> {
+        let before = self.city.street_editor_today(uid, self.region)?.view();
+        let scenario = self.scenario().and_then(|name| self.city.street_scenario_named(uid, &name));
+        let after = self.city.street_editor_in(uid, self.region, scenario)?.view();
+        let (before_figure, after_figure) = drawing::figures(&before, &after, &self.i18n, FIGURE_W, FIGURE_H);
+        Some(Figures {
+            before_svg: svg(&before_figure, &drawing::alt(&before, &self.i18n, Units::default())),
+            after_svg: svg(&after_figure, &drawing::alt(&after, &self.i18n, Units::default())),
+        })
+    }
+
+    fn junction_drawing(&self, uid: u32) -> Option<Figures> {
         let before = self.city.junction_editor_today(uid, self.region)?.view();
         let after = self.city.junction_editor_in(uid, self.region, self.junction_scenario(uid))?.view();
         // the present page has no choice of units: metres, as a page starts
         let (before_figure, after_figure) = figure::figures(&before, &after, &self.i18n, Units::default(), FIGURE_W, FIGURE_H);
-        Some(JunctionDrawing {
-            before_svg: svg(&before_figure, &figure::alt(&before, &self.i18n)),
-            after_svg: svg(&after_figure, &figure::alt(&after, &self.i18n)),
-        })
+        Some(Figures { before_svg: svg(&before_figure, &figure::alt(&before, &self.i18n)), after_svg: svg(&after_figure, &figure::alt(&after, &self.i18n)) })
     }
 }

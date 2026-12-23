@@ -454,6 +454,11 @@ pub fn PresentationView(vm: Rc<PanelVm>) -> impl IntoView {
             view! {
                 {move || vm.with_value(|v| v.unusable_notice()).map(|text| view! { <Notice tone=NoticeTone::Error>{text}</Notice> })}
                 {move || vm.with_value(|v| v.damaged_notice()).map(|text| view! { <Notice tone=NoticeTone::Warning>{text}</Notice> })}
+                <p class="btns">
+                    <a id="presentation-present" class="btn btn--primary" href=vm.with_value(|v| v.present_href())>
+                        {move || word(vm, "presentation-present")}
+                    </a>
+                </p>
                 {settings(vm)}
                 {places(vm)}
             }

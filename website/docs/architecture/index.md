@@ -89,23 +89,24 @@ machines with tests. The map page is the exception: it draws with MapLibre and n
 
 Each page of `web/` has a script that loads the editor's module and calls its entry point:
 
-| Page                | Script        | Entry point                                                                            |
-| ------------------- | ------------- | -------------------------------------------------------------------------------------- |
-| `index.html`        | `home.js`     | `mount_projects` (`lib.rs`): the person's projects.                                    |
-| `about.html`        | `about.js`    | `mount_about` (`lib.rs`), then `prepare_city` and `mount_city`: About CityLoom.        |
-| `map.html`          | `map.js`      | `mount_map` (`map/mod.rs`).                                                            |
-| `street.html`       | `app.js`      | `open_street` and `mount_street_page` (`street/mod.rs`), `mount_standards` (`lib.rs`). |
-| `intersection.html` | `junction.js` | `enter_junction`, `open_junction` and `mount_page` (`junction/mod.rs`).                |
-| `account.html`      | `account.js`  | `mount_account` (`account/mod.rs`).                                                    |
-| `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`): a project's milestones.                                   |
-| `share.html`        | `share.js`    | `mount_share` (`lib.rs`): a project's share links, or a share link being opened.       |
-| `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`): two designs of one street or junction.                     |
+| Page                | Script        | Entry point                                                                               |
+| ------------------- | ------------- | ----------------------------------------------------------------------------------------- |
+| `index.html`        | `home.js`     | `mount_projects` (`lib.rs`): the person's projects.                                       |
+| `about.html`        | `about.js`    | `mount_about` (`lib.rs`), then `prepare_city` and `mount_city`: About CityLoom.           |
+| `map.html`          | `map.js`      | `mount_map` (`map/mod.rs`).                                                               |
+| `street.html`       | `app.js`      | `open_street` and `mount_street_page` (`street/mod.rs`), `mount_standards` (`lib.rs`).    |
+| `intersection.html` | `junction.js` | `enter_junction`, `open_junction` and `mount_page` (`junction/mod.rs`).                   |
+| `account.html`      | `account.js`  | `mount_account` (`account/mod.rs`).                                                       |
+| `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`): a project's milestones.                                      |
+| `share.html`        | `share.js`    | `mount_share` (`lib.rs`): a project's share links, or a share link being opened.          |
+| `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`): two designs of one street or junction.                        |
+| `present.html`      | `present.js`  | `prepare_city`, then `mount_present` (`lib.rs`): the project's presentation, full screen. |
 
-`credits.html` loads no module. Each script then mounts the shell (`mount_shell`). Its target is a `shell::Target`, which
+`credits.html` loads no module. Each script but `present.js` (the presentation has no top bar) then mounts the shell (`mount_shell`). Its target is a `shell::Target`, which
 `StreetVm`, `JunctionVm` and `MapVm` implement; the About page hands it its city's `MapVm`. The home, timeline, share
 and Account pages, and a junction that cannot be drawn, hand it a `shell::Bare`; the comparison page hands it a
 `CompareTarget` over one. The pages that open the city
-(`about.js`, `map.js`, `app.js`, `junction.js` and `compare.js`) call `prepare_city` (`place/mod.rs`) before they open
+(`about.js`, `map.js`, `app.js`, `junction.js`, `compare.js` and `present.js`) call `prepare_city` (`place/mod.rs`) before they open
 it: it gets the roads of the area the person is working in, unless they are already kept.
 
 `lib.rs` is the composition root, where slices may meet. The home page is `project::mount_list`, handed the share
@@ -234,9 +235,9 @@ deleting the account deletes the server copy too. Preferences (theme, language, 
 ## JavaScript
 
 Logic belongs in Rust. The page scripts in `web/` (`home.js`, `about.js`, `map.js`, `app.js` for the street page,
-`junction.js`, `account.js`, `timeline.js`, `share.js` and `compare.js`) are start-up glue: they load the module, call
+`junction.js`, `account.js`, `timeline.js`, `share.js`, `compare.js` and `present.js`) are start-up glue: they load the module, call
 `mount_*` and mount the shell. The street, junction and comparison scripts also set up the hatch patterns; the street
-and junction scripts flush the page's edits on `pagehide`, and `map.js` creates the map. `boot.js` shows a notice when a
+and junction scripts flush the page's edits on `pagehide`, and `map.js` creates the map (`present.js` the presentation's two). `boot.js` shows a notice when a
 page's module cannot be loaded or started, `city.js` reads which place a page was opened for, and `report.js` loads the
 PDF writer. The one exception to the rule is `web/mapcanvas.js`, the adapter that owns the MapLibre map.
 

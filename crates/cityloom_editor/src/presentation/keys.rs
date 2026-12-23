@@ -32,6 +32,21 @@ pub fn on_key(press: &Press) -> Option<(Go, bool)> {
     }
 }
 
+/// What has the focus when a key is pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Focused {
+    Page,
+    /// A button or a link.
+    Pressable,
+    Field,
+}
+
+/// Whether a key is already somebody's (`Press::taken`): another handler took it, a field has the focus, or it is one
+/// that presses the focused button or link. The arrows and Escape go on working from a button.
+pub fn taken(key: &str, focused: Focused, handled: bool) -> bool {
+    handled || focused == Focused::Field || (focused == Focused::Pressable && matches!(key, "Enter" | " "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -81,6 +96,18 @@ mod tests {
         }
         assert_eq!(on_key(&press("a")), None, "other keys are not ours");
         assert_eq!(on_key(&press("Tab")), None, "other keys are not ours");
+    }
+
+    #[test]
+    fn a_focused_control_keeps_the_keys_that_press_it() {
+        for key in ["Enter", " "] {
+            assert!(taken(key, Focused::Pressable, false), "{key:?} presses the button or follows the link");
+            assert!(!taken(key, Focused::Page, false), "{key:?}");
+        }
+        assert!(!taken("ArrowRight", Focused::Pressable, false), "the arrows still move");
+        assert!(!taken("Escape", Focused::Pressable, false), "Escape still leaves");
+        assert!(taken("ArrowRight", Focused::Field, false), "a field keeps every key");
+        assert!(taken("ArrowRight", Focused::Page, true), "another handler took it");
     }
 
     #[test]
