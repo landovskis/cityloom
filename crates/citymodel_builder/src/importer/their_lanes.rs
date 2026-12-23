@@ -63,7 +63,7 @@ fn differs(tags: &Tags, config: &MapConfig) -> Option<(String, String)> {
 }
 
 /// Gives every road the lanes our own rules read from its way's tags, and lays out again the roads and junctions whose
-/// lanes that changes.
+/// lanes that changes. The signals osm2streets has put on the roads by then stay as its own lanes placed them.
 pub(super) fn use_our_lanes(streets: &mut StreetNetwork, doc: &Document) {
     let left_hand = streets.config.driving_side == DrivingSide::Left;
     let mut pieces: BTreeMap<WayID, Vec<&OsmWay>> = BTreeMap::new();
@@ -84,7 +84,14 @@ pub(super) fn use_our_lanes(streets: &mut StreetNetwork, doc: &Document) {
         if lanes.len() == road.lane_specs_ltr.len() && lanes.iter().zip(&road.lane_specs_ltr).all(is_same) {
             continue;
         }
-        road.lane_specs_ltr = lanes.clone();
+        let before = std::mem::replace(&mut road.lane_specs_ltr, lanes.clone());
+        // osm2streets joins two blocks only where their lanes are equal in this too. Where a road gets more lanes or
+        // fewer, nothing says which of them was which, so theirs stays empty.
+        if before.len() == road.lane_specs_ltr.len() {
+            for (lane, before) in road.lane_specs_ltr.iter_mut().zip(before) {
+                (lane.allowed_turns, lane.lane) = (before.allowed_turns, before.lane);
+            }
+        }
         // the junctions trim it anew for its new width
         (road.trim_start, road.trim_end) = (geom::Distance::ZERO, geom::Distance::ZERO);
         road.update_center_line(streets.config.driving_side);
@@ -111,7 +118,7 @@ fn in_words(lanes: &[WayLane]) -> String {
     format!("{} @{}", text(lanes), widths.join(","))
 }
 
-/// A lane as osm2streets keeps it, less what it only draws with (its turn arrows).
+/// A lane as osm2streets keeps it, without its turn arrows and its tags' own words for it (`lane`).
 fn theirs_from(lane: &WayLane) -> LaneSpec {
     let lt = match lane.kind {
         Kind::Driving => LaneType::Driving,
@@ -284,6 +291,23 @@ mod tests {
                 use_our_lanes(&mut streets, &doc);
                 assert!(layout(&streets) == before);
             }
+        }
+
+        #[test]
+        fn a_lane_that_only_changes_keeps_what_osm2streets_compares_blocks_by() {
+            let osm = br#"<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6">
+<bounds minlat="45.5" minlon="-73.6" maxlat="45.51" maxlon="-73.59"/>
+<node id="1" lat="45.501" lon="-73.599"/><node id="2" lat="45.505" lon="-73.595"/>
+<way id="7"><nd ref="1"/><nd ref="2"/><tag k="highway" v="primary"/><tag k="oneway" v="yes"/><tag k="sidewalk" v="none"/><tag k="turn:lanes" v="left|through|right"/></way></osm>"#;
+            let (mut streets, doc) = read(osm);
+            let specs = |streets: &StreetNetwork| streets.roads.values().map(|r| r.lane_specs_ltr.clone()).collect::<Vec<_>>();
+            let before = specs(&streets);
+            assert!(before.iter().flatten().any(|lane| !lane.allowed_turns.is_empty()), "a lane has turn arrows");
+            let lanes = streets.roads.values_mut().flat_map(|road| &mut road.lane_specs_ltr);
+            lanes.for_each(|lane| lane.width = lane.width + geom::Distance::meters(1.0));
+            use_our_lanes(&mut streets, &doc);
+            assert!(specs(&streets) == before);
         }
 
         #[test]

@@ -98,7 +98,7 @@ positions, les longueurs et les largeurs peuvent différer de 1 cm (`--tolerance
 dans `crates/citymodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais
 aucune tâche de CI ne fait la comparaison.
 
-L’importateur se dote de ses propres règles pour lire les voies d’une rue dans ses étiquettes
+L’importateur a ses propres règles pour lire les voies d’une rue dans ses étiquettes
 (`src/importer/lanes.rs`). Elles sont comparées à celles d’osm2streets sur chaque chemin des fichiers donnés :
 
 ```sh

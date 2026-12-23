@@ -1,11 +1,11 @@
 //! What lanes a way has, read from its OpenStreetMap tags.
 //!
-//! These are the importer's own rules, written from the OpenStreetMap wiki and from osm2streets' answers. For now they
-//! give the lanes osm2streets gives (`their_lanes.rs` compares the two), so that saved edits keep their streets when the
-//! importer changes over.
+//! These are the importer's own rules, written from the OpenStreetMap wiki and from osm2streets' answers. They give
+//! the lanes osm2streets gives (`their_lanes.rs` compares the two), so that saved edits kept their streets when the
+//! importer changed over.
 //!
 //! Some of osm2streets' answers are plainly mistakes. They are given all the same, each said to be osm2streets' answer
-//! where it is, and can go once the importer has changed over:
+//! where it is, and can go, each with a new `IMPORTER_VERSION`:
 //! - turns that name no direction, on a two-way street, make every such lane one that both directions turn from;
 //! - the painted buffer of a bike lane is a lane for nobody, and not a buffer;
 //! - a list for one direction of a one-way street gives the other direction the lanes of `lanes`;
