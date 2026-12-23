@@ -1580,3 +1580,52 @@ fn a_removed_photo_is_hidden_at_once_and_kept_until_the_server_has_its_removal()
     vm.shown();
     assert_eq!(kept_photos(&t).len(), 2, "and the sweep spares them");
 }
+
+/// A photo store that lists its keys only when the test says, with what it held when asked, as IndexedDB may.
+#[derive(Default)]
+struct LateKeys {
+    kept: MemoryPhotos,
+    waiting: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+}
+
+impl PhotoStore for LateKeys {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        self.kept.put(key, photo, done);
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        self.kept.get(key, done);
+    }
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        self.kept.get_many(keys, done);
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        self.kept.remove(key, done);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        let found = Rc::new(std::cell::RefCell::new(Vec::new()));
+        let now = found.clone();
+        self.kept.keys(prefix, Box::new(move |keys| *now.borrow_mut() = keys));
+        self.waiting.borrow_mut().push(Box::new(move || done(found.take())));
+    }
+}
+
+#[test]
+fn a_photo_a_step_takes_while_the_sweep_waits_for_the_keys_is_kept() {
+    let mut t = test_ports_full();
+    let late = Rc::new(LateKeys::default());
+    t.ports.photos = late.clone();
+    for id in ["p-new", "p-orphan"] {
+        late.kept.put(&format!("first:{id}"), photo(id), Box::new(|_| {}));
+    }
+    let vm = PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(|| None));
+    vm.add_place("n1");
+    vm.shown();
+    behind(&t.storage, |p| p.add_photo(0, "p-new"));
+    for answer in late.waiting.take() {
+        answer();
+    }
+    let left = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let answer = left.clone();
+    late.kept.keys("", Box::new(move |keys| *answer.borrow_mut() = keys));
+    assert_eq!(left.take(), ["first:p-new"]);
+}
