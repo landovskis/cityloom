@@ -756,33 +756,6 @@ pub trait PhotoPicker {
     fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>);
 }
 
-/// The ports of a page without photos: nothing is kept and none can be chosen.
-pub struct NoPhotos;
-
-impl PhotoStore for NoPhotos {
-    fn put(&self, _: &str, _: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
-        done(Err(PhotoError::Unavailable));
-    }
-    fn get(&self, _: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
-        done(None);
-    }
-    fn get_many(&self, _: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
-        done(Vec::new());
-    }
-    fn remove(&self, _: &str, done: Box<dyn FnOnce(bool)>) {
-        done(false);
-    }
-    fn keys(&self, _: &str, done: Box<dyn FnOnce(Vec<String>)>) {
-        done(Vec::new());
-    }
-}
-
-impl PhotoPicker for NoPhotos {
-    fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>) {
-        done(Err(PhotoError::Unavailable));
-    }
-}
-
 /// Photos in memory, which can be made unavailable or full. It answers at once.
 #[derive(Default)]
 pub struct MemoryPhotos {
@@ -1855,15 +1828,11 @@ mod tests {
         let memory = MemoryPhotos::default();
         assert_eq!(answers(|done| memory.put("p1:a", photo("a"), done)), [Ok(())]);
         memory.set_unavailable(true);
-        let none = NoPhotos;
-        for photos in [&memory as &dyn PhotoStore, &none] {
-            assert_eq!(answers(|done| photos.put("p1:a", photo("a"), done)), [Err(PhotoError::Unavailable)]);
-            assert_eq!(answers(|done| photos.get("p1:a", done)), [None]);
-            assert_eq!(answers(|done| photos.get_many(vec!["p1:a".to_string()], done)), [Vec::new()]);
-            assert_eq!(answers(|done| photos.remove("p1:a", done)), [false]);
-            assert_eq!(answers(|done| photos.keys("p1:", done)), [Vec::<String>::new()]);
-        }
-        assert_eq!(answers(|done| none.pick(done)), [Err(PhotoError::Unavailable)]);
+        assert_eq!(answers(|done| memory.put("p1:a", photo("a"), done)), [Err(PhotoError::Unavailable)]);
+        assert_eq!(answers(|done| memory.get("p1:a", done)), [None]);
+        assert_eq!(answers(|done| memory.get_many(vec!["p1:a".to_string()], done)), [Vec::new()]);
+        assert_eq!(answers(|done| memory.remove("p1:a", done)), [false]);
+        assert_eq!(answers(|done| memory.keys("p1:", done)), [Vec::<String>::new()]);
     }
 
     #[test]
