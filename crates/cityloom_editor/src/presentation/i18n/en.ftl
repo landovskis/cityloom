@@ -111,6 +111,7 @@ presentation-map-same = Drawn the same as Before.
 
 # Whether the presentation can run with no network (the map's panel and the present page's first step).
 # $when: a date and a time, as the timeline writes one.
+presentation-offline-checking = Checking whether it can run offline…
 presentation-offline-ready = Ready to run offline (as of { $when })
 presentation-offline-not-ready = Not ready to run offline
 presentation-offline-out-of-date = Out of date (new version)

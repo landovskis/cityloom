@@ -16,7 +16,7 @@ pub fn OfflineControl(vm: Rc<OfflineVm>) -> impl IntoView {
         vm.with_value(|v| match v.readiness() {
             _ if v.making() => StatusTone::Neutral,
             Readiness::Ready { .. } => StatusTone::Good,
-            Readiness::NotReady => StatusTone::Neutral,
+            Readiness::Checking | Readiness::NotReady => StatusTone::Neutral,
             Readiness::OutOfDate => StatusTone::Warning,
         })
     });

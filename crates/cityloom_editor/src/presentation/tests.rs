@@ -2668,9 +2668,14 @@ fn ready_only_with_every_file_of_this_build() {
 fn an_older_build_is_out_of_date() {
     let wanted = texts(&["present.html", "v/new/present.js"]);
     let kept = texts(&["present.html", "v/old/present.js"]);
-    assert_eq!(readiness("new", &[copy("old", &kept)], &wanted), Readiness::OutOfDate);
+    assert_eq!(readiness("new", &[copy("old", &kept)], &wanted), Readiness::NotReady, "it holds no road data of this area");
+    let with_data = texts(&["present.html", "v/new/present.js", "data/metro/0_0.json"]);
+    assert_eq!(readiness("new", &[copy("old", &kept)], &with_data), Readiness::NotReady);
+    assert_eq!(readiness("new", &[copy("old", &texts(&["data/metro/0_0.json"]))], &with_data), Readiness::OutOfDate);
     // whatever it holds: an older build's page runs none of this build's files
-    assert_eq!(readiness("new", &[copy("old", &wanted)], &wanted), Readiness::OutOfDate);
+    assert_eq!(readiness("new", &[copy("old", &with_data)], &with_data), Readiness::OutOfDate);
+    // another project's copy of this build does not make this area's older one ready
+    assert_eq!(readiness("new", &[copy("new", &kept), copy("old", &with_data)], &with_data), Readiness::OutOfDate);
 }
 
 #[test]
@@ -2800,7 +2805,7 @@ fn a_tile_index_that_cannot_be_had_is_never_ready() {
     t.offline.set_kept(kept_by(BUILD, &files_to_keep(BUILD, "data/metro", &[], &[])));
     let vm = offline_panel(&t);
     vm.shown();
-    assert_eq!(vm.readiness(), Readiness::NotReady, "the tiles are not known yet");
+    assert_eq!(vm.readiness(), Readiness::Checking, "the tiles are not known yet");
     fetcher.answer(Err("offline".into()));
     assert_eq!(vm.readiness(), Readiness::NotReady);
     vm.shown();
@@ -2830,10 +2835,10 @@ fn opening_online_with_an_older_cache_says_out_of_date() {
     t.offline.set_kept(kept_by("b1", &older));
     let vm = offline_panel(&t);
     vm.shown();
-    assert_eq!(vm.readiness(), Readiness::OutOfDate);
-    assert_eq!(vm.offline().status_text(), "Out of date (new version)");
+    assert_eq!(vm.readiness(), Readiness::Checking, "the area's tiles are not known yet");
     // it was ready: this build's files are kept without a press, and it is said to be out of date until they are
     answer_index(&fetcher);
+    assert_eq!(vm.offline().status_text(), "Making it ready…");
     assert_eq!(t.offline.asked(), [(BUILD.to_string(), offline_wanted())]);
     assert_eq!(vm.readiness(), Readiness::OutOfDate);
     assert!(t.announcer.take().is_empty(), "nobody pressed");
@@ -2842,14 +2847,51 @@ fn opening_online_with_an_older_cache_says_out_of_date() {
 }
 
 #[test]
-fn an_older_cache_of_another_area_is_not_replaced_without_a_press() {
+fn an_older_cache_of_another_area_is_not_ready_and_not_replaced() {
     let (t, fetcher) = offline_ports();
     t.offline.set_kept(kept_by("b1", &texts(&["present.html", "data/metro/index.json", "data/metro/0_0.json"])));
     let vm = offline_panel(&t);
     vm.shown();
     answer_index(&fetcher);
-    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert_eq!(vm.readiness(), Readiness::NotReady);
     assert!(t.offline.asked().is_empty());
+}
+
+#[test]
+fn an_older_copy_beside_another_project_s_one_of_this_build_is_kept_again() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by(BUILD, &files_to_keep(BUILD, "data/metro", &[], &[])));
+    t.offline.add_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked(), [(BUILD.to_string(), offline_wanted())]);
+}
+
+#[test]
+fn until_the_first_answer_it_says_it_is_checking() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    t.offline.hold_status();
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::Checking);
+    assert_eq!(vm.offline().status_text(), "Checking whether it can run offline…");
+    assert!(t.offline.answer_status());
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    assert!(fetcher.asked().is_empty());
+}
+
+#[test]
+fn a_press_that_fails_while_checking_is_not_left_checking() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    t.offline.hold_status();
+    vm.shown();
+    vm.make_ready();
+    fetcher.answer(Err("offline".into()));
+    assert_eq!(vm.readiness(), Readiness::NotReady);
 }
 
 #[test]
@@ -2980,7 +3022,7 @@ fn a_late_index_answer_to_a_check_is_dropped() {
     vm.make_ready();
     // the check's index arrives after the press: it judges nothing
     fetcher.answer(Ok(offline_index()));
-    assert_eq!(vm.readiness(), Readiness::NotReady);
+    assert_eq!(vm.readiness(), Readiness::Checking);
     assert!(vm.offline().making());
 }
 

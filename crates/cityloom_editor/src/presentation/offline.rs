@@ -36,6 +36,8 @@ const FONTS: [&str; 2] = ["Noto Sans Regular", "Noto Sans Bold"];
 /// Whether a presentation can run offline.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Readiness {
+    /// Nothing has answered yet.
+    Checking,
     /// Every file of this build is kept, since `at`.
     Ready { at: String },
     /// Nothing is kept, or not every file.
@@ -67,12 +69,13 @@ pub fn holds(kept_files: &[String], wanted: &[String]) -> bool {
 }
 
 /// Whether what is kept holds every file `wanted` by `build`: in a copy of this build it is ready, since that copy's
-/// time; in a copy of another build alone it is out of date.
+/// time. Where only a copy of another build holds the area's road data, it was ready and is out of date.
 pub fn readiness(build: &str, kept: &[Kept], wanted: &[String]) -> Readiness {
     if let Some(copy) = kept.iter().find(|copy| copy.build == build && holds(&copy.files, wanted)) {
         return Readiness::Ready { at: stamp(copy.at) };
     }
-    match kept.iter().any(|copy| copy.build != build) {
+    let data: Vec<String> = wanted.iter().filter(|file| file.starts_with("data/")).cloned().collect();
+    match !data.is_empty() && kept.iter().any(|copy| copy.build != build && holds(&copy.files, &data)) {
         true => Readiness::OutOfDate,
         false => Readiness::NotReady,
     }

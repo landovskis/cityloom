@@ -10,10 +10,10 @@ use leptos::prelude::*;
 use crate::city::store::CityStore;
 use crate::place::area::{Area, tiles_of};
 use crate::place::tiles::{Index, index_url};
-use crate::presentation::offline::{Readiness, files_to_keep, holds, readiness};
+use crate::presentation::offline::{Readiness, files_to_keep, readiness};
 use crate::presentation::text::readiness_text;
 use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::{Kept, Ports};
+use crate::shared::ports::Ports;
 
 #[derive(Clone, PartialEq)]
 struct State {
@@ -57,7 +57,7 @@ impl OfflineVm {
             i18n,
             build,
             area,
-            state: ArcRwSignal::new(State { readiness: Readiness::NotReady, making: false, failed: false }),
+            state: ArcRwSignal::new(State { readiness: Readiness::Checking, making: false, failed: false }),
             asked: Cell::default(),
             tries: Cell::default(),
             timer: Cell::default(),
@@ -90,31 +90,18 @@ impl OfflineVm {
                 vm.set_readiness(Readiness::NotReady);
                 return;
             }
-            if kept.iter().all(|copy| copy.build != vm.build) {
-                vm.set_readiness(Readiness::OutOfDate);
-            }
             vm.wanted(Box::new(move |vm, wanted| {
                 if vm.asked.get() != ask {
                     return;
                 }
-                let Some(wanted) = wanted else {
-                    if kept.iter().any(|copy| copy.build == vm.build) {
-                        vm.set_readiness(Readiness::NotReady);
-                    }
-                    return;
-                };
-                vm.set_readiness(readiness(&vm.build, &kept, &wanted));
-                if rekeep && vm.older_holds_tiles(&kept, &wanted) {
+                let readiness = wanted.map_or(Readiness::NotReady, |wanted| readiness(&vm.build, &kept, &wanted));
+                let out_of_date = readiness == Readiness::OutOfDate;
+                vm.set_readiness(readiness);
+                if rekeep && out_of_date {
                     vm.make(false);
                 }
             }));
         }));
-    }
-
-    /// Whether a copy of another build holds this presentation's tiles and none of this build does.
-    fn older_holds_tiles(&self, kept: &[Kept], wanted: &[String]) -> bool {
-        let data: Vec<String> = wanted.iter().filter(|file| file.starts_with("data/")).cloned().collect();
-        kept.iter().all(|copy| copy.build != self.build) && kept.iter().any(|copy| holds(&copy.files, &data))
     }
 
     /// Keeps what the presentation needs. Called from a press.
@@ -201,7 +188,13 @@ impl OfflineVm {
     /// The failure is shown in a notice that announces itself.
     fn fail(&self) {
         self.stop_waiting();
-        self.state.update(|s| (s.making, s.failed) = (false, true));
+        self.state.update(|s| {
+            (s.making, s.failed) = (false, true);
+            // the press superseded the check that had not answered
+            if s.readiness == Readiness::Checking {
+                s.readiness = Readiness::NotReady;
+            }
+        });
     }
 
     /// Reads the tile index of the area's folder, and gives the files wanted.
