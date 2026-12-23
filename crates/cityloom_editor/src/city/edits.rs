@@ -101,7 +101,12 @@ pub const SOURCE_VERSION: u32 = PLANS_VERSION + 1;
 /// advocate chose (`claims`, CLM-121): a build that does not know them would drop them on its next write, so it must
 /// treat the document as a newer one. A record with no choice is written as before.
 pub const CLAIMS_VERSION: u32 = SOURCE_VERSION + 1;
-pub const NEWEST: u32 = CLAIMS_VERSION;
+/// What a document is written as while a street record (its own street, or a scenario's design) says that a person gave
+/// its painted bike lanes their curb (`Street.curb_chosen`): a build that does not know it would drop it on its next
+/// write, and the street would then be taken for one nobody changed, so it must treat the document as a newer one. A
+/// street without it is written as before.
+pub const CHOSEN_CURB_VERSION: u32 = CLAIMS_VERSION + 1;
+pub const NEWEST: u32 = CHOSEN_CURB_VERSION;
 /// A record made against an importer older than this (or against none, as before the stamp) is stale: it is never
 /// applied, listed or sent, put back from an archive, or restored from a milestone. A fixed cutoff, not the current
 /// importer version: raising it discards everyone's edits again, so it is a decision, not a side effect of an
@@ -213,7 +218,8 @@ impl Edits {
         Edits { version: VERSION, ..Edits::default() }
     }
 
-    /// The version the document is written as: the first that applies of `SOURCE_VERSION` (a street record holds a
+    /// The version the document is written as: the first that applies of `CHOSEN_CURB_VERSION` (a street record says
+    /// the curb of its bike lanes was chosen), `CLAIMS_VERSION` (a record keeps a choice of claims), `SOURCE_VERSION` (a street record holds a
     /// sourced street or a piece with its source), `PLANS_VERSION` (a junction record holds
     /// time-of-day plans or a schedule), `PREEMPTION_VERSION` (a junction record holds a street with pre-emption on), `TRANSIT_VERSION` (a junction record holds a street given transit priority), `BICYCLE_VERSION` (a junction record holds a bike movement on detection), `ACTUATION_VERSION` (a junction record holds an actuated street), `DETECTION_VERSION` (a junction record holds a crossing with passive detection), `CALLS_VERSION` (a junction record holds a crossing on call), `IMPORT_STAMP_VERSION` (a street or junction record carries an import stamp),
     /// `SCENARIO_VERSION` (one keeps scenarios), `FILTER_VERSION` (a street record holds a modal filter),
@@ -255,6 +261,7 @@ impl Edits {
             s.pieces_sourced || s.segments.iter().any(|g| g.source.is_some()) || s.zones.iter().any(|z| z.segments.iter().flatten().any(|g| g.source.is_some()))
         };
         let sourced = self.streets.values().any(|r| source_of(&r.street) || r.scenarios.iter().any(|sc| source_of(&sc.design)));
+        let chosen_curb = self.streets.values().any(|r| r.street.curb_chosen || r.scenarios.iter().any(|sc| sc.design.curb_chosen));
         written_as(
             self.version.into(),
             import,
@@ -278,6 +285,7 @@ impl Edits {
             plans,
             sourced,
             claims,
+            chosen_curb,
         )
     }
 
@@ -320,10 +328,31 @@ fn written_as(
     plans: bool,
     sourced: bool,
     claims: bool,
+    chosen_curb: bool,
 ) -> u32 {
     version_for(
-        import, zones, speed, curb, stops, signal, green, calming, zone_speed, chicane, filter, scenarios, calls, detection, actuation, bicycles, transit,
-        preemption, plans, sourced, claims,
+        import,
+        zones,
+        speed,
+        curb,
+        stops,
+        signal,
+        green,
+        calming,
+        zone_speed,
+        chicane,
+        filter,
+        scenarios,
+        calls,
+        detection,
+        actuation,
+        bicycles,
+        transit,
+        preemption,
+        plans,
+        sourced,
+        claims,
+        chosen_curb,
     )
     .max(stamp_floor(held))
 }
@@ -352,8 +381,11 @@ fn version_for(
     plans: bool,
     sourced: bool,
     claims: bool,
+    chosen_curb: bool,
 ) -> u32 {
-    if claims {
+    if chosen_curb {
+        CHOSEN_CURB_VERSION
+    } else if claims {
         CLAIMS_VERSION
     } else if sourced {
         SOURCE_VERSION
@@ -530,6 +562,14 @@ fn holds_claims(doc: &Map<String, Value>) -> bool {
     })
 }
 
+/// Whether any street record, its own street or a scenario's design, says the curb of its bike lanes was chosen (decided
+/// on the raw JSON).
+fn holds_chosen_curb(doc: &Map<String, Value>) -> bool {
+    let chosen = |street: Option<&Value>| street.and_then(|s| s.get("curb_chosen")).and_then(Value::as_bool) == Some(true);
+    let mut streets = doc.get(STREETS).and_then(Value::as_object).into_iter().flatten();
+    streets.any(|(_, r)| chosen(r.get("street")) || r.get("scenarios").and_then(Value::as_array).is_some_and(|l| l.iter().any(|sc| chosen(sc.get("design")))))
+}
+
 /// Whether any junction record holds a street with pre-emption on: an arm with `preemption` that is not null, in its
 /// state or in one of its scenarios' designs (decided on the raw JSON).
 fn holds_preemption(doc: &Map<String, Value>) -> bool {
@@ -617,7 +657,8 @@ fn object(stored: Option<&str>) -> Result<Map<String, Value>, Document> {
         // and 12 with raised elements, 13 with a zone's speed, 14 with chicanes, 15 with modal filters, 16 with scenarios,
         // 17 with the import stamp, 18 with crossings on call, 19 with passive detection, 20 with actuated streets,
         // 21 with bike movements on detection, 22 with streets given transit priority, 23 with streets with
-        // pre-emption on, 24 with time-of-day plans, 25 with the sources of a street's pieces and 26 with chosen claims.
+        // pre-emption on, 24 with time-of-day plans, 25 with the sources of a street's pieces, 26 with chosen claims
+        // and 27 with bike lanes given a curb.
         Some(v) if v >= u64::from(VERSION) - 1 => {}
         _ => return Err(damaged()),
     }
@@ -645,6 +686,7 @@ fn object(stored: Option<&str>) -> Result<Map<String, Value>, Document> {
         holds_plans(&doc),
         holds_sourced(&doc),
         holds_claims(&doc),
+        holds_chosen_curb(&doc),
     );
     doc.insert("version".into(), written.into());
     if [STREETS, JUNCTIONS].iter().any(|section| doc.get(*section).is_some_and(|v| !v.is_object())) {
@@ -753,7 +795,8 @@ impl Draft {
         self.remove(JUNCTIONS, key);
     }
 
-    /// The document as text, its version `SOURCE_VERSION` while any street record holds a sourced street or a piece with
+    /// The document as text, its version `CHOSEN_CURB_VERSION` while any street record says the curb of its bike lanes was
+    /// chosen, else `CLAIMS_VERSION` while any record keeps a choice of claims, else `SOURCE_VERSION` while any street record holds a sourced street or a piece with
     /// its source, else `PLANS_VERSION` while any junction record holds time-of-day plans or a
     /// schedule, else `PREEMPTION_VERSION` while any junction record holds a street with pre-emption on, else `TRANSIT_VERSION` while any junction record holds a street given transit priority, else `BICYCLE_VERSION` while any junction record holds a bike movement on detection, else `ACTUATION_VERSION` while any junction record holds an actuated street, else
     /// `DETECTION_VERSION` while any junction record holds a crossing with passive detection, else `CALLS_VERSION` while any junction record holds a crossing on call, else
@@ -793,6 +836,7 @@ impl Draft {
             holds_plans(&doc),
             holds_sourced(&doc),
             holds_claims(&doc),
+            holds_chosen_curb(&doc),
         );
         doc.insert("version".into(), written.into());
         Value::Object(doc).to_string()
@@ -1305,7 +1349,7 @@ mod tests {
 
     #[test]
     fn a_build_before_time_of_day_plans_leaves_a_document_with_them_alone() {
-        assert_eq!(NEWEST, CLAIMS_VERSION);
+        assert_eq!(NEWEST, CHOSEN_CURB_VERSION);
         let newer = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, PLANS_VERSION + 1);
         assert!(matches!(parse(Some(&newer)), Document::Current(_)), "24 + 1 is the source version, which this build reads");
     }
@@ -1424,8 +1468,8 @@ mod tests {
     fn claims_version_follows_sources() {
         assert_eq!(CLAIMS_VERSION, 26);
         assert_eq!(SOURCE_VERSION + 1, CLAIMS_VERSION, "the version after the sources' is the claims'");
-        assert_eq!(NEWEST, CLAIMS_VERSION);
-        let newer = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, CLAIMS_VERSION + 1);
+        assert_eq!(NEWEST, CHOSEN_CURB_VERSION);
+        let newer = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, NEWEST + 1);
         assert!(matches!(parse(Some(&newer)), Document::Future));
         assert!(matches!(draft(Some(&newer)), Err(Document::Future)));
         let own = format!(r#"{{"version":{CLAIMS_VERSION},"streets":{{}},"junctions":{{}}}}"#);
@@ -1461,6 +1505,29 @@ mod tests {
         let in_a_record = r#"{"version":5,"streets":{"w1~n1~n2":{"claims":{"chosen":[]}}},"junctions":{}}"#;
         let Ok(draft) = super::draft(Some(in_a_record)) else { panic!("a draft") };
         assert!(draft.to_json().contains(r#""version":26"#), "{}", draft.to_json());
+    }
+
+    #[test]
+    fn a_curb_chosen_for_a_painted_bike_lane_makes_the_document_the_newest_version() {
+        assert_eq!(CHOSEN_CURB_VERSION, 27);
+        assert_eq!(CLAIMS_VERSION + 1, CHOSEN_CURB_VERSION, "the version after the claims' is the chosen curb's");
+        let mut e = Edits::new();
+        let mut own = street_record();
+        own.street.curb_chosen = true;
+        let mut scenario = street_record();
+        assert!(scenario.scenarios.create("A", own.street.clone()).is_ok());
+        for record in [own, scenario] {
+            e.streets.insert("w7~n1~n2".into(), record.clone());
+            assert_eq!(e.written_version(), CHOSEN_CURB_VERSION);
+            let Document::Current(back) = parse(Some(&e.to_json())) else { panic!("not read back") };
+            assert_eq!(back.streets["w7~n1~n2"], record);
+            // the draft decides on the raw JSON alike
+            let Ok(draft) = draft(Some(&e.to_json().replace(r#""version":27"#, r#""version":5"#))) else { panic!("a draft") };
+            assert!(draft.to_json().contains(r#""version":27"#), "{}", draft.to_json());
+        }
+        e.streets.insert("w7~n1~n2".into(), street_record());
+        assert!(!e.to_json().contains("curb_chosen"));
+        assert_eq!(e.written_version(), VERSION);
     }
 
     fn pedestrian_record() -> StreetRecord {
@@ -1594,7 +1661,7 @@ mod tests {
         assert_eq!(TRANSIT_VERSION, 22);
         assert_eq!(PREEMPTION_VERSION, 23);
         assert_eq!(PLANS_VERSION, 24);
-        assert_eq!(NEWEST, CLAIMS_VERSION);
+        assert_eq!(NEWEST, CHOSEN_CURB_VERSION);
         let record = street_record();
         let text = serde_json::to_string(&record).unwrap();
         for absent in ["zones", "from_end", "length_mm", "speed_kmh"] {
@@ -1824,7 +1891,7 @@ mod tests {
 
     #[test]
     fn a_document_above_newest_is_not_read() {
-        assert_eq!(NEWEST, CLAIMS_VERSION);
+        assert_eq!(NEWEST, CHOSEN_CURB_VERSION);
         let text = format!(r#"{{"version":{},"streets":{{}},"junctions":{{}}}}"#, NEWEST + 1);
         assert!(matches!(parse(Some(&text)), Document::Future));
         assert!(matches!(draft(Some(&text)), Err(Document::Future)));
@@ -2241,6 +2308,7 @@ mod tests {
         pedestrian.import = Some(STALE_BEFORE_IMPORT);
         pedestrian.street.speed = crate::street::model::Speed::Kmh(30);
         pedestrian.street.pieces_sourced = true;
+        pedestrian.street.curb_chosen = true;
         let source = cityloom_model::street::PieceSource {
             kind: 0,
             read_width_mm: 3_000,
@@ -2394,6 +2462,7 @@ mod tests {
     ".streets.<key>.street.curb[].side: string",
     ".streets.<key>.street.curb[].use: string",
     ".streets.<key>.street.curb[]: object",
+    ".streets.<key>.street.curb_chosen: bool",
     ".streets.<key>.street.name: string",
     ".streets.<key>.street.next_uid: number",
     ".streets.<key>.street.pieces_sourced: bool",
