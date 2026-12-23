@@ -360,6 +360,22 @@ test("a cache whose record cannot be read is passed over", async ({ page, contex
   expect(Object.keys(await kept(page)).filter((name) => name === "cityloom-broken")).toEqual([]);
 });
 
+test("opening a ready presentation after a newer build keeps it again by itself", async ({ page }) => {
+  const site = await ownSite();
+  try {
+    await keep(page, "en");
+    await open(page, site.origin);
+    await makeReady(page);
+    const build = await site.deploy();
+
+    await page.reload();
+    await expect(status(page)).toHaveText(READY, { timeout: 30_000 });
+    expect(Object.keys(await kept(page))).toEqual([`cityloom-${build}`]);
+  } finally {
+    site.stop();
+  }
+});
+
 test("a newer build says the kept one is out of date until it is kept again", async ({ page, context, errors }) => {
   const site = await ownSite();
   try {
