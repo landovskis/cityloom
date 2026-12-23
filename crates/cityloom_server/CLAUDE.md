@@ -42,7 +42,7 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 - With `CITYLOOM_AREAS` (folder of `.citymodel` files, one per area; several must include `montreal`, `static_files::ROOT_AREA`) and `DATA_ROOT` (writable; both in `.env.example`), start-up unpacks each (`lib.rs::unpack_areas`, `citymodel_builder::archive::unpack_folder`): verifies index trailer and each member's size and SHA-256 (no path taken from the tar), writes to `DATA_ROOT/.unpack-*`, renames to `DATA_ROOT/<area>/` (`metro/` with the `index.json` it writes).
 - Marker `.index-sha256` with the same trailer and every file at its size skips the unpack on restart. Any failure (no archive, two of one area, several without `montreal`, bad index, wrong checksum, unwritable folder) is fatal.
 - `/data/metro-<area>/` is served from that area's folder, and `/data/metro/` from the only area's or, of several, `montreal`'s, by `static_files::router_with_data` with the existing rules; an area with no archive is a 404, never `web/data/`. Without the variable `web/data/` is served.
-- Limits: `scripts/deploy-build.sh` and `deploy/Dockerfile` still ship the folders; files verified when written, only sizes on restart; bytes after the tar end marker ignored.
+- Limits: the deploy still ships the folders, from a public image of each city (`scripts/deploy-tiles.sh`), not this archive; files verified when written, only sizes on restart; bytes after the tar end marker ignored.
 
 ## Delivery of the code (`static_files.rs`)
 

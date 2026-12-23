@@ -1,7 +1,8 @@
-"""The deploy's scripts (scripts/deploy.sh and its two halves, deploy-build.sh and deploy-upload.sh): `just test-scripts`.
+"""The deploy's scripts (scripts/deploy.sh and its parts, deploy-build.sh, deploy-tiles.sh and deploy-upload.sh): `just test-scripts`.
 
 The real scripts run in a tree of their own. What compiles or uploads is a stand-in that records what it was given: the
-build's tools write down whether they can see the Railway token, and `railway` writes down the token and the files.
+build's tools write down whether they can see the Railway token, `docker` keeps the names of the images pushed to it, and
+`railway` writes down the token and the files.
 """
 
 from __future__ import annotations
@@ -28,9 +29,10 @@ class DeployScripts(unittest.TestCase):
         self.log = self.dir / "log"
         self.bin.mkdir()
         (self.tree / "scripts").mkdir(parents=True)
-        for name in ("deploy.sh", "deploy-build.sh", "deploy-upload.sh", "retry.sh"):
+        for name in ("deploy.sh", "deploy-build.sh", "deploy-tiles.sh", "deploy-upload.sh", "retry.sh"):
             shutil.copy2(ROOT / "scripts" / name, self.tree / "scripts" / name)
-        self.write(self.tree / "deploy" / "Dockerfile", "FROM scratch\n")
+        (self.tree / "deploy").mkdir()
+        shutil.copy2(ROOT / "deploy" / "Dockerfile", self.tree / "deploy" / "Dockerfile")
         self.write(self.tree / "cities" / "first.toml", 'id = "first"\n')
         self.write(self.tree / "cities" / "second.toml", 'id = "second"\n# Its folder.\ntiles = "metro-second"\n')
         for folder in ("metro", "metro-second"):
@@ -50,6 +52,33 @@ class DeployScripts(unittest.TestCase):
             f'echo "$*" > "{self.dir / "railway-args"}"\n'
             f'cp -Rp "$2" "{self.dir / "uploaded"}"',
         )
+
+        # A registry: an image is there once pushed, and anyone may pull it unless the file `private` is there.
+        self.stand_in(
+            self.bin / "docker",
+            f"""echo "docker $* config=${{DOCKER_CONFIG:+own}}" >> "{self.dir / "docker-log"}"
+for last; do :; done
+case "$1 $2 $3" in
+  "login "*) cat > "{self.dir / "docker-password"}" ;;
+  "buildx imagetools inspect") for a; do case "$a" in *cityloom-tiles:*) grep -qxF "$a" "{self.dir / "pushed"}" 2>/dev/null || exit 1 ;; esac; done
+    echo sha256:{"a" * 64} ;;
+  "buildx build "*) while [ "$1" != --tag ]; do shift; done; echo "$2" >> "{self.dir / "pushed"}"; ls -A "$last" >> "{self.dir / "context"}"; cat > /dev/null ;;
+  "manifest inspect "*) [ ! -e "{self.dir / "private"}" ] || exit 1 ;;
+esac""",
+        )
+
+    def docker(self, command: str) -> list[str]:
+        log = self.dir / "docker-log"
+        lines = log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+        return [line for line in lines if line.startswith(f"docker {command}")]
+
+    def tiled_stage(self) -> Path:
+        stage = self.stage()
+        shutil.copy2(ROOT / "deploy" / "Dockerfile", stage / "Dockerfile")
+        for folder in ("metro", "metro-second"):
+            self.write(stage / "web" / "data" / folder / "index.json", f"{folder}\n")
+            self.write(stage / "web" / "data" / folder / "0_0.json", "{}\n")
+        return stage
 
     def write(self, path: Path, text: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -88,8 +117,10 @@ class DeployScripts(unittest.TestCase):
         done = self.run_script("deploy.sh", RAILWAY_TOKEN=TOKEN)
         self.assertEqual(done.returncode, 0, done.stderr)
         uploaded = self.dir / "uploaded"
-        for f in ("cityloom_server", "Dockerfile", "web/data/metro/index.json", "web/data/metro-second/index.json", "web/.gitignore"):
+        for f in ("cityloom_server", "Dockerfile", "web/.gitignore"):
             self.assertTrue((uploaded / f).is_file(), f)
+        self.assertEqual(list((uploaded / "web").glob("data/metro*")), [], "the tiles are in images, not in the upload")
+        self.assertEqual((uploaded / "Dockerfile").read_text(encoding="utf-8").count("COPY --from="), 2)
         self.assertEqual(self.logged()[-1], f"railway token={TOKEN}")
 
     def test_no_build_step_sees_the_token(self) -> None:
@@ -132,6 +163,68 @@ class DeployScripts(unittest.TestCase):
         self.write(self.dir / "out" / "left-over", "x")
         done = self.run_script("deploy-build.sh", "out")
         self.assertNotEqual(done.returncode, 0)
+        self.assertEqual(self.logged(), [])
+
+    def test_the_tiles_leave_the_stage_for_an_image_of_each_city(self) -> None:
+        stage = self.tiled_stage()
+        done = self.run_script("deploy-tiles.sh", "stage")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        pushed = (self.dir / "pushed").read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(pushed), 2)
+        for ref, folder in zip(pushed, ("metro-second", "metro")):
+            self.assertRegex(ref, rf"^ghcr\.io/landovskis/cityloom-tiles:{folder}-[0-9a-f]{{64}}$")
+        self.assertEqual((self.dir / "context").read_text(encoding="utf-8").split(), ["0_0.json", "index.json"] * 2)
+        self.assertFalse(list((stage / "web" / "data").glob("metro*")))
+        # Copied by digest, before what each deploy changes, so that Railway can keep the layers.
+        lines = (stage / "Dockerfile").read_text(encoding="utf-8").splitlines()
+        copies = [f"COPY --from={r}@sha256:{'a' * 64} / web/data/{f}/" for r, f in zip(pushed, ("metro-second", "metro"))]
+        first = lines.index(copies[0])
+        self.assertEqual(lines[first : first + 2], copies)
+        self.assertLess(lines.index("WORKDIR /app"), first)
+        self.assertLess(first, lines.index("COPY cityloom_server cityloom_server"))
+        self.assertEqual([x for x in lines if x not in copies], (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8").splitlines())
+
+    def test_tiles_already_published_are_not_pushed_again(self) -> None:
+        for _ in range(2):
+            self.tiled_stage()
+            self.assertEqual(self.run_script("deploy-tiles.sh", "stage").returncode, 0)
+            shutil.rmtree(self.dir / "stage")
+        self.assertEqual(len(self.docker("buildx build")), 2)
+        stage = self.tiled_stage()
+        self.write(stage / "web" / "data" / "metro" / "0_0.json", "changed\n")
+        self.assertEqual(self.run_script("deploy-tiles.sh", "stage").returncode, 0)
+        self.assertEqual(len(self.docker("buildx build")), 3, "only the city whose tiles changed")
+
+    def test_tiles_nobody_can_pull_stop_the_deploy_once_all_are_published(self) -> None:
+        # GHCR makes a new package private, and Railway pulls without an account: say so here, not in its build.
+        self.write(self.dir / "private", "")
+        done = self.run_script("deploy.sh")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("https://github.com/orgs/landovskis/packages/container/cityloom-tiles/settings", done.stderr)
+        self.assertEqual(len((self.dir / "pushed").read_text(encoding="utf-8").splitlines()), 2)
+        self.assertFalse((self.dir / "uploaded").exists())
+        # Asked with an empty configuration, so without the login that pushed them.
+        self.assertTrue(all(line.endswith("config=own") for line in self.docker("manifest inspect")))
+
+    def test_the_login_is_given_on_stdin_and_ended(self) -> None:
+        self.tiled_stage()
+        done = self.run_script("deploy-tiles.sh", "stage", GHCR_TOKEN=TOKEN, GHCR_USER="someone")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual((self.dir / "docker-password").read_text(encoding="utf-8").strip(), TOKEN)
+        self.assertNotIn(TOKEN, (self.dir / "docker-log").read_text(encoding="utf-8"))
+        self.assertEqual(len(self.docker("logout ghcr.io")), 1)
+
+    def test_a_stage_without_tiles_is_refused(self) -> None:
+        shutil.rmtree(self.tiled_stage() / "web" / "data")
+        done = self.run_script("deploy-tiles.sh", "stage")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("no tiles", done.stderr)
+
+    def test_the_upload_refuses_tiles(self) -> None:
+        self.tiled_stage()
+        done = self.run_script("deploy-upload.sh", "stage")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("deploy-tiles.sh", done.stderr)
         self.assertEqual(self.logged(), [])
 
     def test_the_upload_makes_the_server_executable_and_runs_nothing_it_was_given(self) -> None:
