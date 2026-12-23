@@ -52,6 +52,8 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
         [(west, south), (east, south), (east, north), (west, north), (west, south)].into_iter().map(|(lon, lat)| geom::LonLat::new(lon, lat)).collect()
     });
     let (mut streets, doc, sources) = read_streets(osm, clip, config(), &mut timer)?;
+    // osm2streets reads the lanes as it makes the roads, so ours take their place here, before anything looks at them
+    their_lanes::use_our_lanes(&mut streets, &doc);
     // before osm2streets collapses the splits of a way, and the signals with them
     carry_signals_past_splits(&mut streets, &doc);
     streets.apply_transformations(Transformation::standard_for_clipped_areas(), &mut timer);
