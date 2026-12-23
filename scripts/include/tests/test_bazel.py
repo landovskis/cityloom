@@ -285,6 +285,159 @@ class Resolved(unittest.TestCase):
         self.assertEqual(parity.resolved("\n[build-dependencies]\n"), {})
 
 
+def built(target_id: int, crate: str, version: str, *features: str) -> dict:
+    """A compile for the build itself. A build script has no crate name and no version of its own."""
+    action = rustc(target_id, crate, version, *features, triple="aarch64-apple-darwin", out="darwin-opt-exec")
+    if not crate:
+        action["environmentVariables"] = [{"key": "CARGO_PKG_VERSION", "value": "0.0.0"}]
+    return action
+
+
+class CompiledForTheBuild(unittest.TestCase):
+    REPOSITORY = "@@rules_rust++crate+crates_web__serde-1.0.229//"
+
+    def compiled(self, *actions: dict) -> tuple[dict, dict, list]:
+        targets = [
+            SERDE_TARGET,
+            MODEL_TARGET,
+            {"id": 4, "label": f"{self.REPOSITORY}:_bs_"},
+            # rules_rust's own tools, from its own hub and from none.
+            {"id": 5, "label": "@@rules_rust++i2+rrc__num-traits-0.2.19//:num_traits"},
+            {"id": 6, "label": "@@rules_rust+//util/process_wrapper:process_wrapper"},
+        ]
+        return parity.compiled_for_the_build({"targets": targets, "actions": list(actions)})
+
+    def test_the_compiles_of_the_hubs_crates_for_the_build(self) -> None:
+        found = self.compiled(
+            built(1, "serde", "1.0.229", "derive"),
+            rustc(1, "serde", "1.0.229", "std"),
+            built(2, "cityloom_model", "0.0.0"),
+            built(5, "num_traits", "0.2.19", "std"),
+            built(6, "process_wrapper", "0.0.0"),
+        )
+        self.assertEqual(found, ({("serde", "1.0.229"): {"derive"}}, {}, []))
+
+    def test_a_build_script_is_named_as_the_crate_of_its_repository(self) -> None:
+        # The repository's crate may be compiled for what ships alone.
+        found = self.compiled(built(4, "", "", "std"), rustc(1, "serde", "1.0.229", "std"))
+        self.assertEqual(found, ({}, {("serde", "1.0.229"): {"std"}}, []))
+
+    def test_a_build_script_whose_crate_cannot_be_told_stops_the_check(self) -> None:
+        with self.assertRaisesRegex(ValueError, "serde-1.0.229//:_bs_"):
+            self.compiled(built(4, "", "", "std"))
+
+    def test_two_compiles_with_different_features_are_a_problem(self) -> None:
+        _, _, split = self.compiled(built(1, "serde", "1.0.229", "std"), built(1, "serde", "1.0.229"))
+        self.assertEqual(
+            split, ["serde 1.0.229, for the build: Bazel compiles it more than once, with features [std] and []"]
+        )
+
+
+class ResolvedForTheBuild(unittest.TestCase):
+    def test_proc_macros_build_dependencies_and_all_they_use_are_for_the_build(self) -> None:
+        tree = "\n".join(
+            [
+                "cityloom_editor v0.1.0 (/src/crates/cityloom_editor)|",
+                "├── serde v1.0.229|std",
+                "│   ├── serde_derive v1.0.229 (proc-macro)|default",
+                "│   │   └── syn v2.0.1|full",
+                "│   └── itoa v1.0.18|",
+                "│   [build-dependencies]",
+                "│   └── autocfg v1.5.1|",
+                "│       └── cc v1.0.0|",
+                "├── ryu v1.0.23|",
+                "[build-dependencies]",
+                "└── version_check v0.9.5|",
+                "",
+                "cityloom_report_pdf v0.1.0 (/src/crates/cityloom_report_pdf)|",
+                "└── libc v0.2.0|",
+            ]
+        )
+        self.assertEqual(
+            parity.resolved_for_the_build(tree),
+            {
+                ("serde_derive", "1.0.229"): {"default"},
+                ("syn", "2.0.1"): {"full"},
+                ("autocfg", "1.5.1"): set(),
+                ("cc", "1.0.0"): set(),
+                ("version_check", "0.9.5"): set(),
+            },
+        )
+
+
+class BuildProblems(unittest.TestCase):
+    MACRO = ("leptos_macro", "0.8.20")
+    SERDE = ("serde", "1.0.229")
+    # What Cargo compiles for the build, and that with what it ships.
+    HOST = {MACRO: {"csr"}, SERDE: {"std"}}
+    EVERY = {MACRO: {"csr"}, SERDE: {"std", "rc"}, ("yoke", "0.8.4"): {"alloc"}}
+
+    def found(self, libs: dict, scripts: dict | None = None, with_tests: dict | None = None) -> list[str]:
+        return parity.build_problems(libs, scripts or {}, self.HOST, self.EVERY, with_tests or self.EVERY)
+
+    def test_equal_sets_have_no_problem(self) -> None:
+        self.assertEqual(self.found(dict(self.HOST)), [])
+        self.assertEqual(parity.build_allowances(dict(self.HOST), {}, self.HOST, self.EVERY), [])
+
+    def test_a_feature_cargo_gives_neither_copy_is_a_problem(self) -> None:
+        found = self.found({**self.HOST, self.MACRO: {"csr", "__internal_erase_components"}})
+        self.assertEqual(found, ["leptos_macro 0.8.20, for the build: Bazel adds __internal_erase_components"])
+
+    def test_a_missing_feature_of_the_build_copy_is_a_problem_though_the_shipped_copy_has_more(self) -> None:
+        found = self.found({**self.HOST, self.SERDE: {"rc"}})
+        self.assertEqual(found, ["serde 1.0.229, for the build: Bazel lacks std"])
+
+    def test_a_crate_bazel_does_not_compile_for_the_build_is_a_problem(self) -> None:
+        found = self.found({self.SERDE: {"std"}})
+        self.assertEqual(found, ["leptos_macro 0.8.20, for the build: Bazel does not compile it"])
+
+    def test_what_cargo_gives_the_shipped_copy_is_allowed_and_listed(self) -> None:
+        libs = {**self.HOST, self.SERDE: {"std", "rc"}, ("yoke", "0.8.4"): {"alloc"}, ("libc", "0.2.0"): set()}
+        self.assertEqual(self.found(libs), [])
+        self.assertEqual(
+            parity.build_allowances(libs, {("heapless", "0.6.1"): {"cas"}}, self.HOST, self.EVERY),
+            [
+                "Allowed for the build, for Cargo's shipped copies:",
+                "serde 1.0.229: Bazel adds rc",
+                "yoke 0.8.4: only Bazel compiles it for the build",
+                "Allowed for the build, crates that nothing in Cargo's build uses:",
+                "heapless 0.6.1",
+                "libc 0.2.0",
+            ],
+        )
+
+    def test_a_crate_only_bazel_compiles_for_the_build_takes_no_feature_cargo_does_not_give(self) -> None:
+        found = self.found({**self.HOST, ("yoke", "0.8.4"): {"alloc", "derive"}})
+        self.assertEqual(found, ["yoke 0.8.4, for the build: Bazel adds derive"])
+
+    def test_a_crate_cargo_uses_for_tests_alone_is_a_problem(self) -> None:
+        tempfile_ = ("tempfile", "3.27.0")
+        with_tests = {**self.EVERY, tempfile_: set()}
+        self.assertEqual(
+            self.found({**self.HOST, tempfile_: set()}, {tempfile_: set()}, with_tests),
+            [
+                "tempfile 3.27.0, for the build: only Bazel compiles it, and Cargo uses it for tests alone",
+                "tempfile 3.27.0, its build script: only Bazel compiles it, and Cargo uses it for tests alone",
+            ],
+        )
+
+    def test_a_build_script_has_the_features_of_both_of_cargos_copies(self) -> None:
+        self.assertEqual(self.found(dict(self.HOST), {self.SERDE: {"std", "rc"}}), [])
+        self.assertEqual(
+            self.found(dict(self.HOST), {self.SERDE: {"std", "derive"}}),
+            [
+                "serde 1.0.229, its build script: Bazel adds derive",
+                "serde 1.0.229, its build script: Bazel lacks rc",
+            ],
+        )
+
+    def test_no_crates_for_the_build_from_cargo_is_a_problem(self) -> None:
+        self.assertEqual(
+            parity.build_problems(dict(self.HOST), {}, {}, self.EVERY, self.EVERY),
+            ["nothing was compared for the build"],
+        )
+
+
 class Problems(unittest.TestCase):
     def test_equal_sets_have_no_problem(self) -> None:
         self.assertEqual(parity.problems(dict(CARGO), CARGO), [])
