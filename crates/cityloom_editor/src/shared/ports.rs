@@ -900,6 +900,9 @@ pub struct FakeOffline {
     asked: RefCell<Vec<KeepAsked>>,
     /// The time it gives the files it keeps.
     now: Cell<u64>,
+    /// Whether a status waits for `answer_status`.
+    holding: Cell<bool>,
+    waiting: RefCell<Vec<Box<dyn FnOnce(Option<Kept>)>>>,
 }
 
 /// A keep a test has not answered yet.
@@ -910,6 +913,24 @@ struct KeepAsked {
 }
 
 impl FakeOffline {
+    /// From now on a status is not answered until `answer_status`.
+    pub fn hold_status(&self) {
+        self.holding.set(true);
+    }
+
+    /// Answers the oldest status held, with what is kept now. False when there is none.
+    pub fn answer_status(&self) -> bool {
+        let first = {
+            let mut waiting = self.waiting.borrow_mut();
+            if waiting.is_empty() { None } else { Some(waiting.remove(0)) }
+        };
+        let answered = first.is_some();
+        if let Some(done) = first {
+            done(self.kept.borrow().clone());
+        }
+        answered
+    }
+
     /// The builds it was registered for.
     pub fn registered(&self) -> Vec<String> {
         self.registered.borrow().clone()
@@ -954,6 +975,10 @@ impl Offline for FakeOffline {
     }
 
     fn status(&self, done: Box<dyn FnOnce(Option<Kept>)>) {
+        if self.holding.get() {
+            self.waiting.borrow_mut().push(done);
+            return;
+        }
         let kept = self.kept.borrow().clone();
         done(kept);
     }

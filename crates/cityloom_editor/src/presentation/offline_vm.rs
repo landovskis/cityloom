@@ -23,6 +23,11 @@ struct State {
     failed: bool,
 }
 
+/// How long a press or a keep waits before it stops saying the presentation is being made ready: a worker the browser
+/// killed never answers. A minute, because a keep downloads the page's code and the area's tiles, which takes tens of
+/// seconds on a slow connection.
+const ANSWER_MS: u32 = 60_000;
+
 /// The files the presentation needs, or none where the tile index could not be had.
 type Wanted = Box<dyn FnOnce(&OfflineVm, Option<Vec<String>>)>;
 
@@ -36,6 +41,10 @@ pub struct OfflineVm {
     state: ArcRwSignal<State>,
     /// Counts what was asked, so that a late answer to an older question is let go.
     asked: Cell<u32>,
+    /// Counts the keeps begun, apart from `asked`: one given up on still counts when it answers, until another begins.
+    tries: Cell<u32>,
+    /// The wait of the keep under way.
+    timer: Cell<Option<u32>>,
     me: Weak<OfflineVm>,
 }
 
@@ -51,6 +60,8 @@ impl OfflineVm {
             area,
             state: ArcRwSignal::new(State { readiness: Readiness::NotReady, making: false, failed: false }),
             asked: Cell::default(),
+            tries: Cell::default(),
+            timer: Cell::default(),
             me: me.clone(),
         })
     }
@@ -65,6 +76,11 @@ impl OfflineVm {
     /// Asks what is kept. Where an older build's files are kept and they held this presentation's tiles, it was ready:
     /// this build's files are kept in their place without a press.
     pub fn check(&self) {
+        self.look(true);
+    }
+
+    /// `check`; without `rekeep` an older build's files are only said to be out of date.
+    fn look(&self, rekeep: bool) {
         if self.build.is_empty() || self.state.get_untracked().making {
             return;
         }
@@ -92,7 +108,7 @@ impl OfflineVm {
                     vm.set_readiness(vm.judged(&kept, &wanted));
                 } else {
                     let data: Vec<String> = wanted.into_iter().filter(|file| file.starts_with("data/")).collect();
-                    if holds(&kept.files, &data) {
+                    if rekeep && holds(&kept.files, &data) {
                         vm.make(false);
                     }
                 }
@@ -116,7 +132,22 @@ impl OfflineVm {
         if pressed {
             self.announce("presentation-offline-making");
         }
+        let this = self.tries.get().wrapping_add(1);
+        self.tries.set(this);
+        self.stop_waiting();
+        let me = self.me.clone();
+        self.timer.set(Some(self.ports.scheduler.after(
+            ANSWER_MS,
+            Box::new(move || {
+                if let Some(vm) = me.upgrade() {
+                    vm.give_up();
+                }
+            }),
+        )));
         self.wanted(Box::new(move |vm, wanted| {
+            if vm.tries.get() != this {
+                return;
+            }
             let Some(wanted) = wanted else {
                 vm.fail();
                 return;
@@ -126,9 +157,9 @@ impl OfflineVm {
                 &vm.build,
                 wanted.clone(),
                 Box::new(move |kept| {
-                    let Some(vm) = me.upgrade() else { return };
+                    let Some(vm) = me.upgrade().filter(|vm| vm.tries.get() == this) else { return };
                     match kept {
-                        Ok(_) => vm.confirm(wanted, pressed),
+                        Ok(_) => vm.confirm(this, wanted, pressed),
                         Err(_) => vm.fail(),
                     }
                 }),
@@ -137,10 +168,13 @@ impl OfflineVm {
     }
 
     /// The files were kept: ready is what the worker then says it holds.
-    fn confirm(&self, wanted: Vec<String>, pressed: bool) {
+    fn confirm(&self, this: u32, wanted: Vec<String>, pressed: bool) {
         let me = self.me.clone();
         self.ports.offline.status(Box::new(move |kept| {
-            let Some(vm) = me.upgrade() else { return };
+            let Some(vm) = me.upgrade().filter(|vm| vm.tries.get() == this) else { return };
+            vm.stop_waiting();
+            // a check still out answers for before this
+            vm.next_ask();
             let readiness = kept.map_or(Readiness::NotReady, |kept| vm.judged(&kept, &wanted));
             let ready = matches!(readiness, Readiness::Ready { .. });
             vm.state.set(State { readiness, making: false, failed: !ready });
@@ -150,8 +184,21 @@ impl OfflineVm {
         }));
     }
 
+    /// Nothing answered in `ANSWER_MS`: stop saying it is being made, and ask what is kept.
+    fn give_up(&self) {
+        self.fail();
+        self.look(false);
+    }
+
+    fn stop_waiting(&self) {
+        if let Some(timer) = self.timer.take() {
+            self.ports.scheduler.cancel(timer);
+        }
+    }
+
     /// The failure is shown in a notice that announces itself.
     fn fail(&self) {
+        self.stop_waiting();
         self.state.update(|s| (s.making, s.failed) = (false, true));
     }
 

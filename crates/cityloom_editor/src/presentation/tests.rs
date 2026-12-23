@@ -2912,3 +2912,62 @@ fn the_pages_with_the_offline_worker_name_their_build() {
         assert!(page.contains(meta), "{name}");
     }
 }
+
+#[test]
+fn a_keep_that_is_never_answered_stops_saying_it_is_making() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.scheduler.advance(59_999);
+    assert!(vm.offline().making() && !vm.offline().failed());
+    t.scheduler.advance(1);
+    assert!(!vm.offline().making() && vm.offline().failed());
+    // a keep that was only slow still counts when it answers
+    t.offline.answer_keep(Ok(()));
+    assert!(matches!(vm.readiness(), Readiness::Ready { .. }) && !vm.offline().failed());
+}
+
+#[test]
+fn a_status_that_is_never_answered_is_asked_again_after_the_wait() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    t.offline.hold_status();
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    assert!(vm.offline().making(), "ready is what the worker says it holds");
+    t.scheduler.advance(60_000);
+    assert!(!vm.offline().making() && vm.offline().failed());
+    // the first question and the one asked again
+    assert!(t.offline.answer_status() && t.offline.answer_status());
+    answer_index(&fetcher);
+    assert!(matches!(vm.readiness(), Readiness::Ready { .. }) && !vm.offline().failed());
+}
+
+#[test]
+fn a_try_that_was_answered_is_not_given_up_later() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    t.scheduler.advance(120_000);
+    assert!(!vm.offline().failed() && fetcher.asked().is_empty());
+}
+
+#[test]
+fn giving_up_on_a_keep_does_not_start_another() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked().len(), 1, "kept again without a press");
+    t.scheduler.advance(60_000);
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked().len(), 1);
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+}

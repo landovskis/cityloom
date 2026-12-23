@@ -69,8 +69,9 @@ async function keep({ build, files }) {
   await Promise.all(others.map((other) => caches.delete(other)));
 }
 
+// Every message is answered, a failure too: a page waits for the reply.
 async function answer(message) {
-  if (message.type === "status") return status();
+  if (message.type === "status") return status().catch(() => null);
   try {
     await inTurn(message);
     return { type: "kept", build: message.build, count: message.files.length };
