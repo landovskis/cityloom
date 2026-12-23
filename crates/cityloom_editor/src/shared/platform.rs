@@ -645,8 +645,15 @@ async fn ask_worker(registered: Option<js_sys::Promise>, message: String) -> Res
 
     let words = |e: JsValue| format!("{e:?}");
     let container = service_workers().ok_or("no offline worker")?;
-    if let Some(registered) = registered {
-        JsFuture::from(registered).await.map_err(words)?;
+    if let Some(registered) = registered
+        && let Err(refused) = JsFuture::from(registered).await
+    {
+        // Registering a build not registered before needs the network. Offline, the worker an earlier build registered
+        // still answers for what it kept.
+        let earlier = JsFuture::from(container.get_registration()).await.map_err(words)?;
+        if earlier.is_undefined() {
+            return Err(words(refused));
+        }
     }
     let registration: web_sys::ServiceWorkerRegistration = JsFuture::from(container.ready().map_err(words)?).await.map_err(words)?.dyn_into().map_err(words)?;
     let worker = registration.active().ok_or("no active offline worker")?;
