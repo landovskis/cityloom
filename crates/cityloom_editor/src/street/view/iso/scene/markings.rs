@@ -15,25 +15,39 @@ fn polygon(class: &str, corners: impl Iterator<Item = (f64, f64, f64)>) -> Shape
     Shape::Polygon { pts: corners.map(|(x, y, z)| Pt::new(x, y, z)).collect(), class: class.to_string(), face: None, texture: None }
 }
 
-/// A symbol lies on its lane where the lane is at `ARROW_AT_MM`: where the transition (`draw`) has moved the piece
+/// How far a symbol reaches along the lane on either side of where it is laid, at most (`symbols.rs`).
+const SYMBOL_HALF_MM: f64 = 2_500.0;
+
+/// A symbol lies on its lane where the lane is `at` along the street: where the transition (`draw`) has moved the piece
 /// there. A lane too narrow on the screen has none.
-fn symbol(p: &Projection, segs: &[SegView], mark: &Mark, draw: Option<&Draw>) -> Option<Shape> {
+fn symbol(p: &Projection, segs: &[SegView], mark: &Mark, draw: Option<&Draw>, at: f64) -> Option<Shape> {
     let s = segs.iter().find(|s| s.uid == mark.uid)?;
-    let (x0, x1) = match draw.and_then(|d| d.shape_of(s).map(|shape| d.edges(shape, p.reach, p.reach.near + ARROW_AT_MM))) {
+    let (x0, x1) = match draw.and_then(|d| d.shape_of(s).map(|shape| d.edges(shape, p.whole(), at))) {
         Some(edges) => edges,
         None => (s.x_mm as f64, (s.x_mm + s.width_mm) as f64),
     };
     let w = x1 - x0;
-    if !symbol_fits(p, w) {
+    if !symbol_fits(p, w, at) {
         return None;
     }
     let cx = x0 + w / 2.0;
     let white = class(Paint::White);
     let shapes = shapes(mark.symbol, w)
         .iter()
-        .map(|shape| polygon(white, shape.iter().map(|&(across, along)| (cx + across, 0.0, p.reach.near + ARROW_AT_MM + along))))
+        .map(|shape| polygon(white, shape.iter().map(|&(across, along)| (cx + across, 0.0, at + along))))
         .collect();
     Some(Shape::Group { class: "iso-mark".into(), uid: None, data: Some(("data-mark", mark.uid)), hidden: false, title: None, shapes })
+}
+
+/// Where along the run the lanes' symbols are laid: `ARROW_AT_MM` from its near end, and in a run longer than the
+/// stretch the 2.5D shows, again in each such stretch of it. None that the eye of a lifelike picture is on or past.
+fn symbols_at(p: &Projection) -> Vec<f64> {
+    let Some(run) = p.run else { return vec![p.reach.near + ARROW_AT_MM] };
+    (0..)
+        .map(|n| run.near + ARROW_AT_MM + f64::from(n) * STRETCH_MM)
+        .take_while(|at| at + SYMBOL_HALF_MM <= run.far)
+        .filter(|at| at - SYMBOL_HALF_MM >= p.reach.near)
+        .collect()
 }
 
 /// The lines and symbols of the street, drawn flat on the ground over the reach of `p`. A line is the shared paint
@@ -48,10 +62,11 @@ pub(in crate::street::view::iso) fn markings(p: &Projection, segs: &[SegView], d
 /// at the ramp feet and no symbol lies on it.
 pub(in crate::street::view::iso) fn markings_cut(p: &Projection, segs: &[SegView], draw: Option<&Draw>, cuts: &[(f64, f64)]) -> Layer {
     let m = inferred(segs);
+    let length = p.run.map_or(STRETCH_MM, |run| run.far);
     let mut shapes = Vec::new();
     for line in &m.lines {
         let x = line.x_mm as f64;
-        for (paint, quad) in quads(&[(x, 0.0), (x, STRETCH_MM)], line.style) {
+        for (paint, quad) in quads(&[(x, 0.0), (x, length)], line.style) {
             let (lo, hi) = quad.iter().fold((f64::MAX, f64::MIN), |(lo, hi), c| (lo.min(c.1), hi.max(c.1)));
             if hi.min(p.reach.far) - lo.max(p.reach.near) < 1e-9 {
                 continue;
@@ -59,7 +74,7 @@ pub(in crate::street::view::iso) fn markings_cut(p: &Projection, segs: &[SegView
             for (from, to) in outside((lo.max(p.reach.near), hi.min(p.reach.far)), cuts) {
                 let corners = quad.iter().map(|&(across, along)| {
                     let along = along.clamp(from, to);
-                    let moved = draw.map_or(0.0, |d| d.line_at(line.x_mm, p.reach, along) - x);
+                    let moved = draw.map_or(0.0, |d| d.line_at(line.x_mm, p.whole(), along) - x);
                     (across + moved, 0.0, along)
                 });
                 shapes.push(polygon(class(paint), corners));
@@ -67,9 +82,8 @@ pub(in crate::street::view::iso) fn markings_cut(p: &Projection, segs: &[SegView
         }
     }
     // A symbol lies at `ARROW_AT_MM`: none where a table stands there.
-    let at = p.reach.near + ARROW_AT_MM;
-    if !cuts.iter().any(|&(a, b)| a <= at && at <= b) {
-        shapes.extend(m.marks.iter().filter_map(|mark| symbol(p, segs, mark, draw)));
+    for at in symbols_at(p).into_iter().filter(|at| !cuts.iter().any(|&(a, b)| a <= *at && *at <= b)) {
+        shapes.extend(m.marks.iter().filter_map(|mark| symbol(p, segs, mark, draw, at)));
     }
     Layer { kind: LayerKind::Markings, shapes }
 }

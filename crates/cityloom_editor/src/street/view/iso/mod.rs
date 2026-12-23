@@ -113,7 +113,7 @@ fn section(base: &Projection, v: &View, i18n: &I18n, run: &Run, class: Option<&s
     // boundary, none.
     let (uses, stops, shown_green): (&[ShownInstance], &[ShownStop], &[ShownGreen]) =
         if run.across { (&[], &[], &[]) } else { (&v.curb_shown, &v.stops_shown, &v.green_shown) };
-    let patches = green::patches(segs, shown_green);
+    let patches = green::patches(&p, segs, shown_green);
     let laid = curbside::overs(segs, uses, stops);
     let lifted = curbside::lifted(&laid);
     // Raised tables lie on the selected zone's run only, over its flat roadway pieces.
@@ -461,7 +461,7 @@ mod tests {
         }
         // Each top is cut into BANDS bands, whose polygons, laid by their matrices, are exactly the perspective's
         // quadrilaterals of the band (so they fit the top and each other), and whose matrices are the slope at the band's depth.
-        let edges = band_edges(Reach::STRETCH);
+        let edges = band_edges(Reach::STRETCH, EYE_BACK_MM);
         for s in &v.segments {
             let h = drawn_mm(height_mm(KINDS[s.kind].id));
             let bands = bands(&m, s.uid);

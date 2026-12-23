@@ -61,7 +61,9 @@ pub const TALLEST_MM: f64 = 5_500.0;
 /// How many times higher than they stand the slabs and curbs are drawn, so that a rise reads.
 pub const RISE: f64 = 3.0;
 
-/// How high a rise of `mm` is drawn, in millimetres of the drawing.
+/// How high the 2.5D draws a rise of `mm`, in millimetres of the drawing (the tests' expected heights; the builders ask
+/// their projection, `Projection::drawn_mm`).
+#[cfg(test)]
 pub fn drawn_mm(mm: i32) -> f64 {
     mm as f64 * RISE
 }
@@ -83,6 +85,30 @@ impl Reach {
     }
 }
 
+/// Where the eye is along and above the street, and how the street is drawn for it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Eye {
+    /// How high it is above the ground, in millimetres.
+    pub up: f64,
+    /// How far it is behind the point the positions along the street are measured from, in millimetres: negative for
+    /// an eye that has walked past it.
+    pub back: f64,
+    /// How many times higher than they stand the slabs and curbs are drawn.
+    pub rise: f64,
+    /// The drawing is a picture of the street as it stands, not a diagram of it: a sign keeps its size however small
+    /// it looks, and a thing the edge of the reach cuts is drawn when its middle is in it.
+    pub lifelike: bool,
+}
+
+impl Eye {
+    /// The 2.5D's eye, over the street, for which the rises are exaggerated.
+    pub const OVERHEAD: Eye = Eye { up: EYE_HEIGHT_MM, back: EYE_BACK_MM, rise: RISE, lifelike: false };
+}
+
+/// The nearest to the eye, along the street, that a thing standing at the edge of a lifelike reach may begin, in
+/// millimetres: a point at the eye's own depth has no place in the picture.
+const NEAREST_MM: f64 = 500.0;
+
 /// How many bands a textured top is cut into along the street (`band_edges`).
 pub const BANDS: usize = 8;
 
@@ -90,8 +116,8 @@ pub const BANDS: usize = 8;
 /// near end, lands in the drawing.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Projection {
-    /// Pixels to the millimetre across the street at its near end (a thing `along` mm further is drawn smaller
-    /// by `EYE_BACK_MM / (EYE_BACK_MM + along)`).
+    /// Pixels to the millimetre `EYE_BACK_MM` from the eye: across the street at its near end, for the 2.5D (a thing
+    /// `along` mm further is drawn smaller by `EYE_BACK_MM / (EYE_BACK_MM + along)`).
     pub scale: f64,
     /// Where the eye is across the street, the middle of the scene, in millimetres.
     pub centre_mm: f64,
@@ -104,6 +130,10 @@ pub struct Projection {
     /// The part of the stretch the layers draw: the whole of it, unless `over` says otherwise. The scene's own fit (the
     /// headroom, the ground) stays on the whole stretch.
     pub reach: Reach,
+    /// The whole of the run the reach shows a part of, when it does: what stands at regular steps along a run, and a
+    /// transition along it, are placed from the run's own ends (`whole`).
+    pub run: Option<Reach>,
+    pub eye: Eye,
 }
 
 impl Projection {
@@ -131,6 +161,8 @@ impl Projection {
             width,
             height: horizon + EYE_HEIGHT_MM * scale + PAD,
             reach: Reach::STRETCH,
+            run: None,
+            eye: Eye::OVERHEAD,
         }
     }
 
@@ -139,16 +171,37 @@ impl Projection {
         Projection { reach, ..self }
     }
 
+    /// The whole run the reach shows, or shows a part of.
+    pub fn whole(&self) -> Reach {
+        self.run.unwrap_or(self.reach)
+    }
+
+    /// How high a rise of `mm` is drawn, in millimetres of the drawing.
+    pub fn drawn_mm(&self, mm: i32) -> f64 {
+        mm as f64 * self.eye.rise
+    }
+
+    /// Whether a thing standing over `z` along the street is drawn: the 2.5D draws it whole or not at all in its
+    /// reach, a lifelike picture draws it where its middle is.
+    pub fn holds(&self, z: (f64, f64)) -> bool {
+        if self.eye.lifelike {
+            let middle = (z.0 + z.1) / 2.0;
+            middle >= self.reach.near && middle < self.reach.far && self.eye.back + z.0 >= NEAREST_MM
+        } else {
+            z.0 >= self.reach.near && z.1 <= self.reach.far
+        }
+    }
+
     /// Pixels to the millimetre at `along_mm` from the near end.
     pub fn scale_at(&self, along_mm: f64) -> f64 {
-        debug_assert!(EYE_BACK_MM + along_mm > 0.0);
-        self.scale * EYE_BACK_MM / (EYE_BACK_MM + along_mm)
+        debug_assert!(self.eye.back + along_mm > 0.0);
+        self.scale * EYE_BACK_MM / (self.eye.back + along_mm)
     }
 
     /// Where a point is in the drawing, in pixels.
     pub fn at(&self, x_mm: f64, up_mm: f64, along_mm: f64) -> (f64, f64) {
         let k = self.scale_at(along_mm);
-        (self.centre_px + (x_mm - self.centre_mm) * k, self.horizon + (EYE_HEIGHT_MM - up_mm) * k)
+        (self.centre_px + (x_mm - self.centre_mm) * k, self.horizon + (self.eye.up - up_mm) * k)
     }
 
     /// The matrix (as `a b c d e f`, `x_px = a*u + c*v + e`, `y_px = b*u + d*v + f`) that is nearest to the projection
@@ -156,9 +209,9 @@ impl Projection {
     /// projection's slope there, so a texture laid by it has the right size and lean at that depth and drifts from
     /// the true perspective away from it.
     pub fn ground_at(&self, up_mm: f64, u: f64, v: f64) -> [f64; 6] {
-        let depth = EYE_BACK_MM + v;
+        let depth = self.eye.back + v;
         let k = self.scale_at(v);
-        let (a, c, d) = (k, -(u - self.centre_mm) * k / depth, -(EYE_HEIGHT_MM - up_mm) * k / depth);
+        let (a, c, d) = (k, -(u - self.centre_mm) * k / depth, -(self.eye.up - up_mm) * k / depth);
         let (x, y) = self.at(u, up_mm, v);
         [a, 0.0, c, d, x - a * u - c * v, y - d * v]
     }
@@ -169,11 +222,11 @@ impl Projection {
 /// band by band is out of true at a seam by the step in scale there, and the step shows in pixels as the scale at the
 /// seam times it: equal steps of depth, or of its logarithm, leave the nearest seam, where the street is biggest on the
 /// screen, with the biggest step; equal steps of the scale give every seam about the same.
-pub fn band_edges(reach: Reach) -> [f64; BANDS + 1] {
-    let (near, far) = (1.0 / (EYE_BACK_MM + reach.near), 1.0 / (EYE_BACK_MM + reach.far));
+pub fn band_edges(reach: Reach, back: f64) -> [f64; BANDS + 1] {
+    let (near, far) = (1.0 / (back + reach.near), 1.0 / (back + reach.far));
     let mut edges = [0.0; BANDS + 1];
     for (i, e) in edges.iter_mut().enumerate() {
-        *e = 1.0 / (near + (far - near) * i as f64 / BANDS as f64) - EYE_BACK_MM;
+        *e = 1.0 / (near + (far - near) * i as f64 / BANDS as f64) - back;
     }
     edges[0] = reach.near;
     edges[BANDS] = reach.far;
@@ -182,8 +235,8 @@ pub fn band_edges(reach: Reach) -> [f64; BANDS + 1] {
 
 /// How far along the street a band from `z0` to `z1` is laid: the middle in `1 / depth`, where its scale is the mean
 /// of the scales at its two ends.
-pub fn band_mid(z0: f64, z1: f64) -> f64 {
-    2.0 / (1.0 / (EYE_BACK_MM + z0) + 1.0 / (EYE_BACK_MM + z1)) - EYE_BACK_MM
+pub fn band_mid(z0: f64, z1: f64, back: f64) -> f64 {
+    2.0 / (1.0 / (back + z0) + 1.0 / (back + z1)) - back
 }
 
 /// A piece narrower than this on screen, at the depth where a symbol is painted on it, draws without that symbol. It
@@ -217,11 +270,11 @@ impl crate::shared::diagram::Projection for Projection {
     }
 
     fn bands(&self, near: f64, far: f64) -> Vec<f64> {
-        band_edges(Reach { near, far }).to_vec()
+        band_edges(Reach { near, far }, self.eye.back).to_vec()
     }
 
     fn band_mid(&self, z0: f64, z1: f64) -> f64 {
-        band_mid(z0, z1)
+        band_mid(z0, z1, self.eye.back)
     }
 }
 
@@ -394,13 +447,13 @@ mod tests {
         let part = Reach { near: 20_000.0, far: 40_000.0 };
         assert_eq!(p.over(part).reach, part);
         assert_eq!((p.over(part).scale, p.over(part).horizon), (p.scale, p.horizon));
-        let e = band_edges(Reach::STRETCH);
+        let e = band_edges(Reach::STRETCH, EYE_BACK_MM);
         assert_eq!((e[0], e[BANDS]), (0.0, STRETCH_MM));
     }
 
     #[test]
     fn the_bands_of_a_reach_begin_and_end_on_it_in_equal_steps_of_one_over_depth() {
-        let e = band_edges(Reach { near: 20_000.0, far: 40_000.0 });
+        let e = band_edges(Reach { near: 20_000.0, far: 40_000.0 }, EYE_BACK_MM);
         assert_eq!((e[0], e[BANDS]), (20_000.0, 40_000.0));
         let step = |i: usize| 1.0 / (EYE_BACK_MM + e[i]) - 1.0 / (EYE_BACK_MM + e[i + 1]);
         assert!((1..BANDS).all(|i| (step(i) - step(0)).abs() < 1e-12));
@@ -408,7 +461,7 @@ mod tests {
 
     #[test]
     fn the_bands_cover_the_stretch_in_equal_steps_of_the_scale_so_the_far_ones_are_deeper() {
-        let e = band_edges(Reach::STRETCH);
+        let e = band_edges(Reach::STRETCH, EYE_BACK_MM);
         assert_eq!((e[0], e[BANDS]), (0.0, STRETCH_MM));
         assert!(e.windows(2).all(|w| w[0] < w[1]));
         // Equal steps of the scale, 1 / depth: every band is as much smaller on the screen than the one before.
@@ -418,7 +471,7 @@ mod tests {
         assert!(e.windows(3).all(|w| w[1] - w[0] < w[2] - w[1]));
         // A band is laid where its scale is the mean of the two at its ends, which is inside it.
         for w in e.windows(2) {
-            let mid = band_mid(w[0], w[1]);
+            let mid = band_mid(w[0], w[1], EYE_BACK_MM);
             assert!(mid > w[0] && mid < w[1]);
             let (k0, k1, km) = (1.0 / (EYE_BACK_MM + w[0]), 1.0 / (EYE_BACK_MM + w[1]), 1.0 / (EYE_BACK_MM + mid));
             assert!((km - (k0 + k1) / 2.0).abs() < 1e-15);
@@ -429,9 +482,9 @@ mod tests {
     /// pixels: at the seam's three points (the strip's edges and middle), the two bands' matrices put a point of the
     /// pattern at different places on the ground, and the jump is that difference taken back to the screen.
     fn seam_steps(p: &Projection, x0: f64, x1: f64, h: f64) -> Vec<f64> {
-        let e = band_edges(Reach::STRETCH);
+        let e = band_edges(Reach::STRETCH, EYE_BACK_MM);
         let local = |k: usize, x: f64, z: f64| {
-            let g = p.ground_at(h, (x0 + x1) / 2.0, band_mid(e[k], e[k + 1]));
+            let g = p.ground_at(h, (x0 + x1) / 2.0, band_mid(e[k], e[k + 1], EYE_BACK_MM));
             let (sx, sy) = p.at(x, h, z);
             let v = (sy - g[5]) / g[3];
             ((sx - g[4] - g[2] * v) / g[0], v, g[0], g[3])

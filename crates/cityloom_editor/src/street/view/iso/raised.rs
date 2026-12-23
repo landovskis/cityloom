@@ -8,7 +8,7 @@ use crate::street::model::SegView;
 use crate::street::model::pieces::{curb_edges, curb_width_mm};
 
 use super::order::Bx;
-use super::projection::{Projection, Reach, drawn_mm};
+use super::projection::{Projection, Reach};
 
 /// How high each kind of piece stands above the roadway, in millimetres. They are plausible, not
 /// surveyed, like the catalogue's rates. The furniture kinds stand on the sidewalk, so at its height.
@@ -52,9 +52,9 @@ pub fn curb_height_mm(curb: &str) -> i32 {
 /// How high the top of a curb on a piece of this kind is drawn, in millimetres of the drawing: as high as the
 /// piece, exaggerated with it, and what the curb stands above the piece at its true height. A bike lane is at the
 /// roadway's level, so its curb is a divider drawn true: exaggerated, its wall would cover half a narrow lane.
-pub fn curb_top_mm(curb: &str, kind_id: &str) -> f64 {
+pub fn curb_top_mm(p: &Projection, curb: &str, kind_id: &str) -> f64 {
     let h = height_mm(kind_id);
-    drawn_mm(h) + (curb_height_mm(curb) - h).max(0) as f64
+    p.drawn_mm(h) + (curb_height_mm(curb) - h).max(0) as f64
 }
 
 /// How much darker the faces turned from the eye are drawn, so that the depth reads: the front a little,
@@ -78,9 +78,9 @@ pub(super) fn materials(laid: bool) -> String {
 }
 
 /// How high the piece next to `i` on its right (`right`) or its left is drawn, or the ground when there is none.
-pub(super) fn beside(segs: &[SegView], i: usize, right: bool) -> f64 {
+pub(super) fn beside(p: &Projection, segs: &[SegView], i: usize, right: bool) -> f64 {
     let n = if right { segs.get(i + 1) } else { i.checked_sub(1).and_then(|j| segs.get(j)) };
-    n.map_or(0.0, |n| drawn_mm(height_mm(KINDS[n.kind].id)))
+    n.map_or(0.0, |n| p.drawn_mm(height_mm(KINDS[n.kind].id)))
 }
 
 /// Which side face of something spanning `x0` to `x1` across the street the eye sees: its right face (`Some(true)`)
@@ -138,10 +138,10 @@ pub(super) fn strips(segs: &[SegView], p: &Projection) -> Vec<Strip> {
     let mut strips: Vec<Strip> = Vec::new();
     for (i, s) in segs.iter().enumerate() {
         let id = KINDS[s.kind].id;
-        strips.push((drawn_mm(height_mm(id)), i, None));
+        strips.push((p.drawn_mm(height_mm(id)), i, None));
         if let Some(c) = s.curb {
             for right in curb_edges(segs, i) {
-                strips.push((curb_top_mm(c, id), i, Some(right)));
+                strips.push((curb_top_mm(p, c, id), i, Some(right)));
             }
         }
     }
@@ -154,6 +154,12 @@ pub(super) fn strips(segs: &[SegView], p: &Projection) -> Vec<Strip> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::street::view::iso::projection::drawn_mm;
+
+    /// A projection of the 2.5D: how high it draws a thing does not depend on the street.
+    fn any() -> Projection {
+        Projection::fit(1050.0, 12_000)
+    }
     use crate::shared::catalogue::{KINDS, kind_index};
     use crate::shared::diagram::render::layer_markup;
     use crate::street::model::Editor;
@@ -252,12 +258,12 @@ mod tests {
     #[test]
     fn a_curb_rises_with_its_piece_and_what_it_stands_above_the_piece_is_drawn_true() {
         // A sidewalk's curb is as high as the sidewalk, exaggerated with it; an island's 50 mm more is drawn true.
-        assert_eq!(curb_top_mm("concrete", "sidewalk"), drawn_mm(150));
-        assert_eq!(curb_top_mm("island", "sidewalk"), drawn_mm(150) + 50.0);
+        assert_eq!(curb_top_mm(&any(), "concrete", "sidewalk"), drawn_mm(150));
+        assert_eq!(curb_top_mm(&any(), "island", "sidewalk"), drawn_mm(150) + 50.0);
         // A bike lane is at the roadway's level: its curb is a divider standing its true height, so that it does not
         // cover half the lane.
-        assert_eq!(curb_top_mm("concrete", "bike"), 150.0);
-        assert_eq!(curb_top_mm("bikefriendly", "bike"), 60.0);
+        assert_eq!(curb_top_mm(&any(), "concrete", "bike"), 150.0);
+        assert_eq!(curb_top_mm(&any(), "bikefriendly", "bike"), 60.0);
     }
 
     #[test]

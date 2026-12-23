@@ -1,11 +1,11 @@
 //! The markings layer's one rule that others read: whether a piece is wide enough on the screen to carry its symbol.
 //! The layer itself is `scene::markings`.
 
-use super::projection::{ARROW_AT_MM, MIN_SOLID_PX, Projection};
+use super::projection::{MIN_SOLID_PX, Projection};
 
-/// Whether a piece `w` mm wide is wide enough on the screen, where its symbol lies, to carry it.
-pub(super) fn symbol_fits(p: &Projection, w: f64) -> bool {
-    w * p.scale_at(p.reach.near + ARROW_AT_MM) >= MIN_SOLID_PX
+/// Whether a piece `w` mm wide is wide enough on the screen, `at` along the street where its symbol lies, to carry it.
+pub(super) fn symbol_fits(p: &Projection, w: f64, at: f64) -> bool {
+    w * p.scale_at(at) >= MIN_SOLID_PX
 }
 
 #[cfg(test)]
@@ -14,7 +14,7 @@ mod tests {
     use crate::shared::diagram::render::layer_markup;
     use crate::street::model::SegView;
     use crate::street::view::iso::markings::markings;
-    use crate::street::view::iso::projection::{STRETCH_MM, points};
+    use crate::street::view::iso::projection::{ARROW_AT_MM, STRETCH_MM, points};
     use crate::street::view::iso::symbols::shapes;
     use crate::street::view::iso::taper::Draw;
 
@@ -102,9 +102,9 @@ mod tests {
         assert!(e.set_curb(bike, None));
         let v = e.view();
         let p = fit(&v, 600.0);
-        assert!(symbol_fits(&p, 1_200.0), "on this street at 600 px it fits");
+        assert!(symbol_fits(&p, 1_200.0, ARROW_AT_MM), "on this street at 600 px it fits");
         let p = fit(&v, 480.0);
-        assert!(!symbol_fits(&p, 1_200.0), "at 480 px it does not");
+        assert!(!symbol_fits(&p, 1_200.0, ARROW_AT_MM), "at 480 px it does not");
         let m = layer(&p, &v.segments);
         assert!(!m.contains(&format!("data-mark=\"{bike}\"")));
         assert_eq!(count(&m, "class=\"iso-mark\""), 2, "the driving lanes keep theirs");
@@ -163,7 +163,7 @@ mod tests {
                 assert!(!trees.is_empty(), "{width}");
                 for mark in markings(&v.segments).marks {
                     let s = v.segments.iter().find(|s| s.uid == mark.uid).unwrap();
-                    if !symbol_fits(&p, s.width_mm as f64) {
+                    if !symbol_fits(&p, s.width_mm as f64, ARROW_AT_MM) {
                         continue;
                     }
                     let cx = s.x_mm as f64 + s.width_mm as f64 / 2.0;

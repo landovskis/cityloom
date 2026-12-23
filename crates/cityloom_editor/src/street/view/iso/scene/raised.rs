@@ -14,7 +14,7 @@ use crate::street::view::iso::calming::{Buildout, Filter, Laid};
 use crate::street::view::iso::curbside::{self, Lift};
 use crate::street::view::iso::green::{PLANTING, Patch};
 use crate::street::view::iso::order::{self, Bx};
-use crate::street::view::iso::projection::{Projection, Reach, drawn_mm};
+use crate::street::view::iso::projection::{Projection, Reach};
 use crate::street::view::iso::raised::{Strip, beside, curb_span, curb_top_mm, height_mm, inner_face, strip_box};
 use crate::street::view::iso::taper::Draw;
 
@@ -46,14 +46,14 @@ fn slab(p: &Projection, segs: &[SegView], i: usize, id: &str, m: &str, along: (f
     let s = &segs[i];
     let (n, l) = along;
     let (x0, x1) = edge.map_or((s.x_mm as f64, (s.x_mm + s.width_mm) as f64), |e| e(n));
-    let h = drawn_mm(height_mm(id));
+    let h = p.drawn_mm(height_mm(id));
     let hatch = format!("h-{id}");
     let mut out = Vec::new();
     if h > 0.0 {
         out.push(plane([(x0, 0.0, n), (x1, 0.0, n), (x1, h, n), (x0, h, n)], Some(id), Face::Front, &hatch));
         if let Some(right) = inner_face(p, x0, x1) {
             let (far_x0, far_x1) = edge.map_or((x0, x1), |e| e(l));
-            let (x, xl, low) = if right { (x1, far_x1, beside(segs, i, right)) } else { (x0, far_x0, beside(segs, i, right)) };
+            let (x, xl, low) = if right { (x1, far_x1, beside(p, segs, i, right)) } else { (x0, far_x0, beside(p, segs, i, right)) };
             if low < h {
                 out.push(plane([(x, low, n), (xl, low, l), (xl, h, l), (x, h, n)], Some(id), Face::Side, &hatch));
             }
@@ -73,8 +73,8 @@ fn curb(p: &Projection, segs: &[SegView], i: usize, right: bool) -> Vec<Shape> {
     let s = &segs[i];
     let Some(c) = s.curb else { return Vec::new() };
     let id = KINDS[s.kind].id;
-    let (h, n, l) = (drawn_mm(height_mm(id)), p.reach.near, p.reach.far);
-    let top = curb_top_mm(c, id);
+    let (h, n, l) = (p.drawn_mm(height_mm(id)), p.reach.near, p.reach.far);
+    let top = curb_top_mm(p, c, id);
     let (x0, x1) = curb_span(s, c, right);
     let hatch = format!("c-{c}");
     let mut out = Vec::new();
@@ -82,7 +82,7 @@ fn curb(p: &Projection, segs: &[SegView], i: usize, right: bool) -> Vec<Shape> {
         out.push(plane([(x0, 0.0, n), (x1, 0.0, n), (x1, top, n), (x0, top, n)], None, Face::Front, &hatch));
         if let Some(face_right) = inner_face(p, x0, x1) {
             // A block's face on the piece's own side stands on the piece; its other face stands on what is beside it.
-            let (x, low) = (if face_right { x1 } else { x0 }, if face_right == right { beside(segs, i, right) } else { h });
+            let (x, low) = (if face_right { x1 } else { x0 }, if face_right == right { beside(p, segs, i, right) } else { h });
             out.push(plane([(x, low, n), (x, low, l), (x, top, l), (x, top, n)], None, Face::Side, &hatch));
         }
     }
@@ -155,7 +155,7 @@ fn buildout(p: &Projection, segs: &[SegView], i18n: &I18n, laid: &Laid, b: &Buil
     let (x0, x1) = laid.buildout_across(segs, b);
     let (n, l) = b.along;
     let sub = p.over(Reach { near: n, far: l });
-    let top_y = Buildout::height();
+    let top_y = Buildout::height(p);
     let hatch = format!("h-{PLANTING}");
     let mut shapes = vec![plane([(x0, 0.0, n), (x1, 0.0, n), (x1, top_y, n), (x0, top_y, n)], Some(PLANTING), Face::Front, &hatch)];
     if let Some(right) = inner_face(&sub, x0, x1) {
@@ -174,7 +174,7 @@ fn filter(p: &Projection, segs: &[SegView], i18n: &I18n, laid: &Laid, f: &Filter
     if let Some((x0, x1)) = laid.filter_across(segs) {
         let (n, l) = f.along;
         let sub = p.over(Reach { near: n, far: l });
-        let top_y = Filter::height();
+        let top_y = Filter::height(p);
         let hatch = format!("h-{PLANTING}");
         shapes.push(plane([(x0, 0.0, n), (x1, 0.0, n), (x1, top_y, n), (x0, top_y, n)], Some(PLANTING), Face::Front, &hatch));
         if let Some(right) = inner_face(&sub, x0, x1) {
@@ -206,15 +206,15 @@ pub(in crate::street::view::iso) fn raised(
         .map(|&s| (strip_box(segs, s, p.reach), true))
         .chain(lifted.iter().map(|l| (curbside::lift_box(segs, l, p, taper), false)))
         .chain(patches.iter().map(|g| (g.bounds(), false)))
-        .chain(laid.tables.iter().map(|t| (laid.bx(segs, t), false)))
-        .chain(laid.buildouts.iter().map(|b| (laid.buildout_bx(segs, b), false)))
-        .chain(laid.filters.iter().map(|f| (laid.filter_bx(segs, f), false)))
+        .chain(laid.tables.iter().map(|t| (laid.bx(p, segs, t), false)))
+        .chain(laid.buildouts.iter().map(|b| (laid.buildout_bx(p, segs, b), false)))
+        .chain(laid.filters.iter().map(|f| (laid.filter_bx(p, segs, f), false)))
         .collect();
     let lifts = standing.len() + lifted.len();
     let greens = lifts + patches.len();
     let tables_end = greens + laid.tables.len();
     let buildouts_end = tables_end + laid.buildouts.len();
-    let shapes = order::paint_order(&boxes, p.centre_mm)
+    let shapes = order::paint_order(&boxes, p.centre_mm, p.eye)
         .into_iter()
         .map(|k| match standing.get(k) {
             Some(&s) => strip(p, segs, i18n, s, across),

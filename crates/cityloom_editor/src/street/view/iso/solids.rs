@@ -9,7 +9,7 @@ use super::order::Bx;
 
 /// Half the depth, along the street, of a tree's crown, in millimetres.
 pub const CROWN_HALF_DEPTH_MM: f64 = 1_200.0;
-use super::projection::{EYE_BACK_MM, MIN_STANDING_PX, Projection, drawn_mm};
+use super::projection::{MIN_STANDING_PX, Projection};
 use super::raised::{curb_top_mm, height_mm};
 
 /// Something standing on a piece, drawn as a plain box.
@@ -51,7 +51,7 @@ impl Block {
     /// offered in, far to near, where none is in front of another (`order::paint_order`).
     pub(super) fn from_eye(&self, p: &Projection) -> f64 {
         let across = (self.x.0 - p.centre_mm).max(p.centre_mm - self.x.1).max(0.0);
-        across.hypot(self.z.0 + EYE_BACK_MM)
+        across.hypot(self.z.0 + p.eye.back)
     }
 }
 
@@ -72,7 +72,7 @@ pub(super) fn shelter(p: &Projection, x: (f64, f64), along: (f64, f64), base_mm:
     let (cx, middle) = (x.0 + w / 2.0, along.0 + (along.1 - along.0) / 2.0);
     let d = (w * 0.8).min(1_500.0);
     let z = (middle - SHELTER_LONG_MM / 2.0, middle + SHELTER_LONG_MM / 2.0);
-    let fits = wide_enough(p, w, middle) && z.0 >= p.reach.near && z.1 <= p.reach.far;
+    let fits = wide_enough(p, w, middle) && p.holds(z);
     fits.then(|| Block { solid: Solid::Shelter, x: (cx - d / 2.0, cx + d / 2.0), y: (base_mm, base_mm + 2_500.0), z }).into_iter().collect()
 }
 
@@ -91,8 +91,9 @@ pub(super) fn blocks_among(segs: &[SegView], i: usize, p: &Projection, explicit:
     let s = &segs[i];
     let (x0, w) = (s.x_mm as f64, s.width_mm as f64);
     let id = KINDS[s.kind].id;
-    let (cx, h) = (x0 + w / 2.0, drawn_mm(height_mm(id)));
-    let (near, far) = (p.reach.near, p.reach.far);
+    let (cx, h) = (x0 + w / 2.0, p.drawn_mm(height_mm(id)));
+    // They stand at regular steps from the run's own near end, whatever part of it the reach shows.
+    let (near, far) = (p.whole().near, p.reach.far);
     let along = |first: f64, every: f64| (0..).map(move |n| near + first + n as f64 * every).take_while(|z| *z < far);
     let mut out = Vec::new();
     if s.material == "trees" {
@@ -108,10 +109,10 @@ pub(super) fn blocks_among(segs: &[SegView], i: usize, p: &Projection, explicit:
         }
     }
     if id == "busshelter" {
-        out.extend(shelter(p, (x0, x0 + w), (near, near + p.reach.len()), h));
+        out.extend(shelter(p, (x0, x0 + w), (near, near + p.whole().len()), h));
     }
     if let Some(c) = s.curb.filter(|c| id == "bike" && *c != "island") {
-        let (top, cw) = (curb_top_mm(c, id), curb_width_mm(c).min(w / 2.0));
+        let (top, cw) = (curb_top_mm(p, c, id), curb_width_mm(c).min(w / 2.0));
         for right in curb_edges(segs, i) {
             let px = if right { x0 + w - cw / 2.0 } else { x0 + cw / 2.0 };
             for z in along(2_000.0, 4_000.0).filter(|&z| wide_enough(p, w, z)) {
@@ -120,13 +121,14 @@ pub(super) fn blocks_among(segs: &[SegView], i: usize, p: &Projection, explicit:
         }
     }
     // A box stands only where it lies wholly in the reach.
-    out.retain(|b| b.z.0 >= near && b.z.1 <= far);
+    out.retain(|b| p.holds(b.z));
     out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::street::view::iso::projection::{EYE_BACK_MM, drawn_mm};
     use crate::shared::catalogue::kind_index;
     use crate::shared::diagram::render::layer_markup;
     use crate::shared::diagram::{Layer, LayerKind};

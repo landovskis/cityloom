@@ -12,7 +12,7 @@ use crate::shared::catalogue::is_motor;
 use crate::street::model::{CHICANE_HEIGHT_MM, CHICANE_WIDTH_MM, CalmingKind, FILTER_HEIGHT_MM, SegView, ShownCalming, TABLE_HEIGHT_MM};
 
 use super::order::Bx;
-use super::projection::drawn_mm;
+use super::projection::{Projection, Reach};
 use super::raised::Strip;
 
 /// Width of a zebra bar and of the gap between two, in millimetres (`street::model::ZEBRA_MM`, which the map draws too).
@@ -32,13 +32,13 @@ pub(super) struct Table {
 
 impl Table {
     /// How high the plateau is drawn.
-    pub fn height() -> f64 {
-        drawn_mm(TABLE_HEIGHT_MM)
+    pub fn height(p: &Projection) -> f64 {
+        p.drawn_mm(TABLE_HEIGHT_MM)
     }
 
     /// How high the element stands at `z`, drawn: nothing at its feet, the plateau's height between the ramps.
-    pub fn height_at(&self, z: f64) -> f64 {
-        let h = Self::height();
+    pub fn height_at(&self, p: &Projection, z: f64) -> f64 {
+        let h = Self::height(p);
         if z <= self.plateau.0 {
             let run = self.plateau.0 - self.full.0;
             if run <= 0.0 { h } else { h * ((z - self.full.0) / run).clamp(0.0, 1.0) }
@@ -60,8 +60,8 @@ pub(super) struct Buildout {
 
 impl Buildout {
     /// How high it is drawn.
-    pub fn height() -> f64 {
-        drawn_mm(CHICANE_HEIGHT_MM)
+    pub fn height(p: &Projection) -> f64 {
+        p.drawn_mm(CHICANE_HEIGHT_MM)
     }
 }
 
@@ -73,8 +73,8 @@ pub(super) struct Filter {
 
 impl Filter {
     /// How high it is drawn.
-    pub fn height() -> f64 {
-        drawn_mm(FILTER_HEIGHT_MM)
+    pub fn height(p: &Projection) -> f64 {
+        p.drawn_mm(FILTER_HEIGHT_MM)
     }
 }
 
@@ -110,15 +110,28 @@ impl Laid {
         Laid { tables, buildouts, filters, pieces }
     }
 
+    /// The elements cut to `reach`: the part of each that lies in it. The 2.5D's elements lie in their run already; a
+    /// person's eye on the street has walked past some of them, or into one.
+    pub fn within(mut self, reach: Reach) -> Laid {
+        let cut = |along: &mut (f64, f64)| {
+            *along = (along.0.max(reach.near), along.1.min(reach.far));
+            along.1 > along.0
+        };
+        self.tables.retain_mut(|t| cut(&mut t.along));
+        self.buildouts.retain_mut(|b| cut(&mut b.along));
+        self.filters.retain_mut(|f| cut(&mut f.along));
+        self
+    }
+
     /// The stretches of the street the markings are kept off: each element, ramp to ramp.
     pub fn cuts(&self) -> Vec<(f64, f64)> {
         self.tables.iter().map(|t| t.along).collect()
     }
 
     /// The box an element fills, for ordering: across the lifted pieces, up to the plateau, along its length.
-    pub fn bx(&self, segs: &[SegView], t: &Table) -> Bx {
+    pub fn bx(&self, p: &Projection, segs: &[SegView], t: &Table) -> Bx {
         let (lo, hi) = self.across(segs);
-        Bx { x: (lo, hi), y: (0.0, Table::height()), z: t.along }
+        Bx { x: (lo, hi), y: (0.0, Table::height(p)), z: t.along }
     }
 
     /// Where a build-out stands across: `CHICANE_WIDTH_MM` in from the roadway's edge on its side, no more than half the
@@ -130,8 +143,8 @@ impl Laid {
     }
 
     /// The box a build-out fills, for ordering.
-    pub fn buildout_bx(&self, segs: &[SegView], b: &Buildout) -> Bx {
-        Bx { x: self.buildout_across(segs, b), y: (0.0, Buildout::height()), z: b.along }
+    pub fn buildout_bx(&self, p: &Projection, segs: &[SegView], b: &Buildout) -> Bx {
+        Bx { x: self.buildout_across(segs, b), y: (0.0, Buildout::height(p)), z: b.along }
     }
 
     /// Where a modal filter stands across: the motor pieces of the section, so that a bike lane or a sidewalk beside
@@ -145,9 +158,9 @@ impl Laid {
     }
 
     /// The box a modal filter fills, for ordering. An empty one where it has nothing to stand across.
-    pub fn filter_bx(&self, segs: &[SegView], f: &Filter) -> Bx {
+    pub fn filter_bx(&self, p: &Projection, segs: &[SegView], f: &Filter) -> Bx {
         let x = self.filter_across(segs).unwrap_or((0.0, 0.0));
-        Bx { x, y: (0.0, Filter::height()), z: f.along }
+        Bx { x, y: (0.0, Filter::height(p)), z: f.along }
     }
 
     /// The span across of the lifted pieces.
@@ -186,6 +199,7 @@ pub(super) fn outside(span: (f64, f64), cuts: &[(f64, f64)]) -> Vec<(f64, f64)> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::street::view::iso::projection::drawn_mm;
     use crate::street::model::Editor;
     use crate::street::view::iso::iso_svg;
     use crate::street::view::iso::scene::testing::{curbed, racked};
@@ -236,16 +250,18 @@ mod tests {
     #[test]
     fn the_height_climbs_the_ramps_and_stays_on_the_plateau() {
         let t = Table { along: (10_000.0, 17_000.0), full: (10_000.0, 17_000.0), plateau: (11_500.0, 15_500.0), kind: CalmingKind::Table };
-        let h = Table::height();
+        let p = Projection::fit(1050.0, 12_000);
+        let h = Table::height(&p);
         assert_eq!(h, drawn_mm(TABLE_HEIGHT_MM));
-        assert_eq!((t.height_at(10_000.0), t.height_at(10_750.0), t.height_at(11_500.0), t.height_at(13_000.0)), (0.0, h / 2.0, h, h));
-        assert_eq!((t.height_at(15_500.0), t.height_at(16_250.0), t.height_at(17_000.0), t.height_at(5_000.0)), (h, h / 2.0, 0.0, 0.0));
+        assert_eq!((t.height_at(&p, 10_000.0), t.height_at(&p, 10_750.0), t.height_at(&p, 11_500.0), t.height_at(&p, 13_000.0)), (0.0, h / 2.0, h, h));
+        assert_eq!((t.height_at(&p, 15_500.0), t.height_at(&p, 16_250.0), t.height_at(&p, 17_000.0), t.height_at(&p, 5_000.0)), (h, h / 2.0, 0.0, 0.0));
     }
 }
 
 #[cfg(test)]
 mod drawing {
     use super::*;
+    use crate::street::view::iso::projection::drawn_mm;
     use crate::shared::catalogue::Side;
     use crate::shared::units::Units;
     use crate::street::model::StreetExt;

@@ -9,7 +9,7 @@ use crate::street::model::TreeSizeExt;
 use crate::street::model::{GreenKind, SegView, ShownGreen, TreeSize};
 
 use super::order::Bx;
-use super::projection::{Projection, drawn_mm};
+use super::projection::Projection;
 use super::raised::height_mm;
 use super::solids::{Block, Solid, wide_enough};
 
@@ -60,12 +60,12 @@ fn on_piece(segs: &[SegView], g: &ShownGreen) -> Option<(f64, f64)> {
 }
 
 /// The patches of the shown elements, in the order they are kept.
-pub(super) fn patches(segs: &[SegView], shown: &[ShownGreen]) -> Vec<Patch> {
+pub(super) fn patches(p: &Projection, segs: &[SegView], shown: &[ShownGreen]) -> Vec<Patch> {
     shown
         .iter()
         .filter_map(|g| {
             let across = on_piece(segs, g)?;
-            let base = drawn_mm(height_mm(KINDS[segs[g.piece].kind].id));
+            let base = p.drawn_mm(height_mm(KINDS[segs[g.piece].kind].id));
             let rise = if g.kind == GreenKind::Bed { f64::from(height_mm(PLANTING)) } else { 0.0 };
             Some(Patch { kind: g.kind, along: g.along, across, base, rise })
         })
@@ -95,8 +95,8 @@ pub(super) fn blocks(segs: &[SegView], shown: &[ShownGreen], p: &Projection) -> 
         let canopy = f64::from(g.size.unwrap_or(TreeSize::M).canopy_mm());
         let crown = (canopy * CROWN_OF_CANOPY).min(room);
         let (cx, z) = ((x0 + x1) / 2.0, (g.full.0 + g.full.1) / 2.0);
-        let base = drawn_mm(height_mm(KINDS[segs[g.piece].kind].id));
-        if !wide_enough(p, room, z) || z - crown / 2.0 < p.reach.near || z + crown / 2.0 > p.reach.far {
+        let base = p.drawn_mm(height_mm(KINDS[segs[g.piece].kind].id));
+        if !wide_enough(p, room, z) || !p.holds((z - crown / 2.0, z + crown / 2.0)) {
             continue;
         }
         out.push(Block { solid: Solid::Trunk, x: (cx - 125.0, cx + 125.0), y: (base, base + TRUNK_MM), z: (z - 125.0, z + 125.0) });

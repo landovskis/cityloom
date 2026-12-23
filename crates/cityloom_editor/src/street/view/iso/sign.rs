@@ -34,9 +34,10 @@ pub(super) struct Panel {
 impl Panel {
     /// A sign whose post stands on the drawn height `top`, `cx` across the street and `z` along it. It is drawn at its
     /// estimated size (`PANEL_W_MM` and the rest) but never under `MIN_PANEL_PX` wide: where that is smaller, the
-    /// whole sign is scaled up from its foot by one factor, so it stays legible at any width.
+    /// whole sign is scaled up from its foot by one factor, so it stays legible at any width. A lifelike picture keeps its
+    /// size.
     pub(super) fn at(p: &Projection, cx: f64, top: f64, z: f64) -> Panel {
-        let f = (MIN_PANEL_PX / (PANEL_W_MM * p.scale_at(z))).max(1.0);
+        let f = if p.eye.lifelike { 1.0 } else { (MIN_PANEL_PX / (PANEL_W_MM * p.scale_at(z))).max(1.0) };
         let (panel_w, panel_h, post_w) = (PANEL_W_MM * f, PANEL_H_MM * f, POST_MM * f);
         let z0 = z - post_w / 2.0;
         let (bottom, upper) = (top + PANEL_FROM_TOP_MM * f, top + (PANEL_FROM_TOP_MM + PANEL_H_MM) * f);
