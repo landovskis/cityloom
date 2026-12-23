@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
+import os
 import subprocess
 import sys
 import tempfile
@@ -113,6 +116,104 @@ class Run(unittest.TestCase):
         with mock.patch.object(verify.subprocess, "call", return_value=1) as call, self.assertRaises(SystemExit):
             verify.run(steps)
         self.assertEqual(call.call_count, 1)
+
+    def test_only_the_integration_tier_is_given_the_database_and_each_runs_in_its_folder(self):
+        ran = []
+
+        def call(command, cwd, env=None):
+            ran.append((cwd, env))
+            return 0
+
+        steps = verify.steps(verify.selection(["justfile"]))
+        own = mock.patch.object(verify, "database", lambda: contextlib.nullcontext("postgres://own"))
+        with mock.patch.object(verify.subprocess, "call", call), own, mock.patch.dict("os.environ", {"E2E_PORT": "8291"}):
+            os.environ.pop("DATABASE_URL", None)
+            verify.run(steps)
+        self.assertEqual([env.get("DATABASE_URL") for _, env in ran[1:]], [None, "postgres://own", None])
+        self.assertEqual({env["E2E_PORT"] for _, env in ran[1:]}, {"8291"})
+        self.assertEqual([cwd for cwd, _ in ran[1:]], [ROOT / "tests/e2e", ROOT / "tests/e2e", ROOT])
+
+    def test_no_database_fails_the_integration_tier_and_the_others_still_run(self):
+        steps = verify.steps(verify.selection(["justfile"]))
+        no_docker = subprocess.CalledProcessError(1, ["just", "db"], stderr="Cannot connect to the Docker daemon")
+        with (
+            mock.patch.object(verify.subprocess, "call", return_value=0),
+            mock.patch.object(verify.subprocess, "run", side_effect=no_docker),
+            mock.patch.dict("os.environ"),
+        ):
+            os.environ.pop("DATABASE_URL", None)
+            self.assertEqual(verify.run(steps), {"ui": True, "integration": False, "e2e": True})
+
+
+class Database(unittest.TestCase):
+    def setUp(self):
+        self.ran = []
+        self.ready = 0
+
+        def run(command, **_):
+            self.ran.append(command)
+            printed = "export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:55432/cityloom\n"
+            return mock.Mock(stdout=printed, returncode=self.ready if "pg_isready" in command else 0)
+
+        for patch in (
+            mock.patch.object(verify.subprocess, "run", run),
+            mock.patch.object(verify.time, "sleep"),
+            mock.patch.dict("os.environ"),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        os.environ.pop("DATABASE_URL", None)
+
+    def test_the_callers_is_used_as_it_is(self):
+        os.environ["DATABASE_URL"] = "postgres://theirs"
+        with verify.database() as url:
+            self.assertEqual(url, "postgres://theirs")
+        self.assertEqual(self.ran, [])
+
+    def test_its_own_is_dropped_even_after_an_error(self):
+        with self.assertRaises(KeyboardInterrupt), verify.database() as url:
+            raise KeyboardInterrupt
+        name = f"verify_{os.getpid()}"
+        self.assertEqual(url, f"postgres://postgres:postgres@127.0.0.1:55432/{name}")
+        self.assertEqual(self.ran[-1][2:], ["cityloom-db", "dropdb", "--force", "-U", "postgres", name])
+
+    def test_a_postgres_that_never_answers_creates_nothing(self):
+        self.ready = 1
+        with self.assertRaises(verify.NoDatabase), verify.database():
+            pass
+        self.assertFalse(any("createdb" in command for command in self.ran))
+
+
+class Main(unittest.TestCase):
+    def main(self, *args: str, files: list[str], passed: dict[str, bool] | None = None) -> tuple[int, str, mock.Mock]:
+        out = io.StringIO()
+        with (
+            mock.patch.object(verify, "changed", return_value=files) as changed,
+            mock.patch.object(verify, "run", return_value=passed) as run,
+            mock.patch.object(sys, "argv", ["verify.py", *args]),
+            contextlib.redirect_stdout(out),
+        ):
+            code = verify.main()
+        self.base = changed.call_args.args[0]
+        return code, out.getvalue(), run
+
+    def test_list_runs_nothing(self):
+        code, out, run = self.main("--list", "--base", "main", files=["justfile"])
+        self.assertEqual((code, self.base), (0, "main"))
+        self.assertIn("ui: every spec", out)
+        run.assert_not_called()
+
+    def test_nothing_to_run_says_so(self):
+        code, out, run = self.main(files=["CLAUDE.md"])
+        self.assertEqual((code, self.base), (0, "origin/main"))
+        self.assertIn("No browser test covers them.", out)
+        run.assert_not_called()
+
+    def test_one_failed_tier_fails(self):
+        self.assertEqual(self.main(files=["justfile"], passed={"ui": True, "e2e": True})[0], 0)
+        code, out, _ = self.main(files=["justfile"], passed={"ui": False, "e2e": True})
+        self.assertEqual(code, 1)
+        self.assertIn("ui: FAILED", out)
 
 
 if __name__ == "__main__":

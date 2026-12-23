@@ -33,6 +33,10 @@ from ci_changes import ROOT
 PLAYWRIGHT = ["npx", "playwright", "test"]
 
 
+class NoDatabase(Exception):
+    """The integration tier's database cannot be made."""
+
+
 @dataclass
 class Step:
     tier: str
@@ -88,7 +92,10 @@ def database() -> Iterator[str]:
     if url := os.environ.get("DATABASE_URL"):
         yield url
         return
-    printed = subprocess.run(["just", "db"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    try:
+        printed = subprocess.run(["just", "db"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+    except subprocess.CalledProcessError as e:
+        raise NoDatabase(f"`just db` failed: {e.stderr.strip()}") from e
     server = printed.strip().split("DATABASE_URL=", 1)[1].rsplit("/", 1)[0]
     name = f"verify_{os.getpid()}"
     in_container = ["docker", "exec", "cityloom-db"]
@@ -97,7 +104,10 @@ def database() -> Iterator[str]:
         if subprocess.run(ready, check=False).returncode == 0:
             break
         time.sleep(0.5)
-    subprocess.run([*in_container, "createdb", "-U", "postgres", name], check=True)
+    else:
+        raise NoDatabase("the Postgres of `just db` does not answer")
+    if subprocess.run([*in_container, "createdb", "-U", "postgres", name], check=False).returncode != 0:
+        raise NoDatabase(f"cannot create the database {name}")
     try:
         yield f"{server}/{name}"
     finally:
@@ -117,10 +127,14 @@ def run(todo: list[Step]) -> dict[str, bool]:
     passed = {}
     for step in todo:
         env = {**os.environ, "E2E_PORT": os.environ.get("E2E_PORT") or free_port()}
-        with database() if step.database else contextlib.nullcontext() as url:
-            if url:
-                env["DATABASE_URL"] = url
-            passed[step.tier] = subprocess.call(step.command, cwd=step.folder, env=env) == 0
+        try:
+            with database() if step.database else contextlib.nullcontext() as url:
+                if url:
+                    env["DATABASE_URL"] = url
+                passed[step.tier] = subprocess.call(step.command, cwd=step.folder, env=env) == 0
+        except NoDatabase as e:
+            print(f"verify: the {step.tier} tier did not run: {e}", file=sys.stderr)
+            passed[step.tier] = False
     return passed
 
 
