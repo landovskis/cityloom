@@ -12,10 +12,9 @@ use axum::routing::post;
 use axum::{Router, middleware};
 use axum_extra::extract::CookieJar;
 use tower_governor::GovernorLayer;
-use tower_governor::governor::GovernorConfigBuilder;
 
 use super::{authed, json, no_content};
-use crate::app::{Account, ProxyIpKeyExtractor, json_error, json_response, require_origin};
+use crate::app::{Account, json_error, json_response, rate_limit, require_origin};
 use crate::share::{self, Invalid, ShareError, Token};
 
 fn share_error(e: ShareError) -> Response {
@@ -105,26 +104,7 @@ async fn delete(State(a): State<Arc<Account>>, jar: CookieJar, headers: HeaderMa
 
 /// The routes, behind their own rate limit (counted per address as `/auth`'s is) and the Origin check on changes.
 pub fn routes(account: Arc<Account>) -> Router<Arc<Account>> {
-    let limit = Arc::new(
-        GovernorConfigBuilder::default()
-            .per_second(account.share_rate.period_secs)
-            .burst_size(account.share_rate.burst)
-            .key_extractor(ProxyIpKeyExtractor)
-            .finish()
-            .expect("a rate limit with positive numbers"),
-    );
-    // As for `/auth` in `app::router`: the limiter keeps one entry per address; this forgets the quiet ones.
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        let limiter = Arc::downgrade(limit.limiter());
-        runtime.spawn(async move {
-            let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
-            loop {
-                every.tick().await;
-                let Some(limiter) = limiter.upgrade() else { return };
-                limiter.retain_recent();
-            }
-        });
-    }
+    let limit = rate_limit(account.share_rate);
     Router::new()
         .route("/api/share", post(create).get(open).delete(delete))
         // A little over the largest body, so a body just over it is read and refused by `check_body` as `share`.

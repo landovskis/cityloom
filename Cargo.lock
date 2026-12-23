@@ -743,6 +743,7 @@ dependencies = [
  "cookie",
  "flate2",
  "getrandom 0.4.3",
+ "governor",
  "hex",
  "hmac 0.13.0",
  "http",

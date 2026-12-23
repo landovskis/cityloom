@@ -15,10 +15,9 @@ use citymodel_builder::places::Position;
 use flate2::read::GzDecoder;
 use serde::Deserialize;
 use time::Date;
-use tower_governor::governor::GovernorConfigBuilder;
 use tower_governor::{GovernorError, GovernorLayer};
 
-use crate::app::{Account, ProxyIpKeyExtractor, json_error, json_response, require_origin};
+use crate::app::{Account, json_error, json_response, rate_limit, require_origin};
 use crate::area::{self, Answer, AreaError};
 
 /// A position and a date take under 100 bytes.
@@ -123,26 +122,7 @@ fn limited(error: GovernorError) -> Response {
 
 /// The route, behind its own rate limit (counted per address as `/auth`'s is) and the Origin check.
 pub fn routes(account: Arc<Account>) -> Router<Arc<Account>> {
-    let limit = Arc::new(
-        GovernorConfigBuilder::default()
-            .per_second(account.area_rate.period_secs)
-            .burst_size(account.area_rate.burst)
-            .key_extractor(ProxyIpKeyExtractor)
-            .finish()
-            .expect("a rate limit with positive numbers"),
-    );
-    // As for `/auth` in `app::router`: the limiter keeps one entry per address; this forgets the quiet ones.
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        let limiter = Arc::downgrade(limit.limiter());
-        runtime.spawn(async move {
-            let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
-            loop {
-                every.tick().await;
-                let Some(limiter) = limiter.upgrade() else { return };
-                limiter.retain_recent();
-            }
-        });
-    }
+    let limit = rate_limit(account.area_rate);
     Router::new()
         .route("/api/area", post(find))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
