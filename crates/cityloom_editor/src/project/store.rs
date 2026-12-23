@@ -8,11 +8,11 @@ use std::rc::Rc;
 use serde_json::{Value, json};
 
 use crate::city::edits::{self, EDITS_KEY, JUNCTIONS, STREETS};
-use crate::city::store::AREA_KEY;
+use crate::city::store::{AREA_KEY, CHECKSUM_KEY, CONTEXT_KEY, NETWORK_KEY};
 use crate::place::area::{Area, default_area, default_metro};
 use crate::presentation::store::{PresentationStore, RECORD};
-use crate::project::getting;
 use crate::project::model::{Project, Refused, clean_name};
+use crate::project::{copies, getting};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::ports::Storage;
 use crate::shared::project_id::{round_trips, split_key, valid, wire_key};
@@ -171,16 +171,22 @@ impl ProjectStore {
             })
     }
 
-    /// Removes the project as the sync was told: its entry, its scoped keys, the last-opened id if it was this one.
+    /// Removes the project as the sync was told: its entry, its scoped keys, the last-opened id if it was this one,
+    /// and the streets of its area where nothing else has them (`free_streets`).
     /// Not an edit: nothing is marked. False where the list is damaged or a newer build's.
     pub fn remove_raw(&self, id: &str) -> bool {
         if !self.is_usable() {
             return false;
         }
-        if self.get(id).is_some() && self.write(|projects| Ok(projects.retain(|p| p.id != id))).is_err() {
+        // Read before the record goes.
+        let area = self.get(id).map(|p| p.area);
+        if area.is_some() && self.write(|projects| Ok(projects.retain(|p| p.id != id))).is_err() {
             return false;
         }
         self.forget(id);
+        if let Some(area) = area {
+            self.free_streets(&area);
+        }
         true
     }
 
@@ -196,6 +202,26 @@ impl ProjectStore {
         }
         if self.storage.recall(LAST_KEY).as_deref() == Some(id) {
             self.storage.remember(LAST_KEY, "");
+        }
+    }
+
+    /// Blanks what is kept of the streets around `area` (the area query of a project that is gone): the network, its
+    /// checksum and the roads around it. Only for a dated area, whose streets the server gives again, and only where no
+    /// listed project and no copy of a shared design has the same `Area::key`. An area that cannot be read frees
+    /// nothing. An undated area's streets stay: pages in no project read them too.
+    fn free_streets(&self, area: &str) {
+        let Some(area) = Area::from_query(area).filter(|area| area.data.is_some()) else { return };
+        let key = area.key();
+        let projects = self.list().into_iter().map(|p| p.area);
+        let copies = copies::list(&*self.storage).into_iter().map(|c| c.area);
+        if projects.chain(copies).any(|other| Area::from_query(&other).is_some_and(|other| other.key() == key)) {
+            return;
+        }
+        for base in [NETWORK_KEY, CHECKSUM_KEY, CONTEXT_KEY] {
+            let name = format!("{base}:{key}");
+            if self.storage.recall(&name).is_some() {
+                self.storage.remember(&name, "");
+            }
         }
     }
 
@@ -276,6 +302,7 @@ impl ProjectStore {
     /// (those its documents hold and those the sync document knows), so the server and other devices drop them too.
     /// False where there is no such project or the list cannot be changed.
     pub fn delete(&self, id: &str) -> bool {
+        let area = self.get(id).map(|p| p.area);
         let removed = self.write(|projects| projects.iter().position(|p| p.id == id).map(|at| drop(projects.remove(at))).ok_or(Refused::Unknown));
         if removed.is_err() {
             return false;
@@ -293,6 +320,9 @@ impl ProjectStore {
             );
         }
         self.forget(id);
+        if let Some(area) = area {
+            self.free_streets(&area);
+        }
         gone.insert((Kind::Project, id.to_string()));
         mark_all(&*self.storage, &gone.into_iter().collect::<Vec<_>>(), true);
         true

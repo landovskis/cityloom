@@ -23,7 +23,8 @@ row shows the project's name, its town or city and the day it was last changed.
   was.
 - **Share**: choose **Share** to make a link that shows the project, read-only, to anyone who has it ([Sharing a design](sharing.md)).
 - **Delete**: choose **Delete**. The row asks first; **Delete the project** removes the project and everything in it.
-  This cannot be undone.
+  This cannot be undone. The streets kept in the browser for a town of Quebec whose streets were fetched for it go too,
+  unless another project or a shared design has the same ones.
 
 Every page's top bar has **Projects**, which comes back to this list, and **About**, a page that says what CityLoom is
 for; the CityLoom logo also comes back here. There is no Map link in the bar: a map is opened from its project.

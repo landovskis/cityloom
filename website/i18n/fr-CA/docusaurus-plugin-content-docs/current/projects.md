@@ -24,7 +24,8 @@ Chaque ligne indique le nom du projet, sa ville ou son village et le jour de sa 
   **Annuler** le laisse tel quel.
 - **Partager** : choisissez **Partager** pour créer un lien qui montre le projet, en lecture seule, à quiconque l’a ([Partager un aménagement](sharing.md)).
 - **Supprimer** : choisissez **Supprimer**. La ligne demande d’abord une confirmation; **Supprimer le projet** retire
-  le projet et tout ce qu’il contient. Cette action est irréversible.
+  le projet et tout ce qu’il contient. Cette action est irréversible. Les rues conservées dans le navigateur pour une ville du Québec dont elles
+  ont été obtenues pour ce projet sont aussi retirées, sauf si un autre projet ou un aménagement partagé a les mêmes.
 
 La barre du haut de chaque page offre **Projets**, qui ramène à cette liste, et **À propos**, une page qui indique à
 quoi sert CityLoom; le logo de CityLoom ramène aussi ici. La barre n’a pas de lien Carte : une carte s’ouvre depuis son

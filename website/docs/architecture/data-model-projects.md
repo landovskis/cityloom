@@ -50,7 +50,10 @@ and is shared by every project. The first project's id is `first`, and it is sco
 its edits are `cityloom-edits@first`. Other projects have ids of `p-` and 12 hex digits, or `p<n>` where the storage has
 no randomness. `ProjectStore` (`project/store.rs`) takes the root storage, never a scoped one: the list belongs to no
 project. `project::store::records` reads a project's streets, junctions, rules, milestones, presentation and area from its documents,
-and deleting a project blanks each of its `SCOPED_KEYS` documents and marks its records deleted.
+and deleting a project blanks each of its `SCOPED_KEYS` documents and marks its records deleted. Where the project's
+area has a date, and no other listed project and no copy of a shared design has that area at that date, the streets
+kept for it (`cityloom-network:`, `cityloom-checksum:` and `cityloom-context:`) are blanked too: the server gives them
+again. Those of an area with no date stay.
 
 A record's `area` is an area query: `area=<lat>,<lon>&name=<name>`, then `&data=<YYYY-MM-DD>` where the project's place
 has streets of its own, which a town of the server's list outside a pre-built city's tiles has. The date, and nothing

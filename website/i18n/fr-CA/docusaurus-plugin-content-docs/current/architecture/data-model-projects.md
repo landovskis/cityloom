@@ -53,7 +53,10 @@ L’identifiant du premier projet est `first`, et il est traité comme tout autr
 stockage n’a pas de hasard. `ProjectStore` (`project/store.rs`) prend le stockage racine, jamais celui d’un projet : la
 liste n’appartient à aucun projet. `project::store::records` lit les rues, les jonctions, les règles, les jalons, la
 présentation et le lieu d’un projet dans ses documents, et la suppression d’un projet vide chacun de ses documents de `SCOPED_KEYS` et
-marque ses enregistrements comme supprimés.
+marque ses enregistrements comme supprimés. Quand le lieu du projet porte une date, et qu’aucun autre projet de la liste
+ni aucune copie d’un aménagement partagé n’a ce lieu à cette date, les rues conservées pour lui (`cityloom-network:`,
+`cityloom-checksum:` et `cityloom-context:`) sont aussi vidées : le serveur les redonne. Celles d’un lieu sans date
+restent.
 
 Le champ `area` d’un enregistrement est une requête de lieu : `area=<lat>,<lon>&name=<name>`, puis
 `&data=<YYYY-MM-DD>` quand le lieu du projet a ses propres rues, ce qui est le cas d’une ville de la liste du serveur

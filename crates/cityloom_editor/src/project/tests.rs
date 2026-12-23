@@ -350,6 +350,147 @@ fn last_changed_counts_the_projects_own_record() {
     assert_eq!(last_changed(&*storage, &a), crate::sync::model::stamp(7_000));
 }
 
+// ---- the streets of a deleted project's area ----
+
+mod freed_streets {
+    use std::rc::Rc;
+
+    use cityloom_model::Network;
+
+    use crate::city::store::CityStore;
+    use crate::map::vm::MapVm;
+    use crate::place::area::Area;
+    use crate::project::context::enter;
+    use crate::project::model::Project;
+    use crate::project::{ProjectStore, copies};
+    use crate::shared::ports::{MemoryStorage, Storage, TestPorts, test_ports_full};
+
+    const DATE: &str = "2026-04-23";
+
+    fn rimouski() -> Area {
+        Area::new("Rimouski", 48.4502, -68.53).dated(DATE)
+    }
+
+    fn keys(area: &Area) -> [String; 3] {
+        ["cityloom-network", "cityloom-checksum", "cityloom-context"].map(|base| format!("{base}:{}", area.key()))
+    }
+
+    /// What the page of an area keeps: its streets, the checksum of their data and the roads around it.
+    fn keep_streets(storage: &Rc<dyn Storage>, area: &Area) {
+        let store = CityStore::for_area(storage.clone(), area.clone());
+        assert!(store.keep_network_from(&Network::default(), Some("ab12")));
+        assert!(store.keep_context(&[vec![[-68.53, 48.45], [-68.52, 48.45]]], Some("ab12")));
+    }
+
+    fn kept(storage: &MemoryStorage, area: &Area) -> [bool; 3] {
+        keys(area).map(|key| storage.recall(&key).is_some_and(|value| !value.is_empty()))
+    }
+
+    fn everything(storage: &MemoryStorage) -> Vec<(String, String)> {
+        let mut keys = storage.keys();
+        keys.sort();
+        keys.into_iter().map(|key| (key.clone(), storage.recall(&key).unwrap_or_default())).collect()
+    }
+
+    fn world() -> (TestPorts, ProjectStore) {
+        let t = test_ports_full();
+        let store = ProjectStore::new(t.ports.storage.clone());
+        (t, store)
+    }
+
+    /// A project made in `area`, its streets kept.
+    fn made(t: &TestPorts, store: &ProjectStore, name: &str, area: &Area) -> Project {
+        let project = store.create_in(name, area, "QC").unwrap();
+        keep_streets(&t.ports.storage, area);
+        project
+    }
+
+    #[test]
+    fn deleting_the_one_project_of_a_dated_area_frees_its_streets_and_nothing_else() {
+        let (t, store) = world();
+        let project = made(&t, &store, "A", &rimouski());
+        // The same place with other dates, and another place: each keeps what is its own.
+        let others = [rimouski().dated("2026-07-01"), Area::new("Chambly", 45.4502, -73.2867), Area::new("Matane", 48.8500, -67.5300).dated(DATE)];
+        for area in &others {
+            keep_streets(&t.ports.storage, area);
+        }
+        t.storage.remember("cityloom-lang", "fr");
+        let before: Vec<_> = everything(&t.storage).into_iter().filter(|(key, _)| key.contains(':')).collect();
+        assert!(store.delete(&project.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [false; 3]);
+        for (key, value) in before.into_iter().filter(|(key, _)| !keys(&rimouski()).contains(key)) {
+            assert_eq!(t.storage.recall(&key), Some(value), "{key}");
+        }
+        assert_eq!(t.storage.recall("cityloom-lang").as_deref(), Some("fr"));
+    }
+
+    #[test]
+    fn another_project_of_the_same_area_keeps_the_streets_until_it_goes_too() {
+        let (t, store) = world();
+        let a = made(&t, &store, "A", &rimouski());
+        // Another name for the same position and date is the same area.
+        let b = made(&t, &store, "B", &Area::new("Rimouski-Centre", 48.4502, -68.53).dated(DATE));
+        assert!(store.delete(&a.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
+        assert!(store.delete(&b.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [false; 3]);
+    }
+
+    #[test]
+    fn a_copy_of_a_shared_design_in_the_same_area_keeps_the_streets() {
+        let (t, store) = world();
+        let project = made(&t, &store, "A", &rimouski());
+        copies::keep(&t.ports.storage, "token", "Shared", &rimouski().to_query(), &[]).unwrap();
+        assert!(store.delete(&project.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
+    }
+
+    #[test]
+    fn an_undated_area_s_streets_stay() {
+        let (t, store) = world();
+        let chambly = Area::new("Chambly", 45.4502, -73.2867);
+        let project = made(&t, &store, "A", &chambly);
+        assert!(store.delete(&project.id));
+        assert_eq!(kept(&t.storage, &chambly), [true; 3]);
+    }
+
+    #[test]
+    fn a_project_removed_by_the_sync_frees_its_streets() {
+        let (t, store) = world();
+        let project = made(&t, &store, "A", &rimouski());
+        assert!(store.remove_raw(&project.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [false; 3]);
+    }
+
+    #[test]
+    fn a_record_whose_area_cannot_be_read_frees_nothing() {
+        let (t, store) = world();
+        keep_streets(&t.ports.storage, &rimouski());
+        let project = made(&t, &store, "A", &Area::new("Chambly", 45.4502, -73.2867));
+        assert!(store.put_raw(Project { area: format!("area=nowhere&data={DATE}"), ..project.clone() }));
+        assert!(store.delete(&project.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
+    }
+
+    #[test]
+    fn a_map_open_on_the_deleted_project_reads_its_city_again_without_failing() {
+        let (t, store) = world();
+        let project = made(&t, &store, "A", &rimouski());
+        assert!(store.open(&project.id));
+        let page = enter(t.ports.clone()).unwrap();
+        let vm = MapVm::new(page.clone(), crate::i18n_for(crate::shared::i18n::Locale::En));
+        assert!(store.delete(&project.id));
+        let after = everything(&t.storage);
+        // As after the Back button, or another tab's write.
+        vm.reload();
+        vm.areas().reload();
+        let city = CityStore::for_area(page.storage.clone(), rimouski());
+        assert_eq!((city.has_network(), city.checksum(), city.context(), city.source_ways().len()), (false, None, None, 0));
+        city.open();
+        assert_eq!(everything(&t.storage), after, "and nothing is written of the project that is gone");
+    }
+}
+
 // ---- migration of the work kept before projects existed ----
 
 mod migration {
