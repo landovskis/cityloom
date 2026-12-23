@@ -176,6 +176,12 @@ test("the editors are unchanged online", async ({ page, context }) => {
   await expect(page.locator("[data-version]")).not.toBeEmpty();
 
   const fromWorker = answered.filter((r) => r.fromServiceWorker()).map((r) => r.url());
+  // it answers for the files a copy may hold only: not for the map page, the street page or the server's API
+  const passed = answered.filter((r) => !r.fromServiceWorker()).map((r) => new URL(r.url()).pathname);
+  expect(passed).toEqual(expect.arrayContaining(["/map.html", "/api/me"]));
+  expect(
+    fromWorker.map((u) => new URL(u).pathname).filter((p) => !/^\/(v|data|glyphs)\/|^\/boot\.js$/.test(p)),
+  ).toEqual([]);
   // the worker did stand between, and what it was kept for is among what was asked
   expect(fromWorker.some((u) => u.endsWith("/pkg/cityloom_editor_bg.wasm"))).toBe(true);
   // network first: nothing came from a cache without the network being asked

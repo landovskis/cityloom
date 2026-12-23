@@ -11,6 +11,16 @@ use crate::shared::ports::{KeepFailure, Kept};
 /// cannot give would be kept from an older copy. `web/sw.js` names it too (a test holds them equal).
 pub const KEEP_HEADER: &str = "x-cityloom-keep";
 
+/// The files at the site's root a copy may hold, and the folders: what the present page needs, and nothing of the
+/// account, the server's API or the other pages. `web/sw.js` holds the same (a test).
+pub const KEPT_FILES: [&str; 2] = ["present.html", "boot.js"];
+pub const KEPT_FOLDERS: [&str; 3] = ["v/", "data/", "glyphs/"];
+
+/// Whether `path`, from the site's root with no leading slash, may be kept.
+pub fn keepable(path: &str) -> bool {
+    KEPT_FILES.contains(&path) || KEPT_FOLDERS.iter().any(|folder| path.starts_with(folder))
+}
+
 /// An address as a path from the site's root, with no leading slash, no query and no percent-encoding: what a cache
 /// lists (`https://…/glyphs/Noto%20Sans%20Regular/0-255.pbf`) as a keep names it.
 pub fn site_path(url: &str) -> String {
@@ -81,7 +91,7 @@ mod browser {
     use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
     use web_sys::{Cache, CacheStorage, Headers, RegistrationOptions, Request, RequestCache, RequestInit, Response, ServiceWorkerContainer};
 
-    use super::{BrowserOffline, KEEP_HEADER, site_path};
+    use super::{BrowserOffline, KEEP_HEADER, keepable, site_path};
     use crate::shared::ports::{KeepFailure, Kept, Offline};
 
     /// Each build keeps its files in the cache of this name and its own. `web/sw.js` names it too.
@@ -181,6 +191,10 @@ mod browser {
 
     /// The whole keep, under the lock.
     async fn keep_locked(caches: CacheStorage, build: String, wanted: Vec<String>) -> Result<usize, KeepFailure> {
+        // the worker answers for nothing else, so nothing else is kept
+        if !wanted.iter().all(|file| keepable(file)) {
+            return Err(KeepFailure::Other);
+        }
         // Only the server's current build can be kept: after a deploy the page would come from the new build and the
         // files under /v/<build>/ from the browser's own cache of the old one.
         let page = leptos::prelude::window().fetch_with_request(&request("present.html", RequestCache::NoStore)?);
@@ -307,5 +321,25 @@ mod tests {
     fn the_worker_answers_a_keep_s_requests_from_the_network_only() {
         let worker = include_str!("../../../../web/sw.js");
         assert!(worker.contains(&format!(r#"request.headers.has("{KEEP_HEADER}")"#)));
+    }
+
+    #[test]
+    fn only_the_present_page_and_its_files_may_be_kept() {
+        for path in ["present.html", "boot.js", "v/0a/present.js", "data/metro/index.json", "data/plateau/metro/0_0.json", "glyphs/Noto Sans Bold/0-255.pbf"] {
+            assert!(keepable(path), "{path}");
+        }
+        for path in ["", "map.html", "account.html", "index.html", "api/me", "api/work", "sw.js", "city.js", "v", "present.html.bak", "xv/a"] {
+            assert!(!keepable(path), "{path}");
+        }
+    }
+
+    #[test]
+    fn the_worker_allows_the_same_paths() {
+        let worker = include_str!("../../../../web/sw.js");
+        let list = |names: &[&str]| names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
+        assert!(worker.contains(&format!("const KEPT_FILES = [{}];", list(&KEPT_FILES))));
+        assert!(worker.contains(&format!("const KEPT_FOLDERS = [{}];", list(&KEPT_FOLDERS))));
+        assert!(worker.contains("return KEPT_FILES.includes(path) || KEPT_FOLDERS.some((folder) => path.startsWith(folder));"));
+        assert!(worker.contains("if (!keepable(url.pathname.slice(1))) return;"));
     }
 }
