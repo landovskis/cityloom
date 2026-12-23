@@ -120,9 +120,14 @@ flowchart LR
 - The image, `deploy/Dockerfile`, is `alpine:3` with `ca-certificates`. Nothing is compiled in it. It runs
   `./cityloom_server` with `WEB_ROOT=/app/web` and `CACHE_CONTROL=no-cache`, on the port Railway gives in `PORT`.
 - The server's routes are `/auth/{provider}/start`, `/auth/{provider}/callback` and `/auth/signout`; `/api/me`,
-  `/api/providers` and `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); and `/api/share` (`POST`, `GET`,
-  `DELETE`). Every other address is the static site. Scripts, styles and WebAssembly are sent under `/v/<build>/`, where
+  `/api/providers` and `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
+  `DELETE`); and `/api/area` (`POST`). Every other address is the static site. Scripts, styles and WebAssembly are sent under `/v/<build>/`, where
   `<build>` is a hash of their content that the server computes.
+- `/api/area` answers the streets of a place, and anyone may ask without signing in. Its guards are the Origin check and
+  a rate limit per address (`AREA_RATE_PERIOD_SECS`, default 2, and `AREA_RATE_BURST`, default 20). A new area is
+  imported from the folder `CITYLOOM_PLACES` names (`places.json` and `cuts/`, as `just places` makes them) and kept in
+  Postgres; without the variable only the kept areas are answered. A folder that is set and cannot be read stops the
+  server.
 - The four providers are OpenStreetMap, Google, Microsoft and Apple (`osm`, `google`, `microsoft`, `apple`), all as one
   OpenID Connect client.
 - Postgres holds the tables `users`, `identities`, `sessions`, `work`, `shares` and `areas`

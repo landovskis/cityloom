@@ -41,6 +41,10 @@ pub struct Account {
     pub work_rate: RateLimit,
     /// `/api/share`'s own limit: reading a link needs no account, so it is counted apart from the rest.
     pub share_rate: RateLimit,
+    /// The streets of places, made on request (`/api/area`).
+    pub areas: Arc<crate::area::Areas>,
+    /// `/api/area`'s own limit: it needs no account and may cost an import.
+    pub area_rate: RateLimit,
     /// False until the migrations have run once; `require_ready` answers 503 on `/auth/*` and `/api/*` meanwhile.
     pub ready: Arc<AtomicBool>,
     #[cfg(feature = "test-provider")]

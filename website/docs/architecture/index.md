@@ -220,6 +220,9 @@ works when the server's account side is unavailable.
 The server also keeps shared designs at `/api/share`: the snapshot a share link opens, kept 90 days, as
 [Sharing a design](../sharing.md) explains.
 
+And it answers the streets of a place at `/api/area`, which anyone may ask without signing in: the first request
+imports the roads and keeps the area, and nothing of who asked is kept or, when it succeeds, logged.
+
 ## Cloud edits
 
 A person who chose "Store my work on the server" has the work of every project kept under their account: the projects

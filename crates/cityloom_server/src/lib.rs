@@ -22,7 +22,11 @@ use config::{Config, Mount};
 /// The account side. No connection is made here: a Postgres that is down at start-up leaves the account routes
 /// answering 503 until the background task has migrated it, instead of turning the account side off for the whole
 /// run. The error never holds a secret.
-pub async fn build_account(config: &config::AccountConfig, clock: std::sync::Arc<dyn clock::Clock>) -> Result<std::sync::Arc<app::Account>, String> {
+pub async fn build_account(
+    config: &config::AccountConfig,
+    places: Option<area::Source>,
+    clock: std::sync::Arc<dyn clock::Clock>,
+) -> Result<std::sync::Arc<app::Account>, String> {
     let pool = db::connect_lazy(&config.database_url).map_err(|_| "DATABASE_URL could not be used".to_string())?;
     let masters = crypto::MasterKeys::new(&config.data_keys, config.data_key_current).map_err(|e| e.to_string())?;
     let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -30,7 +34,8 @@ pub async fn build_account(config: &config::AccountConfig, clock: std::sync::Arc
     let pg = std::sync::Arc::new(db::PgRepo::new(pool, masters, crypto::LookupKey::new(config.lookup_key.clone())));
     let repo: std::sync::Arc<dyn accounts::Repo> = pg.clone();
     let work: std::sync::Arc<dyn work::WorkRepo> = pg.clone();
-    let shares: std::sync::Arc<dyn share::ShareRepo> = pg;
+    let shares: std::sync::Arc<dyn share::ShareRepo> = pg.clone();
+    let areas = std::sync::Arc::new(area::Areas::new(pg, places, std::sync::Arc::new(area::import_tile), area::Limits::default(), clock.clone()));
     // Its first pass waits for the migrations, which make the table it purges.
     share::spawn_purge(shares.clone(), clock.clone(), ready.clone());
     // Its first pass runs before the database may be ready and then only logs a warning; the next is a day later,
@@ -62,6 +67,8 @@ pub async fn build_account(config: &config::AccountConfig, clock: std::sync::Arc
         rate: config.rate,
         work_rate: config.work_rate,
         share_rate: config.share_rate,
+        areas,
+        area_rate: config.area_rate,
         ready,
         #[cfg(feature = "test-provider")]
         fake,
@@ -94,11 +101,24 @@ pub async fn unpack_areas(config: &mut Config) -> std::io::Result<()> {
     Ok(())
 }
 
+/// With `CITYLOOM_PLACES` set: the folder new areas are made from. An error is meant to stop the server, as for the
+/// area archives.
+async fn open_places(config: &Config) -> std::io::Result<Option<area::Source>> {
+    let Some(folder) = config.places.clone() else { return Ok(None) };
+    let named = format!("CITYLOOM_PLACES {}", folder.display());
+    let opened = tokio::task::spawn_blocking(move || area::Source::open(&folder)).await.map_err(std::io::Error::other)?;
+    opened.map(Some).map_err(|error| {
+        tracing::error!(%error, "the places folder is refused");
+        std::io::Error::other(format!("{named}: {error}"))
+    })
+}
+
 /// Serves until the process is told to stop.
 pub async fn run(mut config: Config) -> std::io::Result<()> {
     unpack_areas(&mut config).await?;
+    let places = open_places(&config).await?;
     let account = match &config.account {
-        config::AccountSide::On(account_config) => match build_account(account_config, std::sync::Arc::new(clock::SystemClock)).await {
+        config::AccountSide::On(account_config) => match build_account(account_config, places, std::sync::Arc::new(clock::SystemClock)).await {
             Ok(account) => Some(account),
             Err(reason) => {
                 tracing::warn!(%reason, "the account side is off");

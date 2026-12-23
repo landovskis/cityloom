@@ -246,7 +246,9 @@ The server reads its settings from the environment; `.env.example` lists every v
 account side needs `BASE_URL`, `DATABASE_URL`, `COOKIE_KEY`, `DATA_KEYS`, `DATA_KEY_CURRENT` and `LOOKUP_KEY`; a
 provider is offered only when all of its variables are set. Without the account variables the site is served and
 `/auth/*` and `/api/*` answer 503. `/api/work` has its own rate limit, `WORK_RATE_PERIOD_SECS` (default 1) and
-`WORK_RATE_BURST` (default 60), apart from the sign-in routes' `AUTH_RATE_*`.
+`WORK_RATE_BURST` (default 60), apart from the sign-in routes' `AUTH_RATE_*`. So have `/api/share`
+(`SHARE_RATE_PERIOD_SECS`, default 1; `SHARE_RATE_BURST`, default 30) and `/api/area` (`AREA_RATE_PERIOD_SECS`,
+default 2; `AREA_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder that new areas are imported from.
 
 Register the redirect URL `https://cityloom.app/auth/{osm|google|microsoft|apple}/callback` with each provider.
 

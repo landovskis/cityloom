@@ -13,6 +13,7 @@ use axum::body::Body;
 use axum::http::{HeaderMap, StatusCode, header};
 use cityloom_server::accounts::{IdentityInput, IdentityView, Removal, Repo, RepoError, SessionRow, UserView};
 use cityloom_server::app::{Account, router};
+use cityloom_server::area::{self, AreaRepo, Areas, Import, Kept, Limits, Source};
 use cityloom_server::clock::FixedClock;
 use cityloom_server::config::{Config, RateLimit};
 use cityloom_server::crypto::{LookupKey, MasterKeys};
@@ -21,6 +22,7 @@ use cityloom_server::fake_provider::{self, FakeLogin, FakeState, LOGIN_COOKIE, p
 use cityloom_server::providers::{HttpClient, Providers};
 use cityloom_server::share::{Created, ShareError, ShareRepo, Token};
 use cityloom_server::work::{Ask, Pulled, Pushed, Put, WorkError, WorkRepo};
+use citymodel_builder::places::Position;
 use http_body_util::BodyExt;
 use sqlx::PgPool;
 use tower::ServiceExt;
@@ -70,6 +72,8 @@ pub struct Reply {
     pub status: StatusCode,
     pub headers: HeaderMap,
     pub body: String,
+    /// The body as it was sent: `body` cannot hold what is not UTF-8.
+    pub bytes: Vec<u8>,
 }
 
 impl Reply {
@@ -113,8 +117,8 @@ impl Browser {
         req.headers_mut().insert("x-forwarded-for", self.forwarded_for.parse().unwrap());
         let res = self.app.clone().oneshot(req).await.unwrap();
         let (parts, body) = res.into_parts();
-        let reply =
-            Reply { status: parts.status, headers: parts.headers, body: String::from_utf8_lossy(&body.collect().await.unwrap().to_bytes()).into_owned() };
+        let bytes = body.collect().await.unwrap().to_bytes().to_vec();
+        let reply = Reply { status: parts.status, headers: parts.headers, body: String::from_utf8_lossy(&bytes).into_owned(), bytes };
         for set in reply.set_cookies() {
             let (pair, attrs) = set.split_once(';').unwrap_or((set.as_str(), ""));
             let (name, value) = pair.split_once('=').unwrap();
@@ -206,11 +210,33 @@ pub fn account_router_with(
     work_rate: RateLimit,
     share_rate: RateLimit,
 ) -> Router {
+    router_of(account_with(repo, work, shares, http, clock, fake, rate, work_rate, share_rate))
+}
+
+fn router_of(account: Account) -> Router {
+    let config = Config::from_lookup(&|_| None).unwrap();
+    router(&config, Some(Arc::new(account)))
+}
+
+/// The account side over these stores, with no areas: `TestApp::with_areas` gives it some.
+#[allow(clippy::too_many_arguments)]
+fn account_with(
+    repo: Arc<dyn Repo>,
+    work: Arc<dyn WorkRepo>,
+    shares: Arc<dyn ShareRepo>,
+    http: Option<Arc<dyn HttpClient>>,
+    clock: Arc<FixedClock>,
+    fake: Arc<FakeState>,
+    rate: RateLimit,
+    work_rate: RateLimit,
+    share_rate: RateLimit,
+) -> Account {
     let mut providers = Providers::from_config_for_test(&[]);
     for spec in fake_provider::specs(ISSUER) {
         providers = providers.with(spec);
     }
-    let account = Arc::new(Account {
+    let areas = Areas::new(Arc::new(NoAreas), None, Arc::new(area::import_tile), Limits::default(), clock.clone());
+    Account {
         repo,
         work,
         shares,
@@ -222,11 +248,27 @@ pub fn account_router_with(
         rate,
         work_rate,
         share_rate,
+        areas: Arc::new(areas),
+        area_rate: GENEROUS,
         ready: Arc::new(std::sync::atomic::AtomicBool::new(true)), // `#[sqlx::test]` has migrated the database already
         fake: Some(fake),
-    });
-    let config = Config::from_lookup(&|_| None).unwrap();
-    router(&config, Some(account))
+    }
+}
+
+/// An area store that is down.
+pub struct NoAreas;
+
+#[async_trait::async_trait]
+impl AreaRepo for NoAreas {
+    async fn find(&self, _: Position, _: time::Date) -> Result<Option<Kept>, RepoError> {
+        Err(RepoError::Unavailable)
+    }
+    async fn keep(&self, _: Position, _: time::Date, _: &Kept, _: time::OffsetDateTime) -> Result<(), RepoError> {
+        Err(RepoError::Unavailable)
+    }
+    async fn remake(&self, _: Position, _: time::Date, _: &[u8], _: u32) -> Result<(), RepoError> {
+        Err(RepoError::Unavailable)
+    }
 }
 
 /// A work store that is down.
@@ -317,28 +359,45 @@ pub struct TestApp {
     pub repo: Arc<PgRepo>,
     pub clock: Arc<FixedClock>,
     pub fake: Arc<FakeState>,
+    /// The account side's `ready`: cleared, the server is as before its migrations.
+    pub ready: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl TestApp {
     pub fn new(pool: PgPool) -> TestApp {
-        TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, None)
+        TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, None, |_, _| {})
     }
     pub fn with_rate(pool: PgPool, rate: RateLimit) -> TestApp {
-        TestApp::build(pool, rate, GENEROUS, GENEROUS, None)
+        TestApp::build(pool, rate, GENEROUS, GENEROUS, None, |_, _| {})
     }
     /// The work routes' own limit (the sign-in routes keep the generous one).
     pub fn with_work_rate(pool: PgPool, work_rate: RateLimit) -> TestApp {
-        TestApp::build(pool, GENEROUS, work_rate, GENEROUS, None)
+        TestApp::build(pool, GENEROUS, work_rate, GENEROUS, None, |_, _| {})
     }
     /// The share routes' own limit (the others keep the generous one).
     pub fn with_share_rate(pool: PgPool, share_rate: RateLimit) -> TestApp {
-        TestApp::build(pool, GENEROUS, GENEROUS, share_rate, None)
+        TestApp::build(pool, GENEROUS, GENEROUS, share_rate, None, |_, _| {})
     }
     /// The server's calls out go to `http` instead of the fake provider (a provider that is down, say).
     pub fn with_http(pool: PgPool, http: Arc<dyn HttpClient>) -> TestApp {
-        TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, Some(http))
+        TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, Some(http), |_, _| {})
     }
-    fn build(pool: PgPool, rate: RateLimit, work_rate: RateLimit, share_rate: RateLimit, http: Option<Arc<dyn HttpClient>>) -> TestApp {
+    /// Areas over the database, made from `source` by `import`, behind their own limit (the others keep the generous
+    /// one).
+    pub fn with_areas(pool: PgPool, source: Option<Source>, import: Import, limits: Limits, area_rate: RateLimit) -> TestApp {
+        TestApp::build(pool, GENEROUS, GENEROUS, GENEROUS, None, |account, repo| {
+            account.areas = Arc::new(Areas::new(repo, source, import, limits, account.clock.clone()));
+            account.area_rate = area_rate;
+        })
+    }
+    fn build(
+        pool: PgPool,
+        rate: RateLimit,
+        work_rate: RateLimit,
+        share_rate: RateLimit,
+        http: Option<Arc<dyn HttpClient>>,
+        adjust: impl FnOnce(&mut Account, Arc<PgRepo>),
+    ) -> TestApp {
         let clock = Arc::new(FixedClock::new(t0()));
         let fake = FakeState::new(ISSUER.into(), clock.clone());
         let repo = Arc::new(PgRepo::new(
@@ -346,8 +405,10 @@ impl TestApp {
             MasterKeys::new(&[(1, zeroize::Zeroizing::new([1; 32]))], 1).unwrap(),
             LookupKey::new(zeroize::Zeroizing::new([3; 32])),
         ));
-        let router = account_router_with(repo.clone(), repo.clone(), repo.clone(), http, clock.clone(), fake.clone(), rate, work_rate, share_rate);
-        TestApp { router, repo, clock, fake }
+        let mut account = account_with(repo.clone(), repo.clone(), repo.clone(), http, clock.clone(), fake.clone(), rate, work_rate, share_rate);
+        adjust(&mut account, repo.clone());
+        let ready = account.ready.clone();
+        TestApp { router: router_of(account), repo, clock, fake, ready }
     }
     /// The router over a repository of the test's choosing (one that is down, say).
     pub fn with_repo(repo: Arc<dyn Repo>) -> Router {

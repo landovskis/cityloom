@@ -17,6 +17,9 @@ pub struct Config {
     pub cache_control: String,
     pub account: AccountSide,
     pub areas: Option<Areas>,
+    /// The folder of `places.json` and `cuts/` that new areas are made from (`CITYLOOM_PLACES`); without one, only the
+    /// kept areas are answered.
+    pub places: Option<PathBuf>,
     /// The unpacked areas the cities' tiles are served from; set by `run` once they are unpacked.
     pub data_mounts: Vec<Mount>,
 }
@@ -66,6 +69,7 @@ pub struct AccountConfig {
     pub rate: RateLimit,
     pub work_rate: RateLimit,
     pub share_rate: RateLimit,
+    pub area_rate: RateLimit,
     pub fake_provider: bool,
 }
 
@@ -129,6 +133,7 @@ impl Config {
             cache_control: get("CACHE_CONTROL").unwrap_or_else(|| "no-store".into()),
             account: account_side(get),
             areas,
+            places: set("CITYLOOM_PLACES").map(PathBuf::from),
             data_mounts: Vec::new(),
         })
     }
@@ -199,6 +204,8 @@ fn account(get: &dyn Fn(&str) -> Option<String>) -> Result<AccountConfig, OffRea
     let work_rate = RateLimit { period_secs: positive("WORK_RATE_PERIOD_SECS", 1)? as u64, burst: positive("WORK_RATE_BURST", 60)? };
     // Shared designs: a link is read without an account, so its guesses are counted apart: one a second, in bursts of 30.
     let share_rate = RateLimit { period_secs: positive("SHARE_RATE_PERIOD_SECS", 1)? as u64, burst: positive("SHARE_RATE_BURST", 30)? };
+    // An area needs no account and may cost an import: one every two seconds, in bursts of 20.
+    let area_rate = RateLimit { period_secs: positive("AREA_RATE_PERIOD_SECS", 2)? as u64, burst: positive("AREA_RATE_BURST", 20)? };
     // An empty value (`.env.example` ships them) is not set.
     let set = |variable: &str| get(variable).filter(|v| !v.trim().is_empty());
     let pair = |slug: &'static str, id: &str, secret: &str| -> Option<ProviderCreds> {
@@ -233,6 +240,7 @@ fn account(get: &dyn Fn(&str) -> Option<String>) -> Result<AccountConfig, OffRea
         rate,
         work_rate,
         share_rate,
+        area_rate,
         fake_provider: get("FAKE_PROVIDER").as_deref() == Some("1"),
     })
 }
@@ -502,5 +510,26 @@ mod tests {
         let c = with(&account_vars(), &[], &[("AUTH_RATE_BURST", "1000"), ("AUTH_RATE_PERIOD_SECS", "1"), ("FAKE_PROVIDER", "1")]);
         let AccountSide::On(a) = &c.account else { panic!() };
         assert_eq!((a.rate.period_secs, a.rate.burst, a.fake_provider), (1, 1000, true));
+    }
+
+    #[test]
+    fn the_places_folder_is_set_only_by_a_value_that_is_not_empty() {
+        assert_eq!(config(&[]).unwrap().places, None);
+        assert_eq!(config(&[("CITYLOOM_PLACES", "")]).unwrap().places, None);
+        assert_eq!(config(&[("CITYLOOM_PLACES", "/mnt/quebec")]).unwrap().places, Some("/mnt/quebec".into()));
+    }
+
+    #[test]
+    fn the_area_route_has_its_own_rate_limit() {
+        let c = with(&account_vars(), &[], &[]);
+        let AccountSide::On(a) = &c.account else { panic!() };
+        assert_eq!((a.area_rate.period_secs, a.area_rate.burst), (2, 20));
+        let c = with(&account_vars(), &[], &[("AREA_RATE_PERIOD_SECS", "3"), ("AREA_RATE_BURST", "7")]);
+        let AccountSide::On(a) = &c.account else { panic!() };
+        assert_eq!((a.area_rate.period_secs, a.area_rate.burst), (3, 7));
+        for variable in ["AREA_RATE_PERIOD_SECS", "AREA_RATE_BURST"] {
+            let c = with(&account_vars(), &[], &[(variable, "0")]);
+            assert!(matches!(off(&c), OffReason::Invalid { variable: v, .. } if *v == variable), "{variable}: {:?}", c.account);
+        }
     }
 }

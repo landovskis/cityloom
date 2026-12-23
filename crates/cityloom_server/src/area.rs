@@ -84,6 +84,11 @@ impl Default for Limits {
     }
 }
 
+/// A date of OpenStreetMap data as it is written, `YYYY-MM-DD`; none for any other text.
+pub fn date(text: &str) -> Option<Date> {
+    Date::parse(text, format_description!("[year]-[month]-[day]")).ok()
+}
+
 /// A folder of `places.json` and `cuts/`, as the build makes it: what new areas are made from.
 pub struct Source {
     /// The date of its OpenStreetMap data.
@@ -100,8 +105,7 @@ impl Source {
         let said = |reason: &dyn Display| format!("{}: {reason}", list.display());
         let json = fs::read(&list).map_err(|e| said(&e))?;
         let places: Places = serde_json::from_slice(&json).map_err(|e| said(&e))?;
-        let data =
-            Date::parse(&places.data, format_description!("[year]-[month]-[day]")).map_err(|_| said(&format_args!("\"{}\" is not a date", places.data)))?;
+        let data = date(&places.data).ok_or_else(|| said(&format_args!("\"{}\" is not a date", places.data)))?;
         let cuts = folder.join("cuts");
         if !cuts.is_dir() {
             return Err(format!("{}: not a folder", cuts.display()));

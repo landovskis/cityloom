@@ -264,7 +264,10 @@ Le serveur lit ses réglages dans l’environnement; `.env.example` énumère ch
 clé. Le volet des comptes exige `BASE_URL`, `DATABASE_URL`, `COOKIE_KEY`, `DATA_KEYS`, `DATA_KEY_CURRENT` et
 `LOOKUP_KEY`; un fournisseur n’est offert que si toutes ses variables sont définies. Sans les variables des comptes, le
 site est servi et `/auth/*` et `/api/*` répondent 503. `/api/work` a sa propre limite de débit, `WORK_RATE_PERIOD_SECS` (1 par défaut) et `WORK_RATE_BURST` (60 par
-défaut), distincte des `AUTH_RATE_*` des routes de connexion.
+défaut), distincte des `AUTH_RATE_*` des routes de connexion. `/api/share` a aussi la sienne
+(`SHARE_RATE_PERIOD_SECS`, 1 par défaut; `SHARE_RATE_BURST`, 30 par défaut), de même que `/api/area`
+(`AREA_RATE_PERIOD_SECS`, 2 par défaut; `AREA_RATE_BURST`, 20 par défaut). `CITYLOOM_PLACES` est le dossier d’où les
+nouvelles zones sont importées.
 
 Enregistrez l’URL de redirection `https://cityloom.app/auth/{osm|google|microsoft|apple}/callback` auprès de chaque
 fournisseur.

@@ -237,6 +237,10 @@ serveur est indisponible.
 Le serveur conserve aussi les aménagements partagés à `/api/share` : l’instantané qu’ouvre un lien de partage, conservé
 90 jours, comme l’explique [Partager un aménagement](../sharing.md).
 
+Il répond aussi les rues d’un lieu à `/api/area`, que n’importe qui peut demander sans se connecter : la première
+demande importe les chemins et conserve la zone, et rien de la personne qui demande n’est conservé ni, quand la demande
+réussit, journalisé.
+
 ## Modifications dans le nuage
 
 Une personne qui a choisi « Stocker mon travail sur le serveur » voit le travail de chacun de ses projets conservé sous
