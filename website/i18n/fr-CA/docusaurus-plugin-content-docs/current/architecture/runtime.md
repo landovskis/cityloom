@@ -65,8 +65,9 @@ Qui se sert de ce que produisent les étapes :
   configuration de la ville (`cities/montreal.toml`) et des sources qui font les tuiles. Pour les villes dont le cache
   manque, elle installe osmium-tool et exécute `just prepare <id>`, une ville après l’autre. Elle exécute ensuite
   `scripts/deploy-build.sh` et transmet ce que ce script prépare, `web/` avec les tuiles mais pas l’archive, à la tâche
-  `deploy`, qui le téléverse avec `scripts/deploy-upload.sh`. Seule l’étape de téléversement de cette tâche reçoit le
-  jeton de Railway.
+  `deploy`. Celle-ci publie les tuiles de chaque ville dans une image de conteneur publique avec
+  `scripts/deploy-tiles.sh`, puis téléverse le reste avec `scripts/deploy-upload.sh`. Seule son étape de téléversement
+  reçoit le jeton de Railway.
 - Un serveur ne lit les archives que si `CITYLOOM_AREAS` désigne un dossier de fichiers `.citymodel`, un par ville, dont
   celui de Montréal quand il y en a plusieurs. Au démarrage, il vérifie chaque archive, l’extrait dans `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` dans `cityloom_server`)
   et sert `/data/metro/` et `/data/metro-<area>/` à partir de là. Sans cette variable, ils viennent de `web/data/`.
@@ -116,12 +117,17 @@ flowchart LR
   lie le générateur de PDF. `web/report.js` charge `cityloom_report_pdf` la première fois qu’un rapport est demandé, et
   l’éditeur l’atteint par `globalThis.cityloomReportPdf`. `createMapCanvas`, dans `web/mapcanvas.js`, crée la carte
   MapLibre, à partir de la copie que `scripts/build.sh` place dans `web/vendor`.
-- `just deploy` (`scripts/deploy.sh`) exécute `scripts/deploy-build.sh`, puis `scripts/deploy-upload.sh`. La
+- `just deploy` (`scripts/deploy.sh`) exécute `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, puis `scripts/deploy-upload.sh`. La
   construction refuse de s’exécuter si une ville de `cities/` n’a pas ses tuiles (`web/data/metro/index.json` pour Montréal). Elle exécute `scripts/build.sh`, construit
   `cityloom_server` pour `x86_64-unknown-linux-musl` et vérifie qu’il ne contient aucun faux fournisseur
   (`scripts/check-no-fake.sh`). Elle copie ensuite `web/`, le serveur et `deploy/Dockerfile` dans un dossier à part,
   que le téléversement envoie avec `railway up` au service `cityloom`. La construction ne reçoit pas le jeton de
   Railway.
+- Railway refuse un téléversement qui contient les tuiles de trois villes. `scripts/deploy-tiles.sh` les retire d’abord
+  du dossier. Le script publie les tuiles de chaque ville dans une image,
+  `ghcr.io/landovskis/cityloom-tiles:<dossier>-<hachage>`, où `<hachage>` est calculé à partir des fichiers : des tuiles
+  inchangées ne sont donc pas publiées de nouveau. Il ajoute au `Dockerfile` téléversé une ligne `COPY --from` par image.
+  Le paquet doit être public, car Railway le lit sans compte : sinon, le script arrête le déploiement.
 - L’image, `deploy/Dockerfile`, est `alpine:3` avec `ca-certificates`. Rien n’y est compilé. Elle exécute
   `./cityloom_server` avec `WEB_ROOT=/app/web` et `CACHE_CONTROL=no-cache`, sur le port que Railway donne dans `PORT`.
 - Les routes du serveur sont `/auth/{provider}/start`, `/auth/{provider}/callback` et `/auth/signout`; `/api/me`,

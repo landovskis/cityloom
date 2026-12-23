@@ -289,8 +289,10 @@ nombre d’identités vérifiées, le nombre de celles qui ont été recalculée
 nouvelle clé.
 
 `just deploy` construit le wasm et le serveur pour Linux (`x86_64-unknown-linux-musl`), refuse un serveur qui contient le
-faux fournisseur et téléverse `web/` et le binaire vers Railway. Elle exige `just setup-deploy` (cargo-zigbuild et la
-cible musl) et zig (`brew install zig` ou `python3 -m pip install ziglang`). `just check-no-fake` fait la même
+faux fournisseur, publie les tuiles des villes dans des images de conteneur et téléverse le reste de `web/` et le binaire
+vers Railway. Elle exige `just setup-deploy` (cargo-zigbuild et la cible musl), zig (`brew install zig` ou
+`python3 -m pip install ziglang`) et Docker. Si les tuiles ont changé, connectez-vous d’abord avec un compte qui peut
+écrire les paquets de `landovskis` : `docker login ghcr.io`. `just check-no-fake` fait la même
 vérification sur une version de production, comme l’intégration continue.
 
 La suppression d’un compte en retire aussitôt les lignes. Les copies dans les sauvegardes expirent avec la période de
