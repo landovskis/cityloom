@@ -2022,7 +2022,12 @@ impl Junction {
         });
         for c in &lay.corners {
             let (la, lb) = (&lay.arms[c.a], &lay.arms[c.b]);
-            let (fa, fb) = (clear_far(&s.arms[c.a], la), clear_far(&s.arms[c.b], lb));
+            let (mut fa, mut fb) = (clear_far(&s.arms[c.a], la), clear_far(&s.arms[c.b], lb));
+            // A plain ring's corner keeps its sidewalk behind the curb; a turbo's stays where the street has it.
+            let round = ring.filter(|r| r.turbo.is_none()).and_then(|r| ring_back(la, lb, r.radius));
+            if let Some(b) = &round {
+                (fa, fb) = (fa.max(b.along_a), fb.max(b.along_b));
+            }
             // The curb's two ends, where it leaves each arm's straight edge.
             let (ca_in, cb_in, curb_mid): (P, P, Vec<Value>) = match (&c.fillet, ring) {
                 (Some(f), _) => (f.a, f.b, vec![arc(f.r, false, cross(sub(f.a, f.o), sub(f.b, f.o)) > 0.0, f.b)]),
@@ -2051,9 +2056,10 @@ impl Junction {
             let mut wedge = curb.clone();
             wedge.push(l_(prop_b));
             let corner_prop = meet(la.bearing, la.pr, lb.bearing, lb.pl).map(|(t, _)| at(la.bearing, la.pr, t));
-            match corner_prop {
-                Some(p) => wedge.push(l_(p)),
-                None => {
+            match (round, corner_prop) {
+                (Some(b), _) => wedge.extend(b.path),
+                (None, Some(p)) => wedge.push(l_(p)),
+                (None, None) => {
                     wedge.push(l_(at(lb.bearing, lb.pl, lb.mouth)));
                     wedge.push(l_(at(la.bearing, la.pr, la.mouth)));
                 }
@@ -2279,6 +2285,33 @@ impl Junction {
 /// Whether the piece next to a curb is a sidewalk.
 fn is_walk(kind: Option<usize>) -> bool {
     kind.is_some_and(|k| KINDS[k].id == "sidewalk")
+}
+
+/// The back of a plain ring's corner sidewalk.
+struct RingBack {
+    /// From the second street's property line to the first's.
+    path: Vec<Value>,
+    /// How far out along each street it leaves the property line.
+    along_a: f64,
+    along_b: f64,
+}
+
+/// The back edge of the sidewalk round a plain ring of `radius` between arm `a` and the next, `b`: as far behind the
+/// curb as the wider of the two streets' roadsides, so the sidewalk is never narrower than one it joins. Where the
+/// property lines meet farther out than that, their corner is the edge, as at a crossroads.
+fn ring_back(a: &ArmLayout, b: &ArmLayout, radius: f64) -> Option<RingBack> {
+    let outer = radius + (a.pr - a.cr).max(b.cl - b.pl);
+    if let Some((t, u)) = meet(a.bearing, a.pr, b.bearing, b.pl).filter(|&(t, u)| t > 0.0 && u > 0.0) {
+        let corner = at(a.bearing, a.pr, t);
+        if dist(corner, (0.0, 0.0)) >= outer {
+            return Some(RingBack { path: vec![l(corner)], along_a: t, along_b: u });
+        }
+    }
+    let (t, u) = (on_circle(a.pr, outer)?, on_circle(b.pl, outer)?);
+    let (from, to) = (at(b.bearing, b.pl, u), at(a.bearing, a.pr, t));
+    // The curb's arc runs clockwise from `a` to `b`; this one comes back.
+    let sweep = (from.1.atan2(from.0) - to.1.atan2(to.0)).to_degrees().rem_euclid(360.0);
+    Some(RingBack { path: vec![l(from), arc(outer, sweep > 180.0, false, to)], along_a: t, along_b: u })
 }
 
 /// How far out the plain pavement of the corner runs: past the crossing, where
@@ -3731,6 +3764,64 @@ mod tests {
         assert!(!t.bollards.is_empty());
         let n = v.arms.iter().find(|a| a.bearing == 0).unwrap();
         assert!(n.transit.bus.is_none() && n.transit.cap.is_none());
+    }
+
+    /// Whether `p` is inside the closed outline (even-odd).
+    fn inside(outline: &[P], p: P) -> bool {
+        (0..outline.len())
+            .filter(|&i| {
+                let (a, b) = (outline[i], outline[(i + 1) % outline.len()]);
+                (a.1 > p.1) != (b.1 > p.1) && p.0 < a.0 + (p.1 - a.1) / (b.1 - a.1) * (b.0 - a.0)
+            })
+            .count()
+            % 2
+            == 1
+    }
+
+    /// Whether two sides of the closed outline that are not neighbours cross.
+    fn crosses_itself(outline: &[P]) -> bool {
+        let n = outline.len();
+        let side = |i: usize| [outline[i], outline[(i + 1) % n]];
+        (0..n).any(|i| (i + 2..n).any(|j| (i, j) != (0, n - 1) && polylines_cross(&side(i), &side(j))))
+    }
+
+    #[test]
+    fn a_roundabouts_corner_sidewalk_runs_round_the_ring_from_one_streets_sidewalk_to_the_nexts() {
+        use crate::junction::view::iso::flatten;
+        // The samples (a crossroads of unlike streets, a T, offset and skewed arms) and four narrow city streets.
+        let mut junctions: Vec<Junction> = (0..JUNCTION_SAMPLES.len()).map(Junction::new).collect();
+        junctions.push(junction_of(&[("sidewalk", 1_600), ("travel", 3_000), ("travel", 3_000), ("sidewalk", 1_600)]));
+        for (i, j) in junctions.iter_mut().enumerate() {
+            assert!(j.set_control(ROUNDABOUT));
+            for extra in [0, 2_000, 6_000, 12_000] {
+                assert!(j.current().ring_extra_mm == extra || j.set_ring(extra));
+                let (lay, v) = (layout(j.current(), 0).unwrap(), j.view());
+                let r = lay.ring.as_ref().unwrap().radius;
+                for (c, corner) in lay.corners.iter().zip(&v.corners) {
+                    let what = format!("junction {i}, ring {r}, corner {}-{}", c.a, c.b);
+                    let (a, b) = (&lay.arms[c.a], &lay.arms[c.b]);
+                    let wedge = flatten(&corner.wedge);
+                    assert!(corner.walk && !crosses_itself(&wedge), "{what}: the outline crosses itself");
+                    // Each street's sidewalk starts at its mouth: the corner is there from the curb to the property line.
+                    for (arm, curb, back) in [(a, a.cr, a.pr), (b, b.cl, b.pl)] {
+                        for k in 1..20 {
+                            let lat = curb + (back - curb) * k as f64 / 20.0;
+                            assert!(inside(&wedge, at(arm.bearing, lat, arm.mouth + 10.0)), "{what}: open at {lat} on the arm at {}", arm.bearing);
+                        }
+                    }
+                    // And round the ring it is as wide as the narrower of the two all the way (less the flat of an arc's steps).
+                    let width = (a.pr - a.cr).min(b.cl - b.pl);
+                    let from = a.bearing + (a.cr / r).asin().to_degrees();
+                    let sweep = (b.bearing + (b.cl / r).asin().to_degrees() - from).rem_euclid(360.0);
+                    for k in 1..40 {
+                        let bearing = from + sweep * k as f64 / 40.0;
+                        for depth in [50.0, width / 2.0, width - 400.0] {
+                            assert!(inside(&wedge, at(bearing, 0.0, r + depth)), "{what}: open {depth} behind the curb at {bearing}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
