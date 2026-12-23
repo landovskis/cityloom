@@ -215,6 +215,11 @@ esac""",
         self.assertNotIn("places.json", (self.dir / "context").read_text(encoding="utf-8"))
         self.assertIn("COPY places places", (stage / "Dockerfile").read_text(encoding="utf-8").splitlines())
 
+    def test_the_deploy_recipes_comment_names_what_the_deploy_needs(self) -> None:
+        above = (ROOT / "justfile").read_text(encoding="utf-8").split("\ndeploy:\n")[0].split("\n\n")[-1]
+        for command in ("just prepare", "just places quebec"):
+            self.assertIn(command, above)
+
     def test_the_build_refuses_a_folder_with_files_in_it(self) -> None:
         self.write(self.dir / "out" / "left-over", "x")
         done = self.run_script("deploy-build.sh", "out")
@@ -312,7 +317,7 @@ esac""",
             self.assertGreaterEqual((web / f"index.html.{suffix}").stat().st_mtime, (web / "index.html").stat().st_mtime)
 
     def test_the_upload_refuses_an_incomplete_stage(self) -> None:
-        for missing in ("cityloom_server", "Dockerfile", "web", "places/places.json"):
+        for missing in ("cityloom_server", "Dockerfile", "web", "places/places.json", "places/cuts"):
             with self.subTest(missing):
                 stage = self.stage()
                 target = stage / missing

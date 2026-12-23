@@ -6,7 +6,7 @@
 # from STAGE.
 set -eu
 [ "$#" -eq 1 ] || { echo "usage: $0 STAGE (a folder scripts/deploy-build.sh filled)" >&2; exit 2; }
-for part in cityloom_server Dockerfile web places/places.json; do
+for part in cityloom_server Dockerfile web places/places.json places/cuts; do
   [ -e "$1/$part" ] || { echo "$1 has no $part: scripts/deploy-build.sh did not fill it" >&2; exit 2; }
 done
 [ -z "$(find "$1/web/data" -maxdepth 1 -name 'metro*' 2>/dev/null)" ] || { echo "$1 holds tiles, too large to upload: run scripts/deploy-tiles.sh first" >&2; exit 2; }

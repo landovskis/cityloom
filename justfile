@@ -189,7 +189,7 @@ docs *args:
 docs-build:
     cd website && npm run build
 
-# Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, and `just prepare`'s tiles).
+# Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, `just prepare`'s tiles and `just places quebec`'s places).
 deploy:
     ./scripts/deploy.sh
 

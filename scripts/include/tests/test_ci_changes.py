@@ -561,6 +561,71 @@ class Coverage(unittest.TestCase):
                         self.assertEqual(sorted(paths or []), docs, f"{workflow} {event}")
 
 
+def use_paths(tree: str, head: tuple[str, ...] = ()):
+    """Every path a `use` tree names, `{...}` groups taken apart; a name given with `as` ends in "as"."""
+    tree = tree.strip()
+    brace = tree.find("{")
+    if brace < 0:
+        path, *alias = re.split(r"\s+as\s+", tree)
+        yield head + tuple(part.strip() for part in path.split("::") if part.strip()) + (("as",) if alias else ())
+        return
+    head += tuple(part.strip() for part in tree[:brace].split("::") if part.strip())
+    depth, part = 0, ""
+    for c in tree[brace + 1 : tree.rindex("}")] + ",":
+        depth += {"{": 1, "}": -1}.get(c, 0)
+        if c != "," or depth:
+            part += c
+        else:
+            if part.strip():
+                yield from use_paths(part, head)
+            part = ""
+
+
+def unhashed(sources: list[str]) -> list[str]:
+    """What the sources of the places (places.rs, region.rs) use that neither their cache key covers nor is known to
+    decide no place: each line starts with its name. The sources are modules at the top of the crate, so `super::` is
+    `crate::` there; their tests, at the end, and their comments are left out."""
+    used: dict[str, set[str]] = {}  # by module of the crate, what is taken from it
+    model: set[str] = set()
+    for source in sources:
+        text = re.sub(r"(?m)//.*$", "", re.split(r"#\[cfg\(test\)\]\s*mod ", source)[0])
+        uses = r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);"
+        rest = re.sub(uses, "", text)
+        paths = [path for tree in re.findall(uses, text) for path in use_paths(tree)]
+        paths += [tuple(path.split("::")) for path in re.findall(r"\b(?:crate|super|cityloom_model)::\w+(?:::\w+)*", rest)]
+        # A module imported by its name is used through it: `use crate::commands;`, then `commands::now()`.
+        for module in [path[1] for path in paths if len(path) == 2 and path[0] in ("crate", "super")]:
+            paths += [("crate", module, item) for item in re.findall(rf"(?<![\w:]){module}::(\w+|\*)", rest)]
+        for path in paths:
+            root, names = path[0], [name for name in path[1:] if name != "self"]
+            if root == "cityloom_model":
+                model.update(names[:1])
+            elif root in ("crate", "super") and names:
+                used.setdefault(names[0], set()).update(names[1:2])
+        # A module of its own would be a file that the key does not name.
+        for child in re.findall(r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", text):
+            used.setdefault(child, set())
+    hashed = {"places", "tiles", "importer", "replication"}
+    decides_no_place = {
+        "archive",  # checks the region's id
+        "city",  # reads cities/*.toml, which the key hashes
+        "commands",  # the repository's root and absolute paths: where files are, nothing that is written in them
+        "metro_index",  # the shape of a grid; cities/*.toml gives its numbers
+        "prepare",  # downloads the extract
+        "progress",  # the display
+    }
+    new = [name for name in used if name not in hashed | decides_no_place]
+    # Of the importer only its mod.rs is hashed: what is taken from it is defined there, not in another of its files.
+    importer = (ROOT / "crates" / "citymodel_builder" / "src" / "importer" / "mod.rs").read_text(encoding="utf-8")
+    definition = r"(?m)^(?:pub(?:\([^)]*\))?\s+)?(?:const|static|fn|struct|enum|type|trait)\s+{}\b"
+    new += [f"importer::{item}" for item in used.get("importer", ()) if not re.search(definition.format(re.escape(item)), importer)]
+    new += [f"commands::{item}" for item in used.get("commands", set()) - {"repo_root", "absolute"}]
+    # Road is hashed (road.rs); Frame is four numbers.
+    new += [f"cityloom_model::{item}" for item in model - {"Frame", "Road"}]
+    return [f"{name} is new: put its file in the places' cache key (postsubmit.yml), or list it in unhashed() with why it decides no place"
+            for name in sorted(new)]
+
+
 class Pipelines(unittest.TestCase):
     """CI is two workflows: presubmit.yml checks a pull request, postsubmit.yml checks main and deploys it."""
 
@@ -1049,24 +1114,48 @@ class Pipelines(unittest.TestCase):
                 self.assertIn(found[0], patterns)
 
     def test_what_the_places_are_made_with_is_hashed_or_known_to_decide_none(self):
-        # A module that places.rs or region.rs comes to use goes into the key, or here with why it changes no place.
-        hashed = {"places", "tiles", "importer", "replication"}
-        decides_no_place = {
-            "archive",  # checks the region's id
-            "city",  # reads cities/*.toml, which the key hashes
-            "commands",  # the repository's root and absolute paths: where files are, nothing that is written in them
-            "metro_index",  # the shape of a grid; cities/*.toml gives its numbers
-            "prepare",  # downloads the extract
-            "progress",  # the display
-        }
-        used, model = set(), set()
-        for name in ("places.rs", "region.rs"):
-            text = (ROOT / "crates" / "citymodel_builder" / "src" / name).read_text(encoding="utf-8").split("#[cfg(test)]")[0]
-            used.update(re.findall(r"\bcrate::(\w+)", text))
-            for names in re.findall(r"\bcityloom_model::(\{[^}]*\}|\w+)", text):
-                model.update(re.findall(r"\w+", names))
-        self.assertEqual(used, hashed | decides_no_place)
-        self.assertEqual(model, {"Frame", "Road"}, "Road is hashed (road.rs); Frame is four numbers")
+        src = ROOT / "crates" / "citymodel_builder" / "src"
+        self.assertEqual(unhashed([(src / name).read_text(encoding="utf-8") for name in ("places.rs", "region.rs")]), [])
+
+    # What places.rs and region.rs use today, in one made-up source that each case below adds to.
+    KNOWN = ("use cityloom_model::{Frame, Road};\n"
+             "use crate::importer::OFF_ROAD_HIGHWAYS;\n"
+             "use crate::{archive::is_area, city, commands, metro_index::Grid, places, prepare, progress, replication, tiles};\n"
+             "fn f() { commands::repo_root(); commands::absolute(p); }\n")
+
+    def test_the_made_up_source_of_what_is_used_today_passes(self):
+        self.assertEqual(unhashed([self.KNOWN]), [])
+
+    def test_every_way_of_using_something_new_is_caught(self):
+        for form, named in (
+            ("use crate::download;", "download"),
+            ("use crate::{city, download};", "download"),
+            ("use crate::{\n    city,\n    download::{self, download},\n};", "download"),
+            ("pub(crate) use crate::{tiles::{self}, download as fetch};", "download"),
+            ("use super::download;", "download"),
+            ("use super::{city, download::download};", "download"),
+            ("fn g() { super::download::download(); }", "download"),
+            ("fn g() { crate::download::download(); }", "download"),
+            ("mod helpers;", "helpers"),
+            ("use crate::importer::blocks::join;", "importer::blocks"),
+            ("use crate::importer::{OFF_ROAD_HIGHWAYS, merge};", "importer::merge"),
+            ("use crate::importer;\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("fn g() { crate::importer::reversed(); }", "importer::reversed"),
+            ("use crate::importer::*;", "importer::*"),
+            ("use crate::importer as roads;", "importer::as"),
+            ("fn g() { commands::source_time(e, o); }", "commands::source_time"),
+            ("use crate::commands::now;", "commands::now"),
+            ("use cityloom_model::{Road,\n    Network};", "cityloom_model::Network"),
+            ("#[cfg(test)]\nfn helper() {}\nuse crate::download;", "download"),
+        ):
+            with self.subTest(form):
+                found = unhashed([self.KNOWN + form + "\n"])
+                self.assertEqual(len(found), 1, found)
+                self.assertEqual(found[0].split(" ")[0], named)
+
+    def test_the_tests_and_the_comments_of_a_source_are_not_its_uses(self):
+        source = "//! `crate::download` is not used.\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::download;\n}\n"
+        self.assertEqual(unhashed([self.KNOWN + source]), [])
 
     def test_the_places_are_cached_and_made_on_a_miss(self):
         steps = self.steps(self.jobs("postsubmit.yml")["deploy-build"])
