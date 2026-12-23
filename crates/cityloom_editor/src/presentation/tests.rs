@@ -2971,3 +2971,96 @@ fn giving_up_on_a_keep_does_not_start_another() {
     assert_eq!(t.offline.asked().len(), 1);
     assert_eq!(vm.readiness(), Readiness::OutOfDate);
 }
+
+#[test]
+fn a_late_index_answer_to_a_check_is_dropped() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    vm.make_ready();
+    // the check's index arrives after the press: it judges nothing
+    fetcher.answer(Ok(offline_index()));
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    assert!(vm.offline().making());
+}
+
+#[test]
+fn a_late_status_answer_to_a_check_is_dropped() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()));
+    t.offline.hold_status();
+    let vm = offline_panel(&t);
+    vm.shown();
+    vm.make_ready();
+    assert!(t.offline.answer_status());
+    assert_eq!(fetcher.asked().len(), 1, "only the press reads the index");
+}
+
+#[test]
+fn a_check_while_making_asks_nothing() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    t.offline.hold_status();
+    vm.shown();
+    assert!(!t.offline.answer_status());
+    assert_eq!(fetcher.asked().len(), 1);
+    assert!(vm.offline().making());
+}
+
+#[test]
+fn a_keep_the_worker_then_holds_only_part_of_has_failed() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    t.offline.hold_status();
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()[1..]));
+    assert!(t.offline.answer_status());
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    assert!(vm.offline().failed() && !vm.offline().making());
+    assert_eq!(t.announcer.take(), ["Making it ready…"]);
+}
+
+#[test]
+fn a_failed_keep_without_a_press_stays_out_of_date_and_says_it_failed() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err("404"));
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert!(vm.offline().failed() && !vm.offline().making());
+    assert!(t.announcer.take().is_empty(), "the notice announces itself");
+}
+
+#[test]
+fn a_later_check_that_finds_everything_clears_a_failure() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err("404"));
+    assert!(vm.offline().failed());
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()));
+    vm.shown();
+    answer_index(&fetcher);
+    assert!(matches!(vm.readiness(), Readiness::Ready { .. }) && !vm.offline().failed());
+}
+
+#[test]
+fn an_answer_to_a_keep_given_up_on_is_dropped_once_another_has_begun() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.scheduler.advance(60_000);
+    answer_index(&fetcher);
+    vm.make_ready();
+    t.offline.answer_keep(Err("404"));
+    assert!(vm.offline().making() && !vm.offline().failed());
+}
