@@ -41,7 +41,7 @@ balisage. Ils se trouvent dans le `tests.rs` de chaque tranche : `account`, `ar
 
 Les tests de composant des commandes partagées sont dans le code, dans `crates/cityloom_ui/src/` : les `mod tests` de
 `radio.rs`, de `stepper.rs` et de `section.rs`, avec la fonction `testing::html` propre à cette caisse
-(`testing.rs`). `cargo test -p cityloom_ui` les exécute.
+(`testing.rs`). `cargo test -p cityloom_ui@0.1.0` les exécute : le système de design a une caisse du même nom, et cargo a donc besoin de la version.
 
 ## La vérification de la construction wasm32
 
@@ -52,9 +52,9 @@ ne compile pas.
 
 ## Tests du serveur
 
-Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `areas`, `auth_flow`, `data_mount`, `db`,
-`no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`, `work_api` et
-`work_db`, avec leurs outils dans `tests/support/mod.rs`.
+Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `area_api`, `area_db`, `areas`, `auth_flow`,
+`data_mount`, `db`, `no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`,
+`work_api` et `work_db`, avec leurs outils dans `tests/support/mod.rs`.
 
 - Un test qui a besoin de la base de données est un `#[sqlx::test]`. Il reçoit une base de données neuve sur le
   Postgres que nomme `DATABASE_URL`. `areas`, `data_mount`, `providers`, `static_files` et `unavailable` n’en ont
@@ -62,15 +62,15 @@ Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `areas`
 - `TestApp` (dans `tests/support/mod.rs`) est le routeur du serveur sur un `PgRepo`, avec des clés de test fixes et
   une horloge fixe. Son `Browser` garde des témoins devant le routeur, et `sign_in` le connecte par le faux
   fournisseur.
-- `api`, `auth_flow`, `providers`, `rotate`, `share_api` et `work_api` exigent la fonctionnalité `test-provider` du
-  serveur. `just test-host` l’active chaque fois que le serveur est testé.
+- `api`, `area_api`, `auth_flow`, `providers`, `rotate`, `share_api` et `work_api` exigent la fonctionnalité
+  `test-provider` du serveur. `just test-host` l’active chaque fois que le serveur est testé.
 
 `just test-host` refuse de s’exécuter sans `DATABASE_URL`, quelles que soient les caisses qu’il teste.
 
 ## Tests de `citymodel_builder` et de `cityloom_model`
 
 `crates/citymodel_builder/tests/` contient les tests de la chaîne (`archive`, `city`, `commands`, `ctrl_c`, `download`,
-`prepare`, `progress` et `tiles`) et ceux de l’importateur, qui forment une seule caisse de tests, `tests/importer/` :
+`places`, `prepare`, `progress`, `replication` et `tiles`) et ceux de l’importateur, qui forment une seule caisse de tests, `tests/importer/` :
 `import.rs`, `real_city.rs`, `clip_agrees.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
 `boulevard.osm` et `split_block.osm`. Les tests de `cityloom_model` sont dans le code (voir
 [Tests unitaires du modèle](#tests-unitaires-du-modèle)). `cityloom_model::IMPORTER_VERSION` augmente chaque fois que
@@ -97,6 +97,19 @@ jonction, une source, l’emplacement sur la Terre ou une clé sous laquelle des
 positions, les longueurs et les largeurs peuvent différer de 1 cm (`--tolerance-m` change cet écart). Le code est
 dans `crates/citymodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais
 aucune tâche de CI ne fait la comparaison.
+
+L’importateur a ses propres règles pour lire les voies d’une rue dans ses étiquettes
+(`src/importer/lanes.rs`). Elles sont comparées à celles d’osm2streets sur chaque chemin des fichiers donnés :
+
+```sh
+just lanes-check data/metro-work/montreal/roads.osm.pbf
+```
+
+La commande échoue lorsque les voies d’un chemin diffèrent et réunit en un groupe les chemins qui diffèrent de la même
+façon. Les rues dont les étiquettes se contredisent sur le nombre de voies sont comptées à part. Les zones tampons
+peintes le long des voies cyclables (`cycleway:right:buffer`) sont laissées de côté : l’importateur les lit comme des
+zones tampons, osm2streets comme des voies fermées. Sans fichier, la commande lit les données d’essai du dépôt, ce que
+`cargo test` fait aussi.
 
 ## Tests du rapport et du PDF
 

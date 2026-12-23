@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command as Process;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -14,6 +13,8 @@ use crate::city::{self, City};
 use crate::metro_index::Grid;
 use crate::prepare::{self, PrepareArgs};
 use crate::progress::{Progress, Spec, StepError, exit_on_ctrl_c, megabytes};
+use crate::region;
+use crate::replication::replication_time;
 use crate::tiles::{self, TilesJob};
 
 #[derive(Parser, Debug)]
@@ -36,6 +37,17 @@ pub enum Command {
         #[arg(long)]
         refresh: bool,
     },
+    /// Make a region's list of places and the roads near each, in data/<region>.
+    Places {
+        /// The region: the name of its config, regions/<region>.toml.
+        region: String,
+        /// The extract to read instead of the region's (data/<its file name>).
+        #[arg(long)]
+        extract: Option<PathBuf>,
+        /// Download a newer extract.
+        #[arg(long)]
+        refresh: bool,
+    },
     /// Keep a city's roads from its extract, import them and cut the network into its tiles.
     Tiles {
         /// The city: the name of its config, cities/<city>.toml.
@@ -45,7 +57,7 @@ pub enum Command {
         /// The extract to read instead of the city's (data/<its file name>).
         #[arg(long)]
         extract: Option<PathBuf>,
-        /// The tiles' folder (web/data/metro by default).
+        /// The tiles' folder (the city's in web/data by default).
         #[arg(long)]
         out: Option<PathBuf>,
     },
@@ -69,7 +81,7 @@ pub struct PackArgs {
     /// The archive (data/<city>.citymodel by default).
     #[arg(long)]
     pub out: Option<PathBuf>,
-    /// The tiles' folder (web/data/metro by default).
+    /// The tiles' folder (the city's in web/data by default).
     #[arg(long)]
     pub metro: Option<PathBuf>,
     /// The extract's name, as the archive keeps it (the city's extract's file name by default).
@@ -83,34 +95,9 @@ pub struct PackArgs {
     pub created: Option<i64>,
 }
 
-/// `2026-10-16T20:21:15Z` as Unix seconds (osmium's replication timestamp), or None.
-pub fn parse_timestamp(text: &str) -> Option<i64> {
-    let b = text.trim().as_bytes();
-    if b.len() != 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' || b[19] != b'Z' {
-        return None;
-    }
-    let num = |from: usize, to: usize| std::str::from_utf8(&b[from..to]).ok()?.parse::<i64>().ok();
-    let (y, m, d, hh, mm, ss) = (num(0, 4)?, num(5, 7)?, num(8, 10)?, num(11, 13)?, num(14, 16)?, num(17, 19)?);
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || hh > 23 || mm > 59 || ss > 60 {
-        return None;
-    }
-    // days from civil (H. Hinnant)
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some(days * 86_400 + hh * 3600 + mm * 60 + ss)
-}
-
 /// The extract's replication time, asked of osmium; 0 when it cannot be had.
 pub fn source_time(extract: &Path, osmium: &str) -> i64 {
-    let output = Process::new(osmium).args(["fileinfo", "-g", "header.option.osmosis_replication_timestamp"]).arg(extract).output();
-    match output {
-        Ok(out) if out.status.success() => parse_timestamp(&String::from_utf8_lossy(&out.stdout)).unwrap_or(0),
-        _ => 0,
-    }
+    replication_time(extract, osmium).ok().flatten().unwrap_or(0)
 }
 
 pub fn pack_steps(out: &Path) -> Vec<Spec> {
@@ -147,7 +134,7 @@ pub fn pack_job(root: &Path, args: PackArgs) -> Result<PackJob, String> {
     Ok(PackJob {
         out: out.map_or_else(|| city.archive(root), |out| absolute(&out)),
         area: area.unwrap_or_else(|| city.id.clone()),
-        metro: metro.map_or_else(|| root.join("web/data/metro"), |metro| absolute(&metro)),
+        metro: metro.map_or_else(|| city.metro(root), |metro| absolute(&metro)),
         source: source.unwrap_or_else(|| city.extract_name().to_string()),
         source_time,
         created,
@@ -160,14 +147,17 @@ pub struct TilesRun {
     pub city: City,
     pub source: PathBuf,
     pub work: PathBuf,
+    /// The folder the tiles are written to.
+    pub out: PathBuf,
 }
 
-/// What `tiles <city>` reads and works in: the city's extract and work folder, unless given.
-pub fn tiles_run(root: &Path, city: &str, extract: Option<PathBuf>, workdir: Option<PathBuf>) -> Result<TilesRun, String> {
+/// What `tiles <city>` reads, works in and writes to: the city's extract, work folder and tiles folder, unless given.
+pub fn tiles_run(root: &Path, city: &str, extract: Option<PathBuf>, workdir: Option<PathBuf>, out: Option<PathBuf>) -> Result<TilesRun, String> {
     let city = city::load(root, city)?;
     let source = extract.map_or_else(|| city.extract(root), |extract| absolute(&extract));
     let work = workdir.map_or_else(|| city.work(root), |work| absolute(&work));
-    Ok(TilesRun { city, source, work })
+    let out = out.map_or_else(|| city.metro(root), |out| absolute(&out));
+    Ok(TilesRun { city, source, work, out })
 }
 
 fn fail(line: impl Into<String>) -> StepError {
@@ -271,11 +261,6 @@ pub fn import(input: &Path, out: &Path) -> Result<(), String> {
     fs::write(out, json).map_err(|e| format!("cannot write {}: {e}", out.display()))
 }
 
-/// The folder `tiles` writes to: `out`, else the app's `web/data/metro`.
-pub fn tiles_out(out: Option<PathBuf>) -> PathBuf {
-    absolute(&out.unwrap_or_else(|| repo_root().join("web/data/metro")))
-}
-
 pub(crate) fn repo_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2).expect("the crate lies in the repository's crates folder").to_path_buf()
 }
@@ -306,11 +291,10 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
         }
         Command::Tiles { city, workdir, extract, out } => {
             let root = repo_root();
-            let TilesRun { city, source, work } = tiles_run(&root, &city, extract, workdir).map_err(|error| {
+            let TilesRun { city, source, work, out } = tiles_run(&root, &city, extract, workdir, out).map_err(|error| {
                 eprintln!("{error}");
                 1
             })?;
-            let out = tiles_out(out);
             let grid = city.grid.grid();
             let job = TilesJob {
                 source: &source,
@@ -329,6 +313,7 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
             result.map_err(|_| 1)
         }
         Command::Prepare { city, extract, refresh } => prepare::run(PrepareArgs { city, extract, refresh }),
+        Command::Places { region, extract, refresh } => region::run(&region, extract, refresh),
         Command::Fixture { input, out } => fixture(&input, &out).map_err(|error| {
             eprintln!("{error}");
             1

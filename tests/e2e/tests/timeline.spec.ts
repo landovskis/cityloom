@@ -44,7 +44,7 @@ test.describe("the timeline page", () => {
     await expect(rows(page)).toHaveCount(0);
   });
 
-  test("saves a milestone of the work now, which stays over a reload", async ({ page }) => {
+  test("saves a milestone of the work now, which stays over a reload", { tag: "@smoke" }, async ({ page }) => {
     await keepStreets(page, [
       ["w1", "Rue A", 9000],
       ["w2", "Rue B", 9000],

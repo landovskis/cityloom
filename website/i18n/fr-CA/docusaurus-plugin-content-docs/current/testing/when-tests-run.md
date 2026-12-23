@@ -21,18 +21,45 @@ demande de fusion :
   wasm et celle du serveur de publication suivent les mêmes caisses.
   Une simple hausse de version (la ligne de version de `crates/cityloom_editor/Cargo.toml` et son entrée dans
   `Cargo.lock`) ne compte pas comme un changement à ces fichiers.
-- Seules les spécifications de navigateur que ses fichiers peuvent toucher : la première règle de
+- Les spécifications de navigateur que ses fichiers peuvent toucher : la première règle de
   `scripts/ci/spec-map.json` qui correspond à un fichier décide, par groupe. Un fichier qu’aucune règle ne nomme
   exécute toutes les spécifications.
   Les fichiers propres à une page dans `web/` exécutent le groupe de cette page et `@cross`, les spécifications
   communes aux pages. Ce que charge chaque page (`app.css`, `boot.js`, `city.js`), le serveur et
   `crates/citymodel_builder/**`, qui fait les tuiles des données d’essai, exécutent toutes les spécifications.
 - Chaque spécification choisie s’exécute dans son niveau, et un niveau sans spécification choisie ne s’exécute pas. Il
-  n’y a pas de tâche de bout en bout. Les spécifications choisies du niveau de l’interface sont réparties entre six
-  partitions Playwright, et une partition qui ne reçoit aucun test réussit.
+  n’y a pas de tâche de bout en bout. Les niveaux de l’interface et d’intégration exécutent leurs tests de
+  base, quelles que soient leurs spécifications choisies : les tests marqués `@smoke`, au plus 20 pour le niveau de
+  l’interface, en deux partitions Playwright, et 3 pour le niveau d’intégration. La prévérification doit rester sous
+  5 minutes, et le niveau de l’interface prend à lui seul 50 minutes de temps de test. Tout autre test de ces deux
+  niveaux, même nouveau, s’exécute dans l’intégration continue pour la première fois après la fusion, dans la
+  postvérification, et le déploiement l’attend. Exécutez donc `just verify` avant une
+  demande de fusion : selon les mêmes règles, mais avec tous les tests et les trois niveaux, cette commande construit le
+  site et exécute les spécifications que peuvent toucher les changements de la branche, même non validés.
+  `just verify --list` ne fait que les nommer. Quand `DATABASE_URL` n’est pas définie, elle crée une base de données pour
+  le niveau d’intégration et la supprime ensuite, ce qui demande Docker. Pour une seule spécification :
+  `just e2e tests/<nom>.spec.ts`.
 
 Les tâches sont Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests et Version bump, et `CI`, qui les rassemble.
+
+Unit tests est faite de deux tâches simultanées, avant comme après la fusion : les tests de l’éditeur, et ceux de toutes
+les autres caisses. L’intégration continue les construit avec l’option `--cfg erase_components` de Leptos, qui compile
+les tests de l’éditeur en trois fois moins de temps. Le site est construit sans elle, tout comme les tests qu’exécutent
+`just test` et l’analyse SonarCloud. Leptos met alors plus de commentaires vides (`<!>`) dans le HTML : la fonction
+`html` des tests les retire.
+
+La prévérification construit le site des tests de navigateur sans l’optimisation à l’édition des liens et le compresse
+au niveau le plus rapide, ce qui épargne environ le tiers de cette tâche. La postvérification le construit tel qu’il est déployé et
+exécute tous les tests de navigateur sur cette construction. Un défaut propre à la construction optimisée est donc trouvé
+après la fusion, avant le déploiement. La tâche « Cache for presubmit's browser build » de la postvérification enregistre
+les dépendances compilées que la prévérification réutilise. Elle ne fait rien quand elles sont déjà enregistrées, et le
+déploiement ne l’attend pas.
+
+Seules les exécutions sur main enregistrent les dépendances compilées ; une demande de tirage, y compris son analyse
+SonarCloud, ne fait que les réutiliser. Celle qui change une dépendance la recompile donc à chaque poussée, ce qui est
+plus rapide que de l’enregistrer : cela prenait jusqu’à deux minutes par tâche, et ces copies chassaient celles de main
+de l’espace que GitHub accorde au dépôt.
 
 Ni la prévérification ni la postvérification n’exécutent les tests des scripts (`just test-scripts`). Une demande de
 tirage qui en casse un, comme ceux du sélecteur, du système de billets, de la liste des fonctionnalités ou des pages
@@ -56,8 +83,8 @@ Sa tâche `Changes` décide seulement si la poussée déploie; aucune vérificat
 `main` a déployé en dernier (`scripts/ci/last_deploy.py` : l’exécution antérieure la plus récente dont
 `Deploy to Railway` a réussi) et compare la poussée à ce commit avec `scripts/ci/ci_changes.py --event push`. Le
 déploiement ne se fait que si un fichier dont le site est construit a changé, selon la liste `DEPLOY_INPUTS` de
-`ci_changes.py` : les crates (sauf leurs tests et leurs gardes), `web/`, `deploy/`, `cities/`, les manifestes, le
-justfile et les scripts que le déploiement exécute. Une fusion qui ne touche que la configuration de
+`ci_changes.py` : les crates (sauf leurs tests et leurs gardes), `web/`, `deploy/`, `cities/`, `regions/`, les
+manifestes, le justfile et les scripts que le déploiement exécute. Une fusion qui ne touche que la configuration de
 l’intégration continue, ou des tests dans leurs propres fichiers (les spécifications, `tests.rs`, `crates/*/tests/`),
 passe toutes les vérifications et saute le déploiement. Il en va de même d’un test ajouté dans un fichier source : un
 fichier Rust modifié ne compte que s’il diffère hors de ses éléments `#[cfg(test)]` (`outside_tests`, qui compare les

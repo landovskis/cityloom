@@ -10,7 +10,8 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum_extra::extract::CookieJar;
-use tower_governor::governor::GovernorConfigBuilder;
+use governor::middleware::NoOpMiddleware;
+use tower_governor::governor::{GovernorConfig, GovernorConfigBuilder};
 use tower_governor::key_extractor::KeyExtractor;
 use tower_governor::{GovernorError, GovernorLayer};
 use uuid::Uuid;
@@ -41,6 +42,10 @@ pub struct Account {
     pub work_rate: RateLimit,
     /// `/api/share`'s own limit: reading a link needs no account, so it is counted apart from the rest.
     pub share_rate: RateLimit,
+    /// The streets of places, made on request (`/api/area`).
+    pub areas: Arc<crate::area::Areas>,
+    /// `/api/area`'s own limit: it needs no account and may cost an import.
+    pub area_rate: RateLimit,
     /// False until the migrations have run once; `require_ready` answers 503 on `/auth/*` and `/api/*` meanwhile.
     pub ready: Arc<AtomicBool>,
     #[cfg(feature = "test-provider")]
@@ -166,21 +171,18 @@ impl KeyExtractor for ProxyIpKeyExtractor {
     }
 }
 
-pub fn router(config: &Config, account: Option<Arc<Account>>) -> Router {
-    let site = static_files::router_with_data(config.web_root.clone(), config.data_mount.clone(), config.cache_control.clone());
-    let Some(account) = account else {
-        return Router::new().fallback_service(site.layer(middleware::from_fn(account_off))).layer(middleware::from_fn(log_requests));
-    };
+/// The limiter of one group of routes, counted per address. It keeps one entry per address it has seen; a task drops
+/// those back at a full allowance, and stops when the limiter is gone with its router. Without a runtime (a plain unit
+/// test) there is nothing to run it on.
+pub(crate) fn rate_limit(rate: RateLimit) -> Arc<GovernorConfig<ProxyIpKeyExtractor, NoOpMiddleware>> {
     let limit = Arc::new(
         GovernorConfigBuilder::default()
-            .per_second(account.rate.period_secs)
-            .burst_size(account.rate.burst)
+            .per_second(rate.period_secs)
+            .burst_size(rate.burst)
             .key_extractor(ProxyIpKeyExtractor)
             .finish()
             .expect("a rate limit with positive numbers"),
     );
-    // The limiter keeps one entry per address it has seen; this drops those back at a full allowance. It stops when
-    // the router (and with it the limiter) is gone. Without a runtime (a plain unit test) there is nothing to run it on.
     if let Ok(runtime) = tokio::runtime::Handle::try_current() {
         let limiter = Arc::downgrade(limit.limiter());
         runtime.spawn(async move {
@@ -192,6 +194,15 @@ pub fn router(config: &Config, account: Option<Arc<Account>>) -> Router {
             }
         });
     }
+    limit
+}
+
+pub fn router(config: &Config, account: Option<Arc<Account>>) -> Router {
+    let site = static_files::router_with_data(config.web_root.clone(), config.data_mounts.clone(), config.cache_control.clone());
+    let Some(account) = account else {
+        return Router::new().fallback_service(site.layer(middleware::from_fn(account_off))).layer(middleware::from_fn(log_requests));
+    };
+    let limit = rate_limit(account.rate);
     let auth = Router::new()
         .route("/auth/{provider}/start", get(auth::start))
         .route("/auth/{provider}/callback", get(auth::callback_get).post(auth::callback_post))

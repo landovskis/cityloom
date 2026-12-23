@@ -13,8 +13,8 @@ use crate::street::view::iso::calming::{Laid, Table, ZEBRA_MM};
 use crate::street::view::iso::projection::{Projection, Reach};
 
 /// The ramp of the piece spanning `x0..x1` from `z0` to `z1`, at the table's heights there.
-fn ramp(t: &Table, kind: &str, material: &str, x: (f64, f64), z: (f64, f64)) -> Shape {
-    let (y0, y1) = (t.height_at(z.0), t.height_at(z.1));
+fn ramp(p: &Projection, t: &Table, kind: &str, material: &str, x: (f64, f64), z: (f64, f64)) -> Shape {
+    let (y0, y1) = (t.height_at(p, z.0), t.height_at(p, z.1));
     Shape::Plane {
         pts: vec![Pt::new(x.0, y0, z.0), Pt::new(x.1, y0, z.0), Pt::new(x.1, y1, z.1), Pt::new(x.0, y1, z.1)],
         class: format!("iso-ramp k-{kind} mat-{material}"),
@@ -25,8 +25,8 @@ fn ramp(t: &Table, kind: &str, material: &str, x: (f64, f64), z: (f64, f64)) -> 
 }
 
 /// The bars of a zebra across `x`, along `z`, on the plateau.
-fn zebra(x: (f64, f64), z: (f64, f64)) -> Vec<Shape> {
-    let h = Table::height();
+fn zebra(p: &Projection, x: (f64, f64), z: (f64, f64)) -> Vec<Shape> {
+    let h = Table::height(p);
     let mut out = Vec::new();
     let mut at = x.0 + ZEBRA_MM / 2.0;
     while at < x.1 {
@@ -46,7 +46,7 @@ fn zebra(x: (f64, f64), z: (f64, f64)) -> Vec<Shape> {
 
 /// The element `t` laid over the pieces `laid` lifts.
 pub(in crate::street::view::iso) fn table(p: &Projection, segs: &[SegView], i18n: &I18n, laid: &Laid, t: &Table) -> Shape {
-    let h = Table::height();
+    let h = Table::height(p);
     let plateau = (t.plateau.0.max(t.along.0), t.plateau.1.min(t.along.1));
     let mut shapes = Vec::new();
     for &i in &laid.pieces {
@@ -54,14 +54,14 @@ pub(in crate::street::view::iso) fn table(p: &Projection, segs: &[SegView], i18n
         let (id, x) = (KINDS[s.kind].id, (s.x_mm as f64, (s.x_mm + s.width_mm) as f64));
         for z in [(t.along.0, t.plateau.0.min(t.along.1)), (t.plateau.1.max(t.along.0), t.along.1)] {
             if z.1 > z.0 {
-                shapes.push(ramp(t, id, s.material, x, z));
+                shapes.push(ramp(p, t, id, s.material, x, z));
             }
         }
         if plateau.1 > plateau.0 {
             let sub = p.over(Reach { near: plateau.0, far: plateau.1 });
             shapes.extend(top(&sub, id, s.material, h, &|_| x, false));
             if t.kind == CalmingKind::Crossing && is_roadway(s.kind) {
-                shapes.extend(zebra(x, plateau));
+                shapes.extend(zebra(p, x, plateau));
             }
         }
     }

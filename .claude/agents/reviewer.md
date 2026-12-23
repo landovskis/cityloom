@@ -12,7 +12,7 @@ The worktree (an absolute path), the base and head shas, the flow (`code`, `docs
 
 ## What you check
 
-Read `git -C <wt> diff <base>..<head>` whole, the repository's `CLAUDE.md` and the folder `CLAUDE.md` of every area the diff touches, and the code around each change. Then look for defects:
+Read `git -C <wt> diff <base>..<head>` whole, the repository's `CLAUDE.md`, the checks of its `REVIEW.md` (its severities and its form of a finding are not yours: keep to the ones below) and the folder `CLAUDE.md` of every area the diff touches, and the code around each change. Then look for defects:
 
 - **Correctness**: a behaviour of the issue or the plan's Change that the code does not do, or does only for the tested case; an edge the tests do not reach (empty, one, many, the last, a refusal, the other language, read-only `&view=1`); a panic, an `unwrap` on input, a lost error.
 - **The repository's rules**: the slice owns the feature; MVVM (views decide nothing, view-models reach the browser only through the ports); the dependency rule; no wording outside Fluent messages, both `.ftl` files in step, OQLF spacing; lengths through `Units`; accessibility (focus, names, contrast tokens); the version line untouched (the diff changes neither `version` in `crates/cityloom_editor/Cargo.toml` nor its `cityloom_editor` entry in `Cargo.lock`: the batch that merges raises it) and the plan names a release level.

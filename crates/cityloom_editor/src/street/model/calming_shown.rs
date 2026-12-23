@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::CalmingKind as Kind;
 use super::Editor;
+use super::curb_shown::Stretch;
 use crate::shared::catalogue::Side;
 use crate::standards::model::{Field, figure_mm};
 
@@ -47,11 +48,15 @@ impl ShownCalming {
 impl Editor {
     /// The raised elements that overlap the stretch the 2.5D shows. None without a stretch.
     pub(super) fn calming_shown(&self) -> Vec<ShownCalming> {
-        let content = &self.states[self.cursor].content;
-        if content.calming.is_empty() {
+        if self.states[self.cursor].content.calming.is_empty() {
             return Vec::new();
         }
-        let Some(stretch) = self.stretch() else { return Vec::new() };
+        self.stretch().map(|stretch| self.calming_on(&stretch)).unwrap_or_default()
+    }
+
+    /// The raised elements that overlap `stretch`.
+    pub(super) fn calming_on(&self, stretch: &Stretch) -> Vec<ShownCalming> {
+        let content = &self.states[self.cursor].content;
         content
             .calming
             .iter()

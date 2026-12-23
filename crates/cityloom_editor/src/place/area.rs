@@ -28,21 +28,50 @@ pub struct Metro {
     east: f64,
     /// The place a new project's map opens on: its name (data, as an area's name is) and centre.
     start: (&'static str, f64, f64),
+    /// The folder of its network tiles, relative to the pages: `tiles` of its `cities/<id>.toml`, under `data/`.
+    tiles: &'static str,
 }
 
 /// The metropolitan areas there are, the default first. Adding one is an entry here, the message naming it in both
-/// languages and its tiles in the tile index.
-const METROS: &[Metro] = &[Metro {
-    id: MONTREAL,
-    name: "place-metro-montreal",
-    province: "QC",
-    // the island and its surroundings, from Saint-Jérôme to Saint-Jean-sur-Richelieu
-    south: 45.2,
-    west: -74.3,
-    north: 45.8,
-    east: -73.3,
-    start: ("Plateau Mont-Royal, Montréal", 45.5261, -73.5978),
-}];
+/// languages, and its `cities/<id>.toml`, from which its tiles are made.
+const METROS: &[Metro] = &[
+    Metro {
+        id: MONTREAL,
+        name: "place-metro-montreal",
+        province: "QC",
+        // the island and its surroundings, from Saint-Jérôme to Saint-Jean-sur-Richelieu
+        south: 45.2,
+        west: -74.3,
+        north: 45.8,
+        east: -73.3,
+        start: ("Plateau Mont-Royal, Montréal", 45.5261, -73.5978),
+        tiles: "data/metro",
+    },
+    Metro {
+        id: "toronto",
+        name: "place-metro-toronto",
+        province: "ON",
+        // from Orangeville and Milton to Ajax and Lake Simcoe
+        south: 43.36,
+        west: -80.16,
+        north: 44.35,
+        east: -78.96,
+        start: ("Kensington Market, Toronto", 43.6547, -79.4005),
+        tiles: "data/metro-toronto",
+    },
+    Metro {
+        id: "vancouver",
+        name: "place-metro-vancouver",
+        province: "BC",
+        // from Bowen Island to Langley and Maple Ridge
+        south: 49.0,
+        west: -123.44,
+        north: 49.59,
+        east: -122.41,
+        start: ("Mount Pleasant, Vancouver", 49.263, -123.1),
+        tiles: "data/metro-vancouver",
+    },
+];
 
 impl Metro {
     /// Its name, in the page's language.
@@ -54,6 +83,11 @@ impl Metro {
     pub fn start(&self) -> Area {
         let (name, lat, lon) = self.start;
         Area::new(name, lat, lon)
+    }
+
+    /// The folder of its network tiles, relative to the pages.
+    pub fn tiles(&self) -> &'static str {
+        self.tiles
     }
 
     /// Whether `area`'s centre lies in it.
@@ -80,6 +114,12 @@ pub fn metro(id: &str) -> Option<&'static Metro> {
 /// The metropolitan area `area` lies in, if the catalogue has one.
 pub fn metro_of(area: &Area) -> Option<&'static Metro> {
     METROS.iter().find(|m| m.holds(area))
+}
+
+/// The folder of the network tiles `area` is looked for in: those of the metropolitan area that holds it, else the
+/// default one's, whose tiles reach past its box.
+pub fn tiles_of(area: &Area) -> &'static str {
+    metro_of(area).unwrap_or_else(default_metro).tiles()
 }
 
 /// The area a visit begins with where no project names one: the starting place of the default metropolitan area. It
@@ -172,11 +212,11 @@ mod tests {
     }
 
     #[test]
-    fn the_catalogue_holds_montreal_the_default_metropolitan_area() {
-        assert_eq!(metros().iter().map(|m| m.id).collect::<Vec<_>>(), [MONTREAL]);
+    fn the_catalogue_holds_three_metropolitan_areas_montreal_the_default() {
+        assert_eq!(metros().iter().map(|m| m.id).collect::<Vec<_>>(), [MONTREAL, "toronto", "vancouver"]);
         let montreal = metro(MONTREAL).expect("Montréal is in the catalogue");
         assert_eq!(default_metro(), montreal);
-        assert_eq!(metro("toronto"), None);
+        assert_eq!(metro("atlantis"), None);
         assert_eq!(metro(""), None);
     }
 
@@ -189,11 +229,50 @@ mod tests {
     }
 
     #[test]
-    fn montreal_is_named_in_both_languages() {
+    fn each_metropolitan_area_is_named_in_both_languages() {
         use crate::shared::i18n::Locale;
-        let name = |locale| crate::place::say_now(&crate::i18n_for(locale), &metro(MONTREAL).unwrap().name());
-        assert_eq!(name(Locale::En), "Montréal");
-        assert_eq!(name(Locale::FrCa), "Montréal");
+        for locale in [Locale::En, Locale::FrCa] {
+            let names: Vec<_> = metros().iter().map(|m| crate::place::say_now(&crate::i18n_for(locale), &m.name())).collect();
+            assert_eq!(names, ["Montréal", "Toronto", "Vancouver"], "{locale:?}");
+        }
+    }
+
+    #[test]
+    fn each_metropolitan_area_alone_holds_its_starting_place() {
+        for m in metros() {
+            assert_eq!(metros().iter().filter(|other| other.holds(&m.start())).collect::<Vec<_>>(), [m]);
+        }
+        for (i, a) in metros().iter().enumerate() {
+            for b in &metros()[i + 1..] {
+                assert!(a.east < b.west || b.east < a.west || a.north < b.south || b.north < a.south, "{} and {} overlap", a.id, b.id);
+            }
+        }
+    }
+
+    #[test]
+    fn each_metropolitan_area_reads_the_tiles_its_city_file_makes() {
+        for m in metros() {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../cities").join(m.id).with_extension("toml");
+            let config = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let value = |key: &str| config.lines().find_map(|line| line.strip_prefix(key)?.trim_start().strip_prefix('=')).map(str::trim);
+            let folder = value("tiles").map_or("metro", |quoted| quoted.trim_matches('"'));
+            assert_eq!(m.tiles(), format!("data/{folder}"), "{}", m.id);
+
+            // The area round any place of its box is inside the grid. Montréal's box, made before this was checked, ends
+            // on its grid's south edge.
+            let reach = if m.id == MONTREAL { 0.0 } else { HALF_M };
+            let number = |key: &str| value(key).unwrap_or_else(|| panic!("{} has no {key}", m.id)).parse::<f64>().unwrap();
+            let (west, south) = (number("west"), number("south"));
+            let (east, north) = (west + number("tile_width") * number("columns"), south + number("tile_height") * number("rows"));
+            let (low, high) = (Bounds::around(m.south, m.west, reach), Bounds::around(m.north, m.east, reach));
+            assert!(west <= low.west && south <= low.south && high.east <= east && high.north <= north, "{}: {low:?} {high:?}", m.id);
+        }
+    }
+
+    #[test]
+    fn a_place_is_looked_for_in_the_tiles_of_the_city_that_holds_it() {
+        assert_eq!(tiles_of(&Area::new("Oakville", 43.4474, -79.6667)), "data/metro-toronto");
+        assert_eq!(tiles_of(&Area::new("Ladner", 49.0901, -123.0820)), "data/metro-vancouver");
     }
 
     #[test]
@@ -211,6 +290,14 @@ mod tests {
             assert_eq!(metro_of(&area), None, "{name}");
             assert!(!is_montreal(&area), "{name}");
         }
+    }
+
+    #[test]
+    fn a_place_no_city_holds_is_looked_for_in_the_default_citys_tiles() {
+        assert_eq!(tiles_of(&default_area()), "data/metro");
+        // in Montréal's tiles and west of its box
+        assert_eq!(tiles_of(&Area::new("Rigaud", 45.5, -74.35)), "data/metro");
+        assert_eq!(tiles_of(&Area::new("Berlin", 52.5, 13.4)), "data/metro");
     }
 
     #[test]

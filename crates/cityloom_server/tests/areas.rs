@@ -2,19 +2,24 @@
 use std::path::Path;
 use std::time::Duration;
 
-use cityloom_server::config::Config;
+use cityloom_server::config::{Config, Mount};
 use citymodel_builder::archive::{self, PackInputs};
 use citymodel_builder::metro_index::Grid;
 
 const GRID: Grid = Grid { lon0: -73.6078, lat0: 45.5161, dlon: 0.0257, dlat: 0.018, nx: 4, ny: 3 };
 
 fn pack_area(archives: &Path, tile: &[u8]) {
+    pack_named(archives, "montreal", "montreal", tile);
+}
+
+/// The archive `<file>.citymodel` of the area `area`.
+fn pack_named(archives: &Path, file: &str, area: &str, tile: &[u8]) {
     let work = archives.parent().unwrap().join("work");
     std::fs::create_dir_all(&work).unwrap();
     std::fs::write(work.join("0_0.json"), tile).unwrap();
     let roads = vec![(0u16, 0u16, work.join("0_0.json"))];
-    let inputs = PackInputs { area: "montreal", source: "x", source_time: 0, created: 0, grid: GRID, networks: &roads };
-    archive::pack(&inputs, &archives.join("montreal.citymodel"), &mut |_, _| {}).unwrap();
+    let inputs = PackInputs { area, source: "x", source_time: 0, created: 0, grid: GRID, networks: &roads };
+    archive::pack(&inputs, &archives.join(format!("{file}.citymodel")), &mut |_, _| {}).unwrap();
 }
 
 fn config_with(tmp: &Path, data_root: &Path) -> Config {
@@ -58,12 +63,12 @@ async fn the_errors_name_the_variable_and_the_folder() {
     // The folder is missing.
     let message = run_refused(config(tmp.path())).await;
     assert!(message.contains("CITYLOOM_AREAS") && message.contains(tmp.path().join("areas").to_str().unwrap()), "{message}");
-    // Two archives.
+    // Two archives of one area.
     std::fs::create_dir_all(tmp.path().join("areas")).unwrap();
-    std::fs::write(tmp.path().join("areas/a.citymodel"), b"").unwrap();
-    std::fs::write(tmp.path().join("areas/b.citymodel"), b"").unwrap();
+    pack_named(&tmp.path().join("areas"), "a", "montreal", b"tile");
+    pack_named(&tmp.path().join("areas"), "b", "montreal", b"tile");
     let message = run_refused(config(tmp.path())).await;
-    assert!(message.contains("more than one .citymodel file") && message.contains("CITYLOOM_AREAS"), "{message}");
+    assert!(message.contains("a.citymodel") && message.contains("b.citymodel") && message.contains("CITYLOOM_AREAS"), "{message}");
     // DATA_ROOT cannot be made: it would be inside a file.
     std::fs::remove_file(tmp.path().join("areas/b.citymodel")).unwrap();
     std::fs::remove_file(tmp.path().join("areas/a.citymodel")).unwrap();
@@ -79,29 +84,45 @@ async fn start_up_sets_the_mount_the_router_will_use_and_reuses_it() {
     std::fs::create_dir_all(tmp.path().join("areas")).unwrap();
     pack_area(&tmp.path().join("areas"), b"tile");
     let mut cfg = config(tmp.path());
-    assert!(cfg.data_mount.is_none());
+    assert!(cfg.data_mounts.is_empty());
     cityloom_server::unpack_areas(&mut cfg).await.unwrap();
-    let mount = cfg.data_mount.clone().unwrap();
-    assert_eq!(mount, tmp.path().join("data/montreal"));
-    assert!(mount.join("metro/index.json").is_file());
+    let mounts = cfg.data_mounts.clone();
+    assert_eq!(mounts, [Mount { area: "montreal".into(), dir: tmp.path().join("data/montreal") }]);
+    assert!(mounts[0].dir.join("metro/index.json").is_file());
     // A second start finds the same files (reused, not unpacked again) and sets the same mount.
     let mut again = config(tmp.path());
     cityloom_server::unpack_areas(&mut again).await.unwrap();
-    assert_eq!(again.data_mount, Some(mount));
+    assert_eq!(again.data_mounts, mounts);
     // Without CITYLOOM_AREAS nothing is mounted and nothing is touched.
     let mut none = Config::from_lookup(&|_| None).unwrap();
     cityloom_server::unpack_areas(&mut none).await.unwrap();
-    assert!(none.data_mount.is_none());
+    assert!(none.data_mounts.is_empty());
 }
 
-#[test]
-fn a_good_archive_unpacks_into_the_mount_the_router_will_use() {
+/// The areas mounted, or why the start is refused, of a folder with an archive of each of `areas`.
+async fn mounted(areas: &[&str]) -> Result<Vec<String>, String> {
     let tmp = tempfile::tempdir().unwrap();
     std::fs::create_dir_all(tmp.path().join("areas")).unwrap();
-    pack_area(&tmp.path().join("areas"), b"tile");
-    let cfg = config(tmp.path());
-    let areas = cfg.areas.clone().unwrap();
-    let unpacked = archive::unpack_folder(&areas.folder, &areas.data_root).unwrap();
-    assert_eq!(unpacked.dir, tmp.path().join("data/montreal"));
-    assert!(unpacked.dir.join("metro/index.json").is_file());
+    for area in areas {
+        pack_named(&tmp.path().join("areas"), area, area, b"tile");
+    }
+    let mut cfg = config(tmp.path());
+    cityloom_server::unpack_areas(&mut cfg).await.map_err(|e| e.to_string())?;
+    for mount in &cfg.data_mounts {
+        assert_eq!(mount.dir, tmp.path().join("data").join(&mount.area));
+    }
+    Ok(cfg.data_mounts.into_iter().map(|m| m.area).collect())
+}
+
+#[tokio::test]
+async fn each_archive_is_mounted_by_its_area() {
+    assert_eq!(mounted(&["toronto", "montreal"]).await.unwrap(), ["montreal", "toronto"]);
+    // one archive answers for /data/metro/ whatever its area is
+    assert_eq!(mounted(&["plateau"]).await.unwrap(), ["plateau"]);
+}
+
+#[tokio::test]
+async fn several_archives_without_montreal_are_refused() {
+    let message = mounted(&["toronto", "vancouver"]).await.unwrap_err();
+    assert!(message.contains("montreal") && message.contains("CITYLOOM_AREAS"), "{message}");
 }

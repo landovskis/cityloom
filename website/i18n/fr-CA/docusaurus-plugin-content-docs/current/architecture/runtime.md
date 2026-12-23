@@ -48,9 +48,9 @@ flowchart LR
 - L’importateur, `citymodel_builder::importer` (fonctionnalité `import`), exécute osm2streets sur les routes filtrées de
   toute la région, en une seule importation.
 - Le réseau est découpé selon la grille de la ville, chaque tuile étant son cœur élargi de la marge de la ville (pour
-  Montréal : 51 sur 34 tuiles, une marge de 0,5 km), écrites sous la forme `web/data/metro/<x>_<y>.json`.
-  `index.json` les énumère avec leurs sommes de contrôle. `web/data/metro` contient les tuiles de la dernière ville
-  préparée.
+  Montréal : 51 sur 34 tuiles, une marge de 0,5 km), écrites sous la forme `<x>_<y>.json`.
+  `index.json` les énumère avec leurs sommes de contrôle. Celles de Montréal sont dans `web/data/metro`,
+  celles d’une autre ville dans `web/data/metro-<id>`, le dossier que nomme sa configuration (`tiles`).
 - L’archive est un seul fichier tar déterministe : `cityloom.idx` (nombre magique `CLOOMIDX`, version 2, un bloc final
   SHA-256), puis `networks/<x>_<y>.json`.
 
@@ -59,16 +59,21 @@ flowchart LR
 
 Qui se sert de ce que produisent les étapes :
 
-- L’éditeur lit les tuiles à `/data/metro/` (voir [Ouverture d’une page](#ouverture-dune-page)).
+- L’éditeur lit les tuiles à `/data/metro/`, ou à `/data/metro-<id>/` pour une autre ville que Montréal (voir [Ouverture d’une page](#ouverture-dune-page)).
 - La tâche `deploy-build` de `.github/workflows/postsubmit.yml` s’exécute lors d’un envoi sur main, une fois toutes les
-  vérifications réussies. Elle garde `web/data/metro` dans un cache dont la clé est un hachage de `cities/montreal.toml` et des
-  sources qui font les tuiles. Quand le cache manque, elle installe osmium-tool et exécute `just prepare montreal`. Elle exécute ensuite
-  `scripts/deploy-build.sh` et transmet ce que ce script prépare, `web/` avec les tuiles mais pas l’archive, à la tâche
-  `deploy`, qui le téléverse avec `scripts/deploy-upload.sh`. Seule l’étape de téléversement de cette tâche reçoit le
-  jeton de Railway.
-- Un serveur ne lit l’archive que si `CITYLOOM_AREAS` désigne un dossier qui contient exactement un `.citymodel`. Au
-  démarrage, il vérifie l’archive, l’extrait dans `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` dans `cityloom_server`)
-  et sert `/data/metro/` à partir de là. Sans elle, `/data/metro/` vient de `web/data/`.
+  vérifications réussies. Elle garde les tuiles de chaque ville dans leur propre cache, dont la clé est un hachage de la
+  configuration de la ville (`cities/montreal.toml`) et des sources qui font les tuiles. Pour les villes dont le cache
+  manque, elle installe osmium-tool et exécute `just prepare <id>`, une ville après l’autre. Elle garde aussi les lieux
+  du Québec et leurs découpes, `data/quebec`, dans leur propre cache, dont la clé est un hachage de ce qui les
+  détermine; si ce cache manque, elle exécute `just places quebec` avant les villes, pour que Montréal et le Québec
+  partagent un seul téléchargement. Elle exécute ensuite `scripts/deploy-build.sh` et transmet ce que ce script
+  prépare, `web/` avec les tuiles mais pas l’archive, et les lieux, à la tâche `deploy`. Celle-ci publie les tuiles de
+  chaque ville dans une image de conteneur publique avec
+  `scripts/deploy-tiles.sh`, puis téléverse le reste avec `scripts/deploy-upload.sh`. Seule son étape de téléversement
+  reçoit le jeton de Railway.
+- Un serveur ne lit les archives que si `CITYLOOM_AREAS` désigne un dossier de fichiers `.citymodel`, un par ville, dont
+  celui de Montréal quand il y en a plusieurs. Au démarrage, il vérifie chaque archive, l’extrait dans `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` dans `cityloom_server`)
+  et sert `/data/metro/` et `/data/metro-<area>/` à partir de là. Sans cette variable, ils viennent de `web/data/`.
 - Le niveau E2E des tests dans le navigateur (`just e2e-archive`) empaquette `tests/e2e/fixtures/generated/plateau.json` avec
   `citymodel_builder pack`, sans ville mais avec `--area`, `--out`, `--metro` et `--source`, dans `target/e2e-archive`, et s’exécute contre un serveur qui l’extrait.
 
@@ -91,6 +96,7 @@ flowchart LR
     subgraph image [Image Alpine]
       server[cityloom_server]
       web["web/, tuiles comprises"]
+      places["places/, les découpes du Québec"]
     end
     postgres[("Postgres")]
   end
@@ -107,6 +113,7 @@ flowchart LR
   pages -- "pages, code" --> server
   editor -- "/data/metro/, /auth, /api/work, /api/share" --> server
   server --> web
+  server --> places
   server -- DATABASE_URL --> postgres
   server -- connexion --> providers
 ```
@@ -115,22 +122,35 @@ flowchart LR
   lie le générateur de PDF. `web/report.js` charge `cityloom_report_pdf` la première fois qu’un rapport est demandé, et
   l’éditeur l’atteint par `globalThis.cityloomReportPdf`. `createMapCanvas`, dans `web/mapcanvas.js`, crée la carte
   MapLibre, à partir de la copie que `scripts/build.sh` place dans `web/vendor`.
-- `just deploy` (`scripts/deploy.sh`) exécute `scripts/deploy-build.sh`, puis `scripts/deploy-upload.sh`. La
-  construction refuse de s’exécuter sans `web/data/metro/index.json`. Elle exécute `scripts/build.sh`, construit
-  `cityloom_server` pour `x86_64-unknown-linux-musl` et vérifie qu’il ne contient aucun faux fournisseur
-  (`scripts/check-no-fake.sh`). Elle copie ensuite `web/`, le serveur et `deploy/Dockerfile` dans un dossier à part,
-  que le téléversement envoie avec `railway up` au service `cityloom`. La construction ne reçoit pas le jeton de
-  Railway.
-- L’image, `deploy/Dockerfile`, est `alpine:3` avec `ca-certificates`. Rien n’y est compilé. Elle exécute
-  `./cityloom_server` avec `WEB_ROOT=/app/web` et `CACHE_CONTROL=no-cache`, sur le port que Railway donne dans `PORT`.
+- `just deploy` (`scripts/deploy.sh`) exécute `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, puis
+  `scripts/deploy-upload.sh`. La construction refuse de s’exécuter si une ville de `cities/` n’a pas ses tuiles
+  (`web/data/metro/index.json` pour Montréal) ou si les lieux du Québec ne sont pas faits (`data/quebec/places.json` et
+  `data/quebec/cuts/`, par `just places quebec`). Elle exécute `scripts/build.sh`, construit `cityloom_server` pour
+  `x86_64-unknown-linux-musl` et vérifie qu’il ne contient aucun faux fournisseur (`scripts/check-no-fake.sh`). Elle
+  copie ensuite `web/`, `places.json` et `cuts/` sous `places/` (à côté de `web/`, qui est public), le serveur et
+  `deploy/Dockerfile` dans un dossier à part, que le téléversement envoie avec `railway up` au service `cityloom`. La
+  construction ne reçoit pas le jeton de Railway.
+- Railway refuse un téléversement qui contient les tuiles de trois villes. `scripts/deploy-tiles.sh` les retire d’abord
+  du dossier. Le script publie les tuiles de chaque ville dans une image,
+  `ghcr.io/landovskis/cityloom-tiles:<dossier>-<hachage>`, où `<hachage>` est calculé à partir des fichiers : des tuiles
+  inchangées ne sont donc pas publiées de nouveau. Il ajoute au `Dockerfile` téléversé une ligne `COPY --from` par image.
+  Le paquet doit être public, car Railway le lit sans compte : sinon, le script arrête le déploiement.
+- L’image, `deploy/Dockerfile`, est `alpine:3` avec `ca-certificates`. Rien n’y est compilé. Elle contient
+  `places/` et exécute `./cityloom_server` avec `WEB_ROOT=/app/web`, `CITYLOOM_PLACES=/app/places` et
+  `CACHE_CONTROL=no-cache`, sur le port que Railway donne dans `PORT`.
 - Les routes du serveur sont `/auth/{provider}/start`, `/auth/{provider}/callback` et `/auth/signout`; `/api/me`,
-  `/api/providers` et `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); et `/api/share` (`POST`, `GET`,
-  `DELETE`). Toute autre adresse est le site statique. Les scripts, les styles et le WebAssembly sont envoyés sous
+  `/api/providers` et `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
+  `DELETE`); et `/api/area` (`POST`). Toute autre adresse est le site statique. Les scripts, les styles et le WebAssembly sont envoyés sous
   `/v/<build>/`, où `<build>` est un hachage de leur contenu que calcule le serveur.
+- `/api/area` fournit les rues d’un lieu, et n’importe qui peut les demander sans se connecter. Ses protections sont la
+  vérification de l’origine et une limite de débit par adresse (`AREA_RATE_PERIOD_SECS`, 2 par défaut, et
+  `AREA_RATE_BURST`, 20 par défaut). Un nouveau lieu est importé du dossier que nomme `CITYLOOM_PLACES`
+  (`places.json` et `cuts/`, comme les fabrique `just places`) et conservé dans Postgres; sans la variable, seuls les
+  lieux conservés sont fournis. Un dossier défini et illisible arrête le serveur.
 - Les quatre fournisseurs sont OpenStreetMap, Google, Microsoft et Apple (`osm`, `google`, `microsoft`, `apple`), tous
   par un seul client OpenID Connect.
-- Postgres contient les tables `users`, `identities`, `sessions`, `work` et `shares` (`cityloom_server/migrations/`).
-  Sur Railway, `DATABASE_URL` renvoie à celle du service Postgres. Sans `DATABASE_URL`, `/auth/*` et `/api/*` répondent
+- Postgres contient les tables `users`, `identities`, `sessions`, `work`, `shares` et `areas`
+  (`cityloom_server/migrations/`). Sur Railway, `DATABASE_URL` renvoie à celle du service Postgres. Sans `DATABASE_URL`, `/auth/*` et `/api/*` répondent
   503 et le site est encore servi.
 
 La façon dont les comptes, le travail stocké et les aménagements partagés sont conservés, et chiffrés, est décrite dans
@@ -178,7 +198,8 @@ sequenceDiagram
 - `prepare_city` (`place/mod.rs`) lit le projet de la page sans envoyer la page ailleurs (`project::context::peek`). Il
   construit `CityStore::current` et exécute `place::loader::Loader::load`, puis se résout avec une chaîne vide, ou avec
   le problème en mots. Un lieu qu’aucune tuile ne contient n’est pas couvert (`place-not-covered`).
-- `Loader::load` télécharge `data/metro/index.json`. Les routes déjà conservées restent, à moins que l’index ne donne
+- `Loader::load` télécharge l’index des tuiles de la ville qui contient le lieu (`tiles_of`), celui de Montréal,
+  `data/metro/index.json`, quand aucune ne le contient. Les routes déjà conservées restent, à moins que l’index ne donne
   une autre somme de contrôle pour la tuile qui contient le lieu. Sinon, il télécharge chaque tuile qu’atteint le cadre
   du lieu (`tiles_touching`), les fusionne avec `Network::absorb`, découpe le cadre du lieu avec `Network::clip_to` et
   conserve le résultat avec `CityStore::keep_network_from`.

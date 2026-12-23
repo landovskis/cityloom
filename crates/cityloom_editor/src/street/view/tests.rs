@@ -1875,7 +1875,10 @@ fn the_live_line_says_the_shown_choice_and_its_outcome_and_nothing_else() {
 fn the_preview_s_drawings_have_ids_of_their_own() {
     // The page's drawing keeps its ids; each preview figure carries its own, so neither shadows the other.
     assert_eq!(
-        transform::scoped_ids(r#"<pattern id="iso-m-brick"/><path data-uid="3" fill="url(#iso-m-brick)" filter="url(#h-x)"/>"#, "transform-now-"),
+        crate::shared::iso::format::scoped_ids(
+            r#"<pattern id="iso-m-brick"/><path data-uid="3" fill="url(#iso-m-brick)" filter="url(#h-x)"/>"#,
+            "transform-now-"
+        ),
         r#"<pattern id="transform-now-iso-m-brick"/><path data-uid="3" fill="url(#transform-now-iso-m-brick)" filter="url(#h-x)"/>"#
     );
     let s = street_shared(0);
@@ -2071,7 +2074,7 @@ fn the_plan_point_is_one_tab_stop_with_slider_semantics() {
 fn the_plan_shows_the_ends_and_a_notice_when_the_zones_were_drawn_elsewhere() {
     let s = zoned_street(&[0, 10_000, 30_000], Some(40_000), Locale::En);
     let h = plan_html(&s);
-    assert!(h.contains("role=\"status\" class=\"plan-notice\"><!></p>"), "an empty live region, to be filled: {h}");
+    assert!(h.contains("role=\"status\" class=\"plan-notice\"></p>"), "an empty live region, to be filled: {h}");
     let at = h.find("class=\"plan-ends\"").expect("the ends");
     let ends = &h[h[..at].rfind('<').unwrap()..];
     assert!(ends[..ends.find('>').unwrap()].contains("aria-hidden=\"true\""), "said by the slider instead: {ends}");
@@ -3405,11 +3408,56 @@ fn compare_draws_a_plan_and_an_iso_for_each_design_and_the_summary() {
     let h = html(move || view! { <view::compare::StreetCompare vm=vm/> }.into_any());
     assert_eq!(count(&h, "class=\"compare-plan\""), 2, "{h}");
     assert_eq!(count(&h, "class=\"compare-iso\""), 2, "{h}");
-    assert_eq!(count(&h, "role=\"img\""), 4, "{h}");
-    assert_eq!(count(&h, "<svg"), 4, "{h}");
+    assert_eq!(count(&h, "class=\"eye-frame\""), 2, "the two at eye level: {h}");
+    assert_eq!(count(&h, "role=\"img\""), 6, "{h}");
+    assert_eq!(count(&h, "<svg"), 6, "{h}");
     assert!(!h.contains("aria-label=\"\""), "{h}");
-    assert_eq!(count(&h, "aria-label=\""), 4, "{h}");
+    // the drawings' and the name of the switch that puts the person on a side
+    assert_eq!(count(&h, "aria-label=\""), 7, "{h}");
     assert!(h.contains("What differs in B"), "{h}");
+}
+
+// ---- the street at eye level ---------------------------------------------------
+
+/// The eye-level pictures of the street page, as they open, without the dialog that holds them.
+fn eye_html(s: &Rc<StreetVm>) -> String {
+    let designs = {
+        let w = SheetWatch::new(s.clone());
+        move || ["Before", "After"].map(str::to_string).into_iter().zip(w.eye_designs()).collect()
+    };
+    street_html(|| view! { <view::eye::EyeLevel i18n=s.i18n().clone() designs=designs units=|| Units::Metres/> })
+}
+
+#[test]
+fn the_eye_level_button_opens_a_dialog_that_is_empty_until_then_read_only_or_not() {
+    for s in [read_only_street(), city_street()] {
+        let h = street_html(|| view! { <view::eye::StreetEye vm=s.clone()/> });
+        assert!(tag_of(&h, "eye-btn").contains("aria-haspopup=\"dialog\""), "{h}");
+        assert!(tag_of(&h, "eye-dialog").contains("aria-labelledby=\"eye-dialog-h\""), "{h}");
+        assert!(!h.contains("eye-picture") && !h.contains("eye-along"), "nothing is drawn while it is closed: {h}");
+    }
+}
+
+#[test]
+fn a_street_of_the_city_is_seen_before_and_after_from_one_place_with_words_for_each() {
+    let s = city_street();
+    let kinds = |e: &Editor| e.view().segments.len();
+    let before = s.read(kinds);
+    s.apply(|e| e.add(crate::shared::catalogue::kind_index("bike").unwrap(), 2) > 0);
+    let walks = s.eye_designs();
+    assert_eq!(walks.iter().map(|w| w.runs[0].segments.len()).collect::<Vec<_>>(), [before, before + 1]);
+    let h = eye_html(&s);
+    assert_eq!((count(&h, "<figcaption>"), count(&h, "eye-sky"), count(&h, "class=\"eye-words\"")), (2, 2, 2), "{h}");
+    assert_eq!((count(&h, "Bike lane, "), count(&h, "From left to right: ")), (1, 2), "{h}");
+    let slider = tag_of(&h, "eye-along");
+    assert!(slider.contains("type=\"range\"") && slider.contains("aria-valuetext=\"0 m from the start\""), "{slider}");
+    // Each picture's own patterns and filters: neither shadows the other's, nor the page's drawing's.
+    assert!(h.contains("id=\"eye-0-iso-m-asphalt\"") && h.contains("id=\"eye-1-iso-m-asphalt\"") && !h.contains(" id=\"iso-m-"), "{h}");
+}
+
+#[test]
+fn a_street_of_no_city_is_seen_alone() {
+    assert_eq!(street_shared(0).eye_designs().len(), 1);
 }
 
 // ---- the piece panel's OpenStreetMap source ---------------------------------------------------

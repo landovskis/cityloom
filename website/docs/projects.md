@@ -16,9 +16,10 @@ The home page (`web/index.html`) lists your projects under **Your projects**, th
 row shows the project's name, its metropolitan area and the day it was last changed.
 
 - **New project**: type a name under **Project name**, choose its **Metropolitan area** and choose **Create project**.
-  A name has 1 to 80 characters. Montréal is the only metropolitan area for now, so it is already chosen. The
-  metropolitan area cannot be changed once the project is created: the list shows it, and nothing changes it. A new
-  project's map opens on Plateau Mont-Royal, in Montréal.
+  A name has 1 to 80 characters. The metropolitan areas are Montréal, which is already chosen, Toronto
+  and Vancouver. The metropolitan area cannot be changed once the project is created: the list shows it, and nothing
+  changes it. A new project's map opens on Plateau Mont-Royal in Montréal, on Kensington Market in Toronto and on Mount
+  Pleasant in Vancouver.
 - **Open**: choose the project's name. Its map opens (`map.html?project=<id>`), and the streets and junctions you open
   from there are edited in that project.
 - **Rename**: choose **Rename**, type the new name and choose **Save the name**. Escape or **Cancel** leaves it as it

@@ -22,5 +22,9 @@ pub fn figure_label(i18n: &I18n, units: Units, field: Field) -> String {
         Measure::Length => i18n.tr("standards-length-label", &Args::new().str("field", name).str("unit", units.word())),
         Measure::Area => i18n.tr("standards-length-label", &Args::new().str("field", name).str("unit", units.area_word())),
         Measure::Speed => i18n.tr("standards-speed-label", &Args::new().str("field", name)),
+        Measure::Pace => i18n.tr("standards-pace-label", &Args::new().str("field", name).str("unit", units.word())),
+        Measure::Seconds => i18n.tr("standards-seconds-label", &Args::new().str("field", name)),
+        Measure::Angle => i18n.tr("standards-angle-label", &Args::new().str("field", name)),
+        Measure::Count => name,
     }
 }

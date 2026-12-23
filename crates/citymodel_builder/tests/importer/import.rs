@@ -47,6 +47,20 @@ fn two_carriageways_with_a_median_between_them_are_one_street_of_both_directions
     assert!(driving(Direction::Forward) >= 2 && driving(Direction::Backward) >= 2, "{:?}", b.base_lanes());
 }
 
+#[test]
+fn a_one_way_street_cut_into_short_pieces_by_alleys_runs_one_way_all_along() {
+    use importer::{Direction, LaneKind};
+    let net = import(include_bytes!("one_way_pieces.osm")).expect("the street reads");
+    let pieces: Vec<_> = net.roads.iter().filter(|r| r.name == "Rue Test").collect();
+    assert_eq!(pieces.len(), 4, "cut at each of the three alleys");
+    for piece in pieces {
+        let of = |kind| piece.base_lanes().iter().filter(|l| l.kind == kind).map(|l| l.direction).collect::<Vec<_>>();
+        assert_eq!(of(LaneKind::Driving), [Direction::Forward; 2], "{:?}", piece.base_lanes());
+        assert_eq!(of(LaneKind::Sidewalk).len(), 2, "{:?}", piece.base_lanes());
+        assert!(piece.points[0].y_m() > piece.points[piece.points.len() - 1].y_m(), "southbound: {:?}", piece.points);
+    }
+}
+
 const DIFFERENT_TYPES: &[u8] = include_bytes!("different_types.osm");
 
 #[test]
@@ -715,4 +729,18 @@ fn streets_of_two_names_meeting_end_to_end_share_a_corridor() {
     let ids: Vec<_> = net.roads.iter().filter(|r| r.name == "Rue Test" || r.name == "Rue Autre").map(|r| r.edge.id).collect();
     assert_eq!(ids.len(), 2, "{:#?}", net.roads.iter().map(|r| (&r.name, r.edge)).collect::<Vec<_>>());
     assert!(net.corridors_of(importer::UserClass::Driver).any(|c| ids.iter().all(|id| c.roads.contains(id))), "{:?} in {:?}", ids, net.corridors);
+}
+
+#[test]
+fn a_painted_buffer_is_a_buffer_in_the_network_and_one_of_no_width_is_not_there() {
+    use importer::{BufferType, LaneKind};
+    let osm = br#"<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6">
+<bounds minlat="45.5" minlon="-73.6" maxlat="45.51" maxlon="-73.59"/>
+<node id="1" lat="45.501" lon="-73.599"/><node id="2" lat="45.505" lon="-73.595"/>
+<way id="7"><nd ref="1"/><nd ref="2"/><tag k="highway" v="tertiary"/><tag k="name" v="A"/><tag k="sidewalk" v="none"/><tag k="cycleway" v="lane"/><tag k="cycleway:left:buffer" v="1"/><tag k="cycleway:right:buffer" v="0"/></way></osm>"#;
+    let net = import(osm).expect("the street reads");
+    let lanes: Vec<_> = net.roads[0].base_lanes().iter().map(|l| (l.kind, l.buffer_type, l.width_m)).collect();
+    let (bike, driving) = ((LaneKind::Bike, None, 1.5), (LaneKind::Driving, None, 3.0));
+    assert_eq!(lanes, [bike, (LaneKind::Buffer, Some(BufferType::Stripes), 1.0), driving, driving, bike]);
 }

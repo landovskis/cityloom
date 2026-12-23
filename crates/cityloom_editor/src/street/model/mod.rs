@@ -56,6 +56,7 @@ mod map_uses;
 mod stop;
 mod stop_end;
 mod unavailable;
+mod walk;
 pub use calming::{
     CALMING_JUNCTION_CLEAR_MM, CALMING_STOP_CLEAR_MM, CHICANE_HEIGHT_MM, CHICANE_WIDTH_MM, CalmingExt, CalmingKindExt, CalmingRefusal, DEFAULT_CHICANE_MM,
     DEFAULT_TABLE_MM, FILTER_HEIGHT_MM, MAX_CHICANE_SPEED_KMH, MAX_TABLE_SPEED_KMH, MIN_CHICANE_MM, MIN_FILTER_MM, MIN_PLATEAU_MM, MIN_TABLE_MM, RAMP_MM,
@@ -72,6 +73,7 @@ pub use map_uses::{MapCalming, MapStop, MapUse, MapUses, calming_lifts};
 pub use stop::{MIN_STOP_MM, StopCell, StopKindExt, StopSideView, StopsView};
 pub use stop_end::{EndStop, STOP_CLEAR_MM, stop_gap_mm};
 pub use unavailable::Unavailable;
+pub use walk::{Ahead, EyePoint, SEEN_MM, Thing, Walk, WalkRun, WalkTaper};
 mod zones;
 use zones::Failing;
 pub use zones::{Elsewhere, LENGTH_TOLERANCE_MM, MIN_ZONE_MM, ZoneRefusal, ZoneView, ZonesView, stretch_between};
@@ -1811,7 +1813,7 @@ fn checks(segs: &[Segment], row_mm: i32, side: Side, freeway: bool, pedestrian: 
 
 // ---- serialised view ----------------------------------------------------
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct SegView {
     pub uid: u32,
     /// The type at the shown time.
@@ -1835,7 +1837,7 @@ pub struct SegView {
     pub varies: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct VariantView {
     pub kind: usize,
     pub direction: Option<&'static str>,

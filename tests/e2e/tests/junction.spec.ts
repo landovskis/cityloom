@@ -135,29 +135,40 @@ test.describe("the junction editor on a junction of the city", () => {
     }
   });
 
-  test("starts as the city lays it out and says how many streets meet and whether it works", async ({ page }) => {
-    await expect(page.locator("#arm-count")).toHaveText(/^[3-5] streets$/);
-    await expect(page.locator("#fit")).toContainText(/^[3-5] streets, /);
-    await expect(page.locator("#drawing")).toHaveAttribute("aria-label", /^2\.5D view of the junction\. [3-5] streets/);
-    await expect(page.locator("#undo")).toBeDisabled();
-    await expect(page.locator("#redo")).toBeDisabled();
-    await expect(page.locator("#reset")).toBeDisabled();
-  });
+  test(
+    "starts as the city lays it out and says how many streets meet and whether it works",
+    { tag: "@smoke" },
+    async ({ page }) => {
+      await expect(page.locator("#arm-count")).toHaveText(/^[3-5] streets$/);
+      await expect(page.locator("#fit")).toContainText(/^[3-5] streets, /);
+      await expect(page.locator("#drawing")).toHaveAttribute(
+        "aria-label",
+        /^2\.5D view of the junction\. [3-5] streets/,
+      );
+      await expect(page.locator("#undo")).toBeDisabled();
+      await expect(page.locator("#redo")).toBeDisabled();
+      await expect(page.locator("#reset")).toBeDisabled();
+    },
+  );
 
-  test("the control is changed from the details, announced, and can be undone and redone", async ({ page }) => {
-    const before = await page.locator("#fit").innerText();
-    await page.locator("#inspector select").first().selectOption({ label: "Roundabout" });
-    await expect(page.locator("#fit")).toHaveText(/roundabout/i);
-    await expect(live(page)).toContainText("roundabout");
-    await expect(page.locator("#undo")).toBeEnabled();
-    await expect(page.locator("#reset")).toBeEnabled();
-    await page.locator("#undo").click();
-    await expect(live(page)).toHaveText("Undone.");
-    await expect(page.locator("#fit")).toHaveText(before);
-    await expect(page.locator("#redo")).toBeEnabled();
-    await page.locator("#redo").click();
-    await expect(page.locator("#fit")).toHaveText(/roundabout/i);
-  });
+  test(
+    "the control is changed from the details, announced, and can be undone and redone",
+    { tag: "@smoke" },
+    async ({ page }) => {
+      const before = await page.locator("#fit").innerText();
+      await page.locator("#inspector select").first().selectOption({ label: "Roundabout" });
+      await expect(page.locator("#fit")).toHaveText(/roundabout/i);
+      await expect(live(page)).toContainText("roundabout");
+      await expect(page.locator("#undo")).toBeEnabled();
+      await expect(page.locator("#reset")).toBeEnabled();
+      await page.locator("#undo").click();
+      await expect(live(page)).toHaveText("Undone.");
+      await expect(page.locator("#fit")).toHaveText(before);
+      await expect(page.locator("#redo")).toBeEnabled();
+      await page.locator("#redo").click();
+      await expect(page.locator("#fit")).toHaveText(/roundabout/i);
+    },
+  );
 
   test("start over puts the junction back as it is today and leaves nothing to undo", async ({ page }) => {
     const before = await page.locator("#fit").innerText();

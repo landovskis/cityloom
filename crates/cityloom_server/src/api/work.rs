@@ -12,11 +12,10 @@ use axum_extra::extract::CookieJar;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use tower_governor::GovernorLayer;
-use tower_governor::governor::GovernorConfigBuilder;
 use uuid::Uuid;
 
 use super::{authed, no_content, store_error};
-use crate::app::{Account, ProxyIpKeyExtractor, json_error, json_response, require_origin};
+use crate::app::{Account, json_error, json_response, rate_limit, require_origin};
 use crate::work::{self, Ask, Limit, Put, Record, Verdict, WorkError};
 
 /// A few records of the largest size, and the envelope. A batch over this is a 413 `batch` and the client sends its
@@ -190,26 +189,7 @@ async fn clear(State(a): State<Arc<Account>>, jar: CookieJar) -> Response {
 
 /// The three routes, behind their own rate limit (counted per address as `/auth`'s is) and the Origin check.
 pub fn routes(account: Arc<Account>) -> Router<Arc<Account>> {
-    let limit = Arc::new(
-        GovernorConfigBuilder::default()
-            .per_second(account.work_rate.period_secs)
-            .burst_size(account.work_rate.burst)
-            .key_extractor(ProxyIpKeyExtractor)
-            .finish()
-            .expect("a rate limit with positive numbers"),
-    );
-    // As for `/auth` in `app::router`: the limiter keeps one entry per address; this forgets the quiet ones.
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        let limiter = Arc::downgrade(limit.limiter());
-        runtime.spawn(async move {
-            let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
-            loop {
-                every.tick().await;
-                let Some(limiter) = limiter.upgrade() else { return };
-                limiter.retain_recent();
-            }
-        });
-    }
+    let limit = rate_limit(account.work_rate);
     Router::new()
         .route("/api/work", get(pull).put(push).delete(clear))
         .layer(DefaultBodyLimit::max(MAX_REQUEST_BYTES))

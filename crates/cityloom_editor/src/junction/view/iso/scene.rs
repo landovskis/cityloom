@@ -55,11 +55,11 @@ fn hatch(material: &str, foot: &[P], h_mm: f64) -> Shape {
 
 /// A shape that stands on the ground: its footprint, its height, and whether its sides are drawn.
 pub(super) struct Solid {
-    kind_id: &'static str,
+    pub(super) kind_id: &'static str,
     /// The material of its top.
-    material: &'static str,
-    foot: Vec<P>,
-    h_mm: f64,
+    pub(super) material: &'static str,
+    pub(super) foot: Vec<P>,
+    pub(super) h_mm: f64,
     sides: bool,
     /// The attributes that make it pressable (`hit_attrs`), or none.
     hit: String,
@@ -83,10 +83,36 @@ pub(super) fn lift_to(foot: &[P], top: &[P], h_mm: f64) -> Vec<(P, f64)> {
     foot.iter().map(|&p| (p, if near_boundary(p, top) { h_mm } else { 0.0 })).collect()
 }
 
+/// What a flat shape is to a person standing in the street, for the eye-level view (`eye.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Seen {
+    /// A surface, or paint on one, that lies there.
+    Lies,
+    /// An arrow painted on a lane, its lines yet to be given a width.
+    Arrow,
+    /// Something the drawing says of the junction (a length, a mark, a place to press), or a texture: not in the street.
+    Drawing,
+}
+
+/// A thing that stands on a post, for the eye-level view.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Post {
+    pub(super) at: P,
+    /// How high what it stands on is, and how high it reaches, in millimetres.
+    pub(super) foot_mm: f64,
+    pub(super) h_mm: f64,
+    /// `signal`, `stop`, `yield`, `bus` or `bollard`.
+    pub(super) head: &'static str,
+    /// The bearing its head faces: the way the traffic it is for comes from.
+    pub(super) faces: f64,
+}
+
 pub(super) struct Scene {
     pub(super) f: IsoFrame,
-    flat: Vec<Shape>,
-    solids: Vec<Solid>,
+    pub(super) flat: Vec<(Seen, Shape)>,
+    pub(super) solids: Vec<Solid>,
+    /// The posts as things in the street, each where it stands; `posts` has the 2.5D's symbols.
+    pub(super) standing: Vec<Post>,
     /// The footprints and heights of the surfaces with no wall round them, which a solid level with one does not
     /// show a wall against.
     tables: Vec<(Vec<P>, f64)>,
@@ -114,6 +140,7 @@ impl Scene {
             f,
             flat: Vec::new(),
             solids: Vec::new(),
+            standing: Vec::new(),
             tables: Vec::new(),
             marks: Vec::new(),
             posts: Vec::new(),
@@ -139,8 +166,8 @@ impl Scene {
         if foot.len() < 3 {
             return;
         }
-        self.flat.push(closed(format!("iso-flat k-{kind_id} mat-{material}"), self.hit.clone(), foot, 0.0));
-        self.flat.push(hatch(material, foot, 0.0));
+        self.flat.push((Seen::Lies, closed(format!("iso-flat k-{kind_id} mat-{material}"), self.hit.clone(), foot, 0.0)));
+        self.flat.push((Seen::Drawing, hatch(material, foot, 0.0)));
     }
 
     /// The stripes of a zebra crossing: `foot` is its four corners, across the street first. They run the length
@@ -159,7 +186,8 @@ impl Scene {
         for k in 0..(len / (2.0 * ZEBRA_MM)).ceil() as usize {
             let (t0, t1) = (2.0 * k as f64 * ZEBRA_MM / len, ((2.0 * k as f64 + 1.0) * ZEBRA_MM / len).min(1.0));
             let (a, b) = ((p0.0 + across.0 * t0, p0.1 + across.1 * t0), (p0.0 + across.0 * t1, p0.1 + across.1 * t1));
-            self.flat.push(closed("iso-zebra".into(), String::new(), &[a, b, (b.0 + along.0, b.1 + along.1), (a.0 + along.0, a.1 + along.1)], h_mm));
+            self.flat
+                .push((Seen::Lies, closed("iso-zebra".into(), String::new(), &[a, b, (b.0 + along.0, b.1 + along.1), (a.0 + along.0, a.1 + along.1)], h_mm)));
         }
     }
 
@@ -168,7 +196,7 @@ impl Scene {
     /// dividers are pieces between two streets.
     pub(super) fn divider(&mut self, path: &[P]) {
         for (paint, quad) in quads(path, Style { paint: Paint::White, pattern: Pattern::Solid, double: true }) {
-            self.flat.push(closed(class(paint).to_string(), String::new(), &quad, 0.0));
+            self.flat.push((Seen::Lies, closed(class(paint).to_string(), String::new(), &quad, 0.0)));
         }
     }
 
@@ -185,11 +213,14 @@ impl Scene {
         let mut t = 0.0;
         while t < len {
             let (p, q) = (at(t), at((t + dash).min(len)));
-            self.flat.push(closed(
-                "iso-stopline".into(),
-                String::new(),
-                &[(p.0 + n.0, p.1 + n.1), (q.0 + n.0, q.1 + n.1), (q.0 - n.0, q.1 - n.1), (p.0 - n.0, p.1 - n.1)],
-                h_mm,
+            self.flat.push((
+                Seen::Lies,
+                closed(
+                    "iso-stopline".into(),
+                    String::new(),
+                    &[(p.0 + n.0, p.1 + n.1), (q.0 + n.0, q.1 + n.1), (q.0 - n.0, q.1 - n.1), (p.0 - n.0, p.1 - n.1)],
+                    h_mm,
+                ),
             ));
             t += dash + gap;
         }
@@ -203,8 +234,8 @@ impl Scene {
         }
         self.tables.push((foot.to_vec(), h_mm));
         let material = default_material(kind_id);
-        self.flat.push(closed(format!("iso-table iso-flat k-{kind_id} mat-{material}"), self.hit.clone(), foot, h_mm));
-        self.flat.push(hatch(material, foot, h_mm));
+        self.flat.push((Seen::Lies, closed(format!("iso-table iso-flat k-{kind_id} mat-{material}"), self.hit.clone(), foot, h_mm)));
+        self.flat.push((Seen::Drawing, hatch(material, foot, h_mm)));
     }
 
     /// A ramp from the ground up to `top`: its vertices on the top's edge at `h_mm`, the rest on the ground.
@@ -213,13 +244,16 @@ impl Scene {
             return;
         }
         let run: Vec<Pt> = lift_to(foot, top, h_mm).into_iter().map(|(p, h)| pt(p, h)).collect();
-        self.flat.push(Shape::Path {
-            runs: vec![run],
-            closed: true,
-            class: format!("iso-ramp k-{kind_id}"),
-            attrs: " filter=\"url(#iso-shade-ramp)\"".into(),
-            title: None,
-        });
+        self.flat.push((
+            Seen::Lies,
+            Shape::Path {
+                runs: vec![run],
+                closed: true,
+                class: format!("iso-ramp k-{kind_id}"),
+                attrs: " filter=\"url(#iso-shade-ramp)\"".into(),
+                title: None,
+            },
+        ));
     }
 
     pub(super) fn stand(&mut self, kind_id: &'static str, foot: Vec<P>, h_mm: f64, sides: bool) {
@@ -241,7 +275,7 @@ impl Scene {
 
     /// Whether the edge `a`-`b` of solid `i` is shared with a surface as high as it is, which a curb would be
     /// drawn across for nothing: the solids and the tops that lie against it.
-    fn meets_level(&self, i: usize, a: P, b: P) -> bool {
+    pub(super) fn meets_level(&self, i: usize, a: P, b: P) -> bool {
         let h = self.solids[i].h_mm;
         let on = |foot: &[P]| near_boundary(a, foot) && near_boundary(b, foot);
         self.solids.iter().enumerate().any(|(j, o)| j != i && o.h_mm == h && on(&o.foot)) || self.tables.iter().any(|(t, th)| *th == h && on(t))
@@ -278,8 +312,8 @@ impl Scene {
         Shape::Elem { tag: "g", class: "iso-solid".into(), attrs: format!(" data-depth=\"{}\"{}", f1(Self::depth(s)), s.hit), shapes }
     }
 
-    /// A post from the ground up to `h_mm`, with a head on it.
-    pub(super) fn post(&mut self, at: P, h_mm: f64, head: &str) {
+    /// A post from the ground up to `h_mm`, with a head on it that faces the bearing `faces`.
+    pub(super) fn post(&mut self, at: P, h_mm: f64, head: &'static str) {
         let (x0, y0) = self.f.at(at, 0.0);
         let (x1, y1) = self.f.at(at, h_mm);
         let r = (250.0 * self.f.scale).clamp(2.5, 7.0);
@@ -341,13 +375,10 @@ impl Scene {
         let on_screen: Vec<P> = foot.iter().map(|p| self.f.at(*p, h_mm)).collect();
         let grow = target_growth_px(&on_screen);
         let reach = if grow > 0.0 { format!(" stroke-width=\"{}\"", f1(grow)) } else { String::new() };
-        self.flat.push(Shape::Path {
-            runs: ring(foot, h_mm),
-            closed: true,
-            class: class.into(),
-            attrs: format!("{attrs}{reach}"),
-            title: title.map(String::from),
-        });
+        self.flat.push((
+            Seen::Drawing,
+            Shape::Path { runs: ring(foot, h_mm), closed: true, class: class.into(), attrs: format!("{attrs}{reach}"), title: title.map(String::from) },
+        ));
     }
 
     /// A street's name beyond the end of its arm, away from the middle of the junction and kept inside the drawing.
@@ -393,9 +424,13 @@ impl Scene {
             return;
         }
         let casing = if warn { "iso-casing warn" } else { "iso-casing" };
-        let layer = if over { &mut self.marks } else { &mut self.flat };
-        layer.push(Shape::Path { runs: runs.clone(), closed, class: casing.into(), attrs: String::new(), title: None });
-        layer.push(Shape::Path { runs, closed, class: class.into(), attrs: String::new(), title: None });
+        let shapes =
+            [(runs.clone(), casing), (runs, class)].map(|(runs, class)| Shape::Path { runs, closed, class: class.into(), attrs: String::new(), title: None });
+        if over {
+            self.marks.extend(shapes);
+        } else {
+            self.flat.extend(shapes.map(|s| (Seen::Drawing, s)));
+        }
     }
 
     /// A closed outline of `foot` `h_mm` above the ground, as a mark.
@@ -420,12 +455,12 @@ impl Scene {
         }
         let px = f1(size_mm * self.f.scale * ARROW_SCREEN);
         let stroke = |class: &str| Shape::Path { runs: runs.clone(), closed: false, class: class.into(), attrs: String::new(), title: None };
-        self.flat.push(Shape::Elem {
-            tag: "g",
-            class: format!("lane-arrow{extra}"),
-            attrs: format!(" style=\"--arrow:{px}\""),
-            shapes: vec![stroke("halo"), stroke("")],
-        });
+        // The small arrows where the traffic leaves are the drawing's own.
+        let seen = if extra == " out" { Seen::Drawing } else { Seen::Arrow };
+        self.flat.push((
+            seen,
+            Shape::Elem { tag: "g", class: format!("lane-arrow{extra}"), attrs: format!(" style=\"--arrow:{px}\""), shapes: vec![stroke("halo"), stroke("")] },
+        ));
     }
 
     /// A line of text standing at a point of the ground, over a halo, on top of everything. `class` is its classes.
@@ -442,12 +477,13 @@ impl Scene {
     /// The scene as the diagram it is: layers, bottom to top.
     pub(super) fn into_diagram(mut self, defs: String) -> Diagram {
         self.solids.sort_by(|a, b| Self::depth(a).total_cmp(&Self::depth(b)));
+        let mut flat: Vec<Shape> = std::mem::take(&mut self.flat).into_iter().map(|(_, s)| s).collect();
+        let surface = flat.split_off(self.ground);
         let raised: Vec<Shape> = (0..self.solids.len()).map(|i| self.solid(i)).collect();
-        let surface = self.flat.split_off(self.ground);
         let layer = |kind, shapes| Layer { kind, shapes };
         Diagram {
             defs,
-            ground: layer(LayerKind::Ground, self.flat),
+            ground: layer(LayerKind::Ground, flat),
             sections: vec![Section {
                 class: None,
                 layers: vec![

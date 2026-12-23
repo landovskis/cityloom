@@ -21,6 +21,8 @@ version line is the base's, and nothing the test-writer owns changed since the r
 (`is_test_file`), no `#[cfg(test)]` block, and nothing else of the guarded set (`is_guarded`: the checks and the factory
 itself). Text alone cannot show a test switched off from outside it, so it also lists the Rust tests at the red commit
 and asks that the head run every one, none ignored that was not ignored there (a doctest by its item, not its line).
+Its report names the tests that pass at the head: the Rust tests the branch adds and every test of the browser specs it
+changes. The evidence check holds them against the red report's new tests.
 
 The docs gate is the documentation flow's, which has no red commit: it passes a head when every file the branch changes
 is documentation (the `docs` rule of scripts/ci/spec-map.json) and none is guarded or the site's configuration,
@@ -110,7 +112,7 @@ except ImportError:
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "ci"))
 
-from ci_changes import ROOT, glob, rule_for  # noqa: E402
+from ci_changes import ROOT, crate_spec, glob, rule_for  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -723,6 +725,7 @@ class Report:
     new_tests: List[str] = field(default_factory=list)
     pages: List[str] = field(default_factory=list)
     proof: List[str] = field(default_factory=list)  # the tests gate's faults, and the faults gate's entries
+    passing: List[str] = field(default_factory=list)  # the green gate's: the branch's tests that pass at the head
 
     def brief(self) -> "Report":
         """The report without the faults (the tests gate's, for the test-writer): the new tests, those that caught
@@ -733,6 +736,7 @@ class Report:
     def text(self) -> str:
         lines = [f"{'PASS' if not self.problems else 'FAIL'} {self.gate} gate"]
         lines += [f"  new test: {t}" for t in self.new_tests]
+        lines += [f"  passes: {t}" for t in self.passing]
         lines += [f"  page: {p}" for p in self.pages]
         lines += [f"  {p}" for p in self.proof]
         lines += [f"  problem: {p}" for p in self.problems]
@@ -952,6 +956,8 @@ class Gate:
             report.problems += [f"Rust: {name} fails" for name, outcome in sorted(results.items()) if outcome == "failed"]
             report.problems += judge_kept(listed, ignored, results)
             report.problems += problems
+            added = self._added_rust_tests(base, red)
+            report.passing += [name for name, outcome in sorted(results.items()) if outcome == "ok" and name.split("::")[-1] in added]
         for cmd in (["just", "format-check"], ["scripts/check-version.sh", "--unchanged", base]):
             code, out = self._tool(cmd, self.repo)
             if code != 0:
@@ -962,7 +968,17 @@ class Gate:
             self._prepare_browser()
             results = self._playwright(specs, listing=False)
             report.problems += [f"Playwright: {name} fails" for name, s in sorted(results.items()) if s in _FAILED]
+            report.passing += [name for name, s in sorted(results.items()) if s in _PASSED]
         return report
+
+    def _added_rust_tests(self, base: str, red: str) -> set:
+        """The names of the test functions the red commit has and the base has not, file by file."""
+        added = set()
+        for path in self._changed(base, red):
+            if path.endswith(".rs"):
+                before, after = ({name for name, _ in test_functions(self._show(rev, path) or "")} for rev in (base, red))
+                added |= after - before
+        return added
 
     def docs(self, base: str) -> Report:
         self._ready(database=False)
@@ -1461,7 +1477,7 @@ class Gate:
             report.problems.append(f"the new tests' binaries could not be built for the faults: {_last_error(out) if code else ', '.join(missing)}")
             return
         packages = sorted({binaries[t.split("::", 1)[0]].package for t in tests})
-        build = ["cargo", "test", "--no-run", "--message-format=json"] + [a for p in packages for a in ("-p", p)]
+        build = ["cargo", "test", "--no-run", "--message-format=json"] + [a for p in packages for a in ("-p", crate_spec(p, self.repo))]
         if "cityloom_server" in packages:
             build += ["--features", "cityloom_server/test-provider"]
         code, out = self.run(build, self.repo)

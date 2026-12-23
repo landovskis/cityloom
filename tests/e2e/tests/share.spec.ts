@@ -55,67 +55,66 @@ async function opened(browser: Parameters<typeof anotherBrowser>[0], baseURL: st
   return other;
 }
 
-test("a project shared by a signed-in person opens read-only, rules and all, for anyone with the link", async ({
-  page,
-  context,
-  baseURL,
-  browser,
-}) => {
-  await newAccount(page, context, baseURL!);
-  const streets = await design(page);
-  const link = await share(page);
-  await expect(page.locator(".record .form-field__hint").first()).toHaveText(/^Works until /);
-  // Copying puts the link on the clipboard and says so beside the button.
-  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
-  await page
-    .locator(".record")
-    .getByRole("button", { name: /^Copy link/ })
-    .click();
-  await expect(page.locator(".record .copy-button__outcome")).toHaveText("Link copied.");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+test(
+  "a project shared by a signed-in person opens read-only, rules and all, for anyone with the link",
+  { tag: "@smoke" },
+  async ({ page, context, baseURL, browser }) => {
+    await newAccount(page, context, baseURL!);
+    const streets = await design(page);
+    const link = await share(page);
+    await expect(page.locator(".record .form-field__hint").first()).toHaveText(/^Works until /);
+    // Copying puts the link on the clipboard and says so beside the button.
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page
+      .locator(".record")
+      .getByRole("button", { name: /^Copy link/ })
+      .click();
+    await expect(page.locator(".record .copy-button__outcome")).toHaveText("Link copied.");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
 
-  const other = await anotherBrowser(browser, baseURL!);
-  // The link's secret goes to the server in a header only: no address the page fetches holds it (the page's own
-  // address keeps it after `#`, which is never sent).
-  const token = link.split("#")[1];
-  const asked: { url: string; header?: string }[] = [];
-  other.page.on("request", (request) => {
-    if (request.resourceType() !== "document")
-      asked.push({ url: request.url(), header: request.headers()["share-token"] });
-  });
-  await other.page.goto(link);
-  await expect(other.page).toHaveURL(/\/map\.html\?project=s-[0-9a-f]{12}&view=1$/);
-  const copy = new URL(other.page.url()).searchParams.get("project")!;
-  expect(asked.filter((r) => r.url.includes(token))).toEqual([]);
-  expect(asked.filter((r) => r.header === token).map((r) => new URL(r.url).pathname)).toEqual(["/api/share"]);
-  await expect(other.page.locator("#read-only-tag")).toBeVisible();
-  // the edited street and the area rule are there
-  expect(
-    await other.page.evaluate((id) => JSON.parse(localStorage.getItem(`cityloom-edits@${id}`)!).streets, copy),
-  ).toEqual(streets);
-  if ((await other.page.locator("#notes-toggle").getAttribute("aria-expanded")) === "false")
-    await other.page.locator("#notes-toggle").click();
-  await other.page.locator("#map-go-areas").click();
-  await expect(other.page.locator("#areas")).toContainText("Shared zone");
-  await expect(other.page.locator("#declare-area")).toHaveCount(0);
-  // a street opens read-only, and its edits are refused
-  const href = (await placesOnMap(other.page)).streets[0];
-  await other.page.goto(`/${href}&project=${copy}&view=1`);
-  await expect(other.page.locator("#read-only-tag")).toBeVisible();
-  await expect(other.page.locator("#tb-changes")).toHaveText("1");
-  await other.page.locator("#wrap").focus();
-  await other.page.keyboard.press("ArrowRight");
-  await other.page.keyboard.press("+");
-  await expect(live(other.page)).toHaveText(REFUSED);
-  // even without `view=1` in its address the copy is only looked at
-  await other.page.goto(`/${href}&project=${copy}`);
-  await expect(other.page.locator("#read-only-tag")).toBeVisible();
-  // no new project is listed as the person's own
-  await other.page.goto("/index.html");
-  await expect(other.page.locator(".record")).toHaveCount(1);
-  await expect(other.page.locator(".record")).toContainText("First project");
-  await other.context.close();
-});
+    const other = await anotherBrowser(browser, baseURL!);
+    // The link's secret goes to the server in a header only: no address the page fetches holds it (the page's own
+    // address keeps it after `#`, which is never sent).
+    const token = link.split("#")[1];
+    const asked: { url: string; header?: string }[] = [];
+    other.page.on("request", (request) => {
+      if (request.resourceType() !== "document")
+        asked.push({ url: request.url(), header: request.headers()["share-token"] });
+    });
+    await other.page.goto(link);
+    await expect(other.page).toHaveURL(/\/map\.html\?project=s-[0-9a-f]{12}&view=1$/);
+    const copy = new URL(other.page.url()).searchParams.get("project")!;
+    expect(asked.filter((r) => r.url.includes(token))).toEqual([]);
+    expect(asked.filter((r) => r.header === token).map((r) => new URL(r.url).pathname)).toEqual(["/api/share"]);
+    await expect(other.page.locator("#read-only-tag")).toBeVisible();
+    // the edited street and the area rule are there
+    expect(
+      await other.page.evaluate((id) => JSON.parse(localStorage.getItem(`cityloom-edits@${id}`)!).streets, copy),
+    ).toEqual(streets);
+    if ((await other.page.locator("#notes-toggle").getAttribute("aria-expanded")) === "false")
+      await other.page.locator("#notes-toggle").click();
+    await other.page.locator("#map-go-areas").click();
+    await expect(other.page.locator("#areas")).toContainText("Shared zone");
+    await expect(other.page.locator("#declare-area")).toHaveCount(0);
+    // a street opens read-only, and its edits are refused
+    const href = (await placesOnMap(other.page)).streets[0];
+    await other.page.goto(`/${href}&project=${copy}&view=1`);
+    await expect(other.page.locator("#read-only-tag")).toBeVisible();
+    await expect(other.page.locator("#tb-changes")).toHaveText("1");
+    await other.page.locator("#wrap").focus();
+    await other.page.keyboard.press("ArrowRight");
+    await other.page.keyboard.press("+");
+    await expect(live(other.page)).toHaveText(REFUSED);
+    // even without `view=1` in its address the copy is only looked at
+    await other.page.goto(`/${href}&project=${copy}`);
+    await expect(other.page.locator("#read-only-tag")).toBeVisible();
+    // no new project is listed as the person's own
+    await other.page.goto("/index.html");
+    await expect(other.page.locator(".record")).toHaveCount(1);
+    await expect(other.page.locator(".record")).toContainText("First project");
+    await other.context.close();
+  },
+);
 
 test("a shared design is forked by keyboard into a project of one's own, whose edits leave the shared copy as it was", async ({
   page,

@@ -75,25 +75,24 @@ async function secondDevice(browser: Parameters<typeof anotherBrowser>[0], baseU
 /** The tab shows again. */
 const shown = (page: Page) => page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
 
-test("an edit on one device appears on another when its tab is shown again", async ({
-  page,
-  context,
-  browser,
-  baseURL,
-}) => {
-  test.slow(); // two browser contexts on a shared server: 18-25 s under parallel load, against a 30 s timeout
-  const sub = await storingAccount(page, context, baseURL!);
-  const phone = await secondDevice(browser, baseURL!, sub);
-  const href = await openStreet(page, 0);
-  await phone.page.goto("/" + href);
-  await widen(page);
-  await expect.poll(async () => await serverKinds(context)).toEqual(["project", "street"]);
-  expect(await editedStreets(phone.page)).toEqual([]);
-  await shown(phone.page);
-  await expect(live(phone.page)).toHaveText("Updated from another device.");
-  expect(await editedStreets(phone.page)).toEqual(await editedStreets(page));
-  await phone.context.close();
-});
+test(
+  "an edit on one device appears on another when its tab is shown again",
+  { tag: "@smoke" },
+  async ({ page, context, browser, baseURL }) => {
+    test.slow(); // two browser contexts on a shared server: 18-25 s under parallel load, against a 30 s timeout
+    const sub = await storingAccount(page, context, baseURL!);
+    const phone = await secondDevice(browser, baseURL!, sub);
+    const href = await openStreet(page, 0);
+    await phone.page.goto("/" + href);
+    await widen(page);
+    await expect.poll(async () => await serverKinds(context)).toEqual(["project", "street"]);
+    expect(await editedStreets(phone.page)).toEqual([]);
+    await shown(phone.page);
+    await expect(live(phone.page)).toHaveText("Updated from another device.");
+    expect(await editedStreets(phone.page)).toEqual(await editedStreets(page));
+    await phone.context.close();
+  },
+);
 
 test("an edit made offline is sent when the network returns, and the menu says so", async ({
   page,

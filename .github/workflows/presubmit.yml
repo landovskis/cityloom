@@ -32,27 +32,29 @@ env:
   # Turns off the Rust image's sccache (landovskis/build's rust image): CI keeps its cargo output with rust-cache.
   RUSTC_WRAPPER: ""
 
+# The Rust caches are only restored here (`save-if: false`): postsubmit.yml saves each of them on main. Saving one takes a job
+# up to two minutes, and the caches of pull requests would push main's out of the 10 GB the repository has.
+
 # Actions are pinned to a commit; Dependabot proposes the updates.
 jobs:
   # What the change touches decides what runs (scripts/ci/ci_changes.py, rules in scripts/ci/spec-map.json): a pull
-  # request runs the Rust tests of the crates it touches and of their dependents (rust_args) and only the browser specs its files can affect, in the tiers that own them
-  # (tests/e2e/tiers.json: UI and integration; the E2E tier runs only in postsubmit.yml, on every spec of main).
+  # request runs the Rust tests of the crates it touches and of their dependents (rust_parts) and, by the browser specs its files can affect, the tiers that own
+  # them (tests/e2e/tiers.json): the smoke tests of the UI and integration tiers. postsubmit.yml runs
+  # every spec of the three tiers on main.
   changes:
     name: Changes
     runs-on: ubuntu-26.04
     timeout-minutes: 5
     outputs:
       rust: ${{ steps.select.outputs.rust }}
-      rust_args: ${{ steps.select.outputs.rust_args }}
+      rust_parts: ${{ steps.select.outputs.rust_parts }}
       wasm: ${{ steps.select.outputs.wasm }}
       wasm_args: ${{ steps.select.outputs.wasm_args }}
       server_release: ${{ steps.select.outputs.server_release }}
       version: ${{ steps.select.outputs.version }}
       browser: ${{ steps.select.outputs.browser }}
       ui: ${{ steps.select.outputs.ui }}
-      ui_specs: ${{ steps.select.outputs.ui_specs }}
       integration: ${{ steps.select.outputs.integration }}
-      integration_specs: ${{ steps.select.outputs.integration_specs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,7 +92,7 @@ jobs:
         working-directory: tests/e2e
       - run: just format-check
 
-  # The crates the change touches and the crates that depend on them (`rust_args`; every crate when something they all read
+  # The crates the change touches and the crates that depend on them (`rust_parts`; every crate when something they all read
   # changed, such as web/ or Cargo.lock).
   test:
     name: Unit tests
@@ -102,12 +104,21 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # From inside the container the service is reached by its name.
+    # The editor's tests take as long as every other crate's, so they are a part of their own. `erase_components` has Leptos
+    # box its views, which compiles the editor's tests in a third of the time; the site is built without it. The cache is
+    # found by the job, the part and RUSTFLAGS, so presubmit.yml and postsubmit.yml keep the three the same.
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.changes.outputs.rust_parts) }}
+    # From inside the container the service is reached by its name. Only the others' part has it: the editor's tests use no
+    # database, and an empty image starts no service (`just test-host` asks for the variable all the same).
     env:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
+      RUSTFLAGS: -D warnings --cfg erase_components
     services:
       postgres:
-        image: postgres:18
+        image: ${{ matrix.part.name == 'others' && 'postgres:18' || '' }}
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: cityloom
@@ -121,9 +132,12 @@ jobs:
       # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+          key: ${{ matrix.part.name }}
       - run: just test-host $CRATES
         env:
-          CRATES: ${{ needs.changes.outputs.rust_args }}
+          CRATES: ${{ matrix.part.args }}
 
   # A type-check of the code only the wasm32 target compiles, beside the host tests (`just test` runs both in turn).
   wasm:
@@ -144,6 +158,8 @@ jobs:
       # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
       - run: just test-wasm $CRATES
         env:
           CRATES: ${{ needs.changes.outputs.wasm_args }}
@@ -166,6 +182,8 @@ jobs:
       # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
       - run: just check-no-fake
       # A positive control: the check must fail on a build with the fake provider, or its markers have drifted. The image
       # builds into its own CARGO_TARGET_DIR, so target-dir.sh says where the binary is.
@@ -184,13 +202,19 @@ jobs:
     needs: [changes, images]
     if: needs.changes.outputs.browser == 'true'
     runs-on: ubuntu-26.04
-    # Rust and Node: `just build` compresses what it built (scripts/precompress.mjs).
+    # Rust and Node: the map's libraries come from npm.
     container:
       image: ${{ needs.images.outputs.registry }}cityloom-e2e:${{ needs.images.outputs.tag }}
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 30
+    # The browser tests wait for this job, so it leaves out what only the released site needs, about a third of its time:
+    # link-time optimisation and the smallest compressed copies (`just build` is scripts/build.sh and then
+    # scripts/precompress.mjs at its best level).
+    # postsubmit.yml builds and tests the site as it is deployed, and its presubmit-cache job saves the cache for these settings.
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -198,10 +222,14 @@ jobs:
       # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+          shared-key: presubmit-browser-build
 
       # wasm-bindgen-cli, at the version the editor pins, is in the image.
       - run: npm ci
-      - run: just build
+      - run: ./scripts/build.sh
+      - run: node scripts/precompress.mjs --quick web/pkg web/vendor
       # The server the tiers start, copied to target/e2e (scripts/pin-server.sh).
       - run: just server
       # The OSM fixtures as network tiles (tests/e2e/fixtures/generated), which every tier serves or packs: made here, where
@@ -218,7 +246,8 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  # UI tier (tests/e2e/tiers.json): one page, the network stubbed, the static server only. No database, no archive.
+  # The UI tier's smoke tests (those tagged `@smoke`): presubmit is kept under 5 minutes, and the whole tier takes 50 minutes of
+  # test time, which postsubmit.yml runs before the deploy. One page, the network stubbed, the static server only.
   ui:
     name: UI tests
     needs: [changes, images, build]
@@ -233,17 +262,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: ./.github/actions/browser-tests
-      # The specs the change's files can affect (`ui_specs`, empty for every one of the tier), shared out over the runners.
-      - run: npx playwright test --project=ui $SPECS --shard=${{ matrix.shard }}/6
+      - run: npx playwright test --project=ui --grep @smoke --shard=${{ matrix.shard }}/2
         working-directory: tests/e2e
-        env:
-          SPECS: ${{ needs.changes.outputs.ui_specs }}
       - name: Keep the report and traces of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -255,7 +281,7 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # Integration tier: the real server and a Postgres (sign-in, the account, the sync).
+  # The integration tier's smoke tests, as for the UI tier: the real server and a Postgres (sign-in, sharing, the sync).
   integration:
     name: Integration tests
     needs: [changes, images, build]
@@ -283,10 +309,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/browser-tests
-      - run: npx playwright test --project=integration $SPECS
+      - run: npx playwright test --project=integration --grep @smoke
         working-directory: tests/e2e
-        env:
-          SPECS: ${{ needs.changes.outputs.integration_specs }}
       - name: Keep the report and traces of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

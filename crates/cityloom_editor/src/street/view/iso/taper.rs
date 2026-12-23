@@ -2,10 +2,11 @@
 //! at the end of the run away from the seam, to the other zone's, at the seam. Pure; it only decides across
 //! positions, and `raised` and `paint` draw them.
 //!
-//! The taper fills the whole run, whatever the transition's true length (schematic; the label gives the length).
+//! The taper fills the whole run. In the 2.5D that is whatever the transition's true length (schematic; the label gives
+//! the length); in the eye-level view the run is as long as the transition.
 
 use crate::shared::catalogue::is_roadway;
-use crate::street::model::{Change, SegView, Taper};
+use crate::street::model::{Change, SegView};
 
 use super::projection::Reach;
 
@@ -48,15 +49,15 @@ impl Draw {
     /// The taper of a run whose seam is at its far end (`seam_far`) or near end. Only roadway pieces whose place
     /// differs on the two sides taper: a piece the other zone lacks closes to a point at the seam, a piece the host
     /// lacks opens from a point at the far end.
-    pub fn new(taper: &Taper, seam_far: bool) -> Draw {
+    pub fn new(changes: &[Change], seam_far: bool) -> Draw {
         let mut entries = Vec::new();
-        for (i, c) in taper.changes.iter().enumerate() {
+        for (i, c) in changes.iter().enumerate() {
             if !is_roadway(c.kind) || c.before == c.after {
                 continue;
             }
             let (Some(away), Some(seam)) = (
-                c.before.map(f).or_else(|| anchor(&taper.changes, i, |c| c.before).map(|x| (x, x))),
-                c.after.map(f).or_else(|| anchor(&taper.changes, i, |c| c.after).map(|x| (x, x))),
+                c.before.map(f).or_else(|| anchor(changes, i, |c| c.before).map(|x| (x, x))),
+                c.after.map(f).or_else(|| anchor(changes, i, |c| c.after).map(|x| (x, x))),
             ) else {
                 continue;
             };
@@ -106,6 +107,7 @@ impl Draw {
 mod tests {
     use super::*;
     use crate::shared::catalogue::kind_index;
+    use crate::street::model::Taper;
 
     fn change(id: &str, before: Option<(i32, i32)>, after: Option<(i32, i32)>) -> Change {
         Change { kind: kind_index(id).unwrap(), before, after }
@@ -125,7 +127,7 @@ mod tests {
             change("travel", None, Some((5500, 9000))),
             change("sidewalk", Some((5500, 7500)), Some((9000, 11_000))),
         ]);
-        let d = Draw::new(&t, true);
+        let d = Draw::new(&t.changes, true);
         assert_eq!(d.entries.len(), 1, "the unchanged lane does not taper, and the shifted sidewalk is not roadway");
         let (kind, shape) = d.slivers().next().unwrap();
         assert_eq!(kind, kind_index("travel").unwrap());
@@ -143,7 +145,7 @@ mod tests {
             change("bike", Some((3500, 5000)), None),
             change("sidewalk", Some((5000, 7000)), Some((3500, 5500))),
         ]);
-        let d = Draw::new(&t, false);
+        let d = Draw::new(&t.changes, false);
         let mut s = crate::street::model::Editor::new(0).view().segments.into_iter().next().unwrap();
         (s.kind, s.base_kind, s.x_mm, s.width_mm) = (kind_index("bike").unwrap(), kind_index("bike").unwrap(), 3500, 1500);
         let shape = d.shape_of(&s).expect("the host's bike lane tapers");
@@ -160,7 +162,7 @@ mod tests {
     #[test]
     fn a_piece_is_found_by_its_own_kind_whatever_the_clock_shows() {
         let t = taper(vec![change("parking", Some((0, 2400)), Some((0, 3000))), change("travel", Some((2400, 5700)), Some((3000, 6300)))]);
-        let d = Draw::new(&t, true);
+        let d = Draw::new(&t.changes, true);
         let mut s = crate::street::model::Editor::new(0).view().segments.into_iter().next().unwrap();
         // a parking lane shown as a bus lane in its morning window
         (s.kind, s.base_kind, s.x_mm, s.width_mm) = (kind_index("bus").unwrap(), kind_index("parking").unwrap(), 0, 2400);

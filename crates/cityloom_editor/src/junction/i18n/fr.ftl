@@ -185,7 +185,7 @@ jn-check-signal-bad = { $n ->
 }
 
 jn-check-turbo-square = Les rues abordent l’anneau d’équerre
-jn-check-turbo-square-ok = Chaque rue aborde l’anneau à moins de 10° de l’équerre
+jn-check-turbo-square-ok = Chaque rue aborde l’anneau à moins de { $degrees }° de l’équerre
 jn-check-turbo-square-bad = { $arm } s’écarte de { $degrees }° de l’équerre.
 
 ## Ce qui est dit après une modification
@@ -1135,3 +1135,31 @@ claim-corners = { $count ->
    *[other] { $count } coins resserrés
 } : virage le plus rapide { $before } avant, { $after } après.
 claim-control = Contrôle : { $before } avant, { $after } après.
+
+# The eye-level view of the junction (CLM-118): what a person on one of its corners sees across a crossing.
+eye-jn-title = La jonction vue d’un coin
+eye-jn-corner = Debout au coin
+eye-jn-corner-name = entre { $a } et { $b }
+eye-jn-across = Regard vers l’autre côté de
+eye-jn-none = Cette jonction n’a aucun passage pour piétons à regarder.
+eye-jn-label = { $design }, la jonction vue du coin { $corner }, en regardant de l’autre côté de { $street }.
+eye-jn-crossing = { $stages ->
+    [one] Le passage pour piétons de { $street } fait { $length } de long.
+   *[other] Le passage pour piétons de { $street } fait { $length } de long, en { $stages } parties séparées par un îlot; la plus longue fait { $stage }.
+}
+eye-jn-crossing-continuous = Le trottoir se poursuit à travers { $street } sur { $length }, et les véhicules montent dessus.
+eye-jn-no-crossing = Aucun passage pour piétons sur { $street } ici.
+eye-jn-piece = { $kind }, { $width }
+eye-jn-pieces = De ce côté à l’autre : { $pieces }.
+eye-jn-control = { $control } : { $role }.
+eye-jn-role-signal = la circulation de cette rue doit attendre le feu
+eye-jn-role-stop = la circulation de cette rue a un panneau d’arrêt
+eye-jn-role-yield = la circulation de cette rue doit céder le passage
+eye-jn-role-free = la circulation de cette rue n’a pas à s’arrêter
+eye-jn-role-none = aucune circulation n’arrive de cette rue
+eye-jn-protected = Un îlot à ce coin éloigne de la piste cyclable les véhicules qui tournent.
+eye-jn-raised = Toute la jonction est surélevée à la hauteur du trottoir.
+eye-jn-bulb-here = Le trottoir avance sur le stationnement de ce côté : le passage commence plus loin.
+eye-jn-bulb-there = Le trottoir avance sur le stationnement de l’autre côté : le passage finit plus tôt.
+eye-jn-bike-box = Un sas cyclable précède la ligne où la circulation s’arrête.
+eye-jn-stop = Arrêt d’autobus sur cette rue ({ $kind }), à { $length } du milieu de la jonction.

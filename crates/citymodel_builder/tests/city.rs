@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use cityloom_model::{Frame, NetworkTile};
 use citymodel_builder::archive::read_index;
 use citymodel_builder::city::{self, City};
+use citymodel_builder::commands::{self, PackArgs};
 use citymodel_builder::metro_index::{Grid, index_json, short_checksum};
 use citymodel_builder::prepare::{self, PrepareArgs, PrepareJob};
 use citymodel_builder::tiles::{self, Margin, TilesJob};
@@ -96,6 +97,7 @@ fn montreals_config_is_its_numbers_bit_for_bit() {
     let (g, m) = (city.grid, city.margin);
     assert_eq!(bits([g.west, g.south, g.tile_width, g.tile_height, m.lon, m.lat]), bits([-74.4, 45.2, 0.0257, 0.018, 0.0064, 0.0045]));
     assert_eq!((g.columns, g.rows), (51, 34));
+    assert_eq!(city.tiles, "metro");
     let grid = g.grid();
     assert_eq!(bits([grid.lon0, grid.lat0, grid.dlon, grid.dlat, 0.0, 0.0]), bits([-74.4, 45.2, 0.0257, 0.018, 0.0, 0.0]));
     assert_eq!((grid.nx, grid.ny), (51, 34));
@@ -512,7 +514,7 @@ fn two_cities_have_their_own_extract_work_folder_and_archive() {
         assert_eq!(job.extract, root.join(format!("data/{id}-latest.osm.pbf")));
         assert_eq!(job.work, root.join(format!("data/metro-work/{id}")));
         assert_eq!(job.archive, root.join(format!("data/{id}.citymodel")));
-        assert_eq!((&job.metro, &job.root), (&root.join("web/data/metro"), &root.to_path_buf()));
+        assert_eq!((&job.metro, &job.root), (&root.join(format!("web/data/metro-{id}")), &root.to_path_buf()));
         assert_eq!((job.osmium.as_str(), job.refresh), ("osmium", false));
         let city: &City = &job.city;
         assert_eq!(city.extract_name(), format!("{id}-latest.osm.pbf"));
@@ -633,6 +635,51 @@ fn the_extract_option_replaces_the_citys_extract() {
     assert_eq!((job.work, job.archive), (root.join("data/metro-work/testville"), root.join("data/testville.citymodel")));
     assert_eq!((job.city.id.as_str(), job.refresh), ("testville", true));
     assert_eq!(given("/x/kept.osm.pbf").extract, PathBuf::from("/x/kept.osm.pbf"));
+}
+
+// ---- the tiles' folder ----
+
+/// Testville's config with `tiles = "<folder>"`.
+fn in_folder(folder: &str) -> String {
+    with("id", &format!("id = \"testville\"\ntiles = \"{folder}\""))
+}
+
+#[test]
+fn each_city_writes_its_own_tiles() {
+    let dir = two_cities();
+    let root = dir.path();
+    write_city(root, "testville", TESTVILLE);
+    for (id, folder) in [("alpha", "metro-alpha"), ("beta", "metro-beta"), ("testville", "metro")] {
+        let metro = root.join("web/data").join(folder);
+        assert_eq!(loaded(root, id).metro, metro);
+        assert_eq!(commands::tiles_run(root, id, None, None, None).map(|run| run.out), Ok(metro.clone()));
+        let pack = PackArgs { city: Some(id.into()), area: None, out: None, metro: None, source: None, source_time: 0, created: None };
+        assert_eq!(commands::pack_job(root, pack).map(|job| job.metro), Ok(metro));
+    }
+}
+
+#[test]
+fn a_tiles_folder_is_metro_or_metro_and_the_id() {
+    accepted(&in_folder("metro"));
+    accepted(&in_folder("metro-testville"));
+    for folder in ["", "/metro", "..", "../metro", "metro/", "metro/testville", "metro-other", "metro-", "METRO"] {
+        refused(&in_folder(folder), "tiles");
+    }
+}
+
+#[test]
+fn two_cities_with_one_tiles_folder_are_refused() {
+    let dir = two_cities();
+    let root = dir.path();
+    let path = |id: &str| root.join(format!("cities/{id}.toml")).display().to_string();
+    for id in ["alpha", "beta"] {
+        write_city(root, id, &TESTVILLE.replace("testville", id));
+    }
+    for (id, other) in [("alpha", "beta"), ("beta", "alpha")] {
+        let error = job(root, id).err().unwrap_or_else(|| panic!("{id} would overwrite {other}'s tiles"));
+        assert!(error.starts_with(&format!("{}: tiles: ", path(id))), "{error}");
+        assert!(error.contains(&path(other)), "{error}");
+    }
 }
 
 // ---- no city in the source ----

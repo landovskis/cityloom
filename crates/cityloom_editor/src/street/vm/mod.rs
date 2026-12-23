@@ -5,6 +5,7 @@
 pub mod add_menu;
 pub mod claims;
 pub mod compare;
+pub mod eye;
 pub mod impact;
 pub mod keys;
 pub mod level;
@@ -118,6 +119,8 @@ pub struct StreetVm {
     /// The street as imported, worked out once when the page opened: the Before its claims are made against. None for a
     /// street that is not of the city, which offers no claim.
     today: Option<(View, Street)>,
+    /// The same street to look at from the sidewalk, which follows the time of day the page shows (`eye`).
+    today_editor: Option<Editor>,
     /// The headline claims chosen for the design shown, as the city keeps them (`shared::claims_page`).
     claims: crate::shared::claims_page::ClaimsState,
     me: Weak<StreetVm>,
@@ -156,7 +159,8 @@ impl StreetVm {
             scenarios.list(b.scenarios());
         }
         let goal = crate::shared::goals::GoalChoice::new(ports.storage.clone());
-        let today = binding.as_ref().and_then(|b| b.street_editor_today()).map(|e| (e.view(), e.snapshot()));
+        let today_editor = binding.as_ref().and_then(|b| b.street_editor_today());
+        let today = today_editor.as_ref().map(|e| (e.view(), e.snapshot()));
         let vm = Rc::new_cyclic(|me: &std::rc::Weak<StreetVm>| {
             let keeper = binding.is_some().then(|| {
                 let (keep, told) = (me.clone(), me.clone());
@@ -197,6 +201,7 @@ impl StreetVm {
                 offers_scenarios,
                 source_ways: RefCell::new(None),
                 today,
+                today_editor,
                 claims: Default::default(),
                 me: me.clone(),
             }

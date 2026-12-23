@@ -232,7 +232,9 @@ class Crates(unittest.TestCase):
     def test_the_dependents_are_read_from_the_manifests(self):
         d = ci_changes.crate_dependents()
         self.assertEqual(
-            d["cityloom_model"], {"cityloom_editor", "citymodel_builder"}, "the crates that name it as a path dependency"
+            d["cityloom_model"],
+            {"cityloom_editor", "cityloom_server", "citymodel_builder"},
+            "the crates that name it as a path dependency",
         )
         self.assertEqual(d["cityloom_server"], set(), "nothing depends on the server")
         self.assertIn("cityloom_report_pdf", d["cityloom_report"])
@@ -251,20 +253,61 @@ class Crates(unittest.TestCase):
     def test_the_server_alone_runs_alone(self):
         s = pick("crates/cityloom_server/src/app.rs")
         self.assertEqual(s.crates, ["cityloom_server"])
-        self.assertEqual(s.rust_args, "-p cityloom_server")
+        self.assertEqual(s.rust_parts, [{"name": "others", "args": "-p cityloom_server"}])
         self.assertTrue(s.server_release)
         self.assertFalse(s.wasm, "the server is not built for the browser")
         self.assertEqual(s.wasm_args, "")
+
+    # The editor's tests take as long as all the others, so they are a part of their own.
+    EVERY_CRATE = [{"name": "editor", "args": "-p cityloom_editor"}, {"name": "others", "args": "--workspace --exclude cityloom_editor"}]
+
+    def test_the_parts_hold_each_selected_crate_once(self):
+        s = pick("crates/cityloom_report/src/lib.rs")
+        self.assertEqual([p["name"] for p in s.rust_parts], ["editor", "others"])
+        named = " ".join(p["args"] for p in s.rust_parts).replace("-p ", "").split()
+        self.assertEqual(sorted(named), s.crates)
+        self.assertEqual(s.rust_parts[0]["args"], "-p cityloom_editor")
+
+    def test_no_crate_is_no_part(self):
+        self.assertEqual(pick("tests/e2e/tests/street.spec.ts").rust_parts, [])
+        self.assertEqual(pick("website/docs/a.md").rust_parts, [])
+
+    def test_cargo_is_told_which_of_two_crates_of_one_name(self):
+        # The design system has a crate called cityloom_ui too, and `cargo test -p cityloom_ui` is then an error.
+        s = pick("crates/cityloom_ui/src/radio.rs")
+        self.assertIn("cityloom_ui", s.crates)
+        for args in (s.rust_parts[-1]["args"], s.wasm_args):
+            self.assertRegex(args, r"-p cityloom_ui@\d+\.\d+\.\d+( |$)")
+
+    def test_every_crate_is_named_so_that_the_lock_has_one(self):
+        lock = re.findall(r'(?m)^name = "(.+)"\nversion = "(.+)"$', (ROOT / "Cargo.lock").read_text(encoding="utf-8"))
+        for crate in ci_changes.crate_dependents():
+            with self.subTest(crate):
+                name, _, version = ci_changes.crate_spec(crate).partition("@")
+                self.assertEqual(len([1 for n, v in lock if n == name and version in ("", v)]), 1)
+
+    def test_a_crate_is_named_with_its_version_only_when_it_has_to_be(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(ci_changes.crate_spec("a", root), "a", "nothing to read")
+            (root / "crates" / "a").mkdir(parents=True)
+            (root / "crates" / "a" / "Cargo.toml").write_text('[package]\nname = "a"\nversion = "1.2.3"\n', encoding="utf-8")
+            one = '[[package]]\nname = "a"\nversion = "1.2.3"\n\n[[package]]\nname = "ab"\nversion = "1.0.0"\n'
+            (root / "Cargo.lock").write_text(one, encoding="utf-8")
+            self.assertEqual(ci_changes.crate_spec("a", root), "a")
+            (root / "Cargo.lock").write_text(one + '\n[[package]]\nname = "a"\nversion = "4.0.0"\n', encoding="utf-8")
+            self.assertEqual(ci_changes.crate_spec("a", root), "a@1.2.3")
 
     def test_the_wasm_check_leaves_out_what_the_browser_does_not_load(self):
         s = pick("crates/cityloom_report/src/lib.rs")
         self.assertEqual(s.wasm_args, "-p cityloom_editor -p cityloom_report -p cityloom_report_pdf")
         self.assertTrue(s.wasm)
 
-    def test_a_citys_config_runs_every_crate_and_no_browser_spec(self):
-        # The builder's tests load every file of cities/; the specs' road data is the e2e fixtures', not a city's.
-        files = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "cities").glob("*.toml"))
+    def test_a_citys_or_regions_config_runs_every_crate_and_no_browser_spec(self):
+        # The builder's tests load every file of cities/ and regions/; the specs' road data is the e2e fixtures', not theirs.
+        files = sorted(p.relative_to(ROOT).as_posix() for folder in ("cities", "regions") for p in (ROOT / folder).glob("*.toml"))
         self.assertIn("cities/montreal.toml", files, "cities/ has no config of Montréal")
+        self.assertIn("regions/quebec.toml", files, "regions/ has no config of Quebec")
         for f in files:
             with self.subTest(f):
                 s = pick(f)
@@ -296,7 +339,7 @@ class Crates(unittest.TestCase):
             with self.subTest(f):
                 s = pick(f)
                 self.assertIsNone(s.crates)
-                self.assertEqual((s.rust_args, s.wasm_args), ("", ""))
+                self.assertEqual((s.rust_parts, s.wasm_args), (self.EVERY_CRATE, ""))
                 self.assertTrue(s.rust and s.wasm and s.server_release)
 
     def test_a_file_among_changed_crates_does_not_narrow_a_wider_change(self):
@@ -318,9 +361,10 @@ class Crates(unittest.TestCase):
         self.assertLessEqual(set(ci_changes.NOT_WASM), crates)
 
     def test_the_server_feature_is_only_asked_when_the_server_is_tested(self):
-        # `cargo test -p other --features cityloom_server/test-provider` is an error: the recipe adds it for the server alone.
+        # `cargo test -p other --features cityloom_server/test-provider` is an error: the recipe adds it when it is given the
+        # server, by name or in the workspace.
         just = (ROOT / "justfile").read_text(encoding="utf-8")
-        self.assertRegex(just, r'\*"-p cityloom_server "\*\) exec cargo test \{\{crates\}\} --features cityloom_server/test-provider')
+        self.assertRegex(just, r'\*"-p cityloom_server "\* \| \*" --workspace "\*\) exec cargo test \{\{crates\}\} --features cityloom_server/test-provider')
         self.assertRegex(just, r"\*\) exec cargo test \{\{crates\}\} ;;")
 
 
@@ -517,6 +561,73 @@ class Coverage(unittest.TestCase):
                         self.assertEqual(sorted(paths or []), docs, f"{workflow} {event}")
 
 
+def use_paths(tree: str, head: tuple[str, ...] = ()):
+    """Every path a `use` tree names, `{...}` groups taken apart; a name given with `as` ends in "as"."""
+    tree = tree.strip()
+    brace = tree.find("{")
+    if brace < 0:
+        path, *alias = re.split(r"\s+as\s+", tree)
+        yield head + tuple(part.strip() for part in path.split("::") if part.strip()) + (("as",) if alias else ())
+        return
+    head += tuple(part.strip() for part in tree[:brace].split("::") if part.strip())
+    depth, part = 0, ""
+    for c in tree[brace + 1 : tree.rindex("}")] + ",":
+        depth += {"{": 1, "}": -1}.get(c, 0)
+        if c != "," or depth:
+            part += c
+        else:
+            if part.strip():
+                yield from use_paths(part, head)
+            part = ""
+
+
+def unhashed(sources: list[str]) -> list[str]:
+    """What the sources of the places (places.rs, region.rs) use that neither their cache key covers nor is known to
+    decide no place: each line starts with its name. The sources are modules at the top of the crate, so `super::` is
+    `crate::` there; their tests, at the end, and their comments are left out."""
+    used: dict[str, set[str]] = {}  # by module of the crate, what is taken from it
+    model: set[str] = set()
+    for source in sources:
+        text = re.sub(r"(?m)//.*$", "", re.split(r"#\[cfg\(test\)\]\s*mod ", source)[0])
+        uses = r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);"
+        rest = re.sub(uses, "", text)
+        paths = [path for tree in re.findall(uses, text) for path in use_paths(tree)]
+        paths += [tuple(path.split("::")) for path in re.findall(r"\b(?:crate|super|cityloom_model)::\w+(?:::\w+)*", rest)]
+        # `importer::{self}` imports the module by its name, so `self` goes before the names are looked for.
+        paths = [path[:1] + tuple(name for name in path[1:] if name != "self") for path in paths]
+        # A module imported by its name is used through it: `use crate::commands;`, then `commands::now()`.
+        for module in [path[1] for path in paths if len(path) == 2 and path[0] in ("crate", "super")]:
+            paths += [("crate", module, item) for item in re.findall(rf"(?<![\w:]){module}::(\w+|\*)", rest)]
+        for path in paths:
+            root, names = path[0], path[1:]
+            if root == "cityloom_model":
+                model.update(names[:1])
+            elif root in ("crate", "super") and names:
+                used.setdefault(names[0], set()).update(names[1:2])
+        # A module of its own would be a file that the key does not name.
+        for child in re.findall(r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", text):
+            used.setdefault(child, set())
+    hashed = {"places", "tiles", "importer", "replication"}
+    decides_no_place = {
+        "archive",  # checks the region's id
+        "city",  # reads cities/*.toml, which the key hashes
+        "commands",  # the repository's root and absolute paths: where files are, nothing that is written in them
+        "metro_index",  # the shape of a grid; cities/*.toml gives its numbers
+        "prepare",  # downloads the extract
+        "progress",  # the display
+    }
+    new = [name for name in used if name not in hashed | decides_no_place]
+    # Of the importer only its mod.rs is hashed: what is taken from it is defined there, not in another of its files.
+    importer = (ROOT / "crates" / "citymodel_builder" / "src" / "importer" / "mod.rs").read_text(encoding="utf-8")
+    definition = r"(?m)^(?:pub(?:\([^)]*\))?\s+)?(?:const|static|fn|struct|enum|type|trait)\s+{}\b"
+    new += [f"importer::{item}" for item in used.get("importer", ()) if not re.search(definition.format(re.escape(item)), importer)]
+    new += [f"commands::{item}" for item in used.get("commands", set()) - {"repo_root", "absolute"}]
+    # Road is hashed (road.rs); Frame is four numbers.
+    new += [f"cityloom_model::{item}" for item in model - {"Frame", "Road"}]
+    return [f"{name} is new: put its file in the places' cache key (postsubmit.yml), or list it in unhashed() with why it decides no place"
+            for name in sorted(new)]
+
+
 class Pipelines(unittest.TestCase):
     """CI is two workflows: presubmit.yml checks a pull request, postsubmit.yml checks main and deploys it."""
 
@@ -598,7 +709,8 @@ class Pipelines(unittest.TestCase):
         self.assertRegex(jobs["deploy"], r"needs: deploy-build\n")
         # A job-level condition such as always() would run the upload past a failed or skipped build.
         self.assertNotRegex(jobs["deploy"], r"(?m)^    if:")
-        checks = set(jobs) - {"ci", "deploy-build", "deploy"}
+        # The job that fills presubmit's cache checks nothing, so the deploy does not wait for it.
+        checks = set(jobs) - {"ci", "deploy-build", "deploy", "presubmit-cache"}
         needed = re.search(r"needs: \[([^\]]*)\]", jobs["ci"])
         self.assertIsNotNone(needed)
         self.assertEqual(checks, {n.strip() for n in needed.group(1).split(",")})
@@ -677,6 +789,7 @@ class Pipelines(unittest.TestCase):
         self.assertEqual(
             re.findall(r"run: (.*)", upload),
             [
+                'scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"',
                 "npm install --global @railway/cli@${{ env.RAILWAY_CLI_VERSION }}",
                 'scripts/deploy-upload.sh "$RUNNER_TEMP/deploy-stage"',
             ],
@@ -715,23 +828,36 @@ class Pipelines(unittest.TestCase):
         self.assertIn("version", self.jobs("presubmit.yml"))
         self.assertNotIn("version", self.jobs("postsubmit.yml"))
 
-    def test_the_ui_tier_runs_the_specs_the_change_selects(self):
-        # The tier is narrowed by what the change touches (`ui_specs`).
+    def test_a_pull_request_runs_the_ui_smoke_tests_only(self):
+        # Presubmit is kept under 5 minutes, and the whole tier takes 50 minutes of test time: main runs that.
         ui = self.jobs("presubmit.yml")["ui"]
-        self.assertIn("npx playwright test --project=ui $SPECS", ui)
-        self.assertIn("needs.changes.outputs.ui_specs", ui)
-
-    def test_presubmit_splits_the_selected_ui_specs_over_runners(self):
-        # A change that falls back to every spec would otherwise hold the pull request on one runner.
-        ui = self.jobs("presubmit.yml")["ui"]
-        self.assertIn("npx playwright test --project=ui $SPECS --shard=${{ matrix.shard }}/6", ui)
-        # Playwright already passes a shard with no test; the flag would also pass a selection with no test at all.
-        self.assertNotIn("--pass-with-no-tests", ui)
+        self.assertIn("if: needs.changes.outputs.ui == 'true'", ui)
+        self.assertIn("run: npx playwright test --project=ui --grep @smoke --shard=${{ matrix.shard }}/2\n", ui)
+        self.assertIn("shard: [1, 2]", ui)
         # A skipped matrix job shows its name unexpanded, so the name holds no matrix value (GitHub adds the shard).
         self.assertIn("    name: UI tests\n", ui)
-        self.assertIn("shard: [1, 2, 3, 4, 5, 6]", ui)
         self.assertIn("fail-fast: false", ui)
         self.assertIn("playwright-report-ui-${{ matrix.shard }}", ui)
+        self.assertNotIn("@smoke", self.text("postsubmit.yml"))
+
+    def test_a_pull_request_runs_the_integration_smoke_tests_only(self):
+        integration = self.jobs("presubmit.yml")["integration"]
+        self.assertIn("if: needs.changes.outputs.integration == 'true'", integration)
+        self.assertIn("run: npx playwright test --project=integration --grep @smoke\n", integration)
+        self.assertIn("run: npx playwright test --project=integration\n", self.jobs("postsubmit.yml")["integration"])
+
+    def test_the_smoke_tests_are_few_and_none_is_in_the_e2e_tier(self):
+        # The UI tier's two runners and the integration tier's one have about 20 seconds for them. To add one, take one
+        # away, or time the job again.
+        text = {s: (ROOT / "tests/e2e/tests" / f"{s}.spec.ts").read_text(encoding="utf-8") for s in SPECS}
+        tagged = {s: t.count("@smoke") for s, t in text.items()}
+        # Each on one test: a group's tag, or the word in a title, would select tests that this does not count.
+        alone = {s: len(re.findall(r'\{ tag: "@smoke" \},\s*async \(', t)) for s, t in text.items()}
+        self.assertEqual(tagged, alone)
+        for tier, most in (("ui", 20), ("integration", 3), ("e2e", 0)):
+            count = sum(tagged[s] for s in TIERS[tier])
+            self.assertLessEqual(count, most, tier)
+            self.assertEqual(count > 0, most > 0, tier)
 
     def test_the_wasm_check_runs_beside_the_host_tests(self):
         # `just test` (the local recipe) is both; in CI they are two jobs, so neither waits for the other.
@@ -749,7 +875,7 @@ class Pipelines(unittest.TestCase):
         jobs = self.jobs("presubmit.yml")
         self.assertIn("rust == 'true'", jobs["test"])
         self.assertIn("just test-host $CRATES", jobs["test"])
-        self.assertIn("rust_args", jobs["test"])
+        self.assertIn("part: ${{ fromJSON(needs.changes.outputs.rust_parts) }}", jobs["test"])
         self.assertIn("wasm == 'true'", jobs["wasm"])
         self.assertIn("just test-wasm $CRATES", jobs["wasm"])
         self.assertIn("server_release == 'true'", jobs["server-release"])
@@ -758,13 +884,81 @@ class Pipelines(unittest.TestCase):
         self.assertNotIn("scripts", jobs)
         self.assertNotIn("scripts", jobs["ci"])
         outputs = self.text("presubmit.yml").split("steps:")[0]
-        for name in ("rust", "rust_args", "wasm", "wasm_args", "server_release"):
+        for name in ("rust", "rust_parts", "wasm", "wasm_args", "server_release"):
             self.assertIn(f"{name}: ${{{{ steps.select.outputs.{name} }}}}", outputs)
 
     def test_main_runs_every_crate(self):
         post = self.text("postsubmit.yml")
-        self.assertNotIn("$CRATES", post)
-        self.assertNotIn("rust_args", post)
+        self.assertNotIn("rust_parts", post)
+        found = re.findall(r"- \{ name: (\w+), args: ([^}]*) \}", self.jobs("postsubmit.yml")["test"])
+        self.assertEqual([{"name": n, "args": a.strip()} for n, a in found], ci_changes.Selection(all=True).rust_parts)
+
+    def test_a_pull_request_finds_the_cache_main_saved_for_its_unit_tests(self):
+        # The cache's key holds the job's id, `key` and RUSTFLAGS: were one of them another on main, every pull request
+        # would compile every dependency.
+        pre, post = (self.jobs(w)["test"] for w in ("presubmit.yml", "postsubmit.yml"))
+        for line in ("key: ${{ matrix.part.name }}", "RUSTFLAGS: -D warnings --cfg erase_components", "CRATES: ${{ matrix.part.args }}", "fail-fast: false"):
+            with self.subTest(line):
+                self.assertIn(line, pre)
+                self.assertIn(line, post)
+
+    def test_a_pull_request_builds_the_site_without_what_only_the_release_needs(self):
+        # Link-time optimisation and the smallest compressed copies are about a third of the build, which the browser tests wait for.
+        pre, post = (self.jobs(w)["build"] for w in ("presubmit.yml", "postsubmit.yml"))
+        self.assertIn('CARGO_PROFILE_RELEASE_LTO: "off"', pre)
+        self.assertIn("- run: ./scripts/build.sh\n", pre)
+        self.assertNotIn("run: just build\n", pre)
+        # Compressed all the same: the server compresses a file that has no copy at each request, which takes the tests'
+        # server seconds for the module, and the pages are then not ready when a test starts.
+        self.assertIn("- run: node scripts/precompress.mjs --quick web/pkg web/vendor\n", pre)
+        # Main tests the build that is deployed.
+        self.assertNotIn("CARGO_PROFILE_RELEASE", post)
+        self.assertIn("- run: just build\n", post)
+        for quick in ("justfile", "scripts/deploy-build.sh"):
+            self.assertNotIn("--quick", (ROOT / quick).read_text(encoding="utf-8"), quick)
+        for other in ("deploy-build", "server-release"):
+            self.assertNotIn("CARGO_PROFILE_RELEASE", self.jobs("postsubmit.yml")[other])
+
+    def test_main_saves_the_cache_of_the_pull_requests_browser_build(self):
+        # The key holds `shared-key` and each CARGO and RUST variable: were one another here, every pull request would
+        # compile every dependency.
+        pre, fill = self.jobs("presubmit.yml")["build"], self.jobs("postsubmit.yml")["presubmit-cache"]
+        for line in ("shared-key: presubmit-browser-build\n", 'CARGO_PROFILE_RELEASE_LTO: "off"\n'):
+            with self.subTest(line):
+                self.assertIn(line, pre)
+                self.assertIn(line, fill)
+        commands = [re.findall(r"run: (.+)", job) for job in (pre, fill)]
+        self.assertEqual(*commands)
+        # With the cache there already, it is neither fetched nor built again.
+        self.assertIn("lookup-only: true\n", fill)
+        self.assertNotIn("lookup-only", pre)
+        after = fill.split("rust-cache@", 1)[1]
+        self.assertEqual(after.count("run: "), after.count("if: steps.cache.outputs.cache-hit != 'true'\n"))
+
+    def test_a_pull_request_saves_no_rust_cache(self):
+        # Saving takes a job up to two minutes, which the browser tests wait for, and a pull request's caches push main's
+        # out of the repository's 10 GB. Each cache presubmit restores is one main saves.
+        step = re.compile(r"- uses: Swatinem/rust-cache@.*\n((?:        .*\n)*)")
+        pre, post = self.jobs("presubmit.yml"), self.jobs("postsubmit.yml")
+        cached = {job: step.findall(text) for job, text in pre.items() if "Swatinem/rust-cache" in text}
+        self.assertEqual({"test", "wasm", "server-release", "build"}, set(cached))
+        for job, steps in cached.items():
+            with self.subTest(job):
+                self.assertEqual(1, len(steps))
+                self.assertIn("          save-if: false\n", steps[0])
+                saver = post["presubmit-cache" if job == "build" else job]
+                self.assertIn("Swatinem/rust-cache", saver)
+        self.assertNotIn("save-if", self.text("postsubmit.yml"))
+        (sonar,) = step.findall(self.jobs("sonar.yml")["sonar"])
+        self.assertIn("          save-if: ${{ github.event_name != 'pull_request' }}\n", sonar)
+
+    def test_only_the_part_with_the_server_starts_a_postgres(self):
+        # The editor's tests use no database, and starting one takes about 13 seconds. An empty image starts no service.
+        for workflow in ("presubmit.yml", "postsubmit.yml"):
+            with self.subTest(workflow):
+                self.assertIn(
+                    "image: ${{ matrix.part.name == 'others' && 'postgres:18' || '' }}\n", self.jobs(workflow)["test"]
+                )
 
     def test_the_e2e_tier_runs_only_after_the_merge(self):
         # The E2E tier (an archive packed and served, the real server's headers) is the slowest to set up and proves what
@@ -806,7 +1000,9 @@ class Pipelines(unittest.TestCase):
         self.assertIn("workflow_call:", images)
         self.assertRegex(images, r"outputs:\s*\n\s+tag:")
         self.assertRegex(images, r"uses: landovskis/build/\.github/workflows/images\.yml@[0-9a-f]{40} # v\d+\.\d+\.\d+")
-        self.assertIn("scripts/ci/image_versions.py", images)
+        self.assertIn("versions-script: scripts/ci/image_versions.py\n", images)
+        # The versions are read in the called job: every run would wait for the start of one more here.
+        self.assertEqual(["images"], list(self.jobs("images.yml")))
         self.assertIn("prefix: cityloom-", images)
 
     # The jobs that build or test run in the toolchain images, and which image each takes: Format and the browser build
@@ -830,6 +1026,7 @@ class Pipelines(unittest.TestCase):
             "ui": "e2e",
             "integration": "e2e",
             "e2e": "e2e",
+            "presubmit-cache": "e2e",
         },
         "docs.yml": {"build": "docs"},
     }
@@ -887,13 +1084,14 @@ class Pipelines(unittest.TestCase):
                 self.assertIn("packages: write", images)
 
     def test_only_the_images_job_writes_packages(self):
-        # The callers read the images (`packages: read`); only their images job may push.
+        # The callers read the images (`packages: read`); only their images job may push, and postsubmit.yml's deploy job,
+        # which compiles nothing and publishes the cities' tiles (scripts/deploy-tiles.sh).
         for workflow in self.IMAGE_JOBS:
             with self.subTest(workflow):
                 text = self.text(workflow)
                 self.assertNotIn("packages: write", text.split("\njobs:")[0])
                 for job, body in self.jobs(workflow).items():
-                    if job != "images":
+                    if job != "images" and (workflow, job) != ("postsubmit.yml", "deploy"):
                         self.assertNotIn("packages: write", body, job)
 
     def test_a_container_job_reaches_postgres_by_its_name(self):
@@ -944,6 +1142,135 @@ class Pipelines(unittest.TestCase):
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", condition.group(1))
         self.assertIn("github.actor != 'dependabot[bot]'", condition.group(1))
 
+    def test_the_deploy_publishes_the_tiles_and_the_build_cannot(self):
+        # What compiles could reach a token that writes packages, so the job that builds nothing publishes them.
+        jobs = self.jobs("postsubmit.yml")
+        self.assertIn("packages: write", jobs["deploy"])
+        self.assertIn("contents: read", jobs["deploy"])
+        self.assertNotIn("packages: write", jobs["deploy-build"])
+        self.assertNotIn("deploy-tiles", jobs["deploy-build"])
+        given = [s for s in self.steps(jobs["deploy"]) if "github.token" in s]
+        self.assertEqual(len(given), 1)
+        self.assertIn('run: scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"', given[0])
+        self.assertNotIn("RAILWAY", given[0])
+
+    def places_key(self) -> list[str]:
+        key = re.search(r"key: places-quebec-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
+        self.assertIsNotNone(key, "the places have no cache of their own")
+        return re.findall(r"'([^']*)'", key.group(1))
+
+    def test_the_places_cache_key_hashes_what_decides_the_places(self):
+        patterns = self.places_key()
+        for pattern in patterns:
+            with self.subTest(pattern):
+                self.assertTrue(list(ROOT.glob(pattern)), "matches no file")
+                self.assertTrue(ci_changes.served(pattern.replace("*", "x")))
+        for needed in ("crates/citymodel_builder/src/places.rs", "crates/citymodel_builder/src/region.rs",
+                       "crates/citymodel_builder/src/tiles.rs", "crates/citymodel_builder/src/replication.rs",
+                       "regions/quebec.toml", "cities/*.toml"):
+            self.assertIn(needed, patterns)
+        # The road test places.rs shares with the importer: the file that defines each half of it.
+        for definition in (r"const OFF_ROAD_HIGHWAYS\b", r"fn is_name\("):
+            with self.subTest(definition):
+                found = [p.relative_to(ROOT).as_posix() for p in ROOT.glob("crates/*/src/**/*.rs")
+                         if re.search(definition, p.read_text(encoding="utf-8"))]
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(found[0], patterns)
+
+    def test_what_the_places_are_made_with_is_hashed_or_known_to_decide_none(self):
+        src = ROOT / "crates" / "citymodel_builder" / "src"
+        self.assertEqual(unhashed([(src / name).read_text(encoding="utf-8") for name in ("places.rs", "region.rs")]), [])
+
+    # What places.rs and region.rs use today, in one made-up source that each case below adds to.
+    KNOWN = ("use cityloom_model::{Frame, Road};\n"
+             "use crate::importer::OFF_ROAD_HIGHWAYS;\n"
+             "use crate::{archive::is_area, city, commands, metro_index::Grid, places, prepare, progress, replication, tiles};\n"
+             "fn f() { commands::repo_root(); commands::absolute(p); }\n")
+
+    def test_the_made_up_source_of_what_is_used_today_passes(self):
+        self.assertEqual(unhashed([self.KNOWN]), [])
+
+    def test_every_way_of_using_something_new_is_caught(self):
+        for form, named in (
+            ("use crate::download;", "download"),
+            ("use crate::{city, download};", "download"),
+            ("use crate::{\n    city,\n    download::{self, download},\n};", "download"),
+            ("pub(crate) use crate::{tiles::{self}, download as fetch};", "download"),
+            ("use super::download;", "download"),
+            ("use super::{city, download::download};", "download"),
+            ("fn g() { super::download::download(); }", "download"),
+            ("fn g() { crate::download::download(); }", "download"),
+            ("mod helpers;", "helpers"),
+            ("use crate::importer::blocks::join;", "importer::blocks"),
+            ("use crate::importer::{OFF_ROAD_HIGHWAYS, merge};", "importer::merge"),
+            ("use crate::importer;\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("fn g() { crate::importer::reversed(); }", "importer::reversed"),
+            ("use crate::importer::*;", "importer::*"),
+            ("use crate::importer as roads;", "importer::as"),
+            ("use crate::importer::{self};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("use crate::importer::{self, OFF_ROAD_HIGHWAYS};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("use crate::{places, importer::{self}};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("fn g() { commands::source_time(e, o); }", "commands::source_time"),
+            ("use crate::commands::now;", "commands::now"),
+            ("use cityloom_model::{Road,\n    Network};", "cityloom_model::Network"),
+            ("#[cfg(test)]\nfn helper() {}\nuse crate::download;", "download"),
+        ):
+            with self.subTest(form):
+                found = unhashed([self.KNOWN + form + "\n"])
+                self.assertEqual(len(found), 1, found)
+                self.assertEqual(found[0].split(" ")[0], named)
+
+    def test_the_tests_and_the_comments_of_a_source_are_not_its_uses(self):
+        source = "//! `crate::download` is not used.\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::download;\n}\n"
+        self.assertEqual(unhashed([self.KNOWN + source]), [])
+
+    def test_the_places_are_cached_and_made_on_a_miss(self):
+        steps = self.steps(self.jobs("postsubmit.yml")["deploy-build"])
+        cached = [s for s in steps if s.startswith("id: places-quebec\n")]
+        self.assertEqual(len(cached), 1)
+        self.assertIn("actions/cache@", cached[0])
+        self.assertRegex(cached[0], r"path: \|\n +data/quebec\n")
+        made = [s for s in steps if "just places" in s]
+        self.assertEqual(len(made), 1)
+        self.assertIn("PLACES: ${{ steps.places-quebec.outputs.cache-hit != 'true' && 'quebec' || '' }}", made[0])
+
+    def prepared(self, cities: str, places: str) -> list[str]:
+        """What the step that prepares what was not cached does, run with stand-ins for what installs, makes and packs.
+        Each line is what was asked for, and whether the extract Montréal and Quebec are cut from was there; the last
+        ones are what it leaves in data/."""
+        step = next(s for s in self.steps(self.jobs("postsubmit.yml")["deploy-build"]) if "just places" in s)
+        script = "\n".join(line[10:] for line in step.split("run: |\n", 1)[1].splitlines())
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run.sh"
+            extract = "data/quebec-latest.osm.pbf"
+            # Each recipe leaves what the real one does: a download unless it is there, and its work files.
+            run.write_text(
+                f'''set -e
+log() {{ echo "$* $([ -f {extract} ] && echo kept || echo none)" >> log; }}
+sudo() {{ echo "$*" >> log; }}
+just() {{ log "$@"; mkdir -p data; [ "$1" != places ] || mkdir -p data/places-work data/quebec; [ "$2" = toronto ] || : > {extract}; }}
+{script}
+ls data >> log 2>/dev/null || :
+''',
+                encoding="utf-8",
+            )
+            done = subprocess.run(["bash", "run.sh"], cwd=tmp, env={"PATH": "/usr/bin:/bin", "CITIES": cities, "PLACES": places},
+                                  capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            log = Path(tmp) / "log"
+            return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+    def test_the_places_are_made_before_the_cities_delete_the_extract(self):
+        installed = ["apt-get update", "apt-get install --yes --no-install-recommends osmium-tool"]
+        # Montréal and Quebec share one download: the places leave it for Montréal, whose turn deletes it.
+        self.assertEqual(self.prepared("montreal toronto", "quebec"),
+                         [*installed, "places quebec none", "prepare montreal kept", "prepare toronto none", "quebec"])
+        # Montréal's tiles are cached: nothing else reads the extract, so it goes, for the disk, with the work files.
+        self.assertEqual(self.prepared("toronto", "quebec"), [*installed, "places quebec none", "prepare toronto none", "quebec"])
+        self.assertEqual(self.prepared("", "quebec"), [*installed, "places quebec none", "quebec"])
+        self.assertEqual(self.prepared("montreal", ""), [*installed, "prepare montreal none"])
+        self.assertEqual(self.prepared("  ", ""), [])
+
     def test_the_images_workflow_alone_writes_packages(self):
         # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
         images = self.text("images.yml")
@@ -981,11 +1308,13 @@ class Deploy(unittest.TestCase):
             "web/map.html",
             "deploy/Dockerfile",
             "cities/montreal.toml",
+            "regions/quebec.toml",
             "Cargo.lock",
             "package-lock.json",
             "justfile",
             "scripts/deploy.sh",
             "scripts/deploy-build.sh",
+            "scripts/deploy-tiles.sh",
             "scripts/deploy-upload.sh",
             "scripts/precompress.mjs",
             ".github/workflows/postsubmit.yml",

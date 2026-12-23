@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use cityloom_model::street::{PieceSource, class_of, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs};
+use cityloom_model::street::{PieceSource, class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs};
 use cityloom_model::{Control, Network, NodeId, Point, Road, SourceWay};
 
 use super::model::{City, EdgeDef, Layout, NodeDef};
@@ -157,9 +157,12 @@ impl Layout {
                 };
                 give_sources(&mut section.segments, piece_sources(r, r.base_lanes(), &network.ways));
                 let row_of = |pieces: &[Piece]| Street::imported(class, side, pieces).row_mm;
-                let one_way = one_way_bike_lanes(r.base_lanes());
-                let mut legacy_rows_mm: Vec<i32> =
-                    [row_of(&legacy_pieces(r.base_lanes())), row_of(&self::pieces(&one_way)), row_of(&legacy_pieces(&one_way))].into();
+                let ways = r.provenance.refs.iter().filter_map(|of| network.ways.binary_search_by_key(&of.id(), |w| w.id).ok()).map(|i| &network.ways[i]);
+                let mut legacy_rows_mm: Vec<i32> = lanes_before_buffers(r.base_lanes(), has_empty_buffer(ways))
+                    .into_iter()
+                    .flat_map(|lanes| [one_way_bike_lanes(&lanes), lanes])
+                    .flat_map(|lanes| [row_of(&self::pieces(&lanes)), row_of(&legacy_pieces(&lanes))])
+                    .collect();
                 legacy_rows_mm.sort_unstable();
                 legacy_rows_mm.dedup();
                 legacy_rows_mm.retain(|&row| row != section.row_mm);

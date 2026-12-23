@@ -14,6 +14,8 @@ use crate::tiles::{self, CityGrid, Margin};
 const CITIES: &str = "cities";
 /// A config's extension.
 const EXTENSION: &str = "toml";
+/// The folder, in `web/data`, of the tiles of a city whose config names none. Another city's is this, a hyphen and its id.
+const TILES: &str = "metro";
 /// The end of an extract's file name.
 const PBF: &str = ".osm.pbf";
 
@@ -24,8 +26,15 @@ pub struct City {
     /// The file's name, and the area name of its archive.
     pub id: String,
     pub extract_url: String,
+    /// The folder of its tiles in `web/data`, from which they are served: `metro`, or `metro-<id>`.
+    #[serde(default = "main_tiles")]
+    pub tiles: String,
     pub grid: CityGrid,
     pub margin: Margin,
+}
+
+fn main_tiles() -> String {
+    TILES.to_string()
 }
 
 impl City {
@@ -44,13 +53,18 @@ impl City {
         root.join("data").join("metro-work").join(&self.id)
     }
 
+    /// The folder its network tiles are written to.
+    pub fn metro(&self, root: &Path) -> PathBuf {
+        root.join("web/data").join(&self.tiles)
+    }
+
     /// Where the archive is written.
     pub fn archive(&self, root: &Path) -> PathBuf {
         root.join("data").join(format!("{}.citymodel", self.id))
     }
 }
 
-fn last_segment(url: &str) -> &str {
+pub(crate) fn last_segment(url: &str) -> &str {
     url.rsplit('/').next().unwrap_or_default()
 }
 
@@ -60,7 +74,12 @@ fn config(root: &Path, id: &str) -> PathBuf {
 
 /// The ids of the cities that have a file in `root/cities`, sorted.
 pub fn known(root: &Path) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(root.join(CITIES)) else { return Vec::new() };
+    configs(&root.join(CITIES))
+}
+
+/// The names, without `.toml`, of the configs in `folder`, sorted.
+pub(crate) fn configs(folder: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(folder) else { return Vec::new() };
     let mut ids: Vec<String> = entries
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == EXTENSION))
@@ -78,7 +97,7 @@ pub(crate) fn listed(root: &Path) -> String {
 
 /// Why `url` cannot be an extract's address: `http://` or `https://`, a host, a path, and a last segment that is a
 /// plain file name ending in `.osm.pbf`.
-fn url_fault(url: &str) -> Option<&'static str> {
+pub(crate) fn url_fault(url: &str) -> Option<&'static str> {
     let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else {
         return Some("must start with http:// or https://");
     };
@@ -125,6 +144,10 @@ pub fn load(root: &Path, id: &str) -> Result<City, String> {
     if let Some(fault) = url_fault(&city.extract_url) {
         return Err(said("extract_url", fault));
     }
+    let own = format!("{TILES}-{id}");
+    if city.tiles != TILES && city.tiles != own {
+        return Err(said("tiles", &format!("must be \"{TILES}\" or \"{own}\"")));
+    }
     if let Err(e) = tiles::check(&city.grid, &city.margin) {
         return Err(said(e.field, &e.reason));
     }
@@ -133,6 +156,10 @@ pub fn load(root: &Path, id: &str) -> Result<City, String> {
         let other_path = config(root, other);
         // a file that cannot be read as a city fails when it is prepared itself
         let Ok(them) = parse(&other_path) else { continue };
+        if them.tiles == city.tiles {
+            let reason = format!("is \"{}\", as in {}; one city's tiles would overwrite the other's", city.tiles, other_path.display());
+            return Err(said("tiles", &reason));
+        }
         if them.extract_url != city.extract_url && them.extract_name().eq_ignore_ascii_case(city.extract_name()) {
             let reason = format!(
                 "gives the extract name {}, as {} does from another address ({}); one would overwrite the other in data/",

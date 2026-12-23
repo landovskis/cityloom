@@ -21,8 +21,9 @@ use crate::sync::model::{Kind, STANDARDS_RECORD, mark};
 pub const KEY: &str = "cityloom-project-standards";
 /// Where a document that could not be read is copied before the first write replaces it.
 pub const DAMAGED_KEY: &str = "cityloom-project-standards-damaged";
-/// The shape of the document. Raised when the shape changes; a newer one is never written over.
-pub const VERSION: u32 = 1;
+/// The newest shape of the document this build reads and writes. Raised when the shape changes; a newer one is never
+/// written over. Version 2 holds a copy with figures of the junction's (CLM-171).
+pub const VERSION: u32 = 2;
 
 /// The profile a project keeps.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -184,9 +185,14 @@ pub fn parse(document: &Value) -> Option<Kept> {
     sound.then_some(doc.profile)
 }
 
-/// The document that keeps `kept`.
+/// The document that keeps `kept`, written as the lowest version that reads it: 2 for a copy that sets a figure of the
+/// junction's, else 1, so a build from before those figures still opens it, from the sync or a share link.
 pub fn document(kept: &Kept) -> Value {
-    json!({ "version": VERSION, "profile": kept })
+    let version = match kept {
+        Kept::Own(own) if !own.standards.junctions.is_built_in() => VERSION,
+        _ => 1,
+    };
+    json!({ "version": version, "profile": kept })
 }
 
 /// Rewrites with `name` and `standards` every project's copy of the own profile whose source is `source`
@@ -279,7 +285,7 @@ mod tests {
     use super::*;
     use crate::shared::ports::MemoryStorage;
     use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
-    use crate::standards::model::MAX_NAME;
+    use crate::standards::model::{Field, MAX_NAME};
     use crate::sync::model::{Loaded as SyncLoaded, load as load_sync};
 
     fn own(uid: &str, access: i32) -> Kept {
@@ -327,6 +333,16 @@ mod tests {
     fn the_document_names_its_profile_plainly() {
         assert_eq!(document(&Kept::Builtin), json!({"version": 1, "profile": "builtin"}));
         assert_eq!(document(&Kept::Shipped("qc-mtq".into())), json!({"version": 1, "profile": {"shipped": "qc-mtq"}}));
+        // Written as the lowest version that reads it: only a junction figure (CLM-171) needs version 2.
+        let own = |cycle_s: i64| {
+            let mut standards = Standards::default();
+            assert!(standards.set_figure(Field::MaxCycle, cycle_s));
+            Kept::Own(OwnCopy { uid: "u1".into(), name: "City of X".into(), standards, source: None })
+        };
+        assert_eq!((document(&own(120))["version"].clone(), document(&own(90))["version"].clone()), (json!(1), json!(2)));
+        for kept in [own(120), own(90)] {
+            assert_eq!(parse(&document(&kept)), Some(kept));
+        }
     }
 
     #[test]
@@ -357,7 +373,7 @@ mod tests {
     #[test]
     fn a_newer_document_is_never_written_over() {
         let s = MemoryStorage::default();
-        let newer = r#"{"version":2,"profile":"whatever"}"#;
+        let newer = r#"{"version":3,"profile":"whatever"}"#;
         s.remember(KEY, newer);
         assert_eq!(read(&s), Read::Unreadable);
         assert_eq!(keep(&s, &Kept::Builtin), Err(Refusal::Newer));

@@ -74,7 +74,8 @@ pub(super) struct EdgeDef {
     /// The widths the street was laid out at before, where they are not its own: a saved edit made then still finds
     /// it. They are importer version 4 or older (every buffer a 600 mm median, nothing merged) and a bike track that
     /// runs both ways as one that ran one way (the lane of a track mapped as ways of its own was read as one way
-    /// before those ways were fetched), alone and together. Never saved; empty where none differs.
+    /// before those ways were fetched), alone and together, and each of these with the painted buffer of a bike lane as
+    /// importer version 15 read it, a median (`lanes_before_buffers`). Never saved; empty where none differs.
     pub(super) legacy_rows_mm: Vec<i32>,
 }
 
@@ -680,6 +681,7 @@ fn tune_corners(arms: &mut [Arm], control: usize, preferred: i32) {
     #[cfg(test)]
     TUNED.with(|t| t.set(t.get() + 1));
     use crate::junction::model::{MAX_CORNER_MM, MIN_CORNER_MM, RING_STEP_MM};
+    use crate::standards::model::with_built_in;
     let state = |arms: &[Arm]| State {
         label: junction::unlabelled(),
         arms: arms.to_vec(),
@@ -694,15 +696,21 @@ fn tune_corners(arms: &mut [Arm], control: usize, preferred: i32) {
         schedule: Default::default(),
         source: Vec::new(),
     };
+    // The map's junctions are laid out by the built-in figures, whatever the profile: else changing it would change what
+    // was imported, and with it which designs count as edited.
+    let suits = |s: &State, uid: u32| {
+        with_built_in(|| {
+            // `from_city` wants a name for the junction; `unlabelled()` is a throwaway here, nothing shows it.
+            Junction::from_city(junction::unlabelled(), s, s, 0).is_some_and(|j| j.view().corners.iter().any(|c| c.uid == uid && c.ok && !c.fast))
+        })
+    };
     let mut radii: Vec<i32> = (MIN_CORNER_MM..=MAX_CORNER_MM).step_by(RING_STEP_MM as usize).collect();
     radii.sort_by_key(|r| ((r - preferred).abs(), *r));
     for i in 0..arms.len() {
         let uid = arms[i].uid;
         let found = radii.iter().any(|&r| {
             arms[i].corner_mm = r;
-            let s = state(arms);
-            // `from_city` wants a name for the junction; `unlabelled()` is a throwaway here, nothing shows it.
-            Junction::from_city(junction::unlabelled(), &s, &s, 0).is_some_and(|j| j.view().corners.iter().any(|c| c.uid == uid && c.ok && !c.fast))
+            suits(&state(arms), uid)
         });
         if !found {
             arms[i].corner_mm = preferred;
@@ -1685,6 +1693,26 @@ mod tests {
         assert!(city.junction_editor(node, 0).is_some());
         assert!(city.junction_editor_today(node, 0).is_some());
         assert_eq!(tuned_so_far(), before + 1, "the tuned junction is kept");
+    }
+
+    #[test]
+    fn a_junction_is_first_laid_out_the_same_under_every_standards_profile() {
+        use crate::standards::model::{Field, Standards, activate_for_test};
+        let radii = || {
+            let city = City::new();
+            let nodes: Vec<usize> = (0..city.layout.nodes.len()).filter(|&n| city.layout.nodes[n].junction).collect();
+            nodes
+                .into_iter()
+                .filter_map(|n| city.junction_editor(node_uid(n), 0))
+                .map(|j| j.current().arms.iter().map(|a| a.corner_mm).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        let built_in = radii();
+        assert!(!built_in.is_empty());
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::TurnSpeed, 10) && s.set_figure(Field::CornerSidewalk, 3_600));
+        let _guard = activate_for_test("Strict", s);
+        assert_eq!(radii(), built_in, "the map's junctions are not the profile's to redraw");
     }
 
     #[test]

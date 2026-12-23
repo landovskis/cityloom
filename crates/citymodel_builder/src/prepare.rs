@@ -94,7 +94,7 @@ pub fn job(root: &Path, args: PrepareArgs) -> Result<PrepareJob, String> {
         refresh: args.refresh,
         osmium: "osmium".into(),
         work: city.work(root),
-        metro: root.join("web/data/metro"),
+        metro: city.metro(root),
         root: root.to_path_buf(),
         archive: city.archive(root),
         city,

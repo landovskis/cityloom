@@ -11,7 +11,8 @@ const selectFirstPiece = async (page: Page) => {
 };
 
 const chooseFrench = async (page: Page) => {
-  await page.locator("#account-btn").click();
+  // The header's menus open only once the page has marked them (`bind_menus`): a press before that does nothing.
+  await page.locator(".menu-button[data-menu] > #account-btn").click();
   await page.locator('[data-lang="fr-CA"]').click();
   await expect(page.locator("html")).toHaveAttribute("lang", "fr-CA");
 };
@@ -64,7 +65,7 @@ const expectNoEnglish = async (page: Page, where: string) => {
 const overflow = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
-test("the street page can be read in French and the choice is kept", async ({ page }) => {
+test("the street page can be read in French and the choice is kept", { tag: "@smoke" }, async ({ page }) => {
   await openStreet(page);
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await chooseFrench(page);

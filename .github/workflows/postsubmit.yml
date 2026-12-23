@@ -106,12 +106,23 @@ jobs:
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
-    # From inside the container the service is reached by its name.
+    # The editor's tests take as long as every other crate's, so they are a part of their own. `erase_components` has Leptos
+    # box its views, which compiles the editor's tests in a third of the time; the site is built without it. The cache is
+    # found by the job, the part and RUSTFLAGS, so presubmit.yml and postsubmit.yml keep the three the same.
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: editor, args: -p cityloom_editor }
+          - { name: others, args: --workspace --exclude cityloom_editor }
+    # From inside the container the service is reached by its name. Only the others' part has it: the editor's tests use no
+    # database, and an empty image starts no service (`just test-host` asks for the variable all the same).
     env:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
+      RUSTFLAGS: -D warnings --cfg erase_components
     services:
       postgres:
-        image: postgres:18
+        image: ${{ matrix.part.name == 'others' && 'postgres:18' || '' }}
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: cityloom
@@ -125,7 +136,11 @@ jobs:
       # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: just test-host
+        with:
+          key: ${{ matrix.part.name }}
+      - run: just test-host $CRATES
+        env:
+          CRATES: ${{ matrix.part.args }}
 
   # A type-check of the code only the wasm32 target compiles, beside the host tests (`just test` runs both in turn).
   wasm:
@@ -214,6 +229,43 @@ jobs:
             tests/e2e/fixtures/generated
           if-no-files-found: error
           retention-days: 1
+
+  # The cache presubmit.yml's browser build restores: a pull request finds only the caches of its own branch and of main, and
+  # main builds the site with other settings. The key and the commands are that job's. With the cache there already, it stops
+  # after looking. It checks nothing, so neither All checks nor the deploy waits for it.
+  presubmit-cache:
+    name: Cache for presubmit's browser build
+    needs: images
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ needs.images.outputs.registry }}cityloom-e2e:${{ needs.images.outputs.tag }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    timeout-minutes: 30
+    env:
+      CARGO_PROFILE_RELEASE_LTO: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
+      - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        id: cache
+        with:
+          shared-key: presubmit-browser-build
+          lookup-only: true
+      - run: npm ci
+        if: steps.cache.outputs.cache-hit != 'true'
+      - run: ./scripts/build.sh
+        if: steps.cache.outputs.cache-hit != 'true'
+      - run: node scripts/precompress.mjs --quick web/pkg web/vendor
+        if: steps.cache.outputs.cache-hit != 'true'
+      - run: just server
+        if: steps.cache.outputs.cache-hit != 'true'
+      - run: just e2e-fixtures
+        if: steps.cache.outputs.cache-hit != 'true'
 
   # UI tier (tests/e2e/tiers.json): one page, the network stubbed, the static server only. No database, no archive.
   # It is the longest job and main runs every spec, so it is split over runners: Playwright gives each shard a share of
@@ -389,28 +441,71 @@ jobs:
           cargo install cargo-zigbuild --locked --root .tools
       - run: npm ci
 
-      # The tiles are made from Geofabrik's Quebec extract (1.2 GB) and take a long time, so keep them until the
-      # code that makes them change. Run the workflow again after clearing the cache to take a newer extract.
-      # The key hashes only the sources that decide the tiles: citymodel_builder's tiles, metro_index and network_tiles
-      # modules, and the importer that makes the network they are cut from (citymodel_builder's importer module, and
-      # cityloom_model, which holds the network's shape and IMPORTER_VERSION, but not its street and catalogue modules,
-      # the street as the editor keeps it, which the importer does not use), and cities/montreal.toml, which will hold
-      # Montréal's grid (CLM-75) and changes nothing in the key until it exists. A change to any of them makes the tiles
-      # again; a change to the progress display, the archive, the street model or a dependency does not.
-      - id: tiles
+      # Each city's tiles are made from a Geofabrik extract of 1 GB or more and take a long time, so keep them until the
+      # code that makes them, or the city's config, changes. Run the workflow again after clearing a city's cache to take a
+      # newer extract. A key hashes only the sources that decide the tiles: citymodel_builder's tiles, metro_index and
+      # network_tiles modules, the importer that makes the network they are cut from (citymodel_builder's importer module,
+      # and cityloom_model, which holds the network's shape and IMPORTER_VERSION, but not its street and catalogue modules,
+      # the street as the editor keeps it, which the importer does not use) and that city's config. A change to the
+      # progress display, the archive, the street model or a dependency makes no tiles again.
+      - id: tiles-montreal
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             web/data/metro
           key: tiles-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/montreal.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
-      - if: steps.tiles.outputs.cache-hit != 'true'
+      - id: tiles-toronto
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            web/data/metro-toronto
+          key: tiles-toronto-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/toronto.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
+      - id: tiles-vancouver
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            web/data/metro-vancouver
+          key: tiles-vancouver-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/vancouver.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
+      # Quebec's places and the roads near each, from the extract Montréal is cut from: about 30 MB, kept the same way.
+      # Its key hashes what decides them: the places, region, tiles and replication modules (the list and the cuts, the
+      # roads osmium keeps, the date of the data, which keys every kept area), the road test the places share with the importer (OFF_ROAD_HIGHWAYS in its
+      # module, Road::is_name in cityloom_model's road module), the region's config and every city's, whose grid says
+      # which places have no cut. The importer's other modules decide none of this: the server imports the cuts itself.
+      - id: places-quebec
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            data/quebec
+          key: places-quebec-${{ hashFiles('crates/citymodel_builder/src/places.rs', 'crates/citymodel_builder/src/region.rs', 'crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/replication.rs', 'crates/citymodel_builder/src/importer/mod.rs', 'crates/cityloom_model/src/road.rs', 'regions/quebec.toml', 'cities/*.toml') }}
+      - name: Prepare the cities and places that are not cached
+        env:
+          CITIES: >-
+            ${{ steps.tiles-montreal.outputs.cache-hit != 'true' && 'montreal' || '' }}
+            ${{ steps.tiles-toronto.outputs.cache-hit != 'true' && 'toronto' || '' }}
+            ${{ steps.tiles-vancouver.outputs.cache-hit != 'true' && 'vancouver' || '' }}
+          PLACES: ${{ steps.places-quebec.outputs.cache-hit != 'true' && 'quebec' || '' }}
         run: |
+          # shellcheck disable=SC2086 # one argument per city
+          set -- $CITIES
+          [ "$#" -gt 0 ] || [ -n "$PLACES" ] || exit 0
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends osmium-tool
+          # Before the cities, which delete the extracts, so that Montréal and Quebec share one download. When Montréal
+          # is not being prepared nothing else reads it: delete it, for the disk.
+          if [ -n "$PLACES" ]; then
+            just places "$PLACES"
+            rm -rf data/places-work
+            case " $* " in
+              *" montreal "*) ;;
+              *) rm -f data/*-latest.osm.pbf ;;
+            esac
+          fi
           # osmium keeps the area's roads; the importer then reads them whole (several GB of the runner's 16 GB) and
-          # the network is cut into tiles. Once the cities are config files, prepare takes one (CLM-75); before, it would
-          # read the name as the extract's path. The else can go once CLM-75 has shipped.
-          if [ -f cities/montreal.toml ]; then just prepare montreal; else just prepare; fi
+          # the network is cut into tiles. One city at a time, for the memory, and only its tiles are kept, for the disk.
+          for city in "$@"; do
+            just prepare "$city"
+            rm -rf data/*-latest.osm.pbf "data/metro-work/$city" "data/$city.citymodel"
+          done
 
       - run: scripts/deploy-build.sh "$RUNNER_TEMP/deploy-stage"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -425,7 +520,9 @@ jobs:
           overwrite: true
 
   # Uploads what the job above built. Needs the RAILWAY_TOKEN secret (a project token for the cityloom project's
-  # production environment) in the `production` environment, and gives it to the upload step alone. It builds nothing,
+  # production environment) in the `production` environment, and gives it to the upload step alone. Before that it
+  # publishes the cities' tiles as public images (ghcr.io/landovskis/cityloom-tiles), which the uploaded Dockerfile
+  # copies them from: Railway refuses an upload that holds them. It builds nothing,
   # restores no cache and runs nothing from the artifact: what it runs is this checkout's scripts and the Railway CLI.
   deploy:
     name: Deploy to Railway
@@ -437,6 +534,9 @@ jobs:
     concurrency:
       group: deploy-production
       cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
     env:
       RAILWAY_CLI_VERSION: 5.71.0
     steps:
@@ -447,6 +547,12 @@ jobs:
         with:
           name: deploy-stage
           path: ${{ runner.temp }}/deploy-stage
+      # Before the Railway CLI is installed, so that nothing npm installs runs while the login lasts.
+      - name: Publish the tiles
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: lts/*

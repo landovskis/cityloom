@@ -113,7 +113,7 @@ test.describe("the city map", () => {
     await mapStill(page); // the city is fitted: the view the tests start from
   });
 
-  test("shows the area on the map, with its streets and junctions as places", async ({ page }) => {
+  test("shows the area on the map, with its streets and junctions as places", { tag: "@smoke" }, async ({ page }) => {
     await expect(page.locator("#title-block")).toContainText("Plateau");
     await expect(page.locator("#map-canvas canvas")).toBeVisible();
     await expect(page.locator("#map-canvas")).toHaveAttribute("aria-label", "Map of the city, north up");
@@ -153,7 +153,7 @@ test.describe("the city map", () => {
     expect(shut.height).toBeGreaterThan(shut.width);
   });
 
-  test("pressing a place on the map opens it", async ({ page }) => {
+  test("pressing a place on the map opens it", { tag: "@smoke" }, async ({ page }) => {
     const spot = await junctionSpot(page);
     await page.mouse.move(spot.x, spot.y);
     // a first press shows the place in the details, with a way to open it; a second on it opens it
@@ -796,8 +796,8 @@ async function splitOneStreet(page: Page) {
 }
 
 // The Plateau's blocks that the importer merged into one road (a zone for each piece) have boundaries of their own:
-// three, each with a transition, so each is a band. A street the designer splits adds to them.
-const MERGED_BOUNDARIES = 3;
+// five, each with a transition, so each is a band. A street the designer splits adds to them.
+const MERGED_BOUNDARIES = 5;
 
 test.describe("the zone boundaries on the map", () => {
   test("a street without zones adds no ticks, only the merged blocks' boundaries are there", async ({ page }) => {

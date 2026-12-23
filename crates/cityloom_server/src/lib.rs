@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod api;
 pub mod app;
+pub mod area;
 pub mod auth;
 pub mod clock;
 pub mod commands;
@@ -16,12 +17,16 @@ pub mod share;
 pub mod static_files;
 pub mod work;
 
-use config::Config;
+use config::{Config, Mount};
 
 /// The account side. No connection is made here: a Postgres that is down at start-up leaves the account routes
 /// answering 503 until the background task has migrated it, instead of turning the account side off for the whole
 /// run. The error never holds a secret.
-pub async fn build_account(config: &config::AccountConfig, clock: std::sync::Arc<dyn clock::Clock>) -> Result<std::sync::Arc<app::Account>, String> {
+pub async fn build_account(
+    config: &config::AccountConfig,
+    places: Option<area::Source>,
+    clock: std::sync::Arc<dyn clock::Clock>,
+) -> Result<std::sync::Arc<app::Account>, String> {
     let pool = db::connect_lazy(&config.database_url).map_err(|_| "DATABASE_URL could not be used".to_string())?;
     let masters = crypto::MasterKeys::new(&config.data_keys, config.data_key_current).map_err(|e| e.to_string())?;
     let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -29,7 +34,8 @@ pub async fn build_account(config: &config::AccountConfig, clock: std::sync::Arc
     let pg = std::sync::Arc::new(db::PgRepo::new(pool, masters, crypto::LookupKey::new(config.lookup_key.clone())));
     let repo: std::sync::Arc<dyn accounts::Repo> = pg.clone();
     let work: std::sync::Arc<dyn work::WorkRepo> = pg.clone();
-    let shares: std::sync::Arc<dyn share::ShareRepo> = pg;
+    let shares: std::sync::Arc<dyn share::ShareRepo> = pg.clone();
+    let areas = std::sync::Arc::new(area::Areas::new(pg, places, std::sync::Arc::new(area::import_tile), area::Limits::default(), clock.clone()));
     // Its first pass waits for the migrations, which make the table it purges.
     share::spawn_purge(shares.clone(), clock.clone(), ready.clone());
     // Its first pass runs before the database may be ready and then only logs a warning; the next is a day later,
@@ -61,35 +67,58 @@ pub async fn build_account(config: &config::AccountConfig, clock: std::sync::Arc
         rate: config.rate,
         work_rate: config.work_rate,
         share_rate: config.share_rate,
+        areas,
+        area_rate: config.area_rate,
         ready,
         #[cfg(feature = "test-provider")]
         fake,
     }))
 }
 
-/// With `CITYLOOM_AREAS` set: verifies and unpacks the folder's one `.citymodel` file into `DATA_ROOT/<area>` (or
-/// reuses what an earlier start unpacked) and sets `config.data_mount` to that directory, for the router. Without
-/// it nothing happens. An error is meant to stop the server: nothing unverified may be served.
+/// With `CITYLOOM_AREAS` set: verifies and unpacks each `.citymodel` file of the folder into `DATA_ROOT/<area>` (or
+/// reuses what an earlier start unpacked) and sets `config.data_mounts` to those directories, for the router. Several
+/// must include `static_files::ROOT_AREA`. Without the variable nothing happens. An error is meant to stop the
+/// server: nothing unverified may be served.
 pub async fn unpack_areas(config: &mut Config) -> std::io::Result<()> {
     let Some(areas) = config.areas.clone() else { return Ok(()) };
     let (folder, data_root) = (areas.folder.clone(), areas.data_root.clone());
+    let refused = |error: String| std::io::Error::other(format!("CITYLOOM_AREAS {} (DATA_ROOT {}): {error}", folder.display(), data_root.display()));
     let unpacked = tokio::task::spawn_blocking(move || citymodel_builder::archive::unpack_folder(&areas.folder, &areas.data_root))
         .await
         .map_err(std::io::Error::other)?
         .map_err(|error| {
-            tracing::error!(%error, "the area archive is refused");
-            std::io::Error::other(format!("CITYLOOM_AREAS {} (DATA_ROOT {}): {error}", folder.display(), data_root.display()))
+            tracing::error!(%error, "the area archives are refused");
+            refused(error.to_string())
         })?;
-    tracing::info!(area = %unpacked.area, reused = unpacked.reused, tiles = unpacked.tiles, "area archive ready");
-    config.data_mount = Some(unpacked.dir);
+    let root = static_files::ROOT_AREA;
+    if unpacked.len() > 1 && !unpacked.iter().any(|u| u.area == root) {
+        return Err(refused(format!("several archives and none of the area {root:?}, which /data/metro/ is served from")));
+    }
+    for area in &unpacked {
+        tracing::info!(area = %area.area, reused = area.reused, tiles = area.tiles, "area archive ready");
+    }
+    config.data_mounts = unpacked.into_iter().map(|u| Mount { area: u.area, dir: u.dir }).collect();
     Ok(())
+}
+
+/// With `CITYLOOM_PLACES` set: the folder new areas are made from. An error is meant to stop the server, as for the
+/// area archives.
+async fn open_places(config: &Config) -> std::io::Result<Option<area::Source>> {
+    let Some(folder) = config.places.clone() else { return Ok(None) };
+    let named = format!("CITYLOOM_PLACES {}", folder.display());
+    let opened = tokio::task::spawn_blocking(move || area::Source::open(&folder)).await.map_err(std::io::Error::other)?;
+    opened.map(Some).map_err(|error| {
+        tracing::error!(%error, "the places folder is refused");
+        std::io::Error::other(format!("{named}: {error}"))
+    })
 }
 
 /// Serves until the process is told to stop.
 pub async fn run(mut config: Config) -> std::io::Result<()> {
     unpack_areas(&mut config).await?;
+    let places = open_places(&config).await?;
     let account = match &config.account {
-        config::AccountSide::On(account_config) => match build_account(account_config, std::sync::Arc::new(clock::SystemClock)).await {
+        config::AccountSide::On(account_config) => match build_account(account_config, places, std::sync::Arc::new(clock::SystemClock)).await {
             Ok(account) => Some(account),
             Err(reason) => {
                 tracing::warn!(%reason, "the account side is off");

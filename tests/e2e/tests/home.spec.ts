@@ -6,7 +6,7 @@ test.describe("the home page", () => {
     await expect(page.locator("#region option")).toHaveCount(6);
   });
 
-  test("is the first thing at the site root: the projects, and nothing else", async ({ page }) => {
+  test("is the first thing at the site root: the projects, and nothing else", { tag: "@smoke" }, async ({ page }) => {
     await expect(page).toHaveTitle("CityLoom projects");
     await expect(page.locator("h1")).toHaveText("Your projects");
     // What CityLoom is for is the About page's, with the city it draws.

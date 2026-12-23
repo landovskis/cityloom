@@ -74,38 +74,42 @@ const drawingsMatch = async (page: Page, kinds: string[]) => {
 };
 
 test.describe("comparing a street's designs", () => {
-  test("the baseline and a scenario are drawn side by side and what differs in B is said", async ({ page }) => {
-    await openStreet(page);
-    await makeScenario(page, "Wider bike lane");
-    await widenStreetPiece(page);
-    await page.locator("#scenario-compare").click();
+  test(
+    "the baseline and a scenario are drawn side by side and what differs in B is said",
+    { tag: "@smoke" },
+    async ({ page }) => {
+      await openStreet(page);
+      await makeScenario(page, "Wider bike lane");
+      await widenStreetPiece(page);
+      await page.locator("#scenario-compare").click();
 
-    await expect(page).toHaveURL(/compare\.html/);
-    await expect(page.locator("#compare-h")).toBeVisible();
-    await expect(page.locator("#compare-a")).toHaveValue("base");
-    const id = scenarioId(page);
-    await expect(page.locator("#compare-b")).toHaveValue(id);
-    await expect(page.locator("#compare-b option:checked")).toHaveText("Wider bike lane");
-    await expect(page.locator(".compare-cols > section.compare-col")).toHaveCount(2);
-    await expect(page.locator("figure.compare-iso")).toHaveCount(2);
-    await expect(page.locator("figure.compare-plan")).toHaveCount(2);
-    for (const figure of await page.locator("figure.compare-iso, figure.compare-plan").all()) {
-      await expect(figure).toHaveAttribute("role", "img");
-      await expect(figure).toHaveAttribute("aria-label", /\S/);
-    }
-    const summary = page.locator("#compare-summary");
-    await expect(summary.locator("h2")).toHaveText("What differs in B");
-    await expect(summary.locator("p.compare-headline")).toContainText("Wider bike lane");
-    await expect(summary.locator("h3", { hasText: "Space" })).toBeVisible();
-    await expect(summary.locator("ul li").first()).toBeVisible();
-    // a change of pick is announced: the headline, which the summary opens with
-    const headline = await summary.locator("p.compare-headline").innerText();
-    await page.locator("#compare-b").selectOption("base");
-    await expect(summary).toContainText("Baseline and Baseline are the same.");
-    await page.locator("#compare-b").selectOption(id);
-    await expect(live(page)).toHaveText(headline);
-    await expect(summary.locator("p.compare-headline")).toHaveText(headline);
-  });
+      await expect(page).toHaveURL(/compare\.html/);
+      await expect(page.locator("#compare-h")).toBeVisible();
+      await expect(page.locator("#compare-a")).toHaveValue("base");
+      const id = scenarioId(page);
+      await expect(page.locator("#compare-b")).toHaveValue(id);
+      await expect(page.locator("#compare-b option:checked")).toHaveText("Wider bike lane");
+      await expect(page.locator(".compare-cols > section.compare-col")).toHaveCount(2);
+      await expect(page.locator("figure.compare-iso")).toHaveCount(2);
+      await expect(page.locator("figure.compare-plan")).toHaveCount(2);
+      for (const figure of await page.locator("figure.compare-iso, figure.compare-plan").all()) {
+        await expect(figure).toHaveAttribute("role", "img");
+        await expect(figure).toHaveAttribute("aria-label", /\S/);
+      }
+      const summary = page.locator("#compare-summary");
+      await expect(summary.locator("h2")).toHaveText("What differs in B");
+      await expect(summary.locator("p.compare-headline")).toContainText("Wider bike lane");
+      await expect(summary.locator("h3", { hasText: "Space" })).toBeVisible();
+      await expect(summary.locator("ul li").first()).toBeVisible();
+      // a change of pick is announced: the headline, which the summary opens with
+      const headline = await summary.locator("p.compare-headline").innerText();
+      await page.locator("#compare-b").selectOption("base");
+      await expect(summary).toContainText("Baseline and Baseline are the same.");
+      await page.locator("#compare-b").selectOption(id);
+      await expect(live(page)).toHaveText(headline);
+      await expect(summary.locator("p.compare-headline")).toHaveText(headline);
+    },
+  );
 
   test("picking the same design twice says they are the same, and the address keeps the picks", async ({ page }) => {
     await openStreet(page);

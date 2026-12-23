@@ -7,9 +7,9 @@ description = "CityLoom's data preparation: the .citymodel area archive (library
 [features]
 # The pipeline's binary and the crates only it needs. The server depends on the library with default-features = false.
 default = ["cli"]
-cli = ["import", "dep:ureq", "dep:clap", "dep:serde_json", "dep:ctrlc", "dep:toml", "dep:serde"]
-# The importer, which makes the network tiles: osm2streets and its git dependencies.
-import = ["dep:osm2streets", "dep:streets_reader", "dep:abstutil", "dep:geom", "dep:cityloom_model"]
+cli = ["import", "dep:ureq", "dep:clap", "dep:ctrlc", "dep:toml"]
+# The importer, which makes the network tiles (osm2streets and its git dependencies), and a region's places and their cuts.
+import = ["dep:osm2streets", "dep:streets_reader", "dep:abstutil", "dep:geom", "dep:cityloom_model", "dep:osm-reader", "dep:flate2", "dep:serde", "dep:serde_json"]
 
 [[bin]]
 name = "citymodel_builder"
@@ -33,6 +33,9 @@ osm2streets = { git = "https://github.com/a-b-street/osm2streets", optional = tr
 streets_reader = { git = "https://github.com/a-b-street/osm2streets", optional = true }
 abstutil = { git = "https://github.com/a-b-street/abstreet", optional = true }
 geom = { git = "https://github.com/a-b-street/geom", version = "0.1.0", optional = true }
+# A region's roads and places, as osmium writes them; the reader osm2streets uses, so the same commit of it.
+osm-reader = { git = "https://github.com/a-b-street/osm-reader", optional = true }
+flate2 = { version = "1.1.11", optional = true }
 
 [dev-dependencies]
 tempfile = "3.27.0"
@@ -65,6 +68,10 @@ required-features = ["cli"]
 
 [[test]]
 name = "progress"
+required-features = ["cli"]
+
+[[test]]
+name = "places"
 required-features = ["cli"]
 
 # The importer's tests (`tests/importer/`): one test crate, so its modules share `common` and the fixtures beside them.

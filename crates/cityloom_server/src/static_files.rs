@@ -32,6 +32,8 @@ use tower::ServiceExt;
 use tower_http::compression::{CompressionLayer, CompressionLevel};
 use tower_http::services::ServeDir;
 
+use crate::config::Mount;
+
 /// What a versioned URL is cached as: its name is its content, so it never changes.
 pub const IMMUTABLE: &str = "public, max-age=31536000, immutable";
 /// The tile index: a stale copy only delays an area's refresh, so it may be used for minutes (five fresh, ten more while it is revalidated).
@@ -251,7 +253,7 @@ fn unversioned(path: &str, build: &str) -> Result<String, ()> {
 /// How a file that is not versioned is cached, where that differs from what the server is told to send.
 fn cache_for(path: &str) -> Option<&'static str> {
     match path {
-        "/data/metro/index.json" => Some(INDEX),
+        p if city_file(p).is_some_and(|(_, file)| file == "index.json") => Some(INDEX),
         p if p.starts_with("/glyphs/") || p.starts_with("/fonts/") => Some(GLYPHS),
         _ => None,
     }
@@ -381,31 +383,46 @@ fn compressible(status: StatusCode, headers: &HeaderMap) -> bool {
 /// How often the build's name is looked for again, when the site is served from a directory that may change.
 const BUILD_CHECK: Duration = Duration::from_secs(2);
 
-/// The directory an unpacked area holds (`DATA_ROOT/<area>/metro/`); with an area mounted it is answered from it and
-/// never from `WEB_ROOT/data/`.
-const MOUNTED: [&str; 1] = ["/data/metro/"];
+/// The area `/data/metro/` is served from when there are several.
+pub const ROOT_AREA: &str = "montreal";
 
-/// The path inside the area for a request path under a mounted directory (`/data/metro/x` is `/metro/x`).
-fn inside_area(path: &str) -> Option<&str> {
-    MOUNTED.iter().any(|prefix| path.starts_with(prefix)).then(|| &path["/data".len()..])
+/// The city a request path is under and the file it names there: `/data/metro/x` is `(None, "x")`, and
+/// `/data/metro-toronto/x` is `(Some("toronto"), "x")`.
+fn city_file(path: &str) -> Option<(Option<&str>, &str)> {
+    let (folder, file) = path.strip_prefix("/data/metro")?.split_once('/')?;
+    if folder.is_empty() { Some((None, file)) } else { Some((Some(folder.strip_prefix('-')?), file)) }
 }
 
-/// The two file services: the site's, and the unpacked area's when there is one.
+/// The file services: the site's, and the unpacked areas', by name (`DATA_ROOT/<area>`, whose tiles are in `metro/`).
+/// With an area mounted every city's tiles are answered from the areas and never from `WEB_ROOT/data/`.
 #[derive(Clone)]
 struct Files {
     site: ServeDir,
-    area: Option<ServeDir>,
+    areas: Arc<[(String, ServeDir)]>,
+}
+
+impl Files {
+    /// The area a city's tiles are served from: the one of its name, and for no name the only one or `ROOT_AREA`.
+    fn area(&self, city: Option<&str>) -> Option<&ServeDir> {
+        let name = match (city, &*self.areas) {
+            (None, [(_, only)]) => return Some(only),
+            (city, _) => city.unwrap_or(ROOT_AREA),
+        };
+        self.areas.iter().find(|(area, _)| area == name).map(|(_, files)| files)
+    }
 }
 
 /// The router's fallback. `apply` has already normalised the path, so a `..` never reaches here.
 async fn serve(State(files): State<Files>, mut req: Request) -> Response {
-    let mut service = files.site;
-    if let Some(area) = files.area {
-        let rest = inside_area(req.uri().path()).map(str::to_owned);
-        if let Some(uri) = rest.and_then(|rest| with_path(req.uri(), &rest)) {
-            *req.uri_mut() = uri;
-            service = area;
-        }
+    let mut service = files.site.clone();
+    if !files.areas.is_empty()
+        && let Some((city, file)) = city_file(req.uri().path())
+    {
+        let (Some(area), Some(uri)) = (files.area(city), with_path(req.uri(), &format!("/metro/{file}"))) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        service = area.clone();
+        *req.uri_mut() = uri;
     }
     match service.oneshot(req).await {
         Ok(res) => res.map(Body::new),
@@ -414,24 +431,26 @@ async fn serve(State(files): State<Files>, mut req: Request) -> Response {
 }
 
 pub fn router(root: PathBuf, cache_control: String) -> Router {
-    router_with_data(root, None, cache_control)
+    router_with_data(root, Vec::new(), cache_control)
 }
 
-/// `router`, with `/data/metro/` served from `data` (an unpacked area) when there is one.
-pub fn router_with_data(root: PathBuf, data: Option<PathBuf>, cache_control: String) -> Router {
+/// `router`, with the cities' tiles served from `data` (the unpacked areas) when there are any.
+pub fn router_with_data(root: PathBuf, data: Vec<Mount>, cache_control: String) -> Router {
     build_router(root, data, cache_control, BUILD_CHECK)
 }
 
 /// `router`, looking for a change of the build's files at most once per `interval`.
 pub fn router_checking_every(root: PathBuf, cache_control: String, interval: Duration) -> Router {
-    build_router(root, None, cache_control, interval)
+    build_router(root, Vec::new(), cache_control, interval)
 }
 
-fn build_router(root: PathBuf, data: Option<PathBuf>, cache_control: String, interval: Duration) -> Router {
+fn build_router(root: PathBuf, data: Vec<Mount>, cache_control: String, interval: Duration) -> Router {
     let cache_control = HeaderValue::from_str(&cache_control).unwrap_or_else(|_| HeaderValue::from_static("no-store"));
     let site = Arc::new(Site { root: root.clone(), cache_control, build: Build::new(root.clone(), interval) });
-    let files =
-        Files { site: ServeDir::new(root).append_index_html_on_directories(true).precompressed_br().precompressed_gzip(), area: data.map(ServeDir::new) };
+    let files = Files {
+        site: ServeDir::new(root).append_index_html_on_directories(true).precompressed_br().precompressed_gzip(),
+        areas: data.into_iter().map(|mount| (mount.area, ServeDir::new(mount.dir))).collect(),
+    };
     let compression = CompressionLayer::new()
         .quality(CompressionLevel::Fastest)
         .compress_when(|status: StatusCode, _, headers: &HeaderMap, _: &axum::http::Extensions| compressible(status, headers));

@@ -54,7 +54,7 @@ const identity = (id: string, provider: string, label: string | null): Identity 
   created_at: "2026-10-01T00:00:00Z",
 });
 
-test("a signed-out visitor is offered the providers", async ({ page }) => {
+test("a signed-out visitor is offered the providers", { tag: "@smoke" }, async ({ page }) => {
   await serveAccount(page, null);
   await page.goto("/account.html");
   await expect(page.getByText("You are signed out.")).toBeVisible();

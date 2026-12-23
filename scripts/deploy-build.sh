@@ -1,10 +1,11 @@
 #!/bin/sh
 # The first half of a deploy: builds the site and the server and copies what is uploaded into STAGE, an empty or new
-# folder, for scripts/deploy-upload.sh.
+# folder, for scripts/deploy-tiles.sh and then scripts/deploy-upload.sh.
 #   scripts/deploy-build.sh STAGE
 # `railway up` skips what git ignores, as web/pkg, web/vendor and the tiles are, so STAGE is a folder outside the
 # repository. The server is built here for Linux (musl, so it runs on a bare Alpine image); no Rust is compiled on
-# Railway. It needs cargo-zigbuild with zig (`just setup-deploy`) and `just prepare`'s tiles.
+# Railway. It needs cargo-zigbuild with zig (`just setup-deploy`), every city's tiles (`just prepare <city>`) and
+# Quebec's places (`just places quebec`).
 set -eu
 # What is compiled can read its build's environment (env!, include_str!) and ship it in the public wasm.
 unset RAILWAY_TOKEN RAILWAY_API_TOKEN
@@ -20,13 +21,28 @@ command -v cargo-zigbuild >/dev/null || missing="$missing cargo-zigbuild"
 command -v zig >/dev/null || python3 -m ziglang version >/dev/null 2>&1 || missing="$missing zig"
 rustup target list --installed 2>/dev/null | grep -qx x86_64-unknown-linux-musl || missing="$missing x86_64-unknown-linux-musl-target"
 [ -z "$missing" ] || { echo "missing:$missing: run 'just setup-deploy' (it says how to get zig)" >&2; exit 1; }
-[ -f web/data/metro/index.json ] || { echo "web/data/metro/index.json is missing: run 'just prepare' first" >&2; exit 1; }
+# Every city the editor offers has its tiles, in the folder its config names (`metro` when it names none).
+for config in cities/*.toml; do
+  city=$(basename "$config" .toml)
+  folder=$(sed -n 's/^tiles *= *"\(.*\)".*/\1/p' "$config")
+  index="web/data/${folder:-metro}/index.json"
+  [ -f "$index" ] || { echo "$index is missing: run 'just prepare $city' first" >&2; exit 1; }
+done
+# The places new areas are imported from, without which the server does not start.
+for part in data/quebec/places.json data/quebec/cuts; do
+  [ -e "$part" ] || { echo "$part is missing: run 'just places quebec' first" >&2; exit 1; }
+done
 ./scripts/build.sh
 node scripts/precompress.mjs web/pkg web/vendor
 target=x86_64-unknown-linux-musl
 cargo zigbuild --release --target "$target" -p cityloom_server
 dir=$(./scripts/target-dir.sh)
 cp -R web "$stage/web"
+# Beside web/, which is public. The image's server runs as a user of its own, and a COPY keeps the files' modes.
+mkdir "$stage/places"
+cp data/quebec/places.json "$stage/places/places.json"
+cp -R data/quebec/cuts "$stage/places/cuts"
+chmod -R a+rX "$stage/places"
 # The target directory may be shared with other checkouts, which can replace the binary at any time: check the copy that is uploaded.
 cp "$dir/$target/release/cityloom_server" "$stage/cityloom_server"
 ./scripts/check-no-fake.sh "$stage/cityloom_server"
