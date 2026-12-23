@@ -5,6 +5,9 @@
 //
 // One cache per build, `cityloom-<build>`. A cache is complete once it holds the record of when its keep completed.
 // Caches are written only when a page asks, so using the site online never changes them.
+//
+// A first keep that the browser kills leaves a partial cache with no record: it may still answer matches, and the
+// next complete keep removes it. Paths under /v/ are unique to a build, so versions of the code cannot mix.
 
 const PREFIX = "cityloom-";
 // The record, an entry of the cache itself: `{"at": <ms since 1970>}`.
@@ -35,6 +38,15 @@ async function status() {
   return { build: newest.build, files, at: newest.at };
 }
 
+// Keeps run one after another. Side by side, one that failed would delete the cache another was still filling
+// (neither had written the record), and that one would then delete the older build's complete cache.
+// `inTurn` is the only caller of `keep`.
+let queue = Promise.resolve();
+function inTurn(message) {
+  queue = queue.catch(() => {}).then(() => keep(message));
+  return queue;
+}
+
 async function keep({ build, files }) {
   const name = PREFIX + build;
   // Only the server's current build can be kept: after a deploy the page would come from the new build and the
@@ -43,7 +55,9 @@ async function keep({ build, files }) {
   if (!page.ok || !(await page.text()).includes(`v/${build}/`)) throw new Error("the site has a newer build");
   const cache = await caches.open(name);
   try {
-    for (let from = 0; from < files.length; from += CHUNK) await cache.addAll(files.slice(from, from + CHUNK));
+    // Revalidated, or a tile index the HTTP cache still holds could be stored beside newer tiles.
+    const requests = files.map((file) => new Request(file, { cache: "no-cache" }));
+    for (let from = 0; from < requests.length; from += CHUNK) await cache.addAll(requests.slice(from, from + CHUNK));
     await cache.put(RECORD, new Response(JSON.stringify({ at: Date.now() })));
   } catch (error) {
     // A cache that was never complete is removed. One that was (of another project of this build) stands.
@@ -58,7 +72,7 @@ async function keep({ build, files }) {
 async function answer(message) {
   if (message.type === "status") return status();
   try {
-    await keep(message);
+    await inTurn(message);
     return { type: "kept", build: message.build, count: message.files.length };
   } catch (error) {
     return { type: "failed", build: message.build, error: String(error) };
