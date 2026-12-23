@@ -25,7 +25,7 @@ pub use curb::{Instance, Use};
 pub use from_road::{class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_lanes, pieces, refs};
 pub use green::{Green, GreenKind, TreeSize, sort_green};
 pub use segment::{SLOT_MIN, SLOTS, Segment, Variant, valid_window, window_mask};
-pub use source::{Deciding, PieceSource, ReadLane, ReadWay, Rewrite, RoadSide, deciding, piece_sources, rewrites};
+pub use source::{Deciding, PieceSource, ReadLane, ReadWay, Rewrite, RoadSide, bike_curbs, deciding, piece_sources, rewrites};
 pub use speed::{Speed, max_kmh, speed_in};
 pub use stop::{Stop, StopKind};
 pub use zone::{Zone, ZoneEnd, ZoneFrame, same_pieces, settle_zones};
@@ -81,6 +81,11 @@ pub struct Street {
     /// Whether its pieces were read with what OpenStreetMap they came from, in `Segment::source`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pieces_sourced: bool,
+    /// Set only in a record, on a street that is as imported but for the curb a person gave its painted bike lanes. An
+    /// importer before the curb was read gave each of them that curb, so without this the record would be taken for one
+    /// of a street nobody changed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub curb_chosen: bool,
 }
 
 /// The class a street has, and the one it had before it became pedestrian, given whether it has a motor piece.
@@ -269,6 +274,7 @@ mod tests {
             calming: Vec::new(),
             green: Vec::new(),
             pieces_sourced: false,
+            curb_chosen: false,
         }
     }
 
