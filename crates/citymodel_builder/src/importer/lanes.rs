@@ -1,0 +1,265 @@
+//! What lanes a way has, read from its OpenStreetMap tags.
+//!
+//! These are the importer's own rules, written from the OpenStreetMap wiki and from osm2streets' answers. For now they
+//! give the lanes osm2streets gives (`their_lanes.rs` compares the two), so that saved edits keep their streets when the
+//! importer changes over.
+//!
+//! Some of osm2streets' answers are plainly mistakes. They are given all the same, each said to be osm2streets' answer
+//! where it is, and can go once the importer has changed over:
+//! - turns that name no direction, on a two-way street, make every such lane one that both directions turn from;
+//! - the painted buffer of a bike lane is a lane for nobody, and not a buffer;
+//! - a list for one direction of a one-way street gives the other direction the lanes of `lanes`;
+//! - a street closed at times (`access:conditional`) is closed, and a one-way street with a `vehicle:conditional` runs
+//!   both ways;
+//! - a street said to have no lanes, or whose busways take them all, has one lane backward;
+//! - a lane for nobody runs forward, and moves the centre of the street when it is on the right;
+//! - a street with bus lanes only (`lanes:bus=2` without `lanes`) has no lane for cars;
+//! - a width below zero (`width=-3`), or what is left of one too small for its bike lanes, is kept.
+//!
+//! The two differ where a way's lists of lanes disagree on how many there are (`lists_disagree`): osm2streets' answer
+//! changes with tags such as `name`. They also differ on these, which no way of Montréal, Toronto or Vancouver has
+//! (2026-12), so a new city's roads are worth a `just lanes-check`:
+//! - bus lanes counted against a street too narrow for them, or on both a list and a busway (`lanes=1` with
+//!   `lanes:bus:backward=1`);
+//! - `highway=pedestrian` with `oneway=-1` or `lanes:forward`;
+//! - `width` or `est_width` shared out between lanes of which one is closed or for walking (`highway=steps`);
+//! - no lanes where some are said to be: `centre_turn_lane=yes` with `lanes:both_ways=0`, `cycleway:right=lane` with
+//!   `cycleway:right:lanes=0`;
+//! - a reversible street whose lists name no direction, and `segregated=yes` on a street for cars.
+
+mod access;
+mod beside;
+mod carriageway;
+mod width;
+
+use std::collections::BTreeMap;
+
+use cityloom_model::{BufferType, Direction};
+
+pub(super) use carriageway::lists_disagree;
+
+/// What a lane is for. Finer than the network's `LaneKind`: osm2streets, which makes the junctions, tells these apart.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Kind {
+    Driving,
+    Bus,
+    Bike,
+    /// A path for bikes and people on foot together.
+    SharedPath,
+    Sidewalk,
+    /// A way of its own for people on foot.
+    Footway,
+    Parking(Angle),
+    Shoulder,
+    Buffer(BufferType),
+    /// The lane in the middle that both directions turn left from.
+    TurnBothWays,
+    /// Closed, or for nobody.
+    Construction,
+    Rail,
+}
+
+/// How cars park.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Angle {
+    Parallel,
+    Diagonal,
+    Perpendicular,
+}
+
+/// A lane of a way.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WayLane {
+    pub kind: Kind,
+    /// Forward along the way, or backward; never both (a sidewalk has the direction of the traffic beside it).
+    pub direction: Direction,
+    pub width_m: f64,
+}
+
+/// The lanes as text, for tests and for `lane_differences`: a letter for each lane, `/`, an arrow for each.
+pub fn text(lanes: &[WayLane]) -> String {
+    let letter = |l: &WayLane| match l.kind {
+        Kind::Driving => 'd',
+        Kind::Bus => 'B',
+        Kind::Bike => 'b',
+        Kind::SharedPath => 'h',
+        Kind::Sidewalk => 's',
+        Kind::Footway => 'f',
+        Kind::Parking(Angle::Parallel) => 'p',
+        Kind::Parking(Angle::Diagonal) => 'g',
+        Kind::Parking(Angle::Perpendicular) => 'q',
+        Kind::Shoulder => 'S',
+        Kind::Buffer(BufferType::Curb) => '|',
+        Kind::Buffer(_) => ':',
+        Kind::TurnBothWays => 'C',
+        Kind::Construction => 'x',
+        Kind::Rail => 'r',
+    };
+    let arrow = |l: &WayLane| if l.direction == Direction::Backward { 'v' } else { '^' };
+    lanes.iter().map(letter).chain(['/']).chain(lanes.iter().map(arrow)).collect()
+}
+
+/// The lanes of a way with these tags, left to right looking along it. `left_hand`: traffic drives on the left.
+pub fn lanes_of(tags: &BTreeMap<String, String>, left_hand: bool) -> Vec<WayLane> {
+    let left_hand = match tags.get("driving_side").map(String::as_str) {
+        Some("left") => true,
+        Some("right") => false,
+        _ => left_hand,
+    };
+    Way { tags, left_hand }.lanes()
+}
+
+fn reversed(direction: Direction) -> Direction {
+    if direction == Direction::Backward { Direction::Forward } else { Direction::Backward }
+}
+
+/// Which way the traffic of a way may go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum OneWay {
+    No,
+    Only(Direction),
+    /// One way at a time, and not known which.
+    Reversible,
+}
+
+/// A side of the way, looking along it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Side {
+    Left,
+    Right,
+}
+
+impl Side {
+    const BOTH: [Side; 2] = [Side::Left, Side::Right];
+
+    fn other(self) -> Side {
+        if self == Side::Left { Side::Right } else { Side::Left }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Side::Left => "left",
+            Side::Right => "right",
+        }
+    }
+}
+
+/// A lane before its place in the street is known.
+#[derive(Clone, Copy, Debug)]
+struct Draft {
+    kind: Kind,
+    /// None: as the traffic on its side of the street runs.
+    direction: Option<Direction>,
+    /// The width its own tags give it, in metres.
+    width_m: Option<f64>,
+    /// How much of the street's width it takes beside the others between the curbs; none for a lane that is not there.
+    share: Option<f64>,
+}
+
+impl Draft {
+    fn is_curb(&self) -> bool {
+        self.kind == Kind::Buffer(BufferType::Curb)
+    }
+}
+
+/// A way being read.
+struct Way<'a> {
+    tags: &'a BTreeMap<String, String>,
+    left_hand: bool,
+}
+
+impl Way<'_> {
+    fn get(&self, key: &str) -> Option<&str> {
+        self.tags.get(key).map(String::as_str)
+    }
+
+    fn is(&self, key: &str, value: &str) -> bool {
+        self.get(key) == Some(value)
+    }
+
+    /// What `key` says of a side: `key:left`, else `key:both`, else `key`. `rest` is what follows the side (`:width`).
+    fn of_side(&self, key: &str, side: Side, rest: &str) -> Option<&str> {
+        self.own_side(key, side, rest).or_else(|| self.of_no_side(key, rest))
+    }
+
+    /// `of_side`, without the key that names no side.
+    fn own_side(&self, key: &str, side: Side, rest: &str) -> Option<&str> {
+        self.get(&format!("{key}:{}{rest}", side.name())).or_else(|| self.get(&format!("{key}:both{rest}")))
+    }
+
+    /// What `key` says without naming a side. A value for `both` hides it: `cycleway:both=lane` with `cycleway:width`.
+    fn of_no_side(&self, key: &str, rest: &str) -> Option<&str> {
+        if self.get(&format!("{key}:both")).is_some() { None } else { self.get(&format!("{key}{rest}")) }
+    }
+
+    /// The kind of street (`highway`), also of one being built (`construction`).
+    fn class(&self) -> &str {
+        let highway = self.get("highway").unwrap_or_default();
+        if highway == "construction" { self.get("construction").unwrap_or_default() } else { highway }
+    }
+
+    fn is_being_built(&self) -> bool {
+        self.is("highway", "construction") || self.is("construction", "yes")
+    }
+
+    fn one_way(&self) -> OneWay {
+        match self.get("oneway") {
+            Some("yes" | "true" | "1") => OneWay::Only(Direction::Forward),
+            Some("-1" | "reverse") => OneWay::Only(Direction::Backward),
+            Some("reversible") => OneWay::Reversible,
+            Some(_) => OneWay::No,
+            // what goes without saying: a roundabout and a motorway run one way
+            None if self.class() == "motorway" || matches!(self.get("junction"), Some("roundabout" | "circular")) => OneWay::Only(Direction::Forward),
+            None => OneWay::No,
+        }
+    }
+
+    fn lanes(&self) -> Vec<WayLane> {
+        if self.is("railway", "light_rail") {
+            return vec![WayLane { kind: Kind::Rail, direction: Direction::Forward, width_m: self.usual_width(Kind::Rail) }];
+        }
+        let left = self.beside(Side::Left);
+        let layout = self.layout();
+        let mut right = self.beside(Side::Right);
+        right.reverse();
+        // osm2streets takes a lane for nobody on the right to move the centre half a lane its way
+        let closed = right.iter().filter(|l| l.kind == Kind::Construction).count();
+        let centre = 2 * left.iter().filter(|l| !l.is_curb()).count() + layout.centre(self.left_hand) + closed;
+        let mut drafts = left;
+        drafts.extend(self.carriageway(&layout));
+        // with no lanes between them, the two curbs are one
+        let one_curb = drafts.last().is_some_and(Draft::is_curb) && right.first().is_some_and(Draft::is_curb);
+        drafts.extend(right.into_iter().skip(usize::from(one_curb)));
+
+        let widths = self.widths(&drafts);
+        let mut place = 0;
+        let mut lanes = Vec::with_capacity(drafts.len());
+        for (draft, width_m) in drafts.into_iter().zip(widths) {
+            let direction = draft.direction.unwrap_or_else(|| self.traffic_at(2 * place, centre));
+            let kind = if self.is_being_built() { Kind::Construction } else { draft.kind };
+            lanes.push(WayLane { kind, direction, width_m });
+            // a curb takes no place of its own: it has that of the lane after it
+            place += usize::from(!draft.is_curb());
+        }
+        lanes
+    }
+
+    /// Which way the traffic nearest to a place runs. Places and the centre are counted in half lanes from the left, as
+    /// osm2streets does, which takes the lane whose middle is the centre to run forward.
+    fn traffic_at(&self, place: usize, centre: usize) -> Direction {
+        if place + 1 == centre || (place < centre) == self.left_hand { Direction::Forward } else { Direction::Backward }
+    }
+
+    /// Which way a lane for traffic on a side runs: with a one-way street, else as the traffic on its side.
+    fn traffic_along(&self, side: Side) -> Direction {
+        if let OneWay::Only(direction) = self.one_way() { direction } else { self.traffic_on(side) }
+    }
+
+    /// Which way the traffic on a side runs on a two-way street.
+    fn traffic_on(&self, side: Side) -> Direction {
+        if (side == Side::Left) == self.left_hand { Direction::Forward } else { Direction::Backward }
+    }
+}
+
+#[cfg(test)]
+mod tests;
