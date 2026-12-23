@@ -2120,10 +2120,12 @@ mod page {
             // An area that cannot be read opens the default area: it is named by the default metropolitan area.
             assert!(store.put_raw(record("p4", "area=nonsense")));
             assert!(store.put_raw(record("p5", "")));
+            // With no name, a place is called by its position, not by the date of its streets.
+            assert!(store.put_raw(record("p6", &Area::new("", 48.4489, -68.524).dated("2026-04-23").to_query())));
             let vm = page_in(locale, &t);
             let mut labels: Vec<(String, String)> = vm.rows().into_iter().map(|r| (r.id, r.area_label)).collect();
             labels.sort();
-            let want = [("p1", montreal), ("p2", montreal), ("p3", "Berlin"), ("p4", montreal), ("p5", montreal)];
+            let want = [("p1", montreal), ("p2", montreal), ("p3", "Berlin"), ("p4", montreal), ("p5", montreal), ("p6", "48.4489,-68.5240")];
             assert_eq!(labels, want.map(|(id, label)| (id.to_string(), label.to_string())), "{locale:?}");
         }
     }
@@ -2399,5 +2401,52 @@ mod profile_at_creation {
         assert_eq!(metro(MONTREAL).unwrap().province, "QC");
         assert_eq!(crate::standards::shipped::for_province("QC").map(|s| s.id), Some("qc-mtq"));
         assert!(crate::standards::shipped::for_province("ON").is_none());
+    }
+}
+
+/// The date of an area's data travels in the area query, which these keep as text.
+mod dated_area {
+    use std::rc::Rc;
+
+    use super::super::{ProjectStore, copies};
+    use crate::place::area::Area;
+    use crate::shared::ports::{MemoryStorage, Storage};
+
+    const DATED: &str = "area=48.4489,-68.5240&name=Rimouski&data=2026-04-23";
+
+    fn root() -> Rc<dyn Storage> {
+        Rc::new(MemoryStorage::default())
+    }
+
+    #[test]
+    fn a_rename_keeps_it() {
+        let store = ProjectStore::new(root());
+        let p = store.create_at("Study", DATED).unwrap();
+        assert_eq!(store.rename(&p.id, "Other"), Ok(()));
+        assert_eq!(store.get(&p.id).unwrap().area, DATED);
+    }
+
+    #[test]
+    fn a_pulled_record_keeps_it_and_its_pages_open_that_date() {
+        let root = root();
+        let store = ProjectStore::new(root.clone());
+        let mut pulled = ProjectStore::new(self::root()).create_at("Study", DATED).unwrap();
+        pulled.id = "p7".into();
+        assert!(store.put_raw(pulled));
+        assert_eq!(store.get("p7").unwrap().area, DATED);
+        let page = crate::shared::scoped::ScopedStorage::new(root, "p7");
+        assert_eq!(crate::city::store::CityStore::current_area(&page), Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23"));
+    }
+
+    #[test]
+    fn a_share_a_copy_of_it_and_a_fork_keep_it() {
+        let root = root();
+        let text = crate::share::model::compose(&root, "Study", DATED, "0.0.0", "2026-12-23T00:00:00.000Z").unwrap();
+        let shared = crate::share::model::parse_and_validate(&text).unwrap();
+        assert_eq!(shared.area, DATED);
+        let id = copies::keep(&root, "tok", &shared.name, &shared.area, &[]).unwrap();
+        assert_eq!(copies::find(&*root, &id).unwrap().area, DATED);
+        let forked = copies::fork(&root, &id).unwrap();
+        assert_eq!(ProjectStore::new(root).get(&forked.id).unwrap().area, DATED);
     }
 }

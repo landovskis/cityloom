@@ -199,7 +199,7 @@ fn keep(urls: &[String], fetched: Vec<Fetched>, area: &Area, store: &CityStore, 
 
 /// What an area is called in a message: its name, or where it is when it has none. Data, not words of the app.
 fn label(area: &Area) -> Arg {
-    Arg::Text(if area.name.is_empty() { area.key() } else { area.name.clone() })
+    Arg::Text(if area.name.is_empty() { area.position() } else { area.name.clone() })
 }
 
 #[cfg(test)]
@@ -244,6 +244,12 @@ mod tests {
         names.sort();
         names.dedup();
         names
+    }
+
+    #[test]
+    fn a_dated_area_with_no_name_is_called_by_its_position() {
+        let area = Area::new("", 48.4489, -68.524).dated("2026-04-23");
+        assert_eq!(label(&area), Arg::Text("48.4489,-68.5240".into()));
     }
 
     /// The places of tile 12_9 and of tiles 12_9 and 12_10, whose boxes reach 0.0036 degrees north and south.

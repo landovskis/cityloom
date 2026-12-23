@@ -196,7 +196,7 @@ impl ProjectsVm {
         match Area::from_query(&project.area) {
             Some(area) => match metro_of(&area) {
                 Some(metro) => self.metro_name(metro),
-                None if area.name.is_empty() => area.key(),
+                None if area.name.is_empty() => area.position(),
                 None => area.name,
             },
             None => self.metro_name(default_metro()),
