@@ -47,9 +47,10 @@ modifie. Pour un autre lieu, créez un autre projet.
 
 Avant que vous tapiez, la liste propose Montréal, Toronto et Vancouver. Tapez une partie d’un nom pour chercher : les
 majuscules, les accents et les traits d’union ne comptent pas, et le texte peut commencer n’importe quel mot du nom. La
-liste montre au plus huit lieux, chacun avec ce qu’il est et, s’il y a lieu, une ville plus grande à proximité, et dit
-combien de lieux correspondent. Choisissez-en un dans la liste (avec les flèches et Entrée, ou au pointeur) : un texte
-tapé mais non choisi est refusé avec **Choisissez un lieu dans la liste.**
+liste montre au plus huit lieux et dit combien de lieux correspondent. Un lieu du Québec est montré avec ce qu’il est
+et, s’il y a lieu, une ville plus grande à proximité; Montréal, Toronto et Vancouver sont montrés par leur seul nom.
+Choisissez-en un dans la liste (avec les flèches et Entrée, ou au pointeur) : un texte tapé mais non choisi est refusé
+avec **Choisissez un lieu dans la liste.**
 
 La carte d’un projet s’ouvre sur environ 800 m sur 800 m autour du lieu : autour du point qu’OpenStreetMap lui donne,
 ou, pour les trois villes, sur le Plateau-Mont-Royal à Montréal, sur Kensington Market à Toronto et sur Mount Pleasant
@@ -74,7 +75,9 @@ Les rues d’une autre ville sont obtenues après la création du projet, et sa 
 - Pendant qu’elles sont obtenues, ou attendent leur tour, la ligne indique **Chargement des rues… Vous pouvez quitter
   cette page.** Un onglet les obtient pour un projet à la fois. Si vous partez avant qu’elles arrivent, la liste les
   redemande à sa prochaine ouverture, et la carte du projet les obtient elle-même si vous l’ouvrez avant.
-- Quand elles sont là, la ligne disparaît, et un lecteur d’écran annonce **La carte du projet … est prête.**
+- Quand elles sont là, la ligne disparaît, et un lecteur d’écran annonce **La carte du projet … est prête.** Rien n’est
+  annoncé quand les rues étaient déjà là au moment où la liste y arrive, par exemple parce que la carte du projet les
+  avait obtenues.
 - Si elles ne peuvent pas être obtenues, la ligne dit pourquoi, et un lecteur d’écran annonce le nom du projet et la
   raison :
 
@@ -86,11 +89,16 @@ Les rues d’une autre ville sont obtenues après la création du projet, et sa 
 | Les rues ne peuvent pas être obtenues pour le moment. Réessayez plus tard.                        | **Réessayer**                   |
 | Impossible de joindre CityLoom. Vérifiez votre connexion, puis réessayez.                         | **Réessayer**                   |
 | les rues n’ont pas pu être conservées : le stockage est bloqué ou plein                           | **Réessayer**                   |
+| les rues n’ont pas été comprises (…)                                                              | **Réessayer**                   |
 | CityLoom n’a pas de données de rues pour …                                                        | Rien : choisissez un autre lieu |
 | OpenStreetMap n’a aucune rue autour de …                                                          | Rien : choisissez un autre lieu |
 | Les données cartographiques ont été mises à jour avant que les rues de ce projet soient obtenues. | **Utiliser les rues actuelles** |
 
 Un projet créé sur un autre appareil obtient ses rues quand sa carte y est ouverte pour la première fois.
+
+Une carte qui n’a pas de rues à montrer dit pourquoi à l’écran, à la place de la carte, par exemple **CityLoom n’a pas
+de données de rues pour …** ou **Les rues de nombreuses villes sont demandées en ce moment. Réessayez dans un instant.**
+Une carte dont les rues sont déjà conservées les montre et ne dit rien d’une actualisation qui a échoué.
 
 ## La date des données cartographiques d’un projet
 
@@ -98,10 +106,11 @@ Un projet dans une ville hors des tuiles de Montréal garde la date des données
 Une fois les rues d’un lieu obtenues pour une date, le serveur de CityLoom les conserve : le projet s’ouvre donc sur les
 mêmes rues sur tous les appareils, quels que soient les changements ultérieurs des données cartographiques.
 
-La date ne change que dans un cas, et seulement quand vous l’acceptez. Si les données ont été mises à jour avant que
-les rues de la date du projet aient jamais été obtenues, ces rues ne peuvent plus l’être. La ligne propose alors
-**Utiliser les rues actuelles**; tant que vous ne le choisissez pas, le projet garde sa date. La carte d’un projet qui
-le constate le dit et vous renvoie à la liste.
+La date ne change que dans un cas, et seulement quand vous l’acceptez. Si les données ont été mises à jour avant que les
+rues de la date du projet aient jamais été obtenues, ces rues ne peuvent plus l’être. La ligne propose alors **Utiliser
+les rues actuelles**; tant que vous ne le choisissez pas, le projet garde sa date. La carte d’un projet qui le constate
+dit à l’écran que les rues du lieu telles qu’elles étaient à la création du projet ne sont plus disponibles. Ouvrez
+**Projets** : la ligne du projet propose alors **Utiliser les rues actuelles**.
 
 Un projet à Montréal ou dans les lieux que couvrent ses tuiles, à Toronto ou à Vancouver ne garde aucune date : ses rues
 suivent les tuiles de cette ville à mesure qu’elles sont mises à jour.

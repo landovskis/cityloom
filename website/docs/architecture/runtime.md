@@ -206,7 +206,9 @@ sequenceDiagram
 - `prepare_city` (`place/mod.rs`) reads the page's project without sending the page anywhere
   (`project::context::peek`). It builds `CityStore::current` and runs `place::loader::Loader::load` (through
   `load_for_page`), then resolves with an empty string, or with the problem in words. When the data of the project's date
-  is gone, `load_for_page` also notes the project for the home page to offer the current streets.
+  is gone, `load_for_page` also notes the project for the home page to offer the current streets. It keeps what was said
+  for the page too (`place::why_no_roads`): `mount_map` hands it to `MapVm`, and a map with no roads shows it on screen in
+  place of its general `map-no-roads`, without announcing it a second time. The other pages do not read it.
 - `Loader::load` has two sources of roads, and the area's date alone decides which (`Area.data`, `&data=` in the area
   query), not where the place is.
 - With a date, it asks the server (`AreaApi`, `POST api/area`) for one network tile of that place and date, never the

@@ -44,10 +44,10 @@ For another place, make another project.
 - Toronto or Vancouver.
 
 Before you type, the list offers Montréal, Toronto and Vancouver. Type part of a name to search: capitals, accents and
-hyphens do not matter, and the text may begin any word of the name. The list shows at most eight places, each with what
-it is and, where there is one, a larger town or city near it, and says how many match. Choose one from the list (with
-the arrows and Enter, or the pointer): text that is typed and not chosen is refused with **Choose a place from the
-list.**
+hyphens do not matter, and the text may begin any word of the name. The list shows at most eight places and says how
+many match. A place of Quebec is shown with what it is and, where there is one, a larger town or city near it; Montréal,
+Toronto and Vancouver are shown by name alone. Choose one from the list (with the arrows and Enter, or the pointer):
+text that is typed and not chosen is refused with **Choose a place from the list.**
 
 A project's map opens on about 800 m by 800 m around the place: around the point OpenStreetMap gives it, or, for the
 three cities, on Plateau Mont-Royal in Montréal, on Kensington Market in Toronto and on Mount Pleasant in Vancouver.
@@ -71,7 +71,8 @@ The streets of another town are fetched after the project is made, and its row s
 - While they are fetched, or wait for their turn, the row says **Getting the streets… You can leave this page.** A tab
   fetches them for one project at a time. If you leave before they have come, the list asks again the next time you open
   it, and the project's map fetches them itself if you open it first.
-- Once they are there, the line goes, and a screen reader is told **The map of … is ready.**
+- Once they are there, the line goes, and a screen reader is told **The map of … is ready.** Nothing is announced where
+  the streets were already there when the list came to them, for example because the project's map had fetched them.
 - If they cannot be had, the row says why, and a screen reader is told the project's name and the reason:
 
 | The row says                                                              | What you can do               |
@@ -82,11 +83,16 @@ The streets of another town are fetched after the project is made, and its row s
 | The streets cannot be fetched right now. Try again later.                 | **Try again**                 |
 | CityLoom could not be reached. Check your connection and try again.       | **Try again**                 |
 | the roads could not be kept: storage is blocked or full                   | **Try again**                 |
+| the roads were not understood (…)                                         | **Try again**                 |
 | CityLoom has no street data for …                                         | Nothing: choose another place |
 | OpenStreetMap has no streets around …                                     | Nothing: choose another place |
 | The map data was updated before this project's streets were fetched.      | **Use the current streets**   |
 
 A project made on another device gets its streets when its map is first opened there.
+
+A map that has no streets to show says why on screen, in place of the map, for example **CityLoom has no street data for
+…** or **Many towns are being fetched right now. Try again in a moment.** A map whose streets are already kept shows
+them and says nothing of a refresh that failed.
 
 ## The date of a project's map data
 
@@ -96,7 +102,9 @@ streets on every device, however the map data changes later.
 
 The date changes in one case only, and only when you accept it. If the data was updated before the streets of the
 project's date were ever fetched, those streets can no longer be had. The row then offers **Use the current streets**;
-until you choose it, the project keeps its date. A project's map that finds this says so and sends you to the list.
+until you choose it, the project keeps its date. A project's map that finds this says on screen that the streets of the
+place as they were when the project was made are no longer available. Open **Projects**: the project's row then offers
+**Use the current streets**.
 
 A project in Montréal or in the places its tiles cover, in Toronto or in Vancouver keeps no date: its streets follow
 that city's tiles as they are updated.
