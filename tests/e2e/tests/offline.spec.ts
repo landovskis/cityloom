@@ -292,13 +292,15 @@ test("two tabs that keep at once leave a complete cache, though one of them fail
     const second = await context.newPage();
     await keep(second, "en");
     // The first keep is held on a tile, and the second one fails on it: the first request for the tile is the first
-    // tab's. The release is a timer and not the second keep's request: under the lock that request is not made until
-    // the first keep is over.
+    // tab's. It is released once the second tab's keep waits for the lock, which the browser says: a time would be
+    // too short on a busy machine, and under the lock the second keep asks for nothing to wait on.
     let asked = 0;
+    let release = () => {};
+    const released = new Promise<void>((resolve) => (release = resolve));
     await context.route(`${site.origin}/data/metro/0_0.json`, async (route) => {
       if (!ofKeep(route.request())) return route.fallback();
       if (++asked > 1) return route.fulfill({ status: 404 });
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await released;
       await route.fallback();
     });
 
@@ -306,7 +308,11 @@ test("two tabs that keep at once leave a complete cache, though one of them fail
     await page.reload();
     await expect.poll(() => asked).toBe(1);
     await open(second, site.origin);
+    await expect
+      .poll(() => second.evaluate(async () => (await navigator.locks.query()).pending!.length), { timeout: 30_000 })
+      .toBe(1);
     await expect(status(second)).toHaveText("Making it ready…");
+    release();
 
     await expect(status(page)).toHaveText(READY, { timeout: 30_000 });
     await expect(status(second)).not.toHaveText("Making it ready…", { timeout: 30_000 });
@@ -368,6 +374,11 @@ test("an older copy stays where another project's tiles cannot be fetched", asyn
     await expect(heading(page)).toHaveText("Safer streets");
     // the newer page, with the tile the older copy still holds
     await expect(page.locator("meta[name=cityloom-build]")).toHaveAttribute("content", build);
+    // that tile is in the older copy alone: out of date, and the keep it starts by itself finds no network
+    await expect.poll(() => errors.some((error) => error.includes("ERR_FAILED")), { timeout: 30_000 }).toBe(true);
+    forgive(errors, /net::ERR_FAILED/);
+    await expect(status(page)).toHaveText("Out of date (new version)");
+    await expect(failure(page)).toHaveCount(0);
   } finally {
     site.stop();
   }
