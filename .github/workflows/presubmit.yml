@@ -32,6 +32,9 @@ env:
   # Turns off the Rust image's sccache (landovskis/build's rust image): CI keeps its cargo output with rust-cache.
   RUSTC_WRAPPER: ""
 
+# The Rust caches are only restored here (`save-if: false`): postsubmit.yml saves each of them on main. Saving one takes a job
+# up to two minutes, and the caches of pull requests would push main's out of the 10 GB the repository has.
+
 # Actions are pinned to a commit; Dependabot proposes the updates.
 jobs:
   # What the change touches decides what runs (scripts/ci/ci_changes.py, rules in scripts/ci/spec-map.json): a pull
@@ -108,13 +111,14 @@ jobs:
       fail-fast: false
       matrix:
         part: ${{ fromJSON(needs.changes.outputs.rust_parts) }}
-    # From inside the container the service is reached by its name.
+    # From inside the container the service is reached by its name. Only the others' part has it: the editor's tests use no
+    # database, and an empty image starts no service (`just test-host` asks for the variable all the same).
     env:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
       RUSTFLAGS: -D warnings --cfg erase_components
     services:
       postgres:
-        image: postgres:18
+        image: ${{ matrix.part.name == 'others' && 'postgres:18' || '' }}
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: cityloom
@@ -129,6 +133,7 @@ jobs:
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: false
           key: ${{ matrix.part.name }}
       - run: just test-host $CRATES
         env:
@@ -153,6 +158,8 @@ jobs:
       # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
       - run: just test-wasm $CRATES
         env:
           CRATES: ${{ needs.changes.outputs.wasm_args }}
@@ -175,6 +182,8 @@ jobs:
       # The Rust cache below keeps <workspace>/target, not the image's CARGO_TARGET_DIR (/target): build there instead.
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
       - run: just check-no-fake
       # A positive control: the check must fail on a build with the fake provider, or its markers have drifted. The image
       # builds into its own CARGO_TARGET_DIR, so target-dir.sh says where the binary is.
@@ -214,6 +223,7 @@ jobs:
       - run: echo "CARGO_TARGET_DIR=$GITHUB_WORKSPACE/target" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          save-if: false
           shared-key: presubmit-browser-build
 
       # wasm-bindgen-cli, at the version the editor pins, is in the image.
