@@ -8,7 +8,12 @@ tests that Bazel is not told of would otherwise go unrun there without a word. E
 
 A target's tests are keyed `<package>:unit` (src/lib.rs), `<package>:unit_main` (src/main.rs) or
 `<package>:<name>` (a test or an example), which is how Bazel's targets are named. Cargo's doctests are
-`<package>:doctests`: Bazel has no such target, so a doctest is a difference.
+`<package>:doctests`: Bazel has no such target, so a doctest is a difference. Bazel's key is the target's folder
+under crates/ and its name, so a crate's folder must be named as its package.
+
+On Bazel's side only what `bazel test //crates/...` runs counts: a `manual` target is left out, so it shows as not run,
+and a target with `args` is refused, since they can leave tests out. .bazelrc must not filter tests either, which
+scripts/include/tests/test_bazel.py holds.
 
 Cargo's side is one command, `cargo test --message-format=json-render-diagnostics -- --list`. Its JSON lines say which
 package and target each test program belongs to; the `Running` line above each list names the program. Cargo writes
@@ -48,7 +53,9 @@ CARGO = [
     "--",
     "--list",
 ]
-BAZEL_TESTS = 'kind("rust_test rule", //crates/...)'
+RUST_TESTS = 'kind("rust_test rule", //crates/...)'
+# A wildcard leaves `manual` targets out, but naming them, as this script does to build them, does not.
+BAZEL_TESTS = f'{RUST_TESTS} except attr("tags", "[\\[ ]manual[,\\]]", //crates/...)'
 
 RUNNING = re.compile(r"\s*Running .+ \((.+)\)")
 DOCTESTS = re.compile(r"\s*Doc-tests (\S+)")
@@ -82,8 +89,17 @@ def key_of(artifact: dict) -> str:
 
 def cargo_tests(listing: str) -> Tests:
     """The tests in the output of CARGO, stdout and stderr together."""
+    # Each key must get one list and only one: a second would replace the first, a missing one would not be compared.
     programs: dict[str, str] = {}  # a test program's file name, which has a hash, to its key
-    sections: list[tuple[str, list[str]]] = []
+    sections: dict[str, list[str]] = {}
+    lines: list[str] | None = None  # of the section being read
+
+    def start(key: str) -> list[str]:
+        if key in sections:
+            raise ValueError(f"{key}: Cargo lists this key twice, so one list could hide the other")
+        sections[key] = []
+        return sections[key]
+
     for line in listing.splitlines():
         if line.startswith("{"):
             message = json.loads(line)
@@ -96,12 +112,14 @@ def cargo_tests(listing: str) -> Tests:
             program = Path(running[1]).name
             if program not in programs:
                 raise ValueError(f"Cargo ran a test program that it did not report: {program}")
-            sections.append((programs[program], []))
+            lines = start(programs[program])
         elif doctests := DOCTESTS.fullmatch(line):
-            sections.append((f"{doctests[1]}:doctests", []))
-        elif sections:
-            sections[-1][1].append(line)
-    return {key: listed(key, lines) for key, lines in sections}
+            lines = start(f"{doctests[1]}:doctests")
+        elif lines is not None:
+            lines.append(line)
+    if unlisted := sorted(set(programs.values()) - sections.keys()):
+        raise ValueError(f"{', '.join(unlisted)}: Cargo reported a test program and listed no tests for it")
+    return {key: listed(key, found) for key, found in sections.items()}
 
 
 def marked(tests: Tests, ignored: Tests) -> Tests:
@@ -148,8 +166,16 @@ def cargo_listing(*flags: str) -> str:
     return done.stdout
 
 
+def bazel_key(label: str) -> str:
+    """The key of a test target of crates/: //crates/<folder>:<name> is `<folder>:<name>`, and a crate's folder is named
+    as its package, which is Cargo's side of the key."""
+    return label.split("//crates/", 1)[1]
+
+
 def bazel_tests() -> tuple[Tests, Tests]:
-    """Every test of Bazel's test programs under crates/, and the ignored ones."""
+    """Every test of the programs that `bazel test //crates/...` runs, and the ignored ones."""
+    if with_args := output("bazel", "query", f'attr("args", "\\[.+\\]", {RUST_TESTS})').split():
+        sys.exit(f"{', '.join(with_args)} has `args`, with which its tests cannot be compared: they can leave tests out")
     # cquery, not query: it also says where each program is put.
     found = output(
         "bazel",
@@ -163,7 +189,7 @@ def bazel_tests() -> tuple[Tests, Tests]:
     tests: Tests = {}
     ignored: Tests = {}
     for label, program in programs.items():
-        key = label.split("//crates/", 1)[1]  # <crate>:<name>
+        key = bazel_key(label)
         path = str(ROOT / program)
         tests[key] = listed(key, output(path, "--list").splitlines())
         ignored[key] = listed(key, output(path, "--list", "--ignored").splitlines())

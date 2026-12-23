@@ -15,6 +15,7 @@ import tempfile
 import tomllib
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "bazel"))
@@ -428,6 +429,29 @@ class CargoTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cityloom_server:unit_main"):
             test_parity.cargo_tests(listing)
 
+    def test_two_sections_with_one_key_stop_the_check(self) -> None:
+        # tests/doctests.rs beside the library's doctests.
+        listing = "\n".join(
+            [
+                artifact(MODEL, "test", "doctests", "tests/doctests.rs", "doctests-1"),
+                section(header("tests/doctests.rs", "doctests-1"), "a"),
+                section("   Doc-tests cityloom_model"),
+            ]
+        )
+        with self.assertRaisesRegex(ValueError, "cityloom_model:doctests"):
+            test_parity.cargo_tests(listing)
+
+    def test_a_reported_program_without_a_list_stops_the_check(self) -> None:
+        listing = "\n".join(
+            [
+                artifact(MODEL, "lib", "cityloom_model", "src/lib.rs", "cityloom_model-1"),
+                artifact(PDF, "test", "pdf", "tests/pdf.rs", "pdf-2"),
+                section(header("src/lib.rs", "cityloom_model-1", unit=True), "a"),
+            ]
+        )
+        with self.assertRaisesRegex(ValueError, "cityloom_report_pdf:pdf"):
+            test_parity.cargo_tests(listing)
+
     def test_an_executable_cargo_did_not_report_stops_the_check(self) -> None:
         with self.assertRaisesRegex(ValueError, "pdf-0c2d"):
             test_parity.cargo_tests(section(header("tests/pdf.rs", "pdf-0c2d"), "writes"))
@@ -441,6 +465,28 @@ class CargoTests(unittest.TestCase):
         ]:
             with self.subTest(listing=listing), self.assertRaisesRegex(ValueError, "cityloom_model:doctests"):
                 test_parity.cargo_tests(listing)
+
+
+class BazelTargets(unittest.TestCase):
+    def test_a_targets_key_is_its_crates_folder_and_its_name(self) -> None:
+        for label in ["@@//crates/cityloom_model:unit", "//crates/cityloom_model:unit"]:
+            with self.subTest(label=label):
+                self.assertEqual(test_parity.bazel_key(label), "cityloom_model:unit")
+
+    def test_a_target_with_args_is_refused(self) -> None:
+        # It would be listed without them, and `args` can leave tests out.
+        with mock.patch.object(test_parity, "output", return_value="//crates/cityloom_model:unit\n") as output:
+            with self.assertRaisesRegex(SystemExit, "//crates/cityloom_model:unit has `args`"):
+                test_parity.bazel_tests()
+        self.assertIn('attr("args"', output.call_args.args[-1])
+
+
+class Bazelrc(unittest.TestCase):
+    def test_no_line_leaves_tests_out_of_bazel_test(self) -> None:
+        # scripts/bazel/test_parity.py lists what the test programs hold, whatever `bazel test` is told to skip.
+        lines = (ROOT / ".bazelrc").read_text(encoding="utf-8").splitlines()
+        filtering = re.compile(r"--test_(?:(?:tag|size|timeout|lang)_filters|filter|arg)\b")
+        self.assertEqual([line for line in lines if not line.startswith("#") and filtering.search(line)], [])
 
 
 class TestDifferences(unittest.TestCase):
