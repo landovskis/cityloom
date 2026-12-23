@@ -12,6 +12,8 @@ mod calming;
 mod curb;
 mod from_road;
 mod green;
+#[cfg(test)]
+mod rules;
 mod segment;
 mod source;
 mod speed;
