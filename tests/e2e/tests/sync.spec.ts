@@ -491,3 +491,60 @@ test("a device given only rows an older CityLoom wrote, under bare keys, shows t
   expect(await projectEdits(tablet.page, "first")).toEqual(edits);
   await tablet.context.close();
 });
+
+/** The bodies this page sends to ask for a town's streets, and the pre-built tiles it fetches. */
+function roadRequests(page: Page) {
+  const areas: unknown[] = [];
+  const tiles: string[] = [];
+  page.on("request", (r) => {
+    const path = new URL(r.url()).pathname;
+    if (path === "/api/area") areas.push(r.postDataJSON());
+    // every page preloads an index before it knows its project's place
+    else if (path.startsWith("/data/metro") && !path.endsWith("/index.json")) tiles.push(path);
+  });
+  return { areas, tiles };
+}
+
+/** The checksum this browser keeps with the streets of the place at `key`. */
+const keptChecksum = (page: Page, key: string) =>
+  page.evaluate((key) => localStorage.getItem(`cityloom-checksum:${key}`), key);
+
+// The server's own test list and cut (`CITYLOOM_PLACES`, playwright.config.ts): the Plateau, listed with no `city`. It
+// lies inside Montréal's box, so only the date its area carries sends both devices to the server rather than the tiles.
+test("a project made in a town opens on the same streets on another device", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+}) => {
+  test.slow(); // two browser contexts on a shared server, and the first run imports the place
+  const sub = await storingAccount(page, context, baseURL!);
+  await page.unroute("**/data/places.json"); // the server's list, not the fixtures' empty one
+  const laptop = roadRequests(page);
+  const id = await createProject(page, "Town study", "Le Plateau-Mont-Royal");
+  await expect(live(page)).toHaveText("The map of Town study is ready.", { timeout: 30_000 });
+  const listed = await (await page.request.get("/data/places.json")).json();
+  const asked = { lat: 45.5258, lon: -73.5982, data: listed.data };
+  expect(laptop.areas).toEqual([asked]);
+  await expect.poll(async () => await serverRecords(context)).toContain(`project/${id}`);
+
+  const phone = await secondDevice(browser, baseURL!, sub);
+  const errors: string[] = [];
+  phone.page.on("pageerror", (e) => errors.push(e.message));
+  const tablet = roadRequests(phone.page);
+  await phone.page.goto("/");
+  await phone.page.getByRole("link", { name: "Town study", exact: true }).click();
+  const there = await placesOnMap(phone.page);
+  expect(tablet.areas).toEqual([asked]);
+
+  await page.goto(`/map.html?project=${id}`);
+  expect(there.streets.length).toBeGreaterThan(0);
+  expect(await placesOnMap(page)).toEqual(there);
+  const key = `45.5258,-73.5982/${listed.data}`;
+  const checksum = await keptChecksum(page, key);
+  expect(checksum).toMatch(new RegExp(`^${listed.data}\\+i\\d+$`));
+  expect(await keptChecksum(phone.page, key)).toBe(checksum);
+  expect([...laptop.tiles, ...tablet.tiles], "no pre-built tile is read").toEqual([]);
+  expect(errors).toEqual([]);
+  await phone.context.close();
+});

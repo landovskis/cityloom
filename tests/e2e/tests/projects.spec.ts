@@ -512,6 +512,51 @@ test.describe("a project in any town", () => {
     forgive(errors, /410/);
   });
 
+  test("two dates of one place are kept apart: each project shows its own streets", async ({ page }) => {
+    const names: Record<string, string> = { [DATE]: "Rue du Printemps", [NEWER]: "Rue de l’Automne" };
+    let listed_date = DATE;
+    await page.route("**/data/places.json", (route) =>
+      route.fulfill({ json: { data: listed_date, places: [{ name: "Rimouski", kind: "city", ...RIMOUSKI }] } }),
+    );
+    const asked: string[] = [];
+    await page.route("**/api/area", (route) => {
+      const { data } = route.request().postDataJSON();
+      asked.push(data);
+      const tile = plateauTileAt(RIMOUSKI);
+      // every road of the answer for a date is named after it
+      for (const road of Object.values<{ name: string }>(tile.network.roads)) road.name = names[data];
+      return route.fulfill({ headers: { "area-checksum": `${data}+i${IMPORTER}` }, json: tile });
+    });
+    const projects: [string, string][] = [];
+    for (const [name, date] of [
+      ["Spring", DATE],
+      ["Autumn", NEWER],
+    ]) {
+      listed_date = date;
+      projects.push([await createProject(page, name, "Rimouski"), names[date]]);
+      await expect(live(page)).toHaveText(`The map of ${name} is ready.`);
+    }
+
+    /** The street names the places found on the map are called by (the junctions, then the streets). */
+    const streetNames = async () => {
+      await placesOnMap(page);
+      await page.locator("#search").fill("Rue");
+      const found = page.locator("#search-results a.place-row b");
+      await expect(found.first()).toBeVisible();
+      return [...new Set((await found.allTextContents()).map((name) => name.replace(/ junction$/, "")))];
+    };
+    for (const [id, street] of projects) {
+      await page.goto(`/map.html?project=${id}`);
+      expect(await streetNames()).toEqual([street]);
+    }
+    for (const [id, street] of projects) {
+      await page.goto(`/map.html?project=${id}`);
+      await page.reload();
+      expect(await streetNames()).toEqual([street]);
+    }
+    expect(asked, "each date asked once: what is kept stands").toEqual([DATE, NEWER]);
+  });
+
   test("a town elsewhere is not covered yet", async ({ page }) => {
     await town(page);
     await page.goto("/");
