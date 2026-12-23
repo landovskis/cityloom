@@ -12,7 +12,7 @@ test-provider = ["dep:jsonwebtoken"]
 citymodel_builder = { path = "../citymodel_builder", default-features = false, features = ["import"] }
 cityloom_model = { path = "../cityloom_model" }
 axum = "0.8.9"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "fs", "sync"] }
+tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "signal", "time", "fs", "sync"] }
 tower-http = { version = "0.7.1", features = ["fs", "compression-br", "compression-gzip"] }
 percent-encoding = "2.3.2"
 flate2 = "1.1.11"
@@ -23,14 +23,14 @@ thiserror = "2.0.21"
 base64 = "0.23.1"
 url = "2.5.8"
 zeroize = { version = "1.9.1", features = ["derive"] }
-tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 hmac = { version = "0.13.0", features = ["zeroize"] }
 sha2 = "0.11.1"
 hex = "0.4.3"
 subtle = "2.6.1"
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 uuid = { version = "1.29.1", features = ["v4", "serde"] }
 async-trait = "0.1.92"
 time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }
@@ -50,5 +50,5 @@ tower = { version = "0.5.3", features = ["util"] }
 [dev-dependencies]
 jsonwebtoken = { version = "11.1.0", default-features = false, features = ["use_pem", "rust_crypto"] }
 tempfile = "3.27.0"
-tokio = { version = "1.54.1", features = ["test-util"] }
+tokio = { version = "1.55.0", features = ["test-util"] }
 http-body-util = "0.1.5"
