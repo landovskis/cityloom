@@ -74,6 +74,13 @@ Comparison (CLM-9): `compare.html` shows two designs of a junction side by side;
 - **View:** `JunctionEye` in `#eye-slot` over `shared::eye_view`; two menus (`#eye-corner`, `#eye-across`; `vm::eye::chosen` settles a choice an edit took away); also the comparison page's `#compare-eye`. Before is `JunctionVm::today`.
 - Known limits: sizes of posts, signs and signal heads are estimates pending MTQ Tome V; a stop's shelter is not drawn; no trees on the arms (the 2.5D has none).
 
+## Paths (`junction/model/paths.rs`, CLM-63)
+
+- Derived, never saved, never serialised: `JView.paths` (`JunctionPaths`, `#[serde(skip)]`, as `MoveView.entry_lane` and `.reached`), for the simulation. A `Path` is a polyline with cumulative lengths: `length()` and `at(d)` (point and bearing, clamped to both ends). `Path::from_commands` reads `M`, `L`, `Q` (16 steps) and `A` (32 steps) of a movement's drawing, so a path starts and ends where `MoveView.path` does.
+- One path per movement that is `allowed` and `reached` (a turbo movement no lane's `spiral_walk` reaches keeps its drawn chord but has no path), keyed by street pair with `PathId.lane` = `entry_lane` (`serving_lane`); one per crossing (length = `CrossingView.distance_mm`), two stages when it has an island; one per ride by bicycle, mouth to mouth, to the streets `ride_lengths` takes.
+- `Meeting`s: a crossing for each crossing of two paths of distinct `from` and `to` (`geometry::polyline_crossings`, with the distances); merging and diverging for movement (and ride) paths that share `to` (`from`), where they are one path within `MERGE_TOL_MM` (a placeholder, small: turns part slowly). On a ring (`JunctionPaths.ring`) movements are not counted as crossing, and each street with a path in (out) has one merging (diverging) meeting, with the nearest other path that passes its way in (out) within `RING_PASS_MM`.
+- `JunctionPaths::counts()` equals `Conflicts` off a ring: n paths sharing a street give C(n,2) meetings but `Conflicts` counts n − 1 for the street, so the count is one fewer than the paths there. On a ring `Conflicts` keeps its formula (arms entered and left, plus the bus lane and cycle track, which have no path), so the counts are at most it, equal on a four-arm plain ring with every movement allowed.
+
 ## Junction approaches (`street/model/beyond.rs`, `junction/model/beyond.rs`)
 
 - Derived, never saved: no change to `Street`, `State`'s serde or the edits document; `city::edits::VERSION` stays 5.

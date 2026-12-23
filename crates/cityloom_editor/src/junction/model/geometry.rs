@@ -125,6 +125,44 @@ pub fn polylines_cross(a: &[P], b: &[P]) -> bool {
     a.windows(2).any(|x| b.windows(2).any(|y| seg(x[0], x[1], y[0], y[1])))
 }
 
+/// Every crossing of two open polylines, as the distances along `a` and along `b` to it, found as `polylines_cross` finds one.
+pub fn polyline_crossings(a: &[P], b: &[P]) -> Vec<(f64, f64)> {
+    let cumulative = |pts: &[P]| -> Vec<f64> {
+        let mut run = 0.0;
+        pts.iter()
+            .enumerate()
+            .map(|(i, &p)| {
+                if i > 0 {
+                    run += dist(pts[i - 1], p);
+                }
+                run
+            })
+            .collect()
+    };
+    let (cum_a, cum_b) = (cumulative(a), cumulative(b));
+    let mut found = Vec::new();
+    for (i, x) in a.windows(2).enumerate() {
+        for (j, y) in b.windows(2).enumerate() {
+            let (p, q, r, s) = (x[0], x[1], y[0], y[1]);
+            let (d1, d2) = (cross(sub(q, p), sub(r, p)), cross(sub(q, p), sub(s, p)));
+            let (d3, d4) = (cross(sub(s, r), sub(p, r)), cross(sub(s, r), sub(q, r)));
+            if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+                let (e, f) = (sub(q, p), sub(s, r));
+                let k = cross(e, f);
+                let t = cross(sub(r, p), f) / k;
+                let u = cross(sub(r, p), e) / k;
+                found.push((cum_a[i] + t * dist(p, q), cum_b[j] + u * dist(r, s)));
+            }
+        }
+    }
+    found
+}
+
+/// The bearing (degrees, clockwise from north, as `dir` reads it) of the way from `p` to `q`.
+pub fn bearing_of(p: P, q: P) -> f64 {
+    (q.0 - p.0).atan2(-(q.1 - p.1)).to_degrees().rem_euclid(360.0)
+}
+
 /// Samples a quadratic Bezier.
 pub fn sample_quad(a: P, c: P, b: P, n: usize) -> Vec<P> {
     (0..=n)
@@ -177,6 +215,22 @@ mod tests {
 
     fn near(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn polyline_crossings_give_the_distance_along_each_polyline() {
+        let a = [(0.0, 0.0), (10.0, 0.0)];
+        let found = polyline_crossings(&a, &[(4.0, -5.0), (4.0, 5.0)]);
+        assert_eq!(found.len(), 1);
+        assert!(near(found[0].0, 4.0) && near(found[0].1, 5.0), "{found:?}");
+        // A zigzag over `a`: down through it at x = 2 (1 along b), back up through it at x = 8 (2 + 6 + 1 = 9 along b).
+        let zigzag = [(2.0, -1.0), (2.0, 1.0), (8.0, 1.0), (8.0, -1.0)];
+        let found = polyline_crossings(&a, &zigzag);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found.iter().any(|&(x, y)| near(x, 2.0) && near(y, 1.0)), "{found:?}");
+        assert!(found.iter().any(|&(x, y)| near(x, 8.0) && near(y, 9.0)), "{found:?}");
+        assert!(polylines_cross(&a, &zigzag));
+        assert!(polyline_crossings(&[(0.0, 0.0), (1.0, 0.0)], &[(0.0, 1.0), (1.0, 1.0)]).is_empty(), "parallel lines never cross");
     }
 
     #[test]

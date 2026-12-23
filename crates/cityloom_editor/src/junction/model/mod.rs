@@ -13,6 +13,7 @@ pub mod control;
 pub mod curbside;
 pub mod eye;
 pub mod geometry;
+pub mod paths;
 pub mod plans;
 pub mod preemption;
 pub mod read_model;
