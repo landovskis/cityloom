@@ -131,8 +131,10 @@ liée à la construction, pour qu’un navigateur ne mélange jamais les fichier
 Les scripts de page ne servent qu’au démarrage : ils chargent le module WebAssembly et appellent sa fonction `mount_*`.
 Les autres fichiers :
 
-- `boot.js` : le message affiché quand le code d’une page ne peut pas être chargé ou démarré. C’est le seul script
-  hors de `v/<build>/`.
+- `boot.js` : le message affiché quand le code d’une page ne peut pas être chargé ou démarré. Avec `sw.js`, ce sont les
+  seuls scripts hors de `v/<build>/`.
+- `sw.js` : le service worker hors ligne, qui répond à partir de la copie hors ligne d’une présentation lorsque le
+  réseau échoue.
 - `city.js` : lit, dans l’adresse d’une page, le lieu pour lequel elle a été ouverte (`?street=7`, `?junction=3`).
 - `report.js` : charge le générateur de PDF et ses polices la première fois qu’un rapport est demandé.
 - `design-system/` : ce que les pages chargent du [système de design](https://github.com/landovskis/design-system), copié à la version que `design_system_cityloom` fixe dans le `Cargo.toml` de la racine : `forge.css` (l’en-tête de site, l’indicateur de chargement, les boutons, les champs de formulaire, les avis, les états vides, les questions, les onglets, les sélecteurs, les sections repliables, les listes, les étiquettes d’état, les tableaux à défilement, les menus et le bouton de copie communs), `cityloom.css` et `cityloom-editor.css` (la marque CityLoom : les jetons de couleur, clairs et sombres, les ombres, les rayons et les dimensions de mise en page) et `fonts/` (Overpass et Overpass Mono, avec leurs licences). Chaque page pose `data-brand="cityloom"` sur `<html>` et charge `fonts/cityloom.css`, `forge.css` et `cityloom.css`, dans cet ordre, avant `app.css` ; les pages de rue, de jonction et de comparaison chargent `cityloom-editor.css` (les jetons propres aux éditeurs) entre `app.css` et `editor.css`. `scripts/sync-design-system.sh` les met tous à jour.

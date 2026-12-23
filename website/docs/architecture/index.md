@@ -245,7 +245,7 @@ Logic belongs in Rust. The page scripts in `web/` (`home.js`, `about.js`, `map.j
 and junction scripts flush the page's edits on `pagehide`, and `map.js` creates the map (`present.js` the presentation's two). `boot.js` shows a notice when a
 page's module cannot be loaded or started, `city.js` reads which place a page was opened for, and `report.js` loads the
 PDF writer. The one exception to the rule is `web/mapcanvas.js`, the adapter that owns the MapLibre map; `web/sw.js`, the offline
-worker, is a second, and only fetches, stores and matches what the module names ([With no connection](runtime.md#with-no-connection)).
+worker, is a second, and only answers requests from the caches the module fills ([With no connection](runtime.md#with-no-connection)).
 
 ## Data model
 

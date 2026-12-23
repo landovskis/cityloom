@@ -215,32 +215,39 @@ renderers of `street/view/iso/`, not by MapLibre.
 ## With no connection
 
 A presentation can be made ready to run with no network (presentation mode, on the map's panel and the present page's
-title step). The offline worker, `web/sw.js`, is served unversioned at the site's root, so that its scope is the whole
-site. The Rust in `presentation/offline.rs` lists what to keep: `present.html`, `boot.js`, the page's versioned files and
-the area's road tiles.
+title step). The Rust in `presentation/offline.rs` lists what to keep: `present.html`, `boot.js`, the page's versioned
+files and the area's road tiles. The page keeps them itself, in Cache Storage (`shared/offline.rs`), one keep at a time
+across tabs under a Web Lock. The offline worker, `web/sw.js`, only answers from those caches. It is served unversioned
+at the site's root, so that its scope is the whole site.
 
 ```mermaid
 sequenceDiagram
   participant vm as OfflineVm
-  participant sw as sw.js
+  participant offline as BrowserOffline
   participant server as Server
-  participant cache as CacheStorage cityloom-<build>
+  participant cache as CacheStorage cityloom-#lt;build#gt;
   vm->>server: GET the tile index of the area
-  vm->>sw: keep (build, files)
-  sw->>server: GET present.html, still of this build?
-  sw->>server: GET the files
-  sw->>cache: the files, then the record of when
-  sw->>cache: delete the other builds' caches
-  sw-->>vm: kept, or failed
-  vm->>sw: status
-  sw-->>vm: build, files, time
+  vm->>offline: keep (build, files)
+  offline->>server: GET present.html, still of this build?
+  offline->>server: GET the files
+  offline->>cache: the files, then the record of when
+  offline->>server: GET what else the older caches held of the road tiles
+  offline->>cache: delete the older caches
+  offline-->>vm: kept, or why not
+  vm->>offline: status
+  offline->>cache: read the complete caches
+  offline-->>vm: each copy's build, files, time
 ```
 
-- Every request goes to the network first. The cache answers only when the network fails, so the site online is as it
-  was, and using it never writes to a cache.
-- Keeps run one after another. A keep that fails leaves an older complete cache in place.
-- After a new release, the kept build still runs with no network. Online, the page says it is out of date, keeps the new
-  build's files where the old cache held this presentation's tiles, and only then deletes the old cache.
+- The worker answers only for `present.html`, `boot.js` and what is under `v/`, `data/` and `glyphs/`. Every other
+  address, the server's API with it, goes past it.
+- Those requests go to the network first. A cache answers only when the network fails or the server answers with an
+  error (5xx), so the site online is as it was. Requests never write to a cache; only a keep does.
+- A keep that fails leaves an older complete cache in place. An older cache also stays when road tiles it held for
+  another project cannot be fetched again.
+- After a new release, the kept build still runs with no network. Online, where the old cache held this presentation's
+  tiles, the page says it is out of date and keeps the new build's files by itself, once per page load. A failure of
+  that keep is not shown.
 
 ## An edit
 
