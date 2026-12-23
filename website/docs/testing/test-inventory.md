@@ -957,6 +957,15 @@ The server delivers the site and the city's data quickly: versioned addresses, c
 | `tests/e2e/tests/delivery.spec.ts`     | E2E tier |    14 |
 | `tests/e2e/tests/serve.spec.ts`        | E2E tier |     4 |
 
+### Added since the count
+
+These specs were written after the commit counted here. Their tests are in no total or table above.
+
+| Test file or spec                      | Tier    | Tests | Feature        |
+| -------------------------------------- | ------- | ----: | -------------- |
+| `tests/e2e/tests/present.spec.ts`      | UI tier |     6 | `presentation` |
+| `tests/e2e/tests/presentation.spec.ts` | UI tier |     5 | `presentation` |
+
 ## Unmapped
 
 These tests belong to no feature: no glob of `scripts/ci/features.json` matches their file. With them, every test is
