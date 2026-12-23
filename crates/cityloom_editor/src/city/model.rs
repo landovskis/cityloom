@@ -74,7 +74,8 @@ pub(super) struct EdgeDef {
     /// The widths the street was laid out at before, where they are not its own: a saved edit made then still finds
     /// it. They are importer version 4 or older (every buffer a 600 mm median, nothing merged) and a bike track that
     /// runs both ways as one that ran one way (the lane of a track mapped as ways of its own was read as one way
-    /// before those ways were fetched), alone and together. Never saved; empty where none differs.
+    /// before those ways were fetched), alone and together, and each of these with the painted buffer of a bike lane as
+    /// importer version 15 read it, a median (`lanes_before_buffers`). Never saved; empty where none differs.
     pub(super) legacy_rows_mm: Vec<i32>,
 }
 

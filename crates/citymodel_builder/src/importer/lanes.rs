@@ -2,12 +2,12 @@
 //!
 //! These are the importer's own rules, written from the OpenStreetMap wiki and from osm2streets' answers. They give
 //! the lanes osm2streets gives (`their_lanes.rs` compares the two), so that saved edits kept their streets when the
-//! importer changed over.
+//! importer changed over, but for one thing: the painted buffer beside a bike lane is a buffer, and one of no width is
+//! not there, where osm2streets has a lane for nobody.
 //!
 //! Some of osm2streets' answers are plainly mistakes. They are given all the same, each said to be osm2streets' answer
 //! where it is, and can go, each with a new `IMPORTER_VERSION`:
 //! - turns that name no direction, on a two-way street, make every such lane one that both directions turn from;
-//! - the painted buffer of a bike lane is a lane for nobody, and not a buffer;
 //! - a list for one direction of a one-way street gives the other direction the lanes of `lanes`;
 //! - a street closed at times (`access:conditional`) is closed, and a one-way street with a `vehicle:conditional` runs
 //!   both ways;

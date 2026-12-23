@@ -99,8 +99,9 @@ just lanes-check data/metro-work/montreal/roads.osm.pbf
 ```
 
 The command fails when a way's lanes differ, and shows the ways that differ alike as one group. Streets whose own tags
-disagree on how many lanes there are get counted apart. Without a file, it reads the repository's fixtures, which `cargo
-test` also does.
+disagree on how many lanes there are get counted apart. The painted buffers beside bike lanes (`cycleway:right:buffer`)
+are left out: the importer reads them as buffers, osm2streets as closed lanes. Without a file, the command reads the
+repository's fixtures, which `cargo test` also does.
 
 ## Report and PDF tests
 

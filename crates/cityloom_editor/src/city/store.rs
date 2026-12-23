@@ -1039,6 +1039,88 @@ mod tests {
         (area, storage, street, saved)
     }
 
+    /// `tiny_network` with a 1.5 m bike lane on each side, whose OSM way gives their buffers these widths, laid out as
+    /// importer version 15 did (`before`: a lane for nobody, of any width) or as it is now: a painted buffer, or
+    /// nothing where the width is 0.
+    fn network_with_buffers(left_m: f64, right_m: f64, before: bool) -> Network {
+        use cityloom_model::{BufferType, Direction, Lane, LaneKind, SourceWay};
+        let mut network = tiny_network();
+        let lane = |kind, width_m, buffer_type| Lane {
+            tracks: Vec::new(),
+            ways: vec![0],
+            kind,
+            direction: Direction::Forward,
+            width_m,
+            buffer_type,
+            windows: vec![],
+            shape: vec![],
+        };
+        let buffer = |width_m: f64| match before {
+            true => vec![lane(LaneKind::Other, width_m, None)],
+            false if width_m > 0.0 => vec![lane(LaneKind::Buffer, width_m, Some(BufferType::Stripes))],
+            false => vec![],
+        };
+        let bike = || vec![lane(LaneKind::Bike, 1.5, None)];
+        let road = network.roads[0].base_lanes().to_vec();
+        *network.roads[0].base_lanes_mut() = [bike(), buffer(left_m), road, buffer(right_m), bike()].concat();
+        let tags = [("cycleway:left:buffer", left_m), ("cycleway:right:buffer", right_m)].map(|(k, v)| (k.to_string(), v.to_string()));
+        network.ways = vec![SourceWay { id: 7, version: None, tags: tags.into() }];
+        network
+    }
+
+    /// A street edited and kept as importer version 15 made its buffers, then made again as it is now: what the store
+    /// finds of it, the street kept, and the width it would have now.
+    fn edited_beside_buffers_and_imported_again(left_m: f64, right_m: f64) -> (CityStore, u32, Street, i32) {
+        let (ports, _, _) = test_ports();
+        let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
+        assert!(fresh(&area, &network_with_buffers(left_m, right_m, true)));
+        let street = area.open().view(0).edges[0].uid;
+        let mut saved = area.open().street_editor(street, 0).unwrap().snapshot();
+        saved.segments[0].width_mm -= 100;
+        saved.segments[2].width_mm += 100;
+        assert!(area.write_street(street, saved.clone()));
+        let now = network_with_buffers(left_m, right_m, false);
+        let row_mm = City::from_network(&now, "Testville").street_editor(street, 0).unwrap().snapshot().row_mm;
+        assert!(fresh(&area, &now));
+        (area, street, saved, row_mm)
+    }
+
+    #[test]
+    fn an_edit_saved_while_a_buffer_was_a_median_still_finds_its_street() {
+        for (left_m, right_m, wider_mm) in [(0.0, 0.0, 1200), (0.5, 0.5, 200), (0.5, 0.0, 700), (0.0, 1.5, 600), (0.05, 0.0, 1050)] {
+            let (area, street, saved, row_mm) = edited_beside_buffers_and_imported_again(left_m, right_m);
+            assert_eq!(saved.row_mm - row_mm, wider_mm, "{left_m} and {right_m}");
+            let city = area.open();
+            assert_eq!(city.view(0).edited, 1, "{left_m} and {right_m}");
+            assert_eq!(city.street_editor(street, 0).unwrap().snapshot(), saved, "as it was saved");
+        }
+    }
+
+    #[test]
+    fn starting_over_gives_the_street_without_the_strip_its_buffer_was() {
+        let (area, street, _, row_mm) = edited_beside_buffers_and_imported_again(0.0, 0.0);
+        let mut editor = area.open().street_editor(street, 0).unwrap();
+        assert!(editor.reset());
+        assert_eq!(editor.snapshot().row_mm, row_mm);
+        assert!(area.write_street(street, editor.snapshot()));
+        assert_eq!(area.open().street_editor(street, 0).unwrap().snapshot().row_mm, row_mm);
+    }
+
+    #[test]
+    fn a_street_whose_way_says_nothing_of_a_buffer_takes_no_width_it_never_had() {
+        let (ports, _, _) = test_ports();
+        let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
+        assert!(fresh(&area, &network_with_buffers(0.0, 0.0, true)));
+        let street = area.open().view(0).edges[0].uid;
+        let mut saved = area.open().street_editor(street, 0).unwrap().snapshot();
+        saved.next_uid += 1;
+        assert!(area.write_street(street, saved));
+        let mut now = network_with_buffers(0.0, 0.0, false);
+        now.ways[0].tags.clear();
+        assert!(fresh(&area, &now));
+        assert_eq!(area.open().view(0).edited, 0);
+    }
+
     #[test]
     fn an_edit_saved_with_the_bike_lane_one_way_applies_to_the_street_when_the_lane_is_two_way_as_it_was_saved() {
         let (area, _, street, saved) = edited_with_a_one_way_bike_lane_and_imported_again();

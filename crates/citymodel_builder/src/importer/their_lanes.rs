@@ -32,10 +32,12 @@ pub struct LaneCheck {
     pub differences: Vec<LaneDifference>,
 }
 
-/// Reads the lanes of every way the importer gives osm2streets, by our rules and by theirs.
+/// Reads the lanes of every way the importer gives osm2streets, by our rules and by theirs. The painted buffers are left
+/// out: osm2streets has a lane for nobody there, of no width too, and we do not on purpose.
 pub fn lane_differences(osm: &[u8]) -> Result<LaneCheck, String> {
     let (streets, mut doc) = open(osm, None, config(), &mut Timer::throwaway())?;
     prepare_ways(&mut doc);
+    doc.ways.values_mut().for_each(|way| way.tags = without_buffers(&way.tags));
     let mut check = LaneCheck { ways: 0, undecided: Vec::new(), differences: Vec::new() };
     let mut extract = OsmExtract::new();
     for (id, way) in &doc.ways {
@@ -51,6 +53,10 @@ pub fn lane_differences(osm: &[u8]) -> Result<LaneCheck, String> {
         }
     }
     Ok(check)
+}
+
+fn without_buffers(tags: &Tags) -> Tags {
+    Tags::new(tags.inner().iter().filter(|(key, _)| !key.ends_with(":buffer")).map(|(key, value)| (key.clone(), value.clone())).collect())
 }
 
 /// Our lanes and theirs for a way with these tags, in words; none when they are the same.
@@ -192,6 +198,12 @@ mod tests {
     }
 
     #[test]
+    fn a_painted_buffer_is_left_out_of_the_comparison() {
+        let check = found("highway=tertiary sidewalk=none cycleway=lane cycleway:left:buffer=1 cycleway:right:buffer=0");
+        assert_eq!((check.ways, check.differences.len()), (1, 0), "{check:?}");
+    }
+
+    #[test]
     fn a_way_the_importer_leaves_out_is_not_compared() {
         assert_eq!(found("highway=footway footway=sidewalk").ways, 0);
     }
@@ -260,6 +272,23 @@ mod tests {
             (streets, doc)
         }
 
+        /// `read`, as if no way had a painted buffer: the one thing osm2streets' lanes are meant to differ in.
+        fn read_without_buffers(osm: &[u8]) -> (StreetNetwork, Document) {
+            let (mut streets, mut doc) = read(osm);
+            doc.ways.values_mut().for_each(|way| way.tags = without_buffers(&way.tags));
+            let mut changed = BTreeSet::new();
+            for road in streets.roads.values_mut() {
+                let lanes = get_lane_specs_ltr(&doc.ways[&road.osm_ids[0]].tags, &streets.config);
+                if lanes.len() != road.lane_specs_ltr.len() {
+                    (road.lane_specs_ltr, road.trim_start, road.trim_end) = (lanes, geom::Distance::ZERO, geom::Distance::ZERO);
+                    road.update_center_line(streets.config.driving_side);
+                    changed.extend([road.src_i, road.dst_i]);
+                }
+            }
+            changed.into_iter().for_each(|junction| streets.update_i(junction));
+            (streets, doc)
+        }
+
         /// The lanes, the centre lines and the junctions' outlines.
         fn layout(streets: &StreetNetwork) -> Vec<String> {
             let lanes = |r: &osm2streets::Road| in_words(&r.lane_specs_ltr.iter().map(ours_from).collect::<Vec<_>>());
@@ -270,7 +299,7 @@ mod tests {
         #[test]
         fn a_network_is_the_same_with_our_lanes() {
             for osm in [CROSSING, PLATEAU] {
-                let (mut streets, doc) = read(osm);
+                let (mut streets, doc) = read_without_buffers(osm);
                 let before = layout(&streets);
                 use_our_lanes(&mut streets, &doc);
                 assert!(layout(&streets) == before);
@@ -280,7 +309,7 @@ mod tests {
         #[test]
         fn a_road_with_other_lanes_gets_ours_and_its_junctions_are_laid_out_for_them() {
             for osm in [CROSSING, PLATEAU] {
-                let (mut streets, doc) = read(osm);
+                let (mut streets, doc) = read_without_buffers(osm);
                 let before = layout(&streets);
                 for road in streets.roads.values_mut() {
                     road.lane_specs_ltr.truncate(1);
@@ -291,6 +320,16 @@ mod tests {
                 use_our_lanes(&mut streets, &doc);
                 assert!(layout(&streets) == before);
             }
+        }
+
+        #[test]
+        fn a_road_with_a_painted_buffer_is_laid_out_for_it() {
+            let (mut streets, doc) = read(PLATEAU);
+            use_our_lanes(&mut streets, &doc);
+            let kinds =
+                |kind| streets.roads.values().flat_map(|r| &r.lane_specs_ltr).filter(|l| l.lt == kind).map(|l| l.width.inner_meters()).collect::<Vec<_>>();
+            assert_eq!(kinds(LaneType::Buffer(osm2streets::BufferType::Stripes)), [1.0], "one of 1 m, and one of 0 that is not there");
+            assert_eq!(kinds(LaneType::Construction).len(), 0);
         }
 
         #[test]
