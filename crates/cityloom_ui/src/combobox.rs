@@ -123,12 +123,14 @@ fn option_views(id: &'static str, combo: Combo) -> impl IntoView {
         .into_iter()
         .enumerate()
         .map(|(i, ComboOption { name, detail, .. })| {
-            let detail = (!detail.is_empty()).then(|| view! { <span class="sr-only">", "</span><span class="combo-detail">{detail}</span> });
+            let named = (!detail.is_empty()).then(|| format!("{name}, {detail}"));
+            let detail = (!detail.is_empty()).then(|| view! { " " <span class="combo-detail">{detail}</span> });
             view! {
                 <li
                     class="combo-opt"
                     role="option"
                     id=option_id(id, i)
+                    aria-label=named
                     aria-selected=move || (combo.active() == Some(i)).to_string()
                     on:click=move |_| combo.run(ComboAct::Pick(i))
                 >
@@ -313,12 +315,15 @@ mod tests {
         assert_eq!(options_of(&h).iter().map(|o| attr(o, "aria-selected")).collect::<Vec<_>>(), [Some("false"), Some("true")], "{h}");
     }
 
-    /// A screen reader reads an option's text in order: the name, a comma, the detail.
+    /// A screen reader reads the name, a comma, the detail. The comma is in the option's name alone: a browser computes
+    /// a name from an option's elements with a space around each, which would put one before a comma of their own. The
+    /// text keeps a space between the two, so what is seen reads as words the name holds (WCAG 2.5.3).
     #[test]
-    fn an_option_reads_as_its_name_then_its_detail() {
+    fn an_option_is_named_by_its_name_then_its_detail() {
         let h = drawn(towns(), &[ComboAct::Open], None);
+        assert_eq!(options_of(&h).iter().map(|o| attr(o, "aria-label")).collect::<Vec<_>>(), [None, Some("Rimouski-Est, near Rimouski")], "{h}");
         let items: Vec<String> = h.split("<li").skip(1).map(|li| said(&format!("<li{}", li.split_once("</li>").expect("an end").0))).collect();
-        assert_eq!(items, ["Rimouski", "Rimouski-Est, near Rimouski"], "{h}");
+        assert_eq!(items, ["Rimouski", "Rimouski-Est near Rimouski"], "{h}");
         assert!(h.contains(r#"<span class="combo-detail">near Rimouski</span>"#), "{h}");
         assert_eq!(h.matches("combo-detail").count(), 1, "no detail, no element for it: {h}");
     }
