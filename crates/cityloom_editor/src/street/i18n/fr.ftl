@@ -877,6 +877,9 @@ src-place-section = § { $number }
 src-place-table = tableau { $number }
 src-place-drawing = dessin normalisé { $number }
 src-value-speed = { $kmh }{" "}km/h
+src-value-pace = { $length }/s
+src-value-seconds = { $seconds }{" "}s
+src-value-angle = { $degrees }°
 src-date = { $day ->
     [1] 1er
    *[other] { $day }
@@ -900,8 +903,6 @@ src-figure-taper-added-50 = Rapport de l’empattement d’une voie ajoutée, ju
 src-figure-taper-added-60 = Rapport de l’empattement d’une voie ajoutée, jusqu’à 60 km/h
 src-figure-taper-added-over = Rapport de l’empattement d’une voie ajoutée, au-delà de 60 km/h
 src-figure-taper-bike = Rapport de l’empattement d’une bande cyclable
-src-figure-crossing-stage = Plus longue traversée en une étape
-src-figure-refuge-island = Largeur de l’îlot refuge
 src-figure-refuge-road = Largeur minimale de la chaussée pour un îlot refuge
 src-figure-junction-ramp = Rampe d’une traversée surélevée à une intersection
 claim-speed = La limite de vitesse passe de { $before } à { $after }.

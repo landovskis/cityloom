@@ -148,10 +148,11 @@ pub const MAX_SETBACK_MM: i32 = 8_000;
 pub const DEFAULT_CROSSING_MM: i32 = 3_000;
 pub const MIN_CROSSING_MM: i32 = 2_000;
 pub const MAX_CROSSING_MM: i32 = 6_000;
-/// A refuge island is this wide, and needs a carriageway at least this much
-/// wider than two travel lanes of it.
-pub const ISLAND_MM: i32 = 2_000;
-pub const ISLAND_MIN_ROAD_MM: i32 = 9_000;
+/// The narrowest road a refuge island may be put on: the built-in island, 2 m, and the road left beside it. Not the
+/// profile's: a profile judges a design and draws its island, but takes none away.
+pub const ISLAND_MIN_ROAD_MM: i32 = ISLAND_ROAD_LEFT_MM + crate::standards::model::ISLAND_MM;
+/// The road a wider island of a standards profile leaves, both sides together.
+pub const ISLAND_ROAD_LEFT_MM: i32 = 7_000;
 pub const OFFSET_STEP_MM: i32 = 100;
 pub const MAX_RING_MM: i32 = 40_000;
 pub const RING_STEP_MM: i32 = 500;

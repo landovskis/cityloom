@@ -2,8 +2,8 @@
 //! verified whose value in CityLoom is not the value recorded for it fails. It is here, at the crate's root, because
 //! `shared` uses no slice, and in one place so that a figure no slice gives a value for fails too.
 
-use crate::junction::model::read_model::{MAX_STAGE_MM, RAMP_MM};
-use crate::junction::model::{ISLAND_MIN_ROAD_MM, ISLAND_MM};
+use crate::junction::model::ISLAND_MIN_ROAD_MM;
+use crate::junction::model::read_model::RAMP_MM;
 use crate::shared::sources::{FIGURES, Figure, Value};
 use crate::standards::model::{Field, Measure};
 use crate::street::model::{BIKE_TAPER, LANE_ADDED, MERGE_FAST_HUNDREDTHS, MERGE_SLOW, Use, UseExt};
@@ -16,6 +16,10 @@ fn built_in() -> Vec<(&'static str, Value)> {
             Measure::Length => Value::Length(i32::try_from(v).unwrap()),
             Measure::Speed => Value::Speed(v),
             Measure::Area => Value::Area(v),
+            Measure::Pace => Value::Pace(i32::try_from(v).unwrap()),
+            Measure::Seconds => Value::Seconds(v),
+            Measure::Count => Value::Number(v),
+            Measure::Angle => Value::Angle(v),
         };
         (f.figure_id(), value)
     });
@@ -38,8 +42,6 @@ fn built_in() -> Vec<(&'static str, Value)> {
             ("taper-added-60", Value::Number(LANE_ADDED[1])),
             ("taper-added-over", Value::Number(LANE_ADDED[2])),
             ("taper-bike", Value::Number(BIKE_TAPER)),
-            ("crossing-stage", Value::Length(MAX_STAGE_MM)),
-            ("refuge-island", Value::Length(ISLAND_MM)),
             ("refuge-road", Value::Length(ISLAND_MIN_ROAD_MM)),
             ("junction-ramp", Value::Length(RAMP_MM as i32)),
         ])

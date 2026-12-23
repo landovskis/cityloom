@@ -22,11 +22,16 @@ Comparison (CLM-9): `compare.html` shows two designs of a junction side by side;
 - The ids named with each signal option's section below (`i-h-plans`, `i-h-calls`, `i-h-actuation`, `i-h-bikes`, `i-h-transit-priority`, `i-h-preemption`) are those of its fold's summary heading (CLM-50), which the section's `aria-labelledby` names; the section itself starts at its intro.
 - A street's level shows its crossing as one row, `#i-cross-go` ("7.6 m to cross ›", choosing `Target::Crossing`); the crossing's settings are the Crossing level's. A street with no crossing, or a pedestrian one, keeps the old row (mark one, or the note).
 
+## The figures the checks read (CLM-171)
+
+- The limits of `crossing`, `turning-speed`, `corner-room`, `signal`, `signal-walk`, `signal-cycle` and `turbo-square` are `standards::model` figures (`Group::Junctions`), the built-in ones with no profile. `read_model::check_fields` lists each check's, which makes its source note say the profile set it; a new limit of a check goes in the profile and there.
+- The refuge island is drawn as wide as `Field::RefugeIsland`, wider than the built-in 2 m only as far as that leaves 7 m of road (`ISLAND_ROAD_LEFT_MM`; `read_model::island_mm`), so no island takes the whole crossing.
+
 ## Turbo layouts (`turbo.rs`, `turbo_spiral.rs`, `turbo_ring.rs`)
 
 - Basic, egg, knee, spiral, rotor, in the four Dutch blocks. Figures are placeholders from secondary sources on CROW 2008; unverified ones are marked in doc comments.
 - A turbo is a layout of the `ROUNDABOUT` control, not a control: `State.turbo: Option<Turbo>` (layout, block, two main-road arm uids; saved, skipped when `None`, range-checked by `Layout::junction_fits`).
-- `turbo.rs`: the layout, not the street, sets entry lanes (an arm cars do not enter gets none) and fixes lane destinations (`set_lane_dest` is refused). Main-road candidates: best opposite pair first. An arm skewed over 20 degrees from its template direction refuses the edit and names the arm; 10 or more fails `turbo-square`.
+- `turbo.rs`: the layout, not the street, sets entry lanes (an arm cars do not enter gets none) and fixes lane destinations (`set_lane_dest` is refused). Main-road candidates: best opposite pair first. An arm skewed over 20 degrees from its template direction refuses the edit and names the arm; 10 or more (`Field::TurboSkew`, the profile's figure where one is in force) fails `turbo-square`.
 - `turbo::uses` lane table: main arm first lane left and through, last through and right, middle through only; side arm's outermost lane (right in right-hand traffic, left in left-hand) turns outward only; a lone lane serves every turn.
 - `turbo_spiral.rs` is the ring as pure geometry (CETRA 2016 Fig. 3 and 4):
   - Each lane edge is two half circles either side of the translation axis (57.5 degrees from the main road with four arms, 65 with three, mirrored for left-hand traffic), centres shifted along it (island by Δv, other edges by Δu). At the axis a lane's inner edge on one half meets its outer edge on the other within 50 mm (a test pins it for all four blocks).
