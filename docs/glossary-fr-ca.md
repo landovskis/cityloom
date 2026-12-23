@@ -387,7 +387,7 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Home page | area (of a project) | lieu | As the place search: not `zone`, which is an area rule's. |
 | Home page | Town or city (the create form’s field and the label before a project’s, `project-place`) | Ville ou village | The field takes any named place; in a sentence it stays a `lieu`; `zone` is kept for area rules (`règles de zone`) and the map’s drawn areas. |
 | Home page | It cannot be changed once the project is created. (`project-place-hint`) | Le lieu ne peut plus être changé une fois le projet créé. |  |
-| Home page | covered (a place CityLoom has streets for) | couvert | `Les lieux hors du Québec … ne sont pas encore couverts.` |
+| Home page | covered (a place CityLoom has streets for) | couvert | `CityLoom couvre les lieux du Québec qui ont des rues nommées …` |
 | Home page | map data | données cartographiques |  |
 | Home page | Getting the streets… / Try again / Use the current streets | Chargement des rues… / Réessayer / Utiliser les rues actuelles | As the place search’s `Chargement des rues de X…`. |
 | Home page | Montréal (a metropolitan area of the catalogue, `place-metro-montreal`) | Montréal | The same in both languages. |

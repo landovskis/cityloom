@@ -597,7 +597,7 @@ test.describe("a project in any town", () => {
     await page.getByLabel("Project name").fill("Acadie");
     await placeField(page).fill("Moncton");
     await expect(page.locator(".combo-status")).toHaveText(
-      "No place matches. Places outside Quebec, Toronto and Vancouver are not covered yet.",
+      "No place matches. CityLoom covers places in Quebec with named streets, and Toronto and Vancouver, each by the city's name only.",
     );
     await expect(placeField(page)).toHaveAttribute("aria-expanded", "false");
     await page.keyboard.press("Enter");
@@ -614,7 +614,7 @@ test.describe("a project in any town", () => {
     await page.getByLabel("Nom du projet").fill("Fleuve");
     const field = page.getByRole("combobox", { name: "Ville ou village" });
     await expect(field).toHaveAccessibleDescription(
-      "N’importe quel lieu nommé au Québec, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.",
+      "Un lieu au Québec qui a des rues nommées, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.",
     );
     await field.fill("rimou");
     await expect(page.locator(".combo-status")).toHaveText("2 lieux correspondent, 2 affichés");

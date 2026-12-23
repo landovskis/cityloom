@@ -1662,7 +1662,17 @@ pub(crate) mod page {
         h.vm.type_place("rimou");
         assert_eq!(h.vm.place_status(), "1 place matches, 1 shown");
         h.vm.type_place("moncton");
-        assert_eq!(h.vm.place_status(), "No place matches. Places outside Quebec, Toronto and Vancouver are not covered yet.");
+        assert_eq!(
+            h.vm.place_status(),
+            "No place matches. CityLoom covers places in Quebec with named streets, and Toronto and Vancouver, each by the city's name only."
+        );
+        let fr = home_over(Locale::FrCa, test_ports_full());
+        fr.places();
+        fr.vm.type_place("moncton");
+        assert_eq!(
+            fr.vm.place_status(),
+            "Aucun lieu ne correspond. CityLoom couvre les lieux du Québec qui ont des rues nommées, ainsi que Toronto et Vancouver, chacune seulement par le nom de la ville."
+        );
         let names: Vec<String> = (0..12).map(|i| format!(r#"{{"name":"Lac {i:02}","kind":"hamlet","lat":46.0,"lon":-72.0}}"#)).collect();
         let h = home();
         h.vm.open_places();
@@ -2324,9 +2334,13 @@ pub(crate) mod page {
 
     #[test]
     fn the_form_has_a_labelled_field_for_the_town_or_city_said_to_be_fixed() {
-        for (locale, label, fixed) in [
-            (Locale::En, "Town or city", "It cannot be changed once the project is created."),
-            (Locale::FrCa, "Ville ou village", "Le lieu ne peut plus être changé une fois le projet créé."),
+        for (locale, label, hint) in [
+            (Locale::En, "Town or city", "A place in Quebec with named streets, or Toronto or Vancouver. It cannot be changed once the project is created."),
+            (
+                Locale::FrCa,
+                "Ville ou village",
+                "Un lieu au Québec qui a des rues nommées, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.",
+            ),
         ] {
             let t = test_ports_full();
             let out = markup(page_in(locale, &t));
@@ -2335,7 +2349,7 @@ pub(crate) mod page {
             let input = &field[field.find("<input").unwrap()..];
             let input = &input[..input.find('>').unwrap()];
             assert!(input.contains(r#"role="combobox""#) && input.contains(r#"aria-describedby="project-place-hint""#), "{input}");
-            assert!(out.contains(fixed), "{out}");
+            assert!(out.contains(hint), "{out}");
         }
     }
 
