@@ -36,7 +36,7 @@ Without `just`: `cargo test --workspace --features cityloom_server/test-provider
 
 The server's tests and the account spec need a Postgres: `just db`, then `export DATABASE_URL=...` as it prints.
 
-A [Bazel](https://bazel.build) build is being set up beside Cargo. `bazel test //crates/...` runs the Rust tests (the server's need the same `DATABASE_URL`). `just` and the checks a pull request must pass still use Cargo. `.github/workflows/bazel.yml` tries the Bazel build on Linux, started by hand or by a push to an `alex/bazel-*` branch. Run `bazel clean --expunge` before you remove a worktree, because Bazel keeps that worktree's build output outside it.
+A [Bazel](https://bazel.build) build is being set up beside Cargo. `bazel test //crates/...` runs the Rust tests (the server's need the same `DATABASE_URL`). `just` and the checks a pull request must pass still use Cargo. A new crate needs a `BUILD.bazel` and its `Cargo.toml` in the lists of `MODULE.bazel`: `manifests` of the hub `crates` (`just test-scripts` names one that is missing there) and, if it ships, `members` and `manifests` of the web's or the server's. `.github/workflows/bazel.yml` tries the Bazel build on Linux, started by hand or by a push to an `alex/bazel-*` branch. Run `bazel clean --expunge` before you remove a worktree, because Bazel keeps that worktree's build output outside it.
 
 ## End-to-end tests
 
