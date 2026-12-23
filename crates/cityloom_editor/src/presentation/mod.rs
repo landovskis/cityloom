@@ -3,6 +3,7 @@
 pub mod figure_svg;
 pub mod keys;
 pub mod model;
+pub mod offline;
 pub mod photos;
 pub mod present;
 pub mod present_view;

@@ -213,6 +213,7 @@ const ALLOWED: &[Entry] = &[
     },
     Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
     Entry { by: &["presentation"], uses: &["street::view::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
+    Entry { by: &["presentation/offline.rs"], uses: &["place::tiles"], why: "Offline keeps the tiles of the presentation's area." },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.

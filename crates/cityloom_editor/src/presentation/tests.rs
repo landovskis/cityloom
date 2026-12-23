@@ -6,6 +6,7 @@ use serde_json::json;
 use super::figure_svg::{labels, svg};
 use super::keys::Go;
 use super::model::*;
+use super::offline::{PRESENT_ASSETS, Readiness, files_to_keep, readiness};
 use super::photos::*;
 use super::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, STEP_MIN_ZOOM, Seen, StepDrawing, page_language};
 use super::present_view::PresentView;
@@ -2543,4 +2544,109 @@ fn the_map_adapter_keeps_a_still_canvas_still_and_attributed() {
     assert!(js.contains("export async function createMapCanvas(container, { interactive = true } = {})"));
     assert!(js.contains("      interactive,\n") && js.contains("compact: interactive,") && js.contains("duration: interactive ? ms(300) : 0"));
     assert!(js.contains("OpenStreetMap contributors"));
+}
+
+fn texts(list: &[&str]) -> Vec<String> {
+    list.iter().map(|text| text.to_string()).collect()
+}
+
+#[test]
+fn the_list_holds_the_page_its_code_glyphs_index_and_tiles() {
+    let tiles = texts(&["data/metro-toronto/3_4.json", "data/metro-toronto/3_5.json"]);
+    let list = files_to_keep("abc123", "data/metro-toronto", &tiles, &["0-255", "256-511"]);
+    let mut wanted = texts(&["present.html"]);
+    wanted.extend(PRESENT_ASSETS.iter().map(|asset| format!("v/abc123/{asset}")));
+    wanted.extend(texts(&[
+        "glyphs/Noto Sans Regular/0-255.pbf",
+        "glyphs/Noto Sans Bold/0-255.pbf",
+        "glyphs/Noto Sans Regular/256-511.pbf",
+        "glyphs/Noto Sans Bold/256-511.pbf",
+        "data/metro-toronto/index.json",
+        "data/metro-toronto/3_4.json",
+        "data/metro-toronto/3_5.json",
+    ]));
+    assert_eq!(list, wanted);
+}
+
+/// What follows each `opening` in `text`, up to `closing`.
+fn quoted<'a>(text: &'a str, opening: &str, closing: char) -> impl Iterator<Item = &'a str> {
+    text.split(opening).skip(1).filter_map(move |rest| rest.split_once(closing)).map(|(name, _)| name)
+}
+
+/// What the present page loads under `/v/<build>/`, as its sources name it:
+/// - every `v/{{build}}/…"` of `present.html`;
+/// - every import of `present.js` and of `mapcanvas.js`, which it imports, written as a `"./…"` literal (a static or a
+///   dynamic import; a computed path or one that climbs, `../`, is not seen);
+/// - every `url('./…')` of the listed stylesheets that are in the repository;
+/// - every MapLibre file `scripts/build.sh` copies into `web/vendor`: MapLibre finds its worker beside itself, which
+///   no source of ours names. (`vendor/` and `pkg/` are built, so their own contents are not read here.)
+fn present_page_references() -> std::collections::BTreeSet<String> {
+    let mut found: std::collections::BTreeSet<String> = quoted(include_str!("../../../../web/present.html"), "v/{{build}}/", '"').map(String::from).collect();
+    for script in [include_str!("../../../../web/present.js"), include_str!("../../../../web/mapcanvas.js")] {
+        found.extend(quoted(script, "\"./", '"').map(String::from));
+    }
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    for sheet in PRESENT_ASSETS.iter().filter(|asset| asset.ends_with(".css") && !asset.starts_with("vendor/")) {
+        let css = std::fs::read_to_string(web.join(sheet)).unwrap_or_else(|e| panic!("{sheet}: {e}"));
+        let folder = sheet.rsplit_once('/').map(|(folder, _)| format!("{folder}/")).unwrap_or_default();
+        found.extend(quoted(&css, "url('./", '\'').map(|name| format!("{folder}{name}")));
+    }
+    let build = include_str!("../../../../scripts/build.sh");
+    found.extend(build.split_whitespace().filter_map(|word| word.strip_prefix("node_modules/maplibre-gl/dist/")).map(|name| format!("vendor/{name}")));
+    found
+}
+
+#[test]
+fn every_present_page_reference_is_listed() {
+    let listed: std::collections::BTreeSet<String> = PRESENT_ASSETS.iter().map(|asset| asset.to_string()).collect();
+    assert_eq!(listed, present_page_references());
+    assert_eq!(listed.len(), PRESENT_ASSETS.len(), "each file is listed once");
+}
+
+#[test]
+fn ready_only_with_every_file_of_this_build() {
+    let wanted = texts(&["present.html", "v/abc/present.js", "data/metro/index.json"]);
+    let ready = |kept_build, kept: &[String]| readiness(kept_build, "abc", kept, &wanted, "14:05");
+    let mut more = wanted.clone();
+    more.push("data/metro/1_1.json".to_string());
+    assert_eq!(ready(Some("abc"), &wanted), Readiness::Ready { at: "14:05".to_string() });
+    assert_eq!(ready(Some("abc"), &more), Readiness::Ready { at: "14:05".to_string() });
+    assert_eq!(ready(Some("abc"), &wanted[..2]), Readiness::NotReady);
+    assert_eq!(ready(Some("abc"), &[]), Readiness::NotReady);
+    assert_eq!(ready(None, &[]), Readiness::NotReady);
+    assert_eq!(ready(None, &wanted), Readiness::NotReady);
+}
+
+#[test]
+fn an_older_build_is_out_of_date() {
+    let wanted = texts(&["present.html", "v/new/present.js"]);
+    let kept = texts(&["present.html", "v/old/present.js"]);
+    assert_eq!(readiness(Some("old"), "new", &kept, &wanted, "14:05"), Readiness::OutOfDate);
+    // whatever it holds: an older build's page runs none of this build's files
+    assert_eq!(readiness(Some("old"), "new", &wanted, &wanted, "14:05"), Readiness::OutOfDate);
+}
+
+/// Glyphs are fetched only for a symbol layer's text. The present maps have none; a change that gives them one must
+/// keep its glyph ranges for offline use.
+#[test]
+fn the_present_maps_write_no_text_so_need_no_glyphs() {
+    let (vm, _t) = presenting();
+    let maps = canvases(&vm);
+    vm.start();
+    for map in [&maps.before, &maps.after] {
+        let mut sent: Vec<String> = map
+            .take()
+            .into_iter()
+            .filter_map(|call| match call {
+                MapCall::Places { layers, .. } | MapCall::Context { layers, .. } => Some(layers),
+                _ => None,
+            })
+            .collect();
+        sent.extend([map.pieces().0, map.calming().0, map.curbside().0, map.stops().0].into_iter().filter(|layers| !layers.is_empty()));
+        assert!(!sent.is_empty());
+        for layers in sent {
+            let layers: Vec<serde_json::Value> = serde_json::from_str(&layers).unwrap();
+            assert!(layers.iter().all(|layer| layer["type"] != "symbol"), "{layers:?}");
+        }
+    }
 }
