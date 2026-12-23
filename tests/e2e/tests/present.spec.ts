@@ -203,6 +203,32 @@ test("a press on Previous or Next does not take the keys", async ({ page }) => {
   await expect(counter(page)).toHaveText("2 / 4");
 });
 
+test("a refused full screen still presents", async ({ page, errors }) => {
+  await page.addInitScript(() => {
+    Element.prototype.requestFullscreen = () => {
+      (window as any).askedForFullscreen = true;
+      return Promise.reject(new DOMException("denied", "NotAllowedError"));
+    };
+  });
+  await open(page);
+  await page.locator("#present-start").click();
+  await expect(counter(page)).toHaveText("2 / 4");
+  expect(await page.evaluate(() => (window as any).askedForFullscreen)).toBe(true);
+  // an unhandled rejection is a page error, which `errors` collects and the fixture fails on
+  expect(errors).toEqual([]);
+
+  // a browser with no full screen to ask for
+  await page.addInitScript(() => {
+    delete (Element.prototype as any).requestFullscreen;
+  });
+  await page.reload();
+  await expect(counter(page)).toHaveText("1 / 4");
+  expect(await page.evaluate(() => typeof document.documentElement.requestFullscreen)).toBe("undefined");
+  await page.locator("#present-start").click();
+  await expect(counter(page)).toHaveText("2 / 4");
+  expect(errors).toEqual([]);
+});
+
 test("Start leaves the focus on the stage", async ({ page }) => {
   await open(page);
   await page.locator("#present-start").click();

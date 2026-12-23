@@ -972,7 +972,7 @@ ci-dessus.
 
 | Fichier de test ou spécification       | Palier                | Tests | Fonctionnalité |
 | -------------------------------------- | --------------------- | ----: | -------------- |
-| `tests/e2e/tests/present.spec.ts`      | Niveau de l’interface |     6 | `presentation` |
+| `tests/e2e/tests/present.spec.ts`      | Niveau de l’interface |     7 | `presentation` |
 | `tests/e2e/tests/presentation.spec.ts` | Niveau de l’interface |     5 | `presentation` |
 
 ## Non associés
