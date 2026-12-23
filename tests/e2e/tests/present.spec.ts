@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
 import type { Page } from "@playwright/test";
 
 import { expect, mapReady, test } from "./fixtures";
@@ -8,22 +11,38 @@ import { expect, mapReady, test } from "./fixtures";
 test.use({ viewport: { width: 1280, height: 720 } });
 
 // A junction and a street of the Plateau tile, by the keys a presentation keeps them under.
-const JUNCTION = { place: "n437788052", title: "The school crossing", line: "Children cross here.", photos: [] };
-const STREET = { place: "w454849660~n9943427192~x~w", title: "Our street", line: "A calmer way home.", photos: [] };
+const JUNCTION = { place: "n29794113", title: "The school crossing", line: "Children cross here.", photos: [] };
+const STREET = {
+  place: "w19938632~n209450064~n209450095",
+  title: "Our street",
+  line: "A calmer way home.",
+  photos: [],
+};
 
-/** Gives the first project this presentation before the page's scripts run. */
+// Edits of those two places with a scenario "Safer street" for each, made once in the editors: the junction becomes a
+// roundabout, and the street's parking gives way to bike lanes (the neighbourhood greenway template). A newer importer
+// makes them stale; make them again the same way then.
+const EDITS = readFileSync(fileURLToPath(new URL("../fixtures/present-edits.json", import.meta.url)), "utf8");
+
+/** Gives the first project those edits and this presentation before the page's scripts run. */
 const keep = (page: Page, language: "en" | "fr") =>
   page.addInitScript(
-    (doc) => localStorage.setItem("cityloom-presentation@first", doc),
-    JSON.stringify({
-      version: 1,
-      language,
-      title: "Safer streets",
-      presenter: "A neighbour",
-      closing: "Thank you.",
-      after: null,
-      steps: [JUNCTION, STREET],
-    }),
+    ([edits, doc]) => {
+      localStorage.setItem("cityloom-edits@first", edits);
+      localStorage.setItem("cityloom-presentation@first", doc);
+    },
+    [
+      EDITS,
+      JSON.stringify({
+        version: 1,
+        language,
+        title: "Safer streets",
+        presenter: "A neighbour",
+        closing: "Thank you.",
+        after: "Safer street",
+        steps: [JUNCTION, STREET],
+      }),
+    ],
   );
 
 const stage = (page: Page) => page.locator("#present-stage");
@@ -37,7 +56,33 @@ async function open(page: Page, language: "en" | "fr" = "en") {
   await expect(page.locator("#present-start")).toBeVisible();
 }
 
-/** The two maps of a street step are shown and are WebGL maps, not the figures a page without WebGL shows. */
+/** How many colours the middle of what `selector` shows holds: a map that drew nothing is one flat colour there (its
+ *  scale and its credit are in the corners, outside it). */
+async function colours(page: Page, selector: string) {
+  const box = (await page.locator(selector).boundingBox())!;
+  const clip = {
+    x: box.x + box.width * 0.2,
+    y: box.y + box.height * 0.2,
+    width: box.width * 0.6,
+    height: box.height * 0.6,
+  };
+  const png = (await page.screenshot({ clip })).toString("base64");
+  return page.evaluate(async (png) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${png}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const data = new Uint32Array(context.getImageData(0, 0, image.width, image.height).data.buffer);
+    return new Set(data).size;
+  }, png);
+}
+
+/** The two maps of a street step are shown, are WebGL maps and not the figures a page without WebGL shows, and each has
+ *  drawn something. */
 async function expectMaps(page: Page) {
   await expect(page.locator(".present-maps")).toBeVisible();
   await expect(page.locator(".present-notice .notice")).toHaveCount(0);
@@ -49,7 +94,22 @@ async function expectMaps(page: Page) {
       true,
     );
   }
+  // `cityloomMap` is the After map, made after the Before map, which is not exposed: its pixels are asked instead
+  await mapReady(page);
+  await page.waitForFunction(() => !(window as any).cityloomMap.isMoving());
+  for (const side of ["before", "after"])
+    await expect.poll(() => colours(page, `#present-${side}`), { message: `${side} drew nothing` }).toBeGreaterThan(1);
 }
+
+/** The kinds of the pieces the After map was given for the step's street, the one with a bike lane. */
+const afterKinds = (page: Page) =>
+  page.evaluate(async () => {
+    const data = await (window as any).cityloomMap.getSource("pieces").getData();
+    const bikes = new Set(
+      data.features.filter((f: any) => f.properties.kind === "bike").map((f: any) => f.properties.hot),
+    );
+    return { bikes: bikes.size };
+  });
 
 test("present opens at the title and Page Down / Page Up step through", async ({ page }) => {
   await open(page);
@@ -66,6 +126,16 @@ test("present opens at the title and Page Down / Page Up step through", async ({
   await expect(counter(page)).toHaveText("3 / 4");
   await expect(heading(page)).toHaveText(STREET.title);
   await expectMaps(page);
+  // Before and After differ: in the words for each map, in what the After map was given, and on the screen. The street
+  // as imported has parking and no bike lane, which is what the Before map is given.
+  await expect(page.locator("#present-before-alt")).toContainText("parking");
+  await expect(page.locator("#present-before-alt")).not.toContainText("bike lane");
+  await expect(page.locator("#present-after-alt")).toContainText("bike lane");
+  expect((await afterKinds(page)).bikes).toBeGreaterThan(0);
+  const [before, after] = await Promise.all(
+    ["before", "after"].map((side) => page.locator(`#present-${side} canvas`).screenshot()),
+  );
+  expect(after.equals(before), "the two maps draw the same").toBe(false);
 
   await page.keyboard.press("PageDown");
   await expect(stage(page)).toHaveAttribute("data-kind", "closing");
@@ -106,7 +176,37 @@ test("the presentation shows in its own language", async ({ page }) => {
   await expect(page.locator("#present-next")).toHaveText("Suivant");
 
   await page.keyboard.press("PageDown");
-  await expect(page.locator(".present-figures figcaption")).toHaveText(["Avant", "Après · l’aménagement actuel"]);
+  await expect(page.locator(".present-figures figcaption")).toHaveText(["Avant", "Après · Safer street"]);
+});
+
+test("a press on Previous or Next does not take the keys", async ({ page }) => {
+  await open(page);
+  await page.locator("#present-next").focus();
+  await page.keyboard.press("Enter");
+  await expect(counter(page)).toHaveText("2 / 4");
+  await page.keyboard.press("ArrowLeft");
+  await expect(counter(page)).toHaveText("1 / 4");
+
+  // held down, the key presses the button once
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.down("Enter");
+  await page.keyboard.up("Enter");
+  await expect(counter(page)).toHaveText("2 / 4");
+
+  // a click leaves the focus where it was, here nowhere: Space then goes on, and does not press Previous again
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  await page.locator("#present-previous").click();
+  await expect(counter(page)).toHaveText("1 / 4");
+  await page.keyboard.press(" ");
+  await expect(counter(page)).toHaveText("2 / 4");
+});
+
+test("Start leaves the focus on the stage", async ({ page }) => {
+  await open(page);
+  await page.locator("#present-start").click();
+  await expect(counter(page)).toHaveText("2 / 4");
+  await expect(stage(page)).toBeFocused();
 });
 
 test("nothing moves by itself", async ({ page }) => {
@@ -115,11 +215,8 @@ test("nothing moves by itself", async ({ page }) => {
   await page.keyboard.press("PageDown");
   await expect(counter(page)).toHaveText("3 / 4");
   await expectMaps(page);
-  // `cityloomMap` is the After map, made after the Before map; the network is what both still wait for
-  await page.waitForFunction(() => {
-    const map = (window as any).cityloomMap;
-    return map.loaded() && map.areTilesLoaded() && !map.isMoving();
-  });
+  // `cityloomMap` is the After map; the Before map is ready when the network, which both wait for, is idle
+  await page.waitForFunction(() => (window as any).cityloomMap.loaded());
   await page.waitForLoadState("networkidle");
 
   const first = await page.screenshot();

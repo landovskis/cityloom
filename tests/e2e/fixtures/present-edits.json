@@ -1,0 +1,429 @@
+{
+  "junctions": {
+    "n29794113": {
+      "arm_streets": {
+        "1": { "key": "w1167355066~n29794113~x~e", "leaving": 47, "ways": [1167355066] },
+        "2": { "key": "w173960042~n29794113~x~e", "leaving": 126, "ways": [173960042] },
+        "3": { "key": "w4889437~n29794113~n3584133910", "leaving": 235, "ways": [4889437] },
+        "4": { "key": "w628108454~n11527164826~n29794113", "leaving": 301, "ways": [628108454] }
+      },
+      "import": 15,
+      "nodes": [29794113],
+      "scenarios": [
+        {
+          "design": {
+            "arms": [
+              {
+                "approach": 0,
+                "approach_mm": 10000,
+                "banned": [],
+                "bearing": 35,
+                "bike_box": false,
+                "bulb": [false, false],
+                "bus_lane": false,
+                "corner_mm": 1000,
+                "crossing": { "continuous": false, "island": false, "setback_mm": 3000, "width_mm": 3000 },
+                "edge": 0,
+                "filter": false,
+                "lanes": [],
+                "offset_mm": 0,
+                "protected": false,
+                "rule": 0,
+                "stop": 0,
+                "uid": 1
+              },
+              {
+                "approach": 0,
+                "approach_mm": 10000,
+                "banned": [],
+                "bearing": 125,
+                "bike_box": false,
+                "bulb": [false, false],
+                "bus_lane": false,
+                "corner_mm": 1000,
+                "crossing": { "continuous": false, "island": false, "setback_mm": 3000, "width_mm": 3000 },
+                "edge": 0,
+                "filter": false,
+                "lanes": [{ "to": [3, 4] }, { "to": [1, 4] }],
+                "offset_mm": 0,
+                "protected": false,
+                "rule": 0,
+                "stop": 0,
+                "uid": 2
+              },
+              {
+                "approach": 0,
+                "approach_mm": 10000,
+                "banned": [],
+                "bearing": 215,
+                "bike_box": false,
+                "bulb": [false, false],
+                "bus_lane": false,
+                "corner_mm": 1000,
+                "crossing": { "continuous": false, "island": false, "setback_mm": 3000, "width_mm": 3000 },
+                "edge": 0,
+                "filter": false,
+                "lanes": [{ "to": [1, 2, 4] }],
+                "offset_mm": 0,
+                "protected": false,
+                "rule": 0,
+                "stop": 0,
+                "uid": 3
+              },
+              {
+                "approach": 0,
+                "approach_mm": 10000,
+                "banned": [],
+                "bearing": 305,
+                "bike_box": false,
+                "bulb": [false, false],
+                "bus_lane": false,
+                "corner_mm": 1000,
+                "crossing": { "continuous": false, "island": false, "setback_mm": 3000, "width_mm": 3000 },
+                "edge": 0,
+                "filter": false,
+                "lanes": [],
+                "offset_mm": 0,
+                "protected": false,
+                "rule": 0,
+                "stop": 0,
+                "uid": 4
+              }
+            ],
+            "bus": null,
+            "control": 4,
+            "cycle": null,
+            "raised": false,
+            "ring_extra_mm": 0,
+            "source": [{ "id": 29794113, "version": 0 }]
+          },
+          "id": 1,
+          "name": "Safer street"
+        }
+      ],
+      "state": {
+        "arms": [
+          {
+            "approach": 0,
+            "approach_mm": 10000,
+            "banned": [],
+            "bearing": 35,
+            "bike_box": false,
+            "bulb": [false, false],
+            "bus_lane": false,
+            "corner_mm": 1000,
+            "crossing": { "continuous": false, "island": false, "setback_mm": 3000, "width_mm": 3000 },
+            "edge": 0,
+            "filter": false,
+            "lanes": [],
+            "offset_mm": 0,
+            "protected": false,
+            "rule": 0,
+            "stop": 0,
+            "uid": 1
+          },
+          {
+            "approach": 0,
+            "approach_mm": 10000,
+            "banned": [],
+            "bearing": 125,
+            "bike_box": false,
+            "bulb": [false, false],
+            "bus_lane": false,
+            "corner_mm": 1000,
+            "crossing": { "continuous": false, "island": false, "setback_mm": 3000, "width_mm": 3000 },
+            "edge": 0,
+            "filter": false,
+            "lanes": [{ "to": [3, 4] }, { "to": [1, 4] }],
+            "offset_mm": 0,
+            "protected": false,
+            "rule": 0,
+            "stop": 0,
+            "uid": 2
+          },
+          {
+            "approach": 0,
+            "approach_mm": 10000,
+            "banned": [],
+            "bearing": 215,
+            "bike_box": false,
+            "bulb": [false, false],
+            "bus_lane": false,
+            "corner_mm": 1000,
+            "crossing": { "continuous": false, "island": false, "setback_mm": 3000, "width_mm": 3000 },
+            "edge": 0,
+            "filter": false,
+            "lanes": [{ "to": [1, 2, 4] }],
+            "offset_mm": 0,
+            "protected": false,
+            "rule": 0,
+            "stop": 0,
+            "uid": 3
+          },
+          {
+            "approach": 0,
+            "approach_mm": 10000,
+            "banned": [],
+            "bearing": 305,
+            "bike_box": false,
+            "bulb": [false, false],
+            "bus_lane": false,
+            "corner_mm": 1000,
+            "crossing": { "continuous": false, "island": false, "setback_mm": 3000, "width_mm": 3000 },
+            "edge": 0,
+            "filter": false,
+            "lanes": [],
+            "offset_mm": 0,
+            "protected": false,
+            "rule": 0,
+            "stop": 0,
+            "uid": 4
+          }
+        ],
+        "bus": null,
+        "control": 3,
+        "cycle": null,
+        "raised": false,
+        "ring_extra_mm": 0,
+        "source": [{ "id": 29794113, "version": 0 }]
+      }
+    }
+  },
+  "streets": {
+    "w19938632~n209450064~n209450095": {
+      "import": 15,
+      "leaving": { "209450064": 190, "209450095": 309 },
+      "nodes": [209450064, 209450095],
+      "scenarios": [
+        {
+          "design": {
+            "class": "local",
+            "name": "Rue Saint-Dominique",
+            "next_uid": 15,
+            "pieces_sourced": true,
+            "row_mm": 15200,
+            "segments": [
+              {
+                "curb": 1,
+                "direction": null,
+                "kind": 0,
+                "material": 1,
+                "tram": false,
+                "uid": 7,
+                "variants": [],
+                "width_mm": 3000
+              },
+              {
+                "curb": null,
+                "direction": null,
+                "kind": 1,
+                "material": 7,
+                "tram": false,
+                "uid": 8,
+                "variants": [],
+                "width_mm": 700
+              },
+              {
+                "curb": 1,
+                "direction": 1,
+                "kind": 2,
+                "material": 0,
+                "tram": false,
+                "uid": 9,
+                "variants": [],
+                "width_mm": 1200
+              },
+              {
+                "curb": null,
+                "direction": 1,
+                "kind": 3,
+                "material": 0,
+                "tram": false,
+                "uid": 10,
+                "variants": [],
+                "width_mm": 2700
+              },
+              {
+                "curb": null,
+                "direction": 0,
+                "kind": 3,
+                "material": 0,
+                "tram": false,
+                "uid": 11,
+                "variants": [],
+                "width_mm": 2700
+              },
+              {
+                "curb": 1,
+                "direction": 0,
+                "kind": 2,
+                "material": 0,
+                "tram": false,
+                "uid": 12,
+                "variants": [],
+                "width_mm": 1200
+              },
+              {
+                "curb": null,
+                "direction": null,
+                "kind": 1,
+                "material": 7,
+                "tram": false,
+                "uid": 13,
+                "variants": [],
+                "width_mm": 700
+              },
+              {
+                "curb": 1,
+                "direction": null,
+                "kind": 0,
+                "material": 1,
+                "tram": false,
+                "uid": 14,
+                "variants": [],
+                "width_mm": 3000
+              }
+            ],
+            "side": "right",
+            "source": [{ "id": 19938632, "version": 0 }]
+          },
+          "id": 1,
+          "name": "Safer street"
+        }
+      ],
+      "street": {
+        "class": "local",
+        "name": "Rue Saint-Dominique",
+        "next_uid": 7,
+        "pieces_sourced": true,
+        "row_mm": 15200,
+        "segments": [
+          {
+            "curb": 1,
+            "direction": null,
+            "kind": 0,
+            "material": 1,
+            "source": {
+              "direction": null,
+              "kind": 0,
+              "lanes": [
+                { "direction": "backward", "kind": "sidewalk", "width_mm": 1500 },
+                { "buffer_type": "curb", "direction": "backward", "kind": "buffer", "width_mm": 100 }
+              ],
+              "read_width_mm": 1600,
+              "side": "left",
+              "ways": [{ "id": 19938632, "version": 0 }],
+              "width_mm": 1600
+            },
+            "tram": false,
+            "uid": 1,
+            "variants": [],
+            "width_mm": 1600
+          },
+          {
+            "curb": null,
+            "direction": null,
+            "kind": 5,
+            "material": 0,
+            "source": {
+              "direction": null,
+              "kind": 5,
+              "lanes": [{ "direction": "backward", "kind": "parking", "width_mm": 3000 }],
+              "read_width_mm": 3000,
+              "side": "left",
+              "ways": [{ "id": 19938632, "version": 0 }],
+              "width_mm": 3000
+            },
+            "tram": false,
+            "uid": 2,
+            "variants": [],
+            "width_mm": 3000
+          },
+          {
+            "curb": null,
+            "direction": 1,
+            "kind": 3,
+            "material": 0,
+            "source": {
+              "direction": 1,
+              "kind": 3,
+              "lanes": [{ "direction": "backward", "kind": "driving", "width_mm": 3000 }],
+              "read_width_mm": 3000,
+              "side": "middle",
+              "ways": [{ "id": 19938632, "version": 0 }],
+              "width_mm": 3000
+            },
+            "tram": false,
+            "uid": 3,
+            "variants": [],
+            "width_mm": 3000
+          },
+          {
+            "curb": null,
+            "direction": 0,
+            "kind": 3,
+            "material": 0,
+            "source": {
+              "direction": 0,
+              "kind": 3,
+              "lanes": [{ "direction": "forward", "kind": "driving", "width_mm": 3000 }],
+              "read_width_mm": 3000,
+              "side": "middle",
+              "ways": [{ "id": 19938632, "version": 0 }],
+              "width_mm": 3000
+            },
+            "tram": false,
+            "uid": 4,
+            "variants": [],
+            "width_mm": 3000
+          },
+          {
+            "curb": null,
+            "direction": null,
+            "kind": 5,
+            "material": 0,
+            "source": {
+              "direction": null,
+              "kind": 5,
+              "lanes": [{ "direction": "forward", "kind": "parking", "width_mm": 3000 }],
+              "read_width_mm": 3000,
+              "side": "right",
+              "ways": [{ "id": 19938632, "version": 0 }],
+              "width_mm": 3000
+            },
+            "tram": false,
+            "uid": 5,
+            "variants": [],
+            "width_mm": 3000
+          },
+          {
+            "curb": 1,
+            "direction": null,
+            "kind": 0,
+            "material": 1,
+            "source": {
+              "direction": null,
+              "kind": 0,
+              "lanes": [
+                { "buffer_type": "curb", "direction": "forward", "kind": "buffer", "width_mm": 100 },
+                { "direction": "forward", "kind": "sidewalk", "width_mm": 1500 }
+              ],
+              "read_width_mm": 1600,
+              "side": "right",
+              "ways": [{ "id": 19938632, "version": 0 }],
+              "width_mm": 1600
+            },
+            "tram": false,
+            "uid": 6,
+            "variants": [],
+            "width_mm": 1600
+          }
+        ],
+        "side": "right",
+        "source": [{ "id": 19938632, "version": 0 }]
+      },
+      "ways": [19938632]
+    }
+  },
+  "version": 25
+}
