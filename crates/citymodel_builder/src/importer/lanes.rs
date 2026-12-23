@@ -33,6 +33,7 @@ mod carriageway;
 mod width;
 
 use std::collections::BTreeMap;
+use std::ops::Bound;
 
 use cityloom_model::{BufferType, Direction};
 
@@ -106,7 +107,7 @@ pub fn lanes_of(tags: &BTreeMap<String, String>, left_hand: bool) -> Vec<WayLane
         Some("right") => false,
         _ => left_hand,
     };
-    Way { tags, left_hand }.lanes()
+    Way { tags, left_hand, has_lists: carriageway::has_lists(tags) }.lanes()
 }
 
 fn reversed(direction: Direction) -> Direction {
@@ -166,11 +167,21 @@ impl Draft {
 struct Way<'a> {
     tags: &'a BTreeMap<String, String>,
     left_hand: bool,
+    /// `carriageway::has_lists`, asked once.
+    has_lists: bool,
 }
 
 impl Way<'_> {
     fn get(&self, key: &str) -> Option<&str> {
         self.tags.get(key).map(String::as_str)
+    }
+
+    /// The tag whose key is these parts together, found without putting them together: this is asked hundreds of times
+    /// for a way.
+    fn joined(&self, parts: &[&str]) -> Option<&str> {
+        let from_first = self.tags.range::<str, _>((Bound::Included(parts[0]), Bound::Unbounded));
+        let is_all = |key: &str| parts.iter().try_fold(key, |rest, part| rest.strip_prefix(part)) == Some("");
+        from_first.take_while(|(key, _)| key.starts_with(parts[0])).find(|(key, _)| is_all(key)).map(|(_, value)| value.as_str())
     }
 
     fn is(&self, key: &str, value: &str) -> bool {
@@ -184,12 +195,12 @@ impl Way<'_> {
 
     /// `of_side`, without the key that names no side.
     fn own_side(&self, key: &str, side: Side, rest: &str) -> Option<&str> {
-        self.get(&format!("{key}:{}{rest}", side.name())).or_else(|| self.get(&format!("{key}:both{rest}")))
+        self.joined(&[key, ":", side.name(), rest]).or_else(|| self.joined(&[key, ":both", rest]))
     }
 
     /// What `key` says without naming a side. A value for `both` hides it: `cycleway:both=lane` with `cycleway:width`.
     fn of_no_side(&self, key: &str, rest: &str) -> Option<&str> {
-        if self.get(&format!("{key}:both")).is_some() { None } else { self.get(&format!("{key}{rest}")) }
+        if self.joined(&[key, ":both"]).is_some() { None } else { self.joined(&[key, rest]) }
     }
 
     /// The kind of street (`highway`), also of one being built (`construction`).
