@@ -1097,6 +1097,26 @@ mod tests {
     }
 
     #[test]
+    fn an_edit_saved_with_the_old_curb_on_a_painted_lane_is_found_and_shown_as_saved() {
+        use crate::shared::catalogue::DEFAULT_CURB;
+        let (ports, _, _) = test_ports();
+        let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
+        assert!(fresh(&area, &network_with_buffers(0.0, 0.0, false)));
+        let street = area.open().view(0).edges[0].uid;
+        let bikes = |s: &Street| [s.segments.first(), s.segments.last()].map(|s| s.expect("a bike lane on each side").curb);
+        // as every bike lane was before the curb was read
+        let mut saved = area.open().street_editor(street, 0).unwrap().snapshot();
+        saved.segments.first_mut().unwrap().curb = Some(DEFAULT_CURB);
+        saved.segments.last_mut().unwrap().curb = Some(DEFAULT_CURB);
+        assert!(area.write_street(street, saved.clone()));
+        let mut editor = area.open().street_editor(street, 0).unwrap();
+        assert_eq!(editor.snapshot(), saved);
+        assert!(editor.view().changed);
+        assert!(editor.reset());
+        assert_eq!(bikes(&editor.snapshot()), [None, None], "Start over gives the street as it is mapped");
+    }
+
+    #[test]
     fn starting_over_gives_the_street_without_the_strip_its_buffer_was() {
         let (area, street, _, row_mm) = edited_beside_buffers_and_imported_again(0.0, 0.0);
         let mut editor = area.open().street_editor(street, 0).unwrap();

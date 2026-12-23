@@ -2,8 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use cityloom_model::street::{PieceSource, class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs};
-use cityloom_model::{Control, Network, NodeId, Point, Road, SourceWay};
+use cityloom_model::street::{
+    PieceSource, bike_curbs, class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs,
+};
+use cityloom_model::{Control, Lane, Network, NodeId, Point, Road, SourceWay};
 
 use super::model::{City, EdgeDef, Layout, NodeDef};
 use crate::junction::model::{ALL_WAY_STOP, MAX_ARMS, MIN_ARMS, PRIORITY, SIGNAL};
@@ -72,12 +74,16 @@ fn open_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneF
     }
 }
 
-/// Gives each of `segments` the source of the piece it was made from, with the width, direction and time windows
-/// `Street::imported` gave it, which the editor fits to its kind. Both come from `pieces(lanes)`, so they agree in number.
-fn give_sources(segments: &mut [Segment], sources: Vec<PieceSource>) {
-    for (segment, source) in segments.iter_mut().zip(sources) {
+/// Gives each of `segments`, made of `pieces(lanes)`, what `road` says of it beyond its piece: its source, with the width,
+/// direction and time windows `Street::imported` gave it, which the editor fits to its kind; and no curb where it is a
+/// bike lane that has none (`bike_curbs`), since a new piece starts with one.
+fn read_from(segments: &mut [Segment], road: &Road, lanes: &[Lane], ways: &[SourceWay]) {
+    for ((segment, source), curbed) in segments.iter_mut().zip(piece_sources(road, lanes, ways)).zip(bike_curbs(road, lanes, ways)) {
         let (width_mm, direction, variants) = (segment.width_mm, segment.direction, segment.variants.clone());
         segment.source = Some(PieceSource { width_mm, direction, variants, ..source });
+        if !curbed {
+            segment.curb = None;
+        }
     }
 }
 
@@ -92,7 +98,7 @@ fn fill_zones(street: &mut Street, road: &Road, ways: &[SourceWay], frame: ZoneF
     let mut zones = Vec::with_capacity(road.zones.len());
     for (zone, end) in road.zones.iter().zip(ends) {
         let mut segments = Street::imported(street.class, street.side, &pieces(&zone.lanes)).segments;
-        give_sources(&mut segments, piece_sources(road, &zone.lanes, ways));
+        read_from(&mut segments, road, &zone.lanes, ways);
         for s in &mut segments {
             s.uid = street.next_uid;
             street.next_uid += 1;
@@ -155,7 +161,7 @@ impl Layout {
                     pieces_sourced: true,
                     ..Street::imported(class, side, &pieces)
                 };
-                give_sources(&mut section.segments, piece_sources(r, r.base_lanes(), &network.ways));
+                read_from(&mut section.segments, r, r.base_lanes(), &network.ways);
                 let row_of = |pieces: &[Piece]| Street::imported(class, side, pieces).row_mm;
                 let ways = r.provenance.refs.iter().filter_map(|of| network.ways.binary_search_by_key(&of.id(), |w| w.id).ok()).map(|i| &network.ways[i]);
                 let mut legacy_rows_mm: Vec<i32> = lanes_before_buffers(r.base_lanes(), has_empty_buffer(ways))
@@ -714,6 +720,55 @@ mod tests {
         assert!(street.is_sound(), "every uid is one the street has issued: {street:?}");
         let own = street.zones[1].segments.as_deref().unwrap();
         assert!(own.iter().all(|s| street.segments.iter().all(|b| b.uid != s.uid)), "fresh uids");
+    }
+
+    /// A bike lane right of two driving lanes: with a curb between (a track) or painted; a curb and a sidewalk beyond.
+    fn beside_a_bike_lane(track: bool) -> Vec<Lane> {
+        let sidewalk = || lane(LaneKind::Sidewalk, Direction::Forward, 1.5);
+        let between = if track { vec![curb()] } else { vec![] };
+        [vec![sidewalk(), curb()], two_lanes(), between, vec![bike(), curb(), sidewalk()]].concat()
+    }
+
+    /// The curb of each piece of a section that is a bike lane, then of each that is a sidewalk.
+    fn curbs(section: &[Segment]) -> (Vec<Option<usize>>, Vec<Option<usize>>) {
+        let of = |id: &str| section.iter().filter(|s| KINDS[s.kind].id == id).map(|s| s.curb).collect();
+        (of("bike"), of("sidewalk"))
+    }
+
+    #[test]
+    fn a_painted_bike_lane_is_imported_without_a_curb_and_a_track_with_one() {
+        use crate::shared::catalogue::DEFAULT_CURB;
+        for (track, curb) in [(false, None), (true, Some(DEFAULT_CURB))] {
+            let mut net = zoned_road(80.0);
+            net.roads[0].zones.truncate(1);
+            net.roads[0].zones[0].lanes = beside_a_bike_lane(track);
+            let street = Layout::from_network(&net, "x").edges[0].section.clone();
+            assert_eq!(curbs(&street.segments), (vec![curb], vec![Some(DEFAULT_CURB); 2]), "track: {track}");
+            let row_mm = Street::imported(StreetClass::Local, Side::Right, &pieces(&beside_a_bike_lane(track))).row_mm;
+            assert_eq!(street.row_mm, row_mm, "a curb is inside its piece: no width changes");
+            assert!(street.segments.iter().all(|s| s.source.is_some()));
+        }
+    }
+
+    #[test]
+    fn each_zone_says_whether_its_bike_lane_has_a_curb() {
+        use crate::shared::catalogue::DEFAULT_CURB;
+        let mut net = zoned_road(80.0);
+        net.roads[0].zones[0].lanes = beside_a_bike_lane(true);
+        net.roads[0].zones[1].lanes = beside_a_bike_lane(false);
+        let street = &Layout::from_network(&net, "x").edges[0].section;
+        assert_eq!(curbs(&street.segments).0, [Some(DEFAULT_CURB)]);
+        assert_eq!(curbs(street.zones[1].segments.as_deref().expect("its own section")).0, [None]);
+    }
+
+    #[test]
+    fn a_bike_lane_a_person_adds_still_has_a_curb() {
+        let mut net = zoned_road(80.0);
+        net.roads[0].zones.truncate(1);
+        let street = Layout::from_network(&net, "x").edges[0].section.clone();
+        let mut editor = crate::street::model::Editor::from_street(&street, &street, 0);
+        editor.add(crate::shared::catalogue::kind_index("bike").unwrap(), 2);
+        assert_eq!(curbs(&editor.snapshot().segments).0, [Some(crate::shared::catalogue::DEFAULT_CURB)]);
     }
 
     #[test]
