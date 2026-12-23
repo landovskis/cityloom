@@ -218,7 +218,26 @@ const BUS: Keys = Keys {
 // Buffers: the importer (`Way::buffer`, `importer/lanes/beside.rs`) makes a buffer of the width `cycleway:<side>:buffer` says,
 // else `cycleway:both:buffer`, else `cycleway:buffer`. Nothing reads a key for a planting strip: the importer and
 // osm2streets say none, so a strip is decided by the same keys.
-const BUFFER: Keys = Keys { kind: &[], width: &["cycleway:{side}:buffer", "cycleway:both:buffer", "cycleway:buffer"], fallback: &[] };
+// The few buffers beside a sidewalk, a shoulder or a busway have keys of their own, in the same form. Known limit: on a
+// side that has buffers of two kinds, both are said to come from the first.
+const BUFFER: Keys = Keys {
+    kind: &[],
+    width: &[
+        "cycleway:{side}:buffer",
+        "cycleway:both:buffer",
+        "cycleway:buffer",
+        "sidewalk:{side}:buffer",
+        "sidewalk:both:buffer",
+        "sidewalk:buffer",
+        "shoulder:{side}:buffer",
+        "shoulder:both:buffer",
+        "shoulder:buffer",
+        "busway:{side}:buffer",
+        "busway:both:buffer",
+        "busway:buffer",
+    ],
+    fallback: &[],
+};
 
 fn keys_of(kind: LaneKind) -> Option<&'static Keys> {
     match kind {
@@ -629,6 +648,16 @@ mod tests {
         let d = deciding(&piece(RoadSide::Right, LaneKind::Buffer), &with(false), &t);
         assert!(pairs(&d).is_empty());
         assert_eq!(d.width, Some(("cycleway:right:buffer".to_string(), "0.75".to_string())));
+    }
+
+    #[test]
+    fn a_buffer_beside_a_sidewalk_a_shoulder_or_a_busway_is_decided_by_its_own_key() {
+        for beside in ["sidewalk", "shoulder", "busway"] {
+            for key in [format!("{beside}:right:buffer"), format!("{beside}:both:buffer"), format!("{beside}:buffer")] {
+                let d = deciding(&piece(RoadSide::Right, LaneKind::Buffer), &with(false), &tags(&[(&key, "1")]));
+                assert_eq!(d.width, Some((key, "1".to_string())));
+            }
+        }
     }
 
     #[test]

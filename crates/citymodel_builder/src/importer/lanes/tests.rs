@@ -348,6 +348,21 @@ fn a_buffer_of_no_width_is_not_there() {
 }
 
 #[test]
+fn a_sides_own_buffer_hides_the_one_of_both() {
+    let widths = |own: &str| road_widths(&["cycleway:right=lane", "cycleway:both:buffer=1", own]);
+    assert_eq!(widths("cycleway:right:buffer=0"), [3.0, 3.0, 1.5]);
+    assert_eq!(widths("cycleway:right:buffer=2"), [3.0, 3.0, 2.0, 1.5]);
+}
+
+#[test]
+fn a_buffer_lies_between_its_track_and_the_traffic_on_either_side_of_the_road_people_drive_on() {
+    let track = ["highway=primary", "sidewalk=none", "cycleway:left=track", "cycleway:left:oneway=no", "cycleway:left:buffer=1"];
+    for left_hand in [false, true] {
+        assert_eq!(read(&track, left_hand).split('/').next(), Some("bb:|dd"), "left_hand: {left_hand}");
+    }
+}
+
+#[test]
 fn a_bike_lane_shared_with_buses_is_a_lane_only_where_no_side_is_named() {
     assert_eq!(road(&["cycleway=share_busway"]), "bddb/vv^^");
     assert_eq!(road(&["cycleway:right=share_busway"]), "dd/v^");
