@@ -30,7 +30,7 @@ hmac = { version = "0.13.0", features = ["zeroize"] }
 sha2 = "0.11.1"
 hex = "0.4.3"
 subtle = "2.6.1"
-getrandom = "0.4.3"
+getrandom = "0.4.4"
 uuid = { version = "1.29.1", features = ["v4", "serde"] }
 async-trait = "0.1.92"
 time = { version = "0.3.55", features = ["formatting", "parsing", "macros"] }
