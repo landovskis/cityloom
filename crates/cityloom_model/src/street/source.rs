@@ -545,12 +545,13 @@ mod tests {
         assert_eq!(sources[0].tracks, [WayRef::with_version(9001, 4), WayRef::new(9002)]);
     }
 
-    /// Lanes from their letters, all of them way 0's: `D` driving, `P` parking, `B` a bike lane, `T` a track as wide as
+    /// Lanes from their letters, all of them way 0's: `D` driving, `P` parking, `U` a bus lane, `B` a bike lane, `T` a track as wide as
     /// a bike lane may be, `S` a sidewalk, `|` a curb, `:` a painted buffer.
     fn lanes_of(letters: &str) -> Vec<Lane> {
         let one = |letter| match letter {
             'D' => lane(LaneKind::Driving, Direction::Forward, 3.0),
             'P' => lane(LaneKind::Parking, Direction::Forward, 2.4),
+            'U' => lane(LaneKind::Bus, Direction::Forward, 3.2),
             'B' => lane(LaneKind::Bike, Direction::Forward, 1.5),
             'T' => lane(LaneKind::Bike, Direction::Both, 3.0),
             'S' => lane(LaneKind::Sidewalk, Direction::Both, 1.5),
@@ -581,7 +582,7 @@ mod tests {
     #[test]
     fn a_track_has_the_curb_the_network_has() {
         // past a painted buffer too, and where the track is as wide as it may be, so that its curb went to the road
-        for letters in ["DD|BS", "SB|DD", "DP|BS", "DD|:BS", "DD:|BS", "DD|T"] {
+        for letters in ["DD|BS", "SB|DD", "DP|BS", "DU|BS", "DD|:BS", "DD:|BS", "DD|T"] {
             assert_eq!(bikes_curbed(letters, false, &[]), [true], "{letters}");
         }
     }
@@ -606,6 +607,8 @@ mod tests {
             assert_eq!(bikes_curbed("BDDB", false, &[(key, "bollard")]), [true, true], "{key}");
             assert_eq!(bikes_curbed("BDDB", false, &[(key, "bollard"), ("cycleway:right:separation", "no")]), [true, false], "{key}");
         }
+        let both_first = [("cycleway:both:separation", "no"), ("cycleway:separation", "bollard")];
+        assert_eq!(bikes_curbed("BDDB", false, &both_first), [false, false]);
     }
 
     #[test]
@@ -617,6 +620,26 @@ mod tests {
             assert_eq!(curbed(key, "kerb;flex_post"), [true], "{key}");
         }
         assert_eq!(curbed("cycleway:left:separation:right", "flex_post"), [false], "the other side's");
+        // posts on one edge stand there whatever the side as a whole says
+        let both = [("cycleway:right:separation", "no"), ("cycleway:right:separation:left", "flex_post")];
+        assert_eq!(bikes_curbed("DDB", false, &both), [true]);
+    }
+
+    #[test]
+    fn a_bike_lane_in_the_middle_of_its_road_reads_no_tag_of_one_side() {
+        for (key, curbed) in [("cycleway:right:separation", false), ("cycleway:both:separation", true), ("cycleway:separation", true)] {
+            assert_eq!(bikes_curbed("DBD", false, &[(key, "bollard")]), [curbed], "{key}");
+        }
+    }
+
+    #[test]
+    fn one_separated_way_of_a_bike_lanes_several_is_enough_and_one_the_network_lacks_says_nothing() {
+        let mut lanes = lanes_of("DB");
+        lanes[1].ways = vec![0, 1];
+        let road = road(vec![WayRef::new(7), WayRef::new(8)], vec![]);
+        let posts = SourceWay { tags: tags(&[("cycleway:right:separation", "flex_post")]), ..way(8, None) };
+        assert_eq!(bike_curbs(&road, &lanes, &[way(7, None), posts]), [true, true]);
+        assert_eq!(bike_curbs(&road, &lanes, &[way(7, None)]), [true, false]);
     }
 
     #[test]
