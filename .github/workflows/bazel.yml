@@ -58,8 +58,9 @@ jobs:
           POSTGRES_DB: cityloom
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    # Everything is built from nothing, by Bazel and again by Cargo.
-    timeout-minutes: 45
+    # Everything is built from nothing, by Bazel and again by Cargo. No run has said how long that takes here: lower this
+    # after the first ones.
+    timeout-minutes: 90
     steps:
       # What the image lacks: curl to fetch bazelisk, git for the design system's stylesheets and crates, g++ for the
       # libstdc++ that Bazel's C++ toolchain links with, and python3 for the parity scripts.
@@ -77,16 +78,20 @@ jobs:
           echo "$BAZELISK_SHA256  /usr/local/bin/bazel" | sha256sum -c -
           chmod +x /usr/local/bin/bazel
       # For every Bazel command of the job, the scripts' too. --config=ci on the test alone would have
-      # test_parity.py build everything a second time, without it.
-      - run: echo "build --config=ci" > user.bazelrc
+      # test_parity.py build everything a second time, without it. No disk cache: nothing would keep it after the job.
+      - run: printf '%s\n' "build --config=ci" "build --disk_cache=" > user.bazelrc
+      # This builds the release server and the importer's program too.
       - run: bazel test //crates/...
+      # It skips the `web` targets, which are for wasm32 alone.
+      - run: >-
+          bazel build --platforms=//bazel/triples:wasm
+          //crates/cityloom_editor:web //crates/cityloom_report_pdf:web
       - run: scripts/bazel/test_parity.py
       - run: scripts/bazel/feature_parity.py web
       - run: scripts/bazel/feature_parity.py server
-      # The steps' times are on the run's page. Bazel's folders are under HOME, which GitHub moves for a container. The
-      # disk cache of .bazelrc is under `~`, which may be root's own home instead, so both are listed.
+      # The steps' times are on the run's page. Bazel's folders are under HOME, which GitHub moves for a container.
       - name: Disk space used
         if: always()
         run: |
           df -h
-          du -sh "$HOME"/.cache/* /root/.cache/* /target 2>/dev/null || true
+          du -sh "$HOME"/.cache/* /target 2>/dev/null || true
