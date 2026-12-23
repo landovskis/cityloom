@@ -321,6 +321,50 @@ test("the Junctions group is worded in French", async ({ page }) => {
   await expect(junctions.getByLabel("Vitesse de marche pour traverser une rue (m/s)")).toHaveValue("1,00");
 });
 
+// CLM-172: the figures of the map's network checks.
+test("the Network group saves a figure, refuses one out of range, and the map checks by it", async ({ page }) => {
+  await openProfiles(page);
+  await createProfile(page, "Short blocks");
+  const network = page
+    .locator("fieldset.standards-group")
+    .filter({ has: page.locator("legend", { hasText: "Network" }) });
+  await expect(network.locator("input")).toHaveCount(3);
+  await network.locator("#standards-lane-step").fill("3");
+  await page.locator("#standards-save").click();
+  await expect(page.locator("#standards-error")).toHaveText(
+    "Most lanes gained or lost from one street to the next must be between 1 and 2.",
+  );
+  await network.locator("#standards-lane-step").fill("1");
+  await network.locator("#standards-block-length").fill("125");
+  await page.locator("#standards-save").click();
+  await expect(page.locator("#standards-error")).toBeHidden();
+  await page.locator("#standards-in-force").selectOption({ label: "Short blocks" });
+  await expect(page.locator("#standards-active")).toHaveText('The checks use the standard "Short blocks".');
+
+  await page.goto("/map.html");
+  await placesOnMap(page);
+  const check = page.locator("#map-check");
+  await page.locator("#net-go-walking").click();
+  await expect(check.locator("details.src > summary")).toHaveText("Source: set by the standards profile");
+  await expect(check.getByText("longer than the 125.0 m maximum for a block").first()).toBeVisible();
+  await page.locator("#map-path-city").click();
+  await page.locator("#net-go-lanes").click();
+  await expect(check.locator("details.src > summary")).not.toHaveText("Source: set by the standards profile");
+});
+
+test("the Network group is worded in French", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("cityloom-lang", "fr-CA"));
+  await openProfiles(page);
+  await createProfile(page, "Ville de X");
+  const network = page
+    .locator("fieldset.standards-group")
+    .filter({ has: page.locator("legend", { hasText: "Réseau" }) });
+  await expect(network.getByLabel("Longueur maximale d’un îlot (m)")).toHaveValue("250,00");
+  await expect(network.getByLabel("Nombre maximal de voies gagnées ou perdues d’une rue à la suivante")).toHaveValue(
+    "1",
+  );
+});
+
 // CLM-110: the profile chosen on the street page is the one the junction page, the map and the report read.
 test("the profile chosen on the street page is named on the map and on the junction page", async ({ page }) => {
   await openProfiles(page);
