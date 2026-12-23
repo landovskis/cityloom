@@ -510,4 +510,7 @@ async fn sw_js_is_served_unversioned() {
         assert_eq!(headers[header::CONTENT_TYPE], "text/javascript; charset=utf-8", "{name}");
         assert_eq!(headers[header::CACHE_CONTROL], "no-cache", "{name}");
     }
+    // the pages register it with their build in the query
+    let (status, _, body) = get(&router, "/sw.js?build=x", None).await;
+    assert_eq!((status, body), (StatusCode::OK, std::fs::read(web.join("sw.js")).unwrap().into()));
 }
