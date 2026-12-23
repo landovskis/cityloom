@@ -480,6 +480,21 @@ class BazelTargets(unittest.TestCase):
                 test_parity.bazel_tests()
         self.assertIn('attr("args"', output.call_args.args[-1])
 
+    def test_the_programs_bazel_test_runs_are_built_and_listed_with_their_ignored_tests(self) -> None:
+        def output(*command: str) -> str:
+            if command[1] == "query":
+                return ""  # no target has `args`
+            if command[1] == "cquery":
+                self.assertIn('except attr("tags", "[\\[ ]manual[,\\]]"', command[2])
+                return "@@//crates/cityloom_model:unit bazel-out/bin/unit\n"
+            self.assertEqual(command[0], str(ROOT / "bazel-out/bin/unit"))
+            return section("", "b") if "--ignored" in command else section("", "a", "b")
+
+        with mock.patch.object(test_parity, "output", output), mock.patch.object(subprocess, "run") as run:
+            found = test_parity.bazel_tests()
+        self.assertEqual(run.call_args.args[0], ["bazel", "build", "@@//crates/cityloom_model:unit"])
+        self.assertEqual(found, ({"cityloom_model:unit": {"a", "b"}}, {"cityloom_model:unit": {"b"}}))
+
 
 class Bazelrc(unittest.TestCase):
     def test_no_line_leaves_tests_out_of_bazel_test(self) -> None:
