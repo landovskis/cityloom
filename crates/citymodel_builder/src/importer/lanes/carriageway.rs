@@ -34,13 +34,19 @@ const OTHER_LISTS: [&str; 16] = [
     "maxaxleload",
 ];
 
+/// Whether any tag lists the lanes (`turn:lanes`). Few ways have one, and looking for each kind takes long.
+pub(super) fn has_lists(tags: &BTreeMap<String, String>) -> bool {
+    tags.keys().any(|key| key.contains(":lanes"))
+}
+
 /// Whether two lists of the same lanes (`bus:lanes` and `turn:lanes`, or both of `:forward`) have different lengths.
 pub(in crate::importer) fn lists_disagree(tags: &BTreeMap<String, String>) -> bool {
-    ["", ":forward", ":backward", ":both_ways"].iter().any(|rest| {
-        let lists = ACCESS_LISTS.iter().chain(&OTHER_LISTS).chain(&["cycleway"]).filter_map(|key| tags.get(&format!("{key}:lanes{rest}")));
-        let mut lengths = lists.map(|list| list.split('|').count());
-        lengths.next().is_some_and(|first| lengths.any(|other| other != first))
-    })
+    has_lists(tags)
+        && ["", ":forward", ":backward", ":both_ways"].iter().any(|rest| {
+            let lists = ACCESS_LISTS.iter().chain(&OTHER_LISTS).chain(&["cycleway"]).filter_map(|key| tags.get(&format!("{key}:lanes{rest}")));
+            let mut lengths = lists.map(|list| list.split('|').count());
+            lengths.next().is_some_and(|first| lengths.any(|other| other != first))
+        })
 }
 
 /// The lanes that run one way, or both.
@@ -140,18 +146,26 @@ impl Way<'_> {
 
     /// The whole number a tag counts lanes with; none when it is missing or is no such number (`2;3`, `1.5`).
     fn count(&self, key: &str) -> Option<usize> {
-        self.get(key)?.parse::<u8>().ok().map(usize::from)
+        self.count_joined(&[key])
+    }
+
+    /// `count`, of the key that these parts make together.
+    fn count_joined(&self, parts: &[&str]) -> Option<usize> {
+        self.joined(parts)?.parse::<u8>().ok().map(usize::from)
     }
 
     /// The bus lanes a tag counts: `rest` is `:forward`, `:backward`, `:both_ways` or nothing.
     fn bus_count(&self, rest: &str) -> usize {
-        ["bus", "psv"].iter().filter_map(|key| self.count(&format!("lanes:{key}{rest}"))).max().unwrap_or(0)
+        ["bus", "psv"].iter().filter_map(|key| self.count_joined(&["lanes:", key, rest])).max().unwrap_or(0)
     }
 
     /// How many lanes a list of them has; `rest` as in `bus_count`.
     fn list_length(&self, keys: &[&str], rest: &str) -> Option<usize> {
+        if !self.has_lists {
+            return None;
+        }
         // one that holds at times still counts them
-        let list = |key: &&str| self.get(&format!("{key}:lanes{rest}")).or_else(|| self.get(&format!("{key}:lanes{rest}:conditional")));
+        let list = |key: &&str| self.joined(&[key, ":lanes", rest]).or_else(|| self.joined(&[key, ":lanes", rest, ":conditional"]));
         keys.iter().find_map(list).map(|list| list.split('|').count())
     }
 
@@ -168,9 +182,11 @@ impl Way<'_> {
 
     /// What a `:lanes` list says of a lane.
     pub(super) fn listed(&self, key: &str, lane: &TrafficLane) -> Option<&str> {
-        let own = || Some((self.get(&format!("{key}:lanes:{}", lane.group.name()))?, lane.index, lane.of));
-        let (list, index, of) =
-            self.get(&format!("{key}:lanes")).map(|list| (list, lane.place, lane.total)).or_else(|| own().filter(|_| !self.is_undirected()))?;
+        if !self.has_lists {
+            return None;
+        }
+        let own = || Some((self.joined(&[key, ":lanes:", lane.group.name()])?, lane.index, lane.of));
+        let (list, index, of) = self.joined(&[key, ":lanes"]).map(|list| (list, lane.place, lane.total)).or_else(|| own().filter(|_| !self.is_undirected()))?;
         // a list of another length cannot say which lane it means
         (list.split('|').count() == of).then(|| list.split('|').nth(index))?.map(str::trim).filter(|v| !v.is_empty())
     }
@@ -354,7 +370,7 @@ impl Way<'_> {
 
     /// Whether a list names the bus lanes; `rest` as in `bus_count`.
     fn lists_buses(&self, rest: &str) -> bool {
-        ["bus", "psv"].iter().any(|key| self.get(&format!("{key}:lanes{rest}")).is_some())
+        self.has_lists && ["bus", "psv"].iter().any(|key| self.joined(&[key, ":lanes", rest]).is_some())
     }
 
     /// Whether two lanes are counted where both sides have a busway and both directions list their bus lanes.
@@ -384,7 +400,7 @@ impl Way<'_> {
         }
         let (rest, index, of) =
             if self.is_undirected() { (String::new(), lane.place, lane.total) } else { (format!(":{}", lane.group.name()), lane.index, lane.of) };
-        let is_last = |key: &str| self.count(&format!("lanes:{key}{rest}")).is_some_and(|n| index + n >= of);
+        let is_last = |key: &str| self.count_joined(&["lanes:", key, &rest]).is_some_and(|n| index + n >= of);
         ["bus", "psv"].into_iter().any(|key| is_last(key) && !self.listed(key, lane).is_some_and(is_access))
     }
 }
