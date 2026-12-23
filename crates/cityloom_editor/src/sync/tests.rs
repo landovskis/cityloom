@@ -2834,6 +2834,20 @@ fn a_photo_removed_again_before_the_store_answers_stays_removed() {
 }
 
 #[test]
+fn a_page_closed_before_the_store_answers_does_not_lose_the_question() {
+    for bytes in [false, true] {
+        let (server, phone, late) = a_removal_awaiting_the_store(bytes);
+        // the page closes: what it asked is never answered to anyone
+        drop(late.waiting.take());
+        next_page(&phone, &late);
+        next_page(&phone, &late);
+        assert_eq!(held(&*late.kept, "first:p-1"), Some(shot("p-1")), "bytes {bytes}");
+        assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted && e.rev > 0), "bytes {bytes}");
+        assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted), "bytes {bytes}");
+    }
+}
+
+#[test]
 fn a_superseding_presentation_without_the_bytes_forgets_the_removal_and_pulls_everything() {
     hub::reset();
     let (mut ports, _, storage, _) = test_ports_with_time();

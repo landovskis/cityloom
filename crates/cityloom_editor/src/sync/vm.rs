@@ -693,8 +693,9 @@ impl Run {
             .filter(|id| id.kind == Kind::Photo && split_key(&id.key).0 == project && doc.removal_waits(id) && local::named(storage, &id.key))
             .collect();
         for id in spared {
-            doc.withdraw_removal(&id);
-            // Withdrawn at once, so that it is not sent; whether the bytes are still here is the store's to say.
+            // Not sent while the store is asked whether the bytes are still here. The document keeps the removal as it
+            // was until then: a page closed meanwhile asks again, when the presentation is pulled again.
+            self.held.borrow_mut().insert(id.name());
             self.ask_photo(id, |id, has| Answer::Withdrawn { id, has });
         }
     }
@@ -754,17 +755,29 @@ impl Run {
                 Answer::Applied(id, remote, true) => self.adopt_photo(doc, id, &remote),
                 Answer::Applied(..) => self.photo_lost.set(true),
                 Answer::Named { id, rev, tombstone, has } => self.settle_named(doc, id, rev, tombstone, has),
-                // Nothing to keep: the photo is pulled again, with everything since it may be far below the revision.
-                Answer::Withdrawn { id, has: false } => {
-                    if doc.entry(&id).is_some_and(|e| !e.deleted) {
-                        doc.forget(&id);
-                        doc.rev = 0;
-                        self.photo_lost.set(true);
-                    }
-                }
-                Answer::Withdrawn { has: true, .. } => {}
+                Answer::Withdrawn { id, has } => self.settle_withdrawn(doc, &id, has),
             }
         }
+    }
+
+    /// Takes back the waiting removal of a photo the server's presentation names, now that the store has said whether it
+    /// has the bytes. Without them there is nothing to keep: the entry is forgotten and everything is pulled again,
+    /// since the photo may be far below the revision.
+    fn settle_withdrawn(&self, doc: &mut SyncDoc, id: &Id, has: bool) {
+        self.held.borrow_mut().remove(&id.name());
+        // Removed again, or sent, since it was asked: that stands.
+        if !doc.removal_waits(id) || !local::named(&self.vm.ports.storage, &id.key) {
+            return;
+        }
+        if has {
+            doc.withdraw_removal(id);
+        } else {
+            doc.forget(id);
+            doc.rev = 0;
+            self.photo_lost.set(true);
+        }
+        // It may be too late for this run's push, or for its status.
+        self.vm.touch();
     }
 
     /// The photo store has written or removed what `remote` says.
