@@ -47,10 +47,10 @@ pub fn taken(key: &str, focused: Focused, handled: bool) -> bool {
     handled || focused == Focused::Field || (focused == Focused::Pressable && matches!(key, "Enter" | " "))
 }
 
-/// Whether a key held down is about to press the focused button or link again, which the page stops: repeats are
-/// ignored, for a control as for the page.
+/// Whether Enter held down is about to press the focused button or link again, which the page stops: repeats are
+/// ignored, for a control as for the page. Space needs no stopping: a button acts on it as it is let go.
 pub fn held_press(key: &str, focused: Focused, repeat: bool) -> bool {
-    repeat && focused == Focused::Pressable && matches!(key, "Enter" | " ")
+    repeat && focused == Focused::Pressable && key == "Enter"
 }
 
 #[cfg(test)]
@@ -123,12 +123,12 @@ mod tests {
     }
 
     #[test]
-    fn a_held_key_presses_a_focused_control_once() {
-        for key in ["Enter", " "] {
-            assert!(held_press(key, Focused::Pressable, true), "{key}");
-            assert!(!held_press(key, Focused::Pressable, false), "the press itself");
-            assert!(!held_press(key, Focused::Page, true) && !held_press(key, Focused::Field, true), "no control's");
-        }
+    fn a_held_enter_presses_a_focused_control_once() {
+        assert!(held_press("Enter", Focused::Pressable, true));
+        assert!(!held_press("Enter", Focused::Pressable, false), "the press itself");
+        assert!(!held_press("Enter", Focused::Page, true) && !held_press("Enter", Focused::Field, true), "no control's");
+        // a button acts on Space as it is let go, so holding it presses once by itself
+        assert!(!held_press(" ", Focused::Pressable, true));
         assert!(!held_press("ArrowRight", Focused::Pressable, true), "not a key that presses");
     }
 }
