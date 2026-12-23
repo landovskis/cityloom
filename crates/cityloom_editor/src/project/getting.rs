@@ -15,7 +15,7 @@ use crate::city::store::CityStore;
 use crate::place::area::Area;
 use crate::place::loader::{self, Loader, Next, Problem};
 use crate::project::model::{Project, Refused};
-use crate::project::store::ProjectStore;
+use crate::project::store::{self, ProjectStore};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{Ports, Storage};
 use crate::shared::said::{Said, say, say_now};
@@ -40,8 +40,12 @@ fn change(storage: &dyn Storage, change: impl FnOnce(&mut Vec<String>)) {
     }
 }
 
-/// Has project `id` wait for its streets.
+/// Has project `id` wait for its streets. One the list does not hold (a shared design's copy) is left out: no row
+/// would show it, and nothing would ever remove it.
 pub fn add(storage: &dyn Storage, id: &str) {
+    if store::find(storage, id).is_none() {
+        return;
+    }
     change(storage, |ids| {
         if !ids.iter().any(|held| held == id) {
             ids.push(id.to_string());
@@ -114,13 +118,21 @@ impl Getter {
         Some((project, area))
     }
 
-    /// Where the streets of project `id` stand; tracked.
+    /// Whether the streets of `area` are kept, by this page's request or by another page.
+    fn kept(&self, area: &Area) -> bool {
+        loader::is_current(&CityStore::for_area(self.ports.storage.clone(), area.clone()))
+    }
+
+    /// Where the streets of project `id` stand; tracked. Kept streets are settled, listed as waiting or not.
     pub fn streets(&self, id: &str) -> Streets {
         self.version.track();
         if !waiting(&*self.ports.storage).iter().any(|held| held == id) {
             return Streets::Settled;
         }
         let Some((_, area)) = self.dated(id) else { return Streets::Settled };
+        if self.kept(&area) {
+            return Streets::Settled;
+        }
         match self.failed.borrow().get(id) {
             Some((asked, problem)) if *asked == area => Streets::Failed { why: say(&self.i18n, Units::Metres, &why(problem)), next: problem.next.clone() },
             _ => Streets::Getting,
@@ -159,21 +171,24 @@ impl Getter {
         }
     }
 
-    /// The answer for project `id`, asked for `area`. A project deleted, or moved to other data, meanwhile has
-    /// nothing said of it.
+    /// The answer for project `id`, asked for `area`. A project deleted, moved to other data, or settled by another
+    /// tab meanwhile has nothing said of it; a request that failed where the streets were kept meanwhile (its map
+    /// page, or another tab) is a success.
     fn answered(&self, id: String, area: Area, result: Result<(), Problem>) {
         self.asking.set(false);
         if let Some((project, now)) = self.dated(&id)
             && now == area
+            && waiting(&*self.ports.storage).contains(&id)
         {
             match result {
-                Ok(()) => {
+                Err(problem) if !self.kept(&area) => {
+                    let words = say_now(&self.i18n, Units::Metres, &why(&problem));
+                    self.ports.announcer.say(&self.i18n.tr_now("project-streets-failed", &Args::new().str("name", project.name).str("why", words)));
+                    self.failed.borrow_mut().insert(id, (area, problem));
+                }
+                _ => {
                     remove(&*self.ports.storage, &id);
                     self.ports.announcer.say(&self.i18n.tr_now("project-streets-ready", &Args::new().str("name", project.name)));
-                }
-                Err(problem) => {
-                    self.ports.announcer.say(&say_now(&self.i18n, Units::Metres, &why(&problem)));
-                    self.failed.borrow_mut().insert(id, (area, problem));
                 }
             }
         }
@@ -354,7 +369,7 @@ mod tests {
         let busy = "Many towns are being fetched right now. Try again in a moment.";
         assert!(h.t.areas.answer(Err(AreaFailure::Busy)));
         assert_eq!(h.vm.streets(&id), Streets::Failed { why: busy.to_string(), next: Next::Retry });
-        assert_eq!(h.t.announcer.take(), [busy]);
+        assert_eq!(h.t.announcer.take(), [format!("Study: {busy}")]);
         assert!(h.t.areas.calls().is_empty(), "not asked again by itself");
         h.vm.refresh();
         assert!(h.t.areas.calls().is_empty(), "nor when the list is read again");
@@ -366,6 +381,63 @@ mod tests {
         assert_eq!(h.vm.focus_request().1, Focus::NameLink(id.clone()), "the button is gone");
         assert!(h.t.areas.answer(Ok(rimouski_streets())));
         assert_eq!(h.vm.streets(&id), Streets::Settled);
+    }
+
+    #[test]
+    fn each_announced_failure_names_its_project() {
+        for (locale, colon) in [(Locale::En, ": "), (Locale::FrCa, "\u{a0}: ")] {
+            let h = home_over(locale, test_ports_full());
+            let first = h.make("Study", "rimou");
+            let second = h.make("Other", "matane");
+            h.t.announcer.take();
+            for (name, id) in [("Study", first), ("Other", second)] {
+                assert!(h.t.areas.answer(Err(AreaFailure::Busy)));
+                let Streets::Failed { why, .. } = h.vm.streets(&id) else { panic!("{name} failed") };
+                assert!(!why.starts_with(name), "the row keeps the reason alone: {why}");
+                assert_eq!(h.t.announcer.take(), [format!("{name}{colon}{why}")]);
+            }
+        }
+    }
+
+    /// Keeps `rimouski_streets` as a map page or another tab does, while the home page's request is still out.
+    fn kept_elsewhere(h: &Home) {
+        let streets = rimouski_streets();
+        let tile: cityloom_model::NetworkTile = serde_json::from_slice(&streets.tile).unwrap();
+        assert!(CityStore::for_area(h.t.ports.storage.clone(), rimouski_area()).keep_network_from(&tile.network, Some(&streets.checksum)));
+    }
+
+    #[test]
+    fn a_request_that_fails_after_a_map_page_kept_the_streets_is_a_success() {
+        let (h, id) = waiting_for_rimouski();
+        kept_elsewhere(&h);
+        assert_eq!(h.vm.streets(&id), Streets::Settled, "there are streets, whatever the request does");
+        assert!(h.t.areas.answer(Err(AreaFailure::Busy)));
+        assert_eq!(h.t.announcer.take(), ["The map of Study is ready."]);
+        assert_eq!(h.vm.streets(&id), Streets::Settled);
+        assert!(list_of(&h.t.storage).is_empty());
+        h.vm.refresh();
+        assert!(h.t.areas.calls().is_empty() && h.t.announcer.take().is_empty());
+    }
+
+    #[test]
+    fn a_request_for_a_project_another_tab_settled_says_nothing() {
+        for answer in [Ok(rimouski_streets()), Err(AreaFailure::Busy)] {
+            let (h, id) = waiting_for_rimouski();
+            kept_elsewhere(&h);
+            remove(&*h.t.storage, &id);
+            assert!(h.t.areas.answer(answer));
+            assert_eq!((h.vm.streets(&id), h.t.announcer.take()), (Streets::Settled, Vec::<String>::new()));
+        }
+    }
+
+    #[test]
+    fn streets_kept_settle_the_row_though_the_wait_cannot_be_removed() {
+        let (h, id) = waiting_for_rimouski();
+        h.t.storage.refuse(GETTING_KEY);
+        assert!(h.t.areas.answer(Ok(rimouski_streets())));
+        assert_eq!(list_of(&h.t.storage), std::slice::from_ref(&id));
+        assert_eq!(h.vm.streets(&id), Streets::Settled);
+        assert!(h.t.areas.calls().is_empty());
     }
 
     #[test]
@@ -388,7 +460,7 @@ mod tests {
         let sync = h.t.storage.recall(crate::sync::model::SYNC_KEY);
         assert!(h.t.areas.answer(gone()));
         assert_eq!(h.vm.streets(&id), Streets::Failed { why: GONE.to_string(), next: Next::UseCurrent(NEWER.to_string()) });
-        assert_eq!(h.t.announcer.take(), [GONE]);
+        assert_eq!(h.t.announcer.take(), [format!("Study: {GONE}")]);
         h.vm.get_streets(&id);
         h.vm.refresh();
         assert!(h.t.areas.calls().is_empty());
@@ -493,7 +565,7 @@ mod tests {
         assert!(h.t.areas.answer(Ok(rimouski_streets())));
         let why = "the roads could not be kept: storage is blocked or full".to_string();
         assert_eq!(h.vm.streets(&id), Streets::Failed { why: why.clone(), next: Next::Retry });
-        assert_eq!(h.t.announcer.take(), [why]);
+        assert_eq!(h.t.announcer.take(), [format!("Study: {why}")]);
         assert_eq!(record(&h, &id).name, "Study");
         assert_eq!(list_of(&h.t.storage), [id]);
     }
@@ -561,6 +633,14 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_design_s_copy_whose_data_is_gone_leaves_no_id_behind() {
+        let h = home();
+        let copy = crate::project::copies::keep(&h.t.ports.storage, "tok", "Shared", &rimouski_area().to_query(), &[]).unwrap();
+        assert_eq!(map_page_of(&h, &copy, gone()).unwrap_err().next, Next::UseCurrent(NEWER.to_string()));
+        assert_eq!(h.t.storage.recall(GETTING_KEY), None);
+    }
+
+    #[test]
     fn the_map_page_adds_only_a_project_whose_data_is_gone() {
         for answer in [Ok(rimouski_streets()), Err(AreaFailure::Busy), Err(AreaFailure::NoRoads)] {
             let h = with_a_pulled_project();
@@ -572,7 +652,7 @@ mod tests {
         let root = h.t.ports.clone();
         CityStore::choose(&*root.storage, &rimouski_area());
         crate::place::load_for_page(root, |_| ());
-        h.t.areas.answer(gone());
+        assert!(h.t.areas.answer(gone()));
         assert_eq!(h.t.storage.recall(GETTING_KEY), None);
     }
 }

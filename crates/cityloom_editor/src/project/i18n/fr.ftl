@@ -19,6 +19,8 @@ project-place-unlisted = La liste des lieux n’a pas pu être chargée. Seules 
 project-refused-place = Choisissez un lieu dans la liste.
 # L’obtention des rues du lieu d’un projet, dans sa rangée.
 project-streets-getting = Chargement des rues… Vous pouvez quitter cette page.
+# Annoncé : les rues du projet n’ont pas pu être obtenues; $why est la raison que sa rangée affiche.
+project-streets-failed = { $name } : { $why }
 project-streets-ready = La carte du projet { $name } est prête.
 project-streets-retry = Réessayer
 project-streets-gone = Les données cartographiques ont été mises à jour avant que les rues de ce projet soient obtenues.

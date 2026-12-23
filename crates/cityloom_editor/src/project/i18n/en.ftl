@@ -19,6 +19,8 @@ project-place-unlisted = The list of places could not be loaded. Only the three 
 project-refused-place = Choose a place from the list.
 # Getting the streets of a project's place, in its row.
 project-streets-getting = Getting the streets… You can leave this page.
+# Announced: the project's streets could not be had; $why is the reason its row shows.
+project-streets-failed = { $name }: { $why }
 project-streets-ready = The map of { $name } is ready.
 project-streets-retry = Try again
 project-streets-gone = The map data was updated before this project's streets were fetched.
