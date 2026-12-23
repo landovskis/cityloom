@@ -2280,7 +2280,7 @@ fn a_removal_and_a_live_photo_compete_by_time() {
     let server = ServerSim::new();
     let (d, photos) = photo_device(&server, T0 + 10_000);
     add_shot(&d.ports.storage, &*photos, "first", "p-1");
-    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-1", true);
+    remove_shot_step(&d.ports.storage);
     server.seed("photo", "p-1", shot_body("p-1"), &model::stamp(T0));
     d.vm.known(&ada());
     assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted));
@@ -2906,4 +2906,41 @@ fn a_photo_never_sent_and_gone_is_forgotten_without_pulling_everything() {
     phone.vm.refresh();
     assert_eq!(photo_entry(&phone.storage, "p-1"), None);
     assert!(model::open(&*phone.storage).unwrap().rev > 0, "the server never had it: there is nothing to pull back");
+}
+
+/// The page closes before the store answers, and the presentation is edited before the next one pulls: it then keeps
+/// this device's presentation, so nothing pulled takes the removal back. It is still never sent.
+#[test]
+fn a_removal_of_a_photo_the_presentation_here_names_is_never_sent() {
+    for bytes in [false, true] {
+        let (server, phone, late) = a_removal_awaiting_the_store(bytes);
+        drop(late.waiting.take());
+        phone.storage.set_now(T0 + 6_000);
+        PresentationStore::new(first(&phone.ports.storage)).change_in(Locale::En, |p| p.add_step("n2")).unwrap();
+        let next = next_page(&phone, &late);
+        assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted), "bytes {bytes}: the removal is not sent");
+        if bytes {
+            assert_eq!(held(&*late.kept, "first:p-1"), Some(shot("p-1")));
+        }
+        phone.scheduler.advance(60_000);
+        late.answer();
+        if bytes {
+            assert_eq!(next.status(), Status::Synced, "a store that answers does not leave it waiting");
+        }
+        // without the bytes, the next page brings them
+        let last = next_page(&phone, &late);
+        last.refresh();
+        late.answer();
+        assert_eq!(last.status(), Status::Synced, "bytes {bytes}");
+        assert_eq!(held(&*late.kept, "first:p-1"), Some(shot("p-1")), "bytes {bytes}");
+        assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted), "bytes {bytes}");
+        // once no step names it, its removal goes as any other
+        phone.storage.set_now(T0 + 9_000);
+        let own = first(&phone.ports.storage);
+        PresentationStore::new(own.clone()).change_in(Locale::En, |p| p.remove_step(0).and_then(|()| p.remove_step(0))).unwrap();
+        model::mark(&*own, Kind::Photo, "p-1", true);
+        next_page(&phone, &late);
+        assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted), "bytes {bytes}");
+        assert_eq!(held(&*late.kept, "first:p-1"), None, "bytes {bytes}");
+    }
 }

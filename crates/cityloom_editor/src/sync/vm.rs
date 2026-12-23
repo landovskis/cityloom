@@ -12,7 +12,7 @@ use leptos::prelude::*;
 use crate::restriction::store::RestrictionStore;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{Me, Ports, WorkAsk, WorkError, WorkPushed, WorkPut, WorkRecord, WorkStatus};
-use crate::shared::project_id::{split_key, wire_key};
+use crate::shared::project_id::wire_key;
 use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, Origin, Report, SyncDoc};
 use crate::sync::{hub, local, text};
 
@@ -674,29 +674,8 @@ impl Run {
                     self.changes.borrow_mut().push(Change { id: id.clone(), origin: if replaced { Origin::Replaced } else { Origin::Remote } });
                 }
                 model::adopted(doc, &id, remote);
-                if id.kind == Kind::Presentation && !remote.deleted {
-                    self.spare_named_photos(doc, &id.key);
-                }
                 Applied::Done
             }
-        }
-    }
-
-    /// The server's presentation stands: a removal of a photo it names, made with the change that lost, is taken back
-    /// before it is sent, and the photo's bytes are still here (`SyncDoc::removal_waits`).
-    fn spare_named_photos(self: &Rc<Self>, doc: &mut SyncDoc, presentation: &str) {
-        let (storage, project) = (&self.vm.ports.storage, split_key(presentation).0);
-        let spared: Vec<Id> = doc
-            .records
-            .keys()
-            .filter_map(|name| Id::from_name(name))
-            .filter(|id| id.kind == Kind::Photo && split_key(&id.key).0 == project && doc.removal_waits(id) && local::named(storage, &id.key))
-            .collect();
-        for id in spared {
-            // Not sent while the store is asked whether the bytes are still here. The document keeps the removal as it
-            // was until then: a page closed meanwhile asks again, when the presentation is pulled again.
-            self.held.borrow_mut().insert(id.name());
-            self.ask_photo(id, |id, has| Answer::Withdrawn { id, has });
         }
     }
 
@@ -760,7 +739,7 @@ impl Run {
         }
     }
 
-    /// Takes back the waiting removal of a photo the server's presentation names, now that the store has said whether it
+    /// Takes back the waiting removal of a photo the presentation here names, now that the store has said whether it
     /// has the bytes. Without them there is nothing to keep: the entry is forgotten and, where the server may have the
     /// photo, everything is pulled again, since it may be far below the revision.
     fn settle_withdrawn(&self, doc: &mut SyncDoc, id: &Id, has: bool) {
@@ -954,10 +933,30 @@ impl Run {
         self.push();
     }
 
+    /// A removal of a photo the presentation here still names is never sent, however the two came to disagree (the
+    /// server's presentation stood, or this device's was edited before the removal went): it is held back while the
+    /// store is asked whether it has the bytes (`settle_withdrawn`). The document keeps the removal as it was until
+    /// the answer, so a page closed meanwhile asks again.
+    fn withhold_named_removals(self: &Rc<Self>) {
+        let storage = self.vm.ports.storage.clone();
+        let Some(doc) = model::open(&*storage) else { return };
+        let named: Vec<Id> = doc
+            .records
+            .keys()
+            .filter_map(|name| Id::from_name(name))
+            .filter(|id| id.kind == Kind::Photo && !self.held.borrow().contains(&id.name()) && doc.removal_waits(id) && local::named(&storage, &id.key))
+            .collect();
+        for id in named {
+            self.held.borrow_mut().insert(id.name());
+            self.ask_photo(id, |id, has| Answer::Withdrawn { id, has });
+        }
+    }
+
     fn push(self: &Rc<Self>) {
         if !self.round() {
             return self.finish(false);
         }
+        self.withhold_named_removals();
         self.vm.load_photos();
         let storage = self.vm.ports.storage.clone();
         let Some(doc) = model::open(&*storage) else {
