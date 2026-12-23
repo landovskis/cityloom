@@ -43,6 +43,11 @@ pub fn carried(older: &[String], asked: &[String]) -> Vec<String> {
     data
 }
 
+/// Each build keeps its files in the cache of this name and its own. `web/sw.js` names it too.
+pub const CACHE_PREFIX: &str = "cityloom-";
+/// The entry of a cache that says its keep completed, and when: `{"at": <ms since 1970>}`. `web/sw.js` names it too.
+pub const RECORD: &str = "/cityloom-kept";
+
 /// An address as a path from the site's root, with no leading slash, no query and no percent-encoding: what a cache
 /// lists (`https://…/glyphs/Noto%20Sans%20Regular/0-255.pbf`) as a keep names it.
 pub fn site_path(url: &str) -> String {
@@ -113,13 +118,9 @@ mod browser {
     use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
     use web_sys::{Cache, CacheStorage, Headers, RegistrationOptions, Request, RequestCache, RequestInit, Response, ServiceWorkerContainer};
 
-    use super::{BrowserOffline, KEEP_HEADER, carried, failure_named, keepable, site_path};
+    use super::{BrowserOffline, CACHE_PREFIX, KEEP_HEADER, RECORD, carried, failure_named, keepable, site_path};
     use crate::shared::ports::{KeepFailure, Kept, Offline};
 
-    /// Each build keeps its files in the cache of this name and its own. `web/sw.js` names it too.
-    const CACHE_PREFIX: &str = "cityloom-";
-    /// The entry of a cache that says its keep completed, and when: `{"at": <ms since 1970>}`.
-    const RECORD: &str = "/cityloom-kept";
     /// The Web Lock a keep holds, so that no two tabs write at once.
     const LOCK: &str = "cityloom-keep";
     /// How many files one `addAll` takes.
@@ -386,9 +387,10 @@ mod tests {
     }
 
     #[test]
-    fn the_worker_prefers_its_own_build_s_complete_copy() {
+    fn the_worker_names_the_cache_and_record_as_the_keep_does() {
         let worker = include_str!("../../../../web/sw.js");
-        assert!(worker.contains(r#"const PREFIX = "cityloom-";"#) && worker.contains(r#"const RECORD = "/cityloom-kept";"#));
+        assert!(worker.contains(&format!(r#"const PREFIX = "{CACHE_PREFIX}";"#)));
+        assert!(worker.contains(&format!(r#"const RECORD = "{RECORD}";"#)));
     }
 
     #[test]
