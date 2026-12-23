@@ -222,6 +222,9 @@ pub const FIGURES: &[Figure] = &[
     field!("max-cycle"),
     field!("signal-arms"),
     field!("turbo-skew"),
+    field!("crossing-width"),
+    field!("block-length"),
+    field!("lane-step"),
     // Only a profile sets a target: CityLoom has no figure of its own to verify.
     field!("target-speed"),
     figure("curb-parking", "curb-use-parking"),
