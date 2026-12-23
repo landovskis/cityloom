@@ -193,3 +193,187 @@ fn a_motorway_and_a_roundabout_run_one_way_unless_they_say_not() {
     assert_eq!(street(&["junction=roundabout", "oneway=no"]), "dd/v^");
     assert_eq!((street(&["oneway=1"]), street(&["oneway=true"]), street(&["oneway=reverse"])), ("d/^".into(), "d/^".into(), "d/v".into()));
 }
+
+/// A primary road with no sidewalks and these tags as well.
+fn road(tags: &[&str]) -> String {
+    read(&[&["highway=primary", "sidewalk=none"], tags].concat(), false)
+}
+
+fn road_widths(tags: &[&str]) -> Vec<f64> {
+    let round = |w: f64| (w * 1e4).round() / 1e4;
+    widths(&[&["highway=primary", "sidewalk=none"], tags].concat()).into_iter().map(round).collect()
+}
+
+#[test]
+fn a_lane_designated_for_buses_is_a_bus_lane() {
+    assert_eq!(road(&["oneway=yes", "lanes=2", "bus:lanes=yes|designated"]), "dB/^^");
+    assert_eq!(road(&["oneway=-1", "lanes=2", "psv:lanes=yes|designated"]), "dB/vv", "the lanes are listed left to right");
+    assert_eq!(road(&["lanes=4", "bus:lanes:forward=yes|designated"]), "dddB/vv^^");
+    assert_eq!(road(&["lanes=4", "bus:lanes:backward=yes|designated"]), "Bddd/vv^^", "listed as its drivers see them");
+    assert_eq!(read(&["highway=primary", "sidewalk=none", "lanes=4", "bus:lanes:backward=yes|designated"], true), "ddBd/^^vv");
+}
+
+#[test]
+fn counted_bus_lanes_are_the_last_of_their_direction() {
+    assert_eq!(road(&["oneway=yes", "lanes=3", "lanes:psv=1"]), "ddB/^^^");
+    assert_eq!(road(&["lanes=4", "lanes:bus:forward=1", "lanes:bus:backward=1"]), "BddB/vv^^");
+    assert_eq!(road(&["oneway=yes", "lanes=3", "lanes:bus=1", "bus:lanes=designated|yes|yes"]), "Bdd/^^^", "the list says which");
+    assert_eq!(road(&["lanes=3", "lanes:both_ways=1", "lanes:bus:both_ways=1"]), "dBd/v^^");
+}
+
+#[test]
+fn a_busway_is_one_of_the_streets_lanes_or_one_more() {
+    assert_eq!(road(&["busway=lane"]), "BddB/vv^^");
+    assert_eq!(road(&["busway:right=lane", "lanes=3", "oneway=yes"]), "ddB/^^^");
+    assert_eq!(road(&["busway:right=lane", "lanes=4"]), "dddB/v^^^");
+    assert_eq!(road(&["busway=opposite_lane", "oneway=yes"]), "Bd/v^");
+}
+
+#[test]
+fn a_list_of_lanes_counts_them() {
+    assert_eq!(road(&["turn:lanes=left|through|right", "oneway=yes", "lanes=2"]), "ddd/^^^");
+    assert_eq!(road(&["turn:lanes:forward=left|through|right", "lanes=3"]), "dddd/v^^^");
+    assert_eq!(road(&["turn:lanes=left|through|right", "bus:lanes=yes|designated", "oneway=yes", "lanes=4"]), "dB/^^", "who may use them comes first");
+    assert_eq!(road(&["turn:lanes:forward=left|right", "lanes=3", "oneway=yes"]), "fffdd/vvv^^", "osm2streets' answer to a list too short");
+}
+
+#[test]
+fn a_lane_both_directions_turn_from_lies_between_them() {
+    assert_eq!(road(&["turn:lanes:both_ways=left"]), "dCd/v^^");
+    assert_eq!(road(&["turn:lanes:both_ways=left", "lanes=5", "lanes:both_ways=1"]), "ddCdd/vv^^^");
+    assert_eq!(road(&["centre_turn_lane=yes", "lanes=2"]), "dCd/v^^");
+    assert_eq!(road(&["lanes:both_ways=1", "lanes=4"]), "dddd/v^^^");
+    assert_eq!(road(&["turn:lanes=left|through|none", "lanes=3"]), "CCd/^^^", "osm2streets' answer to turns of no direction");
+}
+
+#[test]
+fn who_may_use_a_lane_makes_it_what_it_is() {
+    let cases = [
+        ("motor_vehicle=no", "hh/v^"),
+        ("vehicle=no", "ff/v^"),
+        ("access=no", "xx/^^"),
+        ("access=private", "dd/v^"),
+        ("access=delivery", "xx/^^"),
+        ("motorcar=no", "BB/v^"),
+        ("psv=designated", "BB/v^"),
+        ("bus=yes", "dd/v^"),
+    ];
+    for (tag, lanes) in cases {
+        assert_eq!(road(&[tag]), lanes, "{tag}");
+    }
+    assert_eq!(road(&["access=no", "motor_vehicle=yes"]), "dd/v^", "the closer key says more");
+    assert_eq!(road(&["motor_vehicle=no", "bicycle=no"]), "ff/v^");
+    assert_eq!(road(&["motor_vehicle=no", "foot=no"]), "bb/v^");
+    assert_eq!(road(&["motor_vehicle=no", "foot=designated"]), "ff/v^");
+    assert_eq!(road(&["access:lanes=yes|no", "oneway=yes"]), "dx/^^");
+}
+
+#[test]
+fn people_on_foot_walk_on_a_street_only_where_it_has_no_sidewalk() {
+    assert_eq!(read(&["highway=primary", "sidewalk=both", "motor_vehicle=no"], false), "s|bb|s/vvv^^^");
+    assert_eq!(read(&["highway=primary", "sidewalk=left", "vehicle=no"], false), "s|xx/vv^^");
+    assert_eq!(read(&["highway=primary", "sidewalk=both", "motor_vehicle=no", "foot=yes"], false), "s|hh|s/vvv^^^");
+    assert_eq!(road(&["oneway=reversible"]), "f/^");
+}
+
+#[test]
+fn a_one_way_street_with_a_lane_back_is_read_by_who_may_go_back() {
+    assert_eq!(road(&["oneway=yes", "lanes=3", "lanes:backward=1", "oneway:bicycle=no"]), "hdd/v^^");
+    assert_eq!(road(&["oneway=yes", "lanes=3", "lanes:psv:backward=1", "oneway:psv=no"]), "Bdd/v^^");
+    assert_eq!(road(&["oneway=yes", "lanes=2", "lanes:backward=1"]), "d/^", "osm2streets' answer to one lane each way");
+}
+
+#[test]
+fn ways_that_are_no_streets_have_their_own_lanes() {
+    let cases = [
+        (&["highway=pedestrian"][..], "f/^"),
+        (&["highway=pedestrian", "bicycle=designated"], "h/^"),
+        (&["highway=pedestrian", "motor_vehicle=destination"], "d/^"),
+        (&["highway=pedestrian", "sidewalk=both"], "s|x|s/v^^^^"),
+        (&["highway=steps"], "f/^"),
+        (&["highway=busway", "sidewalk=none"], "BB/v^"),
+        (&["highway=track"], "dd/v^"),
+        (&["railway=light_rail"], "r/^"),
+    ];
+    for (tags, lanes) in cases {
+        assert_eq!(read(tags, false), lanes, "{tags:?}");
+    }
+}
+
+#[test]
+fn every_lane_of_a_street_being_built_is_construction() {
+    assert_eq!(read(&["highway=construction", "construction=residential"], false), "xxxxxx/vvv^^^");
+    assert_eq!(read(&["highway=residential", "construction=yes"], false), "xxxxxx/vvv^^^");
+    assert_eq!(read(&["highway=residential", "construction=minor", "sidewalk=none"], false), "dd/v^");
+}
+
+#[test]
+fn cars_park_between_the_bike_lane_and_the_curb_or_behind_it() {
+    let beside = |tags: &[&str]| read(&[&["highway=primary", "sidewalk=both", "cycleway:right=lane"], tags].concat(), false);
+    assert_eq!(beside(&["parking:both=lane"]), "s|pddbp|s/vvvv^^^^^");
+    assert_eq!(beside(&["parking:right=on_kerb"]), "s|ddb|ps/vvv^^^^^");
+    assert_eq!(beside(&["parking:right=separate"]), beside(&[]));
+    assert_eq!(beside(&["parking:lane:both=parallel", "parking:lane:left=no_stopping"]), "s|ddbp|s/vvv^^^^^");
+    assert_eq!(beside(&["parking:lane:right=diagonal", "parking:lane:right:diagonal=half_on_kerb"]), "s|ddb|gs/vvv^^^^^");
+    assert_eq!(beside(&["parking:right=lane", "parking:both:orientation=perpendicular"]), "s|ddbq|s/vvv^^^^^");
+}
+
+#[test]
+fn a_bike_lanes_painted_buffer_is_a_lane_for_nobody() {
+    assert_eq!(road(&["cycleway=lane", "cycleway:both:buffer=1"]), "bxddxb/v^v^^^");
+    assert_eq!(road_widths(&["cycleway:right=lane", "cycleway:right:buffer=0.5 m"]), [3.0, 3.0, 0.5, 1.5]);
+    assert_eq!(road(&["cycleway:right=track", "cycleway:right:buffer=1"]), "dd|xb/v^^^^");
+    assert_eq!(road(&["cycleway:right=lane", "cycleway:right:buffer=no"]), "ddb/v^^");
+}
+
+#[test]
+fn a_bike_lane_shared_with_buses_is_a_lane_only_where_no_side_is_named() {
+    assert_eq!(road(&["cycleway=share_busway"]), "bddb/vv^^");
+    assert_eq!(road(&["cycleway:right=share_busway"]), "dd/v^");
+}
+
+#[test]
+fn a_lane_is_as_wide_as_it_says() {
+    assert_eq!(road_widths(&["width:lanes=3|4"]), [3.0, 4.0]);
+    assert_eq!(road_widths(&["cycleway:right=lane", "cycleway:right:width=2"]), [3.0, 3.0, 2.0]);
+    assert_eq!(road_widths(&["parking:right=lane", "parking:right:width=2.2"]), [3.0, 3.0, 2.2]);
+    assert_eq!(road_widths(&["shoulder=right", "shoulder:right:width=2"]), [3.0, 3.0, 2.0]);
+    assert_eq!(widths(&["highway=primary", "sidewalk=both", "sidewalk:left:width=2.5"]), [2.5, 0.1, 3.0, 3.0, 0.1, 1.5]);
+    assert_eq!(road_widths(&["bus:lanes=yes|designated"]), [3.0, 3.048]);
+}
+
+#[test]
+fn a_streets_width_is_shared_by_the_lanes_between_its_curbs() {
+    assert_eq!(road_widths(&["width=8"]), [4.0, 4.0]);
+    assert_eq!(road_widths(&["est_width=8"]), [4.0, 4.0]);
+    assert_eq!(road_widths(&["width=8", "cycleway=lane"]), [1.3333, 2.6667, 2.6667, 1.3333], "a bike lane takes half a lane's share");
+    assert_eq!(road_widths(&["width=8", "cycleway=lane", "cycleway:width=1"]), [1.0, 3.0, 3.0, 1.0], "after those that say theirs");
+    assert_eq!(road_widths(&["width=12", "parking:right=lane", "parking:right:orientation=diagonal"]), [3.0, 3.0, 6.0]);
+    assert_eq!(road_widths(&["width=8", "cycleway:right=track"]), [4.0, 4.0, 0.1, 1.5]);
+}
+
+#[test]
+fn a_width_that_is_no_length_is_no_width() {
+    for bad in ["width=wide", "width=12'6\"", "width=8;9", "width=24,5", "width=1e1", "width=inf", "width=NaN", "width=800cm", "width=-", "width="] {
+        assert_eq!(road_widths(&[bad]), [3.0, 3.0], "{bad}");
+    }
+    for (width, each) in [("width=12'", 1.8288), ("width=12 ft", 1.8288), ("width=.8", 0.4), ("width=8 m", 4.0), ("width=-3", -1.5), ("width=0", 0.0)] {
+        assert_eq!(road_widths(&[width]), [each, each], "{width}");
+    }
+}
+
+#[test]
+fn a_motorway_is_for_cars_whatever_else_it_says() {
+    assert_eq!(read(&["highway=motorway", "motor_vehicle=no"], false), "d/^");
+    assert_eq!(read(&["highway=trunk", "sidewalk=none", "motorroad=yes", "motor_vehicle=no"], false), "dd/v^");
+}
+
+#[test]
+fn a_sidewalk_tagged_on_its_own_side_says_more_than_sidewalk() {
+    assert_eq!(road(&["sidewalk:right=yes"]), "dd|s/v^^^");
+}
+
+#[test]
+fn a_counted_middle_lane_is_no_turn_lane_unless_its_turns_say_so() {
+    assert_eq!(road(&["centre_turn_lane=yes", "lanes:both_ways=1", "lanes=3"]), "ddd/v^^");
+}
