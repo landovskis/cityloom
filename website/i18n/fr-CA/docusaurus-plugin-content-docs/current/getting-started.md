@@ -267,7 +267,7 @@ site est servi et `/auth/*` et `/api/*` répondent 503. `/api/work` a sa propre 
 défaut), distincte des `AUTH_RATE_*` des routes de connexion. `/api/share` a aussi la sienne
 (`SHARE_RATE_PERIOD_SECS`, 1 par défaut; `SHARE_RATE_BURST`, 30 par défaut), de même que `/api/area`
 (`AREA_RATE_PERIOD_SECS`, 2 par défaut; `AREA_RATE_BURST`, 20 par défaut). `CITYLOOM_PLACES` est le dossier d’où les
-nouvelles zones sont importées.
+nouveaux lieux sont importés.
 
 Enregistrez l’URL de redirection `https://cityloom.app/auth/{osm|google|microsoft|apple}/callback` auprès de chaque
 fournisseur.

@@ -238,8 +238,8 @@ Le serveur conserve aussi les aménagements partagés à `/api/share` : l’ins
 90 jours, comme l’explique [Partager un aménagement](../sharing.md).
 
 Il fournit aussi les rues d’un lieu à `/api/area`, que n’importe qui peut demander sans se connecter : la première
-demande importe les chemins et conserve la zone, et rien de la personne qui fait la demande n’est conservé ni, quand la demande
-réussit, journalisé.
+demande importe les chemins et conserve le lieu, et rien de la personne qui fait la demande n’est conservé ni, quand la
+demande réussit, journalisé.
 
 ## Modifications dans le nuage
 

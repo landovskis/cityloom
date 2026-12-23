@@ -179,13 +179,13 @@ publiques d’OpenStreetMap, et elle ne contient rien qui appartienne à une per
 | `shares`     | `expires_at`      | En clair                                                                                           | Le partage prend fin à ce moment, et son marqueur est supprimé 365 jours plus tard.                                                                                                                                       |
 | `shares`     | `deleted`         | En clair                                                                                           | Le lien d’un partage supprimé le dit.                                                                                                                                                                                     |
 | `shares`     | `body`            | Scellée sous une clé tirée du jeton, données associées `share.body.<id>`; null une fois retirée    | Ni une clé maîtresse ni une clé de données ne l’ouvre.                                                                                                                                                                    |
-| `areas`      | `lat_e4`          | En clair                                                                                           | Elle sert, avec `lon_e4` et `data_date`, à retrouver la zone.                                                                                                                                                             |
+| `areas`      | `lat_e4`          | En clair                                                                                           | Elle sert, avec `lon_e4` et `data_date`, à retrouver le lieu.                                                                                                                                                             |
 | `areas`      | `lon_e4`          | En clair                                                                                           | Comme `lat_e4`.                                                                                                                                                                                                           |
-| `areas`      | `data_date`       | En clair                                                                                           | La date des données : chaque date garde sa propre zone, de sorte que des données plus récentes n’en remplacent aucune.                                                                                                    |
+| `areas`      | `data_date`       | En clair                                                                                           | La date des données : chaque date garde son propre lieu, de sorte que des données plus récentes n’en remplacent aucun.                                                                                                    |
 | `areas`      | `osm`             | En clair, XML OSM compressé (gzip)                                                                 | Une version plus récente de l’importateur y relit les mêmes données.                                                                                                                                                      |
-| `areas`      | `tile`            | En clair, JSON `NetworkTile` compressé (gzip)                                                      | Les rues de la zone.                                                                                                                                                                                                      |
+| `areas`      | `tile`            | En clair, JSON `NetworkTile` compressé (gzip)                                                      | Les rues du lieu.                                                                                                                                                                                                         |
 | `areas`      | `importer`        | En clair                                                                                           | La version de l’importateur qui a fait `tile` : seule la tuile d’une version plus récente la remplace.                                                                                                                    |
-| `areas`      | `created_at`      | En clair                                                                                           | Le moment où la zone a été conservée la première fois; le serveur ne le lit pas.                                                                                                                                          |
+| `areas`      | `created_at`      | En clair                                                                                           | Le moment où le lieu a été conservé la première fois; le serveur ne le lit pas.                                                                                                                                           |
 
 Le commentaire de la table `work` donne la raison de ses colonnes en clair : le serveur fait la correspondance et trie
 sur elles, et elles ne disent rien de la personne à elles seules.
@@ -234,12 +234,12 @@ Un compte contient au plus 5 000 enregistrements (`MAX_RECORDS`) et 16 Mio de c
 Le contenu d’un enregistrement fait au plus 1 Mio (`MAX_RECORD_BYTES`), et un envoi porte au plus 100 enregistrements
 (`MAX_BATCH`).
 
-## Les zones
+## Les lieux
 
 Une ligne de `areas` garde pour de bon les rues d’un lieu (`src/area.rs`, `src/db/area.rs`), de sorte qu’un projet
 garde les rues à partir desquelles il a été fait quand les données sont actualisées. Une ligne correspond à une
 position dans les données d’une date, et la première conservée pour elles reste : ensuite, seuls `tile` et `importer`
-changent, et seulement pour une version plus récente de l’importateur. Aucune ligne ne dit qui l’a demandée.
+changent, et seulement pour une version plus récente de l’importateur. Aucune ligne ne dit qui a demandé le lieu.
 
 ## Liens de partage
 
