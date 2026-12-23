@@ -130,6 +130,10 @@ e2e-integration *args: build server e2e-fixtures
 e2e-archive *args: build server e2e-fixtures
     scripts/e2e-archive.sh {{args}}
 
+# The browser tests this branch's changes need, by CI's own rules (scripts/ci/ci_changes.py), all of them and not only the smoke tests: run it before a pull request. Builds first, takes a free port, and gives the integration tier a database of its own (needs Docker, or `DATABASE_URL`). `--list` only says which.
+verify *args:
+    python3 scripts/ci/verify.py {{args}}
+
 # Everything: unit tests, then the browser tests.
 check: test e2e
 
