@@ -385,8 +385,11 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Home page | project | projet | A named container of the person's work, tied to one area. |
 | Home page | Your projects / New project / First project | Vos projets / Nouveau projet / Premier projet |  |
 | Home page | area (of a project) | lieu | As the place search: not `zone`, which is an area rule's. |
-| Home page | Metropolitan area (the create form's choice and the label before a project's, `project-metro`) | Région métropolitaine | A project's metropolitan area is a `région métropolitaine` in every sentence too (docs included); the place its map opens on stays a `lieu`; `zone` is kept for area rules (`règles de zone`) and the map's drawn areas. |
-| Home page | The metropolitan area cannot be changed once the project is created. (`project-metro-fixed`) | La région métropolitaine ne peut plus être changée une fois le projet créé. |  |
+| Home page | Town or city (the create form’s field and the label before a project’s, `project-place`) | Ville ou village | The field takes any named place; in a sentence it stays a `lieu`; `zone` is kept for area rules (`règles de zone`) and the map’s drawn areas. |
+| Home page | It cannot be changed once the project is created. (`project-place-hint`) | Le lieu ne peut plus être changé une fois le projet créé. |  |
+| Home page | covered (a place CityLoom has streets for) | couvert | `Les lieux hors du Québec … ne sont pas encore couverts.` |
+| Home page | map data | données cartographiques |  |
+| Home page | Getting the streets… / Try again / Use the current streets | Chargement des rues… / Réessayer / Utiliser les rues actuelles | As the place search’s `Chargement des rues de X…`. |
 | Home page | Montréal (a metropolitan area of the catalogue, `place-metro-montreal`) | Montréal | The same in both languages. |
 | Home page | Toronto, Vancouver (metropolitan areas, `place-metro-toronto`, `place-metro-vancouver`) | Toronto, Vancouver | The same in both languages. |
 | Home page | city, town, village, hamlet (what a place of the list is, `place-kind-*`) | `ville`, `petite ville`, `village`, `hameau` | `town` is `petite ville` to tell it from `city`; to confirm. |

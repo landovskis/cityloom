@@ -181,6 +181,21 @@ const ALLOWED: &[Entry] = &[
         why: "The report draws the figures of the streets and the junctions.",
     },
     Entry {
+        by: &["project/vm.rs", "project/text.rs"],
+        uses: &["place::gazetteer"],
+        why: "A new project's place is chosen from the places the place slice finds.",
+    },
+    Entry {
+        by: &["project/getting.rs"],
+        uses: &["place::loader"],
+        why: "The home page gets a new project's streets through the loader, the only code that asks for them.",
+    },
+    Entry {
+        by: &["place/mod.rs"],
+        uses: &["project::getting"],
+        why: "A map page whose project's data is gone notes it, so that the home page offers the current streets.",
+    },
+    Entry {
         by: &["sync/local.rs"],
         uses: &["project::store", "project::migrate::legacy_waiting", "project::migrate::legacy_kept", "project::migrate::area_moved"],
         why: "The sync carries every project's records and the projects' own; the places wait while work from before projects waits to be moved.",

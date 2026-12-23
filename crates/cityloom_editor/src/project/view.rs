@@ -2,7 +2,8 @@
 
 use std::rc::Rc;
 
-use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Notice, NoticeTone, RecordList, Select, TextInput};
+use cityloom_ui::Combobox;
+use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Notice, NoticeTone, RecordList, TextInput};
 use leptos::prelude::*;
 
 use crate::project::vm::{ProjectsVm, Row};
@@ -39,6 +40,8 @@ fn follow_focus(vm: Vm) {
             Focus::RenameButton(id) => part("rename", &id),
             Focus::DeleteButton(id) => part("delete", &id),
             Focus::DeleteSafe => "project-delete-safe".to_string(),
+            Focus::PlaceField => "project-place".to_string(),
+            Focus::NameLink(id) => part("name", &id),
         };
         if let Some(el) = document().get_element_by_id(&id).and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
             let _ = el.focus();
@@ -170,7 +173,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
                 {row.name.clone()}
             </a>
             <p class="record__detail">
-                <span class="project-area-label">{move || word(vm, "project-metro")}</span>
+                <span class="project-area-label">{move || word(vm, "project-place")}</span>
                 " "
                 <span id=area_id>{row.area_label.clone()}</span>
                 {(!row.changed.is_empty()).then(|| view! { <span class="project-changed">{row.changed.clone()}</span> })}
@@ -222,7 +225,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
     }
 }
 
-/// The form that makes a new project: its name and the metropolitan area it is made in, which is fixed then.
+/// The form that makes a new project: its name and the town or city it is made in, which is fixed then.
 fn create_form(vm: Vm) -> impl IntoView {
     let field = NodeRef::<leptos::html::Input>::new();
     let error = Signal::derive(move || vm.with_value(|v| v.create_error()));
@@ -242,20 +245,18 @@ fn create_form(vm: Vm) -> impl IntoView {
             <FormField id="project-name" label=words(vm, "project-create-name") error=error>
                 <TextInput {..} node_ref=field autocomplete="off"/>
             </FormField>
-            <FormField id="project-metro-field" label=words(vm, "project-metro") hint=words(vm, "project-metro-fixed")>
-                <Select
-                    on:change=move |ev| {
-                        vm.with_value(|v| v.choose_metro(&event_target_value(&ev)));
-                    }
-                >
-                    {move || {
-                        vm.with_value(|v| v.metro_options())
-                            .into_iter()
-                            .map(|o| view! { <option value=o.id selected=o.chosen>{o.label}</option> })
-                            .collect_view()
-                    }}
-                </Select>
-            </FormField>
+            <Combobox
+                id="project-place"
+                label=words(vm, "project-place")
+                hint=words(vm, "project-place-hint")
+                error=Signal::derive(move || vm.with_value(|v| v.place_error()))
+                text=Signal::derive(move || vm.with_value(|v| v.place_text()))
+                options=Signal::derive(move || vm.with_value(|v| v.place_options()))
+                status=Signal::derive(move || vm.with_value(|v| v.place_status()))
+                on_input=Callback::new(move |text: String| vm.with_value(|v| v.type_place(&text)))
+                on_pick=Callback::new(move |id: String| vm.with_value(|v| v.pick_place(&id)))
+                on_open=Callback::new(move |()| vm.with_value(|v| v.open_places()))
+            />
             <button type="submit" class="btn btn--primary project-create-go">{move || word(vm, "project-create-submit")}</button>
         </form>
     }

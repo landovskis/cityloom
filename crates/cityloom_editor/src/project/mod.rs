@@ -2,6 +2,7 @@
 
 pub mod context;
 pub mod copies;
+pub mod getting;
 pub mod migrate;
 pub mod model;
 pub mod store;
@@ -10,7 +11,7 @@ pub mod view;
 pub mod vm;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::rc::Rc;
 
@@ -20,6 +21,7 @@ use wasm_bindgen::prelude::*;
 use crate::shared::i18n::{I18n, Resources};
 use crate::shared::ports::Ports;
 
+pub use getting::GETTING_KEY;
 pub use migrate::migrate_legacy;
 pub use model::{Project, Refused};
 pub use store::{DAMAGED_KEY, LAST_KEY, PROJECTS_KEY, ProjectStore, last_changed};
@@ -40,7 +42,7 @@ pub fn mount_list(ports: Ports, i18n: Rc<I18n>, links: Rc<dyn model::ProjectLink
     leptos::mount::mount_to(slot.unchecked_into(), move || view! { <view::ProjectsView vm=list/> }).forget();
     let other = projects.clone();
     let on_storage = Closure::<dyn FnMut(leptos::web_sys::StorageEvent)>::new(move |e: leptos::web_sys::StorageEvent| {
-        if e.key().is_none_or(|k| k == PROJECTS_KEY || k == crate::sync::model::SYNC_KEY) {
+        if e.key().is_none_or(|k| k == PROJECTS_KEY || k == GETTING_KEY || k == crate::sync::model::SYNC_KEY) {
             other.refresh();
         }
     });

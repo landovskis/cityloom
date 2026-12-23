@@ -7,7 +7,10 @@ pub mod loader;
 pub mod tiles;
 pub mod view;
 
+use crate::city::store::CityStore;
+use crate::place::loader::{Loader, Next, Problem};
 use crate::shared::i18n::{I18n, Resources};
+use crate::shared::ports::Ports;
 use crate::shared::said::Said;
 use crate::shared::units::Units;
 
@@ -156,6 +159,22 @@ mod tests {
     }
 }
 
+/// Gets the roads of the area of the page whose ports these are (`Loader::load`). A project whose data is gone is
+/// noted (`project::getting`), so that the home page, where the current streets are offered, offers them, though the
+/// project was made on another device.
+pub fn load_for_page(ports: Ports, done: impl FnOnce(Result<(), Problem>) + 'static) {
+    let storage = ports.storage.clone();
+    let store = CityStore::current(storage.clone());
+    Loader::new(ports).load(&store, move |result| {
+        if let Err(Problem { next: Next::UseCurrent(_), .. }) = &result
+            && let Some(project) = storage.project()
+        {
+            crate::project::getting::add(&*storage, &project);
+        }
+        done(result);
+    });
+}
+
 /// Gets the roads of the area the person is working in (the area of the page's project, `project::context::peek`),
 /// from where they come from, unless they are already kept. The pages call this before they open the city. Resolves
 /// with the
@@ -167,14 +186,12 @@ mod tests {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn prepare_city() -> js_sys::Promise {
-    use crate::city::store::CityStore;
     use crate::shared::platform::browser_ports;
     js_sys::Promise::new(&mut |resolve, _| {
         // With no project the default area's roads are got: only the roads are kept (shared by every project), no
         // project's work.
         let root = browser_ports();
         let ports = crate::project::context::peek(root.clone()).unwrap_or(root);
-        let store = CityStore::current(ports.storage.clone());
         let announcer = ports.announcer.clone();
         let i18n = crate::i18n_for(crate::shared::i18n::detect(&ports));
         let _ = any_spawner::Executor::init_wasm_bindgen();
@@ -184,7 +201,7 @@ pub fn prepare_city() -> js_sys::Promise {
             let i18n = i18n.clone();
             leptos::mount::mount_to(slot.unchecked_into(), move || leptos::view! { <view::CityLoading i18n=i18n/> })
         });
-        loader::Loader::new(ports).load(&store, move |result| {
+        load_for_page(ports, move |result| {
             drop(waiting);
             let problem = problem_in_words(&i18n, result.map_err(|problem| problem.said));
             if !problem.is_empty() {

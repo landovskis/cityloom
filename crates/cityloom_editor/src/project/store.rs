@@ -9,8 +9,9 @@ use serde_json::{Value, json};
 
 use crate::city::edits::{self, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::AREA_KEY;
-use crate::place::area::{Area, Metro, default_area, default_metro};
+use crate::place::area::{Area, default_area, default_metro};
 use crate::presentation::store::{PresentationStore, RECORD};
+use crate::project::getting;
 use crate::project::model::{Project, Refused, clean_name};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::ports::Storage;
@@ -183,8 +184,9 @@ impl ProjectStore {
         true
     }
 
-    /// Blanks the project's scoped keys, and the last-opened id where it is this project.
+    /// Blanks the project's scoped keys, the last-opened id where it is this project, and its wait for streets.
     fn forget(&self, id: &str) {
+        getting::remove(&*self.storage, id);
         for key in SCOPED_KEYS {
             // `Storage` has no removal: an empty value reads as a key never kept, to every store.
             let name = format!("{key}@{id}");
@@ -199,18 +201,18 @@ impl ProjectStore {
 
     /// Keeps a new project in the default metropolitan area, and marks it for the sync.
     pub fn create(&self, name: &str) -> Result<Project, Refused> {
-        self.create_in(name, default_metro())
+        let metro = default_metro();
+        self.create_in(name, &metro.start(), metro.province)
     }
 
-    /// Keeps a new project in the metropolitan area `metro`, and marks it for the sync. The record names the place in
-    /// it that the project's map opens on (`Metro::start`), as an area query, the form every build reads; the
-    /// metropolitan area is the one that holds it (`place::area::metro_of`), and nothing changes it later. Where
-    /// CityLoom comes with a standards profile for the metro's province (`standards::shipped::for_province`: Québec
-    /// (MTQ) in Quebec), the project starts on it (CLM-113); a refused write of it leaves the project following the
-    /// browser's choice.
-    pub fn create_in(&self, name: &str, metro: &Metro) -> Result<Project, Refused> {
-        let project = self.create_at(name, &metro.start().to_query())?;
-        if let Some(profile) = per_project::for_province(metro.province) {
+    /// Keeps a new project whose map opens on `area`, a place of the province or territory `province` (its postal
+    /// abbreviation), and marks it for the sync. The record holds the area as an area query, the form every build
+    /// reads, with the date of its data where the place has one; nothing chooses another place later. Where CityLoom
+    /// comes with a standards profile for the province (`standards::shipped::for_province`: Québec (MTQ) in Quebec),
+    /// the project starts on it (CLM-113); a refused write of it leaves the project following the browser's choice.
+    pub fn create_in(&self, name: &str, area: &Area, province: &str) -> Result<Project, Refused> {
+        let project = self.create_at(name, &area.to_query())?;
+        if let Some(profile) = per_project::for_province(province) {
             let _ = per_project::keep(&ScopedStorage::new(self.storage.clone(), &project.id), &per_project::Kept::Shipped(profile.id.to_string()));
         }
         Ok(project)
@@ -230,6 +232,28 @@ impl ProjectStore {
         })?;
         mark(&*self.storage, Kind::Project, &created.id, false);
         Ok(created)
+    }
+
+    /// Has project `id` read its streets from the data of the date `data` from now on, and marks it for the sync: the
+    /// person's choice once the date it was made from is gone. `Unusable` where `data` is no date, or the project's
+    /// place has none to change: its area stays.
+    pub fn use_data(&self, id: &str, data: &str) -> Result<(), Refused> {
+        let changed = self.write(|projects| {
+            let project = projects.iter_mut().find(|p| p.id == id).ok_or(Refused::Unknown)?;
+            let area = Area::from_query(&project.area).filter(|area| area.data.is_some()).ok_or(Refused::Unusable)?;
+            let area = area.dated(data);
+            if area.data.is_none() {
+                return Err(Refused::Unusable);
+            }
+            let query = area.to_query();
+            let changed = project.area != query;
+            project.area = query;
+            Ok(changed)
+        })?;
+        if changed {
+            mark(&*self.storage, Kind::Project, id, false);
+        }
+        Ok(())
     }
 
     pub fn rename(&self, id: &str, name: &str) -> Result<(), Refused> {

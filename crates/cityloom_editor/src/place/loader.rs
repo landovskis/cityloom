@@ -64,6 +64,12 @@ fn refused(failure: AreaFailure, area: &Area) -> Problem {
     }
 }
 
+/// Whether the streets of a dated place are kept as this build's importer makes them: the data of a date does not
+/// change, so only another importer would make other streets of it.
+pub fn is_current(store: &CityStore) -> bool {
+    store.has_network() && store.checksum().as_deref().and_then(importer_of) == Some(IMPORTER_VERSION)
+}
+
 /// What is asked of the world's services, one thing at a time, with the answer handed on.
 #[derive(Clone)]
 pub struct Loader {
@@ -96,8 +102,7 @@ impl Loader {
     fn load_dated(&self, store: &CityStore, data: &str, done: impl FnOnce(Result<(), Problem>) + 'static) {
         let area = store.area().clone();
         let kept = store.has_network();
-        // the data of a date does not change, so only another importer would make other roads of it
-        if kept && store.checksum().as_deref().and_then(importer_of) == Some(IMPORTER_VERSION) {
+        if is_current(store) {
             return done(Ok(()));
         }
         let store = store.clone();

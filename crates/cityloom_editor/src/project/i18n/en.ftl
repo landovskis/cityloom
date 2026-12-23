@@ -7,8 +7,22 @@ project-empty = You have no projects yet. Name your first one below to start.
 project-create-heading = New project
 project-create-name = Project name
 project-create-submit = Create project
-project-metro = Metropolitan area
-project-metro-fixed = The metropolitan area cannot be changed once the project is created.
+# The town or city a new project is made in, chosen from the list of places (#132).
+project-place = Town or city
+project-place-hint = Any named place in Quebec, or Toronto or Vancouver. It cannot be changed once the project is created.
+project-place-none = No place matches. Places outside Quebec, Toronto and Vancouver are not covered yet.
+project-place-count = { $count ->
+    [one] { $count } place matches, { $shown } shown
+   *[other] { $count } places match, { $shown } shown
+}
+project-place-unlisted = The list of places could not be loaded. Only the three cities can be chosen for now.
+project-refused-place = Choose a place from the list.
+# Getting the streets of a project's place, in its row.
+project-streets-getting = Getting the streets… You can leave this page.
+project-streets-ready = The map of { $name } is ready.
+project-streets-retry = Try again
+project-streets-gone = The map data was updated before this project's streets were fetched.
+project-streets-current = Use the current streets
 project-changed = Changed { $when }
 # A day of the year, as the list of projects writes it: November 12, 2026.
 project-date = { $month ->
