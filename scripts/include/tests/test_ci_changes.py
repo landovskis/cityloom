@@ -61,6 +61,13 @@ class Selection(unittest.TestCase):
         s = pick(".claude/factory/coordinator/treadle-core/src/lib.rs")
         self.assertFalse(s.rust)
 
+    def test_a_change_to_the_bazel_check_alone_runs_no_browser_test(self):
+        # No browser test reads it: it builds and tests beside the required checks.
+        s = pick(".github/workflows/bazel.yml")
+        self.assertFalse(s.all)
+        self.assertEqual(s.specs, [])
+        self.assertFalse(s.browser)
+
     def test_documentation_alone_skips_everything(self):
         s = pick("website/docs/intro.md", "README.md", "website/i18n/fr-CA/x.md", "docs/superpowers/plans/a.md")
         self.assertTrue(s.docs_only)
