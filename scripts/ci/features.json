@@ -293,6 +293,24 @@
       "specs": []
     },
     {
+      "id": "design.eye-level",
+      "en": "A street or junction is seen at eye level, before and after, from a place on its sidewalk or corner that the person chooses",
+      "fr-CA": "Une rue ou une jonction se voit à hauteur d’yeux, avant et après, d’un endroit du trottoir ou d’un coin que la personne choisit",
+      "pages": ["street.html", "intersection.html", "compare.html"],
+      "owner": "crates/cityloom_editor/src/street",
+      "code": [
+        "crates/cityloom_editor/src/shared/eye_view.rs",
+        "crates/cityloom_editor/src/shared/iso/person.rs",
+        "crates/cityloom_editor/src/junction/*/eye.rs",
+        "crates/cityloom_editor/src/junction/view/iso/eye.rs",
+        "crates/cityloom_editor/src/street/model/walk.rs",
+        "crates/cityloom_editor/src/street/vm/eye.rs",
+        "crates/cityloom_editor/src/street/view/eye.rs",
+        "crates/cityloom_editor/src/street/view/iso/eye.rs"
+      ],
+      "specs": ["eye-level"]
+    },
+    {
       "id": "design.compare",
       "en": "Two designs of one street or junction are compared side by side, with what differs in the second",
       "fr-CA": "Deux aménagements d’une même rue ou jonction se comparent côte à côte, avec ce qui diffère dans le second",

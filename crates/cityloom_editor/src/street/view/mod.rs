@@ -9,6 +9,7 @@ pub mod compare;
 pub mod curb_strip;
 pub mod curb_tools;
 pub mod drawing;
+pub mod eye;
 pub mod green_strip;
 pub mod green_tools;
 pub mod inspector;

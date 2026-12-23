@@ -153,8 +153,8 @@ pub(super) mod testing {
                         let l = STRETCH_MM;
                         let (near, far) = (Reach { near: 0.0, far: l / 2.0 }, Reach { near: l / 2.0, far: l });
                         let (own, across) = if j.far { (near, far) } else { (far, near) };
-                        let own_draw = j.taper.as_ref().filter(|t| t.host_is_selected).map(|t| Draw::new(t, j.far));
-                        let across_draw = j.taper.as_ref().filter(|t| !t.host_is_selected).map(|t| Draw::new(t, !j.far));
+                        let own_draw = j.taper.as_ref().filter(|t| t.host_is_selected).map(|t| Draw::new(&t.changes, j.far));
+                        let across_draw = j.taper.as_ref().filter(|t| !t.host_is_selected).map(|t| Draw::new(&t.changes, !j.far));
                         f(&name, &base.over(own), &v.segments, false, own_draw.as_ref(), &uses(false));
                         // The neighbour's pieces carry the same shown uses of the view only for the selected run.
                         let none: Vec<Over> = Vec::new();

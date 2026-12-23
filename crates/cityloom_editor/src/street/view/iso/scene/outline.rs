@@ -5,7 +5,7 @@ use crate::shared::diagram::{Layer, LayerKind, Pt, Shape};
 use crate::street::model::SegView;
 use crate::street::model::pieces::curb_edges;
 
-use crate::street::view::iso::projection::{Projection, drawn_mm};
+use crate::street::view::iso::projection::Projection;
 use crate::street::view::iso::raised::{beside, curb_top_mm, height_mm, inner_face};
 
 /// The outline of the selected piece at `i`, as one shape round everything drawn for it (its strip and its curbs): its
@@ -22,17 +22,17 @@ pub(in crate::street::view::iso) fn outline(p: &Projection, segs: &[SegView], i:
 pub(in crate::street::view::iso) fn silhouette(p: &Projection, segs: &[SegView], i: usize) -> Vec<Pt> {
     let s = &segs[i];
     let id = KINDS[s.kind].id;
-    let top = s.curb.filter(|_| !curb_edges(segs, i).is_empty()).map_or(drawn_mm(height_mm(id)), |c| curb_top_mm(c, id));
+    let top = s.curb.filter(|_| !curb_edges(segs, i).is_empty()).map_or(p.drawn_mm(height_mm(id)), |c| curb_top_mm(p, c, id));
     let (x0, x1, l) = (s.x_mm as f64, (s.x_mm + s.width_mm) as f64, p.reach.far);
     let n = p.reach.near;
     let corners = match inner_face(p, x0, x1) {
         // Left of the eye: its right face is seen, so the outline climbs it and comes back along the top.
         Some(true) => {
-            let low = beside(segs, i, true).min(top);
+            let low = beside(p, segs, i, true).min(top);
             vec![(x0, 0.0, n), (x1, 0.0, n), (x1, low, n), (x1, low, l), (x1, top, l), (x0, top, l), (x0, top, n)]
         }
         Some(false) => {
-            let low = beside(segs, i, false).min(top);
+            let low = beside(p, segs, i, false).min(top);
             vec![(x1, 0.0, n), (x0, 0.0, n), (x0, low, n), (x0, low, l), (x0, top, l), (x1, top, l), (x1, top, n)]
         }
         None => vec![(x0, 0.0, n), (x1, 0.0, n), (x1, top, n), (x1, top, l), (x0, top, l), (x0, top, n)],

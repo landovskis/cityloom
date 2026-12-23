@@ -6,7 +6,8 @@ use crate::shared::catalogue::KINDS;
 use crate::shared::diagram::Shape;
 use crate::street::model::{SegView, ShownStop, View};
 
-use super::projection::{Projection, Reach, STRETCH_MM, drawn_mm};
+use super::order::Bx;
+use super::projection::{Projection, Reach, STRETCH_MM};
 use super::raised::height_mm;
 use super::sign::Panel;
 use super::solids::{Block, shelter};
@@ -16,8 +17,8 @@ const SIGN_AT_MM: f64 = 500.0;
 
 /// The drawn height of the top the stop's things stand on: the sidewalk's where the platform is raised, else the
 /// piece's own.
-fn top_mm(segs: &[SegView], s: &ShownStop, piece: usize) -> f64 {
-    if s.raised.is_empty() { drawn_mm(height_mm(KINDS[segs[piece].kind].id)) } else { drawn_mm(height_mm("sidewalk")) }
+fn top_mm(p: &Projection, segs: &[SegView], s: &ShownStop, piece: usize) -> f64 {
+    if s.raised.is_empty() { p.drawn_mm(height_mm(KINDS[segs[piece].kind].id)) } else { p.drawn_mm(height_mm("sidewalk")) }
 }
 
 /// The shelters of the stops that have one: a box at the middle of the whole stop, on the piece it stands on.
@@ -28,7 +29,7 @@ pub(super) fn blocks(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> V
         .filter_map(|s| s.stand.map(|i| (s, i)))
         .flat_map(|(s, i)| {
             let piece = &segs[i];
-            shelter(p, (piece.x_mm as f64, (piece.x_mm + piece.width_mm) as f64), s.full, top_mm(segs, s, i))
+            shelter(p, (piece.x_mm as f64, (piece.x_mm + piece.width_mm) as f64), s.full, top_mm(p, segs, s, i))
         })
         .collect()
 }
@@ -64,13 +65,13 @@ fn sign_panel(segs: &[SegView], s: &ShownStop, p: &Projection) -> Option<Panel> 
     let i = s.stand?;
     let piece = &segs[i];
     let cx = piece.x_mm as f64 + piece.width_mm as f64 / 2.0;
-    let sign = Panel::at(p, cx, top_mm(segs, s, i), s.full.0 + SIGN_AT_MM);
+    let sign = Panel::at(p, cx, top_mm(p, segs, s, i), s.full.0 + SIGN_AT_MM);
     sign.in_reach(p).then_some(sign)
 }
 
 /// The signs of the stops: a post at the stop's near end on the piece the stop stands on, and on it a white panel
-/// with a bus. Drawn only where the whole post stands in the reach.
-pub(super) fn signs(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> Vec<Shape> {
+/// with a bus, each with the box it takes. Drawn only where the whole post stands in the reach.
+pub(super) fn signs(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> Vec<(Bx, Shape)> {
     stops
         .iter()
         .filter_map(|s| {
@@ -78,7 +79,7 @@ pub(super) fn signs(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> Ve
             let mut shapes = vec![sign.post(p), sign.panel(), sign.rect("iso-sign-glyph", BODY.0, BODY.1)];
             shapes.extend(WINDOWS.iter().map(|&u| sign.rect("iso-sign-glyph-cut", u, (0.52, 0.72))));
             shapes.extend(WHEELS.iter().map(|&u| sign.rect("iso-sign-glyph", u, (0.20, 0.32))));
-            Some(Shape::Group { class: "iso-stop-sign".into(), uid: None, data: None, hidden: true, title: None, shapes })
+            Some((sign.bounds(), Shape::Group { class: "iso-stop-sign".into(), uid: None, data: None, hidden: true, title: None, shapes }))
         })
         .collect()
 }

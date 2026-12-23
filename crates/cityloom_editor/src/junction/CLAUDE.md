@@ -60,6 +60,15 @@ Comparison (CLM-9): `compare.html` shows two designs of a junction side by side;
 - A crossing's length: `dim`, `dim-warn`; overlapping figures move apart by whole lines, the longer crossing keeping its place (`iso_marks::spread_labels`).
 - Not drawn: north mark, scale bar, the street's width and compass line, a dead-end arm's fade and hatching, conflict points, a lane's destinations.
 
+## The junction at eye level (CLM-118; `junction/model/eye.rs`, `junction/view/iso/eye.rs`, `junction/vm/eye.rs`, `junction/view/eye.rs`)
+
+- **One scene, two eyes:** `build::scene` fills the `Scene` the 2.5D is made of; `iso/eye.rs` `eye_svg` paints the same `Scene` through a pinhole `Camera`. Each flat shape says what it is to a person (`Seen`: `Lies`, `Arrow`, or `Drawing`, which is left out), and `Scene::standing` keeps each `Post` as a thing with a height and a facing. A surface or a solid added to `build.rs` is seen at eye level with no more work; a thing on a post needs its own entry in `standing`, and marks (`mark_*`) and `Drawing`s are not seen.
+- **Painting order, no depth buffer:** flat ground in the order laid; curb faces far to near; raised tops (all 150 mm, below the eye, so none hides another); posts far to near. A solid taller than the eye, or of another height, would need more.
+- Shapes are cut at `NEAR_MM` in front of the eye before they are projected (`Camera::in_front`). Heights are true (no `LIFT`). Materials are plain: a pattern cannot be laid in perspective in one piece.
+- **Where the person stands** (`model::eye`): `Corner { after, before }` and the crossing of either street; `eye_points` gives each design its own place, 1 m behind the crossing's end at that corner, looking along it: the corner is the same, but a roundabout sets it back, so one point for both would stand on the ring. A design without the crossing is seen from where the other has it. Signs and signals face the traffic they are for, so a person past the stop line sees their backs. They stand at `ArmView.control_post`, behind the curb on the drivers' own side (the 2.5D's symbol stays at the stop line's end), crossing or not. A roundabout's yield signs are seen here only; the 2.5D says them with the dashed line.
+- **View:** `JunctionEye` in `#eye-slot` over `shared::eye_view`; two menus (`#eye-corner`, `#eye-across`; `vm::eye::chosen` settles a choice an edit took away); also the comparison page's `#compare-eye`. Before is `JunctionVm::today`.
+- Known limits: sizes of posts, signs and signal heads are estimates pending MTQ Tome V; a stop's shelter is not drawn; no trees on the arms (the 2.5D has none).
+
 ## Junction approaches (`street/model/beyond.rs`, `junction/model/beyond.rs`)
 
 - Derived, never saved: no change to `Street`, `State`'s serde or the edits document; `city::edits::VERSION` stays 5.
