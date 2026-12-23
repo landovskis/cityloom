@@ -2772,7 +2772,7 @@ fn make_ready_keeps_this_builds_files_and_says_ready() {
     assert_eq!(vm.readiness(), Readiness::NotReady);
     vm.make_ready();
     assert!(vm.offline().making() && t.offline.asked().is_empty(), "nothing is kept before the tiles are known");
-    assert_eq!(t.announcer.take(), ["Making it ready…"]);
+    assert_eq!(vm.offline().status_text(), "Making it ready…");
     answer_index(&fetcher);
     assert!(!offline_tiles().is_empty());
     assert_eq!(t.offline.asked(), [(BUILD.to_string(), offline_wanted())]);
@@ -2782,7 +2782,7 @@ fn make_ready_keeps_this_builds_files_and_says_ready() {
     assert_eq!(vm.readiness(), Readiness::Ready { at: "2026-11-12T15:04:00.000Z".to_string() });
     assert!(!vm.offline().making() && !vm.offline().failed());
     assert_eq!(vm.offline().status_text(), "Ready to run offline (as of November 12, 2026, 15:04 UTC)");
-    assert_eq!(t.announcer.take(), ["Ready to run offline (as of November 12, 2026, 15:04 UTC)"]);
+    assert!(t.announcer.take().is_empty(), "the line announces itself");
 }
 
 #[test]
@@ -3071,7 +3071,8 @@ fn a_keep_the_worker_then_holds_only_part_of_has_failed() {
     assert!(t.offline.answer_status());
     assert_eq!(vm.readiness(), Readiness::NotReady);
     assert!(vm.offline().failed() && !vm.offline().making());
-    assert_eq!(t.announcer.take(), ["Making it ready…"]);
+    assert_eq!(vm.offline().status_text(), "Not ready to run offline");
+    assert!(t.announcer.take().is_empty());
 }
 
 #[test]

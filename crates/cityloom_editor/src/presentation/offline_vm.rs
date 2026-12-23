@@ -126,9 +126,6 @@ impl OfflineVm {
         // a check still out answers for before this
         self.next_ask();
         self.state.update(|s| (s.making, s.failed) = (true, None));
-        if pressed {
-            self.announce("presentation-offline-making");
-        }
         let this = self.tries.get().wrapping_add(1);
         self.tries.set(this);
         self.stop_waiting();
@@ -176,9 +173,6 @@ impl OfflineVm {
             let readiness = readiness(&vm.build, &kept, &wanted);
             let ready = matches!(readiness, Readiness::Ready { .. });
             vm.state.set(State { readiness, making: false, failed: (!ready && pressed).then_some(KeepFailure::Other) });
-            if ready && pressed {
-                vm.ports.announcer.say(&vm.status_text_now());
-            }
         }));
     }
 
@@ -236,14 +230,6 @@ impl OfflineVm {
             }
             s.readiness = readiness;
         });
-    }
-
-    fn announce(&self, key: &'static str) {
-        self.ports.announcer.say(&self.i18n.tr_now(key, &Args::new()));
-    }
-
-    fn status_text_now(&self) -> String {
-        readiness_text(&self.i18n, &self.state.get_untracked().readiness)
     }
 
     /// Tracked.
