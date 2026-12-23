@@ -80,6 +80,10 @@ Translation: English and fr-CA on every app page (all but `credits.html`) and th
 - The Architecture section names what the code has: a new folder of `crates/cityloom_editor/src/`, `cityloom-*` storage key or table made by a server migration goes in the slice table of `website/docs/architecture/index.md`, the key table of `data-model-projects.md` or the column table of `data-model-server.md`, in English and fr-CA, in the same pull request; `scripts/include/tests/test_architecture_docs.py` (`just test-scripts`, and the Documentation workflow) fails otherwise. A `cityloom-` literal that is not a storage key goes in its `NOT_KEYS`, with the reason.
 - Real-browser checks: a background tab throttles timers to ~1 s, pauses `requestAnimationFrame` and ignores `.focus()`, so use microtask waits and expect focus behaviour to be unverifiable. After rebuilding, bust the cache with `fetch(url, {cache: 'reload'})` for the wasm, glue JS and page script, then reload.
 
+## Reviewing a change
+
+Read `REVIEW.md` first, whichever skill or agent reviews: what to look for here, what counts as important and what to leave out. When the review is split among agents, give each the file.
+
 ## Where the details are
 
 Folder-level `CLAUDE.md` files hold the details of each area and load when you work there:
