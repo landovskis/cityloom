@@ -1808,6 +1808,8 @@ struct LateStore {
     kept: Rc<MemoryPhotos>,
     waiting: RefCell<Vec<Box<dyn FnOnce()>>>,
     refusing: Rc<Cell<bool>>,
+    /// Whether `get` answers later too.
+    late_get: Cell<bool>,
 }
 
 impl LateStore {
@@ -1824,7 +1826,11 @@ impl PhotoStore for LateStore {
         self.waiting.borrow_mut().push(Box::new(move || if refusing.get() { done(Err(PhotoError::Full)) } else { kept.put(&key, photo, done) }));
     }
     fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
-        self.kept.get(key, done);
+        if !self.late_get.get() {
+            return self.kept.get(key, done);
+        }
+        let (kept, key) = (self.kept.clone(), key.to_string());
+        self.waiting.borrow_mut().push(Box::new(move || kept.get(&key, done)));
     }
     fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
         let kept = self.kept.clone();
@@ -2752,4 +2758,118 @@ fn a_removal_taken_back_without_the_bytes_pulls_the_photo_again() {
     next.known(&ada());
     assert_eq!(held(&*theirs, "first:p-1"), Some(shot("p-1")));
     assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted && e.rev > 0));
+}
+
+/// A phone holding `p-1` has removed it, and has just pulled a later presentation from elsewhere that still names it:
+/// the removal is taken back once the store, which has not answered yet, says whether it still has the bytes.
+fn a_removal_awaiting_the_store(bytes: bool) -> (Rc<ServerSim>, Device, Rc<LateStore>) {
+    let (server, _laptop, _) = two_with_a_shot("first");
+    let late = Rc::new(LateStore::default());
+    let phone = device_with(&server, T0 + 2_000, late.clone());
+    phone.vm.known(&ada());
+    late.answer();
+    assert_eq!(held(&*late.kept, "first:p-1"), Some(shot("p-1")));
+    let mut stands = server.row("presentation", "current").and_then(|r| r.body).unwrap();
+    stands["title"] = json!("Plateau");
+    phone.storage.set_now(T0 + 3_000);
+    remove_shot_step(&phone.ports.storage);
+    if !bytes {
+        late.kept.remove("first:p-1", Box::new(|_| {}));
+    }
+    server.seed("presentation", "current", stands, &model::stamp(T0 + 4_000));
+    late.late_get.set(true);
+    phone.vm.refresh();
+    assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted), "nothing is sent while the store is asked");
+    (server, phone, late)
+}
+
+/// The next page of `d`, its store answering whatever is asked.
+fn next_page(d: &Device, late: &LateStore) -> Rc<SyncVm> {
+    let next = SyncVm::new(d.ports.clone(), crate::i18n_for(Locale::En));
+    next.known(&ada());
+    late.answer();
+    next
+}
+
+#[test]
+fn a_late_answer_without_the_bytes_forgets_the_entry_and_the_next_page_pulls_the_photo() {
+    let (server, phone, late) = a_removal_awaiting_the_store(false);
+    late.answer();
+    assert_eq!(photo_entry(&phone.storage, "p-1"), None);
+    assert_eq!(model::open(&*phone.storage).unwrap().rev, 0);
+    let before = server.calls.borrow().len();
+    phone.vm.refresh();
+    phone.vm.refresh();
+    late.answer();
+    assert!(server.calls.borrow()[before..].iter().all(|c| c != "pull 0"), "this page does not pull everything again");
+    assert_eq!(model::open(&*phone.storage).unwrap().rev, 0, "the next page still will");
+    next_page(&phone, &late);
+    assert_eq!(held(&*late.kept, "first:p-1"), Some(shot("p-1")));
+    assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted && e.rev > 0));
+}
+
+#[test]
+fn a_late_answer_with_the_bytes_takes_the_removal_back() {
+    let (server, phone, late) = a_removal_awaiting_the_store(true);
+    late.answer();
+    assert_eq!(held(&*late.kept, "first:p-1"), Some(shot("p-1")));
+    assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted && e.rev > 0));
+    phone.vm.refresh();
+    assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted));
+}
+
+#[test]
+fn a_photo_removed_again_before_the_store_answers_stays_removed() {
+    for bytes in [false, true] {
+        let (server, phone, late) = a_removal_awaiting_the_store(bytes);
+        let rev = model::open(&*phone.storage).unwrap().rev;
+        phone.storage.set_now(T0 + 5_000);
+        remove_shot_step(&phone.ports.storage);
+        late.answer();
+        assert!(photo_entry(&phone.storage, "p-1").is_some_and(|e| e.pending && e.deleted), "bytes {bytes}: the new removal stands");
+        assert!(rev > 0 && model::open(&*phone.storage).unwrap().rev >= rev, "bytes {bytes}: the revision is not reset");
+        phone.vm.refresh();
+        assert!(server.row("photo", "p-1").is_some_and(|r| r.deleted), "bytes {bytes}");
+    }
+}
+
+#[test]
+fn a_superseding_presentation_without_the_bytes_forgets_the_removal_and_pulls_everything() {
+    hub::reset();
+    let (mut ports, _, storage, _) = test_ports_with_time();
+    let work = Rc::new(FakeWorkSync::default());
+    let photos = Rc::new(MemoryPhotos::default());
+    ports.work = work.clone();
+    ports.photos = photos.clone();
+    storage.set_now(T0);
+    add_shot(&ports.storage, &*photos, "first", "p-1");
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    vm.known(&ada());
+    let naming = PresentationStore::new(first(&ports.storage)).raw().unwrap();
+    assert!(work.answer(WorkReply::Page(Ok(page(0)))));
+    for (kind, key, rev) in [("presentation", "current", 1), ("photo", "p-1", 2)] {
+        let taken = WorkResult { kind: kind.into(), key: key.into(), status: WorkStatus::Accepted, rev, record: None };
+        assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev, results: vec![taken] }))));
+    }
+    storage.set_now(T0 + 1_000);
+    remove_shot_step(&ports.storage);
+    photos.remove("first:p-1", Box::new(|_| {}));
+    vm.refresh();
+    assert!(work.answer(WorkReply::Page(Ok(page(2)))));
+    let record = WorkRecord {
+        kind: "presentation".into(),
+        key: "current".into(),
+        rev: 3,
+        edited_at: model::stamp(T0 + 9_000),
+        deleted: false,
+        body: Some(naming),
+        error: None,
+    };
+    let lost = WorkResult { kind: "presentation".into(), key: "current".into(), status: WorkStatus::Superseded, rev: 3, record: Some(record) };
+    work.calls();
+    assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev: 3, results: vec![lost] }))));
+    assert!(work.calls().is_empty(), "the removal is not sent");
+    assert_eq!((photo_entry(&storage, "p-1"), model::open(&*storage).unwrap().rev), (None, 0));
+    SyncVm::new(ports.clone(), crate::i18n_for(Locale::En)).known(&ada());
+    assert!(matches!(&work.calls()[..], [WorkCall::Pull(ask)] if ask.since == 0 && ask.start == 0), "everything is pulled");
 }
