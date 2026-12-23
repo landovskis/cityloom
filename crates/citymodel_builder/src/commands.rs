@@ -2,7 +2,6 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command as Process;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -14,6 +13,8 @@ use crate::city::{self, City};
 use crate::metro_index::Grid;
 use crate::prepare::{self, PrepareArgs};
 use crate::progress::{Progress, Spec, StepError, exit_on_ctrl_c, megabytes};
+use crate::region;
+use crate::replication::replication_time;
 use crate::tiles::{self, TilesJob};
 
 #[derive(Parser, Debug)]
@@ -30,6 +31,17 @@ pub enum Command {
         /// The city: the name of its config, cities/<city>.toml (without one, the known cities are listed).
         city: Option<String>,
         /// The extract to read instead of the city's (data/<its file name>).
+        #[arg(long)]
+        extract: Option<PathBuf>,
+        /// Download a newer extract.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Make a region's list of places and the roads near each, in data/<region>.
+    Places {
+        /// The region: the name of its config, regions/<region>.toml.
+        region: String,
+        /// The extract to read instead of the region's (data/<its file name>).
         #[arg(long)]
         extract: Option<PathBuf>,
         /// Download a newer extract.
@@ -83,34 +95,9 @@ pub struct PackArgs {
     pub created: Option<i64>,
 }
 
-/// `2026-10-16T20:21:15Z` as Unix seconds (osmium's replication timestamp), or None.
-pub fn parse_timestamp(text: &str) -> Option<i64> {
-    let b = text.trim().as_bytes();
-    if b.len() != 20 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' || b[19] != b'Z' {
-        return None;
-    }
-    let num = |from: usize, to: usize| std::str::from_utf8(&b[from..to]).ok()?.parse::<i64>().ok();
-    let (y, m, d, hh, mm, ss) = (num(0, 4)?, num(5, 7)?, num(8, 10)?, num(11, 13)?, num(14, 16)?, num(17, 19)?);
-    if !(1..=12).contains(&m) || !(1..=31).contains(&d) || hh > 23 || mm > 59 || ss > 60 {
-        return None;
-    }
-    // days from civil (H. Hinnant)
-    let y = if m <= 2 { y - 1 } else { y };
-    let era = y.div_euclid(400);
-    let yoe = y - era * 400;
-    let doy = (153 * (if m > 2 { m - 3 } else { m + 9 }) + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146_097 + doe - 719_468;
-    Some(days * 86_400 + hh * 3600 + mm * 60 + ss)
-}
-
 /// The extract's replication time, asked of osmium; 0 when it cannot be had.
 pub fn source_time(extract: &Path, osmium: &str) -> i64 {
-    let output = Process::new(osmium).args(["fileinfo", "-g", "header.option.osmosis_replication_timestamp"]).arg(extract).output();
-    match output {
-        Ok(out) if out.status.success() => parse_timestamp(&String::from_utf8_lossy(&out.stdout)).unwrap_or(0),
-        _ => 0,
-    }
+    replication_time(extract, osmium).ok().flatten().unwrap_or(0)
 }
 
 pub fn pack_steps(out: &Path) -> Vec<Spec> {
@@ -326,6 +313,7 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
             result.map_err(|_| 1)
         }
         Command::Prepare { city, extract, refresh } => prepare::run(PrepareArgs { city, extract, refresh }),
+        Command::Places { region, extract, refresh } => region::run(&region, extract, refresh),
         Command::Fixture { input, out } => fixture(&input, &out).map_err(|error| {
             eprintln!("{error}");
             1

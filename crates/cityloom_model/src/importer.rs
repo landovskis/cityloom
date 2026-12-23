@@ -54,7 +54,12 @@ pub const IMPORTER_VERSION: u32 = 15;
 
 /// A tile's checksum as an area made from it is kept: with the version of the importer that read it.
 pub fn with_importer(checksum: &str) -> String {
-    format!("{checksum}+i{IMPORTER_VERSION}")
+    with_importer_version(checksum, IMPORTER_VERSION)
+}
+
+/// `with_importer`, for an area that the importer of `version` made, which may not be this one.
+pub fn with_importer_version(checksum: &str, version: u32) -> String {
+    format!("{checksum}+i{version}")
 }
 
 /// The version of the importer that made an area kept with `checksum` (`with_importer`'s `+i<N>`); none where the
@@ -71,6 +76,12 @@ mod tests {
     fn a_checksum_is_kept_with_the_importer_version() {
         assert_eq!(with_importer("ab12"), "ab12+i15");
         assert_eq!(IMPORTER_VERSION, 15);
+    }
+
+    #[test]
+    fn an_area_another_importer_made_is_kept_with_that_version() {
+        assert_eq!(with_importer_version("ab12", 9), "ab12+i9");
+        assert_eq!(importer_of(&with_importer_version("ab12", 9)), Some(9));
     }
 
     #[test]

@@ -198,7 +198,8 @@ flowchart LR
   editor --> report
   pdf --> report
   builder -. import feature .-> model
-  server -- without import --> builder
+  server -- import feature --> builder
+  server --> model
 ```
 
 `city/import.rs` turns a network into the city's layout: roads become streets, and a meeting of three to five arms that
@@ -218,6 +219,9 @@ works when the server's account side is unavailable.
 
 The server also keeps shared designs at `/api/share`: the snapshot a share link opens, kept 90 days, as
 [Sharing a design](../sharing.md) explains.
+
+And it answers the streets of a place at `/api/area`, which anyone may ask without signing in: the first request
+imports the roads and keeps the area, and nothing of who asked is kept or, when it succeeds, logged.
 
 ## Cloud edits
 

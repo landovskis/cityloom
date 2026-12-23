@@ -49,24 +49,24 @@ compile.
 
 ## Server tests
 
-The server's tests are `crates/cityloom_server/tests/`: `api`, `areas`, `auth_flow`, `data_mount`, `db`,
-`no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`, `work_api` and
-`work_db`, with their helpers in `tests/support/mod.rs`.
+The server's tests are `crates/cityloom_server/tests/`: `api`, `area_api`, `area_db`, `areas`, `auth_flow`,
+`data_mount`, `db`, `no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`,
+`work_api` and `work_db`, with their helpers in `tests/support/mod.rs`.
 
 - A test that needs the database is a `#[sqlx::test]`. It gets a fresh database on the Postgres that `DATABASE_URL`
   names. `areas`, `data_mount`, `providers`, `static_files` and `unavailable` have none.
 - `TestApp` (in `tests/support/mod.rs`) is the server's router over a `PgRepo` with fixed test keys and a fixed clock.
   Its `Browser` keeps cookies in front of the router, and `sign_in` signs it in through the fake provider.
-- `api`, `auth_flow`, `providers`, `rotate`, `share_api` and `work_api` need the server's `test-provider` feature.
-  `just test-host` turns it on whenever the server is tested.
+- `api`, `area_api`, `auth_flow`, `providers`, `rotate`, `share_api` and `work_api` need the server's
+  `test-provider` feature. `just test-host` turns it on whenever the server is tested.
 
 `just test-host` refuses to run without `DATABASE_URL`, whichever crates it tests.
 
 ## `citymodel_builder` and `cityloom_model` tests
 
 `crates/citymodel_builder/tests/` holds the pipeline's tests (`archive`, `city`, `commands`, `ctrl_c`, `download`,
-`prepare`, `progress` and `tiles`) and the importer's, which are one test crate, `tests/importer/`: `import.rs`, `real_city.rs`,
-`clip_agrees.rs` and `projection.rs`, with small OpenStreetMap extracts such as `boulevard.osm` and `split_block.osm`.
+`places`, `prepare`, `progress`, `replication` and `tiles`) and the importer's, which are one test crate, `tests/importer/`:
+`import.rs`, `real_city.rs`, `clip_agrees.rs` and `projection.rs`, with small OpenStreetMap extracts such as `boulevard.osm` and `split_block.osm`.
 `cityloom_model`'s tests are inline (see [Model unit tests](#model-unit-tests)). `cityloom_model::IMPORTER_VERSION` is
 raised whenever the importer's output changes for the same data.
 

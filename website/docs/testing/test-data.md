@@ -40,6 +40,11 @@ the server with `FAKE_PROVIDER=1`, and `account-server.spec.ts` uses a unique `s
 `export DATABASE_URL=…` line to run; `just db-stop` removes it. Each `#[sqlx::test]` makes its own database on it. In
 CI, the unit-test and integration jobs run a `postgres:18` service.
 
+## A region's places
+
+`crates/cityloom_server/tests/data/places/` is a folder as `just places` makes it, with one place, whose cut is the
+Plateau fixture as gzipped OSM XML: the tests of `/api/area` import it. Its `README.md` says how it was made.
+
 ## The e2e archive
 
 `scripts/e2e-archive.sh` copies `tests/e2e/fixtures/generated/plateau.json` as the one metro tile, `0_0`, packs it with

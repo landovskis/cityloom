@@ -232,7 +232,9 @@ class Crates(unittest.TestCase):
     def test_the_dependents_are_read_from_the_manifests(self):
         d = ci_changes.crate_dependents()
         self.assertEqual(
-            d["cityloom_model"], {"cityloom_editor", "citymodel_builder"}, "the crates that name it as a path dependency"
+            d["cityloom_model"],
+            {"cityloom_editor", "cityloom_server", "citymodel_builder"},
+            "the crates that name it as a path dependency",
         )
         self.assertEqual(d["cityloom_server"], set(), "nothing depends on the server")
         self.assertIn("cityloom_report_pdf", d["cityloom_report"])
@@ -301,10 +303,11 @@ class Crates(unittest.TestCase):
         self.assertEqual(s.wasm_args, "-p cityloom_editor -p cityloom_report -p cityloom_report_pdf")
         self.assertTrue(s.wasm)
 
-    def test_a_citys_config_runs_every_crate_and_no_browser_spec(self):
-        # The builder's tests load every file of cities/; the specs' road data is the e2e fixtures', not a city's.
-        files = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "cities").glob("*.toml"))
+    def test_a_citys_or_regions_config_runs_every_crate_and_no_browser_spec(self):
+        # The builder's tests load every file of cities/ and regions/; the specs' road data is the e2e fixtures', not theirs.
+        files = sorted(p.relative_to(ROOT).as_posix() for folder in ("cities", "regions") for p in (ROOT / folder).glob("*.toml"))
         self.assertIn("cities/montreal.toml", files, "cities/ has no config of Montréal")
+        self.assertIn("regions/quebec.toml", files, "regions/ has no config of Quebec")
         for f in files:
             with self.subTest(f):
                 s = pick(f)
@@ -556,6 +559,73 @@ class Coverage(unittest.TestCase):
                 for event, paths in lists.items():
                     if event != "workflow_dispatch":
                         self.assertEqual(sorted(paths or []), docs, f"{workflow} {event}")
+
+
+def use_paths(tree: str, head: tuple[str, ...] = ()):
+    """Every path a `use` tree names, `{...}` groups taken apart; a name given with `as` ends in "as"."""
+    tree = tree.strip()
+    brace = tree.find("{")
+    if brace < 0:
+        path, *alias = re.split(r"\s+as\s+", tree)
+        yield head + tuple(part.strip() for part in path.split("::") if part.strip()) + (("as",) if alias else ())
+        return
+    head += tuple(part.strip() for part in tree[:brace].split("::") if part.strip())
+    depth, part = 0, ""
+    for c in tree[brace + 1 : tree.rindex("}")] + ",":
+        depth += {"{": 1, "}": -1}.get(c, 0)
+        if c != "," or depth:
+            part += c
+        else:
+            if part.strip():
+                yield from use_paths(part, head)
+            part = ""
+
+
+def unhashed(sources: list[str]) -> list[str]:
+    """What the sources of the places (places.rs, region.rs) use that neither their cache key covers nor is known to
+    decide no place: each line starts with its name. The sources are modules at the top of the crate, so `super::` is
+    `crate::` there; their tests, at the end, and their comments are left out."""
+    used: dict[str, set[str]] = {}  # by module of the crate, what is taken from it
+    model: set[str] = set()
+    for source in sources:
+        text = re.sub(r"(?m)//.*$", "", re.split(r"#\[cfg\(test\)\]\s*mod ", source)[0])
+        uses = r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?use\s+([^;]+);"
+        rest = re.sub(uses, "", text)
+        paths = [path for tree in re.findall(uses, text) for path in use_paths(tree)]
+        paths += [tuple(path.split("::")) for path in re.findall(r"\b(?:crate|super|cityloom_model)::\w+(?:::\w+)*", rest)]
+        # `importer::{self}` imports the module by its name, so `self` goes before the names are looked for.
+        paths = [path[:1] + tuple(name for name in path[1:] if name != "self") for path in paths]
+        # A module imported by its name is used through it: `use crate::commands;`, then `commands::now()`.
+        for module in [path[1] for path in paths if len(path) == 2 and path[0] in ("crate", "super")]:
+            paths += [("crate", module, item) for item in re.findall(rf"(?<![\w:]){module}::(\w+|\*)", rest)]
+        for path in paths:
+            root, names = path[0], path[1:]
+            if root == "cityloom_model":
+                model.update(names[:1])
+            elif root in ("crate", "super") and names:
+                used.setdefault(names[0], set()).update(names[1:2])
+        # A module of its own would be a file that the key does not name.
+        for child in re.findall(r"(?m)^[ \t]*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*;", text):
+            used.setdefault(child, set())
+    hashed = {"places", "tiles", "importer", "replication"}
+    decides_no_place = {
+        "archive",  # checks the region's id
+        "city",  # reads cities/*.toml, which the key hashes
+        "commands",  # the repository's root and absolute paths: where files are, nothing that is written in them
+        "metro_index",  # the shape of a grid; cities/*.toml gives its numbers
+        "prepare",  # downloads the extract
+        "progress",  # the display
+    }
+    new = [name for name in used if name not in hashed | decides_no_place]
+    # Of the importer only its mod.rs is hashed: what is taken from it is defined there, not in another of its files.
+    importer = (ROOT / "crates" / "citymodel_builder" / "src" / "importer" / "mod.rs").read_text(encoding="utf-8")
+    definition = r"(?m)^(?:pub(?:\([^)]*\))?\s+)?(?:const|static|fn|struct|enum|type|trait)\s+{}\b"
+    new += [f"importer::{item}" for item in used.get("importer", ()) if not re.search(definition.format(re.escape(item)), importer)]
+    new += [f"commands::{item}" for item in used.get("commands", set()) - {"repo_root", "absolute"}]
+    # Road is hashed (road.rs); Frame is four numbers.
+    new += [f"cityloom_model::{item}" for item in model - {"Frame", "Road"}]
+    return [f"{name} is new: put its file in the places' cache key (postsubmit.yml), or list it in unhashed() with why it decides no place"
+            for name in sorted(new)]
 
 
 class Pipelines(unittest.TestCase):
@@ -1084,6 +1154,123 @@ class Pipelines(unittest.TestCase):
         self.assertIn('run: scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"', given[0])
         self.assertNotIn("RAILWAY", given[0])
 
+    def places_key(self) -> list[str]:
+        key = re.search(r"key: places-quebec-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
+        self.assertIsNotNone(key, "the places have no cache of their own")
+        return re.findall(r"'([^']*)'", key.group(1))
+
+    def test_the_places_cache_key_hashes_what_decides_the_places(self):
+        patterns = self.places_key()
+        for pattern in patterns:
+            with self.subTest(pattern):
+                self.assertTrue(list(ROOT.glob(pattern)), "matches no file")
+                self.assertTrue(ci_changes.served(pattern.replace("*", "x")))
+        for needed in ("crates/citymodel_builder/src/places.rs", "crates/citymodel_builder/src/region.rs",
+                       "crates/citymodel_builder/src/tiles.rs", "crates/citymodel_builder/src/replication.rs",
+                       "regions/quebec.toml", "cities/*.toml"):
+            self.assertIn(needed, patterns)
+        # The road test places.rs shares with the importer: the file that defines each half of it.
+        for definition in (r"const OFF_ROAD_HIGHWAYS\b", r"fn is_name\("):
+            with self.subTest(definition):
+                found = [p.relative_to(ROOT).as_posix() for p in ROOT.glob("crates/*/src/**/*.rs")
+                         if re.search(definition, p.read_text(encoding="utf-8"))]
+                self.assertEqual(len(found), 1, found)
+                self.assertIn(found[0], patterns)
+
+    def test_what_the_places_are_made_with_is_hashed_or_known_to_decide_none(self):
+        src = ROOT / "crates" / "citymodel_builder" / "src"
+        self.assertEqual(unhashed([(src / name).read_text(encoding="utf-8") for name in ("places.rs", "region.rs")]), [])
+
+    # What places.rs and region.rs use today, in one made-up source that each case below adds to.
+    KNOWN = ("use cityloom_model::{Frame, Road};\n"
+             "use crate::importer::OFF_ROAD_HIGHWAYS;\n"
+             "use crate::{archive::is_area, city, commands, metro_index::Grid, places, prepare, progress, replication, tiles};\n"
+             "fn f() { commands::repo_root(); commands::absolute(p); }\n")
+
+    def test_the_made_up_source_of_what_is_used_today_passes(self):
+        self.assertEqual(unhashed([self.KNOWN]), [])
+
+    def test_every_way_of_using_something_new_is_caught(self):
+        for form, named in (
+            ("use crate::download;", "download"),
+            ("use crate::{city, download};", "download"),
+            ("use crate::{\n    city,\n    download::{self, download},\n};", "download"),
+            ("pub(crate) use crate::{tiles::{self}, download as fetch};", "download"),
+            ("use super::download;", "download"),
+            ("use super::{city, download::download};", "download"),
+            ("fn g() { super::download::download(); }", "download"),
+            ("fn g() { crate::download::download(); }", "download"),
+            ("mod helpers;", "helpers"),
+            ("use crate::importer::blocks::join;", "importer::blocks"),
+            ("use crate::importer::{OFF_ROAD_HIGHWAYS, merge};", "importer::merge"),
+            ("use crate::importer;\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("fn g() { crate::importer::reversed(); }", "importer::reversed"),
+            ("use crate::importer::*;", "importer::*"),
+            ("use crate::importer as roads;", "importer::as"),
+            ("use crate::importer::{self};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("use crate::importer::{self, OFF_ROAD_HIGHWAYS};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("use crate::{places, importer::{self}};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("fn g() { commands::source_time(e, o); }", "commands::source_time"),
+            ("use crate::commands::now;", "commands::now"),
+            ("use cityloom_model::{Road,\n    Network};", "cityloom_model::Network"),
+            ("#[cfg(test)]\nfn helper() {}\nuse crate::download;", "download"),
+        ):
+            with self.subTest(form):
+                found = unhashed([self.KNOWN + form + "\n"])
+                self.assertEqual(len(found), 1, found)
+                self.assertEqual(found[0].split(" ")[0], named)
+
+    def test_the_tests_and_the_comments_of_a_source_are_not_its_uses(self):
+        source = "//! `crate::download` is not used.\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::download;\n}\n"
+        self.assertEqual(unhashed([self.KNOWN + source]), [])
+
+    def test_the_places_are_cached_and_made_on_a_miss(self):
+        steps = self.steps(self.jobs("postsubmit.yml")["deploy-build"])
+        cached = [s for s in steps if s.startswith("id: places-quebec\n")]
+        self.assertEqual(len(cached), 1)
+        self.assertIn("actions/cache@", cached[0])
+        self.assertRegex(cached[0], r"path: \|\n +data/quebec\n")
+        made = [s for s in steps if "just places" in s]
+        self.assertEqual(len(made), 1)
+        self.assertIn("PLACES: ${{ steps.places-quebec.outputs.cache-hit != 'true' && 'quebec' || '' }}", made[0])
+
+    def prepared(self, cities: str, places: str) -> list[str]:
+        """What the step that prepares what was not cached does, run with stand-ins for what installs, makes and packs.
+        Each line is what was asked for, and whether the extract Montréal and Quebec are cut from was there; the last
+        ones are what it leaves in data/."""
+        step = next(s for s in self.steps(self.jobs("postsubmit.yml")["deploy-build"]) if "just places" in s)
+        script = "\n".join(line[10:] for line in step.split("run: |\n", 1)[1].splitlines())
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / "run.sh"
+            extract = "data/quebec-latest.osm.pbf"
+            # Each recipe leaves what the real one does: a download unless it is there, and its work files.
+            run.write_text(
+                f'''set -e
+log() {{ echo "$* $([ -f {extract} ] && echo kept || echo none)" >> log; }}
+sudo() {{ echo "$*" >> log; }}
+just() {{ log "$@"; mkdir -p data; [ "$1" != places ] || mkdir -p data/places-work data/quebec; [ "$2" = toronto ] || : > {extract}; }}
+{script}
+ls data >> log 2>/dev/null || :
+''',
+                encoding="utf-8",
+            )
+            done = subprocess.run(["bash", "run.sh"], cwd=tmp, env={"PATH": "/usr/bin:/bin", "CITIES": cities, "PLACES": places},
+                                  capture_output=True, text=True, check=False)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            log = Path(tmp) / "log"
+            return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+    def test_the_places_are_made_before_the_cities_delete_the_extract(self):
+        installed = ["apt-get update", "apt-get install --yes --no-install-recommends osmium-tool"]
+        # Montréal and Quebec share one download: the places leave it for Montréal, whose turn deletes it.
+        self.assertEqual(self.prepared("montreal toronto", "quebec"),
+                         [*installed, "places quebec none", "prepare montreal kept", "prepare toronto none", "quebec"])
+        # Montréal's tiles are cached: nothing else reads the extract, so it goes, for the disk, with the work files.
+        self.assertEqual(self.prepared("toronto", "quebec"), [*installed, "places quebec none", "prepare toronto none", "quebec"])
+        self.assertEqual(self.prepared("", "quebec"), [*installed, "places quebec none", "quebec"])
+        self.assertEqual(self.prepared("montreal", ""), [*installed, "prepare montreal none"])
+        self.assertEqual(self.prepared("  ", ""), [])
+
     def test_the_images_workflow_alone_writes_packages(self):
         # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
         images = self.text("images.yml")
@@ -1121,6 +1308,7 @@ class Deploy(unittest.TestCase):
             "web/map.html",
             "deploy/Dockerfile",
             "cities/montreal.toml",
+            "regions/quebec.toml",
             "Cargo.lock",
             "package-lock.json",
             "justfile",

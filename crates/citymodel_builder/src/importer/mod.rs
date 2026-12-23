@@ -477,11 +477,14 @@ fn is_track(tags: &Tags) -> bool {
         && (tags.is("highway", "cycleway") || (tags.is_any("highway", vec!["path", "footway"]) && tags.is("bicycle", "designated")))
 }
 
+/// The `highway=` values of the ways that are not streets (`is_off_road`).
+pub(crate) const OFF_ROAD_HIGHWAYS: [&str; 3] = ["cycleway", "path", "footway"];
+
 /// A cycleway, path or footway: the data holds those for `two_way_tracks` (and a person may bring a file that has
 /// them), but they are not streets. osm2streets would make roads of them, with a junction wherever one meets or
 /// crosses a road, so they are not handed to it.
 fn is_off_road(tags: &Tags) -> bool {
-    tags.is_any("highway", vec!["cycleway", "path", "footway"])
+    tags.is_any("highway", OFF_ROAD_HIGHWAYS.to_vec())
 }
 
 /// Whether a way is one-way for bicycles: what `oneway:bicycle` or `bicycle:oneway` says, or else `oneway`.

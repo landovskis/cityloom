@@ -214,7 +214,8 @@ flowchart LR
   editor --> report
   pdf --> report
   builder -. fonctionnalité import .-> model
-  server -- sans import --> builder
+  server -- fonctionnalité import --> builder
+  server --> model
 ```
 
 `city/import.rs` transforme un réseau en disposition de la ville : les routes deviennent des rues, et la rencontre de
@@ -235,6 +236,10 @@ serveur est indisponible.
 
 Le serveur conserve aussi les aménagements partagés à `/api/share` : l’instantané qu’ouvre un lien de partage, conservé
 90 jours, comme l’explique [Partager un aménagement](../sharing.md).
+
+Il fournit aussi les rues d’un lieu à `/api/area`, que n’importe qui peut demander sans se connecter : la première
+demande importe les chemins et conserve le lieu, et rien de la personne qui fait la demande n’est conservé ni, quand la
+demande réussit, journalisé.
 
 ## Modifications dans le nuage
 

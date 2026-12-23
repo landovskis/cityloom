@@ -79,8 +79,8 @@ Sa tâche `Changes` décide seulement si la poussée déploie; aucune vérificat
 `main` a déployé en dernier (`scripts/ci/last_deploy.py` : l’exécution antérieure la plus récente dont
 `Deploy to Railway` a réussi) et compare la poussée à ce commit avec `scripts/ci/ci_changes.py --event push`. Le
 déploiement ne se fait que si un fichier dont le site est construit a changé, selon la liste `DEPLOY_INPUTS` de
-`ci_changes.py` : les crates (sauf leurs tests et leurs gardes), `web/`, `deploy/`, `cities/`, les manifestes, le
-justfile et les scripts que le déploiement exécute. Une fusion qui ne touche que la configuration de
+`ci_changes.py` : les crates (sauf leurs tests et leurs gardes), `web/`, `deploy/`, `cities/`, `regions/`, les
+manifestes, le justfile et les scripts que le déploiement exécute. Une fusion qui ne touche que la configuration de
 l’intégration continue, ou des tests dans leurs propres fichiers (les spécifications, `tests.rs`, `crates/*/tests/`),
 passe toutes les vérifications et saute le déploiement. Il en va de même d’un test ajouté dans un fichier source : un
 fichier Rust modifié ne compte que s’il diffère hors de ses éléments `#[cfg(test)]` (`outside_tests`, qui compare les
