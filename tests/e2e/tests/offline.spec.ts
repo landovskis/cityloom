@@ -374,6 +374,8 @@ test("an older copy stays where another project's tiles cannot be fetched", asyn
     context.on("request", (request) => {
       if (ofKeep(request)) asked.push(request.url());
     });
+    // Chromium's emulated outage does not reach `navigator.onLine` of a document loaded during it, as a real one does
+    await page.addInitScript(() => Object.defineProperty(navigator, "onLine", { get: () => false }));
     await page.goto(`${site.origin}/present.html?project=second`);
     await expect(heading(page)).toHaveText("Safer streets");
     // the newer page, with the tile the older copy still holds
