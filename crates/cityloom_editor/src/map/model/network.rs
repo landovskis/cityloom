@@ -2,7 +2,8 @@
 //! `NetworkRead` (plain data about each street and junction) and judged here with no DOM, signals or I/O. Every
 //! finding says which rule it failed (as `Said` data, worded by the view), which places it concerns and how serious it is.
 //!
-//! Every figure is a placeholder, UNVERIFIED against a design manual (TAC GDG, MTQ Tome I, NACTO).
+//! Every built-in figure is a placeholder, UNVERIFIED against a design manual (TAC GDG, MTQ Tome I, NACTO); a standards
+//! profile can set each of them (`Check::fields`).
 
 use std::collections::{BTreeMap, HashMap};
 
