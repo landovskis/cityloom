@@ -1,0 +1,41 @@
+The red gate's report:
+PASS red gate
+  new test: cityloom_editor unittests src/lib.rs::junction::model::geometry::tests::polyline_crossings_give_the_distance_along_each_polyline
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_banned_turn_has_no_path
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_crossing_path_is_as_long_as_its_distance
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_movement_s_path_names_the_lane_it_enters_by
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_plain_roundabout_path_follows_the_ring
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_quad_turn_starts_and_ends_where_its_movement_path_does
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_ride_is_as_long_as_ride_lengths_says
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_turbo_arm_cars_do_not_enter_has_no_paths
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::an_arc_command_measures_a_quarter_circle
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::an_island_crossing_is_two_stages
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::crossing_meetings_sit_where_polylines_cross_says
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::every_allowed_movement_has_one_path_and_a_stopped_one_has_none
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::merge_and_diverge_meetings_sit_near_the_shared_end
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::move_meeting_counts_equal_conflicts_off_a_ring
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::path_length_and_at_follow_a_straight_run
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::ring_meetings_relate_to_the_conflicts_formula
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::roundabout_and_turbo_paths_start_and_end_at_the_right_arms
+  new test: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::the_serialized_view_has_no_paths
+
+The green gate's report at the head:
+PASS green gate
+  passes: cityloom_editor unittests src/lib.rs::junction::model::geometry::tests::polyline_crossings_give_the_distance_along_each_polyline
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_banned_turn_has_no_path
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_crossing_path_is_as_long_as_its_distance
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_movement_s_path_names_the_lane_it_enters_by
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_plain_roundabout_path_follows_the_ring
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_quad_turn_starts_and_ends_where_its_movement_path_does
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_ride_is_as_long_as_ride_lengths_says
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::a_turbo_arm_cars_do_not_enter_has_no_paths
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::an_arc_command_measures_a_quarter_circle
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::an_island_crossing_is_two_stages
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::crossing_meetings_sit_where_polylines_cross_says
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::every_allowed_movement_has_one_path_and_a_stopped_one_has_none
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::merge_and_diverge_meetings_sit_near_the_shared_end
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::move_meeting_counts_equal_conflicts_off_a_ring
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::path_length_and_at_follow_a_straight_run
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::ring_meetings_relate_to_the_conflicts_formula
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::roundabout_and_turbo_paths_start_and_end_at_the_right_arms
+  passes: cityloom_editor unittests src/lib.rs::junction::model::paths::tests::the_serialized_view_has_no_paths
