@@ -64,6 +64,11 @@ impl Watch {
         self.vm.with_value(|v| v.view())
     }
 
+    /// The designs the eye-level view shows, drawing again when the junction is edited.
+    pub fn eye_designs(&self) -> Vec<Rc<JView>> {
+        self.vm.with_value(|v| v.eye_designs())
+    }
+
     /// The view as it is now, for an event handler: nothing is watched.
     pub fn view_now(&self) -> Rc<JView> {
         self.vm.with_value(|v| v.view_now())

@@ -4,7 +4,10 @@
 //! viewpoint, so what stands is painted far to near with no depth buffer.
 
 mod build;
+mod eye;
 mod scene;
+
+pub use eye::eye_svg;
 
 use std::fmt::Write;
 

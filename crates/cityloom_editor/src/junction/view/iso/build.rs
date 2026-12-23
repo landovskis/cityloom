@@ -2,7 +2,7 @@
 //! are laid. A street's pieces, the corners, the ring, the crossings, the posts and the marks on the road, the stops
 //! and the measures, the turns of what is selected, and the words.
 
-use super::scene::Scene;
+use super::scene::{Post, Scene};
 use super::{IsoFrame, circle, content_points, flatten, height_of, hit_attrs, shades};
 use crate::junction::model::read_model::{ArmView, JView};
 use crate::junction::view::frame::Frame;
@@ -22,6 +22,8 @@ type P = (f64, f64);
 const SIGNAL_POST_MM: f64 = 2500.0;
 const SIGN_POST_MM: f64 = 2000.0;
 const BOLLARD_MM: f64 = 900.0;
+/// A transit stop's post at eye level; the 2.5D marks a stop with a dot.
+const STOP_POST_MM: f64 = 2700.0;
 
 /// The junction in 2.5D, in the drawing `plan` lays out. Every part the keys select can be pressed (`hit_attrs`), and
 /// the one that is selected is outlined.
@@ -32,6 +34,14 @@ pub(super) fn build(v: &JView, i18n: &I18n, plan: Frame, units: Units) -> (IsoFr
 /// The same in a frame already laid out. `pressable` false draws the junction to be looked at alone: nothing is
 /// selected (no outline, no blue name, no turns) and nothing carries what a press would select.
 pub(super) fn build_with(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, units: Units) -> (IsoFrame, Diagram) {
+    // As the street's 2.5D: the rain garden's pattern only in a drawing that has one, so every other is unchanged.
+    let mut diagram = scene(v, i18n, f, pressable, units).into_diagram(String::new());
+    diagram.defs = shades(&f, diagram.uses_material("rain_garden"));
+    (f, diagram)
+}
+
+/// Everything there is of the junction, as the scene the 2.5D is drawn from, and the eye-level view (`eye.rs`).
+pub(super) fn scene(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, units: Units) -> Scene {
     let mut d = Scene::new(f, pressable);
     let wall = height_of("sidewalk");
     let sel = if pressable { (v.selected.kind, v.selected.uid, v.selected.lane) } else { (None, 0, 0) };
@@ -224,8 +234,16 @@ pub(super) fn build_with(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, u
                 _ => {}
             }
         }
+        // The 2.5D's symbol is at the end of the stop line, and a yield has only its dashed line; a person sees the sign or
+        // the signal itself, behind the curb.
+        if let Some(post) = a.control_post {
+            let foot_mm = post.on.map_or(0.0, |kind| height_of(KINDS[kind].id));
+            let h_mm = foot_mm + if a.role == "signal" { SIGNAL_POST_MM } else { SIGN_POST_MM };
+            d.standing.push(Post { at: post.at, foot_mm, h_mm, head: a.role, faces: a.bearing as f64 });
+        }
         for b in &a.transit.bollards {
             d.post(*b, BOLLARD_MM, "bollard");
+            d.standing.push(Post { at: *b, foot_mm: 0.0, h_mm: BOLLARD_MM, head: "bollard", faces: a.bearing as f64 });
         }
         // The turn arrows on the lanes, and the small ones where the traffic leaves.
         let size = lane_arrow_size(&a.lanes);
@@ -290,10 +308,7 @@ pub(super) fn build_with(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, u
         }
     }
 
-    // As the street's 2.5D: the rain garden's pattern only in a drawing that has one, so every other is unchanged.
-    let mut diagram = d.into_diagram(String::new());
-    diagram.defs = shades(&f, diagram.uses_material("rain_garden"));
-    (f, diagram)
+    d
 }
 
 /// A crossing's length, to be written where there is room for it: where it wants to stand on the screen, and whether
@@ -330,6 +345,7 @@ fn draw_stops(d: &mut Scene, a: &ArmView, wall: f64, level: f64) {
         }
         if let Some(post) = st.post {
             d.stop_post(post, wall, st.shelter);
+            d.standing.push(Post { at: post, foot_mm: wall, h_mm: STOP_POST_MM, head: "bus", faces: a.bearing as f64 });
         }
     }
 }

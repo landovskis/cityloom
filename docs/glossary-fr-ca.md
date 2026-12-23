@@ -42,7 +42,7 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Street page | Pedestrian street | Rue piétonne | The class alone is the adjective `piétonne` (`class-pedestrian`), as in `Rue piétonne sans nom`. |
 | Street page | Make pedestrian / Made pedestrian | Rendre piétonne / Rendue piétonne | The Transform dialog's first group; its choices are the kinds' own names (`Trottoir`, `Bande plantée`, `Terrasse de café`). |
 | Street page | Transform | Transformer | The button that opens the Transform dialog (`Transformer cette rue`): Make pedestrian, the transit measures that fit and the street templates, each previewed before Apply (`Appliquer`). |
-| Street page | Eye level | À hauteur d’yeux | The button that opens the view from the sidewalk (`La rue vue du trottoir`), Before and After (`Avant`, `Après`). |
+| Street and junction pages | Eye level | À hauteur d’yeux | The button that opens the view from the sidewalk (`La rue vue du trottoir`, `La jonction vue d’un coin`), Before and After (`Avant`, `Après`). |
 | Street page | Street templates | Modèles de rue | The Transform dialog's third group; `rev-template` words a change as `Modèle : Rue scolaire`. |
 | Street page | Commercial main street | Rue commerciale | Template. To confirm with the OQLF's `artère commerciale`. |
 | Street page | School street | Rue scolaire | Template. |

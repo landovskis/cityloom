@@ -2,6 +2,7 @@
 
 pub mod compare;
 pub mod drawing;
+pub mod eye;
 pub mod figure;
 pub mod frame;
 pub mod inspector;
