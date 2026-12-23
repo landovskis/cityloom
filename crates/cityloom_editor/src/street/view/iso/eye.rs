@@ -11,7 +11,7 @@ use crate::shared::catalogue::Side;
 use crate::shared::diagram::render::render;
 use crate::shared::diagram::{Diagram, Layer, LayerKind, Pt, Shape};
 use crate::shared::i18n::I18n;
-use crate::shared::iso::person::{FOCAL_PX, HEIGHT, HORIZON, PERSON_MM, VANISH, WIDTH};
+use crate::shared::iso::person::{EYE_MM, FOCAL_PX, HEIGHT, HORIZON, VANISH, WIDTH};
 use crate::street::model::{EyePoint, SEEN_MM, ShownGreen, ShownInstance, ShownStop, Walk, WalkRun};
 
 use super::projection::{EYE_BACK_MM, Eye, Projection, Reach};
@@ -33,7 +33,7 @@ fn projection(eye: &EyePoint) -> Projection {
         height: HEIGHT,
         reach: Reach { near: eye.along_mm + NEAR_MM, far: eye.along_mm + SEEN_MM },
         run: None,
-        eye: Eye { up: PERSON_MM, back: -eye.along_mm, rise: 1.0, lifelike: true },
+        eye: Eye { up: EYE_MM, back: -eye.along_mm, rise: 1.0, lifelike: true },
     }
 }
 
@@ -141,7 +141,7 @@ mod tests {
     fn the_eye_is_a_persons_on_the_horizon_and_a_thing_is_as_big_as_it_is_far() {
         let p = projection(&EyePoint { x_mm: 1_500.0, along_mm: 30_000.0, side: Side::Left });
         for along in [33_000.0, 60_000.0, 200_000.0] {
-            assert_eq!(p.at(0.0, PERSON_MM, along).1, HEIGHT * HORIZON, "what is as high as the eye is on the horizon");
+            assert_eq!(p.at(0.0, EYE_MM, along).1, HEIGHT * HORIZON, "what is as high as the eye is on the horizon");
         }
         // 10 m away, a metre is a tenth of the focal length; straight ahead is where the street vanishes.
         assert!((p.scale_at(40_000.0) * 1_000.0 - FOCAL_PX / 10.0).abs() < 1e-9);
@@ -286,5 +286,32 @@ mod tests {
     fn a_street_of_no_known_length_is_seen_too() {
         let s = Street::sample(0, Side::Right);
         assert!(seen(&Editor::from_street(&s, &s, 0).walk(), 0.0, Side::Left).contains("iso-top"));
+    }
+
+    #[test]
+    fn a_tree_before_a_stop_sign_hides_it() {
+        use crate::street::model::Piece;
+        // The curb beside the bus's lane, so that the stop stands on the sidewalk the tree is on.
+        let pieces = [("sidewalk", 3_000, None), ("travel", 3_300, Some(1)), ("travel", 3_300, Some(0)), ("sidewalk", 3_000, None)]
+            .map(|(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() });
+        let s = Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces);
+        let mut e = Editor::from_street(&s, &s, 0).with_frame(Some(ZoneFrame { length_mm: LEN, from_end: ZoneEnd::First }));
+        e.add_stop(Side::Right, 60_000, 12_000, StopKind::Curb).unwrap();
+        let side = |e: &Editor| EyePoint::on(&[std::rc::Rc::new(e.walk())], 30_000.0, Side::Right);
+        let at = |m: &str, what: &str| m.find(what).unwrap_or_else(|| panic!("{what}"));
+        let sidewalk = e.view().segments.iter().rposition(|s| crate::shared::catalogue::KINDS[s.kind].id == "sidewalk").unwrap();
+        let s = &e.view().segments[sidewalk];
+        let centre = s.x_mm + s.width_mm / 2;
+        e.add_green(Green {
+            kind: GreenKind::Tree,
+            from_mm: 40_000,
+            length_mm: TreeSize::S.default_pit_mm(),
+            offset_mm: centre,
+            width_mm: TreeSize::S.default_pit_mm(),
+            size: Some(TreeSize::S),
+        })
+        .unwrap();
+        let m = eye_svg(&e.walk(), &en(), &side(&e)).markup;
+        assert!(at(&m, "iso-stop-sign") < m.rfind("s-trunk").unwrap(), "the nearer trunk is painted after the sign");
     }
 }

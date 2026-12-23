@@ -6,6 +6,7 @@ use crate::shared::catalogue::KINDS;
 use crate::shared::diagram::Shape;
 use crate::street::model::{SegView, ShownStop, View};
 
+use super::order::Bx;
 use super::projection::{Projection, Reach, STRETCH_MM};
 use super::raised::height_mm;
 use super::sign::Panel;
@@ -69,8 +70,8 @@ fn sign_panel(segs: &[SegView], s: &ShownStop, p: &Projection) -> Option<Panel> 
 }
 
 /// The signs of the stops: a post at the stop's near end on the piece the stop stands on, and on it a white panel
-/// with a bus. Drawn only where the whole post stands in the reach.
-pub(super) fn signs(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> Vec<Shape> {
+/// with a bus, each with the box it takes. Drawn only where the whole post stands in the reach.
+pub(super) fn signs(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> Vec<(Bx, Shape)> {
     stops
         .iter()
         .filter_map(|s| {
@@ -78,7 +79,7 @@ pub(super) fn signs(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> Ve
             let mut shapes = vec![sign.post(p), sign.panel(), sign.rect("iso-sign-glyph", BODY.0, BODY.1)];
             shapes.extend(WINDOWS.iter().map(|&u| sign.rect("iso-sign-glyph-cut", u, (0.52, 0.72))));
             shapes.extend(WHEELS.iter().map(|&u| sign.rect("iso-sign-glyph", u, (0.20, 0.32))));
-            Some(Shape::Group { class: "iso-stop-sign".into(), uid: None, data: None, hidden: true, title: None, shapes })
+            Some((sign.bounds(), Shape::Group { class: "iso-stop-sign".into(), uid: None, data: None, hidden: true, title: None, shapes }))
         })
         .collect()
 }

@@ -46,13 +46,6 @@ impl Block {
     pub(super) fn bounds(&self) -> Bx {
         Bx { x: self.x, y: self.y, z: self.z }
     }
-
-    /// How far the box is from the eye on the ground, in millimetres, from its nearest point: the order the boxes are
-    /// offered in, far to near, where none is in front of another (`order::paint_order`).
-    pub(super) fn from_eye(&self, p: &Projection) -> f64 {
-        let across = (self.x.0 - p.centre_mm).max(p.centre_mm - self.x.1).max(0.0);
-        across.hypot(self.z.0 + p.eye.back)
-    }
 }
 
 /// Whether a piece `w` mm wide is wide enough on the screen, where it is `along` mm from the near end, to carry
@@ -247,11 +240,11 @@ mod tests {
     fn a_nearer_box_is_later_and_a_tree_s_crown_comes_after_its_trunk() {
         let p = Projection::fit(1050.0, 30_000);
         let b = |z: f64, y: f64| Block { solid: Solid::Crown, x: (2_000.0, 3_000.0), y: (y, y + 1.0), z: (z, z + 1_000.0) };
-        assert!(b(30_000.0, 0.0).from_eye(&p) > b(10_000.0, 0.0).from_eye(&p));
+        assert!(b(30_000.0, 0.0).bounds().from_eye(p.centre_mm, p.eye) > b(10_000.0, 0.0).bounds().from_eye(p.centre_mm, p.eye));
         // A box over the eye is as near across as it can be; one beside it is farther at the same depth.
         let over = Block { x: (14_000.0, 16_000.0), ..b(10_000.0, 0.0) };
-        assert!(b(10_000.0, 0.0).from_eye(&p) > over.from_eye(&p));
-        assert_eq!(over.from_eye(&p), 10_000.0 + EYE_BACK_MM);
+        assert!(b(10_000.0, 0.0).bounds().from_eye(p.centre_mm, p.eye) > over.bounds().from_eye(p.centre_mm, p.eye));
+        assert_eq!(over.bounds().from_eye(p.centre_mm, p.eye), 10_000.0 + EYE_BACK_MM);
     }
 
     /// The index in the markup of the first solid of `class` whose front face is `front`.

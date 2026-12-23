@@ -51,18 +51,28 @@ pub(in crate::street::view::iso) fn block(p: &Projection, b: &Block) -> Shape {
 
 /// The boxes that stand on the pieces, on the shown curbside uses, on the shown stops and on the shown trees, in the
 /// order they are painted in among themselves (`order::paint_order`): a crown nearer the middle of the street covers a
-/// shelter beyond it. The automatic trees of a strip are left out where an explicit tree stands.
-pub(in crate::street::view::iso) fn objects(p: &Projection, segs: &[SegView], uses: &[ShownInstance], stops: &[ShownStop], trees: &[ShownGreen]) -> Layer {
-    let mut solids: Vec<Block> = (0..segs.len())
+/// shelter beyond it. `signs` are painted among them, each with the box it takes. The automatic trees of a strip are left out where an explicit tree stands.
+pub(in crate::street::view::iso) fn objects(
+    p: &Projection,
+    segs: &[SegView],
+    uses: &[ShownInstance],
+    stops: &[ShownStop],
+    trees: &[ShownGreen],
+    signs: Vec<(Bx, Shape)>,
+) -> Layer {
+    let solids = (0..segs.len())
         .flat_map(|i| blocks_among(segs, i, p, &green::tree_stands(segs, trees, i, p)))
         .chain(curbside::blocks(segs, uses, p))
         .chain(stops::blocks(segs, stops, p))
         .chain(green::blocks(segs, trees, p))
-        .collect();
-    solids.sort_by(|a, b| b.from_eye(p).total_cmp(&a.from_eye(p)).then(a.y.0.total_cmp(&b.y.0)));
-    let boxes: Vec<(Bx, bool)> = solids.iter().map(|b| (b.bounds(), false)).collect();
-    let shapes = order::paint_order(&boxes, p.centre_mm, p.eye).into_iter().map(|k| block(p, &solids[k])).collect();
-    Layer { kind: LayerKind::Objects, shapes }
+        .map(|b| (b.bounds(), block(p, &b)));
+    let mut things: Vec<(Bx, Shape)> = solids.chain(signs).collect();
+    let far = |b: &Bx| b.from_eye(p.centre_mm, p.eye);
+    things.sort_by(|(a, _), (b, _)| far(b).total_cmp(&far(a)).then(a.y.0.total_cmp(&b.y.0)));
+    let boxes: Vec<(Bx, bool)> = things.iter().map(|(b, _)| (*b, false)).collect();
+    let mut shapes: Vec<Option<Shape>> = things.into_iter().map(|(_, s)| Some(s)).collect();
+    let painted = order::paint_order(&boxes, p.centre_mm, p.eye).into_iter().filter_map(|k| shapes[k].take()).collect();
+    Layer { kind: LayerKind::Objects, shapes: painted }
 }
 
 #[cfg(test)]
@@ -76,7 +86,7 @@ mod tests {
     fn the_objects_layer_holds_one_group_per_box_of_every_kind_on_every_sample() {
         let (mut runs, mut with) = (0, std::collections::BTreeSet::new());
         each_object_run(|name, p, segs, uses, stops| {
-            let layer = objects(p, segs, uses, stops, &[]);
+            let layer = objects(p, segs, uses, stops, &[], Vec::new());
             assert_eq!(layer.kind, LayerKind::Objects, "{name}");
             let m = layer_markup(&layer, p);
             assert_eq!(m.matches("<g class=\"iso-solid ").count(), layer.shapes.len(), "{name}");

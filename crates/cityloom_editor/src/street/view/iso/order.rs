@@ -20,6 +20,13 @@ pub(super) struct Bx {
 }
 
 impl Bx {
+    /// How far the box is from the eye on the ground, in millimetres, from its nearest point: the order boxes are offered
+    /// in, far to near, where none is in front of another.
+    pub(super) fn from_eye(&self, eye_x: f64, eye: Eye) -> f64 {
+        let across = (self.x.0 - eye_x).max(eye_x - self.x.1).max(0.0);
+        across.hypot(self.z.0 + eye.back)
+    }
+
     /// Whether some plane that separates this box from `other` has this box on the eye's side, the eye being `eye`,
     /// over `eye_x` across the street.
     pub(super) fn in_front_of(&self, other: &Bx, eye_x: f64, eye: Eye) -> bool {

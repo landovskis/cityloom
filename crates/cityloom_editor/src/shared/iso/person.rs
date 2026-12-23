@@ -7,8 +7,11 @@ use crate::shared::iso::format::f1;
 /// The picture's size, in pixels of the drawing.
 pub const WIDTH: f64 = 800.0;
 pub const HEIGHT: f64 = 500.0;
-/// A person's eyes above the ground, in millimetres.
-pub const PERSON_MM: f64 = 1_600.0;
+/// A person's eyes above what they stand on, how high the sidewalk they stand on is, and so their eyes above the roadway, in
+/// millimetres.
+const PERSON_MM: f64 = 1_600.0;
+pub const SIDEWALK_MM: f64 = 150.0;
+pub const EYE_MM: f64 = PERSON_MM + SIDEWALK_MM;
 /// How many pixels a thing as wide as it is far takes: the picture spans 60 degrees across.
 pub const FOCAL_PX: f64 = WIDTH * 0.866;
 /// Where the horizon lies, as a share of the height from the top.

@@ -4,6 +4,7 @@
 
 use crate::shared::diagram::{Pt, Shape};
 
+use super::order::Bx;
 use super::projection::Projection;
 use super::solids::{Block, Solid};
 
@@ -47,6 +48,11 @@ impl Panel {
     /// Whether the whole post stands in the reach.
     pub(super) fn in_reach(&self, p: &Projection) -> bool {
         p.holds((self.z0, self.z0 + self.post_w))
+    }
+
+    /// The box the whole sign takes, for ordering.
+    pub(super) fn bounds(&self) -> Bx {
+        Bx { x: (self.cx - self.half, self.cx + self.half), y: (self.top, self.upper), z: (self.z0, self.z0 + self.post_w) }
     }
 
     /// The post, from its foot to the top of the panel.

@@ -91,6 +91,9 @@ pub struct Thing {
     pub nearest_mm: i32,
 }
 
+/// A thing whole, as either of the zones it lies in has it: its sort, where it begins and ends, and whether it is on the right.
+type Whole = (&'static str, (f64, f64), bool);
+
 impl Walk {
     /// What is ahead of a person `at_mm` along the street.
     pub fn ahead(&self, at_mm: f64) -> Ahead {
@@ -98,17 +101,23 @@ impl Walk {
         let seen = |along: (f64, f64)| along.1 > at_mm && along.0 < at_mm + SEEN_MM;
         let mut ahead = Ahead { sections: Vec::new(), things: Vec::new() };
         let mut zone = None;
+        // What crosses from one zone into the next is in both: it is one thing.
+        let mut met: Vec<Whole> = Vec::new();
         for run in self.runs.iter().filter(|r| seen(r.along)) {
             // A transition's run is a part of its zone, whose pieces and things are already listed.
             if zone.replace(run.zone) == Some(run.zone) {
                 continue;
             }
             ahead.sections.push((away(run.along.0), run.segments.iter().map(|s| (s.kind, s.width_mm)).collect()));
-            let uses = run.curb.iter().map(|u| (u.use_.name_key(), u.full));
-            let stops = run.stops.iter().map(|s| (s.kind.name_key(), s.full));
-            let green = run.green.iter().map(|g| (g.kind.name_key(), g.full));
-            let calming = run.calming.iter().filter(|c| c.drawn()).map(|c| (c.kind.name_key(), c.full));
-            for (name_key, along) in uses.chain(stops).chain(green).chain(calming).filter(|(_, along)| seen(*along)) {
+            let middle: i32 = run.segments.iter().map(|s| s.width_mm).sum::<i32>() / 2;
+            let right = |piece: usize| run.segments[piece].x_mm + run.segments[piece].width_mm / 2 > middle;
+            let uses = run.curb.iter().map(|u| (u.use_.name_key(), u.full, right(u.piece)));
+            let stops = run.stops.iter().map(|s| (s.kind.name_key(), s.full, s.stand.or(s.raised.first().copied()).is_some_and(right)));
+            let green = run.green.iter().map(|g| (g.kind.name_key(), g.full, right(g.piece)));
+            let calming = run.calming.iter().filter(|c| c.drawn()).map(|c| (c.kind.name_key(), c.full, false));
+            let here: Vec<Whole> = uses.chain(stops).chain(green).chain(calming).filter(|(_, along, _)| seen(*along)).filter(|t| !met.contains(t)).collect();
+            met.extend(&here);
+            for (name_key, along, _) in here {
                 let nearest_mm = away(along.0);
                 match ahead.things.iter_mut().find(|t| t.name_key == name_key) {
                     Some(t) => (t.count, t.nearest_mm) = (t.count + 1, t.nearest_mm.min(nearest_mm)),
@@ -451,6 +460,17 @@ mod tests {
         let names = |at: f64| w.ahead(at).things.iter().map(|t| t.name_key).collect::<Vec<_>>();
         assert_eq!(names(0.0), [Use::BikeParking.name_key(), CalmingKind::Crossing.name_key()]);
         assert_eq!(names(200_000.0), [Use::Parking.name_key()]);
+    }
+
+    #[test]
+    fn a_use_that_crosses_from_one_zone_into_the_next_is_one_thing() {
+        let mut e = editor(ZoneEnd::First);
+        e.add_curb(Side::Right, 47_000, 6_000, Use::BikeParking).unwrap();
+        assert!(e.split_zone(Some(50_000)).is_ok());
+        let w = e.walk();
+        assert!(w.runs.len() > 1 && w.runs.iter().all(|r| r.curb.len() == 1), "both zones hold it");
+        let things = w.ahead(0.0).things;
+        assert_eq!(things.iter().map(|t| (t.count, t.nearest_mm)).collect::<Vec<_>>(), [(1, 47_000)]);
     }
 
     #[test]

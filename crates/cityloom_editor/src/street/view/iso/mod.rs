@@ -137,14 +137,17 @@ fn section(base: &Projection, i18n: &I18n, run: &Run, on: &Standing, class: Opti
     let lifted = curbside::lifted(&laid);
     // Raised tables lie over the flat roadway pieces only.
     let tables = calming::Laid::of(on.calming, &flat).within(p.reach);
+    // The 2.5D's sign is a symbol, over everything; a person sees one behind whatever stands nearer.
+    let signs = stops::signs(segs, on.stops, &p);
+    let (among, over) = if p.eye.lifelike { (signs, Vec::new()) } else { (Vec::new(), signs) };
     Section {
         class: class.map(str::to_string),
         layers: vec![
             scene::surface(&p, segs, i18n, &flat, run.across, run.taper.as_ref(), &laid),
             scene::markings_cut(&p, segs, run.taper.as_ref(), &tables.cuts()),
             scene::raised(&p, segs, i18n, &standing, &lifted, &patches, run.across, run.taper.as_ref(), &tables),
-            scene::objects(&p, segs, on.uses, on.stops, on.green),
-            scene::signs(segs, on.stops, &p),
+            scene::objects(&p, segs, on.uses, on.stops, on.green, among),
+            scene::signs(over),
         ],
     }
 }
@@ -1036,9 +1039,9 @@ mod tests {
         v.speed_kmh = Some(30);
         let p = Projection::fit(1050.0, span_mm(&v)).over(Reach::STRETCH);
         let j = v.zones.joint.as_ref().unwrap();
-        assert!(scene::signs(&j.segments, Standing::of(&v, true).stops, &p).shapes.is_empty());
+        assert!(stops::signs(&j.segments, Standing::of(&v, true).stops, &p).is_empty());
         // With no stop there is no sign to draw, and the speed limit has none of its own.
-        assert!(scene::signs(&v.segments, Standing::of(&v, false).stops, &p).shapes.is_empty());
+        assert!(stops::signs(&v.segments, Standing::of(&v, false).stops, &p).is_empty());
         let m = iso_svg(&v, &en(), 1050.0).markup;
         assert_eq!(count(&m, "class=\"iso-sign\""), 0, "{m}");
     }
