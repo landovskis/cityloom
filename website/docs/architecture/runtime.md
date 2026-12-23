@@ -246,7 +246,7 @@ sequenceDiagram
 - A keep that fails leaves an older complete cache in place. An older cache also stays when road tiles it held for
   another project cannot be fetched again.
 - After a new release, the kept build still runs with no network. Online, where the old cache held this presentation's
-  tiles, the page says it is out of date and keeps the new build's files by itself, once per page load. A failure of
+  tiles, the page says it is out of date and keeps the new build's files by itself, once per page load. With no network it does not try. A failure of
   that keep is not shown.
 
 ## An edit

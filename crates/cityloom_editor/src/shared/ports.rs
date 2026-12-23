@@ -106,6 +106,8 @@ pub trait Offline {
     fn register(&self, build: &str);
     /// Whether this browser can keep anything.
     fn available(&self) -> bool;
+    /// Whether the browser says it has a network (`navigator.onLine`): false is certain, true is not.
+    fn online(&self) -> bool;
     /// Fetches and keeps `files` as `build`'s. The answer arrives later, once, to `done`: how many, or why not all.
     fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>);
     /// The complete copies, given to `done` once.
@@ -913,6 +915,7 @@ pub struct FakeOffline {
     registered: RefCell<Vec<String>>,
     kept: RefCell<Vec<Kept>>,
     unavailable: Cell<bool>,
+    offline: Cell<bool>,
     asked: RefCell<Vec<KeepAsked>>,
     /// The time it gives the files it keeps.
     now: Cell<u64>,
@@ -964,6 +967,11 @@ impl FakeOffline {
         self.kept.borrow_mut().push(kept);
     }
 
+    /// Whether the browser says it has a network; it does until told otherwise.
+    pub fn set_online(&self, online: bool) {
+        self.offline.set(!online);
+    }
+
     /// A browser that keeps nothing.
     pub fn set_unavailable(&self) {
         self.unavailable.set(true);
@@ -1000,6 +1008,10 @@ impl Offline for FakeOffline {
 
     fn available(&self) -> bool {
         !self.unavailable.get()
+    }
+
+    fn online(&self) -> bool {
+        !self.offline.get()
     }
 
     fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>) {

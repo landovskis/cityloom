@@ -97,6 +97,10 @@ impl Offline for BrowserOffline {
         false
     }
 
+    fn online(&self) -> bool {
+        false
+    }
+
     fn keep(&self, _build: &str, _files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>) {
         done(Err(KeepFailure::Unavailable));
     }
@@ -307,6 +311,10 @@ mod browser {
 
         fn available(&self) -> bool {
             service_workers().is_some() && caches().is_some()
+        }
+
+        fn online(&self) -> bool {
+            leptos::prelude::window().navigator().on_line()
         }
 
         fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>) {

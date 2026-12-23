@@ -254,7 +254,7 @@ sequenceDiagram
   tuiles de routes qu’il contenait pour un autre projet ne peuvent pas être téléchargées de nouveau.
 - Après une nouvelle publication, la version conservée fonctionne toujours sans réseau. En ligne, lorsque l’ancien cache
   contenait les tuiles de cette présentation, la page dit qu’elle est périmée et conserve d’elle-même les fichiers de la
-  nouvelle version, une fois par chargement de page. L’échec de cette conservation n’est pas affiché.
+  nouvelle version, une fois par chargement de page. Sans réseau, elle n’essaie pas. L’échec de cette conservation n’est pas affiché.
 
 ## Une modification
 

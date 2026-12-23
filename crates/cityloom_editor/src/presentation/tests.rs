@@ -3225,3 +3225,20 @@ fn a_keep_given_up_on_that_then_reports_a_failure_says_so() {
     t.offline.answer_keep(Err(KeepFailure::Quota));
     assert_eq!(vm.offline().failure(), Some(KeepFailure::Quota));
 }
+
+#[test]
+fn no_keep_is_started_by_itself_while_the_browser_says_it_is_offline() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_online(false);
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert!(t.offline.asked().is_empty() && !vm.offline().making());
+    // back online, the next check keeps: none was used up
+    t.offline.set_online(true);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked().len(), 1);
+}

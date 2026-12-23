@@ -106,7 +106,7 @@ impl OfflineVm {
                 let readiness = wanted.map_or(Readiness::NotReady, |wanted| readiness(&vm.build, &kept, &wanted));
                 let out_of_date = readiness == Readiness::OutOfDate;
                 vm.set_readiness(readiness);
-                if rekeep && out_of_date && !vm.rekept.replace(true) {
+                if rekeep && out_of_date && vm.ports.offline.online() && !vm.rekept.replace(true) {
                     vm.make(false);
                 }
             }));

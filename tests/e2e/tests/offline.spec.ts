@@ -370,14 +370,17 @@ test("an older copy stays where another project's tiles cannot be fetched", asyn
     forgive(errors, /status of 404/, /Cache\.addAll\(\) failed/);
 
     await cut(context, page, errors);
+    const asked: string[] = [];
+    context.on("request", (request) => {
+      if (ofKeep(request)) asked.push(request.url());
+    });
     await page.goto(`${site.origin}/present.html?project=second`);
     await expect(heading(page)).toHaveText("Safer streets");
     // the newer page, with the tile the older copy still holds
     await expect(page.locator("meta[name=cityloom-build]")).toHaveAttribute("content", build);
-    // that tile is in the older copy alone: out of date, and the keep it starts by itself finds no network
-    await expect.poll(() => errors.some((error) => error.includes("ERR_FAILED")), { timeout: 30_000 }).toBe(true);
-    forgive(errors, /net::ERR_FAILED/);
-    await expect(status(page)).toHaveText("Out of date (new version)");
+    // that tile is in the older copy alone: out of date, and with no network no keep is started by itself
+    await expect(status(page)).toHaveText("Out of date (new version)", { timeout: 30_000 });
+    expect(asked).toEqual([]);
     await expect(failure(page)).toHaveCount(0);
   } finally {
     site.stop();
