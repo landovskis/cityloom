@@ -152,7 +152,8 @@ test.describe("the list of projects", () => {
     const asked: string[] = [];
     page.on("request", (r) => {
       const path = new URL(r.url()).pathname;
-      if (path.startsWith("/data/metro")) asked.push(path);
+      // the list of places is the form's own, the same whichever city is chosen
+      if (path.startsWith("/data/") && path !== "/data/places.json") asked.push(path);
     });
 
     await createProject(page, "Kensington study", "Toronto");
@@ -566,6 +567,21 @@ test.describe("a project in any town", () => {
     await page.keyboard.press("Enter");
     await expect(rows(page)).toHaveCount(2);
     await expect(placeField(page)).toHaveValue("");
+  });
+
+  test("Enter with the list open and no option active submits, and asks for a place", async ({ page }) => {
+    await town(page);
+    await page.goto("/");
+    await listed(page);
+    await page.getByLabel("Project name").fill("Fleuve");
+    await placeField(page).focus();
+    await page.keyboard.type("rimou");
+    await expect(page.locator("#project-place-list")).toBeVisible();
+    await expect(placeField(page)).not.toHaveAttribute("aria-activedescendant", /./);
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#project-place-error")).toHaveText("Choose a place from the list.");
+    await expect(placeField(page)).toHaveValue("rimou");
+    await expect(rows(page)).toHaveCount(1);
   });
 
   test("the list takes the pointer, and Tab and Escape close it", async ({ page }) => {
