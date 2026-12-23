@@ -233,6 +233,33 @@ fn a_place_with_only_unnamed_streets_is_not_listed() {
 }
 
 #[test]
+fn a_place_is_listed_only_when_a_named_street_crosses_its_own_box() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = Position::of(48.45, -68.52).unwrap();
+    // a named street between two points, each in metres east and north of a place
+    let between = |id: i64, place: Position, [x0, y0]: [f64; 2], [x1, y1]: [f64; 2]| {
+        let box_1km = place.frame(1000.0);
+        let lon = |x: f64| (box_1km.west + box_1km.east) / 2.0 + x / 2000.0 * (box_1km.east - box_1km.west);
+        let lat = |y: f64| (box_1km.south + box_1km.north) / 2.0 + y / 2000.0 * (box_1km.north - box_1km.south);
+        node(id * 10, lat(y0), lon(x0), &[])
+            + &node(id * 10 + 1, lat(y1), lon(x1), &[])
+            + &way(id, &[id * 10, id * 10 + 1], &[("highway", "residential"), ("name", "Rue A")])
+    };
+    let [beside, crossed, passed] = [at, Position::of(48.55, -68.52).unwrap(), Position::of(48.65, -68.52).unwrap()];
+    // within the cut's margin, outside the area
+    let roads = between(1, beside, [600.0, -100.0], [600.0, 100.0])
+        // both ends outside the area, the line across it
+        + &between(2, crossed, [-600.0, 0.0], [600.0, 0.0])
+        // the line goes by a corner of the area, though its own box covers it
+        + &between(3, passed, [850.0, 0.0], [0.0, 850.0]);
+    let settlements =
+        place(100, "A cote", "village", 48.45, -68.52) + &place(101, "Traverse", "village", 48.55, -68.52) + &place(102, "Coin", "village", 48.65, -68.52);
+    let got = make(dir.path(), &roads, &settlements, &[]);
+    assert_eq!(near(&got), [("Traverse", None)]);
+    assert_eq!(cuts(dir.path()), ["48.5500,-68.5200.osm.gz"]);
+}
+
+#[test]
 fn two_places_at_one_position_share_a_cut() {
     let dir = tempfile::tempdir().unwrap();
     let settlements = place(100, "Ville", "town", 48.45001, -68.52) + &place(101, "Quartier", "quarter", 48.45, -68.52001);

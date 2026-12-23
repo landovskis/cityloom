@@ -195,6 +195,21 @@ fn is_road(way: &Way) -> bool {
     tag("highway").is_some_and(|highway| !OFF_ROAD_HIGHWAYS.contains(&highway)) && Road::is_name(tag("name"))
 }
 
+/// Whether the stretch from `a` to `b` (nodes) reaches into the box: their own box overlaps it, and its corners are
+/// not all on one side of the line through them.
+fn meets(a: &Node, b: &Node, r: &Frame) -> bool {
+    let overlaps = a.lon.min(b.lon) <= r.east && a.lon.max(b.lon) >= r.west && a.lat.min(b.lat) <= r.north && a.lat.max(b.lat) >= r.south;
+    let corners = [(r.west, r.south), (r.west, r.north), (r.east, r.south), (r.east, r.north)];
+    let sides = corners.map(|(lon, lat)| (b.lon - a.lon) * (lat - a.lat) - (b.lat - a.lat) * (lon - a.lon));
+    overlaps && sides.iter().any(|&side| side <= 0.0) && sides.iter().any(|&side| side >= 0.0)
+}
+
+/// Whether the way passes through the box, with a node in it or not.
+fn crosses(roads: &Roads, way: &Way, frame: &Frame) -> bool {
+    let nodes: Vec<&Node> = way.nodes.iter().filter_map(|id| roads.nodes.get(id)).collect();
+    nodes.windows(2).any(|pair| meets(pair[0], pair[1], frame))
+}
+
 /// The name of the pre-built city whose grid holds `at`.
 fn city_of(at: Position, grids: &[(String, Grid)]) -> Option<String> {
     let holds = |grid: &Grid| {
@@ -285,8 +300,8 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Writes `out/places.json` and `out/cuts/` from `roads` (the region's roads, OSM XML or PBF) and `places` (its place
-/// nodes, the same); `out` is a new or empty folder. A place is listed when it has a name and a named street reaches
-/// the box of its cut; one in a city of `grids` names that city and has no cut. It is an error for no place to be listed.
+/// nodes, the same); `out` is a new or empty folder. A place is listed when it has a name and a named street crosses
+/// its own box, `HALF_M` either way; one in a city of `grids` names that city and has no cut. It is an error for no place to be listed.
 pub fn make(roads: &[u8], places: &[u8], data: &str, grids: &[(String, Grid)], out: &Path) -> Result<Places, String> {
     let settlements = read_settlements(places)?;
     let roads = read_roads(roads)?;
@@ -300,7 +315,9 @@ pub fn make(roads: &[u8], places: &[u8], data: &str, grids: &[(String, Grid)], o
     for settlement in &settlements {
         let at = settlement.at;
         let ways = &near[&at];
-        if !ways.iter().any(|&w| is_road(&roads.ways[w])) {
+        // the cut holds more than the area, which is what is opened
+        let area = at.frame(HALF_M);
+        if !ways.iter().map(|&w| &roads.ways[w]).any(|way| is_road(way) && crosses(&roads, way, &area)) {
             continue;
         }
         let city = city_of(at, grids);
