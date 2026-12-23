@@ -22,7 +22,7 @@ use super::scenario::{Scenario, Scenarios};
 use crate::junction::model::{self as junction, Arm, Junction, State};
 #[cfg(test)]
 use crate::junction::model::{ALL_WAY_STOP, PRIORITY, SIGNAL};
-use crate::shared::catalogue::{KINDS, REGIONS, Side, StreetClass};
+use crate::shared::catalogue::{DEFAULT_CURB, KINDS, REGIONS, Side, StreetClass};
 use crate::shared::claims::Choice;
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
@@ -309,17 +309,36 @@ fn set_or_clear(kept: &mut BTreeMap<u32, Choice>, uid: u32, claims: Option<Choic
 }
 
 /// A street as a record keeps it: its speed left undecided where it is the road's (`today`'s), so that the record
-/// follows the import. The one rule for the baseline and its scenarios.
+/// follows the import, and marked where all a person changed is the curb of its painted bike lanes (`curb_chosen`). The
+/// one rule for the baseline and its scenarios.
 fn recorded_street(today: &Street, street: Street) -> Street {
+    let curb_chosen = is_with_every_curb(today, &street);
     let speed = if street.speed == today.speed { Speed::Undecided } else { street.speed };
-    Street { speed, ..street }
+    Street { speed, curb_chosen, ..street }
+}
+
+/// Whether `street` is `today`'s as it was imported before the curb of a bike lane was read
+/// (`cityloom_model::street::bike_curbs`), when every bike lane had one; never where that is what `today` is.
+fn is_with_every_curb(today: &Street, street: &Street) -> bool {
+    let mut before = today.clone();
+    let mut given = false;
+    let own = before.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten();
+    for bare in before.segments.iter_mut().chain(own).filter(|s| s.curb.is_none() && KINDS[s.kind].has_curb) {
+        bare.curb = Some(DEFAULT_CURB);
+        given = true;
+    }
+    // two zones that differed only by the curb were one
+    given && street.same_layout(&before.settled())
 }
 
 /// A street a record keeps, read as the road `today` has it: where it came from and its name are the road's (not
-/// something an edit changes), and an undecided speed the road's. The one rule for the baseline and its scenarios.
+/// something an edit changes), and an undecided speed the road's. A street only looked at was kept too, so one kept as it
+/// was imported before the curb of a bike lane was read is no edit: it is `today`'s. The one rule for the baseline and
+/// its scenarios.
 fn read_street(today: &Street, kept: &Street) -> Street {
     let speed = if kept.speed.is_undecided() { today.speed } else { kept.speed };
-    Street { source: today.source.clone(), name: today.name.clone(), speed, ..kept.clone() }
+    let street = Street { source: today.source.clone(), name: today.name.clone(), speed, curb_chosen: false, ..kept.clone() };
+    if !kept.curb_chosen && is_with_every_curb(today, &street) { today.clone() } else { street }
 }
 
 /// The scenario called `name` (trimmed, ignoring case) among a place's.

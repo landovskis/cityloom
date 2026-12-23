@@ -323,7 +323,7 @@ pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, Str
 }
 
 /// The values of `separation` that say something physical stands between a bike lane and the traffic. The editor draws
-/// each as a curb with posts, the one thing it has for them. Known limit: the wiki's `bump`, `vertical_panel`,
+/// each as a curb with posts, the one thing it has for them, where the lane is right beside the road. Known limit: the wiki's `bump`, `vertical_panel`,
 /// `greenery`, `hedge` and `tree_row` are not read (on no street of Montréal, Toronto or Vancouver in 2026-12).
 const PHYSICAL: [&str; 6] = ["flex_post", "bollard", "kerb", "curb", "jersey_barrier", "planter"];
 
@@ -585,6 +585,9 @@ mod tests {
         for letters in ["DD|BS", "SB|DD", "DP|BS", "DU|BS", "DD|:BS", "DD:|BS", "DD|T"] {
             assert_eq!(bikes_curbed(letters, false, &[]), [true], "{letters}");
         }
+        // of two side by side, the one beside the road
+        assert_eq!(bikes_curbed("DD|BBS", false, &[]), [true, false]);
+        assert_eq!(bikes_curbed("SBB|DD", false, &[]), [false, true]);
     }
 
     #[test]

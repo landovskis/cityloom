@@ -1096,24 +1096,89 @@ mod tests {
         }
     }
 
-    #[test]
-    fn an_edit_saved_with_the_old_curb_on_a_painted_lane_is_found_and_shown_as_saved() {
-        use crate::shared::catalogue::DEFAULT_CURB;
+    /// `street` with the curb every imported bike lane had before the curb was read.
+    fn with_the_old_curbs(mut street: Street) -> Street {
+        let bike = crate::shared::catalogue::kind_index("bike").unwrap();
+        street.segments.iter_mut().filter(|s| s.kind == bike).for_each(|s| s.curb = Some(crate::shared::catalogue::DEFAULT_CURB));
+        street
+    }
+
+    /// A store of a street with a painted bike lane on each side, and the street's uid.
+    fn beside_painted_bike_lanes() -> (Rc<dyn Storage>, CityStore, u32) {
         let (ports, _, _) = test_ports();
-        let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
+        let area = CityStore::for_area(ports.storage.clone(), Area::new("Testville", 1.0, 2.0));
         assert!(fresh(&area, &network_with_buffers(0.0, 0.0, false)));
         let street = area.open().view(0).edges[0].uid;
-        let bikes = |s: &Street| [s.segments.first(), s.segments.last()].map(|s| s.expect("a bike lane on each side").curb);
-        // as every bike lane was before the curb was read
-        let mut saved = area.open().street_editor(street, 0).unwrap().snapshot();
-        saved.segments.first_mut().unwrap().curb = Some(DEFAULT_CURB);
-        saved.segments.last_mut().unwrap().curb = Some(DEFAULT_CURB);
+        (ports.storage, area, street)
+    }
+
+    /// Makes the document kept one of a build that gave every imported bike lane a curb: it knew no `curb_chosen`.
+    fn as_an_older_build_wrote(storage: &Rc<dyn Storage>) {
+        let text = storage.recall(EDITS_KEY).expect("a document").replace(r#","curb_chosen":true"#, "");
+        assert!(!text.contains("curb_chosen"), "{text}");
+        storage.remember(EDITS_KEY, &text);
+    }
+
+    #[test]
+    fn an_edit_saved_with_the_old_curb_on_a_painted_lane_is_found_and_shown_as_saved() {
+        let (storage, area, street) = beside_painted_bike_lanes();
+        let mut saved = with_the_old_curbs(area.open().street_editor(street, 0).unwrap().snapshot());
+        saved.segments[0].width_mm -= 100;
+        saved.segments[1].width_mm += 100;
         assert!(area.write_street(street, saved.clone()));
+        as_an_older_build_wrote(&storage);
         let mut editor = area.open().street_editor(street, 0).unwrap();
         assert_eq!(editor.snapshot(), saved);
         assert!(editor.view().changed);
         assert!(editor.reset());
-        assert_eq!(bikes(&editor.snapshot()), [None, None], "Start over gives the street as it is mapped");
+        assert!(
+            editor.snapshot().segments.iter().all(|s| crate::shared::catalogue::KINDS[s.kind].id != "bike" || s.curb.is_none()),
+            "Start over gives the street as it is mapped"
+        );
+    }
+
+    #[test]
+    fn a_street_only_looked_at_before_the_curb_was_read_is_not_an_edit() {
+        // selecting a piece keeps the street as it stands, and so does creating a scenario
+        for scenario in [false, true] {
+            let (storage, area, street) = beside_painted_bike_lanes();
+            let today = area.open().street_editor(street, 0).unwrap().snapshot();
+            let old = with_the_old_curbs(today.clone());
+            assert_ne!(old, today);
+            assert!(area.write_street(street, old.clone()));
+            let id = scenario.then(|| area.change_street_scenarios(street, |s, _| s.create("Wider", old)).unwrap());
+            as_an_older_build_wrote(&storage);
+            let city = area.open();
+            assert_eq!(city.view(0).edited, 0, "scenario: {scenario}");
+            for shown in [None, id] {
+                let editor = city.street_editor_in(street, 0, shown).unwrap();
+                assert_eq!(editor.snapshot(), today, "scenario: {scenario}");
+                assert!(!editor.view().changed);
+            }
+        }
+    }
+
+    #[test]
+    fn a_curb_alone_given_to_a_painted_lane_is_an_edit_and_is_kept() {
+        let (storage, area, street) = beside_painted_bike_lanes();
+        let today = area.open().street_editor(street, 0).unwrap().snapshot();
+        let protected = with_the_old_curbs(today.clone());
+        assert!(area.write_street(street, protected.clone()));
+        // a scenario made of the baseline, and one that was as imported when it was given the curb
+        let copied = area.change_street_scenarios(street, |s, base| s.create("Copied", base.clone())).unwrap();
+        let given = area.change_street_scenarios(street, |s, _| s.create("Given", today.clone())).unwrap();
+        assert!(area.write_street_scenario(street, given, protected.clone()).is_ok());
+        let city = area.open();
+        assert_eq!(city.view(0).edited, 1);
+        for shown in [None, Some(copied), Some(given)] {
+            let editor = city.street_editor_in(street, 0, shown).unwrap();
+            assert_eq!(editor.snapshot(), protected);
+            assert!(editor.view().changed);
+        }
+        // written again as it was imported, nothing of it is left
+        assert!(area.write_street(street, today));
+        assert_eq!(area.open().view(0).edited, 0);
+        assert!(storage.recall(EDITS_KEY).is_some());
     }
 
     #[test]

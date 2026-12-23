@@ -79,6 +79,11 @@ pub struct Street {
     /// Whether its pieces were read with what OpenStreetMap they came from, in `Segment::source`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub pieces_sourced: bool,
+    /// Set only in a record, on a street that is as imported but for the curb a person gave its painted bike lanes. An
+    /// importer before the curb was read gave each of them that curb, so without this the record would be taken for one
+    /// of a street nobody changed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub curb_chosen: bool,
 }
 
 /// The class a street has, and the one it had before it became pedestrian, given whether it has a motor piece.
@@ -267,6 +272,7 @@ mod tests {
             calming: Vec::new(),
             green: Vec::new(),
             pieces_sourced: false,
+            curb_chosen: false,
         }
     }
 
