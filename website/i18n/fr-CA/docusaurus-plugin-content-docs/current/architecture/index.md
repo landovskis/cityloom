@@ -110,12 +110,13 @@ Chaque page de `web/` a un script qui charge le module de l’éditeur et appell
 | `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`) : les jalons d’un projet.                                           |
 | `share.html`        | `share.js`    | `mount_share` (`lib.rs`) : les liens de partage d’un projet, ou un lien de partage qu’on ouvre. |
 | `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`) : deux conceptions d’une même rue ou jonction.                       |
+| `present.html`      | `present.js`  | `prepare_city`, puis `mount_present` (`lib.rs`) : la présentation du projet, en plein écran.    |
 
-`credits.html` ne charge aucun module. Chaque script monte ensuite le shell (`mount_shell`). Sa cible est un
+`credits.html` ne charge aucun module. Chaque script, sauf `present.js` (la présentation n’a pas de barre supérieure), monte ensuite le shell (`mount_shell`). Sa cible est un
 `shell::Target`, que mettent en œuvre `StreetVm`, `JunctionVm` et `MapVm`; la page À propos lui donne le `MapVm` de sa
 ville. Les pages d’accueil, de la chronologie, du partage et Compte, et une jonction qui ne peut pas être dessinée, lui
 donnent un `shell::Bare`; la page de comparaison lui donne un `CompareTarget` qui en enveloppe un. Les pages qui ouvrent la
-ville (`about.js`, `map.js`, `app.js`, `junction.js` et `compare.js`) appellent `prepare_city` (`place/mod.rs`) avant de
+ville (`about.js`, `map.js`, `app.js`, `junction.js`, `compare.js` et `present.js`) appellent `prepare_city` (`place/mod.rs`) avant de
 l’ouvrir : cette fonction obtient les routes de la zone où la personne travaille, à moins qu’elles ne soient déjà
 conservées.
 
@@ -254,10 +255,10 @@ chaque appareil.
 ## JavaScript
 
 La logique appartient à Rust. Les scripts de page dans `web/` (`home.js`, `about.js`, `map.js`, `app.js` pour la page de
-la rue, `junction.js`, `account.js`, `timeline.js`, `share.js` et `compare.js`) servent au démarrage : ils chargent le
+la rue, `junction.js`, `account.js`, `timeline.js`, `share.js`, `compare.js` et `present.js`) servent au démarrage : ils chargent le
 module, appellent `mount_*` et montent le shell. Les scripts de la rue, de la jonction et de la comparaison préparent
 aussi les motifs de hachures; ceux de la rue et de la jonction enregistrent les modifications de la page à `pagehide`,
-et `map.js` crée la carte. `boot.js` affiche un avis quand le module d’une page ne peut pas être chargé ou démarré,
+et `map.js` crée la carte (`present.js`, les deux cartes de la présentation). `boot.js` affiche un avis quand le module d’une page ne peut pas être chargé ou démarré,
 `city.js` lit pour quel lieu une page a été ouverte, et `report.js` charge le générateur de PDF. La seule exception à la
 règle est `web/mapcanvas.js`, l’adaptateur qui possède la carte MapLibre.
 

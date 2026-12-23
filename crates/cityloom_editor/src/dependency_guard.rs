@@ -206,6 +206,13 @@ const ALLOWED: &[Entry] = &[
         uses: &["presentation::model::read_photo"],
         why: "A pulled photo is trusted no further than one a link or a file carries.",
     },
+    Entry {
+        by: &["presentation"],
+        uses: &["map::vm::overlay", "map::vm::style", "map::vm::Design"],
+        why: "The present page draws a place in plan exactly as the map does.",
+    },
+    Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
+    Entry { by: &["presentation"], uses: &["street::view::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.
@@ -623,6 +630,10 @@ fn layer(file: &str) -> Option<&'static str> {
     if !SLICES.contains(&slice) {
         return None;
     }
+    // the presenting page's view-model, beside the panel's `vm.rs`
+    if file == "presentation/present.rs" {
+        return Some(VIEW_MODEL);
+    }
     match rest.split('/').next()? {
         "model" | "model.rs" => Some(MODEL),
         "vm" | "vm.rs" => Some(VIEW_MODEL),
@@ -750,6 +761,12 @@ mod tests {
         for (file, path) in yes {
             assert_eq!(refused(&[one(file, path)], allowed), Vec::<String>::new(), "{file} may use {path}");
         }
+    }
+
+    #[test]
+    fn the_present_view_model_is_one_file_of_one_slice() {
+        assert_eq!(layer("presentation/present.rs"), Some(VIEW_MODEL));
+        assert_eq!(layer("street/present.rs"), None, "a file of that name elsewhere is no view-model for it");
     }
 
     #[test]

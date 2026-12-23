@@ -10,7 +10,7 @@
     "account": ["account", "account-server"],
     "sync": ["sync"],
     "share": ["share"],
-    "presentation": ["presentation"],
+    "presentation": ["present", "presentation"],
     "archive": ["archive", "design-archive"],
     "cross": ["a11y", "compare", "editors", "focus-touch", "footer", "language", "read-only", "scenarios", "shell"],
     "static": ["delivery", "serve"]
@@ -45,6 +45,7 @@
     { "paths": ["web/share.html", "web/share.js", "web/share.css"], "specs": ["@share", "@cross"] },
     { "paths": ["web/timeline.html", "web/timeline.js", "web/timeline.css"], "specs": ["@timeline", "@cross"] },
     { "paths": ["web/compare.html", "web/compare.js", "web/compare.css"], "specs": ["@cross"] },
+    { "paths": ["web/present.html", "web/present.js", "web/present.css"], "specs": ["@presentation", "@cross"] },
     { "paths": ["web/credits.html"], "specs": ["@cross"] },
     { "paths": ["tests/e2e/tests/account-helpers.ts"], "specs": ["account-server", "share", "sync"] },
     { "paths": ["scripts/e2e-archive.sh"], "specs": ["@archive", "@static"] },

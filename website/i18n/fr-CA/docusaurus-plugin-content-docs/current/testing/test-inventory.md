@@ -965,6 +965,16 @@ Le serveur livre rapidement le site et les données de la ville : adresses vers
 | `tests/e2e/tests/delivery.spec.ts`     | Niveau de bout en bout |    14 |
 | `tests/e2e/tests/serve.spec.ts`        | Niveau de bout en bout |     4 |
 
+### Ajouts depuis le décompte
+
+Ces spécifications ont été écrites après le commit compté ici. Leurs tests ne figurent dans aucun total ni tableau
+ci-dessus.
+
+| Fichier de test ou spécification       | Palier                | Tests | Fonctionnalité |
+| -------------------------------------- | --------------------- | ----: | -------------- |
+| `tests/e2e/tests/present.spec.ts`      | Niveau de l’interface |     7 | `presentation` |
+| `tests/e2e/tests/presentation.spec.ts` | Niveau de l’interface |     5 | `presentation` |
+
 ## Non associés
 
 Ces tests n’appartiennent à aucune fonctionnalité : aucun motif de `scripts/ci/features.json` ne correspond à leur

@@ -267,6 +267,7 @@ fn every_page_that_loads_the_module_has_its_start_failure_in_both_languages() {
         ("intersection", include_str!("../../../../web/intersection.html")),
         ("account", include_str!("../../../../web/account.html")),
         ("compare", include_str!("../../../../web/compare.html")),
+        ("present", include_str!("../../../../web/present.html")),
     ];
     let block_of = |html: &str| {
         let start = html.find(r#"<div id="boot-failed""#).expect("the page has a boot-failed block");
@@ -387,6 +388,7 @@ fn the_pages_that_read_the_city_preload_the_tile_index() {
         ("street", include_str!("../../../../web/street.html")),
         ("intersection", include_str!("../../../../web/intersection.html")),
         ("compare", include_str!("../../../../web/compare.html")),
+        ("present", include_str!("../../../../web/present.html")),
     ] {
         assert!(html.contains(r#"<link rel="preload" as="fetch" crossorigin href="data/metro/index.json">"#), "{name}.html");
     }
@@ -1131,13 +1133,15 @@ fn every_page_loads_the_design_systems_brand_before_its_own_stylesheets() {
         ("index", include_str!("../../../../web/index.html")),
         ("intersection", include_str!("../../../../web/intersection.html")),
         ("map", include_str!("../../../../web/map.html")),
+        ("present", include_str!("../../../../web/present.html")),
         ("share", include_str!("../../../../web/share.html")),
         ("street", include_str!("../../../../web/street.html")),
         ("timeline", include_str!("../../../../web/timeline.html")),
     ];
     let brand = r#"href="v/{{build}}/design-system/cityloom.css""#;
     for (name, html) in pages {
-        assert!(html.contains(r#"<html lang="en" data-brand="cityloom">"#), "{name}.html sets data-brand");
+        // the present page also fixes its theme there
+        assert!(html.contains(r#"<html lang="en" data-brand="cityloom""#), "{name}.html sets data-brand");
         assert_eq!(html.matches(brand).count(), 1, "{name}.html loads the brand once");
         let own = html.find(r#"href="v/{{build}}/app.css""#).unwrap_or_else(|| panic!("{name}.html loads app.css"));
         let at = |sheet: &str| {

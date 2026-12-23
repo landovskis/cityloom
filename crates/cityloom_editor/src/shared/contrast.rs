@@ -643,6 +643,29 @@ mod tests {
         assert!(app.contains("--field-error: var(--warn);") && app.contains("--notice-warning-bg: var(--warn-wash);"));
     }
 
+    /// The present page (CLM-126) is light whatever the app's theme: only the light tokens are measured.
+    #[test]
+    fn the_present_page_s_text_and_edges_clear_aa() {
+        let (app, present) = (app_css(), include_str!("../../../../web/present.css"));
+        let pick = |name: &str| token(app, name).0.unwrap_or_else(|| panic!("--{name} is no solid colour"));
+        let panel = pick("panel");
+        for (what, fg, bg) in [
+            ("ink (the title, the line) on the stage", pick("ink"), panel.clone()),
+            ("ink-2 (captions, the counter) on the stage", pick("ink-2"), panel.clone()),
+            ("accent-ink on accent (Start)", pick("accent-ink"), pick("accent")),
+            ("ink on warn-wash (a notice)", pick("ink"), pick("warn-wash")),
+        ] {
+            assert!(contrast(&fg, &bg) >= 4.5, "{what}: {:.2}", contrast(&fg, &bg));
+        }
+        let edge = contrast(&pick("field-line"), &panel);
+        assert!(edge >= 3.0, "the edge of a canvas, a figure and Leave: {edge:.2}");
+        declares(present, ".present-stage", &["background: var(--panel);", "color: var(--ink);"]);
+        declares(present, ".present-box figcaption,\n.present-counter", &["color: var(--ink-2);"]);
+        declares(present, ".present-label", &["background: var(--panel);", "color: var(--ink);"]);
+        declares(present, ".present-notice .notice", &["background: var(--warn-wash);", "color: var(--ink);"]);
+        declares(present, "#present-leave", &["border-color: var(--field-line);"]);
+    }
+
     /// The plan's two-tone lines, `(line, casing)`, each pair 3:1 to itself and, by one of its two tones, against
     /// every material a band is drawn in and the panel the things beside the bands lie on, in both themes (the
     /// tones, like the materials, are one colour in either theme). The contrast of a mark is carried by these edge

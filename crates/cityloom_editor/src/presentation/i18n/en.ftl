@@ -85,3 +85,26 @@ presentation-alt-cancel = Cancel
 presentation-alt-empty = Describe the photo before keeping it.
 presentation-alt-too-long = Keep the description to { $n } characters or fewer.
 presentation-alt-dropped = The photo that waited for a description was let go.
+# The presenting page (src/presentation/present.rs).
+presentation-closing-heading = Our request
+presentation-counter = { $at } / { $count }
+presentation-after-name = After · { $name }
+presentation-after-now = After · the design as it is now
+presentation-present = Present
+presentation-start = Start full screen
+presentation-leave = Leave
+presentation-before = Before
+presentation-no-webgl = This browser cannot draw the map, so the streets are shown in 2.5D.
+presentation-not-drawn = This place cannot be drawn.
+presentation-places-missing = None of the places of this presentation can be shown here.
+presentation-previous = Previous
+presentation-next = Next
+presentation-newer-unpresentable = This presentation was made by a newer version of CityLoom and cannot be presented by this one.
+# A street's map in words, for a screen reader: its pieces in order.
+presentation-map-alt = { $name }, seen from above: { $pieces }.
+presentation-map-piece = { $kind } { $width }
+presentation-map-stretch = { $stretch }: { $pieces }
+presentation-map-list = { $first }, { $next }
+presentation-map-stretches = { $first }; { $next }
+presentation-map-raised = { $kind }
+presentation-map-same = Drawn the same as Before.
