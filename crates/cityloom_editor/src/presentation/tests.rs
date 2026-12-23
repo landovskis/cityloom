@@ -3182,3 +3182,31 @@ fn a_failed_keep_says_why() {
         assert!(html.contains("role=\"alert\"") && html.contains(said), "{why:?} {html}");
     }
 }
+
+#[test]
+fn a_keep_nobody_pressed_for_that_is_only_part_held_says_nothing() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    t.offline.hold_status();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()[1..]));
+    assert!(t.offline.answer_status());
+    assert!(!vm.offline().failed() && !vm.offline().making());
+    assert!(t.announcer.take().is_empty());
+}
+
+#[test]
+fn a_keep_nobody_pressed_for_without_the_tile_index_says_nothing() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    fetcher.answer(Ok(offline_index()));
+    fetcher.answer(Err("offline".into()));
+    assert!(t.offline.asked().is_empty());
+    assert!(!vm.offline().failed() && !vm.offline().making());
+}
