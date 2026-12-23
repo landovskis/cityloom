@@ -3,11 +3,17 @@ use std::rc::Rc;
 use leptos::prelude::*;
 use serde_json::json;
 
+use super::keys::Go;
 use super::model::*;
 use super::photos::*;
+use super::present::{Drawing, PresentVm};
 use super::store::{DAMAGED_KEY, PRESENTATION_KEY, PresentationStore, RECORD};
 use super::vm::PanelVm;
+use crate::city::model::City;
+use crate::city::projection::Projection;
 use crate::city::store::CityStore;
+use crate::map::vm::{Design, overlay};
+use crate::place::area::Area;
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::ports::{MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, RecordingAnnouncer, Storage, TestPorts, test_ports, test_ports_full};
 use crate::shared::said::Said;
@@ -1654,4 +1660,298 @@ fn a_refused_description_is_the_field_s_error_and_the_field_takes_any_length() {
     assert!(tag.contains(&format!("aria-describedby=\"presentation-alt-{id}-hint presentation-alt-{id}-error\"")), "{tag}");
     assert!(h.contains("Describe the photo before keeping it."), "{h}");
     assert!(!h.contains("presentation-photo-trouble"), "said once: {h}");
+}
+
+// ---- presenting (CLM-126) ----
+
+fn words(vm: &PresentVm, said: &Said) -> String {
+    crate::shared::said::say_now(&vm.i18n(), Units::Metres, said)
+}
+
+const BACK: &str = "map.html?project=p";
+
+fn projection() -> Projection {
+    Projection::new(Area::new("Plateau", 45.5261, -73.5978).bounds(), [0.0, 0.0])
+}
+
+/// The sample city, its street 1 with a scenario "Wider" whose design differs, and the keys of its streets and of
+/// its first junction.
+fn presented_city(t: &TestPorts) -> (City, Vec<String>, String) {
+    let store = CityStore::sample(t.ports.storage.clone());
+    store
+        .change_street_scenarios(1, |s, base| {
+            let mut wider = base.clone();
+            wider.segments[0].width_mm += 500;
+            wider.segments[1].width_mm -= 500;
+            s.create("Wider", wider)
+        })
+        .unwrap();
+    let city = store.open();
+    let streets = street_keys(&store);
+    let junction =
+        city.view(0).nodes.iter().filter(|n| n.junction).find_map(|n| city.junction_key(n.uid).filter(|_| city.junction_editor(n.uid, 0).is_some())).unwrap();
+    (city, streets, junction)
+}
+
+/// Keeps a presentation of `places` with a title, a presenter, a closing ask, After "Wider".
+fn keep_presented(t: &TestPorts, places: &[&str]) {
+    PresentationStore::new(t.ports.storage.clone())
+        .change_in(Locale::En, |p| {
+            p.set_title("Saint-Denis")?;
+            p.set_presenter("Sam")?;
+            p.set_closing("Adopt the design.")?;
+            p.set_after(Some("Wider"))?;
+            places.iter().try_for_each(|place| p.add_step(place))
+        })
+        .unwrap();
+}
+
+fn present(t: &TestPorts, city: City) -> Rc<PresentVm> {
+    PresentVm::new(t.ports.clone(), crate::i18n_for(Locale::En), city, 0, projection(), None, BACK.to_string())
+}
+
+/// A presentation of the first two streets and a junction, over the sample city.
+fn presenting() -> (Rc<PresentVm>, TestPorts) {
+    let t = test_ports_full();
+    let (city, streets, junction) = presented_city(&t);
+    keep_presented(&t, &[&streets[0], &streets[1], &junction]);
+    (present(&t, city), t)
+}
+
+#[test]
+fn start_asks_for_full_screen_and_shows_the_first_place() {
+    let (vm, t) = presenting();
+    assert_eq!((vm.at(), vm.started(), vm.shown()), (0, false, Shown::Title));
+    assert_eq!((vm.heading().as_str(), vm.line().as_str()), ("Saint-Denis", "Sam"));
+    assert!(t.screen.take().is_empty(), "not without a press");
+    vm.start();
+    assert_eq!(t.screen.take(), ["enter"]);
+    assert_eq!((vm.at(), vm.started()), (1, true));
+    assert_eq!(vm.shown(), Shown::Place { index: 0, uid: Place::Street(1) });
+}
+
+#[test]
+fn going_past_the_end_stays_on_the_closing() {
+    let (vm, t) = presenting();
+    vm.start();
+    for _ in 0..10 {
+        vm.go(Go::Next);
+    }
+    assert_eq!((vm.at(), vm.shown()), (vm.count() - 1, Shown::Closing));
+    assert_eq!((vm.heading().as_str(), vm.line().as_str()), ("Our request", "Adopt the design."));
+    t.announcer.take();
+    vm.go(Go::Next);
+    assert!(t.announcer.take().is_empty(), "no move, nothing said");
+    for _ in 0..10 {
+        vm.go(Go::Previous);
+    }
+    assert_eq!((vm.at(), vm.shown()), (0, Shown::Title));
+}
+
+#[test]
+fn home_and_end_reach_title_and_closing() {
+    let (vm, _t) = presenting();
+    vm.start();
+    vm.go(Go::Last);
+    assert_eq!(vm.shown(), Shown::Closing);
+    vm.go(Go::First);
+    assert_eq!(vm.shown(), Shown::Title);
+}
+
+#[test]
+fn leaving_exits_full_screen_and_goes_back() {
+    let (vm, t) = presenting();
+    vm.start();
+    t.screen.take();
+    vm.go(Go::Leave);
+    assert_eq!(t.screen.take(), ["exit"]);
+    assert_eq!(t.navigator.take(), [BACK]);
+}
+
+#[test]
+fn each_step_announces_its_title() {
+    let (vm, t) = presenting();
+    t.announcer.take();
+    vm.start();
+    let first = vm.heading();
+    assert_eq!(t.announcer.take(), [first.clone()]);
+    vm.go(Go::Next);
+    assert_eq!(t.announcer.take(), [vm.heading()]);
+    // the third step is the junction, which no street is named as
+    vm.go(Go::Next);
+    assert_ne!(vm.heading(), first);
+    assert_eq!(t.announcer.take(), [vm.heading()]);
+    vm.go(Go::Last);
+    assert_eq!(t.announcer.take(), ["Our request"]);
+}
+
+#[test]
+fn an_empty_presentation_has_two_steps() {
+    let t = test_ports_full();
+    let (city, _, _) = presented_city(&t);
+    let vm = present(&t, city);
+    assert_eq!(vm.count(), 2);
+    assert_eq!(vm.heading(), "Presentation");
+    vm.start();
+    assert_eq!((vm.at(), vm.shown()), (1, Shown::Closing));
+    assert!(vm.drawing().is_none() && vm.photos().is_empty());
+}
+
+#[test]
+fn a_gone_place_is_not_a_step() {
+    let t = test_ports_full();
+    let (city, streets, _) = presented_city(&t);
+    keep_presented(&t, &["w999~n1~n2", &streets[1]]);
+    let vm = present(&t, city);
+    assert_eq!(vm.count(), 3);
+    vm.start();
+    assert_eq!(vm.shown(), Shown::Place { index: 1, uid: Place::Street(2) });
+}
+
+#[test]
+fn a_street_step_frames_its_box_and_after_draws_the_scenario() {
+    let t = test_ports_full();
+    let (city, streets, _) = presented_city(&t);
+    keep_presented(&t, &[&streets[0]]);
+    let lines = vec![vec![[-73.59, 45.52], [-73.58, 45.53]]];
+    let vm = PresentVm::new(
+        t.ports.clone(),
+        crate::i18n_for(Locale::En),
+        CityStore::sample(t.ports.storage.clone()).open(),
+        0,
+        projection(),
+        Some(lines.clone()),
+        BACK.to_string(),
+    );
+    vm.start();
+    let Some(Drawing::Street(drawing)) = vm.drawing() else { panic!("a street step draws a street") };
+    let (before, after) = (city.view(0), city.view_after(0, Some("Wider")));
+    assert_eq!(drawing.before.pieces, overlay::pieces(&before, &projection(), Design::Before));
+    assert_eq!(drawing.after.pieces, overlay::pieces(&after, &projection(), Design::After));
+    assert_ne!(drawing.after.pieces, overlay::pieces(&before, &projection(), Design::After), "the scenario is what differs");
+    assert_eq!(drawing.before.places, overlay::places(&before, &projection(), &Default::default()));
+    assert_eq!(drawing.after.places, overlay::places(&after, &projection(), &Default::default()));
+    assert_eq!(drawing.before.calming, overlay::calming(&before, &projection(), Design::Before));
+    assert_eq!(drawing.after.calming, overlay::calming(&after, &projection(), Design::After));
+    assert_eq!((drawing.before.context, drawing.after.context), (overlay::context(&lines), overlay::context(&lines)));
+    let boxed = overlay::place_boxes(&before, &projection()).into_iter().find(|(id, _)| id == "s-1").unwrap().1;
+    assert_eq!(drawing.frame, boxed);
+    assert_eq!(words(&vm, &vm.after_label()), "Wider");
+}
+
+#[test]
+fn a_place_without_the_scenario_is_labelled_as_it_is_now() {
+    let t = test_ports_full();
+    let (city, streets, junction) = presented_city(&t);
+    keep_presented(&t, &[&streets[1], &junction]);
+    let vm = present(&t, city);
+    vm.start();
+    assert_eq!(words(&vm, &vm.after_label()), "The design as it is now");
+    vm.go(Go::Next);
+    assert_eq!(words(&vm, &vm.after_label()), "The design as it is now");
+}
+
+#[test]
+fn a_junction_step_draws_two_figures() {
+    let (vm, _t) = presenting();
+    vm.start();
+    vm.go(Go::Next);
+    vm.go(Go::Next);
+    assert!(matches!(vm.shown(), Shown::Place { index: 2, uid: Place::Junction(_) }));
+    let Some(Drawing::Junction(drawing)) = vm.drawing() else { panic!("a junction step draws figures") };
+    for svg in [&drawing.before_svg, &drawing.after_svg] {
+        assert!(svg.starts_with("<svg ") && svg.ends_with("</svg>"), "{svg}");
+        assert!(svg.contains("<polygon "), "{svg}");
+        assert!(svg.contains("role=\"img\" aria-label=\""), "{svg}");
+    }
+}
+
+#[test]
+fn a_junction_steps_after_draws_its_scenario() {
+    let t = test_ports_full();
+    let store = CityStore::sample(t.ports.storage.clone());
+    let city = store.open();
+    let (node, junction) = city.view(0).nodes.iter().filter(|n| n.junction).find_map(|n| city.junction_key(n.uid).map(|k| (n.uid, k))).unwrap();
+    store
+        .change_junction_scenarios(node, |s, base| {
+            let mut other = base.clone();
+            other.control = 4; // a roundabout, which the figure draws
+            s.create("Wider", other)
+        })
+        .unwrap();
+    keep_presented(&t, &[&junction]);
+    let vm = present(&t, store.open());
+    vm.start();
+    let Some(Drawing::Junction(drawing)) = vm.drawing() else { panic!("a junction step draws figures") };
+    assert_ne!(drawing.before_svg, drawing.after_svg);
+    assert_eq!(words(&vm, &vm.after_label()), "Wider");
+}
+
+#[test]
+fn the_counter_reads_3_of_7() {
+    let t = test_ports_full();
+    let (city, streets, _) = presented_city(&t);
+    keep_presented(&t, &streets.iter().take(5).map(String::as_str).collect::<Vec<_>>());
+    let vm = present(&t, city);
+    vm.start();
+    vm.go(Go::Next);
+    assert_eq!(words(&vm, &vm.counter()), "3 / 7");
+}
+
+#[test]
+fn next_on_the_unstarted_title_starts() {
+    let (vm, t) = presenting();
+    vm.go(Go::Previous);
+    assert!(t.screen.take().is_empty() && !vm.started() && vm.at() == 0);
+    vm.go(Go::Next);
+    assert_eq!(t.screen.take(), ["enter"]);
+    assert_eq!((vm.at(), vm.started()), (1, true));
+}
+
+#[test]
+fn the_browser_ending_full_screen_is_known() {
+    let (vm, t) = presenting();
+    vm.start();
+    assert!(!vm.fullscreen_left());
+    t.screen.leave();
+    assert!(vm.fullscreen_left());
+    assert_eq!(vm.at(), 1, "the presentation goes on in the window");
+    vm.start();
+    assert!(!vm.fullscreen_left());
+}
+
+#[test]
+fn a_steps_photos_are_those_on_this_device_with_their_descriptions() {
+    let t = test_ports_full();
+    let (city, streets, _) = presented_city(&t);
+    keep_presented(&t, &[&streets[0]]);
+    PresentationStore::new(t.ports.storage.clone()).change_in(Locale::En, |p| ["p-here", "p-away"].iter().try_for_each(|id| p.add_photo(0, id))).unwrap();
+    let photo = Photo { id: "p-here".into(), alt: "The corner today".into(), mime: "image/jpeg".into(), bytes: vec![1, 2, 3] };
+    t.photos.put("first:p-here", photo.clone(), Box::new(|r| r.unwrap()));
+    let vm = present(&t, city);
+    assert!(vm.photos().is_empty(), "the title step has none");
+    vm.start();
+    assert_eq!(vm.photos().iter().map(|p| (**p).clone()).collect::<Vec<_>>(), [photo]);
+}
+
+#[test]
+fn a_figure_is_written_with_its_words_escaped() {
+    use cityloom_report::{Figure, Item, Rgb};
+    let figure = Figure {
+        width: 10.0,
+        height: 5.0,
+        items: vec![
+            Item::Poly { pts: vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)], fill: Rgb(255, 0, 16), stroke: Some((Rgb(0, 0, 0), 0.5)) },
+            Item::Line { pts: vec![(0.0, 0.0), (2.0, 3.0)], color: Rgb(1, 2, 3), width: 1.5 },
+            Item::Text { at: (1.0, 2.0), size: 3.0, color: Rgb(0, 0, 0), text: "<script>\"&'".into() },
+        ],
+        omitted: 0,
+    };
+    assert_eq!(
+        super::figure_svg::svg(&figure, "A \"<b>\" corner"),
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 5\" role=\"img\" aria-label=\"A &quot;&lt;b&gt;&quot; corner\">\
+         <polygon points=\"0,0 1,0 1,1\" fill=\"#ff0010\" stroke=\"#000000\" stroke-width=\"0.5\"/>\
+         <polyline points=\"0,0 2,3\" fill=\"none\" stroke=\"#010203\" stroke-width=\"1.5\"/>\
+         <text x=\"1\" y=\"2\" font-size=\"3\" font-family=\"sans-serif\" fill=\"#000000\">&lt;script&gt;&quot;&amp;&#39;</text></svg>"
+    );
 }

@@ -206,6 +206,12 @@ const ALLOWED: &[Entry] = &[
         uses: &["presentation::model::read_photo"],
         why: "A pulled photo is trusted no further than one a link or a file carries.",
     },
+    Entry {
+        by: &["presentation"],
+        uses: &["map::vm::overlay", "map::vm::style", "map::vm::Design"],
+        why: "The present page draws a place in plan exactly as the map does.",
+    },
+    Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.
@@ -625,7 +631,8 @@ fn layer(file: &str) -> Option<&'static str> {
     }
     match rest.split('/').next()? {
         "model" | "model.rs" => Some(MODEL),
-        "vm" | "vm.rs" => Some(VIEW_MODEL),
+        // the presenting page's view-model, beside the panel's `vm.rs`
+        "vm" | "vm.rs" | "present.rs" => Some(VIEW_MODEL),
         _ => None,
     }
 }

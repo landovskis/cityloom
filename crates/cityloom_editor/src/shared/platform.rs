@@ -10,8 +10,8 @@ use wasm_bindgen::prelude::*;
 use crate::shared::photo_plan;
 use crate::shared::ports::{
     Account, AccountError, Announcer, Answer, ArchiveFiles, Downloads, Fetched, Fetcher, Me, Navigator, Page, PdfWriter, Photo, PhotoError, PhotoPicker,
-    PhotoStore, Picked, Ports, ProviderInfo, Scheduler, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage, WorkAnswer, WorkAsk, WorkError, WorkPage,
-    WorkPushed, WorkPut, WorkSync,
+    PhotoStore, Picked, Ports, ProviderInfo, Scheduler, Screen, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage, WorkAnswer, WorkAsk, WorkError,
+    WorkPage, WorkPushed, WorkPut, WorkSync,
 };
 use crate::shared::{live, store};
 
@@ -20,6 +20,54 @@ struct BrowserAnnouncer;
 impl Announcer for BrowserAnnouncer {
     fn say(&self, text: &str) {
         live::say(text);
+    }
+}
+
+struct BrowserScreen;
+
+impl Screen for BrowserScreen {
+    fn enter_fullscreen(&self) {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(root) = leptos::prelude::document().document_element() {
+            // `Element::request_fullscreen` drops the promise the browser answers with, so a refusal would be an
+            // unhandled rejection; the method is called as it is to take that promise.
+            let asked = js_sys::Reflect::get(&root, &"requestFullscreen".into())
+                .ok()
+                .and_then(|f| f.dyn_into::<js_sys::Function>().ok())
+                .and_then(|f| f.call0(&root).ok())
+                .and_then(|answer| answer.dyn_into::<js_sys::Promise>().ok());
+            if let Some(asked) = asked {
+                wasm_bindgen_futures::spawn_local(async move {
+                    let _ = wasm_bindgen_futures::JsFuture::from(asked).await;
+                });
+            }
+        }
+    }
+
+    fn exit_fullscreen(&self) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let document = leptos::prelude::document();
+            if document.fullscreen_element().is_some() {
+                document.exit_fullscreen();
+            }
+        }
+    }
+
+    fn listen_left(&self, on: Box<dyn Fn()>) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let changed = Closure::<dyn Fn()>::new(move || {
+                if leptos::prelude::document().fullscreen_element().is_none() {
+                    on();
+                }
+            });
+            let _ = leptos::prelude::document().add_event_listener_with_callback("fullscreenchange", changed.as_ref().unchecked_ref());
+            // for the page's life
+            changed.forget();
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        drop(on);
     }
 }
 
@@ -988,6 +1036,7 @@ impl crate::shared::ports::Mapper for BrowserMapper {
 pub fn browser_ports() -> Ports {
     Ports {
         navigator: Rc::new(BrowserNavigator),
+        screen: Rc::new(BrowserScreen),
         pdf: Rc::new(BrowserPdfWriter),
         downloads: Rc::new(BrowserDownloads),
         fetcher: Rc::new(BrowserFetcher),
