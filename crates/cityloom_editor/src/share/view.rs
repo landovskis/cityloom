@@ -189,6 +189,16 @@ pub fn OpenView(vm: Rc<OpenVm>) -> impl IntoView {
     let vm = StoredValue::new_local(vm);
     #[cfg(target_arch = "wasm32")]
     Effect::new(move |_| document().set_title(&vm.with_value(|v| v.word("share-page-title"))));
+    // effects run after the view is drawn, so the link is there
+    #[cfg(target_arch = "wasm32")]
+    Effect::new(move |_| {
+        use leptos::wasm_bindgen::JsCast;
+        if let Some(link) = vm.with_value(|v| v.focus_target()).and_then(|id| document().get_element_by_id(id))
+            && let Ok(link) = link.dyn_into::<leptos::web_sys::HtmlElement>()
+        {
+            let _ = link.focus();
+        }
+    });
     let failed = move || matches!(vm.with_value(|v| v.state()), Opening::Failed(_));
     let working = move || matches!(vm.with_value(|v| v.state()), Opening::Working);
     view! {
@@ -200,9 +210,9 @@ pub fn OpenView(vm: Rc<OpenVm>) -> impl IntoView {
             vm.with_value(|v| v.copy_href())
                 .map(|href| {
                     view! {
-                        <p id="sharing-open-lost" class="notice notice--warning">{move || vm.with_value(|v| v.message())}</p>
+                        <Notice tone=NoticeTone::Warning attr:id="sharing-open-lost">{move || vm.with_value(|v| v.message())}</Notice>
                         <p class="share-back-row">
-                            <a class="share-back" id="sharing-open-copy" href=href>{move || vm.with_value(|v| v.word("share-open-continue"))}</a>
+                            <a class="share-back" id="sharing-open-copy" aria-describedby="sharing-open-lost" href=href>{move || vm.with_value(|v| v.word("share-open-continue"))}</a>
                         </p>
                     }
                 })

@@ -895,6 +895,22 @@ mod page {
         assert!(alert.contains("Aucun aménagement partagé n’a ce lien."), "{out}");
         assert!(out.contains(r#"href="index.html""#) && out.contains("Aller à vos projets"));
     }
+
+    #[test]
+    fn an_opened_share_that_lost_photos_says_so_in_a_warning_notice_and_sends_focus_to_the_link() {
+        let (vm, t) = opening(Locale::En, TOKEN);
+        assert_eq!(vm.focus_target(), None);
+        t.photos.set_full(true);
+        vm.start();
+        t.share.answer(ShareReply::Opened(Ok(pictured_share(&five(10)).text)));
+        assert_eq!(vm.focus_target(), Some("sharing-open-copy"));
+        let shown = vm.clone();
+        let out = html(move || view! { <OpenView vm=shown/> }.into_any());
+        let notice = &out[..out.find("id=\"sharing-open-copy\"").unwrap_or_else(|| panic!("{out}"))];
+        assert!(notice.contains("id=\"sharing-open-lost\"") && notice.contains("notice--warning") && notice.contains("notice__body"), "{out}");
+        assert!(out.contains("aria-describedby=\"sharing-open-lost\""), "the link says why the page stayed: {out}");
+        crate::sync::hub::reset();
+    }
 }
 
 // ---- a project's standards profile travels with it (CLM-113) ----

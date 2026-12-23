@@ -427,6 +427,11 @@ impl OpenVm {
         }
     }
 
+    /// Where the focus goes once loading ends: the link the page stays for, which the message describes; tracked.
+    pub fn focus_target(&self) -> Option<&'static str> {
+        self.copy_href().map(|_| "sharing-open-copy")
+    }
+
     fn fail(&self, e: ShareError) {
         self.state.set(Opening::Failed(e));
     }
