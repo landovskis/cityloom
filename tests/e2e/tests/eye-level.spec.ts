@@ -148,7 +148,9 @@ test.describe("a junction at eye level", () => {
     // another corner is another place
     const next = await corner.locator("option:not(:checked)").last().innerText();
     await corner.selectOption({ label: next });
-    await expect(frame).toHaveAccessibleName(new RegExp(`from the corner ${next.replace(/[()]/g, "\\$&")}, looking`));
+    await expect(frame).toHaveAccessibleName(
+      new RegExp(`from the corner ${next.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}, looking`),
+    );
     expect(await drawings(page)).not.toEqual(second);
 
     await page.keyboard.press("Escape");
