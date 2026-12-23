@@ -1535,7 +1535,7 @@ pub(crate) mod page {
     // ---- choosing the place ------------------------------------------------------------------
 
     use crate::place::gazetteer::PLACES_URL;
-    use crate::shared::ports::FakeFetcher;
+    use crate::shared::ports::{AreaFailure, FakeFetcher};
 
     /// The date of `LIST`'s data.
     pub(crate) const DATE: &str = "2026-04-23";
@@ -2351,6 +2351,99 @@ pub(crate) mod page {
         assert!(row.contains(&format!(r#"<span id="project-area-{id}">Rimouski</span>"#)), "{row}");
         assert!(row.contains("Town or city"), "{row}");
         assert!(!row.contains(r#"role="combobox""#), "{row}");
+    }
+
+    // ---- the streets of a project's place, in its row ------------------------------------------
+
+    /// The markup of the item of project `id`.
+    fn row_of<'a>(out: &'a str, id: &str) -> &'a str {
+        let named = out.find(&format!(r#"aria-labelledby="project-name-{id} "#)).unwrap_or_else(|| panic!("a row: {out}"));
+        let row = &out[out[..named].rfind("<li").unwrap()..];
+        &row[..row.find("</li>").unwrap()]
+    }
+
+    /// A row has the link to its map and one status for its life, holding `status`.
+    fn assert_row_says(row: &str, id: &str, status: &str) {
+        assert!(row.contains(&format!(r#"id="project-name-{id}" href="map.html?project={id}""#)), "the name stays a link: {row}");
+        assert_eq!(row.matches(r#"role="status""#).count(), 1, "{row}");
+        assert!(row.contains(&format!(r#"<p role="status" class="project-streets-status">{status}</p>"#)), "{row}");
+    }
+
+    /// The row's buttons about its streets: `retry`, `current`, or neither. Each is named by its own words and the
+    /// project's name.
+    fn assert_row_offers(row: &str, id: &str, offered: Option<(&str, &str)>) {
+        for what in ["retry", "current"] {
+            let button = format!(r#"id="project-{what}-{id}""#);
+            match offered {
+                Some((offered, words)) if offered == what => {
+                    let tag = crate::shared::testing::button_tag(row, &format!("project-{what}-{id}"));
+                    assert!(tag.contains(r#"type="button""#), "{tag}");
+                    assert!(tag.contains(&format!(r#"aria-labelledby="project-{what}-{id} project-name-{id}""#)), "{tag}");
+                    let after = &row[row.find(&tag).unwrap() + tag.len()..];
+                    assert!(after.starts_with(&format!("{words}</button>")), "{after}");
+                }
+                _ => assert!(!row.contains(&button), "no {what}: {row}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_says_its_streets_are_being_got() {
+        for (locale, getting) in
+            [(Locale::En, "Getting the streets… You can leave this page."), (Locale::FrCa, "Chargement des rues… Vous pouvez quitter cette page.")]
+        {
+            let h = home_over(locale, test_ports_full());
+            let id = h.make("Study", "rimou");
+            let out = markup(h.vm.clone());
+            assert_row_says(row_of(&out, &id), &id, getting);
+            assert_row_offers(row_of(&out, &id), &id, None);
+        }
+    }
+
+    #[test]
+    fn a_row_with_nothing_to_get_has_an_empty_status_and_no_button() {
+        let h = home();
+        let id = h.make("Study", "toron");
+        let out = markup(h.vm.clone());
+        assert_row_says(row_of(&out, &id), &id, "");
+        assert_row_offers(row_of(&out, &id), &id, None);
+    }
+
+    /// The row of a project in Rimouski whose request answered `failure`, and its id.
+    fn failed_row(locale: Locale, failure: AreaFailure) -> (String, String) {
+        let h = home_over(locale, test_ports_full());
+        let id = h.make("Study", "rimou");
+        assert!(h.t.areas.answer(Err(failure)));
+        let out = markup(h.vm.clone());
+        (row_of(&out, &id).to_string(), id)
+    }
+
+    #[test]
+    fn a_failed_row_says_why_and_offers_to_try_again() {
+        for (locale, again, busy) in [
+            (Locale::En, "Try again", "Many towns are being fetched right now. Try again in a moment."),
+            (Locale::FrCa, "Réessayer", "Les rues de nombreuses villes sont demandées en ce moment. Réessayez dans un instant."),
+        ] {
+            let (row, id) = failed_row(locale, AreaFailure::Busy);
+            // The reason is announced once, by the page's live region: here it is only shown.
+            assert_row_says(&row, &id, "");
+            assert!(row.contains(&format!(r#"<p class="project-error">{busy}</p>"#)), "{row}");
+            assert_row_offers(&row, &id, Some(("retry", again)));
+        }
+    }
+
+    #[test]
+    fn a_row_whose_data_is_gone_offers_the_current_streets() {
+        let (row, id) = failed_row(Locale::En, AreaFailure::DataGone { current: "2026-10-01".into() });
+        assert!(row.contains("The map data was updated before this project"), "{row}");
+        assert_row_offers(&row, &id, Some(("current", "Use the current streets")));
+    }
+
+    #[test]
+    fn a_row_with_nothing_to_get_for_its_place_says_why_and_offers_nothing() {
+        let (row, id) = failed_row(Locale::En, AreaFailure::NotCovered);
+        assert!(row.contains(r#"<p class="project-error">"#), "{row}");
+        assert_row_offers(&row, &id, None);
     }
 
     #[test]

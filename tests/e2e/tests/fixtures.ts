@@ -61,6 +61,18 @@ export const test = base.extend<{ errors: string[]; world: void }>({
 
 export { expect };
 
+/** Makes the project `name` in the town or city `place` from the home page, and gives its id. */
+export async function createProject(page: Page, name: string, place = "Montréal") {
+  await page.goto("/");
+  await page.getByLabel("Project name").fill(name);
+  await page.getByRole("combobox", { name: "Town or city" }).fill(place);
+  // An option reads as the place's name, then, for one of the list, a comma and what it is.
+  await page.getByRole("option", { name: new RegExp(`^${place}(,|$)`) }).click();
+  await page.getByRole("button", { name: "Create project" }).click();
+  const href = await page.getByRole("link", { name, exact: true }).getAttribute("href");
+  return new URL(href!, "http://x/").searchParams.get("project")!;
+}
+
 /** What a screen reader was last told. */
 export const live = (page: Page) => page.locator("#live");
 
@@ -78,6 +90,8 @@ export const tileFrom = (file: string) => ({ contentType: "application/json", bo
  *  with and the importer's version after it, so an edit made on it is stamped with that version (without one, an
  *  edit is unstamped and so stale). */
 export async function serveWorld(page: Page) {
+  // The home page's list of places, which no test server has: empty here, so only the pre-built cities are offered.
+  await page.route("**/data/places.json", (route) => route.fulfill({ json: { data: "2026-04-23", places: [] } }));
   if (FROM_ARCHIVE) return;
   await page.route("**/data/metro/index.json", (route) =>
     route.fulfill({

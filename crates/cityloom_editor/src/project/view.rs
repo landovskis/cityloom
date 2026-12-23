@@ -6,7 +6,7 @@ use cityloom_ui::Combobox;
 use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Notice, NoticeTone, RecordList, TextInput};
 use leptos::prelude::*;
 
-use crate::project::vm::{ProjectsVm, Row};
+use crate::project::vm::{Next, ProjectsVm, Row, Streets};
 
 type Vm = StoredValue<Rc<ProjectsVm>, LocalStorage>;
 
@@ -140,6 +140,47 @@ fn delete_question(vm: Vm) -> impl IntoView {
     }
 }
 
+/// Where the streets of a row's place stand: the wait in a status that lasts as long as the row, or why they could not
+/// be had (announced by the view-model, so only shown here) and what can be done about it.
+fn streets_view(vm: Vm, id: String) -> impl IntoView {
+    let asked = id.clone();
+    let streets = Memo::new(move |_| vm.with_value(|v| v.streets(&asked)));
+    view! {
+        <p class="project-streets-status" role="status">
+            {move || (streets.get() == Streets::Getting).then(|| word(vm, "project-streets-getting"))}
+        </p>
+        {move || match streets.get() {
+            Streets::Failed { why, next } => Some(view! {
+                <p class="project-error">{why}</p>
+                {streets_offer(vm, &id, &next)}
+            }),
+            Streets::Getting | Streets::Settled => None,
+        }}
+    }
+}
+
+/// The button that does what can be done about streets that could not be had, named by its words and the project's name.
+fn streets_offer(vm: Vm, id: &str, next: &Next) -> Option<impl IntoView + use<>> {
+    let (what, label): (_, &'static str) = match next {
+        Next::Retry => ("retry", "project-streets-retry"),
+        Next::UseCurrent(_) => ("current", "project-streets-current"),
+        Next::Never => return None,
+    };
+    let (button, name, id) = (part(what, id), part("name", id), id.to_string());
+    let retry = *next == Next::Retry;
+    Some(view! {
+        <button
+            type="button"
+            class="btn btn--outline project-streets-offer"
+            id=button.clone()
+            aria-labelledby=format!("{button} {name}")
+            on:click=move |_| vm.with_value(|v| if retry { v.get_streets(&id) } else { v.use_current(&id) })
+        >
+            {move || word(vm, label)}
+        </button>
+    })
+}
+
 /// One project: its name, which opens it, its area and when it changed, and what can be done to it.
 fn row_view(vm: Vm, row: Row) -> impl IntoView {
     let (name_id, area_id) = (part("name", &row.id), part("area", &row.id));
@@ -178,6 +219,7 @@ fn row_view(vm: Vm, row: Row) -> impl IntoView {
                 <span id=area_id>{row.area_label.clone()}</span>
                 {(!row.changed.is_empty()).then(|| view! { <span class="project-changed">{row.changed.clone()}</span> })}
             </p>
+            {streets_view(vm, row.id.clone())}
             </div>
             <div class="record__actions">
                 <a

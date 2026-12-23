@@ -13,7 +13,8 @@ use leptos::prelude::*;
 
 use crate::city::store::CityStore;
 use crate::place::area::Area;
-use crate::place::loader::{self, Loader, Next, Problem};
+pub use crate::place::loader::Next;
+use crate::place::loader::{self, Loader, Problem};
 use crate::project::model::{Project, Refused};
 use crate::project::store::{self, ProjectStore};
 use crate::shared::i18n::{Args, I18n};

@@ -5,7 +5,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 
 import { chooseProvider, loginAs, newAccount, requireServer, unique } from "./account-helpers";
-import { anotherBrowser, expect, live, openStreet, placesOnMap, serveWorld, test } from "./fixtures";
+import { anotherBrowser, createProject, expect, live, openStreet, placesOnMap, serveWorld, test } from "./fixtures";
 
 test.beforeEach(async ({ request }) => requireServer(request));
 
@@ -336,15 +336,6 @@ async function signInAtHome(page: Page, context: BrowserContext, baseURL: string
   await expect(page.locator("#session-btn-label")).toHaveText("Ada");
   await page.goto("/");
   await expect(page.locator("#projects-heading")).toBeVisible();
-}
-
-/** Makes a project from the home page and gives its id. */
-async function createProject(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByLabel("Project name").fill(name);
-  await page.getByRole("button", { name: "Create project" }).click();
-  const href = await page.getByRole("link", { name, exact: true }).getAttribute("href");
-  return new URL(href!, "http://x/").searchParams.get("project")!;
 }
 
 /** Opens street `n` of project `id` by the address its map gives it, which names the project. */

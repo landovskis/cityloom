@@ -10,7 +10,7 @@ use leptos::prelude::*;
 use crate::place::area::{Area, Metro, default_metro, metro_of};
 use crate::place::gazetteer::{Found, Gazetteer, PLACES_URL};
 use crate::project::getting::Getter;
-pub use crate::project::getting::Streets;
+pub use crate::project::getting::{Next, Streets};
 use crate::project::migrate::move_legacy_work;
 use crate::project::model::{Ending, NoLinks, Project, ProjectLinks, clean_name};
 use crate::project::store::{ProjectStore, last_changed};

@@ -3,6 +3,7 @@ import type { Page } from "@playwright/test";
 import {
   addFromMenu,
   chooseCell,
+  createProject,
   expect,
   openJunction,
   openStreet,
@@ -312,9 +313,7 @@ test.describe("each project's profile", () => {
 
   /** Makes a project from the home page and opens one of its streets; gives the street's address. */
   async function newProjectStreet(page: Page, name: string) {
-    await page.goto("/");
-    await page.getByLabel("Project name").fill(name);
-    await page.getByRole("button", { name: "Create project" }).click();
+    await createProject(page, name);
     await page.getByRole("link", { name, exact: true }).click();
     return openStreetIn(page, new URL(page.url()).searchParams.get("project")!);
   }

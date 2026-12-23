@@ -1,8 +1,19 @@
 import { readFileSync } from "node:fs";
 
-import type { Browser, Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import type { Browser, Locator, Page, Route } from "@playwright/test";
 
-import { PLATEAU_TILE, expect, live, openStreet, placesOnMap, serveWorld, test } from "./fixtures";
+import {
+  PLATEAU_TILE,
+  createProject,
+  expect,
+  forgive,
+  live,
+  openStreet,
+  placesOnMap,
+  serveWorld,
+  test,
+} from "./fixtures";
 
 // The home page is the list of the person's projects: made, opened, renamed and deleted there. The work kept from
 // before projects becomes the first project. Every test's own context already has that first project (fixtures.ts);
@@ -40,6 +51,17 @@ async function freshBrowser(browser: Browser, baseURL: string, seed: Record<stri
 
 const rows = (page: Page) => page.locator("li.record");
 
+const placeField = (page: Page) => page.getByRole("combobox", { name: "Town or city" });
+
+/** The Plateau's tile, its frame moved so that what surrounds Montréal's starting place surrounds `at`. */
+function plateauTileAt(at: { lat: number; lon: number }) {
+  const tile = JSON.parse(readFileSync(PLATEAU_TILE, "utf8"));
+  const [north, east] = [at.lat - 45.5261, at.lon - -73.5978];
+  for (const side of ["south", "north"]) tile.frame[side] += north;
+  for (const side of ["west", "east"]) tile.frame[side] += east;
+  return tile;
+}
+
 /** The list is drawn once the page's module has run. */
 const listed = (page: Page) => expect(page.locator("#projects-heading")).toBeVisible();
 
@@ -56,16 +78,22 @@ test.describe("the list of projects", () => {
         "You have no projects yet. Name your first one below to start.",
       );
       await expect(rows(page)).toHaveCount(0);
-      // The metropolitan area is chosen in the form: Montréal, the first, is chosen already.
-      await expect(page.getByLabel("Metropolitan area")).toHaveValue("montreal");
-
       // An empty name is refused, and the field says why.
       await page.getByRole("button", { name: "Create project" }).click();
       await expect(page.locator("#project-name-error")).toHaveText("Give the project a name.");
       await expect(page.locator("#project-name")).toHaveAttribute("aria-invalid", "true");
       await expect(page.locator("#project-name")).toBeFocused();
 
+      // A name alone is not enough: the town or city is chosen too.
       await page.getByLabel("Project name").fill("Plateau study");
+      await page.keyboard.press("Enter");
+      await expect(page.locator("#project-place-error")).toHaveText("Choose a place from the list.");
+      await expect(placeField(page)).toBeFocused();
+      await expect(rows(page)).toHaveCount(0);
+      // Before anything is typed the pre-built cities are offered: the first, Montréal.
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await expect(placeField(page)).toHaveValue("Montréal");
       await page.keyboard.press("Enter");
       await expect(rows(page)).toHaveCount(1);
       await expect(page.locator(".empty-state")).toHaveCount(0);
@@ -89,34 +117,21 @@ test.describe("the list of projects", () => {
     },
   );
 
-  test("a project is made in the metropolitan area chosen, which its row shows and nothing changes", async ({
-    page,
-  }) => {
-    await page.goto("/");
-    await listed(page);
-    const choice = page.getByLabel("Metropolitan area");
-    await expect(choice).toHaveJSProperty("tagName", "SELECT");
-    await expect(choice).toHaveAccessibleDescription(
-      "The metropolitan area cannot be changed once the project is created.",
-    );
-    await expect(choice.locator("option")).toHaveText(["Montréal", "Toronto", "Vancouver"]);
-    await choice.selectOption("montreal");
-    await page.getByLabel("Project name").fill("Mile End study");
-    await page.getByRole("button", { name: "Create project" }).click();
+  test("a project is made in the city chosen, which its row shows and nothing changes", async ({ page }) => {
+    const id = await createProject(page, "Mile End study", "Montréal");
     const row = page.getByRole("listitem", { name: "Mile End study Montréal" });
     await expect(row).toBeVisible();
-    await expect(row.locator(".record__detail")).toContainText("Metropolitan area Montréal");
-    // Nothing in the row, nor in its rename form, chooses a metropolitan area: it is fixed.
+    await expect(row.locator(".record__detail")).toContainText("Town or city Montréal");
+    // Nothing in the row, nor in its rename form, chooses a place: it is fixed.
     await page.getByRole("button", { name: "Rename Mile End study" }).click();
     await expect(row.locator("select, input:not(#project-rename-field)")).toHaveCount(0);
-    await expect(page.locator("#projects-slot select")).toHaveCount(1);
+    await expect(page.getByRole("combobox", { name: "Town or city" })).toHaveCount(1);
     await page.keyboard.press("Escape");
 
     // Its map opens on Montréal's starting place, from the metro tiles.
     await page.getByRole("link", { name: "Mile End study", exact: true }).click();
     await expect(page).toHaveURL(/\/map\.html\?project=p-[0-9a-f]{12}$/);
     await expect(page.locator("#title-block")).toContainText("Plateau Mont-Royal");
-    const id = new URL(page.url()).searchParams.get("project")!;
     const area = await page.evaluate(
       (id) =>
         JSON.parse(localStorage.getItem("cityloom-projects")!).projects.find((p: { id: string }) => p.id === id).area,
@@ -126,12 +141,8 @@ test.describe("the list of projects", () => {
   });
 
   test("a project made in Toronto opens its map on Toronto's own tiles", async ({ page }) => {
-    // The Plateau's tile, its frame moved so that what surrounds Montréal's starting place surrounds Toronto's.
     const start = { lat: 43.6547, lon: -79.4005 };
-    const tile = JSON.parse(readFileSync(PLATEAU_TILE, "utf8"));
-    const [north, east] = [start.lat - 45.5261, start.lon - -73.5978];
-    for (const side of ["south", "north"]) tile.frame[side] += north;
-    for (const side of ["west", "east"]) tile.frame[side] += east;
+    const tile = plateauTileAt(start);
     await page.route("**/data/metro-toronto/index.json", (route) =>
       route.fulfill({
         json: { lon0: start.lon - 0.01, lat0: start.lat - 0.01, dlon: 0.025, dlat: 0.018, tiles: ["0_0"] },
@@ -141,16 +152,12 @@ test.describe("the list of projects", () => {
     const asked: string[] = [];
     page.on("request", (r) => {
       const path = new URL(r.url()).pathname;
-      if (path.startsWith("/data/")) asked.push(path);
+      if (path.startsWith("/data/metro")) asked.push(path);
     });
 
-    await page.goto("/");
-    await listed(page);
-    await page.getByLabel("Metropolitan area").selectOption("toronto");
-    await page.getByLabel("Project name").fill("Kensington study");
-    await page.getByRole("button", { name: "Create project" }).click();
+    await createProject(page, "Kensington study", "Toronto");
     const row = page.getByRole("listitem", { name: "Kensington study Toronto" });
-    await expect(row.locator(".record__detail")).toContainText("Metropolitan area Toronto");
+    await expect(row.locator(".record__detail")).toContainText("Town or city Toronto");
     await page.getByRole("link", { name: "Kensington study", exact: true }).click();
     await expect(page.locator("#title-block")).toContainText("Kensington Market");
     expect((await placesOnMap(page)).streets.length).toBeGreaterThan(0);
@@ -159,25 +166,10 @@ test.describe("the list of projects", () => {
     expect(new Set(others)).toEqual(new Set(["/data/metro-toronto/index.json", "/data/metro-toronto/0_0.json"]));
   });
 
-  test("the choice of metropolitan area is labelled in French too", async ({ page }) => {
-    await page.goto("/");
-    await listed(page);
-    await page.locator("#account-btn").click();
-    await page.locator('[data-lang="fr-CA"]').click();
-    const choice = page.getByLabel("Région métropolitaine");
-    await expect(choice).toHaveValue("montreal");
-    await expect(choice).toHaveAccessibleDescription(
-      "La région métropolitaine ne peut plus être changée une fois le projet créé.",
-    );
-    await expect(choice.locator("option")).toHaveText(["Montréal", "Toronto", "Vancouver"]);
-    await expect(page.getByRole("listitem", { name: "First project Montréal" })).toBeVisible();
-  });
-
   test("renames a project and deletes one only once asked, and says so", async ({ page }) => {
     await page.goto("/");
     await listed(page);
-    await page.getByLabel("Project name").fill("Verdun");
-    await page.getByRole("button", { name: "Create project" }).click();
+    await createProject(page, "Verdun");
     await expect(rows(page)).toHaveCount(2);
 
     await page.getByRole("button", { name: "Rename Verdun" }).click();
@@ -292,6 +284,8 @@ test.describe("the list of projects", () => {
     await expect(page.getByRole("link", { name: "Premier projet", exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "Renommer Premier projet" })).toBeVisible();
     await page.getByLabel("Nom du projet").fill("Mile End");
+    await page.getByRole("combobox", { name: "Ville ou village" }).fill("Montréal");
+    await page.getByRole("option", { name: "Montréal", exact: true }).click();
     await page.getByRole("button", { name: "Créer le projet" }).click();
     await expect(rows(page)).toHaveCount(2);
     await expect(page.locator(".record", { hasText: "Mile End" }).locator(".project-changed")).toHaveText(
@@ -362,6 +356,304 @@ test.describe("the list of projects", () => {
     await page.goto("/");
     await listed(page);
     await page.getByRole("button", { name: "Delete First project" }).click();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+});
+
+// A project in a town of the server's list: its streets are asked of `/api/area`, and the person sees the wait in its
+// row. The list and the streets are stubbed; the town is Rimouski, far from every pre-built city.
+test.describe("a project in any town", () => {
+  const RIMOUSKI = { lat: 48.4489, lon: -68.524 };
+  const DATE = "2026-04-23";
+  const NEWER = "2026-10-01";
+  const IMPORTER = /IMPORTER_VERSION: u32 = (\d+);/.exec(
+    readFileSync(new URL("../../../crates/cityloom_model/src/importer.rs", import.meta.url), "utf8"),
+  )![1];
+
+  /** Serves the list of places, and holds each request of streets until the test answers it. */
+  async function town(page: Page) {
+    await page.route("**/data/places.json", (route) =>
+      route.fulfill({
+        json: {
+          data: DATE,
+          places: [
+            { name: "Rimouski", kind: "city", ...RIMOUSKI },
+            { name: "Rimouski-Est", kind: "village", lat: 48.47, lon: -68.49, near: "Rimouski" },
+          ],
+        },
+      }),
+    );
+    const held: Route[] = [];
+    await page.route("**/api/area", (route) => {
+      held.push(route);
+    });
+    return {
+      /** The oldest request of streets not yet answered, once there is one. */
+      async request() {
+        await expect.poll(() => held.length).toBeGreaterThan(0);
+        return held.shift()!;
+      },
+      unanswered: () => held.length,
+    };
+  }
+
+  const streets = (route: Route, date = DATE) =>
+    route.fulfill({ headers: { "area-checksum": `${date}+i${IMPORTER}` }, json: plateauTileAt(RIMOUSKI) });
+
+  /** By the keyboard, from the name field: names the project, chooses Rimouski and creates it. */
+  async function createByKeyboard(page: Page, name: string) {
+    await page.getByLabel("Project name").focus();
+    await page.keyboard.type(name);
+    await page.keyboard.press("Tab");
+    await expect(placeField(page)).toBeFocused();
+    await page.keyboard.type("rimou");
+    await expect(page.getByRole("option")).toHaveCount(2);
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(placeField(page)).toHaveValue("Rimouski");
+    await expect(rows(page)).toHaveCount(1);
+    await page.keyboard.press("Enter");
+  }
+
+  const rowOf = (page: Page, name: string) => page.getByRole("listitem", { name: `${name} Rimouski` });
+  const statusOf = (row: Locator) => row.getByRole("status");
+  const GETTING = "Getting the streets… You can leave this page.";
+
+  test("by the keyboard alone: choose it, wait, and its map opens on its streets", async ({ page }) => {
+    const server = await town(page);
+    const metro: string[] = [];
+    page.on("request", (r) => {
+      const path = new URL(r.url()).pathname;
+      if (path.startsWith("/data/metro")) metro.push(path);
+    });
+    await page.goto("/");
+    await listed(page);
+    await createByKeyboard(page, "Fleuve");
+    const row = rowOf(page, "Fleuve");
+    await expect(statusOf(row)).toHaveText(GETTING);
+    await expect(live(page)).toHaveText("Project Fleuve created.");
+    const status = await statusOf(row).elementHandle();
+    const request = await server.request();
+    expect(request.request().postDataJSON()).toEqual({ lat: RIMOUSKI.lat, lon: RIMOUSKI.lon, data: DATE });
+    await streets(request);
+    await expect(live(page)).toHaveText("The map of Fleuve is ready.");
+    await expect(statusOf(row)).toHaveText("");
+    expect(await status!.evaluate((el) => el.isConnected), "one status node for the row's life").toBe(true);
+
+    await page.getByRole("link", { name: "Fleuve", exact: true }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/map\.html\?project=p-[0-9a-f]{12}$/);
+    await expect(page.locator("#title-block")).toContainText("Rimouski");
+    expect((await placesOnMap(page)).streets.length).toBeGreaterThan(0);
+    expect(server.unanswered(), "the streets are kept: not asked again").toBe(0);
+    // Every page preloads Montréal's index, before it knows its project's place; no tile is fetched.
+    expect(metro.filter((path) => path !== "/data/metro/index.json")).toEqual([]);
+  });
+
+  test("a refusal says why in the row, and Try again asks again", async ({ page, errors }) => {
+    const server = await town(page);
+    await page.goto("/");
+    await listed(page);
+    await createByKeyboard(page, "Fleuve");
+    const row = rowOf(page, "Fleuve");
+    await (await server.request()).fulfill({ status: 503, json: { error: "busy" } });
+    const busy = "Many towns are being fetched right now. Try again in a moment.";
+    await expect(row.locator(".project-error")).toHaveText(busy);
+    await expect(live(page)).toHaveText(`Fleuve: ${busy}`);
+    await expect(statusOf(row)).toHaveText("");
+
+    await row.getByRole("button", { name: "Try again Fleuve" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("link", { name: "Fleuve", exact: true })).toBeFocused();
+    await expect(statusOf(row)).toHaveText(GETTING);
+    await expect(row.getByRole("button", { name: "Try again Fleuve" })).toHaveCount(0);
+    await streets(await server.request());
+    await expect(live(page)).toHaveText("The map of Fleuve is ready.");
+    await expect(row.locator(".project-error")).toHaveCount(0);
+    forgive(errors, /503/);
+  });
+
+  test("leaving during the wait, and coming back, asks again and finishes", async ({ page }) => {
+    const server = await town(page);
+    await page.goto("/");
+    await listed(page);
+    await createByKeyboard(page, "Fleuve");
+    await expect(statusOf(rowOf(page, "Fleuve"))).toHaveText(GETTING);
+    await server.request();
+    await page.goto("/about.html");
+    await page.goto("/");
+    await listed(page);
+    await expect(statusOf(rowOf(page, "Fleuve"))).toHaveText(GETTING);
+    await streets(await server.request());
+    await expect(statusOf(rowOf(page, "Fleuve"))).toHaveText("");
+    await expect(live(page)).toHaveText("The map of Fleuve is ready.");
+  });
+
+  test("data gone meanwhile offers the current streets, and takes their date", async ({ page, errors }) => {
+    const server = await town(page);
+    await page.goto("/");
+    await listed(page);
+    await createByKeyboard(page, "Fleuve");
+    const row = rowOf(page, "Fleuve");
+    await (await server.request()).fulfill({ status: 410, json: { error: "data-gone", current: NEWER } });
+    await expect(row.locator(".project-error")).toHaveText(
+      "The map data was updated before this project's streets were fetched.",
+    );
+    await row.getByRole("button", { name: "Use the current streets Fleuve" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByRole("link", { name: "Fleuve", exact: true })).toBeFocused();
+    await expect(statusOf(row)).toHaveText(GETTING);
+    const again = await server.request();
+    expect(again.request().postDataJSON().data).toBe(NEWER);
+    await streets(again, NEWER);
+    await expect(live(page)).toHaveText("The map of Fleuve is ready.");
+    forgive(errors, /410/);
+  });
+
+  test("a town elsewhere is not covered yet", async ({ page }) => {
+    await town(page);
+    await page.goto("/");
+    await listed(page);
+    await page.getByLabel("Project name").fill("Acadie");
+    await placeField(page).fill("Moncton");
+    await expect(page.locator(".combo-status")).toHaveText(
+      "No place matches. Places outside Quebec, Toronto and Vancouver are not covered yet.",
+    );
+    await expect(placeField(page)).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#project-place-error")).toHaveText("Choose a place from the list.");
+    await expect(rows(page)).toHaveCount(1);
+  });
+
+  test("the same form and row in French", async ({ page }) => {
+    const server = await town(page);
+    await page.goto("/");
+    await listed(page);
+    await page.locator("#account-btn").click();
+    await page.locator('[data-lang="fr-CA"]').click();
+    await page.getByLabel("Nom du projet").fill("Fleuve");
+    const field = page.getByRole("combobox", { name: "Ville ou village" });
+    await expect(field).toHaveAccessibleDescription(
+      "N’importe quel lieu nommé au Québec, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.",
+    );
+    await field.fill("rimou");
+    await expect(page.locator(".combo-status")).toHaveText("2 lieux correspondent, 2 affichés");
+    await page.getByRole("option", { name: "Rimouski, Ville", exact: true }).click();
+    await page.getByRole("button", { name: "Créer le projet" }).click();
+    const row = page.getByRole("listitem", { name: "Fleuve Rimouski" });
+    await expect(statusOf(row)).toHaveText("Chargement des rues… Vous pouvez quitter cette page.");
+    await streets(await server.request());
+    await expect(live(page)).toHaveText("La carte du projet Fleuve est prête.");
+  });
+
+  // One Enter picks and does not submit, a held Enter does nothing, and Enter with nothing active submits.
+  test("Enter picks, a held Enter does not submit, and the next one does", async ({ page }) => {
+    await town(page);
+    await page.goto("/");
+    await listed(page);
+    await page.getByLabel("Project name").fill("Fleuve");
+    await placeField(page).fill("rimou");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.down("Enter");
+    await page.keyboard.down("Enter"); // a repeat
+    await page.keyboard.down("Enter");
+    await page.keyboard.up("Enter");
+    await expect(placeField(page)).toHaveValue("Rimouski");
+    await expect(placeField(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(page.locator("#project-name")).toHaveValue("Fleuve");
+    await page.keyboard.press("Enter");
+    await expect(rows(page)).toHaveCount(2);
+    await expect(placeField(page)).toHaveValue("");
+  });
+
+  test("the list takes the pointer, and Tab and Escape close it", async ({ page }) => {
+    await town(page);
+    await page.goto("/");
+    await listed(page);
+    const list = page.locator("#project-place-list");
+    await placeField(page).fill("rimou");
+    await expect(list).toBeVisible();
+    // A press on the list itself (its padding, as on its scrollbar) leaves it open, the focus in the field.
+    const box = (await list.boundingBox())!;
+    await page.mouse.click(box.x + box.width - 3, box.y + box.height / 2);
+    await expect(list).toBeVisible();
+    await expect(placeField(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+    await expect(placeField(page)).toHaveValue("rimou");
+    await page.keyboard.press("Escape");
+    await expect(placeField(page)).toHaveValue("");
+
+    await placeField(page).fill("rimou");
+    await page.keyboard.press("Tab");
+    await expect(list).toBeHidden();
+    await expect(page.getByRole("button", { name: "Create project" })).toBeFocused();
+
+    await placeField(page).click();
+    await page.getByRole("option", { name: "Rimouski-Est, Village, near Rimouski", exact: true }).click();
+    await expect(placeField(page)).toHaveValue("Rimouski-Est");
+    await expect(list).toBeHidden();
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`the open list and a failed row have no axe violations in ${scheme}`, async ({ page, errors }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      const server = await town(page);
+      await page.goto("/");
+      await listed(page);
+      const scan = async () => {
+        const found = await new AxeBuilder({ page })
+          .include("#projects-slot")
+          .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+          .analyze();
+        expect(found.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual(
+          [],
+        );
+      };
+      await createByKeyboard(page, "Fleuve");
+      await (await server.request()).fulfill({ status: 503, json: { error: "busy" } });
+      await expect(rowOf(page, "Fleuve").getByRole("button", { name: "Try again Fleuve" })).toBeVisible();
+      await scan();
+      await placeField(page).fill("rimou");
+      await page.keyboard.press("ArrowDown");
+      await expect(page.locator("#project-place-list")).toBeVisible();
+      await scan();
+      forgive(errors, /503/);
+    });
+  }
+
+  test("on a phone, the list is within the page and the active option is scrolled into view", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 500 });
+    await page.route("**/data/places.json", (route) =>
+      route.fulfill({
+        json: {
+          data: DATE,
+          places: Array.from({ length: 8 }, (_, i) => ({
+            name: `Saint-Exemple-de-la-Longue-Appellation-${i + 1}`,
+            kind: "municipality",
+            ...RIMOUSKI,
+            near: "Saint-Germain-de-Kamouraska",
+          })),
+        },
+      }),
+    );
+    await page.goto("/");
+    await listed(page);
+    await placeField(page).fill("saint");
+    await expect(page.getByRole("option")).toHaveCount(8);
+    for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
+    const last = page.getByRole("option").last();
+    await expect(last).toHaveAttribute("aria-selected", "true");
+    await expect(last).toBeInViewport({ ratio: 1 });
+    const inList = await last.evaluate((el) => {
+      const list = el.parentElement!.getBoundingClientRect();
+      const option = el.getBoundingClientRect();
+      return { above: option.top - list.top, below: list.bottom - option.bottom };
+    });
+    expect(inList.above).toBeGreaterThanOrEqual(0);
+    expect(inList.below).toBeGreaterThanOrEqual(0);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
   });

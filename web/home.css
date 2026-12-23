@@ -60,6 +60,14 @@ body.home {
 .project-area-label {
   font-weight: 600;
 }
+/* Where the streets of a project's place stand (the status is there, empty, when there is nothing to say). */
+.project-streets-status {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.project-streets-offer {
+  margin-top: 8px;
+}
 /* The date takes the next line. */
 .project-changed {
   flex-basis: 100%;
