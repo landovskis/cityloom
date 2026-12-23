@@ -11,24 +11,28 @@ pub fn svg(figure: &Figure, label: &str) -> String {
         format!("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 {} {}\" role=\"img\" aria-label=\"{}\">", figure.width, figure.height, escaped(label));
     for item in &figure.items {
         // writing to a String cannot fail
-        let _ = match item {
-            Item::Poly { pts, fill, stroke } => {
-                let _ = write!(out, "<polygon points=\"{}\" fill=\"{}\"", points(pts), hex(*fill));
-                match stroke {
-                    Some((color, width)) => write!(out, " stroke=\"{}\" stroke-width=\"{width}\"/>", hex(*color)),
-                    None => write!(out, "/>"),
-                }
-            }
-            Item::Line { pts, color, width } => {
-                write!(out, "<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{width}\"/>", points(pts), hex(*color))
-            }
-            Item::Text { at: (x, y), size, color, text } => {
-                write!(out, "<text x=\"{x}\" y=\"{y}\" font-size=\"{size}\" font-family=\"sans-serif\" fill=\"{}\">{}</text>", hex(*color), escaped(text))
-            }
-        };
+        let _ = write_item(&mut out, item);
     }
     out.push_str("</svg>");
     out
+}
+
+fn write_item(out: &mut String, item: &Item) -> std::fmt::Result {
+    match item {
+        Item::Poly { pts, fill, stroke } => {
+            write!(out, "<polygon points=\"{}\" fill=\"{}\"", points(pts), hex(*fill))?;
+            if let Some((color, width)) = stroke {
+                write!(out, " stroke=\"{}\" stroke-width=\"{width}\"", hex(*color))?;
+            }
+            write!(out, "/>")
+        }
+        Item::Line { pts, color, width } => {
+            write!(out, "<polyline points=\"{}\" fill=\"none\" stroke=\"{}\" stroke-width=\"{width}\"/>", points(pts), hex(*color))
+        }
+        Item::Text { at: (x, y), size, color, text } => {
+            write!(out, "<text x=\"{x}\" y=\"{y}\" font-size=\"{size}\" font-family=\"sans-serif\" fill=\"{}\">{}</text>", hex(*color), escaped(text))
+        }
+    }
 }
 
 fn points(pts: &[(f32, f32)]) -> String {

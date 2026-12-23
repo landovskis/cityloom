@@ -70,7 +70,6 @@ pub trait Downloads {
     fn save(&self, name: &str, mime: &str, bytes: Vec<u8>) -> Result<(), String>;
 }
 
-/// Opens another page of the site.
 /// The window the page is shown on, for what fills the screen (a presentation).
 pub trait Screen {
     /// Asks for the page to fill the screen. It must be called from a person's press; a refusal is silent, and the page
@@ -82,6 +81,7 @@ pub trait Screen {
     fn listen_left(&self, on: Box<dyn Fn()>);
 }
 
+/// Opens another page of the site.
 pub trait Navigator {
     fn go(&self, href: &str);
     /// Goes to `href` in place of this page, so going back does not come here again (a page that cannot open).

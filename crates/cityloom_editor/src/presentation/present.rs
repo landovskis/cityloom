@@ -233,11 +233,15 @@ impl PresentVm {
         let name = self.scenario()?;
         let has = match place {
             Place::Street(uid) => self.city.street_key(uid).is_some_and(|key| self.city.has_scenario(&key, &name)),
-            Place::Junction(uid) => {
-                self.city.junction_scenario_named(uid, &name).is_some_and(|id| self.city.junction_editor_in(uid, self.region, Some(id)).is_some())
-            }
+            Place::Junction(uid) => self.junction_scenario(uid).is_some(),
         };
         has.then_some(name)
+    }
+
+    /// The junction's scenario of the chosen name, where it has one whose design can be drawn.
+    fn junction_scenario(&self, uid: u32) -> Option<u32> {
+        let id = self.city.junction_scenario_named(uid, &self.scenario()?)?;
+        self.city.junction_editor_in(uid, self.region, Some(id)).map(|_| id)
     }
 
     /// Whether the presentation was started with a press; tracked.
@@ -314,8 +318,7 @@ impl PresentVm {
 
     fn junction_drawing(&self, uid: u32) -> Option<JunctionDrawing> {
         let before = self.city.junction_editor_today(uid, self.region)?.view();
-        let scenario = self.scenario_at(Place::Junction(uid)).and_then(|name| self.city.junction_scenario_named(uid, &name));
-        let after = self.city.junction_editor_in(uid, self.region, scenario)?.view();
+        let after = self.city.junction_editor_in(uid, self.region, self.junction_scenario(uid))?.view();
         // the present page has no choice of units: metres, as a page starts
         let (before_figure, after_figure) = figure::figures(&before, &after, &self.i18n, Units::default(), FIGURE_W, FIGURE_H);
         Some(JunctionDrawing {

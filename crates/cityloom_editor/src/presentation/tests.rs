@@ -1955,3 +1955,38 @@ fn a_figure_is_written_with_its_words_escaped() {
          <text x=\"1\" y=\"2\" font-size=\"3\" font-family=\"sans-serif\" fill=\"#000000\">&lt;script&gt;&quot;&amp;&#39;</text></svg>"
     );
 }
+
+#[test]
+fn a_place_step_says_its_own_words_else_the_places_name_in_the_documents_language() {
+    let t = test_ports_full();
+    let (city, streets, _) = presented_city(&t);
+    keep_presented(&t, &[&streets[0], &streets[1]]);
+    PresentationStore::new(t.ports.storage.clone())
+        .change_in(Locale::En, |p| {
+            p.set_after(Some("wIDER"))?;
+            p.set_step_title(0, "The corner")?;
+            p.set_step_line(0, "Make it safe.")
+        })
+        .unwrap();
+    let name = city.place_name(&streets[1]).unwrap();
+    let vm = PresentVm::new(t.ports.clone(), crate::i18n_for(Locale::FrCa), city, 0, projection(), None, BACK.to_string());
+    vm.start();
+    assert_eq!((vm.heading().as_str(), vm.line().as_str()), ("The corner", "Make it safe."));
+    assert_eq!(words(&vm, &vm.after_label()), "Wider", "as the city spells it");
+    vm.go(Go::Next);
+    assert_eq!((vm.heading(), vm.line()), (words(&vm, &name), String::new()));
+    assert_eq!(words(&vm, &vm.after_label()), "L’aménagement actuel");
+    vm.go(Go::Last);
+    assert_eq!(vm.heading(), "Notre demande");
+}
+
+#[test]
+fn next_on_the_title_after_the_start_only_moves() {
+    let (vm, t) = presenting();
+    vm.start();
+    vm.go(Go::First);
+    t.screen.take();
+    vm.go(Go::Next);
+    assert_eq!(vm.at(), 1);
+    assert!(t.screen.take().is_empty());
+}
