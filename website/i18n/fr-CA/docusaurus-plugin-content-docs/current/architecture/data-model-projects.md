@@ -122,7 +122,8 @@ Les photos d’une présentation sont trop volumineuses pour `localStorage`. Ell
 navigateur, par le port `PhotoStore` (`shared/ports.rs`; son côté navigateur est `shared/platform.rs`) : base
 `cityloom`, version 1, magasin d’objets `photos`. Chaque valeur est `{id, alt, mime, bytes}`, une image JPEG d’au plus
 300 Ko avec sa description. Sa clé est `<projet>:<id de la photo>`, sous `first:` pour le premier projet et sous
-`<id de la copie>:` pour une copie d’un aménagement partagé. La présentation ne nomme ses photos que par leur id.
+`<id de la copie>:` pour une copie d’un aménagement partagé. La présentation ne nomme ses photos que par leur id. Le navigateur réencode l’image choisie, ce qui supprime ses données
+EXIF, dont le lieu.
 
 Une photo est retirée de ce magasin :
 

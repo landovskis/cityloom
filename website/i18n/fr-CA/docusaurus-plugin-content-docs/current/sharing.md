@@ -29,6 +29,8 @@ Sur la page d’accueil, choisissez **Partager** dans la rangée d’un projet. 
   n’est jamais refusé à cause de ses photos : quand certaines ne tiennent pas, ou ne sont pas
   sur votre appareil, la page dit combien ne sont pas dans le lien. Dans la copie partagée, une telle photo est dite
   « non transmise par ce lien ».
+- Une photo est réencodée dans votre navigateur au moment de l’ajout, ce qui supprime ses données EXIF, dont le lieu
+  de la prise de vue. Ce que l’image montre demeure.
 
 ## Ouvrir un lien
 

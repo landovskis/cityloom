@@ -117,7 +117,8 @@ A presentation's photos are too large for `localStorage`. They are kept in the b
 `PhotoStore` port (`shared/ports.rs`; its browser side is `shared/platform.rs`): database `cityloom`, version 1, object
 store `photos`. Each value is `{id, alt, mime, bytes}`, a JPEG of at most 300 KB with its description. Its key is
 `<project>:<photo id>`, the first project's under `first:`, and a copy of a shared design's under `<copy id>:`. The
-presentation names its photos by id only.
+presentation names its photos by id only. The browser re-encodes a chosen picture, which drops its EXIF data, the
+location included.
 
 A photo is removed from this store:
 

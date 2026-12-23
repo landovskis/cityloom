@@ -25,6 +25,8 @@ shows; choose **Create a share link**.
 - The presentation's photos go into the link in the order of its places, each whole, while the copy stays within 1 MB.
   That is usually about three photos, fewer where the pictures are detailed. A link is never refused because of its
   photos: when some do not fit, or are not on your device, the page says how many are not in the link. In the shared copy such a photo reads "not carried by this link".
+- A photo is re-encoded in your browser when you add it, which drops its EXIF data, including where it was taken. What
+  the picture shows stays.
 
 ## Opening a link
 
