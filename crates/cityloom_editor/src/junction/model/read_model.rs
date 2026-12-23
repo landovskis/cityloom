@@ -3825,6 +3825,43 @@ mod tests {
     }
 
     #[test]
+    fn the_back_of_a_ring_corner_is_as_deep_as_the_wider_roadside_or_the_property_lines_corner_farther_out() {
+        let mut j = Junction::new(0);
+        assert!(j.set_control(ROUNDABOUT));
+        let mut arms = layout(j.current(), 0).unwrap().arms;
+        let mut back = |delta: f64, side_a: f64, side_b: f64| {
+            (arms[0].bearing, arms[0].cr, arms[0].pr) = (0.0, 3_000.0, 3_000.0 + side_a);
+            (arms[1].bearing, arms[1].cl, arms[1].pl) = (delta, -3_000.0, -3_000.0 - side_b);
+            ring_back(&arms[0], &arms[1], 12_000.0).expect("a back edge").path
+        };
+        // The deeper roadside sets the radius, whichever street has it, and also beside one with none.
+        for (a, b, radius) in [(2_000.0, 5_000.0, 17_000), (5_000.0, 2_000.0, 17_000), (0.0, 2_000.0, 14_000)] {
+            let path = back(90.0, a, b);
+            assert_eq!((path.len(), &path[1][0], path[1][1].as_f64()), (2, &Value::from("A"), Some(f64::from(radius))), "{a} and {b}");
+            assert_eq!(path[1][2], 0, "a quarter turn is the short way round");
+        }
+        assert_eq!(back(250.0, 2_000.0, 2_000.0)[1][2], 1, "with no street for most of the ring, the arc is the long way round");
+        // At 60 degrees, lines 10 m off their axes meet 10 / sin 30 = 20 m out: past 12 + 7 = 19 m, so there is no arc.
+        let path = back(60.0, 7_000.0, 7_000.0);
+        assert_eq!(path.len(), 1);
+        assert!((path[0][1].as_f64().unwrap().hypot(path[0][2].as_f64().unwrap()) - 20_000.0).abs() < 2.0);
+    }
+
+    #[test]
+    fn a_turbos_corner_sidewalks_still_go_back_to_where_the_property_lines_meet() {
+        let s = turbo_state(0, 0);
+        let lay = layout(&s, 0).unwrap();
+        let mut j = Junction::new(0);
+        assert!(j.set_control(ROUNDABOUT) && j.set_turbo(Some(0)));
+        for (c, corner) in lay.corners.iter().zip(&j.view().corners) {
+            let (a, b) = (&lay.arms[c.a], &lay.arms[c.b]);
+            let (t, _) = meet(a.bearing, a.pr, b.bearing, b.pl).unwrap();
+            assert!(corner.wedge.contains(&l(at(a.bearing, a.pr, t))), "corner {}-{}", c.a, c.b);
+            assert!(corner.wedge.iter().all(|cmd| cmd[0] != "A"), "no arc behind it");
+        }
+    }
+
+    #[test]
     fn a_roundabout_has_no_crossing_conflicts() {
         let mut j = Junction::new(0);
         assert!(j.set_control(ROUNDABOUT));
