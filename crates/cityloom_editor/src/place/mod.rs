@@ -2,6 +2,7 @@
 //! tested without a network.
 
 pub mod area;
+pub mod gazetteer;
 pub mod loader;
 pub mod tiles;
 pub mod view;
@@ -10,7 +11,7 @@ use crate::shared::i18n::{I18n, Resources};
 use crate::shared::said::Said;
 use crate::shared::units::Units;
 
-/// Why a place's roads could not be had, in both languages.
+/// What the slice says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// A place's message in words, for a command: nothing is watched. Nothing a place says has a length in it, so the

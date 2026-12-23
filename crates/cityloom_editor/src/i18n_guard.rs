@@ -191,6 +191,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/map/view/svg.rs", include_str!("map/view/svg.rs")),
     ("src/place/mod.rs", include_str!("place/mod.rs")),
     ("src/place/area.rs", include_str!("place/area.rs")),
+    ("src/place/gazetteer.rs", include_str!("place/gazetteer.rs")),
     ("src/place/loader.rs", include_str!("place/loader.rs")),
     ("src/place/tiles.rs", include_str!("place/tiles.rs")),
     ("src/place/view.rs", include_str!("place/view.rs")),

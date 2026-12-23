@@ -389,6 +389,11 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Home page | The metropolitan area cannot be changed once the project is created. (`project-metro-fixed`) | La région métropolitaine ne peut plus être changée une fois le projet créé. |  |
 | Home page | Montréal (a metropolitan area of the catalogue, `place-metro-montreal`) | Montréal | The same in both languages. |
 | Home page | Toronto, Vancouver (metropolitan areas, `place-metro-toronto`, `place-metro-vancouver`) | Toronto, Vancouver | The same in both languages. |
+| Home page | city, town, village, hamlet (what a place of the list is, `place-kind-*`) | `ville`, `petite ville`, `village`, `hameau` | `town` is `petite ville` to tell it from `city`; to confirm. |
+| Home page | neighbourhood (a place of the list) | `quartier` |  |
+| Home page | district (OpenStreetMap's `suburb` and `quarter`, parts of a city larger than a neighbourhood) | `secteur` | Not `banlieue` (a suburb outside a city) nor `arrondissement` (not each is one). To confirm. |
+| Home page | municipality (a place of the list) | `municipalité` |  |
+| Home page | near X (the place a place of the list is near, `place-near`) | `à proximité : X` | X is a place's own name; the colon avoids `près de` and its elision before a vowel. |
 | Home page | Changed (a date) | Modifié le | Dates read `12 novembre 2026`, `1er mars 2026`. |
 | Timeline page | Timeline (the page of a project's milestones) | Chronologie | `Chronologie de Plateau`. |
 | Timeline page | Milestone (a named snapshot of a project's work) | Jalon | `Enregistrer un jalon`; `jalon` is also the project-management word, which is the sense kept. To confirm, see below. |

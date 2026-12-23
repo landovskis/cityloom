@@ -20,3 +20,15 @@ place-roads-loading = Loading the streets…
 place-metro-montreal = Montréal
 place-metro-toronto = Toronto
 place-metro-vancouver = Vancouver
+# A place of the list of places (src/place/gazetteer.rs). `name` is data: it is said as it is.
+place-name = { $name }
+# What it is, and the place it is near.
+place-kind-city = City
+place-kind-town = Town
+place-kind-village = Village
+place-kind-hamlet = Hamlet
+place-kind-neighbourhood = Neighbourhood
+place-kind-suburb = District
+place-kind-quarter = District
+place-kind-municipality = Municipality
+place-near = near { $name }
