@@ -217,6 +217,38 @@ Le script de la page Rue, `web/app.js`, appelle `prepare_city`, puis `open_stree
 Quand la ville n’a pas cette rue, la page va à la `map.html` du projet. La rue est dessinée en SVG par les fonctions de
 rendu pures de `street/view/iso/`, et non par MapLibre.
 
+## Sans connexion
+
+Une présentation peut être préparée pour fonctionner sans réseau (mode présentation, dans le panneau de la carte et à
+l’étape du titre de la page de présentation). Le service worker hors ligne, `web/sw.js`, est servi sans version à la
+racine du site, pour que sa portée soit tout le site. Le code Rust de `presentation/offline.rs` dresse la liste de ce
+qu’il faut conserver : `present.html`, `boot.js`, les fichiers versionnés de la page et les tuiles de routes de la zone.
+
+```mermaid
+sequenceDiagram
+  participant vm as OfflineVm
+  participant sw as sw.js
+  participant server as Serveur
+  participant cache as CacheStorage cityloom-<build>
+  vm->>server: GET l’index des tuiles de la zone
+  vm->>sw: keep (build, files)
+  sw->>server: GET present.html, toujours de cette version ?
+  sw->>server: GET les fichiers
+  sw->>cache: les fichiers, puis la trace du moment
+  sw->>cache: supprime les caches des autres versions
+  sw-->>vm: kept, ou failed
+  vm->>sw: status
+  sw-->>vm: version, fichiers, moment
+```
+
+- Chaque requête passe d’abord par le réseau. Le cache ne répond que lorsque le réseau échoue : le site en ligne reste
+  donc tel qu’il était, et son utilisation n’écrit jamais dans un cache.
+- Les conservations s’exécutent l’une après l’autre. Une conservation qui échoue laisse en place un cache complet plus
+  ancien.
+- Après une nouvelle publication, la version conservée fonctionne toujours sans réseau. En ligne, la page dit qu’elle
+  est périmée, conserve les fichiers de la nouvelle version lorsque l’ancien cache contenait les tuiles de cette
+  présentation, et ne supprime l’ancien cache qu’ensuite.
+
 ## Une modification
 
 Une modification change le modèle aussitôt. Elle est écrite dans le stockage du navigateur un moment plus tard, et

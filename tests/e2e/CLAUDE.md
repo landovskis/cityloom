@@ -24,6 +24,10 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 - `restrictions.spec.ts`: area by clicks and by keyboard (map focused, Enter places a corner at the centre, Shift+Enter closes).
 - Map page: `mapReady(page)` waits for places; MapLibre is a WebGL canvas (`window.cityloomMap`).
 
+## The offline worker
+
+`playwright.config.ts` blocks service workers for every spec: a worker's requests go past `page.route`. `offline.spec.ts` allows them; it routes with `context.route`, which does see them, and unroutes before `setOffline(true)`. Its tests that change the site serve their own copy of `web/` on a free port.
+
 ## Server and account specs
 
 - Run against `cityloom_server --features test-provider`: `playwright.config.ts` starts `target/e2e/cityloom_server`, the copy `scripts/pin-server.sh` makes (a shared target dir cannot swap the binary mid-run), with fixed test keys, `FAKE_PROVIDER=1` and the caller's `DATABASE_URL`.

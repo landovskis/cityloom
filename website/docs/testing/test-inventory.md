@@ -961,10 +961,11 @@ The server delivers the site and the city's data quickly: versioned addresses, c
 
 These specs were written after the commit counted here. Their tests are in no total or table above.
 
-| Test file or spec                      | Tier    | Tests | Feature        |
-| -------------------------------------- | ------- | ----: | -------------- |
-| `tests/e2e/tests/present.spec.ts`      | UI tier |     7 | `presentation` |
-| `tests/e2e/tests/presentation.spec.ts` | UI tier |     5 | `presentation` |
+| Test file or spec                      | Tier     | Tests | Feature        |
+| -------------------------------------- | -------- | ----: | -------------- |
+| `tests/e2e/tests/offline.spec.ts`      | E2E tier |     7 | `presentation` |
+| `tests/e2e/tests/present.spec.ts`      | UI tier  |     7 | `presentation` |
+| `tests/e2e/tests/presentation.spec.ts` | UI tier  |     5 | `presentation` |
 
 ## Unmapped
 

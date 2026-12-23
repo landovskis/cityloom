@@ -212,6 +212,36 @@ The street page's script, `web/app.js`, calls `prepare_city`, then `open_street`
 When the city has no such street, the page goes to the project's `map.html`. The street is drawn as SVG by the pure
 renderers of `street/view/iso/`, not by MapLibre.
 
+## With no connection
+
+A presentation can be made ready to run with no network (presentation mode, on the map's panel and the present page's
+title step). The offline worker, `web/sw.js`, is served unversioned at the site's root, so that its scope is the whole
+site. The Rust in `presentation/offline.rs` lists what to keep: `present.html`, `boot.js`, the page's versioned files and
+the area's road tiles.
+
+```mermaid
+sequenceDiagram
+  participant vm as OfflineVm
+  participant sw as sw.js
+  participant server as Server
+  participant cache as CacheStorage cityloom-<build>
+  vm->>server: GET the tile index of the area
+  vm->>sw: keep (build, files)
+  sw->>server: GET present.html, still of this build?
+  sw->>server: GET the files
+  sw->>cache: the files, then the record of when
+  sw->>cache: delete the other builds' caches
+  sw-->>vm: kept, or failed
+  vm->>sw: status
+  sw-->>vm: build, files, time
+```
+
+- Every request goes to the network first. The cache answers only when the network fails, so the site online is as it
+  was, and using it never writes to a cache.
+- Keeps run one after another. A keep that fails leaves an older complete cache in place.
+- After a new release, the kept build still runs with no network. Online, the page says it is out of date, keeps the new
+  build's files where the old cache held this presentation's tiles, and only then deletes the old cache.
+
 ## An edit
 
 An edit changes the model at once. It is written to the browser's storage a moment later, and sent to the server only

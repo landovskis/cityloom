@@ -41,6 +41,6 @@
     "world"
   ],
   "integration": ["account-server", "share", "sync"],
-  "e2e": ["archive", "delivery", "serve"],
+  "e2e": ["archive", "delivery", "offline", "serve"],
   "archive_also": ["map", "street"]
 }

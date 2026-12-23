@@ -184,6 +184,8 @@ of the gap's issue.
 - The documentation build is not part of the `CI` check.
 - Only Chromium is tested: every Playwright project is Desktop Chrome, and `just setup` installs only Chromium.
 - In CI a failed browser test is retried once, so a flaky test can pass.
+- The offline worker, `web/sw.js`, has no unit tests: only `offline.spec.ts` runs it, in the E2E tier, so after the
+  merge. No test lets the browser stop a worker in the middle of a keep.
 - SonarCloud measures coverage from the host tests only: not the wasm-only code, not the browser tests, and not
   `cityloom_server`, `cityloom_report` or `cityloom_report_pdf`, which `sonar-project.properties` leaves out. Its
   figures are in [Line coverage](coverage-matrix.md#line-coverage). It does not block a merge.
