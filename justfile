@@ -53,14 +53,14 @@ build:
 # Unit tests on the host, and a type-check of the wasm-only code that they do not compile. CI runs the two as separate jobs.
 test: test-host test-wasm
 
-# Unit tests on the host: the whole workspace, or the crates given as `-p <crate>` (presubmit passes the changed ones and what depends on them); the server's test provider is on whenever the server is tested.
+# Unit tests on the host: the whole workspace, or the crates given as `-p <crate>` or `--workspace --exclude <crate>` (CI runs the editor's apart from the others', and presubmit only the changed crates and what depends on them); the server's test provider is on whenever the server is tested.
 test-host *crates:
     #!/usr/bin/env sh
     set -eu
     [ -n "${DATABASE_URL:-}" ] || { echo "DATABASE_URL is not set: the server's tests need a Postgres (run 'just db' and export the URL it prints)" >&2; exit 1; }
     case " {{crates}} " in
         "  ") exec cargo test --workspace --features cityloom_server/test-provider ;;
-        *"-p cityloom_server "*) exec cargo test {{crates}} --features cityloom_server/test-provider ;;
+        *"-p cityloom_server "* | *" --workspace "*) exec cargo test {{crates}} --features cityloom_server/test-provider ;;
         *) exec cargo test {{crates}} ;;
     esac
 
@@ -130,6 +130,10 @@ e2e-integration *args: build server e2e-fixtures
 e2e-archive *args: build server e2e-fixtures
     scripts/e2e-archive.sh {{args}}
 
+# The browser tests this branch's changes need, by CI's own rules (scripts/ci/ci_changes.py), all of them and not only the smoke tests: run it before a pull request. Builds first, takes a free port, and gives the integration tier a database of its own (needs Docker, or `DATABASE_URL`). `--list` only says which.
+verify *args:
+    python3 scripts/ci/verify.py {{args}}
+
 # Everything: unit tests, then the browser tests.
 check: test e2e
 
@@ -157,6 +161,10 @@ sonar-reports:
 prepare *args:
     cargo run --release -q -p citymodel_builder -- prepare {{args}}
 
+# Make a region's list of places and the roads near each, in data/<region>, as its config regions/<region>.toml says (`just places quebec`; needs osmium-tool). A place in a pre-built city's grid (cities/) gets no roads of its own: its tiles hold them. `--extract <path>` reads another file than data/<the extract's name>, which is downloaded if it is not there; `--refresh` downloads a newer one. Runs `citymodel_builder places`; arguments go to it.
+places *args:
+    cargo run --release -q -p citymodel_builder -- places {{args}}
+
 # Pack a city's network tiles, in its folder of web/data, into data/<city>.citymodel (`just pack montreal`; `just prepare` does it as its last step): one tar with a SHA-256 index that the server unpacks at start-up (CITYLOOM_AREAS). Tiles of another grid than the city's are refused. Arguments go to `citymodel_builder pack`; without a city it needs --area, --out, --metro and --source.
 pack *args:
     cargo run --release -q -p citymodel_builder -- pack {{args}}
@@ -168,6 +176,10 @@ importer-snapshot *inputs:
 # Import the files of data/importer-snapshot again and say what differs (roads, lanes, junctions, the keys of the edits); fails when anything does. `--tolerance-m 0.05` allows positions to be farther apart than 1 cm, `--show 20` shows more of each kind.
 importer-check *args:
     cargo run --release -q -p citymodel_builder --example network_parity -- check data/importer-snapshot {{args}}
+
+# Read the lanes of every way of OSM files (XML or PBF, or folders of them) by the importer's own rules and by osm2streets', and say where they differ, in groups; fails when any does. `--show 5` shows fewer groups.
+lanes-check *inputs:
+    cargo run --release -q -p citymodel_builder --example network_parity -- lanes {{ if inputs == "" { "crates/citymodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
 
 # Serve the pages at http://127.0.0.1:8137/ (build first). The server answers range requests, as the map's tiles need.
 serve:
@@ -185,7 +197,7 @@ docs *args:
 docs-build:
     cd website && npm run build
 
-# Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, and `just prepare`'s tiles).
+# Build, then upload the site to Railway (the cityloom project; needs the Railway CLI, logged in, `just prepare`'s tiles and `just places quebec`'s places).
 deploy:
     ./scripts/deploy.sh
 

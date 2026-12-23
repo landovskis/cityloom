@@ -15,6 +15,12 @@ Each model file keeps its tests beside the code, in a `#[cfg(test)] mod tests`: 
 model holds no Leptos and no wording. An edit returns `bool`, and a refusal carries a reason, so a test calls the rule
 and reads what it returns. `cargo test shell::vm` runs one module; a full test name also works.
 
+`crates/cityloom_model/src/street/rules.rs` states rules that hold for every street, such as "a piece nobody edited is
+still as read however its street is turned", and tries each on 256 streets made at random with `proptest`. The streets
+are the same on every run, so a pull request never fails for a street it did not cause.
+`PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_model rules` looks further. A rule that only says that
+doing something twice gives the street back is not enough: a step left out passes it. Say what doing it once must do.
+
 ## View-model tests
 
 A view-model reaches the browser only through the ports, so its tests run natively against fakes of them, in
@@ -38,7 +44,7 @@ markup. They are in each slice's `tests.rs`: `account`, `archive`, `junction/vie
 
 The shared controls' component tests are inline, in `crates/cityloom_ui/src/`: the `mod tests` of `radio.rs`,
 `stepper.rs` and `section.rs`, with that crate's own `testing::html` (`testing.rs`).
-`cargo test -p cityloom_ui` runs them.
+`cargo test -p cityloom_ui@0.1.0` runs them: the design system has a crate of the same name, so cargo needs the version.
 
 ## The wasm32 build check
 
@@ -49,24 +55,24 @@ compile.
 
 ## Server tests
 
-The server's tests are `crates/cityloom_server/tests/`: `api`, `areas`, `auth_flow`, `data_mount`, `db`,
-`no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`, `work_api` and
-`work_db`, with their helpers in `tests/support/mod.rs`.
+The server's tests are `crates/cityloom_server/tests/`: `api`, `area_api`, `area_db`, `areas`, `auth_flow`,
+`data_mount`, `db`, `no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`,
+`work_api` and `work_db`, with their helpers in `tests/support/mod.rs`.
 
 - A test that needs the database is a `#[sqlx::test]`. It gets a fresh database on the Postgres that `DATABASE_URL`
   names. `areas`, `data_mount`, `providers`, `static_files` and `unavailable` have none.
 - `TestApp` (in `tests/support/mod.rs`) is the server's router over a `PgRepo` with fixed test keys and a fixed clock.
   Its `Browser` keeps cookies in front of the router, and `sign_in` signs it in through the fake provider.
-- `api`, `auth_flow`, `providers`, `rotate`, `share_api` and `work_api` need the server's `test-provider` feature.
-  `just test-host` turns it on whenever the server is tested.
+- `api`, `area_api`, `auth_flow`, `providers`, `rotate`, `share_api` and `work_api` need the server's
+  `test-provider` feature. `just test-host` turns it on whenever the server is tested.
 
 `just test-host` refuses to run without `DATABASE_URL`, whichever crates it tests.
 
 ## `citymodel_builder` and `cityloom_model` tests
 
 `crates/citymodel_builder/tests/` holds the pipeline's tests (`archive`, `city`, `commands`, `ctrl_c`, `download`,
-`prepare`, `progress` and `tiles`) and the importer's, which are one test crate, `tests/importer/`: `import.rs`, `real_city.rs`,
-`clip_agrees.rs` and `projection.rs`, with small OpenStreetMap extracts such as `boulevard.osm` and `split_block.osm`.
+`places`, `prepare`, `progress`, `replication` and `tiles`) and the importer's, which are one test crate, `tests/importer/`:
+`import.rs`, `real_city.rs`, `clip_agrees.rs` and `projection.rs`, with small OpenStreetMap extracts such as `boulevard.osm` and `split_block.osm`.
 `cityloom_model`'s tests are inline (see [Model unit tests](#model-unit-tests)). `cityloom_model::IMPORTER_VERSION` is
 raised whenever the importer's output changes for the same data.
 
@@ -90,6 +96,18 @@ It imports the same files again and fails when anything differs: a road, a lane,
 the earth, or a key that edits are kept under. Positions, lengths and widths may differ by 1 cm (`--tolerance-m`
 changes this). The code is in `crates/citymodel_builder/examples/network_parity/`; its own tests run with `cargo
 test`, but no CI job makes the comparison.
+
+The importer has its own rules for reading a street's lanes from its tags (`src/importer/lanes.rs`). They are compared
+with osm2streets' on every way of the files given:
+
+```sh
+just lanes-check data/metro-work/montreal/roads.osm.pbf
+```
+
+The command fails when a way's lanes differ, and shows the ways that differ alike as one group. Streets whose own tags
+disagree on how many lanes there are get counted apart. The painted buffers beside bike lanes (`cycleway:right:buffer`)
+are left out: the importer reads them as buffers, osm2streets as closed lanes. Without a file, the command reads the
+repository's fixtures, which `cargo test` also does.
 
 ## Report and PDF tests
 

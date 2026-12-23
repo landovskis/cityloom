@@ -1,9 +1,9 @@
 {
   "_comment": "Which browser specs (tests/e2e/tests/*.spec.ts) a pull request runs, by the files it changes. The first rule that matches a file decides it; `all` runs every spec, `none` runs none (the change is covered by the unit tests alone), `docs` marks documentation (for a change of nothing else, presubmit.yml runs only its Format job, and postsubmit.yml and sonar.yml do not start: keep their `paths-ignore` in step with this rule), `self` is the changed spec itself, and `@name` is a group below. A file no rule matches runs every spec. `**` crosses folders, `*` does not. Main always runs every spec: this file only narrows a pull request. tests/e2e/tiers.json then gives each chosen spec its tier (ui, integration, e2e), and a tier with no chosen spec does not run: that is how editor code starts no Postgres and no archive. Of the UI and integration tiers, a pull request runs only the tests tagged `@smoke`, whichever of their specs are chosen. A page's own files in web/ run that page's group and `@cross` (the pages share their shell, so the cross-page specs check each); what every page loads (app.css, boot.js, city.js) runs every spec. citymodel_builder runs every spec: it packs the archive the E2E tier serves and makes the fixtures' network tiles that every UI and integration spec is served (`just e2e-fixtures`). scripts/include/tests/test_ci_changes.py fails when a spec is in no group or a source folder has no rule.",
   "groups": {
-    "street": ["street", "street-iso", "edits", "impact", "speed", "templates", "calming", "curb", "stops", "green"],
+    "street": ["street", "street-iso", "edits", "impact", "speed", "templates", "calming", "curb", "stops", "green", "eye-level"],
     "standards": ["standards"],
-    "junction": ["junction", "junction-a11y"],
+    "junction": ["junction", "junction-a11y", "eye-level"],
     "map": ["map", "network", "restrictions", "world", "report", "search", "webgl"],
     "home": ["home", "projects", "about"],
     "timeline": ["timeline"],
@@ -33,7 +33,7 @@
     { "paths": ["crates/cityloom_editor/src/archive/**"], "specs": ["@archive", "@share", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/share/**"], "specs": ["@share", "@home", "@cross"] },
     { "paths": ["crates/citymodel_builder/**"], "specs": "all" },
-    { "paths": ["cities/**"], "specs": "none" },
+    { "paths": ["cities/**", "regions/**"], "specs": "none" },
     { "paths": ["crates/cityloom_report/**", "crates/cityloom_report_pdf/**"], "specs": ["@map"] },
     { "paths": ["web/street.html", "web/app.js"], "specs": ["@street", "@cross"] },
     { "paths": ["web/editor.css", "web/tray.css"], "specs": ["@street", "@junction", "@cross"] },

@@ -187,6 +187,7 @@ erDiagram
     i32 length_mm "facultatif"
     Speed speed "conservé comme speed_kmh"
     bool pieces_sourced "éléments lus avec leur source"
+    bool curb_chosen "seules ses bandes cyclables ont reçu une bordure"
   }
   Segment {
     u32 uid
@@ -587,12 +588,13 @@ Le réseau et le document des modifications ont chacun une version :
   sous la forme `<checksum>+i<N>` (`with_importer`, `importer_of`). Les types du réseau sont conservés tels qu’ils sont
   écrits, si bien qu’en changer un est une décision sur `IMPORTER_VERSION`.
 - La `version` du document des modifications (`city/edits.rs`) est `VERSION` (5) pour un document qui n’a aucune des
-  fonctionnalités venues après. Chaque fonctionnalité a sa propre version, jusqu’à `CLAIMS_VERSION` (26), qui est
+  fonctionnalités venues après. Chaque fonctionnalité a sa propre version, jusqu’à `CHOSEN_CURB_VERSION` (27), qui est
   `NEWEST` : `ZONES_VERSION` 6, `SPEED_VERSION` 7, `CURB_VERSION` 8, `STOP_VERSION` 9, `SIGNAL_VERSION` 10,
   `GREEN_VERSION` 11, `CALMING_VERSION` 12, `ZONE_SPEED_VERSION` 13, `CHICANE_VERSION` 14, `FILTER_VERSION` 15,
   `SCENARIO_VERSION` 16, `IMPORT_STAMP_VERSION` 17, `CALLS_VERSION` 18, `DETECTION_VERSION` 19, `ACTUATION_VERSION` 20,
   `BICYCLE_VERSION` 21, `TRANSIT_VERSION` 22, `PREEMPTION_VERSION` 23, `PLANS_VERSION` 24, `SOURCE_VERSION` 25 (une rue marquée `pieces_sourced`, ou un élément avec sa
-  `source` OpenStreetMap) et `CLAIMS_VERSION` 26. Le document est écrit à
+  `source` OpenStreetMap), `CLAIMS_VERSION` 26 et `CHOSEN_CURB_VERSION` 27 (une rue dont le seul changement est la bordure qu’une
+  personne a donnée à ses bandes cyclables peintes, marquée `curb_chosen`). Le document est écrit à
   la version qu’exige son contenu (`Edits::written_version`), si bien qu’une version du logiciel qui ne connaît pas une
   fonctionnalité laisse tel quel un document qui la contient. Les versions 4 à `NEWEST` sont lues; un document plus
   récent n’est ni lu ni écrasé.

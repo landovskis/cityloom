@@ -314,6 +314,12 @@ pub trait CompareHost {
     fn units(&self) -> Units;
     /// The person chose the units lengths are shown in (the shell's menu).
     fn set_units(&self, units: Units);
+    /// What each of the two designs is headed with: "A: Baseline" (watched).
+    fn headings(&self) -> [String; 2] {
+        let (i18n, state) = (self.i18n(), self.compare_state());
+        let baseline = i18n.tr("cmp-baseline", &Args::new());
+        [("cmp-col-a", Pick::A), ("cmp-col-b", Pick::B)].map(|(key, side)| i18n.tr(key, &Args::new().str("name", state.name_of(state.pick(side), &baseline))))
+    }
 }
 
 #[cfg(test)]

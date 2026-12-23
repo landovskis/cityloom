@@ -2145,7 +2145,7 @@ fn the_place_level_lists_a_streets_pieces_and_widths_and_a_junction_has_none() {
     assert_eq!((lists.len(), count(&h, r#"<ul class="map-place-pieces">"#)), (1, 1), "{h}");
     assert!(!lists[0].items.is_empty() && !h.contains("<h4"), "one stretch has no heading: {h}");
     let items: String = lists[0].items.iter().map(|i| format!("<li>{i}</li>")).collect();
-    assert!(h.replace("<!>", "").contains(&items), "{items}: {h}");
+    assert!(h.contains(&items), "{items}: {h}");
     let at = |needle: &str| h.find(needle).unwrap_or_else(|| panic!("{needle}: {h}"));
     assert!(at("Every check passes.") < at("map-place-pieces") && at("map-place-pieces") < at("map-place-actions"), "{h}");
 
@@ -2199,7 +2199,7 @@ fn the_place_level_lists_a_streets_calming_after_its_pieces_and_a_street_without
     assert!(h.contains(r#"<h3 id="map-place-calming" class="note-h">Traffic calming</h3>"#), "{h}");
     let items: String = vm.picked_calming().iter().map(|i| format!("<li>{i}</li>")).collect();
     assert_eq!(vm.picked_calming().len(), 2);
-    assert!(h.replace("<!>", "").contains(&format!(r#"<ul class="map-place-calming">{items}</ul>"#)), "{items}: {h}");
+    assert!(h.contains(&format!(r#"<ul class="map-place-calming">{items}</ul>"#)), "{items}: {h}");
     let at = |needle: &str| h.find(needle).unwrap_or_else(|| panic!("{needle}: {h}"));
     assert!(at("map-place-pieces") < at("map-place-calming") && at("map-place-calming") < at("map-place-actions"), "{h}");
 }

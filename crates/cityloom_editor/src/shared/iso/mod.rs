@@ -4,4 +4,5 @@
 pub mod format;
 pub mod ground;
 pub mod paint;
+pub mod person;
 pub mod shading;

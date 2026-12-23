@@ -246,7 +246,9 @@ The server reads its settings from the environment; `.env.example` lists every v
 account side needs `BASE_URL`, `DATABASE_URL`, `COOKIE_KEY`, `DATA_KEYS`, `DATA_KEY_CURRENT` and `LOOKUP_KEY`; a
 provider is offered only when all of its variables are set. Without the account variables the site is served and
 `/auth/*` and `/api/*` answer 503. `/api/work` has its own rate limit, `WORK_RATE_PERIOD_SECS` (default 1) and
-`WORK_RATE_BURST` (default 60), apart from the sign-in routes' `AUTH_RATE_*`.
+`WORK_RATE_BURST` (default 60), apart from the sign-in routes' `AUTH_RATE_*`. So have `/api/share`
+(`SHARE_RATE_PERIOD_SECS`, default 1; `SHARE_RATE_BURST`, default 30) and `/api/area` (`AREA_RATE_PERIOD_SECS`,
+default 2; `AREA_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder that new areas are imported from.
 
 Register the redirect URL `https://cityloom.app/auth/{osm|google|microsoft|apple}/callback` with each provider.
 
@@ -268,7 +270,9 @@ run `cityloom_server rehash`: a sign-in during the run could create a duplicate 
 it checked, how many it rehashed and how many were already on the new key.
 
 `just deploy` builds the wasm and the server for Linux (`x86_64-unknown-linux-musl`), refuses a server that holds the
-fake provider, publishes the cities' tiles as container images and uploads the rest of `web/` and the binary to Railway.
+fake provider, publishes the cities' tiles as container images and uploads the rest of `web/`, Quebec's places and the
+binary to Railway. The image reads those places from `CITYLOOM_PLACES=/app/places`; make them first with
+`just places quebec` (needs osmium-tool), which downloads Geofabrik's Quebec extract unless `data/` has it.
 It needs `just setup-deploy` (cargo-zigbuild and the musl target), zig (`brew install zig` or
 `python3 -m pip install ziglang`) and Docker. When the tiles have changed, log in first with an account that may write the
 packages of `landovskis`: `docker login ghcr.io`. `just check-no-fake` runs the same check on a

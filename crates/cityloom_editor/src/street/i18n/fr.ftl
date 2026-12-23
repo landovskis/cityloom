@@ -877,6 +877,9 @@ src-place-section = § { $number }
 src-place-table = tableau { $number }
 src-place-drawing = dessin normalisé { $number }
 src-value-speed = { $kmh }{" "}km/h
+src-value-pace = { $length }/s
+src-value-seconds = { $seconds }{" "}s
+src-value-angle = { $degrees }°
 src-date = { $day ->
     [1] 1er
    *[other] { $day }
@@ -900,8 +903,6 @@ src-figure-taper-added-50 = Rapport de l’empattement d’une voie ajoutée, ju
 src-figure-taper-added-60 = Rapport de l’empattement d’une voie ajoutée, jusqu’à 60 km/h
 src-figure-taper-added-over = Rapport de l’empattement d’une voie ajoutée, au-delà de 60 km/h
 src-figure-taper-bike = Rapport de l’empattement d’une bande cyclable
-src-figure-crossing-stage = Plus longue traversée en une étape
-src-figure-refuge-island = Largeur de l’îlot refuge
 src-figure-refuge-road = Largeur minimale de la chaussée pour un îlot refuge
 src-figure-junction-ramp = Rampe d’une traversée surélevée à une intersection
 claim-speed = La limite de vitesse passe de { $before } à { $after }.
@@ -942,3 +943,23 @@ osm-tags-not-kept = Ses étiquettes n’ont pas été conservées avec ce secteu
 osm-rewrite-sidewalk-separate = { $key } est separate : le trottoir est cartographié comme un chemin distinct; l’importation le dessine quand même à côté de la chaussée.
 osm-rewrite-cycleway-separate = { $key } est separate : la piste cyclable est un chemin distinct, lue comme une piste à côté de la chaussée.
 osm-rewrite-two-way-track = Le chemin de la piste cyclable est à double sens (la valeur par défaut d’une piste cyclable) : l’importation a donc lu { $key } comme no.
+
+# The eye-level view of the street (CLM-117): what a person on its sidewalk sees.
+eye-street-title = La rue vue du trottoir
+eye-street-side = Côté de la rue
+eye-street-left = Gauche
+eye-street-right = Droit
+eye-street-along = Position le long de la rue
+eye-street-place = à { $along } du début
+eye-street-label = { $design }, la rue vue de son côté { $side ->
+    [left] gauche
+   *[right] droit
+}, à { $along } de son début.
+eye-street-piece = { $kind }, { $width }
+eye-street-pieces = De gauche à droite : { $pieces }.
+eye-street-pieces-ahead = { $ahead } plus loin, de gauche à droite : { $pieces }.
+eye-street-thing = { $count ->
+    [one] { $name }, à { $nearest }
+   *[other] { $name } × { $count }, le plus proche à { $nearest }
+}
+eye-street-things = Devant : { $things }.

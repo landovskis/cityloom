@@ -1,15 +1,15 @@
 //! The things that stand on the pieces, drawn as plain boxes: a tree, a bus shelter, a post on a curb.
 
 use crate::shared::catalogue::KINDS;
-use crate::street::model::SegView;
 use crate::street::model::pieces::{curb_edges, curb_width_mm};
+use crate::street::model::{SegView, TreeSize, TreeSizeExt};
 
 use super::green::AUTOMATIC_CLEAR_MM;
 use super::order::Bx;
 
 /// Half the depth, along the street, of a tree's crown, in millimetres.
 pub const CROWN_HALF_DEPTH_MM: f64 = 1_200.0;
-use super::projection::{EYE_BACK_MM, MIN_STANDING_PX, Projection, drawn_mm};
+use super::projection::{MIN_STANDING_PX, Projection};
 use super::raised::{curb_top_mm, height_mm};
 
 /// Something standing on a piece, drawn as a plain box.
@@ -46,19 +46,13 @@ impl Block {
     pub(super) fn bounds(&self) -> Bx {
         Bx { x: self.x, y: self.y, z: self.z }
     }
-
-    /// How far the box is from the eye on the ground, in millimetres, from its nearest point: the order the boxes are
-    /// offered in, far to near, where none is in front of another (`order::paint_order`).
-    pub(super) fn from_eye(&self, p: &Projection) -> f64 {
-        let across = (self.x.0 - p.centre_mm).max(p.centre_mm - self.x.1).max(0.0);
-        across.hypot(self.z.0 + EYE_BACK_MM)
-    }
 }
 
 /// Whether a piece `w` mm wide is wide enough on the screen, where it is `along` mm from the near end, to carry
-/// something standing on it: a piece shrinks with distance, so each thing is judged where it stands.
+/// something standing on it: a piece shrinks with distance, so each thing is judged where it stands. Nothing is seen
+/// beside the eye or behind it.
 pub(super) fn wide_enough(p: &Projection, w: f64, along: f64) -> bool {
-    w * p.scale_at(along) >= MIN_STANDING_PX
+    p.eye.back + along > 0.0 && w * p.scale_at(along) >= MIN_STANDING_PX
 }
 
 /// How long a shelter box is along the street, in millimetres. Unverified (TAC / STM to check).
@@ -72,8 +66,35 @@ pub(super) fn shelter(p: &Projection, x: (f64, f64), along: (f64, f64), base_mm:
     let (cx, middle) = (x.0 + w / 2.0, along.0 + (along.1 - along.0) / 2.0);
     let d = (w * 0.8).min(1_500.0);
     let z = (middle - SHELTER_LONG_MM / 2.0, middle + SHELTER_LONG_MM / 2.0);
-    let fits = wide_enough(p, w, middle) && z.0 >= p.reach.near && z.1 <= p.reach.far;
+    let fits = wide_enough(p, w, middle) && p.holds(z);
     fits.then(|| Block { solid: Solid::Shelter, x: (cx - d / 2.0, cx + d / 2.0), y: (base_mm, base_mm + 2_500.0), z }).into_iter().collect()
+}
+
+/// Half the side of a tree's trunk, how tall the trunk is and how tall the crown the 2.5D sets on it, in millimetres.
+const TRUNK_HALF_MM: f64 = 125.0;
+const TRUNK_MM: f64 = 2_000.0;
+const CROWN_MM: f64 = 3_000.0;
+/// How tall a crown is for its canopy in a lifelike picture.
+///
+/// UNVERIFIED (placeholder): 75%.
+const CROWN_TALL: f64 = 0.75;
+
+/// A tree at `(cx, z)` across and along, standing on `base`: its trunk and its crown. The 2.5D draws the crown smaller than
+/// it grows, `crown` across and along, so that a street's trees do not hide it; a lifelike picture draws the canopy
+/// of a tree of `size`, a round shape facing the eye where the trunk is, so that one over the person is still seen.
+pub(super) fn tree(p: &Projection, (cx, z): (f64, f64), base: f64, crown: (f64, f64), size: TreeSize) -> [Block; 2] {
+    let (across, deep, tall) = if p.eye.lifelike {
+        let canopy = f64::from(size.canopy_mm());
+        (canopy, 0.0, canopy * CROWN_TALL)
+    } else {
+        (crown.0, crown.1, CROWN_MM)
+    };
+    let around = |at: f64, half: f64| (at - half, at + half);
+    let foot = base + TRUNK_MM;
+    [
+        Block { solid: Solid::Trunk, x: around(cx, TRUNK_HALF_MM), y: (base, foot), z: around(z, TRUNK_HALF_MM) },
+        Block { solid: Solid::Crown, x: around(cx, across / 2.0), y: (foot, foot + tall), z: around(z, deep / 2.0) },
+    ]
 }
 
 /// What stands on the piece at `i`: a tree every 8 m on street trees, a shelter on a bus shelter's
@@ -91,27 +112,22 @@ pub(super) fn blocks_among(segs: &[SegView], i: usize, p: &Projection, explicit:
     let s = &segs[i];
     let (x0, w) = (s.x_mm as f64, s.width_mm as f64);
     let id = KINDS[s.kind].id;
-    let (cx, h) = (x0 + w / 2.0, drawn_mm(height_mm(id)));
-    let (near, far) = (p.reach.near, p.reach.far);
+    let (cx, h) = (x0 + w / 2.0, p.drawn_mm(height_mm(id)));
+    // They stand at regular steps from the run's own near end, whatever part of it the reach shows.
+    let (near, far) = (p.whole().near, p.reach.far);
     let along = |first: f64, every: f64| (0..).map(move |n| near + first + n as f64 * every).take_while(|z| *z < far);
     let mut out = Vec::new();
     if s.material == "trees" {
         let crown = (w * 0.9).min(2_400.0);
         for z in along(4_000.0, 8_000.0).filter(|&z| wide_enough(p, w, z) && explicit.iter().all(|e| (z - e).abs() > AUTOMATIC_CLEAR_MM)) {
-            out.push(Block { solid: Solid::Trunk, x: (cx - 125.0, cx + 125.0), y: (h, h + 2_000.0), z: (z - 125.0, z + 125.0) });
-            out.push(Block {
-                solid: Solid::Crown,
-                x: (cx - crown / 2.0, cx + crown / 2.0),
-                y: (h + 2_000.0, h + 5_000.0),
-                z: (z - CROWN_HALF_DEPTH_MM, z + CROWN_HALF_DEPTH_MM),
-            });
+            out.extend(tree(p, (cx, z), h, (crown, 2.0 * CROWN_HALF_DEPTH_MM), TreeSize::M));
         }
     }
     if id == "busshelter" {
-        out.extend(shelter(p, (x0, x0 + w), (near, near + p.reach.len()), h));
+        out.extend(shelter(p, (x0, x0 + w), (near, near + p.whole().len()), h));
     }
     if let Some(c) = s.curb.filter(|c| id == "bike" && *c != "island") {
-        let (top, cw) = (curb_top_mm(c, id), curb_width_mm(c).min(w / 2.0));
+        let (top, cw) = (curb_top_mm(p, c, id), curb_width_mm(c).min(w / 2.0));
         for right in curb_edges(segs, i) {
             let px = if right { x0 + w - cw / 2.0 } else { x0 + cw / 2.0 };
             for z in along(2_000.0, 4_000.0).filter(|&z| wide_enough(p, w, z)) {
@@ -120,7 +136,7 @@ pub(super) fn blocks_among(segs: &[SegView], i: usize, p: &Projection, explicit:
         }
     }
     // A box stands only where it lies wholly in the reach.
-    out.retain(|b| b.z.0 >= near && b.z.1 <= far);
+    out.retain(|b| p.holds(b.z));
     out
 }
 
@@ -133,6 +149,7 @@ mod tests {
     use crate::street::model::Editor;
     use crate::street::view::iso::iso_svg;
     use crate::street::view::iso::projection::points;
+    use crate::street::view::iso::projection::{EYE_BACK_MM, drawn_mm};
     use crate::street::view::iso::testing::{count, drawn, en, furnished};
 
     /// A box as markup, in a layer of its own.
@@ -223,11 +240,11 @@ mod tests {
     fn a_nearer_box_is_later_and_a_tree_s_crown_comes_after_its_trunk() {
         let p = Projection::fit(1050.0, 30_000);
         let b = |z: f64, y: f64| Block { solid: Solid::Crown, x: (2_000.0, 3_000.0), y: (y, y + 1.0), z: (z, z + 1_000.0) };
-        assert!(b(30_000.0, 0.0).from_eye(&p) > b(10_000.0, 0.0).from_eye(&p));
+        assert!(b(30_000.0, 0.0).bounds().from_eye(p.centre_mm, p.eye) > b(10_000.0, 0.0).bounds().from_eye(p.centre_mm, p.eye));
         // A box over the eye is as near across as it can be; one beside it is farther at the same depth.
         let over = Block { x: (14_000.0, 16_000.0), ..b(10_000.0, 0.0) };
-        assert!(b(10_000.0, 0.0).from_eye(&p) > over.from_eye(&p));
-        assert_eq!(over.from_eye(&p), 10_000.0 + EYE_BACK_MM);
+        assert!(b(10_000.0, 0.0).bounds().from_eye(p.centre_mm, p.eye) > over.bounds().from_eye(p.centre_mm, p.eye));
+        assert_eq!(over.bounds().from_eye(p.centre_mm, p.eye), 10_000.0 + EYE_BACK_MM);
     }
 
     /// The index in the markup of the first solid of `class` whose front face is `front`.

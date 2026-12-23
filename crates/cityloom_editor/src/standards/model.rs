@@ -99,6 +99,37 @@ pub const STOP_CLEAR_MM: i32 = 5_000;
 /// The speed a transition between zones is sized for when the street has none, in km/h.
 pub const TRANSITION_SPEED_KMH: u16 = 50;
 
+/// The longest a crossing may be walked in one go, in millimetres. Synthetic, as the junction figures below.
+pub const MAX_STAGE_MM: i32 = 15_000;
+/// How wide a refuge island is, in millimetres.
+pub const ISLAND_MM: i32 = 2_000;
+/// The most a turn may do beside a marked crossing, in km/h.
+pub const MAX_TURN_KMH: u16 = 20;
+/// The most a turn may do beside a crossing on a raised table, which slows traffic, in km/h. The fastest corner the
+/// editor allows (15 m) does 23.9 km/h, so this still flags the widest corners.
+pub const RAISED_TURN_KMH: u16 = 23;
+/// The sidewalk a corner's curb leaves, in millimetres.
+pub const MIN_SIDEWALK_AT_CORNER_MM: i32 = 1_800;
+/// How fast a person walks across a street, in millimetres a second.
+pub const WALK_SPEED_MM_S: i32 = 1_000;
+/// The longest cycle a signal should keep, in seconds.
+pub const MAX_CYCLE_S: u32 = 120;
+/// The most streets of traffic one signal serves.
+pub const MAX_SIGNAL_ARMS: u32 = 4;
+/// An arm this far or more off its template direction, in degrees, is pointed out by the `turbo-square` check.
+/// UNVERIFIED placeholder.
+pub const TURBO_SKEW_DEG: u32 = 10;
+
+/// A pedestrian crossing wider than this is unsuitable for the people crossing, in millimetres. UNVERIFIED (the junction
+/// editor allows up to 6 m).
+pub const MAX_CROSSING_WIDTH_MM: i32 = 4_500;
+/// A street longer than this between its ends is a block too long to walk round, in millimetres. UNVERIFIED: a
+/// placeholder, since the figure a design manual gives depends on the setting.
+pub const MAX_BLOCK_MM: i32 = 250_000;
+/// A lane count that changes by more than this many lanes where two streets join is abrupt. UNVERIFIED: a lane added or
+/// dropped on its own is the usual way a street changes.
+pub const MAX_LANE_STEP: u32 = 1;
+
 /// The speed limits an editor sets, in kilometres an hour.
 pub const SPEED_CHOICES: [u16; 12] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120];
 
@@ -146,6 +177,18 @@ pub enum Field {
     IslandBike,
     StopJunctionClear,
     TransitionSpeed,
+    CrossingStage,
+    RefugeIsland,
+    TurnSpeed,
+    RaisedTurnSpeed,
+    CornerSidewalk,
+    WalkSpeed,
+    MaxCycle,
+    SignalArms,
+    TurboSkew,
+    CrossingWidth,
+    BlockLength,
+    LaneStep,
 }
 
 /// What a one-value figure measures, which says how it is typed, shown and refused.
@@ -157,6 +200,26 @@ pub enum Measure {
     Speed,
     /// Square millimetres.
     Area,
+    /// Millimetres a second.
+    Pace,
+    /// Seconds.
+    Seconds,
+    /// A number of things.
+    Count,
+    /// Degrees.
+    Angle,
+}
+
+impl Measure {
+    /// A value in the measure's unit, as a message is given it; the message adds the unit of a speed, a pace, seconds and
+    /// an angle.
+    pub fn arg(self, value: i64) -> Arg {
+        match self {
+            Measure::Length | Measure::Pace => Arg::Length(value as i32),
+            Measure::Area => Arg::Area(value),
+            Measure::Speed | Measure::Seconds | Measure::Count | Measure::Angle => Arg::Num(value),
+        }
+    }
 }
 
 /// A family of checks, and the group of the profile's form that holds the figures they read.
@@ -168,11 +231,14 @@ pub enum Group {
     Calming,
     Green,
     Transitions,
+    Junctions,
+    Network,
 }
 
 impl Group {
     /// Every group, in the order the form shows them.
-    pub const ALL: [Group; 6] = [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions];
+    pub const ALL: [Group; 8] =
+        [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions, Group::Junctions, Group::Network];
 
     /// The message that names the group.
     pub fn key(self) -> &'static str {
@@ -183,6 +249,8 @@ impl Group {
             Group::Calming => "standards-group-calming",
             Group::Green => "standards-group-green",
             Group::Transitions => "standards-group-transitions",
+            Group::Junctions => "standards-group-junctions",
+            Group::Network => "standards-group-network",
         }
     }
 
@@ -195,6 +263,8 @@ impl Group {
             Group::Calming => (9, 19),
             Group::Green => (19, 28),
             Group::Transitions => (28, 29),
+            Group::Junctions => (29, 38),
+            Group::Network => (38, 41),
         };
         &Field::FORM[from..to]
     }
@@ -206,7 +276,7 @@ impl Field {
 
     /// Every figure that is one value, group by group (`Group::ALL`), in the order the form lists them: the five of
     /// `LENGTHS` first.
-    pub const FORM: [Field; 29] = [
+    pub const FORM: [Field; 41] = [
         Field::AccessLane,
         Field::CrossingClearance,
         Field::DoorBuffer,
@@ -236,13 +306,35 @@ impl Field {
         Field::TreeSoilM,
         Field::TreeSoilL,
         Field::TransitionSpeed,
+        Field::CrossingStage,
+        Field::RefugeIsland,
+        Field::TurnSpeed,
+        Field::RaisedTurnSpeed,
+        Field::CornerSidewalk,
+        Field::WalkSpeed,
+        Field::MaxCycle,
+        Field::SignalArms,
+        Field::TurboSkew,
+        Field::CrossingWidth,
+        Field::BlockLength,
+        Field::LaneStep,
     ];
 
     /// What the figure measures.
     pub fn measure(self) -> Measure {
         match self {
-            Field::TableSpeed | Field::ChicaneSpeed | Field::TransitionSpeed | Field::SpeedChoices | Field::TargetSpeed => Measure::Speed,
+            Field::TableSpeed
+            | Field::ChicaneSpeed
+            | Field::TransitionSpeed
+            | Field::SpeedChoices
+            | Field::TargetSpeed
+            | Field::TurnSpeed
+            | Field::RaisedTurnSpeed => Measure::Speed,
             Field::TreeSoilS | Field::TreeSoilM | Field::TreeSoilL => Measure::Area,
+            Field::WalkSpeed => Measure::Pace,
+            Field::MaxCycle => Measure::Seconds,
+            Field::SignalArms | Field::LaneStep => Measure::Count,
+            Field::TurboSkew => Measure::Angle,
             _ => Measure::Length,
         }
     }
@@ -253,12 +345,12 @@ impl Field {
     }
 
     /// The widest range a profile may give a one-value figure, in its measure's unit: the five figures of before keep
-    /// their own, every other ranges from half to double its built-in value.
+    /// their own, every other ranges from half (rounded up, so never under it) to double its built-in value.
     pub fn range(self) -> Option<(i64, i64)> {
         if Field::LENGTHS.contains(&self) {
             return self.range_mm().map(|(lo, hi)| (i64::from(lo), i64::from(hi)));
         }
-        self.builtin().map(|b| (b / 2, b * 2))
+        self.builtin().map(|b| ((b + 1) / 2, b * 2))
     }
 
     /// The figure's id in the table of the figures the rules read (`shared::sources::FIGURES`).
@@ -302,6 +394,18 @@ impl Field {
             Field::IslandBike => "standards-field-island-bike",
             Field::StopJunctionClear => "standards-field-stop-junction-clear",
             Field::TransitionSpeed => "standards-field-transition-speed",
+            Field::CrossingStage => "standards-field-crossing-stage",
+            Field::RefugeIsland => "standards-field-refuge-island",
+            Field::TurnSpeed => "standards-field-turn-speed",
+            Field::RaisedTurnSpeed => "standards-field-raised-turn-speed",
+            Field::CornerSidewalk => "standards-field-corner-sidewalk",
+            Field::WalkSpeed => "standards-field-walk-speed",
+            Field::MaxCycle => "standards-field-max-cycle",
+            Field::SignalArms => "standards-field-signal-arms",
+            Field::TurboSkew => "standards-field-turbo-skew",
+            Field::CrossingWidth => "standards-field-crossing-width",
+            Field::BlockLength => "standards-field-block-length",
+            Field::LaneStep => "standards-field-lane-step",
         }
     }
 
@@ -389,6 +493,69 @@ pub struct TransitionFigures {
     pub assumed_kmh: u16,
 }
 
+/// The figures of the junction's checks: its crossings, corners, signal and turbo. Whatever a profile does not set is
+/// the built-in figure.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct JunctionFigures {
+    pub max_stage_mm: i32,
+    pub island_mm: i32,
+    pub turn_max_kmh: u16,
+    pub raised_turn_max_kmh: u16,
+    pub corner_sidewalk_mm: i32,
+    pub walk_speed_mm_s: i32,
+    pub max_cycle_s: u32,
+    pub max_signal_arms: u32,
+    pub turbo_skew_deg: u32,
+}
+
+impl JunctionFigures {
+    /// Whether every figure is the built-in one: the group is then not written, so a build from before it still reads
+    /// the profile.
+    pub fn is_built_in(&self) -> bool {
+        *self == JunctionFigures::default()
+    }
+}
+
+impl Default for JunctionFigures {
+    fn default() -> Self {
+        JunctionFigures {
+            max_stage_mm: MAX_STAGE_MM,
+            island_mm: ISLAND_MM,
+            turn_max_kmh: MAX_TURN_KMH,
+            raised_turn_max_kmh: RAISED_TURN_KMH,
+            corner_sidewalk_mm: MIN_SIDEWALK_AT_CORNER_MM,
+            walk_speed_mm_s: WALK_SPEED_MM_S,
+            max_cycle_s: MAX_CYCLE_S,
+            max_signal_arms: MAX_SIGNAL_ARMS,
+            turbo_skew_deg: TURBO_SKEW_DEG,
+        }
+    }
+}
+
+/// The figures of the map's network checks (`map::model::network`). Whatever a profile does not set is the built-in
+/// figure.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct NetworkFigures {
+    pub max_crossing_mm: i32,
+    pub max_block_mm: i32,
+    pub max_lane_step: u32,
+}
+
+impl NetworkFigures {
+    /// Whether every figure is the built-in one: the group is then not written, as the junction's.
+    pub fn is_built_in(&self) -> bool {
+        *self == NetworkFigures::default()
+    }
+}
+
+impl Default for NetworkFigures {
+    fn default() -> Self {
+        NetworkFigures { max_crossing_mm: MAX_CROSSING_WIDTH_MM, max_block_mm: MAX_BLOCK_MM, max_lane_step: MAX_LANE_STEP }
+    }
+}
+
 impl Default for CalmingFigures {
     fn default() -> Self {
         CalmingFigures {
@@ -464,6 +631,12 @@ pub struct Standards {
     pub stops: StopFigures,
     /// The transition figures.
     pub transitions: TransitionFigures,
+    /// The junction figures.
+    #[serde(skip_serializing_if = "JunctionFigures::is_built_in")]
+    pub junctions: JunctionFigures,
+    /// The network checks' figures.
+    #[serde(skip_serializing_if = "NetworkFigures::is_built_in")]
+    pub network: NetworkFigures,
 }
 
 impl Default for Standards {
@@ -481,6 +654,8 @@ impl Default for Standards {
             green: GreenFigures::default(),
             stops: StopFigures::default(),
             transitions: TransitionFigures::default(),
+            junctions: JunctionFigures::default(),
+            network: NetworkFigures::default(),
         }
     }
 }
@@ -510,6 +685,12 @@ pub enum Refusal {
         field: Field,
         min_mm2: i64,
         max_mm2: i64,
+    },
+    /// A pace, a number of seconds, a count or an angle outside its range, in its measure's unit.
+    Figure {
+        field: Field,
+        min: i64,
+        max: i64,
     },
     /// A speed outside what is plausible (kilometres an hour).
     Speed {
@@ -565,6 +746,16 @@ impl Refusal {
                 .with("max", Arg::Num((*max_kmh).into())),
             Refusal::Area { field, min_mm2, max_mm2 } => {
                 Said::new("standards-refused-length").with("field", Arg::Msg(field.key())).with("min", Arg::Area(*min_mm2)).with("max", Arg::Area(*max_mm2))
+            }
+            Refusal::Figure { field, min, max } => {
+                let measure = field.measure();
+                let key = match measure {
+                    Measure::Pace => "standards-refused-figure-pace",
+                    Measure::Seconds => "standards-refused-figure-seconds",
+                    Measure::Angle => "standards-refused-figure-angle",
+                    _ => "standards-refused-length",
+                };
+                Said::new(key).with("field", Arg::Msg(field.key())).with("min", measure.arg(*min)).with("max", measure.arg(*max))
             }
             Refusal::Speed { min_kmh, max_kmh } => {
                 Said::new("standards-refused-speed").with("min", Arg::Num((*min_kmh).into())).with("max", Arg::Num((*max_kmh).into()))
@@ -638,6 +829,7 @@ impl Standards {
             Slot::Mm(v) => i64::from(*v),
             Slot::Kmh(v) => i64::from(*v),
             Slot::Mm2(v) => *v,
+            Slot::Whole(v) => i64::from(*v),
         })
     }
 
@@ -648,13 +840,14 @@ impl Standards {
             Some(SlotMut::Mm(v)) => *v = i32::try_from(value).unwrap_or(if value < 0 { i32::MIN } else { i32::MAX }),
             Some(SlotMut::Kmh(v)) => *v = u16::try_from(value).unwrap_or(if value < 0 { 0 } else { u16::MAX }),
             Some(SlotMut::Mm2(v)) => *v = value,
+            Some(SlotMut::Whole(v)) => *v = u32::try_from(value).unwrap_or(if value < 0 { 0 } else { u32::MAX }),
             None => return false,
         }
         true
     }
 
     fn slot(&self, field: Field) -> Option<Slot<'_>> {
-        let (c, g, st, t) = (&self.calming, &self.green, &self.stops, &self.transitions);
+        let (c, g, st, t, j, n) = (&self.calming, &self.green, &self.stops, &self.transitions, &self.junctions, &self.network);
         Some(match field {
             Field::AccessLane => Slot::Mm(&self.access_lane_mm),
             Field::CrossingClearance => Slot::Mm(&self.curb_crossing_clearance_mm),
@@ -685,12 +878,24 @@ impl Standards {
             Field::IslandBike => Slot::Mm(&st.island_bike_mm),
             Field::StopJunctionClear => Slot::Mm(&st.junction_clear_mm),
             Field::TransitionSpeed => Slot::Kmh(&t.assumed_kmh),
+            Field::CrossingStage => Slot::Mm(&j.max_stage_mm),
+            Field::RefugeIsland => Slot::Mm(&j.island_mm),
+            Field::TurnSpeed => Slot::Kmh(&j.turn_max_kmh),
+            Field::RaisedTurnSpeed => Slot::Kmh(&j.raised_turn_max_kmh),
+            Field::CornerSidewalk => Slot::Mm(&j.corner_sidewalk_mm),
+            Field::WalkSpeed => Slot::Mm(&j.walk_speed_mm_s),
+            Field::MaxCycle => Slot::Whole(&j.max_cycle_s),
+            Field::SignalArms => Slot::Whole(&j.max_signal_arms),
+            Field::TurboSkew => Slot::Whole(&j.turbo_skew_deg),
+            Field::CrossingWidth => Slot::Mm(&n.max_crossing_mm),
+            Field::BlockLength => Slot::Mm(&n.max_block_mm),
+            Field::LaneStep => Slot::Whole(&n.max_lane_step),
             Field::SpeedChoices | Field::Width | Field::TargetSpeed => return None,
         })
     }
 
     fn slot_mut(&mut self, field: Field) -> Option<SlotMut<'_>> {
-        let (c, g, st, t) = (&mut self.calming, &mut self.green, &mut self.stops, &mut self.transitions);
+        let (c, g, st, t, j, n) = (&mut self.calming, &mut self.green, &mut self.stops, &mut self.transitions, &mut self.junctions, &mut self.network);
         Some(match field {
             Field::AccessLane => SlotMut::Mm(&mut self.access_lane_mm),
             Field::CrossingClearance => SlotMut::Mm(&mut self.curb_crossing_clearance_mm),
@@ -721,6 +926,18 @@ impl Standards {
             Field::IslandBike => SlotMut::Mm(&mut st.island_bike_mm),
             Field::StopJunctionClear => SlotMut::Mm(&mut st.junction_clear_mm),
             Field::TransitionSpeed => SlotMut::Kmh(&mut t.assumed_kmh),
+            Field::CrossingStage => SlotMut::Mm(&mut j.max_stage_mm),
+            Field::RefugeIsland => SlotMut::Mm(&mut j.island_mm),
+            Field::TurnSpeed => SlotMut::Kmh(&mut j.turn_max_kmh),
+            Field::RaisedTurnSpeed => SlotMut::Kmh(&mut j.raised_turn_max_kmh),
+            Field::CornerSidewalk => SlotMut::Mm(&mut j.corner_sidewalk_mm),
+            Field::WalkSpeed => SlotMut::Mm(&mut j.walk_speed_mm_s),
+            Field::MaxCycle => SlotMut::Whole(&mut j.max_cycle_s),
+            Field::SignalArms => SlotMut::Whole(&mut j.max_signal_arms),
+            Field::TurboSkew => SlotMut::Whole(&mut j.turbo_skew_deg),
+            Field::CrossingWidth => SlotMut::Mm(&mut n.max_crossing_mm),
+            Field::BlockLength => SlotMut::Mm(&mut n.max_block_mm),
+            Field::LaneStep => SlotMut::Whole(&mut n.max_lane_step),
             Field::SpeedChoices | Field::Width | Field::TargetSpeed => return None,
         })
     }
@@ -735,6 +952,7 @@ impl Standards {
                     Measure::Length => Refusal::Length { field, min_mm: lo as i32, max_mm: hi as i32 },
                     Measure::Speed => Refusal::SpeedFigure { field, min_kmh: lo as u16, max_kmh: hi as u16 },
                     Measure::Area => Refusal::Area { field, min_mm2: lo, max_mm2: hi },
+                    Measure::Pace | Measure::Seconds | Measure::Count | Measure::Angle => Refusal::Figure { field, min: lo, max: hi },
                 });
             }
         }
@@ -815,17 +1033,19 @@ impl Standards {
     }
 }
 
-/// Where a one-value figure is kept, by its type.
+/// Where a one-value figure is kept, by its type (`Mm` a pace too, `Whole` seconds, a count or degrees).
 enum Slot<'a> {
     Mm(&'a i32),
     Kmh(&'a u16),
     Mm2(&'a i64),
+    Whole(&'a u32),
 }
 
 enum SlotMut<'a> {
     Mm(&'a mut i32),
     Kmh(&'a mut u16),
     Mm2(&'a mut i64),
+    Whole(&'a mut u32),
 }
 
 /// The profile in force: its name, its figures, and, for one that comes with CityLoom, its id in
@@ -849,6 +1069,20 @@ pub fn set_active(active: Option<Active>) {
 
 fn current() -> Option<Rc<Active>> {
     ACTIVE.with(|a| a.borrow().clone())
+}
+
+/// What `read` gives with the built-in figures in force, whatever the profile: what is worked out from the map, and so
+/// must be the same under every profile, is read this way.
+pub fn with_built_in<T>(read: impl FnOnce() -> T) -> T {
+    /// Puts the profile back however `read` ends.
+    struct Back(Option<Rc<Active>>);
+    impl Drop for Back {
+        fn drop(&mut self) {
+            ACTIVE.with(|a| *a.borrow_mut() = self.0.take());
+        }
+    }
+    let _back = Back(ACTIVE.with(|a| a.borrow_mut().take()));
+    read()
 }
 
 /// The name of the profile in force, when there is one.
@@ -927,6 +1161,26 @@ pub fn figure_mm2(field: Field) -> i64 {
     figure(field)
 }
 
+/// The pace figure `field` in force, in millimetres a second: the profile's, else the built-in one.
+pub fn figure_mm_s(field: Field) -> i32 {
+    figure(field) as i32
+}
+
+/// The figure `field` in force that is a number of seconds: the profile's, else the built-in one.
+pub fn figure_s(field: Field) -> u32 {
+    figure(field) as u32
+}
+
+/// The figure `field` in force that is a count: the profile's, else the built-in one.
+pub fn figure_count(field: Field) -> u32 {
+    figure(field) as u32
+}
+
+/// The angle figure `field` in force, in degrees: the profile's, else the built-in one.
+pub fn figure_deg(field: Field) -> u32 {
+    figure(field) as u32
+}
+
 /// The one-value figure `field` in force, in its measure's unit (0 for a figure that is no one value). A figure read
 /// from a profile was validated, so it fits its measure's accessor.
 fn figure(field: Field) -> i64 {
@@ -956,12 +1210,15 @@ pub fn target_kmh(class: StreetClass) -> Option<u16> {
 pub fn note(field: Field) -> Option<Said> {
     let a = current()?;
     let (value, builtin) = (a.standards.figure(field)?, field.builtin()?);
-    let (key, arg): (&'static str, fn(i64) -> Arg) = match field.measure() {
-        Measure::Length => ("standards-note-length", |v| Arg::Length(v as i32)),
-        Measure::Speed => ("standards-note-speed", Arg::Num),
-        Measure::Area => ("standards-note-length", Arg::Area),
+    let measure = field.measure();
+    let key = match measure {
+        Measure::Length | Measure::Area | Measure::Count => "standards-note-length",
+        Measure::Speed => "standards-note-speed",
+        Measure::Pace => "standards-note-pace",
+        Measure::Seconds => "standards-note-seconds",
+        Measure::Angle => "standards-note-angle",
     };
-    Some(Said::new(key).with("name", a.name.clone()).with("value", arg(value)).with("builtin", arg(builtin)))
+    Some(Said::new(key).with("name", a.name.clone()).with("value", measure.arg(value)).with("builtin", measure.arg(builtin)))
 }
 
 /// The same for the widths of a kind of piece: the range in force and the built-in one. None with no profile, or for a
@@ -1183,7 +1440,7 @@ mod tests {
     }
 
     /// Every one-value figure and the value the code has held for it until now, in `Field::FORM` order.
-    const TODAY: [(Field, i64); 29] = [
+    const TODAY: [(Field, i64); 41] = [
         (Field::AccessLane, 3_000),
         (Field::CrossingClearance, 5_000),
         (Field::DoorBuffer, 500),
@@ -1213,9 +1470,21 @@ mod tests {
         (Field::TreeSoilM, 3_500_000),
         (Field::TreeSoilL, 5_000_000),
         (Field::TransitionSpeed, 50),
+        (Field::CrossingStage, 15_000),
+        (Field::RefugeIsland, 2_000),
+        (Field::TurnSpeed, 20),
+        (Field::RaisedTurnSpeed, 23),
+        (Field::CornerSidewalk, 1_800),
+        (Field::WalkSpeed, 1_000),
+        (Field::MaxCycle, 120),
+        (Field::SignalArms, 4),
+        (Field::TurboSkew, 10),
+        (Field::CrossingWidth, 4_500),
+        (Field::BlockLength, 250_000),
+        (Field::LaneStep, 1),
     ];
 
-    const SPEEDS: [Field; 3] = [Field::TableSpeed, Field::ChicaneSpeed, Field::TransitionSpeed];
+    const SPEEDS: [Field; 5] = [Field::TableSpeed, Field::ChicaneSpeed, Field::TransitionSpeed, Field::TurnSpeed, Field::RaisedTurnSpeed];
     const AREAS: [Field; 3] = [Field::TreeSoilS, Field::TreeSoilM, Field::TreeSoilL];
 
     /// The figure in force, read through the accessor of its measure.
@@ -1224,6 +1493,10 @@ mod tests {
             Measure::Length => i64::from(figure_mm(field)),
             Measure::Speed => i64::from(figure_kmh(field)),
             Measure::Area => figure_mm2(field),
+            Measure::Pace => i64::from(figure_mm_s(field)),
+            Measure::Seconds => i64::from(figure_s(field)),
+            Measure::Count => i64::from(figure_count(field)),
+            Measure::Angle => i64::from(figure_deg(field)),
         }
     }
 
@@ -1246,15 +1519,17 @@ mod tests {
     fn each_new_figure_ranges_from_half_to_double_its_built_in_value() {
         for (field, value) in &TODAY[5..] {
             let field = *field;
-            let measure = if SPEEDS.contains(&field) {
-                Measure::Speed
-            } else if AREAS.contains(&field) {
-                Measure::Area
-            } else {
-                Measure::Length
+            let measure = match field {
+                Field::WalkSpeed => Measure::Pace,
+                Field::MaxCycle => Measure::Seconds,
+                Field::SignalArms | Field::LaneStep => Measure::Count,
+                Field::TurboSkew => Measure::Angle,
+                f if SPEEDS.contains(&f) => Measure::Speed,
+                f if AREAS.contains(&f) => Measure::Area,
+                _ => Measure::Length,
             };
             assert_eq!(field.measure(), measure, "{field:?}");
-            let (lo, hi) = (value / 2, value * 2);
+            let (lo, hi) = ((value + 1) / 2, value * 2); // never under half: 12 km/h of 23
             assert_eq!(field.range(), Some((lo, hi)), "{field:?}");
             let with = |v: i64| {
                 let mut s = Standards::default();
@@ -1267,6 +1542,7 @@ mod tests {
                 Measure::Length => Refusal::Length { field, min_mm: lo as i32, max_mm: hi as i32 },
                 Measure::Speed => Refusal::SpeedFigure { field, min_kmh: lo as u16, max_kmh: hi as u16 },
                 Measure::Area => Refusal::Area { field, min_mm2: lo, max_mm2: hi },
+                Measure::Pace | Measure::Seconds | Measure::Count | Measure::Angle => Refusal::Figure { field, min: lo, max: hi },
             };
             assert_eq!(with(lo - 1), Err(refused.clone()), "{field:?} just below");
             assert_eq!(with(hi + 1), Err(refused), "{field:?} just above");
@@ -1302,11 +1578,122 @@ mod tests {
     }
 
     #[test]
+    fn a_junction_figure_s_refusal_and_note_say_it_in_its_unit_in_both_languages() {
+        use crate::shared::testing::{en, fr};
+        let plain = |said: &str| said.replace('\u{a0}', " ");
+        let refused = |field: Field| {
+            let mut s = Standards::default();
+            assert!(s.set_figure(field, 100_000));
+            let said = s.validate().unwrap_err().said();
+            (plain(&en(&said)), plain(&fr(&said)))
+        };
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(
+            refused(Field::WalkSpeed),
+            pair(
+                "Walking speed across a street must be between 0.5 m/s and 2.0 m/s.",
+                "Vitesse de marche pour traverser une rue doit se situer entre 0,5 m/s et 2,0 m/s."
+            )
+        );
+        assert_eq!(
+            refused(Field::MaxCycle),
+            pair("Longest signal cycle must be between 60 and 240 s.", "Cycle de feux le plus long doit se situer entre 60 et 240 s.")
+        );
+        assert_eq!(
+            refused(Field::SignalArms),
+            pair("Most streets at a signal must be between 2 and 8.", "Nombre maximal de rues à des feux doit se situer entre 2 et 8.")
+        );
+        assert_eq!(
+            refused(Field::TurboSkew),
+            pair(
+                "Off-square angle a turbo roundabout warns of must be between 5° and 20°.",
+                "Écart à l’équerre signalé à un giratoire turbo doit se situer entre 5° et 20°."
+            )
+        );
+        let mut s = Standards::default();
+        for (field, value) in [(Field::WalkSpeed, 800), (Field::MaxCycle, 90), (Field::SignalArms, 5), (Field::TurboSkew, 8)] {
+            assert!(s.set_figure(field, value));
+        }
+        let _guard = activate_for_test("X", s);
+        let noted = |field: Field| {
+            let said = note(field).unwrap();
+            (plain(&en(&said)), plain(&fr(&said)))
+        };
+        assert_eq!(noted(Field::WalkSpeed), pair("Standard X: 0.8 m/s (built-in 1.0 m/s)", "Norme X : 0,8 m/s (de base : 1,0 m/s)"));
+        assert_eq!(noted(Field::MaxCycle), pair("Standard X: 90 s (built-in 120 s)", "Norme X : 90 s (de base : 120 s)"));
+        assert_eq!(noted(Field::SignalArms), pair("Standard X: 5 (built-in 4)", "Norme X : 5 (de base : 4)"));
+        assert_eq!(noted(Field::TurboSkew), pair("Standard X: 8° (built-in 10°)", "Norme X : 8° (de base : 10°)"));
+    }
+
+    #[test]
+    fn a_profile_that_leaves_the_junction_figures_is_written_as_before_them() {
+        let mut s = Standards::default();
+        assert!(serde_json::to_value(&s).unwrap().get("junctions").is_none(), "an older build reads it");
+        assert!(s.set_figure(Field::MaxCycle, 90));
+        let value = serde_json::to_value(&s).unwrap();
+        assert_eq!(value["junctions"]["max_cycle_s"], 90);
+        assert_eq!(serde_json::from_value::<Standards>(value).unwrap(), s);
+    }
+
+    #[test]
+    fn a_network_figure_s_refusal_says_it_in_its_unit_in_both_languages() {
+        use crate::shared::testing::{en, fr};
+        let refused = |field: Field| {
+            let mut s = Standards::default();
+            assert!(s.set_figure(field, 1_000_000));
+            let said = s.validate().unwrap_err().said();
+            (en(&said).replace('\u{a0}', " "), fr(&said).replace('\u{a0}', " "))
+        };
+        let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
+        assert_eq!(
+            refused(Field::CrossingWidth),
+            pair(
+                "Widest pedestrian crossing must be between 2.25 m and 9.0 m.",
+                "Largeur maximale d’un passage pour piétons doit se situer entre 2,25 m et 9,0 m."
+            )
+        );
+        assert_eq!(
+            refused(Field::BlockLength),
+            pair("Longest block must be between 125.0 m and 500.0 m.", "Longueur maximale d’un îlot doit se situer entre 125,0 m et 500,0 m.")
+        );
+        assert_eq!(
+            refused(Field::LaneStep),
+            pair(
+                "Most lanes gained or lost from one street to the next must be between 1 and 2.",
+                "Nombre maximal de voies gagnées ou perdues d’une rue à la suivante doit se situer entre 1 et 2."
+            )
+        );
+    }
+
+    #[test]
+    fn a_profile_that_leaves_the_network_figures_is_written_as_before_them() {
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::MaxCycle, 90));
+        assert!(serde_json::to_value(&s).unwrap().get("network").is_none(), "an older build reads it");
+        assert!(s.set_figure(Field::BlockLength, 200_000));
+        let value = serde_json::to_value(&s).unwrap();
+        assert_eq!(value["network"]["max_block_mm"], 200_000);
+        assert_eq!(serde_json::from_value::<Standards>(value).unwrap(), s);
+    }
+
+    #[test]
+    fn built_in_figures_stand_in_for_the_profile_only_while_they_are_asked_for() {
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::TurnSpeed, 15));
+        let _guard = activate_for_test("X", s);
+        assert_eq!(with_built_in(|| figure_kmh(Field::TurnSpeed)), 20);
+        assert_eq!(figure_kmh(Field::TurnSpeed), 15, "the profile is in force again");
+    }
+
+    #[test]
     fn a_version_1_profile_reads_with_the_built_in_new_figures() {
         let s: Standards = serde_json::from_str(r#"{"access_lane_mm":3500}"#).unwrap();
         assert_eq!(s.access_lane_mm, 3500);
         let builtin = Standards::default();
-        assert_eq!((&s.calming, &s.green, &s.stops, &s.transitions), (&builtin.calming, &builtin.green, &builtin.stops, &builtin.transitions));
+        assert_eq!(
+            (&s.calming, &s.green, &s.stops, &s.transitions, &s.junctions, &s.network),
+            (&builtin.calming, &builtin.green, &builtin.stops, &builtin.transitions, &builtin.junctions, &builtin.network)
+        );
         for field in &Field::FORM[1..] {
             assert_eq!(s.figure(*field), field.builtin(), "{field:?}");
         }
@@ -1344,7 +1731,10 @@ mod tests {
 
     #[test]
     fn the_groups_hold_every_figure_once_in_form_order() {
-        assert_eq!(Group::ALL, [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions]);
+        assert_eq!(
+            Group::ALL,
+            [Group::Street, Group::Curbside, Group::Stops, Group::Calming, Group::Green, Group::Transitions, Group::Junctions, Group::Network]
+        );
         assert_eq!(
             Group::ALL.map(Group::key),
             [
@@ -1353,7 +1743,9 @@ mod tests {
                 "standards-group-stops",
                 "standards-group-calming",
                 "standards-group-green",
-                "standards-group-transitions"
+                "standards-group-transitions",
+                "standards-group-junctions",
+                "standards-group-network"
             ]
         );
         assert_eq!(Group::Street.fields(), &[Field::AccessLane]);
@@ -1389,6 +1781,21 @@ mod tests {
             ]
         );
         assert_eq!(Group::Transitions.fields(), &[Field::TransitionSpeed]);
+        assert_eq!(
+            Group::Junctions.fields(),
+            &[
+                Field::CrossingStage,
+                Field::RefugeIsland,
+                Field::TurnSpeed,
+                Field::RaisedTurnSpeed,
+                Field::CornerSidewalk,
+                Field::WalkSpeed,
+                Field::MaxCycle,
+                Field::SignalArms,
+                Field::TurboSkew
+            ]
+        );
+        assert_eq!(Group::Network.fields(), &[Field::CrossingWidth, Field::BlockLength, Field::LaneStep]);
         let flat: Vec<Field> = Group::ALL.iter().flat_map(|g| g.fields().iter().copied()).collect();
         assert_eq!(flat, Field::FORM.to_vec(), "the form is the groups one after the other");
         assert_eq!(Field::FORM[..5], Field::LENGTHS, "the five figures of before keep their places");

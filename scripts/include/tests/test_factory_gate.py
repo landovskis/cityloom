@@ -688,6 +688,32 @@ class Gates(unittest.TestCase):
         self.assertIn(("just", "format-check"), runner.commands)
         self.assertIn(("scripts/check-version.sh", "--unchanged", self.base), runner.commands)
 
+    def test_the_green_report_names_each_new_test_that_passes(self):
+        # The evidence check looks for each new test in both reports: failing in the red one, passing in the green one.
+        red, green = self.green_setup()
+        report = gate.Gate(self.repo, self.passing_runner(green)).green(self.base, red)
+        self.assertEqual(report.passing, ["m unittests src/lib.rs::tests::splits"])
+        self.assertEqual(report.text(), "PASS green gate\n  passes: m unittests src/lib.rs::tests::splits")
+
+    def test_the_green_report_names_no_new_test_that_fails_or_is_ignored(self):
+        for outcome in ("FAILED", "ignored"):
+            with self.subTest(outcome):
+                git(self.repo, "reset", "-q", "--hard", self.base)
+                report = self.green_report(f"test tests::keeps ... ok\ntest tests::splits ... {outcome}\n")
+                self.assertEqual(report.passing, [])
+                self.assertNotEqual(report.problems, [])
+
+    def test_the_green_report_names_the_browser_tests_that_pass(self):
+        red = self.red_commit({"tests/e2e/tests/street.spec.ts": "test('splits', () => {});\n"})
+        code = (self.repo / "crates/m/src/street.rs").read_text().replace("todo!()", "2")
+        green = commit(self.repo, {"crates/m/src/street.rs": code}, "Split")
+        runner = self.passing_runner(green)
+        for status, passing in (("expected", ["street.spec.ts::splits::ui"]), ("skipped", []), ("unexpected", [])):
+            with self.subTest(status):
+                runner.playwright = {(green, False): playwright_report(("street.spec.ts", ["splits"], status))}
+                report = gate.Gate(self.repo, runner).green(self.base, red)
+                self.assertEqual(report.passing, ["m unittests src/lib.rs::tests::splits", *passing])
+
     def test_the_green_gate_refuses_a_change_to_a_test_block(self):
         red, _ = self.green_setup()
         path = self.repo / "crates/m/src/street.rs"
@@ -1444,6 +1470,14 @@ class TestsGate(unittest.TestCase):
         self.assertEqual(git(self.repo, "status", "--porcelain"), "")
         self.assertEqual((self.repo / "crates/m/src/street.rs").read_text(), PRODUCT.replace("    #[test]\n    fn keeps() {}\n", NEW_TEST))
         self.assertFalse(gate.Gate(self.repo).note_path().exists())
+
+    def test_the_faults_builds_name_a_crate_as_cargo_needs_it(self):
+        # Two packages of one name need the version too (ci_changes.crate_spec, which test_ci_changes.py tests).
+        runner = self.runner(self.tests_commit())
+        with mock.patch.object(gate, "crate_spec", lambda crate, root: f"{crate}@{Path(root).name}"):
+            self.gate(runner).tests(self.base, self.spec)
+        named = {c[c.index("-p") + 1] for c in runner.commands if c[:2] == ("cargo", "test") and "-p" in c}
+        self.assertEqual(named, {f"m@{self.repo.name}"})
 
     def test_a_new_test_that_catches_nothing_fails(self):
         head = self.tests_commit()

@@ -3,7 +3,7 @@
 use serde::Serialize;
 
 use super::ZoneEnd;
-use super::{Change, Editor, Host, Said, SegView};
+use super::{Change, Editor, Host, Said, SegView, Transition};
 
 /// The stretch the 2.5D shows, in millimetres (a test pins it to `iso::STRETCH_MM`).
 pub const SHOWN_MM: i32 = 40_000;
@@ -58,6 +58,14 @@ pub fn near_boundary(zones: &[(i32, i32)], selected: usize, from_end: ZoneEnd) -
     Some((zone, is_next == from_end.is_first()))
 }
 
+/// The zone that holds the transition `t` at `boundary`, and its changes seen from there: `before` its own side.
+pub(super) fn from_host(boundary: usize, t: Transition) -> (usize, Vec<Change>) {
+    match t.host {
+        Host::Near => (boundary, t.changes),
+        Host::Far => (boundary + 1, t.changes.into_iter().map(|c| Change { kind: c.kind, before: c.after, after: c.before }).collect()),
+    }
+}
+
 impl Editor {
     pub(super) fn joint(&self) -> Option<Joint> {
         let content = &self.states[self.cursor].content;
@@ -71,10 +79,9 @@ impl Editor {
         let segments = self.seg_views(content.section(zone));
         let boundary = zone.min(self.zone);
         let taper = self.transitions().into_iter().find(|(b, _)| *b == boundary).map(|(_, t)| {
-            let host = if t.host == Host::Near { boundary } else { boundary + 1 };
-            let changes =
-                if host == boundary { t.changes } else { t.changes.into_iter().map(|c| Change { kind: c.kind, before: c.after, after: c.before }).collect() };
-            Taper { host_is_selected: host == self.zone, length_mm: t.length_mm, changes }
+            let length_mm = t.length_mm;
+            let (host, changes) = from_host(boundary, t);
+            Taper { host_is_selected: host == self.zone, length_mm, changes }
         });
         Some(Joint {
             total_mm: segments.iter().map(|s| s.width_mm).sum(),

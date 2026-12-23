@@ -135,15 +135,20 @@ pub fn check(grid: &CityGrid, margin: &Margin) -> Result<(), FieldError> {
 
 pub fn steps(grid: &Grid) -> Vec<Spec> {
     let spec = |key, group, subject: &str| Spec { key, group, subject: subject.to_string() };
-    vec![
-        spec("area", "roads", "metro area"),
-        spec("highways", "roads", "highways"),
-        spec("tracks", "roads", "designated tracks"),
-        spec("merge", "roads", "merge"),
+    let mut steps = vec![spec("area", "roads", "metro area")];
+    steps.extend(road_steps());
+    steps.extend([
         spec("import", "network", "whole area"),
         spec("tiles", "tiles", &format!("cutting {} tiles", thousands(grid.nx as u32 * grid.ny as u32))),
         spec("index", "tiles", "index"),
-    ]
+    ]);
+    steps
+}
+
+/// The steps of `keep_roads`.
+pub(crate) fn road_steps() -> [Spec; 3] {
+    let spec = |key, subject: &str| Spec { key, group: "roads", subject: subject.to_string() };
+    [spec("highways", "highways"), spec("tracks", "designated tracks"), spec("merge", "merge")]
 }
 
 /// The box of the whole metro area, `W,S,E,N`, as osmium's `-b` reads it.
@@ -166,8 +171,8 @@ pub struct TilesJob<'a> {
 }
 
 /// The osmium command with arguments that are strings and paths alike.
-fn command(job: &TilesJob, args: &[&dyn AsRef<std::ffi::OsStr>]) -> Command {
-    let mut command = Command::new(job.osmium);
+pub(crate) fn command(osmium: &str, args: &[&dyn AsRef<std::ffi::OsStr>]) -> Command {
+    let mut command = Command::new(osmium);
     command.args(args.iter().map(|a| a.as_ref()));
     command
 }
@@ -195,12 +200,30 @@ pub fn index(grid: &Grid, mut named: Vec<(String, String)>) -> String {
     index_json(grid, &named)
 }
 
+/// Keeps the roads of `input`, the streets and the bike tracks, in a file in `work`, which it gives: the steps of
+/// `road_steps`.
+pub(crate) fn keep_roads(p: &Progress, osmium: &str, input: &Path, work: &Path) -> Result<PathBuf, StepError> {
+    let (streets, roads) = (work.join("streets.osm.pbf"), work.join("roads.osm.pbf"));
+    let (designated, tracks) = (work.join("designated.osm.pbf"), work.join("designated-tracks.osm.pbf"));
+    let overwrite = "--overwrite";
+
+    p.step("highways", |s| s.run(command(osmium, &[&"tags-filter", &input, &format!("w/highway={HIGHWAYS},{TRACKS}"), &"-o", &streets, &overwrite])))?;
+    p.step("tracks", |s| {
+        // a path or footway designated for bicycles: every way tagged so, then those of them that are paths or footways
+        // (the sidewalks and crossings, the many footways of a city, are not kept)
+        s.run(command(osmium, &[&"tags-filter", &input, &"w/bicycle=designated", &"-o", &designated, &overwrite]))?;
+        s.run(command(osmium, &[&"tags-filter", &designated, &format!("w/highway={OFF_ROAD}"), &"-o", &tracks, &overwrite]))
+    })?;
+    p.step("merge", |s| {
+        // a node or way in both files is written once
+        s.run(command(osmium, &[&"merge", &streets, &tracks, &"-o", &roads, &overwrite]))
+    })?;
+    Ok(roads)
+}
+
 /// Makes the tiles from `job.source`, step by step as `steps` says, with osmium's output in the steps' logs.
 pub fn run(p: &Progress, job: &TilesJob) -> Result<(), StepError> {
-    let (metro, roads) = (job.work.join("metro.osm.pbf"), job.work.join("roads.osm.pbf"));
-    let (designated, tracks) = (job.work.join("designated.osm.pbf"), job.work.join("designated-tracks.osm.pbf"));
-    let streets = job.work.join("streets.osm.pbf");
-    let overwrite = "--overwrite";
+    let metro = job.work.join("metro.osm.pbf");
 
     p.step("area", |s| {
         if !job.source.is_file() {
@@ -210,19 +233,9 @@ pub fn run(p: &Progress, job: &TilesJob) -> Result<(), StepError> {
             ]));
         }
         fs::create_dir_all(job.work)?;
-        s.run(command(job, &[&"extract", &"-b", &metro_bounds(&job.grid, &job.margin), &job.source, &"-o", &metro, &overwrite]))
+        s.run(command(job.osmium, &[&"extract", &"-b", &metro_bounds(&job.grid, &job.margin), &job.source, &"-o", &metro, &"--overwrite"]))
     })?;
-    p.step("highways", |s| s.run(command(job, &[&"tags-filter", &metro, &format!("w/highway={HIGHWAYS},{TRACKS}"), &"-o", &streets, &overwrite])))?;
-    p.step("tracks", |s| {
-        // a path or footway designated for bicycles: every way tagged so, then those of them that are paths or footways
-        // (the sidewalks and crossings, the many footways of a city, are not kept)
-        s.run(command(job, &[&"tags-filter", &metro, &"w/bicycle=designated", &"-o", &designated, &overwrite]))?;
-        s.run(command(job, &[&"tags-filter", &designated, &format!("w/highway={OFF_ROAD}"), &"-o", &tracks, &overwrite]))
-    })?;
-    p.step("merge", |s| {
-        // a node or way in both files is written once
-        s.run(command(job, &[&"merge", &streets, &tracks, &"-o", &roads, &overwrite]))
-    })?;
+    let roads = keep_roads(p, job.osmium, &metro, job.work)?;
 
     let (network, frame) = p.step("import", |s| {
         // the importer takes the file's bytes; they go once it has read them

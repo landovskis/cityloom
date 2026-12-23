@@ -50,6 +50,12 @@ unique par test.
 données. Dans l’intégration continue, les tâches des tests unitaires et d’intégration exécutent un service
 `postgres:18`.
 
+## Les lieux d’une région
+
+`crates/cityloom_server/tests/data/places/` est un dossier comme en fabrique `just places`, avec un seul lieu, dont
+l’extrait est le jeu d’essai du Plateau en XML d’OSM compressé avec gzip : les tests de `/api/area` l’importent. Son
+`README.md` dit comment il a été fait.
+
 ## L’archive e2e
 
 `scripts/e2e-archive.sh` copie `tests/e2e/fixtures/generated/plateau.json` comme seule tuile métropolitaine, `0_0`,

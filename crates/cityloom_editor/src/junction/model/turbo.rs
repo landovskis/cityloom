@@ -15,10 +15,10 @@ use crate::junction::model::geometry::gap;
 use crate::junction::model::{Arm, LEFT, Profile, RIGHT, THROUGH};
 use crate::shared::catalogue::StreetClass;
 
-/// The most an arm may be off its template direction before the edit is refused, and the least that is reported
-/// by the `turbo-square` check. UNVERIFIED placeholders. `jn-refusal-turbo-skewed` says "20°".
+/// The most an arm may be off its template direction before the edit is refused (the least that is reported, by the
+/// `turbo-square` check, is `standards::model::Field::TurboSkew`). UNVERIFIED placeholder. `jn-refusal-turbo-skewed`
+/// says "20°".
 pub const MAX_SKEW_DEG: f64 = 20.0;
-pub const WARN_SKEW_DEG: f64 = 10.0;
 /// Two arms are opposite when their bearings are 180° apart, give or take this.
 pub const OPPOSITE_TOLERANCE_DEG: i32 = 20;
 /// How far the translation axis is turned from the main road, with four arms and with three.
@@ -686,7 +686,7 @@ mod tests {
     }
 
     #[test]
-    fn the_skew_limits_are_the_placeholders_the_messages_name() {
-        assert_eq!((MAX_SKEW_DEG, WARN_SKEW_DEG), (20.0, 10.0), "jn-refusal-turbo-skewed says 20 degrees");
+    fn the_skew_limit_is_the_placeholder_the_message_names() {
+        assert_eq!(MAX_SKEW_DEG, 20.0, "jn-refusal-turbo-skewed says 20 degrees");
     }
 }

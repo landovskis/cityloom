@@ -14,7 +14,7 @@ use super::curb::curbside;
 use super::green::host_at;
 use super::joint::SHOWN_MM;
 use super::stop::{Stand, bus_lane, stand};
-use super::{Editor, REGIONS, Use, ZoneEnd};
+use super::{Editor, REGIONS, Segment, Use, ZoneEnd};
 use super::{GreenKind, TreeSize};
 use crate::shared::catalogue::is_roadway;
 
@@ -84,6 +84,20 @@ pub(super) struct Stretch {
 }
 
 impl Stretch {
+    /// The part `from..to` (anchored) of a street `length_mm` long, placed in millimetres from the street's first end.
+    pub(super) fn of_street((from, to): (i32, i32), length_mm: i32, from_end: ZoneEnd) -> Stretch {
+        let (near, far) = match from_end {
+            ZoneEnd::First => (from, to),
+            ZoneEnd::Last => (length_mm - to, length_mm - from),
+        };
+        Stretch { near: f64::from(near), far: f64::from(far), start: from, lo: from, hi: to, from_end }
+    }
+
+    /// Where it begins and ends in the coordinates it places things in.
+    pub(super) fn reach(&self) -> (f64, f64) {
+        (self.near, self.far)
+    }
+
     /// The anchored position `pos` in stretch coordinates.
     pub(super) fn place(&self, pos: i32) -> f64 {
         match self.from_end {
@@ -129,12 +143,16 @@ impl Editor {
     /// The transit stops that overlap the stretch the 2.5D shows, on the selected zone's section. A stop the section
     /// has no bus lane or platform for is not drawn: there is nothing to draw it on (its check fails).
     pub(super) fn stops_shown(&self) -> Vec<ShownStop> {
-        let content = &self.states[self.cursor].content;
-        if content.stops.is_empty() {
+        if self.states[self.cursor].content.stops.is_empty() {
             return Vec::new();
         }
-        let Some(stretch) = self.stretch() else { return Vec::new() };
-        let (segs, driving) = (self.current(), REGIONS[self.region].drive_side);
+        self.stretch().map(|stretch| self.stops_on(self.current(), &stretch)).unwrap_or_default()
+    }
+
+    /// `stops_shown` on the section `segs`, over `stretch`.
+    pub(super) fn stops_on(&self, segs: &[Segment], stretch: &Stretch) -> Vec<ShownStop> {
+        let content = &self.states[self.cursor].content;
+        let driving = REGIONS[self.region].drive_side;
         content
             .stops
             .iter()
@@ -150,12 +168,15 @@ impl Editor {
     /// The green elements that overlap the stretch the 2.5D shows, on the selected zone's section. One whose centre lies
     /// on a roadway piece, or off the section, is not shown: there is nothing to stand it on (its check fails).
     pub(super) fn green_shown(&self) -> Vec<ShownGreen> {
-        let content = &self.states[self.cursor].content;
-        if content.green.is_empty() {
+        if self.states[self.cursor].content.green.is_empty() {
             return Vec::new();
         }
-        let Some(stretch) = self.stretch() else { return Vec::new() };
-        let segs = self.current();
+        self.stretch().map(|stretch| self.green_on(self.current(), &stretch)).unwrap_or_default()
+    }
+
+    /// `green_shown` on the section `segs`, over `stretch`.
+    pub(super) fn green_on(&self, segs: &[Segment], stretch: &Stretch) -> Vec<ShownGreen> {
+        let content = &self.states[self.cursor].content;
         content
             .green
             .iter()
@@ -172,12 +193,15 @@ impl Editor {
     /// The instances that overlap the stretch the 2.5D shows, on the selected zone's curbside pieces. None across a
     /// boundary: the neighbour's half shows no uses.
     pub(super) fn curb_shown(&self) -> Vec<ShownInstance> {
-        let content = &self.states[self.cursor].content;
-        if content.curb.is_empty() {
+        if self.states[self.cursor].content.curb.is_empty() {
             return Vec::new();
         }
-        let Some(stretch) = self.stretch() else { return Vec::new() };
-        let segs = self.current();
+        self.stretch().map(|stretch| self.curb_on(self.current(), &stretch)).unwrap_or_default()
+    }
+
+    /// `curb_shown` on the section `segs`, over `stretch`.
+    pub(super) fn curb_on(&self, segs: &[Segment], stretch: &Stretch) -> Vec<ShownInstance> {
+        let content = &self.states[self.cursor].content;
         content
             .curb
             .iter()

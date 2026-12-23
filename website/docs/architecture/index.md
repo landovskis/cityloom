@@ -52,7 +52,8 @@ exempt: an item under `#[cfg(test)]`, and a file whose `mod` declaration is unde
 The guard reads names, not resolved items: an item that a slice re-exports counts as that slice's. It accepts cycles
 between slices. Its header comment lists every limit. It does not hold two narrower habits either. `sync::model` uses
 no other slice, only `shared` and the sync's own hub; the stores and the editors use it (`Id`, `Kind`, `Change`,
-`Origin`, `Report`, `mark`). Only the street slice uses `standards::model`.
+`Origin`, `Report`, `mark`). The street, junction, city and map slices use
+`standards::model`.
 
 ## Layers inside a slice
 
@@ -199,7 +200,8 @@ flowchart LR
   editor --> report
   pdf --> report
   builder -. import feature .-> model
-  server -- without import --> builder
+  server -- import feature --> builder
+  server --> model
 ```
 
 `city/import.rs` turns a network into the city's layout: roads become streets, and a meeting of three to five arms that
@@ -219,6 +221,9 @@ works when the server's account side is unavailable.
 
 The server also keeps shared designs at `/api/share`: the snapshot a share link opens, kept 90 days, as
 [Sharing a design](../sharing.md) explains.
+
+And it answers the streets of a place at `/api/area`, which anyone may ask without signing in: the first request
+imports the roads and keeps the area, and nothing of who asked is kept or, when it succeeds, logged.
 
 ## Cloud edits
 

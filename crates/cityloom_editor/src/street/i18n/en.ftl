@@ -877,6 +877,9 @@ src-place-section = § { $number }
 src-place-table = table { $number }
 src-place-drawing = standard drawing { $number }
 src-value-speed = { $kmh }{" "}km/h
+src-value-pace = { $length }/s
+src-value-seconds = { $seconds }{" "}s
+src-value-angle = { $degrees }°
 src-date = { $month ->
     [1] January
     [2] February
@@ -897,8 +900,6 @@ src-figure-taper-added-50 = Taper ratio of an added lane, up to 50 km/h
 src-figure-taper-added-60 = Taper ratio of an added lane, up to 60 km/h
 src-figure-taper-added-over = Taper ratio of an added lane, over 60 km/h
 src-figure-taper-bike = Taper ratio of a bike lane
-src-figure-crossing-stage = Longest crossing in one stage
-src-figure-refuge-island = Refuge island width
 src-figure-refuge-road = Narrowest roadway that can have a refuge island
 src-figure-junction-ramp = Ramp of a raised crossing at a junction
 claim-speed = Speed limit goes from { $before } to { $after }.
@@ -939,3 +940,23 @@ osm-tags-not-kept = Its tags were not kept with this area.
 osm-rewrite-sidewalk-separate = { $key } is separate: the sidewalk is mapped as a way of its own; the importer still draws it beside the road.
 osm-rewrite-cycleway-separate = { $key } is separate: the bike track is a way of its own, read as a track beside the road.
 osm-rewrite-two-way-track = The track's way runs both ways (a cycleway's default), so the importer read { $key } as no.
+
+# The eye-level view of the street (CLM-117): what a person on its sidewalk sees.
+eye-street-title = The street from the sidewalk
+eye-street-side = Side of the street
+eye-street-left = Left
+eye-street-right = Right
+eye-street-along = Position along the street
+eye-street-place = { $along } from the start
+eye-street-label = { $design }, the street seen from its { $side ->
+    [left] left
+   *[right] right
+} side, { $along } from its start.
+eye-street-piece = { $kind }, { $width }
+eye-street-pieces = From left to right: { $pieces }.
+eye-street-pieces-ahead = { $ahead } ahead, from left to right: { $pieces }.
+eye-street-thing = { $count ->
+    [one] { $name }, { $nearest } ahead
+   *[other] { $name } × { $count }, the nearest { $nearest } ahead
+}
+eye-street-things = Ahead: { $things }.

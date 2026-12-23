@@ -45,16 +45,24 @@
 /// 15: two one-way pieces of a street are the halves of a divided one only where they run opposite ways side by side;
 /// short pieces that follow each other were joined too, into a street of both directions.
 ///
+/// 16: the painted buffer of a bike lane is a buffer, as wide as OpenStreetMap says, and one of 0 m is not there; it was
+/// a lane for nobody, which the editor drew as a median, 60 cm wide at least.
+///
 /// The e2e test `world.spec.ts` names the version in what it expects to be kept: raise it there too.
 ///
 /// CI keeps the tiles until the sources that make them change, and does not count this crate's `street` and
 /// `catalogue` modules among them (`.github/workflows/postsubmit.yml`, the `tiles` cache key): the importer and the tile code
 /// must not use them, or the key must count them again.
-pub const IMPORTER_VERSION: u32 = 15;
+pub const IMPORTER_VERSION: u32 = 16;
 
 /// A tile's checksum as an area made from it is kept: with the version of the importer that read it.
 pub fn with_importer(checksum: &str) -> String {
-    format!("{checksum}+i{IMPORTER_VERSION}")
+    with_importer_version(checksum, IMPORTER_VERSION)
+}
+
+/// `with_importer`, for an area that the importer of `version` made, which may not be this one.
+pub fn with_importer_version(checksum: &str, version: u32) -> String {
+    format!("{checksum}+i{version}")
 }
 
 /// The version of the importer that made an area kept with `checksum` (`with_importer`'s `+i<N>`); none where the
@@ -69,8 +77,14 @@ mod tests {
 
     #[test]
     fn a_checksum_is_kept_with_the_importer_version() {
-        assert_eq!(with_importer("ab12"), "ab12+i15");
-        assert_eq!(IMPORTER_VERSION, 15);
+        assert_eq!(with_importer("ab12"), "ab12+i16");
+        assert_eq!(IMPORTER_VERSION, 16);
+    }
+
+    #[test]
+    fn an_area_another_importer_made_is_kept_with_that_version() {
+        assert_eq!(with_importer_version("ab12", 9), "ab12+i9");
+        assert_eq!(importer_of(&with_importer_version("ab12", 9)), Some(9));
     }
 
     #[test]

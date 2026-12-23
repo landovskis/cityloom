@@ -4,6 +4,7 @@
 
 pub mod claims;
 pub mod compare;
+pub mod eye;
 pub mod keys;
 pub mod text;
 pub mod watch;
@@ -52,7 +53,7 @@ pub struct JunctionVm {
     kept_design: std::cell::RefCell<State>,
     /// The junction as imported, worked out once when the page opened: the Before its claims are made against. None for
     /// a junction that is not of the city, which offers no claim.
-    today: Option<JView>,
+    today: Option<Rc<JView>>,
     /// The headline claims chosen for the design shown, as the city keeps them (`shared::claims_page`).
     claims: crate::shared::claims_page::ClaimsState,
     me: std::rc::Weak<JunctionVm>,
@@ -84,7 +85,7 @@ impl JunctionVm {
     /// A junction to edit, saying what it says in the language of `i18n`. Bound to a place in the
     /// city, what is made is written back to it; otherwise it is a sandbox.
     pub fn new(ports: Ports, i18n: Rc<I18n>, junction: Junction, binding: Option<CityBinding>) -> Rc<JunctionVm> {
-        let today = binding.as_ref().and_then(|b| b.junction_editor_today()).map(|j| j.view());
+        let today = binding.as_ref().and_then(|b| b.junction_editor_today()).map(|j| Rc::new(j.view()));
         let vm = Rc::new_cyclic(|me: &std::rc::Weak<JunctionVm>| {
             let keeper = binding.is_some().then(|| {
                 let (keep, told) = (me.clone(), me.clone());

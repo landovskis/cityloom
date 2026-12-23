@@ -116,7 +116,12 @@ pub enum Value {
     Speed(i64),
     /// Square millimetres.
     Area(i64),
-    /// A coefficient or a ratio, with no unit.
+    /// Millimetres a second.
+    Pace(i32),
+    Seconds(i64),
+    /// Degrees.
+    Angle(i64),
+    /// A count, a coefficient or a ratio, with no unit.
     Number(i64),
 }
 
@@ -208,6 +213,18 @@ pub const FIGURES: &[Figure] = &[
     field!("tree-soil-m"),
     field!("tree-soil-l"),
     field!("transition-speed"),
+    field!("crossing-stage"),
+    field!("refuge-island"),
+    field!("turn-speed"),
+    field!("raised-turn-speed"),
+    field!("corner-sidewalk"),
+    field!("walk-speed"),
+    field!("max-cycle"),
+    field!("signal-arms"),
+    field!("turbo-skew"),
+    field!("crossing-width"),
+    field!("block-length"),
+    field!("lane-step"),
     // Only a profile sets a target: CityLoom has no figure of its own to verify.
     field!("target-speed"),
     figure("curb-parking", "curb-use-parking"),
@@ -224,8 +241,6 @@ pub const FIGURES: &[Figure] = &[
     figure("taper-added-60", "src-figure-taper-added-60"),
     figure("taper-added-over", "src-figure-taper-added-over"),
     figure("taper-bike", "src-figure-taper-bike"),
-    figure("crossing-stage", "src-figure-crossing-stage"),
-    figure("refuge-island", "src-figure-refuge-island"),
     figure("refuge-road", "src-figure-refuge-road"),
     // The junction's own ramp, which is not the street's `ramp`. It is drawn, and no rule reads it.
     figure("junction-ramp", "src-figure-junction-ramp"),
@@ -392,6 +407,9 @@ fn checked_line(f: &Figure, v: &Verification) -> Said {
         Value::Length(mm) => Arg::Length(mm),
         Value::Speed(kmh) => Arg::Said(Box::new(Said::new("src-value-speed").with("kmh", Arg::Num(kmh)))),
         Value::Area(mm2) => Arg::Area(mm2),
+        Value::Pace(mm_s) => Arg::Said(Box::new(Said::new("src-value-pace").with("length", Arg::Length(mm_s)))),
+        Value::Seconds(s) => Arg::Said(Box::new(Said::new("src-value-seconds").with("seconds", Arg::Num(s)))),
+        Value::Angle(deg) => Arg::Said(Box::new(Said::new("src-value-angle").with("degrees", Arg::Num(deg)))),
         Value::Number(n) => Arg::Num(n),
     };
     Said::new("src-figure-verified")
@@ -708,6 +726,9 @@ mod tests {
             assert!(line(Place::Section("1"), Value::Speed(50)).contains("50\u{a0}km/h"));
             assert!(line(Place::Section("1"), Value::Area(3_500_000)).contains("m²"));
             assert!(line(Place::Section("1"), Value::Number(155)).contains("155"));
+            assert!(line(Place::Section("1"), Value::Pace(1_000)).contains("m/s"));
+            assert!(line(Place::Section("1"), Value::Seconds(120)).contains("120\u{a0}s"));
+            assert!(line(Place::Section("1"), Value::Angle(10)).contains("10°"));
             assert!(i18n.missing().is_empty(), "{:?}", i18n.missing());
         }
     }

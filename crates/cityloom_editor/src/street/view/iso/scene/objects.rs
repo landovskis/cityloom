@@ -9,40 +9,70 @@ use crate::street::view::iso::green;
 use crate::street::view::iso::order::{self, Bx};
 use crate::street::view::iso::projection::Projection;
 use crate::street::view::iso::raised::inner_face;
-use crate::street::view::iso::solids::{Block, blocks_among};
+use crate::street::view::iso::solids::{Block, Solid, blocks_among};
 use crate::street::view::iso::stops;
 
 fn face(corners: [(f64, f64, f64); 4], class: &str, face: Face) -> Shape {
     Shape::Plane { pts: corners.map(|(x, y, z)| Pt::new(x, y, z)).to_vec(), class: class.into(), face, labelled: false, hatch: None }
 }
 
+/// How many corners a round crown is drawn with.
+const CROWN_CORNERS: usize = 48;
+
+/// A tree's crown as a person sees it: the round shape its box holds, facing the eye at the middle of the box.
+fn crown(b: &Block) -> Shape {
+    let ((x0, x1), (y0, y1), z) = (b.x, b.y, (b.z.0 + b.z.1) / 2.0);
+    let ((cx, rx), (cy, ry)) = (((x0 + x1) / 2.0, (x1 - x0) / 2.0), ((y0 + y1) / 2.0, (y1 - y0) / 2.0));
+    let corner = |i: usize| {
+        let (sin, cos) = (std::f64::consts::TAU * i as f64 / CROWN_CORNERS as f64).sin_cos();
+        Pt::new(cx + rx * cos, cy + ry * sin, z)
+    };
+    Shape::Plane { pts: (0..CROWN_CORNERS).map(corner).collect(), class: "o-front".into(), face: Face::Front, labelled: false, hatch: None }
+}
+
 /// A box's faces the eye sees: its front, its side on the middle of the street's side (none when it is over the eye)
-/// and its top.
+/// and its top, unless the eye is under it. A lifelike picture draws a tree's crown round.
 pub(in crate::street::view::iso) fn block(p: &Projection, b: &Block) -> Shape {
     let ((x0, x1), (y0, y1), (z0, z1)) = (b.x, b.y, b.z);
+    let group = |shapes| Shape::Group { class: format!("iso-solid s-{}", b.solid.name()), uid: None, data: None, hidden: false, title: None, shapes };
+    if p.eye.lifelike && b.solid == Solid::Crown {
+        return group(vec![crown(b)]);
+    }
     let mut shapes = vec![face([(x0, y0, z0), (x1, y0, z0), (x1, y1, z0), (x0, y1, z0)], "o-front", Face::Front)];
     if let Some(right) = inner_face(p, x0, x1) {
         let x = if right { x1 } else { x0 };
         shapes.push(face([(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)], "o-side", Face::Side));
     }
-    shapes.push(face([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], "o-top", Face::Top));
-    Shape::Group { class: format!("iso-solid s-{}", b.solid.name()), uid: None, data: None, hidden: false, title: None, shapes }
+    if y1 < p.eye.up {
+        shapes.push(face([(x0, y1, z0), (x1, y1, z0), (x1, y1, z1), (x0, y1, z1)], "o-top", Face::Top));
+    }
+    group(shapes)
 }
 
 /// The boxes that stand on the pieces, on the shown curbside uses, on the shown stops and on the shown trees, in the
 /// order they are painted in among themselves (`order::paint_order`): a crown nearer the middle of the street covers a
-/// shelter beyond it. The automatic trees of a strip are left out where an explicit tree stands.
-pub(in crate::street::view::iso) fn objects(p: &Projection, segs: &[SegView], uses: &[ShownInstance], stops: &[ShownStop], trees: &[ShownGreen]) -> Layer {
-    let mut solids: Vec<Block> = (0..segs.len())
+/// shelter beyond it. `signs` are painted among them, each with the box it takes. The automatic trees of a strip are left out where an explicit tree stands.
+pub(in crate::street::view::iso) fn objects(
+    p: &Projection,
+    segs: &[SegView],
+    uses: &[ShownInstance],
+    stops: &[ShownStop],
+    trees: &[ShownGreen],
+    signs: Vec<(Bx, Shape)>,
+) -> Layer {
+    let solids = (0..segs.len())
         .flat_map(|i| blocks_among(segs, i, p, &green::tree_stands(segs, trees, i, p)))
         .chain(curbside::blocks(segs, uses, p))
         .chain(stops::blocks(segs, stops, p))
         .chain(green::blocks(segs, trees, p))
-        .collect();
-    solids.sort_by(|a, b| b.from_eye(p).total_cmp(&a.from_eye(p)).then(a.y.0.total_cmp(&b.y.0)));
-    let boxes: Vec<(Bx, bool)> = solids.iter().map(|b| (b.bounds(), false)).collect();
-    let shapes = order::paint_order(&boxes, p.centre_mm).into_iter().map(|k| block(p, &solids[k])).collect();
-    Layer { kind: LayerKind::Objects, shapes }
+        .map(|b| (b.bounds(), block(p, &b)));
+    let mut things: Vec<(Bx, Shape)> = solids.chain(signs).collect();
+    let far = |b: &Bx| b.from_eye(p.centre_mm, p.eye);
+    things.sort_by(|(a, _), (b, _)| far(b).total_cmp(&far(a)).then(a.y.0.total_cmp(&b.y.0)));
+    let boxes: Vec<(Bx, bool)> = things.iter().map(|(b, _)| (*b, false)).collect();
+    let mut shapes: Vec<Option<Shape>> = things.into_iter().map(|(_, s)| Some(s)).collect();
+    let painted = order::paint_order(&boxes, p.centre_mm, p.eye).into_iter().filter_map(|k| shapes[k].take()).collect();
+    Layer { kind: LayerKind::Objects, shapes: painted }
 }
 
 #[cfg(test)]
@@ -56,7 +86,7 @@ mod tests {
     fn the_objects_layer_holds_one_group_per_box_of_every_kind_on_every_sample() {
         let (mut runs, mut with) = (0, std::collections::BTreeSet::new());
         each_object_run(|name, p, segs, uses, stops| {
-            let layer = objects(p, segs, uses, stops, &[]);
+            let layer = objects(p, segs, uses, stops, &[], Vec::new());
             assert_eq!(layer.kind, LayerKind::Objects, "{name}");
             let m = layer_markup(&layer, p);
             assert_eq!(m.matches("<g class=\"iso-solid ").count(), layer.shapes.len(), "{name}");

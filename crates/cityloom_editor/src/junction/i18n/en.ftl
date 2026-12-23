@@ -185,7 +185,7 @@ jn-check-signal-bad = { $n ->
 }
 
 jn-check-turbo-square = Arms meet the ring square
-jn-check-turbo-square-ok = Every street meets the ring within 10° of square
+jn-check-turbo-square-ok = Every street meets the ring within { $degrees }° of square
 jn-check-turbo-square-bad = { $arm } is { $degrees }° off square.
 
 ## What is said after a change
@@ -1135,3 +1135,31 @@ claim-corners = { $count ->
    *[other] { $count } corners tightened
 }: fastest turn { $before } before, { $after } after.
 claim-control = Control: { $before } before, { $after } after.
+
+# The eye-level view of the junction (CLM-118): what a person on one of its corners sees across a crossing.
+eye-jn-title = The junction from a corner
+eye-jn-corner = Standing on the corner
+eye-jn-corner-name = between { $a } and { $b }
+eye-jn-across = Looking across
+eye-jn-none = This junction has no crossing to look across.
+eye-jn-label = { $design }, the junction seen from the corner { $corner }, looking across { $street }.
+eye-jn-crossing = { $stages ->
+    [one] The crossing of { $street } is { $length } long.
+   *[other] The crossing of { $street } is { $length } long, in { $stages } parts with an island between them; the longest is { $stage }.
+}
+eye-jn-crossing-continuous = The sidewalk goes on across { $street }, { $length } long, and traffic drives up over it.
+eye-jn-no-crossing = No crossing of { $street } here.
+eye-jn-piece = { $kind }, { $width }
+eye-jn-pieces = From this side to the other: { $pieces }.
+eye-jn-control = { $control }: { $role }.
+eye-jn-role-signal = traffic on this street has to wait for the signal
+eye-jn-role-stop = traffic on this street has a stop sign
+eye-jn-role-yield = traffic on this street has to yield
+eye-jn-role-free = traffic on this street does not have to stop
+eye-jn-role-none = no traffic comes in from this street
+eye-jn-protected = An island at this corner keeps turning traffic away from the bike track.
+eye-jn-raised = The whole junction is raised to sidewalk height.
+eye-jn-bulb-here = The curb comes out over the parking on this side, so the crossing starts further out.
+eye-jn-bulb-there = The curb comes out over the parking on the other side, so the crossing ends sooner.
+eye-jn-bike-box = A bike box lies ahead of the line where traffic stops.
+eye-jn-stop = Bus stop on this street ({ $kind }), { $length } from the middle of the junction.

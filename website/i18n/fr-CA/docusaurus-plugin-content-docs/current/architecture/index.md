@@ -58,7 +58,8 @@ La garde lit des noms, et non des éléments résolus : un élément qu’une t
 cette tranche. Elle accepte les cycles entre tranches. Son commentaire d’en-tête énumère toutes ses limites. Elle ne
 tient pas non plus deux habitudes plus étroites. `sync::model` n’utilise aucune autre tranche, seulement `shared` et le
 `hub` de sa propre tranche; les magasins et les éditeurs l’utilisent (`Id`, `Kind`, `Change`, `Origin`, `Report`,
-`mark`). Seule la tranche de la rue utilise `standards::model`.
+`mark`). Les tranches de la rue, de la jonction, de la ville et de la carte utilisent
+`standards::model`.
 
 ## Couches dans une tranche
 
@@ -215,7 +216,8 @@ flowchart LR
   editor --> report
   pdf --> report
   builder -. fonctionnalité import .-> model
-  server -- sans import --> builder
+  server -- fonctionnalité import --> builder
+  server --> model
 ```
 
 `city/import.rs` transforme un réseau en disposition de la ville : les routes deviennent des rues, et la rencontre de
@@ -236,6 +238,10 @@ serveur est indisponible.
 
 Le serveur conserve aussi les aménagements partagés à `/api/share` : l’instantané qu’ouvre un lien de partage, conservé
 90 jours, comme l’explique [Partager un aménagement](../sharing.md).
+
+Il fournit aussi les rues d’un lieu à `/api/area`, que n’importe qui peut demander sans se connecter : la première
+demande importe les chemins et conserve le lieu, et rien de la personne qui fait la demande n’est conservé ni, quand la
+demande réussit, journalisé.
 
 ## Modifications dans le nuage
 

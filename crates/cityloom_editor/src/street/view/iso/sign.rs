@@ -4,6 +4,7 @@
 
 use crate::shared::diagram::{Pt, Shape};
 
+use super::order::Bx;
 use super::projection::Projection;
 use super::solids::{Block, Solid};
 
@@ -34,9 +35,10 @@ pub(super) struct Panel {
 impl Panel {
     /// A sign whose post stands on the drawn height `top`, `cx` across the street and `z` along it. It is drawn at its
     /// estimated size (`PANEL_W_MM` and the rest) but never under `MIN_PANEL_PX` wide: where that is smaller, the
-    /// whole sign is scaled up from its foot by one factor, so it stays legible at any width.
+    /// whole sign is scaled up from its foot by one factor, so it stays legible at any width. A lifelike picture keeps its
+    /// size.
     pub(super) fn at(p: &Projection, cx: f64, top: f64, z: f64) -> Panel {
-        let f = (MIN_PANEL_PX / (PANEL_W_MM * p.scale_at(z))).max(1.0);
+        let f = if p.eye.lifelike { 1.0 } else { (MIN_PANEL_PX / (PANEL_W_MM * p.scale_at(z))).max(1.0) };
         let (panel_w, panel_h, post_w) = (PANEL_W_MM * f, PANEL_H_MM * f, POST_MM * f);
         let z0 = z - post_w / 2.0;
         let (bottom, upper) = (top + PANEL_FROM_TOP_MM * f, top + (PANEL_FROM_TOP_MM + PANEL_H_MM) * f);
@@ -45,7 +47,12 @@ impl Panel {
 
     /// Whether the whole post stands in the reach.
     pub(super) fn in_reach(&self, p: &Projection) -> bool {
-        self.z0 >= p.reach.near && self.z0 + self.post_w <= p.reach.far
+        p.holds((self.z0, self.z0 + self.post_w))
+    }
+
+    /// The box the whole sign takes, for ordering.
+    pub(super) fn bounds(&self) -> Bx {
+        Bx { x: (self.cx - self.half, self.cx + self.half), y: (self.top, self.upper), z: (self.z0, self.z0 + self.post_w) }
     }
 
     /// The post, from its foot to the top of the panel.

@@ -14,6 +14,7 @@ use leptos::prelude::*;
 use crate::shared::atlas::name_key;
 use crate::shared::catalogue::{KINDS, kind_key};
 use crate::shared::i18n::{Args, I18n};
+use crate::shared::iso::format::scoped_ids;
 use crate::shared::symbols::icon;
 use crate::street::model::{TemplateRefusal, View};
 use crate::street::view::drawing;
@@ -254,20 +255,6 @@ pub fn choices_markup(w: SheetWatch, choices: &TransformChoices, group: Group, s
         </div>
         </div>
     }
-}
-
-/// `markup` with every id it defines put after `prefix`, and its references to them (`url(#…)`, `href="#…"`) with
-/// them, so that a drawing set beside another (the page's own) neither shadows the other's patterns and filters nor
-/// is shadowed by them. References to ids it does not define (the page's hatches) are left alone.
-pub fn scoped_ids(markup: &str, prefix: &str) -> String {
-    let ids: Vec<&str> = markup.split(" id=\"").skip(1).filter_map(|rest| rest.split('"').next()).collect();
-    let mut out = markup.to_string();
-    for id in ids {
-        out = out.replace(&format!(" id=\"{id}\""), &format!(" id=\"{prefix}{id}\""));
-        out = out.replace(&format!("url(#{id})"), &format!("url(#{prefix}{id})"));
-        out = out.replace(&format!("href=\"#{id}\""), &format!("href=\"#{prefix}{id}\""));
-    }
-    out
 }
 
 /// One drawing of the preview: its caption, and the street in 2.5D named for a screen reader, its ids after `prefix`.

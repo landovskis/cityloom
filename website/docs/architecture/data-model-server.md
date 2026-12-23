@@ -5,15 +5,15 @@ sidebar_label: "Data model: server"
 
 # Data model: the server's database
 
-This page describes the Postgres schema of `cityloom_server` as migrations `0001` to `0007` leave it
+This page describes the Postgres schema of `cityloom_server` as migrations `0001` to `0009` leave it
 (`crates/cityloom_server/migrations/`). The server runs them at start-up. The paths below are relative to
 `crates/cityloom_server/`. Where the server and its database run is on [How CityLoom runs](./runtime.md); what the
 browser keeps is on [Data model: projects](./data-model-projects.md).
 
 ## The tables
 
-The database has five tables. Every other table refers to `users`, and every foreign key is
-`user_id references users (id) on delete cascade`.
+The database has six tables. Neither `users` nor `areas` refers to another table; each of the other four refers to
+`users`, by the foreign key `user_id references users (id) on delete cascade`.
 
 ```mermaid
 erDiagram
@@ -66,6 +66,15 @@ erDiagram
     boolean deleted
     bytea body "sealed under the token's key"
   }
+  areas {
+    integer lat_e4 PK
+    integer lon_e4 PK
+    date data_date PK
+    bytea osm "gzipped OSM XML"
+    bytea tile "gzipped JSON"
+    integer importer
+    timestamptz created_at
+  }
 ```
 
 Every person has at least one identity. `PgRepo::create_user` (`src/db.rs`) inserts the user and the first identity in
@@ -79,6 +88,8 @@ The checks:
 - A `work` row is either deleted with no body, or not deleted with a body.
 - `shares.lookup` is 32 bytes long.
 - A deleted share has no body (`not deleted or body is null`).
+- `areas.lat_e4` is between -900,000 and 900,000 and `areas.lon_e4` between -1,800,000 and 1,800,000: a position in
+  ten-thousandths of a degree.
 
 The indexes, besides the primary keys and `shares.lookup`'s unique one:
 
@@ -99,6 +110,8 @@ Later migrations changed the tables of earlier ones:
 - `0007_work_presentation_photo_kinds.sql` drops and adds `work_kind_check` again, with the kinds `presentation` and
   `photo`.
 - `0008_work_standards_kind.sql` drops and adds `work_kind_check` again, adding the kind `standards`.
+
+`0009_areas.sql` makes `areas` and changes no earlier table.
 
 ## Keys and secrets
 
@@ -121,7 +134,7 @@ recomputes the identity lookups under a new `LOOKUP_KEY` (`src/db/rotate.rs`). T
 ## How each column is stored
 
 "Sealed" means AES-256-GCM under the person's data key, unless the row says otherwise. The row id in the associated
-data is given for each.
+data is given for each. Nothing of `areas` is sealed: it is public OpenStreetMap data, and holds nothing of a person's.
 
 | Table        | Column            | Stored as                                                                                    | Why                                                                                                                                                                                           |
 | ------------ | ----------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -160,6 +173,13 @@ data is given for each.
 | `shares`     | `expires_at`      | In the clear                                                                                 | The share ends then, and its marker is deleted 365 days later.                                                                                                                                |
 | `shares`     | `deleted`         | In the clear                                                                                 | A deleted share's link says so.                                                                                                                                                               |
 | `shares`     | `body`            | Sealed under a key made from the token, associated data `share.body.<id>`; null once dropped | Neither a master key nor a data key opens it.                                                                                                                                                 |
+| `areas`      | `lat_e4`          | In the clear                                                                                 | With `lon_e4` and `data_date`, the server finds the area by it.                                                                                                                               |
+| `areas`      | `lon_e4`          | In the clear                                                                                 | As `lat_e4`.                                                                                                                                                                                  |
+| `areas`      | `data_date`       | In the clear                                                                                 | The date of the data: each date keeps its own area, so newer data replaces none.                                                                                                              |
+| `areas`      | `osm`             | In the clear, gzipped OSM XML                                                                | A newer importer reads the same data again from it.                                                                                                                                           |
+| `areas`      | `tile`            | In the clear, gzipped `NetworkTile` JSON                                                     | The streets of the area.                                                                                                                                                                      |
+| `areas`      | `importer`        | In the clear                                                                                 | The version of the importer that made `tile`: only a newer one's tile replaces it.                                                                                                            |
+| `areas`      | `created_at`      | In the clear                                                                                 | When the area was first kept; the server does not read it.                                                                                                                                    |
 
 The `work` table's own comment gives the reason for its clear columns: the server matches and sorts on them, and they
 say nothing about the person by themselves.
@@ -202,6 +222,13 @@ are described on [Data model: projects](./data-model-projects.md#every-key-the-b
 An account holds at most 5,000 records (`MAX_RECORDS`) and 16 MiB of sealed bodies (`MAX_SEALED_BYTES`). A record's
 body is at most 1 MiB (`MAX_RECORD_BYTES`), and a push carries at most 100 records (`MAX_BATCH`).
 
+## Areas
+
+An `areas` row keeps the streets of a place for good (`src/area.rs`, `src/db/area.rs`), so that a project keeps the
+streets it was made from when the data is refreshed. A row is one position in the data of one date, and the first
+one kept for them stays: after that, only `tile` and `importer` change, and only for a newer importer. No row says who
+asked for it.
+
 ## Share links
 
 A share link carries a token: 32 random bytes in base64url. The server never stores the token and never logs it. A
@@ -229,7 +256,8 @@ while the account's row is locked, over indexes that the markers do not grow.
 
 **Deleting an account** deletes its `users` row (`src/db.rs`, `delete_user`). The foreign keys remove the rest at
 once: every row of `identities`, `sessions`, `work` and `shares` of the account, the markers of its shares included. A
-link to one of its shares then answers `404 not-found`, as a link that never was.
+link to one of its shares then answers `404 not-found`, as a link that never was. The `areas` rows stay: they are no
+account's.
 
 **Turning storage off** (`set_storage`, in one transaction) records the choice, deletes every `work` row of the account
 and sets `work_rev` and `work_floor` back to 0. The account, its identities, its sessions and its shares stay. Turning

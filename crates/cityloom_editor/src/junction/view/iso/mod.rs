@@ -4,7 +4,10 @@
 //! viewpoint, so what stands is painted far to near with no depth buffer.
 
 mod build;
+mod eye;
 mod scene;
+
+pub use eye::eye_svg;
 
 use std::fmt::Write;
 
@@ -178,7 +181,7 @@ fn default_material(kind_id: &str) -> &'static str {
 }
 
 /// The points the picture reaches on the ground: each arm from its mouth to its end, the core, and a
-/// roundabout's ring, and what lies beyond an end zone. Everything drawn is inside them.
+/// roundabout's ring with the sidewalk round it, and what lies beyond an end zone. Everything drawn is inside them.
 fn content_points(v: &JView) -> Vec<P> {
     let mut pts: Vec<P> = v
         .arms
@@ -193,6 +196,8 @@ fn content_points(v: &JView) -> Vec<P> {
         if ring.outer_edge.is_empty() {
             let r = ring.radius_mm as f64;
             pts.extend([(r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)]);
+            // The sidewalk goes round outside the ring.
+            pts.extend(v.corners.iter().filter(|c| c.walk).flat_map(|c| flatten(&c.wedge)));
         } else {
             pts.extend(ring.outer_edge.iter().copied());
         }
@@ -1207,6 +1212,18 @@ mod tests {
                     assert_eq!(count(&a.markup, needle), 0, "{name}: {t:?} leaves {needle}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn a_roundabouts_corner_sidewalks_are_inside_the_picture() {
+        // The T has no street on one side, where the sidewalk round the ring is what reaches farthest.
+        let mut j = Junction::new(1);
+        assert!(j.set_control(ROUNDABOUT) && j.set_ring(12_000));
+        let (v, f) = (j.view(), svg(&j).frame);
+        for p in v.corners.iter().flat_map(|c| flatten(&c.wedge)) {
+            let (x, y) = f.at(p, 0.0);
+            assert!((0.0..=f.width).contains(&x) && (0.0..=f.height).contains(&y), "{p:?} is at {x}, {y}");
         }
     }
 }
