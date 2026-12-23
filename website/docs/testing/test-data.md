@@ -43,7 +43,9 @@ CI, the unit-test and integration jobs run a `postgres:18` service.
 ## A region's places
 
 `crates/cityloom_server/tests/data/places/` is a folder as `just places` makes it, with one place, whose cut is the
-Plateau fixture as gzipped OSM XML: the tests of `/api/area` import it. Its `README.md` says how it was made.
+Plateau fixture as gzipped OSM XML: the tests of `/api/area` import it. The browser tests'
+server serves it too (`CITYLOOM_PLACES` in `tests/e2e/playwright.config.ts`), and `sync.spec.ts` makes a project
+there. Its `README.md` says how it was made.
 
 ## The e2e archive
 

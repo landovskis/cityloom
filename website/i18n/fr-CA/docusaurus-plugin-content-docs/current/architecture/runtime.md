@@ -111,7 +111,8 @@ flowchart LR
   editor --> maplibre
   editor --> storage
   pages -- "pages, code" --> server
-  editor -- "/data/metro/, /auth, /api/work, /api/share" --> server
+  editor -- "/data/metro/, /data/places.json, /auth, /api/work, /api/share" --> server
+  editor -- "/api/area" --> server
   server --> web
   server --> places
   server -- DATABASE_URL --> postgres
@@ -166,19 +167,31 @@ sequenceDiagram
   participant js as map.js
   participant prep as prepare_city / Loader
   participant tiles as Serveur /data/metro/
+  participant area as Serveur /api/area
   participant mount as mount_map
   participant ctx as project::context
   participant vm as MapVm / CityStore
   participant maplibre as MapLibre
   js->>js: importe le module et mapcanvas.js, wasm.default()
   js->>prep: prepare_city()
-  prep->>tiles: GET data/metro/index.json
-  alt routes conservées, somme de contrôle de la tuile inchangée
-    prep-->>js: prêt
-  else
-    prep->>tiles: GET chaque tuile qu’atteint le cadre du lieu
-    prep->>prep: absorb les tuiles, clip_to le cadre du lieu, keep_network_from
-    prep-->>js: prêt, ou le problème en mots
+  alt le lieu porte la date de ses données
+    alt routes conservées, faites par cet importeur
+      prep-->>js: prêt
+    else
+      prep->>area: POST api/area {lat, lon, data}
+      area-->>prep: une tuile de réseau, Area-Checksum
+      prep->>prep: clip_to le cadre du lieu, keep_network_from
+      prep-->>js: prêt, ou le problème en mots
+    end
+  else sans date
+    prep->>tiles: GET data/metro/index.json
+    alt routes conservées, somme de contrôle de la tuile inchangée
+      prep-->>js: prêt
+    else
+      prep->>tiles: GET chaque tuile qu’atteint le cadre du lieu
+      prep->>prep: absorb les tuiles, clip_to le cadre du lieu, keep_network_from
+      prep-->>js: prêt, ou le problème en mots
+    end
   end
   js->>maplibre: createMapCanvas("map-canvas")
   js->>mount: mount_map(canvas)
@@ -196,13 +209,21 @@ sequenceDiagram
 ```
 
 - `prepare_city` (`place/mod.rs`) lit le projet de la page sans envoyer la page ailleurs (`project::context::peek`). Il
-  construit `CityStore::current` et exécute `place::loader::Loader::load`, puis se résout avec une chaîne vide, ou avec
-  le problème en mots. Un lieu qu’aucune tuile ne contient n’est pas couvert (`place-not-covered`).
-- `Loader::load` télécharge l’index des tuiles de la ville qui contient le lieu (`tiles_of`), celui de Montréal,
+  construit `CityStore::current` et exécute `place::loader::Loader::load` (par `load_for_page`), puis se résout avec une
+  chaîne vide, ou avec le problème en mots. Quand les données de la date du projet ne sont plus là, `load_for_page` note
+  aussi le projet pour que la page d’accueil propose les rues actuelles.
+- `Loader::load` a deux sources de routes, et seule la date du lieu décide laquelle (`Area.data`, `&data=` dans la
+  requête de lieu), et non l’endroit où il se trouve.
+- Avec une date, il demande au serveur (`AreaApi`, `POST api/area`) une tuile de réseau de ce lieu et de cette date,
+  jamais les tuiles de la ville. Il la découpe et la conserve comme ci-dessous, sous une clé qui finit par `/<date>`, avec
+  l’`Area-Checksum` de la réponse (`<date>+i<importeur>`). Les routes déjà conservées ne sont redemandées que si un autre
+  importeur les a faites, et restent si cela échoue.
+- Sans date, il télécharge l’index des tuiles de la ville qui contient le lieu (`tiles_of`), celui de Montréal,
   `data/metro/index.json`, quand aucune ne le contient. Les routes déjà conservées restent, à moins que l’index ne donne
   une autre somme de contrôle pour la tuile qui contient le lieu. Sinon, il télécharge chaque tuile qu’atteint le cadre
   du lieu (`tiles_touching`), les fusionne avec `Network::absorb`, découpe le cadre du lieu avec `Network::clip_to` et
-  conserve le résultat avec `CityStore::keep_network_from`.
+  conserve le résultat avec `CityStore::keep_network_from`. Un lieu qu’aucune tuile ne contient n’est pas couvert
+  (`place-not-covered`).
 - `mount_map` exécute `any_spawner::Executor::init_wasm_bindgen()`, puis `project::context::open_page`. Le projet est
   celui que nomme `?project=<id>`, sinon le dernier ouvert. Quand l’adresse nomme un projet qui n’est pas ici, ou n’en
   nomme aucun et qu’aucun n’a été ouvert avant, la page va à `index.html?missing=1` et `mount_map` ne donne rien.
@@ -216,6 +237,41 @@ Le script de la page Rue, `web/app.js`, appelle `prepare_city`, puis `open_stree
 `mount_standards` et `mount_shell`. `open_street` (et `open_junction` pour la page Jonction) appelle aussi `open_page`.
 Quand la ville n’a pas cette rue, la page va à la `map.html` du projet. La rue est dessinée en SVG par les fonctions de
 rendu pures de `street/view/iso/`, et non par MapLibre.
+
+## Un projet créé dans une ville
+
+Le formulaire de création de la page d’accueil cherche parmi les villes préparées et la liste des lieux du serveur
+(`place/gazetteer.rs`). Il demande la liste (`GET data/places.json`) à la première ouverture des options du champ du
+lieu. Un lieu de la liste qui nomme une ville préparée (les tuiles de Montréal le contiennent) donne un lieu sans date;
+tout autre donne un lieu avec la date de la liste.
+
+```mermaid
+sequenceDiagram
+  participant vm as ProjectsVm
+  participant getter as project::getting::Getter
+  participant storage as Stockage du navigateur
+  participant server as /api/area
+  vm->>storage: create_in : l’enregistrement du projet, son lieu avec data=date
+  vm->>getter: want(id)
+  getter->>storage: l’identifiant, dans cityloom-getting
+  getter->>server: POST api/area {lat, lon, data}
+  alt les rues
+    server-->>getter: une tuile de réseau, Area-Checksum
+    getter->>storage: les routes, sous position/date
+    getter->>storage: l’identifiant quitte cityloom-getting
+  else refus
+    server-->>getter: un code d’erreur
+    getter-->>vm: la ligne dit pourquoi, et ce qui peut être fait
+  end
+```
+
+- `Getter` (`project/getting.rs`) demande les rues d’un projet à la fois, celui qui attend depuis le plus longtemps
+  d’abord, par le même `Loader::load`. « Un à la fois » vaut pour un onglet : chaque onglet de l’accueil ouvert demande
+  ses propres rues.
+- Les identifiants qui attendent sont dans `cityloom-getting`, qui n’est jamais synchronisé; une visite ultérieure
+  reprend donc ce qui a été laissé.
+- La date ne change que par `ProjectStore::use_data`, quand la personne prend les rues actuelles après que le serveur a
+  répondu que les données de la date ne sont plus là.
 
 ## Une modification
 
