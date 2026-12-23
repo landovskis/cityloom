@@ -71,6 +71,7 @@ async function ownSite(index: { tiles: string[] } = METRO_INDEX) {
   mkdirSync(join(root, "data/metro"), { recursive: true });
   writeFileSync(join(root, "data/metro/index.json"), JSON.stringify(index));
   for (const tile of index.tiles) cpSync(PLATEAU_TILE, join(root, `data/metro/${tile}.json`));
+  // a port free a moment ago: the server does not say which one it bound, so it cannot be left to choose
   const port = await new Promise<number>((resolve) => {
     const probe = createServer().listen(0, "127.0.0.1", () => {
       const { port } = probe.address() as AddressInfo;
@@ -82,14 +83,24 @@ async function ownSite(index: { tiles: string[] } = METRO_INDEX) {
     stdio: "ignore",
   });
   const origin = `http://127.0.0.1:${port}`;
-  await expect
-    .poll(() =>
-      fetch(`${origin}/present.html`).then(
-        (r) => r.status,
-        () => 0,
-      ),
-    )
-    .toBe(200);
+  const stop = () => {
+    server.kill();
+    rmSync(root, { recursive: true, force: true });
+  };
+  try {
+    await expect
+      .poll(() =>
+        fetch(`${origin}/present.html`).then(
+          (r) => r.status,
+          () => 0,
+        ),
+      )
+      .toBe(200);
+  } catch (error) {
+    // no test has the site to stop yet
+    stop();
+    throw error;
+  }
   const build = async () =>
     /name="cityloom-build" content="([0-9a-f]+)"/.exec(await (await fetch(`${origin}/present.html`)).text())![1];
   return {
@@ -102,10 +113,7 @@ async function ownSite(index: { tiles: string[] } = METRO_INDEX) {
       await expect.poll(build, { timeout: 15_000 }).not.toBe(before);
       return build();
     },
-    stop() {
-      server.kill();
-      rmSync(root, { recursive: true, force: true });
-    },
+    stop,
   };
 }
 
