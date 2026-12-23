@@ -116,6 +116,9 @@ pub struct ArmLayout {
     pub lane_mm: Option<i32>,
 }
 
+/// How far behind the curb a sign or a signal stands, in millimetres (an estimate, pending MTQ Tome V).
+const POST_BACK_MM: f64 = 500.0;
+
 /// An entry's extent across its section, laterally and with the arm's offset, as the street has it (`old`) and as a
 /// turbo layout wants it (`new`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -585,6 +588,10 @@ pub struct ArmView {
     pub bulbs: [Option<Vec<Value>>; 2],
     pub crossing: Option<CrossingView>,
     pub stop_line: Option<[P; 2]>,
+    /// Where the sign or signal that holds the entering traffic stands: behind the curb on the drivers' own side, beside where
+    /// they stop. None where traffic does not enter or has the right of way.
+    #[serde(skip)]
+    pub control_post: Option<ControlPost>,
     /// The bike box across the entering lanes, ahead of the stop line.
     pub bike_box: Option<Vec<Value>>,
     /// The street has a bike lane to reach a box from, cars enter, and the junction is not a roundabout.
@@ -631,6 +638,13 @@ pub struct ArmView {
     /// The parking or loading that stands too near the crossing, as the check says it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub curb_near: Vec<Said>,
+}
+
+/// A sign's or a signal's place, and the kind of piece it stands on (none past the street's edge).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlPost {
+    pub at: P,
+    pub on: Option<usize>,
 }
 
 #[derive(Serialize)]
@@ -1823,6 +1837,12 @@ impl Junction {
                 let t = far + 600.0 + box_mm;
                 [at(l.bearing, lat(l.prof.enter_span.0), t), at(l.bearing, lat(l.prof.enter_span.1), t)]
             });
+            let control_post = (enters && control_role(s, i) != "free").then(|| {
+                // Drivers keep to their side: seen looking out, those who come in are on the left where traffic keeps right.
+                let new = l.entry.map_or((l.cl, l.cr), |e| e.new);
+                let (edge, lat) = if side == Side::Right { (0, l.cl.min(new.0) - POST_BACK_MM) } else { (1, l.cr.max(new.1) + POST_BACK_MM) };
+                ControlPost { at: at(l.bearing, lat, far + 600.0 + box_mm), on: l.prof.edge_kind[edge] }
+            });
             let bike_box = boxed.then(|| poly(&strip(l.bearing, lat(l.prof.enter_span.0), lat(l.prof.enter_span.1), far + 600.0, far + 600.0 + BIKE_BOX_MM)));
             let can_bike_box = blocker.is_none();
             // The street's stops that have a part on the drawn arm, each judged against what reaches out from the
@@ -1962,6 +1982,7 @@ impl Junction {
                 lanes,
                 leave_arrows,
                 turbo_entry,
+                control_post,
                 role: control_role(s, i),
                 outline: poly(&strip(l.bearing, l.pl, l.pr, l.mouth, len)),
                 end: at(l.bearing, off, len),

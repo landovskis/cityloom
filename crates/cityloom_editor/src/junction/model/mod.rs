@@ -11,6 +11,7 @@ pub mod claims;
 pub mod compare;
 pub mod control;
 pub mod curbside;
+pub mod eye;
 pub mod geometry;
 pub mod plans;
 pub mod preemption;

@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 
-import { expect, openLongStreet, openStreet, test } from "./fixtures";
+import { expect, openJunction, openLongStreet, openStreet, test } from "./fixtures";
 
 // The eye-level view (CLM-114): a design before and after, as a person standing on the sidewalk sees it. A dialog on the
 // street page and a section of the comparison page.
@@ -120,4 +120,132 @@ test("the comparison page shows its two designs of a street at eye level", async
   await page.keyboard.press("ArrowRight");
   await expect(eye.locator(".eye-frame").nth(1)).toHaveAccessibleName(/^B: Baseline, .* 1 m from its start\.$/);
   expect(await violations(page, "#compare-eye")).toEqual([]);
+});
+
+test.describe("a junction at eye level", () => {
+  test("before and after are drawn from one corner, which the keyboard and the pointer choose", async ({ page }) => {
+    await openJunction(page);
+    await openEyeLevel(page);
+    const dialog = page.locator("#eye-dialog");
+    await expect(dialog.locator("figcaption")).toHaveText(["Before", "After"]);
+    await expect(dialog.locator(".eye-words").first()).toContainText("From this side to the other: ");
+    const corner = page.locator("#eye-corner");
+    const across = page.locator("#eye-across");
+    const frame = dialog.locator(".eye-frame").first();
+    const first = await drawings(page);
+
+    // by the keyboard: a menu takes the first letters of a choice
+    const other = (await across.locator("option:not(:checked)").first().innerText()).trim();
+    await across.focus();
+    await page.keyboard.type(other);
+    await expect(across.locator("option:checked")).toHaveText(other);
+    await expect(frame).toHaveAccessibleName(
+      `${(await frame.getAttribute("aria-label"))!.split(", looking")[0]}, looking across ${other}.`,
+    );
+    const second = await drawings(page);
+    expect(second).not.toEqual(first);
+
+    // another corner is another place
+    const next = await corner.locator("option:not(:checked)").last().innerText();
+    await corner.selectOption({ label: next });
+    await expect(frame).toHaveAccessibleName(new RegExp(`from the corner ${next.replace(/[()]/g, "\\$&")}, looking`));
+    expect(await drawings(page)).not.toEqual(second);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page.locator("#eye-btn")).toBeFocused();
+  });
+
+  test("an edit changes After and leaves Before as it was", async ({ page }) => {
+    await openJunction(page);
+    await openEyeLevel(page);
+    const [before, after] = await drawings(page);
+    await page.keyboard.press("Escape");
+    await page.locator('select[aria-labelledby="i-h-control"]').selectOption({ label: "Roundabout" });
+    await openEyeLevel(page);
+    const now = await drawings(page);
+    expect(now[0]).toBe(before);
+    expect(now[1]).not.toBe(after);
+    await expect(page.locator("#eye-dialog .eye-words").nth(1)).toContainText("Roundabout: ");
+  });
+
+  test("the menus say what is pictured, whatever was chosen before the corner changed", async ({ page }) => {
+    await openJunction(page);
+    await openEyeLevel(page);
+    const corner = page.locator("#eye-corner");
+    const across = page.locator("#eye-across");
+    const [first, second] = await across.locator("option").allInnerTexts();
+    await across.selectOption({ label: second });
+    await across.selectOption({ label: first });
+    for (const name of await corner.locator("option").allInnerTexts()) {
+      await corner.selectOption({ label: name });
+      const shown = await across.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0].text);
+      await expect(page.locator("#eye-dialog .eye-frame").first()).toHaveAccessibleName(
+        `Before, the junction seen from the corner ${name}, looking across ${shown}.`,
+      );
+    }
+  });
+
+  test("it opens in a design shown read-only, and in French", async ({ page }) => {
+    const href = await openJunction(page);
+    await page.goto(`/${href}&project=first&view=1`);
+    await expect(page.locator("#read-only-tag")).toBeVisible();
+    await page.locator("#account-btn").click();
+    await page.locator('[data-lang="fr-CA"]').click();
+    await openEyeLevel(page);
+    await expect(page.locator("#eye-dialog figcaption")).toHaveText(["Avant", "Après"]);
+    await expect(page.locator("#eye-corner")).toBeEnabled();
+    await expect(page.locator("#eye-dialog .eye-words").first()).toContainText("De ce côté à l’autre : ");
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`the open dialog has no axe violations in ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await openJunction(page);
+      await openEyeLevel(page);
+      expect(await violations(page, "#eye-dialog")).toEqual([]);
+    });
+  }
+
+  test("on a phone nothing scrolls sideways", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 740 });
+    await openJunction(page);
+    await openEyeLevel(page);
+    const body = page.locator("#eye-dialog .eye-body");
+    expect(await body.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  });
+});
+
+test("the comparison page shows its two designs of a junction at eye level", async ({ page }) => {
+  const href = await openJunction(page);
+  await page.goto(`/${href.replace("intersection.html", "compare.html")}`);
+  const eye = page.locator("#compare-eye");
+  await expect(eye.locator("figcaption")).toHaveText(["A: Baseline", "B: Baseline"]);
+  await expect(eye.locator(".eye-frame").nth(1)).toHaveAccessibleName(
+    /^B: Baseline, the junction seen from the corner /,
+  );
+  expect(await violations(page, "#compare-eye")).toEqual([]);
+});
+
+test("the comparison page draws the design each side picks, and draws it again when another is picked", async ({
+  page,
+}) => {
+  await openStreet(page);
+  await page.locator("#scenario-manage summary").click();
+  await page.locator("#scenario-name").fill("Wider sidewalk");
+  await page.locator("#scenario-new").click();
+  await page.locator("#wrap").focus();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("+");
+  await expect(page.locator("#undo")).toBeEnabled();
+  await page.locator("#scenario-compare").click();
+  const eye = page.locator("#compare-eye");
+  await expect(eye.locator("figcaption")).toHaveText(["A: Baseline", "B: Wider sidewalk"]);
+  const words = eye.locator(".eye-words");
+  const wider = await words.nth(1).innerText();
+  expect(wider).not.toBe(await words.nth(0).innerText());
+  await page.locator("#compare-b").selectOption("base");
+  await expect(eye.locator("figcaption").nth(1)).toHaveText("B: Baseline");
+  await expect(words.nth(1)).not.toHaveText(wider);
 });

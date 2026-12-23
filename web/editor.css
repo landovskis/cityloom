@@ -3397,7 +3397,7 @@ svg pattern circle {
 .transform-dialog.eye-dialog {
   width: min(1320px, 100vw - 32px);
   max-width: min(1320px, 100vw - 32px);
-  height: auto;
+  height: fit-content;
 }
 .eye-body {
   min-height: 0;
@@ -3410,11 +3410,27 @@ svg pattern circle {
   gap: 12px 32px;
   margin-bottom: 16px;
 }
+.eye-controls[hidden] {
+  display: none;
+}
 .eye-control {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 6px 12px;
+  min-width: 0;
+  max-width: 100%;
+}
+.eye-control select {
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--field-line);
+  border-radius: var(--r-ctl);
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
 }
 .eye-label {
   font-weight: 600;
@@ -3464,6 +3480,68 @@ svg pattern circle {
 .eye-picture .iso-curb,
 .eye-picture .iso-solid polygon {
   stroke-width: 0.4;
+}
+/* The junction's (junction/view/iso/eye.rs): surfaces and curbs in their materials, paint, and what stands on posts. */
+.eye-picture .iso-flat,
+.eye-picture .iso-ramp {
+  stroke: var(--ink-2);
+  stroke-width: 0.4;
+  stroke-linejoin: round;
+}
+.eye-picture .iso-zebra,
+.eye-picture .iso-stopline {
+  fill: var(--iso-paint-white);
+  stroke: var(--iso-paint-edge);
+  stroke-width: 0.4;
+}
+.eye-picture .eye-arrow {
+  stroke: none;
+}
+.eye-post {
+  fill: var(--iso-curb);
+  stroke: var(--iso-sign-ink);
+  stroke-width: 0.5;
+}
+.eye-signal {
+  fill: var(--iso-sign-ink);
+  stroke: var(--iso-curb);
+  stroke-width: 0.5;
+}
+.eye-sign-back {
+  fill: var(--iso-curb);
+  stroke: var(--iso-sign-ink);
+  stroke-width: 0.5;
+}
+.eye-stop {
+  fill: var(--danger);
+  stroke: var(--iso-sign-panel);
+  stroke-width: 1.5;
+}
+.eye-yield {
+  fill: var(--iso-sign-panel);
+  stroke: var(--danger);
+  stroke-width: 2.5;
+}
+.eye-bus {
+  fill: var(--accent);
+  stroke: var(--iso-sign-panel);
+  stroke-width: 1;
+}
+.eye-lens.red {
+  fill: var(--danger);
+}
+.eye-lens.amber {
+  fill: var(--warn-line);
+}
+.eye-lens.green {
+  fill: var(--ok);
+}
+@media (forced-colors: active) {
+  .eye-picture .iso-zebra,
+  .eye-picture .iso-stopline {
+    fill: CanvasText;
+    stroke: none;
+  }
 }
 .eye-picture .s-shelter polygon {
   fill-opacity: 0.35;
