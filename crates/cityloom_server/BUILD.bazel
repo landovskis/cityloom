@@ -1,4 +1,11 @@
-load("//bazel:crate.bzl", "cityloom_binary", "cityloom_library")
+load(
+    "//bazel:crate.bzl",
+    "cityloom_binary",
+    "cityloom_integration_tests",
+    "cityloom_library",
+    "cityloom_main_test",
+    "cityloom_unit_test",
+)
 
 # What `sqlx::migrate!` reads while the library compiles. build.rs only tells Cargo to watch the folder.
 _MIGRATIONS = glob(["migrations/**"])
@@ -53,5 +60,36 @@ cityloom_binary(
     hub = "crates_server",
     deps = [
         ":server",
+    ],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = ["tests/data/accept_rules.json"],
+    lib = ":lib",
+)
+
+cityloom_main_test(
+    name = "unit_main",
+    lib = ":lib",
+)
+
+# Most of these make databases in the Postgres that DATABASE_URL names (`just db` starts one and prints it), and fail
+# without it.
+cityloom_integration_tests(
+    data = glob(["tests/data/**"]) + ["//:web_pages"],
+    env_inherit = ["DATABASE_URL"],
+    lib = ":lib",
+    shared = ["tests/support/mod.rs"],
+    # One database test at a time, as under Cargo: each takes up to 20 of Postgres's 100 connections, and Bazel would
+    # run them all side by side. .bazelrc says that there is one `postgres` to take.
+    tags = ["resources:postgres:1"],
+    # These use no database. A new test is taken to use it until it is named here.
+    untagged = [
+        "areas",
+        "data_mount",
+        "providers",
+        "static_files",
+        "unavailable",
     ],
 )

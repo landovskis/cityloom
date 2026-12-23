@@ -162,6 +162,25 @@ def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], env_i
         env_inherit = env_inherit,
     )
 
+def cityloom_main_test(name, lib, size = "medium"):
+    """The tests in src/main.rs, which `cargo test` runs apart from the library's.
+
+    Args:
+        name: The target: `unit_main`, which is how the tests are compared with Cargo's.
+        lib: The package's library, one of this package from the hub `crates`. The program's name is the library's.
+        size: Bazel's size of the test, which sets its time limit.
+    """
+    _test(
+        lib,
+        name = name,
+        size = size,
+        srcs = ["src/main.rs"],
+        compile_data = [],
+        crate_name = None,
+        crate_root = "src/main.rs",
+        deps = [lib],
+    )
+
 def cityloom_integration_tests(
         lib,
         data = [],
@@ -171,7 +190,9 @@ def cityloom_integration_tests(
         shared = [],
         roots = {},
         binaries = [],
-        size = "medium"):
+        size = "medium",
+        tags = [],
+        untagged = []):
     """The tests of a package's tests/ folder, under Cargo's names for them.
 
     Every tests/*.rs is a test, named after the file: a new one needs no edit here. A test that is a folder,
@@ -187,9 +208,12 @@ def cityloom_integration_tests(
         shared: The sources every test has beside its own, such as tests/support/mod.rs.
         roots: Each test that is a folder, or an example with tests: its name to its root file. Its sources are the
             folder's .rs files.
-        binaries: The package's programs, cityloom_binary targets such as ":name". As under Cargo, every test can run
-            them: env!("CARGO_BIN_EXE_name") is the program's path.
+        binaries: The package's programs, cityloom_binary targets such as ":name". Every test can run them:
+            env!("CARGO_BIN_EXE_name") is the program's path. Unlike Cargo's, the path is relative to the workspace's
+            folder among the runfiles, so it breaks for a test that changes its working folder.
         size: Bazel's size of each test, which sets its time limit.
+        tags: Bazel's tags of each test that `untagged` does not name, so that a new test gets them.
+        untagged: The tests that go without `tags`.
     """
     for main in native.glob(["tests/*/main.rs"], allow_empty = True):
         if main not in roots.values():
@@ -204,6 +228,14 @@ def cityloom_integration_tests(
         if name in tests:
             fail("{}: `roots` names {}, which would replace the test {}".format(native.package_name(), name, tests[name][0]))
         tests[name] = (root, native.glob([root.rsplit("/", 1)[0] + "/**/*.rs"]))
+
+    for name in untagged:
+        if name not in tests:
+            fail("{}: `untagged` names {}, which is not a test".format(native.package_name(), name))
+
+    for binary in binaries:
+        if not binary.startswith(":"):
+            fail('{}: `binaries` takes targets of this package, such as ":name", not {}'.format(native.package_name(), binary))
 
     # Relative to the workspace's folder among the runfiles, where a test starts.
     programs = {
@@ -224,4 +256,5 @@ def cityloom_integration_tests(
             deps = [lib] + deps,
             env_inherit = env_inherit,
             rustc_env = programs,
+            tags = [] if name in untagged else tags,
         )
