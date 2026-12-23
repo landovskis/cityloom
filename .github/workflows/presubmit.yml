@@ -36,7 +36,7 @@ env:
 jobs:
   # What the change touches decides what runs (scripts/ci/ci_changes.py, rules in scripts/ci/spec-map.json): a pull
   # request runs the Rust tests of the crates it touches and of their dependents (rust_args) and, by the browser specs its files can affect, the tiers that own
-  # them (tests/e2e/tiers.json): the UI tier's smoke tests, and the integration tier's chosen specs. postsubmit.yml runs
+  # them (tests/e2e/tiers.json): the smoke tests of the UI and integration tiers. postsubmit.yml runs
   # every spec of the three tiers on main.
   changes:
     name: Changes
@@ -52,7 +52,6 @@ jobs:
       browser: ${{ steps.select.outputs.browser }}
       ui: ${{ steps.select.outputs.ui }}
       integration: ${{ steps.select.outputs.integration }}
-      integration_specs: ${{ steps.select.outputs.integration_specs }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -253,7 +252,7 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # Integration tier: the real server and a Postgres (sign-in, the account, the sync).
+  # The integration tier's smoke tests, as for the UI tier: the real server and a Postgres (sign-in, sharing, the sync).
   integration:
     name: Integration tests
     needs: [changes, images, build]
@@ -281,10 +280,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/browser-tests
-      - run: npx playwright test --project=integration $SPECS
+      - run: npx playwright test --project=integration --grep @smoke
         working-directory: tests/e2e
-        env:
-          SPECS: ${{ needs.changes.outputs.integration_specs }}
       - name: Keep the report and traces of a failed run
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -727,16 +727,24 @@ class Pipelines(unittest.TestCase):
         self.assertIn("playwright-report-ui-${{ matrix.shard }}", ui)
         self.assertNotIn("@smoke", self.text("postsubmit.yml"))
 
-    def test_the_smoke_tests_are_few_and_in_the_ui_tier(self):
-        # Two runners have about 20 seconds for them. To add one, take one away, or time the job again.
+    def test_a_pull_request_runs_the_integration_smoke_tests_only(self):
+        integration = self.jobs("presubmit.yml")["integration"]
+        self.assertIn("if: needs.changes.outputs.integration == 'true'", integration)
+        self.assertIn("run: npx playwright test --project=integration --grep @smoke\n", integration)
+        self.assertIn("run: npx playwright test --project=integration\n", self.jobs("postsubmit.yml")["integration"])
+
+    def test_the_smoke_tests_are_few_and_none_is_in_the_e2e_tier(self):
+        # The UI tier's two runners and the integration tier's one have about 20 seconds for them. To add one, take one
+        # away, or time the job again.
         text = {s: (ROOT / "tests/e2e/tests" / f"{s}.spec.ts").read_text(encoding="utf-8") for s in SPECS}
         tagged = {s: t.count("@smoke") for s, t in text.items()}
         # Each on one test: a group's tag, or the word in a title, would select tests that this does not count.
         alone = {s: len(re.findall(r'\{ tag: "@smoke" \},\s*async \(', t)) for s, t in text.items()}
         self.assertEqual(tagged, alone)
-        self.assertEqual([s for s, n in tagged.items() if n and s not in TIERS["ui"]], [])
-        self.assertGreater(sum(tagged.values()), 0)
-        self.assertLessEqual(sum(tagged.values()), 20)
+        for tier, most in (("ui", 20), ("integration", 3), ("e2e", 0)):
+            count = sum(tagged[s] for s in TIERS[tier])
+            self.assertLessEqual(count, most, tier)
+            self.assertEqual(count > 0, most > 0, tier)
 
     def test_the_wasm_check_runs_beside_the_host_tests(self):
         # `just test` (the local recipe) is both; in CI they are two jobs, so neither waits for the other.
