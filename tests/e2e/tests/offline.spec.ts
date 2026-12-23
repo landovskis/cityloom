@@ -370,11 +370,16 @@ test("a newer build says the kept one is out of date until it is kept again", as
     const build = await site.deploy();
     // the keep the page starts by itself first asks for the page: refuse that
     const refused = `${site.origin}/present.html`;
-    await refuseKeeps(context, refused);
+    let asked = 0;
+    await context.route(refused, (route) =>
+      ofKeep(route.request()) ? (asked++, route.fulfill({ status: 404 })) : route.fallback(),
+    );
 
     await page.reload();
-    await expect(failure(page)).toContainText("It could not be made ready to run offline.");
+    await expect.poll(() => asked).toBe(1);
     await expect(status(page)).toHaveText("Out of date (new version)");
+    // nobody pressed, so no failure is shown
+    await expect(failure(page)).toHaveCount(0);
     expect(Object.keys(await kept(page))).toEqual([`cityloom-${old}`]);
     // the browser logs the refused request
     forgive(errors, /status of 404/);

@@ -3014,6 +3014,7 @@ fn giving_up_on_a_keep_does_not_start_another() {
     answer_index(&fetcher);
     assert_eq!(t.offline.asked().len(), 1);
     assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert!(!vm.offline().failed(), "nobody pressed");
 }
 
 #[test]
@@ -3069,7 +3070,7 @@ fn a_keep_the_worker_then_holds_only_part_of_has_failed() {
 }
 
 #[test]
-fn a_failed_keep_without_a_press_stays_out_of_date_and_says_it_failed() {
+fn a_failed_keep_without_a_press_stays_out_of_date_and_says_nothing() {
     let (t, fetcher) = offline_ports();
     t.offline.set_kept(kept_by("b1", &offline_wanted()));
     let vm = offline_panel(&t);
@@ -3078,8 +3079,27 @@ fn a_failed_keep_without_a_press_stays_out_of_date_and_says_it_failed() {
     answer_index(&fetcher);
     t.offline.answer_keep(Err(KeepFailure::Other));
     assert_eq!(vm.readiness(), Readiness::OutOfDate);
-    assert!(vm.offline().failed() && !vm.offline().making());
-    assert!(t.announcer.take().is_empty(), "the notice announces itself");
+    assert!(!vm.offline().failed() && !vm.offline().making());
+    assert!(t.announcer.take().is_empty());
+}
+
+#[test]
+fn a_keep_without_a_press_is_tried_once_a_page() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err(KeepFailure::Other));
+    vm.shown();
+    answer_index(&fetcher);
+    assert!(t.offline.asked().is_empty());
+    assert!(!vm.offline().making());
+    // a press still tries
+    vm.make_ready();
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked().len(), 1);
 }
 
 #[test]

@@ -42,6 +42,8 @@ pub struct OfflineVm {
     asked: Cell<u32>,
     /// Counts the keeps begun, apart from `asked`: one given up on still counts when it answers, until another begins.
     tries: Cell<u32>,
+    /// Whether a keep was started without a press: one a page load, or a keep that fails would be tried at every check.
+    rekept: Cell<bool>,
     /// The wait of the keep under way.
     timer: Cell<Option<u32>>,
     me: Weak<OfflineVm>,
@@ -65,6 +67,7 @@ impl OfflineVm {
             state: ArcRwSignal::new(State { readiness, making: false, failed: None }),
             asked: Cell::default(),
             tries: Cell::default(),
+            rekept: Cell::default(),
             timer: Cell::default(),
             me: me.clone(),
         })
@@ -102,7 +105,7 @@ impl OfflineVm {
                 let readiness = wanted.map_or(Readiness::NotReady, |wanted| readiness(&vm.build, &kept, &wanted));
                 let out_of_date = readiness == Readiness::OutOfDate;
                 vm.set_readiness(readiness);
-                if rekeep && out_of_date {
+                if rekeep && out_of_date && !vm.rekept.replace(true) {
                     vm.make(false);
                 }
             }));
@@ -114,7 +117,7 @@ impl OfflineVm {
         self.make(true);
     }
 
-    /// `pressed`: the person asked, and is told how it goes.
+    /// `pressed`: the person asked, and is told how it goes, a failure with it.
     fn make(&self, pressed: bool) {
         if self.unavailable() || self.state.get_untracked().making {
             return;
@@ -133,7 +136,7 @@ impl OfflineVm {
             ANSWER_MS,
             Box::new(move || {
                 if let Some(vm) = me.upgrade() {
-                    vm.give_up();
+                    vm.give_up(pressed);
                 }
             }),
         )));
@@ -143,7 +146,7 @@ impl OfflineVm {
                 return;
             }
             let Some(wanted) = wanted else {
-                vm.fail(KeepFailure::Other);
+                vm.fail(pressed.then_some(KeepFailure::Other));
                 return;
             };
             let me = vm.me.clone();
@@ -154,7 +157,7 @@ impl OfflineVm {
                     let Some(vm) = me.upgrade().filter(|vm| vm.tries.get() == this) else { return };
                     match kept {
                         Ok(_) => vm.confirm(this, wanted, pressed),
-                        Err(why) => vm.fail(why),
+                        Err(why) => vm.fail(pressed.then_some(why)),
                     }
                 }),
             );
@@ -171,7 +174,7 @@ impl OfflineVm {
             vm.next_ask();
             let readiness = readiness(&vm.build, &kept, &wanted);
             let ready = matches!(readiness, Readiness::Ready { .. });
-            vm.state.set(State { readiness, making: false, failed: (!ready).then_some(KeepFailure::Other) });
+            vm.state.set(State { readiness, making: false, failed: (!ready && pressed).then_some(KeepFailure::Other) });
             if ready && pressed {
                 vm.ports.announcer.say(&vm.status_text_now());
             }
@@ -179,8 +182,8 @@ impl OfflineVm {
     }
 
     /// Nothing answered in `ANSWER_MS`: stop saying it is being made, and ask what is kept.
-    fn give_up(&self) {
-        self.fail(KeepFailure::Other);
+    fn give_up(&self, pressed: bool) {
+        self.fail(pressed.then_some(KeepFailure::Other));
         self.look(false);
     }
 
@@ -190,11 +193,11 @@ impl OfflineVm {
         }
     }
 
-    /// The failure is shown in a notice that announces itself.
-    fn fail(&self, why: KeepFailure) {
+    /// The try is over. A failure to be said is shown in a notice that announces itself.
+    fn fail(&self, why: Option<KeepFailure>) {
         self.stop_waiting();
         self.state.update(|s| {
-            (s.making, s.failed) = (false, Some(why));
+            (s.making, s.failed) = (false, why);
             // the press superseded the check that had not answered
             if s.readiness == Readiness::Checking {
                 s.readiness = Readiness::NotReady;
@@ -252,8 +255,8 @@ impl OfflineVm {
         self.state.get().making
     }
 
-    /// Whether this browser keeps nothing for this page; tracked.
-    pub fn unavailable(&self) -> bool {
+    /// Whether this browser keeps nothing for this page.
+    fn unavailable(&self) -> bool {
         self.state.get_untracked().readiness == Readiness::Unavailable
     }
 
