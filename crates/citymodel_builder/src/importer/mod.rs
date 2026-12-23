@@ -6,7 +6,9 @@
 //! depends on that shape and not on osm2streets.
 
 mod blocks;
+mod lanes;
 mod merge;
+mod their_lanes;
 
 use abstutil::{Tags, Timer};
 pub use cityloom_model::*;
@@ -15,6 +17,7 @@ use osm2streets::{
     TrafficInterruption, Transformation,
 };
 use std::collections::{BTreeMap, HashSet};
+pub use their_lanes::{LaneCheck, LaneDifference, lane_differences};
 
 use osm2streets::osm::WayID;
 use streets_reader::osm_reader::Way as OsmWay;
@@ -48,9 +51,7 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     let clip = bounds.map(|[south, west, north, east]| {
         [(west, south), (east, south), (east, north), (west, north), (west, south)].into_iter().map(|(lon, lat)| geom::LonLat::new(lon, lat)).collect()
     });
-    // Most streets carry no sidewalk tags: without inference they would have none.
-    let config = MapConfig { inferred_sidewalks: true, ..MapConfig::default() };
-    let (mut streets, doc, sources) = read_streets(osm, clip, config, &mut timer)?;
+    let (mut streets, doc, sources) = read_streets(osm, clip, config(), &mut timer)?;
     // before osm2streets collapses the splits of a way, and the signals with them
     carry_signals_past_splits(&mut streets, &doc);
     streets.apply_transformations(Transformation::standard_for_clipped_areas(), &mut timer);
@@ -66,6 +67,12 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     network.ways = sources.ways.into_values().collect();
     network.keep_used_ways();
     Ok((network, streets.gps_bounds))
+}
+
+/// How osm2streets is asked to read streets.
+fn config() -> MapConfig {
+    // Most streets carry no sidewalk tags: without inference they would have none.
+    MapConfig { inferred_sidewalks: true, ..MapConfig::default() }
 }
 
 /// The farthest the signals put on a split of a way are carried to the junction they face, in metres. Measured on
@@ -183,10 +190,8 @@ fn merge_streets(network: &mut Network, mut through: HashSet<NodeId>) {
     blocks::merge_blocks(network, &through);
 }
 
-/// `streets_reader::osm_to_street_network`, with the sidewalk tags made explicit before the lanes are worked out
-/// from them. That function does not let anything in between, and its reading step is private, so the steps are
-/// repeated here as it takes them. Also gives what the lanes are read from, before the tags are made explicit.
-fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(StreetNetwork, Document, Sources), String> {
+/// Reads the OSM file, clipped to `clip`, into a document and a network with nothing in it but where it lies.
+fn open(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(StreetNetwork, Document), String> {
     let err = |e: &dyn std::fmt::Display| e.to_string();
     let mut streets = StreetNetwork::blank();
     streets.config = config;
@@ -199,31 +204,19 @@ fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, 
         streets.boundary_polygon = streets.gps_bounds.to_bounds().get_rectangle();
     }
     streets_reader::detect_country_code(&mut streets);
+    Ok((streets, doc))
+}
 
+/// `streets_reader::osm_to_street_network`, with the sidewalk tags made explicit before the lanes are worked out
+/// from them. That function does not let anything in between, and its reading step is private, so the steps are
+/// repeated here as it takes them. Also gives what the lanes are read from, before the tags are made explicit.
+fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(StreetNetwork, Document, Sources), String> {
+    let (mut streets, mut doc) = open(osm, clip, config, timer)?;
     let mut extract = OsmExtract::new();
     for (id, node) in &doc.nodes {
         extract.handle_node(*id, node);
     }
-    let as_read: BTreeMap<i64, SourceWay> = doc
-        .ways
-        .iter()
-        .chain(doc.clipped_copied_ways.iter().map(|(id, way)| (id, way)))
-        .map(|(id, way)| (id.0, SourceWay { id: id.0, version: way.version, tags: way.tags.inner().clone() }))
-        .collect();
-    // which road side each track belongs to, worked out once for both readings of it
-    let (tracks, two_way) = {
-        let ways = pieces_of_ways(&doc);
-        let owned = track_owners(&ways);
-        (separate_tracks(&ways, &owned), two_way_tracks(&ways, &owned))
-    };
-    let sources = Sources { ways: as_read, tracks };
-    for (piece, way) in doc.ways.values_mut().chain(doc.clipped_copied_ways.iter_mut().map(|(_, way)| way)).enumerate() {
-        for key in two_way.get(&piece).into_iter().flatten() {
-            way.tags.insert(key.clone(), "no");
-        }
-        explicit_sidewalks(&mut way.tags);
-        explicit_cycleways(&mut way.tags);
-    }
+    let sources = prepare_ways(&mut doc);
     for (id, way) in doc.ways.iter().chain(doc.clipped_copied_ways.iter().map(|(id, way)| (id, way))) {
         if is_off_road(&way.tags) {
             continue;
@@ -237,6 +230,31 @@ fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, 
     // Cul-de-sacs aren't supported yet.
     streets.retain_roads(|r| r.src_i != r.dst_i);
     Ok((streets, doc, sources))
+}
+
+/// Makes explicit in the ways' tags what the lanes are read from (sidewalks, bike tracks), and gives what they said before.
+fn prepare_ways(doc: &mut Document) -> Sources {
+    let as_read: BTreeMap<i64, SourceWay> = doc
+        .ways
+        .iter()
+        .chain(doc.clipped_copied_ways.iter().map(|(id, way)| (id, way)))
+        .map(|(id, way)| (id.0, SourceWay { id: id.0, version: way.version, tags: way.tags.inner().clone() }))
+        .collect();
+    // which road side each track belongs to, worked out once for both readings of it
+    let (tracks, two_way) = {
+        let ways = pieces_of_ways(doc);
+        let owned = track_owners(&ways);
+        (separate_tracks(&ways, &owned), two_way_tracks(&ways, &owned))
+    };
+    let sources = Sources { ways: as_read, tracks };
+    for (piece, way) in doc.ways.values_mut().chain(doc.clipped_copied_ways.iter_mut().map(|(_, way)| way)).enumerate() {
+        for key in two_way.get(&piece).into_iter().flatten() {
+            way.tags.insert(key.clone(), "no");
+        }
+        explicit_sidewalks(&mut way.tags);
+        explicit_cycleways(&mut way.tags);
+    }
+    sources
 }
 
 /// What the lanes are read from, taken before the importer makes the tags explicit.

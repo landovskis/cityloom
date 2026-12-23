@@ -29,7 +29,7 @@ fn imported(osm: &[u8]) -> Result<Made, String> {
 
 /// `work`, with a panic in it as an error: an importer half changed is likely to panic on some file, and that must not
 /// take what was found of the others with it.
-fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub fn guarded<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     catch_unwind(AssertUnwindSafe(work)).unwrap_or_else(|panic| {
         let why = panic.downcast_ref::<String>().map(String::as_str).or(panic.downcast_ref::<&str>().copied());
         Err(format!("panicked: {}", why.unwrap_or("no reason given")))
@@ -59,7 +59,7 @@ pub fn save(folder: &Path, inputs: &[PathBuf]) -> Result<Vec<String>, String> {
 }
 
 /// The OSM files `inputs` are or hold, by the names they are kept under.
-fn osm_files(inputs: &[PathBuf]) -> Result<BTreeMap<String, PathBuf>, String> {
+pub fn osm_files(inputs: &[PathBuf]) -> Result<BTreeMap<String, PathBuf>, String> {
     let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
     for input in inputs {
         let files: Vec<PathBuf> = files_under(input)?.into_iter().filter(|f| is_osm(f)).collect();
@@ -134,7 +134,7 @@ fn name_in(root: &Path, file: &Path) -> String {
     path.iter().map(|part| part.to_string_lossy()).collect::<Vec<_>>().join("-")
 }
 
-fn read(file: &Path) -> Result<Vec<u8>, String> {
+pub fn read(file: &Path) -> Result<Vec<u8>, String> {
     fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))
 }
 
