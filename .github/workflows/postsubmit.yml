@@ -259,6 +259,8 @@ jobs:
         if: steps.cache.outputs.cache-hit != 'true'
       - run: ./scripts/build.sh
         if: steps.cache.outputs.cache-hit != 'true'
+      - run: node scripts/precompress.mjs --quick web/pkg web/vendor
+        if: steps.cache.outputs.cache-hit != 'true'
       - run: just server
         if: steps.cache.outputs.cache-hit != 'true'
       - run: just e2e-fixtures

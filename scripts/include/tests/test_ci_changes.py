@@ -833,14 +833,19 @@ class Pipelines(unittest.TestCase):
                 self.assertIn(line, post)
 
     def test_a_pull_request_builds_the_site_without_what_only_the_release_needs(self):
-        # Link-time optimisation and the compressed copies are about a third of the build, which the browser tests wait for.
+        # Link-time optimisation and the smallest compressed copies are about a third of the build, which the browser tests wait for.
         pre, post = (self.jobs(w)["build"] for w in ("presubmit.yml", "postsubmit.yml"))
         self.assertIn('CARGO_PROFILE_RELEASE_LTO: "off"', pre)
         self.assertIn("- run: ./scripts/build.sh\n", pre)
         self.assertNotIn("run: just build\n", pre)
+        # Compressed all the same: the server compresses a file that has no copy at each request, which takes the tests'
+        # server seconds for the module, and the pages are then not ready when a test starts.
+        self.assertIn("- run: node scripts/precompress.mjs --quick web/pkg web/vendor\n", pre)
         # Main tests the build that is deployed.
         self.assertNotIn("CARGO_PROFILE_RELEASE", post)
         self.assertIn("- run: just build\n", post)
+        for quick in ("justfile", "scripts/deploy-build.sh"):
+            self.assertNotIn("--quick", (ROOT / quick).read_text(encoding="utf-8"), quick)
         for other in ("deploy-build", "server-release"):
             self.assertNotIn("CARGO_PROFILE_RELEASE", self.jobs("postsubmit.yml")[other])
 

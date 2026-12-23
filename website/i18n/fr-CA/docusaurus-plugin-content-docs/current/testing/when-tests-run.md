@@ -45,8 +45,8 @@ les tests de l’éditeur en trois fois moins de temps. Le site est construit sa
 `just test` et l’analyse SonarCloud. Leptos met alors plus de commentaires vides (`<!>`) dans le HTML : la fonction
 `html` des tests les retire.
 
-La prévérification construit le site des tests de navigateur sans l’optimisation à l’édition des liens et sans les copies
-compressées, qui prennent environ le tiers de cette tâche. La postvérification le construit tel qu’il est déployé et
+La prévérification construit le site des tests de navigateur sans l’optimisation à l’édition des liens et le compresse
+au niveau le plus rapide, ce qui épargne environ le tiers de cette tâche. La postvérification le construit tel qu’il est déployé et
 exécute tous les tests de navigateur sur cette construction. Un défaut propre à la construction optimisée est donc trouvé
 après la fusion, avant le déploiement. La tâche « Cache for presubmit's browser build » de la postvérification enregistre
 les dépendances compilées que la prévérification réutilise. Elle ne fait rien quand elles sont déjà enregistrées, et le

@@ -201,7 +201,8 @@ jobs:
         password: ${{ secrets.GITHUB_TOKEN }}
     timeout-minutes: 30
     # The browser tests wait for this job, so it leaves out what only the released site needs, about a third of its time:
-    # link-time optimisation and the compressed copies (`just build` is scripts/build.sh and then scripts/precompress.mjs).
+    # link-time optimisation and the smallest compressed copies (`just build` is scripts/build.sh and then
+    # scripts/precompress.mjs at its best level).
     # postsubmit.yml builds and tests the site as it is deployed, and its presubmit-cache job saves the cache for these settings.
     env:
       CARGO_PROFILE_RELEASE_LTO: "off"
@@ -218,6 +219,7 @@ jobs:
       # wasm-bindgen-cli, at the version the editor pins, is in the image.
       - run: npm ci
       - run: ./scripts/build.sh
+      - run: node scripts/precompress.mjs --quick web/pkg web/vendor
       # The server the tiers start, copied to target/e2e (scripts/pin-server.sh).
       - run: just server
       # The OSM fixtures as network tiles (tests/e2e/fixtures/generated), which every tier serves or packs: made here, where
