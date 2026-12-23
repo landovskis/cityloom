@@ -288,7 +288,7 @@ pub fn carried_photo(photo: &Photo) -> Value {
 
 /// The photo `value` carries as `id`; none where it cannot be trusted: an id the stores could not key it by, a type other
 /// than `PHOTO_MIME`, no description or one over `MAX_ALT_CHARS`, data that is not base64 or over `MAX_PHOTO_BYTES`.
-fn read_photo(id: &str, value: &Value) -> Option<Photo> {
+pub fn read_photo(id: &str, value: &Value) -> Option<Photo> {
     let keyed = (1..=MAX_PHOTO_ID).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b));
     let text = |name: &str| value.get(name).and_then(Value::as_str);
     let (alt, mime, data) = (text("alt")?, text("mime")?, text("data")?);

@@ -2040,8 +2040,16 @@ fn a_photo_the_server_no_longer_lists_is_removed_from_the_store() {
 
 #[test]
 fn a_photo_record_this_build_cannot_read_is_not_kept() {
-    let unreadable =
-        [json!({"id": "p-1"}), json!({"id": "p-1", "alt": "x", "mime": "image/jpeg", "data": "!!"}), json!({"alt": 1, "mime": "image/jpeg", "data": SHOT64})];
+    let unreadable = [
+        json!({"id": "p-1"}),
+        json!({"id": "p-1", "alt": "x", "mime": "image/jpeg", "data": "!!"}),
+        json!({"alt": 1, "mime": "image/jpeg", "data": SHOT64}),
+        // what a share link and an archive refuse too (`presentation::model::read_photo`)
+        json!({"id": "p-1", "alt": "x", "mime": "image/svg+xml", "data": SHOT64}),
+        json!({"id": "p-1", "alt": "x".repeat(151), "mime": "image/jpeg", "data": SHOT64}),
+        json!({"id": "p-1", "alt": " ", "mime": "image/jpeg", "data": SHOT64}),
+        json!({"id": "p-1", "alt": "x", "mime": "image/jpeg", "data": "A".repeat(409_604)}),
+    ];
     for body in unreadable {
         hub::reset();
         let server = ServerSim::new();

@@ -201,6 +201,11 @@ const ALLOWED: &[Entry] = &[
         why: "The sync and a project's deletion read and write the presentation as they do the milestones.",
     },
     Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
+    Entry {
+        by: &["sync/local.rs"],
+        uses: &["presentation::model::read_photo"],
+        why: "A pulled photo is trusted no further than one a link or a file carries.",
+    },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.

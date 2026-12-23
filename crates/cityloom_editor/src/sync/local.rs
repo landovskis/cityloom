@@ -21,6 +21,7 @@ use serde_json::{Value, json};
 use crate::city::edits::{self, Document, Draft, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::AREA_KEY;
 use crate::place::area::Area;
+use crate::presentation::model::read_photo;
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::project::migrate::{area_moved, legacy_kept, legacy_waiting};
 use crate::project::model::Project;
@@ -332,11 +333,10 @@ fn body_of(photo: &Photo) -> Value {
     json!({ "id": photo.id, "alt": photo.alt, "mime": photo.mime, "data": STANDARD.encode(&photo.bytes) })
 }
 
-/// The photo a record's body holds, its id the record's key whatever the body says; None where the body is not one.
+/// The photo a record's body holds, its id the record's key whatever the body says; None where the body is not one, by
+/// the checks a share link's and an archive's photos pass (`presentation::model::read_photo`).
 fn photo_of(wire: &str, body: &Value) -> Option<Photo> {
-    let text = |name: &str| body.get(name).and_then(Value::as_str);
-    let bytes = STANDARD.decode(text("data")?).ok()?;
-    Some(Photo { id: split_key(wire).1.to_string(), alt: text("alt")?.to_string(), mime: text("mime")?.to_string(), bytes })
+    read_photo(split_key(wire).1, body)
 }
 
 /// Whether a step of its project's presentation names the photo, or the presentation cannot be read to say.

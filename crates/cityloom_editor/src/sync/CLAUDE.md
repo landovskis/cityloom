@@ -29,7 +29,7 @@ A stale street or junction record (`city::edits::is_stale`) is not listed or rea
 
 ## Photos
 
-`Kind::Photo`, one record per photo, key the photo id (wire key), body `{id, alt, mime, data}` (`data` base64, about 400 KB). The store (`PhotoStore`, keys `<project>:<photo id>`, `first:` included) answers later, so `local::Photos` carries them, not `local::read` / `write` / `remove`.
+`Kind::Photo`, one record per photo, key the photo id (wire key), body `{id, alt, mime, data}` (`data` base64, about 400 KB). A pulled body is kept only if it passes the checks a link's or a file's photo does (`presentation::model::read_photo`: JPEG, a description of at most `MAX_ALT_CHARS`, at most 300 KB); else `local::keeps` says no and it is left on the server. The store (`PhotoStore`, keys `<project>:<photo id>`, `first:` included) answers later, so `local::Photos` carries them, not `local::read` / `write` / `remove`.
 
 - Sending: each `Run::push` first asks the store for the waiting photos it has not read (`SyncVm::load_photos`) and keeps their bodies by wire key. **No run waits for that answer**: the other kinds go on; an answer that comes later calls `touch`, and the next run sends them. `next_batch` sends photos last, each alone, never in a `keepalive` batch.
 - Only an entry's own `deleted` sends a removal. A waiting photo with no body (not read yet, not on this device, no store) is left out and stays pending. One the store does not give and no step names (`local::named`; a presentation that cannot be read counts as naming it) is dropped from the sync document: it could never go. A store that cannot be read at that moment counts as not giving it.
