@@ -2031,11 +2031,15 @@ fn a_photo_the_server_no_longer_lists_is_removed_from_the_store() {
     add_shot(&d.ports.storage, &*photos, "first", "p-1");
     d.vm.known(&ada());
     assert!(held(&*photos, "first:p-1").is_some());
+    // no step names it any more: one the presentation still named would go back up
+    d.storage.set_now(T0 + 1_000);
+    PresentationStore::new(first(&d.ports.storage)).change_in(Locale::En, |p| p.remove_step(0)).unwrap();
+    d.vm.refresh();
     server.purge("photo", "p-1");
     d.vm.refresh();
     assert_eq!(held(&*photos, "first:p-1"), None);
     assert_eq!(photo_entry(&d.storage, "p-1"), None);
-    assert_eq!(server.tombstones(), 0);
+    assert!(server.row("photo", "p-1").is_none(), "and never sent as a removal");
 }
 
 #[test]
@@ -2284,7 +2288,9 @@ fn a_removal_and_a_live_photo_compete_by_time() {
     if let Some(row) = server.rows.borrow_mut().get_mut(&("photo".to_string(), "p-1".to_string())) {
         (row.deleted, row.body) = (true, None);
     }
-    add_shot(&d.ports.storage, &*photos, "first", "p-1");
+    // waiting here, and named by no step (one a step named would go back up)
+    photos.put("first:p-1", shot("p-1"), Box::new(|_| {}));
+    model::mark(&*first(&d.ports.storage), Kind::Photo, "p-1", false);
     d.vm.refresh();
     assert_eq!(held(&*photos, "first:p-1"), None);
     assert!(photo_entry(&d.storage, "p-1").is_some_and(|e| !e.pending && e.deleted));
@@ -2642,4 +2648,89 @@ fn a_pulled_photo_at_the_description_s_limit_is_kept_and_one_under_an_unusable_i
     d.vm.known(&ada());
     assert_eq!(held(&*photos, "first:p-1").map(|p| p.alt.chars().count()), Some(150), "characters, not bytes");
     assert_eq!(held(&*photos, "p1:p.2"), None);
+}
+
+/// A laptop and a phone that both hold `project`'s photo `p-1`, the laptop the one that added it.
+fn two_with_a_shot(project: &str) -> (Rc<ServerSim>, (Device, Rc<MemoryPhotos>), (Device, Rc<MemoryPhotos>)) {
+    hub::reset();
+    let server = ServerSim::new();
+    let laptop = photo_device(&server, T0 + 1_000);
+    add_shot(&laptop.0.ports.storage, &*laptop.1, project, "p-1");
+    // a title, so that the presentation is not blank once the step goes
+    PresentationStore::new(local::scoped(&laptop.0.ports.storage, project))
+        .change_in(Locale::En, |p| {
+            p.title = "Rachel".into();
+            Ok(())
+        })
+        .unwrap();
+    laptop.0.vm.known(&ada());
+    let phone = photo_device(&server, T0 + 2_000);
+    phone.0.vm.known(&ada());
+    assert_eq!(held(&*phone.1, &format!("{project}:p-1")), Some(shot("p-1")));
+    // so that the laptop's next pull is an incremental one
+    laptop.0.vm.refresh();
+    assert!(model::open(&*laptop.0.storage).unwrap().rev > 0);
+    (server, laptop, phone)
+}
+
+fn add_step(d: &Device, at: u64) {
+    d.storage.set_now(at);
+    PresentationStore::new(first(&d.ports.storage)).change_in(Locale::En, |p| p.add_step("n2")).unwrap();
+}
+
+/// The removal is synced before the other device's later presentation, which still names the photo: the tombstone does
+/// not take the bytes the kept presentation needs, and the photo goes back up over it.
+#[test]
+fn a_tombstone_does_not_take_a_photo_the_kept_presentation_still_names() {
+    // an incremental pull brings the tombstone; a full pull lists no tombstone at all
+    for full in [false, true] {
+        let (server, (laptop, mine), (phone, theirs)) = two_with_a_shot("first");
+        phone.storage.set_now(T0 + 3_000);
+        remove_shot_step(&phone.ports.storage);
+        add_step(&laptop, T0 + 4_000);
+        phone.vm.refresh();
+        assert_eq!((server.tombstones(), held(&*theirs, "first:p-1")), (1, None));
+        if full {
+            let storage = &*laptop.ports.storage;
+            let mut doc = model::open(storage).unwrap();
+            doc.rev = 0;
+            assert!(model::save(storage, &doc));
+        }
+        laptop.vm.refresh();
+        assert!(server.row("photo", "p-1").is_some_and(|r| !r.deleted), "full {full}: the photo goes back up");
+        assert_eq!(held(&*mine, "first:p-1"), Some(shot("p-1")), "full {full}");
+        assert!(photo_entry(&laptop.storage, "p-1").is_some_and(|e| !e.pending && !e.deleted), "full {full}");
+        phone.vm.refresh();
+        assert_eq!(held(&*theirs, "first:p-1"), Some(shot("p-1")), "full {full}");
+    }
+}
+
+#[test]
+fn a_photo_of_a_project_deleted_elsewhere_and_then_edited_here_is_kept() {
+    let (server, (laptop, mine), (phone, theirs)) = two_with_a_shot("p1");
+    phone.storage.set_now(T0 + 3_000);
+    assert!(ProjectStore::new(phone.ports.storage.clone()).delete("p1"));
+    laptop.storage.set_now(T0 + 4_000);
+    ProjectStore::new(laptop.ports.storage.clone()).rename("p1", "Talk").unwrap();
+    PresentationStore::new(local::scoped(&laptop.ports.storage, "p1")).change_in(Locale::En, |p| p.add_step("n2")).unwrap();
+    phone.vm.refresh();
+    laptop.vm.refresh();
+    assert!(server.row("photo", "p1:p-1").is_some_and(|r| !r.deleted));
+    assert_eq!(held(&*mine, "p1:p-1"), Some(shot("p-1")));
+    phone.vm.refresh();
+    assert_eq!(held(&*theirs, "p1:p-1"), Some(shot("p-1")));
+}
+
+/// A device that never had the bytes has nothing to send back: the removal stands, and nothing waits for good.
+#[test]
+fn a_tombstone_for_a_photo_this_device_does_not_hold_is_taken() {
+    let (server, (laptop, mine), (phone, _)) = two_with_a_shot("first");
+    mine.remove("first:p-1", Box::new(|_| {}));
+    phone.storage.set_now(T0 + 3_000);
+    remove_shot_step(&phone.ports.storage);
+    add_step(&laptop, T0 + 4_000);
+    phone.vm.refresh();
+    laptop.vm.refresh();
+    assert_eq!(server.tombstones(), 1);
+    assert!(photo_entry(&laptop.storage, "p-1").is_some_and(|e| !e.pending && e.deleted));
 }

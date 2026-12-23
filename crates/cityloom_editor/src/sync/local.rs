@@ -362,6 +362,11 @@ impl Photos {
         self.cache.borrow().get(wire).cloned()
     }
 
+    /// Whether the store has the photo `wire`.
+    pub fn has(&self, wire: &str, done: Box<dyn FnOnce(bool)>) {
+        self.store.get(&store_key(wire), Box::new(move |photo| done(photo.is_some())));
+    }
+
     /// Lets go of the bodies of the photos not in `wanted`.
     pub fn retain(&self, wanted: &BTreeSet<String>) {
         self.cache.borrow_mut().retain(|wire, _| wanted.contains(wire));

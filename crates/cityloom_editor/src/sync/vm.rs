@@ -485,6 +485,14 @@ enum Applied {
     Later,
 }
 
+/// What the photo store answered to a run.
+enum Answer {
+    /// A pulled record was written or removed, or could not be.
+    Applied(Id, WorkRecord, bool),
+    /// Whether it has a photo removed on the server that the presentation here names (`Run::settle_named`).
+    Named { id: Id, rev: i64, tombstone: Option<WorkRecord>, has: bool },
+}
+
 /// One pass: pull everything above the revision seen, merge it, push what waits.
 struct Run {
     vm: Rc<SyncVm>,
@@ -518,8 +526,8 @@ struct Run {
     photos_out: Cell<usize>,
     /// A pulled photo could not be written or removed: the revision stays below it, so that a pull brings it again.
     photo_lost: Cell<bool>,
-    /// What the photo store has answered and the document does not say yet: the record, and whether it was done.
-    answers: RefCell<Vec<(Id, WorkRecord, bool)>>,
+    /// What the photo store has answered and the document does not say yet.
+    answers: RefCell<Vec<Answer>>,
     /// A copy of the document is being changed: the answers wait for it.
     holding: Cell<bool>,
     /// Where the merge put the revision, taken once the photo store has every photo; None while the merge failed.
@@ -685,6 +693,20 @@ impl Run {
         spared.iter().for_each(|id| doc.withdraw_removal(id));
     }
 
+    /// Asks the photo store whether it has `id`; the answer is written into the document by `take_answers`.
+    fn ask_photo(self: &Rc<Self>, id: Id, answer: impl FnOnce(Id, bool) -> Answer + 'static) {
+        self.photos_out.set(self.photos_out.get() + 1);
+        let (run, asked) = (self.clone(), id.clone());
+        self.vm.photos.has(&id.key, Box::new(move |has| run.answered(answer(asked, has))));
+    }
+
+    /// One answer of the photo store, which may come after the merge.
+    fn answered(self: &Rc<Self>, answer: Answer) {
+        self.photos_out.set(self.photos_out.get() - 1);
+        self.answers.borrow_mut().push(answer);
+        self.answered_later();
+    }
+
     /// Asks the photo store to take a pulled photo, or to remove it. The entry says so only once it has
     /// (`take_answers`): until then the device's record is unchanged and the revision stays below it.
     fn apply_photo(self: &Rc<Self>, doc: &mut SyncDoc, id: Id, remote: &WorkRecord) -> Applied {
@@ -703,13 +725,15 @@ impl Run {
             model::kept_local(doc, &id, remote.rev);
             return Applied::Done;
         }
+        // A removal made without knowing of a change here that still names the photo.
+        if remote.deleted && local::named(&self.vm.ports.storage, &id.key) {
+            let (rev, tombstone) = (remote.rev, Some(remote.clone()));
+            self.ask_photo(id, move |id, has| Answer::Named { id, rev, tombstone, has });
+            return Applied::Later;
+        }
         self.photos_out.set(self.photos_out.get() + 1);
         let (run, answered, record) = (self.clone(), id.clone(), remote.clone());
-        let done = Box::new(move |done| {
-            run.photos_out.set(run.photos_out.get() - 1);
-            run.answers.borrow_mut().push((answered, record, done));
-            run.answered_later();
-        });
+        let done = Box::new(move |done| run.answered(Answer::Applied(answered, record, done)));
         match &remote.body {
             Some(body) if !remote.deleted => self.vm.photos.write(&self.vm.ports.storage, &id, body, done),
             _ => self.vm.photos.remove(&id, done),
@@ -719,19 +743,50 @@ impl Run {
 
     /// Writes into `doc` what the photo store has answered.
     fn take_answers(&self, doc: &mut SyncDoc) {
-        for (id, remote, done) in self.answers.take() {
-            if !done {
-                self.photo_lost.set(true);
-                continue;
+        for answer in self.answers.take() {
+            match answer {
+                Answer::Applied(id, remote, true) => self.adopt_photo(doc, id, &remote),
+                Answer::Applied(..) => self.photo_lost.set(true),
+                Answer::Named { id, rev, tombstone, has } => self.settle_named(doc, id, rev, tombstone, has),
             }
-            // Removed here while the store was being written: a removal still waiting stands, and goes up; an entry
-            // already past this record (the removal was sent) is not taken back to it.
-            if doc.entry(&id).is_some_and(|e| e.rev > remote.rev || (e.pending && e.deleted && e.edited_at > remote.edited_at)) {
-                continue;
-            }
-            model::adopted(doc, &id, &remote);
-            self.changes.borrow_mut().push(Change { id, origin: Origin::Remote });
         }
+    }
+
+    /// The photo store has written or removed what `remote` says.
+    fn adopt_photo(&self, doc: &mut SyncDoc, id: Id, remote: &WorkRecord) {
+        // Removed here while the store was being written: a removal still waiting stands, and goes up; an entry already
+        // past this record (the removal was sent) is not taken back to it.
+        if doc.entry(&id).is_some_and(|e| e.rev > remote.rev || (e.pending && e.deleted && e.edited_at > remote.edited_at)) {
+            return;
+        }
+        model::adopted(doc, &id, remote);
+        self.changes.borrow_mut().push(Change { id, origin: Origin::Remote });
+    }
+
+    /// A removal from the server (`tombstone`; none where a full pull no longer listed it) of a photo the presentation
+    /// named. With the bytes here (`has`) the photo stays and goes up again over the removal; without them there is
+    /// nothing to send, and the removal is taken.
+    fn settle_named(&self, doc: &mut SyncDoc, id: Id, rev: i64, tombstone: Option<WorkRecord>, has: bool) {
+        let storage = &self.vm.ports.storage;
+        // Removed here since it was asked: that removal stands and goes up.
+        if doc.entry(&id).is_some_and(|e| e.pending && e.deleted) && !local::named(storage, &id.key) {
+            return;
+        }
+        if has && local::named(storage, &id.key) {
+            let entry = Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: false, rev, blocked: false };
+            doc.records.insert(id.name(), entry);
+            // It may be too late for this run's push.
+            self.vm.touch();
+            return;
+        }
+        if has {
+            self.vm.photos.remove(&id, Box::new(|_| {}));
+        }
+        match tombstone {
+            Some(remote) => model::adopted(doc, &id, &remote),
+            None => doc.forget(&id),
+        }
+        self.changes.borrow_mut().push(Change { id, origin: Origin::Remote });
     }
 
     /// Moves the revision on to what was pulled, once nothing of it is left behind. A photo the store did not take holds
@@ -787,7 +842,10 @@ impl Run {
         if self.switching.replace(false) {
             self.vm.prepare(&mut doc, &self.user);
         }
-        let pulled = self.pulled.take();
+        let mut pulled = self.pulled.take();
+        // Photos last: what is asked of a photo's removal is what the presentation says once the whole pull is applied,
+        // and one edited after the removal has a later revision than its tombstone.
+        pulled.sort_by_key(|r| r.kind == Kind::Photo.as_str());
         self.holding.set(true);
         let mut listed = BTreeSet::new();
         for remote in &pulled {
@@ -808,6 +866,12 @@ impl Run {
                 .filter(|id| id.kind != Kind::Area && local::usable(&storage, id.kind))
                 .collect();
             for id in ghosts {
+                if id.kind == Kind::Photo && local::named(&storage, &id.key) {
+                    // A removal (a full pull lists no tombstone) of a photo the presentation kept here still names.
+                    let rev = doc.entry(&id).map_or(0, |e| e.rev);
+                    self.ask_photo(id, move |id, has| Answer::Named { id, rev, tombstone: None, has });
+                    continue;
+                }
                 if id.kind == Kind::Photo {
                     // Whether the store has it is not known yet: removing what is not there does nothing. One it cannot
                     // remove is left with no entry, and the panel's sweep takes it.
