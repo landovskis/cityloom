@@ -1000,7 +1000,9 @@ class Pipelines(unittest.TestCase):
         self.assertIn("workflow_call:", images)
         self.assertRegex(images, r"outputs:\s*\n\s+tag:")
         self.assertRegex(images, r"uses: landovskis/build/\.github/workflows/images\.yml@[0-9a-f]{40} # v\d+\.\d+\.\d+")
-        self.assertIn("scripts/ci/image_versions.py", images)
+        self.assertIn("versions-script: scripts/ci/image_versions.py\n", images)
+        # The versions are read in the called job: every run would wait for the start of one more here.
+        self.assertEqual(["images"], list(self.jobs("images.yml")))
         self.assertIn("prefix: cityloom-", images)
 
     # The jobs that build or test run in the toolchain images, and which image each takes: Format and the browser build
