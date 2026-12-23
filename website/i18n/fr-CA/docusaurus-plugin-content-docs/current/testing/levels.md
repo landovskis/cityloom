@@ -41,7 +41,7 @@ balisage. Ils se trouvent dans le `tests.rs` de chaque tranche : `account`, `ar
 
 Les tests de composant des commandes partagées sont dans le code, dans `crates/cityloom_ui/src/` : les `mod tests` de
 `radio.rs`, de `stepper.rs` et de `section.rs`, avec la fonction `testing::html` propre à cette caisse
-(`testing.rs`). `cargo test -p cityloom_ui` les exécute.
+(`testing.rs`). `cargo test -p cityloom_ui@0.1.0` les exécute : le système de design a une caisse du même nom, et cargo a donc besoin de la version.
 
 ## La vérification de la construction wasm32
 

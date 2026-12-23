@@ -13,11 +13,12 @@ pub fn fr(said: &crate::shared::said::Said) -> String {
     crate::shared::said::say_now(&crate::i18n_for(crate::shared::i18n::Locale::FrCa), crate::shared::units::Units::Metres, said)
 }
 
-/// A component drawn to HTML.
+/// A component drawn to HTML, without the empty comments (`<!>`) Leptos puts between nodes: nobody sees them, and there
+/// are more of them when it is built with `--cfg erase_components`, as CI builds the tests.
 pub fn html(view: impl FnOnce() -> AnyView) -> String {
     let owner = Owner::new();
     owner.set();
-    view().to_html()
+    view().to_html().replace("<!>", "")
 }
 
 pub fn count(html: &str, needle: &str) -> usize {

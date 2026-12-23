@@ -38,7 +38,7 @@ markup. They are in each slice's `tests.rs`: `account`, `archive`, `junction/vie
 
 The shared controls' component tests are inline, in `crates/cityloom_ui/src/`: the `mod tests` of `radio.rs`,
 `stepper.rs` and `section.rs`, with that crate's own `testing::html` (`testing.rs`).
-`cargo test -p cityloom_ui` runs them.
+`cargo test -p cityloom_ui@0.1.0` runs them: the design system has a crate of the same name, so cargo needs the version.
 
 ## The wasm32 build check
 

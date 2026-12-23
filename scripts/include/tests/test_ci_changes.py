@@ -253,10 +253,50 @@ class Crates(unittest.TestCase):
     def test_the_server_alone_runs_alone(self):
         s = pick("crates/cityloom_server/src/app.rs")
         self.assertEqual(s.crates, ["cityloom_server"])
-        self.assertEqual(s.rust_args, "-p cityloom_server")
+        self.assertEqual(s.rust_parts, [{"name": "others", "args": "-p cityloom_server"}])
         self.assertTrue(s.server_release)
         self.assertFalse(s.wasm, "the server is not built for the browser")
         self.assertEqual(s.wasm_args, "")
+
+    # The editor's tests take as long as all the others, so they are a part of their own.
+    EVERY_CRATE = [{"name": "editor", "args": "-p cityloom_editor"}, {"name": "others", "args": "--workspace --exclude cityloom_editor"}]
+
+    def test_the_parts_hold_each_selected_crate_once(self):
+        s = pick("crates/cityloom_report/src/lib.rs")
+        self.assertEqual([p["name"] for p in s.rust_parts], ["editor", "others"])
+        named = " ".join(p["args"] for p in s.rust_parts).replace("-p ", "").split()
+        self.assertEqual(sorted(named), s.crates)
+        self.assertEqual(s.rust_parts[0]["args"], "-p cityloom_editor")
+
+    def test_no_crate_is_no_part(self):
+        self.assertEqual(pick("tests/e2e/tests/street.spec.ts").rust_parts, [])
+        self.assertEqual(pick("website/docs/a.md").rust_parts, [])
+
+    def test_cargo_is_told_which_of_two_crates_of_one_name(self):
+        # The design system has a crate called cityloom_ui too, and `cargo test -p cityloom_ui` is then an error.
+        s = pick("crates/cityloom_ui/src/radio.rs")
+        self.assertIn("cityloom_ui", s.crates)
+        for args in (s.rust_parts[-1]["args"], s.wasm_args):
+            self.assertRegex(args, r"-p cityloom_ui@\d+\.\d+\.\d+( |$)")
+
+    def test_every_crate_is_named_so_that_the_lock_has_one(self):
+        lock = re.findall(r'(?m)^name = "(.+)"\nversion = "(.+)"$', (ROOT / "Cargo.lock").read_text(encoding="utf-8"))
+        for crate in ci_changes.crate_dependents():
+            with self.subTest(crate):
+                name, _, version = ci_changes.crate_spec(crate).partition("@")
+                self.assertEqual(len([1 for n, v in lock if n == name and version in ("", v)]), 1)
+
+    def test_a_crate_is_named_with_its_version_only_when_it_has_to_be(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertEqual(ci_changes.crate_spec("a", root), "a", "nothing to read")
+            (root / "crates" / "a").mkdir(parents=True)
+            (root / "crates" / "a" / "Cargo.toml").write_text('[package]\nname = "a"\nversion = "1.2.3"\n', encoding="utf-8")
+            one = '[[package]]\nname = "a"\nversion = "1.2.3"\n\n[[package]]\nname = "ab"\nversion = "1.0.0"\n'
+            (root / "Cargo.lock").write_text(one, encoding="utf-8")
+            self.assertEqual(ci_changes.crate_spec("a", root), "a")
+            (root / "Cargo.lock").write_text(one + '\n[[package]]\nname = "a"\nversion = "4.0.0"\n', encoding="utf-8")
+            self.assertEqual(ci_changes.crate_spec("a", root), "a@1.2.3")
 
     def test_the_wasm_check_leaves_out_what_the_browser_does_not_load(self):
         s = pick("crates/cityloom_report/src/lib.rs")
@@ -299,7 +339,7 @@ class Crates(unittest.TestCase):
             with self.subTest(f):
                 s = pick(f)
                 self.assertIsNone(s.crates)
-                self.assertEqual((s.rust_args, s.wasm_args), ("", ""))
+                self.assertEqual((s.rust_parts, s.wasm_args), (self.EVERY_CRATE, ""))
                 self.assertTrue(s.rust and s.wasm and s.server_release)
 
     def test_a_file_among_changed_crates_does_not_narrow_a_wider_change(self):
@@ -321,9 +361,10 @@ class Crates(unittest.TestCase):
         self.assertLessEqual(set(ci_changes.NOT_WASM), crates)
 
     def test_the_server_feature_is_only_asked_when_the_server_is_tested(self):
-        # `cargo test -p other --features cityloom_server/test-provider` is an error: the recipe adds it for the server alone.
+        # `cargo test -p other --features cityloom_server/test-provider` is an error: the recipe adds it when it is given the
+        # server, by name or in the workspace.
         just = (ROOT / "justfile").read_text(encoding="utf-8")
-        self.assertRegex(just, r'\*"-p cityloom_server "\*\) exec cargo test \{\{crates\}\} --features cityloom_server/test-provider')
+        self.assertRegex(just, r'\*"-p cityloom_server "\* \| \*" --workspace "\*\) exec cargo test \{\{crates\}\} --features cityloom_server/test-provider')
         self.assertRegex(just, r"\*\) exec cargo test \{\{crates\}\} ;;")
 
 
@@ -680,6 +721,7 @@ class Pipelines(unittest.TestCase):
         self.assertEqual(
             re.findall(r"run: (.*)", upload),
             [
+                'scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"',
                 "npm install --global @railway/cli@${{ env.RAILWAY_CLI_VERSION }}",
                 'scripts/deploy-upload.sh "$RUNNER_TEMP/deploy-stage"',
             ],
@@ -718,23 +760,36 @@ class Pipelines(unittest.TestCase):
         self.assertIn("version", self.jobs("presubmit.yml"))
         self.assertNotIn("version", self.jobs("postsubmit.yml"))
 
-    def test_the_ui_tier_runs_the_specs_the_change_selects(self):
-        # The tier is narrowed by what the change touches (`ui_specs`).
+    def test_a_pull_request_runs_the_ui_smoke_tests_only(self):
+        # Presubmit is kept under 5 minutes, and the whole tier takes 50 minutes of test time: main runs that.
         ui = self.jobs("presubmit.yml")["ui"]
-        self.assertIn("npx playwright test --project=ui $SPECS", ui)
-        self.assertIn("needs.changes.outputs.ui_specs", ui)
-
-    def test_presubmit_splits_the_selected_ui_specs_over_runners(self):
-        # A change that falls back to every spec would otherwise hold the pull request on one runner.
-        ui = self.jobs("presubmit.yml")["ui"]
-        self.assertIn("npx playwright test --project=ui $SPECS --shard=${{ matrix.shard }}/6", ui)
-        # Playwright already passes a shard with no test; the flag would also pass a selection with no test at all.
-        self.assertNotIn("--pass-with-no-tests", ui)
+        self.assertIn("if: needs.changes.outputs.ui == 'true'", ui)
+        self.assertIn("run: npx playwright test --project=ui --grep @smoke --shard=${{ matrix.shard }}/2\n", ui)
+        self.assertIn("shard: [1, 2]", ui)
         # A skipped matrix job shows its name unexpanded, so the name holds no matrix value (GitHub adds the shard).
         self.assertIn("    name: UI tests\n", ui)
-        self.assertIn("shard: [1, 2, 3, 4, 5, 6]", ui)
         self.assertIn("fail-fast: false", ui)
         self.assertIn("playwright-report-ui-${{ matrix.shard }}", ui)
+        self.assertNotIn("@smoke", self.text("postsubmit.yml"))
+
+    def test_a_pull_request_runs_the_integration_smoke_tests_only(self):
+        integration = self.jobs("presubmit.yml")["integration"]
+        self.assertIn("if: needs.changes.outputs.integration == 'true'", integration)
+        self.assertIn("run: npx playwright test --project=integration --grep @smoke\n", integration)
+        self.assertIn("run: npx playwright test --project=integration\n", self.jobs("postsubmit.yml")["integration"])
+
+    def test_the_smoke_tests_are_few_and_none_is_in_the_e2e_tier(self):
+        # The UI tier's two runners and the integration tier's one have about 20 seconds for them. To add one, take one
+        # away, or time the job again.
+        text = {s: (ROOT / "tests/e2e/tests" / f"{s}.spec.ts").read_text(encoding="utf-8") for s in SPECS}
+        tagged = {s: t.count("@smoke") for s, t in text.items()}
+        # Each on one test: a group's tag, or the word in a title, would select tests that this does not count.
+        alone = {s: len(re.findall(r'\{ tag: "@smoke" \},\s*async \(', t)) for s, t in text.items()}
+        self.assertEqual(tagged, alone)
+        for tier, most in (("ui", 20), ("integration", 3), ("e2e", 0)):
+            count = sum(tagged[s] for s in TIERS[tier])
+            self.assertLessEqual(count, most, tier)
+            self.assertEqual(count > 0, most > 0, tier)
 
     def test_the_wasm_check_runs_beside_the_host_tests(self):
         # `just test` (the local recipe) is both; in CI they are two jobs, so neither waits for the other.
@@ -752,7 +807,7 @@ class Pipelines(unittest.TestCase):
         jobs = self.jobs("presubmit.yml")
         self.assertIn("rust == 'true'", jobs["test"])
         self.assertIn("just test-host $CRATES", jobs["test"])
-        self.assertIn("rust_args", jobs["test"])
+        self.assertIn("part: ${{ fromJSON(needs.changes.outputs.rust_parts) }}", jobs["test"])
         self.assertIn("wasm == 'true'", jobs["wasm"])
         self.assertIn("just test-wasm $CRATES", jobs["wasm"])
         self.assertIn("server_release == 'true'", jobs["server-release"])
@@ -761,13 +816,23 @@ class Pipelines(unittest.TestCase):
         self.assertNotIn("scripts", jobs)
         self.assertNotIn("scripts", jobs["ci"])
         outputs = self.text("presubmit.yml").split("steps:")[0]
-        for name in ("rust", "rust_args", "wasm", "wasm_args", "server_release"):
+        for name in ("rust", "rust_parts", "wasm", "wasm_args", "server_release"):
             self.assertIn(f"{name}: ${{{{ steps.select.outputs.{name} }}}}", outputs)
 
     def test_main_runs_every_crate(self):
         post = self.text("postsubmit.yml")
-        self.assertNotIn("$CRATES", post)
-        self.assertNotIn("rust_args", post)
+        self.assertNotIn("rust_parts", post)
+        found = re.findall(r"- \{ name: (\w+), args: ([^}]*) \}", self.jobs("postsubmit.yml")["test"])
+        self.assertEqual([{"name": n, "args": a.strip()} for n, a in found], ci_changes.Selection(all=True).rust_parts)
+
+    def test_a_pull_request_finds_the_cache_main_saved_for_its_unit_tests(self):
+        # The cache's key holds the job's id, `key` and RUSTFLAGS: were one of them another on main, every pull request
+        # would compile every dependency.
+        pre, post = (self.jobs(w)["test"] for w in ("presubmit.yml", "postsubmit.yml"))
+        for line in ("key: ${{ matrix.part.name }}", "RUSTFLAGS: -D warnings --cfg erase_components", "CRATES: ${{ matrix.part.args }}", "fail-fast: false"):
+            with self.subTest(line):
+                self.assertIn(line, pre)
+                self.assertIn(line, post)
 
     def test_the_e2e_tier_runs_only_after_the_merge(self):
         # The E2E tier (an archive packed and served, the real server's headers) is the slowest to set up and proves what
@@ -890,13 +955,14 @@ class Pipelines(unittest.TestCase):
                 self.assertIn("packages: write", images)
 
     def test_only_the_images_job_writes_packages(self):
-        # The callers read the images (`packages: read`); only their images job may push.
+        # The callers read the images (`packages: read`); only their images job may push, and postsubmit.yml's deploy job,
+        # which compiles nothing and publishes the cities' tiles (scripts/deploy-tiles.sh).
         for workflow in self.IMAGE_JOBS:
             with self.subTest(workflow):
                 text = self.text(workflow)
                 self.assertNotIn("packages: write", text.split("\njobs:")[0])
                 for job, body in self.jobs(workflow).items():
-                    if job != "images":
+                    if job != "images" and (workflow, job) != ("postsubmit.yml", "deploy"):
                         self.assertNotIn("packages: write", body, job)
 
     def test_a_container_job_reaches_postgres_by_its_name(self):
@@ -947,6 +1013,18 @@ class Pipelines(unittest.TestCase):
         self.assertIn("github.event.pull_request.head.repo.full_name == github.repository", condition.group(1))
         self.assertIn("github.actor != 'dependabot[bot]'", condition.group(1))
 
+    def test_the_deploy_publishes_the_tiles_and_the_build_cannot(self):
+        # What compiles could reach a token that writes packages, so the job that builds nothing publishes them.
+        jobs = self.jobs("postsubmit.yml")
+        self.assertIn("packages: write", jobs["deploy"])
+        self.assertIn("contents: read", jobs["deploy"])
+        self.assertNotIn("packages: write", jobs["deploy-build"])
+        self.assertNotIn("deploy-tiles", jobs["deploy-build"])
+        given = [s for s in self.steps(jobs["deploy"]) if "github.token" in s]
+        self.assertEqual(len(given), 1)
+        self.assertIn('run: scripts/deploy-tiles.sh "$RUNNER_TEMP/deploy-stage"', given[0])
+        self.assertNotIn("RAILWAY", given[0])
+
     def test_the_images_workflow_alone_writes_packages(self):
         # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
         images = self.text("images.yml")
@@ -990,6 +1068,7 @@ class Deploy(unittest.TestCase):
             "justfile",
             "scripts/deploy.sh",
             "scripts/deploy-build.sh",
+            "scripts/deploy-tiles.sh",
             "scripts/deploy-upload.sh",
             "scripts/precompress.mjs",
             ".github/workflows/postsubmit.yml",

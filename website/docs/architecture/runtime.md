@@ -62,8 +62,9 @@ Who uses what the steps make:
   each city's tiles in a cache of their own, whose key hashes the city's config (`cities/montreal.toml`) and the sources
   that make the tiles. For the cities whose cache misses, it installs osmium-tool and runs `just prepare <id>`, one city
   after another. It then runs `scripts/deploy-build.sh` and passes what that stages,
-  `web/` with the tiles in it and not the archive, to the `deploy` job, which uploads it with `scripts/deploy-upload.sh`.
-  Only that job's upload step is given the Railway token.
+  `web/` with the tiles in it and not the archive, to the `deploy` job. That job publishes each city's tiles as a public
+  container image with `scripts/deploy-tiles.sh`, and uploads the rest with `scripts/deploy-upload.sh`.
+  Only its upload step is given the Railway token.
 - A server reads the archives only when `CITYLOOM_AREAS` names a folder of `.citymodel` files, one per city, Montréal's
   among them when there are several. At start-up it checks each archive and unpacks it into `DATA_ROOT/<area>/` (`lib.rs::unpack_areas` in `cityloom_server`), and serves
   `/data/metro/` and `/data/metro-<area>/` from there. Without it, they come from `web/data/`.
@@ -112,11 +113,16 @@ flowchart LR
   the PDF writer. `web/report.js` loads `cityloom_report_pdf` the first time a report is asked for, and the editor
   reaches it through `globalThis.cityloomReportPdf`. `createMapCanvas` in `web/mapcanvas.js` makes the MapLibre map,
   from the copy `scripts/build.sh` puts in `web/vendor`.
-- `just deploy` (`scripts/deploy.sh`) runs `scripts/deploy-build.sh`, then `scripts/deploy-upload.sh`. The build
+- `just deploy` (`scripts/deploy.sh`) runs `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, then `scripts/deploy-upload.sh`. The build
   refuses to run unless every city of `cities/` has its tiles (`web/data/metro/index.json` for Montréal). It runs `scripts/build.sh`, builds `cityloom_server` for
   `x86_64-unknown-linux-musl` and checks it holds no fake provider (`scripts/check-no-fake.sh`). It then copies `web/`,
   the server and `deploy/Dockerfile` into a folder of their own, which the upload sends with `railway up` to the
   `cityloom` service. The build is not given the Railway token.
+- Railway refuses an upload that holds the tiles of three cities. `scripts/deploy-tiles.sh` takes them out of the folder
+  first. It publishes each city's tiles as an image, `ghcr.io/landovskis/cityloom-tiles:<folder>-<hash>`, where `<hash>`
+  is made from the files, so tiles that have not changed are not published again. It adds a `COPY --from` line for each
+  image to the uploaded `Dockerfile`. The package must be public, because Railway pulls it without an account: the script
+  stops the deploy when it is not.
 - The image, `deploy/Dockerfile`, is `alpine:3` with `ca-certificates`. Nothing is compiled in it. It runs
   `./cityloom_server` with `WEB_ROOT=/app/web` and `CACHE_CONTROL=no-cache`, on the port Railway gives in `PORT`.
 - The server's routes are `/auth/{provider}/start`, `/auth/{provider}/callback` and `/auth/signout`; `/api/me`,

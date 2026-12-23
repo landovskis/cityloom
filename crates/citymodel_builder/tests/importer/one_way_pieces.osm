@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A one-way street of two lanes, southbound, cut into short pieces by alleys, as Rue Metcalfe is. -->
+<osm version="0.6">
+ <bounds minlat="45.4980" minlon="-73.6020" maxlat="45.5020" maxlon="-73.5980"/>
+ <node id="1" lat="45.5010" lon="-73.6000"/>
+ <node id="2" lat="45.5002" lon="-73.6000"/>
+ <node id="3" lat="45.5000" lon="-73.6000"/>
+ <node id="4" lat="45.4998" lon="-73.6000"/>
+ <node id="5" lat="45.4990" lon="-73.6000"/>
+ <node id="11" lat="45.5010" lon="-73.6010"/>
+ <node id="12" lat="45.5010" lon="-73.5990"/>
+ <node id="21" lat="45.5002" lon="-73.6006"/>
+ <node id="31" lat="45.5000" lon="-73.5994"/>
+ <node id="41" lat="45.4998" lon="-73.6006"/>
+ <node id="51" lat="45.4990" lon="-73.6010"/>
+ <node id="52" lat="45.4990" lon="-73.5990"/>
+ <way id="10"><nd ref="1"/><nd ref="2"/><nd ref="3"/><nd ref="4"/><nd ref="5"/>
+  <tag k="highway" v="residential"/><tag k="name" v="Rue Test"/><tag k="oneway" v="yes"/><tag k="lanes" v="2"/><tag k="sidewalk" v="both"/></way>
+ <way id="20"><nd ref="11"/><nd ref="1"/><nd ref="12"/>
+  <tag k="highway" v="residential"/><tag k="name" v="Rue Nord"/></way>
+ <way id="30"><nd ref="51"/><nd ref="5"/><nd ref="52"/>
+  <tag k="highway" v="residential"/><tag k="name" v="Rue Sud"/></way>
+ <way id="40"><nd ref="2"/><nd ref="21"/><tag k="highway" v="service"/></way>
+ <way id="41"><nd ref="3"/><nd ref="31"/><tag k="highway" v="service"/></way>
+ <way id="42"><nd ref="4"/><nd ref="41"/><tag k="highway" v="service"/></way>
+</osm>

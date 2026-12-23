@@ -105,7 +105,7 @@ just format-check  # la même vérification, sans rien modifier
 ```
 
 L’intégration continue se compose de deux flux de travail. `.github/workflows/presubmit.yml` vérifie chaque demande de fusion et `.github/workflows/postsubmit.yml` vérifie `main` au complet une fois la demande fusionnée, puis la déploie. Les deux exécutent `just format-check`, `just test` et les tests de navigateur avec `RUSTFLAGS=-D warnings`; un nouvel
-avertissement du compilateur les fait donc échouer. Le flux de prévérification omet le niveau de bout en bout (l’archive empaquetée), que seul le flux de postvérification exécute. Un flux de travail distinct, `.github/workflows/docs.yml`, vérifie et construit cette documentation (ce qu’exécute `just docs-build`) quand un
+avertissement du compilateur les fait donc échouer. Le flux de prévérification omet le niveau de bout en bout (l’archive empaquetée) et, sauf les tests de base, les niveaux de l’interface et d’intégration, que seul le flux de postvérification exécute. Un flux de travail distinct, `.github/workflows/docs.yml`, vérifie et construit cette documentation (ce qu’exécute `just docs-build`) quand un
 changement touche `website/`, et la publie sur GitHub Pages depuis main. Pour un changement qui ne touche que la
 documentation, le flux de prévérification n’exécute que sa tâche de formatage et celui de postvérification ne démarre pas. Leurs tâches `test` et d’intégration
 exécutent un service Postgres; les tâches de tests de l’interface et de bout en bout n’en ont pas besoin. Une demande de
@@ -292,8 +292,10 @@ nombre d’identités vérifiées, le nombre de celles qui ont été recalculée
 nouvelle clé.
 
 `just deploy` construit le wasm et le serveur pour Linux (`x86_64-unknown-linux-musl`), refuse un serveur qui contient le
-faux fournisseur et téléverse `web/` et le binaire vers Railway. Elle exige `just setup-deploy` (cargo-zigbuild et la
-cible musl) et zig (`brew install zig` ou `python3 -m pip install ziglang`). `just check-no-fake` fait la même
+faux fournisseur, publie les tuiles des villes dans des images de conteneur et téléverse le reste de `web/` et le binaire
+vers Railway. Elle exige `just setup-deploy` (cargo-zigbuild et la cible musl), zig (`brew install zig` ou
+`python3 -m pip install ziglang`) et Docker. Si les tuiles ont changé, connectez-vous d’abord avec un compte qui peut
+écrire les paquets de `landovskis` : `docker login ghcr.io`. `just check-no-fake` fait la même
 vérification sur une version de production, comme l’intégration continue.
 
 La suppression d’un compte en retire aussitôt les lignes. Les copies dans les sauvegardes expirent avec la période de

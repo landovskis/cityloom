@@ -98,7 +98,7 @@ const provenanceState = async (page: Page) => {
   return (await page.locator("#tb-state").textContent())?.trim();
 };
 
-test("an edit is kept under the street's OSM key", async ({ page }) => {
+test("an edit is kept under the street's OSM key", { tag: "@smoke" }, async ({ page }) => {
   await editStreet(page);
   const doc = await edits(page);
   // The speed is unchanged from OpenStreetMap's, so the record holds none (it follows the import); the document is SOURCED_EDITS_VERSION, for the sources.

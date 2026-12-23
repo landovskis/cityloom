@@ -56,23 +56,27 @@ test.describe("the street in 2.5D", () => {
     }
   });
 
-  test("the 2.5D follows an edit made with the keys and outlines the selected piece", async ({ page }) => {
-    const tops = () =>
-      page.locator("#drawing .iso-top").evaluateAll((els) => els.map((e) => e.getAttribute("points")).join("|"));
-    // The first edit takes the welcome away, which leaves the drawing more room, and it is drawn larger: compare
-    // with the drawing as it is once the welcome has gone.
-    await page.locator("#welcome-dismiss").click();
-    await expect(page.locator("#welcome")).toBeHidden();
-    const before = await tops();
-    await page.locator("#wrap").focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.locator("#drawing .iso-sel")).toHaveCount(1);
-    await page.keyboard.press("+");
-    await expect.poll(tops).not.toBe(before);
-    await expect(page.locator("#undo")).toBeEnabled();
-    await page.keyboard.press("Control+z");
-    await expect.poll(tops).toBe(before);
-  });
+  test(
+    "the 2.5D follows an edit made with the keys and outlines the selected piece",
+    { tag: "@smoke" },
+    async ({ page }) => {
+      const tops = () =>
+        page.locator("#drawing .iso-top").evaluateAll((els) => els.map((e) => e.getAttribute("points")).join("|"));
+      // The first edit takes the welcome away, which leaves the drawing more room, and it is drawn larger: compare
+      // with the drawing as it is once the welcome has gone.
+      await page.locator("#welcome-dismiss").click();
+      await expect(page.locator("#welcome")).toBeHidden();
+      const before = await tops();
+      await page.locator("#wrap").focus();
+      await page.keyboard.press("ArrowRight");
+      await expect(page.locator("#drawing .iso-sel")).toHaveCount(1);
+      await page.keyboard.press("+");
+      await expect.poll(tops).not.toBe(before);
+      await expect(page.locator("#undo")).toBeEnabled();
+      await page.keyboard.press("Control+z");
+      await expect.poll(tops).toBe(before);
+    },
+  );
 
   test("a piece is made wider in the inspector's width field", async ({ page }) => {
     await pressPiece(page, 0);

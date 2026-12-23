@@ -8,16 +8,16 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
 
     rust       true when some Rust crate has tests to run: the changed crates and every crate that depends on them (a
                change to anything else Rust reads, such as web/, Cargo.lock or a workflow, runs every crate)
-    rust_args  their `cargo` arguments ("-p a -p b"; "" runs the whole workspace)
+    rust_parts their tests in two parts, run at once, as JSON: [{"name": "editor", "args": "-p cityloom_editor"}, {"name":
+               "others", "args": "-p a -p b"}]; a part with no crate is left out
     wasm       true when some selected crate is built for wasm32; wasm_args the same for it
     server_release   true when the server is among the selected crates (its release build is checked for the fake provider)
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
     browser    true when some browser tier runs (the shared build of the wasm and the server)
-    ui         true when the UI tier runs (tests/e2e/tiers.json: no database, no archive)
-    ui_specs   its Playwright arguments ("" runs every spec of the tier)
-    integration, integration_specs   the same for the integration tier (the server and a Postgres)
+    ui         true when the UI tier has a spec to run (tests/e2e/tiers.json): presubmit then runs the tier's smoke tests
+    integration   the same for the integration tier (the server and a Postgres)
     e2e        true when the E2E tier runs (`just e2e-archive`: the unpacked archive and the delivery specs)
-    e2e_specs  its Playwright arguments
+    e2e_specs  its Playwright arguments ("" runs every spec of the tier)
     deploy     push only: true when a file the site is built from (DEPLOY_INPUTS) changed since --base, which
                postsubmit.yml sets to the last deployed commit; also true when that base is not known or not behind HEAD.
                A Rust file whose only change is inside #[cfg(test)] items is not a change (outside_tests); one it
@@ -53,6 +53,7 @@ CI_CONFIGURATION = (".github/**", "scripts/ci/**", "scripts/include/**", "script
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", "scripts/ci/**", "scripts/include/**", ".claude/**")
 # `just test-wasm` leaves these out: they are not built for the browser.
 NOT_WASM = ("cityloom_server", "citymodel_builder")
+EDITOR = "cityloom_editor"
 CRATES = ROOT / "crates"
 # What `just deploy` and postsubmit.yml's deploy jobs build the site from (scripts/deploy*.sh, scripts/build.sh, the tile
 # cache's key): a push to main that changes one of these since the last deploy deploys; any other does not.
@@ -70,6 +71,7 @@ DEPLOY_INPUTS = (
     "scripts/build.sh",
     "scripts/deploy.sh",
     "scripts/deploy-build.sh",
+    "scripts/deploy-tiles.sh",
     "scripts/deploy-upload.sh",
     "scripts/target-dir.sh",
     "scripts/retry.sh",
@@ -159,6 +161,18 @@ def crate_dependents() -> dict[str, set[str]]:
     return dependents
 
 
+def crate_spec(crate: str, root: Path = ROOT) -> str:
+    """What `cargo -p` calls a crate of crates/: its name, or `name@version` when Cargo.lock has another package of that
+    name (the design system has a `cityloom_ui` too), which cargo refuses to choose between."""
+    try:
+        packages = re.findall(rf'(?m)^name = "{re.escape(crate)}"$', (root / "Cargo.lock").read_text(encoding="utf-8"))
+        manifest = (root / "crates" / crate / "Cargo.toml").read_text(encoding="utf-8")
+    except OSError:
+        return crate
+    version = re.search(r'(?m)^version = "([^"]+)"', manifest)
+    return f"{crate}@{version.group(1)}" if len(packages) > 1 and version else crate
+
+
 def rust_crates(rules: dict, files: list[str], dependents: dict[str, set[str]]) -> list[str] | None:
     """The crates whose tests a change needs, sorted: the crates it touches and every crate depending on them, directly or
     not. None is every crate (a file that no crate owns and that the crates may read). Empty is none."""
@@ -194,8 +208,16 @@ class Selection:
         return not self.docs_only and (self.crates is None or bool(self.crates))
 
     @property
-    def rust_args(self) -> str:
-        return "" if self.crates is None else " ".join(f"-p {c}" for c in self.crates)
+    def rust_parts(self) -> list[dict[str, str]]:
+        """The editor's tests, which take as long as every other crate's, and the others', each with its cargo arguments."""
+        if not self.rust:
+            return []
+        if self.crates is None:
+            editor, others = True, f"--workspace --exclude {EDITOR}"
+        else:
+            editor, others = EDITOR in self.crates, " ".join(f"-p {crate_spec(c)}" for c in self.crates if c != EDITOR)
+        parts = [("editor", f"-p {EDITOR}" if editor else ""), ("others", others)]
+        return [{"name": name, "args": args} for name, args in parts if args]
 
     @property
     def wasm_crates(self) -> list[str] | None:
@@ -208,7 +230,7 @@ class Selection:
 
     @property
     def wasm_args(self) -> str:
-        return "" if self.crates is None else " ".join(f"-p {c}" for c in self.wasm_crates or [])
+        return "" if self.crates is None else " ".join(f"-p {crate_spec(c)}" for c in self.wasm_crates or [])
 
     @property
     def server_release(self) -> bool:
@@ -543,16 +565,14 @@ def main() -> int:
         s = Selection(all=True, version=s.version, tiers=tiers)
     out = {
         "rust": str(s.rust).lower(),
-        "rust_args": s.rust_args,
+        "rust_parts": json.dumps(s.rust_parts),
         "wasm": str(s.wasm).lower(),
         "wasm_args": s.wasm_args,
         "server_release": str(s.server_release).lower(),
         "version": str(s.version).lower(),
         "browser": str(s.browser).lower(),
         "ui": str(s.ui).lower(),
-        "ui_specs": s.spec_args("ui"),
         "integration": str(s.integration).lower(),
-        "integration_specs": s.spec_args("integration"),
         "e2e": str(s.e2e).lower(),
         "e2e_specs": s.spec_args("e2e"),
     }

@@ -20,16 +20,25 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
   release-server check follow the same crates.
   A version bump alone (the version line of `crates/cityloom_editor/Cargo.toml` and its entry in `Cargo.lock`) is not a
   change to those files.
-- Only the browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
+- Which browser specs its files can affect: the first rule of `scripts/ci/spec-map.json` that matches a file
   decides, by group. A file no rule matches runs every spec.
   A page's own files in `web/` run that page's group and `@cross`, the cross-page specs. What every page loads
   (`app.css`, `boot.js`, `city.js`), the server and `crates/citymodel_builder/**`, which makes the fixtures' tiles, run
   every spec.
-- Each chosen spec runs in its tier, and a tier with no chosen spec does not run. There is no E2E job. The UI tier's
-  chosen specs are shared out over six Playwright shards, and a shard that gets no test passes.
+- Each chosen spec runs in its tier, and a tier with no chosen spec does not run. There is no E2E job. The UI
+  and integration tiers run their smoke tests, whichever of their specs were chosen: the tests tagged `@smoke`, at most
+  20 for the UI tier, over two Playwright shards, and 3 for the integration tier. Presubmit is kept under 5 minutes, and
+  the UI tier alone takes 50 minutes of test time. Every other test of the two tiers, a new one included, first runs in
+  CI after the merge, in postsubmit, and the deploy waits for it. Run a changed spec before pushing:
+  `just e2e tests/<name>.spec.ts`.
 
 The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests and Version bump, and `CI`, which gathers them.
+
+Unit tests is two jobs that run at once, in presubmit and in postsubmit: the editor's tests, and every other crate's. CI
+builds them with Leptos's `--cfg erase_components`, which compiles the editor's tests in a third of the time. The site is
+built without it, and so are the tests that `just test` and the SonarCloud analysis run. Leptos then puts more empty
+comments (`<!>`) in the HTML, so the tests' `html` helper removes them.
 
 Neither presubmit nor postsubmit runs the script tests (`just test-scripts`). A pull request that breaks one, such as the
 selector's, the issue system's, the feature list's or the Architecture pages' tests, is not stopped by `CI`, and nothing

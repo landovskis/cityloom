@@ -101,7 +101,7 @@ just format-check  # the same, without changing anything
 
 CI is two workflows. `.github/workflows/presubmit.yml` checks every pull request and `.github/workflows/postsubmit.yml` checks `main` in full once the
 pull request is merged, then deploys it. Both run `just format-check`, `just test` and the browser tests with `RUSTFLAGS=-D warnings`, so a new compiler warning fails
-them; presubmit leaves out the E2E tier (the packed archive), which only postsubmit runs. A workflow of its own, `.github/workflows/docs.yml`, checks and builds this documentation (what `just docs-build` runs) when a change
+them; presubmit leaves out the E2E tier (the packed archive) and all but the smoke tests of the UI and integration tiers, which only postsubmit runs. A workflow of its own, `.github/workflows/docs.yml`, checks and builds this documentation (what `just docs-build` runs) when a change
 touches `website/`, and publishes it to GitHub Pages from main. For a change to documentation alone, presubmit runs only its formatting job and postsubmit does not start. Their `test` and integration jobs run a Postgres service; the UI
 and E2E browser jobs need none. A pull request, apart from the integration pull request, does not raise the version in
 `crates/cityloom_editor/Cargo.toml`: its description asks for a release on a line `Release: patch`, `minor`, `major` or
@@ -270,8 +270,10 @@ run `cityloom_server rehash`: a sign-in during the run could create a duplicate 
 it checked, how many it rehashed and how many were already on the new key.
 
 `just deploy` builds the wasm and the server for Linux (`x86_64-unknown-linux-musl`), refuses a server that holds the
-fake provider and uploads `web/` and the binary to Railway. It needs `just setup-deploy` (cargo-zigbuild and the musl
-target) and zig (`brew install zig` or `python3 -m pip install ziglang`). `just check-no-fake` runs the same check on a
+fake provider, publishes the cities' tiles as container images and uploads the rest of `web/` and the binary to Railway.
+It needs `just setup-deploy` (cargo-zigbuild and the musl target), zig (`brew install zig` or
+`python3 -m pip install ziglang`) and Docker. When the tiles have changed, log in first with an account that may write the
+packages of `landovskis`: `docker login ghcr.io`. `just check-no-fake` runs the same check on a
 release build, as CI does.
 
 Deleting an account removes its rows at once. Copies in backups expire with Railway's retention.

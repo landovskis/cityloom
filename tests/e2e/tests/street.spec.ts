@@ -42,7 +42,7 @@ test.describe("the street editor on a street of the city", () => {
     await expect(page.locator("#drawing")).toBeVisible();
   });
 
-  test("starts as the city has the street and says whether the pieces fit", async ({ page }) => {
+  test("starts as the city has the street and says whether the pieces fit", { tag: "@smoke" }, async ({ page }) => {
     await expect(page.locator("#street-name")).not.toHaveText("");
     await expect(page.locator("#drawing")).toHaveAttribute(
       "aria-label",

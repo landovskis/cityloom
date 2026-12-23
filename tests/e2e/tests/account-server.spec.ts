@@ -50,30 +50,34 @@ test.describe("a first sign-in", () => {
     await expect(page.locator("#h-storage")).toBeFocused();
   });
 
-  test("keeps the choice, and the person stays signed in after a reload", async ({ page, context, baseURL }) => {
-    await newAccount(page, context, baseURL!);
-    await page.getByRole("radio", { name: /Store my work on the server/ }).click();
-    await expect(live(page)).toHaveText(MERGED);
-    await expect(page.locator("#merge-report")).toHaveText(MERGED);
-    await page.reload();
-    await expect(page.locator("#session-btn-label")).toHaveText("Ada");
-    await expect(page.getByRole("radio", { name: /Store my work on the server/ })).toBeChecked();
-    await page.getByRole("radio", { name: /Keep my work on this device only/ }).click();
-    // Stopping deletes the server copy: the press is held back until the person confirms, and "No" changes nothing.
-    await expect(page.locator("#stop-confirm")).toContainText("This deletes your work from the server");
-    await expect(page.locator("#stop-no")).toBeFocused();
-    await expect(page.getByRole("radio", { name: /Store my work on the server/ })).toBeChecked();
-    await page.locator("#stop-no").click();
-    await expect(page.locator("#stop-confirm")).toHaveCount(0);
-    await expect(page.getByRole("radio", { name: /Store my work on the server/ })).toBeChecked();
-    await page.getByRole("radio", { name: /Keep my work on this device only/ }).click();
-    await page.locator("#stop-yes").click();
-    await expect(live(page)).toHaveText(
-      "Your choice is recorded: keep your work on this device only. The copy on the server was deleted.",
-    );
-    await page.reload();
-    await expect(page.getByRole("radio", { name: /Keep my work on this device only/ })).toBeChecked();
-  });
+  test(
+    "keeps the choice, and the person stays signed in after a reload",
+    { tag: "@smoke" },
+    async ({ page, context, baseURL }) => {
+      await newAccount(page, context, baseURL!);
+      await page.getByRole("radio", { name: /Store my work on the server/ }).click();
+      await expect(live(page)).toHaveText(MERGED);
+      await expect(page.locator("#merge-report")).toHaveText(MERGED);
+      await page.reload();
+      await expect(page.locator("#session-btn-label")).toHaveText("Ada");
+      await expect(page.getByRole("radio", { name: /Store my work on the server/ })).toBeChecked();
+      await page.getByRole("radio", { name: /Keep my work on this device only/ }).click();
+      // Stopping deletes the server copy: the press is held back until the person confirms, and "No" changes nothing.
+      await expect(page.locator("#stop-confirm")).toContainText("This deletes your work from the server");
+      await expect(page.locator("#stop-no")).toBeFocused();
+      await expect(page.getByRole("radio", { name: /Store my work on the server/ })).toBeChecked();
+      await page.locator("#stop-no").click();
+      await expect(page.locator("#stop-confirm")).toHaveCount(0);
+      await expect(page.getByRole("radio", { name: /Store my work on the server/ })).toBeChecked();
+      await page.getByRole("radio", { name: /Keep my work on this device only/ }).click();
+      await page.locator("#stop-yes").click();
+      await expect(live(page)).toHaveText(
+        "Your choice is recorded: keep your work on this device only. The copy on the server was deleted.",
+      );
+      await page.reload();
+      await expect(page.getByRole("radio", { name: /Keep my work on this device only/ })).toBeChecked();
+    },
+  );
 
   test("a sign-in from Apple's form post takes the name sent that once", async ({ page, context, baseURL }) => {
     await loginAs(context, baseURL!, {
