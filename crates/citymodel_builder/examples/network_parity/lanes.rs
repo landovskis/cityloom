@@ -47,8 +47,8 @@ fn is_lane_key(key: &str) -> bool {
 }
 
 /// The differences grouped by our lanes and theirs, commonest first, the first `show` groups in words: how many ways,
-/// the lanes, three of the ways, and the lane tags all of them have.
-pub fn words(differences: &[LaneDifference], show: usize) -> String {
+/// the lanes, the first `ids` of the ways, and the lane tags all of them have.
+pub fn words(differences: &[LaneDifference], show: usize, ids: usize) -> String {
     let mut groups: BTreeMap<(&str, &str), Vec<&LaneDifference>> = BTreeMap::new();
     for d in differences {
         groups.entry((&d.ours, &d.theirs)).or_default().push(d);
@@ -59,7 +59,7 @@ pub fn words(differences: &[LaneDifference], show: usize) -> String {
     for ((ours, theirs), ways) in groups.iter().take(show) {
         let tags = |d: &LaneDifference| d.tags.iter().filter(|(k, _)| is_lane_key(k)).map(|(k, v)| format!("{k}={v}")).collect::<BTreeSet<String>>();
         let shared = ways[1..].iter().fold(tags(ways[0]), |all, d| &all & &tags(d));
-        let some: Vec<String> = ways.iter().take(3).map(|d| d.way.to_string()).collect();
+        let some: Vec<String> = ways.iter().take(ids).map(|d| d.way.to_string()).collect();
         text += &format!(
             "  {} ways\n    ours   {ours}\n    theirs {theirs}\n    such as {}\n    all have {}\n",
             ways.len(),
@@ -89,7 +89,7 @@ mod tests {
             way(2, "dd", &[("cycleway:left", "lane"), ("lanes", "2"), ("name", "A")]),
             way(3, "dd", &[("cycleway:left", "lane"), ("lanes", "3"), ("name", "A")]),
         ];
-        assert_eq!(words(&found, 1), "  2 ways\n    ours   dd\n    theirs bd\n    such as 2, 3\n    all have cycleway:left=lane\n  … and 1 more groups\n");
+        assert_eq!(words(&found, 1, 3), "  2 ways\n    ours   dd\n    theirs bd\n    such as 2, 3\n    all have cycleway:left=lane\n  … and 1 more groups\n");
     }
 
     #[test]

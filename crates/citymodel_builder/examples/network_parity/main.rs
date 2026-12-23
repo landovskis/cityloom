@@ -48,6 +48,9 @@ enum Command {
         /// How many groups of ways that differ alike to show for each file.
         #[arg(long, default_value_t = 20)]
         show: usize,
+        /// How many ways of each group to name.
+        #[arg(long, default_value_t = 3)]
+        ids: usize,
     },
 }
 
@@ -96,13 +99,13 @@ fn run(command: Command) -> Result<bool, String> {
             println!("{same} of {all} files are the same");
             Ok(same == all)
         }
-        Command::Lanes { inputs, show } => {
+        Command::Lanes { inputs, show, ids } => {
             let mut same = true;
             for (name, file) in snapshot::osm_files(&inputs)? {
                 match snapshot::read(&file).and_then(|osm| snapshot::guarded(|| lane_differences(&osm))) {
                     Ok(check) => {
                         println!("{name}: {} of {} ways differ", check.differences.len(), check.ways);
-                        print!("{}", lanes::words(&check.differences, show));
+                        print!("{}", lanes::words(&check.differences, show, ids));
                         same &= check.differences.is_empty();
                     }
                     Err(why) => {
@@ -161,7 +164,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let bad = dir.path().join("bad.osm");
         std::fs::write(&bad, "no map").unwrap();
-        assert_eq!(run(Command::Lanes { inputs: vec![bad], show: 1 }), Ok(false));
+        assert_eq!(run(Command::Lanes { inputs: vec![bad], show: 1, ids: 1 }), Ok(false));
     }
 
     #[test]
