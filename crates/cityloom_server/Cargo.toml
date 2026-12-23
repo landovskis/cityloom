@@ -23,7 +23,7 @@ thiserror = "2.0.21"
 base64 = "0.23.1"
 url = "2.5.8"
 zeroize = { version = "1.9.1", features = ["derive"] }
-tracing = "0.1.44"
+tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 hmac = { version = "0.13.0", features = ["zeroize"] }
