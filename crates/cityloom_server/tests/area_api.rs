@@ -305,7 +305,7 @@ fn variables(pool: &PgPool, port: u16) -> Config {
 #[sqlx::test]
 async fn the_account_side_the_server_builds_makes_areas_from_the_places_folder(pool: PgPool) {
     let config = variables(&pool, 0);
-    let AccountSide::On(account_config) = &config.account else { panic!("{:?}", config.account) };
+    let AccountSide::On(account_config) = &config.account else { panic!("expected AccountSide::On") };
     let account = cityloom_server::build_account(account_config, Some(source()), Arc::new(SystemClock)).await.unwrap();
     let unlisted = Position::of(48.4489, -68.524).unwrap();
     assert_eq!(account.areas.get(unlisted, None).await, Err(AreaError::NotCovered));
