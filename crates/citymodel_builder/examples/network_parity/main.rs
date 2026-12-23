@@ -3,12 +3,14 @@
 
 mod diff;
 mod keys;
+mod lanes;
 mod snapshot;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
+use citymodel_builder::importer::lane_differences;
 use clap::{Parser, Subcommand};
 
 use crate::diff::{Difference, Kind, Report};
@@ -36,6 +38,15 @@ enum Command {
         tolerance_m: f64,
         /// How many differences of each kind to show for each file.
         #[arg(long, default_value_t = 3)]
+        show: usize,
+    },
+    /// Read the lanes of every way of OSM files by our own rules and by osm2streets', and say where they differ; fails
+    /// when any does.
+    Lanes {
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// How many groups of ways that differ alike to show for each file.
+        #[arg(long, default_value_t = 20)]
         show: usize,
     },
 }
@@ -85,6 +96,23 @@ fn run(command: Command) -> Result<bool, String> {
             println!("{same} of {all} files are the same");
             Ok(same == all)
         }
+        Command::Lanes { inputs, show } => {
+            let mut same = true;
+            for (name, file) in snapshot::osm_files(&inputs)? {
+                match snapshot::read(&file).and_then(|osm| snapshot::guarded(|| lane_differences(&osm))) {
+                    Ok(check) => {
+                        println!("{name}: {} of {} ways differ", check.differences.len(), check.ways);
+                        print!("{}", lanes::words(&check.differences, show));
+                        same &= check.differences.is_empty();
+                    }
+                    Err(why) => {
+                        println!("{name}: FAILED: {why}");
+                        same = false;
+                    }
+                }
+            }
+            Ok(same)
+        }
     }
 }
 
@@ -126,6 +154,14 @@ mod tests {
     #[test]
     fn a_file_that_could_not_be_checked_says_why() {
         assert_eq!(words("bad.osm", &Err("it cannot be imported: no".into()), 3), "FAILED   bad.osm: it cannot be imported: no\n");
+    }
+
+    #[test]
+    fn a_file_whose_lanes_cannot_be_read_is_no_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let bad = dir.path().join("bad.osm");
+        std::fs::write(&bad, "no map").unwrap();
+        assert_eq!(run(Command::Lanes { inputs: vec![bad], show: 1 }), Ok(false));
     }
 
     #[test]
