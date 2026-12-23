@@ -624,6 +624,28 @@ test.describe("a project in any town", () => {
     });
   }
 
+  // The version line at the foot of the page takes no pointer, so it is given one to ask which of the two is on top.
+  test("the open list is drawn over the page's foot", async ({ page }) => {
+    await town(page);
+    await page.goto("/");
+    await listed(page);
+    await placeField(page).fill("rimou");
+    const list = page.locator("#project-place-list");
+    await expect(list).toBeVisible();
+    const onTop = await list.evaluate((list) => {
+      const foot = document.querySelector<HTMLElement>(".site-foot")!;
+      foot.style.pointerEvents = "auto";
+      // The foot is moved up into the list, wherever the page has put it.
+      const [over, box] = [list.getBoundingClientRect(), foot.getBoundingClientRect()];
+      foot.style.top = `${over.top + 4 - box.top}px`;
+      const at = foot.getBoundingClientRect();
+      return list.contains(
+        document.elementFromPoint(over.left + 4 > at.left ? over.left + 4 : at.left + 1, at.top + 2),
+      );
+    });
+    expect(onTop).toBe(true);
+  });
+
   test("on a phone, the list is within the page and the active option is scrolled into view", async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 500 });
     await page.route("**/data/places.json", (route) =>
