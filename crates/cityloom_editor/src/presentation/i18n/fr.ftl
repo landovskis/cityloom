@@ -118,4 +118,4 @@ presentation-offline-not-ready = Pas prête à fonctionner hors ligne
 presentation-offline-out-of-date = Périmée (nouvelle version)
 presentation-offline-making = Préparation en cours…
 presentation-offline-failed = La présentation n’a pas pu être préparée pour fonctionner hors ligne. Vérifiez votre connexion, ou rechargez la page, puis réessayez.
-presentation-offline-make-ready = Préparer
+presentation-offline-make-ready = Préparer pour l’utilisation hors ligne

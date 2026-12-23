@@ -2945,7 +2945,7 @@ fn the_panel_says_whether_the_presentation_can_run_offline() {
     let vm = offline_panel(&t);
     vm.shown();
     let html = html(move || view! { <PresentationView vm=vm/> }.into_any());
-    assert!(html.contains("Not ready to run offline") && html.contains("Make ready"), "{html}");
+    assert!(html.contains("Not ready to run offline") && html.contains("Make ready to run offline"), "{html}");
     assert!(html.contains(r#"id="presentation-offline-make""#));
 }
 

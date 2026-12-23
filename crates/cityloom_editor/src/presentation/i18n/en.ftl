@@ -119,4 +119,4 @@ presentation-offline-not-ready = Not ready to run offline
 presentation-offline-out-of-date = Out of date (new version)
 presentation-offline-making = Making it ready…
 presentation-offline-failed = It could not be made ready to run offline. Check your connection, or reload the page, and try again.
-presentation-offline-make-ready = Make ready
+presentation-offline-make-ready = Make ready to run offline
