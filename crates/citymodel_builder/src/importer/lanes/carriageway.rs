@@ -7,7 +7,7 @@ use super::width::metres;
 use super::{Direction, Draft, Kind, OneWay, Side, Way, reversed};
 
 /// The most lanes one direction is given: more is a mistake in the data.
-const MOST_LANES: usize = 20;
+pub(super) const MOST_LANES: usize = 20;
 
 /// The keys whose `:lanes` lists the lanes, one value for each, by who may use them. In the order they are believed when
 /// they count differently, these before `OTHER_LISTS`.

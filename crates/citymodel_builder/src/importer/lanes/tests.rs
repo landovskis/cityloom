@@ -174,6 +174,18 @@ fn a_direction_has_at_most_20_lanes() {
 }
 
 #[test]
+fn a_huge_count_of_bike_lanes_makes_20_each_way() {
+    let bikes = |tags: &[&str]| {
+        let street = ["highway=residential", "sidewalk=none", "cycleway:right=lane"];
+        lanes(&[&street, tags].concat(), false).iter().filter(|lane| lane.kind == Kind::Bike).count()
+    };
+    assert_eq!(bikes(&["cycleway:right:lanes=21"]), 20);
+    assert_eq!(bikes(&["cycleway:right:lanes=255", "cycleway:right:oneway=yes"]), 20);
+    assert_eq!(bikes(&["cycleway:right:lanes=21", "cycleway:right:oneway=no"]), 21);
+    assert_eq!(bikes(&["cycleway:right:lanes=255", "cycleway:right:oneway=no"]), 40);
+}
+
+#[test]
 fn counts_that_contradict_each_other_are_taken_as_they_can_be() {
     assert_eq!(street(&["lanes=2", "lanes:forward=5"]), "ddddd/^^^^^");
     assert_eq!(street(&["lanes=0"]), "d/v");

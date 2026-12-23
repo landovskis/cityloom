@@ -1,7 +1,8 @@
 //! What lanes a way has, read from its OpenStreetMap tags.
 //!
-//! These are the importer's own rules, written from the OpenStreetMap wiki. For now they give the lanes osm2streets
-//! gives (`their_lanes.rs` compares the two), so that saved edits keep their streets when the importer changes over.
+//! These are the importer's own rules, written from the OpenStreetMap wiki and from osm2streets' answers. For now they
+//! give the lanes osm2streets gives (`their_lanes.rs` compares the two), so that saved edits keep their streets when the
+//! importer changes over.
 //!
 //! Some of osm2streets' answers are plainly mistakes. They are given all the same, each said to be osm2streets' answer
 //! where it is, and can go once the importer has changed over:
@@ -11,7 +12,20 @@
 //! - a street closed at times (`access:conditional`) is closed, and a one-way street with a `vehicle:conditional` runs
 //!   both ways;
 //! - a street said to have no lanes, or whose busways take them all, has one lane backward;
-//! - a lane for nobody runs forward, and moves the centre of the street when it is on the right.
+//! - a lane for nobody runs forward, and moves the centre of the street when it is on the right;
+//! - a street with bus lanes only (`lanes:bus=2` without `lanes`) has no lane for cars;
+//! - a width below zero (`width=-3`), or what is left of one too small for its bike lanes, is kept.
+//!
+//! The two differ where a way's lists of lanes disagree on how many there are (`lists_disagree`): osm2streets' answer
+//! changes with tags such as `name`. They also differ on these, which no way of Montréal, Toronto or Vancouver has
+//! (2026-12), so a new city's roads are worth a `just lanes-check`:
+//! - bus lanes counted against a street too narrow for them, or on both a list and a busway (`lanes=1` with
+//!   `lanes:bus:backward=1`);
+//! - `highway=pedestrian` with `oneway=-1` or `lanes:forward`;
+//! - `width` or `est_width` shared out between lanes of which one is closed or for walking (`highway=steps`);
+//! - no lanes where some are said to be: `centre_turn_lane=yes` with `lanes:both_ways=0`, `cycleway:right=lane` with
+//!   `cycleway:right:lanes=0`;
+//! - a reversible street whose lists name no direction, and `segregated=yes` on a street for cars.
 
 mod access;
 mod beside;

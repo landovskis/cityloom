@@ -1,6 +1,7 @@
 //! What lies beside a way's lanes of traffic: sidewalks, curbs, bike paths, shoulders, parked cars and busways.
 
 use super::access::{Mode, Right, kind_by, right_where_made_for};
+use super::carriageway::MOST_LANES;
 use super::width::metres;
 use super::{Angle, BufferType, Direction, Draft, Kind, OneWay, Side, Way, reversed};
 
@@ -172,13 +173,14 @@ impl Way<'_> {
     fn cycleway_directions(&self, side: Side, against: bool) -> Vec<Direction> {
         let along = self.traffic_along(side);
         let count = self.own_side("cycleway", side, ":lanes").and_then(|n| n.parse::<u8>().ok()).map(usize::from).filter(|&n| n > 0);
-        let all = |direction| vec![direction; count.unwrap_or(1)];
+        let of = |direction, n: usize| vec![direction; n.min(MOST_LANES)];
+        let all = |direction| of(direction, count.unwrap_or(1));
         match self.of_side("cycleway", side, ":oneway") {
             Some("no") if count == Some(1) => all(self.traffic_on(side)),
             Some("no") => {
                 // the two directions keep to their sides as cars do, the odd lane being a forward one
                 let count = count.unwrap_or(2);
-                let (forward, backward) = (vec![Direction::Forward; count.div_ceil(2)], vec![Direction::Backward; count / 2]);
+                let (forward, backward) = (of(Direction::Forward, count.div_ceil(2)), of(Direction::Backward, count / 2));
                 let mut lanes = if self.left_hand { [forward, backward] } else { [backward, forward] }.concat();
                 if side == Side::Right {
                     lanes.reverse();
