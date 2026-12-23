@@ -25,7 +25,7 @@ Comparison (CLM-9): `compare.html` shows two designs of a junction side by side;
 ## The figures the checks read (CLM-171)
 
 - The limits of `crossing`, `turning-speed`, `corner-room`, `signal`, `signal-walk`, `signal-cycle` and `turbo-square` are `standards::model` figures (`Group::Junctions`), the built-in ones with no profile. `read_model::check_fields` lists each check's, which makes its source note say the profile set it; a new limit of a check goes in the profile and there.
-- The refuge island is drawn as wide as `Field::RefugeIsland`, never wider than its crossing (`read_model::island_mm`).
+- The refuge island is drawn as wide as `Field::RefugeIsland`, wider than the built-in 2 m only as far as that leaves 7 m of road (`ISLAND_ROAD_LEFT_MM`; `read_model::island_mm`), so no island takes the whole crossing.
 
 ## Turbo layouts (`turbo.rs`, `turbo_spiral.rs`, `turbo_ring.rs`)
 

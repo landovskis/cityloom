@@ -12,9 +12,10 @@ use crate::junction::model::geometry::{
 use crate::junction::model::plans::{self, DEFAULT_PLAN, DayType};
 use crate::junction::model::{
     ALL_WAY_STOP, APPROACH_DEFAULT_MM, APPROACHES, ARM_LENGTH_MM, Arm, BUS_LANE_MM, BikeBoxBlocker, CONTROLS, FILTER_CODE, GATE_SIGNAL, GATE_YIELD,
-    ISLAND_MIN_ROAD_MM, Junction, LEFT, MAX_RING_MM, MIN_ARMS, PRIORITY, Profile, ProtectedBlocker, Q_CURB, Q_OFFSET, Q_VIRTUAL, RIGHT, RING_STEP_MM,
-    ROUNDABOUT, RULE_AROUND, RULE_DEAD_END, RULE_RIRO, RULE_WITHIN, RULES, SIGNAL, STOP_BULB, STOP_PLATFORM, STOPS, State, THROUGH, TRANSIT_LANE_MM, Target,
-    arm_name, bike_box_blocker, blocked, classes_of, compass_name_key, in_force, protected_blocker, protected_island_mm, traffic_arms, turn_class,
+    ISLAND_MIN_ROAD_MM, ISLAND_ROAD_LEFT_MM, Junction, LEFT, MAX_RING_MM, MIN_ARMS, PRIORITY, Profile, ProtectedBlocker, Q_CURB, Q_OFFSET, Q_VIRTUAL, RIGHT,
+    RING_STEP_MM, ROUNDABOUT, RULE_AROUND, RULE_DEAD_END, RULE_RIRO, RULE_WITHIN, RULES, SIGNAL, STOP_BULB, STOP_PLATFORM, STOPS, State, THROUGH,
+    TRANSIT_LANE_MM, Target, arm_name, bike_box_blocker, blocked, classes_of, compass_name_key, in_force, protected_blocker, protected_island_mm, traffic_arms,
+    turn_class,
 };
 use crate::junction::model::{actuation, bicycles, calls, preemption, transit};
 use crate::street::model::{StopKindExt, UseExt};
@@ -28,7 +29,7 @@ use crate::junction::model::turbo_spiral::{Axes, Mouth, RingLane, RingShape, rin
 use crate::shared::catalogue::{KINDS, REGIONS, Side, is_roadway};
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
-use crate::standards::model::{Field, crossing_clearance_mm, figure_count, figure_deg, figure_kmh, figure_mm, figure_mm_s, figure_s, set_apart};
+use crate::standards::model::{Field, ISLAND_MM, crossing_clearance_mm, figure_count, figure_deg, figure_kmh, figure_mm, figure_mm_s, figure_s, set_apart};
 use crate::street::model::{Beyond, stop_gap_mm};
 
 /// One rule of the junction and whether it holds, said as data.
@@ -235,9 +236,10 @@ fn crossing_distance_mm(a: &Arm, l: &ArmLayout) -> i32 {
     (cr - cl).round() as i32
 }
 
-/// How wide the refuge island in force is on a crossing `distance_mm` long: never wider than the crossing.
+/// How wide the refuge island in force is on a crossing `distance_mm` long: wider than the built-in one only as far as
+/// that leaves `ISLAND_ROAD_LEFT_MM` of road, and never wider than the crossing.
 fn island_mm(distance_mm: i32) -> i32 {
-    figure_mm(Field::RefugeIsland).min(distance_mm)
+    figure_mm(Field::RefugeIsland).min((distance_mm - ISLAND_ROAD_LEFT_MM).max(ISLAND_MM)).min(distance_mm)
 }
 
 /// The longest a crossing `distance_mm` long is walked in one go, with a refuge island in its middle or without.
@@ -4442,6 +4444,15 @@ mod tests {
         let _p = profile(&[(Field::RefugeIsland, 3_000)]);
         assert_eq!(crossing(), (5_500, 3_000));
         assert_eq!(judged(&wide(14_000), "crossing").1, ["refuge-island"]);
+    }
+
+    #[test]
+    fn a_wide_island_leaves_the_road_its_7_m_however_wide_the_profile_asks() {
+        assert_eq!([3_300, 9_000, 10_000, 14_000].map(island_mm), [2_000; 4]);
+        assert_eq!(island_mm(1_500), 1_500, "never wider than the crossing");
+        let _p = profile(&[(Field::RefugeIsland, 4_000)]);
+        assert_eq!([3_300, 9_000, 10_000, 14_000].map(island_mm), [2_000, 2_000, 3_000, 4_000]);
+        assert_eq!(stage_mm(3_300, true), 650, "a stage is never nothing");
     }
 
     #[test]
