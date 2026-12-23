@@ -1,0 +1,9 @@
+Running 7 tests using 7 workers
+  ✓  6 [ui] › tests/present.spec.ts:232:1 › Start leaves the focus on the stage (1.2s)
+  ✓  3 [ui] › tests/present.spec.ts:168:1 › the presentation shows in its own language (1.3s)
+  ✓  4 [ui] › tests/present.spec.ts:183:1 › a press on Previous or Next does not take the keys (1.3s)
+  ✓  1 [ui] › tests/present.spec.ts:206:1 › a refused full screen still presents (2.4s)
+  ✓  5 [ui] › tests/present.spec.ts:157:1 › Escape leaves to the map (3.0s)
+  ✓  2 [ui] › tests/present.spec.ts:115:1 › present opens at the title and Page Down / Page Up step through (3.6s)
+  ✓  7 [ui] › tests/present.spec.ts:239:1 › nothing moves by itself (5.4s)
+  7 passed (7.0s)
