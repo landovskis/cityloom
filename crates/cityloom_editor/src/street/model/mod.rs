@@ -230,6 +230,7 @@ fn imported(class: StreetClass, side: Side, pieces: &[Piece]) -> Street {
         calming: Vec::new(),
         green: Vec::new(),
         pieces_sourced: false,
+        curb_chosen: false,
     };
     street.settle_class();
     street
@@ -520,6 +521,7 @@ impl Editor {
             calming: content.calming.clone(),
             green: content.green.clone(),
             pieces_sourced: self.states[self.cursor].pieces_sourced,
+            curb_chosen: false,
         }
     }
 
