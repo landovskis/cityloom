@@ -17,7 +17,27 @@ function keepable(path) {
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 
-// The network first, so that the site online is as it was; what is kept only when the network fails.
+// The query is ignored: MapLibre asks for its worker with `?v=`, and the page is `present.html?project=…`. That is
+// safe because everything kept is a file of the site, and no query changes what the server answers for a file.
+function kept(request) {
+  return caches.match(request, { ignoreSearch: true });
+}
+
+// The network first, so that the site online is as it was; what is kept only when the network fails, a server's error
+// (5xx) counting as a failure.
+async function networkThenKept(request) {
+  let answer;
+  try {
+    answer = await fetch(request);
+  } catch (error) {
+    const copy = await kept(request);
+    if (copy) return copy;
+    throw error;
+  }
+  if (answer.status < 500) return answer;
+  return (await kept(request)) ?? answer;
+}
+
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -29,14 +49,5 @@ self.addEventListener("fetch", (event) => {
     event.respondWith(fetch(request));
     return;
   }
-  event.respondWith(
-    fetch(request).catch(async (error) => {
-      // The query is ignored: MapLibre asks for its worker with `?v=`, and the page is `present.html?project=…`.
-      // That is safe because everything kept is a file of the site, and no query changes what the server answers
-      // for a file.
-      const kept = await caches.match(request, { ignoreSearch: true });
-      if (kept) return kept;
-      throw error;
-    }),
-  );
+  event.respondWith(networkThenKept(request));
 });

@@ -156,6 +156,21 @@ test("a presentation made ready runs with the network cut", async ({ page, conte
   await stepThrough(page);
 });
 
+test("a kept page loads when the server answers with an error", async ({ page, context, errors }) => {
+  await serveWorkerWorld(context);
+  await keep(page, "en");
+  await open(page);
+  await makeReady(page);
+  await context.route("**/present.html*", (route) =>
+    route.request().serviceWorker() ? route.fulfill({ status: 502, body: "Bad gateway" }) : route.fallback(),
+  );
+
+  const reloaded = await page.reload();
+  expect(reloaded!.status()).toBe(200);
+  await expect(page.locator("#present-start")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test("the editors are unchanged online", async ({ page, context }) => {
   await serveWorkerWorld(context);
   await keep(page, "en");
