@@ -22,7 +22,8 @@ pub fn OfflineControl(vm: Rc<OfflineVm>) -> impl IntoView {
     });
     view! {
         <div class="presentation-offline">
-            <p id="presentation-offline-status">
+            // a given-up keep only changes this line, so a screen reader is told of it here
+            <p id="presentation-offline-status" role="status">
                 <StatusTag tone=tone>{move || vm.with_value(|v| v.status_text())}</StatusTag>
             </p>
             <button

@@ -1446,7 +1446,9 @@ fn a_photo_refusal_is_announced_once_and_shown_without_a_live_region() {
     let h = html(move || view! { <super::view::PresentationView vm=vm/> }.into_any());
     let at = h.find("That file is not a picture").unwrap_or_else(|| panic!("shown: {h}"));
     assert!(h[..at].rfind("<p").is_some_and(|p| h[p..at].contains("presentation-photo-trouble")), "{h}");
-    assert!(!h.contains("role=\"status\"") && !h.contains("role=\"alert\"") && !h.contains("aria-live=\"assertive\""), "{h}");
+    // the offline line is the panel's one live region of its own, and says nothing of photos
+    let rest = h.replace(r#"<p id="presentation-offline-status" role="status">"#, "<p>");
+    assert!(!rest.contains("role=\"status\"") && !rest.contains("role=\"alert\"") && !rest.contains("aria-live=\"assertive\""), "{h}");
 }
 
 #[test]
@@ -3241,4 +3243,13 @@ fn no_keep_is_started_by_itself_while_the_browser_says_it_is_offline() {
     vm.shown();
     answer_index(&fetcher);
     assert_eq!(t.offline.asked().len(), 1);
+}
+
+#[test]
+fn a_screen_reader_is_told_when_the_offline_line_changes() {
+    let (t, _fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    let shown = vm.offline().clone();
+    let html = html(move || view! { <OfflineControl vm=shown/> }.into_any());
+    assert!(html.contains(r#"<p id="presentation-offline-status" role="status">"#), "{html}");
 }
