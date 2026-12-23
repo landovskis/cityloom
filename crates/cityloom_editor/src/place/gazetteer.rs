@@ -147,11 +147,11 @@ impl Gazetteer {
 }
 
 /// A name, or what is typed, as the two are compared: folded, `œ` as `oe`, its words one space apart, `st` and `ste`
-/// written out. Apostrophes, hyphens, dashes, slashes and parentheses are between words as spaces are.
+/// written out. Apostrophes, hyphens, dashes, slashes, parentheses and periods are between words as spaces are.
 fn key(text: &str) -> String {
     fold(text)
         .replace('œ', "oe")
-        .split(|c: char| c.is_whitespace() || matches!(c, '\'' | '-' | '–' | '/' | '(' | ')'))
+        .split(|c: char| c.is_whitespace() || matches!(c, '\'' | '-' | '–' | '/' | '(' | ')' | '.'))
         .filter(|word| !word.is_empty())
         .map(|word| match word {
             "st" => "saint",
@@ -245,6 +245,8 @@ mod tests {
             ("l ancienne", "L’Ancienne-Lorette"),
             ("ancienne", "L’Ancienne-Lorette"),
             ("st-georges", "Saint-Georges"),
+            ("st. georges", "Saint-Georges"),
+            ("Ste.Adèle", "Sainte-Adèle"),
             ("ste-adele", "Sainte-Adèle"),
             ("sacre coeur", "Sacré-Cœur"),
             ("cœur", "Sacré-Cœur"),
