@@ -10,8 +10,9 @@ use std::time::Duration;
 use axum::body::Body;
 use axum::http::{StatusCode, header};
 use cityloom_model::{IMPORTER_VERSION, NetworkTile};
-use cityloom_server::area::{AreaRepo, Import, Kept, Limits, Source, import_tile};
-use cityloom_server::config::RateLimit;
+use cityloom_server::area::{AreaError, AreaRepo, Import, Kept, Limits, Source, import_tile};
+use cityloom_server::clock::SystemClock;
+use cityloom_server::config::{AccountSide, Config, RateLimit};
 use citymodel_builder::places::{Places, Position};
 use flate2::Compression;
 use flate2::read::GzDecoder;
@@ -165,6 +166,11 @@ async fn what_is_not_a_position_and_a_date_is_a_bad_request(pool: PgPool) {
         r#"{"lat": 45.5258, "lon": 180.5}"#.to_string(),
         r#"{"lat": 45.5258, "lon": -73.5982, "data": "2026-02-30"}"#.to_string(),
         r#"{"lat": 45.5258, "lon": -73.5982, "data": "yesterday"}"#.to_string(),
+        // signed years, which `time` reads and the database refuses
+        r#"{"lat": 45.5258, "lon": -73.5982, "data": "-9999-01-01"}"#.to_string(),
+        r#"{"lat": 45.5258, "lon": -73.5982, "data": "+2026-04-23"}"#.to_string(),
+        r#"{"lat": 45.5258, "lon": -73.5982, "data": "02026-04-23"}"#.to_string(),
+        r#"{"lat": 45.5258, "lon": -73.5982, "data": "2026-4-23"}"#.to_string(),
         r#"{"lat": 45.5258, "lon": -73.5982, "data": 20260423}"#.to_string(),
         r#"{"lat": 45.5258, "lon": -73.5982, "name": "home"}"#.to_string(),
         too_long,
@@ -260,7 +266,8 @@ async fn before_the_migrations_it_answers_503_and_counts_nothing(pool: PgPool) {
     assert_eq!(ask(&mut anyone, &listed()).await.status, StatusCode::OK);
 }
 
-/// Who asked, and where, stays out of the log of a request that succeeds: of the area's making and of its reading.
+/// Who asked, and where, stays out of what is logged on the request's thread when it succeeds. The import runs on a
+/// blocking thread, whose lines this capture does not see.
 #[sqlx::test]
 async fn the_log_of_an_answered_area_holds_no_position(pool: PgPool) {
     let sink = capture_logs();
@@ -273,4 +280,64 @@ async fn the_log_of_an_answered_area_holds_no_position(pool: PgPool) {
     for personal in ["45.5258", "73.5982", "455258", "735982", anyone.forwarded_for.as_str()] {
         assert!(!logs.contains(personal), "the log holds {personal}:\n{logs}");
     }
+}
+
+/// The server's variables with the account side on, over this test's database, and the recorded places folder.
+fn variables(pool: &PgPool, port: u16) -> Config {
+    use base64::Engine;
+    let b64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+    let mut database = url::Url::parse(&std::env::var("DATABASE_URL").unwrap()).unwrap();
+    database.set_path(pool.connect_options().get_database().unwrap());
+    let vars = [
+        ("DATABASE_URL", database.to_string()),
+        ("BASE_URL", ORIGIN.into()),
+        ("COOKIE_KEY", b64(&[7u8; 64])),
+        ("DATA_KEYS", format!("1:{}", b64(&[1u8; 32]))),
+        ("DATA_KEY_CURRENT", "1".into()),
+        ("LOOKUP_KEY", b64(&[9u8; 32])),
+        ("CITYLOOM_PLACES", folder().to_str().unwrap().into()),
+        ("E2E_PORT", port.to_string()),
+    ];
+    Config::from_lookup(&|name| vars.iter().find(|(key, _)| *key == name).map(|(_, value)| value.clone())).unwrap()
+}
+
+/// Only an account side that was given the places folder can say a position is not covered: without it, it cannot know.
+#[sqlx::test]
+async fn the_account_side_the_server_builds_makes_areas_from_the_places_folder(pool: PgPool) {
+    let config = variables(&pool, 0);
+    let AccountSide::On(account_config) = &config.account else { panic!("{:?}", config.account) };
+    let account = cityloom_server::build_account(account_config, Some(source()), Arc::new(SystemClock)).await.unwrap();
+    let unlisted = Position::of(48.4489, -68.524).unwrap();
+    assert_eq!(account.areas.get(unlisted, None).await, Err(AreaError::NotCovered));
+}
+
+/// The same from the variable, through `run`: over the network, as nothing else reaches what `run` builds.
+#[sqlx::test]
+async fn a_running_server_makes_areas_from_cityloom_places(pool: PgPool) {
+    // a port that was free a moment ago
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let server = tokio::spawn(cityloom_server::run(variables(&pool, port)));
+    let client = reqwest::Client::builder().no_proxy().build().unwrap();
+    let until = std::time::Instant::now() + Duration::from_secs(30);
+    let (status, body) = loop {
+        assert!(!server.is_finished(), "the server stopped");
+        assert!(std::time::Instant::now() < until, "the server does not answer");
+        let sent = client
+            .post(format!("http://127.0.0.1:{port}/api/area"))
+            .header("origin", ORIGIN)
+            .body(json!({ "lat": 48.4489, "lon": -68.524 }).to_string())
+            .send()
+            .await;
+        // refused until it listens, and `account-unavailable` until its migrations have run
+        if let Ok(res) = sent {
+            let status = res.status().as_u16();
+            let body = res.text().await.unwrap();
+            if !body.contains("account-unavailable") {
+                break (status, body);
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    server.abort();
+    assert_eq!((status, body.as_str()), (404, r#"{"error":"not-covered"}"#));
 }

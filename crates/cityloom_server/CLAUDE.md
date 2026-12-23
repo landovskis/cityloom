@@ -7,6 +7,7 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 ## Modules
 
 - `static_files`: static site (`403` for a path leaving `web/`, `400` for a bad escape, ranges, `index.html`).
+- `main.rs`: without `RUST_LOG` the filter is `info,osm2streets=off,streets_reader=off` (the importer's own WARN and ERROR lines are noise; a failed import is logged by `area`).
 - `config`: env into `Config` (`.env.example`); key fields `Zeroizing`. `AccountSide::Off(OffReason)` when `DATABASE_URL` or a key variable is missing/invalid: `/auth/*` and `/api/*` answer 503, site still served. A database down at start-up is not `Off`: lazy pool, `require_ready` answers 503 until a background task has migrated.
 - `crypto`: versioned master keys; per-user data key wrapped under the current master key; AES-256-GCM as `version ‖ nonce ‖ ciphertext ‖ tag`, AD `table.column.<row id>`; identity lookup HMAC.
 - `accounts` (rules over a `Repo` trait; `MemoryRepo`), `db` (`PgRepo` seals on write, opens on read; migrations in `cityloom_server/migrations`).
@@ -31,7 +32,7 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 
 - `POST /api/area` (Origin-checked, no sign-in), body `{"lat": 48.4489, "lon": -68.524, "data": "2026-04-23"}` (`data` optional; at most 1 KB, no other field) answers `200`, the area's `NetworkTile` in JSON with `Area-Checksum: <data date>+i<importer that made the tile>` (`with_importer_version`). The kept gzip is sent as it is when `Accept-Encoding` allows gzip, else unzipped; `Vary: accept-encoding` on both.
 - Errors `{"error": …}`: `400 bad-request`, `403 origin`, `404 not-covered`, `410 data-gone` (with `current`, the date of the data there is), `422 no-roads`, `429 too-many` (with the limiter's `Retry-After`), `503 busy`, `503 unavailable`, `504 timeout`; without the database or before the migrations, `503 account-unavailable`, not counted against the limit.
-- `CITYLOOM_PLACES` (the folder of `places.json` and `cuts/`, `area::Source`): unset or empty, only kept areas are answered; set and unreadable, the server does not start, even with the account side off. The log of an answered request holds no position and nothing of who asked; a failure's line may name the position.
+- `CITYLOOM_PLACES` (the folder of `places.json` and `cuts/`, `area::Source`): unset or empty, only kept areas are answered; set and unreadable, the server does not start, even with the account side off. A request answered with a current or newly made area logs no position, and no request logs who asked; a failure's line may name the position, and so does the warning when a kept area cannot be remade, though that request succeeds.
 
 ## Auth rules
 

@@ -86,6 +86,11 @@ impl Default for Limits {
 
 /// A date of OpenStreetMap data as it is written, `YYYY-MM-DD`; none for any other text.
 pub fn date(text: &str) -> Option<Date> {
+    // the format holds four digits, two and two, but `time` also reads a sign before the year, and the database
+    // refuses some of those years
+    if !text.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
     Date::parse(text, format_description!("[year]-[month]-[day]")).ok()
 }
 
