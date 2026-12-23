@@ -217,8 +217,9 @@ test.describe("on a screen too narrow for the notes beside the drawing", () => {
     await page.locator("#scenario-manage summary").click();
     await expect(page.locator("#scenario-new")).toBeDisabled();
     await expect(page.locator("#undo")).toHaveCount(0);
-    // with no history to offer, the tools' card is not drawn at all (an empty card shows as a dot)
-    await expect(page.locator(".stage-head .tools")).toBeHidden();
+    // with no history to offer, the tools' card holds the eye-level view alone, which changes nothing
+    await expect(page.locator(".stage-head .tools").getByRole("button")).toHaveCount(1);
+    await expect(page.locator(".stage-head .tools #eye-btn")).toBeEnabled();
   });
 
   test("on the map they are open as before", async ({ page }) => {
