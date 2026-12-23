@@ -2,6 +2,16 @@
 //!
 //! These are the importer's own rules, written from the OpenStreetMap wiki. For now they give the lanes osm2streets
 //! gives (`their_lanes.rs` compares the two), so that saved edits keep their streets when the importer changes over.
+//!
+//! Some of osm2streets' answers are plainly mistakes. They are given all the same, each said to be osm2streets' answer
+//! where it is, and can go once the importer has changed over:
+//! - turns that name no direction, on a two-way street, make every such lane one that both directions turn from;
+//! - the painted buffer of a bike lane is a lane for nobody, and not a buffer;
+//! - a list for one direction of a one-way street gives the other direction the lanes of `lanes`;
+//! - a street closed at times (`access:conditional`) is closed, and a one-way street with a `vehicle:conditional` runs
+//!   both ways;
+//! - a street said to have no lanes, or whose busways take them all, has one lane backward;
+//! - a lane for nobody runs forward, and moves the centre of the street when it is on the right.
 
 mod access;
 mod beside;
@@ -11,6 +21,8 @@ mod width;
 use std::collections::BTreeMap;
 
 use cityloom_model::{BufferType, Direction};
+
+pub(super) use carriageway::lists_disagree;
 
 /// What a lane is for. Finer than the network's `LaneKind`: osm2streets, which makes the junctions, tells these apart.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,6 +116,12 @@ enum Side {
 }
 
 impl Side {
+    const BOTH: [Side; 2] = [Side::Left, Side::Right];
+
+    fn other(self) -> Side {
+        if self == Side::Left { Side::Right } else { Side::Left }
+    }
+
     fn name(self) -> &'static str {
         match self {
             Side::Left => "left",

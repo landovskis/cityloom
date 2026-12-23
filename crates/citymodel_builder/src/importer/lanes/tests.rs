@@ -587,6 +587,7 @@ fn many_lists_count_the_lanes_also_those_on_a_condition() {
     }
     assert_eq!(road(&["motor_vehicle:lanes:conditional=yes|yes|no @ (07:00-19:00)"]), "ddd/v^^");
     assert_eq!(road(&["foo:lanes=1|2|3"]), "dd/v^");
+    assert_eq!(road(&["access:lanes=yes|variable|yes"]), "dxd/v^^", "what osm2streets does not know closes the lane");
 }
 
 #[test]
@@ -645,4 +646,30 @@ fn the_lane_between_two_busways_is_no_bus_lane() {
     let street = ["busway:both=lane", "lanes=2", "psv:lanes:forward=yes|designated", "psv:lanes:backward=yes|designated"];
     assert_eq!(road(&[&street[..], &["lanes:psv:forward=1", "lanes:psv:backward=1"]].concat()), "BdB/vv^");
     assert_eq!(road(&[&street[..], &["lanes:forward=2"]].concat()), "BBddB/vvv^^", "a direction's own count leaves room for the lists");
+}
+
+#[test]
+fn driving_on_the_left_mirrors_what_lies_beside_the_street() {
+    let left = |tags: &[&str]| read(&[&["highway=primary", "sidewalk=none"], tags].concat(), true);
+    assert_eq!(left(&["bus_bay=left"]), "Bdd/^^v");
+    assert_eq!(left(&["busway:left=lane"]), "Bdd/^^v");
+    assert_eq!(left(&["cycleway=lane", "parking:both=lane"]), "pbddbp/^^^vvv");
+    assert_eq!(left(&["motor_vehicle:backward=no"]), "dh/^v");
+    assert_eq!(left(&["driving_side=sideways"]), "dd/^v", "a side that is none is not read");
+}
+
+#[test]
+fn a_length_may_have_a_unit() {
+    let metres = super::width::metres;
+    for (text, length) in [("3", 3.0), ("3.5 m", 3.5), ("350 mm", 0.35), ("10 ft", 3.048), ("120 in", 3.048), ("1 km", 1000.0), ("1 mi", 1609.344)] {
+        assert!((metres(text).unwrap() - length).abs() < 1e-9, "{text}");
+    }
+    for text in ["1.2.3", "wide", "3;4", "", "-"] {
+        assert_eq!(metres(text), None, "{text}");
+    }
+}
+
+#[test]
+fn the_middle_has_at_most_20_lanes_too() {
+    assert_eq!(lanes(&["highway=primary", "sidewalk=none", "lanes:both_ways=200"], false).len(), 22);
 }

@@ -1,5 +1,7 @@
 //! The lanes of traffic between a way's curbs: how many run each way, and which each tag speaks of.
 
+use std::collections::BTreeMap;
+
 use super::access::{Mode, is_access};
 use super::width::metres;
 use super::{Direction, Draft, Kind, OneWay, Side, Way, reversed};
@@ -32,6 +34,15 @@ const OTHER_LISTS: [&str; 16] = [
     "maxaxleload",
 ];
 
+/// Whether two lists of the same lanes (`bus:lanes` and `turn:lanes`, or both of `:forward`) have different lengths.
+pub(in crate::importer) fn lists_disagree(tags: &BTreeMap<String, String>) -> bool {
+    ["", ":forward", ":backward", ":both_ways"].iter().any(|rest| {
+        let lists = ACCESS_LISTS.iter().chain(&OTHER_LISTS).chain(&["cycleway"]).filter_map(|key| tags.get(&format!("{key}:lanes{rest}")));
+        let mut lengths = lists.map(|list| list.split('|').count());
+        lengths.next().is_some_and(|first| lengths.any(|other| other != first))
+    })
+}
+
 /// The lanes that run one way, or both.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Group {
@@ -41,6 +52,11 @@ pub(super) enum Group {
 }
 
 impl Group {
+    /// The lanes that run against a direction.
+    pub(super) fn against(direction: Direction) -> Group {
+        if direction == Direction::Backward { Group::Forward } else { Group::Backward }
+    }
+
     pub(super) fn name(self) -> &'static str {
         match self {
             Group::Forward => "forward",
@@ -169,33 +185,25 @@ impl Way<'_> {
             },
             None => self.with_directed_lists(self.counted()),
         };
-        Layout { forward: layout.forward.min(MOST_LANES), backward: layout.backward.min(MOST_LANES), ..layout }
+        let [forward, backward, both_ways] = [layout.forward, layout.backward, layout.both_ways].map(|n| n.min(MOST_LANES));
+        Layout { forward, backward, both_ways, ..layout }
     }
 
     /// The lanes the `lanes` tags count, and where they do not, the usual ones.
     fn counted(&self) -> Layout {
         let (total, forward, backward) = (self.count("lanes"), self.count("lanes:forward"), self.count("lanes:backward"));
-        let busways = |direction| [Side::Left, Side::Right].iter().filter(|&&side| self.busway(side) == Some(direction)).count();
+        let busways = |direction| Side::BOTH.iter().filter(|&&side| self.busway(side) == Some(direction)).count();
+        // what is left for the other lanes
+        let rest = total.map(|total| total.saturating_sub(busways(Direction::Forward) + busways(Direction::Backward)));
         let middle = self.count("lanes:both_ways").filter(|&n| n > 0);
         let turns = self.list_length(&["turn"], ":both_ways").or(self.has_centre_turn_lane().then_some(1));
         if let Some(both_ways) = middle.or(turns) {
-            let rest = total.map(|total| total.saturating_sub(middle.unwrap_or(0) + busways(Direction::Forward) + busways(Direction::Backward)));
-            let (forward, backward) = match (rest, forward, backward) {
-                (_, Some(forward), Some(backward)) => (forward, backward),
-                // osm2streets' answer to a one-way street that both directions turn from
-                (Some(rest), forward, backward) if middle.is_none() && matches!(self.one_way(), OneWay::Only(_)) => {
-                    (forward.unwrap_or(rest), backward.unwrap_or(rest))
-                }
-                (Some(rest), Some(forward), None) => (forward, rest.saturating_sub(forward)),
-                (Some(rest), None, Some(backward)) => (rest.saturating_sub(backward), backward),
-                (Some(0), None, None) => (0, 1),
-                (None | Some(1), forward, backward) => (forward.unwrap_or(1), backward.unwrap_or(1)),
-                (Some(rest), None, None) => (rest.div_ceil(2), rest / 2),
-            };
+            let rest = rest.map(|rest| rest.saturating_sub(middle.unwrap_or(0)));
+            let (forward, backward) = self.around_the_middle(rest, middle.is_some());
             return Layout { forward, backward, both_ways, one_way: false };
         }
         if forward.is_none() && backward.is_none() {
-            return self.undirected(total.map(|total| total.saturating_sub(busways(Direction::Forward) + busways(Direction::Backward))));
+            return self.undirected(rest);
         }
         let (forward, backward) = match (total, forward, backward) {
             (_, Some(forward), Some(backward)) => (forward, backward),
@@ -207,6 +215,21 @@ impl Way<'_> {
             Layout { forward, backward, ..Layout::default() }
         } else {
             self.directed(forward, backward)
+        }
+    }
+
+    /// The lanes forward and backward of a street with lanes between them, of which `rest` are left; `counted` when a tag
+    /// counts those in the middle.
+    fn around_the_middle(&self, rest: Option<usize>, counted: bool) -> (usize, usize) {
+        match (rest, self.count("lanes:forward"), self.count("lanes:backward")) {
+            (_, Some(forward), Some(backward)) => (forward, backward),
+            // osm2streets' answer to a one-way street that both directions turn from
+            (Some(rest), forward, backward) if !counted && matches!(self.one_way(), OneWay::Only(_)) => (forward.unwrap_or(rest), backward.unwrap_or(rest)),
+            (Some(rest), Some(forward), None) => (forward, rest.saturating_sub(forward)),
+            (Some(rest), None, Some(backward)) => (rest.saturating_sub(backward), backward),
+            (Some(0), None, None) => (0, 1),
+            (None | Some(1), forward, backward) => (forward.unwrap_or(1), backward.unwrap_or(1)),
+            (Some(rest), None, None) => (rest.div_ceil(2), rest / 2),
         }
     }
 
@@ -228,7 +251,7 @@ impl Way<'_> {
         let OneWay::Only(direction) = self.one_way() else {
             return Layout::shared(total.unwrap_or(if self.has_one_lane() { 1 } else { 2 }));
         };
-        let back = if direction == Direction::Backward { Group::Forward } else { Group::Backward };
+        let back = Group::against(direction);
         if let Some(total) = total.filter(|_| self.may_run(Mode::Car, back)) {
             return Layout::shared(total);
         }
@@ -303,20 +326,16 @@ impl Way<'_> {
         // a one-way street that some may use the other way counts as two-way
         let has_exception = || self.tags.iter().any(|(key, value)| key.starts_with("oneway:") && value == "no");
         let two_way = self.one_way() == OneWay::No || has_exception();
-        let turns = self.listed("turn", lane).filter(|&turns| turns != "none");
-        if let Some(turn) = self.get("turn").filter(|&turn| is_turn(turn)) {
-            // one turn for the whole street: of the lanes that a one-way street counts, or that a two-way one lists
-            let of_all = if self.is_undirected() { two_way } else { self.one_way() != OneWay::No && lane.of == lane.total };
-            if (in_middle || of_all) && turns.is_none_or(|own| own == turn) {
-                return true;
-            }
+        let runs_one_way = self.one_way() != OneWay::No && lane.of == lane.total;
+        let own = self.listed("turn", lane).filter(|&turns| turns != "none");
+        // one turn for the whole street: of the lanes that a one-way street counts, or that a two-way one lists
+        let is_whole = in_middle || if self.is_undirected() { two_way } else { runs_one_way };
+        if self.get("turn").is_some_and(|turn| is_whole && is_turn(turn) && own.is_none_or(|own| own == turn)) {
+            return true;
         }
         // as many turns each way on a one-way street are those of its lanes, said twice
-        let said_twice = || {
-            let one_group = self.one_way() != OneWay::No && lane.of == lane.total;
-            one_group && self.get("turn:lanes:forward").is_some() && self.get("turn:lanes:backward").is_some()
-        };
-        (in_middle || two_way && self.get("turn:lanes").is_some() || said_twice()) && turns.is_some_and(is_turn)
+        let said_twice = runs_one_way && self.get("turn:lanes:forward").is_some() && self.get("turn:lanes:backward").is_some();
+        (in_middle || two_way && self.get("turn:lanes").is_some() || said_twice) && own.is_some_and(is_turn)
     }
 
     /// The direction of a side's `busway`, if it has one: a lane beside those the other tags count. A list of the bus
@@ -325,8 +344,7 @@ impl Way<'_> {
         let direction = self.tagged_busway(side)?;
         let listed = |rest: &str| self.lists_buses(rest);
         let of_forward_side = self.traffic_on(side) == Direction::Forward;
-        let other = if side == Side::Left { Side::Right } else { Side::Left };
-        let both = self.tagged_busway(other).is_some();
+        let both = self.tagged_busway(side.other()).is_some();
         if self.has_room_for_busways_only() {
             return Some(direction);
         }
@@ -341,7 +359,7 @@ impl Way<'_> {
 
     /// Whether two lanes are counted where both sides have a busway and both directions list their bus lanes.
     fn has_room_for_busways_only(&self) -> bool {
-        let both_sides = [Side::Left, Side::Right].iter().all(|&side| self.tagged_busway(side).is_some());
+        let both_sides = Side::BOTH.iter().all(|&side| self.tagged_busway(side).is_some());
         let one_count = self.count("lanes") == Some(2) && self.count("lanes:forward").or(self.count("lanes:backward")).is_none();
         both_sides && one_count && self.lists_buses(":forward") && self.lists_buses(":backward")
     }

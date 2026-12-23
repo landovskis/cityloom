@@ -6,7 +6,7 @@ use abstutil::{Tags, Timer};
 use osm2streets::{DrivingSide, LaneSpec, LaneType, MapConfig, get_lane_specs_ltr};
 use streets_reader::OsmExtract;
 
-use super::lanes::{Angle, Kind, WayLane, lanes_of, text};
+use super::lanes::{Angle, Kind, WayLane, lanes_of, lists_disagree, text};
 use super::{Direction, StreetsDirection, buffer_type, config, is_off_road, open, prepare_ways};
 
 /// A way whose lanes are not the ones osm2streets gives it.
@@ -49,15 +49,6 @@ pub fn lane_differences(osm: &[u8]) -> Result<LaneCheck, String> {
         }
     }
     Ok(check)
-}
-
-/// Whether two lists of the same lanes (`bus:lanes` and `turn:lanes`, or both of `:forward`) have different lengths.
-fn lists_disagree(tags: &BTreeMap<String, String>) -> bool {
-    ["", ":forward", ":backward", ":both_ways"].iter().any(|rest| {
-        let end = format!(":lanes{rest}");
-        let mut lengths = tags.iter().filter(|(key, _)| key.ends_with(&end)).map(|(_, list)| list.split('|').count());
-        lengths.next().is_some_and(|first| lengths.any(|other| other != first))
-    })
 }
 
 /// Our lanes and theirs for a way with these tags, in words; none when they are the same.
@@ -129,6 +120,8 @@ mod tests {
         assert!(disagree(&[("bus:lanes", "yes|yes|designated"), ("psv:lanes", "yes|designated")]));
         assert!(disagree(&[("bus:lanes:forward", "yes|yes"), ("turn:lanes:forward", "left||")]));
         assert!(!disagree(&[("bus:lanes", "yes|designated"), ("turn:lanes", "left|"), ("lanes", "3")]));
+        assert!(!disagree(&[("turn:lanes", "left|"), ("destination:lanes", "A")]), "not a list that counts lanes");
+        assert!(disagree(&[("turn:lanes:both_ways", "left|left"), ("bus:lanes:both_ways", "yes")]));
         assert!(!disagree(&[("turn:lanes:backward", "left"), ("turn:lanes:forward", "left||")]), "two directions are not the same lanes");
     }
 

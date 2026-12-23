@@ -102,55 +102,12 @@ fn stated<'t>(key: &str, tag: impl Fn(&str) -> Option<&'t str>) -> Option<Right>
     }
 }
 
+/// The words of a condition.
+const CONDITION_WORDS: &str = "Mo Tu We Th Fr Sa Su PH SH Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec week easter off open closed \
+    sunrise sunset dawn dusk winter summer spring autumn wet dry snow weight length width height axles axleload stay maxweight";
+
 /// Whether a value says when it holds, in words osm2streets knows: `no @ (Mo-Fr 07:00-09:00)`, but not `no @ level=1`.
 fn is_condition(value: &str) -> bool {
-    const WORDS: [&str; 45] = [
-        "Mo",
-        "Tu",
-        "We",
-        "Th",
-        "Fr",
-        "Sa",
-        "Su",
-        "PH",
-        "SH",
-        "Jan",
-        "Feb",
-        "Mar",
-        "Apr",
-        "May",
-        "Jun",
-        "Jul",
-        "Aug",
-        "Sep",
-        "Oct",
-        "Nov",
-        "Dec",
-        "week",
-        "easter",
-        "off",
-        "open",
-        "closed",
-        "sunrise",
-        "sunset",
-        "dawn",
-        "dusk",
-        "winter",
-        "summer",
-        "spring",
-        "autumn",
-        "wet",
-        "dry",
-        "snow",
-        "weight",
-        "length",
-        "width",
-        "height",
-        "axles",
-        "axleload",
-        "stay",
-        "maxweight",
-    ];
     let Some((_, when)) = value.split_once('@') else { return false };
     let when = when.split('@').next().unwrap_or_default();
     // the first condition alone, without the value that starts the next
@@ -160,7 +117,8 @@ fn is_condition(value: &str) -> bool {
     let year_last = when.split('-').any(|date| date.split_whitespace().skip(1).any(|word| word.len() == 4 && word.parse::<u16>().is_ok()));
     let known = |word: &str| {
         let letters = word.trim_matches(|c: char| c.is_ascii_digit());
-        letters.is_empty() || WORDS.contains(&letters) && letters.len() + word.chars().filter(char::is_ascii_digit).count() == word.len()
+        letters.is_empty()
+            || CONDITION_WORDS.split(' ').any(|w| w == letters) && letters.len() + word.chars().filter(char::is_ascii_digit).count() == word.len()
     };
     words.peek().is_some() && !year_last && words.all(known)
 }
@@ -205,7 +163,7 @@ impl Way<'_> {
         match own.or_else(at_times).unwrap_or(self.one_way()) {
             OneWay::No => true,
             OneWay::Reversible => false,
-            OneWay::Only(direction) => group != if direction == Direction::Backward { Group::Forward } else { Group::Backward },
+            OneWay::Only(direction) => group != Group::against(direction),
         }
     }
 
@@ -232,6 +190,6 @@ impl Way<'_> {
     }
 
     fn has_no_sidewalk(&self) -> bool {
-        ![Side::Left, Side::Right].iter().any(|&side| self.has_sidewalk(side))
+        !Side::BOTH.iter().any(|&side| self.has_sidewalk(side))
     }
 }
