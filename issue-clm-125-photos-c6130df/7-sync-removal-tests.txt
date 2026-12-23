@@ -1,0 +1,26 @@
+cargo test -p cityloom_editor removal tombstone presentation_still   (head c6130df6)
+test shared::ports::map_tests::a_pulled_page_is_read_with_its_tombstones_and_its_unreadable_records ... ok
+test project::tests::deleting_a_project_tombstones_its_standards_record ... ok
+test sync::tests::a_pulled_stale_record_is_not_kept_and_is_answered_with_its_removal ... ok
+test sync::tests::a_photo_the_person_removed_goes_up_as_a_removal_whatever_the_store_says ... ok
+test sync::tests::a_photo_removed_while_the_store_is_taking_it_stays_removed_and_the_removal_goes_up ... ok
+test junction::model::tests::selection_walks_clockwise_and_survives_removal ... ok
+test sync::tests::a_removal_is_not_sent_where_the_answer_to_the_presentation_supersedes_it ... ok
+test sync::tests::a_removal_and_a_live_photo_compete_by_time ... ok
+test sync::tests::a_removal_waits_only_for_a_server_and_can_be_taken_back_until_sent ... ok
+test sync::tests::a_photo_the_server_supersedes_with_a_removal_goes_from_the_store_and_one_that_cannot_be_kept_is_not_sent_again ... ok
+test sync::tests::a_removal_of_a_photo_not_yet_sent_goes_up_after_all_where_the_presentation_that_stands_names_it ... ok
+test sync::tests::the_bytes_of_a_removed_photo_go_once_the_server_has_the_removal ... ok
+test sync::tests::a_removal_loses_with_the_presentation_change_it_came_with ... ok
+test sync::tests::a_presentation_takes_back_only_its_own_project_s_removals_of_photos_it_names ... ok
+test sync::tests::a_tombstone_for_a_photo_this_device_does_not_hold_is_taken ... ok
+test sync::tests::a_removal_taken_back_without_the_bytes_pulls_the_photo_again ... ok
+test project::tests::migration::a_record_the_old_document_no_longer_holds_is_sent_as_a_removal ... ok
+test project::tests::migration::an_area_the_move_leaves_behind_does_not_hold_back_the_removal_of_the_first_project_s_area ... ok
+test project::tests::migration::work_left_under_the_old_keys_after_a_failed_move_never_goes_up_as_a_removal ... ok
+test project::tests::migration::legacy_work_with_a_pending_entry_synced_before_the_migration_sends_no_removal_and_goes_up_after_it ... ok
+test sync::tests::a_tombstone_does_not_take_a_photo_the_kept_presentation_still_names ... ok
+test presentation::tests::a_removed_photo_is_hidden_at_once_and_kept_until_the_server_has_its_removal ... ok
+test sync::tests::a_pull_of_several_pages_is_not_started_over_by_a_tombstone_purged_meanwhile ... ok
+test result: ok. 23 passed; 0 failed; 0 ignored; 0 measured; 4695 filtered out; finished in 4.56s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
