@@ -21,3 +21,10 @@ filegroup(
     srcs = glob(["web/fonts/**"]),
     visibility = ["//visibility:public"],
 )
+
+# The metropolitan areas' settings, which tests hold the code to.
+filegroup(
+    name = "cities",
+    srcs = glob(["cities/**"]),
+    visibility = ["//visibility:public"],
+)

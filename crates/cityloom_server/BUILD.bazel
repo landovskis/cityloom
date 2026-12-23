@@ -30,6 +30,13 @@ cityloom_library(
     ],
 )
 
+# The cases of what a saved project may be, which the editor's tests hold its own side to.
+filegroup(
+    name = "accept_rules",
+    srcs = ["tests/data/accept_rules.json"],
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
+
 cityloom_binary(
     name = "cityloom_server",
     crate_features = ["test-provider"],

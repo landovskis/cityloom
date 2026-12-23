@@ -126,7 +126,9 @@ crate.render_config(
     repositories = ["crates_server"],
 )
 
-# The host tests build Leptos as CI does (RUSTFLAGS has --cfg erase_components there). These three read it.
+# The host tests build Leptos as CI does (RUSTFLAGS has --cfg erase_components there). `leptos` and `tachys` read the cfg.
+# `view!` reads a feature of `leptos_macro` instead: `leptos` turns it on with a dependency that only the cfg has, and
+# crate_universe cannot tell a cfg that is not a platform's.
 [
     crate.annotation(
         crate = name,
@@ -135,10 +137,15 @@ crate.render_config(
     )
     for name in [
         "leptos",
-        "leptos_macro",
         "tachys",
     ]
 ]
+
+crate.annotation(
+    crate = "leptos_macro",
+    crate_features = ["__internal_erase_components"],
+    repositories = ["crates"],
+)
 
 # Cargo tells each crate the path of its manifest, and rules_rust does not. This one's macro makes symbol names from a
 # hash of it, so it has to be set and to differ from any other crate's.
