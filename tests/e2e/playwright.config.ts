@@ -58,7 +58,13 @@ export default defineConfig({
   projects: (fromArchive ? (["e2e"] as const) : names).map((name) => ({
     name,
     testMatch: match(name === "e2e" && fromArchive ? [...tiers.e2e, ...tiers.archive_also] : tiers[name]),
-    use: { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } },
+    use: {
+      ...devices["Desktop Chrome"],
+      viewport: { width: 1440, height: 900 },
+      // The offline worker claims a page, and what it fetches goes past `page.route`, so the tiers that stub the
+      // network have none (CLM-127).
+      serviceWorkers: name === "e2e" ? "allow" : "block",
+    },
   })),
   webServer: {
     command: server,
