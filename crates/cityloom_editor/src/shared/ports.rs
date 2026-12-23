@@ -523,11 +523,13 @@ pub fn area_failure(status: u16, body: &str) -> AreaFailure {
 }
 
 /// The server's answer to a request of streets: its status, its `Area-Checksum` header and its body. Streets with no
-/// checksum could not be told from those of another date or importer, so they are not taken.
-pub fn area_answer(status: u16, checksum: Option<String>, body: Vec<u8>) -> Result<AreaStreets, AreaFailure> {
+/// checksum could not be told from those of another date or importer, so they are not taken. A body of `None` could not
+/// be read: of streets, the download was cut short.
+pub fn area_answer(status: u16, checksum: Option<String>, body: Option<Vec<u8>>) -> Result<AreaStreets, AreaFailure> {
     if !(200..300).contains(&status) {
-        return Err(area_failure(status, &String::from_utf8_lossy(&body)));
+        return Err(area_failure(status, &String::from_utf8_lossy(&body.unwrap_or_default())));
     }
+    let body = body.ok_or(AreaFailure::Network)?;
     let checksum = checksum.filter(|c| !c.is_empty()).ok_or(AreaFailure::Unavailable)?;
     Ok(AreaStreets { tile: body, checksum })
 }
@@ -1878,10 +1880,17 @@ mod map_tests {
     #[test]
     fn an_area_answer_is_streets_only_with_its_checksum() {
         let streets = AreaStreets { tile: b"{}".to_vec(), checksum: "2026-12-22+i15".into() };
-        assert_eq!(area_answer(200, Some("2026-12-22+i15".into()), b"{}".to_vec()), Ok(streets));
-        assert_eq!(area_answer(200, None, b"{}".to_vec()), Err(AreaFailure::Unavailable));
-        assert_eq!(area_answer(200, Some(String::new()), b"{}".to_vec()), Err(AreaFailure::Unavailable));
-        assert_eq!(area_answer(404, None, br#"{"error":"not-covered"}"#.to_vec()), Err(AreaFailure::NotCovered));
+        assert_eq!(area_answer(200, Some("2026-12-22+i15".into()), Some(b"{}".to_vec())), Ok(streets));
+        assert_eq!(area_answer(200, None, Some(b"{}".to_vec())), Err(AreaFailure::Unavailable));
+        assert_eq!(area_answer(200, Some(String::new()), Some(b"{}".to_vec())), Err(AreaFailure::Unavailable));
+        assert_eq!(area_answer(404, None, Some(br#"{"error":"not-covered"}"#.to_vec())), Err(AreaFailure::NotCovered));
+    }
+
+    #[test]
+    fn a_body_that_could_not_be_read_is_the_network_for_streets_and_the_status_for_a_refusal() {
+        // a download cut short
+        assert_eq!(area_answer(200, Some("2026-12-22+i15".into()), None), Err(AreaFailure::Network));
+        assert_eq!(area_answer(503, None, None), Err(AreaFailure::Unavailable));
     }
 
     #[test]

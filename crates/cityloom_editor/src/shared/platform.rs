@@ -517,8 +517,8 @@ async fn area_api(json: &str) -> Result<crate::shared::ports::AreaStreets, AreaF
         JsFuture::from(window.fetch_with_request(&request)).await.map_err(|_| area_failure(0, ""))?.dyn_into().map_err(|_| AreaFailure::Unavailable)?;
     let checksum = response.headers().get("area-checksum").ok().flatten();
     let body = match response.array_buffer() {
-        Ok(promise) => JsFuture::from(promise).await.ok().map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec()).unwrap_or_default(),
-        Err(_) => Vec::new(),
+        Ok(promise) => JsFuture::from(promise).await.ok().map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec()),
+        Err(_) => None,
     };
     area_answer(response.status(), checksum, body)
 }
