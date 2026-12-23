@@ -448,7 +448,7 @@ impl PresentVm {
             Go::Last => self.move_to(self.count() - 1),
             Go::Leave => {
                 self.ports.screen.exit_fullscreen();
-                self.ports.navigator.go(&self.back);
+                self.ports.navigator.leave(&self.back);
             }
         }
     }

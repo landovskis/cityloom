@@ -197,6 +197,25 @@ test("a kept page loads when the server answers with an error", async ({ page, c
   expect(errors).toEqual([]);
 });
 
+test("leaving with the network cut goes back where the presentation was opened from", async ({
+  page,
+  context,
+  errors,
+}) => {
+  await serveWorkerWorld(context);
+  await keep(page, "en");
+  await open(page);
+  await makeReady(page);
+  // an address of its own for the page it came from: kept, as the query is ignored
+  await page.goto("/present.html?project=first&from=here");
+  await page.goto("/present.html?project=first");
+  await cut(context, page, errors);
+
+  await page.getByRole("button", { name: "Leave" }).click();
+
+  await expect(page).toHaveURL(/from=here$/);
+});
+
 test("the editors are unchanged online", async ({ page, context }) => {
   await serveWorkerWorld(context);
   await keep(page, "en");

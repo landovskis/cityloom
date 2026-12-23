@@ -119,6 +119,11 @@ pub trait Navigator {
     fn replace(&self, href: &str) {
         self.go(href);
     }
+    /// Leaves for the page this one was opened from, `href`. With no network that page may be had only from the
+    /// history, so a browser goes back there instead.
+    fn leave(&self, href: &str) {
+        self.go(href);
+    }
 }
 
 /// What a person's account looks like to the page, as the server's `GET /api/me` says it.

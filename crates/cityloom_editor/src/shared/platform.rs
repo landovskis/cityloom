@@ -277,6 +277,20 @@ impl Downloads for BrowserDownloads {
 struct BrowserNavigator;
 
 impl Navigator for BrowserNavigator {
+    fn leave(&self, href: &str) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let window = leptos::prelude::window();
+            if !window.navigator().on_line()
+                && let Ok(history) = window.history()
+                && history.length().is_ok_and(|entries| entries > 1)
+                && history.back().is_ok()
+            {
+                return;
+            }
+        }
+        self.go(href);
+    }
     fn go(&self, href: &str) {
         #[cfg(target_arch = "wasm32")]
         {
