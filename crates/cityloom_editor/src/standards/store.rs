@@ -14,9 +14,9 @@ use crate::standards::per_project;
 use crate::standards::shipped::shipped;
 
 /// The shape of the document. Raised when the shape changes; version 1, before the figures of the calming, green, stop
-/// and transition checks, and version 2, before the junction's, are read as this one (a figure they do not hold is the
-/// built-in one) and written back as it.
-pub const VERSION: u32 = 3;
+/// and transition checks, version 2, before the junction's, and version 3, before the network checks',
+/// are read as this one (a figure they do not hold is the built-in one) and written back as it.
+pub const VERSION: u32 = 4;
 /// Where the document is kept.
 pub const STANDARDS_KEY: &str = "cityloom-standards";
 /// Where a document that could not be read is copied before the first write replaces it.
@@ -25,9 +25,9 @@ pub const DAMAGED_KEY: &str = "cityloom-standards-damaged";
 pub const MAX_PROFILES: usize = 20;
 /// What an exported file says it is.
 pub const EXPORT_SCHEMA: &str = "cityloom-standards";
-/// The version of the exported file's shape. Raised when the shape changes; a file of version 1 or 2 still imports,
+/// The version of the exported file's shape. Raised when the shape changes; a file of version 1 to 3 still imports,
 /// taking the built-in figure for what it does not set.
-pub const EXPORT_VERSION: u32 = 3;
+pub const EXPORT_VERSION: u32 = 4;
 
 /// A named set of thresholds.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -530,7 +530,7 @@ mod tests {
         assert_eq!(s.import(&file(r#"{"unheard_of":1}"#)), Err(Refusal::ImportUnreadable));
         assert_eq!(s.import("not json"), Err(Refusal::ImportUnreadable));
         assert_eq!(s.import(r#"{"schema":"other","schema_version":1}"#), Err(Refusal::ImportUnreadable));
-        assert_eq!(s.import(r#"{"schema":"cityloom-standards","schema_version":4,"name":"X","standards":{}}"#), Err(Refusal::ImportVersion { found: 4 }));
+        assert_eq!(s.import(r#"{"schema":"cityloom-standards","schema_version":5,"name":"X","standards":{}}"#), Err(Refusal::ImportVersion { found: 5 }));
         assert_eq!(s.import(&file("{}")).map(|_| ()), Ok(()));
         assert_eq!(s.list().len(), 1);
     }
@@ -542,10 +542,10 @@ mod tests {
         storage.blocked(true);
         assert_eq!(s.create("X"), Err(Refusal::Storage));
         storage.blocked(false);
-        storage.remember(STANDARDS_KEY, r#"{"version":4,"profiles":[]}"#);
+        storage.remember(STANDARDS_KEY, r#"{"version":5,"profiles":[]}"#);
         assert_eq!(s.create("X"), Err(Refusal::Newer));
         assert!(!s.is_usable());
-        assert_eq!(storage.recall(STANDARDS_KEY).unwrap(), r#"{"version":4,"profiles":[]}"#);
+        assert_eq!(storage.recall(STANDARDS_KEY).unwrap(), r#"{"version":5,"profiles":[]}"#);
     }
 
     #[test]
@@ -587,19 +587,20 @@ mod tests {
     }
 
     #[test]
-    fn an_export_is_version_3_and_holds_the_new_figures() {
+    fn an_export_is_version_4_and_holds_the_new_figures() {
         let _r = tidy();
         let (s, _) = store();
         let id = s.create("City of X").unwrap();
         let mut st = Standards::default();
-        assert!(st.set_figure(Field::Ramp, 1_500) && st.set_figure(Field::MaxCycle, 90));
+        assert!(st.set_figure(Field::Ramp, 1_500) && st.set_figure(Field::MaxCycle, 90) && st.set_figure(Field::LaneStep, 2));
         s.update(&id, st.clone()).unwrap();
         let file = s.export(&id).unwrap();
         let value: serde_json::Value = serde_json::from_str(&file).unwrap();
         assert_eq!(value["schema"], "cityloom-standards");
-        assert_eq!(value["schema_version"], 3);
+        assert_eq!(value["schema_version"], 4);
         assert_eq!(value["standards"]["calming"]["ramp_mm"], 1_500);
         assert_eq!(value["standards"]["junctions"]["max_cycle_s"], 90);
+        assert_eq!(value["standards"]["network"]["max_lane_step"], 2);
         let (other, _) = store();
         let imported = other.import(&file).unwrap();
         assert_eq!(other.get(&imported).unwrap().standards, st);
@@ -621,9 +622,9 @@ mod tests {
     }
 
     #[test]
-    fn an_older_document_is_read_and_written_back_as_version_3() {
+    fn an_older_document_is_read_and_written_back_as_version_4() {
         let _r = tidy();
-        for version in [1, 2] {
+        for version in [1, 2, 3] {
             let (s, storage) = store();
             let older = r#"{"version":N,"active":"s1","next_id":2,"profiles":[{"id":"s1","name":"Older","standards":{"access_lane_mm":3500}}]}"#;
             storage.remember(STANDARDS_KEY, &older.replace("\"version\":N", &format!("\"version\":{version}")));
@@ -636,7 +637,7 @@ mod tests {
             }
             s.create("Newer").unwrap();
             let doc: serde_json::Value = serde_json::from_str(&storage.recall(STANDARDS_KEY).unwrap()).unwrap();
-            assert_eq!(doc["version"], 3);
+            assert_eq!(doc["version"], 4);
             assert_eq!(s.list().len(), 2, "the older profile is kept");
             assert_eq!(storage.recall(DAMAGED_KEY), None, "an older document is not damaged");
         }

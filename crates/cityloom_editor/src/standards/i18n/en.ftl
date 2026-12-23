@@ -42,6 +42,9 @@ standards-field-walk-speed = Walking speed across a street
 standards-field-max-cycle = Longest signal cycle
 standards-field-signal-arms = Most streets at a signal
 standards-field-turbo-skew = Off-square angle a turbo roundabout warns of
+standards-field-crossing-width = Widest pedestrian crossing
+standards-field-block-length = Longest block
+standards-field-lane-step = Most lanes gained or lost from one street to the next
 
 standards-group-street = Street
 standards-group-curbside = Curbside
@@ -50,6 +53,7 @@ standards-group-calming = Traffic calming
 standards-group-green = Trees and planting
 standards-group-transitions = Transitions between zones
 standards-group-junctions = Junctions
+standards-group-network = Network
 
 standards-refused-name-empty = Give the profile a name.
 standards-refused-name-long = The name is too long: { $max } characters at most.

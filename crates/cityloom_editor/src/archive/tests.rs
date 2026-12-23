@@ -1113,8 +1113,9 @@ mod profile {
         let mut v: Value = serde_json::from_str(&text).unwrap();
         v["standards"] = json!({"version": 1, "profile": 7});
         assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::Damaged(PART_PROFILE)));
-        v["standards"] = json!({"version": 3, "profile": "builtin"});
-        assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::ProfileNewer(3)));
+        let newer = crate::standards::per_project::VERSION + 1;
+        v["standards"] = json!({"version": newer, "profile": "builtin"});
+        assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::ProfileNewer(newer.into())));
     }
 
     #[test]
