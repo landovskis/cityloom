@@ -28,3 +28,21 @@ filegroup(
     srcs = glob(["cities/**"]),
     visibility = ["//visibility:public"],
 )
+
+# The settings of the regions whose places are made, which tests hold the code to.
+filegroup(
+    name = "regions",
+    srcs = glob(["regions/**"]),
+    visibility = ["//visibility:public"],
+)
+
+# The small OpenStreetMap extracts that the end-to-end tests draw, and that tests of the crates read too: all of them,
+# since some list the folder and check what they find.
+filegroup(
+    name = "osm_fixtures",
+    srcs = glob([
+        "tests/e2e/fixtures/*.osm",
+        "tests/e2e/fixtures/*.osm.pbf",
+    ]),
+    visibility = ["//visibility:public"],
+)

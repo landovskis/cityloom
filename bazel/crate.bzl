@@ -98,7 +98,7 @@ def _list(value):
     # existing_rule gives a list back as a tuple, which a list cannot be added to. A select() stays as it is.
     return value if type(value) == "select" else list(value)
 
-def _test(lib, crate_name, compile_data, deps, **kwargs):
+def _test(lib, crate_name, compile_data, deps, rustc_env = {}, **kwargs):
     """A test compiled as its library is, with the dev-dependencies as well.
 
     Args:
@@ -106,6 +106,7 @@ def _test(lib, crate_name, compile_data, deps, **kwargs):
         crate_name: The test's crate's name, or None for the library's.
         compile_data: What only the test reads at compile time.
         deps: What it depends on beside the library's dependencies and the dev-dependencies.
+        rustc_env: What rustc is told beside what the library's is.
         **kwargs: The attributes of rust_test.
     """
     library = native.existing_rule(lib.removeprefix(":"))
@@ -128,7 +129,7 @@ def _test(lib, crate_name, compile_data, deps, **kwargs):
         proc_macro_deps = _list(library["proc_macro_deps"]) +
                           third_party.all_crate_deps(proc_macro_dev = True, package_name = package),
         # CARGO_MANIFEST_DIR and the version.
-        rustc_env = library["rustc_env"],
+        rustc_env = dict(library["rustc_env"], **rustc_env),
         rustc_env_files = _list(library["rustc_env_files"]),
         deps = _list(library["deps"]) + third_party.all_crate_deps(normal_dev = True, package_name = package) + deps,
         **kwargs
@@ -169,11 +170,13 @@ def cityloom_integration_tests(
         env_inherit = [],
         shared = [],
         roots = {},
+        binaries = [],
         size = "medium"):
     """The tests of a package's tests/ folder, under Cargo's names for them.
 
     Every tests/*.rs is a test, named after the file: a new one needs no edit here. A test that is a folder,
-    tests/<name>/main.rs, is named in `roots`, and the package does not load until it is.
+    tests/<name>/main.rs, is named in `roots`, and the package does not load until it is. So is an example whose tests
+    Cargo runs (`test = true` in Cargo.toml).
 
     Args:
         lib: The library tested, one of this package from the hub `crates`.
@@ -182,7 +185,10 @@ def cityloom_integration_tests(
         deps: The crates of crates/ only the tests depend on.
         env_inherit: The caller's environment variables the tests see.
         shared: The sources every test has beside its own, such as tests/support/mod.rs.
-        roots: Each test that is a folder: its name to its root file. Its sources are the folder's .rs files.
+        roots: Each test that is a folder, or an example with tests: its name to its root file. Its sources are the
+            folder's .rs files.
+        binaries: The package's programs, cityloom_binary targets such as ":name". As under Cargo, every test can run
+            them: env!("CARGO_BIN_EXE_name") is the program's path.
         size: Bazel's size of each test, which sets its time limit.
     """
     for main in native.glob(["tests/*/main.rs"], allow_empty = True):
@@ -195,7 +201,15 @@ def cityloom_integration_tests(
         for source in native.glob(["tests/*.rs"], allow_empty = True)
     }
     for name, root in roots.items():
+        if name in tests:
+            fail("{}: `roots` names {}, which would replace the test {}".format(native.package_name(), name, tests[name][0]))
         tests[name] = (root, native.glob([root.rsplit("/", 1)[0] + "/**/*.rs"]))
+
+    # Relative to the workspace's folder among the runfiles, where a test starts.
+    programs = {
+        "CARGO_BIN_EXE_" + binary.removeprefix(":"): "$(rootpath {})".format(binary)
+        for binary in binaries
+    }
 
     for name, (root, sources) in tests.items():
         _test(
@@ -206,7 +220,8 @@ def cityloom_integration_tests(
             compile_data = compile_data,
             crate_name = name,
             crate_root = root,
-            data = data,
+            data = data + binaries,
             deps = [lib] + deps,
             env_inherit = env_inherit,
+            rustc_env = programs,
         )
