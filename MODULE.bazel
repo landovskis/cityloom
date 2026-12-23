@@ -1,0 +1,30 @@
+"""Bazel, beside Cargo: Cargo.toml and Cargo.lock stay the only list of third-party crates."""
+
+# The release of rust-toolchain.toml. Written again because MODULE.bazel cannot read that file's channel into the host
+# tools below; scripts/include/tests/test_bazel.py fails when the two differ.
+RUST = "1.100.0"
+
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_rust", version = "0.76.2")
+
+# The compilers that build the targets: for the host, and for the browser.
+rust = use_extension("@rules_rust//rust:extensions.bzl", "rust")
+rust.toolchain(
+    edition = "2024",
+    extra_target_triples = ["wasm32-unknown-unknown"],
+    versions = [RUST],
+)
+use_repo(rust, "rust_toolchains")
+
+register_toolchains("@rust_toolchains//:all")
+
+# `cargo` and `rustc` of the same release as plain files (@cargo_tools//:bin/cargo), for a repository rule to run while
+# Bazel loads: toolchains are not resolved yet at that point. Not named `rust_host_tools`: rules_rust declares a
+# repository of that name for itself.
+rust_host_tools = use_extension("@rules_rust//rust:extensions.bzl", "rust_host_tools")
+rust_host_tools.host_tools(
+    name = "cargo_tools",
+    edition = "2024",
+    version = RUST,
+)
+use_repo(rust_host_tools, "cargo_tools")

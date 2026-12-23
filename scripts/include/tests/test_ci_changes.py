@@ -1301,6 +1301,10 @@ class Deploy(unittest.TestCase):
     def test_one_input_among_tests_deploys(self):
         self.assertTrue(ci_changes.deploys(["tests/e2e/tests/map.spec.ts", "web/app.css"]))
 
+    def test_the_bazel_files_do_not_deploy(self):
+        # A crate's BUILD.bazel is inside crates/, a deploy input, and the deploy builds with Cargo alone.
+        self.assertFalse(ci_changes.deploys(["crates/cityloom_editor/BUILD.bazel", "MODULE.bazel"]))
+
     def test_each_kind_of_input_deploys(self):
         for f in (
             "crates/cityloom_server/src/main.rs",

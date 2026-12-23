@@ -6,3 +6,4 @@ web/pkg/
 website/build/
 website/.docusaurus/
 tests/e2e/fixtures/generated/
+bazel-*
