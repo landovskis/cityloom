@@ -22,7 +22,7 @@ jobs:
     permissions:
       contents: read
       packages: write
-    uses: landovskis/build/.github/workflows/images.yml@85d182d9cc802bbed231436bd17587a5c164a3cc # v2.0.0
+    uses: landovskis/build/.github/workflows/images.yml@385c700a3dfa942a10b934470412ab1503d3ce65 # v2.0.0
     with:
       prefix: cityloom-
       # Read in the called job: a job here to pass them on would make every run wait for one more start.
