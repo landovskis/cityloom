@@ -29,13 +29,13 @@ When it says no browser test covers the change, go on to step 2 if the change ca
 
 Do in a real browser what the person the change is for would do, from the page they start on. A passing spec, or a screenshot of a page that loaded, is not this step.
 
-- Start the app on real streets. A worktree has no city data, so link the main checkout's (the first line of `git worktree list`; `web/data` is ignored by git):
+- Start the app on the streets the E2E tier packed (real ones, of the Plateau in Montréal: a worktree has no other city data). `just verify` leaves them, with the build; when it did not run that tier, `just e2e-archive tests/serve.spec.ts` makes both:
 
   ```sh
-  mkdir -p web/data && ln -sn <main checkout>/web/data/metro web/data/metro
-  just build
-  E2E_PORT=<free port> just serve
+  CITYLOOM_AREAS=target/e2e-archive/areas DATA_ROOT=target/e2e-archive/data E2E_PORT=<free port> just serve
   ```
+
+  Set `DATABASE_URL` too (`just db`) for the account, sync or sharing. Keep the project in Montréal.
 
 - Try one case likely to break: an empty project, a read-only link, undo, a reload, a phone's width.
 - When wording changed, switch to French and look again.
