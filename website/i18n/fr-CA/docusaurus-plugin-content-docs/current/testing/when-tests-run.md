@@ -39,6 +39,12 @@ demande de fusion :
 Les tâches sont Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests et Version bump, et `CI`, qui les rassemble.
 
+Unit tests est faite de deux tâches simultanées, avant comme après la fusion : les tests de l’éditeur, et ceux de toutes
+les autres caisses. L’intégration continue les construit avec l’option `--cfg erase_components` de Leptos, qui compile
+les tests de l’éditeur en trois fois moins de temps. Le site est construit sans elle, tout comme les tests qu’exécutent
+`just test` et l’analyse SonarCloud. Leptos met alors plus de commentaires vides (`<!>`) dans le HTML : la fonction
+`html` des tests les retire.
+
 Ni la prévérification ni la postvérification n’exécutent les tests des scripts (`just test-scripts`). Une demande de
 tirage qui en casse un, comme ceux du sélecteur, du système de billets, de la liste des fonctionnalités ou des pages
 d’Architecture, n’est pas arrêtée par `CI`, et rien dans l’intégration continue ne l’attrape plus tard. Ils s’exécutent encore sur les demandes de

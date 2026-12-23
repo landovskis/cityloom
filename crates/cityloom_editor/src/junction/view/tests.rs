@@ -2720,8 +2720,7 @@ fn phase_cards(h: &str) -> Vec<String> {
     let at = h.find("class=\"signal-phases\"").expect("the row is there");
     // The row ends at the first list end that is not inside a card: a card may hold a list of its own (its warnings),
     // and a card's end follows its list's.
-    let end =
-        h[at..].match_indices("</ul>").map(|(i, _)| i).find(|&i| !h[at + i + 5..].starts_with("</li>") && !h[at + i + 5..].starts_with("<!></li>")).unwrap();
+    let end = h[at..].match_indices("</ul>").map(|(i, _)| i).find(|&i| !h[at + i + 5..].starts_with("</li>")).unwrap();
     let row = &h[at..at + end];
     row.split("<li><button").skip(1).map(|c| format!("<button{c}")).collect()
 }
