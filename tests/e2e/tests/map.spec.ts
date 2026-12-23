@@ -796,8 +796,8 @@ async function splitOneStreet(page: Page) {
 }
 
 // The Plateau's blocks that the importer merged into one road (a zone for each piece) have boundaries of their own:
-// three, each with a transition, so each is a band. A street the designer splits adds to them.
-const MERGED_BOUNDARIES = 3;
+// five, each with a transition, so each is a band. A street the designer splits adds to them.
+const MERGED_BOUNDARIES = 5;
 
 test.describe("the zone boundaries on the map", () => {
   test("a street without zones adds no ticks, only the merged blocks' boundaries are there", async ({ page }) => {
