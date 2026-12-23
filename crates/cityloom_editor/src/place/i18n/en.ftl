@@ -7,6 +7,13 @@ place-roads-not-kept = the roads could not be kept: storage is blocked or full
 place-roads-not-understood = the roads were not understood ({ $e })
 place-index-not-understood = the tile index was not understood ({ $e })
 place-index-no-size = the tile index has no tile size
+# Why the server did not give the streets of a town (src/place/loader.rs). `area` is the place's name.
+place-area-gone = The streets of { $area } as they were when this project was made are no longer available. Open Projects to use the current ones.
+place-area-busy = Many towns are being fetched right now. Try again in a moment.
+place-area-too-many = Too many requests came from your connection. Wait a minute and try again.
+place-area-timeout = Getting the streets took too long. Try again.
+place-area-unavailable = The streets cannot be fetched right now. Try again later.
+place-area-offline = CityLoom could not be reached. Check your connection and try again.
 # While they are got (src/place/view.rs).
 place-roads-loading = Loading the streets…
 # The name of a metropolitan area of the catalogue (src/place/area.rs), as the list of projects shows it.

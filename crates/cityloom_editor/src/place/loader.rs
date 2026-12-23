@@ -3,17 +3,65 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use cityloom_model::NetworkTile;
+use cityloom_model::{IMPORTER_VERSION, NetworkTile, importer_of};
 
 use super::area::{Area, tiles_of};
 use super::tiles;
 use crate::city::store::CityStore;
-use crate::shared::ports::{Fetched, Ports};
+use crate::shared::ports::{AreaFailure, Fetched, Ports};
 use crate::shared::said::{Arg, Said};
 
 /// The roads that were fetched could not be read; `e` says what was wrong with them.
 fn not_understood(e: String) -> Said {
     Said::new("place-roads-not-understood").with("e", Arg::Text(e))
+}
+
+/// What can be done about a load that failed.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Next {
+    /// The same request may work later.
+    Retry,
+    /// There is nothing to get for this place.
+    Never,
+    /// The data of the place's date is no longer kept; this is the date that is.
+    UseCurrent(String),
+}
+
+/// Why a place's roads could not be had, and what can be done about it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Problem {
+    pub said: Said,
+    pub next: Next,
+}
+
+fn retry(said: Said) -> Problem {
+    Problem { said, next: Next::Retry }
+}
+
+fn never(said: Said) -> Problem {
+    Problem { said, next: Next::Never }
+}
+
+fn not_covered(area: &Area) -> Said {
+    Said::new("place-not-covered").with("area", label(area))
+}
+
+fn no_streets(area: &Area) -> Said {
+    Said::new("place-no-streets").with("area", label(area))
+}
+
+/// What the server's refusal of `area`'s streets is to the person.
+fn refused(failure: AreaFailure, area: &Area) -> Problem {
+    match failure {
+        AreaFailure::NotCovered => never(not_covered(area)),
+        AreaFailure::NoRoads => never(no_streets(area)),
+        AreaFailure::DataGone { current } => Problem { said: Said::new("place-area-gone").with("area", label(area)), next: Next::UseCurrent(current) },
+        AreaFailure::Busy => retry(Said::new("place-area-busy")),
+        AreaFailure::TooMany => retry(Said::new("place-area-too-many")),
+        AreaFailure::Timeout => retry(Said::new("place-area-timeout")),
+        AreaFailure::Unavailable => retry(Said::new("place-area-unavailable")),
+        AreaFailure::Network => retry(Said::new("place-area-offline")),
+    }
 }
 
 /// What is asked of the world's services, one thing at a time, with the answer handed on.
@@ -30,13 +78,45 @@ impl Loader {
     /// Makes sure the store holds the street network of its area: the roads are fetched, cut out and kept, unless
     /// they already are.
     ///
-    /// Where the roads come from: the tile of the metropolitan area's data whose core holds the place, and every
-    /// other tile there is whose core the place's box reaches. A place no tile holds is not covered.
+    /// Where the roads come from: for a place with the date of its data, the server, which imports them
+    /// (`Ports::areas`). For one without, the tile of the metropolitan area's data whose core holds the place, and
+    /// every other tile there is whose core the place's box reaches; a place no tile holds is not covered.
     ///
-    /// Roads that are kept stand, unless the tile index gives a checksum for the tile that holds the place
-    /// and it is not the one they were made from: they are then read from the tiles again. A tile that cannot
-    /// be had, or read, leaves the roads that are kept as they are.
-    pub fn load(&self, store: &CityStore, done: impl FnOnce(Result<(), Said>) + 'static) {
+    /// Roads that are kept stand. Those of a dated place are asked for again only when another importer than this
+    /// one made them. The others are read again when the tile index gives a checksum for the tile that holds the
+    /// place and it is not the one they were made from. Roads that cannot be had, or read, leave those that are
+    /// kept as they are.
+    pub fn load(&self, store: &CityStore, done: impl FnOnce(Result<(), Problem>) + 'static) {
+        match &store.area().data {
+            Some(data) => self.load_dated(store, data, done),
+            None => self.load_tiles(store, done),
+        }
+    }
+
+    fn load_dated(&self, store: &CityStore, data: &str, done: impl FnOnce(Result<(), Problem>) + 'static) {
+        let area = store.area().clone();
+        let kept = store.has_network();
+        // the data of a date does not change, so only another importer would make other roads of it
+        if kept && store.checksum().as_deref().and_then(importer_of) == Some(IMPORTER_VERSION) {
+            return done(Ok(()));
+        }
+        let store = store.clone();
+        self.ports.areas.find(
+            area.lat,
+            area.lon,
+            data,
+            Box::new(move |answer| {
+                let result = match answer {
+                    Ok(streets) => keep(&["api/area".to_string()], vec![Ok(streets.tile)], &area, &store, Some(&streets.checksum)),
+                    Err(failure) => Err(refused(failure, &area)),
+                };
+                // whatever came of it, there are roads
+                done(if kept { Ok(()) } else { result })
+            }),
+        );
+    }
+
+    fn load_tiles(&self, store: &CityStore, done: impl FnOnce(Result<(), Problem>) + 'static) {
         let area = store.area().clone();
         let dir = tiles_of(&area);
         let kept = store.has_network();
@@ -45,16 +125,16 @@ impl Loader {
             &tiles::index_url(dir),
             None,
             Box::new(move |index| {
-                let not_covered = || Said::new("place-not-covered").with("area", label(&area));
                 let index = match index.map(|body| tiles::Index::parse(&body, dir)) {
                     Ok(Ok(index)) => index,
                     // whatever comes of it, there are roads
                     _ if kept => return done(Ok(())),
-                    Ok(Err(why)) => return done(Err(why)),
-                    Err(_) => return done(Err(not_covered())),
+                    Ok(Err(why)) => return done(Err(retry(why))),
+                    // without the index nothing tells whether the place is covered
+                    Err(_) => return done(Err(retry(not_covered(&area)))),
                 };
                 if index.tile_at(area.lat, area.lon).is_none() {
-                    return done(if kept { Ok(()) } else { Err(not_covered()) });
+                    return done(if kept { Ok(()) } else { Err(never(not_covered(&area))) });
                 }
                 let checksum = index.checksum_at(area.lat, area.lon);
                 if !kept {
@@ -71,7 +151,7 @@ impl Loader {
 
     /// Fetches every tile the area's box reaches, the one holding the place first, and keeps what lies in the box,
     /// with `checksum`, once they have all come.
-    fn read(&self, index: &tiles::Index, area: Area, store: CityStore, checksum: Option<String>, done: impl FnOnce(Result<(), Said>) + 'static) {
+    fn read(&self, index: &tiles::Index, area: Area, store: CityStore, checksum: Option<String>, done: impl FnOnce(Result<(), Problem>) + 'static) {
         let urls = index.tiles_touching(area.bounds());
         let answers: Rc<RefCell<Vec<Option<Fetched>>>> = Rc::new(RefCell::new(vec![None; urls.len()]));
         let done = Rc::new(RefCell::new(Some(done)));
@@ -102,12 +182,13 @@ impl Loader {
     /// is empty. Otherwise (roads kept by an earlier version, or a context the storage refused) they are fetched once
     /// from the tile index and the tiles and kept with the roads' checksum. `done` is called once, when every tile has
     /// answered; a tile that cannot be had or read is left out of what is given, and nothing is then kept; with no
-    /// index, or a place no tile holds, the context is empty.
+    /// index, or a place no tile holds, the context is empty. A dated place has only the context kept from its own
+    /// streets.
     pub fn context(&self, store: &CityStore, done: impl FnOnce(Vec<Vec<[f64; 2]>>) + 'static) {
         if let Some(kept) = store.context() {
             return done(kept);
         }
-        if !store.has_network() {
+        if !store.has_network() || store.area().data.is_some() {
             return done(Vec::new());
         }
         let dir = tiles_of(store.area());
@@ -172,25 +253,25 @@ fn around(fetched: Vec<Fetched>, rect: &cityloom_model::Frame) -> (Vec<Vec<[f64;
 }
 
 /// Reads the tiles fetched from `urls`, merges them by id, and keeps what lies in the area's box with `checksum`.
-fn keep(urls: &[String], fetched: Vec<Fetched>, area: &Area, store: &CityStore, checksum: Option<&str>) -> Result<(), Said> {
+fn keep(urls: &[String], fetched: Vec<Fetched>, area: &Area, store: &CityStore, checksum: Option<&str>) -> Result<(), Problem> {
     let mut merged: Option<NetworkTile> = None;
     for (url, fetched) in urls.iter().zip(fetched) {
-        let bytes = fetched.map_err(|e| Said::new("place-fetch-failed").with("area", label(area)).with("e", Arg::Text(e)))?;
-        let tile: NetworkTile = serde_json::from_slice(&bytes).map_err(|e| not_understood(e.to_string()))?;
+        let bytes = fetched.map_err(|e| retry(Said::new("place-fetch-failed").with("area", label(area)).with("e", Arg::Text(e))))?;
+        let tile: NetworkTile = serde_json::from_slice(&bytes).map_err(|e| retry(not_understood(e.to_string())))?;
         match &mut merged {
             None => merged = Some(tile),
             // the tiles of one area share its frame: one that does not is not of the same data
-            Some(m) if m.frame != tile.frame => return Err(not_understood(url.clone())),
+            Some(m) if m.frame != tile.frame => return Err(retry(not_understood(url.clone()))),
             Some(m) => m.network.absorb(&tile.network),
         }
     }
-    let Some(tile) = merged else { return Err(Said::new("place-not-covered").with("area", label(area))) };
+    let Some(tile) = merged else { return Err(never(not_covered(area))) };
     let network = tile.network.clip_to(&tile.frame, &area.bounds().frame());
     if network.roads.is_empty() {
-        return Err(Said::new("place-no-streets").with("area", label(area)));
+        return Err(never(no_streets(area)));
     }
     if !store.keep_network_from(&network, checksum) {
-        return Err(Said::new("place-roads-not-kept"));
+        return Err(retry(Said::new("place-roads-not-kept")));
     }
     // the roads around the place, for the map; the roads are kept whether or not these are
     store.keep_context(&tile.network.lines_outside(&tile.frame, &area.bounds().frame()), checksum);
@@ -204,13 +285,13 @@ fn label(area: &Area) -> Arg {
 
 #[cfg(test)]
 mod tests {
-    use cityloom_model::{Network, with_importer};
+    use cityloom_model::{IMPORTER_VERSION, Network, with_importer, with_importer_version};
 
     use super::*;
     use crate::city::store::{CONTEXT_KEY, NETWORK_KEY};
     use crate::place::area::default_area;
     use crate::place::tiles::testing::{AREA, INDEX, covering, tile};
-    use crate::shared::ports::{FakeFetcher, MemoryStorage, Ports, test_ports_with_fetcher};
+    use crate::shared::ports::{AreaFailure, AreaStreets, FakeAreas, FakeFetcher, MemoryStorage, Ports, test_ports_full, test_ports_with_fetcher};
 
     type Seen<T> = Rc<RefCell<Option<T>>>;
 
@@ -285,7 +366,7 @@ mod tests {
     }
 
     /// A load of `area` begun on fresh ports: the ports, the fetcher, the store and what the load said.
-    fn loading(area: Area) -> (Ports, Rc<FakeFetcher>, CityStore, Seen<Result<(), Said>>) {
+    fn loading(area: Area) -> (Ports, Rc<FakeFetcher>, CityStore, Seen<Result<(), Problem>>) {
         let (ports, fetcher, ..) = test_ports_with_fetcher();
         let store = CityStore::for_area(ports.storage.clone(), area);
         let result = seen();
@@ -321,7 +402,7 @@ mod tests {
         let area = crate::place::area::metro("toronto").expect("Toronto is in the catalogue").start();
         let (_, fetcher, _, result) = loading(area);
         fetcher.answer(Err("404".into()));
-        let said = result.borrow_mut().take().expect("it is answered").unwrap_err();
+        let said = result.borrow_mut().take().expect("it is answered").unwrap_err().said;
         assert_eq!(said, Said::new("place-not-covered").with("area", Arg::Text("Kensington Market, Toronto".into())));
         assert!(fetcher.asked().is_empty(), "another city's tiles are not tried");
     }
@@ -372,7 +453,7 @@ mod tests {
             let (_, fetcher, store, result) = loading(Area::new("Paris", 48.85, 2.35));
             fetcher.answer(answer);
             assert!(fetcher.asked().is_empty(), "case {i}: nothing more is asked");
-            let message = result.borrow_mut().take().unwrap().unwrap_err();
+            let message = result.borrow_mut().take().unwrap().unwrap_err().said;
             assert_eq!(en(&message), "CityLoom has no street data for Paris.", "case {i}");
             assert_eq!(fr(&message), "CityLoom n’a pas de données de rues pour Paris.", "case {i}");
             assert!(!store.has_network(), "case {i}");
@@ -384,7 +465,7 @@ mod tests {
         let (_, fetcher, store, result) = loading(in_one_tile());
         fetcher.answer(Ok(b"<html>".to_vec()));
         assert!(fetcher.asked().is_empty());
-        assert!(en(&result.borrow_mut().take().unwrap().unwrap_err()).starts_with("the tile index was not understood ("));
+        assert!(en(&result.borrow_mut().take().unwrap().unwrap_err().said).starts_with("the tile index was not understood ("));
         assert!(!store.has_network());
     }
 
@@ -408,7 +489,7 @@ mod tests {
                 _ => fetcher.answer(Ok(tile(&elsewhere, &[(5, "North Street", &[(45.381, -74.080), (45.381, -74.076)])]))),
             };
             assert!(fetcher.asked().is_empty(), "step {step}: nothing more is asked");
-            let message = result.borrow_mut().take().unwrap().unwrap_err();
+            let message = result.borrow_mut().take().unwrap().unwrap_err().said;
             assert!(en(&message).starts_with(english[step]), "step {step}: {}", en(&message));
             assert!(fr(&message).starts_with(french[step]), "step {step}: {}", fr(&message));
             assert!(!store.has_network(), "step {step}: {message:?}");
@@ -420,7 +501,7 @@ mod tests {
         let (_, fetcher, store, result) = loading(Area::new("Mid-field", 45.371, -74.078));
         fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
         fetcher.answer(Ok(tile(&AREA, &[(3, "Far Street", &[(45.364, -74.080), (45.364, -74.076)])])));
-        let message = result.borrow_mut().take().unwrap().unwrap_err();
+        let message = result.borrow_mut().take().unwrap().unwrap_err().said;
         assert_eq!(en(&message), "OpenStreetMap has no streets around Mid-field");
         assert_eq!(fr(&message), "OpenStreetMap n’a aucune rue autour de Mid-field");
         assert!(!store.has_network());
@@ -438,7 +519,7 @@ mod tests {
         Loader::new(ports).load(&store, move |x| *r.borrow_mut() = Some(x));
         fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
         fetcher.answer(Ok(south()));
-        assert_eq!(en(&result.borrow_mut().take().unwrap().unwrap_err()), "the roads could not be kept: storage is blocked or full");
+        assert_eq!(en(&result.borrow_mut().take().unwrap().unwrap_err().said), "the roads could not be kept: storage is blocked or full");
     }
 
     #[test]
@@ -461,7 +542,7 @@ mod tests {
     }
 
     /// What `kept_from` gives back: the fetcher, the store and what the load said.
-    type Kept = (Rc<FakeFetcher>, CityStore, Seen<Result<(), Said>>);
+    type Kept = (Rc<FakeFetcher>, CityStore, Seen<Result<(), Problem>>);
 
     /// Testville with its network kept as made from a tile that had `checksum`, and its load begun.
     fn kept_from(checksum: Option<&str>) -> Kept {
@@ -629,7 +710,7 @@ mod tests {
 
     /// Testville with its network kept as made from a tile that had `checksum` and a context kept with the same, and its
     /// load begun: the ports, the fetcher, the store and what the load said.
-    fn kept_with_context(checksum: &str) -> (Ports, Rc<FakeFetcher>, CityStore, Seen<Result<(), Said>>) {
+    fn kept_with_context(checksum: &str) -> (Ports, Rc<FakeFetcher>, CityStore, Seen<Result<(), Problem>>) {
         let (ports, fetcher, ..) = test_ports_with_fetcher();
         let area = Area::new("Testville", 1.0, 2.0);
         let store = CityStore::for_area(ports.storage.clone(), area.clone());
@@ -862,5 +943,170 @@ mod tests {
         assert_eq!(*given.borrow(), vec![around_the_edge()]);
         assert_eq!(context_checksum(&ports, &area), serde_json::json!(with_importer("new")), "kept with the network's checksum");
         assert_eq!(store.context(), Some(rounded(&around_the_edge())));
+    }
+
+    // ---- a place with the date of its data, whose streets the server imports ----
+
+    fn rimouski() -> Area {
+        Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23")
+    }
+
+    /// The server's answer for `rimouski`: a street through its middle that runs on out of its box.
+    fn rimouski_streets(importer: u32) -> AreaStreets {
+        let frame = cityloom_model::Frame { south: 48.43, west: -68.56, north: 48.47, east: -68.49 };
+        let tile = tile(&frame, &[(1, "Rue Saint-Germain", &[(48.4489, -68.525), (48.4489, -68.500)])]);
+        AreaStreets { tile, checksum: with_importer_version("2026-04-23", importer) }
+    }
+
+    /// What `dated` gives back: the ports, the server, the fetcher, the store and what the load said.
+    type Dated = (Ports, Rc<FakeAreas>, Rc<FakeFetcher>, CityStore, Seen<Result<(), Problem>>);
+
+    /// A load of `area` begun on fresh ports, with its roads first kept with `kept` as their checksum, if one is given.
+    fn dated(area: Area, kept: Option<&str>) -> Dated {
+        let t = test_ports_full();
+        let (mut ports, fetcher) = (t.ports, Rc::new(FakeFetcher::default()));
+        ports.fetcher = fetcher.clone();
+        let store = CityStore::for_area(ports.storage.clone(), area.clone());
+        if let Some(checksum) = kept {
+            let t = parsed(&kept_before());
+            assert!(store.keep_network_from(&t.network, Some(checksum)));
+        }
+        let result = seen();
+        let r = result.clone();
+        Loader::new(ports.clone()).load(&store, move |x| *r.borrow_mut() = Some(x));
+        (ports, t.areas, fetcher, store, result)
+    }
+
+    #[test]
+    fn a_dated_place_asks_the_server_with_its_date_and_no_tile() {
+        let area = rimouski();
+        let (ports, areas, fetcher, store, result) = dated(area.clone(), None);
+        assert_eq!(areas.calls(), [("48.4489,-68.5240".to_string(), "2026-04-23".to_string())]);
+        assert!(fetcher.asked().is_empty());
+        assert!(result.borrow().is_none(), "nothing is done before the streets arrive");
+        let streets = rimouski_streets(IMPORTER_VERSION);
+        assert!(areas.answer(Ok(streets.clone())));
+        assert_eq!(result.borrow_mut().take(), Some(Ok(())));
+        let t = parsed(&streets.tile);
+        assert_eq!(kept_network(&ports, &area), Some(t.network.clip_to(&t.frame, &area.bounds().frame())));
+        assert_eq!(store.checksum(), Some(streets.checksum));
+        assert_eq!(store.context(), Some(rounded(&t.network.lines_outside(&t.frame, &area.bounds().frame()))));
+        assert!(fetcher.asked().is_empty() && areas.calls().is_empty());
+    }
+
+    #[test]
+    fn a_dated_place_inside_montreals_box_still_asks_the_server() {
+        let area = in_one_tile().dated("2026-04-23");
+        assert!(crate::place::area::is_montreal(&area));
+        let (_, areas, fetcher, ..) = dated(area, None);
+        assert_eq!(areas.calls().len(), 1);
+        assert!(fetcher.asked().is_empty());
+    }
+
+    #[test]
+    fn a_place_without_a_date_never_asks_the_server() {
+        for area in [in_one_tile(), Area::new("Rimouski", 48.4489, -68.524)] {
+            let (_, areas, fetcher, ..) = dated(area.clone(), None);
+            assert_eq!(urls(&fetcher), ["data/metro/index.json"], "{area:?}");
+            fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
+            assert!(areas.calls().is_empty(), "{area:?}");
+        }
+    }
+
+    #[test]
+    fn streets_kept_by_this_importer_are_not_asked_for_again() {
+        let kept = with_importer("2026-04-23");
+        let (_, areas, fetcher, store, result) = dated(rimouski(), Some(&kept));
+        assert!(areas.calls().is_empty() && fetcher.asked().is_empty());
+        assert_eq!(result.borrow_mut().take(), Some(Ok(())));
+        assert_eq!(names(&store), ["Only Street"]);
+    }
+
+    #[test]
+    fn streets_kept_by_an_older_importer_are_asked_for_again() {
+        let kept = with_importer_version("2026-04-23", IMPORTER_VERSION - 1);
+        let (_, areas, _, store, result) = dated(rimouski(), Some(&kept));
+        assert_eq!(areas.calls().len(), 1);
+        areas.answer(Ok(rimouski_streets(IMPORTER_VERSION)));
+        assert_eq!(result.borrow_mut().take(), Some(Ok(())));
+        assert_eq!(store.checksum(), Some(with_importer("2026-04-23")));
+        assert_eq!(names(&store), ["Rue Saint-Germain"]);
+    }
+
+    #[test]
+    fn streets_of_an_older_importer_stand_when_they_cannot_be_had_again() {
+        let kept = with_importer_version("2026-04-23", IMPORTER_VERSION - 1);
+        let not_a_tile = AreaStreets { tile: b"{not json".to_vec(), checksum: with_importer("2026-04-23") };
+        let answers = [Err(AreaFailure::Network), Err(AreaFailure::DataGone { current: "2026-12-22".into() }), Ok(not_a_tile)];
+        for answer in answers {
+            let (_, areas, _, store, result) = dated(rimouski(), Some(&kept));
+            areas.answer(answer.clone());
+            assert_eq!(result.borrow_mut().take(), Some(Ok(())), "{answer:?}");
+            assert_eq!(store.checksum(), Some(kept.clone()), "{answer:?}");
+            assert_eq!(names(&store), ["Only Street"], "{answer:?}");
+        }
+    }
+
+    #[test]
+    fn each_failure_says_what_can_be_done() {
+        let streets = |tile: Vec<u8>| Ok(AreaStreets { tile, checksum: with_importer("2026-04-23") });
+        let gone = AreaFailure::DataGone { current: "2026-12-22".into() };
+        let cases = [
+            (Err(AreaFailure::NotCovered), Next::Never, "CityLoom has no street data for Rimouski."),
+            (Err(AreaFailure::NoRoads), Next::Never, "OpenStreetMap has no streets around Rimouski"),
+            (streets(tile(&AREA, &[])), Next::Never, "OpenStreetMap has no streets around Rimouski"),
+            (
+                Err(gone),
+                Next::UseCurrent("2026-12-22".into()),
+                "The streets of Rimouski as they were when this project was made are no longer available. Open Projects to use the current ones.",
+            ),
+            (Err(AreaFailure::Busy), Next::Retry, "Many towns are being fetched right now. Try again in a moment."),
+            (Err(AreaFailure::TooMany), Next::Retry, "Too many requests came from your connection. Wait a minute and try again."),
+            (Err(AreaFailure::Timeout), Next::Retry, "Getting the streets took too long. Try again."),
+            (Err(AreaFailure::Unavailable), Next::Retry, "The streets cannot be fetched right now. Try again later."),
+            (Err(AreaFailure::Network), Next::Retry, "CityLoom could not be reached. Check your connection and try again."),
+            (streets(b"{not json".to_vec()), Next::Retry, "the roads were not understood ("),
+        ];
+        for (answer, next, english) in cases {
+            let (_, areas, fetcher, store, result) = dated(rimouski(), None);
+            areas.answer(answer.clone());
+            let problem = result.borrow_mut().take().unwrap().unwrap_err();
+            assert_eq!(problem.next, next, "{answer:?}");
+            assert!(en(&problem.said).starts_with(english), "{answer:?}: {}", en(&problem.said));
+            assert_ne!(fr(&problem.said), en(&problem.said), "{answer:?}");
+            assert!(!store.has_network() && fetcher.asked().is_empty(), "{answer:?}");
+        }
+    }
+
+    #[test]
+    fn a_tile_place_that_fails_says_what_can_be_done() {
+        let next = |area: Area, answers: &[Result<Vec<u8>, String>]| {
+            let (_, fetcher, _, result) = loading(area);
+            for answer in answers {
+                fetcher.answer(answer.clone());
+            }
+            result.borrow_mut().take().unwrap().unwrap_err().next
+        };
+        let index = || Ok(INDEX.as_bytes().to_vec());
+        assert_eq!(next(Area::new("Paris", 48.85, 2.35), &[index()]), Next::Never, "no tile holds it");
+        assert_eq!(next(Area::new("Paris", 48.85, 2.35), &[Err("offline".into())]), Next::Retry, "no index");
+        assert_eq!(next(Area::new("Mid-field", 45.371, -74.078), &[index(), Ok(tile(&AREA, &[]))]), Next::Never, "no streets");
+        assert_eq!(next(in_one_tile(), &[index(), Err("offline".into())]), Next::Retry, "no tile");
+    }
+
+    #[test]
+    fn context_of_a_dated_place_comes_from_its_own_tile() {
+        let area = rimouski();
+        let (ports, areas, fetcher, store, _) = dated(area.clone(), None);
+        let streets = rimouski_streets(IMPORTER_VERSION);
+        areas.answer(Ok(streets.clone()));
+        let t = parsed(&streets.tile);
+        let around = rounded(&t.network.lines_outside(&t.frame, &area.bounds().frame()));
+        assert!(!around.is_empty(), "the street runs out of the box");
+        assert_eq!(*asking_context_on(&ports, &store).borrow(), vec![around]);
+        // where it was not kept, Montréal's tiles are not where it comes from
+        ports.storage.remember(&format!("{CONTEXT_KEY}:{}", area.key()), "");
+        assert_eq!(*asking_context_on(&ports, &store).borrow(), vec![Lines::new()]);
+        assert!(fetcher.asked().is_empty() && areas.calls().is_empty());
     }
 }

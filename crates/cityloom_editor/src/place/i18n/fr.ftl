@@ -7,6 +7,13 @@ place-roads-not-kept = les rues n’ont pas pu être conservées : le stockage e
 place-roads-not-understood = les rues n’ont pas été comprises ({ $e })
 place-index-not-understood = l’index des tuiles n’a pas été compris ({ $e })
 place-index-no-size = l’index des tuiles n’a pas de taille de tuile
+# Pourquoi le serveur n’a pas donné les rues d’une ville (src/place/loader.rs). `area` est le nom du lieu.
+place-area-gone = Les rues de { $area } telles qu’elles étaient à la création de ce projet ne sont plus disponibles. Ouvrez Projets pour utiliser les rues actuelles.
+place-area-busy = Les rues de nombreuses villes sont demandées en ce moment. Réessayez dans un instant.
+place-area-too-many = Trop de demandes sont venues de votre connexion. Patientez une minute, puis réessayez.
+place-area-timeout = L’obtention des rues a pris trop de temps. Réessayez.
+place-area-unavailable = Les rues ne peuvent pas être obtenues pour le moment. Réessayez plus tard.
+place-area-offline = Impossible de joindre CityLoom. Vérifiez votre connexion, puis réessayez.
 # Pendant qu’elles sont obtenues (src/place/view.rs).
 place-roads-loading = Chargement des rues…
 # Le nom d’une région métropolitaine du catalogue (src/place/area.rs), tel que l’affiche la liste des projets.

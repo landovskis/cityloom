@@ -185,7 +185,7 @@ pub fn prepare_city() -> js_sys::Promise {
         });
         loader::Loader::new(ports).load(&store, move |result| {
             drop(waiting);
-            let problem = problem_in_words(&i18n, result);
+            let problem = problem_in_words(&i18n, result.map_err(|problem| problem.said));
             if !problem.is_empty() {
                 announcer.say(&problem);
             }
