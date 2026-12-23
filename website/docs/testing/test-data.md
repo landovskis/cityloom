@@ -42,8 +42,9 @@ CI, the unit-test and integration jobs run a `postgres:18` service.
 
 ## A region's places
 
-`crates/cityloom_server/tests/data/places/` is a folder as `just places` makes it, with one place, whose cut is the
-Plateau fixture as gzipped OSM XML: the tests of `/api/area` import it. The browser tests'
+`crates/cityloom_server/tests/data/places/` is a folder as `just places` makes it. Its list holds the Plateau, whose cut
+is the Plateau fixture as gzipped OSM XML (the tests of `/api/area` import it), and Westmount, which names a pre-built
+city and so has no cut, with another name and what it is near: the editor's gazetteer test reads the list too. The browser tests'
 server serves it too (`CITYLOOM_PLACES` in `tests/e2e/playwright.config.ts`), and `sync.spec.ts` makes a project
 there. Its `README.md` says how it was made.
 

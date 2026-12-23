@@ -92,8 +92,8 @@ Les rues d’une autre ville sont obtenues après la création du projet, et sa 
 | L’obtention des rues a pris trop de temps. Réessayez.                                             | **Réessayer**                   |
 | Les rues ne peuvent pas être obtenues pour le moment. Réessayez plus tard.                        | **Réessayer**                   |
 | Impossible de joindre CityLoom. Vérifiez votre connexion, puis réessayez.                         | **Réessayer**                   |
-| les rues n’ont pas pu être conservées : le stockage est bloqué ou plein                           | **Réessayer**                   |
-| les rues n’ont pas été comprises (…)                                                              | **Réessayer**                   |
+| Les rues n’ont pas pu être conservées : le stockage est bloqué ou plein                           | **Réessayer**                   |
+| Les rues n’ont pas été comprises (…)                                                              | **Réessayer**                   |
 | CityLoom n’a pas de données de rues pour …                                                        | Rien : choisissez un autre lieu |
 | OpenStreetMap n’a aucune rue autour de …                                                          | Rien : choisissez un autre lieu |
 | Les données cartographiques ont été mises à jour avant que les rues de ce projet soient obtenues. | **Utiliser les rues actuelles** |

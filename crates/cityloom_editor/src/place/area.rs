@@ -246,6 +246,8 @@ mod tests {
             "2026-04-00",
             "2026-04-32",
             "2026-04-2é",
+            // ten bytes, as a date is, with a letter of two where the day is
+            "2026-04-é",
             "202é-04-23",
         ] {
             assert_eq!(area.clone().dated(text), area, "{text}");

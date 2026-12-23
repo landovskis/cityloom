@@ -46,8 +46,10 @@ données. Dans l’intégration continue, les tâches des tests unitaires et d�
 
 ## Les lieux d’une région
 
-`crates/cityloom_server/tests/data/places/` est un dossier comme en fabrique `just places`, avec un seul lieu, dont
-l’extrait est le jeu d’essai du Plateau en XML d’OSM compressé avec gzip : les tests de `/api/area` l’importent. Le
+`crates/cityloom_server/tests/data/places/` est un dossier comme en fabrique `just places`. Sa liste contient le
+Plateau, dont l’extrait est le jeu d’essai du Plateau en XML d’OSM compressé avec gzip (les tests de `/api/area`
+l’importent), et Westmount, qui nomme une ville préparée et n’a donc pas d’extrait, avec un autre nom et le lieu près
+duquel elle est : le test de l’index des lieux de l’éditeur lit aussi cette liste. Le
 serveur des tests dans le navigateur le sert aussi (`CITYLOOM_PLACES` dans `tests/e2e/playwright.config.ts`), et
 `sync.spec.ts` y crée un projet. Son `README.md` dit comment il a été fait.
 

@@ -564,7 +564,7 @@ mod tests {
         h.t.storage.refuse(&format!("{NETWORK_KEY}:{}", rimouski_area().key()));
         h.t.storage.refuse(&format!("{CHECKSUM_KEY}:{}", rimouski_area().key()));
         assert!(h.t.areas.answer(Ok(rimouski_streets())));
-        let why = "the roads could not be kept: storage is blocked or full".to_string();
+        let why = "The roads could not be kept: storage is blocked or full".to_string();
         assert_eq!(h.vm.streets(&id), Streets::Failed { why: why.clone(), next: Next::Retry });
         assert_eq!(h.t.announcer.take(), [format!("Study: {why}")]);
         assert_eq!(record(&h, &id).name, "Study");

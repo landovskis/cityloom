@@ -1,12 +1,12 @@
 # Pourquoi les rues d’un lieu n’ont pas pu être obtenues (src/place/loader.rs, src/place/tiles.rs).
 # `e` est l’erreur d’origine, telle que la formule le navigateur ou une bibliothèque (non traduite). `area` est le nom du lieu.
-place-fetch-failed = les rues de { $area } n’ont pas pu être obtenues ({ $e })
+place-fetch-failed = Les rues de { $area } n’ont pas pu être obtenues ({ $e })
 place-no-streets = OpenStreetMap n’a aucune rue autour de { $area }
 place-not-covered = CityLoom n’a pas de données de rues pour { $area }.
-place-roads-not-kept = les rues n’ont pas pu être conservées : le stockage est bloqué ou plein
-place-roads-not-understood = les rues n’ont pas été comprises ({ $e })
-place-index-not-understood = l’index des tuiles n’a pas été compris ({ $e })
-place-index-no-size = l’index des tuiles n’a pas de taille de tuile
+place-roads-not-kept = Les rues n’ont pas pu être conservées : le stockage est bloqué ou plein
+place-roads-not-understood = Les rues n’ont pas été comprises ({ $e })
+place-index-not-understood = L’index des tuiles n’a pas été compris ({ $e })
+place-index-no-size = L’index des tuiles n’a pas de taille de tuile
 # Pourquoi le serveur n’a pas donné les rues d’une ville (src/place/loader.rs). `area` est le nom du lieu.
 place-area-gone = Les rues de { $area } telles qu’elles étaient à la création de ce projet ne sont plus disponibles. Ouvrez Projets pour utiliser les rues actuelles.
 place-area-gone-unlisted = Les rues de { $area } telles qu’elles étaient à la création de ce projet ne sont plus disponibles.

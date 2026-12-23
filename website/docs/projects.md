@@ -85,8 +85,8 @@ The streets of another town are fetched after the project is made, and its row s
 | Getting the streets took too long. Try again.                             | **Try again**                 |
 | The streets cannot be fetched right now. Try again later.                 | **Try again**                 |
 | CityLoom could not be reached. Check your connection and try again.       | **Try again**                 |
-| the roads could not be kept: storage is blocked or full                   | **Try again**                 |
-| the roads were not understood (…)                                         | **Try again**                 |
+| The roads could not be kept: storage is blocked or full                   | **Try again**                 |
+| The roads were not understood (…)                                         | **Try again**                 |
 | CityLoom has no street data for …                                         | Nothing: choose another place |
 | OpenStreetMap has no streets around …                                     | Nothing: choose another place |
 | The map data was updated before this project's streets were fetched.      | **Use the current streets**   |

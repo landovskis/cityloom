@@ -386,6 +386,11 @@ mod tests {
         assert_eq!((names(&found), matched), (vec!["Le Plateau-Mont-Royal".to_string()], 1));
         assert_eq!(found[0].area, Area::new("Le Plateau-Mont-Royal", 45.5258, -73.5982).dated("2026-04-23"));
         assert!(found[0].kind.is_some());
+        // What a place may also have: another name, what it is near and the pre-built city that holds it.
+        let (found, matched) = gazetteer.search("ville de westmount");
+        assert_eq!((names(&found), matched), (vec!["Westmount".to_string()], 1));
+        assert_eq!(found[0].near.as_deref(), Some("Montréal"));
+        assert_eq!(found[0].area, Area::new("Westmount", 45.484, -73.5995), "its city's tiles hold it: no date");
     }
 
     #[test]

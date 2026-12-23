@@ -470,18 +470,18 @@ mod tests {
         let (_, fetcher, store, result) = loading(in_one_tile());
         fetcher.answer(Ok(b"<html>".to_vec()));
         assert!(fetcher.asked().is_empty());
-        assert!(en(&result.borrow_mut().take().unwrap().unwrap_err().said).starts_with("the tile index was not understood ("));
+        assert!(en(&result.borrow_mut().take().unwrap().unwrap_err().said).starts_with("The tile index was not understood ("));
         assert!(!store.has_network());
     }
 
     #[test]
     fn each_thing_that_goes_wrong_with_a_tile_is_said_and_nothing_is_kept() {
         let english =
-            ["the roads of Edgeton could not be fetched (offline)", "the roads were not understood (", "the roads were not understood (data/metro/12_10.json)"];
+            ["The roads of Edgeton could not be fetched (offline)", "The roads were not understood (", "The roads were not understood (data/metro/12_10.json)"];
         let french = [
-            "les rues de Edgeton n’ont pas pu être obtenues (offline)",
-            "les rues n’ont pas été comprises (",
-            "les rues n’ont pas été comprises (data/metro/12_10.json)",
+            "Les rues de Edgeton n’ont pas pu être obtenues (offline)",
+            "Les rues n’ont pas été comprises (",
+            "Les rues n’ont pas été comprises (data/metro/12_10.json)",
         ];
         let elsewhere = cityloom_model::Frame { south: 45.0, ..AREA };
         for step in 0..3 {
@@ -524,7 +524,7 @@ mod tests {
         Loader::new(ports).load(&store, move |x| *r.borrow_mut() = Some(x));
         fetcher.answer(Ok(INDEX.as_bytes().to_vec()));
         fetcher.answer(Ok(south()));
-        assert_eq!(en(&result.borrow_mut().take().unwrap().unwrap_err().said), "the roads could not be kept: storage is blocked or full");
+        assert_eq!(en(&result.borrow_mut().take().unwrap().unwrap_err().said), "The roads could not be kept: storage is blocked or full");
     }
 
     #[test]
@@ -1070,7 +1070,7 @@ mod tests {
             (Err(AreaFailure::Timeout), Next::Retry, "Getting the streets took too long. Try again."),
             (Err(AreaFailure::Unavailable), Next::Retry, "The streets cannot be fetched right now. Try again later."),
             (Err(AreaFailure::Network), Next::Retry, "CityLoom could not be reached. Check your connection and try again."),
-            (streets(b"{not json".to_vec()), Next::Retry, "the roads were not understood ("),
+            (streets(b"{not json".to_vec()), Next::Retry, "The roads were not understood ("),
         ];
         for (answer, next, english) in cases {
             let (_, areas, fetcher, store, result) = dated(rimouski(), None);
