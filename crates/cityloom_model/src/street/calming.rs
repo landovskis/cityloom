@@ -65,6 +65,15 @@ impl Calming {
 }
 
 impl super::Street {
+    /// Swaps the side each chicane starts on for a street seen from its other end; anything else spans the roadway and
+    /// has none. Their positions stay measured from the same physical end (`reverse_zones` flips the label of that end),
+    /// so the first build-out is still the first. The right is left out, as `Calming::first` reads it.
+    pub(super) fn reverse_calming(&mut self) {
+        for c in self.calming.iter_mut().filter(|c| c.kind == Kind::Chicane) {
+            c.first = (c.first_side() == Side::Right).then_some(Side::Left);
+        }
+    }
+
     /// Whether the elements can be placed: they need the length they were drawn against, and lie in front of it.
     pub(super) fn calming_is_sound(&self) -> bool {
         self.calming.is_empty() || (self.length_mm.is_some() && self.calming.iter().all(|c| c.from_mm >= 0 && c.length_mm > 0))

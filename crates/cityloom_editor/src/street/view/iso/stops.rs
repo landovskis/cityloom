@@ -86,7 +86,7 @@ pub(super) fn signs(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> Ve
 
 #[cfg(test)]
 mod tests {
-    use crate::shared::catalogue::{REGIONS, Side, kind_index};
+    use crate::shared::catalogue::{KINDS, REGIONS, Side, kind_index};
     use crate::shared::units::Units;
     use crate::street::model::StreetExt;
     use crate::street::model::{Editor, Piece, StopKind, Street, ZoneEnd, ZoneFrame};
@@ -164,13 +164,17 @@ mod tests {
 
     #[test]
     fn no_stops_draws_as_today() {
-        // Hashes of what these fixtures drew before the stops existed.
+        // Hashes of what these fixtures drew before the stops existed. The bike lane behind the island's buffer had no
+        // curb drawn then, so it has none here.
         for (name, pieces, len, hash) in [
             ("curb", &CURB[..], 34441usize, 0x1a8c9d11500b41fcu64),
             ("bulb", &BULB[..], 35747, 0x434fdc2713146ae0),
             ("island", &ISLAND[..], 39855, 0x688e9dc7076695c1),
         ] {
-            let m = drawn(&editor(pieces, ZoneEnd::First));
+            let mut e = editor(pieces, ZoneEnd::First);
+            let bikes: Vec<u32> = e.view().segments.iter().filter(|s| KINDS[s.kind].id == "bike").map(|s| s.uid).collect();
+            assert!(bikes.into_iter().all(|uid| e.set_curb(uid, None)));
+            let m = drawn(&e);
             assert_eq!((m.len(), fnv(&m)), (len, hash), "{name}");
         }
     }

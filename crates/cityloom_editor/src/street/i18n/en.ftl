@@ -877,6 +877,9 @@ src-place-section = § { $number }
 src-place-table = table { $number }
 src-place-drawing = standard drawing { $number }
 src-value-speed = { $kmh }{" "}km/h
+src-value-pace = { $length }/s
+src-value-seconds = { $seconds }{" "}s
+src-value-angle = { $degrees }°
 src-date = { $month ->
     [1] January
     [2] February
@@ -897,8 +900,6 @@ src-figure-taper-added-50 = Taper ratio of an added lane, up to 50 km/h
 src-figure-taper-added-60 = Taper ratio of an added lane, up to 60 km/h
 src-figure-taper-added-over = Taper ratio of an added lane, over 60 km/h
 src-figure-taper-bike = Taper ratio of a bike lane
-src-figure-crossing-stage = Longest crossing in one stage
-src-figure-refuge-island = Refuge island width
 src-figure-refuge-road = Narrowest roadway that can have a refuge island
 src-figure-junction-ramp = Ramp of a raised crossing at a junction
 claim-speed = Speed limit goes from { $before } to { $after }.

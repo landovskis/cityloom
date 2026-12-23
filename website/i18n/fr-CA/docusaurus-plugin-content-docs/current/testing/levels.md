@@ -17,6 +17,13 @@ modèle ne contient ni Leptos ni formulation. Une modification renvoie un `bool`
 appelle donc la règle et lit ce qu’elle renvoie. `cargo test shell::vm` exécute un seul module; le nom complet d’un
 test fonctionne aussi.
 
+`crates/cityloom_model/src/street/rules.rs` énonce des règles vraies pour toute rue, comme « un élément que personne n’a
+modifié reste tel qu’il a été lu, de quelque façon que sa rue soit tournée », et essaie chacune sur 256 rues créées
+au hasard avec `proptest`. Les rues sont les mêmes à chaque exécution : une demande de fusion n’échoue donc jamais à cause
+d’une rue dont elle n’est pas responsable. `PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_model rules`
+cherche plus loin. Une règle qui dit seulement que faire une chose deux fois redonne la rue ne suffit pas : une étape
+oubliée la respecte. Il faut dire ce que la faire une seule fois doit donner.
+
 ## Tests des modèles de vue
 
 Un modèle de vue n’atteint le navigateur que par les ports : ses tests s’exécutent donc en natif contre leurs

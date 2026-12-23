@@ -15,6 +15,12 @@ Each model file keeps its tests beside the code, in a `#[cfg(test)] mod tests`: 
 model holds no Leptos and no wording. An edit returns `bool`, and a refusal carries a reason, so a test calls the rule
 and reads what it returns. `cargo test shell::vm` runs one module; a full test name also works.
 
+`crates/cityloom_model/src/street/rules.rs` states rules that hold for every street, such as "a piece nobody edited is
+still as read however its street is turned", and tries each on 256 streets made at random with `proptest`. The streets
+are the same on every run, so a pull request never fails for a street it did not cause.
+`PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_model rules` looks further. A rule that only says that
+doing something twice gives the street back is not enough: a step left out passes it. Say what doing it once must do.
+
 ## View-model tests
 
 A view-model reaches the browser only through the ports, so its tests run natively against fakes of them, in

@@ -322,6 +322,54 @@ pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, Str
     found
 }
 
+/// The values of `separation` that say something physical stands between a bike lane and the traffic. The editor draws
+/// each as a curb with posts, the one thing it has for them, where the lane is right beside the road. Known limit: the wiki's `bump`, `vertical_panel`,
+/// `greenery`, `hedge` and `tree_row` are not read (on no street of Montréal, Toronto or Vancouver in 2026-12).
+const PHYSICAL: [&str; 6] = ["flex_post", "bollard", "kerb", "curb", "jersey_barrier", "planter"];
+
+/// Whether a bike lane's way says that something physical separates its side from the traffic: the first of
+/// `cycleway:<side>:separation`, `cycleway:both:separation` and `cycleway:separation` that it has, or one of them for
+/// the lane's left or right edge. Which of the two faces the traffic is tagged both ways round, so a curb there may be
+/// the sidewalk's and is not counted.
+fn is_separated(side: Option<&'static str>, tags: &BTreeMap<String, String>) -> bool {
+    let keys: Vec<String> = with_side(&["cycleway:{side}:separation", "cycleway:both:separation", "cycleway:separation"], side).collect();
+    let says = |key: &String, a_curb_too: bool| {
+        tags.get(key).is_some_and(|value| value.split(';').map(str::trim).any(|v| PHYSICAL.contains(&v) && (a_curb_too || !matches!(v, "kerb" | "curb"))))
+    };
+    keys.iter().find(|key| tags.contains_key(*key)).is_some_and(|key| says(key, true))
+        || keys.iter().flat_map(|key| [format!("{key}:left"), format!("{key}:right")]).any(|edge| says(&edge, false))
+}
+
+/// For each of `pieces(lanes)`, in order, whether it has the curb its kind starts with. Only a bike lane may have none:
+/// it has one where the road has a curb between it and a road lane (a track), or where the `separation` of its side
+/// names something physical (`is_separated`). `road`, `lanes` and `ways` are as in `piece_sources`. Known limit: a bike
+/// lane in the middle of its road has no side, so a tag of one side is not read for it.
+pub fn bike_curbs(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<bool> {
+    // whether a curb is among the buffers a bike lane has before the next lane, one of the road
+    let behind_a_curb = |beyond: &mut dyn Iterator<Item = &Lane>| {
+        let mut curb = false;
+        for lane in beyond {
+            match lane.kind {
+                LaneKind::Buffer => curb |= lane.buffer_type == Some(BufferType::Curb),
+                LaneKind::Driving | LaneKind::Parking | LaneKind::Bus => return curb,
+                _ => return false,
+            }
+        }
+        false
+    };
+    let tags_of = |way: &ReadWay| ways.binary_search_by_key(&way.id, |w| w.id).ok().map(|i| &ways[i].tags);
+    piece_sources(road, lanes, ways)
+        .iter()
+        .zip(piece_lanes(lanes))
+        .map(|(source, of)| {
+            let Some(bike) = of.into_iter().find(|&i| lanes[i].kind == LaneKind::Bike) else { return true };
+            behind_a_curb(&mut lanes[..bike].iter().rev())
+                || behind_a_curb(&mut lanes[bike + 1..].iter())
+                || source.ways.iter().any(|way| tags_of(way).is_some_and(|tags| is_separated(way_side(source.side, way), tags)))
+        })
+        .collect()
+}
+
 /// Where the importer read a tag of a way otherwise than OpenStreetMap says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Rewrite {
@@ -495,6 +543,111 @@ mod tests {
         bike.tracks = vec![9002, 9001];
         let sources = piece_sources(&road(vec![WayRef::new(1)], vec![]), &[bike], &[way(9001, Some(4))]);
         assert_eq!(sources[0].tracks, [WayRef::with_version(9001, 4), WayRef::new(9002)]);
+    }
+
+    /// Lanes from their letters, all of them way 0's: `D` driving, `P` parking, `U` a bus lane, `B` a bike lane, `T` a track as wide as
+    /// a bike lane may be, `S` a sidewalk, `|` a curb, `:` a painted buffer.
+    fn lanes_of(letters: &str) -> Vec<Lane> {
+        let one = |letter| match letter {
+            'D' => lane(LaneKind::Driving, Direction::Forward, 3.0),
+            'P' => lane(LaneKind::Parking, Direction::Forward, 2.4),
+            'U' => lane(LaneKind::Bus, Direction::Forward, 3.2),
+            'B' => lane(LaneKind::Bike, Direction::Forward, 1.5),
+            'T' => lane(LaneKind::Bike, Direction::Both, 3.0),
+            'S' => lane(LaneKind::Sidewalk, Direction::Both, 1.5),
+            '|' => curb(0.1),
+            ':' => Lane { buffer_type: Some(BufferType::Stripes), ..curb(0.5) },
+            other => panic!("{other} is no lane"),
+        };
+        letters.chars().map(|letter| Lane { ways: vec![0], ..one(letter) }).collect()
+    }
+
+    /// Whether each bike lane among `letters` has a curb, where their way is tagged so and drawn against its road or not.
+    fn bikes_curbed(letters: &str, against: bool, pairs: &[(&str, &str)]) -> Vec<bool> {
+        let lanes = lanes_of(letters);
+        let road = road(vec![WayRef::new(7)], if against { vec![0] } else { Vec::new() });
+        let curbs = bike_curbs(&road, &lanes, &[SourceWay { tags: tags(pairs), ..way(7, None) }]);
+        let bike = crate::catalogue::kind_index("bike").unwrap();
+        pieces(&lanes).iter().zip(curbs).filter(|(piece, _)| piece.kind == bike).map(|(_, curbed)| curbed).collect()
+    }
+
+    #[test]
+    fn a_painted_bike_lane_has_no_curb() {
+        // the curb of the sidewalk beyond is not the bike lane's; nor is there one beside parking
+        for letters in ["DDB|S", "DDPB|S", "DBP|S", "DD:B|S", "DB"] {
+            assert_eq!(bikes_curbed(letters, false, &[]), [false], "{letters}");
+        }
+    }
+
+    #[test]
+    fn a_track_has_the_curb_the_network_has() {
+        // past a painted buffer too, and where the track is as wide as it may be, so that its curb went to the road
+        for letters in ["DD|BS", "SB|DD", "DP|BS", "DU|BS", "DD|:BS", "DD:|BS", "DD|T"] {
+            assert_eq!(bikes_curbed(letters, false, &[]), [true], "{letters}");
+        }
+        // of two side by side, the one beside the road
+        assert_eq!(bikes_curbed("DD|BBS", false, &[]), [true, false]);
+        assert_eq!(bikes_curbed("SBB|DD", false, &[]), [false, true]);
+    }
+
+    #[test]
+    fn something_physical_in_the_separation_tag_is_a_curb() {
+        let curbed = |value| bikes_curbed("DDB", false, &[("cycleway:right:separation", value)]);
+        for value in ["flex_post", "bollard", "kerb", "curb", "jersey_barrier", "planter", "no;flex_post", "kerb; planter"] {
+            assert_eq!(curbed(value), [true], "{value}");
+        }
+        for value in ["no", "buffer", "solid_line", "dashed_line", "parking_lane", ""] {
+            assert_eq!(curbed(value), [false], "{value}");
+        }
+    }
+
+    #[test]
+    fn the_separation_of_a_side_is_that_sides() {
+        let right = [("cycleway:right:separation", "flex_post")];
+        assert_eq!(bikes_curbed("BDDB", false, &right), [false, true]);
+        assert_eq!(bikes_curbed("BDDB", true, &right), [true, false], "a way drawn against its road");
+        for key in ["cycleway:both:separation", "cycleway:separation"] {
+            assert_eq!(bikes_curbed("BDDB", false, &[(key, "bollard")]), [true, true], "{key}");
+            assert_eq!(bikes_curbed("BDDB", false, &[(key, "bollard"), ("cycleway:right:separation", "no")]), [true, false], "{key}");
+        }
+        let both_first = [("cycleway:both:separation", "no"), ("cycleway:separation", "bollard")];
+        assert_eq!(bikes_curbed("BDDB", false, &both_first), [false, false]);
+    }
+
+    #[test]
+    fn an_edge_named_kerb_may_be_the_sidewalks() {
+        let curbed = |key, value| bikes_curbed("DDB", false, &[(key, value)]);
+        for key in ["cycleway:right:separation:right", "cycleway:both:separation:right", "cycleway:separation:left"] {
+            assert_eq!(curbed(key, "kerb"), [false], "{key}");
+            assert_eq!(curbed(key, "curb"), [false], "{key}");
+            assert_eq!(curbed(key, "kerb;flex_post"), [true], "{key}");
+        }
+        assert_eq!(curbed("cycleway:left:separation:right", "flex_post"), [false], "the other side's");
+        // posts on one edge stand there whatever the side as a whole says
+        let both = [("cycleway:right:separation", "no"), ("cycleway:right:separation:left", "flex_post")];
+        assert_eq!(bikes_curbed("DDB", false, &both), [true]);
+    }
+
+    #[test]
+    fn a_bike_lane_in_the_middle_of_its_road_reads_no_tag_of_one_side() {
+        for (key, curbed) in [("cycleway:right:separation", false), ("cycleway:both:separation", true), ("cycleway:separation", true)] {
+            assert_eq!(bikes_curbed("DBD", false, &[(key, "bollard")]), [curbed], "{key}");
+        }
+    }
+
+    #[test]
+    fn one_separated_way_of_a_bike_lanes_several_is_enough_and_one_the_network_lacks_says_nothing() {
+        let mut lanes = lanes_of("DB");
+        lanes[1].ways = vec![0, 1];
+        let road = road(vec![WayRef::new(7), WayRef::new(8)], vec![]);
+        let posts = SourceWay { tags: tags(&[("cycleway:right:separation", "flex_post")]), ..way(8, None) };
+        assert_eq!(bike_curbs(&road, &lanes, &[way(7, None), posts]), [true, true]);
+        assert_eq!(bike_curbs(&road, &lanes, &[way(7, None)]), [true, false]);
+    }
+
+    #[test]
+    fn a_piece_that_is_no_bike_lane_keeps_its_curb() {
+        assert_eq!(bike_curbs(&road(vec![WayRef::new(7)], vec![]), &lanes_of("S|DD|S"), &[]), [true; 4]);
     }
 
     #[test]

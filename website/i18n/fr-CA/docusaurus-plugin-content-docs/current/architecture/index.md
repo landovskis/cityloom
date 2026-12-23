@@ -58,7 +58,8 @@ La garde lit des noms, et non des éléments résolus : un élément qu’une t
 cette tranche. Elle accepte les cycles entre tranches. Son commentaire d’en-tête énumère toutes ses limites. Elle ne
 tient pas non plus deux habitudes plus étroites. `sync::model` n’utilise aucune autre tranche, seulement `shared` et le
 `hub` de sa propre tranche; les magasins et les éditeurs l’utilisent (`Id`, `Kind`, `Change`, `Origin`, `Report`,
-`mark`). Seule la tranche de la rue utilise `standards::model`.
+`mark`). Les tranches de la rue, de la jonction, de la ville et de la carte utilisent
+`standards::model`.
 
 ## Couches dans une tranche
 
