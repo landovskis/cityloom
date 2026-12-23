@@ -60,8 +60,8 @@ Its `Changes` job decides only whether the push deploys; no check waits for it. 
 deployed (`scripts/ci/last_deploy.py`: the newest earlier run whose `Deploy to Railway` succeeded) and diffs the push
 from it with `scripts/ci/ci_changes.py --event push`. The deploy runs only when a file the site is built from changed,
 by the list `DEPLOY_INPUTS` of `ci_changes.py`: the crates (but their tests and guards), `web/`, `deploy/`, `cities/`,
-the manifests, the justfile and the scripts the deploy runs. A merge of CI configuration, or of tests in their own files
-(the specs, `tests.rs`, `crates/*/tests/`), passes every check and skips the deploy. So does a test added inside a
+`regions/`, the manifests, the justfile and the scripts the deploy runs. A merge of CI configuration, or of tests
+in their own files (the specs, `tests.rs`, `crates/*/tests/`), passes every check and skips the deploy. So does a test added inside a
 source file: a changed Rust file counts only when it differs outside its `#[cfg(test)]` items (`outside_tests`, which
 compares the two sides' tokens without whitespace, comments or those items). A file that scanner cannot read with
 confidence (a marked field, argument or match arm, a string that does not end), a new or deleted file, and any other

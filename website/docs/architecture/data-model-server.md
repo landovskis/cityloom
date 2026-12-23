@@ -12,7 +12,7 @@ browser keeps is on [Data model: projects](./data-model-projects.md).
 
 ## The tables
 
-The database has six tables. `areas` refers to no other table and `users` to none; each of the other four refers to
+The database has six tables. Neither `users` nor `areas` refers to another table; each of the other four refers to
 `users`, by the foreign key `user_id references users (id) on delete cascade`.
 
 ```mermaid

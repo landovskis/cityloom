@@ -593,11 +593,13 @@ def unhashed(sources: list[str]) -> list[str]:
         rest = re.sub(uses, "", text)
         paths = [path for tree in re.findall(uses, text) for path in use_paths(tree)]
         paths += [tuple(path.split("::")) for path in re.findall(r"\b(?:crate|super|cityloom_model)::\w+(?:::\w+)*", rest)]
+        # `importer::{self}` imports the module by its name, so `self` goes before the names are looked for.
+        paths = [path[:1] + tuple(name for name in path[1:] if name != "self") for path in paths]
         # A module imported by its name is used through it: `use crate::commands;`, then `commands::now()`.
         for module in [path[1] for path in paths if len(path) == 2 and path[0] in ("crate", "super")]:
             paths += [("crate", module, item) for item in re.findall(rf"(?<![\w:]){module}::(\w+|\*)", rest)]
         for path in paths:
-            root, names = path[0], [name for name in path[1:] if name != "self"]
+            root, names = path[0], path[1:]
             if root == "cityloom_model":
                 model.update(names[:1])
             elif root in ("crate", "super") and names:
@@ -1143,6 +1145,9 @@ class Pipelines(unittest.TestCase):
             ("fn g() { crate::importer::reversed(); }", "importer::reversed"),
             ("use crate::importer::*;", "importer::*"),
             ("use crate::importer as roads;", "importer::as"),
+            ("use crate::importer::{self};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("use crate::importer::{self, OFF_ROAD_HIGHWAYS};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
+            ("use crate::{places, importer::{self}};\nfn g() { importer::blocks::run(); }", "importer::blocks"),
             ("fn g() { commands::source_time(e, o); }", "commands::source_time"),
             ("use crate::commands::now;", "commands::now"),
             ("use cityloom_model::{Road,\n    Network};", "cityloom_model::Network"),

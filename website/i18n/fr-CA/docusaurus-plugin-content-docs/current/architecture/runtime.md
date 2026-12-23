@@ -122,15 +122,14 @@ flowchart LR
   lie le générateur de PDF. `web/report.js` charge `cityloom_report_pdf` la première fois qu’un rapport est demandé, et
   l’éditeur l’atteint par `globalThis.cityloomReportPdf`. `createMapCanvas`, dans `web/mapcanvas.js`, crée la carte
   MapLibre, à partir de la copie que `scripts/build.sh` place dans `web/vendor`.
-- `just deploy` (`scripts/deploy.sh`) exécute `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, puis `scripts/deploy-upload.sh`. La
-  construction refuse de s’exécuter si une ville de `cities/` n’a pas ses tuiles (`web/data/metro/index.json` pour Montréal)
-  ou si les lieux du Québec ne sont pas faits (`data/quebec/places.json` et `data/quebec/cuts/`, par
-  `just places quebec`). Elle exécute `scripts/build.sh`, construit
-  `cityloom_server` pour `x86_64-unknown-linux-musl` et vérifie qu’il ne contient aucun faux fournisseur
-  (`scripts/check-no-fake.sh`). Elle copie ensuite `web/`, `places.json` et `cuts/` sous `places/` (à côté de `web/`, qui
-  est public), le serveur et `deploy/Dockerfile` dans un dossier à part, que le téléversement envoie avec `railway up` au
-  service `cityloom`. La construction ne reçoit pas le jeton de
-  Railway.
+- `just deploy` (`scripts/deploy.sh`) exécute `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, puis
+  `scripts/deploy-upload.sh`. La construction refuse de s’exécuter si une ville de `cities/` n’a pas ses tuiles
+  (`web/data/metro/index.json` pour Montréal) ou si les lieux du Québec ne sont pas faits (`data/quebec/places.json` et
+  `data/quebec/cuts/`, par `just places quebec`). Elle exécute `scripts/build.sh`, construit `cityloom_server` pour
+  `x86_64-unknown-linux-musl` et vérifie qu’il ne contient aucun faux fournisseur (`scripts/check-no-fake.sh`). Elle
+  copie ensuite `web/`, `places.json` et `cuts/` sous `places/` (à côté de `web/`, qui est public), le serveur et
+  `deploy/Dockerfile` dans un dossier à part, que le téléversement envoie avec `railway up` au service `cityloom`. La
+  construction ne reçoit pas le jeton de Railway.
 - Railway refuse un téléversement qui contient les tuiles de trois villes. `scripts/deploy-tiles.sh` les retire d’abord
   du dossier. Le script publie les tuiles de chaque ville dans une image,
   `ghcr.io/landovskis/cityloom-tiles:<dossier>-<hachage>`, où `<hachage>` est calculé à partir des fichiers : des tuiles

@@ -120,11 +120,11 @@ flowchart LR
   from the copy `scripts/build.sh` puts in `web/vendor`.
 - `just deploy` (`scripts/deploy.sh`) runs `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, then `scripts/deploy-upload.sh`. The build
   refuses to run unless every city of `cities/` has its tiles (`web/data/metro/index.json` for Montréal) and Quebec's
-  places are made (`data/quebec/places.json` and `data/quebec/cuts/`, by `just places quebec`). It runs `scripts/build.sh`, builds `cityloom_server` for
-  `x86_64-unknown-linux-musl` and checks it holds no fake provider (`scripts/check-no-fake.sh`). It then copies `web/`,
-  `places.json` and `cuts/` as `places/` (beside `web/`, which is public), the server and `deploy/Dockerfile` into a
-  folder of their own, which the upload sends with `railway up` to the
-  `cityloom` service. The build is not given the Railway token.
+  places are made (`data/quebec/places.json` and `data/quebec/cuts/`, by `just places quebec`). It runs
+  `scripts/build.sh`, builds `cityloom_server` for `x86_64-unknown-linux-musl` and checks it holds no fake provider
+  (`scripts/check-no-fake.sh`). It then copies `web/`, `places.json` and `cuts/` as `places/` (beside `web/`, which is
+  public), the server and `deploy/Dockerfile` into a folder of their own, which the upload sends with `railway up` to
+  the `cityloom` service. The build is not given the Railway token.
 - Railway refuses an upload that holds the tiles of three cities. `scripts/deploy-tiles.sh` takes them out of the folder
   first. It publishes each city's tiles as an image, `ghcr.io/landovskis/cityloom-tiles:<folder>-<hash>`, where `<hash>`
   is made from the files, so tiles that have not changed are not published again. It adds a `COPY --from` line for each

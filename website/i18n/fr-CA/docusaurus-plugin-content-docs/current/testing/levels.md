@@ -52,9 +52,9 @@ ne compile pas.
 
 ## Tests du serveur
 
-Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `areas`, `auth_flow`, `data_mount`, `db`,
-`no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`, `work_api` et
-`work_db`, avec leurs outils dans `tests/support/mod.rs`.
+Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `area_api`, `area_db`, `areas`, `auth_flow`,
+`data_mount`, `db`, `no_plaintext`, `providers`, `rotate`, `share_api`, `share_db`, `static_files`, `unavailable`,
+`work_api` et `work_db`, avec leurs outils dans `tests/support/mod.rs`.
 
 - Un test qui a besoin de la base de données est un `#[sqlx::test]`. Il reçoit une base de données neuve sur le
   Postgres que nomme `DATABASE_URL`. `areas`, `data_mount`, `providers`, `static_files` et `unavailable` n’en ont
@@ -62,15 +62,15 @@ Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `areas`
 - `TestApp` (dans `tests/support/mod.rs`) est le routeur du serveur sur un `PgRepo`, avec des clés de test fixes et
   une horloge fixe. Son `Browser` garde des témoins devant le routeur, et `sign_in` le connecte par le faux
   fournisseur.
-- `api`, `auth_flow`, `providers`, `rotate`, `share_api` et `work_api` exigent la fonctionnalité `test-provider` du
-  serveur. `just test-host` l’active chaque fois que le serveur est testé.
+- `api`, `area_api`, `auth_flow`, `providers`, `rotate`, `share_api` et `work_api` exigent la fonctionnalité
+  `test-provider` du serveur. `just test-host` l’active chaque fois que le serveur est testé.
 
 `just test-host` refuse de s’exécuter sans `DATABASE_URL`, quelles que soient les caisses qu’il teste.
 
 ## Tests de `citymodel_builder` et de `cityloom_model`
 
 `crates/citymodel_builder/tests/` contient les tests de la chaîne (`archive`, `city`, `commands`, `ctrl_c`, `download`,
-`prepare`, `progress` et `tiles`) et ceux de l’importateur, qui forment une seule caisse de tests, `tests/importer/` :
+`places`, `prepare`, `progress`, `replication` et `tiles`) et ceux de l’importateur, qui forment une seule caisse de tests, `tests/importer/` :
 `import.rs`, `real_city.rs`, `clip_agrees.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
 `boulevard.osm` et `split_block.osm`. Les tests de `cityloom_model` sont dans le code (voir
 [Tests unitaires du modèle](#tests-unitaires-du-modèle)). `cityloom_model::IMPORTER_VERSION` augmente chaque fois que
