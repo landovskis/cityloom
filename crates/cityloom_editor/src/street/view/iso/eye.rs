@@ -11,22 +11,12 @@ use crate::shared::catalogue::Side;
 use crate::shared::diagram::render::render;
 use crate::shared::diagram::{Diagram, Layer, LayerKind, Pt, Shape};
 use crate::shared::i18n::I18n;
+use crate::shared::iso::person::{FOCAL_PX, HEIGHT, HORIZON, PERSON_MM, VANISH, WIDTH};
 use crate::street::model::{EyePoint, SEEN_MM, ShownGreen, ShownInstance, ShownStop, Walk, WalkRun};
 
 use super::projection::{EYE_BACK_MM, Eye, Projection, Reach};
 use super::{IsoSvg, Run, Standing, defs, has_ramps, section, taper};
 
-/// The picture's size, in pixels of the drawing.
-const WIDTH: f64 = 800.0;
-const HEIGHT: f64 = 500.0;
-/// A person's eyes above the ground, in millimetres.
-const PERSON_MM: f64 = 1_600.0;
-/// How many pixels a thing as wide as it is far takes: the picture spans 60 degrees across.
-const FOCAL_PX: f64 = WIDTH * 0.866;
-/// Where the horizon lies and where the street vanishes, on the side the person stands, as shares of the height from
-/// the top and of the width from that side.
-const HORIZON: f64 = 0.45;
-const VANISH: f64 = 0.35;
 /// How far ahead of the person the street is drawn from, in millimetres: from what is under the picture's foot.
 const NEAR_MM: f64 = 2_000.0;
 /// How far the ground beside and beyond the street runs, in millimetres.
