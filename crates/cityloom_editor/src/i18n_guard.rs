@@ -236,6 +236,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/junction/model/stops.rs", include_str!("junction/model/stops.rs")),
     ("src/junction/view/frame.rs", include_str!("junction/view/frame.rs")),
     ("src/junction/model/geometry.rs", include_str!("junction/model/geometry.rs")),
+    ("src/junction/model/paths.rs", include_str!("junction/model/paths.rs")),
     ("src/map/vm/camera.rs", include_str!("map/vm/camera.rs")),
     ("src/project/context.rs", include_str!("project/context.rs")),
     ("src/project/migrate.rs", include_str!("project/migrate.rs")),
