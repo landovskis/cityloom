@@ -134,7 +134,7 @@ flowchart LR
   `/api/providers` et `/api/me/storage`; `/api/work` (`GET`, `PUT`, `DELETE`); `/api/share` (`POST`, `GET`,
   `DELETE`); et `/api/area` (`POST`). Toute autre adresse est le site statique. Les scripts, les styles et le WebAssembly sont envoyés sous
   `/v/<build>/`, où `<build>` est un hachage de leur contenu que calcule le serveur.
-- `/api/area` fournit les rues d’un lieu, et n’importe qui peut le demander sans se connecter. Ses protections sont la
+- `/api/area` fournit les rues d’un lieu, et n’importe qui peut les demander sans se connecter. Ses protections sont la
   vérification de l’origine et une limite de débit par adresse (`AREA_RATE_PERIOD_SECS`, 2 par défaut, et
   `AREA_RATE_BURST`, 20 par défaut). Une nouvelle zone est importée du dossier que nomme `CITYLOOM_PLACES`
   (`places.json` et `cuts/`, comme les fabrique `just places`) et conservée dans Postgres; sans la variable, seules les
