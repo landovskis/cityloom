@@ -192,8 +192,8 @@ const ALLOWED: &[Entry] = &[
     },
     Entry {
         by: &["place/mod.rs"],
-        uses: &["project::getting"],
-        why: "A map page whose project's data is gone notes it, so that the home page offers the current streets.",
+        uses: &["project::getting", "project::store::find"],
+        why: "A map page whose project's data is gone notes it, so that the home page offers the current streets; a project that page does not list is not sent there.",
     },
     Entry {
         by: &["sync/local.rs"],

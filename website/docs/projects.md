@@ -107,7 +107,8 @@ The date changes in one case only, and only when you accept it. If the data was 
 project's date were ever fetched, those streets can no longer be had. The row then offers **Use the current streets**;
 until you choose it, the project keeps its date. A project's map that finds this says on screen that the streets of the
 place as they were when the project was made are no longer available. Open **Projects**: the project's row then offers
-**Use the current streets**.
+**Use the current streets**. The map of a shared design opened from a link says only that the streets are no longer
+available: it is not among your projects.
 
 A project in Montréal or in the places its tiles cover, in Toronto or in Vancouver keeps no date: its streets follow
 that city's tiles as they are updated.

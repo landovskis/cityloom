@@ -9,6 +9,7 @@ place-index-not-understood = l’index des tuiles n’a pas été compris ({ $e 
 place-index-no-size = l’index des tuiles n’a pas de taille de tuile
 # Pourquoi le serveur n’a pas donné les rues d’une ville (src/place/loader.rs). `area` est le nom du lieu.
 place-area-gone = Les rues de { $area } telles qu’elles étaient à la création de ce projet ne sont plus disponibles. Ouvrez Projets pour utiliser les rues actuelles.
+place-area-gone-unlisted = Les rues de { $area } telles qu’elles étaient à la création de ce projet ne sont plus disponibles.
 place-area-busy = Les rues de nombreuses villes sont demandées en ce moment. Réessayez dans un instant.
 place-area-too-many = Trop de demandes sont venues de votre connexion. Patientez une minute, puis réessayez.
 place-area-timeout = L’obtention des rues a pris trop de temps. Réessayez.

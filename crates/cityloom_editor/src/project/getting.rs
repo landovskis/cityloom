@@ -626,6 +626,7 @@ mod tests {
         assert!(h.t.areas.calls().is_empty(), "a project from another device is not fetched here");
         let problem = map_page_of(&h, "p9", gone()).unwrap_err();
         assert_eq!(problem.next, Next::UseCurrent(NEWER.to_string()));
+        assert_eq!(problem.said.key, "place-area-gone", "the home page lists it, so the map sends there");
         assert_eq!(list_of(&h.t.storage), ["p9"]);
         let h = again(h);
         assert_eq!(h.t.areas.calls(), asked(DATE));
@@ -644,11 +645,21 @@ mod tests {
     }
 
     #[test]
-    fn a_shared_design_s_copy_whose_data_is_gone_leaves_no_id_behind() {
+    fn a_shared_design_s_copy_whose_data_is_gone_leaves_no_id_behind_and_is_not_sent_to_projects() {
         let h = home();
         let copy = crate::project::copies::keep(&h.t.ports.storage, "tok", "Shared", &rimouski_area().to_query(), &[]).unwrap();
-        assert_eq!(map_page_of(&h, &copy, gone()).unwrap_err().next, Next::UseCurrent(NEWER.to_string()));
+        let problem = map_page_of(&h, &copy, gone()).unwrap_err();
+        assert_eq!(problem.next, Next::UseCurrent(NEWER.to_string()));
         assert_eq!(h.t.storage.recall(GETTING_KEY), None);
+        // Projects does not list the copy, so there is nothing to do there: the message says only what is so.
+        for (locale, said) in [
+            (Locale::En, "The streets of Rimouski as they were when this project was made are no longer available."),
+            (Locale::FrCa, "Les rues de Rimouski telles qu’elles étaient à la création de ce projet ne sont plus disponibles."),
+        ] {
+            let words = say_now(&crate::i18n_for(locale), Units::Metres, &problem.said);
+            assert_eq!(words.replace(['\u{2068}', '\u{2069}'], ""), said);
+        }
+        assert_eq!(crate::place::why_no_roads(), Some(problem.said), "the map says the same");
     }
 
     #[test]
@@ -662,8 +673,11 @@ mod tests {
         let h = with_a_pulled_project();
         let root = h.t.ports.clone();
         CityStore::choose(&*root.storage, &rimouski_area());
-        crate::place::load_for_page(root, |_| ());
+        let told = Rc::new(RefCell::new(None));
+        let said = told.clone();
+        crate::place::load_for_page(root, move |r| *said.borrow_mut() = r.err().map(|problem| problem.said.key));
         assert!(h.t.areas.answer(gone()));
         assert_eq!(h.t.storage.recall(GETTING_KEY), None);
+        assert_eq!(*told.borrow(), Some("place-area-gone-unlisted".into()));
     }
 }

@@ -171,15 +171,17 @@ thread_local! {
 
 /// Gets the roads of the area of the page whose ports these are (`Loader::load`). A project whose data is gone is
 /// noted (`project::getting`), so that the home page, where the current streets are offered, offers them, though the
-/// project was made on another device.
+/// project was made on another device. A project the home page does not list (a shared design's copy) is offered
+/// nothing there, and is told only that the data is gone.
 pub fn load_for_page(ports: Ports, done: impl FnOnce(Result<(), Problem>) + 'static) {
     let storage = ports.storage.clone();
     let store = CityStore::current(storage.clone());
-    Loader::new(ports).load(&store, move |result| {
-        if let Err(Problem { next: Next::UseCurrent(_), .. }) = &result
-            && let Some(project) = storage.project()
-        {
-            crate::project::getting::add(&*storage, &project);
+    Loader::new(ports).load(&store, move |mut result| {
+        if let Err(Problem { next: Next::UseCurrent(_), said }) = &mut result {
+            match storage.project().filter(|id| crate::project::store::find(&*storage, id).is_some()) {
+                Some(project) => crate::project::getting::add(&*storage, &project),
+                None => said.key = "place-area-gone-unlisted",
+            }
         }
         WHY_NO_ROADS.set(result.as_ref().err().map(|problem| problem.said.clone()));
         done(result);

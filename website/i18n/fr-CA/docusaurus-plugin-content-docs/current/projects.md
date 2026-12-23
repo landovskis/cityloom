@@ -114,7 +114,8 @@ La date ne change que dans un cas, et seulement quand vous l’acceptez. Si les 
 rues de la date du projet aient jamais été obtenues, ces rues ne peuvent plus l’être. La ligne propose alors **Utiliser
 les rues actuelles**; tant que vous ne le choisissez pas, le projet garde sa date. La carte d’un projet qui le constate
 dit à l’écran que les rues du lieu telles qu’elles étaient à la création du projet ne sont plus disponibles. Ouvrez
-**Projets** : la ligne du projet propose alors **Utiliser les rues actuelles**.
+**Projets** : la ligne du projet propose alors **Utiliser les rues actuelles**. La carte d’un aménagement partagé ouvert
+à partir d’un lien dit seulement que les rues ne sont plus disponibles : il ne figure pas parmi vos projets.
 
 Un projet à Montréal ou dans les lieux que couvrent ses tuiles, à Toronto ou à Vancouver ne garde aucune date : ses rues
 suivent les tuiles de cette ville à mesure qu’elles sont mises à jour.

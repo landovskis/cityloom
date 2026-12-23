@@ -9,6 +9,7 @@ place-index-not-understood = the tile index was not understood ({ $e })
 place-index-no-size = the tile index has no tile size
 # Why the server did not give the streets of a town (src/place/loader.rs). `area` is the place's name.
 place-area-gone = The streets of { $area } as they were when this project was made are no longer available. Open Projects to use the current ones.
+place-area-gone-unlisted = The streets of { $area } as they were when this project was made are no longer available.
 place-area-busy = Many towns are being fetched right now. Try again in a moment.
 place-area-too-many = Too many requests came from your connection. Wait a minute and try again.
 place-area-timeout = Getting the streets took too long. Try again.
