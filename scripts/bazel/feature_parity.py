@@ -9,8 +9,9 @@ Exit 1 on a difference.
 
 `web` must match exactly, for wasm32. `server` is compared on this machine's triple, where one difference passes: Bazel
 compiles a crate once, while Cargo compiles a build-time copy apart, so Bazel may add a feature that Cargo gives that
-copy, and a crate nothing uses, though not one that Cargo compiles for tests alone. (Such a crate is an optional
-dependency that only a weak feature, `dep?/serde`, names: Cargo lists it and does not compile it, crate_universe does.)
+copy, and a crate nothing uses, though not one that Cargo compiles for tests alone. (A crate nothing uses is an
+optional dependency that only a weak feature, `dep?/serde`, names: Cargo lists it and does not compile it,
+crate_universe does.)
 
 Standard library only; scripts/include/tests/test_bazel.py tests it.
 """
@@ -39,7 +40,8 @@ SHIPPED = {
         "packages": ["cityloom_editor", "cityloom_report_pdf"],
     },
     "server": {
-        "targets": ["//crates/cityloom_server:server"],
+        # The binary that is deployed, and its library.
+        "targets": ["//crates/cityloom_server:server", "//crates/cityloom_server:cityloom_server_release"],
         "platform": None,  # this machine's
         "packages": ["cityloom_server"],
     },
@@ -114,14 +116,23 @@ def named(key: tuple[str, str]) -> str:
     return " ".join(part for part in key if part)
 
 
-def allowances(bazel: Crates, cargo: Crates) -> list[str]:
-    """What Bazel compiles beyond Cargo: the crates and the features."""
-    found = []
+def allowances(bazel: Crates, cargo: Crates, build_copies: Crates) -> list[str]:
+    """What Bazel compiles beyond Cargo, once problems() has found nothing wrong, each kind under its own heading."""
+    features = []
+    unused = []
     for key in sorted(bazel):
-        if key not in cargo:
-            found.append(f"{named(key)}: only Bazel compiles it")
-        elif extra := bazel[key] - cargo[key]:
-            found.append(f"{named(key)}: Bazel adds {', '.join(sorted(extra))}")
+        extra = bazel[key] - cargo.get(key, set())
+        if key not in cargo and key not in build_copies:
+            unused.append(named(key))
+        elif key not in cargo:
+            features.append(f"{named(key)}: only Bazel compiles it for what ships")
+        elif extra:
+            features.append(f"{named(key)}: Bazel adds {', '.join(sorted(extra))}")
+    found = []
+    if features:
+        found += ["Allowed, for Cargo's build-time copies:", *features]
+    if unused:
+        found += ["Allowed, crates that nothing in Cargo's build uses:", *unused]
     return found
 
 
@@ -183,8 +194,8 @@ def main() -> int:
     if found:
         print("\n".join(found))
         return 1
-    if build_copies is not None and (passed := allowances(bazel, cargo)):
-        print("\n".join(["Allowed, for Cargo's build-time copies:", *passed]))
+    if build_copies is not None and (passed := allowances(bazel, cargo, build_copies)):
+        print("\n".join(passed))
         print(f"{len(cargo)} crates, no other difference")
         return 0
     print(f"{len(cargo)} crates, no difference")

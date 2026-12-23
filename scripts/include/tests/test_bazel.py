@@ -168,6 +168,25 @@ def rustc(
     }
 
 
+class ImporterFeatures(unittest.TestCase):
+    def test_the_command_lines_features_are_what_cargos_default_turns_on(self) -> None:
+        build = ast.parse((ROOT / "crates/citymodel_builder/BUILD.bazel").read_text(encoding="utf-8"))
+        written = [
+            ast.literal_eval(node.value)
+            for node in build.body
+            if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "_COMMAND_LINE"
+        ]
+        manifest = (ROOT / "crates/citymodel_builder/Cargo.toml").read_text(encoding="utf-8")
+        features = tomllib.loads(manifest)["features"]
+        turned_on, waiting = set(), ["default"]
+        while waiting:
+            name = waiting.pop()
+            if name in features and name not in turned_on:  # `dep:` and `crate/feature` are not its own
+                turned_on.add(name)
+                waiting += features[name]
+        self.assertEqual(written, [sorted(turned_on)])
+
+
 class Versions(unittest.TestCase):
     def test_the_rust_release_is_the_toolchains(self) -> None:
         toolchain = tomllib.loads((ROOT / "rust-toolchain.toml").read_text(encoding="utf-8"))
@@ -180,13 +199,12 @@ class Versions(unittest.TestCase):
 
 
 class Compiled(unittest.TestCase):
-    def split_and_compiled(self, *actions: dict) -> tuple[list, dict]:
+    def split_and_compiled(self, *actions: dict) -> tuple[dict, list]:
         aquery = {"targets": [SERDE_TARGET, MODEL_TARGET, EXECUTOR_TARGET], "actions": list(actions)}
-        found, split = parity.compiled(aquery, "wasm32-unknown-unknown")
-        return split, found
+        return parity.compiled(aquery, "wasm32-unknown-unknown")
 
     def compiled(self, *actions: dict) -> dict:
-        split, found = self.split_and_compiled(*actions)
+        found, split = self.split_and_compiled(*actions)
         self.assertEqual(split, [])
         return found
 
@@ -198,7 +216,7 @@ class Compiled(unittest.TestCase):
         self.assertEqual(self.compiled(rustc(1, "serde", "1.0.229")), {("serde", "1.0.229"): set()})
 
     def test_two_compiles_of_one_crate_with_different_features_are_a_problem(self) -> None:
-        split, _ = self.split_and_compiled(
+        _, split = self.split_and_compiled(
             rustc(1, "serde", "1.0.229", "std"),
             rustc(1, "serde", "1.0.229", "rc", "std"),
             rustc(1, "serde", "1.0.229", "std"),
@@ -290,11 +308,27 @@ class Problems(unittest.TestCase):
 
     def test_what_build_copies_let_pass_is_listed(self) -> None:
         bazel = {("serde", "1.0.229"): {"std", "rc"}, ("libc", "0.2.0"): set()}
-        self.assertEqual(parity.problems(bazel, CARGO, {("serde", "1.0.229"): {"rc"}}), [])
+        build = {("serde", "1.0.229"): {"rc"}}
+        self.assertEqual(parity.problems(bazel, CARGO, build), [])
         self.assertEqual(
-            parity.allowances(bazel, CARGO),
-            ["libc 0.2.0: only Bazel compiles it", "serde 1.0.229: Bazel adds rc"],
+            parity.allowances(bazel, CARGO, build),
+            [
+                "Allowed, for Cargo's build-time copies:",
+                "serde 1.0.229: Bazel adds rc",
+                "Allowed, crates that nothing in Cargo's build uses:",
+                "libc 0.2.0",
+            ],
         )
+
+    def test_a_crate_cargo_compiles_for_the_build_alone_is_not_listed_as_unused(self) -> None:
+        bazel = {**CARGO, ("libc", "0.2.0"): set()}
+        self.assertEqual(
+            parity.allowances(bazel, CARGO, {("libc", "0.2.0"): set()}),
+            ["Allowed, for Cargo's build-time copies:", "libc 0.2.0: only Bazel compiles it for what ships"],
+        )
+
+    def test_no_allowance_has_no_heading(self) -> None:
+        self.assertEqual(parity.allowances(dict(CARGO), CARGO, {}), [])
 
     def test_a_crate_only_bazel_compiles_is_a_problem_when_cargo_has_it_for_tests_alone(self) -> None:
         bazel = {**CARGO, ("tempfile", "3.27.0"): set(), ("libc", "0.2.0"): set(), ("rstar", "0.8.0"): set()}
