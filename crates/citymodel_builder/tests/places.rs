@@ -38,9 +38,14 @@ fn place(id: i64, name: &str, kind: &str, lat: f64, lon: f64) -> String {
     node(id, lat, lon, &[("name", name), ("place", kind)])
 }
 
-/// A short street at a position: two nodes and the way `id` between them.
+/// A short way at a position: two nodes and the way `id` between them.
+fn short_way(id: i64, lat: f64, lon: f64, with: &[(&str, &str)]) -> String {
+    node(id * 10, lat, lon, &[]) + &node(id * 10 + 1, lat + 0.001, lon, &[]) + &way(id, &[id * 10, id * 10 + 1], with)
+}
+
+/// A short named street at a position.
 fn street(id: i64, lat: f64, lon: f64) -> String {
-    node(id * 10, lat, lon, &[]) + &node(id * 10 + 1, lat + 0.001, lon, &[]) + &way(id, &[id * 10, id * 10 + 1], &[("highway", "residential")])
+    short_way(id, lat, lon, &[("highway", "residential"), ("name", "Rue A")])
 }
 
 fn make(dir: &Path, roads: &str, settlements: &str, grids: &[(String, Grid)]) -> Places {
@@ -209,6 +214,25 @@ fn a_place_without_a_name_or_a_road_is_not_listed() {
 }
 
 #[test]
+fn a_place_with_only_unnamed_streets_is_not_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    // the importer makes a road only of a way with a name that is not blank
+    let roads = street(1, 48.45, -68.52)
+        + &short_way(2, 48.55, -68.52, &[("highway", "residential")])
+        + &short_way(3, 48.60, -68.52, &[("highway", "residential"), ("name", "  ")])
+        // a name on a way that is no road does not count
+        + &short_way(4, 48.65, -68.52, &[("highway", "residential")])
+        + &short_way(5, 48.65, -68.52, &[("highway", "path"), ("name", "Sentier")]);
+    let settlements = place(100, "Ville", "town", 48.45, -68.52)
+        + &place(101, "Sans nom", "village", 48.55, -68.52)
+        + &place(102, "Blanc", "village", 48.60, -68.52)
+        + &place(103, "Sentier", "village", 48.65, -68.52);
+    let got = make(dir.path(), &roads, &settlements, &[]);
+    assert_eq!(near(&got), [("Ville", None)]);
+    assert_eq!(cuts(dir.path()), ["48.4500,-68.5200.osm.gz"]);
+}
+
+#[test]
 fn two_places_at_one_position_share_a_cut() {
     let dir = tempfile::tempdir().unwrap();
     let settlements = place(100, "Ville", "town", 48.45001, -68.52) + &place(101, "Quartier", "quarter", 48.45, -68.52001);
@@ -367,6 +391,20 @@ fn an_extract_with_no_replication_time_is_an_error() {
     assert!(error.to_string().contains("has no replication time"), "{error}");
     assert_eq!(calls(repository.dir.path(), "osmium").len(), 1, "nothing is made of an extract of no known date");
     assert!(!repository.dir.path().join("data/testland").exists());
+}
+
+#[test]
+fn an_osmium_that_cannot_tell_the_date_is_not_an_extract_without_one() {
+    let repository = Repository::new();
+    let error = repository.run("echo 'PBF error: not a file' >&2; exit 1").unwrap_err().to_string();
+    assert!(error.contains("PBF error: not a file") && !error.contains("replication time"), "{error}");
+
+    let mut job = region::job(repository.dir.path(), "testland", None, false).unwrap();
+    job.osmium = repository.path("no-such-osmium");
+    let (progress, _) = quiet_progress(region::steps(&job), repository.dir.path());
+    let error = region::run_job(&progress, &job).unwrap_err().to_string();
+    progress.close();
+    assert!(error.contains("cannot run") && error.contains("no-such-osmium"), "{error}");
 }
 
 #[test]

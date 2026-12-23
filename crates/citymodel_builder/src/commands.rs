@@ -118,11 +118,21 @@ pub fn parse_timestamp(text: &str) -> Option<i64> {
 
 /// The extract's replication time, asked of osmium; 0 when it cannot be had.
 pub fn source_time(extract: &Path, osmium: &str) -> i64 {
-    let output = Process::new(osmium).args(["fileinfo", "-g", "header.option.osmosis_replication_timestamp"]).arg(extract).output();
-    match output {
-        Ok(out) if out.status.success() => parse_timestamp(&String::from_utf8_lossy(&out.stdout)).unwrap_or(0),
-        _ => 0,
+    replication_time(extract, osmium).ok().flatten().unwrap_or(0)
+}
+
+/// The same, telling an extract with no time (None) from an osmium that cannot be asked, which is the error.
+pub(crate) fn replication_time(extract: &Path, osmium: &str) -> Result<Option<i64>, String> {
+    let output = Process::new(osmium)
+        .args(["fileinfo", "-g", "header.option.osmosis_replication_timestamp"])
+        .arg(extract)
+        .output()
+        .map_err(|e| format!("cannot run {osmium}: {e}"))?;
+    if !output.status.success() {
+        let said = String::from_utf8_lossy(&output.stderr);
+        return Err(format!("{osmium} cannot read {} ({}): {}", extract.display(), output.status, said.trim()));
     }
+    Ok(parse_timestamp(&String::from_utf8_lossy(&output.stdout)))
 }
 
 pub fn pack_steps(out: &Path) -> Vec<Spec> {

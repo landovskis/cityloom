@@ -8,12 +8,13 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 
-use cityloom_model::Frame;
+use cityloom_model::{Frame, Road};
 use flate2::Compression;
 use flate2::write::GzEncoder;
 use osm_reader::Element;
 use serde::{Deserialize, Serialize};
 
+use crate::importer::OFF_ROAD_HIGHWAYS;
 use crate::metro_index::Grid;
 
 /// How far an area reaches either way of its centre, in metres: the editor's `place::area::HALF_M`.
@@ -22,8 +23,6 @@ pub const HALF_M: f64 = 400.0;
 pub const MARGIN_M: f64 = 500.0;
 /// The values of `place=` that are listed.
 pub const KINDS: [&str; 8] = ["city", "town", "village", "hamlet", "suburb", "neighbourhood", "quarter", "municipality"];
-/// The `highway=` values that are no road: the importer keeps them out of the network.
-const OFF_STREET: [&str; 3] = ["cycleway", "path", "footway"];
 /// The side of a cell of the index of the cuts' boxes, in degrees.
 const CELL: f64 = 0.05;
 /// Ten-thousandths in a degree.
@@ -190,8 +189,10 @@ fn ways_near(roads: &Roads, positions: &BTreeSet<(i32, i32)>) -> HashMap<Positio
     boxes.into_iter().map(|(at, _)| at).zip(near).collect()
 }
 
+/// Whether the importer makes a road of the way: a `highway` that is a street, with a name.
 fn is_road(way: &Way) -> bool {
-    way.tags.iter().any(|(key, value)| key == "highway" && !OFF_STREET.contains(&value.as_str()))
+    let tag = |wanted: &str| way.tags.iter().find(|(key, _)| key == wanted).map(|(_, value)| value.as_str());
+    tag("highway").is_some_and(|highway| !OFF_ROAD_HIGHWAYS.contains(&highway)) && Road::is_name(tag("name"))
 }
 
 /// The name of the pre-built city whose grid holds `at`.
@@ -284,8 +285,8 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Writes `out/places.json` and `out/cuts/` from `roads` (the region's roads, OSM XML or PBF) and `places` (its place
-/// nodes, the same); `out` is a new or empty folder. A place is listed when it has a name and a road reaches the box
-/// of its cut; one in a city of `grids` names that city and has no cut. It is an error for no place to be listed.
+/// nodes, the same); `out` is a new or empty folder. A place is listed when it has a name and a named street reaches
+/// the box of its cut; one in a city of `grids` names that city and has no cut. It is an error for no place to be listed.
 pub fn make(roads: &[u8], places: &[u8], data: &str, grids: &[(String, Grid)], out: &Path) -> Result<Places, String> {
     let settlements = read_settlements(places)?;
     let roads = read_roads(roads)?;

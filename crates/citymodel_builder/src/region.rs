@@ -109,15 +109,23 @@ fn remove(folder: &Path) -> std::io::Result<()> {
     if folder.exists() { fs::remove_dir_all(folder) } else { Ok(()) }
 }
 
-/// Puts the folder `new` in `out`'s place.
+/// Puts the folder `new` in `out`'s place; on an error `out` is as it was.
 fn replace(new: &Path, out: &Path) -> std::io::Result<()> {
     let old = out.with_extension("old");
-    if out.exists() {
+    let kept = out.exists();
+    if kept {
         remove(&old)?;
         fs::rename(out, &old)?;
     }
-    fs::rename(new, out)?;
-    remove(&old)
+    if let Err(error) = fs::rename(new, out) {
+        if kept {
+            fs::rename(&old, out)?;
+        }
+        return Err(error);
+    }
+    // the new folder is in place, so the run has not failed; the next one removes what is left
+    let _ = remove(&old);
+    Ok(())
 }
 
 fn read(path: &Path) -> Result<Vec<u8>, StepError> {
@@ -130,10 +138,8 @@ pub fn run_job(p: &Progress, job: &PlacesJob) -> Result<(), StepError> {
     // the date is the original extract's: the files osmium filters from it carry none
     let data = p.step("extract", |ctx| {
         get_extract(ctx, &job.extract, job.refresh, &job.region.extract_url)?;
-        let time = commands::source_time(&job.extract, osmium);
-        if time == 0 {
-            return Err(StepError::new([format!("{} has no replication time, which dates the places", job.extract.display())]));
-        }
+        let time = commands::replication_time(&job.extract, osmium).map_err(|e| StepError::new([e]))?;
+        let time = time.ok_or_else(|| StepError::new([format!("{} has no replication time, which dates the places", job.extract.display())]))?;
         fs::create_dir_all(&job.work)?;
         Ok(day(time))
     })?;
@@ -179,6 +185,38 @@ pub fn run(region: &str, extract: Option<PathBuf>, refresh: bool) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A folder of places with one file in it.
+    fn folder(at: &Path, file: &str) {
+        fs::create_dir_all(at).unwrap();
+        fs::write(at.join(file), "x").unwrap();
+    }
+
+    #[test]
+    fn the_last_folder_is_put_back_when_the_new_one_cannot_take_its_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("testland");
+        folder(&out, "old");
+        // there is no new folder to rename
+        assert!(replace(&dir.path().join("testland.partial"), &out).is_err());
+        assert!(out.join("old").is_file());
+        assert!(!dir.path().join("testland.old").exists());
+    }
+
+    #[test]
+    fn an_old_folder_that_cannot_be_removed_does_not_fail_the_run() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let (new, out) = (dir.path().join("testland.partial"), dir.path().join("testland"));
+        folder(&new, "new");
+        folder(&out.join("locked"), "old");
+        let mode = |at: &Path, mode| fs::set_permissions(at, fs::Permissions::from_mode(mode)).unwrap();
+        mode(&out.join("locked"), 0o500);
+        let replaced = replace(&new, &out);
+        mode(&dir.path().join("testland.old/locked"), 0o700);
+        replaced.unwrap();
+        assert!(out.join("new").is_file());
+    }
 
     #[test]
     fn a_time_is_written_as_its_day() {
