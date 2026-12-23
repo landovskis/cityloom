@@ -11,14 +11,17 @@ Not for the software factory's pull requests: `factory-evidence` and `factory-ac
 
 ## 1. Run the tests
 
+Commit, and merge `origin/main` first if it moved: `main` takes only a branch that is up to date.
+
 ```sh
 just test            # needs DATABASE_URL: `just db` prints it
 just format-check
 just test-scripts    # when scripts/, .claude/, website/ or the issue system changed
+just docs-build      # when website/ changed (`just setup-docs` once)
 just verify          # the browser tests the change needs, in all three tiers; `--list` says which
 ```
 
-Run `just verify` as it is. Its list comes from the files changed, by CI's own rules, and a test often breaks on a page the change does not name: a button added to the junction's tools broke `editors.spec.ts`. It counts uncommitted files, takes a free port and makes its own database. The full list takes minutes, so run it in the background. After a fix, run the failed spec alone (`just e2e tests/<name>.spec.ts`), then `just verify` once more on the final code.
+Run `just verify` as it is. Its list comes from the files changed, by CI's own rules, and a test often breaks on a page the change does not name: a button added to the junction's tools broke `editors.spec.ts`. It counts uncommitted files, takes a free port and makes its own database. A branch cut from another one is compared with it: `just verify --base <branch>`. The full list takes minutes, so run it in the background. After a fix, run the failed spec alone (`just e2e tests/<name>.spec.ts`), then `just verify` once more on the final code.
 
 When it says no browser test covers the change, go on to step 2 if the change can be seen in the app at all.
 
@@ -26,7 +29,14 @@ When it says no browser test covers the change, go on to step 2 if the change ca
 
 Do in a real browser what the person the change is for would do, from the page they start on. A passing spec, or a screenshot of a page that loaded, is not this step.
 
-- Real streets: a worktree has no city data. Link the main checkout's: `mkdir -p web/data && ln -sn <main checkout>/web/data/metro web/data/metro`. Then `E2E_PORT=<free port> just serve`, after `just build`.
+- Start the app on real streets. A worktree has no city data, so link the main checkout's (the first line of `git worktree list`; `web/data` is ignored by git):
+
+  ```sh
+  mkdir -p web/data && ln -sn <main checkout>/web/data/metro web/data/metro
+  just build
+  E2E_PORT=<free port> just serve
+  ```
+
 - Try one case likely to break: an empty project, a read-only link, undo, a reload, a phone's width.
 - When wording changed, switch to French and look again.
 - After a rebuild, reload past the cache (`CLAUDE.md`, "Real-browser checks").
@@ -46,10 +56,10 @@ In the pull request's body, from output you have seen, never in advance:
 ```markdown
 ## Proof
 
-- `just verify`: ui (every spec), integration, e2e passed at <commit>.
+- `just verify`: ui (every spec), integration, e2e passed at <commit>. <a test that failed, and why>
 - `just test`, `just format-check`: passed.
 - Used it: <what was done, on which page, and what was seen>. <screenshot, for a visual change>
 - Not checked: <what, and why>.
 ```
 
-All four lines are always there. A step that was skipped goes under "Not checked", with the reason. If the code changed after a run, run it again or give the commit that was tested.
+All four lines are always there; one whose step did not run says "not run". A step that was skipped goes under "Not checked", with the reason. A user who wants the pull request opened first gets it with those lines, not with claims. If the code changed after a run, run it again or give the commit that was tested.
