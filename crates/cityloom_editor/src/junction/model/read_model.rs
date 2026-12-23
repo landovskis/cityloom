@@ -9,6 +9,7 @@ use crate::junction::model::beyond;
 use crate::junction::model::geometry::{
     P, add, arc, at, cross, dir, dist, fillet_setback, gap, l, m, meet, on_circle, poly, polylines_cross, quad, ring_arc, sample_quad, scale, strip, sub, z,
 };
+use crate::junction::model::paths::JunctionPaths;
 use crate::junction::model::plans::{self, DEFAULT_PLAN, DayType};
 use crate::junction::model::{
     ALL_WAY_STOP, APPROACH_DEFAULT_MM, APPROACHES, ARM_LENGTH_MM, Arm, BUS_LANE_MM, BikeBoxBlocker, CONTROLS, FILTER_CODE, GATE_SIGNAL, GATE_YIELD,
@@ -691,6 +692,12 @@ pub struct MoveView {
     pub indirect: bool,
     pub lane: bool,
     pub path: Vec<Value>,
+    /// The index, in the street's entering lanes from the driver's left, of the lane `serving_lane` picks; None when no lane serves the turn.
+    #[serde(skip)]
+    pub entry_lane: Option<usize>,
+    /// On a turbo, some lane's walk of the ring reaches the street; true everywhere else.
+    #[serde(skip)]
+    pub reached: bool,
 }
 
 #[derive(Serialize)]
@@ -1535,6 +1542,9 @@ pub struct JView {
     pub corners: Vec<CornerView>,
     pub movements: Vec<MoveView>,
     pub conflicts: Conflicts,
+    /// The measured paths people and vehicles follow, and where they meet.
+    #[serde(skip)]
+    pub paths: JunctionPaths,
     pub checks: Vec<Check>,
     /// The signal's cycle and phases, when the junction is run by a signal: the plan shown's (`plans.viewing`).
     pub signal: Option<SignalView>,
@@ -2171,7 +2181,7 @@ impl Junction {
                 } else {
                     movement_path(la.bearing, pe, lb.bearing, px, rad, side, a.bearing, b.bearing)
                 };
-                movements.push(MoveView { from: a.uid, to: b.uid, class, allowed, blocked, indirect, lane, path });
+                movements.push(MoveView { from: a.uid, to: b.uid, class, allowed, blocked, indirect, lane, path, entry_lane: None, reached: true });
             }
         }
         for (a, arm) in arms.iter_mut().zip(&s.arms) {
@@ -2269,6 +2279,7 @@ impl Junction {
             corners,
             movements,
             conflicts,
+            paths: JunctionPaths::default(),
             checks,
             signal,
             plans,

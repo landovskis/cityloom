@@ -125,6 +125,11 @@ pub fn polylines_cross(a: &[P], b: &[P]) -> bool {
     a.windows(2).any(|x| b.windows(2).any(|y| seg(x[0], x[1], y[0], y[1])))
 }
 
+/// Every crossing of two open polylines, as the distances along `a` and along `b` to it, found as `polylines_cross` finds one.
+pub fn polyline_crossings(_a: &[P], _b: &[P]) -> Vec<(f64, f64)> {
+    todo!()
+}
+
 /// Samples a quadratic Bezier.
 pub fn sample_quad(a: P, c: P, b: P, n: usize) -> Vec<P> {
     (0..=n)
@@ -177,6 +182,22 @@ mod tests {
 
     fn near(a: f64, b: f64) -> bool {
         (a - b).abs() < 1e-6
+    }
+
+    #[test]
+    fn polyline_crossings_give_the_distance_along_each_polyline() {
+        let a = [(0.0, 0.0), (10.0, 0.0)];
+        let found = polyline_crossings(&a, &[(4.0, -5.0), (4.0, 5.0)]);
+        assert_eq!(found.len(), 1);
+        assert!(near(found[0].0, 4.0) && near(found[0].1, 5.0), "{found:?}");
+        // A zigzag over `a`: down through it at x = 2 (1 along b), back up through it at x = 8 (2 + 6 + 1 = 9 along b).
+        let zigzag = [(2.0, -1.0), (2.0, 1.0), (8.0, 1.0), (8.0, -1.0)];
+        let found = polyline_crossings(&a, &zigzag);
+        assert_eq!(found.len(), 2, "{found:?}");
+        assert!(found.iter().any(|&(x, y)| near(x, 2.0) && near(y, 1.0)), "{found:?}");
+        assert!(found.iter().any(|&(x, y)| near(x, 8.0) && near(y, 9.0)), "{found:?}");
+        assert!(polylines_cross(&a, &zigzag));
+        assert!(polyline_crossings(&[(0.0, 0.0), (1.0, 0.0)], &[(0.0, 1.0), (1.0, 1.0)]).is_empty(), "parallel lines never cross");
     }
 
     #[test]
