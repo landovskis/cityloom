@@ -145,7 +145,8 @@ impl OfflineVm {
             }),
         )));
         self.wanted(Box::new(move |vm, wanted| {
-            if vm.tries.get() != this {
+            // an index that arrives after the try was given up starts no keep
+            if vm.tries.get() != this || !vm.state.get_untracked().making {
                 return;
             }
             let Some(wanted) = wanted else {

@@ -3064,3 +3064,14 @@ fn an_answer_to_a_keep_given_up_on_is_dropped_once_another_has_begun() {
     t.offline.answer_keep(Err("404"));
     assert!(vm.offline().making() && !vm.offline().failed());
 }
+
+#[test]
+fn a_tile_index_that_arrives_after_giving_up_starts_no_keep() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    t.scheduler.advance(60_000);
+    answer_index(&fetcher);
+    assert!(t.offline.asked().is_empty());
+    assert!(vm.offline().failed() && !vm.offline().making());
+}

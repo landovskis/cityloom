@@ -55,8 +55,9 @@ async function keep({ build, files }) {
   if (!page.ok || !(await page.text()).includes(`v/${build}/`)) throw new Error("the site has a newer build");
   const cache = await caches.open(name);
   try {
-    // Revalidated, or a tile index the HTTP cache still holds could be stored beside newer tiles.
-    const requests = files.map((file) => new Request(file, { cache: "no-cache" }));
+    // The unversioned files are revalidated, or a tile index the HTTP cache still holds could be stored beside newer
+    // tiles. An address under v/<build>/ never changes what it answers.
+    const requests = files.map((file) => new Request(file, file.startsWith("v/") ? {} : { cache: "no-cache" }));
     for (let from = 0; from < requests.length; from += CHUNK) await cache.addAll(requests.slice(from, from + CHUNK));
     await cache.put(RECORD, new Response(JSON.stringify({ at: Date.now() })));
   } catch (error) {
