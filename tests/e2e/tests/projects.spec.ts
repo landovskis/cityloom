@@ -590,6 +590,53 @@ test.describe("a project in any town", () => {
     await context.close();
   });
 
+  test("a row notices the streets another tab got", async ({ page, context, errors }) => {
+    const server = await town(page);
+    await page.goto("/");
+    await listed(page);
+    await createByKeyboard(page, "Fleuve");
+    const row = rowOf(page, "Fleuve");
+    await (await server.request()).fulfill({ status: 503, json: { error: "busy" } });
+    await expect(row.getByRole("button", { name: "Try again Fleuve" })).toBeVisible();
+
+    // The project's map, in another tab, asks for the streets and keeps them.
+    const map = await row.getByRole("link", { name: "Fleuve", exact: true }).getAttribute("href");
+    const other = await context.newPage();
+    const theirs = await town(other);
+    await other.goto(`/${map}`);
+    await streets(await theirs.request());
+
+    await expect(row.getByRole("button", { name: "Try again Fleuve" })).toHaveCount(0);
+    await expect(row.locator(".project-error")).toHaveCount(0);
+    expect(server.unanswered(), "not asked for again here").toBe(0);
+    forgive(errors, /503/);
+  });
+
+  test("restored by the Back button, the list is read again and what waits is got", async ({ page }) => {
+    const server = await town(page);
+    await page.goto("/");
+    await listed(page);
+    await createByKeyboard(page, "Fleuve");
+    await streets(await server.request());
+    await expect(live(page)).toHaveText("The map of Fleuve is ready.");
+
+    // What another page did while this one was kept aside fires no storage event when it comes back.
+    await page.evaluate((date) => {
+      const list = JSON.parse(localStorage.getItem("cityloom-projects")!);
+      const area = `area=48.4700,-68.4900&name=Rimouski-Est&data=${date}`;
+      list.projects.push({ id: "p9", name: "Est", area, created_at: "2026-05-01T00:00:00.000Z" });
+      localStorage.setItem("cityloom-projects", JSON.stringify(list));
+      localStorage.setItem("cityloom-getting", JSON.stringify(["p9"]));
+    }, DATE);
+    const added = page.getByRole("listitem", { name: "Est Rimouski-Est" });
+    // A page only shown, not restored, has read nothing again.
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: false })));
+    await expect(added).toHaveCount(0);
+    await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+    await expect(statusOf(added)).toHaveText(GETTING);
+    expect((await server.request()).request().postDataJSON().lat).toBe(48.47);
+  });
+
   test("a town elsewhere is not covered yet", async ({ page }) => {
     await town(page);
     await page.goto("/");
