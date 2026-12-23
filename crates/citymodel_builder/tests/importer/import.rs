@@ -47,6 +47,20 @@ fn two_carriageways_with_a_median_between_them_are_one_street_of_both_directions
     assert!(driving(Direction::Forward) >= 2 && driving(Direction::Backward) >= 2, "{:?}", b.base_lanes());
 }
 
+#[test]
+fn a_one_way_street_cut_into_short_pieces_by_alleys_runs_one_way_all_along() {
+    use importer::{Direction, LaneKind};
+    let net = import(include_bytes!("one_way_pieces.osm")).expect("the street reads");
+    let pieces: Vec<_> = net.roads.iter().filter(|r| r.name == "Rue Test").collect();
+    assert_eq!(pieces.len(), 4, "cut at each of the three alleys");
+    for piece in pieces {
+        let of = |kind| piece.base_lanes().iter().filter(|l| l.kind == kind).map(|l| l.direction).collect::<Vec<_>>();
+        assert_eq!(of(LaneKind::Driving), [Direction::Forward; 2], "{:?}", piece.base_lanes());
+        assert_eq!(of(LaneKind::Sidewalk).len(), 2, "{:?}", piece.base_lanes());
+        assert!(piece.points[0].y_m() > piece.points[piece.points.len() - 1].y_m(), "southbound: {:?}", piece.points);
+    }
+}
+
 const DIFFERENT_TYPES: &[u8] = include_bytes!("different_types.osm");
 
 #[test]
