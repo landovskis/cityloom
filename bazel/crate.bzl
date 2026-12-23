@@ -161,8 +161,19 @@ def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], env_i
         env_inherit = env_inherit,
     )
 
-def cityloom_integration_tests(lib, data = [], compile_data = [], deps = [], env_inherit = [], shared = []):
-    """A test for each tests/*.rs of a package, named after the file, as Cargo has them.
+def cityloom_integration_tests(
+        lib,
+        data = [],
+        compile_data = [],
+        deps = [],
+        env_inherit = [],
+        shared = [],
+        roots = {},
+        size = "medium"):
+    """The tests of a package's tests/ folder, under Cargo's names for them.
+
+    Every tests/*.rs is a test, named after the file: a new one needs no edit here. A test that is a folder,
+    tests/<name>/main.rs, is named in `roots`, and the package does not load until it is.
 
     Args:
         lib: The library tested, one of this package from the hub `crates`.
@@ -170,17 +181,31 @@ def cityloom_integration_tests(lib, data = [], compile_data = [], deps = [], env
         compile_data: What they read at compile time.
         deps: The crates of crates/ only the tests depend on.
         env_inherit: The caller's environment variables the tests see.
-        shared: The sources every test has beside its own file, such as tests/support/mod.rs.
+        shared: The sources every test has beside its own, such as tests/support/mod.rs.
+        roots: Each test that is a folder: its name to its root file. Its sources are the folder's .rs files.
+        size: Bazel's size of each test, which sets its time limit.
     """
-    for source in native.glob(["tests/*.rs"]):
-        name = source.removeprefix("tests/").removesuffix(".rs")
+    for main in native.glob(["tests/*/main.rs"], allow_empty = True):
+        if main not in roots.values():
+            fail("{}/{} is a test to Cargo and not to Bazel: name it in `roots`".format(native.package_name(), main))
+
+    # Each test's name to its root file and the sources of its own.
+    tests = {
+        source.removeprefix("tests/").removesuffix(".rs"): (source, [source])
+        for source in native.glob(["tests/*.rs"], allow_empty = True)
+    }
+    for name, root in roots.items():
+        tests[name] = (root, native.glob([root.rsplit("/", 1)[0] + "/**/*.rs"]))
+
+    for name, (root, sources) in tests.items():
         _test(
             lib,
             name = name,
-            srcs = [source] + shared,
+            size = size,
+            srcs = sources + shared,
             compile_data = compile_data,
             crate_name = name,
-            crate_root = source,
+            crate_root = root,
             data = data,
             deps = [lib] + deps,
             env_inherit = env_inherit,

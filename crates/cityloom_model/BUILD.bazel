@@ -1,4 +1,4 @@
-load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "cityloom_integration_tests", "cityloom_library", "cityloom_unit_test")
 
 cityloom_library(
     name = "lib",
@@ -22,3 +22,5 @@ cityloom_unit_test(
     name = "unit",
     lib = ":lib",
 )
+
+cityloom_integration_tests(lib = ":lib")
