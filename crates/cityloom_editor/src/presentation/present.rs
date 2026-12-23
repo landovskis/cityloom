@@ -6,13 +6,14 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
+use cityloom_report::Figure;
 use leptos::prelude::*;
 
 use crate::city::model::{City, CityView};
 use crate::city::projection::Projection;
 use crate::junction::view::figure;
 use crate::map::vm::{Design, overlay, style};
-use crate::presentation::figure_svg::svg;
+use crate::presentation::figure_svg::{names, svg};
 use crate::presentation::keys::Go;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
 use crate::presentation::store::PresentationStore;
@@ -21,6 +22,7 @@ use crate::shared::ports::{MapEvent, Mapper, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
+use crate::street::model::View;
 use crate::street::view::drawing;
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
@@ -56,6 +58,8 @@ pub struct StepDrawing {
     pub before: MapData,
     pub after: MapData,
     pub frame: [f64; 4],
+    /// What a screen reader is told each map draws, Before and After, where the street opens.
+    pub alts: Option<[String; 2]>,
 }
 
 /// A step's two 2.5D figures, as SVG: a junction's, or a street's where no map can be drawn.
@@ -63,6 +67,16 @@ pub struct StepDrawing {
 pub struct Figures {
     pub before_svg: String,
     pub after_svg: String,
+    /// The street names each figure draws, which the page writes under it.
+    pub before_names: Vec<String>,
+    pub after_names: Vec<String>,
+}
+
+impl Figures {
+    /// The two pictures, each with what a screen reader is told of it.
+    fn new((before, before_alt): (&Figure, &str), (after, after_alt): (&Figure, &str)) -> Figures {
+        Figures { before_svg: svg(before, before_alt), after_svg: svg(after, after_alt), before_names: names(before), after_names: names(after) }
+    }
 }
 
 /// The Before and After of the step that is up, where it is a place.
@@ -122,6 +136,8 @@ pub struct PresentVm {
     back: String,
     presentation: Presentation,
     screens: Vec<Shown>,
+    /// The key that says why the kept presentation is not the one shown, where it cannot be read.
+    unreadable: Option<&'static str>,
     /// The city as it is and as After, made when the first street step is drawn.
     views: OnceCell<(CityView, CityView)>,
     /// The photos found on this device, by id.
@@ -151,7 +167,10 @@ impl PresentVm {
         context: Option<Vec<Vec<[f64; 2]>>>,
         back: String,
     ) -> Rc<PresentVm> {
-        let presentation = PresentationStore::new(ports.storage.clone()).load();
+        let store = PresentationStore::new(ports.storage.clone());
+        let unreadable =
+            if store.is_future() { Some("presentation-newer-unpresentable") } else { store.is_damaged().then_some("presentation-damaged-read-only") };
+        let presentation = store.load();
         let resolve = |key: &str| city.street_uid(key).map(Place::Street).or_else(|| city.junction_uid(key).map(Place::Junction));
         let (screens, _) = shown(&presentation, &resolve);
         let vm = Rc::new(PresentVm {
@@ -164,6 +183,7 @@ impl PresentVm {
             back,
             presentation,
             screens,
+            unreadable,
             views: OnceCell::new(),
             photos: RefCell::default(),
             photos_read: ArcRwSignal::new(0),
@@ -216,6 +236,11 @@ impl PresentVm {
     /// What `said` says in the presentation's language.
     pub fn say(&self, said: &Said) -> String {
         said::say_now(&self.i18n, Units::default(), said)
+    }
+
+    /// Why there is nothing of the person's to show: the presentation kept is damaged, or a newer version's.
+    pub fn unreadable(&self) -> Option<&'static str> {
+        self.unreadable
     }
 
     /// Whether the presentation has places and none of them can be shown: all gone, or the city's roads are not here.
@@ -282,8 +307,8 @@ impl PresentVm {
         self.presentation.steps[index].photos.iter().filter_map(|id| photos.get(id).cloned()).collect()
     }
 
-    /// What the After side is called: the scenario chosen, or the design as it is now where none is or the place that
-    /// is up does not have it; tracked.
+    /// What the After side is called: "After" and the scenario chosen, or the design as it is now where none is or the
+    /// place that is up does not have it; tracked.
     pub fn after_label(&self) -> Said {
         let name = match self.shown() {
             Shown::Place { uid, .. } => self.scenario_at(uid),
@@ -291,7 +316,7 @@ impl PresentVm {
         };
         match name {
             Some(name) => Said::new("presentation-after-name").with("name", Arg::Text(name)),
-            None => Said::new("presentation-after-baseline"),
+            None => Said::new("presentation-after-now"),
         }
     }
 
@@ -485,19 +510,24 @@ impl PresentVm {
             calming: overlay::calming(view, &self.projection, design),
             context: context.clone(),
         };
-        Some(StepDrawing { before: data(before, Design::Before), after: data(after, Design::After), frame })
+        let alts = self.street_views(uid).map(|(before, after)| [before, after].map(|v| drawing::alt(&v, &self.i18n, Units::default())));
+        Some(StepDrawing { before: data(before, Design::Before), after: data(after, Design::After), frame, alts })
     }
 
-    /// Today's design and the chosen scenario's, where the street has it, as the report draws them.
-    fn make_street_figures(&self, uid: u32) -> Option<Figures> {
+    /// The street as it is today and with the chosen scenario, where it has it.
+    fn street_views(&self, uid: u32) -> Option<(View, View)> {
         let before = self.city.street_editor_today(uid, self.region)?.view();
         let scenario = self.scenario().and_then(|name| self.city.street_scenario_named(uid, &name));
         let after = self.city.street_editor_in(uid, self.region, scenario)?.view();
+        Some((before, after))
+    }
+
+    /// The street's two designs as the report draws them.
+    fn make_street_figures(&self, uid: u32) -> Option<Figures> {
+        let (before, after) = self.street_views(uid)?;
         let (before_figure, after_figure) = drawing::figures(&before, &after, &self.i18n, FIGURE_W, FIGURE_H);
-        Some(Figures {
-            before_svg: svg(&before_figure, &drawing::alt(&before, &self.i18n, Units::default())),
-            after_svg: svg(&after_figure, &drawing::alt(&after, &self.i18n, Units::default())),
-        })
+        let alt = |v: &View| drawing::alt(v, &self.i18n, Units::default());
+        Some(Figures::new((&before_figure, &alt(&before)), (&after_figure, &alt(&after))))
     }
 
     fn junction_drawing(&self, uid: u32) -> Option<Figures> {
@@ -505,6 +535,6 @@ impl PresentVm {
         let after = self.city.junction_editor_in(uid, self.region, self.junction_scenario(uid))?.view();
         // the present page has no choice of units: metres, as a page starts
         let (before_figure, after_figure) = figure::figures(&before, &after, &self.i18n, Units::default(), FIGURE_W, FIGURE_H);
-        Some(Figures { before_svg: svg(&before_figure, &figure::alt(&before, &self.i18n)), after_svg: svg(&after_figure, &figure::alt(&after, &self.i18n)) })
+        Some(Figures::new((&before_figure, &figure::alt(&before, &self.i18n)), (&after_figure, &figure::alt(&after, &self.i18n))))
     }
 }

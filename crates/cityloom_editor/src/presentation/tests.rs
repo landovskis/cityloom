@@ -1840,7 +1840,7 @@ fn a_street_step_frames_its_box_and_after_draws_the_scenario() {
     assert_eq!((drawing.before.context, drawing.after.context), (overlay::context(&lines), overlay::context(&lines)));
     let boxed = overlay::place_boxes(&before, &projection()).into_iter().find(|(id, _)| id == "s-1").unwrap().1;
     assert_eq!(drawing.frame, boxed);
-    assert_eq!(words(&vm, &vm.after_label()), "Wider");
+    assert_eq!(words(&vm, &vm.after_label()), "After · Wider");
 }
 
 #[test]
@@ -1850,9 +1850,9 @@ fn a_place_without_the_scenario_is_labelled_as_it_is_now() {
     keep_presented(&t, &[&streets[1], &junction]);
     let vm = present(&t, city);
     vm.start();
-    assert_eq!(words(&vm, &vm.after_label()), "The design as it is now");
+    assert_eq!(words(&vm, &vm.after_label()), "After · the design as it is now");
     vm.go(Go::Next);
-    assert_eq!(words(&vm, &vm.after_label()), "The design as it is now");
+    assert_eq!(words(&vm, &vm.after_label()), "After · the design as it is now");
 }
 
 #[test]
@@ -1888,7 +1888,7 @@ fn a_junction_steps_after_draws_its_scenario() {
     vm.start();
     let Some(Drawing::Junction(drawing)) = vm.drawing().as_deref().cloned() else { panic!("a junction step draws figures") };
     assert_ne!(drawing.before_svg, drawing.after_svg);
-    assert_eq!(words(&vm, &vm.after_label()), "Wider");
+    assert_eq!(words(&vm, &vm.after_label()), "After · Wider");
 }
 
 #[test]
@@ -1939,7 +1939,7 @@ fn a_steps_photos_are_those_on_this_device_with_their_descriptions() {
 }
 
 #[test]
-fn a_figure_is_written_with_its_words_escaped() {
+fn a_figure_is_written_without_its_words_and_its_label_escaped() {
     use cityloom_report::{Figure, Item, Rgb};
     let figure = Figure {
         width: 10.0,
@@ -1955,9 +1955,10 @@ fn a_figure_is_written_with_its_words_escaped() {
         super::figure_svg::svg(&figure, "A \"<b>\" corner"),
         "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 10 5\" role=\"img\" aria-label=\"A &quot;&lt;b&gt;&quot; corner\">\
          <polygon points=\"0,0 1,0 1,1\" fill=\"#ff0010\" stroke=\"#000000\" stroke-width=\"0.5\"/>\
-         <polyline points=\"0,0 2,3\" fill=\"none\" stroke=\"#010203\" stroke-width=\"1.5\"/>\
-         <text x=\"1\" y=\"2\" font-size=\"3\" font-family=\"sans-serif\" fill=\"#000000\">&lt;script&gt;&quot;&amp;&#39;</text></svg>"
+         <polyline points=\"0,0 2,3\" fill=\"none\" stroke=\"#010203\" stroke-width=\"1.5\"/></svg>",
+        "no words: they would be a few pixels high on a stage"
     );
+    assert_eq!(super::figure_svg::names(&figure), ["<script>\"&'"], "as they are: the view escapes them");
 }
 
 #[test]
@@ -1976,10 +1977,10 @@ fn a_place_step_says_its_own_words_else_the_places_name_in_the_documents_languag
     let vm = PresentVm::new(t.ports.clone(), crate::i18n_for(Locale::FrCa), city, 0, projection(), None, BACK.to_string());
     vm.start();
     assert_eq!((vm.heading().as_str(), vm.line().as_str()), ("The corner", "Make it safe."));
-    assert_eq!(words(&vm, &vm.after_label()), "Wider", "as the city spells it");
+    assert_eq!(words(&vm, &vm.after_label()), "Après · Wider", "as the city spells it");
     vm.go(Go::Next);
     assert_eq!((vm.heading(), vm.line()), (words(&vm, &name), String::new()));
-    assert_eq!(words(&vm, &vm.after_label()), "L’aménagement actuel");
+    assert_eq!(words(&vm, &vm.after_label()), "Après · l’aménagement actuel");
     vm.go(Go::Last);
     assert_eq!(vm.heading(), "Notre demande");
 }
@@ -2049,7 +2050,7 @@ fn a_street_step_has_two_labelled_canvases() {
     let (vm, _t) = presenting();
     vm.start();
     let page = drawn_page(&vm);
-    for (canvas, label, words) in [("present-before", "present-before-label", "Before"), ("present-after", "present-after-label", "Wider")] {
+    for (canvas, label, words) in [("present-before", "present-before-label", "Before"), ("present-after", "present-after-label", "After · Wider")] {
         assert!(tag_of(&page, canvas).contains(&format!("aria-labelledby=\"{label}\"")), "{page}");
         let at = page.find(&format!("id=\"{label}\"")).unwrap();
         assert!(page[at..at + page[at..].find("</figcaption>").unwrap()].contains(words), "{page}");
@@ -2063,6 +2064,12 @@ fn a_junction_step_has_two_figures() {
     to_junction(&vm);
     let page = drawn_page(&vm);
     assert_eq!(count(&page, "role=\"img\""), 2, "{page}");
+    // the streets' names are under each figure, each once, and not drawn in it
+    assert_eq!(count(&page, "<text"), 0, "{page}");
+    assert_eq!(count(&page, "class=\"present-names\""), 2, "{page}");
+    for name in ["Sample Street 1", "Sample Avenue 2"] {
+        assert_eq!(count(&page, &format!(">{name}</li>")), 2, "{name}: {page}");
+    }
     assert!(maps_tag(&page).contains("present-off"), "{page}");
 }
 
@@ -2114,7 +2121,12 @@ fn the_step_title_is_a_heading_and_the_counter_shows() {
     vm.start();
     let page = drawn_page(&vm);
     let heading = tag_of(&page, "present-heading");
-    assert!(heading.starts_with("<h1") && heading.contains("tabindex=\"-1\""), "{heading}");
+    assert!(heading.starts_with("<h1") && !heading.contains("tabindex"), "{heading}");
+    // a focus that would be lost goes to the stage, which has no name: the live region alone says the title
+    let stage = tag_of(&page, "present-stage");
+    assert!(stage.contains("tabindex=\"-1\"") && !stage.contains("aria-label"), "{stage}");
+    let css = include_str!("../../../../web/present.css");
+    assert!(css.contains("#present-stage:focus {\n  outline: none;\n}"));
     assert!(page.contains(&vm.heading()) && page.contains("2 / 5"), "{page}");
 }
 
@@ -2138,6 +2150,74 @@ fn a_presentation_whose_places_are_all_gone_says_so_on_its_title() {
     assert!(drawn_page(&vm).contains("None of the places of this presentation can be shown here."));
     let (vm, _t) = presenting();
     assert!(!drawn_page(&vm).contains("None of the places"));
+}
+
+#[test]
+fn previous_and_next_are_buttons_that_say_where_the_ends_are() {
+    let (vm, _t) = presenting();
+    let tags = |vm: &Rc<PresentVm>| {
+        let page = drawn_page(vm);
+        assert!(page.contains("Previous") && page.contains("Next"), "{page}");
+        ["present-previous", "present-next"].map(|id| tag_of(&page, id))
+    };
+    let held = |tag: &str| tag.contains("aria-disabled=\"true\"");
+    let [previous, next] = tags(&vm);
+    for tag in [&previous, &next] {
+        assert!(tag.starts_with("<button type=\"button\"") && tag.contains("class=\"btn btn--quiet\""), "{tag}");
+        assert!(!tag.contains(" disabled"), "it keeps the focus at an end: {tag}");
+    }
+    assert!(held(&previous) && !held(&next), "{previous} {next}");
+    vm.start();
+    let [previous, next] = tags(&vm);
+    assert!(!held(&previous) && !held(&next), "{previous} {next}");
+    vm.go(Go::Last);
+    let [previous, next] = tags(&vm);
+    assert!(!held(&previous) && held(&next), "{previous} {next}");
+}
+
+#[test]
+fn a_presentation_that_cannot_be_read_is_explained_on_its_title_and_closing() {
+    for (kept, words) in [
+        ("not json", "The presentation kept here could not be read."),
+        (r#"{"version":2}"#, "This presentation was made by a newer version of CityLoom and cannot be presented by this one."),
+    ] {
+        let t = test_ports_full();
+        let (city, _, _) = presented_city(&t);
+        t.ports.storage.remember(PRESENTATION_KEY, kept);
+        let vm = present(&t, city);
+        assert!(drawn_page(&vm).contains(words), "{kept}: the title");
+        vm.go(Go::Last);
+        assert!(matches!(vm.shown(), Shown::Closing));
+        assert!(drawn_page(&vm).contains(words), "{kept}: the closing");
+    }
+    let (vm, _t) = presenting();
+    for page in [drawn_page(&vm), {
+        vm.go(Go::Last);
+        drawn_page(&vm)
+    }] {
+        assert!(!page.contains("could not be read") && !page.contains("newer version"), "{page}");
+    }
+}
+
+#[test]
+fn each_street_map_has_words_for_what_it_draws() {
+    let (vm, _t) = presenting();
+    vm.start();
+    let Some(Drawing::Street(street)) = vm.drawing().as_deref().cloned() else { panic!("a street step") };
+    let [before, after] = street.alts.clone().expect("the street opens");
+    // the report's own words, which the figures of a page without WebGL carry too
+    let figures = vm.street_figures().unwrap();
+    assert!(figures.before_svg.contains(&format!("aria-label=\"{before}\"")), "{before}");
+    assert!(figures.after_svg.contains(&format!("aria-label=\"{after}\"")), "{after}");
+    let page = drawn_page(&vm);
+    for (canvas, words) in [("present-before", &before), ("present-after", &after)] {
+        let id = format!("{canvas}-alt");
+        assert!(tag_of(&page, canvas).contains(&format!("aria-describedby=\"{id}\"")), "{page}");
+        let tag = tag_of(&page, &id);
+        assert!(tag.starts_with("<p ") && tag.contains("class=\"sr-only\""), "{tag}");
+        let at = page.find(&tag).unwrap() + tag.len();
+        assert!(page[at..at + page[at..].find("</p>").unwrap()].contains(words.as_str()), "{page}");
+    }
 }
 
 /// The two canvases of a page, as fakes, with the size each says it has.
@@ -2211,7 +2291,7 @@ fn a_canvas_that_changes_size_is_fitted_again_and_no_other_move_fits_it() {
 
 #[test]
 fn a_long_street_is_framed_no_farther_than_its_pieces_show_and_a_short_one_as_it_is() {
-    let frame = |bounds| StepDrawing { before: MapData::default(), after: MapData::default(), frame: bounds };
+    let frame = |bounds| StepDrawing { before: MapData::default(), after: MapData::default(), frame: bounds, alts: None };
     let size = [600.0, 400.0];
     let short = [-73.5980, 45.5260, -73.5975, 45.5262];
     assert_eq!(frame(short).framed(size), short);
@@ -2265,6 +2345,7 @@ fn a_french_presentation_is_drawn_in_french() {
     let vm = PresentVm::new(t.ports.clone(), crate::i18n_for(Locale::FrCa), city, 0, projection(), None, BACK.to_string());
     let page = drawn_page(&vm);
     assert!(page.contains("Démarrer en plein écran") && page.contains("Quitter"), "{page}");
+    assert!(page.contains("Précédent") && page.contains("Suivant"), "{page}");
 }
 
 #[test]

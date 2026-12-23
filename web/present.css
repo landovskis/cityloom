@@ -42,9 +42,9 @@ body {
   overflow-wrap: anywhere;
   font-size: calc(var(--stage-h) * 0.055);
 }
-/* The heading takes the focus only so that it is not lost with the Start button: it is no control, so no ring is
-   drawn round it in front of an audience. */
-#present-heading:focus {
+/* The stage takes the focus only so that it is not lost with the Start button: it is no control, so no ring is drawn
+   round it in front of an audience. */
+#present-stage:focus {
   outline: none;
 }
 .present-line {
@@ -101,6 +101,7 @@ body {
   margin: 0;
 }
 .present-box figcaption,
+.present-names,
 .present-counter {
   color: var(--ink-2);
   font-size: calc(var(--stage-h) * 0.026);
@@ -116,6 +117,18 @@ body {
   width: 100%;
   height: 100%;
 }
+/* The streets a figure draws, written under it at a size that can be read. */
+.present-names {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 1.5em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
 /* A still map: the pointer finds nothing to press on it. */
 .present-canvas .maplibregl-canvas {
   cursor: default !important;
@@ -126,6 +139,13 @@ body {
   color: var(--ink);
   text-align: center;
   font-size: calc(var(--stage-h) * 0.036);
+}
+/* Off the maps' steps the notice stands under the words and the Start button, taking no room from the box. */
+.present-stage:not([data-kind="place"]) .present-notice {
+  position: absolute;
+  top: 118%;
+  left: 0;
+  right: 0;
 }
 .present-photos {
   position: absolute;
@@ -151,10 +171,21 @@ body {
   height: auto;
   padding: 0.4em 1.2em;
 }
-.present-counter {
+.present-steps {
   position: absolute;
   bottom: 1%;
   left: 3%;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  font-size: calc(var(--stage-h) * 0.026);
+}
+.present-counter {
+  margin: 0;
+}
+.present-steps .btn {
+  height: auto;
+  font-size: calc(var(--stage-h) * 0.026);
 }
 #present-leave {
   position: absolute;

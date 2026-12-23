@@ -88,7 +88,8 @@ presentation-alt-dropped = The photo that waited for a description was let go.
 # The presenting page (src/presentation/present.rs).
 presentation-closing-heading = Our request
 presentation-counter = { $at } / { $count }
-presentation-after-name = { $name }
+presentation-after-name = After · { $name }
+presentation-after-now = After · the design as it is now
 presentation-present = Present
 presentation-start = Start full screen
 presentation-leave = Leave
@@ -96,3 +97,6 @@ presentation-before = Before
 presentation-no-webgl = This browser cannot draw the map, so the streets are shown in 2.5D.
 presentation-not-drawn = This place cannot be drawn.
 presentation-places-missing = None of the places of this presentation can be shown here.
+presentation-previous = Previous
+presentation-next = Next
+presentation-newer-unpresentable = This presentation was made by a newer version of CityLoom and cannot be presented by this one.
