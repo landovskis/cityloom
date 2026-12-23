@@ -47,7 +47,10 @@ modifie. Pour un autre lieu, créez un autre projet.
 
 Avant que vous tapiez, la liste propose Montréal, Toronto et Vancouver. Tapez une partie d’un nom pour chercher : les
 majuscules, les accents et les traits d’union ne comptent pas, et le texte peut commencer n’importe quel mot du nom. La
-liste montre au plus huit lieux et dit combien de lieux correspondent. Un lieu du Québec est montré avec ce qu’il est
+liste montre au plus huit lieux et dit combien de lieux correspondent. Un lieu est trouvé par chacun des noms
+qu’OpenStreetMap lui donne : le sien, ses noms français et anglais et ses autres noms; **Quebec City** trouve donc
+Québec. Un nom qui ne compte aucune lettre latine est montré après son nom français, à défaut son nom anglais, à défaut
+un autre de ses noms : **Kuujjuaq (ᑰᑦᔪᐊᖅ)**. Un lieu du Québec est montré avec ce qu’il est
 et, s’il y a lieu, une ville plus grande à proximité; Montréal, Toronto et Vancouver sont montrés par leur seul nom.
 Choisissez-en un dans la liste (avec les flèches et Entrée, ou au pointeur) : un texte tapé mais non choisi est refusé
 avec **Choisissez un lieu dans la liste.**

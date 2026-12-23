@@ -35,6 +35,9 @@ struct List {
 #[derive(Deserialize)]
 struct Listed {
     name: String,
+    /// Its other names: the French and the English one first.
+    #[serde(default)]
+    names: Vec<String>,
     kind: String,
     lat: f64,
     lon: f64,
@@ -45,9 +48,11 @@ struct Listed {
 
 /// A place as a search looks at it.
 struct Entry {
-    /// Its name and what it is near, as `key` writes them.
+    /// The name it is shown by and what it is near, as `key` writes them.
     name: String,
     near: String,
+    /// Its other names, the same way: it is found by any of them.
+    others: Vec<String>,
     /// Which comes first of the places a text matches as well: a pre-built city, a city, a town, the rest.
     class: u8,
     found: Found,
@@ -65,6 +70,7 @@ impl Gazetteer {
             // A catalogue id is the city's name, folded, in both languages.
             name: key(metro.id),
             near: String::new(),
+            others: Vec::new(),
             class: 0,
             found: Found { id: at.to_string(), name: metro.name(), kind: None, near: None, area: metro.start(), province: metro.province },
         });
@@ -81,12 +87,14 @@ impl Gazetteer {
         }
         let mut gazetteer = Gazetteer::cities();
         for place in list.places {
-            let name = key(&place.name);
             // The list's own entry of a pre-built city (its centre) would be a second one of its name.
-            if place.city.as_deref().and_then(metro).is_some_and(|city| key(city.id) == name) {
+            if place.city.as_deref().and_then(metro).is_some_and(|city| key(city.id) == key(&place.name)) {
                 continue;
             }
-            let area = Area::new(&place.name, place.lat, place.lon);
+            let shown = shown_name(&place.name, &place.names);
+            let name = key(&shown);
+            let others = std::iter::once(&place.name).chain(&place.names).map(|other| key(other)).collect();
+            let area = Area::new(&shown, place.lat, place.lon);
             let area = if place.city.is_some() { area } else { area.dated(&list.data) };
             let (kind, class) = match place.kind.as_str() {
                 "city" => (Some("place-kind-city"), 1),
@@ -102,10 +110,11 @@ impl Gazetteer {
             gazetteer.entries.push(Entry {
                 name,
                 near: place.near.as_deref().map(key).unwrap_or_default(),
+                others,
                 class,
                 found: Found {
                     id: gazetteer.entries.len().to_string(),
-                    name: Said::new("place-name").with("name", Arg::Text(place.name)),
+                    name: Said::new("place-name").with("name", Arg::Text(shown)),
                     kind: kind.map(Said::new),
                     near: place.near,
                     area,
@@ -117,8 +126,8 @@ impl Gazetteer {
         Ok(gazetteer)
     }
 
-    /// The places whose name `text` is, starts or starts a word of, the best first, at most `SHOWN`; and how many
-    /// there are. With no text, the pre-built cities.
+    /// The places of which `text` is, starts or starts a word of a name (the best of each place's names), the best
+    /// first, at most `SHOWN`; and how many there are. With no text, the pre-built cities.
     pub fn search(&self, text: &str) -> (Vec<Found>, usize) {
         let text = key(text);
         if text.is_empty() {
@@ -135,7 +144,8 @@ impl Gazetteer {
                 name.contains(&word).then_some(2)
             }
         };
-        let mut matches: Vec<(u8, &Entry)> = self.entries.iter().filter_map(|e| Some((rank(&e.name)?, e))).collect();
+        let best = |e: &Entry| std::iter::once(&e.name).chain(&e.others).filter_map(|name| rank(name)).min();
+        let mut matches: Vec<(u8, &Entry)> = self.entries.iter().filter_map(|e| Some((best(e)?, e))).collect();
         matches.sort_by_key(|&(rank, e)| (rank, e.class, &e.name, &e.near));
         (matches.iter().take(SHOWN).map(|(_, e)| e.found.clone()).collect(), matches.len())
     }
@@ -143,6 +153,16 @@ impl Gazetteer {
     /// The place a search gave the id `id`.
     pub fn by_id(&self, id: &str) -> Option<Found> {
         Some(self.entries.get(id.parse::<usize>().ok()?)?.found.clone())
+    }
+}
+
+/// The name a place of the list is shown by: its own; where that has no Latin letter, the first of its other names
+/// that has one before it, `Kuujjuaq (ᑰᑦᔪᐊᖅ)`.
+fn shown_name(name: &str, others: &[String]) -> String {
+    let latin = |name: &str| name.chars().any(|c| c.is_alphabetic() && matches!(c, '\0'..='\u{24F}' | '\u{1E00}'..='\u{1EFF}'));
+    match others.iter().find(|other| latin(other)) {
+        Some(other) if !latin(name) => format!("{other} ({name})"),
+        _ => name.to_string(),
     }
 }
 
@@ -293,6 +313,45 @@ mod tests {
         let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
         let found = Gazetteer::parse(json.as_bytes()).unwrap().search("lac").0;
         assert_eq!(names(&found), ["Lac", "Lachute", "Lac Bleu", "Lac Vert", "Grand Lac"]);
+    }
+
+    #[test]
+    fn a_place_is_found_by_any_of_its_names_ranked_by_the_best() {
+        let places = [
+            r#"{"name":"Québec","kind":"city","lat":46.8,"lon":-71.2,"names":["Quebec","Ville de Québec","Quebec City"]}"#,
+            r#"{"name":"Quebec Ouest","kind":"hamlet","lat":46.0,"lon":-72.0}"#,
+            r#"{"name":"Ancien Fort","kind":"hamlet","lat":46.1,"lon":-72.0,"names":["Vieux-Quebec"]}"#,
+        ];
+        let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
+        let gazetteer = Gazetteer::parse(json.as_bytes()).unwrap();
+        for text in ["Quebec City", "ville de quebec"] {
+            let (found, matched) = gazetteer.search(text);
+            assert_eq!((names(&found), matched), (vec!["Québec".to_string()], 1), "{text}");
+        }
+        // The whole of one name, then a name's start, then the start of a word of one; each place once.
+        let (found, matched) = gazetteer.search("quebec");
+        assert_eq!((names(&found), matched), (vec!["Québec".to_string(), "Quebec Ouest".into(), "Ancien Fort".into()], 3));
+    }
+
+    #[test]
+    fn a_name_with_no_latin_letter_is_shown_after_the_first_of_the_others_that_has_one() {
+        // The list gives the French name first, then the English one, then the rest.
+        let places = [
+            r#"{"name":"ᑰᑦᔪᐊᖅ","kind":"village","lat":58.1,"lon":-68.4,"names":["ᑰᔾᔪᐊᖅ","Kuujjuaq","Fort Chimo"]}"#,
+            r#"{"name":"ᓇᖏᐊᕐᓇᑐᓕᒃ","kind":"hamlet","lat":59.0,"lon":-70.0}"#,
+            r#"{"name":"ᐃᓄᒃᔪᐊᒃ Inukjuak","kind":"village","lat":58.45,"lon":-78.1,"names":["Port Harrison"]}"#,
+        ];
+        let json = format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, places.join(","));
+        let gazetteer = Gazetteer::parse(json.as_bytes()).unwrap();
+        for text in ["kuujjuaq", "ᑰᑦᔪᐊᖅ", "fort chimo"] {
+            let found = gazetteer.search(text).0;
+            assert_eq!(names(&found), ["Kuujjuaq (ᑰᑦᔪᐊᖅ)"], "{text}");
+            assert_eq!(found[0].area, Area::new("Kuujjuaq (ᑰᑦᔪᐊᖅ)", 58.1, -68.4).dated("2026-04-23"), "the area's name too");
+            // What stands in the field once it is chosen finds it again.
+            assert_eq!(gazetteer.search(&words(&found[0].name, Locale::En)).0, found, "{text}");
+        }
+        assert_eq!(names(&gazetteer.search("ᓇᖏ").0), ["ᓇᖏᐊᕐᓇᑐᓕᒃ"], "no other name");
+        assert_eq!(names(&gazetteer.search("port harrison").0), ["ᐃᓄᒃᔪᐊᒃ Inukjuak"], "a name with a Latin letter is shown alone");
     }
 
     #[test]

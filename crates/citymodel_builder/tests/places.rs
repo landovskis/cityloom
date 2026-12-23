@@ -173,10 +173,43 @@ fn the_list_names_the_nearest_larger_town() {
     let got = make(dir.path(), &roads, &settlements, &[]);
     assert_eq!(near(&got), [("Autre", Some("Cité")), ("Bourg", Some("Cité")), ("Cité", None), ("Hameau", Some("Bourg")), ("Village", Some("Autre"))]);
     assert_eq!(got.data, DATE);
-    assert_eq!(got.places[1], Place { name: "Bourg".into(), kind: "town".into(), lat: 48.45, lon: -68.5, near: Some("Cité".into()), city: None });
+    assert_eq!(
+        got.places[1],
+        Place { name: "Bourg".into(), kind: "town".into(), lat: 48.45, lon: -68.5, near: Some("Cité".into()), city: None, names: Vec::new() }
+    );
     let written: Value = serde_json::from_slice(&fs::read(dir.path().join("places.json")).unwrap()).unwrap();
     assert_eq!(written["data"], DATE);
     assert_eq!(written["places"][2], serde_json::json!({"name": "Cité", "kind": "city", "lat": 48.45, "lon": -68.6}), "what is not is left out");
+}
+
+#[test]
+fn a_places_other_names_are_listed_french_and_english_first_each_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let roads = street(1, 48.45, -68.5) + &street(2, 48.45, -68.4);
+    let settlements = node(
+        100,
+        48.45,
+        -68.5,
+        &[
+            ("name", "ᑰᑦᔪᐊᖅ"),
+            ("place", "village"),
+            // OpenStreetMap separates several by `;`
+            ("alt_name", "ᑰᔾᔪᐊᖅ; Fort Chimo ;;ᑰᑦᔪᐊᖅ"),
+            ("alt_name:fr", "Fort-Chimo"),
+            ("alt_name:en", "Fort Chimo"),
+            ("name:en", "Kuujjuaq"),
+            ("name:fr", "Kuujjuaq"),
+            // not among the names a place is looked for by
+            ("name:de", "Kuudschuak"),
+            ("old_name", "Fort Good Hope"),
+        ],
+    ) + &node(101, 48.45, -68.4, &[("name", "Bourg"), ("name:fr", "Bourg"), ("alt_name", " "), ("place", "town")]);
+    let got = make(dir.path(), &roads, &settlements, &[]);
+    let names: Vec<(&str, Vec<&str>)> = got.places.iter().map(|p| (p.name.as_str(), p.names.iter().map(String::as_str).collect())).collect();
+    assert_eq!(names, [("Bourg", vec![]), ("ᑰᑦᔪᐊᖅ", vec!["Kuujjuaq", "ᑰᔾᔪᐊᖅ", "Fort Chimo", "Fort-Chimo"])]);
+    let written: Value = serde_json::from_slice(&fs::read(dir.path().join("places.json")).unwrap()).unwrap();
+    assert!(written["places"][0].get("names").is_none(), "no other name, no field: {written}");
+    assert_eq!(written["places"][1]["names"], serde_json::json!(["Kuujjuaq", "ᑰᔾᔪᐊᖅ", "Fort Chimo", "Fort-Chimo"]));
 }
 
 #[test]

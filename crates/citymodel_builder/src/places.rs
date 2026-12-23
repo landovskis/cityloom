@@ -23,6 +23,9 @@ pub const HALF_M: f64 = 400.0;
 pub const MARGIN_M: f64 = 500.0;
 /// The values of `place=` that are listed.
 pub const KINDS: [&str; 8] = ["city", "town", "village", "hamlet", "suburb", "neighbourhood", "quarter", "municipality"];
+/// The tags of a place's other names, in the order `Place::names` lists them: the French and the English one first,
+/// which the editor shows beside a name it cannot read out (`place/gazetteer.rs`).
+const OTHER_NAMES: [&str; 5] = ["name:fr", "name:en", "alt_name", "alt_name:en", "alt_name:fr"];
 /// The side of a cell of the index of the cuts' boxes, in degrees.
 const CELL: f64 = 0.05;
 /// Ten-thousandths in a degree.
@@ -79,6 +82,9 @@ pub struct Places {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     pub name: String,
+    /// The other names it is found by (`OTHER_NAMES`), those that differ from `name`, each once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
     /// One of `KINDS`.
     pub kind: String,
     /// The position, to a ten-thousandth of a degree.
@@ -95,6 +101,7 @@ pub struct Place {
 /// A named place of one of `KINDS`.
 struct Settlement {
     name: String,
+    names: Vec<String>,
     kind: String,
     at: Position,
 }
@@ -150,7 +157,14 @@ fn read_settlements(osm: &[u8]) -> Result<Vec<Settlement>, String> {
         let (Some(name), Some(kind), Some(at)) = (tags.remove("name"), tags.remove("place"), Position::of(lat, lon)) else { return };
         let name = name.trim();
         if !name.is_empty() && KINDS.contains(&kind.as_str()) {
-            settlements.push(Settlement { name: name.to_string(), kind, at });
+            let mut names: Vec<String> = Vec::new();
+            // OpenStreetMap separates several values of a tag by `;`
+            for other in OTHER_NAMES.iter().filter_map(|key| tags.get(*key)).flat_map(|value| value.split(';')).map(str::trim) {
+                if !other.is_empty() && other != name && !names.iter().any(|kept| kept == other) {
+                    names.push(other.to_string());
+                }
+            }
+            settlements.push(Settlement { name: name.to_string(), names, kind, at });
         }
     })
     .map_err(|e| format!("cannot read the places: {e}"))?;
@@ -329,6 +343,7 @@ pub fn make(roads: &[u8], places: &[u8], data: &str, grids: &[(String, Grid)], o
         }
         listed.push(Place {
             name: settlement.name.clone(),
+            names: settlement.names.clone(),
             kind: settlement.kind.clone(),
             lat: at.lat(),
             lon: at.lon(),

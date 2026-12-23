@@ -246,6 +246,8 @@ Le formulaire de création de la page d’accueil cherche parmi les villes prép
 (`place/gazetteer.rs`). Il demande la liste (`GET data/places.json`) à la première ouverture des options du champ du
 lieu. Un lieu de la liste qui nomme une ville préparée (les tuiles de Montréal le contiennent) donne un lieu sans date;
 tout autre donne un lieu avec la date de la liste.
+Un lieu est trouvé par son `name` et par ses autres noms (`names`, que la liste contient quand OpenStreetMap les
+donne); un `name` sans lettre latine est montré, et gardé comme nom du lieu, après le premier des autres qui en a une.
 
 ```mermaid
 sequenceDiagram

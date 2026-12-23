@@ -45,7 +45,9 @@ For another place, make another project.
 
 Before you type, the list offers Montréal, Toronto and Vancouver. Type part of a name to search: capitals, accents and
 hyphens do not matter, and the text may begin any word of the name. The list shows at most eight places and says how
-many match. A place of Quebec is shown with what it is and, where there is one, a larger town or city near it; Montréal,
+many match. A place is found by any of the names OpenStreetMap gives it: its own, its French and English names and its
+alternative ones, so **Quebec City** finds Québec. A name written in no Latin letter is shown after its French name,
+else its English one, else another of them: **Kuujjuaq (ᑰᑦᔪᐊᖅ)**. A place of Quebec is shown with what it is and, where there is one, a larger town or city near it; Montréal,
 Toronto and Vancouver are shown by name alone. Choose one from the list (with the arrows and Enter, or the pointer):
 text that is typed and not chosen is refused with **Choose a place from the list.**
 

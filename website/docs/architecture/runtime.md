@@ -239,6 +239,8 @@ renderers of `street/view/iso/`, not by MapLibre.
 The home page's create form searches the pre-built cities and the server's list of places (`place/gazetteer.rs`). It
 asks for the list (`GET data/places.json`) when the place field first opens its options. A place of the list that names
 a pre-built city (Montréal's tiles hold it) gives an area with no date; any other gives an area with the list's date.
+A place is found by its `name` and by its other ones (`names`, which the list holds where OpenStreetMap gives them); a
+`name` with no Latin letter is shown, and kept as the area's name, after the first of the others that has one.
 
 ```mermaid
 sequenceDiagram
