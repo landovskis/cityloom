@@ -215,7 +215,7 @@ const BUS: Keys = Keys {
     fallback: &[],
 };
 
-// Buffers: `add_buffer` (muv-osm `highway/side_lanes.rs`) makes a lane of the width `cycleway:<side>:buffer` says,
+// Buffers: the importer (`Way::buffer`, `importer/lanes/beside.rs`) makes a buffer of the width `cycleway:<side>:buffer` says,
 // else `cycleway:both:buffer`, else `cycleway:buffer`. Nothing reads a key for a planting strip: the importer and
 // osm2streets say none, so a strip is decided by the same keys.
 const BUFFER: Keys = Keys { kind: &[], width: &["cycleway:{side}:buffer", "cycleway:both:buffer", "cycleway:buffer"], fallback: &[] };

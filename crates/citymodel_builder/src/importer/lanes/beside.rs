@@ -94,11 +94,11 @@ impl Way<'_> {
         kind_by(|mode| right_where_made_for(mode, usual(mode), tag))
     }
 
-    /// The painted buffer between a lane beside the street and the street. osm2streets has no buffer here, but a lane
-    /// that nobody may use.
+    /// The painted buffer between a lane beside the street and the street, as wide as its tag says; none where that is
+    /// nothing (`cycleway:right:buffer=0`) or no width (`yes`).
     fn buffer(&self, key: &str, side: Side) -> Option<Draft> {
-        let width_m = Some(self.of_side(key, side, ":buffer").and_then(metres)?);
-        Some(Draft { kind: Kind::Construction, direction: Some(Direction::Forward), width_m, share: Some(0.0) })
+        let width_m = self.of_side(key, side, ":buffer").and_then(metres).filter(|&width| width > 0.0)?;
+        Some(Draft { kind: Kind::Buffer(BufferType::Stripes), direction: None, width_m: Some(width_m), share: Some(0.0) })
     }
 
     pub(super) fn has_sidewalk(&self, side: Side) -> bool {

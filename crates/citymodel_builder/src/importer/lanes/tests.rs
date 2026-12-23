@@ -331,11 +331,20 @@ fn cars_park_between_the_bike_lane_and_the_curb_or_behind_it() {
 }
 
 #[test]
-fn a_bike_lanes_painted_buffer_is_a_lane_for_nobody() {
-    assert_eq!(road(&["cycleway=lane", "cycleway:both:buffer=1"]), "bxddxb/v^v^^^");
+fn a_bike_lanes_buffer_is_painted_and_as_wide_as_its_tag_says() {
+    assert_eq!(road(&["cycleway=lane", "cycleway:both:buffer=1"]), "b:dd:b/vvv^^^");
     assert_eq!(road_widths(&["cycleway:right=lane", "cycleway:right:buffer=0.5 m"]), [3.0, 3.0, 0.5, 1.5]);
-    assert_eq!(road(&["cycleway:right=track", "cycleway:right:buffer=1"]), "dd|xb/v^^^^");
-    assert_eq!(road(&["cycleway:right=lane", "cycleway:right:buffer=no"]), "ddb/v^^");
+    assert_eq!(road(&["cycleway:right=track", "cycleway:right:buffer=1"]), "dd|:b/v^^^^");
+    assert_eq!(road_widths(&["cycleway:right=lane", "cycleway:right:buffer=0.05"]), [3.0, 3.0, 0.05, 1.5]);
+    assert_eq!(road(&["cycleway=lane", "cycleway:left:buffer=1", "cycleway:right:buffer=0"]), "b:ddb/vvv^^");
+}
+
+#[test]
+fn a_buffer_of_no_width_is_not_there() {
+    let without = road(&["cycleway:right=lane"]);
+    for width in ["0", "0.0", "0 m", "-1", "no", "yes"] {
+        assert_eq!(road(&["cycleway:right=lane", &format!("cycleway:right:buffer={width}")]), without, "{width}");
+    }
 }
 
 #[test]
@@ -399,7 +408,7 @@ fn a_busway_lies_beside_the_lanes_that_lists_count() {
     assert_eq!(road(&["busway:left=lane", "psv:lanes=yes|designated|yes"]), "dBd/v^^", "a list of the bus lanes is all of them");
     assert_eq!(read(&["highway=primary", "sidewalk=both", "busway:right=lane", "oneway=yes"], false), "s|dB|s/v^^^^^");
     assert_eq!(road_widths(&["busway:right=lane", "busway:right:width=4"]), [3.0, 3.0, 4.0]);
-    assert_eq!(road(&["busway:right=lane", "busway:right:buffer=1"]), "ddxB/v^^^");
+    assert_eq!(road(&["busway:right=lane", "busway:right:buffer=1"]), "dd:B/v^^^");
 }
 
 #[test]
@@ -464,11 +473,11 @@ fn what_lies_beside_the_street_may_be_closed_or_have_a_buffer() {
     let beside = |tag: &str| read(&["highway=primary", "sidewalk=both", tag], false);
     assert_eq!(beside("sidewalk:right:foot=no"), "s|dd|x/vvv^^^");
     assert_eq!(beside("sidewalk:right:bicycle=designated"), "s|dd|h/vvv^^^");
-    assert_eq!(beside("sidewalk:right:buffer=1"), "s|dd|xs/vvv^^^^");
-    assert_eq!(road(&["shoulder:right=yes", "shoulder:right:buffer=1"]), "ddxs/v^^^");
+    assert_eq!(beside("sidewalk:right:buffer=1"), "s|dd|:s/vvv^^^^");
+    assert_eq!(road(&["shoulder:right=yes", "shoulder:right:buffer=1"]), "dd:s/v^^^");
     assert_eq!(road(&["cycleway:right=lane", "cycleway:right:access=no"]), "ddx/v^^");
     assert_eq!(road(&["cycleway:right=lane", "cycleway:right:motor_vehicle=yes"]), "ddd/v^^");
-    assert_eq!(read(&["highway=primary", "sidewalk=both", "oneway=yes", "sidewalk:right:buffer=1"], false), "s|d|xs/vv^^^^");
+    assert_eq!(read(&["highway=primary", "sidewalk=both", "oneway=yes", "sidewalk:right:buffer=1"], false), "s|d|:s/v^^^^^");
 }
 
 #[test]
