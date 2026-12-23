@@ -741,6 +741,7 @@ dependencies = [
  "cityloom_model",
  "citymodel_builder",
  "cookie",
+ "flate2",
  "getrandom 0.4.3",
  "hex",
  "hmac 0.13.0",

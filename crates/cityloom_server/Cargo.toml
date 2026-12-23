@@ -12,9 +12,10 @@ test-provider = ["dep:jsonwebtoken"]
 citymodel_builder = { path = "../citymodel_builder", default-features = false, features = ["import"] }
 cityloom_model = { path = "../cityloom_model" }
 axum = "0.8.9"
-tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "fs"] }
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "signal", "time", "fs", "sync"] }
 tower-http = { version = "0.7.1", features = ["fs", "compression-br", "compression-gzip"] }
 percent-encoding = "2.3.2"
+flate2 = "1.1.11"
 cookie = { version = "0.18.2", features = ["private"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
