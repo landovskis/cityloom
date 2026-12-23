@@ -6,6 +6,7 @@ What has to be written down twice is held to agree here.
 from __future__ import annotations
 
 import ast
+import json
 import os
 import re
 import subprocess
@@ -19,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "bazel"))
 
 import feature_parity as parity  # noqa: E402
+import test_parity  # noqa: E402
 
 def bzl(path: str) -> dict:
     """What a .bzl file defines. Its Starlark is also Python, once the names Bazel provides are stubbed."""
@@ -344,6 +346,155 @@ class Problems(unittest.TestCase):
 
     def test_nothing_from_cargo_is_a_problem_even_with_build_copies(self) -> None:
         self.assertEqual(parity.problems(dict(CARGO), {}, {}), ["nothing was compared"])
+
+
+def artifact(package: str, kind: str, name: str, source: str, executable: str | None, test: bool = True) -> str:
+    """One artifact as `cargo test --message-format=json` prints it, its other fields left out."""
+    return json.dumps(
+        {
+            "reason": "compiler-artifact",
+            "package_id": package,
+            "target": {"kind": [kind], "name": name, "src_path": f"/src/{source}"},
+            "profile": {"test": test},
+            "executable": executable and f"/src/target/debug/deps/{executable}",
+        }
+    )
+
+
+MODEL = "path+file:///src/crates/cityloom_model#0.1.0"
+PDF = "path+file:///src/crates/cityloom_report_pdf#0.1.0"
+# A folder that is not named after its package, for which Cargo writes the name too.
+SERVER = "path+file:///src/crates/server#cityloom_server@0.1.0"
+
+
+def header(source: str, executable: str, unit: bool = False) -> str:
+    return f"     Running {'unittests ' if unit else ''}{source} (target/debug/deps/{executable})"
+
+
+def section(head: str, *names: str) -> str:
+    count = f"{len(names)} test{'' if len(names) == 1 else 's'}, 0 benchmarks"
+    return "\n".join([head, *(f"{name}: test" for name in names), *([""] if names else []), count])
+
+
+class CargoTests(unittest.TestCase):
+    def test_each_target_is_keyed_by_the_package_cargo_names_for_its_executable(self) -> None:
+        listing = "\n".join(
+            [
+                "   Compiling cityloom_model v0.1.0",
+                artifact(MODEL, "lib", "cityloom_model", "lib.rs", "cityloom_model-0a1b"),
+                artifact(PDF, "test", "pdf", "tests/pdf.rs", "pdf-0c2d"),
+                '{"reason":"build-finished","success":true}',
+                section(header("src/lib.rs", "cityloom_model-0a1b", unit=True), "a::b", "a::c"),
+                section(header("tests/pdf.rs", "pdf-0c2d"), "writes"),
+            ]
+        )
+        self.assertEqual(
+            test_parity.cargo_tests(listing),
+            {"cityloom_model:unit": {"a::b", "a::c"}, "cityloom_report_pdf:pdf": {"writes"}},
+        )
+
+    def test_a_programs_tests_and_an_examples_have_their_own_keys(self) -> None:
+        listing = "\n".join(
+            [
+                artifact(SERVER, "lib", "cityloom_server", "src/lib.rs", "cityloom_server-1"),
+                artifact(SERVER, "bin", "cityloom_server", "src/main.rs", "cityloom_server-2"),
+                artifact(SERVER, "example", "compare", "examples/compare/main.rs", "compare-3"),
+                # The program as the integration tests run it: not a test.
+                artifact(SERVER, "bin", "cityloom_server", "src/main.rs", "cityloom_server", test=False),
+                section(header("src/lib.rs", "cityloom_server-1", unit=True), "a"),
+                section(header("src/main.rs", "cityloom_server-2", unit=True), "a"),
+                section(header("examples/compare/main.rs", "compare-3", unit=True)),
+            ]
+        )
+        self.assertEqual(
+            test_parity.cargo_tests(listing),
+            {"cityloom_server:unit": {"a"}, "cityloom_server:unit_main": {"a"}, "cityloom_server:compare": set()},
+        )
+
+    def test_a_librarys_doctests_are_apart_from_its_tests(self) -> None:
+        listing = section("   Doc-tests cityloom_model", "crates/cityloom_model/src/lib.rs - f (line 1)")
+        self.assertEqual(
+            test_parity.cargo_tests(listing + "\nall doctests ran in 0.45s"),
+            {"cityloom_model:doctests": {"crates/cityloom_model/src/lib.rs - f (line 1)"}},
+        )
+
+    def test_two_targets_with_one_key_stop_the_check(self) -> None:
+        listing = "\n".join(
+            [
+                artifact(SERVER, "bin", "one", "src/main.rs", "one-1"),
+                artifact(SERVER, "bin", "two", "src/bin/two.rs", "two-2"),
+            ]
+        )
+        with self.assertRaisesRegex(ValueError, "cityloom_server:unit_main"):
+            test_parity.cargo_tests(listing)
+
+    def test_an_executable_cargo_did_not_report_stops_the_check(self) -> None:
+        with self.assertRaisesRegex(ValueError, "pdf-0c2d"):
+            test_parity.cargo_tests(section(header("tests/pdf.rs", "pdf-0c2d"), "writes"))
+
+    def test_a_listing_that_lost_or_mixed_up_lines_stops_the_check(self) -> None:
+        head = "   Doc-tests cityloom_model"
+        for listing in [
+            f"{head}\na: test\n\n2 tests, 0 benchmarks",
+            f"{head}\na: test",
+            f"{head}\n{head}\n0 tests, 0 benchmarks",
+        ]:
+            with self.subTest(listing=listing), self.assertRaisesRegex(ValueError, "cityloom_model:doctests"):
+                test_parity.cargo_tests(listing)
+
+
+class TestDifferences(unittest.TestCase):
+    def test_equal_sides_have_no_difference(self) -> None:
+        sides = {"cityloom_model:unit": {"a::b"}}
+        self.assertEqual(test_parity.differences(sides, dict(sides)), [])
+
+    def test_a_test_that_one_side_lacks_is_named(self) -> None:
+        found = test_parity.differences(
+            {"cityloom_model:unit": {"a::b", "c"}}, {"cityloom_model:unit": {"c", "d"}}
+        )
+        self.assertEqual(
+            found, ["cityloom_model:unit: Bazel does not run a::b", "cityloom_model:unit: only Bazel runs d"]
+        )
+
+    def test_a_target_that_one_side_lacks_whole_is_one_line(self) -> None:
+        found = test_parity.differences(
+            {"cityloom_model:unit": {"a"}, "cityloom_server:unit_main": {"b", "c"}},
+            {"cityloom_model:unit": {"a"}, "cityloom_server:extra": {"d"}},
+        )
+        self.assertEqual(
+            found,
+            [
+                "cityloom_server:extra: only Bazel runs this target (tests: 1)",
+                "cityloom_server:unit_main: Bazel does not run this target (tests: 2)",
+            ],
+        )
+
+    def test_a_target_without_tests_on_one_side_and_absent_on_the_other_is_no_difference(self) -> None:
+        cargo = {"cityloom_model:unit": {"a"}, "citymodel_builder:unit_main": set()}
+        self.assertEqual(test_parity.differences(cargo, {"cityloom_model:unit": {"a"}}), [])
+
+    def test_a_doctest_is_a_difference(self) -> None:
+        cargo = {"cityloom_model:unit": {"a"}, "cityloom_model:doctests": {"src/lib.rs - f (line 1)"}}
+        self.assertEqual(
+            test_parity.differences(cargo, {"cityloom_model:unit": {"a"}}),
+            ["cityloom_model:doctests: Bazel does not run this target (tests: 1)"],
+        )
+
+    def test_a_test_ignored_on_one_side_only_is_a_difference(self) -> None:
+        plain = {"cityloom_editor:unit": {"a", "b"}}
+        ignored = test_parity.marked(plain, {"cityloom_editor:unit": {"a"}})
+        self.assertEqual(test_parity.differences(ignored, dict(ignored)), [])
+        self.assertEqual(
+            test_parity.differences(ignored, plain), ["cityloom_editor:unit: only Cargo ignores a"]
+        )
+        self.assertEqual(
+            test_parity.differences(plain, ignored), ["cityloom_editor:unit: only Bazel ignores a"]
+        )
+
+    def test_nothing_on_either_side_is_never_equal(self) -> None:
+        for empty in [{}, {"cityloom_model:unit": set()}]:
+            with self.subTest(empty=empty):
+                self.assertEqual(test_parity.differences(empty, dict(empty)), ["no tests were listed"])
 
 
 if __name__ == "__main__":
