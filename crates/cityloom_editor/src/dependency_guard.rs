@@ -211,6 +211,11 @@ const ALLOWED: &[Entry] = &[
         uses: &["map::vm::overlay", "map::vm::style", "map::vm::Design"],
         why: "The present page draws a place in plan exactly as the map does.",
     },
+    Entry {
+        by: &["presentation/text.rs"],
+        uses: &["timeline::text::when_text"],
+        why: "The time a presentation was made ready is written as the timeline writes when a milestone was made.",
+    },
     Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
     Entry { by: &["presentation"], uses: &["street::view::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
     Entry {
