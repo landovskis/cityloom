@@ -21,13 +21,15 @@ pub fn curb_width_mm(curb: &str) -> f64 {
 }
 
 /// The edges of the piece at `i` that carry its curb, each `true` for its right edge: those that
-/// face a road piece. An island stands on one side only, the one facing the buses.
+/// face a road piece. A bike lane's is looked for past the buffers beside it, which are paint: its curb stands between
+/// the lane and them. An island stands on one side only, the one facing the buses, and only right beside them.
 pub fn curb_edges(segs: &[SegView], i: usize) -> Vec<bool> {
     let Some(s) = segs.get(i) else { return Vec::new() };
     let Some(curb) = s.curb else { return Vec::new() };
     let kind_of = |n: Option<&SegView>| n.map(|n| KINDS[n.kind].id);
-    let left = if i > 0 { segs.get(i - 1) } else { None };
-    let mut sides = vec![(left, false), (segs.get(i + 1), true)];
+    let past_buffers = KINDS[s.kind].id == "bike" && curb != "island";
+    let faces = |n: &&SegView| !past_buffers || KINDS[n.kind].id != "buffer";
+    let mut sides = vec![(segs[..i].iter().rev().find(faces), false), (segs[i + 1..].iter().find(faces), true)];
     sides.retain(|(nb, _)| kind_of(*nb).is_some_and(|id| ROAD.contains(&id)));
     if curb == "island" {
         let rank = |id: &str| ["bus", "travel"].iter().position(|k| *k == id).map_or(-1, |p| p as i32);
@@ -61,6 +63,38 @@ pub fn dir_glyph(direction: &str, cx: f64, cy: f64, h: f64) -> String {
 mod tests {
     use super::*;
     use crate::street::model::Editor;
+
+    /// The edges that carry the curb of the first bike lane, or else the first sidewalk, of a street of these kinds, left
+    /// to right, when it has the curb `curb`.
+    fn edges_of(ids: &[&str], curb: Option<&str>) -> Vec<bool> {
+        use crate::shared::catalogue::{CURBS, kind_index};
+        let mut v = Editor::new(0).view();
+        let any = v.segments[0].clone();
+        v.segments = ids.iter().map(|id| SegView { kind: kind_index(id).unwrap(), curb: None, ..any.clone() }).collect();
+        let i = ids.iter().position(|id| *id == "bike").or_else(|| ids.iter().position(|id| *id == "sidewalk")).unwrap();
+        v.segments[i].curb = curb.map(|c| CURBS.iter().find(|x| x.id == c).unwrap().id);
+        curb_edges(&v.segments, i)
+    }
+
+    #[test]
+    fn a_bike_lane_s_curb_is_on_the_edge_that_faces_the_road_past_a_buffer() {
+        let concrete = |ids: &[&str]| edges_of(ids, Some("concrete"));
+        assert_eq!(concrete(&["sidewalk", "bike", "buffer", "travel"]), [true]);
+        assert_eq!(concrete(&["travel", "buffer", "bike", "sidewalk"]), [false]);
+        assert_eq!(concrete(&["sidewalk", "bike", "buffer", "buffer", "parking"]), [true], "two buffers in a row");
+        assert_eq!(concrete(&["parking", "bike", "buffer", "travel"]), [false, true], "a road piece on each side, one past a buffer");
+    }
+
+    #[test]
+    fn a_buffer_gives_no_curb_edge_to_a_sidewalk_an_island_or_where_no_road_follows() {
+        assert!(edges_of(&["travel", "median", "bike", "buffer", "sidewalk"], Some("concrete")).is_empty(), "a sidewalk past the buffer");
+        assert!(edges_of(&["sidewalk", "bike", "buffer"], Some("concrete")).is_empty(), "the street ends at the buffer");
+        assert!(edges_of(&["buffer", "bike", "sidewalk"], Some("concrete")).is_empty(), "it starts with it");
+        assert!(edges_of(&["sidewalk", "buffer", "travel"], Some("concrete")).is_empty(), "a sidewalk's own curb is where it was");
+        assert!(edges_of(&["sidewalk", "bike", "buffer", "bus"], Some("island")).is_empty(), "an island needs the bus beside it");
+        assert_eq!(edges_of(&["sidewalk", "bike", "bus"], Some("island")), [true]);
+        assert!(edges_of(&["sidewalk", "bike", "buffer", "travel"], None).is_empty(), "paint stays paint");
+    }
 
     #[test]
     fn a_curb_is_on_the_edges_that_face_a_road_piece_and_an_island_on_one_only() {
