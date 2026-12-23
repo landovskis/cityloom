@@ -74,6 +74,7 @@ impl Combo {
                 }
             }
             ComboAct::Close => self.close(),
+            ComboAct::Stay => {}
             ComboAct::Clear => {
                 self.close();
                 self.on_input.run(String::new());

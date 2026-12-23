@@ -96,11 +96,13 @@ pub enum ComboAct {
     Close,
     /// Empties the field.
     Clear,
+    /// Nothing changes, but the key is ours.
+    Stay,
 }
 
 /// What a key does in a combobox whose list is `open` or not, with the option `active` among `count`: the WAI-ARIA
 /// combobox pattern with a list and manual selection. The list is shown while it is open and has options. Down opens it,
-/// then moves down, Up moves up, both wrapping; Enter picks the active option, and with none is the form's; Escape closes a
+/// then moves down, Up moves up, both wrapping; Enter picks the active option, and with none is the form's, but a held Enter does nothing; Escape closes a
 /// shown list, and otherwise clears the field; Tab closes. Home and End are the text field's. Arrows may be held down.
 pub fn combobox_key(p: &Press, open: bool, active: Option<usize>, count: usize) -> Option<ComboAct> {
     if p.ctrl || p.meta || p.alt || p.composing || p.taken {
@@ -112,6 +114,7 @@ pub fn combobox_key(p: &Press, open: bool, active: Option<usize>, count: usize) 
         "ArrowDown" if !shown => Some(ComboAct::Open),
         "ArrowDown" => Some(ComboAct::Move(active.map_or(0, |i| (i + 1) % count))),
         "ArrowUp" if shown => Some(ComboAct::Move((active.unwrap_or(0) + count - 1) % count)),
+        "Enter" if p.repeat => Some(ComboAct::Stay),
         "Enter" => active.map(ComboAct::Pick),
         "Escape" if p.repeat => None,
         "Escape" if shown => Some(ComboAct::Close),
@@ -223,6 +226,17 @@ mod tests {
         assert_eq!(enter(false, Some(1), 3), None, "a closed list has no active option");
         assert_eq!(enter(true, Some(3), 3), None);
         assert_eq!(enter(true, Some(0), 0), None);
+    }
+
+    /// The repeats of the Enter that picked would otherwise submit the form, the list being closed by then.
+    #[test]
+    fn a_held_enter_does_nothing_and_a_first_one_with_none_active_is_the_form_s() {
+        let held = |open, active| combobox_key(&Press { repeat: true, ..press("Enter") }, open, active, 3);
+        assert_eq!(held(false, None), Some(ComboAct::Stay), "the list closed by the pick");
+        assert_eq!(held(true, None), Some(ComboAct::Stay));
+        assert_eq!(held(true, Some(1)), Some(ComboAct::Stay), "it does not pick again");
+        assert_eq!(combobox_key(&press("Enter"), false, None, 3), None);
+        assert_eq!(combobox_key(&press("Enter"), true, None, 3), None);
     }
 
     #[test]
