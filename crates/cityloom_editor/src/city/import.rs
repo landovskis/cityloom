@@ -873,6 +873,28 @@ mod tests {
     }
 
     #[test]
+    fn an_imported_bike_lane_behind_a_painted_buffer_has_its_curb_on_the_road_s_side_when_a_tag_says_it_is_separated() {
+        let edges = |separation: &str| {
+            let lanes = vec![
+                on_ways(&[0], lane(LaneKind::Driving, Direction::Forward, 3.3)),
+                on_ways(&[0], Lane { width_m: 1.0, ..buffer(Some(BufferType::Stripes)) }),
+                on_ways(&[0], lane(LaneKind::Bike, Direction::Forward, 1.8)),
+                on_ways(&[0], lane(LaneKind::Sidewalk, Direction::Forward, 2.0)),
+            ];
+            let mut net = two_way_road(vec![Zone::whole(lanes)]);
+            let tags = [("cycleway:right:separation".to_string(), separation.to_string())].into();
+            net.ways = vec![cityloom_model::SourceWay { id: 100, version: None, tags }];
+            let street = section_of(&net);
+            let editor = crate::street::model::Editor::from_street(&street, &street, 0);
+            let v = editor.view();
+            assert_eq!(v.segments.iter().map(|s| KINDS[s.kind].id).collect::<Vec<_>>(), ["travel", "buffer", "bike", "sidewalk"]);
+            crate::street::model::pieces::curb_edges(&v.segments, 2)
+        };
+        assert_eq!(edges("flex_post"), [false]);
+        assert!(edges("no").is_empty());
+    }
+
+    #[test]
     fn a_merged_divided_street_s_median_names_no_way() {
         use cityloom_model::street::RoadSide;
         let median = Lane { buffer_type: Some(BufferType::Verge), ..lane(LaneKind::Buffer, Direction::Forward, 3.0) };

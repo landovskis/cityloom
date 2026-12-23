@@ -608,6 +608,17 @@ mod tests {
     }
 
     #[test]
+    fn a_bike_lane_s_curb_behind_a_buffer_is_a_block_as_it_is_beside_the_road() {
+        let mut e = Editor::new(0);
+        e.add(kind_index("bike").unwrap(), 1);
+        e.add(kind_index("buffer").unwrap(), 2);
+        let m = drawn(&e);
+        // The right sidewalk's stripe (the left one is beside the bike lane now), and the bike lane's block of three faces.
+        assert_eq!(count(&m, "class=\"iso-curb\""), 1 + 3);
+        assert!(!m.contains("NaN"));
+    }
+
+    #[test]
     fn the_height_of_the_2_5d_is_known_without_drawing_it() {
         let mut e = Editor::new(0);
         e.add(kind_index("travel").unwrap(), 2);
