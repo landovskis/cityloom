@@ -60,7 +60,10 @@ jobs:
         with:
           toolchain: ${{ steps.versions.outputs.rust }}
           components: clippy, llvm-tools-preview
+      # Only main saves the cache, as for presubmit.yml: a pull request restores it.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.event_name != 'pull_request' }}
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4
         with:
           just-version: ${{ env.JUST_VERSION }}

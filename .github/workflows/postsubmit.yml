@@ -115,13 +115,14 @@ jobs:
         part:
           - { name: editor, args: -p cityloom_editor }
           - { name: others, args: --workspace --exclude cityloom_editor }
-    # From inside the container the service is reached by its name.
+    # From inside the container the service is reached by its name. Only the others' part has it: the editor's tests use no
+    # database, and an empty image starts no service (`just test-host` asks for the variable all the same).
     env:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/cityloom
       RUSTFLAGS: -D warnings --cfg erase_components
     services:
       postgres:
-        image: postgres:18
+        image: ${{ matrix.part.name == 'others' && 'postgres:18' || '' }}
         env:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: cityloom

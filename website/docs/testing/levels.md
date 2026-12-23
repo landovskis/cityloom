@@ -91,6 +91,17 @@ the earth, or a key that edits are kept under. Positions, lengths and widths may
 changes this). The code is in `crates/citymodel_builder/examples/network_parity/`; its own tests run with `cargo
 test`, but no CI job makes the comparison.
 
+The importer has its own rules for reading a street's lanes from its tags (`src/importer/lanes.rs`). They are compared
+with osm2streets' on every way of the files given:
+
+```sh
+just lanes-check data/metro-work/montreal/roads.osm.pbf
+```
+
+The command fails when a way's lanes differ, and shows the ways that differ alike as one group. Streets whose own tags
+disagree on how many lanes there are get counted apart. Without a file, it reads the repository's fixtures, which `cargo
+test` also does.
+
 ## Report and PDF tests
 
 - `cityloom_report` has its tests inline, in `crates/cityloom_report/src/lib.rs`.

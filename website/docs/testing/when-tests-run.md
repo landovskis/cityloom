@@ -46,6 +46,10 @@ that only the optimised build has is therefore found after the merge, before the
 presubmit's browser build" saves the compiled dependencies that presubmit reuses. It does nothing when they are already
 saved, and the deploy does not wait for it.
 
+Only runs on main save compiled dependencies; a pull request, its SonarCloud analysis included, just reuses them. A pull
+request that changes a dependency therefore compiles it again at each push, which is quicker than saving it: that took
+up to two minutes in a job, and the copies pushed main's out of the space GitHub gives the repository.
+
 Neither presubmit nor postsubmit runs the script tests (`just test-scripts`). A pull request that breaks one, such as the
 selector's, the issue system's, the feature list's or the Architecture pages' tests, is not stopped by `CI`, and nothing
 in CI catches it later. They still run on the factory's pull requests (its green gate runs them before the pull request

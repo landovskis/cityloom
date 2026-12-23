@@ -52,6 +52,11 @@ après la fusion, avant le déploiement. La tâche « Cache for presubmit's brow
 les dépendances compilées que la prévérification réutilise. Elle ne fait rien quand elles sont déjà enregistrées, et le
 déploiement ne l’attend pas.
 
+Seules les exécutions sur main enregistrent les dépendances compilées ; une demande de tirage, y compris son analyse
+SonarCloud, ne fait que les réutiliser. Celle qui change une dépendance la recompile donc à chaque poussée, ce qui est
+plus rapide que de l’enregistrer : cela prenait jusqu’à deux minutes par tâche, et ces copies chassaient celles de main
+de l’espace que GitHub accorde au dépôt.
+
 Ni la prévérification ni la postvérification n’exécutent les tests des scripts (`just test-scripts`). Une demande de
 tirage qui en casse un, comme ceux du sélecteur, du système de billets, de la liste des fonctionnalités ou des pages
 d’Architecture, n’est pas arrêtée par `CI`, et rien dans l’intégration continue ne l’attrape plus tard. Ils s’exécutent encore sur les demandes de
