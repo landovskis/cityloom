@@ -185,7 +185,7 @@ jn-check-signal-bad = { $n ->
 }
 
 jn-check-turbo-square = Arms meet the ring square
-jn-check-turbo-square-ok = Every street meets the ring within 10° of square
+jn-check-turbo-square-ok = Every street meets the ring within { $degrees }° of square
 jn-check-turbo-square-bad = { $arm } is { $degrees }° off square.
 
 ## What is said after a change

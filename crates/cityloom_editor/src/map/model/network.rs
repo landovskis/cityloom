@@ -2,23 +2,14 @@
 //! `NetworkRead` (plain data about each street and junction) and judged here with no DOM, signals or I/O. Every
 //! finding says which rule it failed (as `Said` data, worded by the view), which places it concerns and how serious it is.
 //!
-//! Every figure is a placeholder, UNVERIFIED against a design manual (TAC GDG, MTQ Tome I, NACTO).
+//! Every built-in figure is a placeholder, UNVERIFIED against a design manual (TAC GDG, MTQ Tome I, NACTO); a standards
+//! profile can set each of them (`Check::fields`).
 
 use std::collections::{BTreeMap, HashMap};
 
 use crate::city::model::{EndRead, NetworkRead, NodeRead};
 use crate::shared::said::{Arg, Said};
-use crate::standards::model::{Field, access_lane_mm};
-
-/// A lane count that changes by more than this many lanes where two streets join is abrupt. UNVERIFIED: a lane
-/// added or dropped on its own is the usual way a street changes.
-pub const MAX_LANE_STEP: usize = 1;
-/// A pedestrian crossing wider than this is unsuitable for the people crossing. UNVERIFIED (the junction editor allows
-/// up to 6 m).
-pub const MAX_CROSSING_MM: i32 = 4_500;
-/// A street longer than this between its ends is a block too long to walk round. UNVERIFIED: a placeholder, since the
-/// figure a design manual gives depends on the setting.
-pub const MAX_BLOCK_MM: i32 = 250_000;
+use crate::standards::model::{Field, access_lane_mm, figure_count, figure_mm};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Check {
@@ -47,13 +38,16 @@ impl Check {
     }
 
     /// The figures of the standards profile the rule reads (`standards::model::set_apart` says which the profile in force
-    /// sets apart); every other figure of the network checks is built in (CLM-172). No network rule has a sources entry
-    /// yet (`every_network_check_has_its_own_registry_id_that_no_street_check_uses_and_is_a_placeholder_for_now` fails
-    /// on the first), so the report cites none of them and only the page marks the profile's figure.
+    /// sets apart). No network rule has a sources entry yet
+    /// (`every_network_check_has_its_own_registry_id_that_no_street_check_uses_and_is_a_placeholder_for_now` fails on
+    /// the first), so the report cites none of them and only the page marks the profile's figure.
     pub fn fields(self) -> &'static [Field] {
         match self {
             Check::Access => &[Field::AccessLane],
-            _ => &[],
+            Check::Crossings => &[Field::CrossingWidth],
+            Check::Lanes => &[Field::LaneStep],
+            Check::Walking => &[Field::BlockLength],
+            Check::Cycling | Check::Transit => &[],
         }
     }
 
@@ -262,6 +256,7 @@ fn access(ctx: &Ctx) -> Vec<NetworkFinding> {
 /// Arms of a junction that take traffic and have no crossing, or one too wide; and how many junctions could not be
 /// looked at.
 fn crossings(ctx: &Ctx) -> (Vec<NetworkFinding>, usize) {
+    let widest = figure_mm(Field::CrossingWidth);
     let mut found = Vec::new();
     let mut unreadable = 0;
     for node in ctx.read.nodes.iter().filter(|n| n.junction) {
@@ -277,9 +272,7 @@ fn crossings(ctx: &Ctx) -> (Vec<NetworkFinding>, usize) {
             }
             let (severity, said) = match arm.crossing_mm {
                 None => (Severity::Problem, Said::new("net-crossing-missing")),
-                Some(w) if w > MAX_CROSSING_MM => {
-                    (Severity::Notice, Said::new("net-crossing-wide").with("width", Arg::Length(w)).with("max", Arg::Length(MAX_CROSSING_MM)))
-                }
+                Some(w) if w > widest => (Severity::Notice, Said::new("net-crossing-wide").with("width", Arg::Length(w)).with("max", Arg::Length(widest))),
                 Some(_) => continue,
             };
             found.push(NetworkFinding {
@@ -294,9 +287,10 @@ fn crossings(ctx: &Ctx) -> (Vec<NetworkFinding>, usize) {
     (found, unreadable)
 }
 
-/// Two streets that join at a plain connection with lane counts that differ by more than a lane. A freeway or a
-/// pedestrian street is not compared: its lanes are not a choice of the street it joins.
+/// Two streets that join at a plain connection with lane counts that differ by more than the figure in force allows. A
+/// freeway or a pedestrian street is not compared: its lanes are not a choice of the street it joins.
 fn lanes(ctx: &Ctx) -> Vec<NetworkFinding> {
+    let step = figure_count(Field::LaneStep) as usize;
     let mut found = Vec::new();
     for (&node, ends) in &ctx.at {
         if ctx.node(node).is_some_and(|n| n.junction) {
@@ -308,7 +302,7 @@ fn lanes(ctx: &Ctx) -> Vec<NetworkFinding> {
             continue;
         }
         let (from, to) = (ctx.end(*x).lanes, ctx.end(*y).lanes);
-        if from.abs_diff(to) > MAX_LANE_STEP {
+        if from.abs_diff(to) > step {
             found.push(NetworkFinding {
                 rule: Check::Lanes,
                 severity: Severity::Problem,
@@ -317,7 +311,7 @@ fn lanes(ctx: &Ctx) -> Vec<NetworkFinding> {
                     .with("from", count("net-lanes", from))
                     .with("b", name(&sy.called))
                     .with("to", count("net-lanes", to))
-                    .with("step", count("net-lanes", MAX_LANE_STEP)),
+                    .with("step", count("net-lanes", step)),
                 places: vec![ctx.street_place(x.0), ctx.street_place(y.0)],
             });
         }
@@ -447,11 +441,12 @@ fn walking_islands(ctx: &Ctx) -> Vec<NetworkFinding> {
 
 /// Streets longer than a block should be, with the junctions at their ends. A freeway is not a block.
 fn long_blocks(ctx: &Ctx) -> Vec<NetworkFinding> {
+    let longest = figure_mm(Field::BlockLength);
     ctx.read
         .streets
         .iter()
         .enumerate()
-        .filter(|(_, s)| !s.freeway && s.length_mm > MAX_BLOCK_MM)
+        .filter(|(_, s)| !s.freeway && s.length_mm > longest)
         .map(|(i, s)| {
             let mut places = vec![ctx.street_place(i)];
             for node in [s.a, s.b] {
@@ -460,10 +455,7 @@ fn long_blocks(ctx: &Ctx) -> Vec<NetworkFinding> {
             NetworkFinding {
                 rule: Check::Walking,
                 severity: Severity::Notice,
-                said: Said::new("net-walking-block")
-                    .with("street", name(&s.called))
-                    .with("length", Arg::Length(s.length_mm))
-                    .with("max", Arg::Length(MAX_BLOCK_MM)),
+                said: Said::new("net-walking-block").with("street", name(&s.called)).with("length", Arg::Length(s.length_mm)).with("max", Arg::Length(longest)),
                 places,
             }
         })
@@ -482,6 +474,7 @@ mod tests {
 
     use super::*;
     use crate::city::model::{ArmRead, EndRead, NodeRead, StreetRead};
+    use crate::standards::model::{MAX_BLOCK_MM, MAX_CROSSING_WIDTH_MM, Standards};
 
     fn end(lanes: usize, bike: bool, bus: bool) -> EndRead {
         EndRead { lanes, bike, bus, sidewalk: true }
@@ -597,14 +590,67 @@ mod tests {
             crate::standards::model::Standards { access_lane_mm: 4_500, ..crate::standards::model::Standards::default() },
         );
         assert_eq!(need(&r), Some(Arg::Length(4_500)));
-        assert_eq!(Check::Access.fields(), [crate::standards::model::Field::AccessLane]);
-        assert!(Check::ALL.iter().filter(|&&c| c != Check::Access).all(|c| c.fields().is_empty()), "no other rule reads a figure a profile sets");
+    }
+
+    #[test]
+    fn each_check_names_the_figures_it_reads() {
+        let named = Check::ALL.map(|c| (c, c.fields().to_vec()));
+        assert_eq!(
+            named,
+            [
+                (Check::Cycling, vec![]),
+                (Check::Access, vec![Field::AccessLane]),
+                (Check::Crossings, vec![Field::CrossingWidth]),
+                (Check::Lanes, vec![Field::LaneStep]),
+                (Check::Transit, vec![]),
+                (Check::Walking, vec![Field::BlockLength]),
+            ]
+        );
+    }
+
+    /// The limit a finding names under `arg`.
+    fn limit(f: &NetworkFinding, arg: &str) -> Option<Arg> {
+        f.said.args.iter().find(|(k, _)| *k == arg).map(|(_, v)| v.clone())
+    }
+
+    #[test]
+    fn the_crossing_block_and_lane_limits_are_the_profile_s_and_with_none_the_ones_of_before() {
+        let mut r = line();
+        r.nodes[1] = node(2, &[(1, Some(4_600)), (2, Some(3_500))]);
+        r.streets[1].length_mm = 250_001;
+        r.streets[2].length_mm = 200_000;
+        r.streets[3].ends[0] = end(4, false, false);
+        let found = |rule: Check, key: &str| of(&r, rule).into_iter().filter(|f| f.said.key == key).collect::<Vec<_>>();
+        let seen = || (found(Check::Crossings, "net-crossing-wide"), found(Check::Walking, "net-walking-block"), found(Check::Lanes, "net-lanes-change"));
+        let (wide, blocks, lanes) = seen();
+        assert_eq!((wide.len(), blocks.len(), lanes.len()), (1, 1, 1));
+        assert_eq!(limit(&wide[0], "max"), Some(Arg::Length(4_500)));
+        assert_eq!(limit(&blocks[0], "max"), Some(Arg::Length(250_000)));
+        assert_eq!(limit(&lanes[0], "step"), Some(count("net-lanes", 1)));
+
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::CrossingWidth, 3_000) && s.set_figure(Field::BlockLength, 150_000) && s.set_figure(Field::LaneStep, 2));
+        let _profile = crate::standards::model::activate_for_test("City of X", s);
+        let (wide, blocks, lanes) = seen();
+        assert_eq!((wide.len(), blocks.len(), lanes.len()), (2, 2, 0), "tighter crossings and blocks, two lanes at once allowed");
+        assert_eq!(limit(&wide[0], "max"), Some(Arg::Length(3_000)));
+        assert_eq!(limit(&blocks[0], "max"), Some(Arg::Length(150_000)));
+    }
+
+    #[test]
+    fn a_change_past_a_looser_lane_limit_names_that_limit() {
+        let mut r = line();
+        r.streets[0].ends[1] = end(5, false, false);
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::LaneStep, 2));
+        let _profile = crate::standards::model::activate_for_test("City of X", s);
+        assert_eq!(limit(&of(&r, Check::Lanes)[0], "step"), Some(count("net-lanes", 2)));
     }
 
     #[test]
     fn an_arm_that_takes_traffic_without_a_crossing_or_with_too_wide_a_one_is_found() {
         let mut r = line();
-        r.nodes[1] = node(2, &[(1, Some(3_000)), (2, None), (5, Some(MAX_CROSSING_MM + 100))]);
+        r.nodes[1] = node(2, &[(1, Some(3_000)), (2, None), (5, Some(MAX_CROSSING_WIDTH_MM + 100))]);
         r.streets.push(street(5, 2, 6));
         let f = of(&r, Check::Crossings);
         assert_eq!(f.len(), 2, "{f:?}");
@@ -613,7 +659,7 @@ mod tests {
         let wide = f.iter().find(|f| f.said.key == "net-crossing-wide").unwrap();
         assert_eq!(uids(wide), vec![(PlaceKind::Street, 5), (PlaceKind::Junction, 2)]);
         assert_eq!(wide.severity, Severity::Notice);
-        r.nodes[1] = node(2, &[(1, Some(3_000)), (2, Some(3_000)), (5, Some(MAX_CROSSING_MM))]);
+        r.nodes[1] = node(2, &[(1, Some(3_000)), (2, Some(3_000)), (5, Some(MAX_CROSSING_WIDTH_MM))]);
         assert!(of(&r, Check::Crossings).is_empty());
     }
 

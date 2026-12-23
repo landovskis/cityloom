@@ -9,10 +9,11 @@ use crate::junction::model::beyond;
 use crate::junction::model::geometry::{
     P, add, arc, at, cross, dir, dist, fillet_setback, gap, l, m, meet, on_circle, poly, polylines_cross, quad, ring_arc, sample_quad, scale, strip, sub, z,
 };
+use crate::junction::model::paths::{CrossingLine, JunctionPaths, PathId, PathKind, RideLine};
 use crate::junction::model::plans::{self, DEFAULT_PLAN, DayType};
 use crate::junction::model::{
     ALL_WAY_STOP, APPROACH_DEFAULT_MM, APPROACHES, ARM_LENGTH_MM, Arm, BUS_LANE_MM, BikeBoxBlocker, CONTROLS, FILTER_CODE, GATE_SIGNAL, GATE_YIELD,
-    ISLAND_MIN_ROAD_MM, ISLAND_MM, Junction, LEFT, MAX_RING_MM, MIN_ARMS, PRIORITY, Profile, ProtectedBlocker, Q_CURB, Q_OFFSET, Q_VIRTUAL, RIGHT,
+    ISLAND_MIN_ROAD_MM, ISLAND_ROAD_LEFT_MM, Junction, LEFT, MAX_RING_MM, MIN_ARMS, PRIORITY, Profile, ProtectedBlocker, Q_CURB, Q_OFFSET, Q_VIRTUAL, RIGHT,
     RING_STEP_MM, ROUNDABOUT, RULE_AROUND, RULE_DEAD_END, RULE_RIRO, RULE_WITHIN, RULES, SIGNAL, STOP_BULB, STOP_PLATFORM, STOPS, State, THROUGH,
     TRANSIT_LANE_MM, Target, arm_name, bike_box_blocker, blocked, classes_of, compass_name_key, in_force, protected_blocker, protected_island_mm, traffic_arms,
     turn_class,
@@ -23,13 +24,13 @@ use crate::street::model::{StopKindExt, UseExt};
 use crate::junction::model::curbside::{self, CurbUseView};
 use crate::junction::model::signal::{self, Pattern};
 use crate::junction::model::stops::{self, StopView};
-use crate::junction::model::turbo::{self, BLOCKS, Edge, LAYOUTS, Turbo, WARN_SKEW_DEG, layouts_for, main_candidates, ring_lane};
+use crate::junction::model::turbo::{self, BLOCKS, Edge, LAYOUTS, Turbo, layouts_for, main_candidates, ring_lane};
 use crate::junction::model::turbo_ring::{follow, mouth_on};
-use crate::junction::model::turbo_spiral::{Axes, Mouth, RingLane, RingShape, ring_outline, ring_shape, spiral_walk};
+use crate::junction::model::turbo_spiral::{Axes, Mouth, RingLane, RingShape, Walk, ring_outline, ring_shape, spiral_walk};
 use crate::shared::catalogue::{KINDS, REGIONS, Side, is_roadway};
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
-use crate::standards::model::{Field, crossing_clearance_mm, figure_mm, set_apart};
+use crate::standards::model::{Field, ISLAND_MM, crossing_clearance_mm, figure_count, figure_deg, figure_kmh, figure_mm, figure_mm_s, figure_s, set_apart};
 use crate::street::model::{Beyond, stop_gap_mm};
 
 /// One rule of the junction and whether it holds, said as data.
@@ -79,19 +80,8 @@ const WEDGE_MM: f64 = 3_000.0;
 const CORE_BIKE_MM: f64 = 5_000.0;
 /// How deep a bike box is.
 const BIKE_BOX_MM: f64 = 3_000.0;
-/// Synthetic thresholds for the checks.
-pub(crate) const MAX_STAGE_MM: i32 = 15_000;
-const MAX_TURN_KMH: f64 = 20.0;
-/// The most a turn may do beside a crossing on a raised table, which slows traffic. The fastest corner the editor
-/// allows (15 m) does 23.9 km/h, so this still flags the widest corners.
-const RAISED_TURN_KMH: f64 = 23.0;
 /// How long the ramp up to a raised table is: 160 mm in 15.
 pub(crate) const RAMP_MM: f64 = 2_400.0;
-const MIN_SIDEWALK_AT_CORNER_MM: f64 = 1_800.0;
-const MAX_SIGNAL_ARMS: usize = 4;
-/// How fast a person walks across a street, and the longest cycle a signal should keep. Synthetic, like the rest.
-const WALK_SPEED_MPS: f64 = 1.0;
-const MAX_CYCLE_S: u32 = 120;
 
 pub fn speed_kmh(radius_mm: i32) -> f64 {
     (127.0 * (radius_mm as f64 / 1000.0) * 0.3).sqrt()
@@ -245,6 +235,17 @@ fn crossing_curbs(a: &Arm, l: &ArmLayout) -> (f64, f64) {
 fn crossing_distance_mm(a: &Arm, l: &ArmLayout) -> i32 {
     let (cl, cr) = crossing_curbs(a, l);
     (cr - cl).round() as i32
+}
+
+/// How wide the refuge island in force is on a crossing `distance_mm` long: wider than the built-in one only as far as
+/// that leaves `ISLAND_ROAD_LEFT_MM` of road, and never wider than the crossing.
+fn island_mm(distance_mm: i32) -> i32 {
+    figure_mm(Field::RefugeIsland).min((distance_mm - ISLAND_ROAD_LEFT_MM).max(ISLAND_MM)).min(distance_mm)
+}
+
+/// The longest a crossing `distance_mm` long is walked in one go, with a refuge island in its middle or without.
+fn stage_mm(distance_mm: i32, island: bool) -> i32 {
+    if island { (distance_mm - island_mm(distance_mm)) / 2 } else { distance_mm }
 }
 
 /// The length of each crossing the junction has as it is drawn (`CrossingView.distance_mm`), by street uid, in the
@@ -691,6 +692,12 @@ pub struct MoveView {
     pub indirect: bool,
     pub lane: bool,
     pub path: Vec<Value>,
+    /// The index, in the street's entering lanes from the driver's left, of the lane `serving_lane` picks; None when no lane serves the turn.
+    #[serde(skip)]
+    pub entry_lane: Option<usize>,
+    /// On a turbo, some lane's walk of the ring reaches the street; true everywhere else.
+    #[serde(skip)]
+    pub reached: bool,
 }
 
 #[derive(Serialize)]
@@ -1535,6 +1542,9 @@ pub struct JView {
     pub corners: Vec<CornerView>,
     pub movements: Vec<MoveView>,
     pub conflicts: Conflicts,
+    /// The measured paths people and vehicles follow, and where they meet.
+    #[serde(skip)]
+    pub paths: JunctionPaths,
     pub checks: Vec<Check>,
     /// The signal's cycle and phases, when the junction is run by a signal: the plan shown's (`plans.viewing`).
     pub signal: Option<SignalView>,
@@ -1694,6 +1704,7 @@ impl Junction {
 
         // Arms.
         let mut arms = Vec::new();
+        let mut crossing_lines: Vec<CrossingLine> = Vec::new();
         let mut mins = (f64::MAX, f64::MAX);
         let mut maxs = (f64::MIN, f64::MIN);
         let mut widen = |p: P| {
@@ -1803,7 +1814,8 @@ impl Junction {
                 let distance = crossing_distance_mm(a, l);
                 let island = c.island.then(|| {
                     let mid = (cl + cr) / 2.0;
-                    poly(&strip(l.bearing, mid - ISLAND_MM as f64 / 2.0, mid + ISLAND_MM as f64 / 2.0, t0 - 1_000.0, t1 + 1_000.0))
+                    let half = f64::from(island_mm(distance)) / 2.0;
+                    poly(&strip(l.bearing, mid - half, mid + half, t0 - 1_000.0, t1 + 1_000.0))
                 });
                 CrossingView {
                     setback_mm: c.setback_mm,
@@ -1819,11 +1831,16 @@ impl Junction {
                     },
                     handle: at(l.bearing, (cl + cr) / 2.0 - (cr - cl) * 0.28, t1),
                     distance_mm: distance,
-                    stage_mm: if c.island { (distance - ISLAND_MM) / 2 } else { distance },
+                    stage_mm: stage_mm(distance, c.island),
                     stages: if c.island { 2 } else { 1 },
-                    too_far: (if c.island { (distance - ISLAND_MM) / 2 } else { distance }) > MAX_STAGE_MM,
+                    too_far: stage_mm(distance, c.island) > figure_mm(Field::CrossingStage),
                 }
             });
+            if let Some(c) = cx {
+                let tm = l.mouth + c.setback_mm as f64 + c.width_mm as f64 / 2.0;
+                let island_mm = if c.island { ISLAND_MM as f64 } else { 0.0 };
+                crossing_lines.push(CrossingLine { uid: a.uid, left: at(l.bearing, cl, tm), right: at(l.bearing, cr, tm), island_mm });
+            }
             // The beyond the approach check judges and the arm sentence describes: the one that is drawn, not one that
             // lies past the end of the drawn arm.
             let judged = beyond.as_ref().filter(|d| d.shown).and_then(|_| a.beyond.as_ref());
@@ -2073,7 +2090,7 @@ impl Junction {
                 Some(f) => {
                     let mid = sub(f.o, scale(f.u, f.r));
                     let margin = corner_prop.map_or(f64::MAX, |p| dist(mid, p));
-                    (mid, margin >= MIN_SIDEWALK_AT_CORNER_MM)
+                    (mid, margin >= f64::from(figure_mm(Field::CornerSidewalk)))
                 }
                 None => (scale(add(ca_in, cb_in), 0.5), true),
             };
@@ -2102,11 +2119,11 @@ impl Junction {
                 ok,
                 fast: c.fillet.is_some()
                     && speed_kmh(radius)
-                        > if raised || [&s.arms[c.a], &s.arms[c.b]].iter().all(|a| a.crossing.is_none_or(|x| x.continuous)) {
-                            RAISED_TURN_KMH
+                        > f64::from(figure_kmh(if raised || [&s.arms[c.a], &s.arms[c.b]].iter().all(|a| a.crossing.is_none_or(|x| x.continuous)) {
+                            Field::RaisedTurnSpeed
                         } else {
-                            MAX_TURN_KMH
-                        }
+                            Field::TurnSpeed
+                        }))
                     && (s.arms[c.a].crossing.is_some() || s.arms[c.b].crossing.is_some())
                     && !s.arms[c.a].is_pedestrian()
                     && !s.arms[c.b].is_pedestrian(),
@@ -2158,6 +2175,8 @@ impl Junction {
                 let class = turn_class(a.bearing, b.bearing);
                 let lane = a.lanes.iter().any(|l| l.to.contains(&b.uid));
                 let indirect = a.rule == RULE_WITHIN && class == LEFT && rad.is_none();
+                let entry_lane = serving_lane(a, b.uid, right_hand);
+                let mut reached = true;
                 let path = if indirect {
                     // Straight on past the middle, then back to the street on the left.
                     let w = at(la.bearing, la.lat(a.offset_mm as f64, ea), -0.4 * la.mouth);
@@ -2166,11 +2185,13 @@ impl Junction {
                     // The entry lane feeds a ring lane; a movement no lane serves takes the innermost.
                     (shape, lane_k.map_or(0, |k| ring_lane(k, a.lanes.len(), shape.ring_lanes(), right_hand)))
                 }) {
-                    turbo_path(la, lb, pe, px, la.lat(a.offset_mm as f64, ea), lb.lat(b.offset_mm as f64, xb), k, shape)
+                    let walk = turbo_walk(la, lb, la.lat(a.offset_mm as f64, ea), lb.lat(b.offset_mm as f64, xb), k, shape);
+                    reached = walk.is_some();
+                    turbo_path(pe, px, walk)
                 } else {
                     movement_path(la.bearing, pe, lb.bearing, px, rad, side, a.bearing, b.bearing)
                 };
-                movements.push(MoveView { from: a.uid, to: b.uid, class, allowed, blocked, indirect, lane, path });
+                movements.push(MoveView { from: a.uid, to: b.uid, class, allowed, blocked, indirect, lane, path, entry_lane, reached });
             }
         }
         for (a, arm) in arms.iter_mut().zip(&s.arms) {
@@ -2179,6 +2200,7 @@ impl Junction {
             }
         }
         let conflicts = conflicts(s, &movements, &lay, side);
+        let paths = movement_paths(s, &arms, &movements, &crossing_lines, lay.ring.is_some());
 
         let checks = checks(s, self.region, &arms, &corners, &movements, &lay);
         let signal = signal_view(s, self.region, &arms);
@@ -2268,6 +2290,7 @@ impl Junction {
             corners,
             movements,
             conflicts,
+            paths,
             checks,
             signal,
             plans,
@@ -2570,14 +2593,18 @@ fn serving_lane(a: &Arm, to: u32, right_hand: bool) -> Option<usize> {
     if right_hand { serving.next() } else { serving.last() }
 }
 
+/// The walk of the ring from the lane the entry feeds, or failing that a lane further in: on an egg or a knee a lone entry lane
+/// feeds the outer ring lane (`ring_lane`), from which a side street's left turn and through cannot be reached (UNVERIFIED).
+/// None when no lane's walk reaches the street.
+fn turbo_walk(la: &ArmLayout, lb: &ArmLayout, enter_lat: f64, exit_lat: f64, k: usize, shape: &RingShape) -> Option<Walk> {
+    (0..=k).rev().find_map(|k| spiral_walk(shape, k, (la.bearing, enter_lat), (lb.bearing, exit_lat)))
+}
+
 /// A movement round a turbo's ring: in along the entry street to where it meets ring lane `k`, along the spiral (one
 /// lane further out each time it crosses the translation axis) to the street it leaves by, and out along it. A
 /// movement that runs out of lanes at a tip leaves the ring there, for the first street after the tip, and goes straight to it (UNVERIFIED, J4).
-#[allow(clippy::too_many_arguments)]
-fn turbo_path(la: &ArmLayout, lb: &ArmLayout, pe: P, px: P, enter_lat: f64, exit_lat: f64, k: usize, shape: &RingShape) -> Vec<Value> {
-    // The lane the entry feeds, or failing that a lane further in: on an egg or a knee a lone entry lane feeds the outer ring
-    // lane (`ring_lane`), from which a side street's left turn and through cannot be reached (UNVERIFIED).
-    let Some(walk) = (0..=k).rev().find_map(|k| spiral_walk(shape, k, (la.bearing, enter_lat), (lb.bearing, exit_lat))) else {
+fn turbo_path(pe: P, px: P, walk: Option<Walk>) -> Vec<Value> {
+    let Some(walk) = walk else {
         return vec![m(pe), l(px)];
     };
     let mut path = vec![m(pe)];
@@ -2614,6 +2641,30 @@ fn conflicts(s: &State, moves: &[MoveView], lay: &Layout, side: Side) -> Conflic
         }
     }
     Conflicts { crossing, merging, diverging, by_phase }
+}
+
+/// The measured paths of a junction: one for each movement that is allowed and that the layout reaches, each crossing and
+/// each ride by bicycle (to the streets its lanes send to, else every other street, as `ride_lengths` takes them), and
+/// where they meet.
+fn movement_paths(s: &State, arms: &[ArmView], movements: &[MoveView], crossings: &[CrossingLine], ring: bool) -> JunctionPaths {
+    let moves: Vec<(PathId, Vec<Value>)> = movements
+        .iter()
+        .filter(|mv| mv.allowed && mv.reached)
+        .map(|mv| (PathId { kind: PathKind::Movement, from: mv.from, to: mv.to, lane: mv.entry_lane }, mv.path.clone()))
+        .collect();
+    let mouth = |uid: u32| arms.iter().find(|a| a.uid == uid).map(|a| a.mouth_at);
+    let mut rides = Vec::new();
+    for a in &s.arms {
+        let Some(start) = mouth(a.uid) else { continue };
+        let mut to: Vec<u32> = a.lanes.iter().flat_map(|l| l.to.iter().copied()).filter(|&to| to != a.uid).collect();
+        if to.is_empty() {
+            to = s.arms.iter().map(|b| b.uid).filter(|&b| b != a.uid).collect();
+        }
+        to.sort_unstable();
+        to.dedup();
+        rides.extend(to.into_iter().filter_map(|to| Some(RideLine { from: a.uid, to, start, end: mouth(to)? })));
+    }
+    JunctionPaths::build(&moves, crossings, &rides, ring)
 }
 
 /// A movement's path as points, for crossing tests.
@@ -2662,23 +2713,24 @@ fn approach_problems(arm: &Said, b: &Beyond, arrows_mm: f64) -> Vec<Said> {
     out
 }
 
-/// The streets whose crossing `plan` walks too briefly for its length at `WALK_SPEED_MPS`, as the "Time to cross"
+/// The streets whose crossing `plan` walks too briefly for its length at the walking speed in force, as the "Time to cross"
 /// check says them; none when every crossing is walked long enough.
 fn walk_short(plan: &signal::Plan, arms: &[ArmView]) -> Option<Said> {
     let short: Vec<Said> = arms
         .iter()
         .filter_map(|a| {
-            let needed = (a.crossing.as_ref()?.distance_mm as f64 / 1000.0 / WALK_SPEED_MPS).ceil() as u32;
+            let needed = (f64::from(a.crossing.as_ref()?.distance_mm) / f64::from(figure_mm_s(Field::WalkSpeed))).ceil() as u32;
             (signal::walk_window_s(plan, a.uid) < needed).then(|| a.label.clone())
         })
         .collect();
     list(short).map(|l| Said::new("jn-check-signal-walk-bad").with("arms", Arg::Said(Box::new(l))))
 }
 
-/// What the "Signal cycle" check says of a cycle longer than `MAX_CYCLE_S`; none for one within it.
+/// What the "Signal cycle" check says of a cycle longer than the longest in force; none for one within it.
 fn cycle_long(plan: &signal::Plan) -> Option<Said> {
-    (plan.cycle_s > MAX_CYCLE_S)
-        .then(|| Said::new("jn-check-signal-cycle-bad").with("seconds", Arg::Num(i64::from(plan.cycle_s))).with("max", Arg::Num(i64::from(MAX_CYCLE_S))))
+    let max = figure_s(Field::MaxCycle);
+    (plan.cycle_s > max)
+        .then(|| Said::new("jn-check-signal-cycle-bad").with("seconds", Arg::Num(i64::from(plan.cycle_s))).with("max", Arg::Num(i64::from(max))))
 }
 
 /// Everything wrong with a plan as it runs (CLM-16), checked as the default is: the timing checks it fails ("Time to
@@ -2690,11 +2742,18 @@ fn plan_findings(s: &State, region: usize, arms: &[ArmView], signal: &SignalView
     timing.chain(policies.into_iter().flatten().cloned()).collect()
 }
 
-/// The figures of the standards profile a junction check reads; the rest of its figures are built in (CLM-171).
+/// The figures of the standards profile a junction check reads.
 fn check_fields(id: &str) -> &'static [Field] {
     match id {
         "curb-near" => &[Field::CrossingClearance],
         "stop-clear" => &[Field::StopJunctionClear],
+        "crossing" => &[Field::CrossingStage, Field::RefugeIsland],
+        "turning-speed" => &[Field::TurnSpeed, Field::RaisedTurnSpeed],
+        "corner-room" => &[Field::CornerSidewalk],
+        "signal" => &[Field::SignalArms],
+        "signal-walk" => &[Field::WalkSpeed],
+        "signal-cycle" => &[Field::MaxCycle],
+        "turbo-square" => &[Field::TurboSkew],
         _ => &[],
     }
 }
@@ -2756,16 +2815,17 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
         None => check("crossing", "jn-check-crossing", Said::new("jn-check-crossing-none"), None),
         Some((c, a)) => {
             let d = c.stage_mm;
-            let key = if d <= MAX_STAGE_MM {
+            let longest = figure_mm(Field::CrossingStage);
+            let key = if d <= longest {
                 "jn-check-crossing-ok"
-            } else if a.can_island && !c.island && !c.continuous && (c.distance_mm - ISLAND_MM) / 2 <= MAX_STAGE_MM {
+            } else if a.can_island && !c.island && !c.continuous && stage_mm(c.distance_mm, true) <= longest {
                 // The island is the editor's to suggest, not to place: where it would bring each stage within reach, say so.
                 "jn-check-crossing-island"
             } else {
                 "jn-check-crossing-far"
             };
             let detail = Said::new(key).with("arm", Arg::Said(Box::new(a.label.clone())));
-            Check { id: "crossing", ok: d <= MAX_STAGE_MM, amount_mm: d, label: Said::new("jn-check-crossing"), detail, profile_figures: vec![] }
+            Check { ok: d <= longest, amount_mm: d, ..check("crossing", "jn-check-crossing", detail, None) }
         }
     });
 
@@ -2826,7 +2886,7 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
     ));
 
     // Signals.
-    let signal_ok = s.control != SIGNAL || traffic_arms(s) <= MAX_SIGNAL_ARMS;
+    let signal_ok = s.control != SIGNAL || traffic_arms(s) <= figure_count(Field::SignalArms) as usize;
     out.push(check(
         "signal",
         "jn-check-signal",
@@ -2869,13 +2929,14 @@ fn checks(s: &State, region: usize, arms: &[ArmView], corners: &[CornerView], mo
     }
     // A turbo wants its streets to meet the ring square.
     if let Some((uid, deg)) = s.turbo.as_ref().and_then(|t| t.worst_skew(&s.arms)) {
-        let bad = deg >= WARN_SKEW_DEG;
-        let detail = if bad {
-            Said::new("jn-check-turbo-square-bad").with("arm", Arg::Said(Box::new(name(uid)))).with("degrees", Arg::Num(deg.round() as i64))
-        } else {
-            Said::new("jn-check-turbo-square-ok")
-        };
-        out.push(Check { id: "turbo-square", ok: !bad, amount_mm: 0, label: Said::new("jn-check-turbo-square"), detail, profile_figures: vec![] });
+        let limit = figure_deg(Field::TurboSkew);
+        out.push(check(
+            "turbo-square",
+            "jn-check-turbo-square",
+            Said::new("jn-check-turbo-square-ok").with("degrees", Arg::Num(i64::from(limit))),
+            (deg >= f64::from(limit))
+                .then(|| Said::new("jn-check-turbo-square-bad").with("arm", Arg::Said(Box::new(name(uid)))).with("degrees", Arg::Num(deg.round() as i64))),
+        ));
     }
     let _ = lay;
     out
@@ -4353,9 +4414,9 @@ mod tests {
         j
     }
 
-    /// The most seconds any crossing needs at the walking speed.
+    /// The most seconds any crossing needs at the built-in walking speed, 1 m/s.
     fn needed_s(v: &JView) -> u32 {
-        v.arms.iter().filter_map(|a| a.crossing.as_ref()).map(|c| (c.distance_mm as f64 / 1000.0 / WALK_SPEED_MPS).ceil() as u32).max().unwrap()
+        v.arms.iter().filter_map(|a| a.crossing.as_ref()).map(|c| (f64::from(c.distance_mm) / 1000.0).ceil() as u32).max().unwrap()
     }
 
     #[test]
@@ -4380,6 +4441,196 @@ mod tests {
         assert!(!c.ok);
         assert!(plain(&en(&c.detail)).contains("The cycle is 180 s, over the 120 s"), "{}", en(&c.detail));
         assert!(plain(&fr(&c.detail)).contains("Le cycle dure 180 s"), "{}", fr(&c.detail));
+    }
+
+    // ---- the figures a standards profile sets (CLM-171): today's limits with none, the profile's with one ----
+
+    /// A profile that sets `figures`, in force for as long as the guard is held.
+    fn profile(figures: &[(Field, i64)]) -> crate::standards::model::Restore {
+        let mut s = crate::standards::model::Standards::default();
+        for &(field, value) in figures {
+            assert!(s.set_figure(field, value));
+        }
+        assert_eq!(s.validate(), Ok(()));
+        crate::standards::model::activate_for_test("City of X", s)
+    }
+
+    /// Whether the check `id` of `j` passes, and the figures of the profile it names.
+    fn judged(j: &Junction, id: &str) -> (bool, Vec<&'static str>) {
+        let v = j.view();
+        let c = check(&v, id).unwrap_or_else(|| panic!("no check {id}"));
+        (c.ok, c.profile_figures.clone())
+    }
+
+    /// Four streets, each `road` wide from curb to curb.
+    fn wide(road: i32) -> Junction {
+        let lane = road / 4;
+        junction_of(&[("sidewalk", 3_000), ("travel", lane), ("travel", lane), ("travel", lane), ("travel", road - 3 * lane), ("sidewalk", 3_000)])
+    }
+
+    #[test]
+    fn the_longest_crossing_is_15_m_or_the_profiles() {
+        assert_eq!(judged(&wide(15_000), "crossing"), (true, vec![]));
+        assert_eq!(judged(&wide(15_001), "crossing"), (false, vec![]));
+        let _p = profile(&[(Field::CrossingStage, 12_000)]);
+        assert_eq!(judged(&wide(12_000), "crossing"), (true, vec!["crossing-stage"]));
+        let j = wide(12_001);
+        assert_eq!(judged(&j, "crossing"), (false, vec!["crossing-stage"]));
+        assert!(j.view().arms.iter().any(|a| a.crossing.as_ref().unwrap().too_far), "the drawing marks what the check fails");
+    }
+
+    #[test]
+    fn a_refuge_island_is_2_m_wide_or_as_the_profile_says() {
+        let crossing = || {
+            let j = wide(14_000);
+            let n = arm_of(&j, 0); // the sample's street with an island
+            let v = j.view();
+            let c = v.arms.iter().find(|a| a.uid == n).unwrap().crossing.as_ref().unwrap();
+            let xs: Vec<f64> = c.island_poly.as_ref().unwrap().iter().filter_map(|p| p.get(1)?.as_f64()).collect();
+            let wide = xs.iter().cloned().fold(f64::MIN, f64::max) - xs.iter().cloned().fold(f64::MAX, f64::min);
+            (c.stage_mm, wide.round() as i32)
+        };
+        assert_eq!(crossing(), (6_000, 2_000));
+        let _p = profile(&[(Field::RefugeIsland, 3_000)]);
+        assert_eq!(crossing(), (5_500, 3_000));
+        assert_eq!(judged(&wide(14_000), "crossing").1, ["refuge-island"]);
+    }
+
+    #[test]
+    fn a_wide_island_leaves_the_road_its_7_m_however_wide_the_profile_asks() {
+        assert_eq!([3_300, 9_000, 10_000, 14_000].map(island_mm), [2_000; 4]);
+        assert_eq!(island_mm(1_500), 1_500, "never wider than the crossing");
+        {
+            let _p = profile(&[(Field::RefugeIsland, 1_000)]);
+            assert_eq!([3_300, 9_000, 14_000].map(island_mm), [1_000; 3], "a narrower one is as the profile says");
+        }
+        let _p = profile(&[(Field::RefugeIsland, 4_000)]);
+        assert_eq!([8_999, 9_001, 11_000].map(island_mm), [2_000, 2_001, 4_000]);
+        assert_eq!([3_300, 9_000, 10_000, 14_000].map(island_mm), [2_000, 2_000, 3_000, 4_000]);
+        assert_eq!(stage_mm(3_300, true), 650, "a stage is never nothing");
+    }
+
+    #[test]
+    fn an_island_is_advised_only_where_the_island_in_force_would_be_enough() {
+        // Two halves of 15 m and an island of 2 m make 32 m; one of 4 m, 34 m.
+        let lanes = |road: i32| {
+            let mut street = vec![("sidewalk", 2_000)];
+            street.extend((0..10).map(|_| ("travel", road / 10)));
+            street.push(("sidewalk", 2_000));
+            junction_of(&street)
+        };
+        let advised = |road: i32| check(&lanes(road).view(), "crossing").unwrap().detail.key == "jn-check-crossing-island";
+        assert_eq!((advised(32_000), advised(33_000)), (true, false));
+        let _p = profile(&[(Field::RefugeIsland, 4_000)]);
+        assert_eq!((advised(33_000), advised(35_000)), (true, false));
+    }
+
+    #[test]
+    fn a_turn_beside_a_crossing_does_20_km_h_at_most_23_on_a_raised_table_or_the_profiles() {
+        let ok = |radius: i32, raised: bool| {
+            let mut j = Junction::new(0);
+            for uid in j.current().arms.iter().map(|a| a.uid).collect::<Vec<_>>() {
+                assert!(j.set_corner(uid, 5_000));
+            }
+            let n = arm_of(&j, 0);
+            assert!(j.set_corner(n, radius));
+            assert!(!raised || j.set_raised(true));
+            judged(&j, "turning-speed").0
+        };
+        assert_eq!((ok(10_000, false), ok(11_000, false)), (true, false), "19.5 and 20.5 km/h");
+        assert_eq!((ok(13_500, true), ok(14_000, true)), (true, false), "22.7 and 23.1 km/h");
+        let _p = profile(&[(Field::TurnSpeed, 15), (Field::RaisedTurnSpeed, 18)]);
+        assert_eq!((ok(5_500, false), ok(6_000, false)), (true, false), "14.5 and 15.1 km/h");
+        assert_eq!((ok(8_000, true), ok(9_000, true)), (true, false), "17.5 and 18.5 km/h");
+        assert_eq!(judged(&Junction::new(0), "turning-speed").1, ["turn-speed", "raised-turn-speed"]);
+    }
+
+    #[test]
+    fn a_corner_leaves_the_sidewalk_the_profile_asks_for() {
+        let kept = || {
+            [3_000, 5_000, 7_000, 10_000, 15_000].map(|radius| {
+                let mut j = Junction::new(0);
+                for uid in j.current().arms.iter().map(|a| a.uid).collect::<Vec<_>>() {
+                    let _ = j.set_corner(uid, radius);
+                }
+                judged(&j, "corner-room").0
+            })
+        };
+        let today = kept();
+        assert_eq!(today, [true, true, true, true, false]);
+        let _p = profile(&[(Field::CornerSidewalk, 3_600)]);
+        assert_eq!(kept(), [true, true, false, false, false]);
+        assert_eq!(judged(&Junction::new(0), "corner-room").1, ["corner-sidewalk"]);
+    }
+
+    #[test]
+    fn a_crossing_is_walked_at_1_m_a_second_or_the_profiles_pace() {
+        // 21 m from curb to curb, walked in phases of 30 s.
+        let j = junction_of(&[
+            ("sidewalk", 2_000),
+            ("travel", 3_500),
+            ("travel", 3_500),
+            ("travel", 3_500),
+            ("travel", 3_500),
+            ("travel", 3_500),
+            ("travel", 3_500),
+            ("sidewalk", 2_000),
+        ]);
+        assert_eq!(judged(&j, "signal-walk"), (true, vec![]));
+        {
+            let _p = profile(&[(Field::WalkSpeed, 700)]);
+            assert_eq!(judged(&j, "signal-walk"), (true, vec!["walk-speed"]), "30 s, the whole phase");
+        }
+        let _p = profile(&[(Field::WalkSpeed, 690)]);
+        assert_eq!(judged(&j, "signal-walk"), (false, vec!["walk-speed"]), "31 s");
+    }
+
+    #[test]
+    fn a_cycle_is_held_to_the_profiles_longest_which_the_check_names() {
+        let j = Junction::new(0); // a cycle of 120 s
+        assert_eq!(judged(&j, "signal-cycle"), (true, vec![]));
+        let _p = profile(&[(Field::MaxCycle, 119)]);
+        assert_eq!(judged(&j, "signal-cycle"), (false, vec!["max-cycle"]));
+        let v = j.view();
+        assert!(plain(&en(&check(&v, "signal-cycle").unwrap().detail)).contains("The cycle is 120 s, over the 119 s"));
+    }
+
+    #[test]
+    fn a_signal_serves_as_many_streets_as_the_profile_says() {
+        let four = Junction::new(0);
+        assert_eq!(judged(&four, "signal"), (true, vec![]));
+        let _p = profile(&[(Field::SignalArms, 3)]);
+        assert_eq!(judged(&four, "signal"), (false, vec!["signal-arms"]));
+    }
+
+    #[test]
+    fn a_turbo_s_arm_is_pointed_out_from_the_angle_the_profile_says_and_the_check_names_it() {
+        let turbo = |bearing: i32| {
+            let mut j = junction_of(&[("sidewalk", 3_000), ("travel", 3_500), ("travel", 3_500), ("sidewalk", 3_000)]);
+            assert!(j.set_control(ROUNDABOUT) && j.set_turbo(Some(0)));
+            let east = j.current().arms[1].uid;
+            assert!(bearing == 90 || j.set_bearing(east, bearing));
+            j
+        };
+        let said = |j: &Junction| {
+            let v = j.view();
+            let c = check(&v, "turbo-square").unwrap();
+            (en(&c.detail), fr(&c.detail))
+        };
+        assert_eq!(
+            said(&turbo(90)),
+            ("Every street meets the ring within 10° of square".into(), "Chaque rue aborde l’anneau à moins de 10° de l’équerre".into())
+        );
+        {
+            let _p = profile(&[(Field::TurboSkew, 5)]);
+            assert_eq!(judged(&turbo(95), "turbo-square"), (false, vec!["turbo-skew"]));
+        }
+        let _p = profile(&[(Field::TurboSkew, 6)]);
+        assert_eq!(judged(&turbo(95), "turbo-square"), (true, vec!["turbo-skew"]));
+        assert_eq!(
+            said(&turbo(95)),
+            ("Every street meets the ring within 6° of square".into(), "Chaque rue aborde l’anneau à moins de 6° de l’équerre".into())
+        );
     }
 
     #[test]

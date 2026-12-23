@@ -329,6 +329,24 @@ mod tests {
     }
 
     #[test]
+    fn a_bike_lane_behind_a_buffer_has_posts_on_the_buffer_s_side_and_none_without_a_curb() {
+        // sidewalk, bike lane, buffer, parking
+        let mut e = Editor::new(0);
+        let bike = e.add(kind_index("bike").unwrap(), 1);
+        e.add(kind_index("buffer").unwrap(), 2);
+        let v = e.view();
+        let s = &v.segments[1];
+        let edge = (s.x_mm + s.width_mm) as f64;
+        let posts: Vec<Block> =
+            blocks(&v.segments, 1, &Projection::fit(1050.0, v.row_mm.max(v.total_mm))).into_iter().filter(|b| b.solid == Solid::Post).collect();
+        assert_eq!(posts.len(), 10, "one every 4 m");
+        assert!(posts.iter().all(|b| b.x.0 > edge - 150.0 && b.x.1 < edge), "on the lane's own edge, not in the buffer");
+        assert_eq!(count(&drawn(&e), "class=\"iso-solid s-post\""), 10);
+        assert!(e.set_curb(bike, None));
+        assert_eq!(count(&drawn(&e), "class=\"iso-solid s-post\""), 0);
+    }
+
+    #[test]
     fn a_bus_shelter_stands_on_its_piece_and_a_bike_lane_s_curb_carries_posts() {
         let mut e = Editor::new(0);
         e.add(kind_index("busshelter").unwrap(), 1);

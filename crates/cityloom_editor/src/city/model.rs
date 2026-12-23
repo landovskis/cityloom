@@ -22,7 +22,7 @@ use super::scenario::{Scenario, Scenarios};
 use crate::junction::model::{self as junction, Arm, Junction, State};
 #[cfg(test)]
 use crate::junction::model::{ALL_WAY_STOP, PRIORITY, SIGNAL};
-use crate::shared::catalogue::{KINDS, REGIONS, Side, StreetClass};
+use crate::shared::catalogue::{DEFAULT_CURB, KINDS, REGIONS, Side, StreetClass};
 use crate::shared::claims::Choice;
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
@@ -309,17 +309,36 @@ fn set_or_clear(kept: &mut BTreeMap<u32, Choice>, uid: u32, claims: Option<Choic
 }
 
 /// A street as a record keeps it: its speed left undecided where it is the road's (`today`'s), so that the record
-/// follows the import. The one rule for the baseline and its scenarios.
+/// follows the import, and marked where all a person changed is the curb of its painted bike lanes (`curb_chosen`). The
+/// one rule for the baseline and its scenarios.
 fn recorded_street(today: &Street, street: Street) -> Street {
+    let curb_chosen = is_with_every_curb(today, &street);
     let speed = if street.speed == today.speed { Speed::Undecided } else { street.speed };
-    Street { speed, ..street }
+    Street { speed, curb_chosen, ..street }
+}
+
+/// Whether `street` is `today`'s as it was imported before the curb of a bike lane was read
+/// (`cityloom_model::street::bike_curbs`), when every bike lane had one; never where that is what `today` is.
+fn is_with_every_curb(today: &Street, street: &Street) -> bool {
+    let mut before = today.clone();
+    let mut given = false;
+    let own = before.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten();
+    for bare in before.segments.iter_mut().chain(own).filter(|s| s.curb.is_none() && KINDS[s.kind].has_curb) {
+        bare.curb = Some(DEFAULT_CURB);
+        given = true;
+    }
+    // settled: a zone that differed from the street's section only by the curb had none of its own
+    given && street.same_layout(&before.settled())
 }
 
 /// A street a record keeps, read as the road `today` has it: where it came from and its name are the road's (not
-/// something an edit changes), and an undecided speed the road's. The one rule for the baseline and its scenarios.
+/// something an edit changes), and an undecided speed the road's. A street only looked at was kept too, so one kept as it
+/// was imported before the curb of a bike lane was read is no edit: it is `today`'s. The one rule for the baseline and
+/// its scenarios.
 fn read_street(today: &Street, kept: &Street) -> Street {
     let speed = if kept.speed.is_undecided() { today.speed } else { kept.speed };
-    Street { source: today.source.clone(), name: today.name.clone(), speed, ..kept.clone() }
+    let street = Street { source: today.source.clone(), name: today.name.clone(), speed, curb_chosen: false, ..kept.clone() };
+    if !kept.curb_chosen && is_with_every_curb(today, &street) { today.clone() } else { street }
 }
 
 /// The scenario called `name` (trimmed, ignoring case) among a place's.
@@ -681,6 +700,7 @@ fn tune_corners(arms: &mut [Arm], control: usize, preferred: i32) {
     #[cfg(test)]
     TUNED.with(|t| t.set(t.get() + 1));
     use crate::junction::model::{MAX_CORNER_MM, MIN_CORNER_MM, RING_STEP_MM};
+    use crate::standards::model::with_built_in;
     let state = |arms: &[Arm]| State {
         label: junction::unlabelled(),
         arms: arms.to_vec(),
@@ -695,15 +715,21 @@ fn tune_corners(arms: &mut [Arm], control: usize, preferred: i32) {
         schedule: Default::default(),
         source: Vec::new(),
     };
+    // The map's junctions are laid out by the built-in figures, whatever the profile: else changing it would change what
+    // was imported, and with it which designs count as edited.
+    let suits = |s: &State, uid: u32| {
+        with_built_in(|| {
+            // `from_city` wants a name for the junction; `unlabelled()` is a throwaway here, nothing shows it.
+            Junction::from_city(junction::unlabelled(), s, s, 0).is_some_and(|j| j.view().corners.iter().any(|c| c.uid == uid && c.ok && !c.fast))
+        })
+    };
     let mut radii: Vec<i32> = (MIN_CORNER_MM..=MAX_CORNER_MM).step_by(RING_STEP_MM as usize).collect();
     radii.sort_by_key(|r| ((r - preferred).abs(), *r));
     for i in 0..arms.len() {
         let uid = arms[i].uid;
         let found = radii.iter().any(|&r| {
             arms[i].corner_mm = r;
-            let s = state(arms);
-            // `from_city` wants a name for the junction; `unlabelled()` is a throwaway here, nothing shows it.
-            Junction::from_city(junction::unlabelled(), &s, &s, 0).is_some_and(|j| j.view().corners.iter().any(|c| c.uid == uid && c.ok && !c.fast))
+            suits(&state(arms), uid)
         });
         if !found {
             arms[i].corner_mm = preferred;
@@ -1686,6 +1712,26 @@ mod tests {
         assert!(city.junction_editor(node, 0).is_some());
         assert!(city.junction_editor_today(node, 0).is_some());
         assert_eq!(tuned_so_far(), before + 1, "the tuned junction is kept");
+    }
+
+    #[test]
+    fn a_junction_is_first_laid_out_the_same_under_every_standards_profile() {
+        use crate::standards::model::{Field, Standards, activate_for_test};
+        let radii = || {
+            let city = City::new();
+            let nodes: Vec<usize> = (0..city.layout.nodes.len()).filter(|&n| city.layout.nodes[n].junction).collect();
+            nodes
+                .into_iter()
+                .filter_map(|n| city.junction_editor(node_uid(n), 0))
+                .map(|j| j.current().arms.iter().map(|a| a.corner_mm).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        let built_in = radii();
+        assert!(!built_in.is_empty());
+        let mut s = Standards::default();
+        assert!(s.set_figure(Field::TurnSpeed, 10) && s.set_figure(Field::CornerSidewalk, 3_600));
+        let _guard = activate_for_test("Strict", s);
+        assert_eq!(radii(), built_in, "the map's junctions are not the profile's to redraw");
     }
 
     #[test]

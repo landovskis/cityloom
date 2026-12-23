@@ -22,11 +22,16 @@ Comparison (CLM-9): `compare.html` shows two designs of a junction side by side;
 - The ids named with each signal option's section below (`i-h-plans`, `i-h-calls`, `i-h-actuation`, `i-h-bikes`, `i-h-transit-priority`, `i-h-preemption`) are those of its fold's summary heading (CLM-50), which the section's `aria-labelledby` names; the section itself starts at its intro.
 - A street's level shows its crossing as one row, `#i-cross-go` ("7.6 m to cross ›", choosing `Target::Crossing`); the crossing's settings are the Crossing level's. A street with no crossing, or a pedestrian one, keeps the old row (mark one, or the note).
 
+## The figures the checks read (CLM-171)
+
+- The limits of `crossing`, `turning-speed`, `corner-room`, `signal`, `signal-walk`, `signal-cycle` and `turbo-square` are `standards::model` figures (`Group::Junctions`), the built-in ones with no profile. `read_model::check_fields` lists each check's, which makes its source note say the profile set it; a new limit of a check goes in the profile and there.
+- The refuge island is drawn as wide as `Field::RefugeIsland`, wider than the built-in 2 m only as far as that leaves 7 m of road (`ISLAND_ROAD_LEFT_MM`; `read_model::island_mm`), so no island takes the whole crossing.
+
 ## Turbo layouts (`turbo.rs`, `turbo_spiral.rs`, `turbo_ring.rs`)
 
 - Basic, egg, knee, spiral, rotor, in the four Dutch blocks. Figures are placeholders from secondary sources on CROW 2008; unverified ones are marked in doc comments.
 - A turbo is a layout of the `ROUNDABOUT` control, not a control: `State.turbo: Option<Turbo>` (layout, block, two main-road arm uids; saved, skipped when `None`, range-checked by `Layout::junction_fits`).
-- `turbo.rs`: the layout, not the street, sets entry lanes (an arm cars do not enter gets none) and fixes lane destinations (`set_lane_dest` is refused). Main-road candidates: best opposite pair first. An arm skewed over 20 degrees from its template direction refuses the edit and names the arm; 10 or more fails `turbo-square`.
+- `turbo.rs`: the layout, not the street, sets entry lanes (an arm cars do not enter gets none) and fixes lane destinations (`set_lane_dest` is refused). Main-road candidates: best opposite pair first. An arm skewed over 20 degrees from its template direction refuses the edit and names the arm; 10 or more (`Field::TurboSkew`, the profile's figure where one is in force) fails `turbo-square`.
 - `turbo::uses` lane table: main arm first lane left and through, last through and right, middle through only; side arm's outermost lane (right in right-hand traffic, left in left-hand) turns outward only; a lone lane serves every turn.
 - `turbo_spiral.rs` is the ring as pure geometry (CETRA 2016 Fig. 3 and 4):
   - Each lane edge is two half circles either side of the translation axis (57.5 degrees from the main road with four arms, 65 with three, mirrored for left-hand traffic), centres shifted along it (island by Δv, other edges by Δu). At the axis a lane's inner edge on one half meets its outer edge on the other within 50 mm (a test pins it for all four blocks).
@@ -68,6 +73,13 @@ Comparison (CLM-9): `compare.html` shows two designs of a junction side by side;
 - **Where the person stands** (`model::eye`): `Corner { after, before }` and the crossing of either street; `eye_points` gives each design its own place, 1 m behind the crossing's end at that corner, looking along it: the corner is the same, but a roundabout sets it back, so one point for both would stand on the ring. A design without the crossing is seen from where the other has it. Signs and signals face the traffic they are for, so a person past the stop line sees their backs. They stand at `ArmView.control_post`, behind the curb on the drivers' own side (the 2.5D's symbol stays at the stop line's end), crossing or not. A roundabout's yield signs are seen here only; the 2.5D says them with the dashed line.
 - **View:** `JunctionEye` in `#eye-slot` over `shared::eye_view`; two menus (`#eye-corner`, `#eye-across`; `vm::eye::chosen` settles a choice an edit took away); also the comparison page's `#compare-eye`. Before is `JunctionVm::today`.
 - Known limits: sizes of posts, signs and signal heads are estimates pending MTQ Tome V; a stop's shelter is not drawn; no trees on the arms (the 2.5D has none).
+
+## Paths (`junction/model/paths.rs`, CLM-63)
+
+- Derived, never saved, never serialised: `JView.paths` (`JunctionPaths`, `#[serde(skip)]`, as `MoveView.entry_lane` and `.reached`), for the simulation. A `Path` is a polyline with cumulative lengths: `length()` and `at(d)` (point and bearing, clamped to both ends). `Path::from_commands` reads `M`, `L`, `Q` (16 steps) and `A` (32 steps) of a movement's drawing, so a path starts and ends where `MoveView.path` does.
+- One path per movement that is `allowed` and `reached` (a turbo movement no lane's `spiral_walk` reaches keeps its drawn chord but has no path), keyed by street pair with `PathId.lane` = `entry_lane` (`serving_lane`); one per crossing (length = `CrossingView.distance_mm`), two stages when it has an island; one per ride by bicycle, mouth to mouth, to the streets `ride_lengths` takes.
+- `Meeting`s: a crossing for each crossing of two paths of distinct `from` and `to` (`geometry::polyline_crossings`, with the distances); merging and diverging for movement (and ride) paths that share `to` (`from`), where they are one path within `MERGE_TOL_MM` (a placeholder, small: turns part slowly). On a ring (`JunctionPaths.ring`) movements are not counted as crossing, and each street with a path in (out) has one merging (diverging) meeting, with the nearest other path that passes its way in (out) within `RING_PASS_MM`.
+- `JunctionPaths::counts()` equals `Conflicts` off a ring: n paths sharing a street give C(n,2) meetings but `Conflicts` counts n − 1 for the street, so the count is one fewer than the paths there. On a ring `Conflicts` keeps its formula (arms entered and left, plus the bus lane and cycle track, which have no path), so the counts are at most it, equal on a four-arm plain ring with every movement allowed.
 
 ## Junction approaches (`street/model/beyond.rs`, `junction/model/beyond.rs`)
 

@@ -2541,7 +2541,29 @@ mod tests {
         assert_eq!(access.count, 1, "{access:?}");
         assert!(access.items[0].text.contains("6.0 m"), "the profile's width, not 3.0 m: {:?}", access.items[0].text);
         assert_eq!(access.profile_figures, ["access-lane"]);
-        assert!(found(&vm, "walking").profile_figures.is_empty(), "a rule that reads no profile figure");
+        assert!(found(&vm, "walking").profile_figures.is_empty(), "the profile leaves the longest block as it was");
+    }
+
+    #[test]
+    fn a_profile_s_longest_block_changes_what_the_map_finds_and_its_source_says_so() {
+        use crate::standards::model::{Field, Standards};
+        let _restore = crate::standards::model::Restore;
+        let (vm, _, storage) = vm();
+        let blocks = |vm: &MapVm| vm.network_report().findings.iter().filter(|f| f.said.key == "net-walking-block").count();
+        assert_eq!(blocks(&vm), 0, "no block of the hand-made city is over 250 m");
+        let profiles = crate::standards::store::StandardsStore::new(storage.clone());
+        let id = profiles.create("Short blocks").unwrap();
+        let mut standards = Standards::default();
+        assert!(standards.set_figure(Field::BlockLength, 125_000));
+        assert!(profiles.update(&id, standards).is_ok() && profiles.select(Some(&id)).is_ok());
+        vm.reload();
+        assert!(blocks(&vm) > 0, "its longest is 240 m");
+        let walking = found(&vm, "walking");
+        assert_eq!(walking.profile_figures, ["block-length"]);
+        assert!(walking.items.iter().any(|i| i.text.contains("longer than the 125.0 m maximum for a block")), "{:?}", walking.items);
+        for other in ["crossings", "lanes"] {
+            assert!(found(&vm, other).profile_figures.is_empty(), "{other}");
+        }
     }
 
     #[test]

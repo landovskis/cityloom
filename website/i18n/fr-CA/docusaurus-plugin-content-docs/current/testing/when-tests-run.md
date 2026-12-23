@@ -33,7 +33,11 @@ demande de fusion :
   l’interface, en deux partitions Playwright, et 3 pour le niveau d’intégration. La prévérification doit rester sous
   5 minutes, et le niveau de l’interface prend à lui seul 50 minutes de temps de test. Tout autre test de ces deux
   niveaux, même nouveau, s’exécute dans l’intégration continue pour la première fois après la fusion, dans la
-  postvérification, et le déploiement l’attend. Exécutez une spécification modifiée avant de pousser :
+  postvérification, et le déploiement l’attend. Exécutez donc `just verify` avant une
+  demande de fusion : selon les mêmes règles, mais avec tous les tests et les trois niveaux, cette commande construit le
+  site et exécute les spécifications que peuvent toucher les changements de la branche, même non validés.
+  `just verify --list` ne fait que les nommer. Quand `DATABASE_URL` n’est pas définie, elle crée une base de données pour
+  le niveau d’intégration et la supprime ensuite, ce qui demande Docker. Pour une seule spécification :
   `just e2e tests/<nom>.spec.ts`.
 
 Les tâches sont Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the

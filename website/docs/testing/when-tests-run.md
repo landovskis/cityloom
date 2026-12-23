@@ -29,7 +29,10 @@ Its `changes` job runs `scripts/ci/ci_changes.py`, which decides what runs from 
   and integration tiers run their smoke tests, whichever of their specs were chosen: the tests tagged `@smoke`, at most
   20 for the UI tier, over two Playwright shards, and 3 for the integration tier. Presubmit is kept under 5 minutes, and
   the UI tier alone takes 50 minutes of test time. Every other test of the two tiers, a new one included, first runs in
-  CI after the merge, in postsubmit, and the deploy waits for it. Run a changed spec before pushing:
+  CI after the merge, in postsubmit, and the deploy waits for it. So run `just verify` before a pull request: by
+  the same rules, but with every test and all three tiers, it builds the site and runs the specs that the branch's
+  changes can affect, uncommitted ones included. `just verify --list` only names them. When `DATABASE_URL` is not set,
+  it makes a database for the integration tier and removes it afterwards, which needs Docker. One spec alone is
   `just e2e tests/<name>.spec.ts`.
 
 The jobs are Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the

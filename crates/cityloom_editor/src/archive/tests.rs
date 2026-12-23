@@ -597,10 +597,11 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
         (24, plain.clone(), 5),
         (25, json!({"street": {"pieces_sourced": true}}), 25),
         (26, json!({"street": {}, "claims": {"chosen": [{"key": {"kind": "walking"}}]}}), 26),
+        (27, json!({"street": {"curb_chosen": true}}), 27),
         (NEWEST.into(), plain.clone(), 5),
     ];
     assert_eq!(
-        NEWEST, 26,
+        NEWEST, 27,
         "a new edits version needs a row here (18, a crossing on call, 19, passive detection, 20, an actuated street, 21, a bike movement on detection, 22, a street given transit priority, 23, a street with pre-emption on, and 24, time-of-day plans, are a junction's: below)"
     );
     for (version, mut record, written) in cases {
@@ -610,7 +611,7 @@ fn edits_of_every_version_this_build_reads_are_accepted_and_written_at_the_versi
         let b = device();
         assert_eq!(model::apply(&archive, &b.ports.storage, Choice::KeepMine).unwrap().added, 1, "version {version}");
         // the import stamp every imported record needs makes the document at least version 17; what the record holds
-        // above that (chosen claims, 25) raises it further
+        // above that (a chosen curb, 27) raises it further
         assert_eq!(stored(&b.storage, EDITS_KEY)["version"], u32::max(written, edits::IMPORT_STAMP_VERSION), "version {version}");
     }
     // a signal plan needs version 10
@@ -1125,8 +1126,9 @@ mod profile {
         let mut v: Value = serde_json::from_str(&text).unwrap();
         v["standards"] = json!({"version": 1, "profile": 7});
         assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::Damaged(PART_PROFILE)));
-        v["standards"] = json!({"version": 3, "profile": "builtin"});
-        assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::ProfileNewer(3)));
+        let newer = crate::standards::per_project::VERSION + 1;
+        v["standards"] = json!({"version": newer, "profile": "builtin"});
+        assert_eq!(model::parse_and_validate(&v.to_string()), Err(ArchiveError::ProfileNewer(newer.into())));
     }
 
     #[test]
