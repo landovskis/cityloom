@@ -203,16 +203,26 @@ impl Areas {
             .map_err(|_| AreaError::Busy)?
             .map_err(|error| unavailable(at, &error))?;
         let (import, cut) = (self.import.clone(), cut.to_path_buf());
-        let made = tokio::task::spawn_blocking(move || {
+        let mut made = tokio::task::spawn_blocking(move || {
             // held until the import ends, whoever still waits for it
             let _turn = turn;
             make_area(&cut, at, &import)
         });
+        let made = match tokio::time::timeout(self.limits.whole, &mut made).await {
+            Ok(made) => made,
+            // its askers have given up, and a hung one keeps its turn: without a line nothing would say why areas are busy
+            Err(_) => {
+                tracing::warn!(?at, "an area's import is taking longer than an asker waits");
+                made.await
+            }
+        };
         // the outer error is a panic of the import
-        let made = made.await.map_err(|error| unavailable(at, &error))?.map_err(|reason| unavailable(at, &reason))?;
+        let made = made.map_err(|error| unavailable(at, &error))?.map_err(|reason| unavailable(at, &reason))?;
         let kept = made.ok_or(AreaError::NoRoads)?;
         self.repo.keep(at, data, &kept, self.clock.now()).await.map_err(|error| unavailable(at, &error))?;
-        Ok(Answer { tile: kept.tile, data, importer: kept.importer })
+        // read back: another server process may have kept the area first, and then `keep` changed nothing
+        let stored = self.kept(at, data).await?;
+        stored.ok_or_else(|| unavailable(at, &"it is not in the store once kept"))
     }
 }
 

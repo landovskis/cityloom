@@ -88,6 +88,12 @@ struct FakeRepo {
     find_error: Mutex<Option<RepoError>>,
     keep_fails: AtomicBool,
     keep_panics: AtomicBool,
+    /// What another server process keeps just before the next `keep`, which then changes nothing.
+    other_keeps: Mutex<Option<Kept>>,
+    /// The next `keep` says it kept the area, and did not.
+    keep_loses: AtomicBool,
+    /// The `find`s after the next `keep` fail.
+    unreadable_once_kept: AtomicBool,
     /// The next `find` answers what it saw only once this ends.
     hold_find: Mutex<Option<oneshot::Receiver<()>>>,
 }
@@ -112,8 +118,18 @@ impl AreaRepo for FakeRepo {
         if self.keep_fails.swap(false, Ordering::SeqCst) {
             return Err(RepoError::Unavailable);
         }
+        if self.unreadable_once_kept.swap(false, Ordering::SeqCst) {
+            *self.find_error.lock().unwrap() = Some(RepoError::Unavailable);
+        }
+        if self.keep_loses.swap(false, Ordering::SeqCst) {
+            return Ok(());
+        }
         let kept = Kept { osm: kept.osm.clone(), tile: kept.tile.clone(), importer: kept.importer };
-        self.areas.lock().unwrap().entry((at, data)).or_insert((kept, now));
+        let mut areas = self.areas.lock().unwrap();
+        if let Some(other) = self.other_keeps.lock().unwrap().take() {
+            areas.insert((at, data), (other, now));
+        }
+        areas.entry((at, data)).or_insert((kept, now));
         Ok(())
     }
 
@@ -268,6 +284,75 @@ async fn an_area_is_made_kept_and_then_found() {
     }
     assert_eq!(rig.areas.get(HERE, Some(DATA)).await.unwrap(), made);
     assert_eq!(rig.imports(), 1);
+}
+
+/// The map around an area shows the streets of the margin too.
+#[tokio::test]
+async fn the_streets_of_the_margin_are_kept_with_the_areas_own() {
+    let rig = Rig::open();
+    // one street at the centre and one 600 m north, outside the box
+    let (inside, margin) = (street(HERE, 0.0), street(HERE, 0.0054));
+    let margin = &margin[margin.find("<node").unwrap()..margin.find("</osm>").unwrap()];
+    let margin = margin
+        .replace("node id=\"1\"", "node id=\"3\"")
+        .replace("node id=\"2\"", "node id=\"4\"")
+        .replace("ref=\"1\"", "ref=\"3\"")
+        .replace("ref=\"2\"", "ref=\"4\"")
+        .replace("way id=\"1\"", "way id=\"2\"")
+        .replace("Rue Saint-Germain", "Rue de la Marge");
+    let cut = inside.replace("</osm>", &format!("{margin}</osm>"));
+    std::fs::write(rig.folder.path().join("cuts").join(HERE.file()), gzipped(cut.as_bytes())).unwrap();
+    let answer = rig.areas.get(HERE, None).await.unwrap();
+    let areas = rig.repo.areas.lock().unwrap();
+    let (kept, _) = &areas[&(HERE, DATA)];
+    assert_eq!(kept.tile, answer.tile);
+    let tile: NetworkTile = serde_json::from_slice(&unzipped(&kept.tile)).unwrap();
+    let mut names: Vec<String> = tile.network.roads.iter().map(|road| road.name.clone()).collect();
+    names.sort();
+    assert_eq!(names, ["Rue Saint-Germain", "Rue de la Marge"]);
+}
+
+/// Two servers overlap during a deploy, and may run different importers.
+#[tokio::test]
+async fn what_another_server_kept_first_is_what_is_answered() {
+    let rig = Rig::open();
+    let other = Kept { osm: b"their roads".to_vec(), tile: b"their streets".to_vec(), importer: IMPORTER_VERSION + 1 };
+    *rig.repo.other_keeps.lock().unwrap() = Some(other);
+    let answer = rig.areas.get(HERE, None).await.unwrap();
+    assert_eq!(answer, Answer { tile: b"their streets".to_vec(), data: DATA, importer: IMPORTER_VERSION + 1 });
+    assert_eq!(rig.imports(), 1);
+}
+
+#[tokio::test]
+async fn an_area_that_cannot_be_read_back_is_unavailable() {
+    for told in [|repo: &FakeRepo| &repo.keep_loses, |repo: &FakeRepo| &repo.unreadable_once_kept] as [fn(&FakeRepo) -> &AtomicBool; 2] {
+        let logs = capture_logs();
+        let rig = Rig::open();
+        told(&rig.repo).store(true, Ordering::SeqCst);
+        assert_eq!(rig.areas.get(HERE, None).await, Err(AreaError::Unavailable));
+        assert_eq!(errors_about(&logs(), HERE), 1, "{}", logs());
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_import_that_takes_long_is_logged_once_and_still_kept() {
+    let logs = capture_logs();
+    let warnings = || logs().lines().filter(|line| line.contains("WARN") && line.contains(&HERE.lat_e4.to_string())).count();
+    let mut rig = Rig::new(2);
+    let asker = rig.ask(HERE);
+    rig.begun.recv().await.unwrap();
+    tokio::time::advance(Duration::from_secs(19)).await;
+    tokio::task::yield_now().await;
+    assert_eq!(warnings(), 0, "{}", logs());
+    assert_eq!(pass_time(asker).await.0, Err(AreaError::Timeout));
+    for _ in 0..10 {
+        tokio::time::advance(Duration::from_secs(20)).await;
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(warnings(), 1, "{}", logs());
+    rig.gate = None;
+    rig.settled().await;
+    assert_eq!((rig.imports(), rig.kept()), (1, 1));
 }
 
 #[tokio::test]
