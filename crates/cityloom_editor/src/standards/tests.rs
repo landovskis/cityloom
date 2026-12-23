@@ -707,8 +707,8 @@ fn a_figure_left_as_it_is_shown_in_feet_is_kept_to_the_millimetre() {
 
 #[test]
 fn a_limit_typed_as_the_refusal_words_it_is_accepted_in_both_units() {
-    for units in [Units::Metres, Units::Feet] {
-        let t = setup_in(Locale::En, units);
+    for (units, locale) in [Units::Metres, Units::Feet].into_iter().flat_map(|u| [(u, Locale::En), (u, Locale::FrCa)]) {
+        let t = setup_in(locale, units);
         assert!(t.vm.create("X"));
         let id = t.vm.rows()[0].id.clone();
         for field in Field::FORM {
@@ -716,8 +716,8 @@ fn a_limit_typed_as_the_refusal_words_it_is_accepted_in_both_units() {
             for limit in [lo, hi] {
                 let mut f = form(&t.vm, &id);
                 f.lengths[at(field)] = match field.measure() {
-                    Measure::Length | Measure::Pace => units.fine_in(limit as i32, Locale::En),
-                    Measure::Area => units.area_fixed_in(limit, if units == Units::Feet { 1 } else { 2 }, Locale::En),
+                    Measure::Length | Measure::Pace => units.fine_in(limit as i32, locale),
+                    Measure::Area => units.area_fixed_in(limit, if units == Units::Feet { 1 } else { 2 }, locale),
                     _ => limit.to_string(),
                 };
                 assert!(t.vm.save(&id, &f), "{field:?} {:?}: {:?}", f.lengths[at(field)], t.vm.error());
@@ -730,8 +730,10 @@ fn a_limit_typed_as_the_refusal_words_it_is_accepted_in_both_units() {
         assert!(t.vm.save(&id, &f));
         assert_eq!(kept(&t, &id).figure(Field::WalkSpeed), Some(500), "the limit itself, not 488 mm/s");
         let mut f = form(&t.vm, &id);
-        f.lengths[at(Field::WalkSpeed)] = "0.4".into();
-        assert!(!t.vm.save(&id, &f), "what is truly outside is still refused");
+        for outside in if units == Units::Feet { ["1.5", "6.7"] } else { ["0.49", "2.01"] } {
+            f.lengths[at(Field::WalkSpeed)] = outside.into();
+            assert!(!t.vm.save(&id, &f), "{outside}: what is truly outside is still refused");
+        }
     }
 }
 

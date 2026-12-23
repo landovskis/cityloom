@@ -4450,7 +4450,12 @@ mod tests {
     fn a_wide_island_leaves_the_road_its_7_m_however_wide_the_profile_asks() {
         assert_eq!([3_300, 9_000, 10_000, 14_000].map(island_mm), [2_000; 4]);
         assert_eq!(island_mm(1_500), 1_500, "never wider than the crossing");
+        {
+            let _p = profile(&[(Field::RefugeIsland, 1_000)]);
+            assert_eq!([3_300, 9_000, 14_000].map(island_mm), [1_000; 3], "a narrower one is as the profile says");
+        }
         let _p = profile(&[(Field::RefugeIsland, 4_000)]);
+        assert_eq!([8_999, 9_001, 11_000].map(island_mm), [2_000, 2_001, 4_000]);
         assert_eq!([3_300, 9_000, 10_000, 14_000].map(island_mm), [2_000, 2_000, 3_000, 4_000]);
         assert_eq!(stage_mm(3_300, true), 650, "a stage is never nothing");
     }
