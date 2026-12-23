@@ -6,7 +6,7 @@ use crate::catalogue::{KINDS, StreetClass, kind_index};
 use crate::{BufferType, Direction, Lane, LaneKind, Provenance, RoadType};
 
 use super::{Piece, Window};
-use crate::SourceRef;
+use crate::{SourceRef, SourceWay};
 
 /// The class of a road, by its type.
 pub fn class_of(road_type: RoadType) -> StreetClass {
@@ -77,6 +77,41 @@ pub fn one_way_bike_lanes(lanes: &[Lane]) -> Vec<Lane> {
             }
         })
         .collect()
+}
+
+/// Every list of lanes importer version 15 may have made of these, which read a painted buffer beside a bike lane as a
+/// lane for nobody, a median here, and one of no width too. `had_empty` (`has_empty_buffer`) says that there was one,
+/// which the lanes no longer show: on the left, on the right or on both, between the bike lane and the traffic, where no
+/// painted buffer is. Known limit: one beside a lane of another kind is not looked for.
+pub fn lanes_before_buffers(lanes: &[Lane], had_empty: bool) -> Vec<Vec<Lane>> {
+    let painted = |l: &Lane| l.kind == LaneKind::Buffer && l.buffer_type == Some(BufferType::Stripes);
+    let nobodys = |l: &Lane, width_m| Lane { kind: LaneKind::Other, buffer_type: None, width_m, windows: Vec::new(), ..l.clone() };
+    let lanes: Vec<Lane> = lanes.iter().map(|l| if painted(l) { nobodys(l, l.width_m) } else { l.clone() }).collect();
+    let is = |kind| move |l: &Lane| l.kind == kind;
+    let (Some(first), Some(last), true) = (lanes.iter().position(is(LaneKind::Driving)), lanes.iter().rposition(is(LaneKind::Driving)), had_empty) else {
+        return vec![lanes];
+    };
+    // where the buffer of each side was: after the last bike lane on the left, before the first on the right
+    let is_free = |at: usize| lanes.get(at).is_none_or(|l| l.kind != LaneKind::Other);
+    let left = lanes[..first].iter().rposition(is(LaneKind::Bike)).map(|bike| bike + 1).filter(|&at| is_free(at));
+    let right = lanes[last..].iter().position(is(LaneKind::Bike)).map(|bike| last + bike).filter(|&at| is_free(at - 1));
+    let with = |places: &[usize]| {
+        let mut lanes = lanes.clone();
+        // from the right, so that a place on the left stays where it is
+        places.iter().rev().for_each(|&at| lanes.insert(at, nobodys(&lanes[at], 0.0)));
+        lanes
+    };
+    let mut before = vec![lanes.clone()];
+    before.extend(left.map(|l| with(&[l])));
+    before.extend(right.map(|r| with(&[r])));
+    before.extend(left.zip(right).map(|(l, r)| with(&[l, r])));
+    before
+}
+
+/// Whether one of the ways has a buffer tagged as wide as nothing (`cycleway:right:buffer=0`).
+pub fn has_empty_buffer<'a>(ways: impl IntoIterator<Item = &'a SourceWay>) -> bool {
+    let number = |value: &str| value[..value.find(|c: char| !matches!(c, '0'..='9' | '.' | '-')).unwrap_or(value.len())].parse::<f64>().ok();
+    ways.into_iter().flat_map(|way| &way.tags).any(|(key, value)| key.ends_with(":buffer") && number(value).is_some_and(|width| width <= 0.0))
 }
 
 /// The pieces of a road's lanes, left to right. A curb buffer between a bike lane or a sidewalk and a road lane is
@@ -224,6 +259,65 @@ mod tests {
 
     fn driving() -> Lane {
         lane(LaneKind::Driving, Direction::Forward, 3.3)
+    }
+
+    fn painted(width_m: f64) -> Lane {
+        Lane { width_m, ..buffer(Some(BufferType::Stripes)) }
+    }
+
+    /// The kinds and widths of each of the lists of lanes a street may have had.
+    fn before(lanes: &[Lane], had_empty: bool) -> Vec<Vec<(&'static str, i32)>> {
+        lanes_before_buffers(lanes, had_empty).iter().map(|l| pieces(l).iter().map(|p| (KINDS[p.kind].id, p.width_mm)).collect()).collect()
+    }
+
+    #[test]
+    fn a_painted_buffer_was_a_median() {
+        let (cycle, travel) = (("bike", 1800), ("travel", 3300));
+        assert_eq!(before(&[bike(), painted(0.5), driving()], false), [[cycle, ("median", 500), travel]]);
+        assert_eq!(before(&[bike(), driving()], false), [[cycle, travel]], "a street with no buffer was what it is");
+    }
+
+    #[test]
+    fn a_buffer_of_no_width_was_a_median_between_the_bike_lane_and_the_traffic_on_either_side_or_both() {
+        let (cycle, travel, none) = (("bike", 1800), ("travel", 3300), ("median", 0));
+        assert_eq!(
+            before(&[bike(), driving(), driving(), bike()], true),
+            [
+                vec![cycle, travel, travel, cycle],
+                vec![cycle, none, travel, travel, cycle],
+                vec![cycle, travel, travel, none, cycle],
+                vec![cycle, none, travel, travel, none, cycle]
+            ]
+        );
+        // a side that has a painted buffer had no other
+        assert_eq!(
+            before(&[bike(), painted(1.0), driving(), bike()], true),
+            [vec![cycle, ("median", 1000), travel, cycle], vec![cycle, ("median", 1000), travel, none, cycle]]
+        );
+        assert_eq!(before(&[driving()], true), [[travel]], "there is no buffer without a bike lane");
+        assert_eq!(before(&[bike()], true), [[cycle]], "nor without traffic");
+    }
+
+    #[test]
+    fn a_curb_beside_a_buffer_of_no_width_was_not_the_tracks_own() {
+        let found = before(&[driving(), curb(), bike()], true);
+        assert_eq!(found[1], [("travel", 3300), ("buffer", 600), ("median", 0), ("bike", 1800)]);
+    }
+
+    #[test]
+    fn a_way_has_an_empty_buffer_where_its_tag_gives_no_width() {
+        let has = |key: &str, value: &str| {
+            let way = SourceWay { id: 7, version: None, tags: [(key.to_string(), value.to_string())].into() };
+            has_empty_buffer([&way])
+        };
+        for value in ["0", "0.0", "0 m", "0m", "-1"] {
+            assert!(has("cycleway:right:buffer", value), "{value}");
+        }
+        for value in ["0.5", "1 m", "no", "yes", ""] {
+            assert!(!has("cycleway:both:buffer", value), "{value}");
+        }
+        assert!(has("cycleway:buffer", "0"));
+        assert!(!has("cycleway:right:width", "0"), "not a buffer");
     }
 
     #[test]
