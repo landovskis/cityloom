@@ -327,7 +327,7 @@ fn is_with_every_curb(today: &Street, street: &Street) -> bool {
         bare.curb = Some(DEFAULT_CURB);
         given = true;
     }
-    // two zones that differed only by the curb were one
+    // settled: a zone that differed from the street's section only by the curb had none of its own
     given && street.same_layout(&before.settled())
 }
 

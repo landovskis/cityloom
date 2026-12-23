@@ -180,6 +180,7 @@ erDiagram
     i32 length_mm "optional"
     Speed speed "kept as speed_kmh"
     bool pieces_sourced "pieces read with their source"
+    bool curb_chosen "only its bike lanes got a curb"
   }
   Segment {
     u32 uid

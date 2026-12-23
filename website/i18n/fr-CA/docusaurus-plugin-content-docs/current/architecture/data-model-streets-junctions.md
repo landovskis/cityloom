@@ -187,6 +187,7 @@ erDiagram
     i32 length_mm "facultatif"
     Speed speed "conservé comme speed_kmh"
     bool pieces_sourced "éléments lus avec leur source"
+    bool curb_chosen "seules ses bandes cyclables ont reçu une bordure"
   }
   Segment {
     u32 uid

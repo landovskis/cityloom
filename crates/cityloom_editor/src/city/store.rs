@@ -1099,7 +1099,8 @@ mod tests {
     /// `street` with the curb every imported bike lane had before the curb was read.
     fn with_the_old_curbs(mut street: Street) -> Street {
         let bike = crate::shared::catalogue::kind_index("bike").unwrap();
-        street.segments.iter_mut().filter(|s| s.kind == bike).for_each(|s| s.curb = Some(crate::shared::catalogue::DEFAULT_CURB));
+        let own = street.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten();
+        street.segments.iter_mut().chain(own).filter(|s| s.kind == bike).for_each(|s| s.curb = Some(crate::shared::catalogue::DEFAULT_CURB));
         street
     }
 
@@ -1156,6 +1157,32 @@ mod tests {
                 assert!(!editor.view().changed);
             }
         }
+    }
+
+    #[test]
+    fn a_street_only_looked_at_whose_zones_only_the_curb_tells_apart_is_not_an_edit() {
+        use cityloom_model::{Coordinate, Zone};
+        // posts beside the bike lanes of the first half only, so that the curb alone tells the halves apart
+        let (ports, _, _) = test_ports();
+        let area = CityStore::for_area(ports.storage.clone(), Area::new("Testville", 1.0, 2.0));
+        let mut now = network_with_buffers(0.0, 0.0, false);
+        let road = &mut now.roads[0];
+        let mut painted = road.base_lanes().to_vec();
+        painted.iter_mut().for_each(|l| l.ways = vec![1]);
+        let half = road.length_m() / 2.0;
+        road.provenance.refs.push(cityloom_model::OsmRef::Way(cityloom_model::WayRef::new(8)));
+        road.zones.push(Zone { from: Coordinate::new(half), lanes: painted, ..road.zones[0].clone() });
+        now.ways[0].tags = [("cycleway:both:separation".to_string(), "flex_post".to_string())].into();
+        assert!(fresh(&area, &now));
+        let street = area.open().view(0).edges[0].uid;
+        let today = area.open().street_editor(street, 0).unwrap().snapshot();
+        assert_eq!(today.zones.iter().map(|z| z.segments.is_some()).collect::<Vec<_>>(), [false, true], "a zone with posts and one with paint");
+        let old = with_the_old_curbs(today.clone()).settled();
+        assert!(old.zones.iter().all(|z| z.segments.is_none()), "alike, when every bike lane had a curb");
+        assert!(area.write_street(street, old));
+        as_an_older_build_wrote(&ports.storage);
+        assert_eq!(area.open().view(0).edited, 0);
+        assert_eq!(area.open().street_editor(street, 0).unwrap().snapshot(), today);
     }
 
     #[test]
