@@ -19,7 +19,20 @@ self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim(
 
 // The query is ignored: MapLibre asks for its worker with `?v=`, and the page is `present.html?project=…`. That is
 // safe because everything kept is a file of the site, and no query changes what the server answers for a file.
-function kept(request) {
+//
+// The complete copy of the build this worker was registered for answers first: an older one may stay beside it (where
+// another project's tiles could not be fetched), and its page must not stand in for the newer one. Any copy answers
+// for what that one does not hold.
+const PREFIX = "cityloom-";
+const RECORD = "/cityloom-kept";
+const BUILD = new URL(self.location.href).searchParams.get("build");
+async function kept(request) {
+  const own = PREFIX + BUILD;
+  if (await caches.has(own)) {
+    const cache = await caches.open(own);
+    const copy = (await cache.match(RECORD)) && (await cache.match(request, { ignoreSearch: true }));
+    if (copy) return copy;
+  }
   return caches.match(request, { ignoreSearch: true });
 }
 

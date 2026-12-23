@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 import type { BrowserContext, Page, Request, Response } from "@playwright/test";
 
-import { expect, forgive, mapReady, placesOnMap, PLATEAU_TILE, test } from "./fixtures";
+import { expect, FIRST_PROJECT, forgive, mapReady, placesOnMap, PLATEAU_TILE, test } from "./fixtures";
 import { counter, expectMaps, heading, JUNCTION, keep, stage, STREET } from "./present-helpers";
 
 // A presentation that runs with no connection (CLM-127): the offline worker (`web/sw.js`), which only a real browser
@@ -41,13 +41,36 @@ async function serveWorkerWorld(context: BrowserContext) {
   );
 }
 
-/** A copy of the built site, served by its own server, which a test may change. */
-async function ownSite() {
+/** A second project, east of the first. */
+const SECOND_PROJECT = {
+  ...FIRST_PROJECT,
+  id: "second",
+  name: "Second project",
+  area: "area=45.5261,-73.5890&name=East",
+};
+
+/** Four tiles, each the Plateau's, narrow enough that the two projects' areas each touch one the other does not. */
+const FOUR_TILES = { lon0: -73.6078, lat0: 45.5161, dlon: 0.0064, dlat: 0.018, tiles: ["0_0", "1_0", "2_0", "3_0"] };
+
+/** Gives the browser both projects, each with the presentation of `keep`. */
+async function twoProjects(page: Page) {
+  await keep(page, "en");
+  await page.addInitScript(
+    (projects) => {
+      localStorage.setItem("cityloom-projects", JSON.stringify({ version: 1, projects }));
+      localStorage.setItem("cityloom-presentation@second", localStorage.getItem("cityloom-presentation@first")!);
+    },
+    [FIRST_PROJECT, SECOND_PROJECT],
+  );
+}
+
+/** A copy of the built site, served by its own server, which a test may change; its tiles are those of `index`. */
+async function ownSite(index: { tiles: string[] } = METRO_INDEX) {
   const root = mkdtempSync(join(tmpdir(), "cityloom-offline-"));
   cpSync(fileURLToPath(new URL("../../../web", import.meta.url)), root, { recursive: true, preserveTimestamps: true });
   mkdirSync(join(root, "data/metro"), { recursive: true });
-  writeFileSync(join(root, "data/metro/index.json"), JSON.stringify(METRO_INDEX));
-  cpSync(PLATEAU_TILE, join(root, "data/metro/0_0.json"));
+  writeFileSync(join(root, "data/metro/index.json"), JSON.stringify(index));
+  for (const tile of index.tiles) cpSync(PLATEAU_TILE, join(root, `data/metro/${tile}.json`));
   const port = await new Promise<number>((resolve) => {
     const probe = createServer().listen(0, "127.0.0.1", () => {
       const { port } = probe.address() as AddressInfo;
@@ -261,6 +284,60 @@ test("two tabs that keep at once leave a complete cache, though one of them fail
     expect(Object.keys(after)).toEqual([`cityloom-${build}`]);
     expect(after[`cityloom-${build}`]).toEqual(expect.arrayContaining(["/cityloom-kept", "/data/metro/0_0.json"]));
     await second.close();
+  } finally {
+    site.stop();
+  }
+});
+
+/** Both projects made ready on the build the site has, then a newer build. */
+async function bothReadyThenDeployed(page: Page, site: Awaited<ReturnType<typeof ownSite>>) {
+  // the fixture's one-tile index must not answer the first load
+  await page.unrouteAll();
+  await twoProjects(page);
+  for (const project of ["first", "second"]) {
+    await page.goto(`${site.origin}/present.html?project=${project}`);
+    await makeReady(page);
+  }
+  return site.deploy();
+}
+
+test("keeping one project again after a new build keeps the other's tiles too", async ({ page, context, errors }) => {
+  const site = await ownSite(FOUR_TILES);
+  try {
+    const build = await bothReadyThenDeployed(page, site);
+
+    await open(page, site.origin);
+    await expect(status(page)).toHaveText(READY, { timeout: 30_000 });
+    await expect.poll(async () => Object.keys(await kept(page))).toEqual([`cityloom-${build}`]);
+    expect((await kept(page))[`cityloom-${build}`]).toContain("/data/metro/3_0.json");
+
+    await cut(context, page, errors);
+    await page.goto(`${site.origin}/present.html?project=second`);
+    await expect(status(page)).toHaveText(READY);
+    await expect(heading(page)).toHaveText("Safer streets");
+  } finally {
+    site.stop();
+  }
+});
+
+test("an older copy stays where another project's tiles cannot be fetched", async ({ page, context, errors }) => {
+  const site = await ownSite(FOUR_TILES);
+  try {
+    const build = await bothReadyThenDeployed(page, site);
+    // the second project's own tile: the first project's keep does not ask for it, only the carrying over does
+    await refuseKeeps(context, `${site.origin}/data/metro/3_0.json`);
+
+    await open(page, site.origin);
+    await expect(status(page)).toHaveText(READY, { timeout: 30_000 });
+    await expect.poll(async () => Object.keys(await kept(page)).length).toBe(2);
+    expect(Object.keys(await kept(page))).toContain(`cityloom-${build}`);
+    forgive(errors, /status of 404/, /Cache\.addAll\(\) failed/);
+
+    await cut(context, page, errors);
+    await page.goto(`${site.origin}/present.html?project=second`);
+    await expect(heading(page)).toHaveText("Safer streets");
+    // the newer page, with the tile the older copy still holds
+    await expect(page.locator("meta[name=cityloom-build]")).toHaveAttribute("content", build);
   } finally {
     site.stop();
   }

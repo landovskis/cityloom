@@ -2,6 +2,8 @@
 //! keep at a time across tabs under a Web Lock; `web/sw.js` only answers from those caches when the network fails.
 //! A long keep is not cut off as an event of a service worker is.
 
+use std::collections::HashSet;
+
 #[cfg(not(target_arch = "wasm32"))]
 use crate::shared::ports::Offline;
 #[cfg(not(target_arch = "wasm32"))]
@@ -19,6 +21,16 @@ pub const KEPT_FOLDERS: [&str; 3] = ["v/", "data/", "glyphs/"];
 /// Whether `path`, from the site's root with no leading slash, may be kept.
 pub fn keepable(path: &str) -> bool {
     KEPT_FILES.contains(&path) || KEPT_FOLDERS.iter().any(|folder| path.starts_with(folder))
+}
+
+/// The road data among `older`, an older copy's addresses, that `asked` does not name: what a keep fetches again
+/// before it deletes that copy, so that the other projects whose tiles it held still run offline.
+pub fn carried(older: &[String], asked: &[String]) -> Vec<String> {
+    let asked: HashSet<&str> = asked.iter().map(String::as_str).collect();
+    let mut data: Vec<String> = older.iter().map(|url| site_path(url)).filter(|path| path.starts_with("data/") && !asked.contains(path.as_str())).collect();
+    data.sort();
+    data.dedup();
+    data
 }
 
 /// An address as a path from the site's root, with no leading slash, no query and no percent-encoding: what a cache
@@ -91,7 +103,7 @@ mod browser {
     use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
     use web_sys::{Cache, CacheStorage, Headers, RegistrationOptions, Request, RequestCache, RequestInit, Response, ServiceWorkerContainer};
 
-    use super::{BrowserOffline, KEEP_HEADER, keepable, site_path};
+    use super::{BrowserOffline, KEEP_HEADER, carried, keepable, site_path};
     use crate::shared::ports::{KeepFailure, Kept, Offline};
 
     /// Each build keeps its files in the cache of this name and its own. `web/sw.js` names it too.
@@ -189,6 +201,16 @@ mod browser {
         Ok(kept)
     }
 
+    /// Fetches into `cache` the road data the older cache `name` held beyond `wanted`; nothing for one whose keep never
+    /// completed.
+    async fn carry(caches: &CacheStorage, name: &str, cache: &Cache, wanted: &[String]) -> Result<(), KeepFailure> {
+        let older = open(caches, name).await?;
+        if completed(&older).await.is_none() {
+            return Ok(());
+        }
+        add(cache, &carried(&files(&older).await?, wanted)).await
+    }
+
     /// The whole keep, under the lock.
     async fn keep_locked(caches: CacheStorage, build: String, wanted: Vec<String>) -> Result<usize, KeepFailure> {
         // the worker answers for nothing else, so nothing else is kept
@@ -218,9 +240,12 @@ mod browser {
             }
             return Err(why);
         }
-        // The other builds' caches go only now that this one is complete.
+        // The other builds' caches go only now that this one is complete, and only once what else they held of the
+        // road data is in it. One whose data cannot all be had stays, for the next keep to try again.
         for other in names(&caches).await?.into_iter().filter(|other| *other != name) {
-            let _ = settled(caches.delete(&other)).await;
+            if carry(&caches, &other, &cache, &wanted).await.is_ok() {
+                let _ = settled(caches.delete(&other)).await;
+            }
         }
         Ok(wanted.len())
     }
@@ -341,5 +366,22 @@ mod tests {
         assert!(worker.contains(&format!("const KEPT_FOLDERS = [{}];", list(&KEPT_FOLDERS))));
         assert!(worker.contains("return KEPT_FILES.includes(path) || KEPT_FOLDERS.some((folder) => path.startsWith(folder));"));
         assert!(worker.contains("if (!keepable(url.pathname.slice(1))) return;"));
+    }
+
+    #[test]
+    fn the_road_data_of_an_older_copy_is_carried_over() {
+        let older: Vec<String> =
+            ["present.html", "v/old/present.js", "data/metro/index.json", "data/metro/3_0.json", "data/metro/0_0.json", "data/metro/3_0.json"]
+                .iter()
+                .map(|file| format!("https://cityloom.example/{file}"))
+                .collect();
+        let asked = vec!["present.html".to_string(), "data/metro/index.json".to_string(), "data/metro/0_0.json".to_string()];
+        assert_eq!(carried(&older, &asked), ["data/metro/3_0.json"]);
+    }
+
+    #[test]
+    fn the_worker_prefers_its_own_build_s_complete_copy() {
+        let worker = include_str!("../../../../web/sw.js");
+        assert!(worker.contains(r#"const PREFIX = "cityloom-";"#) && worker.contains(r#"const RECORD = "/cityloom-kept";"#));
     }
 }
