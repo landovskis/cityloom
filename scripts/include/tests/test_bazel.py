@@ -650,19 +650,27 @@ class BazelTargets(unittest.TestCase):
 
 
 class Bazelrc(unittest.TestCase):
+    def setUp(self) -> None:
+        lines = (ROOT / ".bazelrc").read_text(encoding="utf-8").splitlines()
+        self.options = [line for line in lines if not line.startswith("#")]
+
     def test_no_line_leaves_tests_out_of_bazel_test(self) -> None:
         # scripts/bazel/test_parity.py lists what the test programs hold, whatever `bazel test` is told to skip.
-        lines = (ROOT / ".bazelrc").read_text(encoding="utf-8").splitlines()
         filtering = re.compile(r"--test_(?:(?:tag|size|timeout|lang)_filters|filter|arg)\b")
-        self.assertEqual([line for line in lines if not line.startswith("#") and filtering.search(line)], [])
+        self.assertEqual([line for line in self.options if filtering.search(line)], [])
 
-    def test_every_resource_a_test_takes_is_known_to_a_build(self) -> None:
-        # Compiling a test takes its `resources:` too, so one that only `bazel test` knows of fails `bazel build`.
-        lines = (ROOT / ".bazelrc").read_text(encoding="utf-8").splitlines()
-        known = {m[1] for line in lines if (m := re.fullmatch(r"build --local_resources=(\w+)=\d+", line))}
+    def test_a_resource_a_test_takes_is_known_to_bazel_test_and_not_taken_to_compile_it(self) -> None:
+        # A tag of a test is on its compile too, which would run one at a time and fail a `bazel build` that was not
+        # told of the resource.
         builds = (path.read_text(encoding="utf-8") for path in ROOT.glob("crates/*/BUILD.bazel"))
-        taken = {name for text in builds for name in re.findall(r'"resources:(\w+):', text)}
-        self.assertEqual(taken - known - {"cpu", "memory"}, set())
+        taken = {found for text in builds for found in re.findall(r'"resources:(\w+):(\d+)"', text)}
+        taken = {(name, amount) for name, amount in taken if name not in ("cpu", "memory")}
+        self.assertTrue(taken)
+        for name, amount in sorted(taken):
+            with self.subTest(resource=name):
+                known = [line for line in self.options if re.fullmatch(rf"test --local_resources={name}=\d+", line)]
+                self.assertTrue(known, "`bazel test` refuses a resource it was not told of")
+                self.assertIn(f"build --modify_execution_info=Rustc=-resources:{name}:{amount}", self.options)
 
 
 class TestDifferences(unittest.TestCase):
