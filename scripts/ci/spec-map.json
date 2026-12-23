@@ -10,7 +10,7 @@
     "account": ["account", "account-server"],
     "sync": ["sync"],
     "share": ["share"],
-    "presentation": ["presentation"],
+    "presentation": ["present", "presentation"],
     "archive": ["archive", "design-archive"],
     "cross": ["a11y", "compare", "editors", "focus-touch", "footer", "language", "read-only", "scenarios", "shell"],
     "static": ["delivery", "serve"]

@@ -501,7 +501,7 @@
       "pages": ["map.html", "present.html"],
       "owner": "crates/cityloom_editor/src/presentation",
       "code": ["crates/cityloom_editor/src/presentation/*.rs", "web/present.js", "web/present.css"],
-      "specs": ["presentation"]
+      "specs": ["present", "presentation"]
     },
     {
       "id": "projects.read-only",
