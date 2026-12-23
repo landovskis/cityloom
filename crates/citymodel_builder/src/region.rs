@@ -210,10 +210,11 @@ mod tests {
         let (new, out) = (dir.path().join("testland.partial"), dir.path().join("testland"));
         folder(&new, "new");
         folder(&out.join("locked"), "old");
-        let mode = |at: &Path, mode| fs::set_permissions(at, fs::Permissions::from_mode(mode)).unwrap();
-        mode(&out.join("locked"), 0o500);
+        let mode = |at: &Path, mode| fs::set_permissions(at, fs::Permissions::from_mode(mode));
+        mode(&out.join("locked"), 0o500).unwrap();
         let replaced = replace(&new, &out);
-        mode(&dir.path().join("testland.old/locked"), 0o700);
+        // so that the folder can be removed after; running as root, it was removed already, with nothing to refuse
+        let _ = mode(&dir.path().join("testland.old/locked"), 0o700);
         replaced.unwrap();
         assert!(out.join("new").is_file());
     }
