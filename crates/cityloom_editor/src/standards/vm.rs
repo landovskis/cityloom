@@ -612,7 +612,12 @@ impl StandardsVm {
         let profile = self.store.get(id).ok_or(Refusal::Unknown)?;
         let units = self.units_now();
         let mut s = profile.standards;
+        let locale = self.i18n.locale_now();
         for (field, typed) in Field::FORM.iter().zip(&form.lengths) {
+            // Left as it was shown: the figure as kept, not its rounded words read back (15 m in feet is 14 999 mm).
+            if *typed == shown(&s, *field, units, locale) {
+                continue;
+            }
             let value = match field.measure() {
                 Measure::Length => parse_length_mm(typed, units).map(i64::from),
                 Measure::Speed | Measure::Seconds | Measure::Count | Measure::Angle => {

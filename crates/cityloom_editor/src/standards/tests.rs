@@ -692,6 +692,20 @@ fn the_junction_figures_are_typed_in_their_units_and_saved() {
 }
 
 #[test]
+fn a_figure_left_as_it_is_shown_in_feet_is_kept_to_the_millimetre() {
+    let t = setup_in(Locale::En, Units::Feet);
+    assert!(t.vm.create("X"));
+    let id = t.vm.rows()[0].id.clone();
+    let mut f = form(&t.vm, &id);
+    f.lengths[at(Field::MaxCycle)] = "90".into();
+    assert!(t.vm.save(&id, &f), "{:?}", t.vm.error());
+    let st = kept(&t, &id);
+    for field in Field::FORM.into_iter().filter(|f| *f != Field::MaxCycle) {
+        assert_eq!(st.figure(field), field.builtin(), "{field:?}: its rounded feet are not a new figure");
+    }
+}
+
+#[test]
 fn the_groups_and_new_figures_are_worded_in_french() {
     let t = setup_in(Locale::FrCa, Units::Metres);
     assert!(t.vm.create("Ville de X"));
