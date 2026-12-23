@@ -1,5 +1,6 @@
-//! The streets of a place, made when first asked for and kept for good: `Areas` makes them from a `Source`, and
-//! `AreaRepo` is the store they are kept in. `db/area.rs` is the Postgres one.
+//! The streets of a place, made when first asked for and kept for good: `Areas` makes them from a `Source`, and remakes
+//! them from their kept roads once the importer is newer. `AreaRepo` is the store they are kept in; `db/area.rs` is the
+//! Postgres one.
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Display;
@@ -19,6 +20,7 @@ use flate2::write::GzEncoder;
 use time::macros::format_description;
 use time::{Date, OffsetDateTime};
 use tokio::sync::{Semaphore, watch};
+use tokio::time::{Instant, timeout_at};
 
 use crate::accounts::RepoError;
 use crate::clock::Clock;
@@ -141,7 +143,7 @@ pub struct Areas {
     clock: Arc<dyn Clock>,
     /// The imports' turns, `limits.at_once` of them.
     turns: Arc<Semaphore>,
-    /// The areas being made, each with the channel its askers wait on. Never locked across an await.
+    /// The areas being made or remade, each with the channel its askers wait on. Never locked across an await.
     jobs: Mutex<HashMap<Key, watch::Sender<Outcome>>>,
 }
 
@@ -151,36 +153,50 @@ impl Areas {
     }
 
     /// The streets of the area at `at`, made and kept if they are not yet. `data` is the date of the data they are to be
-    /// made from; without one, the source's.
+    /// made from; without one, the source's. A kept area is answered whatever the source now holds, and even without one.
     pub async fn get(self: &Arc<Self>, at: Position, data: Option<Date>) -> Result<Answer, AreaError> {
-        tokio::time::timeout(self.limits.whole, self.find_or_make(at, data)).await.unwrap_or(Err(AreaError::Timeout))
+        let until = Instant::now() + self.limits.whole;
+        let data = data.or_else(|| self.source.as_ref().map(|source| source.data)).ok_or(AreaError::Unavailable)?;
+        let found = timeout_at(until, self.find(at, data)).await.map_err(|_| AreaError::Timeout)??;
+        match found {
+            Some(kept) if kept.importer >= IMPORTER_VERSION => Ok(answer(kept, data)),
+            Some(old) => Ok(self.remade(at, answer(old, data), until).await),
+            None => timeout_at(until, self.make_new(at, data)).await.unwrap_or(Err(AreaError::Timeout)),
+        }
     }
 
-    async fn find_or_make(self: &Arc<Self>, at: Position, data: Option<Date>) -> Result<Answer, AreaError> {
+    /// `old`, a kept area that an older importer made, remade from its kept roads; as it was if that fails or is not done
+    /// by `until`. A remake that is late goes on.
+    async fn remade(self: &Arc<Self>, at: Position, old: Answer, until: Instant) -> Answer {
+        let job = self.join((at, old.data), None);
+        let error = match timeout_at(until, outcome(job)).await {
+            Ok(Ok(remade)) => return remade,
+            Ok(Err(error)) => error,
+            Err(_) => AreaError::Timeout,
+        };
+        tracing::warn!(?at, %error, "a kept area was not remade: it is answered as it was");
+        old
+    }
+
+    /// An area that is not kept, which only the source's cut of a listed place makes.
+    async fn make_new(self: &Arc<Self>, at: Position, data: Date) -> Result<Answer, AreaError> {
         let source = self.source.as_ref().ok_or(AreaError::Unavailable)?;
-        if data.is_some_and(|data| data != source.data) {
+        if data != source.data {
             return Err(AreaError::DataGone { current: source.data });
-        }
-        if let Some(answer) = self.kept(at, source.data).await? {
-            return Ok(answer);
         }
         if !source.places.contains(&at) {
             return Err(AreaError::NotCovered);
         }
-        let mut job = self.join((at, source.data), source.cuts.join(at.file()));
-        // an error: the job panicked, and its channel closed with nothing said
-        let outcome = job.wait_for(Option::is_some).await.ok().and_then(|outcome| outcome.clone());
-        outcome.unwrap_or(Err(AreaError::Unavailable))
+        outcome(self.join((at, data), Some(source.cuts.join(at.file())))).await
     }
 
-    async fn kept(&self, at: Position, data: Date) -> Result<Option<Answer>, AreaError> {
-        let kept = self.repo.find(at, data).await.map_err(|error| unavailable(at, &error))?;
-        Ok(kept.map(|kept| Answer { tile: kept.tile, data, importer: kept.importer }))
+    async fn find(&self, at: Position, data: Date) -> Result<Option<Kept>, AreaError> {
+        self.repo.find(at, data).await.map_err(|error| unavailable(at, &error))
     }
 
-    /// The channel of the job that makes the area, which is started unless one runs. It is a task of its own: it goes
-    /// on when its askers leave.
-    fn join(self: &Arc<Self>, key: Key, cut: PathBuf) -> watch::Receiver<Outcome> {
+    /// The channel of the job that makes or remakes the area, which is started unless one runs. It is a task of its own:
+    /// it goes on when its askers leave. `cut` holds the roads of an area that is not kept.
+    fn join(self: &Arc<Self>, key: Key, cut: Option<PathBuf>) -> watch::Receiver<Outcome> {
         let mut jobs = self.jobs.lock().unwrap();
         if let Some(job) = jobs.get(&key) {
             return job.subscribe();
@@ -193,20 +209,24 @@ impl Areas {
         receiver
     }
 
-    async fn make(&self, (at, data): Key, cut: &Path) -> Result<Answer, AreaError> {
-        // a request can miss in the store just before an earlier job for this area ends
-        if let Some(answer) = self.kept(at, data).await? {
-            return Ok(answer);
-        }
+    async fn make(&self, (at, data): Key, cut: Option<PathBuf>) -> Result<Answer, AreaError> {
+        // the store says what there is to do: an earlier job for this area may have ended since the asker looked
+        let roads = match self.find(at, data).await? {
+            Some(kept) if kept.importer >= IMPORTER_VERSION => return Ok(answer(kept, data)),
+            Some(old) => Roads::Kept(old.osm),
+            // no cut: the asker saw it kept, and nothing deletes an area
+            None => Roads::Cut(cut.ok_or_else(|| unavailable(at, &"it is no longer in the store"))?),
+        };
+        let remaking = matches!(roads, Roads::Kept(_));
         let turn = tokio::time::timeout(self.limits.queue, self.turns.clone().acquire_owned())
             .await
             .map_err(|_| AreaError::Busy)?
             .map_err(|error| unavailable(at, &error))?;
-        let (import, cut) = (self.import.clone(), cut.to_path_buf());
+        let import = self.import.clone();
         let mut made = tokio::task::spawn_blocking(move || {
             // held until the import ends, whoever still waits for it
             let _turn = turn;
-            make_area(&cut, at, &import)
+            make_area(roads, at, &import)
         });
         let made = match tokio::time::timeout(self.limits.whole, &mut made).await {
             Ok(made) => made,
@@ -218,12 +238,34 @@ impl Areas {
         };
         // the outer error is a panic of the import
         let made = made.map_err(|error| unavailable(at, &error))?.map_err(|reason| unavailable(at, &reason))?;
-        let kept = made.ok_or(AreaError::NoRoads)?;
-        self.repo.keep(at, data, &kept, self.clock.now()).await.map_err(|error| unavailable(at, &error))?;
-        // read back: another server process may have kept the area first, and then `keep` changed nothing
-        let stored = self.kept(at, data).await?;
-        stored.ok_or_else(|| unavailable(at, &"it is not in the store once kept"))
+        let made = made.ok_or(AreaError::NoRoads)?;
+        let written =
+            if remaking { self.repo.remake(at, data, &made.tile, made.importer).await } else { self.repo.keep(at, data, &made, self.clock.now()).await };
+        written.map_err(|error| unavailable(at, &error))?;
+        // read back: another server process may have kept or remade the area first, and then nothing was changed
+        let stored = self.find(at, data).await?.ok_or_else(|| unavailable(at, &"it is not in the store once kept"))?;
+        Ok(answer(stored, data))
     }
+}
+
+/// What a kept area answers.
+fn answer(kept: Kept, data: Date) -> Answer {
+    Answer { tile: kept.tile, data, importer: kept.importer }
+}
+
+/// What the job says when it ends.
+async fn outcome(mut job: watch::Receiver<Outcome>) -> Result<Answer, AreaError> {
+    // an error: the job panicked, and its channel closed with nothing said
+    let outcome = job.wait_for(Option::is_some).await.ok().and_then(|outcome| outcome.clone());
+    outcome.unwrap_or(Err(AreaError::Unavailable))
+}
+
+/// Where the roads of an area to be imported are.
+enum Roads {
+    /// The source's file of a new area: gzipped OSM XML.
+    Cut(PathBuf),
+    /// Those a kept area was made from, gzipped too.
+    Kept(Vec<u8>),
 }
 
 /// A running job's place in the map, which it leaves however it ends: a panic included.
@@ -234,8 +276,8 @@ struct Job {
 }
 
 impl Job {
-    async fn run(mut self, cut: PathBuf) {
-        self.outcome = Some(self.areas.make(self.key, &cut).await);
+    async fn run(mut self, cut: Option<PathBuf>) {
+        self.outcome = Some(self.areas.make(self.key, cut).await);
     }
 }
 
@@ -256,10 +298,13 @@ fn unavailable(at: Position, why: &dyn Display) -> AreaError {
     AreaError::Unavailable
 }
 
-/// Reads the cut at `cut` and imports it: what is to be kept, or none when no street reaches the area's own box.
+/// Imports the roads of an area: what is to be kept, or none when no street reaches the area's own box.
 /// It blocks, for as long as the import takes.
-fn make_area(cut: &Path, at: Position, import: &Import) -> Result<Option<Kept>, String> {
-    let osm = fs::read(cut).map_err(|e| format!("its roads cannot be read: {e}"))?;
+fn make_area(roads: Roads, at: Position, import: &Import) -> Result<Option<Kept>, String> {
+    let osm = match roads {
+        Roads::Cut(cut) => fs::read(cut).map_err(|e| format!("its roads cannot be read: {e}"))?,
+        Roads::Kept(osm) => osm,
+    };
     let mut xml = Vec::new();
     GzDecoder::new(osm.as_slice()).read_to_end(&mut xml).map_err(|e| format!("its roads cannot be unzipped: {e}"))?;
     let tile = import(&xml)?;

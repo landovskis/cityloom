@@ -18,6 +18,10 @@ use super::*;
 use crate::clock::FixedClock;
 
 const DATA: Date = date!(2026 - 04 - 23);
+/// The date of the data after a refresh.
+const REFRESHED: Date = date!(2026 - 07 - 01);
+/// The tile of an area kept by an older importer: what it holds does not matter.
+const OLD_TILE: &[u8] = b"the streets as they were read";
 /// A listed place with a street at its centre.
 const HERE: Position = Position { lat_e4: 484_489, lon_e4: -685_240 };
 /// Another, so that two areas can be asked for.
@@ -66,6 +70,26 @@ fn place(at: Position, city: Option<&str>) -> Place {
     }
 }
 
+/// A folder as the build makes it after a refresh: newer data, in which the street at `HERE` has another name and
+/// `listed` are the places.
+fn refreshed(listed: &[Position]) -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    let places = Places { data: "2026-07-01".into(), places: listed.iter().map(|at| place(*at, None)).collect() };
+    std::fs::write(folder.path().join("places.json"), serde_json::to_vec(&places).unwrap()).unwrap();
+    std::fs::create_dir(folder.path().join("cuts")).unwrap();
+    for at in listed {
+        let roads = street(*at, 0.0).replace("Rue Saint-Germain", "Rue Neuve");
+        std::fs::write(folder.path().join("cuts").join(at.file()), gzipped(roads.as_bytes())).unwrap();
+    }
+    folder
+}
+
+/// The names of the streets of a tile.
+fn names(tile: &[u8]) -> Vec<String> {
+    let tile: NetworkTile = serde_json::from_slice(&unzipped(tile)).unwrap();
+    tile.network.roads.into_iter().map(|road| road.name).collect()
+}
+
 /// A folder as the build makes it.
 fn folder() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
@@ -92,7 +116,10 @@ struct FakeRepo {
     other_keeps: Mutex<Option<Kept>>,
     /// The next `keep` says it kept the area, and did not.
     keep_loses: AtomicBool,
-    /// The `find`s after the next `keep` fail.
+    remake_fails: AtomicBool,
+    /// The tile and importer another server process remakes the area with just before the next `remake`.
+    other_remakes: Mutex<Option<(Vec<u8>, u32)>>,
+    /// The `find`s after the next `keep` or `remake` fail.
     unreadable_once_kept: AtomicBool,
     /// The next `find` answers what it saw only once this ends.
     hold_find: Mutex<Option<oneshot::Receiver<()>>>,
@@ -133,8 +160,23 @@ impl AreaRepo for FakeRepo {
         Ok(())
     }
 
-    async fn remake(&self, _: Position, _: Date, _: &[u8], _: u32) -> Result<(), RepoError> {
-        unreachable!("nothing is remade")
+    async fn remake(&self, at: Position, data: Date, tile: &[u8], importer: u32) -> Result<(), RepoError> {
+        if self.remake_fails.swap(false, Ordering::SeqCst) {
+            return Err(RepoError::Unavailable);
+        }
+        if self.unreadable_once_kept.swap(false, Ordering::SeqCst) {
+            *self.find_error.lock().unwrap() = Some(RepoError::Unavailable);
+        }
+        let mut areas = self.areas.lock().unwrap();
+        if let Some((kept, _)) = areas.get_mut(&(at, data)) {
+            if let Some((other_tile, other_importer)) = self.other_remakes.lock().unwrap().take() {
+                (kept.tile, kept.importer) = (other_tile, other_importer);
+            }
+            if kept.importer < importer {
+                (kept.tile, kept.importer) = (tile.to_vec(), importer);
+            }
+        }
+        Ok(())
     }
 }
 
@@ -155,6 +197,8 @@ struct Rig {
     /// blocking thread outlives a failed test.
     gate: Option<mpsc::Sender<Step>>,
     folder: tempfile::TempDir,
+    import: Import,
+    limits: Limits,
 }
 
 impl Rig {
@@ -179,8 +223,28 @@ impl Rig {
         });
         let limits = Limits { at_once, ..Limits::default() };
         let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
-        let areas = Arc::new(Areas::new(repo.clone(), Some(Source::open(folder.path()).unwrap()), import, limits, clock));
-        Rig { areas, repo, imports, begun, gate: Some(gate), folder }
+        let areas = Arc::new(Areas::new(repo.clone(), Some(Source::open(folder.path()).unwrap()), import.clone(), limits, clock));
+        Rig { areas, repo, imports, begun, gate: Some(gate), folder, import, limits }
+    }
+
+    /// The areas as a server started on `folder` has them, over the same store and importer.
+    fn restarted(&self, folder: Option<&Path>) -> Arc<Areas> {
+        let source = folder.map(|folder| Source::open(folder).unwrap());
+        let clock = Arc::new(FixedClock::new(OffsetDateTime::UNIX_EPOCH));
+        Arc::new(Areas::new(self.repo.clone(), source, self.import.clone(), self.limits, clock))
+    }
+
+    /// Puts an area of `DATA` in the store, as `importer` made it from `roads`.
+    fn keeps(&self, at: Position, roads: &str, importer: u32) {
+        let kept = Kept { osm: gzipped(roads.as_bytes()), tile: OLD_TILE.to_vec(), importer };
+        self.repo.areas.lock().unwrap().insert((at, DATA), (kept, OffsetDateTime::UNIX_EPOCH));
+    }
+
+    /// The tile and the importer of the kept area of `DATA`.
+    fn row(&self, at: Position) -> (Vec<u8>, u32) {
+        let areas = self.repo.areas.lock().unwrap();
+        let (kept, _) = &areas[&(at, DATA)];
+        (kept.tile.clone(), kept.importer)
     }
 
     /// One whose imports do not wait.
@@ -264,9 +328,18 @@ fn capture_logs() -> impl Fn() -> String {
     || LOG_SINK.with(|sink| String::from_utf8(sink.borrow().clone()).unwrap())
 }
 
-/// The lines logged as errors about `at`.
+/// The lines logged at `level` about `at`.
+fn lines_about(logs: &str, level: &str, at: Position) -> usize {
+    logs.lines().filter(|line| line.contains(level) && line.contains(&at.lat_e4.to_string()) && line.contains(&at.lon_e4.to_string())).count()
+}
+
 fn errors_about(logs: &str, at: Position) -> usize {
-    logs.lines().filter(|line| line.contains("ERROR") && line.contains(&at.lat_e4.to_string()) && line.contains(&at.lon_e4.to_string())).count()
+    lines_about(logs, "ERROR", at)
+}
+
+/// What an asker gets of an area that could not be remade.
+fn as_kept() -> Answer {
+    Answer { tile: OLD_TILE.to_vec(), data: DATA, importer: IMPORTER_VERSION - 1 }
 }
 
 #[tokio::test]
@@ -544,4 +617,207 @@ fn a_folder_without_a_list_a_date_or_cuts_is_refused_saying_which() {
     refused(folder.path(), "places.json");
     std::fs::remove_file(&list).unwrap();
     refused(folder.path(), "places.json");
+}
+
+#[tokio::test]
+async fn a_kept_area_is_found_after_its_place_left_the_list() {
+    let rig = Rig::open();
+    let made = rig.areas.get(HERE, None).await.unwrap();
+    let folder = refreshed(&[THERE]);
+    let areas = rig.restarted(Some(folder.path()));
+    assert_eq!(areas.get(HERE, Some(DATA)).await, Ok(made));
+    assert_eq!(areas.get(HERE, None).await, Err(AreaError::NotCovered), "the refreshed data has none");
+    assert_eq!(rig.imports(), 1);
+}
+
+#[tokio::test]
+async fn kept_areas_are_answered_without_a_source() {
+    let rig = Rig::open();
+    let made = rig.areas.get(HERE, None).await.unwrap();
+    let areas = rig.restarted(None);
+    assert_eq!(areas.get(HERE, Some(DATA)).await, Ok(made));
+    assert_eq!(areas.get(THERE, Some(DATA)).await, Err(AreaError::Unavailable));
+    assert_eq!(rig.imports(), 1);
+    // an old one is remade all the same, from what is kept
+    rig.keeps(THERE, &street(THERE, 0.0), IMPORTER_VERSION - 1);
+    assert_eq!(areas.get(THERE, Some(DATA)).await.unwrap().importer, IMPORTER_VERSION);
+    assert_eq!(rig.imports(), 2);
+}
+
+#[tokio::test]
+async fn an_older_date_with_nothing_kept_is_gone() {
+    let rig = Rig::open();
+    let unlisted = Position { lat_e4: HERE.lat_e4 + 1, ..HERE };
+    for at in [HERE, unlisted] {
+        assert_eq!(rig.areas.get(at, Some(date!(2026 - 01 - 01))).await, Err(AreaError::DataGone { current: DATA }), "{at:?}");
+    }
+    assert_eq!((rig.imports(), rig.kept()), (0, 0));
+}
+
+#[tokio::test]
+async fn two_dates_at_one_place_keep_their_own_streets() {
+    let rig = Rig::open();
+    let first = rig.areas.get(HERE, None).await.unwrap();
+    let folder = refreshed(&[HERE]);
+    let areas = rig.restarted(Some(folder.path()));
+    let second = areas.get(HERE, None).await.unwrap();
+    assert_eq!((second.data, names(&second.tile)), (REFRESHED, vec!["Rue Neuve".to_string()]));
+    assert_eq!(areas.get(HERE, Some(DATA)).await, Ok(first.clone()));
+    assert_eq!(areas.get(HERE, Some(REFRESHED)).await, Ok(second));
+    assert_eq!(names(&first.tile), ["Rue Saint-Germain"]);
+    assert_eq!((rig.imports(), rig.kept()), (2, 2));
+}
+
+#[tokio::test]
+async fn a_newer_importer_reads_the_kept_roads_again() {
+    let rig = Rig::open();
+    let roads = street(HERE, 0.0).replace("Rue Saint-Germain", "Rue Gardée");
+    rig.keeps(HERE, &roads, IMPORTER_VERSION - 1);
+    // the source's file is not read
+    std::fs::remove_file(rig.folder.path().join("cuts").join(HERE.file())).unwrap();
+    let answer = rig.areas.get(HERE, None).await.unwrap();
+    assert_eq!((answer.data, answer.importer, names(&answer.tile)), (DATA, IMPORTER_VERSION, vec!["Rue Gardée".to_string()]));
+    assert_eq!(rig.row(HERE), (answer.tile.clone(), IMPORTER_VERSION));
+    assert_eq!(unzipped(&rig.repo.areas.lock().unwrap()[&(HERE, DATA)].0.osm), roads.as_bytes(), "the roads stay");
+    assert_eq!(rig.areas.get(HERE, None).await, Ok(answer));
+    assert_eq!(rig.imports(), 1);
+}
+
+#[tokio::test]
+async fn a_newer_importer_that_fails_leaves_the_kept_tile() {
+    let rig = Rig::new(2);
+    rig.keeps(HERE, &street(HERE, 0.0), IMPORTER_VERSION - 1);
+    for step in [Step::Fail, Step::Panic] {
+        let logs = capture_logs();
+        rig.let_one(step);
+        assert_eq!(rig.areas.get(HERE, None).await, Ok(as_kept()));
+        assert_eq!(lines_about(&logs(), "WARN", HERE), 1, "{}", logs());
+        assert_eq!(rig.row(HERE), (OLD_TILE.to_vec(), IMPORTER_VERSION - 1));
+    }
+    // the store does not take it
+    let logs = capture_logs();
+    rig.repo.remake_fails.store(true, Ordering::SeqCst);
+    rig.let_one(Step::Go);
+    assert_eq!(rig.areas.get(HERE, None).await, Ok(as_kept()));
+    assert_eq!(lines_about(&logs(), "WARN", HERE), 1, "{}", logs());
+    assert_eq!(rig.row(HERE), (OLD_TILE.to_vec(), IMPORTER_VERSION - 1));
+    // no failure is remembered
+    rig.let_one(Step::Go);
+    assert_eq!(rig.areas.get(HERE, None).await.unwrap().importer, IMPORTER_VERSION);
+    assert_eq!(rig.imports(), 4);
+}
+
+#[tokio::test]
+async fn a_tile_of_a_newer_importer_is_served_as_it_is() {
+    let rig = Rig::open();
+    rig.keeps(HERE, &street(HERE, 0.0), IMPORTER_VERSION + 1);
+    assert_eq!(rig.areas.get(HERE, None).await, Ok(Answer { tile: OLD_TILE.to_vec(), data: DATA, importer: IMPORTER_VERSION + 1 }));
+    assert_eq!(rig.imports(), 0);
+}
+
+#[tokio::test]
+async fn a_remade_area_that_cannot_be_read_back_is_answered_as_it_was() {
+    let logs = capture_logs();
+    let rig = Rig::open();
+    rig.keeps(HERE, &street(HERE, 0.0), IMPORTER_VERSION - 1);
+    rig.repo.unreadable_once_kept.store(true, Ordering::SeqCst);
+    assert_eq!(rig.areas.get(HERE, None).await, Ok(as_kept()));
+    assert_eq!(lines_about(&logs(), "WARN", HERE), 1, "{}", logs());
+}
+
+#[tokio::test]
+async fn what_another_server_remade_first_is_what_is_answered() {
+    let rig = Rig::open();
+    rig.keeps(HERE, &street(HERE, 0.0), IMPORTER_VERSION - 1);
+    *rig.repo.other_remakes.lock().unwrap() = Some((b"their streets".to_vec(), IMPORTER_VERSION + 1));
+    let answer = rig.areas.get(HERE, None).await;
+    assert_eq!(answer, Ok(Answer { tile: b"their streets".to_vec(), data: DATA, importer: IMPORTER_VERSION + 1 }));
+    assert_eq!(rig.imports(), 1);
+}
+
+#[tokio::test]
+async fn two_askers_of_an_old_tile_import_once() {
+    let mut rig = Rig::new(2);
+    rig.keeps(HERE, &street(HERE, 0.0), IMPORTER_VERSION - 1);
+    let askers = [rig.ask(HERE), rig.ask(HERE)];
+    rig.joined(HERE, 2).await;
+    rig.gate = None;
+    let mut answers = Vec::new();
+    for asker in askers {
+        answers.push(asker.await.unwrap().unwrap());
+    }
+    assert_eq!(answers[0], answers[1]);
+    assert_eq!((answers[0].importer, rig.imports()), (IMPORTER_VERSION, 1));
+}
+
+#[tokio::test]
+async fn a_request_that_saw_the_old_tile_just_before_a_remake_ended_does_not_import_again() {
+    let rig = Rig::open();
+    rig.keeps(HERE, &street(HERE, 0.0), IMPORTER_VERSION - 1);
+    let (release, held) = oneshot::channel();
+    *rig.repo.hold_find.lock().unwrap() = Some(held);
+    let late = rig.ask(HERE);
+    until(|| rig.repo.hold_find.lock().unwrap().is_none()).await;
+    let first = rig.areas.get(HERE, None).await.unwrap();
+    rig.settled().await;
+    release.send(()).unwrap();
+    assert_eq!(late.await.unwrap(), Ok(first));
+    assert_eq!(rig.imports(), 1);
+}
+
+/// A remake waits its turn as a new area does.
+#[tokio::test(start_paused = true)]
+async fn a_remake_that_is_busy_answers_the_kept_tile() {
+    let logs = capture_logs();
+    let mut rig = Rig::new(1);
+    rig.keeps(HERE, &street(HERE, 0.0), IMPORTER_VERSION - 1);
+    let other = rig.ask(THERE);
+    rig.begun.recv().await.unwrap();
+    let asker = rig.ask(HERE);
+    rig.joined(HERE, 1).await;
+    let (answer, took) = pass_time(asker).await;
+    assert_eq!(answer, Ok(as_kept()));
+    assert!((Duration::from_secs(5)..=Duration::from_secs(6)).contains(&took), "{took:?}");
+    assert_eq!(lines_about(&logs(), "WARN", HERE), 1, "{}", logs());
+    rig.gate = None;
+    other.await.unwrap().unwrap();
+    assert_eq!(rig.areas.get(HERE, None).await.unwrap().importer, IMPORTER_VERSION);
+    assert_eq!(rig.imports(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_remake_answers_the_kept_tile_and_is_kept_later() {
+    let logs = capture_logs();
+    let mut rig = Rig::new(2);
+    rig.keeps(HERE, &street(HERE, 0.0), IMPORTER_VERSION - 1);
+    let asker = rig.ask(HERE);
+    until(|| rig.imports() == 1).await;
+    let (answer, took) = pass_time(asker).await;
+    assert_eq!(answer, Ok(as_kept()));
+    assert!((Duration::from_secs(20)..=Duration::from_secs(21)).contains(&took), "{took:?}");
+    assert!(logs().lines().any(|line| line.contains("WARN") && line.contains("not remade")), "{}", logs());
+    rig.gate = None;
+    rig.settled().await;
+    assert_eq!(rig.row(HERE).1, IMPORTER_VERSION);
+    assert_eq!(rig.areas.get(HERE, None).await.unwrap().importer, IMPORTER_VERSION);
+    assert_eq!(rig.imports(), 1);
+}
+
+#[tokio::test]
+async fn a_remake_that_finds_no_street_in_the_box_answers_the_kept_tile() {
+    let logs = capture_logs();
+    let rig = Rig::open();
+    rig.keeps(HERE, &street(HERE, 0.0054), IMPORTER_VERSION - 1);
+    assert_eq!(rig.areas.get(HERE, None).await, Ok(as_kept()));
+    assert_eq!(lines_about(&logs(), "WARN", HERE), 1, "{}", logs());
+    assert_eq!(rig.row(HERE), (OLD_TILE.to_vec(), IMPORTER_VERSION - 1));
+    assert_eq!(rig.imports(), 1);
+}
+
+/// Which date is meant cannot be known.
+#[tokio::test]
+async fn no_source_and_no_date_is_unavailable() {
+    let rig = Rig::open();
+    rig.areas.get(HERE, None).await.unwrap();
+    assert_eq!(rig.restarted(None).get(HERE, None).await, Err(AreaError::Unavailable));
 }
