@@ -13,14 +13,15 @@ test.use({ viewport: { width: 1280, height: 720 } });
 // A junction and a street of the Plateau tile, by the keys a presentation keeps them under.
 const JUNCTION = { place: "n29794113", title: "The school crossing", line: "Children cross here.", photos: [] };
 const STREET = {
-  place: "w19938632~n209450064~n209450095",
+  place: "w19938632~n4311924011~n6997233326",
   title: "Our street",
   line: "A calmer way home.",
   photos: [],
 };
 
 // Edits of those two places with a scenario "Safer street" for each, made once in the editors: the junction becomes a
-// roundabout, and the street's parking gives way to bike lanes (the neighbourhood greenway template). A newer importer
+// roundabout, and the street's parking gives way to bike lanes (the neighbourhood greenway template, one driving lane
+// widened back to 3.0 m and a sidewalk narrowed for it, so that it passes the checks). A newer importer
 // makes them stale; make them again the same way then.
 const EDITS = readFileSync(fileURLToPath(new URL("../fixtures/present-edits.json", import.meta.url)), "utf8");
 

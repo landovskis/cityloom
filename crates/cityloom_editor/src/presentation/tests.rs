@@ -1836,8 +1836,8 @@ fn a_street_step_frames_its_box_and_after_draws_the_scenario() {
     assert_eq!(maps.before.pieces, overlay::pieces(&before, &projection(), Design::Before));
     assert_eq!(maps.after.pieces, overlay::pieces(&after, &projection(), Design::After));
     assert_ne!(maps.after.pieces, overlay::pieces(&before, &projection(), Design::After), "the scenario is what differs");
-    assert_eq!(maps.before.places, overlay::places(&before, &projection(), &Default::default()));
-    assert_eq!(maps.after.places, overlay::places(&after, &projection(), &Default::default()));
+    assert_eq!(maps.before.places, overlay::design_places(&before, &projection()));
+    assert_eq!(maps.after.places, overlay::design_places(&after, &projection()));
     assert_eq!(maps.before.calming, overlay::calming(&before, &projection(), Design::Before));
     assert_eq!(maps.after.calming, overlay::calming(&after, &projection(), Design::After));
     assert_eq!((maps.before.context.clone(), maps.after.context.clone()), (overlay::context(&lines), overlay::context(&lines)));
@@ -2362,6 +2362,43 @@ fn each_street_step_is_sent_to_its_canvases_once() {
     only_fitted(&vm);
     vm.go(Go::Last);
     assert!(maps.before.take().is_empty(), "the closing is no map's");
+}
+
+#[test]
+fn the_maps_show_the_design_and_none_of_the_editor_s_marks() {
+    let t = test_ports_full();
+    let store = CityStore::sample(t.ports.storage.clone());
+    store
+        .change_street_scenarios(1, |s, base| {
+            let mut narrow = base.clone();
+            // every piece far under what any check asks of it
+            narrow.segments.iter_mut().for_each(|piece| piece.width_mm = 500);
+            s.create("Wider", narrow)
+        })
+        .unwrap();
+    let city = store.open();
+    // the city's own maps mark it: it fails a check and is edited
+    let after = city.view_after(0, Some("Wider"));
+    assert!(after.edges.iter().any(|e| !e.ok && e.edited), "the scenario is one the editor marks");
+    assert!(overlay::places(&after, &projection(), &Default::default()).contains("\"bad\""));
+    let junction = city.view(0).nodes.iter().filter(|n| n.junction).find_map(|n| city.junction_key(n.uid)).unwrap();
+    keep_presented(&t, &[&street_keys(&store)[0], &junction]);
+    let vm = present(&t, store.open());
+    let maps = canvases(&vm);
+    vm.start();
+    for map in [&maps.before, &maps.after] {
+        let calls = map.take();
+        let sent = calls.iter().find_map(|c| if let MapCall::Places { data, .. } = c { Some(data) } else { None }).expect("the places");
+        let sent: serde_json::Value = serde_json::from_str(sent).unwrap();
+        let features = sent["features"].as_array().unwrap();
+        assert!(features.iter().any(|f| f["geometry"]["type"] == "LineString"), "the streets are there, in their plain fill");
+        for feature in features {
+            let properties = &feature["properties"];
+            assert_eq!(properties["status"], "ok", "no check or edited mark: {properties}");
+            assert_ne!(properties["conflict"], true, "{properties}");
+            assert!(properties.get("radius_m").is_none(), "no junction marker: {properties}");
+        }
+    }
 }
 
 #[test]

@@ -2,7 +2,7 @@
 //! The present page binds to this and decides nothing. It works on the PROJECT's storage, and it only reads.
 
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::HashMap;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 
@@ -478,8 +478,8 @@ impl PresentVm {
             let after = self.city.view_after(self.region, self.presentation.after.as_deref());
             let context = overlay::context(&self.context);
             let data = |view: &CityView, design| MapData {
-                // a presentation marks no conflict with a rule
-                places: overlay::places(view, &self.projection, &BTreeSet::new()),
+                // the design, with none of the editor's marks
+                places: overlay::design_places(view, &self.projection),
                 pieces: overlay::pieces(view, &self.projection, design),
                 calming: overlay::calming(view, &self.projection, design),
                 context: context.clone(),
