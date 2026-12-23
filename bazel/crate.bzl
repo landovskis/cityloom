@@ -4,7 +4,7 @@ load("@crates//:defs.bzl", crates_aliases = "aliases", crates_deps = "all_crate_
 load("@crates_server//:defs.bzl", server_aliases = "aliases", server_deps = "all_crate_deps")
 load("@crates_web//:defs.bzl", web_aliases = "aliases", web_deps = "all_crate_deps")
 load("@rules_rust//cargo:defs.bzl", "cargo_toml_env_vars")
-load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
 
 # Each hub of MODULE.bazel: the functions that list its crates.
 _HUBS = {
@@ -93,3 +93,95 @@ def cityloom_binary(name, crate_name, hub, deps, crate_features = []):
         srcs = ["src/main.rs"],
         **_crate(name, crate_name, hub, deps, crate_features)
     )
+
+def _list(value):
+    # existing_rule gives a list back as a tuple, which a list cannot be added to. A select() stays as it is.
+    return value if type(value) == "select" else list(value)
+
+def _test(lib, crate_name, compile_data, deps, **kwargs):
+    """A test compiled as its library is, with the dev-dependencies as well.
+
+    Args:
+        lib: The library tested, declared above in the same package, from the hub `crates`.
+        crate_name: The test's crate's name, or None for the library's.
+        compile_data: What only the test reads at compile time.
+        deps: What it depends on beside the library's dependencies and the dev-dependencies.
+        **kwargs: The attributes of rust_test.
+    """
+    library = native.existing_rule(lib.removeprefix(":"))
+    if not library:
+        fail("{} is not a library of this package declared before its tests".format(lib))
+    third_party = _HUBS["crates"]
+    package = native.package_name()
+    rust_test(
+        aliases = third_party.aliases(
+            normal = True,
+            normal_dev = True,
+            proc_macro = True,
+            proc_macro_dev = True,
+            package_name = package,
+        ),
+        compile_data = _list(library["compile_data"]) + compile_data,
+        crate_features = _list(library["crate_features"]),
+        crate_name = crate_name or library["crate_name"],
+        edition = library["edition"],
+        proc_macro_deps = _list(library["proc_macro_deps"]) +
+                          third_party.all_crate_deps(proc_macro_dev = True, package_name = package),
+        # CARGO_MANIFEST_DIR and the version.
+        rustc_env = library["rustc_env"],
+        rustc_env_files = _list(library["rustc_env_files"]),
+        deps = _list(library["deps"]) + third_party.all_crate_deps(normal_dev = True, package_name = package) + deps,
+        **kwargs
+    )
+
+def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], env_inherit = [], size = "medium"):
+    """The tests in a library's own sources, as `cargo test` runs them.
+
+    Not rust_test's `crate`: it takes no sources beside the library's, and the library leaves the test-only files out.
+
+    Args:
+        name: The target: `unit`, which is how the tests are compared with Cargo's.
+        lib: The library tested, one of this package from the hub `crates`.
+        data: What the tests read at run time.
+        compile_data: What only the tests read at compile time.
+        deps: The crates of crates/ only the tests depend on.
+        env_inherit: The caller's environment variables the tests see.
+        size: Bazel's size of the test, which sets its time limit.
+    """
+    _test(
+        lib,
+        name = name,
+        size = size,
+        srcs = native.glob(["src/**/*.rs"]),
+        compile_data = compile_data,
+        crate_name = None,
+        crate_root = "src/lib.rs",
+        data = data,
+        deps = deps,
+        env_inherit = env_inherit,
+    )
+
+def cityloom_integration_tests(lib, data = [], compile_data = [], deps = [], env_inherit = [], shared = []):
+    """A test for each tests/*.rs of a package, named after the file, as Cargo has them.
+
+    Args:
+        lib: The library tested, one of this package from the hub `crates`.
+        data: What the tests read at run time.
+        compile_data: What they read at compile time.
+        deps: The crates of crates/ only the tests depend on.
+        env_inherit: The caller's environment variables the tests see.
+        shared: The sources every test has beside its own file, such as tests/support/mod.rs.
+    """
+    for source in native.glob(["tests/*.rs"]):
+        name = source.removeprefix("tests/").removesuffix(".rs")
+        _test(
+            lib,
+            name = name,
+            srcs = [source] + shared,
+            compile_data = compile_data,
+            crate_name = name,
+            crate_root = source,
+            data = data,
+            deps = [lib] + deps,
+            env_inherit = env_inherit,
+        )
