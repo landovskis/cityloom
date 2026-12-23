@@ -138,7 +138,7 @@ impl Way<'_> {
         if mode == Mode::Foot && self.is("segregated", "no") && self.has_no_sidewalk() {
             return Right::Yes;
         }
-        let of_direction = |key: &str| if self.is_undirected() { None } else { self.get(&format!("{key}:{}", lane.group.name())) };
+        let of_direction = |key: &str| if self.is_undirected() { None } else { self.joined(&[key, ":", lane.group.name()]) };
         if let Some(usual) = self.right_by_class(mode) {
             let listed = |key: &str| self.listed(key, lane).filter(|_| key != "access");
             return right_where_made_for(mode, usual, |key| listed(key).or_else(|| of_direction(key)).or_else(|| self.get(key)));
@@ -153,7 +153,7 @@ impl Way<'_> {
 
     /// Whether the way's `oneway` lets a vehicle go the way a lane runs, or the vehicle's own `oneway:<key>`.
     pub(super) fn may_run(&self, mode: Mode, group: Group) -> bool {
-        let own = mode.keys().iter().find_map(|key| match self.get(&format!("oneway:{key}"))? {
+        let own = mode.keys().iter().find_map(|key| match self.joined(&["oneway:", key])? {
             "yes" => Some(OneWay::Only(Direction::Forward)),
             "no" => Some(OneWay::No),
             _ => None,
@@ -168,7 +168,7 @@ impl Way<'_> {
     }
 
     fn is_conditional(&self, key: &str) -> bool {
-        self.get(key).is_none() && self.get(&format!("{key}:conditional")).is_some_and(is_condition)
+        self.get(key).is_none() && self.joined(&[key, ":conditional"]).is_some_and(is_condition)
     }
 
     /// What a mode may do on a way whose class is made for some of them; none for an ordinary street.
