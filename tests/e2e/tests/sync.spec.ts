@@ -5,7 +5,7 @@
 import type { BrowserContext, Page } from "@playwright/test";
 
 import { chooseProvider, loginAs, newAccount, requireServer, unique } from "./account-helpers";
-import { anotherBrowser, expect, live, openStreet, placesOnMap, serveWorld, test } from "./fixtures";
+import { anotherBrowser, expect, live, openStreet, placesOnMap, serveWorld, storedPhotos, test } from "./fixtures";
 
 test.beforeEach(async ({ request }) => requireServer(request));
 
@@ -548,11 +548,15 @@ test("a photo added on one device is shown on another, and removing it removes i
   await expect(image).toHaveAttribute("alt", "A wide crossing");
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
   await expect(phone.page.locator("#sync-status")).toHaveText("Synced");
+  expect(await storedPhotos(phone.page)).toHaveLength(1);
 
   await page.locator('#presentation-slot button[id^="presentation-photo-remove-"]').click();
   // a removal stays as a tombstone, which a pull from the start does not list
   await expect.poll(async () => await serverKinds(context)).toEqual(["presentation", "project"]);
   await shown(phone.page);
   await expect(image).toHaveCount(0);
+  // the bytes too: on this device once the server had the removal, on the other once it pulled it
+  await expect.poll(() => storedPhotos(page)).toEqual([]);
+  await expect.poll(() => storedPhotos(phone.page)).toEqual([]);
   await phone.context.close();
 });

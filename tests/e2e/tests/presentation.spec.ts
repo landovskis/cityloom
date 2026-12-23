@@ -2,7 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, live, mapReady, mapStill, test } from "./fixtures";
+import { expect, live, mapReady, mapStill, storedPhotos, test } from "./fixtures";
 
 // The presentation of a project (CLM-125), made from the map: places added from their level, worded, reordered and
 // removed in the Presentation panel, kept over a reload and only shown where the design is open read-only. What only
@@ -114,40 +114,6 @@ async function choosePicture(page: Page, button: Locator) {
 
 /** A portrait as a phone takes it, its pixels on their side with EXIF Orientation 6 (`fixtures/make-photo.mjs`). */
 const PORTRAIT = fileURLToPath(new URL("../fixtures/photo.jpg", import.meta.url));
-
-/** The photos the browser keeps, each with the size of its own pixels, read as they lie (any orientation tag
- *  ignored), and the colour near its top and its bottom. */
-const storedPhotos = (page: Page) =>
-  page.evaluate(async () => {
-    const asked = <T>(request: IDBRequest<T>) =>
-      new Promise<T>((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-    const database = await asked(indexedDB.open("cityloom"));
-    const values = await asked(database.transaction("photos").objectStore("photos").getAll());
-    database.close();
-    return Promise.all(
-      values.map(async (value) => {
-        const blob = new Blob([value.bytes], { type: value.mime });
-        const bitmap = await createImageBitmap(blob, { imageOrientation: "none" });
-        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-        const context = canvas.getContext("2d")!;
-        context.drawImage(bitmap, 0, 0);
-        const at = (y: number) => [...context.getImageData(20, y, 1, 1).data.slice(0, 3)];
-        const top = at(20);
-        const bottom = at(bitmap.height - 20);
-        return {
-          alt: value.alt as string,
-          mime: value.mime as string,
-          width: bitmap.width,
-          height: bitmap.height,
-          skyOnTop: top[2] > 180 && top[2] - top[0] > 60,
-          roadBelow: Math.max(...bottom) < 100,
-        };
-      }),
-    );
-  });
 
 const naturalSize = (image: Locator) =>
   image.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);

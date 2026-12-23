@@ -378,3 +378,37 @@ export async function openSignalFolds(page: Page) {
     await expect(closed).toHaveCount(n - 1);
   }
 }
+
+/** The photos the browser keeps, each with the size of its own pixels, read as they lie (any orientation tag
+ *  ignored), and the colour near its top and its bottom. */
+export const storedPhotos = (page: Page) =>
+  page.evaluate(async () => {
+    const asked = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const database = await asked(indexedDB.open("cityloom"));
+    const values = await asked(database.transaction("photos").objectStore("photos").getAll());
+    database.close();
+    return Promise.all(
+      values.map(async (value) => {
+        const blob = new Blob([value.bytes], { type: value.mime });
+        const bitmap = await createImageBitmap(blob, { imageOrientation: "none" });
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d")!;
+        context.drawImage(bitmap, 0, 0);
+        const at = (y: number) => [...context.getImageData(20, y, 1, 1).data.slice(0, 3)];
+        const top = at(20);
+        const bottom = at(bitmap.height - 20);
+        return {
+          alt: value.alt as string,
+          mime: value.mime as string,
+          width: bitmap.width,
+          height: bitmap.height,
+          skyOnTop: top[2] > 180 && top[2] - top[0] > 60,
+          roadBelow: Math.max(...bottom) < 100,
+        };
+      }),
+    );
+  });
