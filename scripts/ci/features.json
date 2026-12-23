@@ -465,7 +465,9 @@
         "crates/cityloom_server/tests/area_db.rs",
         "crates/citymodel_builder/src/places.rs",
         "crates/citymodel_builder/src/region.rs",
-        "crates/citymodel_builder/tests/places.rs"
+        "crates/citymodel_builder/src/replication.rs",
+        "crates/citymodel_builder/tests/places.rs",
+        "crates/citymodel_builder/tests/replication.rs"
       ],
       "specs": []
     },

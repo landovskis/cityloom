@@ -15,6 +15,7 @@ use crate::metro_index::Grid;
 use crate::places::{self, KINDS, Position};
 use crate::prepare::get_extract;
 use crate::progress::{Progress, Spec, StepError, exit_on_ctrl_c, thousands};
+use crate::replication::replication_time;
 use crate::tiles;
 
 /// The folder of the regions' configs, under the repository's root.
@@ -138,7 +139,7 @@ pub fn run_job(p: &Progress, job: &PlacesJob) -> Result<(), StepError> {
     // the date is the original extract's: the files osmium filters from it carry none
     let data = p.step("extract", |ctx| {
         get_extract(ctx, &job.extract, job.refresh, &job.region.extract_url)?;
-        let time = commands::replication_time(&job.extract, osmium).map_err(|e| StepError::new([e]))?;
+        let time = replication_time(&job.extract, osmium).map_err(|e| StepError::new([e]))?;
         let time = time.ok_or_else(|| StepError::new([format!("{} has no replication time, which dates the places", job.extract.display())]))?;
         fs::create_dir_all(&job.work)?;
         Ok(day(time))
@@ -185,6 +186,7 @@ pub fn run(region: &str, extract: Option<PathBuf>, refresh: bool) -> Result<(), 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::replication::parse_timestamp;
 
     /// A folder of places with one file in it.
     fn folder(at: &Path, file: &str) {
@@ -228,7 +230,7 @@ mod tests {
             ("2026-12-31T23:59:59Z", "2026-12-31"),
             ("2027-01-01T00:00:00Z", "2027-01-01"),
         ] {
-            assert_eq!(day(commands::parse_timestamp(time).unwrap()), date);
+            assert_eq!(day(parse_timestamp(time).unwrap()), date);
         }
     }
 }

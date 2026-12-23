@@ -11,16 +11,6 @@ use clap::Parser;
 use support::{MONTREAL_GRID, TESTVILLE, calls, city_named, fake_tool, quiet_progress, write_city};
 
 #[test]
-fn parse_timestamp_reads_osmiums_form() {
-    assert_eq!(commands::parse_timestamp("2026-10-16T20:21:15Z"), Some(1792182075));
-    assert_eq!(commands::parse_timestamp("1970-01-01T00:00:00Z"), Some(0));
-    assert_eq!(commands::parse_timestamp("2000-02-29T23:59:59Z"), Some(951868799));
-    for bad in ["2026-13-01T00:00:00Z", "2026-10-16 20:21:15", "", "x"] {
-        assert_eq!(commands::parse_timestamp(bad), None, "{bad:?}");
-    }
-}
-
-#[test]
 fn source_time_asks_osmium_for_the_replication_timestamp() {
     let dir = tempfile::tempdir().unwrap();
     let osmium = fake_tool(dir.path(), "osmium", "echo 2026-10-16T20:21:15Z");

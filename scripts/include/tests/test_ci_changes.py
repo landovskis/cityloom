@@ -1037,7 +1037,8 @@ class Pipelines(unittest.TestCase):
                 self.assertTrue(list(ROOT.glob(pattern)), "matches no file")
                 self.assertTrue(ci_changes.served(pattern.replace("*", "x")))
         for needed in ("crates/citymodel_builder/src/places.rs", "crates/citymodel_builder/src/region.rs",
-                       "crates/citymodel_builder/src/tiles.rs", "regions/quebec.toml", "cities/*.toml"):
+                       "crates/citymodel_builder/src/tiles.rs", "crates/citymodel_builder/src/replication.rs",
+                       "regions/quebec.toml", "cities/*.toml"):
             self.assertIn(needed, patterns)
         # The road test places.rs shares with the importer: the file that defines each half of it.
         for definition in (r"const OFF_ROAD_HIGHWAYS\b", r"fn is_name\("):
@@ -1049,11 +1050,11 @@ class Pipelines(unittest.TestCase):
 
     def test_what_the_places_are_made_with_is_hashed_or_known_to_decide_none(self):
         # A module that places.rs or region.rs comes to use goes into the key, or here with why it changes no place.
-        hashed = {"places", "tiles", "importer"}
+        hashed = {"places", "tiles", "importer", "replication"}
         decides_no_place = {
             "archive",  # checks the region's id
             "city",  # reads cities/*.toml, which the key hashes
-            "commands",  # reads the extract's date
+            "commands",  # the repository's root and absolute paths: where files are, nothing that is written in them
             "metro_index",  # the shape of a grid; cities/*.toml gives its numbers
             "prepare",  # downloads the extract
             "progress",  # the display

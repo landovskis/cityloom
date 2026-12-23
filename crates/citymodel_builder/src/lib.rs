@@ -22,4 +22,6 @@ pub mod progress;
 #[cfg(feature = "cli")]
 pub mod region;
 #[cfg(feature = "cli")]
+pub mod replication;
+#[cfg(feature = "cli")]
 pub mod tiles;
