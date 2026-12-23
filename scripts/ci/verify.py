@@ -7,8 +7,8 @@
 The rules are those of CI's selector (ci_changes.py, spec-map.json), but presubmit runs only the tests tagged @smoke:
 what else a change breaks would show only after the merge. Compares with where the branch left origin/main, and counts
 what is not committed yet. Picks a free port (or E2E_PORT), so it can run beside a server or another checkout's tests.
-The integration tier gets a database of its own in `just db`'s Postgres (or DATABASE_URL's), because checkouts whose
-migrations differ cannot share one.
+The integration tier uses DATABASE_URL as it is when it is set. Otherwise it gets a new database in `just db`'s Postgres,
+dropped afterwards, because checkouts whose migrations differ cannot share one.
 
 Standard library only; scripts/include/tests/test_verify.py tests it.
 """
