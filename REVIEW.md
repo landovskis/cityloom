@@ -12,6 +12,7 @@ Answer each one that the change touches, by following the changed value or contr
 4. **Every page that shares it.** For each element the change adds to, removes from or restyles in a page, take the `id` or class of what holds it and search `web/*.css` and `tests/e2e/tests/` for that name. Read every rule and assertion found, above all `:empty`, `:not(:has(…))`, `toBeHidden`, `toHaveCount` and orders of focus, and say for each whether it is still true, on a read-only page (`&view=1`) too. An assertion that the change makes false is a finding: presubmit does not run most of these specs. Look also at a phone's width and at the comparison page.
 5. **Words against code.** Read each new or changed sentence, in the interface, the docs and the comments, and hold it to what the code does in every case it covers. Then the French: the same meaning, the glossary's terms (`docs/glossary-fr-ca.md`), numbers and units in the page's language.
 6. **Server input and logs.** Can any request, signed in or not, cause a 5xx, a long query, or an error line for each call? Is what reaches Postgres checked first? Can a log line, an error or a test's output hold a key, a token, an address or a person's work? During a deploy the old and the new server run together on one database: do both still work?
+7. **Tests that check less.** For each test or assertion the change removes, skips, loosens or gives more time, say what still covers what it checked. If nothing does, that is a finding.
 
 ## Severity
 
