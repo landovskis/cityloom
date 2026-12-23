@@ -1,0 +1,9 @@
+# The targets the shipped crates are built for, besides this machine's.
+platform(
+    name = "wasm",
+    constraint_values = [
+        "@platforms//cpu:wasm32",
+        "@platforms//os:none",
+    ],
+    visibility = ["//visibility:public"],
+)

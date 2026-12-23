@@ -1,0 +1,19 @@
+load("//bazel:crate.bzl", "cityloom_library")
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_report_pdf",
+    hub = "crates",
+    deps = [
+        "//crates/cityloom_report:lib",
+    ],
+)
+
+cityloom_library(
+    name = "web",
+    crate_name = "cityloom_report_pdf",
+    hub = "crates_web",
+    deps = [
+        "//crates/cityloom_report:web",
+    ],
+)

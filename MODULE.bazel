@@ -28,3 +28,108 @@ rust_host_tools.host_tools(
     version = RUST,
 )
 use_repo(rust_host_tools, "cargo_tools")
+
+# The third-party crates, from Cargo.toml and Cargo.lock. `crates` is the whole workspace, for tests and tools. What
+# ships comes from a hub over a cut-down copy of the workspace (bazel/shipped.bzl), so that it has Cargo's features:
+# scripts/bazel/feature_parity.py checks that.
+shipped_workspace = use_repo_rule("//bazel:shipped.bzl", "shipped_workspace")
+
+shipped_workspace(
+    name = "web_workspace",
+    lockfile = "//:Cargo.lock",
+    manifest = "//:Cargo.toml",
+    members = [
+        "cityloom_editor",
+        "cityloom_model",
+        "cityloom_report",
+        "cityloom_report_pdf",
+        "cityloom_ui",
+    ],
+)
+
+crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
+
+# Cargo.lock stays Cargo's to write: crate_universe only reads it.
+crate.from_cargo(
+    name = "crates",
+    cargo_lockfile = "//:Cargo.lock",
+    # The members' manifests are listed to be watched: a change to a feature alone leaves Cargo.lock as it was.
+    manifests = [
+        "//:Cargo.toml",
+        "//:crates/citymodel_builder/Cargo.toml",
+        "//:crates/cityloom_editor/Cargo.toml",
+        "//:crates/cityloom_model/Cargo.toml",
+        "//:crates/cityloom_report/Cargo.toml",
+        "//:crates/cityloom_report_pdf/Cargo.toml",
+        "//:crates/cityloom_server/Cargo.toml",
+        "//:crates/cityloom_ui/Cargo.toml",
+    ],
+    skip_cargo_lockfile_overwrite = True,
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+    ],
+)
+crate.from_cargo(
+    name = "crates_web",
+    cargo_lockfile = "@web_workspace//:Cargo.lock",
+    manifests = [
+        "@web_workspace//:Cargo.toml",
+        "@web_workspace//:crates/cityloom_editor/Cargo.toml",
+        "@web_workspace//:crates/cityloom_model/Cargo.toml",
+        "@web_workspace//:crates/cityloom_report/Cargo.toml",
+        "@web_workspace//:crates/cityloom_report_pdf/Cargo.toml",
+        "@web_workspace//:crates/cityloom_ui/Cargo.toml",
+    ],
+    skip_cargo_lockfile_overwrite = True,
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+        "wasm32-unknown-unknown",
+    ],
+)
+
+# The host tests build Leptos as CI does (RUSTFLAGS has --cfg erase_components there). These three read it.
+[
+    crate.annotation(
+        crate = name,
+        repositories = ["crates"],
+        rustc_flags = ["--cfg=erase_components"],
+    )
+    for name in [
+        "leptos",
+        "leptos_macro",
+        "tachys",
+    ]
+]
+
+# Cargo tells each crate the path of its manifest, and rules_rust does not. This one's macro makes symbol names from a
+# hash of it, so it has to be set and to differ from any other crate's.
+crate.annotation(
+    crate = "wasm_split_helpers",
+    rustc_env = {"CARGO_MANIFEST_PATH": "wasm_split_helpers/Cargo.toml"},
+)
+
+# The design system's crates include stylesheets from outside their own folders (bazel/design_system.bzl says more).
+design_system_styles = use_repo_rule("//bazel:design_system.bzl", "design_system_styles")
+
+design_system_styles(
+    name = "design_system_styles",
+    crate = "forge_ui",
+    lockfile = "//:Cargo.lock",
+)
+
+[
+    crate.annotation(
+        crate = name,
+        # Bazel adds `-p0`, meant for patch(1). After `--` the shell takes it as an argument of the script.
+        patch_tool = "sh -s --",
+        patches = ["@design_system_styles//:add_styles.sh"],
+    )
+    for name in [
+        "cityloom_ui",
+        "forge_ui",
+    ]
+]
+
+use_repo(crate, "crates", "crates_web")
