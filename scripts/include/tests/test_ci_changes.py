@@ -263,10 +263,11 @@ class Crates(unittest.TestCase):
         self.assertEqual(s.wasm_args, "-p cityloom_editor -p cityloom_report -p cityloom_report_pdf")
         self.assertTrue(s.wasm)
 
-    def test_a_citys_config_runs_every_crate_and_no_browser_spec(self):
-        # The builder's tests load every file of cities/; the specs' road data is the e2e fixtures', not a city's.
-        files = sorted(p.relative_to(ROOT).as_posix() for p in (ROOT / "cities").glob("*.toml"))
+    def test_a_citys_or_regions_config_runs_every_crate_and_no_browser_spec(self):
+        # The builder's tests load every file of cities/ and regions/; the specs' road data is the e2e fixtures', not theirs.
+        files = sorted(p.relative_to(ROOT).as_posix() for folder in ("cities", "regions") for p in (ROOT / folder).glob("*.toml"))
         self.assertIn("cities/montreal.toml", files, "cities/ has no config of Montréal")
+        self.assertIn("regions/quebec.toml", files, "regions/ has no config of Quebec")
         for f in files:
             with self.subTest(f):
                 s = pick(f)
@@ -983,6 +984,7 @@ class Deploy(unittest.TestCase):
             "web/map.html",
             "deploy/Dockerfile",
             "cities/montreal.toml",
+            "regions/quebec.toml",
             "Cargo.lock",
             "package-lock.json",
             "justfile",

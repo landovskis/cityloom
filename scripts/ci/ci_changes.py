@@ -61,6 +61,7 @@ DEPLOY_INPUTS = (
     "web/**",
     "deploy/**",
     "cities/**",
+    "regions/**",
     "Cargo.toml",
     "Cargo.lock",
     "package.json",

@@ -14,6 +14,7 @@ use crate::city::{self, City};
 use crate::metro_index::Grid;
 use crate::prepare::{self, PrepareArgs};
 use crate::progress::{Progress, Spec, StepError, exit_on_ctrl_c, megabytes};
+use crate::region;
 use crate::tiles::{self, TilesJob};
 
 #[derive(Parser, Debug)]
@@ -30,6 +31,17 @@ pub enum Command {
         /// The city: the name of its config, cities/<city>.toml (without one, the known cities are listed).
         city: Option<String>,
         /// The extract to read instead of the city's (data/<its file name>).
+        #[arg(long)]
+        extract: Option<PathBuf>,
+        /// Download a newer extract.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Make a region's list of places and the roads near each, in data/<region>.
+    Places {
+        /// The region: the name of its config, regions/<region>.toml.
+        region: String,
+        /// The extract to read instead of the region's (data/<its file name>).
         #[arg(long)]
         extract: Option<PathBuf>,
         /// Download a newer extract.
@@ -326,6 +338,7 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
             result.map_err(|_| 1)
         }
         Command::Prepare { city, extract, refresh } => prepare::run(PrepareArgs { city, extract, refresh }),
+        Command::Places { region, extract, refresh } => region::run(&region, extract, refresh),
         Command::Fixture { input, out } => fixture(&input, &out).map_err(|error| {
             eprintln!("{error}");
             1

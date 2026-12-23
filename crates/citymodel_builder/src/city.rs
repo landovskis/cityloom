@@ -64,7 +64,7 @@ impl City {
     }
 }
 
-fn last_segment(url: &str) -> &str {
+pub(crate) fn last_segment(url: &str) -> &str {
     url.rsplit('/').next().unwrap_or_default()
 }
 
@@ -74,7 +74,12 @@ fn config(root: &Path, id: &str) -> PathBuf {
 
 /// The ids of the cities that have a file in `root/cities`, sorted.
 pub fn known(root: &Path) -> Vec<String> {
-    let Ok(entries) = fs::read_dir(root.join(CITIES)) else { return Vec::new() };
+    configs(&root.join(CITIES))
+}
+
+/// The names, without `.toml`, of the configs in `folder`, sorted.
+pub(crate) fn configs(folder: &Path) -> Vec<String> {
+    let Ok(entries) = fs::read_dir(folder) else { return Vec::new() };
     let mut ids: Vec<String> = entries
         .filter_map(|entry| entry.ok().map(|e| e.path()))
         .filter(|path| path.is_file() && path.extension().is_some_and(|e| e == EXTENSION))
@@ -92,7 +97,7 @@ pub(crate) fn listed(root: &Path) -> String {
 
 /// Why `url` cannot be an extract's address: `http://` or `https://`, a host, a path, and a last segment that is a
 /// plain file name ending in `.osm.pbf`.
-fn url_fault(url: &str) -> Option<&'static str> {
+pub(crate) fn url_fault(url: &str) -> Option<&'static str> {
     let Some(rest) = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://")) else {
         return Some("must start with http:// or https://");
     };

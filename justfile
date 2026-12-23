@@ -157,6 +157,10 @@ sonar-reports:
 prepare *args:
     cargo run --release -q -p citymodel_builder -- prepare {{args}}
 
+# Make a region's list of places and the roads near each, in data/<region>, as its config regions/<region>.toml says (`just places quebec`; needs osmium-tool). A place in a pre-built city's grid (cities/) gets no roads of its own: its tiles hold them. `--extract <path>` reads another file than data/<the extract's name>, which is downloaded if it is not there; `--refresh` downloads a newer one. Runs `citymodel_builder places`; arguments go to it.
+places *args:
+    cargo run --release -q -p citymodel_builder -- places {{args}}
+
 # Pack a city's network tiles, in its folder of web/data, into data/<city>.citymodel (`just pack montreal`; `just prepare` does it as its last step): one tar with a SHA-256 index that the server unpacks at start-up (CITYLOOM_AREAS). Tiles of another grid than the city's are refused. Arguments go to `citymodel_builder pack`; without a city it needs --area, --out, --metro and --source.
 pack *args:
     cargo run --release -q -p citymodel_builder -- pack {{args}}
