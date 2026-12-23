@@ -4,10 +4,11 @@
 
 use std::collections::HashSet;
 
+use crate::shared::ports::KeepFailure;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::shared::ports::Kept;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::shared::ports::Offline;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::shared::ports::{KeepFailure, Kept};
 
 /// The header of the requests a keep makes: the worker answers them from the network only, or a file the network
 /// cannot give would be kept from an older copy. `web/sw.js` names it too (a test holds them equal).
@@ -21,6 +22,15 @@ pub const KEPT_FOLDERS: [&str; 3] = ["v/", "data/", "glyphs/"];
 /// Whether `path`, from the site's root with no leading slash, may be kept.
 pub fn keepable(path: &str) -> bool {
     KEPT_FILES.contains(&path) || KEPT_FOLDERS.iter().any(|folder| path.starts_with(folder))
+}
+
+/// Why a keep failed, from the name of the browser's error.
+pub fn failure_named(name: Option<&str>) -> KeepFailure {
+    match name {
+        Some("QuotaExceededError") => KeepFailure::Quota,
+        Some("SecurityError") => KeepFailure::Unavailable,
+        _ => KeepFailure::Other,
+    }
 }
 
 /// The road data among `older`, an older copy's addresses, that `asked` does not name: what a keep fetches again
@@ -103,7 +113,7 @@ mod browser {
     use wasm_bindgen_futures::{JsFuture, future_to_promise, spawn_local};
     use web_sys::{Cache, CacheStorage, Headers, RegistrationOptions, Request, RequestCache, RequestInit, Response, ServiceWorkerContainer};
 
-    use super::{BrowserOffline, KEEP_HEADER, carried, keepable, site_path};
+    use super::{BrowserOffline, KEEP_HEADER, carried, failure_named, keepable, site_path};
     use crate::shared::ports::{KeepFailure, Kept, Offline};
 
     /// Each build keeps its files in the cache of this name and its own. `web/sw.js` names it too.
@@ -129,11 +139,7 @@ mod browser {
     }
 
     fn failure(error: JsValue) -> KeepFailure {
-        match property(&error, "name").and_then(|name| name.as_string()).as_deref() {
-            Some("QuotaExceededError") => KeepFailure::Quota,
-            Some("SecurityError") => KeepFailure::Unavailable,
-            _ => KeepFailure::Other,
-        }
+        failure_named(property(&error, "name").and_then(|name| name.as_string()).as_deref())
     }
 
     async fn settled(promise: Promise) -> Result<JsValue, KeepFailure> {
@@ -383,5 +389,13 @@ mod tests {
     fn the_worker_prefers_its_own_build_s_complete_copy() {
         let worker = include_str!("../../../../web/sw.js");
         assert!(worker.contains(r#"const PREFIX = "cityloom-";"#) && worker.contains(r#"const RECORD = "/cityloom-kept";"#));
+    }
+
+    #[test]
+    fn a_failure_is_named_after_the_browser_s_error() {
+        assert_eq!(failure_named(Some("QuotaExceededError")), KeepFailure::Quota);
+        assert_eq!(failure_named(Some("SecurityError")), KeepFailure::Unavailable);
+        assert_eq!(failure_named(Some("TypeError")), KeepFailure::Other);
+        assert_eq!(failure_named(None), KeepFailure::Other);
     }
 }

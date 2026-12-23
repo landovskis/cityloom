@@ -414,7 +414,10 @@ fn a_damaged_document_that_cannot_be_copied_aside_is_not_written_over() {
 
 /// A panel over the sample city, in `locale`, with what it said.
 fn panel_in(locale: Locale) -> (Rc<PanelVm>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>, CityStore) {
-    let (ports, announcer, storage) = test_ports();
+    let t = test_ports_full();
+    // the server's pages name their build
+    *t.page.build.borrow_mut() = BUILD.to_string();
+    let (ports, announcer, storage) = (t.ports, t.announcer, t.storage);
     let store = CityStore::sample(ports.storage.clone());
     let city = store.clone();
     let vm = PanelVm::new(ports, crate::i18n_for(locale), Rc::new(move || Some(city.open())));
@@ -3115,4 +3118,47 @@ fn a_tile_index_that_arrives_after_giving_up_starts_no_keep() {
     answer_index(&fetcher);
     assert!(t.offline.asked().is_empty());
     assert!(vm.offline().failed() && !vm.offline().making());
+}
+
+#[test]
+fn a_browser_that_keeps_nothing_says_so_and_cannot_make_ready() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_unavailable();
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::Unavailable);
+    vm.make_ready();
+    assert!(!vm.offline().making() && fetcher.asked().is_empty() && t.offline.asked().is_empty());
+    assert!(t.announcer.take().is_empty());
+    let shown = vm.offline().clone();
+    let html = html(move || view! { <OfflineControl vm=shown/> }.into_any());
+    assert!(html.contains("This browser cannot keep files to run offline"), "{html}");
+    assert!(html.contains(r#"aria-disabled="true""#) && html.contains(r#"aria-describedby="presentation-offline-status""#), "{html}");
+}
+
+#[test]
+fn a_page_that_names_no_build_has_no_offline_copy_to_make() {
+    let t = test_ports_full();
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::Unavailable);
+}
+
+#[test]
+fn a_failed_keep_says_why() {
+    for (why, said) in [
+        (KeepFailure::Quota, "not enough storage space"),
+        (KeepFailure::Unavailable, "This browser cannot keep files to run offline"),
+        (KeepFailure::Other, "It could not be made ready to run offline."),
+    ] {
+        let (t, fetcher) = offline_ports();
+        let vm = offline_panel(&t);
+        vm.shown();
+        vm.make_ready();
+        answer_index(&fetcher);
+        t.offline.answer_keep(Err(why));
+        let shown = vm.offline().clone();
+        let html = html(move || view! { <OfflineControl vm=shown/> }.into_any());
+        assert!(html.contains("role=\"alert\"") && html.contains(said), "{why:?} {html}");
+    }
 }

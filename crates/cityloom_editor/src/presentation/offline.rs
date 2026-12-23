@@ -38,6 +38,8 @@ const FONTS: [&str; 2] = ["Noto Sans Regular", "Noto Sans Bold"];
 pub enum Readiness {
     /// Nothing has answered yet.
     Checking,
+    /// The browser keeps nothing, so there is nothing to make ready.
+    Unavailable,
     /// Every file of this build is kept, since `at`.
     Ready { at: String },
     /// Nothing is kept, or not every file.

@@ -13,13 +13,13 @@ use crate::place::tiles::{Index, index_url};
 use crate::presentation::offline::{Readiness, files_to_keep, readiness};
 use crate::presentation::text::readiness_text;
 use crate::shared::i18n::{Args, I18n};
-use crate::shared::ports::Ports;
+use crate::shared::ports::{KeepFailure, Ports};
 
 #[derive(Clone, PartialEq)]
 struct State {
     readiness: Readiness,
     making: bool,
-    failed: bool,
+    failed: Option<KeepFailure>,
 }
 
 /// How long a press or a keep waits before it stops saying the presentation is being made ready: a worker the browser
@@ -52,12 +52,17 @@ impl OfflineVm {
     pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<OfflineVm> {
         let area = CityStore::current(ports.storage.clone()).area().clone();
         let build = ports.page.build();
+        // a page that names no build has no worker
+        let readiness = match !build.is_empty() && ports.offline.available() {
+            true => Readiness::Checking,
+            false => Readiness::Unavailable,
+        };
         Rc::new_cyclic(|me| OfflineVm {
             ports,
             i18n,
             build,
             area,
-            state: ArcRwSignal::new(State { readiness: Readiness::Checking, making: false, failed: false }),
+            state: ArcRwSignal::new(State { readiness, making: false, failed: None }),
             asked: Cell::default(),
             tries: Cell::default(),
             timer: Cell::default(),
@@ -80,7 +85,7 @@ impl OfflineVm {
 
     /// `check`; without `rekeep` an older build's files are only said to be out of date.
     fn look(&self, rekeep: bool) {
-        if self.build.is_empty() || self.state.get_untracked().making {
+        if self.unavailable() || self.state.get_untracked().making {
             return;
         }
         let (ask, me) = (self.next_ask(), self.me.clone());
@@ -111,12 +116,12 @@ impl OfflineVm {
 
     /// `pressed`: the person asked, and is told how it goes.
     fn make(&self, pressed: bool) {
-        if self.build.is_empty() || self.state.get_untracked().making {
+        if self.unavailable() || self.state.get_untracked().making {
             return;
         }
         // a check still out answers for before this
         self.next_ask();
-        self.state.update(|s| (s.making, s.failed) = (true, false));
+        self.state.update(|s| (s.making, s.failed) = (true, None));
         if pressed {
             self.announce("presentation-offline-making");
         }
@@ -138,7 +143,7 @@ impl OfflineVm {
                 return;
             }
             let Some(wanted) = wanted else {
-                vm.fail();
+                vm.fail(KeepFailure::Other);
                 return;
             };
             let me = vm.me.clone();
@@ -149,7 +154,7 @@ impl OfflineVm {
                     let Some(vm) = me.upgrade().filter(|vm| vm.tries.get() == this) else { return };
                     match kept {
                         Ok(_) => vm.confirm(this, wanted, pressed),
-                        Err(_) => vm.fail(),
+                        Err(why) => vm.fail(why),
                     }
                 }),
             );
@@ -166,7 +171,7 @@ impl OfflineVm {
             vm.next_ask();
             let readiness = readiness(&vm.build, &kept, &wanted);
             let ready = matches!(readiness, Readiness::Ready { .. });
-            vm.state.set(State { readiness, making: false, failed: !ready });
+            vm.state.set(State { readiness, making: false, failed: (!ready).then_some(KeepFailure::Other) });
             if ready && pressed {
                 vm.ports.announcer.say(&vm.status_text_now());
             }
@@ -175,7 +180,7 @@ impl OfflineVm {
 
     /// Nothing answered in `ANSWER_MS`: stop saying it is being made, and ask what is kept.
     fn give_up(&self) {
-        self.fail();
+        self.fail(KeepFailure::Other);
         self.look(false);
     }
 
@@ -186,10 +191,10 @@ impl OfflineVm {
     }
 
     /// The failure is shown in a notice that announces itself.
-    fn fail(&self) {
+    fn fail(&self, why: KeepFailure) {
         self.stop_waiting();
         self.state.update(|s| {
-            (s.making, s.failed) = (false, true);
+            (s.making, s.failed) = (false, Some(why));
             // the press superseded the check that had not answered
             if s.readiness == Readiness::Checking {
                 s.readiness = Readiness::NotReady;
@@ -222,7 +227,9 @@ impl OfflineVm {
     fn set_readiness(&self, readiness: Readiness) {
         // a failure said earlier no longer holds once everything is kept
         self.state.update(|s| {
-            s.failed &= !matches!(readiness, Readiness::Ready { .. });
+            if matches!(readiness, Readiness::Ready { .. }) {
+                s.failed = None;
+            }
             s.readiness = readiness;
         });
     }
@@ -245,9 +252,28 @@ impl OfflineVm {
         self.state.get().making
     }
 
-    /// Whether the last try did not keep everything; tracked.
-    pub fn failed(&self) -> bool {
+    /// Whether this browser keeps nothing for this page; tracked.
+    pub fn unavailable(&self) -> bool {
+        self.state.get_untracked().readiness == Readiness::Unavailable
+    }
+
+    /// Why the last try did not keep everything, if it did not; tracked.
+    pub fn failure(&self) -> Option<KeepFailure> {
         self.state.get().failed
+    }
+
+    /// Tracked.
+    pub fn failed(&self) -> bool {
+        self.failure().is_some()
+    }
+
+    /// The words for why the last try failed; tracked.
+    pub fn failure_text(&self) -> String {
+        self.word(match self.failure() {
+            Some(KeepFailure::Quota) => "presentation-offline-quota",
+            Some(KeepFailure::Unavailable) => "presentation-offline-unavailable",
+            _ => "presentation-offline-failed",
+        })
     }
 
     /// How it stands, in words: that it is being made ready, else what is kept; tracked.

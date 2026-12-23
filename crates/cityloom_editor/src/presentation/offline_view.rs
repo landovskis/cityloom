@@ -17,19 +17,20 @@ pub fn OfflineControl(vm: Rc<OfflineVm>) -> impl IntoView {
             _ if v.making() => StatusTone::Neutral,
             Readiness::Ready { .. } => StatusTone::Good,
             Readiness::Checking | Readiness::NotReady => StatusTone::Neutral,
-            Readiness::OutOfDate => StatusTone::Warning,
+            Readiness::Unavailable | Readiness::OutOfDate => StatusTone::Warning,
         })
     });
     view! {
         <div class="presentation-offline">
-            <p>
+            <p id="presentation-offline-status">
                 <StatusTag tone=tone>{move || vm.with_value(|v| v.status_text())}</StatusTag>
             </p>
             <button
                 type="button"
                 id="presentation-offline-make"
                 class="btn btn--outline"
-                aria-disabled=move || vm.with_value(|v| v.making()).then_some("true")
+                aria-disabled=move || vm.with_value(|v| v.making() || v.readiness() == Readiness::Unavailable).then_some("true")
+                aria-describedby="presentation-offline-status"
                 // a press of the pointer takes no focus, so that Space and Enter stay the present page's step keys
                 on:mousedown=|ev| ev.prevent_default()
                 on:click=move |_| vm.with_value(|v| v.make_ready())
@@ -40,7 +41,7 @@ pub fn OfflineControl(vm: Rc<OfflineVm>) -> impl IntoView {
                 vm.with_value(|v| v.failed())
                     .then(|| {
                         view! {
-                            <Notice tone=NoticeTone::Error>{move || vm.with_value(|v| v.word("presentation-offline-failed"))}</Notice>
+                            <Notice tone=NoticeTone::Error>{move || vm.with_value(|v| v.failure_text())}</Notice>
                         }
                     })
             }}

@@ -111,6 +111,8 @@ presentation-map-same = Dessin identique à celui d’avant.
 # Si la présentation peut fonctionner sans réseau (le panneau de la carte et la première étape de la page de présentation).
 # $when : une date et une heure, comme les écrit la chronologie.
 presentation-offline-checking = Vérification du fonctionnement hors ligne…
+presentation-offline-unavailable = Ce navigateur ne peut pas conserver de fichiers pour fonctionner hors ligne (fenêtre privée, ou stockage hors ligne désactivé).
+presentation-offline-quota = La présentation n’a pas pu être préparée pour fonctionner hors ligne : l’espace de stockage de cet appareil est insuffisant. Libérez de l’espace, puis réessayez.
 presentation-offline-ready = Prête à fonctionner hors ligne (en date du { $when })
 presentation-offline-not-ready = Pas prête à fonctionner hors ligne
 presentation-offline-out-of-date = Périmée (nouvelle version)
