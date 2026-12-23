@@ -274,14 +274,16 @@ mod two_way_track {
 /// Which meetings of streets are kept as junctions is what it was when every junction's corners were tuned while the
 /// city was built; they are now tuned when a junction is first asked for. The places are the nodes the city made
 /// before that, by uid. (Renumbered when the pieces of a block became one road, importer 11: the nodes between them
-/// went, and the junctions are the same ones, at the same places with the same arms.)
+/// went, and the junctions are the same ones, at the same places with the same arms. Both changed with importer 15:
+/// pieces of a one-way street that follow each other are no longer joined, which had folded the junctions at their ends
+/// together.)
 #[test]
 fn the_meetings_kept_as_junctions_are_the_same_as_when_corners_were_tuned_while_the_city_was_built() {
     let junctions = |osm: &[u8], name: &str| -> Vec<u32> {
         City::from_network(&import(osm).expect("the extract reads"), name).view(0).nodes.iter().filter(|n| n.junction).map(|n| n.uid).collect()
     };
-    assert_eq!(junctions(KREUZBERG, "Kreuzberg"), [11, 12, 23, 31, 47, 75]);
-    assert_eq!(junctions(PLATEAU, "Plateau"), [1, 2, 7, 9, 10, 11, 12, 14, 15, 16, 17, 19, 21, 28, 37, 44, 47, 50, 55, 61, 63, 74, 76, 95, 96, 98, 99]);
+    assert_eq!(junctions(KREUZBERG, "Kreuzberg"), [1, 2, 11, 12, 24, 34, 47, 76]);
+    assert_eq!(junctions(PLATEAU, "Plateau"), [1, 2, 7, 9, 10, 11, 12, 14, 15, 16, 17, 19, 21, 28, 37, 44, 47, 50, 54, 57, 60, 62, 73, 75, 94, 95, 97, 98]);
 }
 
 /// A meeting of three streets that cannot be drawn with its corners as the node prefers them, and can once they are

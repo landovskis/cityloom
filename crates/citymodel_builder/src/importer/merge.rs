@@ -79,6 +79,17 @@ fn apart(a: &[Point], b: &[Point]) -> Option<f64> {
     (mean <= MAX_APART_M && d.iter().all(|x| *x <= MAX_APART_M * 1.5)).then_some(mean)
 }
 
+/// Whether a road from `b0` to `b1` runs back beside one from `a0` to `a1`: the other way, and past at least half of the
+/// shorter of the two, seen along `a`. Pieces that follow each other along one street do not, however near their ends are.
+fn runs_back((a0, a1): (Point, Point), (b0, b1): (Point, Point)) -> bool {
+    let (long, shorter) = (dist(a0, a1), dist(a0, a1).min(dist(b0, b1)));
+    if shorter == 0.0 {
+        return false; // a loop, back where it starts, runs no way
+    }
+    let along = |p: Point| ((p.x_m() - a0.x_m()) * (a1.x_m() - a0.x_m()) + (p.y_m() - a0.y_m()) * (a1.y_m() - a0.y_m())) / long;
+    along(b0).min(long) - along(b1).max(0.0) >= shorter / 2.0
+}
+
 /// Which side of `a`'s direction of travel `b` lies on: positive for the left.
 fn side_of(a: &[Point], b: &[Point]) -> f64 {
     let m = (a.len() - 1) / 2;
@@ -181,6 +192,11 @@ fn runs_back_beside(a: &Road, b: &Road, positions: &HashMap<NodeId, Point<Local>
         return None;
     }
     if length(&a.points) < 1.0 || b.points.len() < 2 || a.points.len() < 2 {
+        return None;
+    }
+    // near the ends of a short piece is near the whole of it: the pieces before and after it are that near too. Measured
+    // between the junctions, as the lines are trimmed at each by how the streets there cross
+    if !runs_back((a0, a1), (b0, b1)) {
         return None;
     }
     apart(&a.points, &b.points)
@@ -546,6 +562,70 @@ mod tests {
         });
         // too far apart to be one street
         same(&|n| n.roads[1].points = vec![Point::new(300.0, 200.0), Point::new(150.0, 200.0), Point::new(0.0, 200.0)]);
+    }
+
+    /// Two carriageways of "Rue Metcalfe" given as the points each runs along, with a node at each of their ends.
+    fn two_pieces(first: [(f64, f64); 2], second: [(f64, f64); 2]) -> Network {
+        let ends = [first[0], first[1], second[0], second[1]];
+        let line = |ends: [(f64, f64); 2]| ends.map(|(x, y)| Point::new(x, y)).to_vec();
+        Network {
+            junctions: ends.iter().zip(1..).map(|(&(x, y), id)| node(id, x, y)).collect(),
+            roads: vec![oneway(1, "Rue Metcalfe", 1, 2, line(first)), oneway(2, "Rue Metcalfe", 3, 4, line(second))],
+            ..Network::default()
+        }
+    }
+
+    fn is_left_alone(before: Network, why: &str) {
+        let mut after = before.clone();
+        merge_dual_carriageways(&mut after);
+        assert_eq!(after, before, "{why}");
+    }
+
+    #[test]
+    fn short_pieces_of_a_one_way_street_that_follow_each_other_are_not_two_carriageways() {
+        is_left_alone(two_pieces([(0.0, 0.0), (20.0, 0.0)], [(20.0, 0.0), (45.0, 0.0)]), "one after the other");
+        is_left_alone(two_pieces([(20.0, 0.0), (45.0, 0.0)], [(0.0, 0.0), (20.0, 0.0)]), "one before the other");
+        is_left_alone(two_pieces([(0.0, 0.0), (5.0, 0.0)], [(8.0, 0.0), (9.0, 0.0)]), "with a gap between them");
+    }
+
+    #[test]
+    fn short_carriageways_side_by_side_that_run_the_same_way_are_not_one_street() {
+        is_left_alone(two_pieces([(0.0, 0.0), (30.0, 0.0)], [(0.0, 12.0), (30.0, 12.0)]), "both eastward");
+    }
+
+    #[test]
+    fn short_pieces_of_a_street_whose_one_way_turns_round_at_a_corner_are_not_two_carriageways() {
+        is_left_alone(two_pieces([(0.0, 0.0), (20.0, 0.0)], [(40.0, 0.0), (20.0, 0.0)]), "they meet head on");
+        is_left_alone(two_pieces([(20.0, 0.0), (0.0, 0.0)], [(20.0, 0.0), (40.0, 0.0)]), "they part");
+    }
+
+    #[test]
+    fn short_carriageways_between_the_same_two_junctions_are_one_street_however_their_lines_are_trimmed() {
+        // the crossing streets meet them at a slant, so that one is left the west of the block and the other the east
+        let mut net = two_pieces([(2.0, 0.0), (8.0, 0.0)], [(20.0, 12.0), (12.0, 12.0)]);
+        (net.roads[1].edge.from, net.roads[1].edge.to) = (NodeId(2), NodeId(1));
+        merge_dual_carriageways(&mut net);
+        assert_eq!(net.roads.len(), 1);
+    }
+
+    #[test]
+    fn a_small_loop_that_ends_where_it_starts_is_no_carriageway() {
+        let mut net = two_pieces([(0.0, 0.0), (20.0, 0.0)], [(10.0, 5.0), (10.0, 5.0)]);
+        net.roads[1].points.insert(1, Point::new(15.0, 10.0));
+        is_left_alone(net.clone(), "the loop second");
+        net.roads.reverse();
+        is_left_alone(net, "the loop first");
+    }
+
+    #[test]
+    fn short_carriageways_that_run_opposite_ways_side_by_side_are_one_street() {
+        for (what, second) in
+            [("as long", [(20.0, 12.0), (0.0, 12.0)]), ("cut elsewhere", [(26.0, 12.0), (6.0, 12.0)]), ("shorter", [(15.0, 12.0), (5.0, 12.0)])]
+        {
+            let mut net = two_pieces([(0.0, 0.0), (20.0, 0.0)], second);
+            merge_dual_carriageways(&mut net);
+            assert_eq!(net.roads.len(), 1, "{what}");
+        }
     }
 
     #[test]
