@@ -503,6 +503,14 @@ class Bazelrc(unittest.TestCase):
         filtering = re.compile(r"--test_(?:(?:tag|size|timeout|lang)_filters|filter|arg)\b")
         self.assertEqual([line for line in lines if not line.startswith("#") and filtering.search(line)], [])
 
+    def test_every_resource_a_test_takes_is_known_to_a_build(self) -> None:
+        # Compiling a test takes its `resources:` too, so one that only `bazel test` knows of fails `bazel build`.
+        lines = (ROOT / ".bazelrc").read_text(encoding="utf-8").splitlines()
+        known = {m[1] for line in lines if (m := re.fullmatch(r"build --local_resources=(\w+)=\d+", line))}
+        builds = (path.read_text(encoding="utf-8") for path in ROOT.glob("crates/*/BUILD.bazel"))
+        taken = {name for text in builds for name in re.findall(r'"resources:(\w+):', text)}
+        self.assertEqual(taken - known - {"cpu", "memory"}, set())
+
 
 class TestDifferences(unittest.TestCase):
     def test_equal_sides_have_no_difference(self) -> None:

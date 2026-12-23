@@ -9,8 +9,9 @@ build --experimental_disk_cache_gc_max_size=10G
 # A failing test's output is the reason to run it.
 test --test_output=errors
 
-# The tests tagged `resources:postgres:1` take turns on the one Postgres.
-test --local_resources=postgres=1
+# The tests tagged `resources:postgres:1` take turns on the one Postgres. For `build` as well as `test`: Bazel takes the
+# resource to compile them too, and refuses one it was not told of.
+build --local_resources=postgres=1
 
 # `--config=ci`: a compiler warning fails, as under CI's RUSTFLAGS=-D warnings.
 build:ci --@rules_rust//rust/settings:extra_rustc_flag=-Dwarnings
