@@ -865,6 +865,31 @@ class Pipelines(unittest.TestCase):
         after = fill.split("rust-cache@", 1)[1]
         self.assertEqual(after.count("run: "), after.count("if: steps.cache.outputs.cache-hit != 'true'\n"))
 
+    def test_a_pull_request_saves_no_rust_cache(self):
+        # Saving takes a job up to two minutes, which the browser tests wait for, and a pull request's caches push main's
+        # out of the repository's 10 GB. Each cache presubmit restores is one main saves.
+        step = re.compile(r"- uses: Swatinem/rust-cache@.*\n((?:        .*\n)*)")
+        pre, post = self.jobs("presubmit.yml"), self.jobs("postsubmit.yml")
+        cached = {job: step.findall(text) for job, text in pre.items() if "Swatinem/rust-cache" in text}
+        self.assertEqual({"test", "wasm", "server-release", "build"}, set(cached))
+        for job, steps in cached.items():
+            with self.subTest(job):
+                self.assertEqual(1, len(steps))
+                self.assertIn("          save-if: false\n", steps[0])
+                saver = post["presubmit-cache" if job == "build" else job]
+                self.assertIn("Swatinem/rust-cache", saver)
+        self.assertNotIn("save-if", self.text("postsubmit.yml"))
+        (sonar,) = step.findall(self.jobs("sonar.yml")["sonar"])
+        self.assertIn("          save-if: ${{ github.event_name != 'pull_request' }}\n", sonar)
+
+    def test_only_the_part_with_the_server_starts_a_postgres(self):
+        # The editor's tests use no database, and starting one takes about 13 seconds. An empty image starts no service.
+        for workflow in ("presubmit.yml", "postsubmit.yml"):
+            with self.subTest(workflow):
+                self.assertIn(
+                    "image: ${{ matrix.part.name == 'others' && 'postgres:18' || '' }}\n", self.jobs(workflow)["test"]
+                )
+
     def test_the_e2e_tier_runs_only_after_the_merge(self):
         # The E2E tier (an archive packed and served, the real server's headers) is the slowest to set up and proves what
         # only main needs to: postsubmit runs it before the deploy, presubmit never does.
