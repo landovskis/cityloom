@@ -639,7 +639,8 @@ class Pipelines(unittest.TestCase):
         self.assertRegex(jobs["deploy"], r"needs: deploy-build\n")
         # A job-level condition such as always() would run the upload past a failed or skipped build.
         self.assertNotRegex(jobs["deploy"], r"(?m)^    if:")
-        checks = set(jobs) - {"ci", "deploy-build", "deploy"}
+        # The job that fills presubmit's cache checks nothing, so the deploy does not wait for it.
+        checks = set(jobs) - {"ci", "deploy-build", "deploy", "presubmit-cache"}
         needed = re.search(r"needs: \[([^\]]*)\]", jobs["ci"])
         self.assertIsNotNone(needed)
         self.assertEqual(checks, {n.strip() for n in needed.group(1).split(",")})
@@ -831,6 +832,34 @@ class Pipelines(unittest.TestCase):
                 self.assertIn(line, pre)
                 self.assertIn(line, post)
 
+    def test_a_pull_request_builds_the_site_without_what_only_the_release_needs(self):
+        # Link-time optimisation and the compressed copies are about a third of the build, which the browser tests wait for.
+        pre, post = (self.jobs(w)["build"] for w in ("presubmit.yml", "postsubmit.yml"))
+        self.assertIn('CARGO_PROFILE_RELEASE_LTO: "off"', pre)
+        self.assertIn("- run: ./scripts/build.sh\n", pre)
+        self.assertNotIn("run: just build\n", pre)
+        # Main tests the build that is deployed.
+        self.assertNotIn("CARGO_PROFILE_RELEASE", post)
+        self.assertIn("- run: just build\n", post)
+        for other in ("deploy-build", "server-release"):
+            self.assertNotIn("CARGO_PROFILE_RELEASE", self.jobs("postsubmit.yml")[other])
+
+    def test_main_saves_the_cache_of_the_pull_requests_browser_build(self):
+        # The key holds `shared-key` and each CARGO and RUST variable: were one another here, every pull request would
+        # compile every dependency.
+        pre, fill = self.jobs("presubmit.yml")["build"], self.jobs("postsubmit.yml")["presubmit-cache"]
+        for line in ("shared-key: presubmit-browser-build\n", 'CARGO_PROFILE_RELEASE_LTO: "off"\n'):
+            with self.subTest(line):
+                self.assertIn(line, pre)
+                self.assertIn(line, fill)
+        commands = [re.findall(r"run: (.+)", job) for job in (pre, fill)]
+        self.assertEqual(*commands)
+        # With the cache there already, it is neither fetched nor built again.
+        self.assertIn("lookup-only: true\n", fill)
+        self.assertNotIn("lookup-only", pre)
+        after = fill.split("rust-cache@", 1)[1]
+        self.assertEqual(after.count("run: "), after.count("if: steps.cache.outputs.cache-hit != 'true'\n"))
+
     def test_the_e2e_tier_runs_only_after_the_merge(self):
         # The E2E tier (an archive packed and served, the real server's headers) is the slowest to set up and proves what
         # only main needs to: postsubmit runs it before the deploy, presubmit never does.
@@ -895,6 +924,7 @@ class Pipelines(unittest.TestCase):
             "ui": "e2e",
             "integration": "e2e",
             "e2e": "e2e",
+            "presubmit-cache": "e2e",
         },
         "docs.yml": {"build": "docs"},
     }
