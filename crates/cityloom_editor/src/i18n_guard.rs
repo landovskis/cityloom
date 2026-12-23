@@ -44,6 +44,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
 const MIGRATED: &[(&str, &str)] = &[
     // Files are added here as their task completes.
     ("src/presentation/mod.rs", include_str!("presentation/mod.rs")),
+    ("src/presentation/keys.rs", include_str!("presentation/keys.rs")),
     ("src/presentation/model.rs", include_str!("presentation/model.rs")),
     ("src/presentation/photos.rs", include_str!("presentation/photos.rs")),
     ("src/presentation/text.rs", include_str!("presentation/text.rs")),
