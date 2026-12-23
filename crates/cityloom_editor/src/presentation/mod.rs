@@ -54,6 +54,9 @@ fn on_keydown(vm: &present::PresentVm, ev: &web_sys::KeyboardEvent) {
         keys::Focused::Page
     };
     let key = ev.key();
+    if keys::held_press(&key, focused, ev.repeat()) {
+        ev.prevent_default();
+    }
     let press = keys::Press {
         key: &key,
         ctrl: ev.ctrl_key(),

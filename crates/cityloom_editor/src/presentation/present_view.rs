@@ -102,11 +102,19 @@ fn picture(photo: Arc<Photo>) -> impl IntoView {
     view! { <img src=url alt=photo.alt.clone()/> }
 }
 
-/// A button that steps, for a presenter with no keys. At an end it says so and stays, keeping the focus.
+/// A button that steps, for a presenter with no keys. At an end it says so and stays, keeping the focus. A press of
+/// the pointer leaves the focus where it was, so that Space and Enter after it are still the steps' keys.
 fn step_button(vm: Vm, id: &'static str, key: &'static str, go: Go, at_end: impl Fn(usize, usize) -> bool + Send + 'static) -> impl IntoView {
     let held = move || vm.with_value(|v| at_end(v.at(), v.count())).then_some("true");
     view! {
-        <button type="button" id=id class="btn btn--quiet" aria-disabled=held on:click=move |_| vm.with_value(|v| v.go(go))>
+        <button
+            type="button"
+            id=id
+            class="btn btn--quiet"
+            aria-disabled=held
+            on:mousedown=|ev| ev.prevent_default()
+            on:click=move |_| vm.with_value(|v| v.go(go))
+        >
             {word(vm, key)}
         </button>
     }

@@ -47,6 +47,12 @@ pub fn taken(key: &str, focused: Focused, handled: bool) -> bool {
     handled || focused == Focused::Field || (focused == Focused::Pressable && matches!(key, "Enter" | " "))
 }
 
+/// Whether a key held down is about to press the focused button or link again, which the page stops: repeats are
+/// ignored, for a control as for the page.
+pub fn held_press(key: &str, focused: Focused, repeat: bool) -> bool {
+    repeat && focused == Focused::Pressable && matches!(key, "Enter" | " ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -114,5 +120,15 @@ mod tests {
     fn page_down_and_page_up_work_as_a_clicker_sends_them() {
         assert_eq!(on_key(&press("PageDown")), Some((Go::Next, true)));
         assert_eq!(on_key(&press("PageUp")), Some((Go::Previous, true)));
+    }
+
+    #[test]
+    fn a_held_key_presses_a_focused_control_once() {
+        for key in ["Enter", " "] {
+            assert!(held_press(key, Focused::Pressable, true), "{key}");
+            assert!(!held_press(key, Focused::Pressable, false), "the press itself");
+            assert!(!held_press(key, Focused::Page, true) && !held_press(key, Focused::Field, true), "no control's");
+        }
+        assert!(!held_press("ArrowRight", Focused::Pressable, true), "not a key that presses");
     }
 }
