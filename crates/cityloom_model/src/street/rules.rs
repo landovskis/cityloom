@@ -181,7 +181,7 @@ fn place(street: &mut Street, (curb, stops, calming, green): Along) {
 /// A street as it can be read or kept, before it is settled: sound, with up to three zones and things along it. When
 /// it was read with sources, each piece is as it was read.
 fn street() -> impl Strategy<Value = Street> {
-    any::<bool>().prop_flat_map(|sourced| {
+    any::<(bool, bool)>().prop_flat_map(|(sourced, curb_chosen)| {
         let own = prop_oneof![Just(Own::Base), Just(Own::SamePieces), section(sourced).prop_map(Own::Pieces)];
         let zones = vec((1..30i32, own, name(), speed()), 0..4);
         let ends = prop_oneof![Just(ZoneEnd::First), Just(ZoneEnd::Last)];
@@ -206,6 +206,7 @@ fn street() -> impl Strategy<Value = Street> {
                     calming: Vec::new(),
                     green: Vec::new(),
                     pieces_sourced: sourced,
+                    curb_chosen,
                 };
                 place(&mut street, along);
                 let anchored =
