@@ -104,4 +104,4 @@ presentation-newer-unpresentable = This presentation was made by a newer version
 presentation-map-alt = { $name }, seen from above: { $pieces }.
 presentation-map-piece = { $kind } { $width }
 presentation-map-stretch = { $stretch }: { $pieces }
-presentation-map-same = The same as Before.
+presentation-map-same = Drawn the same as Before.

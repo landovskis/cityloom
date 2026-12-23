@@ -2262,10 +2262,10 @@ fn a_street_map_is_described_from_above_piece_by_piece_in_order() {
 
 #[test]
 fn a_street_map_that_changes_nothing_says_so() {
-    assert_eq!(map_words(Locale::En, |_| {})[1], "The same as Before.");
+    assert_eq!(map_words(Locale::En, |_| {})[1], "Drawn the same as Before.");
     let [before, after] = map_words(Locale::FrCa, |_| {});
     assert!(before.contains(", en vue de dessus\u{a0}: "), "{before}");
-    assert_eq!(after, "Identique à «\u{a0}Avant\u{a0}».");
+    assert_eq!(after, "Dessin identique à celui d’avant.");
 }
 
 #[test]
