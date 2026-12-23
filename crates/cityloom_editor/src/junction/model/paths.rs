@@ -5,7 +5,21 @@
 
 use serde_json::Value;
 
-use crate::junction::model::geometry::P;
+use crate::junction::model::geometry::{P, bearing_of, dist, polyline_crossings, sample_arc, sample_quad};
+
+/// How near two paths must be to count as one path (merged, or not yet diverged), in mm. A placeholder: two turns that leave
+/// a street together part slowly (a long left turn is 5 cm off the through path 2.4 m along), so a looser figure would put
+/// the split far from where they start.
+pub const MERGE_TOL_MM: f64 = 5.0;
+/// How near a path must pass a street's way in (or out) of a ring to be traffic it merges with (diverges from), in mm.
+/// A placeholder: a polyline of an arc lies up to a few cm off the arc.
+pub const RING_PASS_MM: f64 = 500.0;
+/// Steps of a quadratic curve, as `read_model::sample_path` takes them.
+const QUAD_STEPS: usize = 16;
+/// Steps of an arc.
+const ARC_STEPS: usize = 32;
+/// The step the merging and diverging scans walk along a path, in mm.
+const SCAN_MM: f64 = 50.0;
 
 /// A polyline with the length walked to each of its points.
 #[derive(Clone, Debug, Default)]
@@ -24,19 +38,123 @@ pub struct PathPoint {
 
 impl Path {
     /// The path of drawing commands: `M` and `L` points, `Q` sampled in 16 steps, `A` sampled in a fixed number of steps.
-    pub fn from_commands(_commands: &[Value]) -> Path {
-        todo!()
+    pub fn from_commands(commands: &[Value]) -> Path {
+        let num = |c: &Value, i: usize| c[i].as_f64().unwrap_or(0.0);
+        let mut pts: Vec<P> = Vec::new();
+        for c in commands {
+            let last = pts.last().copied().unwrap_or((0.0, 0.0));
+            match c[0].as_str() {
+                Some("M" | "L") => pts.push((num(c, 1), num(c, 2))),
+                Some("Q") => pts.extend(sample_quad(last, (num(c, 1), num(c, 2)), (num(c, 3), num(c, 4)), QUAD_STEPS).into_iter().skip(1)),
+                Some("A") => {
+                    let to = (num(c, 4), num(c, 5));
+                    pts.extend(sample_arc(last, num(c, 1), num(c, 2) != 0.0, num(c, 3) != 0.0, to, ARC_STEPS).into_iter().skip(1));
+                }
+                _ => {}
+            }
+        }
+        Path::from_points(pts)
+    }
+
+    /// The path through `points`, in order; a point on the one before it is dropped.
+    pub fn from_points(points: Vec<P>) -> Path {
+        let mut kept: Vec<P> = Vec::with_capacity(points.len());
+        let mut cum: Vec<f64> = Vec::with_capacity(points.len());
+        for p in points {
+            match kept.last() {
+                Some(&q) => {
+                    let d = dist(q, p);
+                    if d > 1e-9 {
+                        cum.push(cum[cum.len() - 1] + d);
+                        kept.push(p);
+                    }
+                }
+                None => {
+                    kept.push(p);
+                    cum.push(0.0);
+                }
+            }
+        }
+        Path { points: kept, cum }
     }
 
     /// Its length in mm.
     pub fn length(&self) -> f64 {
-        todo!()
+        self.cum.last().copied().unwrap_or(0.0)
     }
 
     /// The point and heading `d` mm along, clamped to both ends.
-    pub fn at(&self, _d: f64) -> PathPoint {
-        todo!()
+    pub fn at(&self, d: f64) -> PathPoint {
+        let n = self.points.len();
+        if n == 0 {
+            return PathPoint { point: (0.0, 0.0), bearing: 0.0 };
+        }
+        if n == 1 {
+            return PathPoint { point: self.points[0], bearing: 0.0 };
+        }
+        let d = d.clamp(0.0, self.length());
+        let i = self.cum.partition_point(|&c| c <= d).saturating_sub(1).min(n - 2);
+        let (p, q) = (self.points[i], self.points[i + 1]);
+        let t = (d - self.cum[i]) / (self.cum[i + 1] - self.cum[i]);
+        PathPoint { point: (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t), bearing: bearing_of(p, q) }
     }
+
+    /// How far the point of the path nearest `p` is, and how far along the path that point lies.
+    fn nearest(&self, p: P) -> (f64, f64) {
+        let mut best = (f64::MAX, 0.0);
+        if self.points.len() == 1 {
+            return (dist(self.points[0], p), 0.0);
+        }
+        for (i, w) in self.points.windows(2).enumerate() {
+            let (a, b) = (w[0], w[1]);
+            let len = self.cum[i + 1] - self.cum[i];
+            let t = (((p.0 - a.0) * (b.0 - a.0) + (p.1 - a.1) * (b.1 - a.1)) / (len * len)).clamp(0.0, 1.0);
+            let q = (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t);
+            let d = dist(p, q);
+            if d < best.0 {
+                best = (d, self.cum[i] + t * len);
+            }
+        }
+        best
+    }
+
+    /// How far along this path it comes within `MERGE_TOL_MM` of `other` for good (merging), or first leaves that
+    /// range (diverging).
+    fn meets(&self, other: &Path, merging: bool) -> f64 {
+        let len = self.length();
+        let near = |d: f64| other.nearest(self.at(d).point).0 <= MERGE_TOL_MM;
+        let steps = (len / SCAN_MM).ceil() as usize;
+        if merging {
+            // From the far end back to the last place they were apart.
+            for k in (0..=steps).rev() {
+                let d = (k as f64 * SCAN_MM).min(len);
+                if !near(d) {
+                    return (d + SCAN_MM).min(len);
+                }
+            }
+            0.0
+        } else {
+            (0..=steps).map(|k| (k as f64 * SCAN_MM).min(len)).find(|&d| !near(d)).unwrap_or(len)
+        }
+    }
+}
+
+/// One crossing, curb to curb across its middle: its two ends, and the width of its island (0 without one).
+#[derive(Clone, Copy, Debug)]
+pub struct CrossingLine {
+    pub uid: u32,
+    pub left: P,
+    pub right: P,
+    pub island_mm: f64,
+}
+
+/// One ride by bicycle, between two streets' mouths.
+#[derive(Clone, Copy, Debug)]
+pub struct RideLine {
+    pub from: u32,
+    pub to: u32,
+    pub start: P,
+    pub end: P,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -88,29 +206,148 @@ pub struct MeetingCounts {
 pub struct JunctionPaths {
     pub paths: Vec<(PathId, Path)>,
     pub meetings: Vec<Meeting>,
+    /// The junction is a roundabout (or a turbo): its movements go round one ring, so they are not counted as crossing.
+    pub ring: bool,
 }
 
 impl JunctionPaths {
+    /// The paths of a junction: one for each movement in `moves` (its id and drawing commands), one across each crossing
+    /// (and two stages when it has an island), one for each ride, and where they meet.
+    pub fn build(moves: &[(PathId, Vec<Value>)], crossings: &[CrossingLine], rides: &[RideLine], ring: bool) -> JunctionPaths {
+        let mut paths: Vec<(PathId, Path)> = moves.iter().map(|(id, commands)| (*id, Path::from_commands(commands))).collect();
+        let id = |kind, from, to| PathId { kind, from, to, lane: None };
+        for c in crossings {
+            paths.push((id(PathKind::Crossing, c.uid, 0), Path::from_points(vec![c.left, c.right])));
+            if c.island_mm > 0.0 {
+                let span = dist(c.left, c.right).max(1e-9);
+                let unit = ((c.right.0 - c.left.0) / span, (c.right.1 - c.left.1) / span);
+                let at = |d: f64| (c.left.0 + unit.0 * d, c.left.1 + unit.1 * d);
+                let stage = (span - c.island_mm) / 2.0;
+                paths.push((id(PathKind::Stage, c.uid, 0), Path::from_points(vec![c.left, at(stage)])));
+                paths.push((id(PathKind::Stage, c.uid, 0), Path::from_points(vec![at(span - stage), c.right])));
+            }
+        }
+        for r in rides {
+            paths.push((id(PathKind::Ride, r.from, r.to), Path::from_points(vec![r.start, r.end])));
+        }
+        let mut meetings = Vec::new();
+        for i in 0..paths.len() {
+            for j in i + 1..paths.len() {
+                let ((ia, pa), (ib, pb)) = (&paths[i], &paths[j]);
+                let both_moves = ia.kind == PathKind::Movement && ib.kind == PathKind::Movement;
+                if ia.from != ib.from && ia.to != ib.to && !(ring && both_moves) {
+                    for (along_a_mm, along_b_mm) in polyline_crossings(&pa.points, &pb.points) {
+                        meetings.push(Meeting { kind: MeetingKind::Crossing, a: i, b: j, along_a_mm, along_b_mm, at: pa.at(along_a_mm).point });
+                    }
+                }
+                let same_kind = ia.kind == ib.kind && matches!(ia.kind, PathKind::Movement | PathKind::Ride);
+                if same_kind && !ring {
+                    let merging = ia.to == ib.to;
+                    if merging || ia.from == ib.from {
+                        let (along_a_mm, along_b_mm) = (pa.meets(pb, merging), pb.meets(pa, merging));
+                        let kind = if merging { MeetingKind::Merging } else { MeetingKind::Diverging };
+                        meetings.push(Meeting { kind, a: i, b: j, along_a_mm, along_b_mm, at: pa.at(along_a_mm).point });
+                    }
+                }
+            }
+        }
+        let mut built = JunctionPaths { paths, meetings, ring };
+        if ring {
+            built.ring_meetings();
+        }
+        built
+    }
+
+    /// On a ring, a street's way in merges with the traffic going round past it, and its way out diverges from it: one
+    /// meeting for each street with a path in (out), at the first point of its path on the ring (the last), with the
+    /// nearest path of another street that passes it within `RING_PASS_MM`.
+    fn ring_meetings(&mut self) {
+        let moves: Vec<usize> = (0..self.paths.len()).filter(|&i| self.paths[i].0.kind == PathKind::Movement).collect();
+        let mut found = Vec::new();
+        for merging in [true, false] {
+            let mut streets: Vec<u32> = moves.iter().map(|&i| if merging { self.paths[i].0.from } else { self.paths[i].0.to }).collect();
+            streets.sort_unstable();
+            streets.dedup();
+            for uid in streets {
+                let own = |i: usize| if merging { self.paths[i].0.from } else { self.paths[i].0.to };
+                let Some(&a) = moves.iter().find(|&&i| own(i) == uid) else { continue };
+                let path = &self.paths[a].1;
+                let n = path.points.len();
+                // The point after the mouth where it joins the ring; before the mouth where it leaves it.
+                let k = if n < 2 {
+                    0
+                } else if merging {
+                    1
+                } else {
+                    n - 2
+                };
+                let spot = path.points[k];
+                let best = moves
+                    .iter()
+                    .filter(|&&i| self.paths[i].0.from != uid && self.paths[i].0.to != uid)
+                    .map(|&i| (i, self.paths[i].1.nearest(spot)))
+                    .filter(|(_, (d, _))| *d <= RING_PASS_MM)
+                    .min_by(|x, y| x.1.0.total_cmp(&y.1.0));
+                if let Some((b, (_, along_b_mm))) = best {
+                    let kind = if merging { MeetingKind::Merging } else { MeetingKind::Diverging };
+                    found.push(Meeting { kind, a, b, along_a_mm: path.cum[k], along_b_mm, at: spot });
+                }
+            }
+        }
+        self.meetings.extend(found);
+    }
+
     /// The paths of one kind.
-    pub fn of_kind(&self, _kind: PathKind) -> Vec<&(PathId, Path)> {
-        todo!()
+    pub fn of_kind(&self, kind: PathKind) -> Vec<&(PathId, Path)> {
+        self.paths.iter().filter(|(id, _)| id.kind == kind).collect()
     }
 
     /// The path of the movement from street `from` to street `to`, if it has one.
-    pub fn movement(&self, _from: u32, _to: u32) -> Option<&Path> {
-        todo!()
+    pub fn movement(&self, from: u32, to: u32) -> Option<&Path> {
+        self.paths.iter().find(|(id, _)| id.kind == PathKind::Movement && id.from == from && id.to == to).map(|(_, p)| p)
     }
 
     /// The path across street `uid`'s crossing, if it has one.
-    pub fn crossing(&self, _uid: u32) -> Option<&Path> {
-        todo!()
+    pub fn crossing(&self, uid: u32) -> Option<&Path> {
+        self.paths.iter().find(|(id, _)| id.kind == PathKind::Crossing && id.from == uid).map(|(_, p)| p)
     }
 
     /// The meetings of the movement paths alone, counted as `Conflicts` counts them: off a ring one crossing for each crossing
     /// pair of distinct `from` and `to`, and for each street one fewer merging (diverging) than the paths that share its `to`
     /// (`from`); on a ring the arms that have a merge (diverge) meeting.
     pub fn counts(&self) -> MeetingCounts {
-        todo!()
+        let kind_of = |i: usize| self.paths[i].0.kind;
+        let moves = |x: &&Meeting| kind_of(x.a) == PathKind::Movement && kind_of(x.b) == PathKind::Movement;
+        let of = |kind: MeetingKind| self.meetings.iter().filter(move |x| x.kind == kind).filter(moves);
+        let mut pairs: Vec<(usize, usize)> = of(MeetingKind::Crossing).map(|x| (x.a, x.b)).collect();
+        pairs.sort_unstable();
+        pairs.dedup();
+        // The streets meeting at one end: the paths in meetings there, one fewer than they are.
+        let at_streets = |kind: MeetingKind, merging: bool| {
+            let street = |i: usize| if merging { self.paths[i].0.to } else { self.paths[i].0.from };
+            let mut ends: Vec<(u32, usize)> = of(kind).flat_map(|x| [(street(x.a), x.a), (street(x.b), x.b)]).collect();
+            ends.sort_unstable();
+            ends.dedup();
+            ends
+        };
+        let (merging, diverging) = if self.ring {
+            // Round a ring, each street with a meeting at its way in (out) counts once.
+            let arms = |kind: MeetingKind, merging: bool| {
+                let mut uids: Vec<u32> = of(kind).map(|x| if merging { self.paths[x.a].0.from } else { self.paths[x.a].0.to }).collect();
+                uids.sort_unstable();
+                uids.dedup();
+                uids.len()
+            };
+            (arms(MeetingKind::Merging, true), arms(MeetingKind::Diverging, false))
+        } else {
+            let one_fewer = |ends: Vec<(u32, usize)>| {
+                let mut streets: Vec<u32> = ends.iter().map(|e| e.0).collect();
+                streets.dedup();
+                streets.iter().map(|&u| ends.iter().filter(|e| e.0 == u).count() - 1).sum()
+            };
+            (one_fewer(at_streets(MeetingKind::Merging, true)), one_fewer(at_streets(MeetingKind::Diverging, false)))
+        };
+        MeetingCounts { crossing: pairs.len(), merging, diverging }
     }
 }
 

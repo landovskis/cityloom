@@ -9,7 +9,7 @@ use crate::junction::model::beyond;
 use crate::junction::model::geometry::{
     P, add, arc, at, cross, dir, dist, fillet_setback, gap, l, m, meet, on_circle, poly, polylines_cross, quad, ring_arc, sample_quad, scale, strip, sub, z,
 };
-use crate::junction::model::paths::JunctionPaths;
+use crate::junction::model::paths::{CrossingLine, JunctionPaths, PathId, PathKind, RideLine};
 use crate::junction::model::plans::{self, DEFAULT_PLAN, DayType};
 use crate::junction::model::{
     ALL_WAY_STOP, APPROACH_DEFAULT_MM, APPROACHES, ARM_LENGTH_MM, Arm, BUS_LANE_MM, BikeBoxBlocker, CONTROLS, FILTER_CODE, GATE_SIGNAL, GATE_YIELD,
@@ -26,7 +26,7 @@ use crate::junction::model::signal::{self, Pattern};
 use crate::junction::model::stops::{self, StopView};
 use crate::junction::model::turbo::{self, BLOCKS, Edge, LAYOUTS, Turbo, layouts_for, main_candidates, ring_lane};
 use crate::junction::model::turbo_ring::{follow, mouth_on};
-use crate::junction::model::turbo_spiral::{Axes, Mouth, RingLane, RingShape, ring_outline, ring_shape, spiral_walk};
+use crate::junction::model::turbo_spiral::{Axes, Mouth, RingLane, RingShape, Walk, ring_outline, ring_shape, spiral_walk};
 use crate::shared::catalogue::{KINDS, REGIONS, Side, is_roadway};
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
@@ -1704,6 +1704,7 @@ impl Junction {
 
         // Arms.
         let mut arms = Vec::new();
+        let mut crossing_lines: Vec<CrossingLine> = Vec::new();
         let mut mins = (f64::MAX, f64::MAX);
         let mut maxs = (f64::MIN, f64::MIN);
         let mut widen = |p: P| {
@@ -1835,6 +1836,11 @@ impl Junction {
                     too_far: stage_mm(distance, c.island) > figure_mm(Field::CrossingStage),
                 }
             });
+            if let Some(c) = cx {
+                let tm = l.mouth + c.setback_mm as f64 + c.width_mm as f64 / 2.0;
+                let island_mm = if c.island { ISLAND_MM as f64 } else { 0.0 };
+                crossing_lines.push(CrossingLine { uid: a.uid, left: at(l.bearing, cl, tm), right: at(l.bearing, cr, tm), island_mm });
+            }
             // The beyond the approach check judges and the arm sentence describes: the one that is drawn, not one that
             // lies past the end of the drawn arm.
             let judged = beyond.as_ref().filter(|d| d.shown).and_then(|_| a.beyond.as_ref());
@@ -2169,6 +2175,8 @@ impl Junction {
                 let class = turn_class(a.bearing, b.bearing);
                 let lane = a.lanes.iter().any(|l| l.to.contains(&b.uid));
                 let indirect = a.rule == RULE_WITHIN && class == LEFT && rad.is_none();
+                let entry_lane = serving_lane(a, b.uid, right_hand);
+                let mut reached = true;
                 let path = if indirect {
                     // Straight on past the middle, then back to the street on the left.
                     let w = at(la.bearing, la.lat(a.offset_mm as f64, ea), -0.4 * la.mouth);
@@ -2177,11 +2185,13 @@ impl Junction {
                     // The entry lane feeds a ring lane; a movement no lane serves takes the innermost.
                     (shape, lane_k.map_or(0, |k| ring_lane(k, a.lanes.len(), shape.ring_lanes(), right_hand)))
                 }) {
-                    turbo_path(la, lb, pe, px, la.lat(a.offset_mm as f64, ea), lb.lat(b.offset_mm as f64, xb), k, shape)
+                    let walk = turbo_walk(la, lb, la.lat(a.offset_mm as f64, ea), lb.lat(b.offset_mm as f64, xb), k, shape);
+                    reached = walk.is_some();
+                    turbo_path(pe, px, walk)
                 } else {
                     movement_path(la.bearing, pe, lb.bearing, px, rad, side, a.bearing, b.bearing)
                 };
-                movements.push(MoveView { from: a.uid, to: b.uid, class, allowed, blocked, indirect, lane, path, entry_lane: None, reached: true });
+                movements.push(MoveView { from: a.uid, to: b.uid, class, allowed, blocked, indirect, lane, path, entry_lane, reached });
             }
         }
         for (a, arm) in arms.iter_mut().zip(&s.arms) {
@@ -2190,6 +2200,7 @@ impl Junction {
             }
         }
         let conflicts = conflicts(s, &movements, &lay, side);
+        let paths = movement_paths(s, &arms, &movements, &crossing_lines, lay.ring.is_some());
 
         let checks = checks(s, self.region, &arms, &corners, &movements, &lay);
         let signal = signal_view(s, self.region, &arms);
@@ -2279,7 +2290,7 @@ impl Junction {
             corners,
             movements,
             conflicts,
-            paths: JunctionPaths::default(),
+            paths,
             checks,
             signal,
             plans,
@@ -2582,14 +2593,18 @@ fn serving_lane(a: &Arm, to: u32, right_hand: bool) -> Option<usize> {
     if right_hand { serving.next() } else { serving.last() }
 }
 
+/// The walk of the ring from the lane the entry feeds, or failing that a lane further in: on an egg or a knee a lone entry lane
+/// feeds the outer ring lane (`ring_lane`), from which a side street's left turn and through cannot be reached (UNVERIFIED).
+/// None when no lane's walk reaches the street.
+fn turbo_walk(la: &ArmLayout, lb: &ArmLayout, enter_lat: f64, exit_lat: f64, k: usize, shape: &RingShape) -> Option<Walk> {
+    (0..=k).rev().find_map(|k| spiral_walk(shape, k, (la.bearing, enter_lat), (lb.bearing, exit_lat)))
+}
+
 /// A movement round a turbo's ring: in along the entry street to where it meets ring lane `k`, along the spiral (one
 /// lane further out each time it crosses the translation axis) to the street it leaves by, and out along it. A
 /// movement that runs out of lanes at a tip leaves the ring there, for the first street after the tip, and goes straight to it (UNVERIFIED, J4).
-#[allow(clippy::too_many_arguments)]
-fn turbo_path(la: &ArmLayout, lb: &ArmLayout, pe: P, px: P, enter_lat: f64, exit_lat: f64, k: usize, shape: &RingShape) -> Vec<Value> {
-    // The lane the entry feeds, or failing that a lane further in: on an egg or a knee a lone entry lane feeds the outer ring
-    // lane (`ring_lane`), from which a side street's left turn and through cannot be reached (UNVERIFIED).
-    let Some(walk) = (0..=k).rev().find_map(|k| spiral_walk(shape, k, (la.bearing, enter_lat), (lb.bearing, exit_lat))) else {
+fn turbo_path(pe: P, px: P, walk: Option<Walk>) -> Vec<Value> {
+    let Some(walk) = walk else {
         return vec![m(pe), l(px)];
     };
     let mut path = vec![m(pe)];
@@ -2626,6 +2641,30 @@ fn conflicts(s: &State, moves: &[MoveView], lay: &Layout, side: Side) -> Conflic
         }
     }
     Conflicts { crossing, merging, diverging, by_phase }
+}
+
+/// The measured paths of a junction: one for each movement that is allowed and that the layout reaches, each crossing and
+/// each ride by bicycle (to the streets its lanes send to, else every other street, as `ride_lengths` takes them), and
+/// where they meet.
+fn movement_paths(s: &State, arms: &[ArmView], movements: &[MoveView], crossings: &[CrossingLine], ring: bool) -> JunctionPaths {
+    let moves: Vec<(PathId, Vec<Value>)> = movements
+        .iter()
+        .filter(|mv| mv.allowed && mv.reached)
+        .map(|mv| (PathId { kind: PathKind::Movement, from: mv.from, to: mv.to, lane: mv.entry_lane }, mv.path.clone()))
+        .collect();
+    let mouth = |uid: u32| arms.iter().find(|a| a.uid == uid).map(|a| a.mouth_at);
+    let mut rides = Vec::new();
+    for a in &s.arms {
+        let Some(start) = mouth(a.uid) else { continue };
+        let mut to: Vec<u32> = a.lanes.iter().flat_map(|l| l.to.iter().copied()).filter(|&to| to != a.uid).collect();
+        if to.is_empty() {
+            to = s.arms.iter().map(|b| b.uid).filter(|&b| b != a.uid).collect();
+        }
+        to.sort_unstable();
+        to.dedup();
+        rides.extend(to.into_iter().filter_map(|to| Some(RideLine { from: a.uid, to, start, end: mouth(to)? })));
+    }
+    JunctionPaths::build(&moves, crossings, &rides, ring)
 }
 
 /// A movement's path as points, for crossing tests.

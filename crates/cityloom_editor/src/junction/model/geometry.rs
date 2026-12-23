@@ -126,8 +126,41 @@ pub fn polylines_cross(a: &[P], b: &[P]) -> bool {
 }
 
 /// Every crossing of two open polylines, as the distances along `a` and along `b` to it, found as `polylines_cross` finds one.
-pub fn polyline_crossings(_a: &[P], _b: &[P]) -> Vec<(f64, f64)> {
-    todo!()
+pub fn polyline_crossings(a: &[P], b: &[P]) -> Vec<(f64, f64)> {
+    let cumulative = |pts: &[P]| -> Vec<f64> {
+        let mut run = 0.0;
+        pts.iter()
+            .enumerate()
+            .map(|(i, &p)| {
+                if i > 0 {
+                    run += dist(pts[i - 1], p);
+                }
+                run
+            })
+            .collect()
+    };
+    let (cum_a, cum_b) = (cumulative(a), cumulative(b));
+    let mut found = Vec::new();
+    for (i, x) in a.windows(2).enumerate() {
+        for (j, y) in b.windows(2).enumerate() {
+            let (p, q, r, s) = (x[0], x[1], y[0], y[1]);
+            let (d1, d2) = (cross(sub(q, p), sub(r, p)), cross(sub(q, p), sub(s, p)));
+            let (d3, d4) = (cross(sub(s, r), sub(p, r)), cross(sub(s, r), sub(q, r)));
+            if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+                let (e, f) = (sub(q, p), sub(s, r));
+                let k = cross(e, f);
+                let t = cross(sub(r, p), f) / k;
+                let u = cross(sub(r, p), e) / k;
+                found.push((cum_a[i] + t * dist(p, q), cum_b[j] + u * dist(r, s)));
+            }
+        }
+    }
+    found
+}
+
+/// The bearing (degrees, clockwise from north, as `dir` reads it) of the way from `p` to `q`.
+pub fn bearing_of(p: P, q: P) -> f64 {
+    (q.0 - p.0).atan2(-(q.1 - p.1)).to_degrees().rem_euclid(360.0)
 }
 
 /// Samples a quadratic Bezier.
