@@ -137,7 +137,7 @@ impl Way<'_> {
     fn cycleway(&self, side: Side) -> Option<Cycleway> {
         // a list of the lanes says where the bikes go
         let rest = if self.traffic_on(side) == Direction::Forward { ":forward" } else { ":backward" };
-        if ["bicycle", "cycleway"].iter().any(|key| self.get(&format!("{key}:lanes")).or_else(|| self.get(&format!("{key}:lanes{rest}"))).is_some()) {
+        if ["bicycle", "cycleway"].iter().any(|key| self.joined(&[key, ":lanes"]).or_else(|| self.joined(&[key, ":lanes", rest])).is_some()) {
             return None;
         }
         let own = self.own_side("cycleway", side, "");
