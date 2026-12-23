@@ -74,6 +74,8 @@ pub struct ProjectsVm {
     version: ArcRwSignal<u32>,
     /// The key of the message saying why the last create was refused.
     create_error: ArcRwSignal<Option<&'static str>>,
+    /// The project whose current streets were last refused and why (a message's key), until the next command.
+    use_refused: ArcRwSignal<Option<(String, &'static str)>>,
     renaming: ArcRwSignal<Option<String>>,
     rename_error: ArcRwSignal<Option<&'static str>>,
     deleting: ArcRwSignal<Option<String>>,
@@ -132,6 +134,7 @@ impl ProjectsVm {
             store,
             version: ArcRwSignal::new(0),
             create_error: ArcRwSignal::new(None),
+            use_refused: ArcRwSignal::new(None),
             renaming: ArcRwSignal::new(None),
             rename_error: ArcRwSignal::new(None),
             deleting: ArcRwSignal::new(None),
@@ -262,6 +265,9 @@ impl ProjectsVm {
     fn acted(&self) {
         if self.missing.get_untracked() {
             self.missing.set(false);
+        }
+        if self.use_refused.with_untracked(Option::is_some) {
+            self.use_refused.set(None);
         }
     }
 
@@ -416,9 +422,17 @@ impl ProjectsVm {
                 self.refresh();
                 self.ask_focus(Focus::NameLink(id.to_string()));
             }
-            Some(Err(refused)) => self.refuse(refused_key(refused)),
+            Some(Err(refused)) => {
+                self.use_refused.set(Some((id.to_string(), refused_key(refused))));
+                self.refuse(refused_key(refused));
+            }
             None => {}
         }
+    }
+
+    /// Why the current streets of project `id` were refused, shown in its row; tracked.
+    pub fn use_error(&self, id: &str) -> Option<String> {
+        self.use_refused.get().filter(|(refused, _)| refused == id).map(|(_, key)| self.word(key))
     }
 
     // ---- rename ----

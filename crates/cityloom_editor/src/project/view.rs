@@ -150,10 +150,14 @@ fn streets_view(vm: Vm, id: String) -> impl IntoView {
             {move || (streets.get() == Streets::Getting).then(|| word(vm, "project-streets-getting"))}
         </p>
         {move || match streets.get() {
-            Streets::Failed { why, next } => Some(view! {
-                <p class="project-error">{why}</p>
-                {streets_offer(vm, &id, &next)}
-            }),
+            Streets::Failed { why, next } => {
+                let refused = id.clone();
+                Some(view! {
+                    <p class="project-error">{why}</p>
+                    {move || vm.with_value(|v| v.use_error(&refused)).map(|why| view! { <p class="project-error">{why}</p> })}
+                    {streets_offer(vm, &id, &next)}
+                })
+            }
             Streets::Getting | Streets::Settled => None,
         }}
     }

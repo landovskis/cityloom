@@ -2595,6 +2595,42 @@ pub(crate) mod page {
     }
 
     #[test]
+    fn current_streets_refused_is_said_in_the_row_until_the_next_command() {
+        for (locale, why) in [
+            (Locale::En, "The list of projects could not be changed on this device."),
+            (Locale::FrCa, "La liste des projets n’a pas pu être modifiée sur cet appareil."),
+        ] {
+            let h = home_over(locale, test_ports_full());
+            let id = h.make("Study", "rimou");
+            assert!(h.t.areas.answer(Err(AreaFailure::DataGone { current: "2026-10-01".into() })));
+            h.t.announcer.take();
+            h.t.storage.refuse(PROJECTS_KEY);
+            let said = format!(r#"<p class="project-error">{why}</p>"#);
+            h.vm.use_current(&id);
+            assert_eq!(h.t.announcer.take(), [why.to_string()]);
+            let out = markup(h.vm.clone());
+            let row = row_of(&out, &id);
+            assert!(row.contains(&said), "{row}");
+            assert_row_offers(row, &id, Some(("current", if locale == Locale::En { "Use the current streets" } else { "Utiliser les rues actuelles" })));
+
+            // The next command takes it away.
+            h.t.storage.refuse_nothing();
+            assert!(h.vm.rename(&id, "Other"));
+            let out = markup(h.vm.clone());
+            assert!(!out.contains(why), "{out}");
+            // And so does the current streets taken after all: a later failure does not bring it back.
+            h.t.storage.refuse(PROJECTS_KEY);
+            h.vm.use_current(&id);
+            h.t.storage.refuse_nothing();
+            h.vm.use_current(&id);
+            assert_eq!(h.vm.streets(&id), crate::project::vm::Streets::Getting);
+            assert!(h.t.areas.answer(Err(AreaFailure::DataGone { current: "2027-01-01".into() })));
+            let out = markup(h.vm.clone());
+            assert!(!out.contains(why), "{out}");
+        }
+    }
+
+    #[test]
     fn a_row_with_nothing_to_get_for_its_place_says_why_and_offers_nothing() {
         let (row, id) = failed_row(Locale::En, AreaFailure::NotCovered);
         assert!(row.contains(r#"<p class="project-error">"#), "{row}");
