@@ -38,6 +38,12 @@ fn speed() -> impl Strategy<Value = Speed> {
     prop_oneof![Just(Speed::Undecided), Just(Speed::NotSet), select(vec![30, 40, 50]).prop_map(Speed::Kmh)]
 }
 
+/// A class, and for a pedestrian street at times the one it had before.
+fn class() -> impl Strategy<Value = (StreetClass, Option<StreetClass>)> {
+    let before = select(vec![None, Some(StreetClass::Arterial), Some(StreetClass::Local)]);
+    (select(StreetClass::ALL.to_vec()), before).prop_map(|(class, before)| (class, before.filter(|_| class == StreetClass::Pedestrian)))
+}
+
 fn name() -> impl Strategy<Value = Option<String>> {
     option::of(select(vec!["Main".to_string(), "Rue de l’Église".to_string(), String::new()]))
 }
@@ -50,6 +56,11 @@ fn surface_and_direction(kind: usize) -> impl Strategy<Value = (usize, Option<us
         DirectionRule::Optional => option::of(0..DIRECTIONS.len()).boxed(),
     };
     (select(KINDS[kind].materials), direction)
+}
+
+/// A curb that `kind` may have, or none.
+fn curb(kind: usize) -> BoxedStrategy<Option<usize>> {
+    if KINDS[kind].has_curb { option::of(select(KINDS[kind].curbs)).boxed() } else { Just(None).boxed() }
 }
 
 /// Up to two windows that do not overlap, the later one past midnight at times.
@@ -86,11 +97,11 @@ fn source_of(piece: &Segment, side: RoadSide, way: i64) -> PieceSource {
 fn piece(sourced: bool) -> impl Strategy<Value = Segment> {
     let road_side = select(vec![RoadSide::Left, RoadSide::Middle, RoadSide::Right]);
     (0..KINDS.len(), any::<bool>())
-        .prop_flat_map(move |(kind, tram)| (Just((kind, tram)), surface_and_direction(kind), 1..80i32, windows(), road_side.clone(), 1..9i64))
-        .prop_map(move |((kind, tram), (material, direction), tenths, variants, road_side, way)| {
+        .prop_flat_map(move |(kind, tram)| (Just((kind, tram)), (surface_and_direction(kind), curb(kind)), 1..80i32, windows(), road_side.clone(), 1..9i64))
+        .prop_map(move |((kind, tram), ((material, direction), curb), tenths, variants, road_side, way)| {
             let bus = kind_index("bus").unwrap();
             let tram = tram && (kind == bus || variants.iter().any(|v| v.kind == bus));
-            let mut piece = Segment { material, direction, tram, variants, ..Segment::new(0, kind, tenths * 100) };
+            let mut piece = Segment { material, curb, direction, tram, variants, ..Segment::new(0, kind, tenths * 100) };
             piece.source = sourced.then(|| source_of(&piece, road_side, way));
             piece
         })
@@ -132,12 +143,13 @@ fn zoned(base: &[Segment], zones: Vec<(i32, Own, Option<String>, Speed)>) -> Vec
 
 type Along = (Vec<(Side, Use)>, Vec<(Side, StopKind, bool, Option<String>)>, Vec<(CalmingKind, Option<Side>)>, Vec<(GreenKind, i32)>);
 
-/// What stands along a street, in groups placed one after the other.
+/// What stands along a street, in groups placed one after the other. A chicane that starts on the right leaves its side
+/// out, as `Street::reversed` writes it.
 fn along() -> impl Strategy<Value = Along> {
     (
         vec((side(), select(Use::ALL.to_vec())), 0..4),
         vec((side(), select(StopKind::ALL.to_vec()), any::<bool>(), name()), 0..3),
-        vec((select(CalmingKind::ALL.to_vec()), option::of(side())), 0..3),
+        vec((select(CalmingKind::ALL.to_vec()), option::of(Just(Side::Left))), 0..3),
         vec((select(GreenKind::ALL.to_vec()), 0..=100i32), 0..4),
     )
 }
@@ -173,12 +185,12 @@ fn street() -> impl Strategy<Value = Street> {
         let own = prop_oneof![Just(Own::Base), Just(Own::SamePieces), section(sourced).prop_map(Own::Pieces)];
         let zones = vec((1..30i32, own, name(), speed()), 0..4);
         let ends = prop_oneof![Just(ZoneEnd::First), Just(ZoneEnd::Last)];
-        (section(sourced), zones, along(), (select(StreetClass::ALL.to_vec()), name(), side(), speed(), ends)).prop_map(
-            move |(segments, zones, along, (class, name, side, speed, from_end))| {
+        (section(sourced), zones, along(), (class(), name(), side(), speed(), ends)).prop_map(
+            move |(segments, zones, along, ((class, class_before), name, side, speed, from_end))| {
                 let zones = zoned(&segments, zones.into_iter().map(|(metres, own, name, speed)| (metres * 1_000, own, name, speed)).collect());
                 let mut street = Street {
                     class,
-                    class_before: None,
+                    class_before,
                     name,
                     row_mm: total(&segments),
                     side,
@@ -301,7 +313,15 @@ proptest! {
         let mut stops: Vec<_> = street.stops.iter().map(|s| Stop { side: across(s.side), ..s.clone() }).collect();
         stops.sort_by_key(|s| (s.side == Side::Right, s.from_mm));
         prop_assert_eq!(&back.stops, &stops);
-        prop_assert_eq!(&back.calming, &street.calming);
+        prop_assert_eq!(back.calming.len(), street.calming.len());
+        for (now, before) in back.calming.iter().zip(&street.calming) {
+            prop_assert_eq!((now.kind, now.from_mm, now.length_mm), (before.kind, before.from_mm, before.length_mm));
+            if before.kind == CalmingKind::Chicane {
+                prop_assert_eq!(now.first_side(), across(before.first_side()));
+            } else {
+                prop_assert_eq!(now.first, None);
+            }
+        }
         prop_assert_eq!(back.green.len(), street.green.len());
         for (now, before) in back.green.iter().zip(&street.green) {
             let width = street.section_total_at(before.centre_mm());
@@ -311,8 +331,39 @@ proptest! {
 
     #[test]
     fn a_piece_nobody_edited_is_still_as_read_however_its_street_is_turned(street in street()) {
-        for turned in [street.for_side(across(street.side)), street.reversed(), street.settled()] {
+        for turned in [street.for_side(across(street.side)), street.reversed()] {
+            let read = |s: &Street| s.sections().into_iter().flatten().filter(|p| p.source.is_some()).count();
+            prop_assert_eq!(read(&turned), read(&street));
             prop_assert!(turned.sections().into_iter().flatten().all(as_read), "{turned:?}");
+        }
+        prop_assert!(street.settled().sections().into_iter().flatten().all(as_read));
+    }
+
+    #[test]
+    fn settling_changes_nothing_a_street_has_along_its_length(street in street()) {
+        let settled = street.clone().settled();
+        prop_assert_eq!(settled.sections().len(), street.sections().len());
+        for (z, (now, before)) in settled.sections().into_iter().zip(street.sections()).enumerate() {
+            prop_assert!(same_pieces(now, before));
+            prop_assert_eq!(settled.zone_speed(z), street.zone_speed(z));
+        }
+        if street.zones.len() > 1 {
+            let kept = |s: &Street| s.zones.iter().map(|z| (z.from_mm, z.name.clone())).collect::<Vec<_>>();
+            prop_assert_eq!(kept(&settled), kept(&street));
+            prop_assert_eq!((settled.from_end, settled.length_mm), (street.from_end, street.length_mm));
+        }
+        prop_assert_eq!((settled.curb, settled.stops), (street.curb, street.stops));
+        prop_assert_eq!((settled.calming, settled.green), (street.calming, street.green));
+    }
+
+    #[test]
+    fn a_settled_street_is_pedestrian_only_without_a_motor_piece(street in street()) {
+        let settled = street.clone().settled();
+        prop_assert_eq!(settled.class == StreetClass::Pedestrian, !street.has_motor());
+        if street.has_motor() && street.class == StreetClass::Pedestrian {
+            prop_assert_eq!(settled.class, street.class_before.unwrap_or(StreetClass::Local));
+        } else if street.has_motor() {
+            prop_assert_eq!(settled.class, street.class);
         }
     }
 
