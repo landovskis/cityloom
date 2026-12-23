@@ -11,3 +11,9 @@ cityloom_library(
     crate_name = "cityloom_model",
     hub = "crates_web",
 )
+
+cityloom_library(
+    name = "server",
+    crate_name = "cityloom_model",
+    hub = "crates_server",
+)

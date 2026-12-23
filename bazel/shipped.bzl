@@ -16,10 +16,16 @@ def _member_manifest(text, no_default_features):
     header = ""
     emptied = False
     for line in text.split("\n"):
+        # An indented header would not be seen, and its table would be taken for part of the one above.
+        if line.lstrip().startswith("[") and not line.startswith("["):
+            fail("a table header is indented: " + line)
         if line.startswith("["):
             header = line.split("#")[0].strip()
         if _is_test_only(header):
             continue
+        # A form _is_test_only does not know would keep a dev-dependency, and its features, without a word.
+        if "dev-dependencies" in line.split("#")[0]:
+            fail("a kept line names dev-dependencies: " + line)
         if no_default_features and header == "[features]" and line.startswith("default ="):
             line = "default = []"
             emptied = True
@@ -44,7 +50,7 @@ def _pins(lock):
 def _shipped_workspace_impl(rctx):
     for member in rctx.attr.members:
         directory = "crates/" + member
-        manifest = rctx.read(rctx.attr.manifest.relative(":" + directory + "/Cargo.toml"))
+        manifest = rctx.read(rctx.attr.manifest.same_package_label(directory + "/Cargo.toml"))
         rctx.file(
             directory + "/Cargo.toml",
             _member_manifest(manifest, member in rctx.attr.no_default_features),

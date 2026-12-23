@@ -9,7 +9,8 @@ Exit 1 on a difference.
 
 `web` must match exactly, for wasm32. `server` is compared on this machine's triple, where one difference passes: Bazel
 compiles a crate once, while Cargo compiles a build-time copy apart, so Bazel may add a feature that Cargo gives that
-copy, and a crate nothing uses.
+copy, and a crate nothing uses, though not one that Cargo compiles for tests alone. (Such a crate is an optional
+dependency that only a weak feature, `dep?/serde`, names: Cargo lists it and does not compile it, crate_universe does.)
 
 Standard library only; scripts/include/tests/test_bazel.py tests it.
 """
@@ -25,8 +26,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# A crate is its name, as rustc has it, and its version. A crate of this repository has no version here: Bazel tells
-# rustc its Cargo package's values through a file, which wins over what the action's environment shows.
+# A crate is its package's name, with `_` for `-`, and its version. A crate of this repository has no version here:
+# Bazel tells rustc its Cargo package's values through a file, which wins over what the action's environment shows.
 Crates = dict[tuple[str, str], set[str]]
 
 WASM = "wasm32-unknown-unknown"
@@ -54,11 +55,22 @@ def for_the_build(argument: str) -> bool:
     return "-exec" in path[1]
 
 
-def compiled(aquery: dict, triple: str) -> Crates:
-    """The crates `bazel aquery --output=jsonproto` shows compiled for `triple`, with their features. A compile for the
-    build itself (a build script, a macro) is in an `-exec` configuration and is not one of them."""
+def package_name(label: str, version: str) -> str:
+    """The package of a third-party crate, from its repository's name (`...__<package>-<version>//:<library>`). What
+    an action tells rustc is the library's name, which a package may choose freely (md-5's is md5)."""
+    repository = label.split("//")[0]
+    suffix = "-" + version.replace("+", "-")  # as the repository's name writes it
+    if "__" not in repository or not repository.endswith(suffix):
+        raise ValueError(f"cannot tell which package of version {version} this is: {label}")
+    return repository.rsplit("__", 1)[1].removesuffix(suffix).replace("-", "_")
+
+
+def compiled(aquery: dict, triple: str) -> tuple[Crates, list[str]]:
+    """The crates `bazel aquery --output=jsonproto` shows compiled for `triple`, with their features, and a problem for
+    each that is compiled with more than one set of them: joined, the sets could match Cargo's where neither does. A
+    compile for the build itself (a build script, a macro) is in an `-exec` configuration and is not one of them."""
     labels = {t["id"]: t["label"] for t in aquery.get("targets", [])}
-    crates: Crates = {}
+    compiles: dict[tuple[str, str], list[set[str]]] = {}
     for action in aquery.get("actions", []):
         arguments = action.get("arguments", [])
         if not any(a.startswith("--target") and triple in a for a in arguments):
@@ -66,10 +78,22 @@ def compiled(aquery: dict, triple: str) -> Crates:
         if any(a.startswith("--out-dir=") and for_the_build(a) for a in arguments):
             continue
         environment = {e["key"]: e.get("value", "") for e in action.get("environmentVariables", [])}
-        ours = labels[action["targetId"]].startswith("//")
-        key = (environment["CARGO_CRATE_NAME"], "" if ours else environment["CARGO_PKG_VERSION"])
-        crates.setdefault(key, set()).update(m.group(1) for a in arguments if (m := FEATURE.fullmatch(a)))
-    return crates
+        label = labels[action["targetId"]]
+        if label.startswith("//"):
+            key = (environment["CARGO_CRATE_NAME"], "")
+        else:
+            version = environment["CARGO_PKG_VERSION"]
+            key = (package_name(label, version), version)
+        features = {m.group(1) for a in arguments if (m := FEATURE.fullmatch(a))}
+        if features not in compiles.setdefault(key, []):
+            compiles[key].append(features)
+    split = [
+        f"{named(key)}: Bazel compiles it more than once, with features "
+        + " and ".join(f"[{', '.join(sorted(features))}]" for features in sets)
+        for key, sets in sorted(compiles.items())
+        if len(sets) > 1
+    ]
+    return {key: set().union(*sets) for key, sets in compiles.items()}, split
 
 
 def resolved(tree: str) -> Crates:
@@ -101,9 +125,12 @@ def allowances(bazel: Crates, cargo: Crates) -> list[str]:
     return found
 
 
-def problems(bazel: Crates, cargo: Crates, build_copies: Crates | None = None) -> list[str]:
+def problems(
+    bazel: Crates, cargo: Crates, build_copies: Crates | None = None, with_tests: Crates | None = None
+) -> list[str]:
     """What makes Bazel's build differ from Cargo's; none when they agree. With `build_copies`, the features Cargo gives
-    the copies it compiles for the build itself, Bazel may add those, and crates of its own."""
+    the copies it compiles for the build itself, Bazel may add those, and crates of its own. `with_tests` is that and
+    what Cargo compiles for tests: a crate Bazel takes from there alone is a test's dependency in what ships."""
     if not cargo:
         return ["nothing was compared"]
     found = []
@@ -113,6 +140,8 @@ def problems(bazel: Crates, cargo: Crates, build_copies: Crates | None = None) -
         elif key not in cargo:
             if build_copies is None:
                 found.append(f"{named(key)}: only Bazel compiles it")
+            elif key in (with_tests or {}) and key not in build_copies:
+                found.append(f"{named(key)}: only Bazel compiles it, and Cargo uses it for tests alone")
         else:
             extra = bazel[key] - cargo[key] - (build_copies or {}).get(key, set())
             if extra:
@@ -146,10 +175,11 @@ def main() -> int:
     triple = WASM if side == "web" else host_triple()
     platform = [f"--platforms={shipped['platform']}"] if shipped["platform"] else []
     query = f'mnemonic("Rustc", deps({" + ".join(shipped["targets"])}))'
-    bazel = compiled(json.loads(output("bazel", "aquery", *platform, "--output=jsonproto", query)), triple)
+    bazel, split = compiled(json.loads(output("bazel", "aquery", *platform, "--output=jsonproto", query)), triple)
     cargo = cargo_tree(triple, "normal,no-proc-macro", shipped["packages"])
     build_copies = None if side == "web" else cargo_tree(triple, "normal,build", shipped["packages"])
-    found = problems(bazel, cargo, build_copies)
+    with_tests = None if side == "web" else cargo_tree(triple, "normal,build,dev", shipped["packages"])
+    found = split + problems(bazel, cargo, build_copies, with_tests)
     if found:
         print("\n".join(found))
         return 1

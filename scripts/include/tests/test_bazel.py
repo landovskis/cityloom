@@ -5,8 +5,12 @@ What has to be written down twice is held to agree here.
 
 from __future__ import annotations
 
+import ast
+import os
 import re
+import subprocess
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -16,9 +20,34 @@ sys.path.insert(0, str(ROOT / "scripts" / "bazel"))
 
 import feature_parity as parity  # noqa: E402
 
+def bzl(path: str) -> dict:
+    """What a .bzl file defines. Its Starlark is also Python, once the names Bazel provides are stubbed."""
+
+    def fail(message: str) -> None:
+        raise ValueError(message)
+
+    class Attr:
+        def __getattr__(self, name: str):
+            return lambda **kwargs: None
+
+    names: dict = {"fail": fail, "repository_rule": lambda **kwargs: None, "attr": Attr()}
+    exec((ROOT / path).read_text(encoding="utf-8"), names)
+    return names
+
+
+def module_calls(name: str) -> list[dict]:
+    """The keyword arguments of each call of `name` in MODULE.bazel, those that are plain values."""
+    found = []
+    for node in ast.walk(ast.parse((ROOT / "MODULE.bazel").read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == name:
+            found.append({k.arg: ast.literal_eval(k.value) for k in node.keywords if k.arg})
+    return found
+
+
 CARGO = {("serde", "1.0.229"): {"std"}}
 SERDE_TARGET = {"id": 1, "label": "@@rules_rust++crate+crates_web__serde-1.0.229//:serde"}
 MODEL_TARGET = {"id": 2, "label": "//crates/cityloom_model:web"}
+EXECUTOR_TARGET = {"id": 3, "label": "@@rules_rust++crate+crates_web__futures-executor-0.3.34//:futures_executor"}
 
 
 class Hubs(unittest.TestCase):
@@ -29,6 +58,91 @@ class Hubs(unittest.TestCase):
             sorted(path.relative_to(ROOT).as_posix() for path in ROOT.glob("crates/*/Cargo.toml")),
             "a manifest missing from `manifests` of the hub `crates` can change without Bazel noticing",
         )
+
+    def test_a_shipped_hub_reads_the_manifests_of_its_workspaces_members(self) -> None:
+        workspaces = {w["name"]: w["members"] for w in module_calls("shipped_workspace")}
+        hubs = {}
+        for hub in module_calls("crate.from_cargo"):
+            if workspace := re.fullmatch(r"@(\w+)//:Cargo.lock", hub["cargo_lockfile"]):
+                hubs[workspace[1]] = hub["manifests"]
+        self.assertEqual(sorted(hubs), sorted(workspaces), "every shipped workspace feeds one hub")
+        self.assertTrue(hubs)
+        for workspace, manifests in hubs.items():
+            with self.subTest(workspace=workspace):
+                expected = [f"@{workspace}//:crates/{member}/Cargo.toml" for member in workspaces[workspace]]
+                self.assertEqual(sorted(manifests), sorted([f"@{workspace}//:Cargo.toml", *expected]))
+
+
+class ShippedManifests(unittest.TestCase):
+    def cut(self, manifest: str) -> str:
+        return bzl("bazel/shipped.bzl")["_member_manifest"](manifest, False)
+
+    def test_dev_dependencies_and_test_targets_are_left_out(self) -> None:
+        manifest = "[dependencies]\nserde = \"1\"\n[dev-dependencies]\ntempfile = \"3\"\n[[test]]\nname = \"a\""
+        self.assertEqual(self.cut(manifest), "[dependencies]\nserde = \"1\"")
+
+    def test_a_comment_may_name_dev_dependencies(self) -> None:
+        manifest = "# no dev-dependencies\n[dependencies] # nor dev-dependencies here"
+        self.assertEqual(self.cut(manifest), manifest)
+
+    def test_dev_dependencies_written_so_that_they_would_stay_fail(self) -> None:
+        for manifest in [
+            'dev-dependencies.tempfile = "3"',
+            '[ dev-dependencies ]\ntempfile = "3"',
+            'dev-dependencies = { tempfile = "3" }',
+        ]:
+            with self.subTest(manifest=manifest), self.assertRaisesRegex(ValueError, "dev-dependencies"):
+                self.cut(manifest)
+
+    def test_an_indented_table_header_fails(self) -> None:
+        for manifest in ['  [dev-dependencies]\ntempfile = "3"', '[[test]]\nname = "a"\n\t[dependencies]']:
+            with self.subTest(manifest=manifest), self.assertRaisesRegex(ValueError, "indented"):
+                self.cut(manifest)
+
+
+class DesignSystemStyles(unittest.TestCase):
+    """The patch of bazel/design_system.bzl, run on a small repository in place of the design system's."""
+
+    def patch(self, sources: dict[str, str]) -> tuple[subprocess.CompletedProcess, Path]:
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        remote, crate = Path(temporary.name, "remote"), Path(temporary.name, "crate")
+        (remote / "styles").mkdir(parents=True)
+        (remote / "styles" / "base.css").write_text("a {}\n")
+        for name, text in sources.items():
+            (crate / name).parent.mkdir(parents=True, exist_ok=True)
+            (crate / name).write_text(text)
+
+        # Without the caller's git configuration, which may sign commits or run hooks.
+        environment = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
+
+        def git(*arguments: str) -> str:
+            identity = ["-c", "user.name=test", "-c", "user.email=test@example.invalid"]
+            command = ["git", "-C", str(remote), *identity, *arguments]
+            return subprocess.run(command, env=environment, check=True, capture_output=True, text=True).stdout.strip()
+
+        git("init", "--quiet")
+        git("add", "styles")
+        git("commit", "--quiet", "-m", "styles")
+        script = bzl("bazel/design_system.bzl")["_SCRIPT"].format(remote=remote, commit=git("rev-parse", "HEAD"))
+        ran = subprocess.run(["sh", "-s"], input=script, cwd=crate, env=environment, capture_output=True, text=True)
+        return ran, crate
+
+    def test_the_includes_are_pointed_at_the_fetched_styles(self) -> None:
+        ran, crate = self.patch({"src/lib.rs": 'include_str!("../../../styles/base.css");\n'})
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual((crate / "src/lib.rs").read_text(), 'include_str!("../styles/base.css");\n')
+        self.assertEqual((crate / "styles/base.css").read_text(), "a {}\n")
+
+    def test_an_include_the_rewrite_leaves_behind_fails(self) -> None:
+        for source in [
+            {"src/lib.rs": "mod theme;\n", "src/theme/mod.rs": 'include_str!("../../../../styles/base.css");\n'},
+            {"src/lib.rs": 'include_str!(concat!("../../", "../../styles/base.css"));\n'},
+        ]:
+            with self.subTest(source=source):
+                ran, _ = self.patch(source)
+                self.assertNotEqual(ran.returncode, 0)
+                self.assertIn("still includes ../../styles/", ran.stderr)
 
 
 def rustc(
@@ -66,10 +180,15 @@ class Versions(unittest.TestCase):
 
 
 class Compiled(unittest.TestCase):
+    def split_and_compiled(self, *actions: dict) -> tuple[list, dict]:
+        aquery = {"targets": [SERDE_TARGET, MODEL_TARGET, EXECUTOR_TARGET], "actions": list(actions)}
+        found, split = parity.compiled(aquery, "wasm32-unknown-unknown")
+        return split, found
+
     def compiled(self, *actions: dict) -> dict:
-        return parity.compiled(
-            {"targets": [SERDE_TARGET, MODEL_TARGET], "actions": list(actions)}, "wasm32-unknown-unknown"
-        )
+        split, found = self.split_and_compiled(*actions)
+        self.assertEqual(split, [])
+        return found
 
     def test_the_name_version_and_features_of_a_compile(self) -> None:
         found = self.compiled(rustc(1, "serde", "1.0.229", "std", "derive"))
@@ -78,12 +197,38 @@ class Compiled(unittest.TestCase):
     def test_a_crate_without_features_is_still_listed(self) -> None:
         self.assertEqual(self.compiled(rustc(1, "serde", "1.0.229")), {("serde", "1.0.229"): set()})
 
-    def test_two_compiles_of_one_crate_join_their_features(self) -> None:
-        found = self.compiled(rustc(1, "serde", "1.0.229", "std"), rustc(1, "serde", "1.0.229", "rc"))
-        self.assertEqual(found, {("serde", "1.0.229"): {"std", "rc"}})
+    def test_two_compiles_of_one_crate_with_different_features_are_a_problem(self) -> None:
+        split, _ = self.split_and_compiled(
+            rustc(1, "serde", "1.0.229", "std"),
+            rustc(1, "serde", "1.0.229", "rc", "std"),
+            rustc(1, "serde", "1.0.229", "std"),
+        )
+        self.assertEqual(split, ["serde 1.0.229: Bazel compiles it more than once, with features [std] and [rc, std]"])
+
+    def test_two_compiles_of_one_crate_with_the_same_features_are_no_problem(self) -> None:
+        found = self.compiled(rustc(1, "serde", "1.0.229", "std"), rustc(1, "serde", "1.0.229", "std"))
+        self.assertEqual(found, {("serde", "1.0.229"): {"std"}})
 
     def test_a_crate_of_this_repository_has_no_version(self) -> None:
         self.assertEqual(self.compiled(rustc(2, "cityloom_model", "0.0.0")), {("cityloom_model", ""): set()})
+
+    def test_a_crate_is_named_by_its_package_as_cargo_names_it_not_by_its_library(self) -> None:
+        for repository, library, version, package in [
+            ("md-5-0.11.0", "md5", "0.11.0", "md_5"),
+            ("rustls-webpki-0.103.16", "webpki", "0.103.16", "rustls_webpki"),
+            # A repository's name cannot hold the `+` of a version.
+            ("wasi-0.14.7-wasi-0.2.4", "wasi", "0.14.7+wasi-0.2.4", "wasi"),
+        ]:
+            with self.subTest(repository=repository):
+                target = {"id": 1, "label": f"@@rules_rust++crate+crates_server__{repository}//:{library}"}
+                aquery = {"targets": [target], "actions": [rustc(1, library, version)]}
+                found, _ = parity.compiled(aquery, "wasm32-unknown-unknown")
+                self.assertEqual(found, {(package, version): set()})
+
+    def test_a_crate_whose_package_cannot_be_told_stops_the_check(self) -> None:
+        aquery = {"targets": [SERDE_TARGET], "actions": [rustc(1, "serde", "2.0.0")]}
+        with self.assertRaisesRegex(ValueError, "serde-1.0.229"):
+            parity.compiled(aquery, "wasm32-unknown-unknown")
 
     def test_a_compile_for_another_triple_is_left_out(self) -> None:
         self.assertEqual(self.compiled(rustc(1, "serde", "1.0.229", triple="aarch64-apple-darwin")), {})
@@ -92,7 +237,7 @@ class Compiled(unittest.TestCase):
         self.assertEqual(self.compiled(rustc(1, "serde", "1.0.229", out="darwin-opt-exec")), {})
 
     def test_a_crate_whose_own_folder_has_exec_in_its_name_is_not_the_builds(self) -> None:
-        found = self.compiled(rustc(1, "futures_executor", "0.3.34", out="darwin_arm64-fastbuild"))
+        found = self.compiled(rustc(3, "futures_executor", "0.3.34", out="darwin_arm64-fastbuild"))
         self.assertEqual(list(found), [("futures_executor", "0.3.34")])
 
 
@@ -149,6 +294,15 @@ class Problems(unittest.TestCase):
         self.assertEqual(
             parity.allowances(bazel, CARGO),
             ["libc 0.2.0: only Bazel compiles it", "serde 1.0.229: Bazel adds rc"],
+        )
+
+    def test_a_crate_only_bazel_compiles_is_a_problem_when_cargo_has_it_for_tests_alone(self) -> None:
+        bazel = {**CARGO, ("tempfile", "3.27.0"): set(), ("libc", "0.2.0"): set(), ("rstar", "0.8.0"): set()}
+        build = {**CARGO, ("libc", "0.2.0"): set()}
+        with_tests = {**build, ("tempfile", "3.27.0"): set()}
+        self.assertEqual(
+            parity.problems(bazel, CARGO, build, with_tests),
+            ["tempfile 3.27.0: only Bazel compiles it, and Cargo uses it for tests alone"],
         )
 
     def test_no_crates_at_all_is_a_problem(self) -> None:

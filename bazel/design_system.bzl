@@ -28,6 +28,11 @@ for file in src/*.rs; do
     sed 's#"\\.\\./\\.\\./\\.\\./styles/#"../styles/#g' "$file" > "$file.patched"
     mv "$file.patched" "$file"
 done
+# An include the rewrite does not know would only fail later, as a file the compiler cannot find.
+if grep -rnF '../../styles/' src >&2; then
+    echo "design_system.bzl: src/ still includes ../../styles/ after the rewrite (the lines above)" >&2
+    exit 1
+fi
 """
 
 def _design_system_styles_impl(rctx):

@@ -1,0 +1,50 @@
+load("//bazel:crate.bzl", "cityloom_binary", "cityloom_library")
+
+# What `sqlx::migrate!` reads while the library compiles. build.rs only tells Cargo to watch the folder.
+_MIGRATIONS = glob(["migrations/**"])
+
+# With the fake sign-in provider, for tests. `jsonwebtoken` is what the feature turns on, which the hub does not list
+# for a build without it.
+cityloom_library(
+    name = "lib",
+    compile_data = _MIGRATIONS,
+    crate_features = ["test-provider"],
+    crate_name = "cityloom_server",
+    hub = "crates",
+    deps = [
+        "//crates/citymodel_builder:lib",
+        "//crates/cityloom_model:lib",
+        "@crates//:jsonwebtoken",
+    ],
+)
+
+# The one that is deployed: no fake provider.
+cityloom_library(
+    name = "server",
+    compile_data = _MIGRATIONS,
+    crate_name = "cityloom_server",
+    hub = "crates_server",
+    deps = [
+        "//crates/citymodel_builder:server",
+        "//crates/cityloom_model:server",
+    ],
+)
+
+cityloom_binary(
+    name = "cityloom_server",
+    crate_features = ["test-provider"],
+    crate_name = "cityloom_server",
+    hub = "crates",
+    deps = [
+        ":lib",
+    ],
+)
+
+cityloom_binary(
+    name = "cityloom_server_release",
+    crate_name = "cityloom_server",
+    hub = "crates_server",
+    deps = [
+        ":server",
+    ],
+)

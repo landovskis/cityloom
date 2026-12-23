@@ -47,6 +47,19 @@ shipped_workspace(
     ],
 )
 
+shipped_workspace(
+    name = "server_workspace",
+    lockfile = "//:Cargo.lock",
+    manifest = "//:Cargo.toml",
+    members = [
+        "citymodel_builder",
+        "cityloom_model",
+        "cityloom_server",
+    ],
+    # The server takes the importer's library alone, without the command line's crates.
+    no_default_features = ["citymodel_builder"],
+)
+
 crate = use_extension("@rules_rust//crate_universe:extensions.bzl", "crate")
 
 # Cargo.lock stays Cargo's to write: crate_universe only reads it.
@@ -87,6 +100,30 @@ crate.from_cargo(
         "x86_64-unknown-linux-gnu",
         "wasm32-unknown-unknown",
     ],
+)
+
+crate.from_cargo(
+    name = "crates_server",
+    cargo_lockfile = "@server_workspace//:Cargo.lock",
+    manifests = [
+        "@server_workspace//:Cargo.toml",
+        "@server_workspace//:crates/citymodel_builder/Cargo.toml",
+        "@server_workspace//:crates/cityloom_model/Cargo.toml",
+        "@server_workspace//:crates/cityloom_server/Cargo.toml",
+    ],
+    skip_cargo_lockfile_overwrite = True,
+    supported_platform_triples = [
+        "aarch64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-unknown-linux-musl",
+    ],
+)
+
+# rules_rust has no platform that tells musl from glibc, so this hub's targets are chosen by the settings of
+# bazel/triples.
+crate.render_config(
+    platforms_template = "@@//bazel/triples:{triple}",
+    repositories = ["crates_server"],
 )
 
 # The host tests build Leptos as CI does (RUSTFLAGS has --cfg erase_components there). These three read it.
@@ -132,4 +169,4 @@ design_system_styles(
     ]
 ]
 
-use_repo(crate, "crates", "crates_web")
+use_repo(crate, "crates", "crates_server", "crates_web")
