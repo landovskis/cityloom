@@ -114,8 +114,8 @@ impl CurbRefusal {
 pub trait StripCell {
     /// An index into the street's list (`curb`, `stops`) for a cell that is one, `None` for a gap.
     fn instance(&self) -> Option<usize>;
-    fn from_mm(&self) -> i32;
-    fn to_mm(&self) -> i32;
+    fn start_mm(&self) -> i32;
+    fn end_mm(&self) -> i32;
     /// What the cell says: its name, or "Free" for a gap.
     fn label(&self) -> &Said;
     /// It breaks no check (a gap always passes).
@@ -159,10 +159,10 @@ impl StripCell for CurbCell {
     fn instance(&self) -> Option<usize> {
         self.instance
     }
-    fn from_mm(&self) -> i32 {
+    fn start_mm(&self) -> i32 {
         self.from_mm
     }
-    fn to_mm(&self) -> i32 {
+    fn end_mm(&self) -> i32 {
         self.to_mm
     }
     fn label(&self) -> &Said {
