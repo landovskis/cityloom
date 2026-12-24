@@ -11,9 +11,12 @@ use proptest::prelude::*;
 use proptest::sample::select;
 use proptest::test_runner::RngSeed;
 
-use super::*;
-use crate::catalogue::{DirectionRule, kind_index};
-use crate::{BufferType, Direction, LaneKind, WayRef};
+use super::{
+    Calming, CalmingKind, Green, GreenKind, Instance, PieceSource, ReadLane, ReadWay, RoadSide, Segment, Speed, Stop, StopKind, Street, TreeSize, Use, Variant, Zone, ZoneEnd,
+    same_pieces, total,
+};
+use crate::catalogue::{DIRECTIONS, DirectionRule, KINDS, Side, StreetClass, kind_index};
+use crate::{BufferType, Direction, LaneKind, SourceRef, WayRef};
 
 /// How many streets each rule is tried on, and the seed they are made from, unless the environment names others.
 const CASES: u32 = 256;
