@@ -59,11 +59,14 @@ Who uses what the steps make:
 
 - The editor reads the tiles from `/data/metro/`, or `/data/metro-<id>/` for another city than Montréal (see [A page opening](#a-page-opening)).
 - The `deploy-build` job of `.github/workflows/postsubmit.yml` runs on a push to main once every check passed. It keeps
-  each city's tiles in a cache of their own, whose key hashes the city's config (`cities/montreal.toml`) and the sources
-  that make the tiles. For the cities whose cache misses, it installs osmium-tool and runs `just prepare <id>`, one city
-  after another. It keeps Quebec's places and cuts, `data/quebec`, in a cache of their own too, whose key hashes what
-  decides them; on a miss it runs `just places quebec` before the cities, so that Montréal and Quebec share one
-  download. It then runs `scripts/deploy-build.sh` and passes what that stages,
+  each city's tiles, and Quebec's places and cuts (`data/quebec`), as workflow artifacts, not in the Actions cache, which
+  the Rust caches fill. An artifact's name hashes what the data is made from: for tiles, the city's config
+  (`cities/montreal.toml`) and the sources that make the tiles. `scripts/ci/city_data.py` restores the newest artifact of
+  that name that a run on main uploaded. For the cities that have none, the job installs osmium-tool and runs
+  `just prepare <id>`, one city after another; without the places, it runs `just places quebec` before the cities, so
+  that Montréal and Quebec share one download. It tries each of the two again when it fails. It then uploads all of the
+  data again, so none expires while deploys go on: it takes
+  90 days without a deploy to lose it. It then runs `scripts/deploy-build.sh` and passes what that stages,
   `web/` with the tiles in it and not the archive, and the places, to the `deploy` job. That job publishes each city's
   tiles as a public
   container image with `scripts/deploy-tiles.sh`, and uploads the rest with `scripts/deploy-upload.sh`.

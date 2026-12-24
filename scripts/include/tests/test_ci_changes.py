@@ -1162,8 +1162,8 @@ class Pipelines(unittest.TestCase):
         self.assertNotIn("RAILWAY", given[0])
 
     def places_key(self) -> list[str]:
-        key = re.search(r"key: places-quebec-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
-        self.assertIsNotNone(key, "the places have no cache of their own")
+        key = re.search(r"NAME: places-quebec-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
+        self.assertIsNotNone(key, "the places are kept under no name of their own")
         return re.findall(r"'([^']*)'", key.group(1))
 
     def test_the_places_cache_key_hashes_what_decides_the_places(self):
@@ -1231,15 +1231,18 @@ class Pipelines(unittest.TestCase):
         source = "//! `crate::download` is not used.\n#[cfg(test)]\nmod tests {\n    use super::*;\n    use crate::download;\n}\n"
         self.assertEqual(unhashed([self.KNOWN + source]), [])
 
-    def test_the_places_are_cached_and_made_on_a_miss(self):
+    def test_the_places_are_kept_and_made_when_no_run_kept_them(self):
         steps = self.steps(self.jobs("postsubmit.yml")["deploy-build"])
-        cached = [s for s in steps if s.startswith("id: places-quebec\n")]
-        self.assertEqual(len(cached), 1)
-        self.assertIn("actions/cache@", cached[0])
-        self.assertRegex(cached[0], r"path: \|\n +data/quebec\n")
+        restored = [s for s in steps if s.startswith("id: places-quebec\n")]
+        self.assertEqual(len(restored), 1)
+        self.assertIn('run: scripts/ci/city_data.py "$NAME" data/quebec >> "$GITHUB_OUTPUT"', restored[0])
+        kept = [s for s in steps if "name: ${{ steps.places-quebec.outputs.name }}" in s]
+        self.assertEqual(len(kept), 1)
+        self.assertIn("actions/upload-artifact@", kept[0])
+        self.assertRegex(kept[0], r"path: data/quebec\n")
         made = [s for s in steps if "just places" in s]
         self.assertEqual(len(made), 1)
-        self.assertIn("PLACES: ${{ steps.places-quebec.outputs.cache-hit != 'true' && 'quebec' || '' }}", made[0])
+        self.assertIn("PLACES: ${{ steps.places-quebec.outputs.found != 'true' && 'quebec' || '' }}", made[0])
 
     def prepared(self, cities: str, places: str) -> list[str]:
         """What the step that prepares what was not cached does, run with stand-ins for what installs, makes and packs.
@@ -1397,7 +1400,7 @@ class Deploy(unittest.TestCase):
     def test_the_tile_cache_key_reads_only_inputs(self):
         # Every file the deploy job's tile cache hashes is a deploy input.
         workflow = (ROOT / ".github" / "workflows" / "postsubmit.yml").read_text(encoding="utf-8")
-        key = re.search(r"key: tiles-\$\{\{ hashFiles\(([^)]*)\)", workflow)
+        key = re.search(r"NAME: tiles-montreal-\$\{\{ hashFiles\(([^)]*)\)", workflow)
         self.assertIsNotNone(key)
         for pattern in [p for p in re.findall(r"'([^']*)'", key.group(1)) if not p.startswith("!")]:
             with self.subTest(pattern):
