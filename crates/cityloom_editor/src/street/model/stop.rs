@@ -284,8 +284,9 @@ pub(super) fn stand(segs: &[Segment], lane: usize, side: Side, kind: StopKind) -
     let p = platform(segs, lane, side, kind)?;
     // The widest, the first of equals: the shelter needs the room.
     let stand = p.pieces.iter().copied().fold(None, |best: Option<usize>, i| best.filter(|&b| segs[b].width_mm >= segs[i].width_mm).or(Some(i)));
-    let crossed =
-        toward_edge(segs, lane, side).iter().enumerate().filter(|(_, s)| KINDS[s.kind].id == "bike").map(|(k, _)| outward_index(lane, side, k)).collect();
+    // A curb stop with no sidewalk is not drawn, so it takes no posts away.
+    let bike = |(k, s): (usize, &&Segment)| (KINDS[s.kind].id == "bike").then(|| outward_index(lane, side, k));
+    let crossed = if stand.is_some() { toward_edge(segs, lane, side).iter().enumerate().filter_map(bike).collect() } else { Vec::new() };
     Some(Stand { raised: if kind == StopKind::Curb { Vec::new() } else { p.pieces }, stand, crossed })
 }
 

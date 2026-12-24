@@ -299,6 +299,10 @@ mod tests {
         let mut ids = vec![("sidewalk", 3000, None), ("travel", 3300, Some(1)), ("bus", 3300, Some(0))];
         ids.extend_from_slice(extra);
         ids.push(("sidewalk", 3000, None));
+        street_of(&ids)
+    }
+
+    fn street_of(ids: &[(&str, i32, Option<usize>)]) -> Street {
         let pieces: Vec<Piece> =
             ids.iter().map(|&(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() }).collect();
         Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces)
@@ -359,6 +363,32 @@ mod tests {
             e.add_stop(Side::Right, 10_000, 12_000, kind).unwrap();
             assert_eq!(e.view().stops_shown[0].crossed, crossed, "{kind:?} {extra:?}");
         }
+    }
+
+    #[test]
+    fn a_stop_on_the_left_names_the_left_s_bike_lanes_from_either_end() {
+        let bikes = [
+            ("sidewalk", 3000, None),
+            ("bike", 1800, Some(1)),
+            ("travel", 3300, Some(1)),
+            ("bus", 3300, Some(0)),
+            ("bike", 1800, Some(0)),
+            ("sidewalk", 3000, None),
+        ];
+        for end in [ZoneEnd::First, ZoneEnd::Last] {
+            let mut e = stop_editor(&street_of(&bikes), end);
+            e.add_stop(Side::Left, 10_000, 12_000, StopKind::Curb).unwrap();
+            assert_eq!(e.view().stops_shown[0].crossed, [1]);
+        }
+    }
+
+    #[test]
+    fn a_curb_stop_with_no_sidewalk_is_not_drawn_so_its_riders_cross_nothing() {
+        let mut e =
+            stop_editor(&street_of(&[("sidewalk", 3000, None), ("travel", 3300, Some(1)), ("bus", 3300, Some(0)), ("bike", 1800, Some(0))]), ZoneEnd::First);
+        e.add_stop(Side::Right, 10_000, 12_000, StopKind::Curb).unwrap();
+        let s = &e.view().stops_shown[0];
+        assert_eq!((s.raised.clone(), s.stand, s.crossed.clone()), (vec![], None, vec![]));
     }
 
     // ---- the green elements, mapped by the same stretch ----
