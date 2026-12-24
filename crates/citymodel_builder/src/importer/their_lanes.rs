@@ -119,6 +119,17 @@ fn piece_under<'a>(pieces: &BTreeMap<WayID, Vec<&'a OsmWay>>, road: &osm2streets
     pieces.iter().copied().min_by(|a, b| distance_to_line(middle, &a.pts).total_cmp(&distance_to_line(middle, &b.pts)))
 }
 
+/// The lanes of a way with these tags: by our rules, or osm2streets' where the way's own lists disagree, whatever they
+/// are, so that its edits are not lost. Widths to the tenth of a millimetre, as osm2streets keeps a length.
+#[cfg(test)]
+pub(super) fn lanes_of_way(tags: &Tags, config: &MapConfig) -> Vec<WayLane> {
+    if lists_disagree(tags.inner()) {
+        return get_lane_specs_ltr(tags, config).iter().map(ours_from).collect();
+    }
+    let rounded = |lane: WayLane| WayLane { width_m: geom::Distance::meters(lane.width_m).inner_meters(), ..lane };
+    lanes_of(tags.inner(), config.driving_side == DrivingSide::Left).into_iter().map(rounded).collect()
+}
+
 fn in_words(lanes: &[WayLane]) -> String {
     let widths: Vec<String> = lanes.iter().map(|l| format!("{}", l.width_m)).collect();
     format!("{} @{}", text(lanes), widths.join(","))

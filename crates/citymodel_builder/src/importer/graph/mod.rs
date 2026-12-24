@@ -1,6 +1,8 @@
 //! The streets as a graph: the roads the ways of OpenStreetMap are cut into, and the junctions they meet at.
 
+mod cut;
 mod placement;
+mod ways;
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -103,6 +105,9 @@ impl Road {
 fn width_of(lanes: &[WayLane]) -> Distance {
     lanes.iter().map(|lane| Distance::meters(lane.width_m)).sum()
 }
+
+#[cfg(test)]
+mod testing;
 
 #[cfg(test)]
 mod tests {
