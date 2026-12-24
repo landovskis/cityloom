@@ -9,8 +9,8 @@ project-create-name = Project name
 project-create-submit = Create project
 # The town or city a new project is made in, chosen from the list of places (#132).
 project-place = Town or city
-project-place-hint = A place in Quebec with named streets, or Toronto or Vancouver. It cannot be changed once the project is created.
-project-place-none = No place matches. CityLoom covers places in Quebec with named streets, and Toronto and Vancouver, each by the city's name only.
+project-place-hint = A place with named streets in a Canadian metropolitan area. It cannot be changed once the project is created.
+project-place-none = No place matches. CityLoom covers places with named streets in Canada's metropolitan areas, as Statistics Canada defines them.
 project-place-count = { $count ->
     [one] { $count } place matches, { $shown } shown
    *[other] { $count } places match, { $shown } shown
