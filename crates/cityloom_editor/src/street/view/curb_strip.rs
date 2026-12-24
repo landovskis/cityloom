@@ -74,16 +74,16 @@ pub fn drag_span<C: StripCell>(cells: &[C], cell: usize, strip_px: f64) -> Optio
         return None;
     }
     let low_mm = match cell.checked_sub(1).and_then(|p| cells.get(p)) {
-        Some(p) if p.instance().is_none() => p.from_mm(),
-        _ => c.from_mm(),
+        Some(p) if p.instance().is_none() => p.start_mm(),
+        _ => c.start_mm(),
     };
     let reach = match cells.get(cell + 1) {
-        Some(n) if n.instance().is_none() => n.to_mm(),
-        _ => c.to_mm(),
+        Some(n) if n.instance().is_none() => n.end_mm(),
+        _ => c.end_mm(),
     };
     // The highest start is the last multiple of the grid at which it still fits.
     let high_mm = (reach - length).div_euclid(SNAP_MM) * SNAP_MM;
-    Some(DragSpan { from_mm: c.from_mm(), mm_per_px: f64::from(street_mm) / strip_px, low_mm, high_mm: high_mm.max(c.from_mm()) })
+    Some(DragSpan { from_mm: c.start_mm(), mm_per_px: f64::from(street_mm) / strip_px, low_mm, high_mm: high_mm.max(c.start_mm()) })
 }
 
 /// Where the thing starts when the pointer is `dx_px` from where it was pressed: snapped, and kept within the span.
