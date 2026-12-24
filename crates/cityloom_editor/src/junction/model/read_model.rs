@@ -2590,7 +2590,7 @@ fn movement_path(bear_a: f64, pe: P, bear_b: f64, px: P, ring: Option<f64>, side
 /// left one for right-hand traffic, the right one for left-hand), as that is the one a driver bound there is in.
 fn serving_lane(a: &Arm, to: u32, right_hand: bool) -> Option<usize> {
     let mut serving = a.lanes.iter().enumerate().filter(|(_, l)| l.to.contains(&to)).map(|(k, _)| k);
-    if right_hand { serving.next() } else { serving.last() }
+    if right_hand { serving.next() } else { serving.next_back() }
 }
 
 /// The walk of the ring from the lane the entry feeds, or failing that a lane further in: on an egg or a knee a lone entry lane
