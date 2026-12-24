@@ -45,7 +45,7 @@ const USERS: [&str; 34] = [
     "tourist_bus",
     "trailer",
     "vehicle",
-    "ski",
+    "snowmobile",
 ];
 
 /// What a tag limits, each with a number.
@@ -221,9 +221,11 @@ fn conditions(value: &str) -> Option<String> {
 
 /// Whether one condition is of hours or days that are known. Words in quotes may follow them (`08:00-17:00 "school"`).
 fn is_read(part: &str) -> bool {
-    let hours = part.split('"').step_by(2).collect::<String>().replace("Off", "off");
-    let starts_in_quotes = part.split_once('@').is_some_and(|(_, when)| when.trim_start_matches([' ', '(']).starts_with('"'));
-    !starts_in_quotes && !part.contains(").") && is_condition(&hours)
+    let Some((_, when)) = part.split_once('@') else { return false };
+    let starts_in_quotes = when.trim_start_matches([' ', '(']).starts_with('"');
+    let is_closed = when.matches('(').count() == when.matches(')').count() && !when.contains(").");
+    let hours = part.split('"').step_by(2).collect::<String>().replace("Off", "off").replace(" AND ", " ");
+    !starts_in_quotes && is_closed && is_condition(&hours)
 }
 
 #[cfg(test)]
@@ -254,7 +256,11 @@ mod tests {
 
     #[test]
     fn who_may_use_a_street_is_said_unless_it_goes_without_saying() {
-        check(&STREET, false, &["access=private", "hgv=no", "bicycle=no", "foot=use_sidepath", "oneway:bicycle=no", "priority_road=yes"]);
+        check(
+            &STREET,
+            false,
+            &["access=private", "hgv=no", "bicycle=no", "foot=use_sidepath", "oneway:bicycle=no", "priority_road=yes", "snowmobile=designated"],
+        );
         check(&STREET, true, &["access=yes", "access=residents", "hgv=local", "oneway=no"]);
         check(&["highway=motorway"], true, &["foot=no", "bicycle=no", "horse=no", "hgv=designated"]);
         check(&["highway=motorway"], false, &["foot=yes", "hgv=no"]);
@@ -301,10 +307,12 @@ mod tests {
     #[test]
     fn a_condition_holds_at_times_that_are_known() {
         let speed = |when: &str| rules(&["sidewalk=no", &format!("maxspeed:conditional={when}")]).remove("maxspeed:conditional");
-        for unread in ["30", "30 @ (\"school days\" 07:00-22:00)", "30 @ \"school days\":0800-1700", "30 @ (sunrise-sunset)."] {
+        for unread in ["30", "30 @ (\"school days\" 07:00-22:00)", "30 @ \"school days\":0800-1700", "30 @ (sunrise-sunset).", "30 @ (07:00-17:00; Sa-Su off))"]
+        {
             assert_eq!(speed(unread), None, "{unread}");
         }
-        for read in ["30 @ (08:00-17:00 \"school days\")", "30 @ (Mo-Fr 08:00-17:00; PH Off; SH Off)", "30 @ dawn-dusk"] {
+        for read in ["30 @ (08:00-17:00 \"school days\")", "30 @ (Mo-Fr 08:00-17:00; PH Off; SH Off)", "30 @ dawn-dusk", "50 @ (Sep-Jun AND Mo-Fr 07:00-17:00)"]
+        {
             assert_eq!(speed(read).as_deref(), Some(read));
         }
         assert_eq!(speed("30 @ \"school days\":0800-1700; 30 @ dawn-dusk").as_deref(), Some("30 @ dawn-dusk"), "the part that is read");
