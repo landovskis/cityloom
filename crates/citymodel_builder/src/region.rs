@@ -160,7 +160,8 @@ pub fn run_job(p: &Progress, job: &PlacesJob) -> Result<(), StepError> {
         let partial = job.out.with_extension("partial");
         // what a stopped run left
         remove(&partial)?;
-        let list = places::make(&read(&roads)?, &read(&inside)?, &data, &job.grids, &partial).map_err(|e| StepError::new([e]))?;
+        let listed = places::make_part(&read(&roads)?, &read(&inside)?, "QC", &job.grids, &partial.join("cuts")).map_err(|e| StepError::new([e]))?;
+        let list = places::write_list(listed, &data, &partial).map_err(|e| StepError::new([e]))?;
         replace(&partial, &job.out)?;
         let cuts: BTreeSet<String> = list.places.iter().filter(|p| p.city.is_none()).filter_map(|p| Position::of(p.lat, p.lon)).map(|at| at.file()).collect();
         s.update(None, Some(&format!("{} places, {} cuts, data of {data}", thousands(list.places.len()), thousands(cuts.len()))), None);

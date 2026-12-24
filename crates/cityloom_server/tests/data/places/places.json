@@ -1,1 +1,1 @@
-{"data":"2026-04-23","places":[{"name":"Le Plateau-Mont-Royal","kind":"neighbourhood","lat":45.5258,"lon":-73.5982},{"name":"Westmount","names":["Ville de Westmount"],"kind":"town","lat":45.484,"lon":-73.5995,"near":"Montréal","city":"montreal"}]}
+{"data":"2026-04-23","places":[{"name":"Le Plateau-Mont-Royal","kind":"neighbourhood","lat":45.5258,"lon":-73.5982,"province":"QC"},{"name":"Westmount","names":["Ville de Westmount"],"kind":"town","lat":45.484,"lon":-73.5995,"near":"Montréal","city":"montreal","province":"QC"}]}

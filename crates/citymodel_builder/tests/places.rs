@@ -49,7 +49,8 @@ fn street(id: i64, lat: f64, lon: f64) -> String {
 }
 
 fn make(dir: &Path, roads: &str, settlements: &str, grids: &[(String, Grid)]) -> Places {
-    places::make(document(roads).as_bytes(), document(settlements).as_bytes(), DATE, grids, dir).unwrap()
+    let listed = places::make_part(document(roads).as_bytes(), document(settlements).as_bytes(), "QC", grids, &dir.join("cuts")).unwrap();
+    places::write_list(listed, DATE, dir).unwrap()
 }
 
 /// The files of `dir/cuts`, sorted.
@@ -133,7 +134,8 @@ fn a_cut_imports_to_the_network_its_source_does() {
     let dir = tempfile::tempdir().unwrap();
     let source = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/importer/data/plateau.osm")).unwrap();
     let settlements = place(1, "Plateau", "suburb", 45.5258, -73.5982);
-    places::make(&source, document(&settlements).as_bytes(), DATE, &[], dir.path()).unwrap();
+    let listed = places::make_part(&source, document(&settlements).as_bytes(), "QC", &[], &dir.path().join("cuts")).unwrap();
+    places::write_list(listed, DATE, dir.path()).unwrap();
 
     let (expected, _) = import_whole(&source).unwrap();
     let (got, _) = import_whole(&cut(dir.path(), "45.5258,-73.5982.osm.gz")).unwrap();
@@ -175,11 +177,11 @@ fn the_list_names_the_nearest_larger_town() {
     assert_eq!(got.data, DATE);
     assert_eq!(
         got.places[1],
-        Place { name: "Bourg".into(), kind: "town".into(), lat: 48.45, lon: -68.5, near: Some("Cité".into()), city: None, names: Vec::new() }
+        Place { name: "Bourg".into(), kind: "town".into(), lat: 48.45, lon: -68.5, near: Some("Cité".into()), city: None, names: Vec::new(), province: "QC".into() }
     );
     let written: Value = serde_json::from_slice(&fs::read(dir.path().join("places.json")).unwrap()).unwrap();
     assert_eq!(written["data"], DATE);
-    assert_eq!(written["places"][2], serde_json::json!({"name": "Cité", "kind": "city", "lat": 48.45, "lon": -68.6}), "what is not is left out");
+    assert_eq!(written["places"][2], serde_json::json!({"name": "Cité", "kind": "city", "lat": 48.45, "lon": -68.6, "province": "QC"}), "what is not is left out");
 }
 
 #[test]
@@ -314,11 +316,28 @@ fn half_is_the_editors() {
 }
 
 #[test]
+fn two_parts_make_one_list_each_place_with_its_province() {
+    let dir = tempfile::tempdir().unwrap();
+    let part = |id: i64, name: &str, lat: f64, province: &str| {
+        let (roads, settlements) = (document(&street(id, lat, 10.0)), document(&place(id + 100, name, "village", lat, 10.0)));
+        places::make_part(roads.as_bytes(), settlements.as_bytes(), province, &[], &dir.path().join("cuts")).unwrap()
+    };
+    let mut listed = part(1, "Ouest", 45.0, "ON");
+    listed.extend(part(2, "Est", 46.0, "QC"));
+    let list = places::write_list(listed, DATE, dir.path()).unwrap();
+
+    let found: Vec<_> = list.places.iter().map(|p| (p.name.as_str(), p.province.as_str())).collect();
+    assert_eq!(found, [("Est", "QC"), ("Ouest", "ON")]);
+    assert_eq!(cuts(dir.path()).len(), 2);
+    assert_eq!(list.data, DATE);
+}
+
+#[test]
 fn nothing_listed_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let settlements = document(&place(100, "Ville", "town", 48.45, -68.52));
     // a file cut short is read as far as it goes, which can be to nothing
-    let error = places::make(b"not a file of roads", settlements.as_bytes(), DATE, &[], dir.path()).unwrap_err();
+    let error = places::make_part(b"not a file of roads", settlements.as_bytes(), "QC", &[], &dir.path().join("cuts")).unwrap_err();
     assert_eq!(error, "no named place has a road near it");
     assert!(!dir.path().join("places.json").exists());
 }
@@ -470,7 +489,8 @@ fn an_osmium_that_cannot_tell_the_date_is_not_an_extract_without_one() {
 #[test]
 fn every_region_file_loads() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let files: Vec<_> = fs::read_dir(root.join("regions")).unwrap().map(|e| e.unwrap().path()).collect();
+    // beside the configs are the boundary files they name
+    let files: Vec<_> = fs::read_dir(root.join("regions")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
     assert!(!files.is_empty());
     for path in files {
         let id = path.file_stem().unwrap().to_str().unwrap();
