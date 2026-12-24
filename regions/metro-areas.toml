@@ -1,0 +1,53 @@
+# Canada's census metropolitan areas, whose named places a project can be made at: what `just places metro-areas`
+# reads, one province at a time.
+
+# The list's id: this file's name, and the folder of its places in data/.
+id = "metro-areas"
+# Beside this file: Statistics Canada's areas, made by scripts/metro-boundaries.py. Each is clipped out of its
+# province's extract; `pruid` is the province's Statistics Canada code.
+boundaries = "cma-2021.geojson"
+
+[[province]]
+code = "NL"
+pruid = "10"
+extract_url = "https://download.geofabrik.de/north-america/canada/newfoundland-and-labrador/newfoundland-and-labrador-latest.osm.pbf"
+
+[[province]]
+code = "NS"
+pruid = "12"
+extract_url = "https://download.geofabrik.de/north-america/canada/nova-scotia/nova-scotia-latest.osm.pbf"
+
+[[province]]
+code = "NB"
+pruid = "13"
+extract_url = "https://download.geofabrik.de/north-america/canada/new-brunswick/new-brunswick-latest.osm.pbf"
+
+[[province]]
+code = "QC"
+pruid = "24"
+extract_url = "https://download.geofabrik.de/north-america/canada/quebec/quebec-latest.osm.pbf"
+
+[[province]]
+code = "ON"
+pruid = "35"
+extract_url = "https://download.geofabrik.de/north-america/canada/ontario/ontario-latest.osm.pbf"
+
+[[province]]
+code = "MB"
+pruid = "46"
+extract_url = "https://download.geofabrik.de/north-america/canada/manitoba/manitoba-latest.osm.pbf"
+
+[[province]]
+code = "SK"
+pruid = "47"
+extract_url = "https://download.geofabrik.de/north-america/canada/saskatchewan/saskatchewan-latest.osm.pbf"
+
+[[province]]
+code = "AB"
+pruid = "48"
+extract_url = "https://download.geofabrik.de/north-america/canada/alberta/alberta-latest.osm.pbf"
+
+[[province]]
+code = "BC"
+pruid = "59"
+extract_url = "https://download.geofabrik.de/north-america/canada/british-columbia/british-columbia-latest.osm.pbf"

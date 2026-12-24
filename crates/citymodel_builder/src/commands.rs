@@ -41,12 +41,12 @@ pub enum Command {
     Places {
         /// The region: the name of its config, regions/<region>.toml.
         region: String,
-        /// The extract to read instead of the region's (data/<its file name>).
-        #[arg(long)]
-        extract: Option<PathBuf>,
-        /// Download a newer extract.
+        /// Download newer extracts.
         #[arg(long)]
         refresh: bool,
+        /// Delete each province's extract once it is read, but those a city is made from.
+        #[arg(long)]
+        discard_extracts: bool,
     },
     /// Keep a city's roads from its extract, import them and cut the network into its tiles.
     Tiles {
@@ -313,7 +313,7 @@ pub fn dispatch(cli: Cli) -> Result<(), i32> {
             result.map_err(|_| 1)
         }
         Command::Prepare { city, extract, refresh } => prepare::run(PrepareArgs { city, extract, refresh }),
-        Command::Places { region, extract, refresh } => region::run(&region, extract, refresh),
+        Command::Places { region, refresh, discard_extracts } => region::run(&region, refresh, discard_extracts),
         Command::Fixture { input, out } => fixture(&input, &out).map_err(|error| {
             eprintln!("{error}");
             1
