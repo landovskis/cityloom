@@ -1,0 +1,32 @@
+./scripts/build.sh
+    Finished `release` profile [optimized] target(s) in 0.53s
+node scripts/precompress.mjs web/pkg web/vendor
+web/pkg/cityloom_editor.js: 113616 B, br 14963 B, gzip 17898 B
+web/pkg/cityloom_editor_bg.wasm: 10490223 B, br 1782183 B, gzip 2770664 B
+web/pkg/cityloom_report_pdf.js: 8144 B, br 2062 B, gzip 2309 B
+web/pkg/cityloom_report_pdf_bg.wasm: 2377784 B, br 563615 B, gzip 772657 B
+web/vendor/maplibre-gl-shared.mjs: 0 B, br 1 B, gzip 20 B
+web/vendor/maplibre-gl-worker.mjs: 524310 B, br 124820 B, gzip 150768 B
+web/vendor/maplibre-gl.css: 71596 B, br 8326 B, gzip 10191 B
+web/vendor/maplibre-gl.mjs: 1124871 B, br 249555 B, gzip 302602 B
+14 compressed copies
+cargo build -p cityloom_server --features test-provider
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.62s
+./scripts/pin-server.sh
+
+Running 12 tests using 1 worker
+
+  ✓   1 [e2e] › tests/offline.spec.ts:179:1 › a presentation made ready runs with the network cut (4.1s)
+  ✓   2 [e2e] › tests/offline.spec.ts:193:1 › a kept page loads when the server answers with an error (2.2s)
+  ✓   3 [e2e] › tests/offline.spec.ts:208:1 › leaving with the network cut goes back where the presentation was opened from (2.5s)
+  ✓   4 [e2e] › tests/offline.spec.ts:227:1 › the editors are unchanged online (3.4s)
+  ✓   5 [e2e] › tests/offline.spec.ts:260:1 › a newer build leaves the kept one running with the network cut (5.1s)
+  ✓   6 [e2e] › tests/offline.spec.ts:285:1 › two tabs that keep at once leave a complete cache, though one of them fails (5.5s)
+  ✓   7 [e2e] › tests/offline.spec.ts:340:1 › keeping one project again after a new build keeps the other's tiles too (4.6s)
+  ✓   8 [e2e] › tests/offline.spec.ts:359:1 › an older copy stays where another project's tiles cannot be fetched (4.7s)
+  ✓   9 [e2e] › tests/offline.spec.ts:392:1 › a cache whose record cannot be read is passed over (2.1s)
+  ✓  10 [e2e] › tests/offline.spec.ts:406:1 › opening a ready presentation after a newer build keeps it again by itself (3.6s)
+  ✓  11 [e2e] › tests/offline.spec.ts:422:1 › a newer build says the kept one is out of date until it is kept again (4.0s)
+  ✓  12 [e2e] › tests/offline.spec.ts:455:1 › a failed keep leaves the earlier cache, and the page says it could not be made ready (4.5s)
+
+  12 passed (48.7s)

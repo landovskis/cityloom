@@ -1,0 +1,41 @@
+   Compiling getrandom v0.4.4
+   Compiling gloo-net v0.6.0
+   Compiling cityloom_model v0.1.0 (~/src/cityloom/worktrees/clm-125/crates/cityloom_model)
+   Compiling rand v0.10.3
+   Compiling server_fn v0.8.13
+   Compiling uuid v1.29.3
+   Compiling lopdf v0.47.0
+   Compiling leptos_macro v0.8.20
+   Compiling leptos_server v0.8.8
+   Compiling leptos v0.8.23
+   Compiling forge_ui v0.6.0 (https://github.com/landovskis/design-system?tag=v0.6.0#2a36b5dd)
+   Compiling cityloom_ui v0.6.0 (https://github.com/landovskis/design-system?tag=v0.6.0#2a36b5dd)
+   Compiling cityloom_ui v0.1.0 (~/src/cityloom/worktrees/clm-125/crates/cityloom_ui)
+   Compiling cityloom_editor v0.119.0 (~/src/cityloom/worktrees/clm-125/crates/cityloom_editor)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+  = note: the `linker_messages` lint ignores `-D warnings`
+
+warning: `cityloom_editor` (lib test) generated 1 warning
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 23s
+     Running unittests src/lib.rs (target/debug/build/cityloom_editor/25c8c9f5ab7d65a0/out/cityloom_editor-25c8c9f5ab7d65a0)
+
+running 14 tests
+test shared::offline::tests::a_failure_is_named_after_the_browser_s_error ... ok
+test presentation::tests::the_pages_with_the_offline_worker_name_their_build ... ok
+test shared::offline::tests::only_the_present_page_and_its_files_may_be_kept ... ok
+test shared::offline::tests::the_worker_answers_a_keep_s_requests_from_the_network_only ... ok
+test shared::offline::tests::the_worker_allows_the_same_paths ... ok
+test shared::offline::tests::the_worker_names_the_cache_and_record_as_the_keep_does ... ok
+test shared::offline::tests::a_kept_address_is_a_path_of_the_site ... ok
+test shared::offline::tests::the_road_data_of_an_older_copy_is_carried_over ... ok
+test presentation::tests::a_page_that_names_no_build_has_no_offline_copy_to_make ... ok
+test presentation::tests::no_keep_is_started_by_itself_while_the_browser_says_it_is_offline ... ok
+test shell::tests::a_page_opened_offline_learns_it_is_signed_in_when_the_network_returns_and_starts_the_sync_once ... ok
+test presentation::tests::a_screen_reader_is_told_when_the_offline_line_changes ... ok
+test presentation::tests::the_panel_says_whether_the_presentation_can_run_offline ... ok
+test sync::tests::while_offline_changes_stay_marked_and_go_when_the_network_returns ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 4951 filtered out; finished in 0.09s
+

@@ -1,0 +1,6 @@
+
+Running 1 test using 1 worker
+
+  ✓  1 [integration] › tests/account-server.spec.ts:254:3 › with the offline worker installed › signing in and a round of the sync are not answered by the worker (2.3s)
+
+  1 passed (3.0s)
