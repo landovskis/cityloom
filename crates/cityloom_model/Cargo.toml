@@ -5,7 +5,7 @@ edition = "2024"
 description = "The plain street network that citymodel_builder's importer produces and the editor reads, and the street as the city keeps it."
 
 [dependencies]
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 
 [dev-dependencies]
 proptest = { version = "1.12.0", default-features = false, features = ["std"] }

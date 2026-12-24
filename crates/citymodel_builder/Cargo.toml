@@ -27,7 +27,7 @@ serde_json = { version = "1.0.154", optional = true, features = ["float_roundtri
 ctrlc = { version = "3.5.4", optional = true }
 # A city's config, `cities/<id>.toml`.
 toml = { version = "1.2.1", optional = true, default-features = false, features = ["parse", "serde"] }
-serde = { version = "1.0.229", optional = true, features = ["derive"] }
+serde = { version = "1.0.230", optional = true, features = ["derive"] }
 cityloom_model = { path = "../cityloom_model", optional = true }
 osm2streets = { git = "https://github.com/a-b-street/osm2streets", optional = true }
 streets_reader = { git = "https://github.com/a-b-street/osm2streets", optional = true }
