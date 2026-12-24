@@ -9,7 +9,7 @@ try {
   globalThis.cityloomBootFailed?.();
   throw error;
 }
-await wasm.prepare_city();
+await wasm.prepare_present();
 
 // Without the page's project the module has sent the page to the list.
 const page = wasm.mount_present();
