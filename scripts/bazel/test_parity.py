@@ -57,7 +57,7 @@ RUST_TESTS = 'kind("rust_test rule", //crates/...)'
 # A wildcard leaves `manual` targets out, but naming them, as this script does to build them, does not.
 BAZEL_TESTS = f'{RUST_TESTS} except attr("tags", "[\\[ ]manual[,\\]]", //crates/...)'
 
-RUNNING = re.compile(r"\s*Running .+ \((.+)\)")
+RUNNING = re.compile(r"\s*Running [^(]+ \((.+)\)")
 DOCTESTS = re.compile(r"\s*Doc-tests (\S+)")
 TEST = re.compile(r"(.+): (?:test|benchmark)")
 COUNT = re.compile(r"(\d+) tests?, (\d+) benchmarks?")
@@ -199,7 +199,10 @@ def bazel_tests() -> tuple[Tests, Tests]:
         "--output=starlark",
         "--starlark:expr='%s %s' % (target.label, providers(target)['FilesToRunProvider'].executable.path)",
     )
-    programs = dict(line.split(" ", 1) for line in found.splitlines())
+    programs: dict[str, str] = {}
+    for line in found.splitlines():
+        label, program = line.split(" ", 1)
+        programs[label] = program
     subprocess.run(["bazel", "build", *programs], cwd=ROOT, check=True)
     tests: Tests = {}
     ignored: Tests = {}

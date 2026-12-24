@@ -56,7 +56,7 @@ SHIPPED = {
 
 FEATURE = re.compile(r'(?:--cfg=)?feature="([^"]+)"')
 # A line of `cargo tree` without `--prefix`: the lines that draw the tree, four for each level, and what they lead to.
-INDENTED = re.compile(r"([│├└─ ]*)(.*)")
+INDENTED = re.compile(r"([│├└─ ]*)((?:[^│├└─ ].*)?)")
 
 
 def for_the_build(argument: str) -> bool:
