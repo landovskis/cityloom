@@ -138,7 +138,7 @@ impl Graph {
 #[cfg(test)]
 mod tests {
     use super::super::cut::cut;
-    use super::super::testing::{Map, at};
+    use super::super::testing::{Map, assert_whole, at};
     use super::*;
 
     const SIGNAL: (&str, &str) = ("highway", "traffic_signals");
@@ -173,6 +173,20 @@ mod tests {
     const NOWHERE: [(bool, bool); 2] = [(false, false); 2];
     const AT_START: [(bool, bool); 2] = [(true, true), (false, false)];
     const AT_END: [(bool, bool); 2] = [(false, false), (true, true)];
+
+    #[test]
+    fn a_ring_with_a_signal_on_it_is_dropped() {
+        let map = Map::default().node(1, 0.0, 0.0).node(2, 100.0, 0.0).node_with(3, 100.0, 80.0, &[("highway", "traffic_signals")]);
+        let map = map.node(4, -100.0, -50.0).way(10, &[1, 2, 3, 1], &[("oneway", "yes")]).way(11, &[4, 1], &[]);
+        let (doc, config) = map.read(None);
+        let mut steps = 0;
+        Graph::steps(&doc, &config, &mut |_, graph| {
+            assert_whole(graph);
+            assert_eq!((graph.roads.len(), graph.junctions.values().filter(|j| j.signals).count()), (1, 0));
+            steps += 1;
+        });
+        assert_eq!(steps, 5);
+    }
 
     #[test]
     fn an_approach_signal_goes_to_the_junction_it_faces() {

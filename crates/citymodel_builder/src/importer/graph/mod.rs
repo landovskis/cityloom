@@ -147,7 +147,7 @@ fn width_of(lanes: &[WayLane]) -> Distance {
 }
 
 #[cfg(test)]
-mod testing;
+pub mod testing;
 
 #[cfg(test)]
 mod tests {

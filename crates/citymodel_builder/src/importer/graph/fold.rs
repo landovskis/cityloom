@@ -122,6 +122,23 @@ mod tests {
     }
 
     #[test]
+    fn the_ends_of_an_earlier_fold_are_kept() {
+        let mut graph = folded(laid_out(&two_crossings(5.0)));
+        let first = graph.junctions[&at(&graph, 2)].kept_ends.clone();
+        // the road west is nothing now, but goes on out of the area; the one east is folded
+        let (west, east, edge) = (between(&graph, 1, 2), between(&graph, 2, 4), at(&graph, 1));
+        graph.junction_mut(edge).edge = true;
+        for road in [west, east] {
+            graph.road_mut(road).swallowed = true;
+        }
+        let graph = folded(graph);
+        assert!(!graph.roads.contains_key(&east));
+        let kept = &graph.junctions[&at(&graph, 2)].kept_ends;
+        assert!(first.keys().any(|(road, _)| *road == west));
+        assert!(first.keys().all(|end| kept.contains_key(end)));
+    }
+
+    #[test]
     fn a_road_folded_into_a_junction_keeps_its_other_end() {
         let graph = folded(laid_out(&two_crossings(5.0)));
         let east = &graph.roads[&between(&graph, 2, 4)];

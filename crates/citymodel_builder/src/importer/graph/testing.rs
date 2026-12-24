@@ -9,6 +9,7 @@ use crate::importer::{config, open, prepare_ways};
 /// A map being written: nodes by their place in metres east and north of a corner, and ways through them.
 #[derive(Default)]
 pub struct Map {
+    in_england: bool,
     nodes: String,
     ways: String,
 }
@@ -23,12 +24,20 @@ pub fn place(x_m: f64, y_m: f64) -> (f64, f64) {
 }
 
 impl Map {
+    /// A map of a place where traffic drives on the left.
+    pub fn in_england() -> Map {
+        Map { in_england: true, ..Map::default() }
+    }
+
     pub fn node(self, id: i64, x_m: f64, y_m: f64) -> Map {
         self.node_with(id, x_m, y_m, &[])
     }
 
     pub fn node_with(mut self, id: i64, x_m: f64, y_m: f64, tags: &[(&str, &str)]) -> Map {
-        let (lon, lat) = place(x_m, y_m);
+        let (mut lon, mut lat) = place(x_m, y_m);
+        if self.in_england {
+            (lon, lat) = (lon + 72.0, lat + 7.0);
+        }
         self.nodes += &format!(r#"<node id="{id}" lat="{lat:.9}" lon="{lon:.9}">{}</node>"#, tagged(tags));
         self
     }
@@ -43,14 +52,18 @@ impl Map {
         self
     }
 
+    /// The map as a file of OpenStreetMap.
+    pub fn osm(&self) -> String {
+        format!(r#"<?xml version="1.0" encoding="UTF-8"?><osm version="0.6">{}{}</osm>"#, self.nodes, self.ways)
+    }
+
     /// The map as the graph reads it, cut to the area between two corners when they are given.
     pub fn read(&self, area: Option<[(f64, f64); 2]>) -> (Document, MapConfig) {
-        let osm = format!(r#"<?xml version="1.0" encoding="UTF-8"?><osm version="0.6">{}{}</osm>"#, self.nodes, self.ways);
         let area = area.map(|[(west, south), (east, north)]| {
             let corners = [(west, south), (east, south), (east, north), (west, north), (west, south)];
             corners.map(|(x, y)| place(x, y)).map(|(lon, lat)| geom::LonLat::new(lon, lat)).to_vec()
         });
-        let (streets, mut doc) = open(osm.as_bytes(), area, config(), &mut Timer::throwaway()).expect("a map of a test can be read");
+        let (streets, mut doc) = open(self.osm().as_bytes(), area, config(), &mut Timer::throwaway()).expect("a map of a test can be read");
         prepare_ways(&mut doc);
         (doc, streets.config)
     }

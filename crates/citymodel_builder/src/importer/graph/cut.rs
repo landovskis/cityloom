@@ -1,6 +1,6 @@
 //! Cuts the ways of OpenStreetMap into roads, at the points they share.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use geom::{Circle, Distance, HashablePt2D, PolyLine, Pt2D, Speed};
 use osm2streets::osm::NodeID;
@@ -66,6 +66,8 @@ pub fn cut(doc: &Document, config: &MapConfig) -> (Graph, Points) {
 fn junctions<'a>(doc: &Document, ways: impl Iterator<Item = &'a [Pt2D]>, places: &mut HashMap<HashablePt2D, NodeNo>) -> BTreeMap<NodeNo, Junction> {
     // of nodes at one point, the last
     let nodes: HashMap<HashablePt2D, NodeID> = doc.nodes.iter().map(|(id, node)| (node.pt.to_hashable(), *id)).collect();
+    let signals: HashSet<HashablePt2D> =
+        doc.nodes.values().filter(|node| node.tags.is("highway", "traffic_signals")).map(|node| node.pt.to_hashable()).collect();
     let mut met: HashMap<HashablePt2D, usize> = HashMap::new();
     let mut found = BTreeMap::new();
     for way in ways {
@@ -84,7 +86,7 @@ fn junctions<'a>(doc: &Document, ways: impl Iterator<Item = &'a [Pt2D]>, places:
                 nodes: node.into_iter().collect(),
                 roads: Vec::new(),
                 edge: node.is_none(),
-                signals: node.is_some_and(|n| doc.nodes[&n].tags.is("highway", "traffic_signals")),
+                signals: signals.contains(&place),
                 crossing: false,
                 outline: Circle::new(*point, Distance::meters(CIRCLE_M)).to_polygon(),
                 kept_ends: BTreeMap::new(),
@@ -131,7 +133,7 @@ fn speed(limit: &str) -> Option<Speed> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::Map;
+    use super::super::testing::{Map, at, between, laid_out};
     use super::*;
     use crate::importer::lanes::text;
 
@@ -190,6 +192,26 @@ mod tests {
         let map = Map::default().node(1, 0.0, 0.0).node_with(2, 100.0, 0.0, &[("highway", "traffic_signals")]).node(3, 200.0, 10.0);
         let graph = graph(&map.way(10, &[1, 2], &[]).way(11, &[2, 3], &[]));
         assert_eq!(graph.junctions.values().map(|j| j.signals).collect::<Vec<_>>(), [false, true, false]);
+    }
+
+    #[test]
+    fn a_signal_counts_beside_a_node_at_the_same_point_that_has_none() {
+        let map = Map::default().node(1, 0.0, 0.0).node_with(2, 100.0, 50.0, &[("highway", "traffic_signals")]).node(3, 200.0, 0.0);
+        let graph = graph(&map.node(9, 100.0, 50.0).way(10, &[1, 2], &[]).way(11, &[2, 3], &[]));
+        assert_eq!(graph.junctions.values().filter(|j| j.signals).count(), 1);
+    }
+
+    #[test]
+    fn the_side_a_country_drives_on_reaches_the_graph() {
+        // a one-way street has its bike lane on the side traffic keeps to
+        let tags = [("oneway", "yes"), ("cycleway", "lane"), ("cycleway:left:surface", "asphalt")];
+        for (map, left_hand) in [(Map::default(), false), (Map::in_england(), true)] {
+            let map = map.node(1, 0.0, 0.0).node(2, 100.0, 50.0).node(3, 200.0, 0.0).node(4, 300.0, 50.0);
+            let graph = laid_out(&map.way(10, &[1, 2], &[]).way(11, &[2, 3], &[]).way(12, &[3, 4], &tags));
+            assert_eq!(graph.left_hand, left_hand);
+            assert_eq!(graph.is_junction(at(&graph, 2)), !left_hand);
+            assert_eq!(graph.roads[&between(&graph, 3, 4)].rules.contains_key("cycleway:left:surface"), left_hand);
+        }
     }
 
     #[test]
