@@ -2,6 +2,7 @@
 
 mod cut;
 mod fold;
+mod join;
 mod outline;
 mod passage;
 mod placement;
@@ -43,6 +44,8 @@ pub struct Road {
     pub speed: Option<Speed>,
     /// Left to right, looking from `from` to `to`.
     pub lanes: Rc<[WayLane]>,
+    /// What its way's tags say of the lanes; two roads that differ in it are not joined.
+    pub rules: Rc<BTreeMap<String, String>>,
     pub placement: Placement,
     /// The line as it is drawn, whole.
     pub line: PolyLine,
@@ -92,6 +95,10 @@ pub enum Step {
     Signals,
     /// The roads their junctions leave nothing of are folded.
     Fold,
+    /// Pieces of one street that are alike are one road.
+    Join,
+    /// And the roads that joining left nothing of are folded.
+    LastFold,
 }
 
 impl Graph {
@@ -105,6 +112,10 @@ impl Graph {
         seen(Step::Signals, &graph);
         fold::fold(&mut graph);
         seen(Step::Fold, &graph);
+        join::join(&mut graph);
+        seen(Step::Join, &graph);
+        fold::fold(&mut graph);
+        seen(Step::LastFold, &graph);
     }
 }
 
@@ -158,6 +169,7 @@ mod tests {
             layer: 0,
             speed: None,
             lanes: lanes.into(),
+            rules: Rc::default(),
             placement: Placement::of(&BTreeMap::new()),
             middle: line.clone(),
             line,

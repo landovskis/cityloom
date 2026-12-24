@@ -9,6 +9,7 @@ use streets_reader::osm_reader::{Document, Way};
 
 use super::ways::is_street;
 use super::{Graph, Junction, NodeNo, Placement, Road, RoadNo};
+use crate::importer::lanes::rules_of;
 use crate::importer::their_lanes::lanes_of_way;
 use crate::importer::{is_off_road, pieces_of_ways};
 
@@ -107,6 +108,7 @@ fn as_a_road(way: &Way, config: &MapConfig) -> Road {
         layer: tag("layer").and_then(|layer| layer.parse::<f64>().ok()).map_or(0, |layer| layer as isize),
         speed: tag("maxspeed").and_then(speed),
         lanes: lanes_of_way(&way.tags, config).into(),
+        rules: rules_of(way.tags.inner(), config.driving_side == DrivingSide::Left).into(),
         placement: Placement::of(way.tags.inner()),
         line: PolyLine::dummy(),
         cut_start: Distance::ZERO,

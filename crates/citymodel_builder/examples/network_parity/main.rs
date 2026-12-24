@@ -61,6 +61,9 @@ enum Command {
         /// How many differences of each kind to show for each step of each file.
         #[arg(long, default_value_t = 3)]
         show: usize,
+        /// How many groups of roads joined on one side only to show for each file, by the tags that differ.
+        #[arg(long, default_value_t = 20)]
+        groups: usize,
     },
 }
 
@@ -126,13 +129,13 @@ fn run(command: Command) -> Result<bool, String> {
             }
             Ok(same)
         }
-        Command::Graph { inputs, show } => {
+        Command::Graph { inputs, show, groups } => {
             let mut same = true;
             for (name, file) in snapshot::osm_files(&inputs)? {
                 match snapshot::read(&file).and_then(|osm| snapshot::guarded(|| graph_differences(&osm))) {
                     Ok(check) => {
                         println!("{name}: {} differences in a graph of {} roads", check.differences.len(), check.roads);
-                        print!("{}", graph::words(&check.differences, show));
+                        print!("{}{}", graph::words(&check.differences, show), graph::join_words(&check.joins, groups));
                         same &= check.differences.is_empty();
                     }
                     Err(why) => {
@@ -192,7 +195,7 @@ mod tests {
         let bad = dir.path().join("bad.osm");
         std::fs::write(&bad, "no map").unwrap();
         assert_eq!(run(Command::Lanes { inputs: vec![bad.clone()], show: 1, ids: 1 }), Ok(false));
-        assert_eq!(run(Command::Graph { inputs: vec![bad], show: 1 }), Ok(false));
+        assert_eq!(run(Command::Graph { inputs: vec![bad], show: 1, groups: 1 }), Ok(false));
     }
 
     #[test]

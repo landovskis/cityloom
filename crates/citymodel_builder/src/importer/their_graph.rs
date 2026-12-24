@@ -1,11 +1,13 @@
 //! osm2streets' street graph beside our own (`graph/`), after each step. This goes when osm2streets' graph does.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
 
 use abstutil::Timer;
 use geom::Pt2D;
 use osm2streets::osm::{NodeID, WayID};
 use osm2streets::{IntersectionControl, IntersectionID, IntersectionKind, RoadID, StreetNetwork, TrafficInterruption, Transformation};
+use streets_reader::osm_reader::Document;
 
 use super::graph::{Graph, Junction, NodeNo, Road, RoadNo, Step};
 use super::lanes::WayLane;
@@ -18,6 +20,18 @@ pub struct GraphCheck {
     /// How many roads the ways were cut into.
     pub roads: usize,
     pub differences: Vec<GraphDifference>,
+    /// The nodes where only one of the two joined the roads that meet, which `differences` has too.
+    pub joins: Vec<JoinDifference>,
+}
+
+/// A node where two roads are joined in our graph or in osm2streets', and not in the other.
+#[derive(Clone, Debug)]
+pub struct JoinDifference {
+    pub place: String,
+    /// Ours joined them.
+    pub joined: bool,
+    /// The keys in whose value the two ways differ, and the two values.
+    pub tags: BTreeMap<String, [String; 2]>,
 }
 
 /// A road or a junction that is not as osm2streets has it.
@@ -59,17 +73,48 @@ const SAME_M: f64 = 0.001;
 pub fn graph_differences(osm: &[u8]) -> Result<GraphCheck, String> {
     let mut timer = Timer::throwaway();
     let (mut streets, doc, _) = read_streets(osm, None, config(), &mut timer)?;
-    let mut check = GraphCheck { roads: streets.roads.len(), differences: Vec::new() };
+    let mut check = GraphCheck { roads: streets.roads.len(), differences: Vec::new(), joins: Vec::new() };
     let config = streets.config.clone();
+    let mut pairs = Vec::new();
     Graph::steps(&doc, &config, &mut |step, graph| {
         match step {
             Step::Cut => use_our_lanes(&mut streets, &doc),
             Step::Signals => carry_signals_past_splits(&mut streets, &doc),
-            Step::Fold => streets.apply_transformations(vec![Transformation::CollapseShortRoads], &mut timer),
+            Step::Fold | Step::LastFold => streets.apply_transformations(vec![Transformation::CollapseShortRoads], &mut timer),
+            Step::Join => streets.apply_transformations(vec![Transformation::CollapseDegenerateIntersections], &mut timer),
         }
         check.differences.extend(compare(step, graph, &streets));
+        if step == Step::Fold {
+            pairs = pairs_of(graph);
+        } else if step == Step::Join {
+            check.joins = join_differences(&pairs, graph, &streets, &doc);
+        }
     });
     Ok(check)
+}
+
+/// The junctions of two roads, with the ways they are pieces of.
+fn pairs_of(graph: &Graph) -> Vec<(NodeNo, [WayID; 2])> {
+    let ways = |j: &Junction| match j.roads[..] {
+        [a, b] => Some((j.id, [a, b].map(|road| graph.roads[&road].ways[0]))),
+        _ => None,
+    };
+    graph.junctions.values().filter_map(ways).collect()
+}
+
+fn join_differences(pairs: &[(NodeNo, [WayID; 2])], graph: &Graph, streets: &StreetNetwork, doc: &Document) -> Vec<JoinDifference> {
+    let mut found = Vec::new();
+    for (at, pair) in pairs {
+        let is_left = [graph.junctions.contains_key(at), streets.intersections.contains_key(&IntersectionID(at.0))];
+        if is_left[0] == is_left[1] {
+            continue;
+        }
+        let tags = pair.map(|way| doc.ways[&way].tags.inner());
+        let keys: BTreeSet<&String> = tags.iter().flat_map(|tags| tags.keys()).collect();
+        let values = keys.into_iter().map(|key| (key.clone(), tags.map(|tags| tags.get(key).cloned().unwrap_or_default())));
+        found.push(JoinDifference { place: ways(pair), joined: !is_left[0], tags: values.filter(|(_, [a, b])| a != b).collect() });
+    }
+    found
 }
 
 /// How our graph differs from osm2streets', in the order of the numbers of its roads, then of its junctions.

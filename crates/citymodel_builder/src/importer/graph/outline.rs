@@ -80,7 +80,6 @@ impl Graph {
     }
 
     /// Puts a road in, and lays out each of its junctions at once.
-    #[allow(dead_code)]
     pub fn insert(&mut self, road: Road) {
         let (id, ends) = (road.id, [road.from, road.to]);
         self.roads.insert(id, road);
@@ -101,8 +100,12 @@ impl Graph {
 }
 
 impl Road {
+    pub(super) fn other_end(&self, at: NodeNo) -> NodeNo {
+        if self.from == at { self.to } else { self.from }
+    }
+
     /// Its line, turned to end at one of its junctions.
-    fn line_to(&self, at: NodeNo) -> PolyLine {
+    pub(super) fn line_to(&self, at: NodeNo) -> PolyLine {
         if self.from == at { self.line.reversed() } else { self.line.clone() }
     }
 }

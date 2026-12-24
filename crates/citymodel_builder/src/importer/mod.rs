@@ -20,7 +20,7 @@ use osm2streets::{
     TrafficInterruption, Transformation,
 };
 use std::collections::{BTreeMap, HashSet};
-pub use their_graph::{GraphCheck, GraphDifference, GraphKind, graph_differences};
+pub use their_graph::{GraphCheck, GraphDifference, GraphKind, JoinDifference, graph_differences};
 pub use their_lanes::{LaneCheck, LaneDifference, lane_differences};
 
 use osm2streets::osm::WayID;

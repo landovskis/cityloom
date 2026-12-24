@@ -117,7 +117,7 @@ impl Graph {
             let leaving = *self.junctions[&at].roads.iter().find(|road| **road != came)?;
             let road = &self.roads[&leaving];
             run += road.line.length().inner_meters();
-            let far = if road.from == at { road.to } else { road.from };
+            let far = road.other_end(at);
             let junction = &self.junctions[&far];
             if run > SIGNAL_CARRY_M || far == from || junction.edge {
                 return None;

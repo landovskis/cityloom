@@ -104,6 +104,13 @@ mod tests {
     }
 
     #[test]
+    fn a_street_of_its_own_that_is_folded_leaves_a_junction_of_no_roads() {
+        let map = Map::default().node(1, 0.0, 0.0).node(2, 50.0, 50.0).way(10, &[1, 2], &[("junction", "intersection")]);
+        let graph = folded(laid_out(&map));
+        assert_eq!((graph.roads.len(), graph.junctions.len()), (0, 1));
+    }
+
+    #[test]
     fn a_small_square_becomes_one_junction() {
         let map = Map::default().node(1, 100.0, 100.0).node(2, 105.0, 100.0).node(3, 105.0, 105.0).node(4, 100.0, 105.0);
         let map = map.node(11, 0.0, 100.0).node(12, 200.0, 100.0).node(13, 0.0, 105.0).node(14, 200.0, 105.0);
