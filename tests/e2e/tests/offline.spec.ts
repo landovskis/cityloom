@@ -8,7 +8,17 @@ import { fileURLToPath } from "node:url";
 import type { BrowserContext, Page, Request, Response } from "@playwright/test";
 
 import { expect, FIRST_PROJECT, forgive, mapReady, placesOnMap, PLATEAU_TILE, test } from "./fixtures";
-import { counter, expectMaps, heading, JUNCTION, keep, stage, STREET } from "./present-helpers";
+import {
+  counter,
+  expectMaps,
+  heading,
+  JUNCTION,
+  keep,
+  METRO_INDEX,
+  serveWorkerWorld,
+  stage,
+  STREET,
+} from "./present-helpers";
 
 // A presentation that runs with no connection (CLM-127): the offline worker (`web/sw.js`), which only a real browser
 // runs, between the built page and the real server. What is kept and when it is asked for is tested natively
@@ -17,29 +27,10 @@ import { counter, expectMaps, heading, JUNCTION, keep, stage, STREET } from "./p
 
 test.use({ viewport: { width: 1280, height: 720 }, serviceWorkers: "allow" });
 
-const METRO_INDEX = {
-  lon0: -73.6078,
-  lat0: 45.5161,
-  dlon: 0.0257,
-  dlat: 0.018,
-  tiles: ["0_0"],
-  checksums: { "0_0": "e2e" },
-};
-
 const status = (page: Page) => page.locator(".presentation-offline .status-tag");
 const make = (page: Page) => page.locator("#presentation-offline-make");
 const failure = (page: Page) => page.locator(".presentation-offline [role=alert]");
 const READY = /^Ready to run offline \(as of .+ UTC\)$/;
-
-/** Without the archive the run's server has no road tiles. The worker's requests go past `page.route`, so they are
- *  answered for the whole context; `unrouteAll` before cutting the network, or the routes would still answer. */
-async function serveWorkerWorld(context: BrowserContext) {
-  if (process.env.E2E_ARCHIVE) return;
-  await context.route("**/data/metro/index.json", (route) => route.fulfill({ json: METRO_INDEX }));
-  await context.route("**/data/metro/0_0.json", (route) =>
-    route.fulfill({ contentType: "application/json", path: PLATEAU_TILE }),
-  );
-}
 
 /** A second project, east of the first. */
 const SECOND_PROJECT = {

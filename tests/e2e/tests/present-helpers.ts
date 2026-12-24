@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import type { Page } from "@playwright/test";
+import type { BrowserContext, Page } from "@playwright/test";
 
-import { expect, mapReady } from "./fixtures";
+import { expect, mapReady, PLATEAU_TILE } from "./fixtures";
 
-// What the specs of the present page share (`present.spec.ts`, `offline.spec.ts`): a presentation of two places of
-// the Plateau, and the check that a street step's maps are drawn.
+// What the specs of the present page share (`present.spec.ts`, `offline.spec.ts`, `share.spec.ts`): a presentation of two
+// places of the Plateau, the check that a street step's maps are drawn, and the road tiles for an offline worker.
 
 // A junction and a street of the Plateau tile, by the keys a presentation keeps them under.
 export const JUNCTION = { place: "n29794113", title: "The school crossing", line: "Children cross here.", photos: [] };
@@ -43,6 +43,25 @@ export const keep = (page: Page, language: "en" | "fr") =>
       }),
     ],
   );
+
+export const METRO_INDEX = {
+  lon0: -73.6078,
+  lat0: 45.5161,
+  dlon: 0.0257,
+  dlat: 0.018,
+  tiles: ["0_0"],
+  checksums: { "0_0": "e2e" },
+};
+
+/** Without the archive the run's server has no road tiles. The worker's requests go past `page.route`, so they are
+ *  answered for the whole context; `unrouteAll` before cutting the network, or the routes would still answer. */
+export async function serveWorkerWorld(context: BrowserContext) {
+  if (process.env.E2E_ARCHIVE) return;
+  await context.route("**/data/metro/index.json", (route) => route.fulfill({ json: METRO_INDEX }));
+  await context.route("**/data/metro/0_0.json", (route) =>
+    route.fulfill({ contentType: "application/json", path: PLATEAU_TILE }),
+  );
+}
 
 export const stage = (page: Page) => page.locator("#present-stage");
 export const heading = (page: Page) => page.locator("#present-heading");

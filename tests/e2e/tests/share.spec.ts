@@ -6,6 +6,7 @@ import type { Page } from "@playwright/test";
 
 import { newAccount, requireServer } from "./account-helpers";
 import { anotherBrowser, expect, forgive, live, openStreet, placesOnMap, test } from "./fixtures";
+import { counter, heading, JUNCTION, keep, serveWorkerWorld, stage } from "./present-helpers";
 
 test.beforeEach(async ({ request }) => requireServer(request));
 
@@ -348,4 +349,74 @@ test("a presentation's photo travels in the link to the copy, and from the copy 
   await expect(other.page).toHaveURL(/project=p-[0-9a-f]{12}$/);
   await photoIsShown(other.page);
   await other.context.close();
+});
+
+test("the presentation link opens the presentation at its first step, in its language, read-only, and it can be made ready offline", async ({
+  page,
+  context,
+  baseURL,
+  browser,
+}) => {
+  test.slow(); // two browsers, and the files kept
+  await newAccount(page, context, baseURL!);
+  await page.goto("/map.html");
+  // no presentation yet: a link opens the design, and no other is offered
+  await share(page);
+  await expect(page.locator(".record input")).toHaveCount(1);
+  await keep(page, "fr");
+  const link = await share(page);
+  const token = link.split("#")[1];
+  const field = page.locator(`#sharing-present-${token}`);
+  await expect(field).toHaveAccessibleName(/^Presentation link that works until /);
+  // the link made before the presentation still offers none
+  await expect(page.locator(".record")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: /^Copy presentation link/ })).toHaveCount(1);
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.getByRole("button", { name: /^Copy presentation link/ }).click();
+  await expect(page.locator(".copy-button__outcome", { hasText: "Link copied." })).toBeVisible();
+  const present = await page.evaluate(() => navigator.clipboard.readText());
+  expect(present).toBe(await field.inputValue());
+  expect(present).toBe(link.replace("/share.html#", "/share.html?present=1#"));
+
+  // The clerk's computer: no account, in English, its first visit. The streets are held back, to see the wait.
+  const clerk = await anotherBrowser(browser, baseURL!, { locale: "en-US", serviceWorkers: "allow" });
+  await serveWorkerWorld(clerk.context);
+  let arrive = () => {};
+  const held = new Promise<void>((resolve) => (arrive = resolve));
+  await clerk.page.route("**/data/metro/index.json", async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await clerk.page.goto(present);
+  await expect(clerk.page).toHaveURL(/\/present\.html\?project=s-[0-9a-f]{12}&view=1$/);
+  await expect(clerk.page.locator("#city-loading")).toHaveText("Chargement des rues…");
+  await expect(clerk.page.locator("html")).toHaveAttribute("lang", "fr-CA");
+  arrive();
+  await expect(stage(clerk.page)).toHaveAttribute("data-kind", "title");
+  await expect(heading(clerk.page)).toHaveText("Safer streets");
+  await expect(counter(clerk.page)).toHaveText("1 / 4");
+  await expect(clerk.page.locator("html")).toHaveAttribute("lang", "fr-CA");
+  await expect(clerk.page.locator("#present-start")).toHaveText("Démarrer en plein écran");
+  expect(await clerk.page.evaluate(() => localStorage.getItem("cityloom-lang"))).toBe("en");
+
+  // leaving goes to the shared design, only to read
+  await clerk.page.keyboard.press("Escape");
+  await expect(clerk.page).toHaveURL(/\/map\.html\?project=s-[0-9a-f]{12}&view=1$/);
+  await expect(clerk.page.locator("#read-only-tag")).toBeVisible();
+
+  // the link again, made ready, and the copy runs with no connection
+  await clerk.page.goto(present);
+  await expect(clerk.page.locator("#present-start")).toBeVisible();
+  await clerk.page.locator("#presentation-offline-make").click();
+  const ready = clerk.page.locator(".presentation-offline .status-tag");
+  await expect(ready).toHaveText(/^Prête à fonctionner hors ligne/, { timeout: 30_000 });
+  await clerk.page.unrouteAll({ behavior: "wait" });
+  await clerk.context.unrouteAll({ behavior: "wait" });
+  await clerk.context.setOffline(true);
+  expect((await clerk.page.reload())!.fromServiceWorker()).toBe(true);
+  await expect(ready).toHaveText(/^Prête à fonctionner hors ligne/);
+  await clerk.page.keyboard.press("PageDown");
+  await expect(counter(clerk.page)).toHaveText("2 / 4");
+  await expect(heading(clerk.page)).toHaveText(JUNCTION.title);
+  await clerk.context.close();
 });
