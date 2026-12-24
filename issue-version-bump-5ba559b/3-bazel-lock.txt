@@ -1,0 +1,2 @@
+$ bazel mod deps --lockfile_mode=error && echo current
+current

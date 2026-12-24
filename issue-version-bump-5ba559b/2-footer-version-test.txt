@@ -1,0 +1,5 @@
+$ cargo test --locked -p cityloom_editor the_version_label_says_the_crate_version
+test shell::tests::the_version_label_says_the_crate_version_in_both_languages ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5075 filtered out; finished in 0.07s
+$ grep ^version crates/cityloom_editor/Cargo.toml
+version = "2.0.0"

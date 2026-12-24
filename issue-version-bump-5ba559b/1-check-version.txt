@@ -1,0 +1,2 @@
+$ ./scripts/check-version.sh
+version 0.119.0 -> 2.0.0
