@@ -7,8 +7,24 @@ project-empty = Vous n’avez encore aucun projet. Nommez le premier ci-dessous 
 project-create-heading = Nouveau projet
 project-create-name = Nom du projet
 project-create-submit = Créer le projet
-project-metro = Région métropolitaine
-project-metro-fixed = La région métropolitaine ne peut plus être changée une fois le projet créé.
+# La ville ou le village où un nouveau projet est créé, choisi dans la liste des lieux (#132).
+project-place = Ville ou village
+project-place-hint = Un lieu au Québec qui a des rues nommées, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.
+project-place-none = Aucun lieu ne correspond. CityLoom couvre les lieux du Québec qui ont des rues nommées, ainsi que Toronto et Vancouver, chacune seulement par le nom de la ville.
+project-place-count = { $count ->
+    [one] { $count } lieu correspond, { $shown } affiché
+   *[other] { $count } lieux correspondent, { $shown } affichés
+}
+project-place-unlisted = La liste des lieux n’a pas pu être chargée. Seules les trois villes peuvent être choisies pour le moment.
+project-refused-place = Choisissez un lieu dans la liste.
+# L’obtention des rues du lieu d’un projet, dans sa rangée.
+project-streets-getting = Chargement des rues… Vous pouvez quitter cette page.
+# Annoncé : les rues du projet n’ont pas pu être obtenues; $why est la raison que sa rangée affiche.
+project-streets-failed = { $name } : { $why }
+project-streets-ready = La carte du projet { $name } est prête.
+project-streets-retry = Réessayer
+project-streets-gone = Les données cartographiques ont été mises à jour avant que les rues de ce projet soient obtenues.
+project-streets-current = Utiliser les rues actuelles
 project-changed = Modifié le { $when }
 # Un jour de l’année, comme l’écrit la liste des projets : 12 novembre 2026.
 project-date = { $day ->

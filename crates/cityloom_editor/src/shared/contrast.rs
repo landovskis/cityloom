@@ -725,6 +725,35 @@ mod tests {
         assert!(!editor.contains(".plan-thing["), "no thing is drawn in colours of its own");
     }
 
+    /// The combobox's list (`cityloom_ui`): its words read at 4.5:1 on the panel and on the wash of the active or pointed
+    /// option, and the active option's outline is 3:1 against both, since the wash alone is too faint to show which it is.
+    #[test]
+    fn a_combobox_s_options_clear_aa_and_the_active_one_is_outlined() {
+        let app = app_css();
+        for (theme, i) in [("light", 0), ("dark", 1)] {
+            let pick = |name: &str| {
+                let t = token(app, name);
+                if i == 0 { t.0 } else { t.1 }
+            };
+            let panel = pick("panel").unwrap();
+            // The dark wash is translucent: it is laid over the panel.
+            let wash = pick("accent-wash").unwrap_or_else(|| blend("#8ab4ff", &panel, 0.16));
+            for (ground, under) in [("the panel", &panel), ("the wash", &wash)] {
+                for name in ["ink", "ink-2"] {
+                    let seen = contrast(&pick(name).unwrap(), under);
+                    assert!(seen >= 4.5, "{name} on {ground} {theme}: {seen:.2}");
+                }
+                let seen = contrast(&pick("accent").unwrap(), under);
+                assert!(seen >= 3.0, "the outline on {ground} {theme}: {seen:.2}");
+            }
+        }
+        declares(app, ".combo-pop", &["background: var(--panel);", "border: 1px solid var(--field-line);", "color: var(--ink);"]);
+        declares(app, ".combo-opt", &["min-height: 44px;"]);
+        declares(app, ".combo-opt:hover", &["background: var(--accent-wash);"]);
+        declares(app, ".combo-opt[aria-selected=\"true\"]", &["background: var(--accent-wash);", "outline: 2px solid var(--accent);"]);
+        declares(app, ".combo-detail", &["color: var(--ink-2);"]);
+    }
+
     /// The share page (#221): its Delete answer is drawn as the home page's, its edge clearing 3:1, and the question
     /// before deleting a link reads at 4.5:1 on its wash, as the home page's does.
     #[test]

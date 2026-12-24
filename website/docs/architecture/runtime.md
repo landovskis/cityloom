@@ -107,7 +107,8 @@ flowchart LR
   editor --> maplibre
   editor --> storage
   pages -- "pages, code" --> server
-  editor -- "/data/metro/, /auth, /api/work, /api/share" --> server
+  editor -- "/data/metro/, /data/places.json, /auth, /api/work, /api/share" --> server
+  editor -- "/api/area" --> server
   server --> web
   server --> places
   server -- DATABASE_URL --> postgres
@@ -161,19 +162,31 @@ sequenceDiagram
   participant js as map.js
   participant prep as prepare_city / Loader
   participant tiles as Server /data/metro/
+  participant area as Server /api/area
   participant mount as mount_map
   participant ctx as project::context
   participant vm as MapVm / CityStore
   participant maplibre as MapLibre
   js->>js: import the module and mapcanvas.js, wasm.default()
   js->>prep: prepare_city()
-  prep->>tiles: GET data/metro/index.json
-  alt roads kept, and the tile's checksum unchanged
-    prep-->>js: ready
-  else
-    prep->>tiles: GET each tile the place's box reaches
-    prep->>prep: absorb the tiles, clip_to the place's box, keep_network_from
-    prep-->>js: ready, or the problem in words
+  alt the area carries the date of its data
+    alt roads kept, made by this importer
+      prep-->>js: ready
+    else
+      prep->>area: POST api/area {lat, lon, data}
+      area-->>prep: one network tile, Area-Checksum
+      prep->>prep: clip_to the place's box, keep_network_from
+      prep-->>js: ready, or the problem in words
+    end
+  else no date
+    prep->>tiles: GET data/metro/index.json
+    alt roads kept, and the tile's checksum unchanged
+      prep-->>js: ready
+    else
+      prep->>tiles: GET each tile the place's box reaches
+      prep->>prep: absorb the tiles, clip_to the place's box, keep_network_from
+      prep-->>js: ready, or the problem in words
+    end
   end
   js->>maplibre: createMapCanvas("map-canvas")
   js->>mount: mount_map(canvas)
@@ -191,13 +204,22 @@ sequenceDiagram
 ```
 
 - `prepare_city` (`place/mod.rs`) reads the page's project without sending the page anywhere
-  (`project::context::peek`). It builds `CityStore::current` and runs `place::loader::Loader::load`, then resolves with
-  an empty string, or with the problem in words. A place no tile holds is not covered (`place-not-covered`).
-- `Loader::load` fetches the tile index of the city that holds the place (`tiles_of`), Montréal's `data/metro/index.json`
-  when none does. Roads already kept stay unless the index gives another checksum for
-  the tile that holds the place. Otherwise it fetches every tile the place's box reaches (`tiles_touching`), merges them
-  with `Network::absorb`, cuts the place's box out with `Network::clip_to`, and keeps the result with
-  `CityStore::keep_network_from`.
+  (`project::context::peek`). It builds `CityStore::current` and runs `place::loader::Loader::load` (through
+  `load_for_page`), then resolves with an empty string, or with the problem in words. When the data of the project's date
+  is gone, `load_for_page` also notes the project for the home page to offer the current streets. It keeps what was said
+  for the page too (`place::why_no_roads`): `mount_map` hands it to `MapVm`, and a map with no roads shows it on screen in
+  place of its general `map-no-roads`, without announcing it a second time. The other pages do not read it.
+- `Loader::load` has two sources of roads, and the area's date alone decides which (`Area.data`, `&data=` in the area
+  query), not where the place is.
+- With a date, it asks the server (`AreaApi`, `POST api/area`) for one network tile of that place and date, never the
+  city's tiles. It cuts and keeps it as below, under a key that ends in `/<date>`, with the answer's `Area-Checksum`
+  (`<date>+i<importer>`). Roads already kept are asked for again only when another importer made them, and stand when
+  that fails.
+- With no date, it fetches the tile index of the city that holds the place (`tiles_of`), Montréal's
+  `data/metro/index.json` when none does. Roads already kept stay unless the index gives another checksum for the tile
+  that holds the place. Otherwise it fetches every tile the place's box reaches (`tiles_touching`), merges them with
+  `Network::absorb`, cuts the place's box out with `Network::clip_to`, and keeps the result with
+  `CityStore::keep_network_from`. A place no tile holds is not covered (`place-not-covered`).
 - `mount_map` runs `any_spawner::Executor::init_wasm_bindgen()`, then `project::context::open_page`. The project is the
   one `?project=<id>` names, else the one opened last. When the address names a project that is not here, or names none
   and none was opened before, the page goes to `index.html?missing=1` and `mount_map` gives nothing. `open_page` scopes
@@ -211,6 +233,40 @@ The street page's script, `web/app.js`, calls `prepare_city`, then `open_street`
 `mount_standards` and `mount_shell`. `open_street` (and `open_junction` for the junction page) calls `open_page` too.
 When the city has no such street, the page goes to the project's `map.html`. The street is drawn as SVG by the pure
 renderers of `street/view/iso/`, not by MapLibre.
+
+## A project made in a town
+
+The home page's create form searches the pre-built cities and the server's list of places (`place/gazetteer.rs`). It
+asks for the list (`GET data/places.json`) when the place field first opens its options. A place of the list that names
+a pre-built city (Montréal's tiles hold it) gives an area with no date; any other gives an area with the list's date.
+A place is found by its `name` and by its other ones (`names`, which the list holds where OpenStreetMap gives them); a
+`name` with no Latin letter is shown, and kept as the area's name, after the first of the others that has one.
+
+```mermaid
+sequenceDiagram
+  participant vm as ProjectsVm
+  participant getter as project::getting::Getter
+  participant storage as Browser storage
+  participant server as /api/area
+  vm->>storage: create_in: the project's record, its area with data=date
+  vm->>getter: want(id)
+  getter->>storage: the id, in cityloom-getting
+  getter->>server: POST api/area {lat, lon, data}
+  alt the streets
+    server-->>getter: one network tile, Area-Checksum
+    getter->>storage: the roads, under position/date
+    getter->>storage: the id leaves cityloom-getting
+  else refused
+    server-->>getter: an error code
+    getter-->>vm: the row says why, with what can be done
+  end
+```
+
+- `Getter` (`project/getting.rs`) asks for one project's streets at a time, the oldest waiting first, through the same
+  `Loader::load`. "One at a time" holds for a tab: each open home tab asks for its own streets.
+- The ids that wait are in `cityloom-getting`, which is never synced, so a later visit takes up what was left.
+- The date changes only by `ProjectStore::use_data`, when the person takes the current streets after the server answered
+  that the date's data is gone.
 
 ## An edit
 

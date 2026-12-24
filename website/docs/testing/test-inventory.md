@@ -195,7 +195,7 @@ The features are in the order of `scripts/ci/features.json`. Each links to its t
 | [`city.edits`](#cityedits)                                | A street's or junction's edits are kept in the browser under its OpenStreetMap ids, and survive a reload                                                    |        160 |               10 |
 | [`data.importer`](#dataimporter)                          | OpenStreetMap's roads become the street network the editor reads                                                                                            |        114 |                0 |
 | [`data.archive`](#dataarchive)                            | The network is cut into tiles and packed into the city archive, which the server serves                                                                     |         50 |                3 |
-| [`projects.list`](#projectslist)                          | The home page lists the person's projects; a project is made in a metropolitan area and opens on its map                                                    |        139 |               17 |
+| [`projects.list`](#projectslist)                          | The home page lists the person's projects; a project is made in a town or city and opens on its map                                                         |        139 |               17 |
 | [`projects.timeline`](#projectstimeline)                  | A project's milestones keep its work at a moment, and are compared with the work now                                                                        |         43 |                7 |
 | [`projects.design-archive`](#projectsdesign-archive)      | A project's design is exported as one file and imported on another device                                                                                   |         29 |                4 |
 | [`projects.share`](#projectsshare)                        | A project is shared by a link that opens it read-only, and a shared design is copied into one's own projects                                                |         60 |                9 |
@@ -771,7 +771,7 @@ The network is cut into tiles and packed into the city archive, which the server
 
 ### `projects.list`
 
-The home page lists the person's projects; a project is made in a metropolitan area and opens on its map.
+The home page lists the person's projects; a project is made in a town or city and opens on its map.
 
 - Rust tests: 139 (model 22, component 117)
 - Playwright tests: 17 (UI tier)

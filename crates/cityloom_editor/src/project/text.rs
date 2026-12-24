@@ -1,7 +1,10 @@
 //! The words of the list of projects that are made from data: when a project changed, and why a change was refused.
 
+use crate::place::gazetteer::Found;
 use crate::project::model::Refused;
 use crate::shared::i18n::{Args, I18n};
+use crate::shared::said::say;
+use crate::shared::units::Units;
 
 /// The year, month and day of a sync stamp (`2026-11-12T15:00:00.000Z`, UTC); None for one that is not a time, or
 /// for the epoch, which the first project's record is made at and which says only that the time is not known.
@@ -21,6 +24,14 @@ pub fn changed_text(i18n: &I18n, stamp: &str) -> String {
     let Some((year, month, day)) = date_of(stamp) else { return String::new() };
     let when = i18n.tr("project-date", &Args::new().str("year", year).num("month", month).num("day", day));
     i18n.tr("project-changed", &Args::new().str("when", when))
+}
+
+/// What an option of the list of places says after its name, in the page's language (tracked): the kind of place and
+/// what it is near, either alone where the other is missing; empty for a pre-built city.
+pub fn place_detail(i18n: &I18n, found: &Found) -> String {
+    let kind = found.kind.as_ref().map(|kind| say(i18n, Units::Metres, kind));
+    let near = found.near.as_ref().map(|name| i18n.tr("place-near", &Args::new().str("name", name.clone())));
+    kind.into_iter().chain(near).collect::<Vec<_>>().join(", ")
 }
 
 /// The message saying why a name or a change was not taken.

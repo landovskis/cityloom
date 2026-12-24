@@ -1,15 +1,20 @@
 //! The home page: the person's projects, to open, create, rename and delete. The view binds to this and decides
 //! nothing. It works on the ROOT storage: the list belongs to no project.
 
+use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
 
+use cityloom_ui::ComboOption;
 use leptos::prelude::*;
 
-use crate::place::area::{Area, Metro, default_metro, metro, metro_of, metros};
+use crate::place::area::{Area, Metro, default_metro, metro_of};
+use crate::place::gazetteer::{Found, Gazetteer, PLACES_URL};
+use crate::project::getting::Getter;
+pub use crate::project::getting::{Next, Streets};
 use crate::project::migrate::move_legacy_work;
-use crate::project::model::{Ending, NoLinks, Project, ProjectLinks};
+use crate::project::model::{Ending, NoLinks, Project, ProjectLinks, clean_name};
 use crate::project::store::{ProjectStore, last_changed, remove_photos};
-use crate::project::text::{changed_text, refused_key};
+use crate::project::text::{changed_text, place_detail, refused_key};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Ports;
 use crate::shared::project_id::{FIRST, link};
@@ -28,15 +33,14 @@ pub struct Row {
     pub changed: String,
 }
 
-/// A metropolitan area the create form offers.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct MetroOption {
-    /// Its catalogue id, the option's value.
-    pub id: &'static str,
-    /// Its name, in the page's language.
-    pub label: String,
-    /// Whether a new project is made in it.
-    pub chosen: bool,
+/// How far the list of places is.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Listing {
+    NotAsked,
+    Asked,
+    Had,
+    /// It could not be fetched or read: asked for again when the form next opens its list.
+    Failed,
 }
 
 /// Where focus should go after what the person was using was removed or moved. The view-model cannot touch the page,
@@ -54,6 +58,10 @@ pub enum Focus {
     RenameButton(String),
     /// The Delete button of the project.
     DeleteButton(String),
+    /// The field of the create form where a town or city is chosen.
+    PlaceField,
+    /// The project's name, the link to its map.
+    NameLink(String),
     /// "Cancel", the safe button of the question before deleting.
     DeleteSafe,
 }
@@ -66,6 +74,8 @@ pub struct ProjectsVm {
     version: ArcRwSignal<u32>,
     /// The key of the message saying why the last create was refused.
     create_error: ArcRwSignal<Option<&'static str>>,
+    /// The project whose current streets were last refused and why (a message's key), until the next command.
+    use_refused: ArcRwSignal<Option<(String, &'static str)>>,
     renaming: ArcRwSignal<Option<String>>,
     rename_error: ArcRwSignal<Option<&'static str>>,
     deleting: ArcRwSignal<Option<String>>,
@@ -80,8 +90,19 @@ pub struct ProjectsVm {
     /// Why its links could not be deleted, so the project was kept: the project's name and the reason.
     delete_error: ArcRwSignal<Option<(String, Said)>>,
     me: Weak<ProjectsVm>,
-    /// The catalogue id of the metropolitan area a new project is made in.
-    metro: ArcRwSignal<&'static str>,
+    /// The streets of the projects made here, one at a time.
+    getter: Rc<Getter>,
+    /// The places a project can be made in: the pre-built cities until the server's list is had.
+    places: RefCell<Gazetteer>,
+    listing: Cell<Listing>,
+    /// Changed when the list of places is had or could not be.
+    listed: ArcRwSignal<u32>,
+    /// What is typed in the place field.
+    typed: ArcRwSignal<String>,
+    /// The place chosen for a new project; typing drops it.
+    picked: ArcRwSignal<Option<Found>>,
+    /// Whether the last create was refused for want of a place.
+    place_refused: ArcRwSignal<bool>,
     /// Whether the page was sent here because its project is no longer here, until the person does something.
     missing: ArcRwSignal<bool>,
     focus: ArcRwSignal<(u32, Focus)>,
@@ -106,12 +127,14 @@ impl ProjectsVm {
         // work is moved: nothing is gone then.
         let moved = move_legacy_work(&ports.storage, &i18n);
         let missing = was_missing(&ports.page.path()) && !moved;
+        let getter = Getter::new(ports.clone(), i18n.clone());
         let vm = Rc::new_cyclic(|me| ProjectsVm {
             ports,
             i18n,
             store,
             version: ArcRwSignal::new(0),
             create_error: ArcRwSignal::new(None),
+            use_refused: ArcRwSignal::new(None),
             renaming: ArcRwSignal::new(None),
             rename_error: ArcRwSignal::new(None),
             deleting: ArcRwSignal::new(None),
@@ -121,7 +144,13 @@ impl ProjectsVm {
             links_left: ArcRwSignal::new(0),
             delete_error: ArcRwSignal::new(None),
             me: me.clone(),
-            metro: ArcRwSignal::new(default_metro().id),
+            getter,
+            places: RefCell::new(Gazetteer::cities()),
+            listing: Cell::new(Listing::NotAsked),
+            listed: ArcRwSignal::new(0),
+            typed: ArcRwSignal::new(String::new()),
+            picked: ArcRwSignal::new(None),
+            place_refused: ArcRwSignal::new(false),
             missing: ArcRwSignal::new(missing),
             focus: ArcRwSignal::new((0, Focus::None)),
         });
@@ -135,6 +164,8 @@ impl ProjectsVm {
                 }
             },
         );
+        // What an earlier visit left unfinished is taken up again, without a word.
+        vm.getter.next();
         vm
     }
 
@@ -152,9 +183,10 @@ impl ProjectsVm {
         self.i18n.tr(key, &Args::new().str("name", name.to_string()))
     }
 
-    /// Reads the list again: another tab or the sync changed it.
+    /// Reads the list again: another tab or the sync changed it, or what waits for streets.
     pub fn refresh(&self) {
         self.version.update(|v| *v = v.wrapping_add(1));
+        self.getter.next();
     }
 
     fn say(&self, key: &str, name: &str) {
@@ -189,17 +221,16 @@ impl ProjectsVm {
             .collect()
     }
 
-    /// The name of the metropolitan area a project is in, in the page's language (tracked): the one that holds the
-    /// place its record names, whatever build made it. A place no metropolitan area holds is named by its own name;
-    /// an area that cannot be read opens the default area, so it is named by the default metropolitan area.
+    /// The name of a project's place, in the page's language (tracked): the name the area of its record has, whatever
+    /// build made it; the city's where that area is the starting place of a metropolitan area, or has no name but lies
+    /// in one; else its position. An area that cannot be read opens the default area, so it is named by the default
+    /// metropolitan area.
     fn area_label(&self, project: &Project) -> String {
-        match Area::from_query(&project.area) {
-            Some(area) => match metro_of(&area) {
-                Some(metro) => self.metro_name(metro),
-                None if area.name.is_empty() => area.key(),
-                None => area.name,
-            },
-            None => self.metro_name(default_metro()),
+        let Some(area) = Area::from_query(&project.area) else { return self.metro_name(default_metro()) };
+        match metro_of(&area) {
+            Some(metro) if area.name.is_empty() || area.position() == metro.start().position() => self.metro_name(metro),
+            _ if area.name.is_empty() => area.position(),
+            _ => area.name,
         }
     }
 
@@ -235,47 +266,173 @@ impl ProjectsVm {
         if self.missing.get_untracked() {
             self.missing.set(false);
         }
+        if self.use_refused.with_untracked(Option::is_some) {
+            self.use_refused.set(None);
+        }
     }
 
-    /// The metropolitan areas a new project can be made in, the chosen one marked; tracked.
-    pub fn metro_options(&self) -> Vec<MetroOption> {
-        let chosen = self.metro.get();
-        metros().iter().map(|m| MetroOption { id: m.id, label: self.metro_name(m), chosen: m.id == chosen }).collect()
+    // ---- the place of a new project ----
+
+    /// The place field wants its options: the server's list of places is asked for, once, and again after a failure.
+    pub fn open_places(&self) {
+        if !matches!(self.listing.get(), Listing::NotAsked | Listing::Failed) {
+            return;
+        }
+        self.listing.set(Listing::Asked);
+        let me = self.me.clone();
+        self.ports.fetcher.fetch(
+            PLACES_URL,
+            None,
+            Box::new(move |answer| {
+                let Some(vm) = me.upgrade() else { return };
+                match answer.and_then(|json| Gazetteer::parse(&json)) {
+                    Ok(places) => {
+                        *vm.places.borrow_mut() = places;
+                        vm.listing.set(Listing::Had);
+                    }
+                    Err(_) => vm.listing.set(Listing::Failed),
+                }
+                vm.listed.update(|v| *v = v.wrapping_add(1));
+            }),
+        );
     }
 
-    /// Makes new projects in the metropolitan area the catalogue lists as `id`. False, and nothing changes, where it
-    /// lists none.
-    pub fn choose_metro(&self, id: &str) -> bool {
-        let Some(metro) = metro(id) else { return false };
-        self.metro.set(metro.id);
-        true
+    /// The person typed `text` in the place field: no place is chosen any more.
+    pub fn type_place(&self, text: &str) {
+        self.typed.set(text.to_string());
+        self.picked.set(None);
+        self.place_refused.set(false);
+    }
+
+    /// The person chose the option `id` of `place_options`.
+    pub fn pick_place(&self, id: &str) {
+        let Some(found) = self.places.borrow().by_id(id) else { return };
+        self.picked.set(Some(found));
+        self.place_refused.set(false);
+    }
+
+    /// What the place field shows: the chosen place's name, else what is typed; tracked.
+    pub fn place_text(&self) -> String {
+        match self.picked.get() {
+            Some(found) => say(&self.i18n, Units::Metres, &found.name),
+            None => self.typed.get(),
+        }
+    }
+
+    /// The places the field's text finds, and how many match; tracked.
+    fn found(&self) -> (Vec<Found>, usize) {
+        self.listed.track();
+        self.places.borrow().search(&self.place_text())
+    }
+
+    /// The options of the place field's list; tracked.
+    pub fn place_options(&self) -> Vec<ComboOption> {
+        self.found()
+            .0
+            .into_iter()
+            .map(|found| ComboOption { name: say(&self.i18n, Units::Metres, &found.name), detail: place_detail(&self.i18n, &found), id: found.id })
+            .collect()
+    }
+
+    /// What there is to say about the options: that the list could not be had, else, for a typed text, how many places
+    /// match; empty while there is nothing to say. Tracked.
+    pub fn place_status(&self) -> String {
+        let (shown, matched) = self.found();
+        if self.listing.get() == Listing::Failed {
+            return self.word("project-place-unlisted");
+        }
+        if self.picked.with(Option::is_some) || self.typed.with(|t| t.trim().is_empty()) {
+            return String::new();
+        }
+        match matched {
+            // While the list is on its way, the place may yet be in it.
+            0 if self.listing.get() == Listing::Asked => String::new(),
+            0 => self.word("project-place-none"),
+            _ => self.i18n.tr("project-place-count", &Args::new().num("count", matched as i64).num("shown", shown.len() as i64)),
+        }
+    }
+
+    /// Why the last create was refused for its place; tracked.
+    pub fn place_error(&self) -> Option<String> {
+        self.place_refused.get().then(|| self.word("project-refused-place"))
     }
 
     // ---- create ----
 
-    /// Keeps a new project named `name` in the chosen metropolitan area; says why where it is refused. True where it was kept.
+    /// Keeps a new project named `name` in the chosen place; says why where it is refused. True where it was kept, the
+    /// place field then being empty again.
     pub fn create(&self, name: &str) -> bool {
         self.acted();
-        let metro = metro(self.metro.get_untracked()).unwrap_or_else(default_metro);
-        match self.store.create_in(name, metro) {
-            Ok(project) => {
-                self.create_error.set(None);
-                self.refresh();
-                self.say("project-created", &project.name);
-                true
+        self.create_error.set(None);
+        self.place_refused.set(false);
+        let refused = match (clean_name(name), self.picked.get_untracked()) {
+            (Err(refused), _) => refused,
+            (Ok(_), None) => {
+                self.place_refused.set(true);
+                self.refuse("project-refused-place");
+                self.ask_focus(Focus::PlaceField);
+                return false;
             }
-            Err(refused) => {
-                self.create_error.set(Some(refused_key(refused)));
-                self.refuse(refused_key(refused));
-                self.ask_focus(Focus::CreateField);
-                false
-            }
+            (Ok(_), Some(place)) => match self.store.create_in(name, &place.area, place.province) {
+                Ok(project) => {
+                    self.typed.set(String::new());
+                    self.picked.set(None);
+                    self.refresh();
+                    self.say("project-created", &project.name);
+                    self.getter.want(&project.id);
+                    return true;
+                }
+                Err(refused) => refused,
+            },
+        };
+        self.create_error.set(Some(refused_key(refused)));
+        self.refuse(refused_key(refused));
+        self.ask_focus(Focus::CreateField);
+        false
+    }
+
+    /// Why the last create was refused for its name, or for the list it could not be added to; tracked.
+    pub fn create_error(&self) -> Option<String> {
+        self.create_error.get().map(|key| self.word(key))
+    }
+
+    // ---- streets ----
+
+    /// Where the streets of project `id`'s place stand; tracked.
+    pub fn streets(&self, id: &str) -> Streets {
+        self.version.track();
+        self.getter.streets(id)
+    }
+
+    /// Asks again for streets that could not be had (`Next::Retry`). The button that asked goes, so focus goes to the
+    /// project's name.
+    pub fn get_streets(&self, id: &str) {
+        self.acted();
+        if self.getter.retry(id) {
+            self.ask_focus(Focus::NameLink(id.to_string()));
         }
     }
 
-    /// Why the last create was refused; tracked.
-    pub fn create_error(&self) -> Option<String> {
-        self.create_error.get().map(|key| self.word(key))
+    /// Takes the current streets for a project whose own are gone (`Next::UseCurrent`): the date of its data changes,
+    /// by this command alone. Focus goes to the project's name, the button being gone.
+    pub fn use_current(&self, id: &str) {
+        self.acted();
+        match self.getter.use_current(id) {
+            Some(Ok(())) => {
+                self.refresh();
+                self.ask_focus(Focus::NameLink(id.to_string()));
+            }
+            Some(Err(refused)) => {
+                self.use_refused.set(Some((id.to_string(), refused_key(refused))));
+                self.refuse(refused_key(refused));
+            }
+            None => {}
+        }
+    }
+
+    /// Why the current streets of project `id` were refused, shown in its row; tracked.
+    pub fn use_error(&self, id: &str) -> Option<String> {
+        self.use_refused.get().filter(|(refused, _)| refused == id).map(|(_, key)| self.word(key))
     }
 
     // ---- rename ----
