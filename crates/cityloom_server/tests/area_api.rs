@@ -26,7 +26,7 @@ const ORIGIN: &str = "http://127.0.0.1:8137";
 const DATA: &str = "2026-04-23";
 const GENEROUS: RateLimit = RateLimit { period_secs: 1, burst: 1000 };
 
-/// `tests/data/places`: one place, the Plateau.
+/// `tests/data/places`: the Plateau, and Westmount, which a city's tiles hold.
 fn folder() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/data/places")
 }

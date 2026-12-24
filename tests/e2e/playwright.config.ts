@@ -86,6 +86,9 @@ export default defineConfig({
       // As the others: /api/area's allowance is per address.
       AREA_RATE_BURST: "100000",
       AREA_RATE_PERIOD_SECS: "1",
+      // The server's own tests' list of places and its one cut, the Plateau's fixture: the list and the streets the
+      // integration tier gets from the real server. A spec of another tier stubs the list (`serveWorld`).
+      CITYLOOM_PLACES: fileURLToPath(new URL("../../crates/cityloom_server/tests/data/places", import.meta.url)),
     },
     url: `http://127.0.0.1:${port}/map.html`,
     // A server already running without the archive would give false results.

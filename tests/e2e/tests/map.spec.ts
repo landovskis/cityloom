@@ -539,7 +539,9 @@ test.describe("when there is no map", () => {
       route.fulfill({ json: { lon0: 0, lat0: 0, dlon: 1, dlat: 1, tiles: [] } }),
     );
     await page.goto("/map.html");
-    await expect(page.locator(".map-canvas-note")).toContainText("The roads of this place could not be loaded");
+    await expect(page.locator(".map-canvas-note")).toHaveText(
+      "CityLoom has no street data for Plateau Mont-Royal, Montréal.",
+    );
     // no places stand in for the area, and the page names the area it could not load
     await expect(page.locator("#fit")).toHaveText("No roads to show.");
     await expect(page.locator("#title-block")).toContainText("Plateau Mont-Royal");

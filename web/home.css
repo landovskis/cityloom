@@ -60,6 +60,14 @@ body.home {
 .project-area-label {
   font-weight: 600;
 }
+/* Where the streets of a project's place stand (the status is there, empty, when there is nothing to say). */
+.project-streets-status {
+  color: var(--ink-2);
+  font-size: 14px;
+}
+.project-streets-offer {
+  margin-top: 8px;
+}
 /* The date takes the next line. */
 .project-changed {
   flex-basis: 100%;
@@ -97,6 +105,8 @@ body.home {
 /* The page scrolls when its card is long: the version ends it instead of floating over the card. */
 body.home .site-foot {
   position: relative;
+  /* In the page's flow, so under what floats over it: the list of places of the create form. */
+  z-index: 0;
   height: auto;
   padding: 0 clamp(16px, 5vw, 80px) 16px;
   left: 0;
