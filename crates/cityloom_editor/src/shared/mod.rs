@@ -46,3 +46,8 @@ pub mod symbols;
 pub mod testing;
 pub mod tick;
 pub mod units;
+
+/// `v` as the JSON a page script reads.
+pub(crate) fn json<T: serde::Serialize>(v: &T) -> String {
+    serde_json::to_string(v).expect("view serialises")
+}

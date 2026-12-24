@@ -6,7 +6,7 @@
 //! says; `lib.rs`, the composition root, may use any; a folder of `src/` that is neither in `SLICES` nor `shared` fails.
 //!
 //! `ORDER` ranks the slices, lowest first, as the crates they are to become, which cannot use one above them; `shared`
-//! is below all. `PENDING` lists the uses of a higher slice still to be reversed, whatever `ALLOWED` says of them: one it
+//! is below all. The composition root is above all, so no folder may use what it holds. `PENDING` lists the upward uses still to be reversed, whatever `ALLOWED` says of them: one it
 //! does not list fails, and so does an entry nothing matches, so the list only shrinks with the code.
 //!
 //! The layer rules: in the slices of `layout_guard::LAYERED`, the model uses neither the view-model nor the view of its
@@ -23,7 +23,7 @@
 //!
 //! Its limits:
 //! - It reads names, not resolved items: an item one slice re-exports counts as that slice's.
-//! - A root module that is not a slice, or a function such as `crate::json`, passes as a target.
+//! - `ALLOWED` lets a root module that is not a slice, or a function of the root, pass as a target; `ORDER` does not.
 //! - It does not see a path in a string (`#[serde(with = "..")]`), a path through the crate's own name, or what a macro
 //!   builds.
 //! - Only exactly `cfg(test)` is test code: what is under `cfg(any(.., test))` is production.
@@ -96,14 +96,18 @@ const ORDER: &[&str] = &[
 
 /// Each upward use still allowed: the file and the path prefix, component by component, of what it uses.
 const PENDING: &[(&str, &str)] = &[
+    ("account/mod.rs", "i18n_browser"),
     ("city/projection.rs", "place::Bounds"),
     ("city/store.rs", "place::area"),
     ("city/store.rs", "project::context"),
     ("junction/mod.rs", "city::binding"),
     ("junction/mod.rs", "city::store"),
+    ("junction/mod.rs", "i18n_browser"),
     ("junction/mod.rs", "project::context"),
     ("junction/vm/compare.rs", "city::binding"),
     ("junction/vm/mod.rs", "city::binding"),
+    ("map/mod.rs", "i18n_browser"),
+    ("place/mod.rs", "i18n_for"),
     ("place/mod.rs", "project::context"),
     ("place/mod.rs", "project::getting"),
     ("place/mod.rs", "project::store"),
@@ -113,6 +117,7 @@ const PENDING: &[(&str, &str)] = &[
     ("shell/vm.rs", "project::copies"),
     ("street/mod.rs", "city::binding"),
     ("street/mod.rs", "city::store"),
+    ("street/mod.rs", "i18n_browser"),
     ("street/mod.rs", "project::context"),
     ("street/view/notes.rs", "restriction::model"),
     ("street/view/page.rs", "city::model"),
@@ -358,16 +363,24 @@ fn uses(sources: &Sources) -> Vec<Use> {
     sorted(readings(sources).iter().filter_map(use_of_another))
 }
 
-/// The uses of `uses` whose slice ranks above the file's in `ORDER`. A file in no ranked folder, as `shared`'s are, is
-/// below every slice.
+/// The uses of what ranks above their file: a slice later in `ORDER`, or what the composition root holds, which ranks
+/// above them all. A file in no ranked folder, as `shared`'s are, is below every slice.
 fn upward(sources: &Sources) -> Vec<Use> {
     let rank = |slice: &str| ORDER.iter().position(|ranked| *ranked == slice);
-    let mut found = uses(sources);
+    let mut found = sorted(readings(sources).iter().filter_map(|reading| use_of_another(reading).or_else(|| use_of_root(reading))));
     found.retain(|u| {
-        let own = folder(&u.file).and_then(rank);
-        u.path.split("::").next().and_then(rank).is_some_and(|used| own.is_none_or(|own| used > own))
+        let used = u.path.split("::").next().and_then(rank).unwrap_or(ORDER.len());
+        folder(&u.file).and_then(rank).is_none_or(|own| used > own)
     });
     found
+}
+
+/// The use `reading` is, if it is from a folder of `src/` of what is in neither a slice nor `shared`, so in the
+/// composition root: an item, an import or a module of its own.
+fn use_of_root(reading: &Reading) -> Option<Use> {
+    folder(&reading.file)?;
+    let first = reading.path.first().filter(|_| matches!(reading.kind, Kind::Crate | Kind::Visibility))?;
+    (first != SHARED && !SLICES.contains(&first.as_str())).then(|| reading.used(reading.path.join("::")))
 }
 
 /// Every path production code holds.
@@ -1686,6 +1699,20 @@ mod tests {
             ("sync/mod.rs", "use crate::shared::units::Units;"),
         ]);
         assert_eq!(upward(&sources), [used("shared/mod.rs", 1, "sync::model::Kind")]);
+    }
+
+    #[test]
+    fn what_the_composition_root_holds_is_above_every_slice_and_shared() {
+        let sources = tree(&[
+            ("lib.rs", "mod shared; mod map; mod sync; pub fn json() {} fn f() { crate::json(); }"),
+            ("shared/mod.rs", "use super::json;\nuse crate::shared::units::Units;\n"),
+            ("map/mod.rs", "#[cfg(target_arch = \"wasm32\")]\nfn f() { let i = crate::i18n_browser(&p); }\n#[cfg(test)]\nfn g() { crate::i18n_for(l); }\n"),
+            ("sync/mod.rs", "use crate::{i18n_for, shared::units::Units};\nfn f() { super::json(); }\n"),
+        ]);
+        let expected =
+            [used("map/mod.rs", 2, "i18n_browser"), used("shared/mod.rs", 1, "json"), used("sync/mod.rs", 1, "i18n_for"), used("sync/mod.rs", 2, "json")];
+        assert_eq!(upward(&sources), expected);
+        assert_eq!(uses(&sources), []);
     }
 
     #[test]

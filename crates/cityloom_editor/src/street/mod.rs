@@ -57,7 +57,7 @@ impl Sheet {
 
     /// The whole drawable state as JSON.
     pub fn view(&self) -> String {
-        crate::json(&*self.0.view_now())
+        crate::shared::json(&*self.0.view_now())
     }
 }
 
