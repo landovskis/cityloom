@@ -17,3 +17,4 @@ sync-too-large-record = Un lieu est trop volumineux pour le serveur (64 Ko); il
 sync-too-large-records = Le serveur conserve au plus 5 000 enregistrements par compte; le reste demeure sur cet appareil seulement.
 sync-too-large-bytes = Le serveur conserve au plus 16 Mo de travail par compte; le reste demeure sur cet appareil seulement.
 sync-too-large-other = Une partie de votre travail est trop volumineuse pour le serveur; elle reste sur cet appareil seulement.
+sync-too-large-photo = Le serveur n’a pas de place pour une photo de votre présentation; elle reste sur cet appareil seulement.

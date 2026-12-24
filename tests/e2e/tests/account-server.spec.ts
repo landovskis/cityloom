@@ -1,8 +1,19 @@
 // The real server, not the stubs of account.spec.ts: sign in, the storage choice, linking, unlinking, signing out and deleting, against the server built with the
 // fake OpenID provider (`--features test-provider`) and a Postgres.
 
+import type { Response } from "@playwright/test";
+
 import { chooseProvider, loginAs, newAccount, requireServer, unique } from "./account-helpers";
-import { anotherBrowser, expect, live, test } from "./fixtures";
+import { anotherBrowser, expect, live, PLATEAU_TILE, test, tileFrom } from "./fixtures";
+
+const METRO_INDEX = {
+  lon0: -73.6078,
+  lat0: 45.5161,
+  dlon: 0.0257,
+  dlat: 0.018,
+  tiles: ["0_0"],
+  checksums: { "0_0": "e2e" },
+};
 
 test.beforeEach(async ({ request }) => requireServer(request));
 
@@ -233,5 +244,32 @@ test.describe("deleting the account", () => {
     await expect(page).toHaveURL(/\/account\.html$/);
     await expect(page.getByRole("radio", { checked: true })).toHaveCount(0);
     expect(dialogs).toEqual([]);
+  });
+});
+
+// The offline worker (CLM-127) answers for the files a copy may hold only: sign-in and the sync go past it.
+test.describe("with the offline worker installed", () => {
+  test.use({ serviceWorkers: "allow" });
+
+  test("signing in and a round of the sync are not answered by the worker", async ({ page, context, baseURL }) => {
+    // the worker's own requests go past `page.route`, which serves the road tiles to every spec
+    await context.route("**/data/metro/index.json", (route) => route.fulfill({ json: METRO_INDEX }));
+    await context.route("**/data/metro/0_0.json", (route) => route.fulfill(tileFrom(PLATEAU_TILE)));
+    await page.goto("/map.html");
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+
+    const answered: Response[] = [];
+    page.on("response", (response) => answered.push(response));
+    await newAccount(page, context, baseURL!);
+    await page.getByRole("radio", { name: /Store my work on the server/ }).click();
+    await expect(live(page)).toHaveText(MERGED);
+    expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true);
+
+    const paths = (responses: Response[]) => responses.map((r) => new URL(r.url()).pathname);
+    expect(paths(answered)).toEqual(expect.arrayContaining(["/account.html", "/api/me", "/api/work"]));
+    const ofWorker = paths(answered.filter((r) => r.fromServiceWorker()));
+    // it did stand between, for the site's files
+    expect(ofWorker.filter((path) => path.startsWith("/v/")).length).toBeGreaterThan(0);
+    expect(ofWorker.filter((path) => !/^\/(v|data|glyphs)\/|^\/boot\.js$/.test(path))).toEqual([]);
   });
 });

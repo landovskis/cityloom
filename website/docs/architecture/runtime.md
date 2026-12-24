@@ -234,6 +234,43 @@ The street page's script, `web/app.js`, calls `prepare_city`, then `open_street`
 When the city has no such street, the page goes to the project's `map.html`. The street is drawn as SVG by the pure
 renderers of `street/view/iso/`, not by MapLibre.
 
+## With no connection
+
+A presentation can be made ready to run with no network (presentation mode, on the map's panel and the present page's
+title step). The Rust in `presentation/offline.rs` lists what to keep: `present.html`, `boot.js`, the page's versioned
+files and the area's road tiles. The page keeps them itself, in Cache Storage (`shared/offline.rs`), one keep at a time
+across tabs under a Web Lock. The offline worker, `web/sw.js`, only answers from those caches. It is served unversioned
+at the site's root, so that its scope is the whole site.
+
+```mermaid
+sequenceDiagram
+  participant vm as OfflineVm
+  participant offline as BrowserOffline
+  participant server as Server
+  participant cache as CacheStorage cityloom-#lt;build#gt;
+  vm->>server: GET the tile index of the area
+  vm->>offline: keep (build, files)
+  offline->>server: GET present.html, still of this build?
+  offline->>server: GET the files
+  offline->>cache: the files, then the record of when
+  offline->>server: GET what else the older caches held of the road tiles
+  offline->>cache: delete the older caches
+  offline-->>vm: kept, or why not
+  vm->>offline: status
+  offline->>cache: read the complete caches
+  offline-->>vm: each copy's build, files, time
+```
+
+- The worker answers only for `present.html`, `boot.js` and what is under `v/`, `data/` and `glyphs/`. Every other
+  address, the server's API with it, goes past it.
+- Those requests go to the network first. A cache answers only when the network fails or the server answers with an
+  error (5xx), so the site online is as it was. Requests never write to a cache; only a keep does.
+- A keep that fails leaves an older complete cache in place. An older cache also stays when road tiles it held for
+  another project cannot be fetched again.
+- After a new release, the kept build still runs with no network. Online, where the old cache held this presentation's
+  tiles, the page says it is out of date and keeps the new build's files by itself, once per page load. With no network it does not try. A failure of
+  that keep is not shown.
+
 ## A project made in a town
 
 The home page's create form searches the pre-built cities and the server's list of places (`place/gazetteer.rs`). It
@@ -349,19 +386,24 @@ sequenceDiagram
   server-->>api: 200, the snapshot as sent
   vm->>vm: parse_and_validate
   vm->>copies: keep, a copy of its own
-  vm->>map: map.html?project=copy&view=1
+  vm->>map: map.html?project=copy&view=1, or present.html where the link asks for the presentation
 ```
 
 - `web/share.js` calls `mount_share` (`lib.rs`). When the address opens a link (`share::model::opens_a_link`), it moves
   the work from before projects (`project::migrate::move_legacy_work`) and calls `share::mount_open`. Otherwise it
   opens the page's project with `project::context::open_page` and draws its share links.
-- `ShareVm::create` composes the project's `cityloom-edits`, `cityloom-restrictions` and `cityloom-presentation` into one
+- `ShareVm::create` reads the presentation's photos from the `PhotoStore`, composes the project's `cityloom-edits`,
+  `cityloom-restrictions` and `cityloom-presentation`, with those photos while the text stays within 1 MiB, into one
   `cityloom-share` document (`share::model::compose`), calls `ShareApi::create`, and keeps the token in `cityloom-shares` on this device
-  (`ShareStore::add`). The link is `<origin>/share.html#<token>`: the token rides in the fragment.
+  (`ShareStore::add`), with whether the snapshot carries a presentation. The link is `<origin>/share.html#<token>`: the
+  token rides in the fragment. Where the snapshot carries a presentation, the page also offers
+  `<origin>/share.html?present=1#<token>` (`share::model::presentation_link`).
 - `ShareApi` is the port to `/api/share`: `create`, `open` and `delete` are `POST`, `GET` and `DELETE`, the token in
   the `Share-Token` header. The server keeps a share 90 days (`RETENTION_DAYS`). It seals the body under a key made
   from the token (`Token::body_key`) and never stores the token. `GET` needs no session.
-- `OpenVm::start` fetches the share, checks it whole (`share::model::parse_and_validate`), and keeps it with
-  `project::copies::keep`. The copy is listed in `cityloom-shared-copies`, is never synced, and is not one of the
-  person's projects. The page then goes to `map.html?project=<copy>&view=1`. A copy opens read-only whatever its
+- `OpenVm::start` fetches the share, checks it whole (`share::model::parse_and_validate`), puts its photos in the
+  `PhotoStore` under the copy's id, then keeps it with `project::copies::keep_as`, removing the photos of copies that
+  went. The copy is listed in `cityloom-shared-copies`, is never synced, and is not one of the
+  person's projects. The page then goes to `map.html?project=<copy>&view=1`, or, for a presentation link
+  to a share that carries one, to `present.html?project=<copy>&view=1`. A copy opens read-only whatever its
   address says.

@@ -1,0 +1,231 @@
+/* The present page (CLM-126): one 16:9 stage, as large as the window holds, with the window's own colour round it.
+   Type is a share of the stage's height, so a slide reads the same on any screen: titles 5.5%, body 3.6%, labels
+   2.6%. The page is light whatever the app's theme (`data-theme` on <html>), and nothing on it moves. */
+
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+}
+.present,
+.present * {
+  transition: none !important;
+  animation: none !important;
+}
+.present {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.present-stage {
+  --stage-h: min(56.25vw, 100vh);
+  position: relative;
+  width: min(100vw, 177.78vh);
+  height: var(--stage-h);
+  overflow: hidden;
+  background: var(--panel);
+  color: var(--ink);
+}
+.present-heading {
+  position: absolute;
+  top: 1%;
+  left: 3%;
+  right: 3%;
+  height: 14%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  text-align: center;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  font-size: calc(var(--stage-h) * 0.055);
+}
+/* The stage takes the focus only so that it is not lost with the Start button: it is no control, so no ring is drawn
+   round it in front of an audience. */
+#present-stage:focus {
+  outline: none;
+}
+.present-line {
+  position: absolute;
+  top: 65%;
+  left: 3%;
+  right: 3%;
+  height: 14%;
+  overflow: hidden;
+  text-align: center;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  font-size: calc(var(--stage-h) * 0.036);
+}
+.present-stage:not([data-kind="place"]) .present-heading {
+  top: 24%;
+}
+.present-stage:not([data-kind="place"]) .present-line {
+  top: 42%;
+}
+
+/* The same box on every step: a map is fitted as its step is drawn, before the page is laid out again. */
+.present-compare {
+  position: absolute;
+  top: 16%;
+  left: 3%;
+  right: 3%;
+  height: 48%;
+  display: flex;
+  flex-direction: column;
+}
+.present-views {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.present-maps,
+.present-figures {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2%;
+}
+/* Hidden, not taken out: a map keeps the size it is fitted to. */
+.present-off {
+  visibility: hidden;
+}
+.present-box {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+}
+.present-box figcaption,
+.present-counter {
+  color: var(--ink-2);
+  font-size: calc(var(--stage-h) * 0.026);
+}
+.present-canvas,
+.present-figure {
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--field-line);
+}
+/* The picture, as large as the box holds at its own shape, so that a name's share of it is a place on the drawing. */
+.present-figure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: size;
+}
+.present-plan {
+  position: relative;
+  container-type: size;
+  width: min(100cqw, 100cqh * var(--ratio));
+  aspect-ratio: var(--ratio);
+}
+.present-drawing,
+.present-drawing svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+/* A street's name, by its arm, on a ground of its own so that it reads over the road. */
+.present-label {
+  position: absolute;
+  width: max-content;
+  max-width: 45%;
+  padding: 0 0.25em;
+  border-radius: 0.2em;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: calc(var(--stage-h) * 0.026);
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+/* A still map: the pointer finds nothing to press on it. */
+.present-canvas .maplibregl-canvas {
+  cursor: default !important;
+}
+.present-notice .notice {
+  margin: 0 0 1%;
+  background: var(--warn-wash);
+  color: var(--ink);
+  text-align: center;
+  font-size: calc(var(--stage-h) * 0.036);
+}
+/* Off the maps' steps the notice stands under the words and the Start button, taking no room from the box. */
+.present-stage:not([data-kind="place"]) .present-notice {
+  position: absolute;
+  top: 118%;
+  left: 0;
+  right: 0;
+}
+.present-photos {
+  position: absolute;
+  top: 80%;
+  left: 3%;
+  right: 3%;
+  height: 13%;
+  display: flex;
+  justify-content: center;
+  gap: 2%;
+}
+.present-photos img {
+  max-width: 32%;
+  height: 100%;
+  object-fit: contain;
+}
+#present-start {
+  position: absolute;
+  top: 56%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: calc(var(--stage-h) * 0.036);
+  height: auto;
+  padding: 0.4em 1.2em;
+}
+/* The title step alone: whether the presentation can run offline, between the Start button and the steps. */
+.present-stage .presentation-offline {
+  position: absolute;
+  top: 70%;
+  left: 3%;
+  right: 3%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  font-size: calc(var(--stage-h) * 0.026);
+}
+.present-stage .presentation-offline p {
+  margin: 0;
+}
+.present-stage .presentation-offline :is(.status-tag, .btn, .notice) {
+  height: auto;
+  font-size: calc(var(--stage-h) * 0.026);
+}
+.present-steps {
+  position: absolute;
+  bottom: 1%;
+  left: 3%;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  font-size: calc(var(--stage-h) * 0.026);
+}
+.present-counter {
+  margin: 0;
+}
+.present-steps .btn {
+  height: auto;
+  font-size: calc(var(--stage-h) * 0.026);
+}
+#present-leave {
+  position: absolute;
+  right: 3%;
+  bottom: 1%;
+  border-color: var(--field-line);
+  font-size: calc(var(--stage-h) * 0.026);
+}

@@ -1464,7 +1464,10 @@ mod context {
         let doc = "{\"version\":1,\"title\":\"Rachel\",\"later\":true}";
         let area = crate::place::area::default_area().to_query();
         let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, doc)]).unwrap();
-        let forked = crate::project::copies::fork(&t.ports.storage, &copy).unwrap();
+        let out = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let answer = out.clone();
+        crate::project::copies::fork(&t.ports.storage, &t.ports.photos, &copy, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+        let forked = out.take().expect("answered").unwrap().project;
         assert_eq!(t.storage.recall(&format!("{PRESENTATION_KEY}@{}", forked.id)).as_deref(), Some(doc));
         let id = Id { kind: Kind::Presentation, key: format!("{}:{RECORD}", forked.id) };
         assert!(
@@ -2120,6 +2123,7 @@ pub(crate) mod page {
             token: "late".into(),
             created_at: "2026-10-17T08:00:00.000Z".into(),
             expires_at: "2027-01-15T07:00:00.000Z".into(),
+            presentation: false,
         });
         vm.ask_delete(&id);
         assert_eq!(vm.delete_question().as_deref(), Some("Delete Plateau and everything in it? This cannot be undone."), "none still works by this clock");
@@ -2799,12 +2803,13 @@ fn deleting_a_project_tombstones_its_standards_record() {
 }
 
 mod profile_at_creation {
+    use std::cell::RefCell;
     use std::rc::Rc;
 
     use crate::place::area::{MONTREAL, metro};
     use crate::project::copies;
     use crate::project::store::ProjectStore;
-    use crate::shared::ports::{MemoryStorage, Storage};
+    use crate::shared::ports::{MemoryPhotos, MemoryStorage, PhotoStore, Storage};
     use crate::shared::scoped::ScopedStorage;
     use crate::standards::per_project::{Kept, Read, document, read};
 
@@ -2856,7 +2861,11 @@ mod profile_at_creation {
         let profile = document(&Kept::Builtin).to_string();
         let id = copies::keep(&root, "tok", "Shared", &metro(MONTREAL).unwrap().start().to_query(), &[(crate::standards::per_project::KEY, profile.as_str())])
             .unwrap();
-        let forked = copies::fork(&root, &id).unwrap();
+        let photos: Rc<dyn PhotoStore> = Rc::new(MemoryPhotos::default());
+        let answer = Rc::new(RefCell::new(None));
+        let out = answer.clone();
+        copies::fork(&root, &photos, &id, Box::new(move |forked| *out.borrow_mut() = Some(forked)));
+        let forked = answer.take().expect("answered").unwrap().project;
         assert_eq!(kept(&root, &forked.id), Read::Kept(Kept::Builtin));
     }
 
@@ -2866,6 +2875,74 @@ mod profile_at_creation {
         assert_eq!(crate::standards::shipped::for_province("QC").map(|s| s.id), Some("qc-mtq"));
         assert!(crate::standards::shipped::for_province("ON").is_none());
     }
+}
+
+/// "Edit a copy" takes the shared design's photos too, as new records of the new project (CLM-125).
+#[test]
+fn editing_a_copy_keeps_its_photos() {
+    use crate::presentation::store::PRESENTATION_KEY;
+    use crate::shared::ports::{Photo, PhotoStore};
+    let t = crate::shared::ports::test_ports_full();
+    let doc = serde_json::json!({"version": 1, "title": "Rachel", "later": true,
+        "steps": [{"place": "w1", "photos": ["p-1", "p-gone", "p-2"]}]});
+    let area = crate::place::area::default_area().to_query();
+    let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, &doc.to_string())]).unwrap();
+    let photo = |id: &str| Photo { id: id.into(), alt: "A crossing".into(), mime: "image/jpeg".into(), bytes: vec![1, 2, 3] };
+    for id in ["p-1", "p-2"] {
+        t.photos.put(&format!("{copy}:{id}"), photo(id), Box::new(|_| {}));
+    }
+    let out = std::rc::Rc::new(std::cell::RefCell::new(None));
+    let answer = out.clone();
+    crate::project::copies::fork(&t.ports.storage, &t.ports.photos, &copy, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+    let forked = out.take().expect("answered").unwrap();
+    assert_eq!(forked.photos_lost, 1);
+    let new = forked.project.id;
+    let kept: serde_json::Value = serde_json::from_str(&t.storage.recall(&format!("{PRESENTATION_KEY}@{new}")).unwrap()).unwrap();
+    assert_eq!(kept["steps"][0]["photos"], serde_json::json!(["p-1", "p-2"]), "what was not there is not named");
+    assert_eq!(kept["later"], true);
+    for id in ["p-1", "p-2"] {
+        let found = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let answer = found.clone();
+        t.photos.get(&format!("{new}:{id}"), Box::new(move |photo| *answer.borrow_mut() = photo));
+        assert_eq!(found.take(), Some(photo(id)), "{id}");
+    }
+    let sync = crate::sync::model::open(&*t.storage).unwrap();
+    for id in ["p-1", "p-2"] {
+        let entry = crate::sync::model::Id::new(crate::sync::model::Kind::Photo, &format!("{new}:{id}"));
+        assert!(sync.entry(&entry).is_some_and(|e| e.pending && !e.deleted), "{id}");
+    }
+    let gone = crate::sync::model::Id::new(crate::sync::model::Kind::Photo, &format!("{new}:p-gone"));
+    assert!(sync.entry(&gone).is_none());
+}
+
+/// A photo store that never answers: the tab closed before it did.
+struct NeverPhotos;
+
+impl crate::shared::ports::PhotoStore for NeverPhotos {
+    fn put(&self, _: &str, _: crate::shared::ports::Photo, _: Box<dyn FnOnce(Result<(), crate::shared::ports::PhotoError>)>) {}
+    fn get(&self, _: &str, _: Box<dyn FnOnce(Option<crate::shared::ports::Photo>)>) {}
+    fn get_many(&self, _: Vec<String>, _: Box<dyn FnOnce(Vec<(String, crate::shared::ports::Photo)>)>) {}
+    fn remove(&self, _: &str, _: Box<dyn FnOnce(bool)>) {}
+    fn keys(&self, _: &str, _: Box<dyn FnOnce(Vec<String>)>) {}
+}
+
+/// Closed in the middle of "Edit a copy", the new project is whole: its presentation, naming no photo it was not given.
+#[test]
+fn a_fork_interrupted_while_its_photos_are_copied_is_a_whole_project() {
+    use crate::presentation::store::{PRESENTATION_KEY, RECORD};
+    let t = crate::shared::ports::test_ports_full();
+    let doc = serde_json::json!({"version": 1, "title": "Rachel", "later": true, "steps": [{"place": "w1", "photos": ["p-1"]}]});
+    let area = crate::place::area::default_area().to_query();
+    let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, &doc.to_string())]).unwrap();
+    let silent: std::rc::Rc<dyn crate::shared::ports::PhotoStore> = std::rc::Rc::new(NeverPhotos);
+    crate::project::copies::fork(&t.ports.storage, &silent, &copy, Box::new(|_| panic!("the store never answers")));
+    let new = ProjectStore::new(t.ports.storage.clone()).list()[0].id.clone();
+    let kept: serde_json::Value = serde_json::from_str(&t.storage.recall(&format!("{PRESENTATION_KEY}@{new}")).unwrap()).unwrap();
+    assert_eq!((&kept["title"], &kept["later"], &kept["steps"][0]["photos"]), (&"Rachel".into(), &true.into(), &serde_json::json!([])));
+    let sync = crate::sync::model::open(&*t.storage).unwrap();
+    let presentation = crate::sync::model::Id::new(crate::sync::model::Kind::Presentation, &format!("{new}:{RECORD}"));
+    assert!(sync.entry(&presentation).is_some_and(|e| e.pending && !e.deleted));
+    assert!(sync.records.keys().all(|name| !name.starts_with("picture/")), "no photo waits");
 }
 
 /// The date of an area's data travels in the area query, which these keep as text.
@@ -2905,12 +2982,16 @@ mod dated_area {
     #[test]
     fn a_share_a_copy_of_it_and_a_fork_keep_it() {
         let root = root();
-        let text = crate::share::model::compose(&root, "Study", DATED, "0.0.0", "2026-12-23T00:00:00.000Z").unwrap();
+        let text = crate::share::model::compose(&root, "Study", DATED, "0.0.0", "2026-12-23T00:00:00.000Z", &[]).unwrap().text;
         let shared = crate::share::model::parse_and_validate(&text).unwrap();
         assert_eq!(shared.area, DATED);
         let id = copies::keep(&root, "tok", &shared.name, &shared.area, &[]).unwrap();
         assert_eq!(copies::find(&*root, &id).unwrap().area, DATED);
-        let forked = copies::fork(&root, &id).unwrap();
-        assert_eq!(ProjectStore::new(root).get(&forked.id).unwrap().area, DATED);
+        let photos: Rc<dyn crate::shared::ports::PhotoStore> = Rc::new(crate::shared::ports::MemoryPhotos::default());
+        let out = Rc::new(std::cell::RefCell::new(None));
+        let answer = out.clone();
+        copies::fork(&root, &photos, &id, Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+        let forked = out.take().expect("answered").unwrap();
+        assert_eq!(ProjectStore::new(root).get(&forked.project.id).unwrap().area, DATED);
     }
 }

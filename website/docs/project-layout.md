@@ -125,7 +125,9 @@ so a browser never mixes files from two deploys.
 
 The page scripts are start-up glue: they load the WebAssembly module and call its `mount_*` function. The other files:
 
-- `boot.js`: the message shown when a page's code cannot be loaded or started. It is the one script outside `v/<build>/`.
+- `boot.js`: the message shown when a page's code cannot be loaded or started. It and `sw.js` are the scripts outside
+  `v/<build>/`.
+- `sw.js`: the offline worker, which answers from a presentation's offline copy when the network fails.
 - `city.js`: reads which place a page was opened for from its address (`?street=7`, `?junction=3`).
 - `report.js`: loads the PDF writer and its fonts the first time a report is asked for.
 - `design-system/`: what the pages load of the [design system](https://github.com/landovskis/design-system), vendored at the release `design_system_cityloom` pins in the root `Cargo.toml`: `forge.css` (the shared site header, loader, buttons, form fields, notices, empty states, questions, tabs, switches, folds, lists, status tags, scrolling tables, menus and copy button), `cityloom.css` and `cityloom-editor.css` (the CityLoom brand: the colour tokens, light and dark, the shadows, radii and layout sizes) and `fonts/` (Overpass and Overpass Mono, with their licences). Every page sets `data-brand="cityloom"` on `<html>` and loads `fonts/cityloom.css`, `forge.css` and `cityloom.css`, in that order, before `app.css`; the street, junction and comparison pages load `cityloom-editor.css` (the editors' own tokens) between `app.css` and `editor.css`. `scripts/sync-design-system.sh` updates them all.

@@ -140,3 +140,43 @@ test("the street page's Share menu offers Export design and saves the archive", 
   await expect(page.locator("#share-menu")).toBeHidden();
   await expect(page.locator("#share-btn")).toBeFocused();
 });
+
+test("a presentation's photo survives export and import on a fresh device", async ({ page, browser, baseURL }) => {
+  await page.goto("/map.html");
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "cityloom-presentation@first",
+      JSON.stringify({ version: 1, language: "en", title: "Talk", steps: [{ place: "n1" }] }),
+    ),
+  );
+  await page.reload();
+  await page.locator("#map-go-presentation").click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator('#presentation-slot button[id^="presentation-photo-add-"]').click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "crossing.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+      "base64",
+    ),
+  });
+  await page.locator('#presentation-slot input[id^="presentation-alt-"]').fill("A wide crossing");
+  await page.locator("#presentation-slot").getByRole("button", { name: "Keep photo" }).click();
+  await expect(page.locator("#presentation-slot .presentation-photo img")).toHaveCount(1);
+
+  const { name, text } = await exported(page);
+  expect(Object.values(JSON.parse(text).photos)).toMatchObject([{ alt: "A wide crossing", mime: "image/jpeg" }]);
+
+  const fresh = await second(browser, baseURL);
+  await importFile(fresh.page, name, text);
+  await expect(fresh.page.locator("#archive-result")).toContainText("Import finished");
+  await fresh.page.goto("/map.html");
+  await fresh.page.locator("#map-go-presentation").click();
+  const image = fresh.page.locator("#presentation-slot .presentation-photo img");
+  await expect(image).toHaveAttribute("alt", "A wide crossing");
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await fresh.context.close();
+});

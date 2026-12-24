@@ -19,11 +19,21 @@ Sur la page d’accueil, choisissez **Partager** dans la rangée d’un projet. 
   ne crée aucun lien.
 - Le lien s’affiche dans un champ que vous pouvez sélectionner, avec **Copier le lien** et le jour où il cessera de
   fonctionner. Les liens que vous avez créés y sont de nouveau listés sur le même appareil, du plus récent au plus ancien.
-- **Supprimer le lien** supprime la copie partagée du serveur avant son expiration. Quiconque ouvre le lien ensuite
-  apprend que la personne qui l’a partagé l’a supprimé.
+- Quand le projet a une présentation, le lien est accompagné d’un second, **Lien vers la présentation**, avec **Copier le
+  lien vers la présentation**. Il ouvre la même copie partagée directement sur la présentation. Un lien créé avant que le
+  projet ait une présentation, ou par une version de CityLoom antérieure à celle-ci, n’en a pas : créez un nouveau lien.
+- **Supprimer le lien** supprime la copie partagée du serveur avant son expiration. Quiconque ouvre ensuite le lien, ou
+  son lien vers la présentation, apprend que la personne qui l’a partagé l’a supprimé.
 - Un compte peut avoir au plus 50 liens qui fonctionnent encore et créer au plus 100 liens en 24 heures (les liens
   supprimés comptent aussi), et une copie partagée pèse au plus 1 Mo, présentation comprise : un projet plus lourd
   n’est pas partagé, et n’est jamais tronqué.
+- Les photos de la présentation entrent dans le lien dans l’ordre de ses lieux, chacune en entier, tant que la copie
+  tient dans 1 Mo. Cela fait habituellement environ trois photos, moins quand les images sont très détaillées. Un lien
+  n’est jamais refusé à cause de ses photos : quand certaines ne tiennent pas, ou ne sont pas
+  sur votre appareil, la page dit combien ne sont pas dans le lien. Dans la copie partagée, une telle photo est dite
+  « non transmise par ce lien ».
+- Une photo est réencodée dans votre navigateur au moment de l’ajout, ce qui supprime ses données EXIF, dont le lieu
+  de la prise de vue. Ce que l’image montre demeure.
 
 ## Ouvrir un lien
 
@@ -33,11 +43,21 @@ partagée, la vérifie, la conserve dans ce navigateur comme une copie à part e
 n’apparaît pas parmi vos projets, n’est jamais envoyée au serveur avec votre travail et est remplacée si vous rouvrez le
 même lien. Un navigateur conserve au plus dix de ces copies; la plus ancienne part en premier.
 
+Un lien vers la présentation ressemble à `https://…/share.html?present=1#<jeton>`. Il ouvre la même copie à la première
+étape de sa présentation, dans la langue de la présentation quelle que soit celle du navigateur, prête à être montrée
+depuis un ordinateur qui n’est pas celui de la personne qui présente. Pendant que le lien est récupéré, et s’il ne peut
+pas être ouvert, la page parle la langue du navigateur. À cette première étape, **Préparer pour l’utilisation hors
+ligne** conserve dans le navigateur ce dont la présentation a besoin pour fonctionner sans connexion. Le lien
+lui-même en demande une : avant de vous déconnecter, laissez la présentation ouverte, ou ajoutez aux favoris la page qu’il
+a ouverte (`present.html?project=…`), qui s’ouvre de nouveau sans connexion dans le même navigateur. **Quitter** mène à
+la carte de l’aménagement partagé; sans connexion, ce bouton ramène à la première étape. Si la copie partagée ne contient aucune présentation, le lien ouvre la carte.
+
 Pour modifier un aménagement partagé, choisissez **Modifier une copie** dans l’avis sous la barre du haut. Aucun compte n’est nécessaire : l’aménagement devient un nouveau projet à vous, avec le même nom, la même
-zone, les mêmes modifications, les mêmes règles de zone et la même présentation, affiché sur la page d’accueil et synchronisé avec votre
+zone, les mêmes modifications, les mêmes règles de zone, la même présentation et les photos que le lien a transmises, affiché sur la page d’accueil et synchronisé avec votre
 travail comme tout autre projet, et la page propose **Ouvrir votre copie**. Votre projet est indépendant : ce que vous y
 changez n’atteint jamais l’aménagement partagé, la personne qui l’a créé ni quiconque ouvre le lien, et rouvrir le lien
-remplace la copie en lecture seule, pas votre projet.
+remplace la copie en lecture seule, pas votre projet. Une photo que le lien n’a pas transmise est retirée de la
+présentation de votre projet, et la page dit combien.
 
 Quand un lien ne peut pas être ouvert, la page dit pourquoi et ne conserve rien : le lien est incomplet, aucun
 aménagement partagé n’a ce lien, il a expiré, la personne qui l’a créé l’a supprimé, il a été créé par une version plus
@@ -49,7 +69,7 @@ refusé la copie.
 - **Ce qui est partagé** : un instantané du projet entier au moment où le lien a été créé : son nom, sa zone, les
   modifications de ses rues et de ses jonctions, ses règles de zone, sa présentation et le profil de normes que ses
   vérifications utilisent (un profil à vous part en copie sous son nom; la personne qui ouvre le lien voit la conception
-  vérifiée selon ce profil). Ni sa chronologie, ni rien de votre compte, de
+  vérifiée selon ce profil), et les photos de la présentation qui y tiennent, habituellement environ trois (une photo peut montrer des personnes et des lieux : regardez-les avant de partager). Ni sa chronologie, ni rien de votre compte, de
   vos réglages ou de vos autres projets. Les modifications apportées au projet ensuite ne sont pas dans le lien : créez-en
   un nouveau pour les partager.
 - **Qui peut le consulter** : quiconque a le lien, et personne d’autre. Le secret du lien (256 bits aléatoires) se trouve

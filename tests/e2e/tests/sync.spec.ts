@@ -5,7 +5,17 @@
 import type { BrowserContext, Page } from "@playwright/test";
 
 import { chooseProvider, loginAs, newAccount, requireServer, unique } from "./account-helpers";
-import { anotherBrowser, createProject, expect, live, openStreet, placesOnMap, serveWorld, test } from "./fixtures";
+import {
+  anotherBrowser,
+  createProject,
+  expect,
+  live,
+  openStreet,
+  placesOnMap,
+  serveWorld,
+  storedPhotos,
+  test,
+} from "./fixtures";
 
 test.beforeEach(async ({ request }) => requireServer(request));
 
@@ -490,6 +500,66 @@ test("a device given only rows an older CityLoom wrote, under bare keys, shows t
   await expect(tablet.page.locator("li.record")).toHaveCount(1);
   expect(await projectEdits(tablet.page, "first")).toEqual(edits);
   await tablet.context.close();
+});
+
+/** A one-pixel PNG, as a photo to choose. */
+const PICTURE = {
+  name: "crossing.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+};
+
+/** Opens the map's Presentation level. */
+async function openPresentation(page: Page) {
+  await page.locator("#map-go-presentation").click();
+  await expect(page.locator("#presentation-slot .presentation-step")).toHaveCount(1);
+}
+
+test("a photo added on one device is shown on another, and removing it removes it there", async ({
+  page,
+  context,
+  browser,
+  baseURL,
+}) => {
+  test.slow(); // two browser contexts, the map opened twice
+  const sub = await storingAccount(page, context, baseURL!);
+  await page.goto("/map.html");
+  // a step to hold the photo, without picking a place on the map
+  await page.evaluate(() =>
+    localStorage.setItem(
+      "cityloom-presentation@first",
+      JSON.stringify({ version: 1, language: "en", title: "Talk", steps: [{ place: "n1" }] }),
+    ),
+  );
+  await page.reload();
+  await openPresentation(page);
+  const chooser = page.waitForEvent("filechooser");
+  await page.locator('#presentation-slot button[id^="presentation-photo-add-"]').click();
+  await (await chooser).setFiles(PICTURE);
+  await page.locator('#presentation-slot input[id^="presentation-alt-"]').fill("A wide crossing");
+  await page.locator("#presentation-slot").getByRole("button", { name: "Keep photo" }).click();
+  await expect.poll(async () => await serverKinds(context)).toEqual(["photo", "presentation", "project"]);
+
+  const phone = await secondDevice(browser, baseURL!, sub);
+  await openPresentation(phone.page);
+  const image = phone.page.locator("#presentation-slot .presentation-photo img");
+  await expect(image).toHaveAttribute("alt", "A wide crossing");
+  await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+  await expect(phone.page.locator("#sync-status")).toHaveText("Synced");
+  expect(await storedPhotos(phone.page)).toHaveLength(1);
+
+  await page.locator('#presentation-slot button[id^="presentation-photo-remove-"]').click();
+  // a removal stays as a tombstone, which a pull from the start does not list
+  await expect.poll(async () => await serverKinds(context)).toEqual(["presentation", "project"]);
+  await shown(phone.page);
+  await expect(image).toHaveCount(0);
+  // the bytes too: on this device once the server had the removal, on the other once it pulled it
+  await expect.poll(() => storedPhotos(page)).toEqual([]);
+  await expect.poll(() => storedPhotos(phone.page)).toEqual([]);
+  await phone.context.close();
 });
 
 /** The bodies this page sends to ask for a town's streets, and the pre-built tiles it fetches. */

@@ -1,6 +1,8 @@
+import { fileURLToPath } from "node:url";
+
 import type { Locator, Page } from "@playwright/test";
 
-import { expect, live, mapReady, mapStill, test } from "./fixtures";
+import { expect, live, mapReady, mapStill, storedPhotos, test } from "./fixtures";
 
 // The presentation of a project (CLM-125), made from the map: places added from their level, worded, reordered and
 // removed in the Presentation panel, kept over a reload and only shown where the design is open read-only. What only
@@ -93,7 +95,169 @@ async function tabOn(page: Page, target: Locator) {
   await expect(target).toBeFocused();
 }
 
+/** A one-pixel PNG, as a photo to choose. */
+const PICTURE = {
+  name: "crossing.png",
+  mimeType: "image/png",
+  buffer: Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+};
+
+/** Presses `button`, which opens the file chooser, and chooses the picture. */
+async function choosePicture(page: Page, button: Locator) {
+  const chooser = page.waitForEvent("filechooser");
+  await button.press("Enter");
+  await (await chooser).setFiles(PICTURE);
+}
+
+/** A portrait as a phone takes it, its pixels on their side with EXIF Orientation 6 (`fixtures/make-photo.mjs`). */
+const PORTRAIT = fileURLToPath(new URL("../fixtures/photo.jpg", import.meta.url));
+
+const naturalSize = (image: Locator) =>
+  image.evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight]);
+
+/** Counts the object URLs made and given up, from before the page's scripts run; `held` gives those still held. */
+const watchAddresses = (page: Page) =>
+  page.addInitScript(() => {
+    const held = new Set<string>();
+    const make = URL.createObjectURL.bind(URL);
+    const revoke = URL.revokeObjectURL.bind(URL);
+    URL.createObjectURL = (of) => {
+      const url = make(of);
+      held.add(url);
+      return url;
+    };
+    URL.revokeObjectURL = (url) => {
+      held.delete(url);
+      revoke(url);
+    };
+    (window as any).heldAddresses = held;
+  });
+
+const held = (page: Page) => page.evaluate(() => [...(window as any).heldAddresses] as string[]);
+
 test.describe("the presentation", () => {
+  test("a person adds a described photo to a place by keyboard, keeps it over a reload and removes it", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await watchAddresses(page);
+    await openMap(page);
+    const place = await pick(page, "junction");
+    await page.locator("#map-add-to-presentation").click();
+    await expect(steps(page)).toHaveCount(1);
+
+    const add = steps(page).locator('button[id^="presentation-photo-add-"]');
+    const field = steps(page).locator('input[id^="presentation-alt-"]');
+    const image = steps(page).locator(".presentation-photo img");
+
+    // Escape lets the chosen picture go, and the keyboard is back where it was
+    await choosePicture(page, add);
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(field).toHaveCount(0);
+    await expect(add).toBeFocused();
+    await expect(image).toHaveCount(0);
+
+    // so does Cancel
+    await choosePicture(page, add);
+    await steps(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(field).toHaveCount(0);
+    await expect(add).toBeFocused();
+
+    await choosePicture(page, add);
+    await expect(field).toBeFocused();
+    // a press on Add photo while it is asked starts over, with an empty field that has the keyboard
+    await page.keyboard.type("Left behind");
+    await choosePicture(page, add);
+    await expect(field).toHaveValue("");
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toHaveAccessibleDescription(/Describe the photo before keeping it\./);
+    await page.keyboard.type("A wide crossing");
+    await expect(steps(page).locator('[id^="presentation-alt-"][id$="-hint"]')).toHaveText("135 characters left");
+    await page.keyboard.press("Enter");
+    await expect(add).toBeFocused();
+    await expect(image).toHaveAttribute("alt", "A wide crossing");
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+    await expect(live(page)).toHaveText(`Photo added to place 1, ${place}.`);
+
+    // another change to the step leaves the picture's address as it was
+    const address = (await image.getAttribute("src"))!;
+    await titleOf(steps(page)).fill("Crossing");
+    await titleOf(steps(page)).press("Tab");
+    await expect(image).toHaveAttribute("src", address);
+    expect(await held(page)).toEqual([address]);
+
+    await page.reload();
+    await mapReady(page);
+    await page.locator("#map-go-presentation").click();
+    await expect(image).toHaveAttribute("alt", "A wide crossing");
+    await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
+    expect(await held(page)).toEqual([await image.getAttribute("src")]);
+    const remove = steps(page).getByRole("button", { name: `Remove photo 1 of place 1, ${place}, A wide crossing` });
+    await remove.press("Enter");
+    await expect(image).toHaveCount(0);
+    await expect(add).toBeFocused();
+    expect(await held(page), "the address is given up with the thumbnail").toEqual([]);
+
+    // removing the place gives up its thumbnails too
+    await choosePicture(page, add);
+    await expect(field).toBeFocused();
+    await page.keyboard.type("A bench");
+    await steps(page).getByRole("button", { name: "Keep photo" }).click();
+    await expect(image).toHaveAttribute("alt", "A bench");
+    await steps(page).locator('button[id^="presentation-remove-"]').press("Enter");
+    await expect(steps(page)).toHaveCount(0);
+    expect(await held(page)).toEqual([]);
+  });
+
+  test("a photo with alt text is added, survives a reload and is removed", async ({ page }) => {
+    test.setTimeout(120_000);
+    const alt = "The crossing seen from the sidewalk";
+    await openMap(page);
+    await pick(page, "junction");
+    await page.locator("#map-add-to-presentation").click();
+    await expect(steps(page)).toHaveCount(1);
+    const image = steps(page).locator(".presentation-photo img");
+
+    // The file input is never put in the page, so the file is given to the chooser it opens.
+    const chooser = page.waitForEvent("filechooser");
+    await steps(page).locator('button[id^="presentation-photo-add-"]').click();
+    await (await chooser).setFiles(PORTRAIT);
+    await steps(page).locator('input[id^="presentation-alt-"]').fill(alt);
+    await steps(page).getByRole("button", { name: "Keep photo" }).click();
+
+    // Kept upright: the pixels themselves are turned, not only shown so.
+    const upright = { alt, mime: "image/jpeg", width: 900, height: 1200, skyOnTop: true, roadBelow: true };
+    await expect(image).toHaveAttribute("alt", alt);
+    await expect.poll(() => naturalSize(image)).toEqual([900, 1200]);
+    expect(await storedPhotos(page)).toEqual([upright]);
+
+    await openMap(page);
+    await page.locator("#map-go-presentation").click();
+    await expect(image).toHaveAttribute("alt", alt);
+    await expect.poll(() => naturalSize(image)).toEqual([900, 1200]);
+    expect(await storedPhotos(page)).toEqual([upright]);
+
+    await steps(page)
+      .getByRole("button", { name: /^Remove photo 1 / })
+      .click();
+    await expect(image).toHaveCount(0);
+    await expect.poll(() => storedPhotos(page)).toEqual([]);
+
+    await openMap(page);
+    await page.locator("#map-go-presentation").click();
+    await expect(steps(page)).toHaveCount(1);
+    await expect(image).toHaveCount(0);
+    expect(JSON.parse((await kept(page))!).steps[0].photos).toEqual([]);
+    expect(await storedPhotos(page)).toEqual([]);
+  });
+
   test("a person makes a presentation from the map and it survives a reload", async ({ page }) => {
     test.setTimeout(120_000);
     await openMap(page);
@@ -178,8 +342,10 @@ test.describe("the presentation", () => {
     await expect(titleOf(steps(page).nth(0))).toHaveValue("Our school street");
     // the settings, and each of the two steps
     await expect(slot(page).locator("fieldset.read-only-controls[disabled]")).toHaveCount(3);
-    const controls = slot(page).locator("input, select, button");
-    await expect(controls).toHaveCount(5 + 2 * 5);
+    // Make ready stays: keeping files for offline changes nothing in the project.
+    await expect(page.locator("#presentation-offline-make")).toBeEnabled();
+    const controls = slot(page).locator("input, select, button:not(#presentation-offline-make)");
+    await expect(controls).toHaveCount(5 + 2 * 6);
     for (const control of await controls.all()) await expect(control).toBeDisabled();
     expect(await kept(page)).toBe(before);
 
@@ -291,6 +457,8 @@ test.describe("the presentation", () => {
     await expect(page.locator("#map-path-current")).toBeFocused();
 
     // Tab goes through every control of the panel, in the order it is read; what is typed is kept on leaving.
+    await tabOn(page, page.locator("#presentation-present"));
+    await tabOn(page, page.locator("#presentation-offline-make"));
     for (const [id, typed] of [
       ["presentation-title", "Safer crossings"],
       ["presentation-presenter", "A neighbour"],
@@ -310,6 +478,7 @@ test.describe("the presentation", () => {
       await page.keyboard.type(`Title ${i + 1}`);
       await tabOn(page, lineOf(step));
       await page.keyboard.type(`Line ${i + 1}`);
+      await tabOn(page, step.locator('button[id^="presentation-photo-add-"]'));
       await tabOn(page, upOf(step));
       await tabOn(page, downOf(step));
       await tabOn(page, removeOf(step));

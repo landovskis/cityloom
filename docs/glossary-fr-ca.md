@@ -369,6 +369,10 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Archive | Design archive / Export design / Import design | Archive de conception / Exporter la conception / Importer une conception | `conception` for design work; `lieu` for a place. |
 | Archive | Presentation (of a project) | Présentation | The talk a project holds; `The presentation differs.` is `La présentation diffère.` |
 | Presentation panel | Design shown as After | Aménagement montré comme « Après » | The choice of the scenario a presentation shows; `aménagement` as the sentences about a design, `Après` as the map's Before / After switch. |
+| Presentation | Present / Start full screen / Leave / Previous / Next | Présenter / Démarrer en plein écran / Quitter / Précédent / Suivant | The map panel's link to the presenting page and that page's buttons. |
+| Share page | Presentation link / Copy presentation link | Lien vers la présentation / Copier le lien vers la présentation | The share link that opens straight into the presentation. |
+| Presentation | seen from above / Drawn the same as Before. | en vue de dessus / Dessin identique à celui d’avant. | What a screen reader is told a street's map draws; `en vue de dessus` agrees with a street's name of either gender. |
+| Presentation | Make ready to run offline / Ready to run offline / Out of date | Préparer pour l’utilisation hors ligne / Prête à fonctionner hors ligne / Périmée | The button and the line beside it; `hors ligne` as elsewhere, the feminine for the presentation. |
 | Archive | Keep mine / Use the archive's | Garder les miens / Utiliser ceux de l’archive | Conflict choice. |
 | Every page of a project | Read-only (a design opened to look at, not change) | Lecture seule | The tag in the top bar; the sentences say `aménagement` for the design (`Cet aménagement est ouvert en lecture seule`), as the street notes do. |
 | Street and junction pages | Scenario / Baseline | Scénario / Référence | A named alternative design of a place, beside its baseline (the design the map shows). |
@@ -405,6 +409,9 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Timeline page | rule (of an area, in a milestone's count) | règle | `2 rues, 0 jonction, 1 règle`; the area rule itself is `Règle de zone`. |
 
 ## Terms to confirm
+
+`service worker` stays in English in the French documentation: no OQLF fiche was found for it (`travailleur de service`
+is seen elsewhere).
 
 Chosen as the most standard Québec term, but a native speaker (the owner) should confirm them; the meaning in the catalogue leaves room for another. Alternatives marked (suggestion) were proposed by a reviewer or implementer and are not from the owner's list.
 

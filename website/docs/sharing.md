@@ -18,10 +18,18 @@ shows; choose **Create a share link**.
   link.
 - The link is shown in a field you can select, with **Copy link** and the day it stops working. The links you made are
   listed there again on the same device, newest first.
-- **Delete link** deletes the shared copy from the server before it expires. Anyone who opens the link afterwards is told
-  the person who shared it deleted it.
+- When the project has a presentation, the link comes with a second one, **Presentation link**, with **Copy presentation
+  link**. It opens the same shared copy straight into the presentation. A link made before the project had a presentation,
+  or by a version of CityLoom before this one, has none: make a new link.
+- **Delete link** deletes the shared copy from the server before it expires. Anyone who opens the link afterwards, or
+  its presentation link, is told the person who shared it deleted it.
 - An account holds at most 50 links that still work, makes at most 100 links in any 24 hours (deleted ones count
   too), and a shared copy is at most 1 MB, presentation included: a larger project is not shared, never cut.
+- The presentation's photos go into the link in the order of its places, each whole, while the copy stays within 1 MB.
+  That is usually about three photos, fewer where the pictures are detailed. A link is never refused because of its
+  photos: when some do not fit, or are not on your device, the page says how many are not in the link. In the shared copy such a photo reads "not carried by this link".
+- A photo is re-encoded in your browser when you add it, which drops its EXIF data, including where it was taken. What
+  the picture shows stays.
 
 ## Opening a link
 
@@ -31,11 +39,19 @@ read-only: everything can be looked at, nothing can be changed. The copy is not 
 sent to the server with your work, and is replaced if you open the same link again. A browser keeps at most ten such
 copies, the oldest going first.
 
+A presentation link looks like `https://…/share.html?present=1#<token>`. It opens the same copy at the first step of its
+presentation, in the presentation's language whatever the browser's, ready to be shown from a computer that is not the
+presenter's. While the link is fetched, and if it cannot be opened, the page speaks the browser's language. **Make ready
+to run offline** on that first step keeps in the browser what the presentation needs, so that it runs without a
+connection. The link itself needs one: before going offline, leave the presentation open, or bookmark the page it opened
+(`present.html?project=…`), which opens again without a connection in the same browser. **Leave** goes to the shared
+design's map; without a connection, it returns to the first step. If the shared copy holds no presentation, the link opens the map.
+
 To change a shared design, choose **Edit a copy** in the notice under the top bar. It needs no account: the
-design becomes a new project of your own, with the same name, area, edits, area rules and presentation, listed on the home page and
+design becomes a new project of your own, with the same name, area, edits, area rules, presentation and the photos the link carried, listed on the home page and
 synced with your work like any other project, and the page offers **Open your copy**. Your project is independent:
-what you change in it never reaches the shared design, its creator or anyone else who opens the link, and opening the
-link again replaces the read-only copy, not your project.
+what you change in it never reaches the shared design, its creator or anyone else who opens the link, and opening the link again replaces the read-only copy, not your project. A photo the link did not carry is taken out of
+your project's presentation, and the page says how many.
 
 When a link cannot be opened, the page says why and keeps nothing: the link is not whole, no shared design has it, it
 has expired, its creator deleted it, it was made by a newer CityLoom, it is damaged, the network or the server cannot be
@@ -45,7 +61,7 @@ reached, or the browser's storage refused the copy.
 
 - **What is shared**: a snapshot of the whole project when the link was made: its name, its area, its street and
   junction edits, its area rules, its presentation, and the standards profile its checks use (a profile of your own goes
-  as a copy under its name; the person who opens the link sees the design checked under it). Not its timeline, nor anything of your account, your settings or your other
+  as a copy under its name; the person who opens the link sees the design checked under it), and the presentation's photos that fit, usually about three (a photo can show people and places: look at them before you share). Not its timeline, nor anything of your account, your settings or your other
   projects. Changes you make to the project afterwards are not in the link: make a new one to share them.
 - **Who can see it**: anyone who has the link, and nobody else. The link's secret (256 random bits) is in the part of
   the address after `#`, which browsers never send to a server as part of an address, nor to another site in a

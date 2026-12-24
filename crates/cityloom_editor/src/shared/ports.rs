@@ -2,7 +2,7 @@
 //! browser's; tests supply fakes.
 
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 use serde::{Deserialize, Serialize};
@@ -70,6 +70,50 @@ pub trait Downloads {
     fn save(&self, name: &str, mime: &str, bytes: Vec<u8>) -> Result<(), String>;
 }
 
+/// The window the page is shown on, for what fills the screen (a presentation).
+pub trait Screen {
+    /// Asks for the page to fill the screen. It must be called from a person's press; a refusal is silent, and the page
+    /// runs in its window.
+    fn enter_fullscreen(&self);
+    /// Gives the screen back; nothing where the page does not fill it.
+    fn exit_fullscreen(&self);
+}
+
+/// What one complete offline copy holds (`shared::offline`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    /// The build the files are of.
+    pub build: String,
+    /// The files, as the cache names them: absolute, percent-encoded addresses.
+    pub files: Vec<String>,
+    /// When the keep completed, in milliseconds since 1970.
+    pub at: u64,
+}
+
+/// Why a keep did not keep everything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum KeepFailure {
+    /// The browser has no room for the files.
+    Quota,
+    /// The browser keeps nothing: no offline worker or no caches, as in some private windows.
+    Unavailable,
+    Other,
+}
+
+/// The site's offline copies, and the worker that answers from them.
+pub trait Offline {
+    /// Registers the worker of `build`, so that a new build installs a new one.
+    fn register(&self, build: &str);
+    /// Whether this browser can keep anything.
+    fn available(&self) -> bool;
+    /// Whether the browser says it has a network (`navigator.onLine`): false is certain, true is not.
+    fn online(&self) -> bool;
+    /// Fetches and keeps `files` as `build`'s. The answer arrives later, once, to `done`: how many, or why not all.
+    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>);
+    /// The complete copies, given to `done` once.
+    fn status(&self, done: Box<dyn FnOnce(Vec<Kept>)>);
+}
+
 /// Opens another page of the site.
 pub trait Navigator {
     fn go(&self, href: &str);
@@ -77,6 +121,18 @@ pub trait Navigator {
     fn replace(&self, href: &str) {
         self.go(href);
     }
+    /// Leaves for the page this one was opened from, `href`. With no network that page may be had only from the
+    /// history, so a browser goes back there instead. False where it cannot (`came_from_a_page`): the page stays.
+    fn leave(&self, href: &str) -> bool {
+        self.go(href);
+        true
+    }
+}
+
+/// Whether the page opened from `referrer` has, one step back, a page of the site at `origin` to go back to with no
+/// network. Not the share page: a link's opening has no place in the history, or cannot be had without a network.
+pub fn came_from_a_page(referrer: &str, origin: &str) -> bool {
+    referrer.strip_prefix(origin).and_then(|rest| rest.strip_prefix('/')).is_some_and(|rest| rest.split(['?', '#']).next() != Some("share.html"))
 }
 
 /// What a person's account looks like to the page, as the server's `GET /api/me` says it.
@@ -602,6 +658,10 @@ pub trait Page {
     fn languages(&self) -> Vec<String>;
     /// Sets the `lang` of the document.
     fn set_lang(&self, tag: &str);
+    /// The build the page was made for (its `cityloom-build` meta); empty where it names none.
+    fn build(&self) -> String {
+        String::new()
+    }
     /// The text after `#` in the address, without it; empty where there is none. Only read: the address is left as it is.
     fn hash(&self) -> String {
         String::new()
@@ -790,10 +850,167 @@ impl ArchiveFiles for FakeArchiveFiles {
     }
 }
 
+/// A photo as it is kept: its id, its alternative text and the encoded picture.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Photo {
+    pub id: String,
+    pub alt: String,
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
+/// Why a photo was not chosen or kept.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PhotoError {
+    /// There is nowhere to keep it (no IndexedDB, as in some private windows), or the browser could not do the work.
+    Unavailable,
+    /// The browser's quota is used up.
+    Full,
+    /// The chosen file is not a picture this browser can read.
+    NotAnImage,
+    /// It is still over `photo_plan::MAX_PHOTO_BYTES` after every try.
+    TooLarge,
+    /// The person closed the file chooser without a choice. Not a failure: it is never shown as an error.
+    Cancelled,
+}
+
+/// Where photos are kept. Every method calls `done` exactly once, at once or later.
+pub trait PhotoStore {
+    /// Keys are `<project>:<photo id>`.
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>);
+    /// None where there is none, or it cannot be read.
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>);
+    /// The photos found among `keys`, in the order asked.
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>);
+    /// True once the key holds nothing, false where it could not be made to.
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>);
+    /// The keys that start with `prefix`; none where they cannot be read.
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>);
+}
+
+/// Puts `photos` (each under its key) one after another, then tells `done` the keys the store did not take.
+pub fn put_photos(store: Rc<dyn PhotoStore>, mut photos: Vec<(String, Photo)>, done: Box<dyn FnOnce(Vec<String>)>) {
+    photos.reverse();
+    put_next(store, photos, Vec::new(), done);
+}
+
+/// `left` is what is still to be put, the next one last.
+fn put_next(store: Rc<dyn PhotoStore>, mut left: Vec<(String, Photo)>, mut failed: Vec<String>, done: Box<dyn FnOnce(Vec<String>)>) {
+    let Some((key, photo)) = left.pop() else { return done(failed) };
+    let next = store.clone();
+    store.put(
+        &key.clone(),
+        photo,
+        Box::new(move |put| {
+            if put.is_err() {
+                failed.push(key);
+            }
+            put_next(next, left, failed, done);
+        }),
+    );
+}
+
+/// Removes `keys` one after another, then calls `done`. One that cannot be removed is left.
+pub fn remove_photo_keys(store: Rc<dyn PhotoStore>, mut keys: Vec<String>, done: Box<dyn FnOnce()>) {
+    let Some(key) = keys.pop() else { return done() };
+    let next = store.clone();
+    store.remove(&key, Box::new(move |_| remove_photo_keys(next, keys, done)));
+}
+
+/// Lets the person choose a picture.
+pub trait PhotoPicker {
+    /// Opens the file chooser; resizes and encodes as `photo_plan` says, and calls `done` once with the JPEG, or why not.
+    /// A chooser closed without a choice is `Cancelled`, which the caller takes quietly, never as an error. (A browser
+    /// too old to say that its chooser was closed, such as Safari before 16.4, then never calls `done`.)
+    ///
+    /// Call it directly from the person's press (a user gesture), not after anything that waits, or the browser does not
+    /// open the chooser.
+    fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>);
+}
+
+/// Photos in memory, which can be made unavailable or full. It answers at once.
+#[derive(Default)]
+pub struct MemoryPhotos {
+    kept: RefCell<BTreeMap<String, Photo>>,
+    unavailable: std::cell::Cell<bool>,
+    full: std::cell::Cell<bool>,
+}
+
+impl MemoryPhotos {
+    /// Makes every later call fail, as where there is no IndexedDB.
+    pub fn set_unavailable(&self, unavailable: bool) {
+        self.unavailable.set(unavailable);
+    }
+
+    /// Makes every later `put` fail for want of room.
+    pub fn set_full(&self, full: bool) {
+        self.full.set(full);
+    }
+
+    fn found(&self, key: &str) -> Option<Photo> {
+        if self.unavailable.get() {
+            return None;
+        }
+        self.kept.borrow().get(key).cloned()
+    }
+}
+
+impl PhotoStore for MemoryPhotos {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        if self.unavailable.get() {
+            return done(Err(PhotoError::Unavailable));
+        }
+        if self.full.get() {
+            return done(Err(PhotoError::Full));
+        }
+        self.kept.borrow_mut().insert(key.to_string(), photo);
+        done(Ok(()));
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        done(self.found(key));
+    }
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        done(keys.into_iter().filter_map(|key| self.found(&key).map(|photo| (key, photo))).collect());
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        let available = !self.unavailable.get();
+        if available {
+            self.kept.borrow_mut().remove(key);
+        }
+        done(available);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        let keys = if self.unavailable.get() { Vec::new() } else { self.kept.borrow().keys().filter(|k| k.starts_with(prefix)).cloned().collect() };
+        done(keys);
+    }
+}
+
+/// A picker that gives what a test staged, in turn (`Err(PhotoError::Cancelled)` for a cancel). With nothing staged it is
+/// a chooser closed without a choice.
+#[derive(Default)]
+pub struct FakePicker {
+    staged: RefCell<std::collections::VecDeque<Result<Vec<u8>, PhotoError>>>,
+}
+
+impl FakePicker {
+    /// What a later `pick` gives.
+    pub fn stage(&self, picked: Result<Vec<u8>, PhotoError>) {
+        self.staged.borrow_mut().push_back(picked);
+    }
+}
+
+impl PhotoPicker for FakePicker {
+    fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>) {
+        let staged = self.staged.borrow_mut().pop_front();
+        done(staged.unwrap_or(Err(PhotoError::Cancelled)));
+    }
+}
+
 /// The platform services a view-model is given.
 #[derive(Clone)]
 pub struct Ports {
     pub navigator: Rc<dyn Navigator>,
+    pub screen: Rc<dyn Screen>,
     pub pdf: Rc<dyn PdfWriter>,
     pub downloads: Rc<dyn Downloads>,
     pub fetcher: Rc<dyn Fetcher>,
@@ -806,7 +1023,129 @@ pub struct Ports {
     pub work: Rc<dyn WorkSync>,
     pub files: Rc<dyn ArchiveFiles>,
     pub share: Rc<dyn ShareApi>,
+    pub photos: Rc<dyn PhotoStore>,
+    pub photo_picker: Rc<dyn PhotoPicker>,
+    pub offline: Rc<dyn Offline>,
     pub areas: Rc<dyn AreaApi>,
+}
+
+/// An offline worker that keeps what a test has it keep. A keep waits for `answer_keep`.
+#[derive(Default)]
+pub struct FakeOffline {
+    registered: RefCell<Vec<String>>,
+    kept: RefCell<Vec<Kept>>,
+    unavailable: Cell<bool>,
+    offline: Cell<bool>,
+    asked: RefCell<Vec<KeepAsked>>,
+    /// The time it gives the files it keeps.
+    now: Cell<u64>,
+    /// Whether a status waits for `answer_status`.
+    holding: Cell<bool>,
+    waiting: RefCell<Vec<StatusWaiting>>,
+}
+
+type StatusWaiting = Box<dyn FnOnce(Vec<Kept>)>;
+
+/// A keep a test has not answered yet.
+struct KeepAsked {
+    build: String,
+    files: Vec<String>,
+    done: Box<dyn FnOnce(Result<usize, KeepFailure>)>,
+}
+
+impl FakeOffline {
+    /// From now on a status is not answered until `answer_status`.
+    pub fn hold_status(&self) {
+        self.holding.set(true);
+    }
+
+    /// Answers the oldest status held, with what is kept now. False when there is none.
+    pub fn answer_status(&self) -> bool {
+        let first = {
+            let mut waiting = self.waiting.borrow_mut();
+            if waiting.is_empty() { None } else { Some(waiting.remove(0)) }
+        };
+        let answered = first.is_some();
+        if let Some(done) = first {
+            done(self.kept.borrow().clone());
+        }
+        answered
+    }
+
+    /// The builds it was registered for.
+    pub fn registered(&self) -> Vec<String> {
+        self.registered.borrow().clone()
+    }
+
+    /// Makes `kept` the one copy it has, as from an earlier visit.
+    pub fn set_kept(&self, kept: Kept) {
+        *self.kept.borrow_mut() = vec![kept];
+    }
+
+    /// One copy more.
+    pub fn add_kept(&self, kept: Kept) {
+        self.kept.borrow_mut().push(kept);
+    }
+
+    /// Whether the browser says it has a network; it does until told otherwise.
+    pub fn set_online(&self, online: bool) {
+        self.offline.set(!online);
+    }
+
+    /// A browser that keeps nothing.
+    pub fn set_unavailable(&self) {
+        self.unavailable.set(true);
+    }
+
+    pub fn set_now(&self, ms: u64) {
+        self.now.set(ms);
+    }
+
+    /// The keeps not answered yet, each as its build and files.
+    pub fn asked(&self) -> Vec<(String, Vec<String>)> {
+        self.asked.borrow().iter().map(|asked| (asked.build.clone(), asked.files.clone())).collect()
+    }
+
+    /// Answers the first keep not answered. A success keeps the files, named by their addresses on a test site.
+    pub fn answer_keep(&self, result: Result<(), KeepFailure>) {
+        let KeepAsked { build, files, done } = self.asked.borrow_mut().remove(0);
+        match result {
+            Ok(()) => {
+                let count = files.len();
+                let files = files.iter().map(|file| format!("https://cityloom.example/{}", file.replace(' ', "%20"))).collect();
+                *self.kept.borrow_mut() = vec![Kept { build, files, at: self.now.get() }];
+                done(Ok(count));
+            }
+            Err(why) => done(Err(why)),
+        }
+    }
+}
+
+impl Offline for FakeOffline {
+    fn register(&self, build: &str) {
+        self.registered.borrow_mut().push(build.to_string());
+    }
+
+    fn available(&self) -> bool {
+        !self.unavailable.get()
+    }
+
+    fn online(&self) -> bool {
+        !self.offline.get()
+    }
+
+    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>) {
+        self.asked.borrow_mut().push(KeepAsked { build: build.to_string(), files, done });
+    }
+
+    fn status(&self, done: Box<dyn FnOnce(Vec<Kept>)>) {
+        if self.holding.get() {
+            self.waiting.borrow_mut().push(done);
+            return;
+        }
+        let kept = self.kept.borrow().clone();
+        done(kept);
+    }
 }
 
 /// An announcer that keeps what it was told.
@@ -855,7 +1194,8 @@ impl MemoryStorage {
     }
 
     /// Whether `random_hex` gives digits or None. The digits are a counter, so a test can predict them, started
-    /// apart for each storage so that two storages (two devices) never draw the same ones.
+    /// apart for each storage so that two storages (two devices) never draw the same ones. They are written last
+    /// digit first: an id made of the first few (a photo's) is then as distinct as one made of them all.
     pub fn with_randomness(&self, on: bool) {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
         self.randomness.set(on);
@@ -932,7 +1272,7 @@ impl Storage for MemoryStorage {
             return None;
         }
         self.drawn.set(self.drawn.get() + 1);
-        Some(format!("{:032x}", self.drawn.get()))
+        Some(format!("{:032x}", self.drawn.get()).chars().rev().collect())
     }
 
     fn identity(&self) -> usize {
@@ -1092,6 +1432,8 @@ impl Downloads for FakeDownloads {
 /// A navigator that keeps where it was sent.
 #[derive(Default)]
 pub struct RecordingNavigator {
+    /// Nowhere to go back to with no network: `leave` stays.
+    pub stuck: Cell<bool>,
     gone: RefCell<Vec<String>>,
     replaced: RefCell<Vec<String>>,
 }
@@ -1115,6 +1457,34 @@ impl Navigator for RecordingNavigator {
     fn replace(&self, href: &str) {
         self.replaced.borrow_mut().push(href.to_string());
     }
+    fn leave(&self, href: &str) -> bool {
+        if !self.stuck.get() {
+            self.go(href);
+        }
+        !self.stuck.get()
+    }
+}
+
+/// A screen that records what was asked of it.
+#[derive(Default)]
+pub struct FakeScreen {
+    calls: RefCell<Vec<&'static str>>,
+}
+
+impl FakeScreen {
+    /// What was asked (`enter`, `exit`) since this was last called.
+    pub fn take(&self) -> Vec<&'static str> {
+        std::mem::take(&mut *self.calls.borrow_mut())
+    }
+}
+
+impl Screen for FakeScreen {
+    fn enter_fullscreen(&self) {
+        self.calls.borrow_mut().push("enter");
+    }
+    fn exit_fullscreen(&self) {
+        self.calls.borrow_mut().push("exit");
+    }
 }
 
 /// A page whose language a test sets, and whose `lang` it keeps.
@@ -1123,11 +1493,18 @@ pub struct FakePage {
     pub lang: RefCell<String>,
     pub path: RefCell<String>,
     pub fragment: RefCell<Option<String>>,
+    pub build: RefCell<String>,
 }
 
 impl Default for FakePage {
     fn default() -> Self {
-        FakePage { languages: RefCell::new(Vec::new()), lang: RefCell::new(String::new()), path: RefCell::new("/".into()), fragment: RefCell::new(None) }
+        FakePage {
+            languages: RefCell::new(Vec::new()),
+            lang: RefCell::new(String::new()),
+            path: RefCell::new("/".into()),
+            fragment: RefCell::new(None),
+            build: RefCell::default(),
+        }
     }
 }
 
@@ -1135,6 +1512,9 @@ impl Default for FakePage {
 pub const FAKE_ORIGIN: &str = "https://cityloom.test";
 
 impl Page for FakePage {
+    fn build(&self) -> String {
+        self.build.borrow().clone()
+    }
     fn path(&self) -> String {
         self.path.borrow().clone()
     }
@@ -1478,6 +1858,7 @@ pub fn test_ports_with_time() -> (Ports, Rc<RecordingAnnouncer>, Rc<MemoryStorag
     (
         Ports {
             navigator: Rc::new(RecordingNavigator::default()),
+            screen: Rc::new(FakeScreen::default()),
             pdf: Rc::new(FakePdfWriter::default()),
             downloads: Rc::new(FakeDownloads::default()),
             fetcher,
@@ -1490,6 +1871,9 @@ pub fn test_ports_with_time() -> (Ports, Rc<RecordingAnnouncer>, Rc<MemoryStorag
             work: Rc::new(FakeWorkSync::default()),
             files: Rc::new(FakeArchiveFiles::default()),
             share: Rc::new(FakeShare::default()),
+            photos: Rc::new(MemoryPhotos::default()),
+            photo_picker: Rc::new(FakePicker::default()),
+            offline: Rc::new(FakeOffline::default()),
             areas: Rc::new(FakeAreas::default()),
         },
         announcer,
@@ -1517,8 +1901,12 @@ pub struct TestPorts {
     pub work: Rc<FakeWorkSync>,
     pub files: Rc<FakeArchiveFiles>,
     pub share: Rc<FakeShare>,
+    pub photos: Rc<MemoryPhotos>,
+    pub picker: Rc<FakePicker>,
     pub areas: Rc<FakeAreas>,
     pub scheduler: Rc<ManualScheduler>,
+    pub screen: Rc<FakeScreen>,
+    pub offline: Rc<FakeOffline>,
 }
 
 /// The same, with the account, the navigator and the page too.
@@ -1534,9 +1922,17 @@ pub fn test_ports_full() -> TestPorts {
     ports.files = files.clone();
     let share = Rc::new(FakeShare::default());
     ports.share = share.clone();
+    let photos = Rc::new(MemoryPhotos::default());
+    ports.photos = photos.clone();
+    let picker = Rc::new(FakePicker::default());
+    ports.photo_picker = picker.clone();
+    let screen = Rc::new(FakeScreen::default());
+    ports.screen = screen.clone();
     let areas = Rc::new(FakeAreas::default());
     ports.areas = areas.clone();
-    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, areas, scheduler }
+    let offline = Rc::new(FakeOffline::default());
+    ports.offline = offline.clone();
+    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, areas, scheduler, screen, offline }
 }
 
 /// The same, with the PDF writer and the downloads too.
@@ -1747,6 +2143,54 @@ mod tests {
         assert_eq!(*log.borrow(), vec!["first"]);
         s.advance(10);
         assert_eq!(*log.borrow(), vec!["first", "second"]);
+    }
+
+    fn photo(id: &str) -> Photo {
+        Photo { id: id.into(), alt: String::new(), mime: "image/jpeg".into(), bytes: id.as_bytes().to_vec() }
+    }
+
+    /// What a port's callback was given, each time it was called.
+    fn answers<T: 'static>(ask: impl FnOnce(Box<dyn FnOnce(T)>)) -> Vec<T> {
+        let got = Rc::new(RefCell::new(Vec::new()));
+        let into = got.clone();
+        ask(Box::new(move |answer| into.borrow_mut().push(answer)));
+        got.take()
+    }
+
+    #[test]
+    fn memory_photos_give_back_only_what_is_there_in_the_order_asked() {
+        let photos = MemoryPhotos::default();
+        for id in ["p1:a", "p1:b", "p2:c"] {
+            assert_eq!(answers(|done| photos.put(id, photo(id), done)), [Ok(())]);
+        }
+        let asked = vec!["p2:c".to_string(), "p1:gone".to_string(), "p1:a".to_string()];
+        assert_eq!(answers(|done| photos.get_many(asked, done)), [vec![("p2:c".to_string(), photo("p2:c")), ("p1:a".to_string(), photo("p1:a"))]]);
+        assert_eq!(answers(|done| photos.keys("p1:", done)), [vec!["p1:a".to_string(), "p1:b".to_string()]]);
+        assert_eq!(answers(|done| photos.remove("p1:gone", done)), [true], "nothing is there afterwards");
+    }
+
+    #[test]
+    fn unavailable_photo_stores_still_call_back_exactly_once() {
+        let memory = MemoryPhotos::default();
+        assert_eq!(answers(|done| memory.put("p1:a", photo("a"), done)), [Ok(())]);
+        memory.set_unavailable(true);
+        assert_eq!(answers(|done| memory.put("p1:a", photo("a"), done)), [Err(PhotoError::Unavailable)]);
+        assert_eq!(answers(|done| memory.get("p1:a", done)), [None]);
+        assert_eq!(answers(|done| memory.get_many(vec!["p1:a".to_string()], done)), [Vec::new()]);
+        assert_eq!(answers(|done| memory.remove("p1:a", done)), [false]);
+        assert_eq!(answers(|done| memory.keys("p1:", done)), [Vec::<String>::new()]);
+    }
+
+    #[test]
+    fn the_fake_picker_gives_what_was_staged_once_and_reports_a_cancel() {
+        let t = test_ports_full();
+        t.picker.stage(Ok(vec![1, 2]));
+        t.picker.stage(Err(PhotoError::NotAnImage));
+        t.picker.stage(Err(PhotoError::Cancelled));
+        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Ok(vec![1, 2])]);
+        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Err(PhotoError::NotAnImage)]);
+        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Err(PhotoError::Cancelled)]);
+        assert_eq!(answers(|done| t.ports.photo_picker.pick(done)), [Err(PhotoError::Cancelled)], "with nothing staged, the chooser is closed");
     }
 }
 

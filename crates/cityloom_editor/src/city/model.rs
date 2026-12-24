@@ -1130,6 +1130,16 @@ impl City {
         street || self.junction_uid(key).and_then(|uid| self.junction_scenarios.get(&uid)).is_some_and(|s| named(s, name).is_some())
     }
 
+    /// The id of the scenario of street `edge` called `name` (trimmed, ignoring case).
+    pub fn street_scenario_named(&self, edge: u32, name: &str) -> Option<u32> {
+        named(self.street_scenarios.get(&edge)?, name).map(|s| s.id)
+    }
+
+    /// The id of the scenario of the junction at `node` called `name` (trimmed, ignoring case).
+    pub fn junction_scenario_named(&self, node: u32, name: &str) -> Option<u32> {
+        named(self.junction_scenarios.get(&node)?, name).map(|s| s.id)
+    }
+
     fn edge_index(&self, uid: u32) -> Option<usize> {
         (uid as usize).checked_sub(1).filter(|&e| e < self.layout.edges.len())
     }

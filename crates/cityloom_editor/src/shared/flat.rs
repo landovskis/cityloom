@@ -44,7 +44,7 @@ pub const LABEL_BACKGROUND: Rgb = Rgb(0xff, 0xff, 0xff);
 const LABEL_PAD: f32 = 2.0;
 
 /// How wide a word is estimated to be set at `size`.
-fn text_width(text: &str, size: f32) -> f32 {
+pub fn text_width(text: &str, size: f32) -> f32 {
     text.chars().count() as f32 * size * ADVANCE
 }
 
