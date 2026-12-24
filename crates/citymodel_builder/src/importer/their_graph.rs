@@ -5,7 +5,7 @@ use std::fmt::Debug;
 use abstutil::Timer;
 use geom::Pt2D;
 use osm2streets::osm::{NodeID, WayID};
-use osm2streets::{IntersectionControl, IntersectionID, IntersectionKind, RoadID, StreetNetwork, TrafficInterruption};
+use osm2streets::{IntersectionControl, IntersectionID, IntersectionKind, RoadID, StreetNetwork, TrafficInterruption, Transformation};
 
 use super::graph::{Graph, Junction, NodeNo, Road, RoadNo, Step};
 use super::lanes::WayLane;
@@ -65,6 +65,7 @@ pub fn graph_differences(osm: &[u8]) -> Result<GraphCheck, String> {
         match step {
             Step::Cut => use_our_lanes(&mut streets, &doc),
             Step::Signals => carry_signals_past_splits(&mut streets, &doc),
+            Step::Fold => streets.apply_transformations(vec![Transformation::CollapseShortRoads], &mut timer),
         }
         check.differences.extend(compare(step, graph, &streets));
     });

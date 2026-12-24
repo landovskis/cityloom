@@ -70,7 +70,6 @@ impl Graph {
 
     /// Takes a road out. Each of its junctions is laid out at once, one after the other: that can leave nothing of
     /// another road for a moment, which counts (`Road::swallowed`).
-    #[allow(dead_code)]
     pub fn remove(&mut self, id: RoadNo) -> Road {
         let road = self.roads.remove(&id).expect("the road is in the graph");
         for end in [road.from, road.to] {

@@ -1,6 +1,7 @@
 //! The streets as a graph: the roads the ways of OpenStreetMap are cut into, and the junctions they meet at.
 
 mod cut;
+mod fold;
 mod outline;
 mod passage;
 mod placement;
@@ -89,6 +90,8 @@ pub enum Step {
     Cut,
     /// Signals are carried on to the junctions they face.
     Signals,
+    /// The roads their junctions leave nothing of are folded.
+    Fold,
 }
 
 impl Graph {
@@ -100,6 +103,8 @@ impl Graph {
         seen(Step::Cut, &graph);
         signals::carry(&mut graph, doc);
         seen(Step::Signals, &graph);
+        fold::fold(&mut graph);
+        seen(Step::Fold, &graph);
     }
 }
 
