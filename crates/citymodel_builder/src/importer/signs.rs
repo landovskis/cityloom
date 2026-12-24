@@ -9,7 +9,7 @@ use abstutil::Tags;
 use osm2streets::osm::{NodeID, WayID};
 use streets_reader::osm_reader::{Document, Way as OsmWay};
 
-use super::{Control, Direction, LaneKind, Network, NodeId, Road, RoadId};
+use super::{Control, Network, NodeId, Road, RoadId};
 
 /// The two ends of a road.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -58,7 +58,8 @@ fn control(roads: &[Road], at: &[Approach], posted: &Posted, on_node: &[&Tags]) 
         let every_street = !on_node.is_empty() && !on_node.iter().any(|tags| tags.is("stop", "minor"));
         return if every_street { Control::Signs } else { Control::None };
     }
-    let (stop, go): (Vec<Approach>, Vec<Approach>) = at.iter().filter(|(road, end)| enters(&roads[*road], *end)).partition(|a| posted.on.contains(a));
+    let (stop, go): (Vec<Approach>, Vec<Approach>) =
+        at.iter().filter(|(road, end)| roads[*road].arrives_at(*end == End::From)).partition(|a| posted.on.contains(a));
     match (stop.is_empty(), go.is_empty()) {
         // a sign that only faces where nobody arrives
         (true, _) => Control::None,
@@ -79,16 +80,6 @@ fn approaches(network: &Network) -> HashMap<NodeId, Vec<Approach>> {
     }
     at.retain(|_, ends| ends.len() >= 3);
     at
-}
-
-/// Whether traffic arrives at a junction by this end of `road`.
-fn enters(road: &Road, end: End) -> bool {
-    let (zone, toward) = match end {
-        End::From => (road.zones.first(), Direction::Backward),
-        End::To => (road.zones.last(), Direction::Forward),
-    };
-    let traffic = |kind| matches!(kind, LaneKind::Driving | LaneKind::Bus);
-    zone.is_some_and(|z| z.lanes.iter().any(|l| traffic(l.kind) && (l.direction == toward || l.direction == Direction::Both)))
 }
 
 fn is_sign(tags: &Tags) -> bool {

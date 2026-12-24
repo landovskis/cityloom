@@ -19,9 +19,10 @@ pub use network_read::{ArmRead, EndRead, NetworkRead, NodeRead, StreetRead};
 
 use super::edits::{ArmStreet, Edits, Ids, JunctionRecord, SAME_WAY_DEG, StreetRecord, assign, degrees_apart, is_stale_record};
 use super::scenario::{Scenario, Scenarios};
+use crate::junction::model::PRIORITY;
 use crate::junction::model::{self as junction, Arm, Junction, State};
 #[cfg(test)]
-use crate::junction::model::{ALL_WAY_STOP, PRIORITY, SIGNAL};
+use crate::junction::model::{ALL_WAY_STOP, SIGNAL};
 use crate::shared::catalogue::{DEFAULT_CURB, KINDS, REGIONS, Side, StreetClass};
 use crate::shared::claims::Choice;
 use crate::shared::provenance::OsmRef;
@@ -627,6 +628,18 @@ impl Layout {
             schedule: Default::default(),
             source: def.source.clone(),
         }
+    }
+
+    /// Whether, where side streets stop, the junction at `node` stops exactly the streets that do: of `stops`, the
+    /// streets traffic arrives by, each with whether it stops. The editor frees the two arms nearest a straight line,
+    /// so it cannot say that a main street turns, or that one street alone goes free.
+    pub(super) fn side_streets_stop(&self, node: usize, stops: &[(usize, bool)]) -> bool {
+        let streets = self.edges_at(node).into_iter().map(|e| (e as u32 + 1, self.edges[e].section.clone())).collect();
+        let state = State { control: PRIORITY, ..self.state_of(node, self.arms_at(node, &streets)) };
+        stops.iter().all(|&(edge, stop)| {
+            let arm = state.arms.iter().position(|a| a.edge == edge as u32 + 1);
+            arm.is_some_and(|arm| stop == (junction::read_model::control_role(&state, arm) == "stop"))
+        })
     }
 
     /// The junction at `node` as first laid out from `arms`, their corners tuned.
