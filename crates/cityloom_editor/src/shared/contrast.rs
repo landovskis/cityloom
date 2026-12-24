@@ -119,18 +119,17 @@ mod tests {
     #[test]
     fn the_boundaries_of_the_pieces_are_3_to_1_against_the_plate_and_every_lane_fill_in_both_themes() {
         let (app, editor) = (app_css(), editor_css());
-        for rule in ["#drawing .iso-flat,\n#drawing .iso-top,\n#drawing .iso-side {"] {
-            let at = editor.find(rule).unwrap_or_else(|| panic!("{rule}"));
-            let body = &editor[at..at + editor[at..].find('}').unwrap()];
-            let alpha: f64 = body.split("stroke-opacity: ").nth(1).unwrap().split(';').next().unwrap().parse().unwrap();
-            let (ink_l, ink_d) = token(app, "ink");
-            for (theme, ink, pick) in [("light", ink_l.unwrap(), 0), ("dark", ink_d.unwrap(), 1)] {
-                for name in ["panel", "k-sidewalk", "k-planting", "k-bike", "k-travel", "k-bus", "k-parking", "k-median", "k-loading", "k-shoulder"] {
-                    let t = token(app, name);
-                    let under = if pick == 0 { t.0 } else { t.1 }.unwrap();
-                    let seen = contrast(&blend(&ink, &under, alpha), &under);
-                    assert!(seen >= 3.0, "{rule} {name} {theme}: {seen:.2}");
-                }
+        let rule = "#drawing .iso-flat,\n#drawing .iso-top,\n#drawing .iso-side {";
+        let at = editor.find(rule).unwrap_or_else(|| panic!("{rule}"));
+        let body = &editor[at..at + editor[at..].find('}').unwrap()];
+        let alpha: f64 = body.split("stroke-opacity: ").nth(1).unwrap().split(';').next().unwrap().parse().unwrap();
+        let (ink_l, ink_d) = token(app, "ink");
+        for (theme, ink, pick) in [("light", ink_l.unwrap(), 0), ("dark", ink_d.unwrap(), 1)] {
+            for name in ["panel", "k-sidewalk", "k-planting", "k-bike", "k-travel", "k-bus", "k-parking", "k-median", "k-loading", "k-shoulder"] {
+                let t = token(app, name);
+                let under = if pick == 0 { t.0 } else { t.1 }.unwrap();
+                let seen = contrast(&blend(&ink, &under, alpha), &under);
+                assert!(seen >= 3.0, "{rule} {name} {theme}: {seen:.2}");
             }
         }
     }
