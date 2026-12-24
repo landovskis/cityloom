@@ -1504,7 +1504,7 @@ class TestsGate(unittest.TestCase):
         full = Path(self.tmp.name) / "full.txt"
         printed = io.StringIO()
         built = self.gate(runner)
-        with mock.patch.object(gate, "Gate", lambda repo: built), redirect_stdout(printed):
+        with mock.patch.object(gate, "Gate", return_value=built), redirect_stdout(printed):
             code = gate.main(["tests", "--repo", str(self.repo), "--base", self.base, "--faults", str(self.spec), "--brief", "--report", str(full)])
         self.assertEqual(code, 1)
         self.assertNotIn("replace", printed.getvalue())
