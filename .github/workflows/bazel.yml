@@ -58,9 +58,8 @@ jobs:
           POSTGRES_DB: cityloom
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
-    # Everything is built from nothing, by Bazel and again by Cargo. No run has said how long that takes here: lower this
-    # after the first ones.
-    timeout-minutes: 90
+    # Everything is built from nothing, by Bazel and again by Cargo: the first run took 21 minutes.
+    timeout-minutes: 45
     steps:
       # What the image lacks: curl to fetch bazelisk, git for the design system's stylesheets and crates, g++ for the
       # libstdc++ that Bazel's C++ toolchain links with, and python3 for the parity scripts.
