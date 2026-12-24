@@ -817,18 +817,21 @@ class Gates(unittest.TestCase):
         later = commit(self.repo, {"crates/m/src/x.rs": "\n"}, "later")
         g = gate.Gate(self.repo)
         index_lock = self.repo / ".git" / "index.lock"
+        checked_out = g._checked_out(head)
         with self.assertRaisesRegex(gate.Refused, "could not be put back"):
-            with g._checked_out(head):
+            with checked_out:
                 index_lock.write_text("", encoding="utf-8")
         index_lock.unlink()
         git(self.repo, "checkout", "-q", "-f", "work")
+        checked_out = g._checked_out(head)
         with self.assertRaisesRegex(gate.Refused, "left changes"):
-            with g._checked_out(head):
+            with checked_out:
                 (self.repo / "made.txt").write_text("x", encoding="utf-8")
         self.assertEqual(git(self.repo, "rev-parse", "HEAD"), later)
         (self.repo / "made.txt").unlink()
+        checked_out = g._checked_out("no-such-rev")
         with self.assertRaisesRegex(gate.Refused, "cannot check out"):
-            with g._checked_out("no-such-rev"):
+            with checked_out:
                 pass
 
     # ---- red: no test of the base is newly ignored ----------------------------------------------------------------
@@ -874,8 +877,9 @@ class Gates(unittest.TestCase):
                     code, out = plain(cmd, cwd, env)
                     return (101, "error: could not compile `m`\n") if cmd[-1] == failing else (code, out)
 
+                judge = gate.Gate(self.repo, listing_that_fails)
                 with self.assertRaisesRegex(gate.Refused, "list the tests"):
-                    gate.Gate(self.repo, listing_that_fails).red(self.base)
+                    judge.red(self.base)
                 self.assert_back_and_clean(red)
 
     # ---- green: every test of the red commit is still there, whatever the text says ---------------------------------
@@ -952,8 +956,9 @@ class Gates(unittest.TestCase):
                         code, out = plain(cmd, cwd, env)
                         return answer if cmd[-1] == failing else (code, out)
 
+                    judge = gate.Gate(self.repo, listing_that)
                     with self.assertRaisesRegex(gate.Refused, "list the tests"):
-                        gate.Gate(self.repo, listing_that).green(self.base, red)
+                        judge.green(self.base, red)
                     self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "HEAD"), "work")
 
     def test_a_missing_tool_is_the_environment_not_the_change(self):
@@ -1674,8 +1679,9 @@ class TestsGate(unittest.TestCase):
         head = self.tests_commit()
         for version in ("cargo-mutants 26.0.0", ""):
             with self.subTest(version):
+                judge = self.gate(self.runner(head, version=version))
                 with self.assertRaises(gate.Refused) as caught:
-                    self.gate(self.runner(head, version=version)).tests(self.base, self.spec)
+                    judge.tests(self.base, self.spec)
                 self.assertIn("cargo install cargo-mutants --version 27.1.0", str(caught.exception))
 
     def test_a_note_left_by_a_killed_gate_is_refused_naming_its_fault(self):
@@ -1762,8 +1768,9 @@ class TestsGate(unittest.TestCase):
 
     def test_a_new_browser_test_that_fails_at_level_one_with_no_fault_is_refused(self):
         head = self.browser_commit()
+        judge = self.gate(self.browser_case(head, lambda repo: "unexpected"))
         with self.assertRaises(gate.Refused) as caught:
-            self.gate(self.browser_case(head, lambda repo: "unexpected")).tests(self.base, self.spec)
+            judge.tests(self.base, self.spec)
         self.assertIn("optimisation level 1", str(caught.exception))
         self.assertEqual((self.repo / "web/pkg/cityloom_editor.js").read_text(), "release\n")
         self.assertFalse(gate.Gate(self.repo).note_path().exists())
@@ -1846,8 +1853,9 @@ class FaultsCheck(unittest.TestCase):
 
     def test_a_malformed_spec_is_refused(self):
         self.spec.write_text("{}")
+        judge = gate.Gate(self.repo, self.runner)
         with self.assertRaises(gate.Refused):
-            gate.Gate(self.repo, self.runner).faults(self.spec)
+            judge.faults(self.spec)
 
 
 TOML = "crates/cityloom_editor/Cargo.toml"
@@ -2311,8 +2319,9 @@ class ResolvedGate(unittest.TestCase):
         self.build(branch, main, resolution)
         with redirect_stderr(io.StringIO()):
             if gate.tomllib is None:
+                judge = gate.Gate(self.repo)
                 with self.assertRaisesRegex(gate.Refused, "tomllib"):
-                    gate.Gate(self.repo).resolved(self.base, self.old)
+                    judge.resolved(self.base, self.old)
             else:
                 self.assertEqual(gate.Gate(self.repo).resolved(self.base, self.old).problems, [self.differs(self.MANIFEST)])
 
@@ -2727,8 +2736,9 @@ class ResolvedGate(unittest.TestCase):
     # ---- what is refused ------------------------------------------------------------------------------------------
 
     def assert_refused(self, base: str, old: str, why: str) -> None:
+        judge = gate.Gate(self.repo)
         with self.assertRaisesRegex(gate.Refused, why):
-            gate.Gate(self.repo).resolved(base, old)
+            judge.resolved(base, old)
 
     def usual(self) -> None:
         self.build({STREET: street(KEEPS, SPLITS)}, {"web/app.css": "c {}\n"}, {STREET: street(KEEPS, SPLITS)})
@@ -2767,8 +2777,9 @@ class ResolvedGate(unittest.TestCase):
 
     def test_a_check_script_that_cannot_run_is_refused(self):
         self.usual()
+        judge = gate.Gate(self.repo, lambda cmd, cwd, env=None: (127, "sh: not found"))
         with self.assertRaisesRegex(gate.Refused, "could not run a tool"):
-            gate.Gate(self.repo, lambda cmd, cwd, env=None: (127, "sh: not found")).resolved(self.base, self.old)
+            judge.resolved(self.base, self.old)
 
     def test_the_command_reports_and_needs_no_database(self):
         self.usual()

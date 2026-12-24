@@ -492,8 +492,9 @@ class ChangedPaths(Repository):
         made = tree_commit(self.repo, [("100644", self.blob(), b"scripts/\xff.py")])
         with self.assertRaisesRegex(gate.Refused, "not UTF-8"):
             self.changed(made)
+        reader = gate.Gate(self.repo)
         with self.assertRaisesRegex(gate.Refused, "not UTF-8"):
-            gate.Gate(self.repo)._modes(self.base, made)
+            reader._modes(self.base, made)
 
     def test_a_submodule_set_to_be_ignored_is_listed(self) -> None:
         ignored = '[submodule "s"]\n\tpath = web/s\n\turl = ./s\n\tignore = all\n'
@@ -718,8 +719,9 @@ class Verdict(unittest.TestCase):
         return accept.verdict_problems(verdict, HEAD, self.folder, self.file)
 
     def test_the_verdict_file_must_be_named(self) -> None:
+        verdict = accepted()
         with self.assertRaises(TypeError):
-            accept.verdict_problems(accepted(), HEAD, self.folder)
+            accept.verdict_problems(verdict, HEAD, self.folder)
 
     def assert_refused(self, made: Callable[[], dict], change: Callable[[dict], object], says: str) -> None:
         """`made()` passes, and with `change` has the one problem, which names `says`."""
