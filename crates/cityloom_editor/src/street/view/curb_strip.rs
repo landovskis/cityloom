@@ -156,6 +156,19 @@ fn strip_cell<R: Row>(w: SheetWatch, side: Side, i: usize, on_down: impl Fn(lept
     }
 }
 
+/// Brings the chosen cell into view inside its strip (the strip's own scroll, never the page's).
+#[cfg(target_arch = "wasm32")]
+fn reveal_cell(cell_id: &str, strip_id: &str) {
+    let doc = document();
+    if let (Some(cell), Some(strip)) = (doc.get_element_by_id(cell_id), doc.get_element_by_id(strip_id)) {
+        let (c, s) = (cell.get_bounding_client_rect(), strip.get_bounding_client_rect());
+        let by = crate::street::view::scroll::scroll_into_view_px(c.left(), c.right(), s.left(), s.right());
+        if by != 0.0 {
+            strip.set_scroll_left(strip.scroll_left() + by.round() as i32);
+        }
+    }
+}
+
 /// One side's strip of the row, under the zone strip (or the curbside strip of the same side).
 fn strip<R: Row>(w: SheetWatch, side: Side) -> impl IntoView {
     let id = strip_id::<R>(side);
@@ -215,17 +228,10 @@ fn strip<R: Row>(w: SheetWatch, side: Side) -> impl IntoView {
         }
         w.drag_cell_to::<R>(dragged_from_mm(dx, &p.span));
     };
-    // The chosen cell is brought into view inside the strip (its own scroll, never the page's).
     #[cfg(target_arch = "wasm32")]
     Effect::new(move |_| {
-        let Some(cell_id) = active() else { return };
-        let doc = document();
-        if let (Some(cell), Some(strip)) = (doc.get_element_by_id(&cell_id), doc.get_element_by_id(&strip_id::<R>(side))) {
-            let (c, s) = (cell.get_bounding_client_rect(), strip.get_bounding_client_rect());
-            let by = crate::street::view::scroll::scroll_into_view_px(c.left(), c.right(), s.left(), s.right());
-            if by != 0.0 {
-                strip.set_scroll_left(strip.scroll_left() + by.round() as i32);
-            }
+        if let Some(cell_id) = active() {
+            reveal_cell(&cell_id, &strip_id::<R>(side));
         }
     });
     let on_key = move |ev: leptos::ev::KeyboardEvent| {
