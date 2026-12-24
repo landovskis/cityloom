@@ -6,6 +6,7 @@ use crate::common::control_at;
 
 const SIGNS: &str = include_str!("signs.osm");
 
+const STOP: &[(&str, &str)] = &[("highway", "stop")];
 const FORWARD: &[(&str, &str)] = &[("highway", "stop"), ("direction", "forward")];
 const BACKWARD: &[(&str, &str)] = &[("highway", "stop"), ("direction", "backward")];
 
@@ -75,9 +76,8 @@ fn one_sign_that_says_all_is_an_all_way_stop() {
 
 #[test]
 fn a_sign_on_the_junction_itself_is_an_all_way_stop_unless_it_or_the_streets_say_otherwise() {
-    let stop: &[(&str, &str)] = &[("highway", "stop")];
-    assert_eq!(control_at(&signed(&[(2, stop)]), 2), Control::Signs);
-    assert_eq!(free_at(&signed(&[(2, stop), (23, FORWARD), (24, BACKWARD)]), 2).as_deref(), Some(MAIN));
+    assert_eq!(control_at(&signed(&[(2, STOP)]), 2), Control::Signs);
+    assert_eq!(free_at(&signed(&[(2, STOP), (23, FORWARD), (24, BACKWARD)]), 2).as_deref(), Some(MAIN));
     // some streets stop, and nothing says which
     assert_eq!(control_at(&signed(&[(2, &[("highway", "stop"), ("stop", "minor")])]), 2), Control::None);
 }
@@ -105,12 +105,11 @@ fn a_sign_that_faces_away_belongs_to_the_junction_it_faces() {
 
 #[test]
 fn a_sign_with_no_direction_faces_the_way_of_a_one_way_street_or_the_nearer_junction() {
-    let stop: &[(&str, &str)] = &[("highway", "stop")];
-    let net = read(&tagged(&two_crossings(), &[(22, stop)]));
+    let net = read(&tagged(&two_crossings(), &[(22, STOP)]));
     assert!(free_at(&net, 2).is_some(), "10 m from node 2 and 90 m from node 3");
     assert_eq!(control_at(&net, 3), Control::None);
     let one_way = replaced(&two_crossings(), r#"v="Main Street"/>"#, r#"v="Main Street"/><tag k="oneway" v="yes"/>"#);
-    let net = read(&tagged(&one_way, &[(22, stop)]));
+    let net = read(&tagged(&one_way, &[(22, STOP)]));
     assert_eq!(control_at(&net, 2), Control::None);
     assert!(free_at(&net, 3).is_some());
 }
@@ -127,18 +126,22 @@ fn a_yield_sign_counts_as_a_stop_of_its_street() {
     assert_eq!(free_at(&net, 2).as_deref(), Some(MAIN));
 }
 
-#[test]
-fn a_sign_where_the_way_ends_before_the_junction_counts_there() {
-    // Side Road from the north is way 12 as far as node 25, 5 m before the junction, and way 11 from there
-    let osm = replaced(SIGNS, r#"<way id="11"><nd ref="4"/><nd ref="23"/>"#, r#"<way id="11"><nd ref="25"/>"#);
-    let osm = replaced(
+/// `SIGNS` with Side Road from the north in two ways: way 12 as far as node 25, 30 m before the junction (far enough
+/// that osm2streets does not make them one), and way 11 from there. Node 28 is on way 12, 40 m before it.
+fn split_side_road() -> String {
+    let osm = replaced(SIGNS, r#"<way id="11"><nd ref="4"/>"#, r#"<way id="11"><nd ref="25"/>"#);
+    replaced(
         &osm,
         r#" <way id="10">"#,
-        r#" <node id="25" lat="45.500045" lon="-73.6000"/>
- <way id="12"><nd ref="4"/><nd ref="23"/><nd ref="25"/><tag k="highway" v="residential"/><tag k="name" v="Side Road"/></way>
+        r#" <node id="25" lat="45.50027" lon="-73.6000"/><node id="28" lat="45.50036" lon="-73.6000"/>
+ <way id="12"><nd ref="4"/><nd ref="28"/><nd ref="25"/><tag k="highway" v="residential"/><tag k="name" v="Side Road"/></way>
  <way id="10">"#,
-    );
-    assert_eq!(free_at(&read(&tagged(&osm, &[(23, FORWARD), (24, BACKWARD)])), 2).as_deref(), Some(MAIN));
+    )
+}
+
+#[test]
+fn a_sign_where_the_way_ends_before_the_junction_counts_there() {
+    assert_eq!(free_at(&read(&tagged(&split_side_road(), &[(28, FORWARD), (24, BACKWARD)])), 2).as_deref(), Some(MAIN));
 }
 
 #[test]
@@ -180,4 +183,67 @@ fn a_way_cut_by_the_box_keeps_its_signs() {
     // the box leaves out the far ends of all four streets
     let cut = import_in(osm.as_bytes(), Some([45.4995, -73.6008, 45.5005, -73.5992])).expect("the streets read");
     assert_eq!(free_at(&cut, 2).as_deref(), Some(MAIN));
+}
+
+/// `SIGNS` with these tags on Main Street's way.
+fn main_street_with(tags: &str) -> String {
+    replaced(SIGNS, r#"v="Main Street"/>"#, &format!(r#"v="Main Street"/>{tags}"#))
+}
+
+#[test]
+fn a_sign_with_no_direction_faces_the_only_junction_on_its_way() {
+    // node 23 is before the junction as Side Road is drawn, and node 24 past it
+    assert_eq!(free_at(&signed(&[(23, STOP), (24, STOP)]), 2).as_deref(), Some(MAIN));
+    // a direction in degrees is none the way can be asked for
+    let north: &[(&str, &str)] = &[("highway", "stop"), ("direction", "180")];
+    assert_eq!(free_at(&signed(&[(23, north), (24, STOP)]), 2).as_deref(), Some(MAIN));
+}
+
+#[test]
+fn a_sign_with_no_direction_on_a_way_that_meets_no_junction_is_not_used() {
+    assert_eq!(control_at(&read(&tagged(&split_side_road(), &[(28, STOP)])), 2), Control::None);
+}
+
+#[test]
+fn a_sign_faces_the_way_traffic_runs_on_a_one_way_street() {
+    // node 21 is west of the junction and node 22 east of it: traffic west passes 22 first, and never faces it at 21
+    for (tags, before, past) in [
+        (r#"<tag k="oneway" v="-1"/>"#, 22, 21),
+        (r#"<tag k="oneway" v="reverse"/>"#, 22, 21),
+        (r#"<tag k="oneway" v="yes"/>"#, 21, 22),
+        (r#"<tag k="junction" v="circular"/>"#, 21, 22),
+    ] {
+        let osm = main_street_with(tags);
+        assert!(free_at(&read(&tagged(&osm, &[(before, STOP)])), 2).is_some(), "{tags}");
+        assert_eq!(control_at(&read(&tagged(&osm, &[(past, STOP)])), 2), Control::None, "{tags}");
+    }
+    let both = main_street_with(r#"<tag k="junction" v="circular"/><tag k="oneway" v="no"/>"#);
+    assert!(free_at(&read(&tagged(&both, &[(22, STOP)])), 2).is_some(), "both ways, so toward the junction");
+}
+
+#[test]
+fn a_street_that_only_leaves_goes_free_by_name() {
+    let net = read(&tagged(&main_street_with(r#"<tag k="oneway" v="yes"/>"#), &[(23, FORWARD), (24, BACKWARD)]));
+    assert_eq!(free_at(&net, 2).as_deref(), Some(MAIN), "the way in and the way out");
+}
+
+#[test]
+fn a_sign_on_the_junction_that_says_all_wins_over_the_streets() {
+    let all: &[(&str, &str)] = &[("highway", "stop"), ("stop", "all")];
+    assert_eq!(control_at(&signed(&[(2, all), (23, FORWARD), (24, BACKWARD)]), 2), Control::Signs);
+}
+
+#[test]
+fn a_sign_where_nobody_arrives_stops_nobody() {
+    // three streets that all lead away from node 2, and a sign facing it on one
+    let away = |id: i64, on: i64, end: i64, name: &str| {
+        format!(
+            r#"<way id="{id}"><nd ref="2"/><nd ref="{on}"/><nd ref="{end}"/><tag k="highway" v="residential"/><tag k="name" v="{name}"/><tag k="oneway" v="yes"/></way>"#
+        )
+    };
+    let (nodes, _) = SIGNS.split_once(r#" <way id="10">"#).unwrap();
+    let osm = format!("{nodes}{}{}{}</osm>", away(10, 22, 3, "East Street"), away(11, 23, 4, "North Street"), away(12, 24, 5, "South Street"));
+    assert_eq!(control_at(&read(&tagged(&osm, &[(22, BACKWARD)])), 2), Control::None);
+    let net = read(&tagged(&main_street_with(r#"<tag k="oneway" v="yes"/>"#), &[(22, BACKWARD)]));
+    assert_eq!(control_at(&net, 2), Control::None, "only on the way out");
 }

@@ -23,7 +23,7 @@ type Approach = (usize, End);
 
 /// What the signs of one junction say.
 #[derive(Default)]
-struct Signs {
+struct Posted {
     /// The approaches with a sign.
     on: BTreeSet<Approach>,
     /// Whether one of them says that every street stops (`stop=all`).
@@ -39,26 +39,34 @@ struct Signs {
 /// A yield sign counts as a stop sign.
 pub(super) fn read_signs(network: &mut Network, doc: &Document) {
     let approaches = approaches(network);
-    let found = signs(network, doc, &approaches);
+    let mut posted = posted(network, doc, &approaches);
     for junction in &mut network.junctions {
         let Some(at) = approaches.get(&junction.id).filter(|_| junction.control != Control::Signals) else { continue };
-        let on_node = junction.provenance.nodes().filter_map(|n| doc.nodes.get(&NodeID(n.id))).map(|node| &node.tags).filter(|tags| is_sign(tags));
-        let on_node: Vec<&Tags> = on_node.collect();
-        let none = Signs::default();
-        let signs = found.get(&junction.id).unwrap_or(&none);
-        let entering = || at.iter().filter(|&&(road, end)| enters(&network.roads[road], end));
-        junction.control = if signs.all || on_node.iter().any(|tags| tags.is("stop", "all")) {
-            Control::Signs
-        } else if signs.on.is_empty() {
-            if on_node.is_empty() || on_node.iter().any(|tags| tags.is("stop", "minor")) { Control::None } else { Control::Signs }
-        } else if entering().all(|a| signs.on.contains(a)) {
-            Control::Signs
-        } else if entering().any(|a| signs.on.contains(a)) {
-            let free: BTreeSet<RoadId> = at.iter().filter(|a| !signs.on.contains(a)).map(|&(road, _)| network.roads[road].edge.id).collect();
+        let on_node: Vec<&Tags> =
+            junction.provenance.nodes().filter_map(|n| doc.nodes.get(&NodeID(n.id))).map(|node| &node.tags).filter(|tags| is_sign(tags)).collect();
+        let posted = posted.remove(&junction.id).unwrap_or_default();
+        junction.control = control(&network.roads, at, &posted, &on_node);
+    }
+}
+
+/// The control of a junction of the road ends `at` it, from the signs on them and those on its own nodes.
+fn control(roads: &[Road], at: &[Approach], posted: &Posted, on_node: &[&Tags]) -> Control {
+    if posted.all || on_node.iter().any(|tags| tags.is("stop", "all")) {
+        return Control::Signs;
+    }
+    if posted.on.is_empty() {
+        let every_street = !on_node.is_empty() && !on_node.iter().any(|tags| tags.is("stop", "minor"));
+        return if every_street { Control::Signs } else { Control::None };
+    }
+    let (stop, go): (Vec<Approach>, Vec<Approach>) = at.iter().filter(|(road, end)| enters(&roads[*road], *end)).partition(|a| posted.on.contains(a));
+    match (stop.is_empty(), go.is_empty()) {
+        // a sign that only faces where nobody arrives
+        (true, _) => Control::None,
+        (false, true) => Control::Signs,
+        (false, false) => {
+            let free: BTreeSet<RoadId> = at.iter().filter(|a| !posted.on.contains(a)).map(|&(road, _)| roads[road].edge.id).collect();
             Control::Priority(free.into_iter().collect())
-        } else {
-            Control::None
-        };
+        }
     }
 }
 
@@ -88,7 +96,7 @@ fn is_sign(tags: &Tags) -> bool {
 }
 
 /// The signs along the ways, each at the junction it faces and on the road it stands on there.
-fn signs(network: &Network, doc: &Document, approaches: &HashMap<NodeId, Vec<Approach>>) -> HashMap<NodeId, Signs> {
+fn posted(network: &Network, doc: &Document, approaches: &HashMap<NodeId, Vec<Approach>>) -> HashMap<NodeId, Posted> {
     let junctions: HashMap<NodeID, NodeId> =
         network.junctions.iter().filter(|j| approaches.contains_key(&j.id)).flat_map(|j| j.provenance.nodes().map(move |n| (NodeID(n.id), j.id))).collect();
     // the roads made of each way, and whether it is drawn against them
@@ -98,7 +106,7 @@ fn signs(network: &Network, doc: &Document, approaches: &HashMap<NodeId, Vec<App
             roads.entry(WayID(way.id())).or_default().push((i, road.drawn_against(k as u32)));
         }
     }
-    let mut found: HashMap<NodeId, Signs> = HashMap::new();
+    let mut found: HashMap<NodeId, Posted> = HashMap::new();
     // the pieces a clip cuts a way into keep all its nodes, so one of them is enough
     let ways: BTreeMap<WayID, &OsmWay> = doc.ways.iter().map(|(id, w)| (*id, w)).chain(doc.clipped_copied_ways.iter().map(|(id, w)| (*id, w))).collect();
     for (id, way) in ways {
@@ -107,9 +115,9 @@ fn signs(network: &Network, doc: &Document, approaches: &HashMap<NodeId, Vec<App
             let Some(node) = doc.nodes.get(node).filter(|node| is_sign(&node.tags)) else { continue };
             for forward in faces(&node.tags, way, at, doc, &junctions) {
                 let Some((junction, approach)) = faced(network, approaches, &junctions, way, roads, at, forward) else { continue };
-                let signs = found.entry(junction).or_default();
-                signs.on.insert(approach);
-                signs.all |= node.tags.is("stop", "all");
+                let posted = found.entry(junction).or_default();
+                posted.on.insert(approach);
+                posted.all |= node.tags.is("stop", "all");
             }
         }
     }
