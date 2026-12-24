@@ -15,7 +15,7 @@ fn dist(a: Point, b: Point) -> f64 {
 }
 
 /// The nearest point of the polyline `line` to `p`.
-fn nearest(line: &[Point], p: Point) -> Point {
+pub(super) fn nearest(line: &[Point], p: Point) -> Point {
     let mut best = (f64::MAX, p);
     for w in line.windows(2) {
         let (a, b) = (w[0], w[1]);

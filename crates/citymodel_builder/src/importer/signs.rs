@@ -9,7 +9,8 @@ use abstutil::Tags;
 use osm2streets::osm::{NodeID, WayID};
 use streets_reader::osm_reader::{Document, Way as OsmWay};
 
-use super::{Control, Network, NodeId, Road, RoadId};
+use super::merge::nearest;
+use super::{Control, Network, NodeId, Point, Road, RoadId};
 
 /// How far before its junction a sign may stand, in metres as the crow flies. In Montréal, Toronto and Vancouver 98 %
 /// stand within 20 m; past 50 m about half have another road between, one the network leaves out, and are for that.
@@ -40,14 +41,15 @@ struct Posted {
 /// - `Priority`, naming the roads with none, where some of the roads traffic arrives by have one;
 /// - `None` where none has, or where the only one is on the junction's own node and says that only some streets stop.
 ///
-/// A yield sign counts as a stop sign.
-pub(super) fn read_signs(network: &mut Network, doc: &Document) {
+/// A yield sign counts as a stop sign of its street; on the junction's own node it says nothing, as it never means that
+/// every street stops. `height` is that of the document's map, whose y grows down where the network's grows up.
+pub(super) fn read_signs(network: &mut Network, doc: &Document, height: f64) {
     let approaches = approaches(network);
-    let mut posted = posted(network, doc, &approaches);
+    let mut posted = posted(network, doc, height, &approaches);
     for junction in &mut network.junctions {
         let Some(at) = approaches.get(&junction.id).filter(|_| junction.control != Control::Signals) else { continue };
         let on_node: Vec<&Tags> =
-            junction.provenance.nodes().filter_map(|n| doc.nodes.get(&NodeID(n.id))).map(|node| &node.tags).filter(|tags| is_sign(tags)).collect();
+            junction.provenance.nodes().filter_map(|n| doc.nodes.get(&NodeID(n.id))).map(|node| &node.tags).filter(|tags| tags.is("highway", "stop")).collect();
         let posted = posted.remove(&junction.id).unwrap_or_default();
         junction.control = control(&network.roads, at, &posted, &on_node);
     }
@@ -91,7 +93,7 @@ fn is_sign(tags: &Tags) -> bool {
 }
 
 /// The signs along the ways, each at the junction it faces and on the road it stands on there.
-fn posted(network: &Network, doc: &Document, approaches: &HashMap<NodeId, Vec<Approach>>) -> HashMap<NodeId, Posted> {
+fn posted(network: &Network, doc: &Document, height: f64, approaches: &HashMap<NodeId, Vec<Approach>>) -> HashMap<NodeId, Posted> {
     let junctions: HashMap<NodeID, NodeId> =
         network.junctions.iter().filter(|j| approaches.contains_key(&j.id)).flat_map(|j| j.provenance.nodes().map(move |n| (NodeID(n.id), j.id))).collect();
     // the roads made of each way, and whether it is drawn against them
@@ -113,8 +115,9 @@ fn posted(network: &Network, doc: &Document, approaches: &HashMap<NodeId, Vec<Ap
         let Some(roads) = roads.get(&id) else { continue };
         for (at, node) in way.nodes.iter().enumerate().filter(|(_, n)| !junctions.contains_key(n)) {
             let Some(node) = doc.nodes.get(node).filter(|node| is_sign(&node.tags)) else { continue };
+            let stands = Point::new(node.pt.x(), height - node.pt.y());
             for forward in faces(&node.tags, way, at, doc, &junctions) {
-                let Some((junction, approach)) = faced(network, approaches, &junctions, way, roads, at, forward) else { continue };
+                let Some((junction, approach)) = faced(network, approaches, &junctions, way, roads, at, stands, forward) else { continue };
                 if !near(junction, node.pt) {
                     continue;
                 }
@@ -169,8 +172,10 @@ fn ahead(way: &OsmWay, at: usize, forward: bool) -> Box<dyn Iterator<Item = Node
     if forward { Box::new(way.nodes[at + 1..].iter().copied()) } else { Box::new(way.nodes[..at].iter().rev().copied()) }
 }
 
-/// The junction that a sign at the `at`th node of `way` is for, facing along it, and the road end it stands on there:
-/// the first junction ahead on the way, or, where the way ends before one, the one its road goes on to.
+/// The junction that a sign at the `at`th node of `way`, which `stands` there, is for, facing along it, and the road end
+/// it stands on: the first junction ahead on the way, or, where the way ends before one, the one its road goes on to.
+/// Several roads of a way meet at a junction it goes through or loops back to, and the sign is on the nearest one.
+#[allow(clippy::too_many_arguments)]
 fn faced(
     network: &Network,
     approaches: &HashMap<NodeId, Vec<Approach>>,
@@ -178,18 +183,24 @@ fn faced(
     way: &OsmWay,
     roads: &[(usize, bool)],
     at: usize,
+    stands: Point,
     forward: bool,
 ) -> Option<(NodeId, Approach)> {
-    // where each road of the way leads, going the way the sign faces
-    let mut leads = roads.iter().map(|&(road, against)| {
+    // where each road of the way leads, going the way the sign faces or back
+    let lead = |&(road, against): &(usize, bool), forward: bool| {
         let edge = network.roads[road].edge;
         if forward != against { (edge.to, (road, End::To)) } else { (edge.from, (road, End::From)) }
-    });
+    };
     match ahead(way, at, forward).find_map(|n| junctions.get(&n).copied()) {
-        Some(junction) => leads.find(|(to, _)| *to == junction),
+        Some(junction) => {
+            let away = |road: usize| nearest(&network.roads[road].points, stands).distance(stands);
+            // of a road with both its ends here, the one it leads to comes first
+            let ends = roads.iter().flat_map(|road| [lead(road, forward), lead(road, !forward)]);
+            ends.filter(|(to, _)| *to == junction).min_by(|(_, (a, _)), (_, (b, _))| away(*a).total_cmp(&away(*b)))
+        }
         None => {
             let on_way: HashSet<NodeId> = way.nodes.iter().filter_map(|n| junctions.get(n).copied()).collect();
-            leads.find(|(to, _)| approaches.contains_key(to) && !on_way.contains(to))
+            roads.iter().map(|road| lead(road, forward)).find(|(to, _)| approaches.contains_key(to) && !on_way.contains(to))
         }
     }
 }

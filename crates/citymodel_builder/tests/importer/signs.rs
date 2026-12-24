@@ -206,6 +206,55 @@ fn a_sign_with_no_direction_on_a_way_that_meets_no_junction_is_not_used() {
 }
 
 #[test]
+fn a_sign_on_a_street_that_loops_back_to_its_junction_is_on_the_end_it_stands_on() {
+    // Side Road comes from the south, crosses Main Street at node 2, goes round by node 41, where Loop Court leaves it,
+    // and comes back to node 2 from the east
+    let osm = replaced(
+        SIGNS,
+        r#"<nd ref="4"/><nd ref="23"/><nd ref="2"/><nd ref="24"/><nd ref="5"/>"#,
+        r#"<nd ref="5"/><nd ref="24"/><nd ref="2"/><nd ref="23"/><nd ref="40"/><nd ref="41"/><nd ref="42"/><nd ref="43"/><nd ref="2"/>"#,
+    );
+    let osm = replaced(
+        &osm,
+        r#" <way id="10">"#,
+        r#" <node id="40" lat="45.5006" lon="-73.6000"/><node id="41" lat="45.5006" lon="-73.5992"/><node id="42" lat="45.5003" lon="-73.5992"/>
+ <node id="43" lat="45.50006" lon="-73.59984"/><node id="44" lat="45.5006" lon="-73.5982"/>
+ <way id="14"><nd ref="41"/><nd ref="44"/><tag k="highway" v="residential"/><tag k="name" v="Loop Court"/></way>
+ <way id="10">"#,
+    );
+    let net = read(&tagged(&osm, &[(43, FORWARD)]));
+    let Control::Priority(free) = control_at(&net, 2) else { panic!("{:?}", control_at(&net, 2)) };
+    let junction = net.junctions.iter().find(|j| j.provenance.has_node(2)).unwrap().id;
+    let mut stops: Vec<_> = net.roads.iter().filter(|r| r.edge.from == junction || r.edge.to == junction).filter(|r| !free.contains(&r.edge.id)).collect();
+    let stop = stops.pop().expect("one street stops");
+    assert!(stops.is_empty());
+    let (first, last) = (stop.points.first().unwrap(), stop.points.last().unwrap());
+    let beside = if stop.edge.to == junction { stop.points[stop.points.len() - 2] } else { stop.points[1] };
+    let at = if stop.edge.to == junction { last } else { first };
+    assert!(beside.x_m() - at.x_m() > 5.0, "it comes from the east: {:?}", stop.points);
+}
+
+#[test]
+fn a_sign_on_a_way_that_turns_back_on_its_road_is_on_that_road() {
+    // Side Road comes down east of the junction as way 12, and way 11, short, takes it back up to node 2 from the south
+    let osm =
+        replaced(SIGNS, r#"<nd ref="4"/><nd ref="23"/><nd ref="2"/><nd ref="24"/><nd ref="5"/>"#, r#"<nd ref="50"/><nd ref="51"/><nd ref="24"/><nd ref="2"/>"#);
+    let osm = replaced(
+        &osm,
+        r#" <way id="10">"#,
+        r#" <node id="50" lat="45.49960" lon="-73.59974"/><node id="51" lat="45.49960" lon="-73.6000"/><node id="52" lat="45.5009" lon="-73.59974"/>
+ <way id="12"><nd ref="52"/><nd ref="50"/><tag k="highway" v="residential"/><tag k="name" v="Side Road"/></way>
+ <way id="10">"#,
+    );
+    assert_eq!(free_at(&read(&tagged(&osm, &[(24, FORWARD)])), 2).as_deref(), Some(MAIN));
+}
+
+#[test]
+fn a_yield_sign_on_the_junction_itself_does_not_stop_every_street() {
+    assert_eq!(control_at(&signed(&[(2, &[("highway", "give_way")])]), 2), Control::None);
+}
+
+#[test]
 fn a_sign_faces_the_way_traffic_runs_on_a_one_way_street() {
     // node 21 is west of the junction and node 22 east of it: traffic west passes 22 first, and never faces it at 21
     for (tags, before, past) in [
