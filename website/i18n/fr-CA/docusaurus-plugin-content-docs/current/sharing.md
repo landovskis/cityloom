@@ -19,8 +19,11 @@ Sur la page d’accueil, choisissez **Partager** dans la rangée d’un projet. 
   ne crée aucun lien.
 - Le lien s’affiche dans un champ que vous pouvez sélectionner, avec **Copier le lien** et le jour où il cessera de
   fonctionner. Les liens que vous avez créés y sont de nouveau listés sur le même appareil, du plus récent au plus ancien.
-- **Supprimer le lien** supprime la copie partagée du serveur avant son expiration. Quiconque ouvre le lien ensuite
-  apprend que la personne qui l’a partagé l’a supprimé.
+- Quand le projet a une présentation, le lien est accompagné d’un second, **Lien vers la présentation**, avec **Copier le
+  lien vers la présentation**. Il ouvre la même copie partagée directement sur la présentation. Un lien créé avant que le
+  projet ait une présentation n’en a pas : créez un nouveau lien.
+- **Supprimer le lien** supprime la copie partagée du serveur avant son expiration. Quiconque ouvre ensuite le lien, ou
+  son lien vers la présentation, apprend que la personne qui l’a partagé l’a supprimé.
 - Un compte peut avoir au plus 50 liens qui fonctionnent encore et créer au plus 100 liens en 24 heures (les liens
   supprimés comptent aussi), et une copie partagée pèse au plus 1 Mo, présentation comprise : un projet plus lourd
   n’est pas partagé, et n’est jamais tronqué.
@@ -39,6 +42,13 @@ partagée, la vérifie, la conserve dans ce navigateur comme une copie à part e
 (`view=1`), comme tout aménagement ouvert en lecture seule : tout peut être consulté, rien ne peut être modifié. La copie
 n’apparaît pas parmi vos projets, n’est jamais envoyée au serveur avec votre travail et est remplacée si vous rouvrez le
 même lien. Un navigateur conserve au plus dix de ces copies; la plus ancienne part en premier.
+
+Un lien vers la présentation ressemble à `https://…/share.html?present=1#<jeton>`. Il ouvre la même copie à la première
+étape de sa présentation, dans la langue de la présentation quelle que soit celle du navigateur, prête à être montrée
+depuis un ordinateur qui n’est pas celui de la personne qui présente. Pendant que le lien est récupéré, et s’il ne peut
+pas être ouvert, la page parle la langue du navigateur. À cette première étape, **Préparer pour l’utilisation hors
+ligne** conserve dans le navigateur ce dont la présentation a besoin pour fonctionner sans connexion. **Quitter** mène à
+la carte de l’aménagement partagé. Si la copie partagée ne contient aucune présentation, le lien ouvre la carte.
 
 Pour modifier un aménagement partagé, choisissez **Modifier une copie** dans l’avis sous la barre du haut. Aucun compte n’est nécessaire : l’aménagement devient un nouveau projet à vous, avec le même nom, la même
 zone, les mêmes modifications, les mêmes règles de zone, la même présentation et les photos que le lien a transmises, affiché sur la page d’accueil et synchronisé avec votre

@@ -386,7 +386,7 @@ sequenceDiagram
   server-->>api: 200, the snapshot as sent
   vm->>vm: parse_and_validate
   vm->>copies: keep, a copy of its own
-  vm->>map: map.html?project=copy&view=1
+  vm->>map: map.html?project=copy&view=1, or present.html where the link asks for the presentation
 ```
 
 - `web/share.js` calls `mount_share` (`lib.rs`). When the address opens a link (`share::model::opens_a_link`), it moves
@@ -395,12 +395,15 @@ sequenceDiagram
 - `ShareVm::create` reads the presentation's photos from the `PhotoStore`, composes the project's `cityloom-edits`,
   `cityloom-restrictions` and `cityloom-presentation`, with those photos while the text stays within 1 MiB, into one
   `cityloom-share` document (`share::model::compose`), calls `ShareApi::create`, and keeps the token in `cityloom-shares` on this device
-  (`ShareStore::add`). The link is `<origin>/share.html#<token>`: the token rides in the fragment.
+  (`ShareStore::add`), with whether the snapshot carries a presentation. The link is `<origin>/share.html#<token>`: the
+  token rides in the fragment. Where the snapshot carries a presentation, the page also offers
+  `<origin>/share.html?present=1#<token>` (`share::model::presentation_link`).
 - `ShareApi` is the port to `/api/share`: `create`, `open` and `delete` are `POST`, `GET` and `DELETE`, the token in
   the `Share-Token` header. The server keeps a share 90 days (`RETENTION_DAYS`). It seals the body under a key made
   from the token (`Token::body_key`) and never stores the token. `GET` needs no session.
 - `OpenVm::start` fetches the share, checks it whole (`share::model::parse_and_validate`), puts its photos in the
   `PhotoStore` under the copy's id, then keeps it with `project::copies::keep_as`, removing the photos of copies that
   went. The copy is listed in `cityloom-shared-copies`, is never synced, and is not one of the
-  person's projects. The page then goes to `map.html?project=<copy>&view=1`. A copy opens read-only whatever its
+  person's projects. The page then goes to `map.html?project=<copy>&view=1`, or, for a presentation link
+  to a share that carries one, to `present.html?project=<copy>&view=1`. A copy opens read-only whatever its
   address says.

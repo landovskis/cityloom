@@ -370,6 +370,7 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Archive | Presentation (of a project) | Présentation | The talk a project holds; `The presentation differs.` is `La présentation diffère.` |
 | Presentation panel | Design shown as After | Aménagement montré comme « Après » | The choice of the scenario a presentation shows; `aménagement` as the sentences about a design, `Après` as the map's Before / After switch. |
 | Presentation | Present / Start full screen / Leave / Previous / Next | Présenter / Démarrer en plein écran / Quitter / Précédent / Suivant | The map panel's link to the presenting page and that page's buttons. |
+| Share page | Presentation link / Copy presentation link | Lien vers la présentation / Copier le lien vers la présentation | The share link that opens straight into the presentation. |
 | Presentation | seen from above / Drawn the same as Before. | en vue de dessus / Dessin identique à celui d’avant. | What a screen reader is told a street's map draws; `en vue de dessus` agrees with a street's name of either gender. |
 | Presentation | Make ready to run offline / Ready to run offline / Out of date | Préparer pour l’utilisation hors ligne / Prête à fonctionner hors ligne / Périmée | The button and the line beside it; `hors ligne` as elsewhere, the feminine for the presentation. |
 | Archive | Keep mine / Use the archive's | Garder les miens / Utiliser ceux de l’archive | Conflict choice. |
