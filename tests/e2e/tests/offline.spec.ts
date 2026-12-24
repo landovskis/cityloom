@@ -207,7 +207,11 @@ test("leaving with the network cut goes back where the presentation was opened f
   await makeReady(page);
   // an address of its own for the page it came from: kept, as the query is ignored
   await page.goto("/present.html?project=first&from=here");
-  await page.goto("/present.html?project=first");
+  // a page's own link, not the address bar: only what this site opened is gone back to
+  await page.evaluate(() => location.assign("/present.html?project=first"));
+  await page.waitForURL(/project=first$/);
+  // its own look at what is kept, which asks for the roads' index, is over
+  await expect(status(page)).toHaveText(READY);
   await cut(context, page, errors);
 
   await page.getByRole("button", { name: "Leave" }).click();

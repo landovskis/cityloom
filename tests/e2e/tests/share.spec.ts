@@ -418,5 +418,12 @@ test("the presentation link opens the presentation at its first step, in its lan
   await clerk.page.keyboard.press("PageDown");
   await expect(counter(clerk.page)).toHaveText("2 / 4");
   await expect(heading(clerk.page)).toHaveText(JUNCTION.title);
+
+  // leaving has no page to go back to: the presentation stays, at its title, and says why
+  await clerk.page.locator("#present-leave").click();
+  await expect(counter(clerk.page)).toHaveText("1 / 4");
+  await expect(clerk.page.locator(".present-notice")).toHaveText(/^Il n’y a pas de connexion/);
+  await expect(clerk.page).toHaveURL(/\/present\.html\?project=s-[0-9a-f]{12}&view=1$/);
+  await expect(clerk.page.locator("#present-start")).toBeVisible();
   await clerk.context.close();
 });

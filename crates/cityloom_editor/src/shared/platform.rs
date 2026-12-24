@@ -277,19 +277,18 @@ impl Downloads for BrowserDownloads {
 struct BrowserNavigator;
 
 impl Navigator for BrowserNavigator {
-    fn leave(&self, href: &str) {
+    fn leave(&self, href: &str) -> bool {
         #[cfg(target_arch = "wasm32")]
         {
             let window = leptos::prelude::window();
-            if !window.navigator().on_line()
-                && let Ok(history) = window.history()
-                && history.length().is_ok_and(|entries| entries > 1)
-                && history.back().is_ok()
-            {
-                return;
+            if !window.navigator().on_line() {
+                let referrer = window.document().map(|d| d.referrer()).unwrap_or_default();
+                let origin = window.location().origin().unwrap_or_default();
+                return crate::shared::ports::came_from_a_page(&referrer, &origin) && window.history().is_ok_and(|h| h.back().is_ok());
             }
         }
         self.go(href);
+        true
     }
     fn go(&self, href: &str) {
         #[cfg(target_arch = "wasm32")]

@@ -122,10 +122,17 @@ pub trait Navigator {
         self.go(href);
     }
     /// Leaves for the page this one was opened from, `href`. With no network that page may be had only from the
-    /// history, so a browser goes back there instead.
-    fn leave(&self, href: &str) {
+    /// history, so a browser goes back there instead. False where it cannot (`came_from_a_page`): the page stays.
+    fn leave(&self, href: &str) -> bool {
         self.go(href);
+        true
     }
+}
+
+/// Whether the page opened from `referrer` has, one step back, a page of the site at `origin` to go back to with no
+/// network. Not the share page: a link's opening has no place in the history, or cannot be had without a network.
+pub fn came_from_a_page(referrer: &str, origin: &str) -> bool {
+    referrer.strip_prefix(origin).and_then(|rest| rest.strip_prefix('/')).is_some_and(|rest| rest.split(['?', '#']).next() != Some("share.html"))
 }
 
 /// What a person's account looks like to the page, as the server's `GET /api/me` says it.
@@ -1425,6 +1432,8 @@ impl Downloads for FakeDownloads {
 /// A navigator that keeps where it was sent.
 #[derive(Default)]
 pub struct RecordingNavigator {
+    /// Nowhere to go back to with no network: `leave` stays.
+    pub stuck: Cell<bool>,
     gone: RefCell<Vec<String>>,
     replaced: RefCell<Vec<String>>,
 }
@@ -1447,6 +1456,12 @@ impl Navigator for RecordingNavigator {
     }
     fn replace(&self, href: &str) {
         self.replaced.borrow_mut().push(href.to_string());
+    }
+    fn leave(&self, href: &str) -> bool {
+        if !self.stuck.get() {
+            self.go(href);
+        }
+        !self.stuck.get()
     }
 }
 
