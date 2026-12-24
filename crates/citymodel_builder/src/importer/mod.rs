@@ -6,6 +6,10 @@
 //! depends on that shape and not on osm2streets.
 
 mod blocks;
+// nothing outside its tests uses it yet
+#[cfg(test)]
+#[allow(dead_code)]
+mod graph;
 mod lanes;
 mod merge;
 mod their_lanes;
