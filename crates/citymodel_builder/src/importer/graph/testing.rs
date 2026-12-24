@@ -84,3 +84,18 @@ pub fn assert_whole(graph: &super::Graph) {
         }
     }
 }
+
+/// Two crossings on one street, at the nodes 2 and 3, `apart` metres from each other; the street runs from 1 to 4, the
+/// others from 5 to 6 and from 7 to 8.
+pub fn two_crossings(apart: f64) -> Map {
+    let far = 100.0 + apart;
+    let map = Map::default().node(1, 0.0, 100.0).node(2, 100.0, 100.0).node(3, far, 100.0).node(4, far + 100.0, 100.0);
+    let map = map.node(5, 100.0, 0.0).node(6, 100.0, 200.0).node(7, far, 0.0).node(8, far, 200.0);
+    map.way(10, &[1, 2, 3, 4], &[]).way(11, &[5, 2, 6], &[]).way(12, &[7, 3, 8], &[])
+}
+
+/// The first road between the junctions of two OpenStreetMap nodes.
+pub fn between(graph: &super::Graph, a: i64, b: i64) -> super::RoadNo {
+    let ends = [at(graph, a), at(graph, b)];
+    graph.roads.values().find(|r| ends.contains(&r.from) && ends.contains(&r.to)).expect("a road between the two").id
+}

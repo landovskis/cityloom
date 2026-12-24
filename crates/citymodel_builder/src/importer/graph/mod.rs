@@ -4,13 +4,16 @@ mod cut;
 mod outline;
 mod passage;
 mod placement;
+mod signals;
 mod ways;
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use geom::{Distance, PolyLine, Polygon, Pt2D, Speed};
+use osm2streets::MapConfig;
 use osm2streets::osm::{NodeID, WayID};
+use streets_reader::osm_reader::Document;
 
 use super::Direction;
 use super::lanes::{Kind, WayLane};
@@ -39,8 +42,6 @@ pub struct Road {
     pub speed: Option<Speed>,
     /// Left to right, looking from `from` to `to`.
     pub lanes: Rc<[WayLane]>,
-    /// What its way's tags say of the lanes; two roads that differ in it are not joined.
-    pub lane_tags: Rc<BTreeMap<String, String>>,
     pub placement: Placement,
     /// The line as it is drawn, whole.
     pub line: PolyLine,
@@ -79,6 +80,27 @@ pub struct Graph {
     pub left_hand: bool,
     pub roads: BTreeMap<RoadNo, Road>,
     pub junctions: BTreeMap<NodeNo, Junction>,
+}
+
+/// What has been done to the graph so far.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Step {
+    /// The ways are cut into roads, and the junctions between them laid out.
+    Cut,
+    /// Signals are carried on to the junctions they face.
+    Signals,
+}
+
+impl Graph {
+    /// Makes the graph of the document's streets, showing it to `seen` after each step.
+    pub fn steps(doc: &Document, config: &MapConfig, seen: &mut dyn FnMut(Step, &Graph)) {
+        let (mut graph, points) = cut::cut(doc, config);
+        signals::place(&mut graph, doc, &points);
+        graph.lay_out_all();
+        seen(Step::Cut, &graph);
+        signals::carry(&mut graph, doc);
+        seen(Step::Signals, &graph);
+    }
 }
 
 impl Road {
@@ -131,7 +153,6 @@ mod tests {
             layer: 0,
             speed: None,
             lanes: lanes.into(),
-            lane_tags: Rc::default(),
             placement: Placement::of(&BTreeMap::new()),
             middle: line.clone(),
             line,

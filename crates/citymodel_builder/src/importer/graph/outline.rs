@@ -70,6 +70,7 @@ impl Graph {
 
     /// Takes a road out. Each of its junctions is laid out at once, one after the other: that can leave nothing of
     /// another road for a moment, which counts (`Road::swallowed`).
+    #[allow(dead_code)]
     pub fn remove(&mut self, id: RoadNo) -> Road {
         let road = self.roads.remove(&id).expect("the road is in the graph");
         for end in [road.from, road.to] {
@@ -80,6 +81,7 @@ impl Graph {
     }
 
     /// Puts a road in, and lays out each of its junctions at once.
+    #[allow(dead_code)]
     pub fn insert(&mut self, road: Road) {
         let (id, ends) = (road.id, [road.from, road.to]);
         self.roads.insert(id, road);
@@ -137,25 +139,12 @@ fn cut_back(mut line: PolyLine, start: Distance, end: Distance) -> Option<PolyLi
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::{Map, assert_whole, at, laid_out};
+    use super::super::testing::{Map, assert_whole, at, between, laid_out, two_crossings};
     use super::*;
     use geom::Pt2D;
 
     fn m(metres: f64) -> Distance {
         Distance::meters(metres)
-    }
-
-    /// Two crossings on one street, `apart` metres from each other.
-    fn two_crossings(apart: f64) -> Map {
-        let far = 100.0 + apart;
-        let map = Map::default().node(1, 0.0, 100.0).node(2, 100.0, 100.0).node(3, far, 100.0).node(4, far + 100.0, 100.0);
-        let map = map.node(5, 100.0, 0.0).node(6, 100.0, 200.0).node(7, far, 0.0).node(8, far, 200.0);
-        map.way(10, &[1, 2, 3, 4], &[]).way(11, &[5, 2, 6], &[]).way(12, &[7, 3, 8], &[])
-    }
-
-    fn between(graph: &Graph, a: i64, b: i64) -> RoadNo {
-        let ends = [at(graph, a), at(graph, b)];
-        graph.roads.values().find(|r| ends.contains(&r.from) && ends.contains(&r.to)).expect("a road between the two").id
     }
 
     #[test]
@@ -206,6 +195,17 @@ mod tests {
         graph.insert(side);
         graph.insert(road);
         assert_eq!(format!("{graph:?}"), format!("{before:?}"));
+    }
+
+    #[test]
+    fn a_junction_that_cannot_be_drawn_is_a_circle_and_cuts_nothing() {
+        // a street mapped twice, one way on the other
+        let map = Map::default().node(1, 0.0, 0.0).node(2, 50.0, 0.0).node(3, 100.0, 0.0).node(4, 0.0, 50.0);
+        let graph = laid_out(&map.way(10, &[1, 2], &[]).way(11, &[1, 2], &[]).way(12, &[2, 3], &[]).way(13, &[2, 3], &[]));
+        let road = &graph.roads[&RoadNo(0)];
+        let circle = Circle::new(road.line.last_pt(), m(CIRCLE_M)).to_polygon();
+        assert_eq!(graph.junctions[&road.to].outline, circle);
+        assert_eq!(road.cut_end, m(0.0));
     }
 
     #[test]

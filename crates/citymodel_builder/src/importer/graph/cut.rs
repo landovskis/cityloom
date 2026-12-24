@@ -1,7 +1,6 @@
 //! Cuts the ways of OpenStreetMap into roads, at the points they share.
 
 use std::collections::{BTreeMap, HashMap};
-use std::rc::Rc;
 
 use geom::{Circle, Distance, HashablePt2D, PolyLine, Pt2D, Speed};
 use osm2streets::osm::NodeID;
@@ -108,7 +107,6 @@ fn as_a_road(way: &Way, config: &MapConfig) -> Road {
         layer: tag("layer").and_then(|layer| layer.parse::<f64>().ok()).map_or(0, |layer| layer as isize),
         speed: tag("maxspeed").and_then(speed),
         lanes: lanes_of_way(&way.tags, config).into(),
-        lane_tags: Rc::default(),
         placement: Placement::of(way.tags.inner()),
         line: PolyLine::dummy(),
         cut_start: Distance::ZERO,
