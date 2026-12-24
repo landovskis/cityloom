@@ -13,8 +13,8 @@ use crate::junction::model::paths::{CrossingLine, JunctionPaths, PathId, PathKin
 use crate::junction::model::plans::{self, DEFAULT_PLAN, DayType};
 use crate::junction::model::{
     ALL_WAY_STOP, APPROACH_DEFAULT_MM, APPROACHES, ARM_LENGTH_MM, Arm, BUS_LANE_MM, BikeBoxBlocker, CONTROLS, FILTER_CODE, GATE_SIGNAL, GATE_YIELD,
-    ISLAND_MIN_ROAD_MM, ISLAND_ROAD_LEFT_MM, Junction, LEFT, MAX_RING_MM, MIN_ARMS, PRIORITY, Profile, ProtectedBlocker, Q_CURB, Q_OFFSET, Q_VIRTUAL, RIGHT,
-    RING_STEP_MM, ROUNDABOUT, RULE_AROUND, RULE_DEAD_END, RULE_RIRO, RULE_WITHIN, RULES, SIGNAL, STOP_BULB, STOP_PLATFORM, STOPS, State, THROUGH,
+    ISLAND_MIN_ROAD_MM, ISLAND_ROAD_LEFT_MM, Junction, LEFT, Lane, MAX_RING_MM, MIN_ARMS, PRIORITY, Profile, ProtectedBlocker, Q_CURB, Q_OFFSET, Q_VIRTUAL,
+    RIGHT, RING_STEP_MM, ROUNDABOUT, RULE_AROUND, RULE_DEAD_END, RULE_RIRO, RULE_WITHIN, RULES, SIGNAL, STOP_BULB, STOP_PLATFORM, STOPS, State, THROUGH,
     TRANSIT_LANE_MM, Target, arm_name, bike_box_blocker, blocked, classes_of, compass_name_key, in_force, protected_blocker, protected_island_mm, traffic_arms,
     turn_class,
 };
@@ -1623,23 +1623,6 @@ fn priority_pair(arms: &[Arm]) -> [usize; 2] {
 /// crossing and the stop line, so even the bigger arrows (`plan_svg`) clear them.
 pub const ARROW_FROM_EDGE_MM: f64 = 5_500.0;
 
-/// A lane along its arm from the mouth to `end`, where its piece ends. `t` is where its arrow stands.
-fn lane_view(a: &ArmLayout, off: f64, x_mm: i32, t: f64, end: f64, head: i32, uses: u8, width: Option<i32>) -> LaneView {
-    let w =
-        width.unwrap_or_else(|| a.prof.pieces.iter().find(|p| p.x_mm + p.width_mm / 2 == x_mm && KINDS[p.kind].id == "travel").map_or(3_000, |p| p.width_mm));
-    let c = a.lat(off, x_mm);
-    LaneView {
-        uses,
-        dests: Vec::new(),
-        bad: false,
-        at: at(a.bearing, c, t),
-        heading: head,
-        poly: poly(&strip(a.bearing, c - w as f64 / 2.0, c + w as f64 / 2.0, a.mouth, end)),
-        width_mm: w,
-        fixed: false,
-    }
-}
-
 impl Junction {
     /// The plans and their schedule as the plans' level shows them: `shown` is the signal of the plan shown and
     /// `findings` its own; every other plan's are found on the junction as it sees it, run for its own hour.
@@ -1694,526 +1677,41 @@ impl Junction {
         // A roundabout is never a table, whatever its state says.
         let raised = s.raised && lay.ring.is_none();
         // Which corners are protected: the flag of the arm before, where the corner can stand.
-        let n_arms = s.arms.len();
-        let blockers: Vec<Option<ProtectedBlocker>> =
-            (0..n_arms).map(|i| protected_blocker(s, i, &lay.arms[i].prof, &lay.arms[(i + 1) % n_arms].prof)).collect();
-        let protected_at: Vec<bool> = (0..n_arms).map(|i| s.arms[i].protected && blockers[i].is_none()).collect();
         let n = s.arms.len();
+        let blockers: Vec<Option<ProtectedBlocker>> = (0..n).map(|i| protected_blocker(s, i, &lay.arms[i].prof, &lay.arms[(i + 1) % n].prof)).collect();
+        let protected_at: Vec<bool> = (0..n).map(|i| s.arms[i].protected && blockers[i].is_none()).collect();
         let side = self.drive_side();
-        let classes: Vec<u8> = (0..n).map(|i| classes_of(&s.arms, i)).collect();
+        let scene = Scene { s, lay: &lay, region, side, raised, protected_at: &protected_at, blockers: &blockers };
 
         // Arms.
         let mut arms = Vec::new();
         let mut crossing_lines: Vec<CrossingLine> = Vec::new();
-        let mut mins = (f64::MAX, f64::MAX);
-        let mut maxs = (f64::MIN, f64::MIN);
-        let mut widen = |p: P| {
-            mins = (mins.0.min(p.0), mins.1.min(p.1));
-            maxs = (maxs.0.max(p.0), maxs.1.max(p.1));
-        };
-        for (i, a) in s.arms.iter().enumerate() {
-            let l = &lay.arms[i];
-            let off = a.offset_mm as f64;
-            let len = ARM_LENGTH_MM as f64;
-            let cx = a.crossing;
-            let walk = a.is_pedestrian();
-            let far = l.mouth + cx.map_or(0.0, |c| (c.setback_mm + c.width_mm) as f64);
-            let park_t = far + if cx.is_some() { PARK_CLEAR_MM } else { NO_CROSSING_CLEAR_MM };
-            let clear_far = clear_far(a, l);
-            // Where the end zone ends and what follows it, for an arm that has a beyond and draws it (a walkway and a
-            // turbo's arms draw as they always did). Nothing of it is drawn nearer than where the roadway strips begin.
-            let mut beyond = (!walk && s.turbo.is_none())
-                .then(|| a.beyond.as_ref().zip(a.beyond_profile(region)))
-                .flatten()
-                .map(|(b, next)| beyond::draw(l.bearing, &|x| l.lat(off, x), &l.prof, &next, b, l.strip0, len));
-            // The end of the strip of piece `pi`, which starts at `t0`.
-            let cut = |pi: usize, t0: f64| beyond.as_ref().map_or(len, |d| d.cuts[pi].max(t0));
-            let mut pieces = Vec::new();
-            let mut gaps = Vec::new();
-            let mut bulbs: [Option<Vec<Value>>; 2] = [None, None];
-            let first_road = l.prof.pieces.iter().position(|p| is_roadway(p.kind));
-            let last_road = l.prof.pieces.iter().rposition(|p| is_roadway(p.kind));
-            for (pi, p) in l.prof.pieces.iter().enumerate() {
-                let (x0, x1) = (l.lat(off, p.x_mm), l.lat(off, p.x_mm + p.width_mm));
-                let road = is_roadway(p.kind);
-                let inside = x0 >= l.cl - 1.0 && x1 <= l.cr + 1.0;
-                let parks = matches!(KINDS[p.kind].id, "parking" | "loading");
-                let t0 = if parks {
-                    park_t
-                } else if road {
-                    l.strip0
-                } else if inside {
-                    clear_far
-                } else if KINDS[p.kind].id == "sidewalk" {
-                    l.mouth
-                } else {
-                    clear_far
-                };
-                let t0 = if walk { l.mouth } else { t0 };
-                if inside && !road && !walk {
-                    // The median stops short of the junction; the road runs on beside it.
-                    gaps.push(poly(&strip(l.bearing, x0, x1, l.strip0, t0)));
-                }
-                if parks {
-                    let side_ix = usize::from(Some(pi) != first_road);
-                    if Some(pi) == first_road || Some(pi) == last_road {
-                        let poly = poly(&strip(l.bearing, x0, x1, l.strip0, park_t));
-                        if a.bulb[side_ix] {
-                            bulbs[side_ix] = Some(poly);
-                        } else {
-                            gaps.push(poly);
-                        }
-                    }
-                }
-                pieces.push(PieceView {
-                    kind: p.kind,
-                    material: p.material,
-                    direction: p.direction,
-                    poly: poly(&strip(l.bearing, x0, x1, t0, cut(pi, t0))),
-                    taper: false,
-                });
-            }
-            let mut core_bike = Vec::new();
-            if lay.ring.is_none() {
-                let sides = l.prof.outer_bike_sides();
-                let (left_protected, right_protected) = (protected_at[(i + n_arms - 1) % n_arms], protected_at[i]);
-                for pi in l.prof.outer_bike() {
-                    let (on_left, on_right) = (sides[0] == Some(pi), sides[1] == Some(pi));
-                    let p = &l.prof.pieces[pi];
-                    let (x0, x1) = (l.lat(off, p.x_mm), l.lat(off, p.x_mm + p.width_mm));
-                    // The corner's track replaces the stub on the sides it runs round, but the lane still has to reach
-                    // the track: where the track starts nearer the middle than the mouth, a lead-in joins them.
-                    if (!on_left || left_protected) && (!on_right || right_protected) {
-                        let heading = dir(l.bearing);
-                        let along = |p: P| p.0 * heading.0 + p.1 * heading.1;
-                        let left = lay.corners[(i + n_arms - 1) % n_arms].fillet.as_ref().map(|f| along(f.b));
-                        let right = lay.corners[i].fillet.as_ref().map(|f| along(f.a));
-                        let start = [left.filter(|_| on_left), right.filter(|_| on_right)].into_iter().flatten().fold(f64::MAX, f64::min);
-                        if start < l.strip0 - 1.0 {
-                            core_bike.push(poly(&strip(l.bearing, x0, x1, start, l.strip0)));
-                        }
-                        continue;
-                    }
-                    core_bike.push(poly(&strip(l.bearing, x0, x1, (l.strip0 - CORE_BIKE_MM).max(0.0), l.strip0)));
-                }
-            }
-            let table = (raised && !walk)
-                .then(|| RaisedView { top: poly(&strip(l.bearing, l.cl, l.cr, l.mouth, far)), ramp: poly(&strip(l.bearing, l.cl, l.cr, far, far + RAMP_MM)) });
-            for c in strip(l.bearing, l.pl, l.pr, len, len) {
-                widen(c);
-            }
-            widen(at(l.bearing, l.pl, len));
-            widen(at(l.bearing, l.pr, len));
-
-            // Crossing.
-            let (cl, cr) = crossing_curbs(a, l);
-            let crossing_present = cx.is_some();
-            let crossing = cx.map(|c| {
-                let t0 = l.mouth + c.setback_mm as f64;
-                let t1 = t0 + c.width_mm as f64;
-                let distance = crossing_distance_mm(a, l);
-                let island = c.island.then(|| {
-                    let mid = (cl + cr) / 2.0;
-                    let half = f64::from(island_mm(distance)) / 2.0;
-                    poly(&strip(l.bearing, mid - half, mid + half, t0 - 1_000.0, t1 + 1_000.0))
-                });
-                CrossingView {
-                    setback_mm: c.setback_mm,
-                    width_mm: c.width_mm,
-                    island: c.island,
-                    poly: poly(&strip(l.bearing, cl, cr, t0, t1)),
-                    island_poly: island,
-                    continuous: c.continuous,
-                    ramps: if c.continuous && !raised {
-                        vec![poly(&strip(l.bearing, cl, cr, (t0 - RAMP_MM).max(l.mouth), t0)), poly(&strip(l.bearing, cl, cr, t1, t1 + RAMP_MM))]
-                    } else {
-                        Vec::new()
-                    },
-                    handle: at(l.bearing, (cl + cr) / 2.0 - (cr - cl) * 0.28, t1),
-                    distance_mm: distance,
-                    stage_mm: stage_mm(distance, c.island),
-                    stages: if c.island { 2 } else { 1 },
-                    too_far: stage_mm(distance, c.island) > figure_mm(Field::CrossingStage),
-                }
-            });
-            if let Some(c) = cx {
-                let tm = l.mouth + c.setback_mm as f64 + c.width_mm as f64 / 2.0;
-                let island_mm = if c.island { ISLAND_MM as f64 } else { 0.0 };
-                crossing_lines.push(CrossingLine { uid: a.uid, left: at(l.bearing, cl, tm), right: at(l.bearing, cr, tm), island_mm });
-            }
-            // The beyond the approach check judges and the arm sentence describes: the one that is drawn, not one that
-            // lies past the end of the drawn arm.
-            let judged = beyond.as_ref().filter(|d| d.shown).and(a.beyond.as_ref());
-            let enters = !l.prof.enter_x.is_empty();
-            let leaves = !l.prof.leave_x.is_empty();
-            let blocker = bike_box_blocker(s, i, &l.prof);
-            let boxed = a.bike_box && blocker.is_none();
-            let box_mm = if boxed { BIKE_BOX_MM } else { 0.0 };
-            let lat = |x: i32| l.lat(off, x);
-            let stop_line = ((cx.is_some() || boxed) && enters).then(|| {
-                let t = far + 600.0 + box_mm;
-                [at(l.bearing, lat(l.prof.enter_span.0), t), at(l.bearing, lat(l.prof.enter_span.1), t)]
-            });
-            let control_post = (enters && control_role(s, i) != "free").then(|| {
-                // Drivers keep to their side: seen looking out, those who come in are on the left where traffic keeps right.
-                let new = l.entry.map_or((l.cl, l.cr), |e| e.new);
-                let (edge, lat) = if side == Side::Right { (0, l.cl.min(new.0) - POST_BACK_MM) } else { (1, l.cr.max(new.1) + POST_BACK_MM) };
-                ControlPost { at: at(l.bearing, lat, far + 600.0 + box_mm), on: l.prof.edge_kind[edge] }
-            });
-            let bike_box = boxed.then(|| poly(&strip(l.bearing, lat(l.prof.enter_span.0), lat(l.prof.enter_span.1), far + 600.0, far + 600.0 + BIKE_BOX_MM)));
-            let can_bike_box = blocker.is_none();
-            // The street's stops that have a part on the drawn arm, each judged against what reaches out from the
-            // centre (the crossing's far edge, the mouth with no crossing). A stop's pieces are the end zone's, which
-            // `l.prof` is.
-            let mut stops: Vec<StopView> = if walk || s.turbo.is_some() {
-                Vec::new()
-            } else {
-                a.stops
-                    .iter()
-                    .filter(|e| f64::from(e.near_mm) < len)
-                    .map(|e| {
-                        let mut v = stops::draw(l, off, e, (cx.is_some() || boxed).then_some(far + 600.0 + box_mm), &|pi| cut(pi, l.mouth), len);
-                        v.gap_mm = stop_gap_mm(e.near_mm, far.round() as i32);
-                        v
-                    })
-                    .collect()
-            };
-            // The street's curbside uses, each drawn on its piece from where that piece's strip begins (parking and
-            // loading where the parking piece does, the rest beyond the crossing), and parking and loading judged
-            // against the crossing.
-            let (curb_uses, curb_near) = if walk || s.turbo.is_some() {
-                (Vec::new(), Vec::new())
-            } else {
-                let mut said = Vec::new();
-                let uses: Vec<CurbUseView> = a
-                    .curb_near
-                    .iter()
-                    .filter(|u| f64::from(u.near_mm) < len)
-                    .filter_map(|u| {
-                        let floor = if curbside::keeps_clear(u.use_) { park_t } else { far };
-                        let mut v = curbside::draw(l, off, u, floor, &|pi| cut(pi, l.mouth), len)?;
-                        v.gap_mm = stop_gap_mm(u.near_mm, far.round() as i32);
-                        if cx.is_some() && curbside::keeps_clear(u.use_) && v.gap_mm < crossing_clearance_mm() {
-                            let arm = Arg::Said(Box::new(arm_name(a)));
-                            let use_ = Arg::MsgLower(u.use_.name_key());
-                            said.push(if v.gap_mm < 0 {
-                                Said::new("jn-curb-near-inside").with("use", use_).with("arm", arm)
-                            } else {
-                                Said::new("jn-curb-near")
-                                    .with("use", use_)
-                                    .with("arm", arm)
-                                    .with("gap", Arg::Length(v.gap_mm))
-                                    .with("need", Arg::Length(crossing_clearance_mm()))
-                            });
-                            v.bad = true;
-                        }
-                        Some(v)
-                    })
-                    .collect();
-                (uses, said)
-            };
-            let arrow_t = if cx.is_some() { far + ARROW_FROM_EDGE_MM } else { l.mouth + ARROW_FROM_EDGE_MM + 1_000.0 };
-            // Where the lane at `x` ends: where its piece does.
-            let lane_end = |x: i32| {
-                let piece = l.prof.pieces.iter().position(|p| p.x_mm <= x && x < p.x_mm + p.width_mm);
-                piece.map_or(len, |pi| cut(pi, l.mouth))
-            };
-            let lanes: Vec<LaneView> = l
-                .prof
-                .enter_x
-                .iter()
-                .zip(&a.lanes)
-                .map(|(&x, lane)| {
-                    let uses = lane.to.iter().filter_map(|t| s.arms.iter().find(|b| b.uid == *t)).fold(0, |m, b| m | turn_class(a.bearing, b.bearing));
-                    let mut v = lane_view(l, off, x, arrow_t + box_mm, lane_end(x), heading(l.bearing), uses, l.lane_mm);
-                    v.fixed = s.turbo.is_some();
-                    let mut dests: Vec<(i32, DestView)> = s
-                        .arms
-                        .iter()
-                        .zip(&lay.arms)
-                        .enumerate()
-                        .filter(|(_, (b, _))| b.uid != a.uid && !b.is_pedestrian())
-                        .map(|(j, (b, lb))| {
-                            let turn = (b.bearing - a.bearing).rem_euclid(360) - 180;
-                            (
-                                turn,
-                                DestView {
-                                    uid: b.uid,
-                                    label: arm_name(b),
-                                    class: turn_class(a.bearing, b.bearing),
-                                    on: lane.to.contains(&b.uid),
-                                    open: !lb.prof.leave_x.is_empty() && blocked(&s.arms, i, j).is_none(),
-                                },
-                            )
-                        })
-                        .collect();
-                    dests.sort_by_key(|d| d.0);
-                    v.dests = dests.into_iter().map(|d| d.1).collect();
-                    v
-                })
-                .collect();
-            let (stop_clear, stop_lane) =
-                judge_stops(&mut stops, &arm_name(a), if cx.is_some() { "jn-edge-crossing" } else { "jn-edge-mouth" }, &lanes, classes[i], side);
-            let leave_arrows = l.prof.leave_x.iter().map(|&x| lane_view(l, off, x, arrow_t, lane_end(x), l.bearing.round() as i32, 0, None)).collect();
-            let road_mm = l.prof.road_mm();
-            let turbo_entry = l.entry.filter(|e| e.new.0 < e.old.0 - 1.0 || e.new.1 > e.old.1 + 1.0).map(|e| {
-                // The widened lanes run straight out over the approach length, then flare back to the street's width, 1 m sideways in 10 along.
-                let t1 = (l.mouth + APPROACH_DEFAULT_MM as f64).min(len);
-                let flare = (e.old.0 - e.new.0).abs().max((e.new.1 - e.old.1).abs()) * turbo::FLARE as f64;
-                let t2 = (t1 + flare).min(len);
-                let f = (t2 - t1) / flare;
-                let spread = |new: f64, old: f64| new + (old - new) * f;
-                poly(&[
-                    at(l.bearing, e.new.0, l.strip0),
-                    at(l.bearing, e.new.1, l.strip0),
-                    at(l.bearing, e.new.1, t1),
-                    at(l.bearing, spread(e.new.1, e.old.1), t2),
-                    at(l.bearing, spread(e.new.0, e.old.0), t2),
-                    at(l.bearing, e.new.0, t1),
-                ])
-            });
-            arms.push(ArmView {
-                uid: a.uid,
-                edge: a.edge,
-                label: arm_name(a),
-                street: l.prof.name.clone(),
-                bearing: a.bearing,
-                offset_mm: a.offset_mm,
-                corner_mm: a.corner_mm,
-                pieces,
-                beyond: beyond.as_mut().map_or_else(Vec::new, |d| d.taper.drain(..).chain(d.extra.drain(..)).collect()),
-                beyond_marks: beyond.as_mut().map_or_else(Vec::new, |d| std::mem::take(&mut d.marks)),
-                beyond_problems: judged.map_or_else(Vec::new, |b| approach_problems(&arm_name(a), b, arrow_t + box_mm)),
-                beyond_reach_mm: judged.map_or(0, steady_mm),
-                beyond_taper_mm: judged.and_then(|b| b.taper.as_ref()).map_or(0, |t| t.to_mm - t.from_mm),
-                beyond_zone: judged.map(|b| b.zone.clone()),
-                core_bike,
-                raised: table,
-                gaps,
-                bulbs,
-                crossing,
-                stop_line,
-                bike_box,
-                can_bike_box,
-                bike_box_why: blocker.map(BikeBoxBlocker::key),
-                lanes,
-                leave_arrows,
-                turbo_entry,
-                control_post,
-                role: control_role(s, i),
-                outline: poly(&strip(l.bearing, l.pl, l.pr, l.mouth, len)),
-                end: at(l.bearing, off, len),
-                mouth_at: at(l.bearing, off, l.mouth),
-                banned: a.banned.clone(),
-                classes: classes[i],
-                road_mm,
-                can_bulb: l.prof.park.map(|p| p > 0),
-                can_island: road_mm >= ISLAND_MIN_ROAD_MM,
-                max_offset_mm: road_mm / 2,
-                enters,
-                leaves,
-                pedestrian: a.is_pedestrian(),
-                transit: transit_view(s, a, l, off, far, crossing_present, side),
-                stops,
-                stop_clear,
-                curb_uses,
-                curb_near,
-                stop_lane,
-            });
+        let mut bounds = Bounds::EMPTY;
+        for i in 0..n {
+            let built = ArmBuild::new(&scene, i);
+            built.extent().into_iter().for_each(|p| bounds.widen(p));
+            crossing_lines.extend(built.crossing_line());
+            arms.push(built.view());
         }
 
         // Corners, the pavement wedges and the carriageway core.
-        let mut corners = Vec::new();
-        let mut core = Vec::new();
         let ring = lay.ring.as_ref();
-        // Where each street's carriageway meets the ring: the dividers are cut there.
-        let mouths: Vec<Mouth> = lay
-            .arms
-            .iter()
-            .zip(&s.arms)
-            .filter(|(_, a)| !a.is_pedestrian())
-            .map(|(lay_arm, _)| Mouth { bearing: lay_arm.bearing, cl: lay_arm.cl, cr: lay_arm.cr })
-            .collect();
-        let turbo_shape: Option<RingShape> = ring.and_then(|r| r.turbo.as_ref()).and_then(|t| {
-            BLOCKS.get(t.block).map(|b| ring_shape(b, t.lanes, s.cycle.unwrap_or(0), &Axes::new(t.axis_deg, side == Side::Right), side == Side::Right, &mouths))
-        });
-        for c in &lay.corners {
-            let (la, lb) = (&lay.arms[c.a], &lay.arms[c.b]);
-            let (mut fa, mut fb) = (clear_far(&s.arms[c.a], la), clear_far(&s.arms[c.b], lb));
-            // A plain ring's corner keeps its sidewalk behind the curb; a turbo's stays where the street has it.
-            let round = ring.filter(|r| r.turbo.is_none()).and_then(|r| ring_back(la, lb, r.radius));
-            if let Some(b) = &round {
-                (fa, fb) = (fa.max(b.along_a), fb.max(b.along_b));
-            }
-            // The curb's two ends, where it leaves each arm's straight edge.
-            let (ca_in, cb_in, curb_mid): (P, P, Vec<Value>) = match (&c.fillet, ring) {
-                (Some(f), _) => (f.a, f.b, vec![arc(f.r, false, cross(sub(f.a, f.o), sub(f.b, f.o)) > 0.0, f.b)]),
-                (None, Some(r)) => match &r.turbo {
-                    Some(t) => {
-                        // The curb walks the outline of the ring from the first street's right curb to the next street's left.
-                        let hit = |a: &ArmLayout, lat: f64| at(a.bearing, lat, mouth_on(&t.outline, a.bearing, lat).unwrap_or(0.0));
-                        let (pa, qb) = (hit(la, la.cr), hit(lb, lb.cl));
-                        (pa, qb, follow(&t.outline, pa, qb, true).into_iter().map(l_).collect())
-                    }
-                    None => {
-                        let pa = at(la.bearing, la.cr, on_circle(la.cr, r.radius).unwrap_or(0.0));
-                        let qb = at(lb.bearing, lb.cl, on_circle(lb.cl, r.radius).unwrap_or(0.0));
-                        (pa, qb, vec![ring_arc(r.radius, pa, qb)])
-                    }
-                },
-                (None, None) => (at(la.bearing, la.cr, la.mouth), at(lb.bearing, lb.cl, lb.mouth), Vec::new()),
-            };
-            let curb_a_far = at(la.bearing, la.cr, fa);
-            let curb_b_far = at(lb.bearing, lb.cl, fb);
-            let mut curb = vec![m(curb_a_far), l_(ca_in)];
-            curb.extend(if c.fillet.is_none() && ring.is_none() { vec![l_(cb_in)] } else { curb_mid.clone() });
-            curb.push(l_(curb_b_far));
-            let prop_a = at(la.bearing, la.pr, fa);
-            let prop_b = at(lb.bearing, lb.pl, fb);
-            let mut wedge = curb.clone();
-            wedge.push(l_(prop_b));
-            let corner_prop = meet(la.bearing, la.pr, lb.bearing, lb.pl).map(|(t, _)| at(la.bearing, la.pr, t));
-            match (round, corner_prop) {
-                (Some(b), _) => wedge.extend(b.path),
-                (None, Some(p)) => wedge.push(l_(p)),
-                (None, None) => {
-                    wedge.push(l_(at(lb.bearing, lb.pl, lb.mouth)));
-                    wedge.push(l_(at(la.bearing, la.pr, la.mouth)));
-                }
-            }
-            wedge.push(l_(prop_a));
-            wedge.push(z());
-            let ua = s.arms[c.a].uid;
-            let ub = s.arms[c.b].uid;
-            let radius = s.arms[c.a].corner_mm;
-            let (handle, ok) = match &c.fillet {
-                Some(f) => {
-                    let mid = sub(f.o, scale(f.u, f.r));
-                    let margin = corner_prop.map_or(f64::MAX, |p| dist(mid, p));
-                    (mid, margin >= f64::from(figure_mm(Field::CornerSidewalk)))
-                }
-                None => (scale(add(ca_in, cb_in), 0.5), true),
-            };
-            let protected = match (&c.fillet, protected_at[c.a]) {
-                (Some(f), true) => {
-                    let sides = (la.prof.curb_bike_sides()[1], lb.prof.curb_bike_sides()[0]);
-                    let width = |prof: &Profile, i: Option<usize>| i.map_or(0, |i| prof.pieces[i].width_mm) as f64;
-                    let w = width(&la.prof, sides.0).min(width(&lb.prof, sides.1));
-                    let sweep = cross(sub(f.a, f.o), sub(f.b, f.o)) > 0.0;
-                    // The point on the ray from the fillet's centre through `p`, at radius `r`.
-                    let on = |p: P, r: f64| add(f.o, scale(sub(p, f.o), r / f.r));
-                    let (r1, r2) = (f.r + w, f.r + w + protected_island_mm(&la.prof, &lb.prof) as f64);
-                    let (a1, b1, a2, b2) = (on(f.a, r1), on(f.b, r1), on(f.a, r2), on(f.b, r2));
-                    Some(ProtectedView {
-                        track: vec![m(f.a), arc(f.r, false, sweep, f.b), l_(b1), arc(r1, false, !sweep, a1), z()],
-                        island: vec![m(a1), arc(r1, false, sweep, b1), l_(b2), arc(r2, false, !sweep, a2), z()],
-                    })
-                }
-                _ => None,
-            };
-            corners.push(CornerView {
-                uid: ua,
-                next_uid: ub,
-                radius_mm: radius,
-                speed_kmh: if c.fillet.is_some() { speed_kmh(radius) } else { 0.0 },
-                ok,
-                fast: c.fillet.is_some()
-                    && speed_kmh(radius)
-                        > f64::from(figure_kmh(if raised || [&s.arms[c.a], &s.arms[c.b]].iter().all(|a| a.crossing.is_none_or(|x| x.continuous)) {
-                            Field::RaisedTurnSpeed
-                        } else {
-                            Field::TurnSpeed
-                        }))
-                    && (s.arms[c.a].crossing.is_some() || s.arms[c.b].crossing.is_some())
-                    && !s.arms[c.a].is_pedestrian()
-                    && !s.arms[c.b].is_pedestrian(),
-                straight: c.fillet.is_none(),
-                walk: is_walk(la.prof.edge_kind[1]) || is_walk(lb.prof.edge_kind[0]),
-                protected,
-                protected_why: blockers[c.a].map(ProtectedBlocker::key),
-                wedge,
-                curb,
-                handle,
-            });
-        }
-        if ring.is_none() {
-            let m0 = |a: &ArmLayout, side_l: bool| at(a.bearing, if side_l { a.cl } else { a.cr }, a.mouth);
-            core.push(m(m0(&lay.arms[0], true)));
-            for (i, c) in lay.corners.iter().enumerate() {
-                core.push(l_(m0(&lay.arms[i], false)));
-                if let Some(f) = &c.fillet {
-                    core.push(l_(f.a));
-                    core.push(arc(f.r, false, cross(sub(f.a, f.o), sub(f.b, f.o)) > 0.0, f.b));
-                }
-                if c.b != 0 {
-                    core.push(l_(m0(&lay.arms[c.b], true)));
-                }
-            }
-            core.push(z());
-        }
+        let turbo_shape = scene.turbo_shape();
+        let corners: Vec<CornerView> = lay.corners.iter().map(|c| scene.corner_view(c)).collect();
+        let core = if ring.is_none() { scene.core_path() } else { Vec::new() };
         for c in &corners {
-            widen(c.handle);
+            bounds.widen(c.handle);
         }
 
         // Movements.
-        let mut movements = Vec::new();
-        let rad = ring.map(|r| r.radius - s.cycle.unwrap_or(0) as f64);
-        let right_hand = side == Side::Right;
-        for (i, a) in s.arms.iter().enumerate() {
-            for (j, b) in s.arms.iter().enumerate() {
-                if i == j {
-                    continue;
-                }
-                let (la, lb) = (&lay.arms[i], &lay.arms[j]);
-                let lane_k = turbo_shape.as_ref().and_then(|_| serving_lane(a, b.uid, right_hand));
-                let ea = lane_k.and_then(|k| la.prof.enter_x.get(k).copied()).or_else(|| span_mid(la.prof.enter_span));
-                let (Some(ea), Some(xb)) = (ea, span_mid(lb.prof.leave_span)) else { continue };
-                let pe = at(la.bearing, la.lat(a.offset_mm as f64, ea), la.mouth);
-                let px = at(lb.bearing, lb.lat(b.offset_mm as f64, xb), lb.mouth);
-                let blocked = blocked(&s.arms, i, j);
-                let allowed = !a.banned.contains(&b.uid) && blocked.is_none();
-                let class = turn_class(a.bearing, b.bearing);
-                let lane = a.lanes.iter().any(|l| l.to.contains(&b.uid));
-                let indirect = a.rule == RULE_WITHIN && class == LEFT && rad.is_none();
-                let entry_lane = serving_lane(a, b.uid, right_hand);
-                let mut reached = true;
-                let path = if indirect {
-                    // Straight on past the middle, then back to the street on the left.
-                    let w = at(la.bearing, la.lat(a.offset_mm as f64, ea), -0.4 * la.mouth);
-                    vec![m(pe), l(w), quad(scale(add(w, px), 0.5), px)]
-                } else if let Some((shape, k)) = turbo_shape.as_ref().map(|shape| {
-                    // The entry lane feeds a ring lane; a movement no lane serves takes the innermost.
-                    (shape, lane_k.map_or(0, |k| ring_lane(k, a.lanes.len(), shape.ring_lanes(), right_hand)))
-                }) {
-                    let walk = turbo_walk(la, lb, la.lat(a.offset_mm as f64, ea), lb.lat(b.offset_mm as f64, xb), k, shape);
-                    reached = walk.is_some();
-                    turbo_path(pe, px, walk)
-                } else {
-                    movement_path(la.bearing, pe, lb.bearing, px, rad, side, a.bearing, b.bearing)
-                };
-                movements.push(MoveView { from: a.uid, to: b.uid, class, allowed, blocked, indirect, lane, path, entry_lane, reached });
-            }
-        }
-        for (a, arm) in arms.iter_mut().zip(&s.arms) {
-            for (lane, l) in a.lanes.iter_mut().zip(&arm.lanes) {
-                lane.bad = !l.to.is_empty() && !l.to.iter().any(|t| movements.iter().any(|m| m.from == arm.uid && m.to == *t && m.allowed));
-            }
-        }
+        let movements = scene.movements(turbo_shape.as_ref());
+        mark_stranded_lanes(&mut arms, &s.arms, &movements);
         let conflicts = conflicts(s, &movements, &lay, side);
         let paths = movement_paths(s, &arms, &movements, &crossing_lines, lay.ring.is_some());
 
         let checks = checks(s, self.region, &arms, &corners, &movements, &lay);
         let signal = signal_view(s, self.region, &arms);
         let plans = signal.as_ref().map(|shown| self.plans_view(&arms, shown, plan_findings(s, region, &arms, shown)));
-        let selected = match self.selected {
-            Target::None => Selection { kind: None, uid: 0, lane: 0 },
-            Target::Arm(u) => Selection { kind: Some("arm"), uid: u, lane: 0 },
-            Target::Corner(u) => Selection { kind: Some("corner"), uid: u, lane: 0 },
-            Target::Crossing(u) => Selection { kind: Some("crossing"), uid: u, lane: 0 },
-            Target::Lane(u, i) => Selection { kind: Some("lane"), uid: u, lane: i },
-            Target::Bus => Selection { kind: Some("bus"), uid: 0, lane: 0 },
-            Target::Cycle => Selection { kind: Some("cycle"), uid: 0, lane: 0 },
-        };
         JView {
             name: self.name().clone(),
             linked: self.is_linked(),
@@ -2226,64 +1724,12 @@ impl Junction {
             calls_dropped: self.calls_dropped(),
             phases_cut: self.phases_cut(),
             calls_kept: if planned.control == SIGNAL && s.control != SIGNAL { planned.arms.iter().filter(|a| a.calls.is_some()).count() } else { 0 },
-            ring: ring.map(|r| {
-                let cycle = s.cycle.unwrap_or(0);
-                let (lanes, dividers, island_edge, road_edge, outer_edge) = match &turbo_shape {
-                    Some(x) => (x.lanes.clone(), x.dividers.clone(), x.island.clone(), x.road.clone(), x.outer.clone()),
-                    None => Default::default(),
-                };
-                RingView {
-                    radius_mm: r.radius as i32,
-                    floor_mm: r.floor,
-                    road_mm: r.radius as i32 - cycle,
-                    island_mm: match &r.turbo {
-                        Some(t) => BLOCKS.get(t.block).map_or(MIN_ISLAND_MM as i32, |b| b.r1_mm),
-                        None => (r.radius - cycle as f64 - RING_WIDTH_MM).max(MIN_ISLAND_MM) as i32,
-                    },
-                    cycle_mm: s.cycle,
-                    circulation: if side == Side::Right { "anticlockwise" } else { "clockwise" },
-                    lanes,
-                    dividers,
-                    island_edge,
-                    road_edge,
-                    outer_edge,
-                }
-            }),
+            ring: ring.map(|r| scene.ring_view(r, turbo_shape.as_ref())),
             ring_extra_mm: s.ring_extra_mm,
-            turbo: s.turbo.as_ref().and_then(|t| {
-                let (spec, block) = (t.spec()?, t.block()?);
-                Some(TurboView {
-                    layout: t.layout,
-                    size: t.size,
-                    layout_id: spec.id,
-                    layout_key: spec.key,
-                    label_key: spec.label_key,
-                    size_key: block.key,
-                    main: t.main.clone(),
-                    can_switch_main: next_main(s, region).is_some_and(|(_, accepted)| accepted),
-                    main_switch_moves_lanes: next_main(s, region).is_some_and(|(n, _)| n.len() == 2 && n[0] == t.main[1] && n[1] == t.main[0]),
-                    can_smaller: t.size > 0,
-                    can_larger: t.size + 1 < BLOCKS.len(),
-                })
-            }),
-            turbo_options: if s.control == ROUNDABOUT {
-                layouts_for(s.arms.len())
-                    .into_iter()
-                    .filter(|&i| choose_turbo(s, region, i).is_some_and(|(_, fits)| fits))
-                    .map(|i| TurboOption { layout: i, id: LAYOUTS[i].id, key: LAYOUTS[i].key, on: s.turbo.as_ref().is_some_and(|t| t.layout == i) })
-                    .collect()
-            } else {
-                Vec::new()
-            },
+            turbo: turbo_view(s, region),
+            turbo_options: turbo_options(s, region),
             raised,
-            bus: s.bus.and_then(|(a, b)| {
-                let ends = |u: u32| s.arms.iter().position(|x| x.uid == u).map(|i| at(lay.arms[i].bearing, s.arms[i].offset_mm as f64, lay.arms[i].mouth));
-                let (pa, pb) = (ends(a)?, ends(b)?);
-                let d = sub(pb, pa);
-                let len = (d.0 * d.0 + d.1 * d.1).sqrt().max(1.0);
-                let n = (-d.1 / len * BUS_LANE_MM as f64 / 2.0, d.0 / len * BUS_LANE_MM as f64 / 2.0);
-                Some(BusView { from: a, to: b, poly: poly(&[add(pa, n), add(pb, n), sub(pb, n), sub(pa, n)]), width_mm: BUS_LANE_MM })
-            }),
+            bus: scene.bus_view(),
             bus_options: bus_options(s),
             core,
             arms,
@@ -2295,14 +1741,779 @@ impl Junction {
             signal,
             plans,
             revisions: self.revisions().enumerate().map(|(i, l)| Revision { step: i + 1, label: l.clone() }).collect(),
-            selected,
-            bounds: [mins.0, mins.1, maxs.0, maxs.1],
+            selected: selection_of(self.selected),
+            bounds: [bounds.min.0, bounds.min.1, bounds.max.0, bounds.max.1],
             can_undo: self.can_undo(),
             can_redo: self.can_redo(),
             changed: self.changed(),
             source: s.source.clone(),
         }
     }
+}
+
+/// The box round everything the drawing has to hold.
+struct Bounds {
+    min: P,
+    max: P,
+}
+
+impl Bounds {
+    const EMPTY: Bounds = Bounds { min: (f64::MAX, f64::MAX), max: (f64::MIN, f64::MIN) };
+
+    fn widen(&mut self, p: P) {
+        self.min = (self.min.0.min(p.0), self.min.1.min(p.1));
+        self.max = (self.max.0.max(p.0), self.max.1.max(p.1));
+    }
+}
+
+/// What the parts of the junction's view are all built from: the junction in force, its layout and what was worked out
+/// for the whole of it.
+struct Scene<'a> {
+    s: &'a State,
+    lay: &'a Layout,
+    region: usize,
+    side: Side,
+    raised: bool,
+    /// Which corners are protected, and why each of the others cannot be, by the arm before.
+    protected_at: &'a [bool],
+    blockers: &'a [Option<ProtectedBlocker>],
+}
+
+/// One arm as it is being built: where things stand along it.
+struct ArmBuild<'a> {
+    scene: &'a Scene<'a>,
+    i: usize,
+    a: &'a Arm,
+    l: &'a ArmLayout,
+    off: f64,
+    len: f64,
+    walk: bool,
+    /// The far edge of the crossing, or the mouth with none.
+    far: f64,
+    /// Where the parking pieces begin.
+    park_t: f64,
+    clear_far: f64,
+    /// Where the end zone ends and what follows it, for an arm that has a beyond and draws it (a walkway and a turbo's
+    /// arms draw as they always did). Nothing of it is drawn nearer than where the roadway strips begin.
+    beyond: Option<beyond::Drawn>,
+    enters: bool,
+    /// Why the arm cannot have a bike box, if it cannot.
+    blocker: Option<BikeBoxBlocker>,
+    boxed: bool,
+    box_mm: f64,
+    /// Where the lanes' arrows stand on the way out; those coming in stand past the bike box too.
+    arrow_t: f64,
+}
+
+/// The street's curbside uses and stops, as drawn.
+struct Kerbside {
+    stops: Vec<StopView>,
+    curb_uses: Vec<CurbUseView>,
+    curb_near: Vec<Said>,
+}
+
+impl<'a> ArmBuild<'a> {
+    fn new(scene: &'a Scene<'a>, i: usize) -> ArmBuild<'a> {
+        let s = scene.s;
+        let a = &s.arms[i];
+        let l = &scene.lay.arms[i];
+        let off = a.offset_mm as f64;
+        let len = ARM_LENGTH_MM as f64;
+        let cx = a.crossing;
+        let walk = a.is_pedestrian();
+        let far = l.mouth + cx.map_or(0.0, |c| (c.setback_mm + c.width_mm) as f64);
+        let park_t = far + if cx.is_some() { PARK_CLEAR_MM } else { NO_CROSSING_CLEAR_MM };
+        let beyond = (!walk && s.turbo.is_none())
+            .then(|| a.beyond.as_ref().zip(a.beyond_profile(scene.region)))
+            .flatten()
+            .map(|(b, next)| beyond::draw(l.bearing, &|x| l.lat(off, x), &l.prof, &next, b, l.strip0, len));
+        let enters = !l.prof.enter_x.is_empty();
+        let blocker = bike_box_blocker(s, i, &l.prof);
+        let boxed = a.bike_box && blocker.is_none();
+        let box_mm = if boxed { BIKE_BOX_MM } else { 0.0 };
+        let arrow_t = if cx.is_some() { far + ARROW_FROM_EDGE_MM } else { l.mouth + ARROW_FROM_EDGE_MM + 1_000.0 };
+        ArmBuild { scene, i, a, l, off, len, walk, far, park_t, clear_far: clear_far(a, l), beyond, enters, blocker, boxed, box_mm, arrow_t }
+    }
+
+    /// The end of the strip of piece `pi`, which starts at `t0`.
+    fn cut(&self, pi: usize, t0: f64) -> f64 {
+        self.beyond.as_ref().map_or(self.len, |d| d.cuts[pi].max(t0))
+    }
+
+    /// Where the lane at `x` ends: where its piece does.
+    fn lane_end(&self, x: i32) -> f64 {
+        let piece = self.l.prof.pieces.iter().position(|p| p.x_mm <= x && x < p.x_mm + p.width_mm);
+        piece.map_or(self.len, |pi| self.cut(pi, self.l.mouth))
+    }
+
+    fn lat(&self, x: i32) -> f64 {
+        self.l.lat(self.off, x)
+    }
+
+    /// The points of the arm that the drawing's bounds must hold.
+    fn extent(&self) -> Vec<P> {
+        let l = self.l;
+        let mut points = strip(l.bearing, l.pl, l.pr, self.len, self.len).to_vec();
+        points.push(at(l.bearing, l.pl, self.len));
+        points.push(at(l.bearing, l.pr, self.len));
+        points
+    }
+
+    /// The crossing's middle line, for the paths people walk.
+    fn crossing_line(&self) -> Option<CrossingLine> {
+        let c = self.a.crossing?;
+        let (cl, cr) = crossing_curbs(self.a, self.l);
+        let tm = self.l.mouth + c.setback_mm as f64 + c.width_mm as f64 / 2.0;
+        let island_mm = if c.island { ISLAND_MM as f64 } else { 0.0 };
+        Some(CrossingLine { uid: self.a.uid, left: at(self.l.bearing, cl, tm), right: at(self.l.bearing, cr, tm), island_mm })
+    }
+
+    /// Where the strip of a piece starts: `inside` says whether it lies between the curbs.
+    fn piece_start(&self, kind: usize, inside: bool) -> f64 {
+        if self.walk {
+            return self.l.mouth;
+        }
+        if matches!(KINDS[kind].id, "parking" | "loading") {
+            self.park_t
+        } else if is_roadway(kind) {
+            self.l.strip0
+        } else if !inside && KINDS[kind].id == "sidewalk" {
+            self.l.mouth
+        } else {
+            self.clear_far
+        }
+    }
+
+    /// The arm's pieces, the gaps the pavement leaves and the curb extensions.
+    fn pieces(&self) -> (Vec<PieceView>, Vec<Vec<Value>>, [Option<Vec<Value>>; 2]) {
+        let l = self.l;
+        let mut pieces = Vec::new();
+        let mut gaps = Vec::new();
+        let mut bulbs: [Option<Vec<Value>>; 2] = [None, None];
+        let first_road = l.prof.pieces.iter().position(|p| is_roadway(p.kind));
+        let last_road = l.prof.pieces.iter().rposition(|p| is_roadway(p.kind));
+        for (pi, p) in l.prof.pieces.iter().enumerate() {
+            let (x0, x1) = (self.lat(p.x_mm), self.lat(p.x_mm + p.width_mm));
+            let inside = x0 >= l.cl - 1.0 && x1 <= l.cr + 1.0;
+            let t0 = self.piece_start(p.kind, inside);
+            if inside && !is_roadway(p.kind) && !self.walk {
+                // The median stops short of the junction; the road runs on beside it.
+                gaps.push(poly(&strip(l.bearing, x0, x1, l.strip0, t0)));
+            }
+            if matches!(KINDS[p.kind].id, "parking" | "loading") && (Some(pi) == first_road || Some(pi) == last_road) {
+                let side_ix = usize::from(Some(pi) != first_road);
+                let poly = poly(&strip(l.bearing, x0, x1, l.strip0, self.park_t));
+                if self.a.bulb[side_ix] {
+                    bulbs[side_ix] = Some(poly);
+                } else {
+                    gaps.push(poly);
+                }
+            }
+            pieces.push(PieceView {
+                kind: p.kind,
+                material: p.material,
+                direction: p.direction,
+                poly: poly(&strip(l.bearing, x0, x1, t0, self.cut(pi, t0))),
+                taper: false,
+            });
+        }
+        (pieces, gaps, bulbs)
+    }
+
+    /// The bike lanes' stubs into the middle of a junction that is not a roundabout.
+    fn core_bike(&self) -> Vec<Vec<Value>> {
+        let mut core_bike = Vec::new();
+        if self.scene.lay.ring.is_some() {
+            return core_bike;
+        }
+        let (l, i) = (self.l, self.i);
+        let n_arms = self.scene.s.arms.len();
+        let before = (i + n_arms - 1) % n_arms;
+        let sides = l.prof.outer_bike_sides();
+        let (left_protected, right_protected) = (self.scene.protected_at[before], self.scene.protected_at[i]);
+        for pi in l.prof.outer_bike() {
+            let (on_left, on_right) = (sides[0] == Some(pi), sides[1] == Some(pi));
+            let p = &l.prof.pieces[pi];
+            let (x0, x1) = (self.lat(p.x_mm), self.lat(p.x_mm + p.width_mm));
+            // The corner's track replaces the stub on the sides it runs round, but the lane still has to reach
+            // the track: where the track starts nearer the middle than the mouth, a lead-in joins them.
+            if (!on_left || left_protected) && (!on_right || right_protected) {
+                let heading = dir(l.bearing);
+                let along = |p: P| p.0 * heading.0 + p.1 * heading.1;
+                let left = self.scene.lay.corners[before].fillet.as_ref().map(|f| along(f.b));
+                let right = self.scene.lay.corners[i].fillet.as_ref().map(|f| along(f.a));
+                let start = [left.filter(|_| on_left), right.filter(|_| on_right)].into_iter().flatten().fold(f64::MAX, f64::min);
+                if start < l.strip0 - 1.0 {
+                    core_bike.push(poly(&strip(l.bearing, x0, x1, start, l.strip0)));
+                }
+                continue;
+            }
+            core_bike.push(poly(&strip(l.bearing, x0, x1, (l.strip0 - CORE_BIKE_MM).max(0.0), l.strip0)));
+        }
+        core_bike
+    }
+
+    /// The raised table's flat and ramp on this arm.
+    fn table(&self) -> Option<RaisedView> {
+        let l = self.l;
+        (self.scene.raised && !self.walk).then(|| RaisedView {
+            top: poly(&strip(l.bearing, l.cl, l.cr, l.mouth, self.far)),
+            ramp: poly(&strip(l.bearing, l.cl, l.cr, self.far, self.far + RAMP_MM)),
+        })
+    }
+
+    fn crossing(&self) -> Option<CrossingView> {
+        let l = self.l;
+        let c = self.a.crossing?;
+        let (cl, cr) = crossing_curbs(self.a, l);
+        let t0 = l.mouth + c.setback_mm as f64;
+        let t1 = t0 + c.width_mm as f64;
+        let distance = crossing_distance_mm(self.a, l);
+        let island = c.island.then(|| {
+            let mid = (cl + cr) / 2.0;
+            let half = f64::from(island_mm(distance)) / 2.0;
+            poly(&strip(l.bearing, mid - half, mid + half, t0 - 1_000.0, t1 + 1_000.0))
+        });
+        let ramps = if c.continuous && !self.scene.raised {
+            vec![poly(&strip(l.bearing, cl, cr, (t0 - RAMP_MM).max(l.mouth), t0)), poly(&strip(l.bearing, cl, cr, t1, t1 + RAMP_MM))]
+        } else {
+            Vec::new()
+        };
+        Some(CrossingView {
+            setback_mm: c.setback_mm,
+            width_mm: c.width_mm,
+            island: c.island,
+            poly: poly(&strip(l.bearing, cl, cr, t0, t1)),
+            island_poly: island,
+            continuous: c.continuous,
+            ramps,
+            handle: at(l.bearing, (cl + cr) / 2.0 - (cr - cl) * 0.28, t1),
+            distance_mm: distance,
+            stage_mm: stage_mm(distance, c.island),
+            stages: if c.island { 2 } else { 1 },
+            too_far: stage_mm(distance, c.island) > figure_mm(Field::CrossingStage),
+        })
+    }
+
+    fn stop_line(&self) -> Option<[P; 2]> {
+        ((self.a.crossing.is_some() || self.boxed) && self.enters).then(|| {
+            let l = self.l;
+            let t = self.far + 600.0 + self.box_mm;
+            [at(l.bearing, self.lat(l.prof.enter_span.0), t), at(l.bearing, self.lat(l.prof.enter_span.1), t)]
+        })
+    }
+
+    fn control_post(&self) -> Option<ControlPost> {
+        let l = self.l;
+        (self.enters && control_role(self.scene.s, self.i) != "free").then(|| {
+            // Drivers keep to their side: seen looking out, those who come in are on the left where traffic keeps right.
+            let new = l.entry.map_or((l.cl, l.cr), |e| e.new);
+            let (edge, lat) = if self.scene.side == Side::Right { (0, l.cl.min(new.0) - POST_BACK_MM) } else { (1, l.cr.max(new.1) + POST_BACK_MM) };
+            ControlPost { at: at(l.bearing, lat, self.far + 600.0 + self.box_mm), on: l.prof.edge_kind[edge] }
+        })
+    }
+
+    fn bike_box(&self) -> Option<Vec<Value>> {
+        let l = self.l;
+        self.boxed
+            .then(|| poly(&strip(l.bearing, self.lat(l.prof.enter_span.0), self.lat(l.prof.enter_span.1), self.far + 600.0, self.far + 600.0 + BIKE_BOX_MM)))
+    }
+
+    /// The street's stops and curbside uses that have a part on the drawn arm.
+    fn kerbside(&self) -> Kerbside {
+        if self.walk || self.scene.s.turbo.is_some() {
+            return Kerbside { stops: Vec::new(), curb_uses: Vec::new(), curb_near: Vec::new() };
+        }
+        let (curb_uses, curb_near) = self.curb_uses();
+        Kerbside { stops: self.stops(), curb_uses, curb_near }
+    }
+
+    /// Each stop judged against what reaches out from the centre (the crossing's far edge, the mouth with no crossing).
+    /// A stop's pieces are the end zone's, which `l.prof` is.
+    fn stops(&self) -> Vec<StopView> {
+        let l = self.l;
+        let stop_line = (self.a.crossing.is_some() || self.boxed).then_some(self.far + 600.0 + self.box_mm);
+        self.a
+            .stops
+            .iter()
+            .filter(|e| f64::from(e.near_mm) < self.len)
+            .map(|e| {
+                let mut v = stops::draw(l, self.off, e, stop_line, &|pi| self.cut(pi, l.mouth), self.len);
+                v.gap_mm = stop_gap_mm(e.near_mm, self.far.round() as i32);
+                v
+            })
+            .collect()
+    }
+
+    /// Each curbside use drawn on its piece from where that piece's strip begins (parking and loading where the parking
+    /// piece does, the rest beyond the crossing), and what is said of parking and loading too near the crossing.
+    fn curb_uses(&self) -> (Vec<CurbUseView>, Vec<Said>) {
+        let l = self.l;
+        let mut said = Vec::new();
+        let uses: Vec<CurbUseView> = self
+            .a
+            .curb_near
+            .iter()
+            .filter(|u| f64::from(u.near_mm) < self.len)
+            .filter_map(|u| {
+                let floor = if curbside::keeps_clear(u.use_) { self.park_t } else { self.far };
+                let mut v = curbside::draw(l, self.off, u, floor, &|pi| self.cut(pi, l.mouth), self.len)?;
+                v.gap_mm = stop_gap_mm(u.near_mm, self.far.round() as i32);
+                if self.a.crossing.is_some() && curbside::keeps_clear(u.use_) && v.gap_mm < crossing_clearance_mm() {
+                    said.push(near_crossing(self.a, u.use_.name_key(), v.gap_mm));
+                    v.bad = true;
+                }
+                Some(v)
+            })
+            .collect();
+        (uses, said)
+    }
+
+    /// A lane along the arm from the mouth to where its piece ends. `t` is where its arrow stands.
+    fn lane_view(&self, x_mm: i32, t: f64, head: i32, uses: u8, width: Option<i32>) -> LaneView {
+        let l = self.l;
+        let w = width
+            .unwrap_or_else(|| l.prof.pieces.iter().find(|p| p.x_mm + p.width_mm / 2 == x_mm && KINDS[p.kind].id == "travel").map_or(3_000, |p| p.width_mm));
+        let c = self.lat(x_mm);
+        LaneView {
+            uses,
+            dests: Vec::new(),
+            bad: false,
+            at: at(l.bearing, c, t),
+            heading: head,
+            poly: poly(&strip(l.bearing, c - w as f64 / 2.0, c + w as f64 / 2.0, l.mouth, self.lane_end(x_mm))),
+            width_mm: w,
+            fixed: false,
+        }
+    }
+
+    /// The entering lanes.
+    fn lanes(&self) -> Vec<LaneView> {
+        let (a, l, s) = (self.a, self.l, self.scene.s);
+        l.prof
+            .enter_x
+            .iter()
+            .zip(&a.lanes)
+            .map(|(&x, lane)| {
+                let uses = lane.to.iter().filter_map(|t| s.arms.iter().find(|b| b.uid == *t)).fold(0, |m, b| m | turn_class(a.bearing, b.bearing));
+                let mut v = self.lane_view(x, self.arrow_t + self.box_mm, heading(l.bearing), uses, l.lane_mm);
+                v.fixed = s.turbo.is_some();
+                v.dests = self.dests(lane);
+                v
+            })
+            .collect()
+    }
+
+    /// The streets an entering lane may be given, left to right as the driver sees them.
+    fn dests(&self, lane: &Lane) -> Vec<DestView> {
+        let (a, s) = (self.a, self.scene.s);
+        let mut dests: Vec<(i32, DestView)> = s
+            .arms
+            .iter()
+            .zip(&self.scene.lay.arms)
+            .enumerate()
+            .filter(|(_, (b, _))| b.uid != a.uid && !b.is_pedestrian())
+            .map(|(j, (b, lb))| {
+                let turn = (b.bearing - a.bearing).rem_euclid(360) - 180;
+                let dest = DestView {
+                    uid: b.uid,
+                    label: arm_name(b),
+                    class: turn_class(a.bearing, b.bearing),
+                    on: lane.to.contains(&b.uid),
+                    open: !lb.prof.leave_x.is_empty() && blocked(&s.arms, self.i, j).is_none(),
+                };
+                (turn, dest)
+            })
+            .collect();
+        dests.sort_by_key(|d| d.0);
+        dests.into_iter().map(|d| d.1).collect()
+    }
+
+    fn leave_arrows(&self) -> Vec<LaneView> {
+        let head = self.l.bearing.round() as i32;
+        self.l.prof.leave_x.iter().map(|&x| self.lane_view(x, self.arrow_t, head, 0, None)).collect()
+    }
+
+    /// The widened entry of a turbo: the widened lanes run straight out over the approach length, then flare back to
+    /// the street's width, 1 m sideways in 10 along.
+    fn turbo_entry(&self) -> Option<Vec<Value>> {
+        let l = self.l;
+        let e = l.entry.filter(|e| e.new.0 < e.old.0 - 1.0 || e.new.1 > e.old.1 + 1.0)?;
+        let t1 = (l.mouth + APPROACH_DEFAULT_MM as f64).min(self.len);
+        let flare = (e.old.0 - e.new.0).abs().max((e.new.1 - e.old.1).abs()) * turbo::FLARE as f64;
+        let t2 = (t1 + flare).min(self.len);
+        let f = (t2 - t1) / flare;
+        let spread = |new: f64, old: f64| new + (old - new) * f;
+        Some(poly(&[
+            at(l.bearing, e.new.0, l.strip0),
+            at(l.bearing, e.new.1, l.strip0),
+            at(l.bearing, e.new.1, t1),
+            at(l.bearing, spread(e.new.1, e.old.1), t2),
+            at(l.bearing, spread(e.new.0, e.old.0), t2),
+            at(l.bearing, e.new.0, t1),
+        ]))
+    }
+
+    fn view(mut self) -> ArmView {
+        let (a, l, s) = (self.a, self.l, self.scene.s);
+        let (pieces, gaps, bulbs) = self.pieces();
+        let Kerbside { mut stops, curb_uses, curb_near } = self.kerbside();
+        let lanes = self.lanes();
+        let classes = classes_of(&s.arms, self.i);
+        let edge = if a.crossing.is_some() { "jn-edge-crossing" } else { "jn-edge-mouth" };
+        let (stop_clear, stop_lane) = judge_stops(&mut stops, &arm_name(a), edge, &lanes, classes, self.scene.side);
+        let leave_arrows = self.leave_arrows();
+        let core_bike = self.core_bike();
+        let (raised, crossing, stop_line, control_post) = (self.table(), self.crossing(), self.stop_line(), self.control_post());
+        let (bike_box, turbo_entry) = (self.bike_box(), self.turbo_entry());
+        let transit = transit_view(s, a, l, self.off, self.far, a.crossing.is_some(), self.scene.side);
+        // The beyond the approach check judges and the arm sentence describes: the one that is drawn, not one that
+        // lies past the end of the drawn arm.
+        let judged = self.beyond.as_ref().filter(|d| d.shown).and(a.beyond.as_ref());
+        let beyond_problems = judged.map_or_else(Vec::new, |b| approach_problems(&arm_name(a), b, self.arrow_t + self.box_mm));
+        let (beyond, beyond_marks) =
+            self.beyond.as_mut().map_or_else(Default::default, |d| (d.taper.drain(..).chain(d.extra.drain(..)).collect(), std::mem::take(&mut d.marks)));
+        let road_mm = l.prof.road_mm();
+        ArmView {
+            uid: a.uid,
+            edge: a.edge,
+            label: arm_name(a),
+            street: l.prof.name.clone(),
+            bearing: a.bearing,
+            offset_mm: a.offset_mm,
+            corner_mm: a.corner_mm,
+            pieces,
+            beyond,
+            beyond_marks,
+            beyond_problems,
+            beyond_reach_mm: judged.map_or(0, steady_mm),
+            beyond_taper_mm: judged.and_then(|b| b.taper.as_ref()).map_or(0, |t| t.to_mm - t.from_mm),
+            beyond_zone: judged.map(|b| b.zone.clone()),
+            core_bike,
+            raised,
+            gaps,
+            bulbs,
+            crossing,
+            stop_line,
+            bike_box,
+            can_bike_box: self.blocker.is_none(),
+            bike_box_why: self.blocker.map(BikeBoxBlocker::key),
+            lanes,
+            leave_arrows,
+            turbo_entry,
+            control_post,
+            role: control_role(s, self.i),
+            outline: poly(&strip(l.bearing, l.pl, l.pr, l.mouth, self.len)),
+            end: at(l.bearing, self.off, self.len),
+            mouth_at: at(l.bearing, self.off, l.mouth),
+            banned: a.banned.clone(),
+            classes,
+            road_mm,
+            can_bulb: l.prof.park.map(|p| p > 0),
+            can_island: road_mm >= ISLAND_MIN_ROAD_MM,
+            max_offset_mm: road_mm / 2,
+            enters: self.enters,
+            leaves: !l.prof.leave_x.is_empty(),
+            pedestrian: a.is_pedestrian(),
+            transit,
+            stops,
+            stop_clear,
+            curb_uses,
+            curb_near,
+            stop_lane,
+        }
+    }
+}
+
+/// What is said of parking or loading that stands `gap_mm` from the crossing of `a`'s street, too near it.
+fn near_crossing(a: &Arm, use_key: &'static str, gap_mm: i32) -> Said {
+    let arm = Arg::Said(Box::new(arm_name(a)));
+    let use_ = Arg::MsgLower(use_key);
+    if gap_mm < 0 {
+        Said::new("jn-curb-near-inside").with("use", use_).with("arm", arm)
+    } else {
+        Said::new("jn-curb-near").with("use", use_).with("arm", arm).with("gap", Arg::Length(gap_mm)).with("need", Arg::Length(crossing_clearance_mm()))
+    }
+}
+
+impl Scene<'_> {
+    /// The ring of a turbo, if the junction has one.
+    fn turbo_shape(&self) -> Option<RingShape> {
+        let t = self.lay.ring.as_ref()?.turbo.as_ref()?;
+        // Where each street's carriageway meets the ring: the dividers are cut there.
+        let mouths: Vec<Mouth> = self
+            .lay
+            .arms
+            .iter()
+            .zip(&self.s.arms)
+            .filter(|(_, a)| !a.is_pedestrian())
+            .map(|(lay_arm, _)| Mouth { bearing: lay_arm.bearing, cl: lay_arm.cl, cr: lay_arm.cr })
+            .collect();
+        let right = self.side == Side::Right;
+        BLOCKS.get(t.block).map(|b| ring_shape(b, t.lanes, self.s.cycle.unwrap_or(0), &Axes::new(t.axis_deg, right), right, &mouths))
+    }
+
+    /// The curb's two ends, where it leaves each arm's straight edge, and the path between them.
+    fn curb_ends(&self, c: &CornerLayout) -> (P, P, Vec<Value>) {
+        let (la, lb) = (&self.lay.arms[c.a], &self.lay.arms[c.b]);
+        match (&c.fillet, self.lay.ring.as_ref()) {
+            (Some(f), _) => (f.a, f.b, vec![arc(f.r, false, cross(sub(f.a, f.o), sub(f.b, f.o)) > 0.0, f.b)]),
+            (None, Some(r)) => match &r.turbo {
+                Some(t) => {
+                    // The curb walks the outline of the ring from the first street's right curb to the next street's left.
+                    let hit = |a: &ArmLayout, lat: f64| at(a.bearing, lat, mouth_on(&t.outline, a.bearing, lat).unwrap_or(0.0));
+                    let (pa, qb) = (hit(la, la.cr), hit(lb, lb.cl));
+                    (pa, qb, follow(&t.outline, pa, qb, true).into_iter().map(l_).collect())
+                }
+                None => {
+                    let pa = at(la.bearing, la.cr, on_circle(la.cr, r.radius).unwrap_or(0.0));
+                    let qb = at(lb.bearing, lb.cl, on_circle(lb.cl, r.radius).unwrap_or(0.0));
+                    (pa, qb, vec![ring_arc(r.radius, pa, qb)])
+                }
+            },
+            (None, None) => (at(la.bearing, la.cr, la.mouth), at(lb.bearing, lb.cl, lb.mouth), Vec::new()),
+        }
+    }
+
+    /// The protected corner's track and island, where it has one.
+    fn protected_corner(&self, c: &CornerLayout) -> Option<ProtectedView> {
+        let (la, lb) = (&self.lay.arms[c.a], &self.lay.arms[c.b]);
+        let (Some(f), true) = (&c.fillet, self.protected_at[c.a]) else { return None };
+        let sides = (la.prof.curb_bike_sides()[1], lb.prof.curb_bike_sides()[0]);
+        let width = |prof: &Profile, i: Option<usize>| i.map_or(0, |i| prof.pieces[i].width_mm) as f64;
+        let w = width(&la.prof, sides.0).min(width(&lb.prof, sides.1));
+        let sweep = cross(sub(f.a, f.o), sub(f.b, f.o)) > 0.0;
+        // The point on the ray from the fillet's centre through `p`, at radius `r`.
+        let on = |p: P, r: f64| add(f.o, scale(sub(p, f.o), r / f.r));
+        let (r1, r2) = (f.r + w, f.r + w + protected_island_mm(&la.prof, &lb.prof) as f64);
+        let (a1, b1, a2, b2) = (on(f.a, r1), on(f.b, r1), on(f.a, r2), on(f.b, r2));
+        Some(ProtectedView {
+            track: vec![m(f.a), arc(f.r, false, sweep, f.b), l_(b1), arc(r1, false, !sweep, a1), z()],
+            island: vec![m(a1), arc(r1, false, sweep, b1), l_(b2), arc(r2, false, !sweep, a2), z()],
+        })
+    }
+
+    /// Whether turns round a corner of `radius_mm` between arms `a` and `b` are too fast for the people crossing there.
+    fn turns_fast(&self, radius_mm: i32, a: &Arm, b: &Arm) -> bool {
+        let tables = self.raised || [a, b].iter().all(|a| a.crossing.is_none_or(|x| x.continuous));
+        let limit = if tables { Field::RaisedTurnSpeed } else { Field::TurnSpeed };
+        speed_kmh(radius_mm) > f64::from(figure_kmh(limit)) && (a.crossing.is_some() || b.crossing.is_some()) && !a.is_pedestrian() && !b.is_pedestrian()
+    }
+
+    fn corner_view(&self, c: &CornerLayout) -> CornerView {
+        let (s, lay) = (self.s, self.lay);
+        let ring = lay.ring.as_ref();
+        let (la, lb) = (&lay.arms[c.a], &lay.arms[c.b]);
+        let (mut fa, mut fb) = (clear_far(&s.arms[c.a], la), clear_far(&s.arms[c.b], lb));
+        // A plain ring's corner keeps its sidewalk behind the curb; a turbo's stays where the street has it.
+        let round = ring.filter(|r| r.turbo.is_none()).and_then(|r| ring_back(la, lb, r.radius));
+        if let Some(b) = &round {
+            (fa, fb) = (fa.max(b.along_a), fb.max(b.along_b));
+        }
+        let (ca_in, cb_in, curb_mid) = self.curb_ends(c);
+        let mut curb = vec![m(at(la.bearing, la.cr, fa)), l_(ca_in)];
+        curb.extend(if c.fillet.is_none() && ring.is_none() { vec![l_(cb_in)] } else { curb_mid });
+        curb.push(l_(at(lb.bearing, lb.cl, fb)));
+        let corner_prop = meet(la.bearing, la.pr, lb.bearing, lb.pl).map(|(t, _)| at(la.bearing, la.pr, t));
+        let wedge = corner_wedge(&curb, la, lb, fa, fb, round, corner_prop);
+        let (handle, ok) = match &c.fillet {
+            Some(f) => {
+                let mid = sub(f.o, scale(f.u, f.r));
+                let margin = corner_prop.map_or(f64::MAX, |p| dist(mid, p));
+                (mid, margin >= f64::from(figure_mm(Field::CornerSidewalk)))
+            }
+            None => (scale(add(ca_in, cb_in), 0.5), true),
+        };
+        let radius = s.arms[c.a].corner_mm;
+        CornerView {
+            uid: s.arms[c.a].uid,
+            next_uid: s.arms[c.b].uid,
+            radius_mm: radius,
+            speed_kmh: if c.fillet.is_some() { speed_kmh(radius) } else { 0.0 },
+            ok,
+            fast: c.fillet.is_some() && self.turns_fast(radius, &s.arms[c.a], &s.arms[c.b]),
+            straight: c.fillet.is_none(),
+            walk: is_walk(la.prof.edge_kind[1]) || is_walk(lb.prof.edge_kind[0]),
+            protected: self.protected_corner(c),
+            protected_why: self.blockers[c.a].map(ProtectedBlocker::key),
+            wedge,
+            curb,
+            handle,
+        }
+    }
+
+    /// The carriageway in the middle of a junction that is not a roundabout.
+    fn core_path(&self) -> Vec<Value> {
+        let lay = self.lay;
+        let m0 = |a: &ArmLayout, side_l: bool| at(a.bearing, if side_l { a.cl } else { a.cr }, a.mouth);
+        let mut core = vec![m(m0(&lay.arms[0], true))];
+        for (i, c) in lay.corners.iter().enumerate() {
+            core.push(l_(m0(&lay.arms[i], false)));
+            if let Some(f) = &c.fillet {
+                core.push(l_(f.a));
+                core.push(arc(f.r, false, cross(sub(f.a, f.o), sub(f.b, f.o)) > 0.0, f.b));
+            }
+            if c.b != 0 {
+                core.push(l_(m0(&lay.arms[c.b], true)));
+            }
+        }
+        core.push(z());
+        core
+    }
+
+    fn movements(&self, turbo_shape: Option<&RingShape>) -> Vec<MoveView> {
+        let n = self.s.arms.len();
+        (0..n).flat_map(|i| (0..n).filter(move |&j| i != j).map(move |j| (i, j))).filter_map(|(i, j)| self.movement(i, j, turbo_shape)).collect()
+    }
+
+    /// The movement from arm `i` to arm `j`, if the one is entered and the other left.
+    fn movement(&self, i: usize, j: usize, turbo_shape: Option<&RingShape>) -> Option<MoveView> {
+        let (s, lay, side) = (self.s, self.lay, self.side);
+        let (a, b) = (&s.arms[i], &s.arms[j]);
+        let (la, lb) = (&lay.arms[i], &lay.arms[j]);
+        let rad = lay.ring.as_ref().map(|r| r.radius - s.cycle.unwrap_or(0) as f64);
+        let right_hand = side == Side::Right;
+        let lane_k = turbo_shape.and_then(|_| serving_lane(a, b.uid, right_hand));
+        let ea = lane_k.and_then(|k| la.prof.enter_x.get(k).copied()).or_else(|| span_mid(la.prof.enter_span));
+        let (Some(ea), Some(xb)) = (ea, span_mid(lb.prof.leave_span)) else { return None };
+        let pe = at(la.bearing, la.lat(a.offset_mm as f64, ea), la.mouth);
+        let px = at(lb.bearing, lb.lat(b.offset_mm as f64, xb), lb.mouth);
+        let blocked = blocked(&s.arms, i, j);
+        let class = turn_class(a.bearing, b.bearing);
+        let indirect = a.rule == RULE_WITHIN && class == LEFT && rad.is_none();
+        let mut reached = true;
+        let path = if indirect {
+            // Straight on past the middle, then back to the street on the left.
+            let w = at(la.bearing, la.lat(a.offset_mm as f64, ea), -0.4 * la.mouth);
+            vec![m(pe), l(w), quad(scale(add(w, px), 0.5), px)]
+        } else if let Some(shape) = turbo_shape {
+            // The entry lane feeds a ring lane; a movement no lane serves takes the innermost.
+            let k = lane_k.map_or(0, |k| ring_lane(k, a.lanes.len(), shape.ring_lanes(), right_hand));
+            let walk = turbo_walk(la, lb, la.lat(a.offset_mm as f64, ea), lb.lat(b.offset_mm as f64, xb), k, shape);
+            reached = walk.is_some();
+            turbo_path(pe, px, walk)
+        } else {
+            movement_path(la.bearing, pe, lb.bearing, px, rad, side, a.bearing, b.bearing)
+        };
+        Some(MoveView {
+            from: a.uid,
+            to: b.uid,
+            class,
+            allowed: !a.banned.contains(&b.uid) && blocked.is_none(),
+            blocked,
+            indirect,
+            lane: a.lanes.iter().any(|l| l.to.contains(&b.uid)),
+            path,
+            entry_lane: serving_lane(a, b.uid, right_hand),
+            reached,
+        })
+    }
+
+    fn ring_view(&self, r: &RingLayout, turbo_shape: Option<&RingShape>) -> RingView {
+        let cycle = self.s.cycle.unwrap_or(0);
+        let (lanes, dividers, island_edge, road_edge, outer_edge) = match turbo_shape {
+            Some(x) => (x.lanes.clone(), x.dividers.clone(), x.island.clone(), x.road.clone(), x.outer.clone()),
+            None => Default::default(),
+        };
+        RingView {
+            radius_mm: r.radius as i32,
+            floor_mm: r.floor,
+            road_mm: r.radius as i32 - cycle,
+            island_mm: match &r.turbo {
+                Some(t) => BLOCKS.get(t.block).map_or(MIN_ISLAND_MM as i32, |b| b.r1_mm),
+                None => (r.radius - cycle as f64 - RING_WIDTH_MM).max(MIN_ISLAND_MM) as i32,
+            },
+            cycle_mm: self.s.cycle,
+            circulation: if self.side == Side::Right { "anticlockwise" } else { "clockwise" },
+            lanes,
+            dividers,
+            island_edge,
+            road_edge,
+            outer_edge,
+        }
+    }
+
+    /// The bus lane across the middle of a roundabout.
+    fn bus_view(&self) -> Option<BusView> {
+        let (s, lay) = (self.s, self.lay);
+        let (a, b) = s.bus?;
+        let ends = |u: u32| s.arms.iter().position(|x| x.uid == u).map(|i| at(lay.arms[i].bearing, s.arms[i].offset_mm as f64, lay.arms[i].mouth));
+        let (pa, pb) = (ends(a)?, ends(b)?);
+        let d = sub(pb, pa);
+        let len = (d.0 * d.0 + d.1 * d.1).sqrt().max(1.0);
+        let n = (-d.1 / len * BUS_LANE_MM as f64 / 2.0, d.0 / len * BUS_LANE_MM as f64 / 2.0);
+        Some(BusView { from: a, to: b, poly: poly(&[add(pa, n), add(pb, n), sub(pb, n), sub(pa, n)]), width_mm: BUS_LANE_MM })
+    }
+}
+
+/// The corner's sidewalk: along the curb, then back along the property lines (or round the outside of a plain ring).
+fn corner_wedge(curb: &[Value], la: &ArmLayout, lb: &ArmLayout, fa: f64, fb: f64, round: Option<RingBack>, corner_prop: Option<P>) -> Vec<Value> {
+    let mut wedge = curb.to_vec();
+    wedge.push(l_(at(lb.bearing, lb.pl, fb)));
+    match (round, corner_prop) {
+        (Some(b), _) => wedge.extend(b.path),
+        (None, Some(p)) => wedge.push(l_(p)),
+        (None, None) => {
+            wedge.push(l_(at(lb.bearing, lb.pl, lb.mouth)));
+            wedge.push(l_(at(la.bearing, la.pr, la.mouth)));
+        }
+    }
+    wedge.push(l_(at(la.bearing, la.pr, fa)));
+    wedge.push(z());
+    wedge
+}
+
+/// Marks the entering lanes none of whose turns is allowed.
+fn mark_stranded_lanes(arms: &mut [ArmView], states: &[Arm], movements: &[MoveView]) {
+    for (a, arm) in arms.iter_mut().zip(states) {
+        for (lane, l) in a.lanes.iter_mut().zip(&arm.lanes) {
+            lane.bad = !l.to.is_empty() && !l.to.iter().any(|t| movements.iter().any(|m| m.from == arm.uid && m.to == *t && m.allowed));
+        }
+    }
+}
+
+fn selection_of(target: Target) -> Selection {
+    let (kind, uid, lane) = match target {
+        Target::None => (None, 0, 0),
+        Target::Arm(u) => (Some("arm"), u, 0),
+        Target::Corner(u) => (Some("corner"), u, 0),
+        Target::Crossing(u) => (Some("crossing"), u, 0),
+        Target::Lane(u, i) => (Some("lane"), u, i),
+        Target::Bus => (Some("bus"), 0, 0),
+        Target::Cycle => (Some("cycle"), 0, 0),
+    };
+    Selection { kind, uid, lane }
+}
+
+/// The turbo layout in place, as the page offers to change it.
+fn turbo_view(s: &State, region: usize) -> Option<TurboView> {
+    let t = s.turbo.as_ref()?;
+    let (spec, block) = (t.spec()?, t.block()?);
+    Some(TurboView {
+        layout: t.layout,
+        size: t.size,
+        layout_id: spec.id,
+        layout_key: spec.key,
+        label_key: spec.label_key,
+        size_key: block.key,
+        main: t.main.clone(),
+        can_switch_main: next_main(s, region).is_some_and(|(_, accepted)| accepted),
+        main_switch_moves_lanes: next_main(s, region).is_some_and(|(n, _)| n.len() == 2 && n[0] == t.main[1] && n[1] == t.main[0]),
+        can_smaller: t.size > 0,
+        can_larger: t.size + 1 < BLOCKS.len(),
+    })
+}
+
+/// The turbo layouts a roundabout can take.
+fn turbo_options(s: &State, region: usize) -> Vec<TurboOption> {
+    if s.control != ROUNDABOUT {
+        return Vec::new();
+    }
+    layouts_for(s.arms.len())
+        .into_iter()
+        .filter(|&i| choose_turbo(s, region, i).is_some_and(|(_, fits)| fits))
+        .map(|i| TurboOption { layout: i, id: LAYOUTS[i].id, key: LAYOUTS[i].key, on: s.turbo.as_ref().is_some_and(|t| t.layout == i) })
+        .collect()
 }
 
 /// Whether the piece next to a curb is a sidewalk.
