@@ -24,7 +24,7 @@ thiserror = "2.0.21"
 ureq = { version = "3.5.1", optional = true, default-features = false, features = ["rustls"] }
 clap = { version = "4.6.7", optional = true, default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
 serde_json = { version = "1.0.154", optional = true, features = ["float_roundtrip"] }
-ctrlc = { version = "3.5.2", optional = true }
+ctrlc = { version = "3.5.4", optional = true }
 # A city's config, `cities/<id>.toml`.
 toml = { version = "1.2.1", optional = true, default-features = false, features = ["parse", "serde"] }
 serde = { version = "1.0.229", optional = true, features = ["derive"] }
