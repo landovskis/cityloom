@@ -101,7 +101,7 @@ pub fn source_time(extract: &Path, osmium: &str) -> i64 {
 }
 
 pub fn pack_steps(out: &Path) -> Vec<Spec> {
-    let name = out.file_name().and_then(|n| n.to_str()).unwrap_or("archive");
+    let name = out.file_name().and_then(std::ffi::OsStr::to_str).unwrap_or("archive");
     vec![Spec { key: "pack", group: "archive", subject: name.to_string() }]
 }
 

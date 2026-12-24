@@ -2583,7 +2583,7 @@ fn the_map_adapter_keeps_a_still_canvas_still_and_attributed() {
 }
 
 fn texts(list: &[&str]) -> Vec<String> {
-    list.iter().map(|text| text.to_string()).collect()
+    list.iter().map(ToString::to_string).collect()
 }
 
 #[test]
