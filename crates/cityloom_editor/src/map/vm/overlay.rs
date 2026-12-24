@@ -195,6 +195,36 @@ fn joints(v: &CityView) -> Vec<(Whose<'_>, Join)> {
 /// millimetre of the line between their neighbours are dropped. That makes it a simple ring.
 fn middle(at: [i32; 2], streets: impl Iterator<Item = ([i32; 2], i32)>) -> Option<Vec<[f64; 2]>> {
     let o = [at[0] as f64, at[1] as f64];
+    let arms = arms_round(o, streets);
+    if arms.len() < 2 {
+        return None;
+    }
+    let pieces = ground_between(&arms)?;
+    let edges: Vec<Edge> = pieces.iter().flat_map(|p| (0..p.len()).map(move |k| (p[k], p[(k + 1) % p.len()]))).collect();
+    let mut ring = traced(o, &edges, &bearings_of(&edges));
+    drop_points_in_line(&mut ring);
+    if ring.len() < 3 {
+        return None;
+    }
+    ring.push(ring[0]);
+    Some(ring)
+}
+
+/// One street leaving a node: its bearing, its direction and half its width.
+type Leaving = (f64, [f64; 2], f64);
+type Edge = ([f64; 2], [f64; 2]);
+
+fn cross(a: [f64; 2], b: [f64; 2]) -> f64 {
+    a[0] * b[1] - a[1] * b[0]
+}
+
+/// A point `t` along a street from the node and `side` half-widths to its left (+1) or right (-1), from the node.
+fn kerb((_, d, h): Leaving, side: f64, t: f64) -> [f64; 2] {
+    [side * h * -d[1] + t * d[0], side * h * d[0] + t * d[1]]
+}
+
+/// The streets leaving the node at `o`, in order of bearing.
+fn arms_round(o: [f64; 2], streets: impl Iterator<Item = ([i32; 2], i32)>) -> Vec<Leaving> {
     // each street: its bearing, its direction and half its width
     let mut arms: Vec<(f64, [f64; 2], f64)> = streets
         .filter_map(|(next, row_mm)| {
@@ -224,31 +254,19 @@ fn middle(at: [i32; 2], streets: impl Iterator<Item = ([i32; 2], i32)>) -> Optio
             merged[0] = last;
         }
     }
-    let arms = merged;
+    merged
+}
+
+/// The pieces of ground round the node the streets of `arms` share: none when no two kerbs meet.
+fn ground_between(arms: &[Leaving]) -> Option<Vec<Vec<[f64; 2]>>> {
     let n = arms.len();
-    if n < 2 {
-        return None;
-    }
-    let cross = |a: [f64; 2], b: [f64; 2]| a[0] * b[1] - a[1] * b[0];
-    // a point `t` along a street from the node and `side` half-widths to its left (+1) or right (-1), from the node
-    let kerb = |(_, d, h): (f64, [f64; 2], f64), side: f64, t: f64| [side * h * -d[1] + t * d[0], side * h * d[0] + t * d[1]];
     let mut reach = vec![0.0f64; n];
     let mut pieces: Vec<Vec<[f64; 2]>> = Vec::with_capacity(3 * n);
     let mut met = false;
     for i in 0..n {
         let j = (i + 1) % n;
         let (ai, aj) = (arms[i], arms[j]);
-        let (c, ahead) = (cross(ai.1, aj.1), ai.1[0] * aj.1[0] + ai.1[1] * aj.1[1]);
-        // how far from straight on or the same way they are: kerbs meet only between 10 and 170 degrees apart, and how
-        // far their ground reaches grows from nothing there to twice the narrower's half-width 20 degrees further in,
-        // so a near-straight pair of different widths makes no long taper and the shape has no step at either bound
-        let apart = c.atan2(ahead).to_degrees();
-        let room = ((apart - 10.0).min(170.0 - apart) / 20.0).clamp(0.0, 1.0);
-        if c > 0.0 && room > 0.0 {
-            // i's left kerb and j's right kerb meet: the ground between them up to there, or the cap
-            let cap = 2.0 * ai.2.min(aj.2) * room;
-            let between = [kerb(aj, -1.0, 0.0)[0] - kerb(ai, 1.0, 0.0)[0], kerb(aj, -1.0, 0.0)[1] - kerb(ai, 1.0, 0.0)[1]];
-            let (t, u) = ((cross(between, aj.1) / c).clamp(0.0, cap), (cross(between, ai.1) / c).clamp(0.0, cap));
+        if let Some((t, u)) = kerbs_meet(ai, aj) {
             reach[i] = reach[i].max(t);
             reach[j] = reach[j].max(u);
             met = true;
@@ -268,7 +286,27 @@ fn middle(at: [i32; 2], streets: impl Iterator<Item = ([i32; 2], i32)>) -> Optio
         let t = t.max(10.0);
         pieces.push(vec![kerb(arm, -1.0, 0.0), kerb(arm, -1.0, t), kerb(arm, 1.0, t), kerb(arm, 1.0, 0.0)]);
     }
-    let edges: Vec<([f64; 2], [f64; 2])> = pieces.iter().flat_map(|p| (0..p.len()).map(move |k| (p[k], p[(k + 1) % p.len()]))).collect();
+    Some(pieces)
+}
+
+/// How far along `ai` and `aj`, next to each other round the node, the ground between their kerbs reaches.
+fn kerbs_meet(ai: Leaving, aj: Leaving) -> Option<(f64, f64)> {
+    let (c, ahead) = (cross(ai.1, aj.1), ai.1[0] * aj.1[0] + ai.1[1] * aj.1[1]);
+    // how far from straight on or the same way they are: kerbs meet only between 10 and 170 degrees apart, and how
+    // far their ground reaches grows from nothing there to twice the narrower's half-width 20 degrees further in,
+    // so a near-straight pair of different widths makes no long taper and the shape has no step at either bound
+    let apart = c.atan2(ahead).to_degrees();
+    let room = ((apart - 10.0).min(170.0 - apart) / 20.0).clamp(0.0, 1.0);
+    (c > 0.0 && room > 0.0).then(|| {
+        // i's left kerb and j's right kerb meet: the ground between them up to there, or the cap
+        let cap = 2.0 * ai.2.min(aj.2) * room;
+        let between = [kerb(aj, -1.0, 0.0)[0] - kerb(ai, 1.0, 0.0)[0], kerb(aj, -1.0, 0.0)[1] - kerb(ai, 1.0, 0.0)[1]];
+        ((cross(between, aj.1) / c).clamp(0.0, cap), (cross(between, ai.1) / c).clamp(0.0, cap))
+    })
+}
+
+/// The bearings to trace the outline of the pieces with these edges at, in order.
+fn bearings_of(edges: &[Edge]) -> Vec<f64> {
     // the bearings to trace at: every corner of a piece, and every crossing of two pieces' edges
     let mut bearings: Vec<f64> = Vec::new();
     let mut at_point = |q: [f64; 2]| {
@@ -276,7 +314,7 @@ fn middle(at: [i32; 2], streets: impl Iterator<Item = ([i32; 2], i32)>) -> Optio
             bearings.push(q[1].atan2(q[0]));
         }
     };
-    for &(a, _) in &edges {
+    for &(a, _) in edges {
         at_point(a);
     }
     for (k, &(a, b)) in edges.iter().enumerate() {
@@ -299,23 +337,29 @@ fn middle(at: [i32; 2], streets: impl Iterator<Item = ([i32; 2], i32)>) -> Optio
     if bearings.len() > 1 && bearings[0] + std::f64::consts::TAU - bearings[bearings.len() - 1] < 1e-9 {
         bearings.pop();
     }
-    // how far a ray from the node on bearing `b` goes before it leaves every piece
-    let out = |b: f64| {
-        let u = [b.cos(), b.sin()];
-        edges
-            .iter()
-            .filter_map(|&(a, c)| {
-                let e = [c[0] - a[0], c[1] - a[1]];
-                let d = cross(u, e);
-                if d.abs() < 1e-9 {
-                    // along the edge: as far as its far end on the ray
-                    return (cross(a, u).abs() < 1e-6).then(|| (a[0] * u[0] + a[1] * u[1]).max(c[0] * u[0] + c[1] * u[1]));
-                }
-                let (t, w) = (cross(a, e) / d, cross(a, u) / d);
-                (t >= -1e-6 && (-1e-9..=1.0 + 1e-9).contains(&w)).then_some(t)
-            })
-            .fold(0.0f64, f64::max)
-    };
+    bearings
+}
+
+/// How far a ray from the node on bearing `b` goes before it leaves every piece.
+fn ray_reach(edges: &[Edge], b: f64) -> f64 {
+    let u = [b.cos(), b.sin()];
+    edges
+        .iter()
+        .filter_map(|&(a, c)| {
+            let e = [c[0] - a[0], c[1] - a[1]];
+            let d = cross(u, e);
+            if d.abs() < 1e-9 {
+                // along the edge: as far as its far end on the ray
+                return (cross(a, u).abs() < 1e-6).then(|| (a[0] * u[0] + a[1] * u[1]).max(c[0] * u[0] + c[1] * u[1]));
+            }
+            let (t, w) = (cross(a, e) / d, cross(a, u) / d);
+            (t >= -1e-6 && (-1e-9..=1.0 + 1e-9).contains(&w)).then_some(t)
+        })
+        .fold(0.0f64, f64::max)
+}
+
+/// The outline of the pieces with these edges round the node at `o`.
+fn traced(o: [f64; 2], edges: &[Edge], bearings: &[f64]) -> Vec<[f64; 2]> {
     // at each bearing, the outline's point just before it, at it and just after it: where the outline runs along a
     // ray from the node (a piece's side, a street's square end), it steps in or out there, and follows the step. Just
     // either side is less than a third of the way to the next bearing, so the points keep their order round the node.
@@ -327,7 +371,7 @@ fn middle(at: [i32; 2], streets: impl Iterator<Item = ([i32; 2], i32)>) -> Optio
         let (before, after) = if m > 1 { (gap(bearings[(k + m - 1) % m]), gap(bearings[(k + 1) % m])) } else { (1.0, 1.0) };
         let (before, after) = ((std::f64::consts::TAU - before).min(3e-7) / 3.0, after.min(3e-7) / 3.0);
         for b in [b - before, b, b + after] {
-            let r = out(b);
+            let r = ray_reach(edges, b);
             let q = [o[0] + r * b.cos(), o[1] + r * b.sin()];
             if ring.last().is_none_or(|p: &[f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]) > 0.5) {
                 ring.push(q);
@@ -337,8 +381,12 @@ fn middle(at: [i32; 2], streets: impl Iterator<Item = ([i32; 2], i32)>) -> Optio
     if ring.len() > 1 && (ring[0][0] - ring[ring.len() - 1][0]).hypot(ring[0][1] - ring[ring.len() - 1][1]) <= 0.5 {
         ring.pop();
     }
-    // a point within a millimetre of the line between its neighbours adds nothing: the points of a straight run, and
-    // the tip of a needle where a point just either side of a bearing lands a hair in from the outline
+    ring
+}
+
+/// Drops a point within a millimetre of the line between its neighbours, which adds nothing: the points of a straight
+/// run, and the tip of a needle where a point just either side of a bearing lands a hair in from the outline.
+fn drop_points_in_line(ring: &mut Vec<[f64; 2]>) {
     let near_line = |q: [f64; 2], a: [f64; 2], b: [f64; 2]| {
         let (ex, ey) = (b[0] - a[0], b[1] - a[1]);
         let t = (((q[0] - a[0]) * ex + (q[1] - a[1]) * ey) / (ex * ex + ey * ey).max(1e-12)).clamp(0.0, 1.0);
@@ -354,11 +402,6 @@ fn middle(at: [i32; 2], streets: impl Iterator<Item = ([i32; 2], i32)>) -> Optio
             k += 1;
         }
     }
-    if ring.len() < 3 {
-        return None;
-    }
-    ring.push(ring[0]);
-    Some(ring)
 }
 
 /// The shapes where three streets or more meet that are not a junction (`Whose::Meeting`, as `joints` makes them),
