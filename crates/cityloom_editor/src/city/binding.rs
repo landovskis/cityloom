@@ -1,7 +1,8 @@
 //! A place in the city that a page edits, and how what it makes is written back.
 
 use crate::city::store::CityStore;
-use crate::junction::model::State;
+use crate::junction::model::{Junction, State};
+use crate::junction::vm::home::JunctionHome;
 use crate::shared::claims::Choice;
 use crate::shared::project_id::wire_key;
 use crate::shared::scenarios::{Action, ScenarioFailure, ScenarioStore};
@@ -11,7 +12,7 @@ use crate::sync::model::{Id, Kind};
 use cityloom_model::SourceWay;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Place {
+enum Place {
     Junction(u32),
     Street(u32),
 }
@@ -20,10 +21,20 @@ pub enum Place {
 #[derive(Clone)]
 pub struct CityBinding {
     pub store: CityStore,
-    pub place: Place,
+    place: Place,
 }
 
 impl CityBinding {
+    /// The binding of the street `edge` of the city kept in `store`.
+    pub fn street(store: CityStore, edge: u32) -> CityBinding {
+        CityBinding { store, place: Place::Street(edge) }
+    }
+
+    /// The binding of the junction `node` of the city kept in `store`.
+    pub fn junction(store: CityStore, node: u32) -> CityBinding {
+        CityBinding { store, place: Place::Junction(node) }
+    }
+
     /// Writes a junction as it now is back to the city. Says whether it was kept.
     pub fn keep_junction(&self, state: State) -> bool {
         let Place::Junction(node) = self.place else { return false };
@@ -56,14 +67,14 @@ impl CityBinding {
     }
 
     /// The same for the junction.
-    pub fn junction_editor(&self, scenario: Option<u32>) -> Option<crate::junction::model::Junction> {
+    pub fn junction_editor(&self, scenario: Option<u32>) -> Option<Junction> {
         let Place::Junction(node) = self.place else { return None };
         self.store.open().junction_editor_in(node, self.store.region(), scenario)
     }
 
     /// The junction editor on this page's junction as it was imported: the Before its claims are made against. None
     /// where this page's place is no junction, or one that cannot be drawn.
-    pub fn junction_editor_today(&self) -> Option<crate::junction::model::Junction> {
+    pub fn junction_editor_today(&self) -> Option<Junction> {
         let Place::Junction(node) = self.place else { return None };
         self.store.open().junction_editor_today(node, self.store.region())
     }
@@ -179,6 +190,43 @@ impl StreetHome for CityBinding {
     }
 }
 
+impl JunctionHome for CityBinding {
+    fn node(&self) -> Option<u32> {
+        match self.place {
+            Place::Junction(node) => Some(node),
+            Place::Street(_) => None,
+        }
+    }
+
+    fn junction_editor(&self, scenario: Option<u32>) -> Option<Junction> {
+        CityBinding::junction_editor(self, scenario)
+    }
+
+    fn junction_editor_today(&self) -> Option<Junction> {
+        CityBinding::junction_editor_today(self)
+    }
+
+    fn keep_junction(&self, state: State) -> bool {
+        CityBinding::keep_junction(self, state)
+    }
+
+    fn keep_junction_in(&self, state: State, scenario: Option<u32>) -> Result<(), ScenarioFailure> {
+        CityBinding::keep_junction_in(self, state, scenario)
+    }
+
+    fn claims(&self, scenario: Option<u32>) -> Option<Choice> {
+        CityBinding::claims(self, scenario)
+    }
+
+    fn keep_claims(&self, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        CityBinding::keep_claims(self, scenario, claims)
+    }
+
+    fn record(&self) -> Option<Id> {
+        CityBinding::record(self)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,9 +280,9 @@ mod tests {
         let store = CityStore::sample(storage);
         let edge = store.open().view(0).edges[0].uid;
         let bare = store.open().street_record(edge).unwrap().0;
-        let b = CityBinding { store, place: Place::Street(edge) };
+        let b = CityBinding::street(store, edge);
         assert_eq!(b.record(), Some(Id { kind: Kind::Street, key: format!("p1:{bare}") }));
-        let first = CityBinding { store: CityStore::sample(crate::shared::scoped::in_project(ports, "first").storage), place: Place::Street(edge) };
+        let first = CityBinding::street(CityStore::sample(crate::shared::scoped::in_project(ports, "first").storage), edge);
         assert_eq!(first.record(), Some(Id { kind: Kind::Street, key: bare }), "the first project's keys are bare");
     }
 
@@ -306,7 +354,7 @@ mod tests {
         let mut j = store.open().junction_editor(node, 0).unwrap();
         let uid = j.current().arms[0].uid;
         assert!(j.set_corner(uid, 7_000));
-        let b = CityBinding { store, place: Place::Junction(node) };
+        let b = CityBinding::junction(store, node);
         assert!(!b.keep_junction(j.snapshot()));
     }
 }

@@ -32,7 +32,7 @@ The code is organised by feature, one folder per slice, not by layer. New code g
 | `sync/`         | Keeps a signed-in person's work on the server, when they chose it, and merges it between devices.                                                                                                                                                                                                                                            |
 | `timeline/`     | A project's milestones and their page, `timeline.html`.                                                                                                                                                                                                                                                                                      |
 
-A slice may use another slice's `model`, the modules open to every slice (`city::store`, `city::binding`,
+A slice may use another slice's `model`, the modules open to every slice (`city::store`,
 `city::projection`, `city::edits`, `restriction::store` and `sync::hub`) and
 `shared`. It never uses another slice's view-model, views or text, nor its other modules, except where
 [`dependency_guard.rs`](https://github.com/alandovskis/cityloom/blob/main/crates/cityloom_editor/src/dependency_guard.rs) allows it (see [The guards](../testing/levels.md#the-guards)). `shared` uses no slice.
@@ -90,17 +90,17 @@ machines with tests. The map page is the exception: it draws with MapLibre and n
 
 Each page of `web/` has a script that loads the editor's module and calls its entry point:
 
-| Page                | Script        | Entry point                                                                            |
-| ------------------- | ------------- | -------------------------------------------------------------------------------------- |
-| `index.html`        | `home.js`     | `mount_projects` (`lib.rs`): the person's projects.                                    |
-| `about.html`        | `about.js`    | `mount_about` (`lib.rs`), then `prepare_city` and `mount_city`: About CityLoom.        |
-| `map.html`          | `map.js`      | `mount_map` (`map/mod.rs`).                                                            |
-| `street.html`       | `app.js`      | `open_street` and `mount_street_page` (`street/mod.rs`), `mount_standards` (`lib.rs`). |
-| `intersection.html` | `junction.js` | `enter_junction`, `open_junction` and `mount_page` (`junction/mod.rs`).                |
-| `account.html`      | `account.js`  | `mount_account` (`account/mod.rs`).                                                    |
-| `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`): a project's milestones.                                   |
-| `share.html`        | `share.js`    | `mount_share` (`lib.rs`): a project's share links, or a share link being opened.       |
-| `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`): two designs of one street or junction.                     |
+| Page                | Script        | Entry point                                                                                       |
+| ------------------- | ------------- | ------------------------------------------------------------------------------------------------- |
+| `index.html`        | `home.js`     | `mount_projects` (`lib.rs`): the person's projects.                                               |
+| `about.html`        | `about.js`    | `mount_about` (`lib.rs`), then `prepare_city` and `mount_city`: About CityLoom.                   |
+| `map.html`          | `map.js`      | `mount_map` (`map/mod.rs`).                                                                       |
+| `street.html`       | `app.js`      | `open_street` (`lib.rs`), `mount_street_page` (`street/mod.rs`) and `mount_standards` (`lib.rs`). |
+| `intersection.html` | `junction.js` | `enter_junction`, `open_junction` (`lib.rs`) and `mount_page` (`junction/mod.rs`).                |
+| `account.html`      | `account.js`  | `mount_account` (`account/mod.rs`).                                                               |
+| `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`): a project's milestones.                                              |
+| `share.html`        | `share.js`    | `mount_share` (`lib.rs`): a project's share links, or a share link being opened.                  |
+| `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`): two designs of one street or junction.                                |
 
 `credits.html` loads no module. Each script then mounts the shell (`mount_shell`). Its target is a `shell::Target`, which
 `StreetVm`, `JunctionVm` and `MapVm` implement; the About page hands it its city's `MapVm`. The home, timeline, share

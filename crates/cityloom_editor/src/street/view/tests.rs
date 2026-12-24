@@ -319,7 +319,7 @@ fn a_street_s_compared_designs_are_checked_against_the_areas_it_lies_in() {
     let store = crate::restriction::fixtures::bent_store(own);
     // kept with the importer's version, so that a record written over these roads is read again
     assert!(store.keep_network_from(&crate::restriction::fixtures::bent_network(), Some(&cityloom_model::with_importer("bend"))));
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Street(1) };
+    let binding = crate::city::binding::CityBinding::street(store, 1);
     // The scenario keeps to the rule the baseline breaks: its sidewalks and nothing with a motor.
     let id = binding.act(Action::Create("Car-free".into())).unwrap().unwrap();
     let mut editor = binding.street_editor(Some(id)).unwrap();
@@ -1559,7 +1559,7 @@ fn bendville_street(areas: &[(&str, crate::restriction::model::Rule)], locale: L
         crate::restriction::store::RestrictionStore::new(storage.clone()).add(name, *rule, square(mid, 0.0005)).unwrap();
     }
     let street = store.open().street_editor(1, 0).unwrap();
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Street(1) };
+    let binding = crate::city::binding::CityBinding::street(store, 1);
     let areas = crate::areas_holding(&ports, &binding);
     StreetVm::new(ports, crate::i18n_for(locale), street, Some(std::rc::Rc::new(binding)), areas)
 }
@@ -3295,7 +3295,7 @@ fn city_street() -> Rc<StreetVm> {
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap();
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Street(edge) };
+    let binding = crate::city::binding::CityBinding::street(store, edge);
     StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), Vec::new())
 }
 
@@ -3384,7 +3384,7 @@ fn shown_read_only_the_scenarios_menu_is_offered_and_the_name_and_actions_are_lo
     let store = crate::city::store::CityStore::sample(storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap();
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Street(edge) };
+    let binding = crate::city::binding::CityBinding::street(store, edge);
     let s = StreetVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), Vec::new());
     let h = scenarios_drawn(&s);
     let picker = h.find(r#"<select id="scenario-pick""#).expect("the menu of designs is offered");
@@ -3402,7 +3402,7 @@ fn street_kept_in(storage: Rc<dyn crate::shared::ports::Storage>) -> (Rc<StreetV
     let store = crate::city::store::CityStore::sample(storage.clone());
     let edge = store.open().view(0).edges[0].uid;
     let street = store.open().street_editor(edge, 0).unwrap();
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Street(edge) };
+    let binding = crate::city::binding::CityBinding::street(store, edge);
     (StreetVm::new(crate::shared::ports::Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding)), Vec::new()), edge)
 }
 
@@ -3459,7 +3459,7 @@ fn compare_draws_a_plan_and_an_iso_for_each_design_and_the_summary() {
     let (ports, ..) = crate::shared::ports::test_ports();
     let store = crate::city::store::CityStore::sample(ports.storage.clone());
     let edge = store.open().view(0).edges[0].uid;
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Street(edge) };
+    let binding = crate::city::binding::CityBinding::street(store, edge);
     let vm = StreetCompareVm::new(ports, crate::i18n_for(Locale::En), std::rc::Rc::new(binding), Vec::new()).unwrap();
     let h = html(move || view! { <view::compare::StreetCompare vm=vm/> }.into_any());
     assert_eq!(count(&h, "class=\"compare-plan\""), 2, "{h}");
@@ -3547,7 +3547,7 @@ fn sourced_street(locale: Locale, tags: Option<&[(&str, &str)]>, edit: impl FnOn
         let way = SourceWay { id: 7, version: Some(3), tags: tags.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect() };
         assert!(store.keep_network(&Network { ways: vec![way], ..Network::default() }));
     }
-    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Street(edge) };
+    let binding = crate::city::binding::CityBinding::street(store, edge);
     let uid = street.segments[0].uid;
     (StreetVm::new(ports, crate::i18n_for(locale), Editor::from_street(&street, &street, 0), Some(std::rc::Rc::new(binding)), Vec::new()), uid)
 }

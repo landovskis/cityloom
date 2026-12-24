@@ -106,6 +106,7 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/junction/view/compare.rs", include_str!("junction/view/compare.rs")),
     ("src/junction/model/eye.rs", include_str!("junction/model/eye.rs")),
     ("src/junction/vm/eye.rs", include_str!("junction/vm/eye.rs")),
+    ("src/junction/vm/home.rs", include_str!("junction/vm/home.rs")),
     ("src/junction/view/eye.rs", include_str!("junction/view/eye.rs")),
     ("src/junction/view/iso/eye.rs", include_str!("junction/view/iso/eye.rs")),
     ("src/street/model/pieces.rs", include_str!("street/model/pieces.rs")),

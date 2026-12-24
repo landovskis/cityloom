@@ -99,7 +99,7 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     };
     // One instance for the page: the shell switches it and the street's words follow.
     let i18n = i18n_browser(&ports);
-    let binding = city::binding::CityBinding { store: store.clone(), place: city::binding::Place::Street(edge) };
+    let binding = city::binding::CityBinding::street(store.clone(), edge);
     let areas = areas_holding(&ports, &binding);
     let vm = street::vm::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), areas);
     vm.watch_sync();
@@ -109,9 +109,10 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
 /// The areas whose outline holds the midpoint of the street `binding` names, read once when its page opens: none for
 /// a place that is no street, or a city that does not say where it lies.
 fn areas_holding(ports: &shared::ports::Ports, binding: &city::binding::CityBinding) -> Vec<restriction::model::Restriction> {
-    let city::binding::CityBinding { store, place: city::binding::Place::Street(edge) } = binding else { return Vec::new() };
-    let city = store.open();
-    let (Some(shape), Some(projection)) = (city.street_shape(*edge), city::projection::for_store(store, city.origin_m())) else {
+    use street::vm::home::StreetHome;
+    let Some(edge) = binding.edge() else { return Vec::new() };
+    let city = binding.store.open();
+    let (Some(shape), Some(projection)) = (city.street_shape(edge), city::projection::for_store(&binding.store, city.origin_m())) else {
         return Vec::new();
     };
     restriction::store::RestrictionStore::new(ports.storage.clone()).all().into_iter().filter(|r| r.holds(&shape, &projection)).collect()
@@ -132,9 +133,96 @@ fn compare_street_vm(
 ) -> Option<std::rc::Rc<street::vm::compare::StreetCompareVm>> {
     standards::store::activate(ports.storage.clone());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
-    let binding = city::binding::CityBinding { store, place: city::binding::Place::Street(edge) };
+    let binding = city::binding::CityBinding::street(store, edge);
     let areas = areas_holding(&ports, &binding);
     street::vm::compare::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), areas)
+}
+
+/// Whether the city of the page's project (`project::context`) has junction `node`. Where it has not, the page has
+/// gone to that project's map; where the project is not here, to the list.
+#[wasm_bindgen]
+pub fn enter_junction(node: u32) -> bool {
+    enter_junction_in(shared::platform::browser_ports(), node)
+}
+
+/// `enter_junction` from the page's own ports (root storage).
+pub fn enter_junction_in(ports: shared::ports::Ports, node: u32) -> bool {
+    let Some(ports) = project::context::enter(ports) else { return false };
+    // No junction is numbered 0: the page's script gives 0 for an address with no junction.
+    let here =
+        node != 0 && city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).open().junction_name(node).is_some();
+    if !here {
+        ports.navigator.replace(&shared::project_id::link_for("map.html", &*ports.storage));
+    }
+    here
+}
+
+/// The page of junction `node` when the streets that meet there can no longer be drawn as a junction: it says
+/// so under the junction's name, and keeps the shell every page shares (the settings menu and the sidebars). Put
+/// together here, where slices may meet: the city names the junction, the junction slice says it cannot be drawn.
+#[wasm_bindgen]
+pub fn mount_bare_shell(node: u32) {
+    // Components create effects as they are built, before any is mounted.
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    // `open_junction` already watches for the project's removal.
+    let Some(ports) = project::context::enter(shared::platform::browser_ports()) else { return };
+    let project = ports.storage.project();
+    let map = shared::project_id::link_for("map.html", &*ports.storage);
+    let i18n = i18n_browser(&ports);
+    let name = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage)).open().junction_name(node);
+    junction::mount_stuck(i18n.clone(), name, map);
+    shell::mount(i18n, std::rc::Rc::new(shell::Bare::in_project(project)), "details-details", shell::NotesAtStart::Closed);
+}
+
+/// The junction editor on one junction of the city of the page's project, which writes what is made back to the
+/// city. Nothing when there is no such junction or it cannot be drawn with the streets as they now are, or when the
+/// project is not here (the page has then gone to the list). Put together here, where slices may meet: the project
+/// slice says which project, the city holds the junction (`CityBinding`, its `JunctionHome`), the junction slice
+/// edits it.
+#[wasm_bindgen]
+pub fn open_junction(node: u32) -> Option<junction::Editor> {
+    open_junction_in(shared::platform::browser_ports(), node)
+}
+
+/// `open_junction` from the page's own ports (root storage).
+pub fn open_junction_in(ports: shared::ports::Ports, node: u32) -> Option<junction::Editor> {
+    open_junction_with_store(ports, node).map(|(editor, _)| editor)
+}
+
+/// `open_junction_in`, giving also the store the editor's junction reads and writes (tests read its area).
+fn open_junction_with_store(ports: shared::ports::Ports, node: u32) -> Option<(junction::Editor, city::store::CityStore)> {
+    let ports = project::context::open_page(ports)?;
+    // The standards profile the street page uses, in force before any junction is read, so both pages agree.
+    standards::store::activate(ports.storage.clone());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    let junction = store.open().junction_editor(node, store.region())?;
+    let i18n = i18n_browser(&ports);
+    let binding = city::binding::CityBinding::junction(store.clone(), node);
+    let vm = junction::vm::JunctionVm::new(ports, i18n, junction, Some(std::rc::Rc::new(binding)));
+    vm.watch_sync();
+    Some((junction::Editor::new(vm, shell::tray::chosen_tab()), store))
+}
+
+/// The junction half of the comparison page: the designs of junction `node` of the city of the page's project, side by
+/// side and read-only. `ports` are already scoped to the project (`project::context::peek`); nothing is written. None
+/// when the junction cannot be opened (not a junction of the city, or not drawable with its streets as they now are),
+/// and nothing is mounted.
+fn compare_junction(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, node: u32) -> Option<std::rc::Rc<dyn shared::compare::CompareHost>> {
+    junction::mount_compare_junction(compare_junction_vm(ports, i18n, node)?)
+}
+
+/// `compare_junction`'s view-model, before it is mounted (tests read it on the host). The project's standards profile
+/// is activated first, as for the street's comparison, so both designs are checked under the figures the project's
+/// other pages use.
+fn compare_junction_vm(
+    ports: shared::ports::Ports,
+    i18n: std::rc::Rc<shared::i18n::I18n>,
+    node: u32,
+) -> Option<std::rc::Rc<junction::vm::compare::JunctionCompareVm>> {
+    standards::store::activate(ports.storage.clone());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    let binding = city::binding::CityBinding::junction(store, node);
+    junction::vm::compare::JunctionCompareVm::new(ports, i18n, std::rc::Rc::new(binding))
 }
 
 /// Draws the Profiles section into the street page's `#standards-slot`: the browser's standards profiles, to create,
@@ -330,7 +418,7 @@ pub fn mount_compare() -> Option<ComparePage> {
     let i18n = i18n_browser(&ports);
     let mounted = match (place("street"), place("junction")) {
         (Some(edge), _) => compare_street(ports.clone(), i18n.clone(), edge),
-        (None, Some(node)) => junction::mount_compare_junction(ports.clone(), i18n.clone(), node),
+        (None, Some(node)) => compare_junction(ports.clone(), i18n.clone(), node),
         (None, None) => None,
     };
     let Some(host) = mounted else {
@@ -533,7 +621,8 @@ mod tests {
         let area = shared::area::Area::new("Testville", 1.0, 2.0);
         assert!(projects.put_raw(project::model::Project { area: area.to_query(), ..p }));
         let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
-        assert!(city::store::CityStore::for_area(own, area).keep_network(&network));
+        // kept with the importer's version, so that a record written over these roads is read again
+        assert!(city::store::CityStore::for_area(own, area).keep_network_from(&network, Some(&cityloom_model::with_importer("testville"))));
         *t.page.path.borrow_mut() = path.into();
         t
     }
@@ -551,8 +640,42 @@ mod tests {
     fn a_junction_editor_opened_in_a_project_has_the_store_of_the_project_s_area() {
         sync::hub::reset();
         let t = testville_in_p1("/intersection.html?junction=2&project=p1");
-        let editor = junction::open_junction_in(t.ports.clone(), 2).expect("junction 2, in p1");
-        assert_eq!(editor.area().name, "Testville");
+        let (_, store) = open_junction_with_store(t.ports.clone(), 2).expect("junction 2, in p1");
+        assert_eq!(store.area().name, "Testville");
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn an_edit_on_a_junction_opened_in_a_project_is_kept_in_that_project_s_city() {
+        sync::hub::reset();
+        let t = testville_in_p1("/intersection.html?junction=2&project=p1");
+        let (editor, store) = open_junction_with_store(t.ports.clone(), 2).expect("junction 2, in p1");
+        let vm = editor.vm();
+        let arm = vm.read(|j| j.current().arms[0].uid);
+        assert!(vm.apply(|j| j.set_corner(arm, 7_000)));
+        editor.flush();
+        let kept = store.open().junction_editor(2, store.region()).unwrap();
+        assert_eq!(kept.current().arms[0].corner_mm, 7_000);
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn a_junction_s_compared_designs_are_those_the_project_s_city_keeps() {
+        use shared::compare::{CompareHost, Pick};
+        use shared::scenarios::{Action, ScenarioStore};
+        sync::hub::reset();
+        let t = testville_in_p1("/compare.html?junction=2&project=p1");
+        let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        let area = project::context::area_of(&*own);
+        let binding = city::binding::CityBinding::junction(city::store::CityStore::current(own, area), 2);
+        let id = binding.act(Action::Create("Raised".into())).unwrap().unwrap();
+        let mut j = binding.junction_editor(Some(id)).unwrap();
+        assert!(j.set_raised(true));
+        binding.keep_junction_in(j.snapshot(), Some(id)).unwrap();
+        let ports = project::context::peek(t.ports.clone()).expect("p1 is here");
+        let vm = compare_junction_vm(ports, i18n_for(Locale::En), 2).expect("junction 2, compared");
+        assert_eq!(vm.compare_state().pick_now(Pick::B), Some(id));
+        assert_eq!(vm.summary().also, [shared::said::Said::new("cmp-other-raised")]);
         sync::hub::reset();
     }
 
@@ -579,7 +702,7 @@ mod tests {
         let edge = store.open().view(0).edges[0].uid;
         *page.path.borrow_mut() = format!("/compare.html?street={edge}");
         ports.storage = own;
-        let binding = city::binding::CityBinding { store, place: city::binding::Place::Street(edge) };
+        let binding = city::binding::CityBinding::street(store, edge);
         let vm = street::vm::compare::StreetCompareVm::new(ports, i18n_for(Locale::En), std::rc::Rc::new(binding), Vec::new()).unwrap();
         let target = CompareTarget::new(Some("p1".into()), vm.clone());
         assert_eq!(vm.units(), Units::Metres, "the shell starts in metres, as every page does");

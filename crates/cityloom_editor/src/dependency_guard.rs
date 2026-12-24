@@ -97,12 +97,6 @@ const ORDER: &[&str] = &[
 /// Each upward use still allowed: the file and the path prefix, component by component, of what it uses.
 const PENDING: &[(&str, &str)] = &[
     ("account/mod.rs", "i18n_browser"),
-    ("junction/mod.rs", "city::binding"),
-    ("junction/mod.rs", "city::store"),
-    ("junction/mod.rs", "i18n_browser"),
-    ("junction/mod.rs", "project::context"),
-    ("junction/vm/compare.rs", "city::binding"),
-    ("junction/vm/mod.rs", "city::binding"),
     ("map/mod.rs", "i18n_browser"),
     ("place/mod.rs", "i18n_for"),
     ("place/mod.rs", "project::context"),
@@ -160,20 +154,20 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &[ANY], uses: &["*::model"], why: "A slice may use another slice's model." },
     Entry {
         by: &[ANY],
-        uses: &["city::store", "city::binding", "city::projection", "city::edits"],
-        why: "Any slice may use the city's documents, their binding to a page, the projection and the edits.",
+        uses: &["city::store", "city::projection", "city::edits"],
+        why: "Any slice may use the city's documents, the projection and the edits.",
     },
     Entry {
         by: &["city/binding.rs"],
-        uses: &["street::vm::home::StreetHome"],
-        why: "The city's binding is the street page's home: it implements the port the street's view-model reaches its city through.",
+        uses: &["street::vm::home::StreetHome", "junction::vm::home::JunctionHome"],
+        why: "The city's binding is the street and junction pages' home: it implements the ports their view-models reach their city through.",
     },
     Entry { by: &[ANY], uses: &["restriction::store"], why: "Any slice may use the kept restrictions." },
     Entry { by: &[ANY], uses: &["sync::hub"], why: "A slice reaches the sync only through its hub and its model." },
     Entry {
-        by: &["junction", "map"],
+        by: &["map"],
         uses: &["standards::store"],
-        why: "The junction and map pages activate and read the standards profile that is kept, so they agree with the street page, which the composition root opens, on a design's figures.",
+        why: "The map page activates and reads the standards profile that is kept, so it agrees with the street and junction pages, which the composition root opens, on a design's figures.",
     },
     Entry {
         by: &["sync", "project", "share", "archive", "timeline"],
@@ -189,7 +183,7 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &["shell"], uses: &["project::context::read_only"], why: "The shell says whether the page shows its project read-only." },
     Entry { by: &["shell"], uses: &["sync::SyncVm"], why: "The shell builds the sync's view-model." },
     Entry {
-        by: &["map", "junction", "place", "archive"],
+        by: &["map", "place", "archive"],
         uses: &["project::context"],
         why: "These ask which project a page is opened in, and the area that project's record names, which they give the city's store.",
     },
@@ -214,31 +208,18 @@ const ALLOWED: &[Entry] = &[
         uses: &["shell::tray"],
         why: "The notes trays of the street and junction pages use the shell's helper functions (checks_page, changes_page, tr) but not Tray itself, which is now in cityloom_ui.",
     },
-    Entry {
-        by: &["junction/mod.rs", "map/mod.rs", "account/mod.rs"],
-        uses: &["shell::mount", "shell::NotesAtStart"],
-        why: "These pages mount the shell around themselves.",
-    },
+    Entry { by: &["map/mod.rs", "account/mod.rs"], uses: &["shell::mount", "shell::NotesAtStart"], why: "These pages mount the shell around themselves." },
     Entry {
         by: &["street/mod.rs", "junction/mod.rs"],
         uses: &["shell::mount_with_notes", "shell::NotesAtStart"],
         why: "The two pages with a notes' tray hand which of its tabs is shown to the tray and to the shell, which remembers it.",
     },
     Entry {
-        by: &["junction/mod.rs"],
-        uses: &["shell::tray::chosen_tab"],
-        why: "The junction page holds which of its notes' tabs is shown (the street page is given it by the composition root).",
-    },
-    Entry {
         by: &["street/vm/mod.rs", "junction/vm/mod.rs", "map/vm/mod.rs"],
         uses: &["shell::Target"],
         why: "A page's view-model is the target of the shell's commands.",
     },
-    Entry {
-        by: &["account/mod.rs", "junction/mod.rs"],
-        uses: &["shell::Bare"],
-        why: "The account page and a junction that cannot be drawn give the shell no target.",
-    },
+    Entry { by: &["account/mod.rs"], uses: &["shell::Bare"], why: "The account page gives the shell no target." },
     Entry {
         by: &["map/vm/mod.rs", "map/vm/areas.rs", "map/view/mod.rs", "map/view/areas_view.rs"],
         uses: &["restriction::draw"],
@@ -1134,12 +1115,12 @@ mod tests {
                 ("city/binding.rs", "project::context::area_of"),
                 ("city/store.rs", "project::context::area_of"),
                 ("account/vm.rs", "standards::store::activate"),
+                ("junction/mod.rs", "standards::store::activate"),
                 ("shell/vm.rs", "project::copies::keep"),
                 ("account/vm.rs", "sync::SyncVm"),
                 ("street/model/mod.rs", "city::scenario::Action"),
             ],
             &[
-                ("junction/mod.rs", "standards::store::activate"),
                 ("map/vm/mod.rs", "standards::store::activate"),
                 ("timeline/work.rs", "city::edits::Draft"),
                 ("share/model.rs", "archive::model::read_edits"),

@@ -125,7 +125,7 @@ impl CompareHost for StreetCompareVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::city::binding::{CityBinding, Place};
+    use crate::city::binding::CityBinding;
     use crate::city::store::CityStore;
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{FakePage, MemoryStorage, Page, RecordingAnnouncer, Storage, test_ports_with_time};
@@ -156,7 +156,7 @@ mod tests {
         let own: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1"));
         let store = CityStore::sample(own.clone());
         let edge = store.open().view(0).edges[0].uid;
-        let binding = CityBinding { store, place: Place::Street(edge) };
+        let binding = CityBinding::street(store, edge);
         for (i, w) in widths.iter().enumerate() {
             let id = binding.act(Action::Create(format!("Scenario {i}"))).unwrap().unwrap();
             let mut s = binding.street_editor(Some(id)).unwrap().snapshot();
@@ -166,7 +166,7 @@ mod tests {
         *page.path.borrow_mut() = format!("/compare.html?street={edge}{query}");
         let scoped: Rc<dyn Storage> = if read_only { Rc::new(ScopedStorage::new(storage.clone(), "p1").only_to_read()) } else { own };
         ports.storage = scoped.clone();
-        let binding = CityBinding { store: CityStore::sample(scoped), place: Place::Street(edge) };
+        let binding = CityBinding::street(CityStore::sample(scoped), edge);
         let vm = StreetCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), Vec::new());
         Rig { vm, binding, page, said, storage, ports }
     }
@@ -181,7 +181,7 @@ mod tests {
         let own: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1"));
         let store = CityStore::sample(own.clone());
         let edge = store.open().view(0).edges[0].uid;
-        let binding = CityBinding { store, place: Place::Street(edge) };
+        let binding = CityBinding::street(store, edge);
         let mut base = binding.street_editor(None).unwrap().snapshot();
         baseline(&mut base);
         binding.keep_street_in(base, None).unwrap();
@@ -193,7 +193,7 @@ mod tests {
         }
         *page.path.borrow_mut() = format!("/compare.html?street={edge}");
         ports.storage = own.clone();
-        let binding = CityBinding { store: CityStore::sample(own), place: Place::Street(edge) };
+        let binding = CityBinding::street(CityStore::sample(own), edge);
         let vm = StreetCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), Vec::new());
         Rig { vm, binding, page, said, storage, ports }
     }

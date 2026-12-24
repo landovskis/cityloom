@@ -6,15 +6,14 @@
 
 use std::rc::Rc;
 
-use crate::city::binding::{CityBinding, Place};
 use crate::junction::model::State;
 use crate::junction::model::compare::{arms, checks, control, others, signal};
 use crate::junction::model::read_model::JView;
+use crate::junction::vm::home::JunctionHome;
 use crate::shared::compare::{Compare, CompareHost, CompareState, DiffGroup, Pick, Summary};
 use crate::shared::i18n::I18n;
 use crate::shared::ports::Ports;
 use crate::shared::said::{Arg, Said};
-use crate::shared::scenarios::ScenarioStore;
 use crate::shared::units::Units;
 
 /// One side's design: the junction as kept, and what the drawing and the summary read of it.
@@ -25,21 +24,21 @@ struct Side {
 
 pub struct JunctionCompareVm {
     shared: Compare<Side>,
-    binding: CityBinding,
+    home: Rc<dyn JunctionHome>,
     node: u32,
 }
 
 impl JunctionCompareVm {
-    /// The comparison of the junction `binding` names, on the designs the page's address picks (`a=`, `b=`).
+    /// The comparison of the junction of `home`, on the designs the page's address picks (`a=`, `b=`).
     /// None where the baseline cannot be opened (not a junction, or not in the city, or not drawable).
-    pub fn new(ports: Ports, i18n: Rc<I18n>, binding: CityBinding) -> Option<Rc<Self>> {
-        let Place::Junction(node) = binding.place else { return None };
-        let shared = Compare::open(ports, i18n, binding.scenarios(), |id| Self::open_side(&binding, id))?;
-        Some(Rc::new(JunctionCompareVm { shared, binding, node }))
+    pub fn new(ports: Ports, i18n: Rc<I18n>, home: Rc<dyn JunctionHome>) -> Option<Rc<Self>> {
+        let node = home.node()?;
+        let shared = Compare::open(ports, i18n, home.scenarios(), |id| Self::open_side(home.as_ref(), id))?;
+        Some(Rc::new(JunctionCompareVm { shared, home, node }))
     }
 
-    fn open_side(binding: &CityBinding, id: Option<u32>) -> Option<Side> {
-        let junction = binding.junction_editor(id)?;
+    fn open_side(home: &dyn JunctionHome, id: Option<u32>) -> Option<Side> {
+        let junction = home.junction_editor(id)?;
         Some(Side { state: junction.current().clone(), view: Rc::new(junction.view()) })
     }
 
@@ -76,7 +75,7 @@ impl CompareHost for JunctionCompareVm {
     }
 
     fn choose(&self, side: Pick, id: Option<u32>) {
-        self.shared.choose(side, id, self.binding.scenarios(), |id| Self::open_side(&self.binding, id), Self::summary_of);
+        self.shared.choose(side, id, self.home.scenarios(), |id| Self::open_side(self.home.as_ref(), id), Self::summary_of);
     }
 
     fn summary(&self) -> Summary {
@@ -107,12 +106,13 @@ impl CompareHost for JunctionCompareVm {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::city::binding::CityBinding;
     use crate::city::store::CityStore;
     use crate::junction::model::{Junction, PRIORITY, ROUNDABOUT, SIGNAL};
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{FakePage, MemoryStorage, Page, RecordingAnnouncer, Storage, test_ports_with_time};
     use crate::shared::said::say_now;
-    use crate::shared::scenarios::Action;
+    use crate::shared::scenarios::{Action, ScenarioStore};
     use crate::shared::scoped::ScopedStorage;
 
     struct Rig {
@@ -144,7 +144,7 @@ mod tests {
         let own: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1"));
         let store = CityStore::sample(own.clone());
         let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
-        let binding = CityBinding { store, place: Place::Junction(node) };
+        let binding = CityBinding::junction(store, node);
         for i in 0..scenarios {
             let id = binding.act(Action::Create(format!("Scenario {i}"))).unwrap().unwrap();
             let mut j = binding.junction_editor(Some(id)).unwrap();
@@ -154,8 +154,8 @@ mod tests {
         }
         *page.path.borrow_mut() = format!("/compare.html?junction={node}{query}");
         ports.storage = own.clone();
-        let binding = CityBinding { store: CityStore::sample(own), place: Place::Junction(node) };
-        let vm = JunctionCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), binding.clone());
+        let binding = CityBinding::junction(CityStore::sample(own), node);
+        let vm = JunctionCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(binding.clone()));
         Rig { vm, binding, page, said, storage, ports }
     }
 
@@ -168,15 +168,15 @@ mod tests {
         let own: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1"));
         let store = CityStore::sample(own.clone());
         let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
-        let binding = CityBinding { store, place: Place::Junction(node) };
+        let binding = CityBinding::junction(store, node);
         let id = binding.act(Action::Create("Scenario 0".to_string())).unwrap().unwrap();
         let mut j = binding.junction_editor(Some(id)).unwrap();
         assert!(edit(&mut j));
         binding.keep_junction_in(j.snapshot(), Some(id)).unwrap();
         *page.path.borrow_mut() = format!("/compare.html?junction={node}");
         ports.storage = own.clone();
-        let binding = CityBinding { store: CityStore::sample(own), place: Place::Junction(node) };
-        let vm = JunctionCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), binding.clone());
+        let binding = CityBinding::junction(CityStore::sample(own), node);
+        let vm = JunctionCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), Rc::new(binding.clone()));
         Rig { vm, binding, page, said, storage, ports }
     }
 
@@ -272,7 +272,7 @@ mod tests {
     fn opening_and_choosing_write_nothing() {
         let r = rig(2, "");
         let before = stored(&r.storage);
-        let again = JunctionCompareVm::new(r.ports.clone(), crate::i18n_for(Locale::En), r.binding.clone()).unwrap();
+        let again = JunctionCompareVm::new(r.ports.clone(), crate::i18n_for(Locale::En), Rc::new(r.binding.clone())).unwrap();
         let ids: Vec<u32> = r.binding.scenarios().iter().map(|(id, _)| *id).collect();
         again.choose(Pick::A, Some(ids[1]));
         again.choose(Pick::B, None);
@@ -283,7 +283,7 @@ mod tests {
     fn the_back_link_names_the_junction_and_keeps_view() {
         let r = rig(1, "&view=1");
         let vm = r.vm();
-        let Place::Junction(node) = r.binding.place else { unreachable!() };
+        let node = r.binding.node().unwrap();
         assert!(vm.back_href().contains(&format!("intersection.html?junction={node}")), "{}", vm.back_href());
         assert_eq!(vm.back_key(), "cmp-back-junction");
     }
@@ -293,8 +293,8 @@ mod tests {
         let (ports, ..) = test_ports_with_time();
         let store = CityStore::sample(ports.storage.clone());
         let edge = store.open().view(0).edges[0].uid;
-        let binding = CityBinding { store, place: Place::Street(edge) };
-        assert!(JunctionCompareVm::new(ports, crate::i18n_for(Locale::En), binding).is_none());
+        let binding = CityBinding::street(store, edge);
+        assert!(JunctionCompareVm::new(ports, crate::i18n_for(Locale::En), Rc::new(binding)).is_none());
     }
 
     #[test]

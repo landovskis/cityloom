@@ -85,7 +85,7 @@ impl ClaimsPage for StreetVm {
 mod tests {
     use std::rc::Rc;
 
-    use crate::city::binding::{CityBinding, Place};
+    use crate::city::binding::CityBinding;
     use crate::city::store::CityStore;
     use crate::shared::catalogue::kind_index;
     use crate::shared::claims::{ClaimKey, ClaimKind, ClaimsHost};
@@ -94,6 +94,7 @@ mod tests {
     use crate::shared::scenarios::ScenarioHost;
     use crate::shared::scoped::ScopedStorage;
     use crate::street::vm::StreetVm;
+    use crate::street::vm::home::StreetHome;
 
     struct Rig {
         vm: Rc<StreetVm>,
@@ -107,7 +108,7 @@ mod tests {
         let store = CityStore::sample(ports.storage.clone());
         let edge = store.open().view(0).edges[0].uid;
         let street = store.open().street_editor(edge, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Street(edge) };
+        let binding = CityBinding::street(store, edge);
         Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), Vec::new()), said, time, storage, binding }
     }
 
@@ -266,7 +267,7 @@ mod tests {
         let storage: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root.clone(), "p1").only_to_read());
         let store = CityStore::sample(storage.clone());
         let street = store.open().street_editor(edge, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Street(edge) };
+        let binding = CityBinding::street(store, edge);
         let vm = StreetVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), Vec::new());
         assert_eq!(chosen(&vm), [ClaimKind::Speed], "the claims can be read");
         let before = root.recall("cityloom-edits@p1");
@@ -370,7 +371,7 @@ mod tests {
         assert!(r.vm.create_scenario("Car-free"));
         let id = r.vm.scenario_state().active_now().unwrap();
         // deleted in another tab
-        let Place::Street(edge) = r.binding.place else { unreachable!() };
+        let edge = r.binding.edge().unwrap();
         assert!(r.binding.store.change_street_scenarios(edge, |s, _| s.delete(id)).is_ok());
         r.said.take();
         assert!(!r.vm.drop_claim(key(ClaimKind::Walking)));

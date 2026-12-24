@@ -11,27 +11,28 @@ use leptos::prelude::*;
 use leptos::web_sys::HtmlElement;
 use wasm_bindgen::prelude::*;
 
-use crate::city::binding::{CityBinding, Place};
-use crate::city::store::CityStore;
-use crate::shared::i18n::Resources;
-use crate::shared::platform::browser_ports;
-use crate::shared::ports::Ports;
-use crate::shared::project_id::link_for;
+use crate::shared::i18n::{I18n, Resources};
+use crate::shared::said::Said;
 
 /// What the junction says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// One junction being edited. The page drives it through the components the
 /// module mounts; the script only starts it up and hands it what the shell
-/// chooses (units, region).
+/// chooses (units, region). `lib.rs` opens it (`open_junction`).
 #[wasm_bindgen]
 pub struct Editor(Rc<vm::JunctionVm>, RwSignal<String>);
 
 impl Editor {
-    /// The area of the store the page reads and writes (tests).
+    /// The editor of the junction `vm` edits, its notes on the tab `tab`.
+    pub(crate) fn new(vm: Rc<vm::JunctionVm>, tab: RwSignal<String>) -> Editor {
+        Editor(vm, tab)
+    }
+
+    /// The view-model behind the page (tests).
     #[cfg(test)]
-    pub(crate) fn area(&self) -> crate::shared::area::Area {
-        self.0.area()
+    pub(crate) fn vm(&self) -> Rc<vm::JunctionVm> {
+        self.0.clone()
     }
 }
 
@@ -92,42 +93,10 @@ pub fn mount_page(editor: &Editor) {
     mount("revs", view! { <view::notes::Revisions vm=vm/> }.into_any());
 }
 
-/// The words of the junction page, and of the page of a junction that cannot be drawn: the stored language, or
-/// the browser's, which the document is then told it is in.
-fn page_i18n(ports: &crate::shared::ports::Ports) -> Rc<crate::shared::i18n::I18n> {
-    crate::i18n_browser(ports)
-}
-
-/// Whether the city of the page's project (`project::context`) has junction `node`. Where it has not, the page has
-/// gone to that project's map; where the project is not here, to the list.
-#[wasm_bindgen]
-pub fn enter_junction(node: u32) -> bool {
-    enter_junction_in(browser_ports(), node)
-}
-
-/// `enter_junction` from the page's own ports (root storage).
-pub fn enter_junction_in(ports: Ports, node: u32) -> bool {
-    let Some(ports) = crate::project::context::enter(ports) else { return false };
-    // No junction is numbered 0: the page's script gives 0 for an address with no junction.
-    let here = node != 0 && CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)).open().junction_name(node).is_some();
-    if !here {
-        ports.navigator.replace(&link_for("map.html", &*ports.storage));
-    }
-    here
-}
-
-/// The page of junction `node` when the streets that meet there can no longer be drawn as a junction: it says
-/// so under the junction's name, and keeps the shell every page shares (the settings menu and the sidebars).
-#[wasm_bindgen]
-pub fn mount_bare_shell(node: u32) {
-    // Components create effects as they are built, before any is mounted.
-    let _ = any_spawner::Executor::init_wasm_bindgen();
-    // `open_junction` already watches for the project's removal.
-    let Some(ports) = crate::project::context::enter(browser_ports()) else { return };
-    let project = ports.storage.project();
-    let map = link_for("map.html", &*ports.storage);
-    let i18n = page_i18n(&ports);
-    let name = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)).open().junction_name(node);
+/// What the page of junction `node` shows when the streets that meet there can no longer be drawn as a junction: it
+/// says so under the junction's `name`, with a link to `map`, its project's map. `lib.rs::mount_bare_shell` calls it,
+/// having run `any_spawner::Executor::init_wasm_bindgen()`, and binds the shell every page shares.
+pub fn mount_stuck(i18n: Rc<I18n>, name: Option<Said>, map: String) {
     let doc = leptos::prelude::document();
     let find = |selector: &str| doc.query_selector(selector).ok().flatten();
     // Nothing here can be drawn or changed: the drawing and its tools make way for the message. The page mounts no
@@ -145,47 +114,15 @@ pub fn mount_bare_shell(node: u32) {
     // In the drawing's place, at the top of the column's scroller: under the title, and reachable by scrolling in a
     // short window.
     if let Some(at) = find(".stage-scroll") {
-        let i18n = i18n.clone();
         leptos::mount::mount_to(at.unchecked_into(), move || view! { <view::page::Stuck i18n=i18n map=map/> }).forget();
     }
-    crate::shell::mount(i18n, Rc::new(crate::shell::Bare::in_project(project)), "details-details", crate::shell::NotesAtStart::Closed);
 }
 
-/// The junction editor on one junction of the city of the page's project, which writes what is made back to the
-/// city. Nothing when there is no such junction or it cannot be drawn with the streets as they now are, or when the
-/// project is not here (the page has then gone to the list).
-#[wasm_bindgen]
-pub fn open_junction(node: u32) -> Option<Editor> {
-    open_junction_in(browser_ports(), node)
-}
-
-/// `open_junction` from the page's own ports (root storage).
-pub fn open_junction_in(ports: Ports, node: u32) -> Option<Editor> {
-    let ports = crate::project::context::open_page(ports)?;
-    // The standards profile the street page uses, in force before any junction is read, so both pages agree.
-    crate::standards::store::activate(ports.storage.clone());
-    let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
-    let junction = store.open().junction_editor(node, store.region())?;
-    let place = Place::Junction(node);
-    let i18n = page_i18n(&ports);
-    let vm = vm::JunctionVm::new(ports, i18n, junction, Some(CityBinding { store, place }));
-    vm.watch_sync();
-    Some(Editor(vm, crate::shell::tray::chosen_tab()))
-}
-
-/// The junction comparison page's junction half (`junction/view/compare.rs`), mounted into `#compare-slot`: the
-/// designs of junction `node` of the city of the page's project, side by side and read-only. `ports` are already
-/// scoped to the project (`project::context::peek`); nothing is written. Gives the view-model, for the shell to tell it
-/// the units chosen; none when the junction cannot be opened (not a junction of the city, or not drawable with its
-/// streets as they now are), and nothing is mounted. The
-/// caller (`lib.rs::mount_compare`) runs `any_spawner::Executor::init_wasm_bindgen()` first, as every `mount_*` must.
-/// The project's standards profile is activated first, as the street's comparison does, so both designs are checked
-/// under the figures the project's other pages use.
-pub fn mount_compare_junction(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, node: u32) -> Option<Rc<dyn crate::shared::compare::CompareHost>> {
-    crate::standards::store::activate(ports.storage.clone());
-    let binding =
-        CityBinding { store: CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)), place: Place::Junction(node) };
-    let vm = vm::compare::JunctionCompareVm::new(ports, i18n, binding)?;
+/// The junction comparison page's junction half (`junction/view/compare.rs`), mounted into `#compare-slot`: the two
+/// designs of `vm`, side by side and read-only. Gives the view-model, for the shell to tell it the units chosen; none
+/// where the page has no slot, and nothing is mounted. The caller (`lib.rs::mount_compare`) runs
+/// `any_spawner::Executor::init_wasm_bindgen()` first, as every `mount_*` must.
+pub fn mount_compare_junction(vm: Rc<vm::compare::JunctionCompareVm>) -> Option<Rc<dyn crate::shared::compare::CompareHost>> {
     let slot = leptos::prelude::document().get_element_by_id("compare-slot")?;
     let host: Rc<dyn crate::shared::compare::CompareHost> = vm.clone();
     let slot: HtmlElement = slot.unchecked_into();

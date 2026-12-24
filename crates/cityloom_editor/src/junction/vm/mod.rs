@@ -5,6 +5,7 @@
 pub mod claims;
 pub mod compare;
 pub mod eye;
+pub mod home;
 pub mod keys;
 pub mod text;
 pub mod watch;
@@ -13,10 +14,10 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::city::binding::{CityBinding, Place};
 use crate::junction::model::read_model::JView;
 use crate::junction::model::signal;
 use crate::junction::model::{Junction, Refusal, State, Target};
+use crate::junction::vm::home::JunctionHome;
 use crate::shared::core::{Core, Presents};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::keeper::Keeper;
@@ -39,7 +40,8 @@ pub struct JunctionVm {
     ports: Ports,
     i18n: Rc<I18n>,
     keeper: Option<Rc<Keeper>>,
-    binding: Option<CityBinding>,
+    /// The place of the city the junction is in; none for a junction of no city (a sandbox).
+    home: Option<Rc<dyn JunctionHome>>,
     goal: crate::shared::goals::GoalChoice,
     /// Whether the details show the signal plan, a level of its own under the junction's (nothing chosen).
     plan: ArcRwSignal<bool>,
@@ -82,18 +84,12 @@ enum PatternNote {
 }
 
 impl JunctionVm {
-    /// The area of the store the junction is written back to (tests).
-    #[cfg(test)]
-    pub(crate) fn area(&self) -> crate::shared::area::Area {
-        self.binding.as_ref().expect("a junction of the city").store.area().clone()
-    }
-
-    /// A junction to edit, saying what it says in the language of `i18n`. Bound to a place in the
-    /// city, what is made is written back to it; otherwise it is a sandbox.
-    pub fn new(ports: Ports, i18n: Rc<I18n>, junction: Junction, binding: Option<CityBinding>) -> Rc<JunctionVm> {
-        let today = binding.as_ref().and_then(|b| b.junction_editor_today()).map(|j| Rc::new(j.view()));
+    /// A junction to edit, saying what it says in the language of `i18n`. Given its `home` in the city, what is made
+    /// is written back to it; otherwise it is a sandbox.
+    pub fn new(ports: Ports, i18n: Rc<I18n>, junction: Junction, home: Option<Rc<dyn JunctionHome>>) -> Rc<JunctionVm> {
+        let today = home.as_ref().and_then(|h| h.junction_editor_today()).map(|j| Rc::new(j.view()));
         let vm = Rc::new_cyclic(|me: &std::rc::Weak<JunctionVm>| {
-            let keeper = binding.is_some().then(|| {
+            let keeper = home.is_some().then(|| {
                 let (keep, told) = (me.clone(), me.clone());
                 Keeper::new(
                     ports.scheduler.clone(),
@@ -106,10 +102,10 @@ impl JunctionVm {
                 )
             });
             let goal = crate::shared::goals::GoalChoice::new(ports.storage.clone());
-            let offers_scenarios = binding.as_ref().is_some_and(|b| b.record().is_some());
+            let offers_scenarios = home.as_ref().is_some_and(|h| h.record().is_some());
             let scenarios = ScenarioState::default();
-            if let Some(b) = &binding {
-                scenarios.list(b.scenarios());
+            if let Some(h) = &home {
+                scenarios.list(h.scenarios());
             }
             JunctionVm {
                 kept_design: std::cell::RefCell::new(junction.snapshot()),
@@ -117,7 +113,7 @@ impl JunctionVm {
                 ports,
                 i18n,
                 keeper,
-                binding,
+                home,
                 goal,
                 plan: ArcRwSignal::new(false),
                 passes: Default::default(),
@@ -567,8 +563,8 @@ impl JunctionVm {
     /// A sync changed junctions or streets: the junction is drawn from both, so it is read again, and shown if it
     /// differs (the selection stays if it is still there).
     fn on_synced(&self, changes: &[Change]) {
-        let Some(binding) = &self.binding else { return };
-        if !matches!(binding.place, Place::Junction(_)) {
+        let Some(home) = &self.home else { return };
+        if home.node().is_none() {
             return;
         }
         if !changes.iter().any(|c| matches!(c.id.kind, Kind::Junction | Kind::Street)) {
@@ -595,7 +591,7 @@ impl JunctionVm {
         fresh.select(self.core.read(|j| j.selected));
         // The plan shown stays shown where the junction still has it.
         fresh.view_plan(self.core.read(|j| j.viewing()));
-        let own = binding.record();
+        let own = home.record();
         let replaced = changes.iter().any(|c| Some(&c.id) == own.as_ref() && c.origin == Origin::Replaced);
         let before = self.before();
         *self.kept_design.borrow_mut() = fresh.snapshot();
@@ -610,15 +606,15 @@ impl JunctionVm {
         self.say_parts(std::iter::once(synced).chain(dropped).chain(self.findings_note(&before.findings)).chain(self.kept_note(&before)));
     }
 
-    /// The page's place where it keeps scenarios.
-    fn scenario_binding(&self) -> Option<&CityBinding> {
-        self.binding.as_ref().filter(|_| self.offers_scenarios)
+    /// The junction's home where it keeps scenarios.
+    fn scenario_home(&self) -> Option<&Rc<dyn JunctionHome>> {
+        self.home.as_ref().filter(|_| self.offers_scenarios)
     }
 
     /// Design `id` (None: the baseline) as the city keeps it now, its history begun there (`Junction::begin_history`).
     /// What both a switch and a sync reload show.
     fn open_design(&self, id: Option<u32>) -> Option<Junction> {
-        let mut fresh = self.binding.as_ref()?.junction_editor(id)?;
+        let mut fresh = self.home.as_ref()?.junction_editor(id)?;
         fresh.begin_history();
         Some(fresh)
     }
@@ -632,11 +628,11 @@ impl JunctionVm {
 
     /// Writes the junction as it now is back to its place in the city.
     fn keep_now(&self) -> bool {
-        let Some(binding) = &self.binding else { return true };
+        let Some(home) = &self.home else { return true };
         let state = self.core.read(|j| j.snapshot());
         // the same design, whatever step it is labelled as
         let changed = !crate::junction::model::same_design(&self.kept_design.borrow(), &state);
-        let kept = binding.keep_junction_in(state.clone(), self.scenarios.active_now());
+        let kept = home.keep_junction_in(state.clone(), self.scenarios.active_now());
         if kept.is_ok() {
             *self.kept_design.borrow_mut() = state;
         }
@@ -839,7 +835,7 @@ impl ScenarioHost for JunctionVm {
     }
 
     fn compare_href(&self) -> Option<String> {
-        let Some(Place::Junction(node)) = self.scenario_binding().map(|b| b.place) else { return None };
+        let node = self.scenario_home()?.node()?;
         let b = self.scenarios.active().map(|id| format!("&b={id}")).unwrap_or_default();
         Some(self.link(&format!("compare.html?junction={node}{b}")))
     }
@@ -867,7 +863,7 @@ impl ScenarioHost for JunctionVm {
 
 impl ScenarioPage for JunctionVm {
     fn store(&self) -> Option<&dyn ScenarioStore> {
-        self.scenario_binding().map(|b| b as &dyn ScenarioStore)
+        self.scenario_home().map(|h| h.as_ref() as &dyn ScenarioStore)
     }
 
     fn flush(&self) {
@@ -898,7 +894,7 @@ impl ScenarioPage for JunctionVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::city::binding::Place;
+    use crate::city::binding::CityBinding;
     use crate::city::store::CityStore;
     use crate::shared::ports::{ManualScheduler, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_time};
 
@@ -914,6 +910,69 @@ mod tests {
         Rig { vm: JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), Junction::new(sample), None), said, time, storage }
     }
 
+    /// A home in memory: it holds the junctions given to it to keep, and nothing else.
+    #[derive(Default)]
+    struct FakeHome {
+        kept: std::cell::RefCell<Vec<State>>,
+    }
+
+    impl ScenarioStore for FakeHome {
+        fn scenarios(&self) -> Vec<(u32, String)> {
+            Vec::new()
+        }
+        fn act(&self, _: crate::shared::scenarios::Action) -> Result<Option<u32>, crate::shared::scenarios::ScenarioFailure> {
+            Err(crate::shared::scenarios::ScenarioFailure::NotKept)
+        }
+    }
+
+    impl JunctionHome for FakeHome {
+        fn node(&self) -> Option<u32> {
+            Some(1)
+        }
+        fn junction_editor(&self, _: Option<u32>) -> Option<Junction> {
+            None
+        }
+        fn junction_editor_today(&self) -> Option<Junction> {
+            None
+        }
+        fn keep_junction(&self, state: State) -> bool {
+            self.kept.borrow_mut().push(state);
+            true
+        }
+        fn keep_junction_in(&self, state: State, _: Option<u32>) -> Result<(), crate::shared::scenarios::ScenarioFailure> {
+            self.kept.borrow_mut().push(state);
+            Ok(())
+        }
+        fn claims(&self, _: Option<u32>) -> Option<crate::shared::claims::Choice> {
+            None
+        }
+        fn keep_claims(&self, _: Option<u32>, _: Option<crate::shared::claims::Choice>) -> bool {
+            false
+        }
+        fn record(&self) -> Option<crate::sync::model::Id> {
+            None
+        }
+    }
+
+    #[test]
+    fn an_edit_is_kept_in_the_junction_s_home_and_a_read_only_page_keeps_none() {
+        use crate::shared::scoped::ScopedStorage;
+        for read_only in [false, true] {
+            let (mut ports, _, root, _) = test_ports_with_time();
+            if read_only {
+                let storage: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root, "p1").only_to_read());
+                ports.storage = storage;
+            }
+            let home = Rc::new(FakeHome::default());
+            let vm = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), Junction::new(0), Some(home.clone()));
+            let uid = vm.read(|j| j.current().arms[0].uid);
+            assert_eq!(vm.apply(|j| j.set_corner(uid, 7_000)), !read_only);
+            vm.flush();
+            let kept = if read_only { Vec::new() } else { vec![vm.read(|j| j.snapshot())] };
+            assert_eq!(*home.kept.borrow(), kept, "read only: {read_only}");
+        }
+    }
+
     #[test]
     fn a_junction_changed_by_a_sync_is_reloaded_and_announced() {
         use crate::sync::hub;
@@ -921,7 +980,7 @@ mod tests {
         hub::reset();
         let (r, binding) = city_rig();
         r.vm.watch_sync();
-        let Place::Junction(node) = binding.place else { unreachable!() };
+        let node = binding.node().unwrap();
         let mut j = binding.store.open().junction_editor(node, 0).unwrap();
         let arm = j.current().arms[0].uid;
         assert!(j.set_corner(arm, 7_000));
@@ -1076,8 +1135,8 @@ mod tests {
         let storage: Rc<dyn Storage> = Rc::new(ScopedStorage::new(root.clone(), "p1").only_to_read());
         let store = CityStore::sample(storage.clone());
         let junction = store.open().junction_editor(node, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Junction(node) };
-        let vm = JunctionVm::new(Ports { storage, ..ports }, crate::i18n_for(crate::shared::i18n::Locale::En), junction, Some(binding.clone()));
+        let binding = CityBinding::junction(store, node);
+        let vm = JunctionVm::new(Ports { storage, ..ports }, crate::i18n_for(crate::shared::i18n::Locale::En), junction, Some(Rc::new(binding.clone())));
         assert!(vm.switch_scenario(Some(id)), "looking at a scenario is choosing, which goes on");
         said.take();
         let actions: [(&str, &dyn Fn() -> bool); 3] =
@@ -1114,7 +1173,7 @@ mod tests {
         hub::reset();
         let (r, binding) = city_rig();
         r.vm.watch_sync();
-        let Place::Junction(node) = binding.place else { unreachable!() };
+        let node = binding.node().unwrap();
         let arm = r.vm.edit(|j| j.current().arms[0].uid);
         r.vm.edit(|j| j.select(Target::Arm(arm)));
         r.time.advance(1_000);
@@ -1134,7 +1193,7 @@ mod tests {
         hub::reset();
         let (r, binding) = city_rig();
         r.vm.watch_sync();
-        let Place::Junction(node) = binding.place else { unreachable!() };
+        let node = binding.node().unwrap();
         let city = binding.store.open();
         let edge = city.view(0).edges.iter().find(|e| e.a == node || e.b == node).expect("an arm's street").uid;
         let mut s = city.street_editor(edge, 0).unwrap().snapshot();
@@ -1155,8 +1214,11 @@ mod tests {
         let store = CityStore::sample(ports.storage.clone());
         let node = store.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
         let junction = store.open().junction_editor(node, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Junction(node) };
-        (Rig { vm: JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), junction, Some(binding.clone())), said, time, storage }, binding)
+        let binding = CityBinding::junction(store, node);
+        (
+            Rig { vm: JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), junction, Some(Rc::new(binding.clone()))), said, time, storage },
+            binding,
+        )
     }
 
     /// The first arm's corner radius as the editor holds it, and as the city keeps design `scenario`.
@@ -1215,7 +1277,8 @@ mod tests {
         let protected = r.vm.scenario_state().active_now().unwrap();
         assert!(r.vm.apply(|j| j.set_corner(uid, imported + 1_500)));
         let (ports, _, _, _) = test_ports_with_time();
-        let again = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), binding.junction_editor(None).unwrap(), Some(binding.clone()));
+        let again =
+            JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), binding.junction_editor(None).unwrap(), Some(Rc::new(binding.clone())));
         for vm in [&r.vm, &again] {
             assert!(vm.switch_scenario(Some(raised)));
             assert!(!vm.view_now().can_undo, "nothing was done in it since it was shown");
@@ -1300,7 +1363,7 @@ mod tests {
         hub::reset();
         let (r, binding) = city_rig();
         r.vm.watch_sync();
-        let Place::Junction(node) = binding.place else { unreachable!() };
+        let node = binding.node().unwrap();
         // Another device makes it a signal, puts a crossing on call and walks it in no phase.
         let mut j = binding.store.open().junction_editor(node, 0).unwrap();
         let _ = j.set_control(SIGNAL);
@@ -1322,7 +1385,7 @@ mod tests {
     /// The junction of `city_rig`'s record as another device writes it: a signal, its first crossing put on call.
     fn on_call_record(binding: &CityBinding) -> (u32, State) {
         use crate::junction::model::SIGNAL;
-        let Place::Junction(node) = binding.place else { unreachable!() };
+        let node = binding.node().unwrap();
         let mut j = binding.store.open().junction_editor(node, 0).unwrap();
         let _ = j.set_control(SIGNAL);
         let arm = j.current().arms.iter().find(|a| a.crossing.is_some()).unwrap().uid;
@@ -2145,6 +2208,7 @@ mod tests {
 #[cfg(test)]
 mod read_only_tests {
     use super::*;
+    use crate::city::binding::CityBinding;
     use crate::city::store::CityStore;
     use crate::junction::model::signal::Pattern;
     use crate::junction::model::{SIGNAL, Target};
@@ -2181,8 +2245,8 @@ mod read_only_tests {
         let view: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1").only_to_read());
         let store = CityStore::sample(view.clone());
         let junction = store.open().junction_editor(node, 0).unwrap();
-        let binding = CityBinding { store, place: Place::Junction(node) };
-        let vm = JunctionVm::new(Ports { storage: view, ..ports }, crate::i18n_for(locale), junction, Some(binding));
+        let binding = CityBinding::junction(store, node);
+        let vm = JunctionVm::new(Ports { storage: view, ..ports }, crate::i18n_for(locale), junction, Some(Rc::new(binding)));
         Rig { vm, said, time, storage }
     }
 
