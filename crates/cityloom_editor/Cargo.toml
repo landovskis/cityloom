@@ -28,4 +28,4 @@ leptos = { version = "0.8.23", features = ["ssr"] }
 proc-macro2 = { version = "1.0.107", features = ["span-locations"] }
 # Tests write the report through the PDF writer; a dev-dependency stays out of the editor's own build (`cargo tree -e normal`).
 cityloom_report_pdf = { path = "../cityloom_report_pdf" }
-lopdf = "0.47.0"
+lopdf = "0.48.0"

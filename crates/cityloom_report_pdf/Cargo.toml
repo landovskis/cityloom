@@ -16,4 +16,4 @@ krilla = { version = "0.8.2", default-features = false, features = ["simple-text
 wasm-bindgen = "0.2.129"
 
 [dev-dependencies]
-lopdf = "0.47.0"
+lopdf = "0.48.0"
