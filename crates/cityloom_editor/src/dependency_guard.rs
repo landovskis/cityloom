@@ -5,6 +5,10 @@
 //! nothing uses, so the table says neither less nor more than the code does. `shared` uses no slice, whatever the table
 //! says; `lib.rs`, the composition root, may use any; a folder of `src/` that is neither in `SLICES` nor `shared` fails.
 //!
+//! `ORDER` ranks the slices, lowest first, as the crates they are to become, which cannot use one above them; `shared`
+//! is below all. `PENDING` lists the uses of a higher slice still to be reversed, whatever `ALLOWED` says of them: one it
+//! does not list fails, and so does an entry nothing matches, so the list only shrinks with the code.
+//!
 //! The layer rules: in the slices of `layout_guard::LAYERED`, the model uses neither the view-model nor the view of its
 //! slice, and the view-model does not use the view; neither takes the slice whole (`use crate::junction`, its glob), which
 //! would open them. The library rules, in every slice: the model names neither Leptos nor the browser's crates, whether in
@@ -69,6 +73,69 @@ const SLICES: &[&str] = &[
     "street",
     "sync",
     "timeline",
+];
+
+/// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`.
+const ORDER: &[&str] = &[
+    "sync",
+    "standards",
+    "shell",
+    "street",
+    "junction",
+    "city",
+    "restriction",
+    "presentation",
+    "timeline",
+    "place",
+    "project",
+    "archive",
+    "share",
+    "account",
+    "map",
+];
+
+/// Each upward use still allowed: the file and the path prefix, component by component, of what it uses.
+const PENDING: &[(&str, &str)] = &[
+    ("city/projection.rs", "place::Bounds"),
+    ("city/store.rs", "place::area"),
+    ("city/store.rs", "project::context"),
+    ("junction/mod.rs", "city::binding"),
+    ("junction/mod.rs", "city::store"),
+    ("junction/mod.rs", "project::context"),
+    ("junction/vm/compare.rs", "city::binding"),
+    ("junction/vm/mod.rs", "city::binding"),
+    ("place/mod.rs", "project::context"),
+    ("place/mod.rs", "project::getting"),
+    ("place/mod.rs", "project::store"),
+    ("shell/view.rs", "archive::vm"),
+    ("shell/vm.rs", "city::store"),
+    ("shell/vm.rs", "project::context"),
+    ("shell/vm.rs", "project::copies"),
+    ("street/mod.rs", "city::binding"),
+    ("street/mod.rs", "city::store"),
+    ("street/mod.rs", "project::context"),
+    ("street/view/notes.rs", "restriction::model"),
+    ("street/view/page.rs", "city::model"),
+    ("street/vm/compare.rs", "city::binding"),
+    ("street/vm/compare.rs", "restriction::model"),
+    ("street/vm/impact.rs", "restriction::model"),
+    ("street/vm/mod.rs", "city::binding"),
+    ("street/vm/mod.rs", "city::projection"),
+    ("street/vm/mod.rs", "restriction::model"),
+    ("street/vm/mod.rs", "restriction::store"),
+    ("street/vm/watch.rs", "restriction::model"),
+    ("sync/local.rs", "city::edits"),
+    ("sync/local.rs", "city::store"),
+    ("sync/local.rs", "place::area"),
+    ("sync/local.rs", "presentation::store"),
+    ("sync/local.rs", "project::migrate"),
+    ("sync/local.rs", "project::model"),
+    ("sync/local.rs", "project::store"),
+    ("sync/local.rs", "restriction::store"),
+    ("sync/local.rs", "standards::per_project"),
+    ("sync/local.rs", "timeline::store"),
+    ("sync/vm.rs", "city::edits"),
+    ("sync/vm.rs", "restriction::store"),
 ];
 
 /// Any slice of `SLICES`, as an entry's `by` or as the first component of its `uses`.
@@ -289,6 +356,18 @@ impl Reading {
 /// Every use of another slice by production code, sorted, each once.
 fn uses(sources: &Sources) -> Vec<Use> {
     sorted(readings(sources).iter().filter_map(use_of_another))
+}
+
+/// The uses of `uses` whose slice ranks above the file's in `ORDER`. A file in no ranked folder, as `shared`'s are, is
+/// below every slice.
+fn upward(sources: &Sources) -> Vec<Use> {
+    let rank = |slice: &str| ORDER.iter().position(|ranked| *ranked == slice);
+    let mut found = uses(sources);
+    found.retain(|u| {
+        let own = folder(&u.file).and_then(rank);
+        u.path.split("::").next().and_then(rank).is_some_and(|used| own.is_none_or(|own| used > own))
+    });
+    found
 }
 
 /// Every path production code holds.
@@ -1579,6 +1658,55 @@ mod tests {
             "EXCEPTIONS: no reason for what [\"map\", \"street\"] may use: [\"js_sys\"]",
         ];
         assert_eq!(faulty(&breaks, &unsound), expected);
+    }
+
+    #[test]
+    fn the_order_names_every_slice_once() {
+        let mut order = ORDER.to_vec();
+        order.sort_unstable();
+        assert_eq!(order, SLICES);
+    }
+
+    #[test]
+    fn an_upward_use_is_found() {
+        let sources = Sources::from([
+            ("lib.rs".into(), "mod sync; mod city;".into()),
+            ("sync/mod.rs".into(), "use crate::city::store::CityStore;".into()),
+            ("city/mod.rs".into(), "use crate::sync::model::Kind;".into()),
+        ]);
+        let found: Vec<_> = upward(&sources).into_iter().map(|u| (u.file, u.path)).collect();
+        assert_eq!(found, [("sync/mod.rs".to_string(), "city::store::CityStore".to_string())]);
+    }
+
+    #[test]
+    fn what_shared_uses_of_a_slice_is_upward_and_what_a_slice_uses_of_shared_is_not() {
+        let sources = tree(&[
+            ("lib.rs", "mod shared; mod sync; fn f() { crate::map::open(); }"),
+            ("shared/mod.rs", "use crate::sync::model::Kind;"),
+            ("sync/mod.rs", "use crate::shared::units::Units;"),
+        ]);
+        assert_eq!(upward(&sources), [used("shared/mod.rs", 1, "sync::model::Kind")]);
+    }
+
+    #[test]
+    fn no_upward_use_is_left_out_of_pending() {
+        let found = upward(&sources(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src")));
+        let matches = |(file, prefix): &(&str, &str), u: &Use| {
+            let mut path = u.path.split("::");
+            u.file == *file && prefix.split("::").all(|p| path.next() == Some(p))
+        };
+        let left_out: Vec<String> = found
+            .iter()
+            .filter(|u| !PENDING.iter().any(|entry| matches(entry, u)))
+            .map(|u| format!("src/{}:{}: uses {}, which is above it and not in PENDING", u.file, u.line, u.path))
+            .collect();
+        assert!(left_out.is_empty(), "{}", left_out.join("\n"));
+        let idle: Vec<String> = PENDING
+            .iter()
+            .filter(|entry| !found.iter().any(|u| matches(entry, u)))
+            .map(|(file, prefix)| format!("PENDING: nothing above {file} is used there with {prefix}"))
+            .collect();
+        assert!(idle.is_empty(), "{}", idle.join("\n"));
     }
 
     #[test]
