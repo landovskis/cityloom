@@ -10,9 +10,9 @@ use crate::shared::offline::BrowserOffline;
 #[cfg(target_arch = "wasm32")]
 use crate::shared::photo_plan;
 use crate::shared::ports::{
-    Account, AccountError, Announcer, Answer, ArchiveFiles, Downloads, Fetched, Fetcher, Me, Navigator, Page, PdfWriter, Photo, PhotoError, PhotoPicker,
-    PhotoStore, Picked, Ports, ProviderInfo, Scheduler, Screen, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage, WorkAnswer, WorkAsk, WorkError,
-    WorkPage, WorkPushed, WorkPut, WorkSync,
+    Account, AccountError, Announcer, Answer, ArchiveFiles, AreaAnswer, AreaApi, AreaFailure, Downloads, Fetched, Fetcher, Me, Navigator, Page, PdfWriter,
+    Photo, PhotoError, PhotoPicker, PhotoStore, Picked, Ports, ProviderInfo, Scheduler, Screen, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage,
+    WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut, WorkSync,
 };
 use crate::shared::{live, store};
 
@@ -568,6 +568,47 @@ impl ShareApi for BrowserShare {
     }
 }
 
+struct BrowserAreas;
+
+/// `POST api/area`, relative to the page. No answer at all (the network) is status 0.
+#[cfg(target_arch = "wasm32")]
+async fn area_api(json: &str) -> Result<crate::shared::ports::AreaStreets, AreaFailure> {
+    use crate::shared::ports::{area_answer, area_failure};
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_futures::JsFuture;
+    let init = web_sys::RequestInit::new();
+    init.set_method("POST");
+    let headers = web_sys::Headers::new().map_err(|_| AreaFailure::Unavailable)?;
+    headers.set("content-type", "application/json").map_err(|_| AreaFailure::Unavailable)?;
+    init.set_headers(&headers);
+    init.set_body(&wasm_bindgen::JsValue::from_str(json));
+    let request = web_sys::Request::new_with_str_and_init("api/area", &init).map_err(|_| AreaFailure::Unavailable)?;
+    let window = web_sys::window().ok_or(AreaFailure::Unavailable)?;
+    // A fetch that rejects never had an answer: the network, not the server.
+    let response: web_sys::Response =
+        JsFuture::from(window.fetch_with_request(&request)).await.map_err(|_| area_failure(0, ""))?.dyn_into().map_err(|_| AreaFailure::Unavailable)?;
+    let checksum = response.headers().get("area-checksum").ok().flatten();
+    let body = match response.array_buffer() {
+        Ok(promise) => JsFuture::from(promise).await.ok().map(|buffer| js_sys::Uint8Array::new(&buffer).to_vec()),
+        Err(_) => None,
+    };
+    area_answer(response.status(), checksum, body)
+}
+
+impl AreaApi for BrowserAreas {
+    #[cfg(target_arch = "wasm32")]
+    fn find(&self, lat: f64, lon: f64, data: &str, done: AreaAnswer) {
+        let json = crate::shared::ports::area_body(lat, lon, data);
+        wasm_bindgen_futures::spawn_local(async move { done(area_api(&json).await) });
+    }
+
+    /// Natively there is no network.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn find(&self, _lat: f64, _lon: f64, _data: &str, done: AreaAnswer) {
+        done(Err(AreaFailure::Network));
+    }
+}
+
 struct BrowserPage;
 
 impl Page for BrowserPage {
@@ -1061,6 +1102,7 @@ pub fn browser_ports() -> Ports {
         photos: Rc::new(BrowserPhotos),
         photo_picker: Rc::new(BrowserPicker),
         offline: Rc::new(BrowserOffline::default()),
+        areas: Rc::new(BrowserAreas),
     }
 }
 

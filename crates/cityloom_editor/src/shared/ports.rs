@@ -522,6 +522,118 @@ impl ShareApi for FakeShare {
     }
 }
 
+/// The streets of a place, as the server imports them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AreaStreets {
+    /// A `cityloom_model::NetworkTile` as JSON.
+    pub tile: Vec<u8>,
+    /// The `Area-Checksum` header: the date of the data and the version of the importer (`2026-12-22+i15`).
+    pub checksum: String,
+}
+
+/// Why the streets of a place could not be had. The place slice says each in words.
+#[derive(Clone, Debug, PartialEq)]
+pub enum AreaFailure {
+    NotCovered,
+    /// The data of the date asked for is no longer kept; `current` is the date that is.
+    DataGone {
+        current: String,
+    },
+    NoRoads,
+    /// The server is making as many areas as it may.
+    Busy,
+    /// Too many requests from this address (the rate limit).
+    TooMany,
+    Timeout,
+    /// The server cannot help now, or its answer cannot be read.
+    Unavailable,
+    /// No answer at all: the network is down, or the request never left.
+    Network,
+}
+
+/// What an HTTP status and the body's `error` mean for a request of streets. Status 0 is no answer.
+pub fn area_failure(status: u16, body: &str) -> AreaFailure {
+    if status == 0 {
+        return AreaFailure::Network;
+    }
+    let body: serde_json::Value = serde_json::from_str(body).unwrap_or_default();
+    match body["error"].as_str() {
+        Some("not-covered") => AreaFailure::NotCovered,
+        Some("data-gone") => match body["current"].as_str() {
+            Some(current) if !current.is_empty() => AreaFailure::DataGone { current: current.to_string() },
+            _ => AreaFailure::Unavailable,
+        },
+        Some("no-roads") => AreaFailure::NoRoads,
+        Some("busy") => AreaFailure::Busy,
+        Some("too-many") => AreaFailure::TooMany,
+        Some("timeout") => AreaFailure::Timeout,
+        _ => AreaFailure::Unavailable,
+    }
+}
+
+/// The server's answer to a request of streets: its status, its `Area-Checksum` header and its body. Streets with no
+/// checksum could not be told from those of another date or importer, so they are not taken. A body of `None` could not
+/// be read: of streets, the download was cut short.
+pub fn area_answer(status: u16, checksum: Option<String>, body: Option<Vec<u8>>) -> Result<AreaStreets, AreaFailure> {
+    if !(200..300).contains(&status) {
+        return Err(area_failure(status, &String::from_utf8_lossy(&body.unwrap_or_default())));
+    }
+    let body = body.ok_or(AreaFailure::Network)?;
+    let checksum = checksum.filter(|c| !c.is_empty()).ok_or(AreaFailure::Unavailable)?;
+    Ok(AreaStreets { tile: body, checksum })
+}
+
+/// The body of `POST /api/area`, which takes these fields and no other.
+pub fn area_body(lat: f64, lon: f64, data: &str) -> String {
+    serde_json::json!({ "lat": lat, "lon": lon, "data": data }).to_string()
+}
+
+/// What a request of streets answers with, once.
+pub type AreaAnswer = Box<dyn FnOnce(Result<AreaStreets, AreaFailure>)>;
+
+/// The server's streets of a place (`/api/area`). Each answer arrives later, once, to `done`.
+pub trait AreaApi {
+    /// The streets around a position, read from the OpenStreetMap data of the date `data` (`YYYY-MM-DD`).
+    fn find(&self, lat: f64, lon: f64, data: &str, done: AreaAnswer);
+}
+
+/// A request a `FakeAreas` keeps: the position, the date and what is told the answer.
+type AreaRequest = (String, String, AreaAnswer);
+
+/// An area server that keeps what it was asked until a test answers.
+#[derive(Default)]
+pub struct FakeAreas {
+    asked: RefCell<Vec<AreaRequest>>,
+}
+
+impl FakeAreas {
+    /// The position (`48.4489,-68.5240`) and date of each call not yet answered, oldest first.
+    pub fn calls(&self) -> Vec<(String, String)> {
+        self.asked.borrow().iter().map(|(at, data, _)| (at.clone(), data.clone())).collect()
+    }
+
+    /// Answers the oldest pending call; false if there is none.
+    pub fn answer(&self, result: Result<AreaStreets, AreaFailure>) -> bool {
+        let first = {
+            let mut asked = self.asked.borrow_mut();
+            if asked.is_empty() { None } else { Some(asked.remove(0)) }
+        };
+        match first {
+            Some((_, _, done)) => {
+                done(result);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
+impl AreaApi for FakeAreas {
+    fn find(&self, lat: f64, lon: f64, data: &str, done: AreaAnswer) {
+        self.asked.borrow_mut().push((format!("{lat:.4},{lon:.4}"), data.to_string(), done));
+    }
+}
+
 /// Whether the text after `#` is one the account's sign-in puts there; any other fragment is the page's own (an
 /// anchor) and is neither read nor removed.
 pub fn is_account_fragment(fragment: &str) -> bool {
@@ -907,6 +1019,7 @@ pub struct Ports {
     pub photos: Rc<dyn PhotoStore>,
     pub photo_picker: Rc<dyn PhotoPicker>,
     pub offline: Rc<dyn Offline>,
+    pub areas: Rc<dyn AreaApi>,
 }
 
 /// An offline worker that keeps what a test has it keep. A keep waits for `answer_keep`.
@@ -1746,6 +1859,7 @@ pub fn test_ports_with_time() -> (Ports, Rc<RecordingAnnouncer>, Rc<MemoryStorag
             photos: Rc::new(MemoryPhotos::default()),
             photo_picker: Rc::new(FakePicker::default()),
             offline: Rc::new(FakeOffline::default()),
+            areas: Rc::new(FakeAreas::default()),
         },
         announcer,
         storage,
@@ -1774,6 +1888,7 @@ pub struct TestPorts {
     pub share: Rc<FakeShare>,
     pub photos: Rc<MemoryPhotos>,
     pub picker: Rc<FakePicker>,
+    pub areas: Rc<FakeAreas>,
     pub scheduler: Rc<ManualScheduler>,
     pub screen: Rc<FakeScreen>,
     pub offline: Rc<FakeOffline>,
@@ -1798,9 +1913,11 @@ pub fn test_ports_full() -> TestPorts {
     ports.photo_picker = picker.clone();
     let screen = Rc::new(FakeScreen::default());
     ports.screen = screen.clone();
+    let areas = Rc::new(FakeAreas::default());
+    ports.areas = areas.clone();
     let offline = Rc::new(FakeOffline::default());
     ports.offline = offline.clone();
-    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, scheduler, screen, offline }
+    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, areas, scheduler, screen, offline }
 }
 
 /// The same, with the PDF writer and the downloads too.
@@ -2169,6 +2286,59 @@ mod map_tests {
             assert_eq!(work_error(unavailable, ""), WorkError::Unavailable, "{unavailable}");
         }
         assert_eq!(work_error(400, ""), WorkError::Refused);
+    }
+
+    #[test]
+    fn the_error_code_of_an_area_answer_says_what_went_wrong() {
+        let said = |status, code: &str| area_failure(status, &format!(r#"{{"error":"{code}"}}"#));
+        assert_eq!(said(404, "not-covered"), AreaFailure::NotCovered);
+        assert_eq!(area_failure(410, r#"{"error":"data-gone","current":"2026-12-22"}"#), AreaFailure::DataGone { current: "2026-12-22".into() });
+        assert_eq!(said(422, "no-roads"), AreaFailure::NoRoads);
+        assert_eq!(said(429, "too-many"), AreaFailure::TooMany);
+        assert_eq!(said(503, "busy"), AreaFailure::Busy);
+        assert_eq!(said(503, "unavailable"), AreaFailure::Unavailable);
+        assert_eq!(said(504, "timeout"), AreaFailure::Timeout);
+        assert_eq!(said(400, "bad-request"), AreaFailure::Unavailable);
+        assert_eq!(area_failure(0, ""), AreaFailure::Network);
+        // no code, or a date that is gone with none to use instead
+        assert_eq!(area_failure(502, "<html>"), AreaFailure::Unavailable);
+        assert_eq!(said(410, "data-gone"), AreaFailure::Unavailable);
+        assert_eq!(area_failure(410, r#"{"error":"data-gone","current":""}"#), AreaFailure::Unavailable);
+    }
+
+    #[test]
+    fn an_area_answer_is_streets_only_with_its_checksum() {
+        let streets = AreaStreets { tile: b"{}".to_vec(), checksum: "2026-12-22+i15".into() };
+        assert_eq!(area_answer(200, Some("2026-12-22+i15".into()), Some(b"{}".to_vec())), Ok(streets));
+        assert_eq!(area_answer(200, None, Some(b"{}".to_vec())), Err(AreaFailure::Unavailable));
+        assert_eq!(area_answer(200, Some(String::new()), Some(b"{}".to_vec())), Err(AreaFailure::Unavailable));
+        assert_eq!(area_answer(404, None, Some(br#"{"error":"not-covered"}"#.to_vec())), Err(AreaFailure::NotCovered));
+    }
+
+    #[test]
+    fn a_body_that_could_not_be_read_is_the_network_for_streets_and_the_status_for_a_refusal() {
+        // a download cut short
+        assert_eq!(area_answer(200, Some("2026-12-22+i15".into()), None), Err(AreaFailure::Network));
+        assert_eq!(area_answer(503, None, None), Err(AreaFailure::Unavailable));
+    }
+
+    #[test]
+    fn an_area_is_asked_for_by_position_and_date_and_nothing_else() {
+        let body: serde_json::Value = serde_json::from_str(&area_body(48.4489, -68.524, "2026-04-23")).unwrap();
+        assert_eq!(body, serde_json::json!({"lat": 48.4489, "lon": -68.524, "data": "2026-04-23"}));
+    }
+
+    #[test]
+    fn a_fake_area_server_answers_each_call_when_the_test_says() {
+        let fake = Rc::new(FakeAreas::default());
+        assert!(!fake.answer(Err(AreaFailure::Network)), "nothing asked");
+        let got = Rc::new(RefCell::new(Vec::new()));
+        let g = got.clone();
+        fake.find(48.4489, -68.524, "2026-04-23", Box::new(move |r| g.borrow_mut().push(r)));
+        assert_eq!(fake.calls(), [("48.4489,-68.5240".to_string(), "2026-04-23".to_string())]);
+        assert!(fake.answer(Err(AreaFailure::Busy)));
+        assert_eq!(*got.borrow(), [Err(AreaFailure::Busy)]);
+        assert!(fake.calls().is_empty());
     }
 
     #[test]

@@ -492,13 +492,14 @@
     },
     {
       "id": "projects.list",
-      "en": "The home page lists the person's projects; a project is made in a metropolitan area and opens on its map",
-      "fr-CA": "La page d’accueil liste les projets de la personne; un projet se crée dans une région métropolitaine et s’ouvre sur sa carte",
+      "en": "The home page lists the person's projects; a project is made in a town or city and opens on its map",
+      "fr-CA": "La page d’accueil liste les projets de la personne; un projet se crée dans une ville ou un village et s’ouvre sur sa carte",
       "pages": ["index.html"],
       "owner": "crates/cityloom_editor/src/project",
       "code": [
         "crates/cityloom_editor/src/project/*.rs",
-        "crates/cityloom_editor/src/shared/project_id.rs"
+        "crates/cityloom_editor/src/shared/project_id.rs",
+        "crates/cityloom_ui/src/combobox.rs"
       ],
       "specs": ["home", "projects"]
     },

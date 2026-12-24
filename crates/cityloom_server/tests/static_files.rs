@@ -514,3 +514,54 @@ async fn sw_js_is_served_unversioned() {
     let (status, _, body) = get(&router, "/sw.js?build=x", None).await;
     assert_eq!((status, body), (StatusCode::OK, std::fs::read(web.join("sw.js")).unwrap().into()));
 }
+
+// ---- the list of places ----
+
+const PLACES: &str = r#"{"data":"2026-04-23","places":[{"name":"Rimouski","kind":"city","lat":48.45,"lon":-68.52}]}"#;
+
+/// The server with no account side, on a site that has a `data/places.json` of its own, and with or without a
+/// places folder.
+fn places_site(with_folder: bool) -> (tempfile::TempDir, Router) {
+    let dir = tempfile::tempdir().unwrap();
+    let (web, places) = (dir.path().join("web"), dir.path().join("places"));
+    std::fs::create_dir_all(web.join("data")).unwrap();
+    std::fs::write(web.join("data/places.json"), "the site's").unwrap();
+    std::fs::create_dir_all(places.join("cuts")).unwrap();
+    std::fs::write(places.join("places.json"), PLACES).unwrap();
+    std::fs::write(places.join("cuts/48.4500,-68.5200.osm.gz"), "cut").unwrap();
+    let vars = [
+        ("WEB_ROOT", web.display().to_string()),
+        ("CACHE_CONTROL", "no-cache".to_string()),
+        ("CITYLOOM_PLACES", if with_folder { places.display().to_string() } else { String::new() }),
+    ];
+    let config = cityloom_server::config::Config::from_lookup(&|k| vars.iter().find(|(name, _)| *name == k).map(|(_, v)| v.clone())).unwrap();
+    (dir, cityloom_server::app::router(&config, None))
+}
+
+#[tokio::test]
+async fn the_list_of_places_is_served_from_the_places_folder() {
+    let (_d, router) = places_site(true);
+    let (status, headers, body) = get(&router, "/data/places.json", None).await;
+    assert_eq!((status, body), (StatusCode::OK, PLACES.as_bytes().to_vec()));
+    assert_eq!(headers[header::CONTENT_TYPE], "application/json; charset=utf-8");
+    assert_eq!(headers[header::CACHE_CONTROL], "no-cache");
+    let etag = headers[header::ETAG].to_str().unwrap();
+    assert_eq!(get_with(&router, "/data/places.json", &[("if-none-match", etag)]).await.0, StatusCode::NOT_MODIFIED);
+    let (status, headers, body) = get_with(&router, "/data/places.json", &[("accept-encoding", "gzip")]).await;
+    assert_eq!((status, headers[header::CONTENT_ENCODING].to_str().unwrap()), (StatusCode::OK, "gzip"));
+    assert!(body.starts_with(&[0x1f, 0x8b]));
+}
+
+#[tokio::test]
+async fn nothing_else_of_the_places_folder_is_served() {
+    let (_d, router) = places_site(true);
+    for path in ["/data/cuts/48.4500,-68.5200.osm.gz", "/data/places/places.json", "/places/places.json"] {
+        assert_eq!(get(&router, path, None).await.0, StatusCode::NOT_FOUND, "{path}");
+    }
+}
+
+#[tokio::test]
+async fn without_a_places_folder_the_list_is_a_404() {
+    let (_d, router) = places_site(false);
+    assert_eq!(get(&router, "/data/places.json", None).await.0, StatusCode::NOT_FOUND);
+}

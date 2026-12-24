@@ -202,7 +202,7 @@ spécifications.
 | [`city.edits`](#cityedits)                                | Les modifications d’une rue ou d’une jonction sont conservées dans le navigateur sous ses identifiants OpenStreetMap, et survivent au rechargement                                                             |        160 |               10 |
 | [`data.importer`](#dataimporter)                          | Les routes d’OpenStreetMap deviennent le réseau de rues que lit l’éditeur                                                                                                                                      |        114 |                0 |
 | [`data.archive`](#dataarchive)                            | Le réseau est découpé en tuiles et regroupé dans l’archive de la ville, que le serveur sert                                                                                                                    |         50 |                3 |
-| [`projects.list`](#projectslist)                          | La page d’accueil liste les projets de la personne; un projet se crée dans une région métropolitaine et s’ouvre sur sa carte                                                                                   |        139 |               17 |
+| [`projects.list`](#projectslist)                          | La page d’accueil liste les projets de la personne; un projet se crée dans une ville ou un village et s’ouvre sur sa carte                                                                                     |        139 |               17 |
 | [`projects.timeline`](#projectstimeline)                  | Les jalons d’un projet conservent son travail à un moment donné, et se comparent au travail actuel                                                                                                             |         43 |                7 |
 | [`projects.design-archive`](#projectsdesign-archive)      | L’aménagement d’un projet s’exporte en un seul fichier et s’importe sur un autre appareil                                                                                                                      |         29 |                4 |
 | [`projects.share`](#projectsshare)                        | Un projet se partage par un lien qui l’ouvre en lecture seule, et un aménagement partagé se copie dans ses propres projets                                                                                     |         60 |                9 |
@@ -779,7 +779,7 @@ Le réseau est découpé en tuiles et regroupé dans l’archive de la ville, qu
 
 ### `projects.list`
 
-La page d’accueil liste les projets de la personne; un projet se crée dans une région métropolitaine et s’ouvre sur sa carte.
+La page d’accueil liste les projets de la personne; un projet se crée dans une ville ou un village et s’ouvre sur sa carte.
 
 - Tests Rust : 139 (modèle 22, composant 117)
 - Tests Playwright : 17 (niveau de l’interface)

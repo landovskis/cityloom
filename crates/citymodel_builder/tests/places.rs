@@ -173,10 +173,43 @@ fn the_list_names_the_nearest_larger_town() {
     let got = make(dir.path(), &roads, &settlements, &[]);
     assert_eq!(near(&got), [("Autre", Some("Cité")), ("Bourg", Some("Cité")), ("Cité", None), ("Hameau", Some("Bourg")), ("Village", Some("Autre"))]);
     assert_eq!(got.data, DATE);
-    assert_eq!(got.places[1], Place { name: "Bourg".into(), kind: "town".into(), lat: 48.45, lon: -68.5, near: Some("Cité".into()), city: None });
+    assert_eq!(
+        got.places[1],
+        Place { name: "Bourg".into(), kind: "town".into(), lat: 48.45, lon: -68.5, near: Some("Cité".into()), city: None, names: Vec::new() }
+    );
     let written: Value = serde_json::from_slice(&fs::read(dir.path().join("places.json")).unwrap()).unwrap();
     assert_eq!(written["data"], DATE);
     assert_eq!(written["places"][2], serde_json::json!({"name": "Cité", "kind": "city", "lat": 48.45, "lon": -68.6}), "what is not is left out");
+}
+
+#[test]
+fn a_places_other_names_are_listed_french_and_english_first_each_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let roads = street(1, 48.45, -68.5) + &street(2, 48.45, -68.4);
+    let settlements = node(
+        100,
+        48.45,
+        -68.5,
+        &[
+            ("name", "ᑰᑦᔪᐊᖅ"),
+            ("place", "village"),
+            // OpenStreetMap separates several by `;`
+            ("alt_name", "ᑰᔾᔪᐊᖅ; Fort Chimo ;;ᑰᑦᔪᐊᖅ"),
+            ("alt_name:fr", "Fort-Chimo"),
+            ("alt_name:en", "Fort Chimo"),
+            ("name:en", "Kuujjuaq"),
+            ("name:fr", "Kuujjuaq"),
+            // not among the names a place is looked for by
+            ("name:de", "Kuudschuak"),
+            ("old_name", "Fort Good Hope"),
+        ],
+    ) + &node(101, 48.45, -68.4, &[("name", "Bourg"), ("name:fr", "Bourg"), ("alt_name", " "), ("place", "town")]);
+    let got = make(dir.path(), &roads, &settlements, &[]);
+    let names: Vec<(&str, Vec<&str>)> = got.places.iter().map(|p| (p.name.as_str(), p.names.iter().map(String::as_str).collect())).collect();
+    assert_eq!(names, [("Bourg", vec![]), ("ᑰᑦᔪᐊᖅ", vec!["Kuujjuaq", "ᑰᔾᔪᐊᖅ", "Fort Chimo", "Fort-Chimo"])]);
+    let written: Value = serde_json::from_slice(&fs::read(dir.path().join("places.json")).unwrap()).unwrap();
+    assert!(written["places"][0].get("names").is_none(), "no other name, no field: {written}");
+    assert_eq!(written["places"][1]["names"], serde_json::json!(["Kuujjuaq", "ᑰᔾᔪᐊᖅ", "Fort Chimo", "Fort-Chimo"]));
 }
 
 #[test]
@@ -230,6 +263,33 @@ fn a_place_with_only_unnamed_streets_is_not_listed() {
     let got = make(dir.path(), &roads, &settlements, &[]);
     assert_eq!(near(&got), [("Ville", None)]);
     assert_eq!(cuts(dir.path()), ["48.4500,-68.5200.osm.gz"]);
+}
+
+#[test]
+fn a_place_is_listed_only_when_a_named_street_crosses_its_own_box() {
+    let dir = tempfile::tempdir().unwrap();
+    let at = Position::of(48.45, -68.52).unwrap();
+    // a named street between two points, each in metres east and north of a place
+    let between = |id: i64, place: Position, [x0, y0]: [f64; 2], [x1, y1]: [f64; 2]| {
+        let box_1km = place.frame(1000.0);
+        let lon = |x: f64| (box_1km.west + box_1km.east) / 2.0 + x / 2000.0 * (box_1km.east - box_1km.west);
+        let lat = |y: f64| (box_1km.south + box_1km.north) / 2.0 + y / 2000.0 * (box_1km.north - box_1km.south);
+        node(id * 10, lat(y0), lon(x0), &[])
+            + &node(id * 10 + 1, lat(y1), lon(x1), &[])
+            + &way(id, &[id * 10, id * 10 + 1], &[("highway", "residential"), ("name", "Rue A")])
+    };
+    let [beside, crossed, passed] = [at, Position::of(48.55, -68.52).unwrap(), Position::of(48.65, -68.52).unwrap()];
+    // within the cut's margin, outside the area
+    let roads = between(1, beside, [600.0, -100.0], [600.0, 100.0])
+        // both ends outside the area, the line across it
+        + &between(2, crossed, [-600.0, 0.0], [600.0, 0.0])
+        // the line goes by a corner of the area, though its own box covers it
+        + &between(3, passed, [850.0, 0.0], [0.0, 850.0]);
+    let settlements =
+        place(100, "A cote", "village", 48.45, -68.52) + &place(101, "Traverse", "village", 48.55, -68.52) + &place(102, "Coin", "village", 48.65, -68.52);
+    let got = make(dir.path(), &roads, &settlements, &[]);
+    assert_eq!(near(&got), [("Traverse", None)]);
+    assert_eq!(cuts(dir.path()), ["48.5500,-68.5200.osm.gz"]);
 }
 
 #[test]

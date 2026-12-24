@@ -123,6 +123,16 @@ fn a_map_page_with_nothing_to_show_says_why() {
 }
 
 #[test]
+fn the_note_of_a_map_with_a_known_reason_shows_it_and_is_not_announced_again() {
+    let (ports, ..) = test_ports();
+    let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
+    vm.set_why_no_roads(Some(crate::shared::said::Said::new("place-area-busy")));
+    let h = map_html(|| view! { <map_ui::MapView vm=vm.clone()/> });
+    assert!(h.contains("Many towns are being fetched right now.") && !h.contains("could not be loaded"), "{h}");
+    assert!(!h.contains("role=\"status\"") && !h.contains("hidden"), "{h}");
+}
+
+#[test]
 fn a_map_page_whose_area_s_roads_were_not_had_names_the_area() {
     let (ports, _, _) = test_ports(); // the default area, whose roads are not kept
     let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
