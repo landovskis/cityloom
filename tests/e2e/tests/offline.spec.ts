@@ -8,7 +8,17 @@ import { fileURLToPath } from "node:url";
 import type { BrowserContext, Page, Request, Response } from "@playwright/test";
 
 import { expect, FIRST_PROJECT, forgive, mapReady, placesOnMap, PLATEAU_TILE, test } from "./fixtures";
-import { counter, expectMaps, heading, JUNCTION, keep, stage, STREET } from "./present-helpers";
+import {
+  counter,
+  expectMaps,
+  heading,
+  JUNCTION,
+  keep,
+  METRO_INDEX,
+  serveWorkerWorld,
+  stage,
+  STREET,
+} from "./present-helpers";
 
 // A presentation that runs with no connection (CLM-127): the offline worker (`web/sw.js`), which only a real browser
 // runs, between the built page and the real server. What is kept and when it is asked for is tested natively
@@ -17,29 +27,10 @@ import { counter, expectMaps, heading, JUNCTION, keep, stage, STREET } from "./p
 
 test.use({ viewport: { width: 1280, height: 720 }, serviceWorkers: "allow" });
 
-const METRO_INDEX = {
-  lon0: -73.6078,
-  lat0: 45.5161,
-  dlon: 0.0257,
-  dlat: 0.018,
-  tiles: ["0_0"],
-  checksums: { "0_0": "e2e" },
-};
-
 const status = (page: Page) => page.locator(".presentation-offline .status-tag");
 const make = (page: Page) => page.locator("#presentation-offline-make");
 const failure = (page: Page) => page.locator(".presentation-offline [role=alert]");
 const READY = /^Ready to run offline \(as of .+ UTC\)$/;
-
-/** Without the archive the run's server has no road tiles. The worker's requests go past `page.route`, so they are
- *  answered for the whole context; `unrouteAll` before cutting the network, or the routes would still answer. */
-async function serveWorkerWorld(context: BrowserContext) {
-  if (process.env.E2E_ARCHIVE) return;
-  await context.route("**/data/metro/index.json", (route) => route.fulfill({ json: METRO_INDEX }));
-  await context.route("**/data/metro/0_0.json", (route) =>
-    route.fulfill({ contentType: "application/json", path: PLATEAU_TILE }),
-  );
-}
 
 /** A second project, east of the first. */
 const SECOND_PROJECT = {
@@ -216,12 +207,42 @@ test("leaving with the network cut goes back where the presentation was opened f
   await makeReady(page);
   // an address of its own for the page it came from: kept, as the query is ignored
   await page.goto("/present.html?project=first&from=here");
-  await page.goto("/present.html?project=first");
+  // a page's own link, not the address bar: only what this site opened is gone back to
+  await page.evaluate(() => location.assign("/present.html?project=first"));
+  await page.waitForURL(/project=first$/);
+  // its own look at what is kept, which asks for the roads' index, is over
+  await expect(status(page)).toHaveText(READY);
   await cut(context, page, errors);
 
   await page.getByRole("button", { name: "Leave" }).click();
 
   await expect(page).toHaveURL(/from=here$/);
+});
+
+test("leaving with the network cut, in a tab of its own, stays at the title and says why", async ({
+  page,
+  context,
+  errors,
+}) => {
+  await serveWorkerWorld(context);
+  await keep(page, "en");
+  await open(page);
+  await makeReady(page);
+  const opening = context.waitForEvent("page");
+  await page.evaluate(() => {
+    const link = Object.assign(document.createElement("a"), { href: "/present.html?project=first", target: "_blank" });
+    document.body.append(link);
+    link.click();
+  });
+  const tab = await opening;
+  await expect(status(tab)).toHaveText(READY);
+  expect(await tab.evaluate(() => [new URL(document.referrer).pathname, history.length])).toEqual(["/present.html", 1]);
+  await cut(context, tab, errors);
+
+  await tab.getByRole("button", { name: "Leave" }).click();
+
+  await expect(tab.locator(".present-notice")).toHaveText(/^There is no connection/);
+  await expect(tab).toHaveURL(/present\.html\?project=first$/);
 });
 
 test("the editors are unchanged online", async ({ page, context }) => {

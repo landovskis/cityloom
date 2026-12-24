@@ -291,8 +291,19 @@ impl PresentPage {
     }
 }
 
+/// `place::prepare_city` for the present page, which waits in the presentation's language, not the browser's: someone
+/// who opens a share link has no roads kept, and sees this first.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn prepare_present() -> js_sys::Promise {
+    let ports = place::page_ports();
+    let locale = presentation::present::page_language(&ports);
+    ports.page.set_lang(locale.tag());
+    place::prepare_in(ports, locale)
+}
+
 /// Draws the present page of the page's project (`project::context::open_page`), in the presentation's language, over
-/// the city as kept now (`web/present.js` calls `prepare_city` first). Nothing where the project is not here: the page
+/// the city as kept now (`web/present.js` calls `prepare_present` first). Nothing where the project is not here: the page
 /// has then gone to the list.
 #[wasm_bindgen]
 pub fn mount_present() -> Option<PresentPage> {

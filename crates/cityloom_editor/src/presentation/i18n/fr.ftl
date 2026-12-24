@@ -93,6 +93,7 @@ presentation-after-now = Après · l’aménagement actuel
 presentation-present = Présenter
 presentation-start = Démarrer en plein écran
 presentation-leave = Quitter
+presentation-leave-offline = Il n’y a pas de connexion : la carte ne peut pas être ouverte. La présentation peut être relancée.
 presentation-before = Avant
 presentation-no-webgl = Ce navigateur ne peut pas dessiner la carte : les rues sont montrées en 2,5D.
 presentation-not-drawn = Ce lieu ne peut pas être dessiné.

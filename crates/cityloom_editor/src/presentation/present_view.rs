@@ -34,6 +34,7 @@ fn figures(vm: Vm) -> Option<Rc<Figures>> {
 /// Why the step that is up shows less than it should, where it does; tracked.
 fn trouble(vm: Vm) -> Option<&'static str> {
     vm.with_value(|v| match v.shown() {
+        Shown::Title if v.held() => Some("presentation-leave-offline"),
         Shown::Title => v.unreadable().or_else(|| v.places_missing().then_some("presentation-places-missing")),
         Shown::Closing => v.unreadable(),
         Shown::Place { .. } => match v.drawing().as_deref() {

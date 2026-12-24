@@ -400,7 +400,7 @@ sequenceDiagram
   server-->>api: 200, l’instantané tel qu’il a été envoyé
   vm->>vm: parse_and_validate
   vm->>copies: keep, une copie à part
-  vm->>map: map.html?project=copie&view=1
+  vm->>map: map.html?project=copie&view=1, ou present.html quand le lien demande la présentation
 ```
 
 - `web/share.js` appelle `mount_share` (`lib.rs`). Quand l’adresse ouvre un lien (`share::model::opens_a_link`), il
@@ -409,12 +409,15 @@ sequenceDiagram
 - `ShareVm::create` lit les photos de la présentation dans le `PhotoStore`, réunit les documents `cityloom-edits`,
   `cityloom-restrictions` et `cityloom-presentation` du projet, avec ces photos tant que le texte tient dans 1 Mio, en
   un seul document `cityloom-share` (`share::model::compose`), appelle `ShareApi::create` et garde le jeton dans `cityloom-shares` sur cet
-  appareil (`ShareStore::add`). Le lien est `<origin>/share.html#<token>` : le jeton voyage dans le fragment.
+  appareil (`ShareStore::add`), en notant si l’instantané contient une présentation. Le lien est
+  `<origin>/share.html#<token>` : le jeton voyage dans le fragment. Quand l’instantané contient une présentation, la
+  page offre aussi `<origin>/share.html?present=1#<token>` (`share::model::presentation_link`).
 - `ShareApi` est le port vers `/api/share` : `create`, `open` et `delete` sont `POST`, `GET` et `DELETE`, avec le jeton
   dans l’en-tête `Share-Token`. Le serveur conserve un partage 90 jours (`RETENTION_DAYS`). Il scelle le contenu sous
   une clé tirée du jeton (`Token::body_key`) et ne conserve jamais le jeton. `GET` n’exige aucune session.
 - `OpenVm::start` télécharge le partage, le vérifie en entier (`share::model::parse_and_validate`), met ses photos dans
   le `PhotoStore` sous l’identifiant de la copie, puis le conserve avec `project::copies::keep_as`, en retirant les
   photos des copies qui sont parties. La copie est inscrite dans `cityloom-shared-copies`, n’est jamais synchronisée et n’est pas
-  l’un des projets de la personne. La page va ensuite à `map.html?project=<copy>&view=1`. Une copie s’ouvre en lecture
+  l’un des projets de la personne. La page va ensuite à `map.html?project=<copy>&view=1` ou, pour un lien
+  vers la présentation d’un partage qui en contient une, à `present.html?project=<copy>&view=1`. Une copie s’ouvre en lecture
   seule, quoi que dise son adresse.

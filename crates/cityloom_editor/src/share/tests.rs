@@ -646,7 +646,12 @@ fn project_links() -> (TestPorts, super::links::ProjectShares) {
     for (token, expires_at) in
         [("stale", "2026-12-01T00:00:00.000Z"), ("old", "2027-01-15T07:00:00.000Z"), ("one", "2027-04-15T08:00:00.000Z"), ("two", "2027-04-16T08:00:00.000Z")]
     {
-        store.add(super::store::Made { token: token.into(), created_at: "2026-09-01T00:00:00.000Z".into(), expires_at: expires_at.into() });
+        store.add(super::store::Made {
+            token: token.into(),
+            created_at: "2026-09-01T00:00:00.000Z".into(),
+            expires_at: expires_at.into(),
+            presentation: false,
+        });
     }
     let links = super::links::ProjectShares::new(t.ports.clone());
     (t, links)
@@ -1052,6 +1057,151 @@ fn a_share_refuses_a_presentation_it_cannot_carry_whole() {
     assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::TooLarge), "the limit holds with it, never cut");
     assert_eq!(parse_and_validate(&with(&|v| v["presentation"] = json!("x"))), Err(ShareError::Damaged));
     assert!(parse_and_validate(&with(&|v| v["presentation"] = Value::Null)).unwrap().documents().iter().all(|(k, _)| *k != PRESENTATION_KEY));
+}
+
+// ---- a link that opens the presentation (CLM-128) ----
+
+fn presentation_share() -> String {
+    with(&|v| v["presentation"] = presentation())
+}
+
+/// Opens the link whose address has the query `search`, over the share `text`; where the page went.
+fn opened_with(search: &str, text: String) -> Vec<String> {
+    let t = test_ports_full();
+    *t.page.path.borrow_mut() = format!("/share.html{search}");
+    opened(&t, TOKEN, text);
+    t.navigator.take_replaced()
+}
+
+#[test]
+fn the_presentation_link_keeps_the_token_in_the_fragment() {
+    let link = model::presentation_link("https://cityloom.example", TOKEN);
+    assert_eq!(link, format!("https://cityloom.example/share.html?present=1#{TOKEN}"));
+    assert!(model::opens_a_link(TOKEN, "?present=1") && model::opens_a_link("short", "?present=1"), "it is a share link as any other");
+    assert!(model::opens_a_link("", "?present=1") && !model::opens_a_link("", "?project=p1&present=1"), "cut before its token, it is said not whole");
+    assert!(!model::opens_a_link("account=signed-in", "?present=1"), "the sign-in's fragment");
+    assert!(model::opens_presentation("?present=1") && model::opens_presentation("a=b&present=1"));
+    for other in ["", "?", "?present=0", "?present", "?represent=1", "?present=10", "?project=p1"] {
+        assert!(!model::opens_presentation(other), "{other}");
+    }
+}
+
+#[test]
+fn a_presentation_link_opens_the_present_page_read_only() {
+    assert_eq!(opened_with("?present=1", presentation_share()), ["present.html?project=s1&view=1"]);
+    assert_eq!(opened_with("", presentation_share()), ["map.html?project=s1&view=1"], "the design's own link still opens its map");
+}
+
+#[test]
+fn a_presentation_link_to_a_share_without_one_opens_the_map() {
+    assert_eq!(opened_with("?present=1", share_text()), ["map.html?project=s1&view=1"]);
+}
+
+#[test]
+fn a_presentation_link_whose_photos_were_lost_leads_on_to_the_presentation() {
+    let t = test_ports_full();
+    *t.page.path.borrow_mut() = "/share.html?present=1".into();
+    t.photos.set_full(true);
+    let vm = opened(&t, TOKEN, pictured_share(&five(10)).text);
+    assert!(t.navigator.take_replaced().is_empty(), "the page stays to say it");
+    assert_eq!(vm.copy_href().as_deref(), Some("present.html?project=s1&view=1"));
+    assert_eq!(vm.word(vm.copy_label()), "Open the presentation");
+
+    let t = test_ports_full();
+    t.photos.set_full(true);
+    let vm = opened(&t, TOKEN, pictured_share(&five(10)).text);
+    assert_eq!(vm.copy_href().as_deref(), Some("map.html?project=s1&view=1"));
+    assert_eq!(vm.word(vm.copy_label()), "Open the shared design");
+}
+
+/// Makes a link of the project `vm` shares, which the server gives `token`.
+fn make(vm: &Rc<ShareVm>, t: &TestPorts, token: &str) {
+    vm.create();
+    assert!(t.share.answer(ShareReply::Made(Ok(ShareMade { token: token.into(), expires_at: "2027-04-15T08:00:00.000Z".into() }))));
+}
+
+#[test]
+fn deleting_a_link_with_a_presentation_says_that_both_links_end() {
+    let (vm, t) = sharing(Locale::En);
+    signed_in(&vm, &t, true);
+    make(&vm, &t, TOKEN);
+    vm.ask_delete(TOKEN);
+    assert!(!vm.delete_question().unwrap().contains("presentation"));
+    vm.cancel_delete();
+    t.storage.remember(PRESENTATION_KEY, &presentation().to_string());
+    make(&vm, &t, "presents");
+    vm.ask_delete("presents");
+    assert!(vm.delete_question().unwrap().contains("and its presentation link?"));
+    t.storage.set_now(1_800_000_000_000 + 91 * 86_400_000);
+    vm.cancel_delete();
+    vm.ask_delete("presents");
+    assert!(vm.delete_question().unwrap().starts_with("Delete the share link that expired on"), "neither opens any more");
+}
+
+#[test]
+fn a_project_without_a_presentation_offers_no_presentation_link() {
+    let (vm, t) = sharing(Locale::En);
+    signed_in(&vm, &t, true);
+    make(&vm, &t, TOKEN);
+    assert_eq!(vm.links()[0].presentation, None);
+}
+
+/// A share is a snapshot: what its link can open is what it carried, whatever the project holds since.
+#[test]
+fn a_link_offers_the_presentation_its_share_carries_not_the_project_s_as_it_is_now() {
+    let (vm, t) = sharing(Locale::En);
+    signed_in(&vm, &t, true);
+    make(&vm, &t, "before");
+    t.storage.remember(PRESENTATION_KEY, &presentation().to_string());
+    assert!(vm.links()[0].presentation.is_none(), "made before there was one: it would open the map");
+    make(&vm, &t, TOKEN);
+    assert!(PresentationStore::new(t.ports.storage.clone()).remove_raw());
+    make(&vm, &t, "after");
+    let links = vm.links();
+    assert_eq!(links.iter().map(|row| row.presentation.is_some()).collect::<Vec<_>>(), [false, true, false], "newest first");
+    let row = links[1].presentation.as_ref().unwrap();
+    assert_eq!(row.link, format!("{FAKE_ORIGIN}/share.html?present=1#{TOKEN}"));
+    assert_eq!(
+        (row.field_name.as_str(), row.copy_name.as_str()),
+        ("Presentation link that works until April 15, 2027", "Copy presentation link that works until April 15, 2027")
+    );
+    t.storage.set_now(1_800_000_000_000 + 91 * 86_400_000);
+    assert!(vm.links().iter().all(|row| row.presentation.is_none()), "an expired link opens nothing");
+}
+
+#[test]
+fn the_presentation_link_is_a_labelled_field_and_a_copy_button_beside_the_design_s() {
+    use leptos::prelude::*;
+    for (locale, label, copy, name, hint) in [
+        (
+            Locale::En,
+            "Presentation link",
+            "Copy presentation link",
+            "Presentation link that works until April 15, 2027",
+            "Opens straight into the presentation, in its own language.",
+        ),
+        (
+            Locale::FrCa,
+            "Lien vers la présentation",
+            "Copier le lien vers la présentation",
+            "Lien vers la présentation, qui fonctionne jusqu’au 15 avril 2027",
+            "Ouvre directement la présentation, dans sa propre langue.",
+        ),
+    ] {
+        let (vm, t) = sharing(locale);
+        t.storage.remember(PRESENTATION_KEY, &presentation().to_string());
+        signed_in(&vm, &t, true);
+        make(&vm, &t, TOKEN);
+        let out = crate::shared::testing::html(move || view! { <crate::share::view::ShareView vm=vm/> }.into_any());
+        let id = format!("sharing-present-{TOKEN}");
+        assert!(out.contains(&format!(r#"for="{id}""#)) && out.contains(&format!(r#"id="{id}""#)), "{out}");
+        assert!(out.contains(&format!("{FAKE_ORIGIN}/share.html?present=1#{TOKEN}")), "{out}");
+        assert!(out.contains(&format!(r#"id="sharing-link-{TOKEN}""#)), "beside the design's own link: {out}");
+        assert_eq!(out.matches(r#"class="copy-button""#).count(), 2, "{out}");
+        for words in [label, copy, hint, &format!(r#"aria-label="{name}""#)] {
+            assert!(out.contains(words), "{words}: {out}");
+        }
+    }
 }
 
 // ---- the presentation's photos (CLM-125) ----

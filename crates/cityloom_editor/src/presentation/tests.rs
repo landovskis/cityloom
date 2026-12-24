@@ -1781,6 +1781,36 @@ fn leaving_exits_full_screen_and_goes_back() {
     assert_eq!(t.navigator.take(), [BACK]);
 }
 
+/// A presentation opened from a share link has no page behind it that can be had with no network (CLM-128).
+#[test]
+fn leaving_with_nowhere_to_go_back_to_stays_at_the_title_and_says_why() {
+    let (vm, t) = presenting();
+    vm.start();
+    t.screen.take();
+    t.announcer.take();
+    t.navigator.stuck.set(true);
+    vm.go(Go::Leave);
+    let why = "There is no connection, so the map cannot be opened. The presentation can be started again.";
+    assert_eq!((vm.shown(), vm.started()), (Shown::Title, false));
+    assert_eq!(t.screen.take(), ["exit"]);
+    assert!(t.navigator.take().is_empty());
+    assert_eq!(t.announcer.take().last().map(String::as_str), Some(why));
+    let page = drawn_page(&vm);
+    assert!(page.contains(why) && page.contains("id=\"present-start\""), "{page}");
+    // started again, the title no longer says it
+    vm.start();
+    vm.go(Go::First);
+    assert!(!drawn_page(&vm).contains(why));
+}
+
+#[test]
+fn only_a_page_of_the_site_other_than_the_share_page_can_be_gone_back_to() {
+    let from = |referrer: &str| crate::shared::ports::came_from_a_page(referrer, "https://cityloom.example");
+    assert!(from("https://cityloom.example/map.html?project=p1") && from("https://cityloom.example/"));
+    assert!(!from("https://cityloom.example/share.html?present=1") && !from("https://cityloom.example/share.html#cut"));
+    assert!(!from("") && !from("https://mail.example/inbox") && !from("https://cityloom.example.org/map.html"));
+}
+
 #[test]
 fn each_step_announces_its_title() {
     let (vm, t) = presenting();

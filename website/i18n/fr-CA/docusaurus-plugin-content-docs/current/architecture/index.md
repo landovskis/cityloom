@@ -111,13 +111,13 @@ Chaque page de `web/` a un script qui charge le module de l’éditeur et appell
 | `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`) : les jalons d’un projet.                                           |
 | `share.html`        | `share.js`    | `mount_share` (`lib.rs`) : les liens de partage d’un projet, ou un lien de partage qu’on ouvre. |
 | `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`) : deux conceptions d’une même rue ou jonction.                       |
-| `present.html`      | `present.js`  | `prepare_city`, puis `mount_present` (`lib.rs`) : la présentation du projet, en plein écran.    |
+| `present.html`      | `present.js`  | `prepare_present`, puis `mount_present` (`lib.rs`) : la présentation du projet, en plein écran. |
 
 `credits.html` ne charge aucun module. Chaque script, sauf `present.js` (la présentation n’a pas de barre supérieure), monte ensuite le shell (`mount_shell`). Sa cible est un
 `shell::Target`, que mettent en œuvre `StreetVm`, `JunctionVm` et `MapVm`; la page À propos lui donne le `MapVm` de sa
 ville. Les pages d’accueil, de la chronologie, du partage et Compte, et une jonction qui ne peut pas être dessinée, lui
 donnent un `shell::Bare`; la page de comparaison lui donne un `CompareTarget` qui en enveloppe un. Les pages qui ouvrent la
-ville (`about.js`, `map.js`, `app.js`, `junction.js`, `compare.js` et `present.js`) appellent `prepare_city` (`place/mod.rs`) avant de
+ville (`about.js`, `map.js`, `app.js`, `junction.js`, `compare.js` et `present.js`) appellent `prepare_city` (`place/mod.rs`; `present.js` appelle `prepare_present`, dans `lib.rs`, qui fait de même dans la langue de la présentation) avant de
 l’ouvrir : cette fonction obtient les routes de la zone où la personne travaille, à moins qu’elles ne soient déjà
 conservées.
 
@@ -150,7 +150,8 @@ projet (`project::context::peek`) et n’écrit rien. La tranche de la rue ou de
 La page de partage, `share.html?project=<id>`, crée les liens de partage d’un projet : la tranche `share/` compose un
 instantané du projet et l’envoie à `/api/share` sur le serveur. Un lien, `share.html#<token>`, ouvre un aménagement
 partagé : la page récupère l’instantané, le conserve comme une copie (`project::copies`) qui n’est jamais synchronisée
-et n’est pas un projet de la personne, et ouvre sa carte en lecture seule. [Partager un aménagement](../sharing.md)
+et n’est pas un projet de la personne, et ouvre sa carte en lecture seule. `share.html?present=1#<token>` ouvre plutôt la présentation de la copie
+(`present.html`), quand l’instantané en contient une. [Partager un aménagement](../sharing.md)
 indique ce qui est conservé, pour qui et pendant combien de temps.
 
 ## Ports

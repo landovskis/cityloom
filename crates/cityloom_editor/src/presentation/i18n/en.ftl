@@ -93,6 +93,7 @@ presentation-after-now = After · the design as it is now
 presentation-present = Present
 presentation-start = Start full screen
 presentation-leave = Leave
+presentation-leave-offline = There is no connection, so the map cannot be opened. The presentation can be started again.
 presentation-before = Before
 presentation-no-webgl = This browser cannot draw the map, so the streets are shown in 2.5D.
 presentation-not-drawn = This place cannot be drawn.

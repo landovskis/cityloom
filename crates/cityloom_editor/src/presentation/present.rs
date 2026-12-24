@@ -220,6 +220,8 @@ pub struct PresentVm {
     no_webgl: ArcRwSignal<bool>,
     at: ArcRwSignal<usize>,
     started: ArcRwSignal<bool>,
+    /// Leaving was asked for with no network and no page to go back to.
+    held: ArcRwSignal<bool>,
     offline: Rc<OfflineVm>,
 }
 
@@ -278,6 +280,7 @@ impl PresentVm {
             no_webgl: ArcRwSignal::new(false),
             at: ArcRwSignal::new(0),
             started: ArcRwSignal::new(false),
+            held: ArcRwSignal::new(false),
         });
         vm.read_photos(Rc::downgrade(&vm));
         // the page that runs offline is the one that registers the worker, and says at once how it stands
@@ -434,6 +437,7 @@ impl PresentVm {
     pub fn start(&self) {
         self.ports.screen.enter_fullscreen();
         self.started.set(true);
+        self.held.set(false);
         self.move_to(1);
     }
 
@@ -448,9 +452,24 @@ impl PresentVm {
             Go::Last => self.move_to(self.count() - 1),
             Go::Leave => {
                 self.ports.screen.exit_fullscreen();
-                self.ports.navigator.leave(&self.back);
+                if !self.ports.navigator.leave(&self.back) {
+                    self.hold();
+                }
             }
         }
+    }
+
+    /// Stays, where there is no network and no page to go back to: at the title as before the start, which says why.
+    fn hold(&self) {
+        self.move_to(0);
+        self.started.set(false);
+        self.held.set(true);
+        self.ports.announcer.say(&self.i18n.tr_now("presentation-leave-offline", &Args::new()));
+    }
+
+    /// Whether leaving was asked for and the page stayed; tracked.
+    pub fn held(&self) -> bool {
+        self.held.get()
     }
 
     fn move_to(&self, to: usize) {

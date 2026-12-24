@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { expect, test as base, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  test as base,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
 /** The version the edits document is written as (`IMPORT_STAMP_VERSION` in `city/edits.rs`), which every street record's
  *  import stamp makes the document hold. */
@@ -145,9 +153,14 @@ export async function prepareContext(context: BrowserContext) {
 
 /** A second browser with its own cookies and storage (another person, or the same one on another device), set up
  *  as each test's own is: `prepareContext`, the options `playwright.config.ts` gives every test, and a page that
- *  serves the Plateau's tile. The `errors` fixture watches only the test's own `page`; check this one's if it matters. */
-export async function anotherBrowser(browser: Browser, baseURL: string) {
-  const context = await browser.newContext({ baseURL, locale: "en-CA", viewport: { width: 1440, height: 900 } });
+ *  serves the Plateau's tile. `options` are over those. The `errors` fixture watches only the test's own `page`; check this one's if it matters. */
+export async function anotherBrowser(browser: Browser, baseURL: string, options: BrowserContextOptions = {}) {
+  const context = await browser.newContext({
+    baseURL,
+    locale: "en-CA",
+    viewport: { width: 1440, height: 900 },
+    ...options,
+  });
   await prepareContext(context);
   const page = await context.newPage();
   await serveWorld(page);

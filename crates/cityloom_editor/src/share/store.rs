@@ -23,6 +23,10 @@ pub struct Made {
     /// When it was made and when the server lets it go (sync stamps, UTC to the millisecond).
     pub created_at: String,
     pub expires_at: String,
+    /// Whether the share carries a presentation, which its link can then open straight into (CLM-128). It is the share's,
+    /// not the project's as it is now. A link from before this was kept says it carries none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub presentation: bool,
 }
 
 pub struct ShareStore {
@@ -84,7 +88,20 @@ mod tests {
     use crate::shared::ports::MemoryStorage;
 
     fn made(token: &str) -> Made {
-        Made { token: token.into(), created_at: "2027-01-15T08:00:00.000Z".into(), expires_at: "2027-04-15T08:00:00.000Z".into() }
+        Made { token: token.into(), created_at: "2027-01-15T08:00:00.000Z".into(), expires_at: "2027-04-15T08:00:00.000Z".into(), presentation: false }
+    }
+
+    #[test]
+    fn a_link_says_whether_its_share_carries_a_presentation_and_one_from_before_says_none() {
+        let memory = Rc::new(MemoryStorage::default());
+        let store = ShareStore::new(memory.clone());
+        let before = r#"{"shares":[{"created_at":"2027-01-15T08:00:00.000Z","expires_at":"2027-04-15T08:00:00.000Z","token":"a"}],"version":1}"#;
+        memory.remember(SHARES_KEY, before);
+        assert_eq!(store.list(), [made("a")]);
+        assert!(store.add(made("a")));
+        assert_eq!(memory.recall(SHARES_KEY).map(|t| serde_json::from_str::<Value>(&t).unwrap()), serde_json::from_str(before).ok(), "written as before");
+        assert!(store.add(Made { presentation: true, ..made("b") }));
+        assert_eq!(store.list().iter().map(|m| m.presentation).collect::<Vec<_>>(), [false, true]);
     }
 
     #[test]
@@ -107,7 +124,12 @@ mod tests {
         let memory = Rc::new(MemoryStorage::default());
         memory.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
         let store = ShareStore::new(memory.clone());
-        let ending = |token: &str, expires_at: &str| Made { token: token.into(), created_at: "2026-10-01T00:00:00.000Z".into(), expires_at: expires_at.into() };
+        let ending = |token: &str, expires_at: &str| Made {
+            token: token.into(),
+            created_at: "2026-10-01T00:00:00.000Z".into(),
+            expires_at: expires_at.into(),
+            presentation: false,
+        };
         assert!(store.add(ending("stale", "2027-01-14T07:59:59.000Z")) && store.add(ending("late", "2027-01-14T08:00:01.000Z")));
         assert!(store.add(made("new")));
         assert_eq!(store.list().iter().map(|m| m.token.as_str()).collect::<Vec<_>>(), ["late", "new"], "a day past expiry, it goes");

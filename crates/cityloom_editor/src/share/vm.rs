@@ -1,7 +1,7 @@
 //! The share page's two view-models (#221). `ShareVm` makes, lists, copies and deletes the share links of the project
 //! the page is opened in (`share.html?project=<id>`, the project's ports). `OpenVm` opens the link the page's address
 //! carries (`share.html#<token>`, the root ports): it fetches the share with no account, checks it whole, keeps it as a
-//! copy (`project::copies`, never synced) and goes to its map, read-only. The views bind to these and decide nothing.
+//! copy (`project::copies`, never synced) and goes to its map or its presentation, read-only. The views bind to these and decide nothing.
 
 use std::cell::RefCell;
 use std::rc::{Rc, Weak};
@@ -64,6 +64,16 @@ pub struct LinkRow {
     pub field_name: String,
     pub copy_name: String,
     pub delete_name: String,
+    /// The link straight into the presentation, where the share carries one and still works.
+    pub presentation: Option<PresentationRow>,
+}
+
+/// The second link of a row, which opens the share's presentation.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PresentationRow {
+    pub link: String,
+    pub field_name: String,
+    pub copy_name: String,
 }
 
 /// Where focus should go after a command. The view moves it when `focus_request` changes.
@@ -227,6 +237,11 @@ impl ShareVm {
                     field_name: named("share-link-named"),
                     copy_name: named("share-copy-named"),
                     delete_name: named("share-delete-named"),
+                    presentation: (m.presentation && !expired).then(|| PresentationRow {
+                        link: model::presentation_link(&origin, &m.token),
+                        field_name: named("share-presentation-named"),
+                        copy_name: named("share-presentation-copy-named"),
+                    }),
                     token: m.token,
                 }
             })
@@ -276,7 +291,7 @@ impl ShareVm {
                 return self.done(Outcome::Failed(e));
             }
         };
-        let photos_left_out = composed.photos_left_out;
+        let (photos_left_out, presentation) = (composed.photos_left_out, composed.presentation);
         let me: Weak<ShareVm> = Rc::downgrade(self);
         self.ports.share.create(
             composed.text,
@@ -285,7 +300,7 @@ impl ShareVm {
                 vm.busy.set(false);
                 match answer {
                     Ok(made) => {
-                        vm.store.add(Made { token: made.token.clone(), created_at: now, expires_at: made.expires_at.clone() });
+                        vm.store.add(Made { token: made.token.clone(), created_at: now, expires_at: made.expires_at.clone(), presentation });
                         vm.version.update(|v| *v = v.wrapping_add(1));
                         vm.done(Outcome::Created { expires_at: made.expires_at, photos_left_out });
                         vm.ask_focus(Focus::Link(made.token));
@@ -321,7 +336,11 @@ impl ShareVm {
     pub fn delete_question(&self) -> Option<String> {
         let token = self.deleting.get()?;
         let made = self.store.list().into_iter().find(|m| m.token == token)?;
-        let state = if made.expires_at <= stamp(self.ports.storage.now_ms()) { "expired" } else { "live" };
+        let state = match (made.expires_at <= stamp(self.ports.storage.now_ms()), made.presentation) {
+            (true, _) => "expired",
+            (false, true) => "presents",
+            (false, false) => "live",
+        };
         Some(self.i18n.tr("share-delete-confirm", &Args::new().str("state", state).str("date", date_text(&self.i18n, &made.expires_at))))
     }
 
@@ -427,6 +446,15 @@ impl OpenVm {
         }
     }
 
+    /// What the link to `copy_href` is called (a message's key): the design, or its presentation.
+    pub fn copy_label(&self) -> &'static str {
+        if self.copy.borrow().as_deref().is_some_and(|href| href.starts_with("present.html")) {
+            "share-open-continue-presentation"
+        } else {
+            "share-open-continue"
+        }
+    }
+
     /// Where the focus goes once loading ends: the link the page stays for, which the message describes; tracked.
     pub fn focus_target(&self) -> Option<&'static str> {
         self.copy_href().map(|_| "sharing-open-copy")
@@ -436,7 +464,7 @@ impl OpenVm {
         self.state.set(Opening::Failed(e));
     }
 
-    /// Fetches the share the address names, checks it whole, keeps it as a copy and goes to its map, read-only. Any
+    /// Fetches the share the address names, checks it whole, keeps it as a copy and goes to it, read-only. Any
     /// failure is said and nothing is kept.
     pub fn start(self: &Rc<Self>) {
         let token = self.ports.page.hash();
@@ -474,7 +502,8 @@ impl OpenVm {
         );
     }
 
-    /// Writes the documents of the copy `id`, removes the photos no copy keeps any more, and goes to its map. `lost`
+    /// Writes the documents of the copy `id`, removes the photos no copy keeps any more, and goes to its map, or to its
+    /// presentation where the link asks for it (`model::presentation_link`) and the share carries one. `lost`
     /// are the ids the store did not take.
     fn write_copy(self: &Rc<Self>, id: &str, token: &str, shared: &model::Shared, lost: &[String]) {
         let documents = shared.documents();
@@ -483,6 +512,9 @@ impl OpenVm {
         // This copy keeps what was put for it: not an older picture under an id the store did not take now.
         let put = shared.photos.keys().filter(|photo| !lost.contains(photo));
         let keep: Vec<String> = if kept.is_ok() { put.map(|photo| photo_key(id, photo)).collect() } else { Vec::new() };
+        // A link that asks for a presentation its share does not carry opens the design, as any other.
+        let path = self.ports.page.path();
+        let presents = shared.presents() && model::opens_presentation(path.split_once('?').map_or("", |(_, search)| search));
         let (me, copy, lost) = (self.clone(), id.to_string(), lost.len());
         sweep_copy_photos(
             self.ports.photos.clone(),
@@ -492,7 +524,8 @@ impl OpenVm {
             Box::new(move || match kept {
                 Err(_) => me.fail(ShareError::Storage),
                 Ok(_) => {
-                    let href = format!("map.html?project={copy}&{}", crate::shared::project_id::VIEW);
+                    let page = if presents { "present.html" } else { "map.html" };
+                    let href = format!("{page}?project={copy}&{}", crate::shared::project_id::VIEW);
                     if lost == 0 {
                         return me.ports.navigator.replace(&href);
                     }
