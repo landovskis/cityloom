@@ -27,6 +27,9 @@ pub struct ShownStop {
     /// The piece the stop's sign and shelter stand on, an index into `View.segments`: the sidewalk beside the bus's
     /// lane (curb stop), the platform (bulb, island). None when there is nothing to stand on.
     pub stand: Option<usize>,
+    /// The bike lanes riders cross between the bus and the edge of the street, indices into `View.segments`: no post
+    /// stands on them along the stop.
+    pub crossed: Vec<usize>,
     /// Where it lies along the stretch, in millimetres from the stretch's near end: only the part inside the stretch
     /// and the zone.
     pub along: (f64, f64),
@@ -159,8 +162,8 @@ impl Editor {
             .filter_map(|s| {
                 let (along, full) = stretch.map(s.from_mm, s.to_mm())?;
                 let lane = bus_lane(segs, s.side, driving)?;
-                let Stand { raised, stand } = stand(segs, lane, s.side, s.kind)?;
-                Some(ShownStop { raised, stand, along, full, kind: s.kind, shelter: s.shelter })
+                let Stand { raised, stand, crossed } = stand(segs, lane, s.side, s.kind)?;
+                Some(ShownStop { raised, stand, crossed, along, full, kind: s.kind, shelter: s.shelter })
             })
             .collect()
     }
@@ -339,6 +342,23 @@ mod tests {
         let mut e = stop_editor(&street, ZoneEnd::First);
         e.add_stop(Side::Right, 41_000, 12_000, StopKind::Curb).unwrap();
         assert!(e.view().stops_shown.is_empty());
+    }
+
+    #[test]
+    fn a_stop_names_the_bike_lanes_its_riders_cross() {
+        let (bike, parking, buffer) = (("bike", 1800, Some(0)), ("parking", 2400, None), ("buffer", 1000, None));
+        for (extra, kind, crossed) in [
+            (vec![bike], StopKind::Curb, vec![3]),
+            (vec![], StopKind::Curb, vec![]),
+            (vec![bike, parking], StopKind::Bulb, vec![3]),
+            (vec![parking, bike], StopKind::Bulb, vec![4]),
+            (vec![buffer, bike], StopKind::Island, vec![4]),
+            (vec![bike, buffer, bike], StopKind::Curb, vec![3, 5]),
+        ] {
+            let mut e = stop_editor(&bus_street(&extra), ZoneEnd::First);
+            e.add_stop(Side::Right, 10_000, 12_000, kind).unwrap();
+            assert_eq!(e.view().stops_shown[0].crossed, crossed, "{kind:?} {extra:?}");
+        }
     }
 
     // ---- the green elements, mapped by the same stretch ----

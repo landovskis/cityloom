@@ -314,4 +314,22 @@ mod tests {
         let m = eye_svg(&e.walk(), &en(), &side(&e)).markup;
         assert!(at(&m, "iso-stop-sign") < m.rfind("s-trunk").unwrap(), "the nearer trunk is painted after the sign");
     }
+
+    #[test]
+    fn at_eye_level_too_a_stop_has_no_posts_where_its_riders_cross() {
+        use crate::street::model::Piece;
+        let pieces = [("sidewalk", 3_000, None), ("travel", 3_300, Some(1)), ("travel", 3_300, Some(0)), ("bike", 1_800, Some(0)), ("sidewalk", 3_000, None)]
+            .map(|(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() });
+        let s = Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces);
+        let mut e = Editor::from_street(&s, &s, 0).with_frame(Some(ZoneFrame { length_mm: LEN, from_end: ZoneEnd::First }));
+        let posts = |e: &Editor| {
+            let m = seen(&e.walk(), 30_000.0, Side::Right);
+            assert!(!m.contains("NaN"));
+            count(&m, "s-post\"")
+        };
+        let before = posts(&e);
+        e.add_stop(Side::Right, 60_000, 12_000, StopKind::Curb).unwrap();
+        // Those at 62, 66 and 70 m are gone; the stop's sign has a post of its own.
+        assert_eq!(posts(&e), before - 3 + 1);
+    }
 }

@@ -274,6 +274,8 @@ pub(super) struct Stand {
     /// The piece the sign and the shelter stand on: the sidewalk beside the lane (curb stop), the platform (the
     /// widest of an island's pieces). None when a curb stop has no sidewalk to stand on.
     pub stand: Option<usize>,
+    /// The bike lanes riders cross between the bus and the edge of the street, nearest the bus first.
+    pub crossed: Vec<usize>,
 }
 
 /// The pieces a stop of `kind` stands on beside `lane` on `side`, or `None` when the section lacks what the kind
@@ -282,7 +284,9 @@ pub(super) fn stand(segs: &[Segment], lane: usize, side: Side, kind: StopKind) -
     let p = platform(segs, lane, side, kind)?;
     // The widest, the first of equals: the shelter needs the room.
     let stand = p.pieces.iter().copied().fold(None, |best: Option<usize>, i| best.filter(|&b| segs[b].width_mm >= segs[i].width_mm).or(Some(i)));
-    Some(Stand { raised: if kind == StopKind::Curb { Vec::new() } else { p.pieces }, stand })
+    let crossed =
+        toward_edge(segs, lane, side).iter().enumerate().filter(|(_, s)| KINDS[s.kind].id == "bike").map(|(k, _)| outward_index(lane, side, k)).collect();
+    Some(Stand { raised: if kind == StopKind::Curb { Vec::new() } else { p.pieces }, stand, crossed })
 }
 
 /// Whether the section has what `kind` needs beside `lane` on `side`. A new stop starts as the first kind that fits
