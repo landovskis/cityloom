@@ -55,3 +55,32 @@ impl Map {
         (doc, streets.config)
     }
 }
+
+/// The graph of a map with every junction laid out.
+pub fn laid_out(map: &Map) -> super::Graph {
+    let (doc, config) = map.read(None);
+    let (mut graph, _) = super::cut::cut(&doc, &config);
+    graph.lay_out_all();
+    graph
+}
+
+/// The junction of the OpenStreetMap node `node`.
+pub fn at(graph: &super::Graph, node: i64) -> super::NodeNo {
+    graph.junctions.values().find(|j| j.nodes.iter().any(|n| n.0 == node)).unwrap_or_else(|| panic!("no junction at {node}")).id
+}
+
+/// Every road's ends are junctions that list it once, and every road a junction lists is there and ends at it.
+pub fn assert_whole(graph: &super::Graph) {
+    for road in graph.roads.values() {
+        for end in [road.from, road.to] {
+            let listed = graph.junctions.get(&end).unwrap_or_else(|| panic!("{:?} ends at {end:?}, which is gone", road.id));
+            assert_eq!(listed.roads.iter().filter(|r| **r == road.id).count(), 1, "{:?} at {end:?}", road.id);
+        }
+    }
+    for junction in graph.junctions.values() {
+        for id in &junction.roads {
+            let road = graph.roads.get(id).unwrap_or_else(|| panic!("{:?} lists {id:?}, which is gone", junction.id));
+            assert!([road.from, road.to].contains(&junction.id), "{id:?} does not end at {:?}", junction.id);
+        }
+    }
+}
