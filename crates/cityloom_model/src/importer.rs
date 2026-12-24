@@ -48,12 +48,15 @@
 /// 16: the painted buffer of a bike lane is a buffer, as wide as OpenStreetMap says, and one of 0 m is not there; it was
 /// a lane for nobody, which the editor drew as a median, 60 cm wide at least.
 ///
+/// 17: a junction without signals has the control its stop and yield signs say: every street stops (`Signs`), the roads
+/// named go free (`Priority`), or nothing is mapped (`None`); every one of them was `Signs`.
+///
 /// The e2e test `world.spec.ts` names the version in what it expects to be kept: raise it there too.
 ///
 /// CI keeps the tiles until the sources that make them change, and does not count this crate's `street` and
 /// `catalogue` modules among them (`.github/workflows/postsubmit.yml`, the `tiles` cache key): the importer and the tile code
 /// must not use them, or the key must count them again.
-pub const IMPORTER_VERSION: u32 = 16;
+pub const IMPORTER_VERSION: u32 = 17;
 
 /// A tile's checksum as an area made from it is kept: with the version of the importer that read it.
 pub fn with_importer(checksum: &str) -> String {
@@ -77,8 +80,8 @@ mod tests {
 
     #[test]
     fn a_checksum_is_kept_with_the_importer_version() {
-        assert_eq!(with_importer("ab12"), "ab12+i16");
-        assert_eq!(IMPORTER_VERSION, 16);
+        assert_eq!(with_importer("ab12"), "ab12+i17");
+        assert_eq!(IMPORTER_VERSION, 17);
     }
 
     #[test]
