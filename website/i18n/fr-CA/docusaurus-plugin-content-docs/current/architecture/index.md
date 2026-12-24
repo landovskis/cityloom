@@ -104,10 +104,10 @@ Chaque page de `web/` a un script qui charge le module de l’éditeur et appell
 | ------------------- | ------------- | ------------------------------------------------------------------------------------------------ |
 | `index.html`        | `home.js`     | `mount_projects` (`lib.rs`) : les projets de la personne.                                        |
 | `about.html`        | `about.js`    | `mount_about` (`lib.rs`), puis `prepare_city` et `mount_city` : À propos de CityLoom.            |
-| `map.html`          | `map.js`      | `mount_map` (`map/mod.rs`).                                                                      |
+| `map.html`          | `map.js`      | `mount_map` (`lib.rs`).                                                                          |
 | `street.html`       | `app.js`      | `open_street` (`lib.rs`), `mount_street_page` (`street/mod.rs`) et `mount_standards` (`lib.rs`). |
 | `intersection.html` | `junction.js` | `enter_junction`, `open_junction` (`lib.rs`) et `mount_page` (`junction/mod.rs`).                |
-| `account.html`      | `account.js`  | `mount_account` (`account/mod.rs`).                                                              |
+| `account.html`      | `account.js`  | `mount_account` (`lib.rs`).                                                                      |
 | `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`) : les jalons d’un projet.                                            |
 | `share.html`        | `share.js`    | `mount_share` (`lib.rs`) : les liens de partage d’un projet, ou un lien de partage qu’on ouvre.  |
 | `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`) : deux conceptions d’une même rue ou jonction.                        |

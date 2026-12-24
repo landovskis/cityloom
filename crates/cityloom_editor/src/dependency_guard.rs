@@ -96,17 +96,11 @@ const ORDER: &[&str] = &[
 
 /// Each upward use still allowed: the file and the path prefix, component by component, of what it uses.
 const PENDING: &[(&str, &str)] = &[
-    ("account/mod.rs", "i18n_browser"),
-    ("map/mod.rs", "i18n_browser"),
     ("place/mod.rs", "i18n_for"),
     ("place/mod.rs", "project::context"),
     ("place/mod.rs", "project::getting"),
     ("place/mod.rs", "project::store"),
     ("presentation/mod.rs", "project::context"),
-    ("shell/view.rs", "archive::vm"),
-    ("shell/vm.rs", "city::store"),
-    ("shell/vm.rs", "project::context"),
-    ("shell/vm.rs", "project::copies"),
     ("sync/local.rs", "city::edits"),
     ("sync/local.rs", "city::store"),
     ("sync/local.rs", "presentation::store"),
@@ -175,12 +169,6 @@ const ALLOWED: &[Entry] = &[
         why: "A project's standards profile is one of its records (CLM-113): the sync reads, checks and writes it, the project lists and tombstones it with the project's other records, a share link and a design archive carry it with the design, and a milestone records which one it was made under.",
     },
     Entry { by: &["share"], uses: &["project::copies"], why: "Opening a share link makes the copy of a shared design." },
-    Entry {
-        by: &["shell"],
-        uses: &["project::copies::is_copy", "project::copies::fork", "project::copies::Unforked"],
-        why: "The shell makes a copy one of the person's projects; Unforked is what fork refuses with.",
-    },
-    Entry { by: &["shell"], uses: &["project::context::read_only"], why: "The shell says whether the page shows its project read-only." },
     Entry { by: &["shell"], uses: &["sync::SyncVm"], why: "The shell builds the sync's view-model." },
     Entry {
         by: &["map", "place", "archive"],
@@ -188,15 +176,11 @@ const ALLOWED: &[Entry] = &[
         why: "These ask which project a page is opened in, and the area that project's record names, which they give the city's store.",
     },
     Entry {
-        by: &["shell/vm.rs", "presentation/mod.rs"],
+        by: &["presentation/mod.rs"],
         uses: &["project::context::area_of"],
-        why: "Temporary, until a port gives it to them: they open the city's store, which is given the area the project's record names.",
+        why: "Temporary, until a port gives it to it: it opens the city's store, which is given the area the project's record names.",
     },
-    Entry {
-        by: &["account/mod.rs", "shell/view.rs"],
-        uses: &["archive::vm::ArchiveVm"],
-        why: "The account page mounts the archive panel, and the shell's Share menu exports with it.",
-    },
+    Entry { by: &["account/mod.rs"], uses: &["archive::vm::ArchiveVm"], why: "The account page mounts the archive panel." },
     Entry { by: &["account/mod.rs"], uses: &["archive::view::ArchiveView"], why: "The account page mounts the archive panel." },
     Entry {
         by: &["account/mod.rs"],
@@ -219,6 +203,13 @@ const ALLOWED: &[Entry] = &[
         uses: &["shell::Target"],
         why: "A page's view-model is the target of the shell's commands.",
     },
+    Entry {
+        by: &["account/mod.rs", "map/mod.rs", "street/mod.rs", "junction/mod.rs"],
+        uses: &["shell::ShellPorts"],
+        why: "A page keeps what its shell is handed, which the composition root makes, until the shell is mounted.",
+    },
+    Entry { by: &["project/in_shell.rs"], uses: &["shell::ports"], why: "The projects are what the shell asks about the page's own: they implement its port." },
+    Entry { by: &["archive/vm.rs"], uses: &["shell::ports::Export"], why: "The archive is what the shell's Share menu exports with." },
     Entry { by: &["account/mod.rs"], uses: &["shell::Bare"], why: "The account page gives the shell no target." },
     Entry {
         by: &["map/vm/mod.rs", "map/vm/areas.rs", "map/view/mod.rs", "map/view/areas_view.rs"],
@@ -1042,6 +1033,7 @@ mod tests {
                 ("junction/vm.rs", "street::*"),
                 ("street/view/notes.rs", "shell::tray::Tray"),
                 ("shell/vm.rs", "project::copies::keep"),
+                ("shell/vm.rs", "project::context::read_only"),
                 ("glue.rs", "city::store::CityStore"),
             ],
             &[
@@ -1117,6 +1109,7 @@ mod tests {
                 ("account/vm.rs", "standards::store::activate"),
                 ("junction/mod.rs", "standards::store::activate"),
                 ("shell/vm.rs", "project::copies::keep"),
+                ("shell/vm.rs", "project::context::read_only"),
                 ("account/vm.rs", "sync::SyncVm"),
                 ("street/model/mod.rs", "city::scenario::Action"),
             ],
@@ -1128,7 +1121,7 @@ mod tests {
                 ("street/view/notes_tray.rs", "shell::tray::Tray"),
                 ("map/vm/report.rs", "street::view::drawing"),
                 ("presentation/mod.rs", "project::context::area_of"),
-                ("shell/vm.rs", "project::context::read_only"),
+                ("project/in_shell.rs", "shell::ports::OpenProject"),
                 ("sync/local.rs", "project::store::ProjectStore"),
                 ("account/mod.rs", "project::migrate::move_legacy_work"),
             ],

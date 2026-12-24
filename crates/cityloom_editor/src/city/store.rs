@@ -27,7 +27,7 @@ pub const CHECKSUM_KEY: &str = "cityloom-checksum";
 /// The roads around an area, outside its box, that the map draws as context, with the checksum of the roads they were
 /// made with; the area's key follows. The person's cache, like the network: one per area, never synced.
 pub const CONTEXT_KEY: &str = "cityloom-context";
-pub const REGION_KEY: &str = "cityloom-region";
+pub use crate::shared::keys::REGION_KEY;
 
 /// The roads around an area as kept under `CONTEXT_KEY`, with the checksum of the roads they were made with.
 #[derive(serde::Serialize, serde::Deserialize)]

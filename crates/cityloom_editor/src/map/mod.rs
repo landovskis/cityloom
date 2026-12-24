@@ -16,13 +16,15 @@ use wasm_bindgen::prelude::*;
 use crate::place::loader::Loader;
 use crate::shared::i18n::Resources;
 use crate::shared::platform::browser_ports;
+use crate::shared::ports::Ports;
+use crate::shell::ShellPorts;
 
 /// What the map page says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
 
 /// The map page as the script sees it: what the pages around it ask of it.
 #[wasm_bindgen]
-pub struct MapPage(Rc<vm::MapVm>, Rc<crate::shared::i18n::I18n>);
+pub struct MapPage(Rc<vm::MapVm>, Rc<crate::shared::i18n::I18n>, ShellPorts);
 
 #[wasm_bindgen]
 impl MapPage {
@@ -30,7 +32,7 @@ impl MapPage {
     /// to this page.
     pub fn mount_shell(&self) {
         // The map has no left sidebar (its area rules are a level of the details), so its name is never said.
-        crate::shell::mount(self.1.clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::OpenWhenRoomy);
+        crate::shell::mount(self.2.clone(), self.1.clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::OpenWhenRoomy);
     }
 
     /// Binds the Share menu's Download report item (`#report`, made by the shell's `mount_shell`) to the report's
@@ -68,22 +70,15 @@ impl MapPage {
     }
 
     /// The map's ports and words, for what the composition root puts beside it.
-    pub(crate) fn parts(&self) -> (crate::shared::ports::Ports, Rc<crate::shared::i18n::I18n>) {
+    pub(crate) fn parts(&self) -> (Ports, Rc<crate::shared::i18n::I18n>) {
         (self.0.ports(), self.1.clone())
     }
 }
 
-/// Draws the city map page of the page's project (`project::context`) into the elements it keeps for it, on the map
-/// the script made, and hands back what the script needs to reach it. Nothing where the project is not here: the page
-/// has then gone to the list.
-#[wasm_bindgen]
-pub fn mount_map(canvas: crate::shared::platform::MapCanvas) -> Option<MapPage> {
-    // Components create effects as they are built, before any is mounted.
-    let _ = any_spawner::Executor::init_wasm_bindgen();
-    let ports = crate::project::context::open_page(browser_ports())?;
-    let ports = crate::shared::ports::Ports { mapper: Rc::new(crate::shared::platform::BrowserMapper::new(canvas)), ..ports };
-    // One instance for the page: the shell switches it and the map's words follow.
-    let i18n = crate::i18n_browser(&ports);
+/// Draws the city map page into the elements it keeps for it and hands back what the script needs to reach it.
+/// `ports` are the page's project's, with its map, and `i18n` its words; `shell` is what its shell is handed. The
+/// page's entry point (`lib.rs`, `mount_map`) calls it, having run `any_spawner::Executor::init_wasm_bindgen()`.
+pub fn draw_page(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, shell: ShellPorts) -> MapPage {
     // The roads around the place, as kept with its roads, fetched only when they are not; drawn as context.
     let store = crate::city::store::CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let context = Loader::new(ports.clone());
@@ -125,13 +120,13 @@ pub fn mount_map(canvas: crate::shared::platform::MapCanvas) -> Option<MapPage> 
             vm.show_context(lines);
         }
     });
-    Some(MapPage(vm, i18n))
+    MapPage(vm, i18n, shell)
 }
 
 /// Draws the About page's window title and hands back what the page needs to reach it. The city behind the card and
 /// how it stands come later, from `MapPage::mount_city`, once the area's roads are got. Called by the About page's
 /// entry point (`lib.rs`, `mount_about`) with the page's one set of words, `i18n`.
-pub fn mount_about(i18n: std::rc::Rc<crate::shared::i18n::I18n>) -> MapPage {
+pub fn mount_about(i18n: std::rc::Rc<crate::shared::i18n::I18n>, shell: ShellPorts) -> MapPage {
     // The About page shows the city of the project opened last (with none, the default area's, only read).
     let root = browser_ports();
     let ports = crate::project::context::peek(root.clone()).unwrap_or(root);
@@ -141,5 +136,5 @@ pub fn mount_about(i18n: std::rc::Rc<crate::shared::i18n::I18n>) -> MapPage {
     // The window title is the page's own and does not wait for the city; it renders nothing.
     let title = vm.clone();
     leptos::mount::mount_to(at("hero-facts-slot"), move || view! { <view::home::AboutTitle vm=title.clone()/> }.into_any()).forget();
-    MapPage(vm, i18n)
+    MapPage(vm, i18n, shell)
 }

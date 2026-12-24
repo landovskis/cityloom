@@ -2,9 +2,13 @@
 
 use crate::shared::i18n::tests::parity_problems;
 use crate::shared::i18n::{Args, Locale};
-use crate::shell::RESOURCES;
+use crate::shell::ports::{Export, Forked, OpenProject, ShellPorts, Stale, Unforked};
 use crate::shell::view::i18n_keys;
+use crate::shell::vm::ShellVm;
+use crate::shell::{Bare, RESOURCES};
 use crate::street::vm::areas::NoAreas;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 
 #[test]
 fn i18n_keys_reads_the_text_and_the_attributes_of_a_tag() {
@@ -436,6 +440,7 @@ fn the_shell_builds_the_sync_and_the_session_reports_to_it() {
     let (ports, ..) = crate::shared::ports::test_ports_with_time();
     crate::sync::hub::reset();
     let vm = crate::shell::vm::ShellVm::new_with(
+        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
         ports,
         crate::i18n_for(Locale::En),
         std::rc::Rc::new(crate::shell::Bare::default()),
@@ -453,7 +458,16 @@ fn the_shell_s_links_to_the_map_and_the_editors_stay_in_the_page_s_project() {
     let shell = |target: std::rc::Rc<dyn crate::shell::Target>| {
         crate::sync::hub::reset();
         let (ports, ..) = crate::shared::ports::test_ports_with_time();
-        crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(Locale::En), target, "details-details", vec![], false, true)
+        crate::shell::vm::ShellVm::new_with(
+            crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+            ports,
+            crate::i18n_for(Locale::En),
+            target,
+            "details-details",
+            vec![],
+            false,
+            true,
+        )
     };
     let vm = shell(std::rc::Rc::new(crate::shell::Bare::in_project(Some("p1".into()))));
     assert_eq!(vm.link("map.html"), "map.html?project=p1");
@@ -480,6 +494,7 @@ fn a_page_opened_offline_learns_it_is_signed_in_when_the_network_returns_and_sta
     crate::sync::hub::reset();
     let t = test_ports_full();
     let vm = crate::shell::vm::ShellVm::new_with(
+        crate::shell_ports_over(&t.ports.clone(), crate::i18n_for(Locale::En)),
         t.ports.clone(),
         crate::i18n_for(Locale::En),
         std::rc::Rc::new(crate::shell::Bare::default()),
@@ -613,7 +628,16 @@ fn a_copy_of_a_shared_design_is_shown_read_only_whatever_its_address_says() {
     let copy = crate::project::copies::keep(&root, "tok", "Shared", "q", &[]).unwrap();
     *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}");
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy.clone())));
-    let vm = crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(Locale::En), target, "details-details", vec![], false, true);
+    let vm = crate::shell::vm::ShellVm::new_with(
+        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        ports,
+        crate::i18n_for(Locale::En),
+        target,
+        "details-details",
+        vec![],
+        false,
+        true,
+    );
     assert!(vm.read_only());
     assert_eq!(vm.link("map.html"), format!("map.html?project={copy}&view=1"));
     crate::sync::hub::reset();
@@ -631,7 +655,16 @@ fn shell_of_a_copy(
     let copy = crate::project::copies::keep(&root, "tok", "Shared", "area=45.5,-73.5&name=Plateau", &[("cityloom-restrictions", "{}")]).unwrap();
     *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}&view=1");
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy.clone())));
-    let vm = crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(locale), target, "details-details", vec![], false, true);
+    let vm = crate::shell::vm::ShellVm::new_with(
+        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        ports,
+        crate::i18n_for(locale),
+        target,
+        "details-details",
+        vec![],
+        false,
+        true,
+    );
     (vm, said, storage, copy)
 }
 
@@ -672,7 +705,16 @@ fn a_project_of_ones_own_shown_read_only_offers_no_fork() {
     let own = crate::project::ProjectStore::new(storage.clone()).create("Mine").unwrap();
     *page.path.borrow_mut() = format!("/map.html?project={}&view=1", own.id);
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(own.id.clone())));
-    let vm = crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(Locale::En), target, "details-details", vec![], false, true);
+    let vm = crate::shell::vm::ShellVm::new_with(
+        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        ports,
+        crate::i18n_for(Locale::En),
+        target,
+        "details-details",
+        vec![],
+        false,
+        true,
+    );
     assert!(vm.read_only() && !vm.can_fork());
     vm.fork();
     assert_eq!(crate::project::ProjectStore::new(storage.clone()).list().len(), 1, "nothing made");
@@ -804,7 +846,16 @@ fn a_page_shown_read_only_says_so_and_its_links_keep_it_read_only() {
         let (ports, page, _) = crate::shared::ports::test_ports_with_page();
         *page.path.borrow_mut() = path.to_string();
         let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some("p1".into())));
-        crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(Locale::En), target, "details-details", vec![], false, true)
+        crate::shell::vm::ShellVm::new_with(
+            crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+            ports,
+            crate::i18n_for(Locale::En),
+            target,
+            "details-details",
+            vec![],
+            false,
+            true,
+        )
     };
     let vm = shell("/map.html?project=p1&view=1");
     assert!(vm.read_only());
@@ -854,7 +905,16 @@ fn a_page_shown_read_only_takes_no_region_says_nothing_on_load_and_refuses_a_cho
         std::rc::Rc::new(NoAreas),
     );
     let before = street.read(|e| e.snapshot());
-    let shell = crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(Locale::En), street.clone(), "details-details", vec![], false, true);
+    let shell = crate::shell::vm::ShellVm::new_with(
+        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        ports,
+        crate::i18n_for(Locale::En),
+        street.clone(),
+        "details-details",
+        vec![],
+        false,
+        true,
+    );
     assert!(shell.read_only() && shell.region_locked());
     assert!(said.take().is_empty(), "nothing said on load");
     assert_eq!(street.read(|e| e.snapshot()), before, "the design keeps its drive side");
@@ -880,7 +940,16 @@ fn a_map_shown_read_only_still_takes_a_region_keeps_it_and_says_it() {
     ports.announcer = said.clone();
     *page.path.borrow_mut() = "/map.html?project=p1&view=1".into();
     let target = Rc::new(crate::shell::Bare::in_project(Some("p1".into())));
-    let shell = crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(Locale::En), target, "details-details", vec![], false, true);
+    let shell = crate::shell::vm::ShellVm::new_with(
+        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        ports,
+        crate::i18n_for(Locale::En),
+        target,
+        "details-details",
+        vec![],
+        false,
+        true,
+    );
     assert!(shell.read_only() && !shell.region_locked());
     shell.choose_region("japan");
     assert_eq!(shell.region(), "japan");
@@ -915,7 +984,19 @@ mod edits_cleared {
         ports.storage = storage.clone();
         crate::sync::hub::reset();
         let target = Rc::new(Bare::in_project(project.map(String::from)));
-        (ShellVm::new_with(ports, crate::i18n_for(Locale::En), target, "details-details", vec![], false, true), said)
+        (
+            ShellVm::new_with(
+                crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+                ports,
+                crate::i18n_for(Locale::En),
+                target,
+                "details-details",
+                vec![],
+                false,
+                true,
+            ),
+            said,
+        )
     }
 
     fn storage_with(key: &str, doc: &str) -> Rc<MemoryStorage> {
@@ -962,7 +1043,16 @@ mod edits_cleared {
         *page.path.borrow_mut() = "/map.html?project=p1&view=1".into();
         crate::sync::hub::reset();
         let target = Rc::new(Bare::in_project(Some("p1".into())));
-        let vm = ShellVm::new_with(ports, crate::i18n_for(Locale::En), target, "details-details", vec![], false, true);
+        let vm = ShellVm::new_with(
+            crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+            ports,
+            crate::i18n_for(Locale::En),
+            target,
+            "details-details",
+            vec![],
+            false,
+            true,
+        );
         assert!(vm.read_only());
         assert!(!vm.edits_cleared());
         assert!(said.take().is_empty());
@@ -999,7 +1089,16 @@ mod edits_cleared {
             ports.storage = storage;
             crate::sync::hub::reset();
             let i18n = crate::i18n_for(locale);
-            let vm = ShellVm::new_with(ports, i18n.clone(), Rc::new(Bare::in_project(Some("p1".into()))), "details-details", vec![], false, true);
+            let vm = ShellVm::new_with(
+                crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+                ports,
+                i18n.clone(),
+                Rc::new(Bare::in_project(Some("p1".into()))),
+                "details-details",
+                vec![],
+                false,
+                true,
+            );
             let out = html({
                 let vm = vm.clone();
                 move || view! { <EditsClearedNotice vm=vm/> }.into_any()
@@ -1070,4 +1169,129 @@ fn every_page_loads_the_design_systems_brand_before_its_own_stylesheets() {
     let on_disk = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web")).unwrap();
     let count = on_disk.filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == "html")).count();
     assert_eq!(count, pages.len(), "a page of web/ that is not in this list");
+}
+
+// ---- the ports the shell is handed ------------------------------------------------------------
+
+/// The projects as a test says they are.
+struct FakeProject {
+    copy: bool,
+    refusing: Option<Unforked>,
+}
+
+impl FakeProject {
+    fn copy() -> FakeProject {
+        FakeProject { copy: true, refusing: None }
+    }
+
+    fn own() -> FakeProject {
+        FakeProject { copy: false, refusing: None }
+    }
+
+    fn refusing(refused: Unforked) -> FakeProject {
+        FakeProject { copy: true, refusing: Some(refused) }
+    }
+}
+
+impl OpenProject for FakeProject {
+    fn read_only(&self, _: Option<&str>, _: &str) -> bool {
+        self.copy
+    }
+
+    fn is_copy(&self, _: &str) -> bool {
+        self.copy
+    }
+
+    fn fork(&self, copy: &str) -> Result<Forked, Unforked> {
+        match self.refusing {
+            Some(refused) => Err(refused),
+            None => Ok(Forked { id: format!("{copy}-fork"), name: "Shared".into() }),
+        }
+    }
+}
+
+/// Stale edits and an archive that record what they are asked.
+#[derive(Default)]
+struct Asked {
+    stale: usize,
+    discarded: RefCell<Vec<String>>,
+    exports: Cell<usize>,
+}
+
+impl Stale for Asked {
+    fn discard(&self, project: &str) -> usize {
+        self.discarded.borrow_mut().push(project.to_string());
+        self.stale
+    }
+}
+
+impl Export for Asked {
+    fn export(&self) {
+        self.exports.set(self.exports.get() + 1);
+    }
+}
+
+fn fakes(project: FakeProject, asked: Rc<Asked>) -> ShellPorts {
+    ShellPorts { project: Rc::new(project), stale: asked.clone(), export: asked }
+}
+
+/// What a test whose page is in a project of the person's own, with nothing stale, hands the shell.
+pub(super) fn no_features() -> ShellPorts {
+    fakes(FakeProject::own(), Rc::default())
+}
+
+fn vm_with(project: FakeProject, asked: Rc<Asked>) -> Rc<ShellVm> {
+    crate::sync::hub::reset();
+    let (ports, ..) = crate::shared::ports::test_ports_with_page();
+    let target = Rc::new(Bare::in_project(Some("p1".into())));
+    ShellVm::new_with(fakes(project, asked), ports, crate::i18n_for(Locale::En), target, "details-details", vec![], false, true)
+}
+
+fn vm_over(project: FakeProject) -> Rc<ShellVm> {
+    vm_with(project, Rc::default())
+}
+
+#[test]
+fn a_copy_is_read_only_and_offers_a_fork_and_ones_own_project_neither() {
+    assert!(vm_over(FakeProject::copy()).read_only());
+    assert!(vm_over(FakeProject::copy()).can_fork());
+    assert!(!vm_over(FakeProject::own()).read_only());
+    assert!(!vm_over(FakeProject::own()).can_fork());
+}
+
+#[test]
+fn a_fork_offers_the_page_of_the_project_made() {
+    let vm = vm_over(FakeProject::copy());
+    vm.fork();
+    assert_eq!(vm.forked().as_deref(), Some("map.html?project=p1-fork"));
+    assert_eq!(vm.fork_error(), None);
+}
+
+#[test]
+fn each_refusal_of_a_fork_has_its_message() {
+    let en = |key| crate::i18n_for(Locale::En).tr_now(key, &Args::new());
+    for (refused, key) in [(Unforked::Gone, "shell-fork-gone"), (Unforked::NotKept, "shell-fork-failed"), (Unforked::Newer, "shell-fork-newer")] {
+        let vm = vm_over(FakeProject::refusing(refused));
+        vm.fork();
+        assert_eq!(vm.fork_error(), Some(en(key)));
+    }
+}
+
+#[test]
+fn the_shell_has_the_page_s_project_s_stale_edits_discarded_unless_the_page_is_read_only() {
+    let asked = Rc::new(Asked { stale: 2, ..Asked::default() });
+    assert!(vm_with(FakeProject::own(), asked.clone()).edits_cleared());
+    assert_eq!(*asked.discarded.borrow(), ["p1"]);
+    let asked = Rc::new(Asked { stale: 2, ..Asked::default() });
+    assert!(!vm_with(FakeProject::copy(), asked.clone()).edits_cleared());
+    assert!(asked.discarded.borrow().is_empty());
+}
+
+#[test]
+fn export_is_passed_on_to_the_archive() {
+    let asked = Rc::new(Asked::default());
+    let vm = vm_with(FakeProject::own(), asked.clone());
+    assert_eq!(asked.exports.get(), 0);
+    vm.export();
+    assert_eq!(asked.exports.get(), 1);
 }

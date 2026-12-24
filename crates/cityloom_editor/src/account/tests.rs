@@ -272,7 +272,7 @@ fn a_name_with_markup_is_escaped() {
 #[test]
 fn the_page_moves_the_work_from_before_projects_before_it_builds_anything() {
     let source = include_str!("mod.rs");
-    let body = source.split("pub fn mount_account()").nth(1).expect("mount_account");
+    let body = source.split("pub fn draw_page(").nth(1).expect("draw_page");
     let moved = body.find("project::migrate::move_legacy_work(").expect("the page moves the work");
     let built = body.find("AccountVm::new(").expect("the page builds its view-model");
     assert!(moved < built, "the move comes first");

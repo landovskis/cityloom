@@ -1,7 +1,7 @@
 //! What every page shares: the account menu (units, region, theme), the details
 //! and notes sidebars, the notes tabs. What a choice means to the page's own
 //! model is reached through a `Target`; what is remembered, and what is said
-//! about it, through the ports.
+//! about it, through the ports; the features above the shell through `ShellPorts`.
 
 use std::rc::Rc;
 
@@ -11,10 +11,11 @@ use crate::shared::catalogue::{REGIONS, Side};
 use crate::shared::i18n::{Args, I18n, LANG_KEY, Locale};
 use crate::shared::ports::Ports;
 use crate::shared::units::Units;
+use crate::shell::ports::{ShellPorts, Unforked};
 use crate::shell::session::SessionVm;
 use crate::sync::SyncVm;
 
-pub const REGION_KEY: &str = crate::city::store::REGION_KEY;
+pub use crate::shared::keys::REGION_KEY;
 pub const THEME_KEY: &str = "cityloom-theme";
 pub const INSPECTOR_KEY: &str = "cityloom-inspector";
 pub const NOTES_KEY: &str = "cityloom-notes";
@@ -132,6 +133,7 @@ impl NotesAtStart {
 }
 
 pub struct ShellVm {
+    features: ShellPorts,
     ports: Ports,
     i18n: Rc<I18n>,
     target: Rc<dyn Target>,
@@ -171,13 +173,22 @@ fn capitalised(s: &str) -> String {
 impl ShellVm {
     /// The shell of a page whose notes have `tabs`, by id. What was chosen on an
     /// earlier visit is restored; the region is given to the page's model.
-    pub fn new(ports: Ports, i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, tabs: Vec<String>, system_dark: bool) -> Rc<ShellVm> {
-        ShellVm::new_with(ports, i18n, target, details_word, tabs, system_dark, true)
+    pub fn new(
+        features: ShellPorts,
+        ports: Ports,
+        i18n: Rc<I18n>,
+        target: Rc<dyn Target>,
+        details_word: &'static str,
+        tabs: Vec<String>,
+        system_dark: bool,
+    ) -> Rc<ShellVm> {
+        ShellVm::new_with(features, ports, i18n, target, details_word, tabs, system_dark, true)
     }
 
     /// As `new`, with whether the notes start open when the person has not chosen (`NotesAtStart::open`):
     /// a page that cannot spare the room for them on a narrow screen says no.
     pub fn new_with(
+        features: ShellPorts,
         ports: Ports,
         i18n: Rc<I18n>,
         target: Rc<dyn Target>,
@@ -217,6 +228,7 @@ impl ShellVm {
             edits_cleared: ArcRwSignal::new(false),
             forked: ArcRwSignal::new(None),
             fork_error: ArcRwSignal::new(None),
+            features,
             ports,
         };
         vm.take_region(recall(REGION_KEY).as_deref());
@@ -227,7 +239,7 @@ impl ShellVm {
     // ---- edits cleared ----
 
     /// Clears the edits of the page's project that were made against a network from before the importer changed
-    /// (`CityStore::discard_stale`) and, when there were any, shows the notice and says so. Nothing is kept: the next
+    /// (`Stale::discard`) and, when there were any, shows the notice and says so. Nothing is kept: the next
     /// open finds nothing stale. A page in no project discards nothing, nor does a page shown read-only, which changes
     /// nothing: its stale edits, never applied nor sent, wait for the next page that edits the project.
     fn discard_stale_edits(&self) {
@@ -235,8 +247,7 @@ impl ShellVm {
             return;
         }
         let Some(project) = self.target.project() else { return };
-        let storage: Rc<dyn crate::shared::ports::Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(self.ports.storage.clone(), &project));
-        if crate::city::store::CityStore::current(storage.clone(), crate::project::context::area_of(&*storage)).discard_stale() > 0 {
+        if self.features.stale.discard(&project) > 0 {
             self.edits_cleared.set(true);
             self.ports.announcer.say(&self.say("shell-edits-cleared"));
         }
@@ -282,13 +293,13 @@ impl ShellVm {
         crate::shared::project_id::link_in(href, self.target.project().as_deref(), self.read_only())
     }
 
-    /// Whether the page shows its project read-only, by the question `project::context` asks to give the page's
-    /// view-models a storage that keeps nothing (`project::context::read_only`: the address says so, or the project is a
-    /// copy of a shared design, #221). The top bar then says so.
+    /// Whether the page shows its project read-only, by the question asked to give the page's view-models a storage
+    /// that keeps nothing (`OpenProject::read_only`: the address says so, or the project is a copy of a shared design,
+    /// #221). The top bar then says so.
     pub fn read_only(&self) -> bool {
         let path = self.ports.page.path();
         let search = path.split_once('?').map_or("", |(_, search)| search);
-        crate::project::context::read_only(&*self.ports.storage, self.target.project().as_deref(), search)
+        self.features.project.read_only(self.target.project().as_deref(), search)
     }
 
     // ---- fork (#223) ----
@@ -296,10 +307,10 @@ impl ShellVm {
     /// Whether the page offers to fork its project: it is a copy of a shared design (a project of the person's own
     /// shown with `view=1` is theirs already) not forked from this page yet.
     pub fn can_fork(&self) -> bool {
-        self.forked.get_untracked().is_none() && self.target.project().is_some_and(|id| crate::project::copies::is_copy(&*self.ports.storage, &id))
+        self.forked.get_untracked().is_none() && self.target.project().is_some_and(|id| self.features.project.is_copy(&id))
     }
 
-    /// Makes the copy one of the person's projects, to edit (`project::copies::fork`), and says so; the page then
+    /// Makes the copy one of the person's projects, to edit (`OpenProject::fork`), and says so; the page then
     /// offers the same page of the new project (`forked`). A failure is said and shown (`fork_error`), a copy gone since
     /// the page offered the fork (another tab's links made room) among them. Once forked, nothing more.
     pub fn fork(&self) {
@@ -307,7 +318,7 @@ impl ShellVm {
             return;
         }
         let Some(copy) = self.target.project() else { return };
-        match crate::project::copies::fork(&self.ports.storage, &copy) {
+        match self.features.project.fork(&copy) {
             Ok(project) => {
                 self.fork_error.set(None);
                 let href = crate::shared::project_id::editable_in(&self.ports.page.path(), &project.id);
@@ -317,9 +328,9 @@ impl ShellVm {
             }
             Err(refused) => {
                 let key = match refused {
-                    crate::project::copies::Unforked::Gone => "shell-fork-gone",
-                    crate::project::copies::Unforked::NotKept => "shell-fork-failed",
-                    crate::project::copies::Unforked::Newer => "shell-fork-newer",
+                    Unforked::Gone => "shell-fork-gone",
+                    Unforked::NotKept => "shell-fork-failed",
+                    Unforked::Newer => "shell-fork-newer",
                 };
                 self.fork_error.set(Some(key));
                 self.ports.announcer.say(&self.say(key));
@@ -343,6 +354,13 @@ impl ShellVm {
     /// Why the last fork failed, in the page's language; none after a fork that worked.
     pub fn fork_error(&self) -> Option<String> {
         self.fork_error.get().map(|key| self.i18n.tr(key, &Args::new()))
+    }
+
+    // ---- export ----
+
+    /// Offers the design work of the page's project as a file.
+    pub fn export(&self) {
+        self.features.export.export();
     }
 
     // ---- units ----
@@ -505,6 +523,7 @@ mod tests {
     use super::*;
     use crate::shared::i18n::{Args, LANG_KEY};
     use crate::shared::ports::{FakePage, MemoryStorage, RecordingAnnouncer, Storage, test_ports_with_page};
+    use crate::shell::tests::no_features;
     use std::cell::{Cell, RefCell};
 
     struct Page {
@@ -563,7 +582,8 @@ mod tests {
         let (ports, said, storage, doc) = ports_for_test();
         prepare(&storage);
         let page = new_page();
-        let vm = ShellVm::new(ports, I18n::new(locale, &[crate::shell::RESOURCES]), Rc::new(Fake(page.clone())), "details-details", tabs(), false);
+        let vm =
+            ShellVm::new(no_features(), ports, I18n::new(locale, &[crate::shell::RESOURCES]), Rc::new(Fake(page.clone())), "details-details", tabs(), false);
         Rig { vm, page, said, storage, doc }
     }
 
@@ -740,7 +760,7 @@ mod tests {
         let (ports, said, storage, doc) = ports_for_test();
         prepare(&storage);
         let page = new_page();
-        let vm = ShellVm::new_with(ports, en(), Rc::new(Fake(page.clone())), "details-details", tabs(), false, default_open);
+        let vm = ShellVm::new_with(no_features(), ports, en(), Rc::new(Fake(page.clone())), "details-details", tabs(), false, default_open);
         Rig { vm, page, said, storage, doc }
     }
 
@@ -798,7 +818,7 @@ mod tests {
     #[test]
     fn the_left_sidebar_is_named_for_what_the_page_puts_in_it() {
         let (ports, said, _, _) = ports_for_test();
-        let vm = ShellVm::new(ports, en(), Rc::new(Fake(new_page())), "details-places", vec![], false);
+        let vm = ShellVm::new(no_features(), ports, en(), Rc::new(Fake(new_page())), "details-places", vec![], false);
         vm.toggle_inspector();
         assert_eq!(said.take(), vec!["Places hidden."]);
     }
@@ -826,7 +846,7 @@ mod tests {
     fn a_page_with_nothing_of_its_own_to_bind_still_has_the_menu_and_keeps_what_is_chosen() {
         let (ports, _, storage, _) = ports_for_test();
         storage.remember(REGION_KEY, "united-kingdom");
-        let vm = ShellVm::new(ports, en(), Rc::new(Bare::default()), "details-details", tabs(), false);
+        let vm = ShellVm::new(no_features(), ports, en(), Rc::new(Bare::default()), "details-details", tabs(), false);
         assert_eq!(vm.region(), "united-kingdom");
         vm.set_units(Units::Feet);
         assert_eq!(vm.units(), Units::Feet);

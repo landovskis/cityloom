@@ -11,6 +11,7 @@ use proc_macro2::{Delimiter, TokenStream, TokenTree};
 /// one is, and a test fails on a file of these slices that is in neither list, so a new file is scanned from
 /// the day it is added.
 const LEFT_OUT: &[(&str, &str)] = &[
+    ("src/shared/keys.rs", "storage keys more than one slice uses; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/city/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/restriction/store.rs", "storage keys and persistence; it holds no wording (its keys are kebab-case, but not messages)"),
     ("src/map/vm/style.rs", "MapLibre style JSON (layer ids, paint property names): data for the map library, not text"),
@@ -175,6 +176,8 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/shell/session.rs", include_str!("shell/session.rs")),
     ("src/shell/session_view.rs", include_str!("shell/session_view.rs")),
     ("src/shell/mod.rs", include_str!("shell/mod.rs")),
+    ("src/shell/ports.rs", include_str!("shell/ports.rs")),
+    ("src/project/in_shell.rs", include_str!("project/in_shell.rs")),
     ("src/map/vm/mod.rs", include_str!("map/vm/mod.rs")),
     ("src/map/vm/areas.rs", include_str!("map/vm/areas.rs")),
     ("src/map/view/areas_view.rs", include_str!("map/view/areas_view.rs")),

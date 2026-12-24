@@ -27,6 +27,7 @@ pub mod goals_view;
 pub mod i18n;
 pub mod iso;
 pub mod keeper;
+pub mod keys;
 pub mod live;
 pub mod locked;
 pub mod platform;

@@ -94,10 +94,10 @@ Each page of `web/` has a script that loads the editor's module and calls its en
 | ------------------- | ------------- | ------------------------------------------------------------------------------------------------- |
 | `index.html`        | `home.js`     | `mount_projects` (`lib.rs`): the person's projects.                                               |
 | `about.html`        | `about.js`    | `mount_about` (`lib.rs`), then `prepare_city` and `mount_city`: About CityLoom.                   |
-| `map.html`          | `map.js`      | `mount_map` (`map/mod.rs`).                                                                       |
+| `map.html`          | `map.js`      | `mount_map` (`lib.rs`).                                                                           |
 | `street.html`       | `app.js`      | `open_street` (`lib.rs`), `mount_street_page` (`street/mod.rs`) and `mount_standards` (`lib.rs`). |
 | `intersection.html` | `junction.js` | `enter_junction`, `open_junction` (`lib.rs`) and `mount_page` (`junction/mod.rs`).                |
-| `account.html`      | `account.js`  | `mount_account` (`account/mod.rs`).                                                               |
+| `account.html`      | `account.js`  | `mount_account` (`lib.rs`).                                                                       |
 | `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`): a project's milestones.                                              |
 | `share.html`        | `share.js`    | `mount_share` (`lib.rs`): a project's share links, or a share link being opened.                  |
 | `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`): two designs of one street or junction.                                |

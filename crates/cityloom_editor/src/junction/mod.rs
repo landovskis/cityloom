@@ -13,6 +13,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::shared::i18n::{I18n, Resources};
 use crate::shared::said::Said;
+use crate::shell::ShellPorts;
 
 /// What the junction says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
@@ -21,12 +22,18 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 /// module mounts; the script only starts it up and hands it what the shell
 /// chooses (units, region). `lib.rs` opens it (`open_junction`).
 #[wasm_bindgen]
-pub struct Editor(Rc<vm::JunctionVm>, RwSignal<String>);
+pub struct Editor(Rc<vm::JunctionVm>, RwSignal<String>, ShellPorts);
 
 impl Editor {
     /// The editor of the junction `vm` edits, its notes on the tab `tab`.
-    pub(crate) fn new(vm: Rc<vm::JunctionVm>, tab: RwSignal<String>) -> Editor {
-        Editor(vm, tab)
+    pub(crate) fn new(vm: Rc<vm::JunctionVm>, tab: RwSignal<String>, shell: ShellPorts) -> Editor {
+        Editor(vm, tab, shell)
+    }
+
+    /// What the page's shell is handed (tests).
+    #[cfg(test)]
+    pub(crate) fn shell_ports(&self) -> &ShellPorts {
+        &self.2
     }
 
     /// The view-model behind the page (tests).
@@ -41,7 +48,7 @@ impl Editor {
     /// Binds the shell every page shares (settings menu, sidebars, notes tabs)
     /// to this page.
     pub fn mount_shell(&self) {
-        crate::shell::mount_with_notes(self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed, self.1);
+        crate::shell::mount_with_notes(self.2.clone(), self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed, self.1);
     }
 
     /// The page is being left: what is waiting to be kept in the city is kept now.

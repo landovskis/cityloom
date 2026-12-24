@@ -13,6 +13,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::shared::i18n::Resources;
 use crate::shared::locked::locked;
+use crate::shell::ShellPorts;
 use crate::street::vm::home::StreetEnds;
 
 /// What the street page says, in both languages.
@@ -22,12 +23,18 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 /// module mounts; the script only starts it up and hands it what the shell
 /// chooses (units, region). `lib.rs` opens it (`open_street`).
 #[wasm_bindgen]
-pub struct Sheet(Rc<vm::StreetVm>, StreetEnds, RwSignal<String>);
+pub struct Sheet(Rc<vm::StreetVm>, StreetEnds, RwSignal<String>, ShellPorts);
 
 impl Sheet {
     /// The sheet of the street `vm` edits, running between `ends`, its notes on the tab `tab`.
-    pub(crate) fn new(vm: Rc<vm::StreetVm>, ends: StreetEnds, tab: RwSignal<String>) -> Sheet {
-        Sheet(vm, ends, tab)
+    pub(crate) fn new(vm: Rc<vm::StreetVm>, ends: StreetEnds, tab: RwSignal<String>, shell: ShellPorts) -> Sheet {
+        Sheet(vm, ends, tab, shell)
+    }
+
+    /// What the page's shell is handed (tests).
+    #[cfg(test)]
+    pub(crate) fn shell_ports(&self) -> &ShellPorts {
+        &self.3
     }
 
     /// The view-model behind the page (tests).
@@ -48,7 +55,7 @@ impl Sheet {
     /// Binds the shell every page shares (settings menu, sidebars, notes tabs)
     /// to this page.
     pub fn mount_shell(&self) {
-        crate::shell::mount_with_notes(self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed, self.2);
+        crate::shell::mount_with_notes(self.3.clone(), self.0.i18n().clone(), self.0.clone(), "details-details", crate::shell::NotesAtStart::Closed, self.2);
     }
 
     /// The page is being left: what is waiting to be kept in the city is kept now.
