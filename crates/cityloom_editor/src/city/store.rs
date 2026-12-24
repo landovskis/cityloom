@@ -1926,6 +1926,46 @@ mod tests {
     }
 
     #[test]
+    fn a_junction_read_as_today_s_is_written_as_today_s() {
+        use crate::junction::model::{ALL_WAY_STOP, PRIORITY};
+        let network = |control: cityloom_model::Control| {
+            let mut n = tiny_network();
+            let road = n.roads[0].clone();
+            for (id, x, y) in [(3, -100.0, 0.0), (4, 0.0, -100.0)] {
+                let mut end = n.junctions[1].clone();
+                end.id = cityloom_model::NodeId(id);
+                end.provenance = cityloom_model::Provenance::of_nodes([cityloom_model::NodeRef::new(id as i64)]);
+                end.position = cityloom_model::Point::new(x, y);
+                n.junctions.push(end);
+                let mut arm = road.clone();
+                arm.edge = cityloom_model::Edge { id: cityloom_model::RoadId(id), to: cityloom_model::NodeId(id), ..road.edge };
+                arm.provenance = cityloom_model::Provenance::of_ways([cityloom_model::WayRef::new(id as i64 * 10)]);
+                arm.points[1] = cityloom_model::Point::new(x, y);
+                n.roads.push(arm);
+            }
+            n.junctions[0].junction = true;
+            n.junctions[0].control = control;
+            n
+        };
+        let (ports, _, _storage) = test_ports();
+        let area = CityStore::for_area(ports.storage, Area::new("Testville", 1.0, 2.0));
+        assert!(area.keep_network_from(&network(cityloom_model::Control::Signs), Some("ab12+i16")));
+        let node = area.open().view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let id = area.change_junction_scenarios(node, |s, base| s.create("Raised", base.clone())).unwrap();
+        let controls = || {
+            let city = area.open();
+            let of = |scenario| city.junction_editor_in(node, 0, scenario).unwrap().snapshot().control;
+            (of(None), of(Some(id)), city.view(0).edited)
+        };
+        assert_eq!(controls(), (ALL_WAY_STOP, ALL_WAY_STOP, 0));
+
+        assert!(fresh(&area, &network(cityloom_model::Control::None)));
+        assert_eq!(controls(), (PRIORITY, PRIORITY, 0));
+        area.change_junction_scenarios(node, |s, _| s.rename(id, "Raised crossing")).unwrap();
+        assert_eq!(controls(), (PRIORITY, PRIORITY, 0), "written with this build's stamp, it is today's in both designs");
+    }
+
+    #[test]
     fn choosing_an_area_marks_the_one_record_of_the_area() {
         let (_, _, storage) = test_ports();
         storage.set_now(1_800_000_000_000);
