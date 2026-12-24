@@ -60,10 +60,7 @@ fn a_lane_is_3_m_wide_and_an_alleys_2_m() {
 
 /// The lanes on the left as they would be drawn on the right: driving on the left mirrors a way in every rule.
 fn mirrored(tags: &[&str]) -> Vec<String> {
-    let swap = |t: &&str| {
-        let t = t.replace("left", "@").replace("right", "left").replace('@', "right");
-        t
-    };
+    let swap = |t: &&str| t.replace("left", "@").replace("right", "left").replace('@', "right");
     tags.iter().map(swap).collect()
 }
 
