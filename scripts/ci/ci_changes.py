@@ -116,6 +116,7 @@ NOT_SERVED = (
     "scripts/include/**",
     "scripts/e2e-archive.sh",
     "scripts/check-version.sh",
+    "scripts/metro-boundaries.py",  # run by hand; what it writes, regions/cma-2021.geojson, is the input
     "scripts/pin-server.sh",
     "scripts/sync-design-system.sh",  # run by hand; what it copies, web/design-system/, is the input
     "sonar-project.properties",

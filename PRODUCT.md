@@ -50,6 +50,7 @@ Planned, for presentation mode, not built: a council meeting, with the project o
 ### Data
 
 - Streets and junctions come from OpenStreetMap (ODbL): Geofabrik's Quebec, Ontario and British Columbia extracts, cut to the Montréal, Toronto and Vancouver areas set in `cities/*.toml`, imported with osm2streets into tiles the site serves. The browser does not fetch from OpenStreetMap, and a place no tile holds is not covered.
+- Metro area boundaries: adapted from Statistics Canada, 2021 Census boundary files, under the Statistics Canada Open Licence (`regions/cma-2021.geojson`, made by `scripts/metro-boundaries.py`).
 - The catalogue's rules, rates and thresholds are synthetic placeholders. Some rules name a source (among them MTQ's Tome I, the Ville de Montréal's Répertoire, a York Region standard and the Transit Priority Atlas), and no figure has been verified against one.
 
 ### Planned, not built
