@@ -1,6 +1,6 @@
 //! What the keys do on the controls, as decisions the components carry out.
 
-/// A key pressed on the page, as far as a radio group cares.
+/// A key pressed on the page, as far as the controls care.
 #[derive(Clone, Copy, Debug)]
 pub struct Press<'a> {
     pub key: &'a str,
@@ -86,6 +86,44 @@ pub fn field_end(key: &str) -> Option<FieldEnd> {
     }
 }
 
+/// What a key pressed in a combobox's field does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ComboAct {
+    Open,
+    /// The option of this index becomes the active one.
+    Move(usize),
+    Pick(usize),
+    Close,
+    /// Empties the field.
+    Clear,
+    /// Nothing changes, but the key is ours.
+    Stay,
+}
+
+/// What a key does in a combobox whose list is `open` or not, with the option `active` among `count`: the WAI-ARIA
+/// combobox pattern with a list and manual selection. The list is shown while it is open and has options. Down opens it,
+/// then moves down, Up moves up, both wrapping; Enter picks the active option, and with none is the form's, but a held Enter does nothing; Escape closes a
+/// shown list, and otherwise clears the field; Tab closes. Home and End are the text field's. Arrows may be held down.
+pub fn combobox_key(p: &Press, open: bool, active: Option<usize>, count: usize) -> Option<ComboAct> {
+    if p.ctrl || p.meta || p.alt || p.composing || p.taken {
+        return None;
+    }
+    let shown = open && count > 0;
+    let active = active.filter(|&i| shown && i < count);
+    match p.key {
+        "ArrowDown" if !shown => Some(ComboAct::Open),
+        "ArrowDown" => Some(ComboAct::Move(active.map_or(0, |i| (i + 1) % count))),
+        "ArrowUp" if shown => Some(ComboAct::Move((active.unwrap_or(0) + count - 1) % count)),
+        "Enter" if p.repeat => Some(ComboAct::Stay),
+        "Enter" => active.map(ComboAct::Pick),
+        "Escape" if p.repeat => None,
+        "Escape" if shown => Some(ComboAct::Close),
+        "Escape" => Some(ComboAct::Clear),
+        "Tab" if open => Some(ComboAct::Close),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -159,5 +197,77 @@ mod tests {
         assert_eq!(field_end("Enter"), Some(FieldEnd::Commit));
         assert_eq!(field_end("Escape"), Some(FieldEnd::Revert));
         assert_eq!(field_end("ArrowUp"), None);
+    }
+
+    #[test]
+    fn down_opens_a_combobox_s_list_then_moves_down_it_and_wraps() {
+        let down = |open, active, count| combobox_key(&press("ArrowDown"), open, active, count);
+        assert_eq!(down(false, None, 3), Some(ComboAct::Open));
+        assert_eq!(down(true, None, 3), Some(ComboAct::Move(0)));
+        assert_eq!(down(true, Some(0), 3), Some(ComboAct::Move(1)));
+        assert_eq!(down(true, Some(2), 3), Some(ComboAct::Move(0)));
+        assert_eq!(down(true, None, 0), Some(ComboAct::Open), "with nothing shown, the list is asked for again");
+    }
+
+    #[test]
+    fn up_moves_up_the_list_from_none_to_the_last() {
+        let up = |open, active| combobox_key(&press("ArrowUp"), open, active, 3);
+        assert_eq!(up(true, None), Some(ComboAct::Move(2)));
+        assert_eq!(up(true, Some(2)), Some(ComboAct::Move(1)));
+        assert_eq!(up(true, Some(0)), Some(ComboAct::Move(2)));
+        assert_eq!(up(false, None), None, "the text field's");
+    }
+
+    #[test]
+    fn enter_picks_the_active_option_and_is_the_form_s_with_none() {
+        let enter = |open, active, count| combobox_key(&press("Enter"), open, active, count);
+        assert_eq!(enter(true, Some(1), 3), Some(ComboAct::Pick(1)));
+        assert_eq!(enter(true, None, 3), None);
+        assert_eq!(enter(false, Some(1), 3), None, "a closed list has no active option");
+        assert_eq!(enter(true, Some(3), 3), None);
+        assert_eq!(enter(true, Some(0), 0), None);
+    }
+
+    /// The repeats of the Enter that picked would otherwise submit the form, the list being closed by then.
+    #[test]
+    fn a_held_enter_does_nothing_and_a_first_one_with_none_active_is_the_form_s() {
+        let held = |open, active| combobox_key(&Press { repeat: true, ..press("Enter") }, open, active, 3);
+        assert_eq!(held(false, None), Some(ComboAct::Stay), "the list closed by the pick");
+        assert_eq!(held(true, None), Some(ComboAct::Stay));
+        assert_eq!(held(true, Some(1)), Some(ComboAct::Stay), "it does not pick again");
+        assert_eq!(combobox_key(&press("Enter"), false, None, 3), None);
+        assert_eq!(combobox_key(&press("Enter"), true, None, 3), None);
+    }
+
+    #[test]
+    fn escape_closes_the_list_and_clears_the_field_when_none_is_shown() {
+        let escape = |open, count| combobox_key(&press("Escape"), open, None, count);
+        assert_eq!(escape(true, 3), Some(ComboAct::Close));
+        assert_eq!(escape(false, 3), Some(ComboAct::Clear));
+        assert_eq!(escape(true, 0), Some(ComboAct::Clear));
+        assert_eq!(combobox_key(&Press { repeat: true, ..press("Escape") }, false, None, 3), None, "held down, it does not go on to clear");
+    }
+
+    #[test]
+    fn tab_closes_an_open_list_and_home_and_end_stay_the_text_field_s() {
+        assert_eq!(combobox_key(&press("Tab"), true, Some(1), 3), Some(ComboAct::Close));
+        assert_eq!(combobox_key(&press("Tab"), false, None, 3), None);
+        for key in ["Home", "End", "a", "ArrowLeft"] {
+            assert_eq!(combobox_key(&press(key), true, Some(1), 3), None, "{key}");
+        }
+    }
+
+    #[test]
+    fn a_combobox_leaves_a_modified_composing_or_taken_key_alone_and_keeps_moving_on_a_held_arrow() {
+        for held in [
+            Press { ctrl: true, ..press("ArrowDown") },
+            Press { meta: true, ..press("ArrowDown") },
+            Press { alt: true, ..press("ArrowDown") },
+            Press { composing: true, ..press("Enter") },
+            Press { taken: true, ..press("Enter") },
+        ] {
+            assert_eq!(combobox_key(&held, true, Some(0), 3), None, "{held:?}");
+        }
+        assert_eq!(combobox_key(&Press { repeat: true, ..press("ArrowDown") }, true, Some(0), 3), Some(ComboAct::Move(1)));
     }
 }

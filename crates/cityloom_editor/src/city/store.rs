@@ -523,6 +523,32 @@ mod tests {
     }
 
     #[test]
+    fn two_dates_at_one_place_keep_their_own_streets() {
+        let (ports, ..) = test_ports();
+        let at = |date| CityStore::for_area(ports.storage.clone(), Area::new("Rimouski", 48.4489, -68.524).dated(date));
+        let (spring, autumn) = (at("2026-04-23"), at("2026-10-01"));
+        let (older, newer) = (Network::default(), tiny_network());
+        let lines = around_rounded();
+        assert!(spring.keep_network_from(&older, Some("ab12")) && spring.keep_context(&lines[..1], Some("ab12")));
+        assert!(autumn.keep_network_from(&newer, Some("cd34")) && autumn.keep_context(&lines[1..], Some("cd34")));
+        let json = |network: Option<Network>| serde_json::to_value(network.expect("kept")).unwrap();
+        assert_eq!(json(spring.network()), serde_json::to_value(&older).unwrap());
+        assert_eq!(json(autumn.network()), serde_json::to_value(&newer).unwrap());
+        assert_eq!((spring.checksum().as_deref(), autumn.checksum().as_deref()), (Some("ab12"), Some("cd34")));
+        assert_eq!((spring.context(), autumn.context()), (Some(lines[..1].to_vec()), Some(lines[1..].to_vec())));
+    }
+
+    #[test]
+    fn an_area_without_a_date_is_kept_under_the_keys_it_always_was() {
+        let (ports, _, storage) = test_ports();
+        let plateau = CityStore::for_area(ports.storage, default_area());
+        assert!(plateau.keep_network_from(&Network::default(), Some("ab12")) && plateau.keep_context(&around(), Some("ab12")));
+        for key in ["cityloom-network:45.5261,-73.5978", "cityloom-checksum:45.5261,-73.5978", "cityloom-context:45.5261,-73.5978"] {
+            assert!(storage.recall(key).is_some(), "{key}: {:?}", storage.keys());
+        }
+    }
+
+    #[test]
     fn the_context_is_the_persons_cache_kept_for_every_project_and_never_synced() {
         use crate::shared::scoped::ScopedStorage;
         let place = Area::new("A", 1.0, 2.0);

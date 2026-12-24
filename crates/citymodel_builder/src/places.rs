@@ -23,6 +23,9 @@ pub const HALF_M: f64 = 400.0;
 pub const MARGIN_M: f64 = 500.0;
 /// The values of `place=` that are listed.
 pub const KINDS: [&str; 8] = ["city", "town", "village", "hamlet", "suburb", "neighbourhood", "quarter", "municipality"];
+/// The tags of a place's other names, in the order `Place::names` lists them: the French and the English one first,
+/// which the editor shows beside a name it cannot read out (`place/gazetteer.rs`).
+const OTHER_NAMES: [&str; 5] = ["name:fr", "name:en", "alt_name", "alt_name:en", "alt_name:fr"];
 /// The side of a cell of the index of the cuts' boxes, in degrees.
 const CELL: f64 = 0.05;
 /// Ten-thousandths in a degree.
@@ -79,6 +82,9 @@ pub struct Places {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     pub name: String,
+    /// The other names it is found by (`OTHER_NAMES`), those that differ from `name`, each once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub names: Vec<String>,
     /// One of `KINDS`.
     pub kind: String,
     /// The position, to a ten-thousandth of a degree.
@@ -95,6 +101,7 @@ pub struct Place {
 /// A named place of one of `KINDS`.
 struct Settlement {
     name: String,
+    names: Vec<String>,
     kind: String,
     at: Position,
 }
@@ -150,7 +157,14 @@ fn read_settlements(osm: &[u8]) -> Result<Vec<Settlement>, String> {
         let (Some(name), Some(kind), Some(at)) = (tags.remove("name"), tags.remove("place"), Position::of(lat, lon)) else { return };
         let name = name.trim();
         if !name.is_empty() && KINDS.contains(&kind.as_str()) {
-            settlements.push(Settlement { name: name.to_string(), kind, at });
+            let mut names: Vec<String> = Vec::new();
+            // OpenStreetMap separates several values of a tag by `;`
+            for other in OTHER_NAMES.iter().filter_map(|key| tags.get(*key)).flat_map(|value| value.split(';')).map(str::trim) {
+                if !other.is_empty() && other != name && !names.iter().any(|kept| kept == other) {
+                    names.push(other.to_string());
+                }
+            }
+            settlements.push(Settlement { name: name.to_string(), names, kind, at });
         }
     })
     .map_err(|e| format!("cannot read the places: {e}"))?;
@@ -193,6 +207,21 @@ fn ways_near(roads: &Roads, positions: &BTreeSet<(i32, i32)>) -> HashMap<Positio
 fn is_road(way: &Way) -> bool {
     let tag = |wanted: &str| way.tags.iter().find(|(key, _)| key == wanted).map(|(_, value)| value.as_str());
     tag("highway").is_some_and(|highway| !OFF_ROAD_HIGHWAYS.contains(&highway)) && Road::is_name(tag("name"))
+}
+
+/// Whether the stretch from `a` to `b` (nodes) reaches into the box: their own box overlaps it, and its corners are
+/// not all on one side of the line through them.
+fn meets(a: &Node, b: &Node, r: &Frame) -> bool {
+    let overlaps = a.lon.min(b.lon) <= r.east && a.lon.max(b.lon) >= r.west && a.lat.min(b.lat) <= r.north && a.lat.max(b.lat) >= r.south;
+    let corners = [(r.west, r.south), (r.west, r.north), (r.east, r.south), (r.east, r.north)];
+    let sides = corners.map(|(lon, lat)| (b.lon - a.lon) * (lat - a.lat) - (b.lat - a.lat) * (lon - a.lon));
+    overlaps && sides.iter().any(|&side| side <= 0.0) && sides.iter().any(|&side| side >= 0.0)
+}
+
+/// Whether the way passes through the box, with a node in it or not.
+fn crosses(roads: &Roads, way: &Way, frame: &Frame) -> bool {
+    let nodes: Vec<&Node> = way.nodes.iter().filter_map(|id| roads.nodes.get(id)).collect();
+    nodes.windows(2).any(|pair| meets(pair[0], pair[1], frame))
 }
 
 /// The name of the pre-built city whose grid holds `at`.
@@ -285,8 +314,8 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 /// Writes `out/places.json` and `out/cuts/` from `roads` (the region's roads, OSM XML or PBF) and `places` (its place
-/// nodes, the same); `out` is a new or empty folder. A place is listed when it has a name and a named street reaches
-/// the box of its cut; one in a city of `grids` names that city and has no cut. It is an error for no place to be listed.
+/// nodes, the same); `out` is a new or empty folder. A place is listed when it has a name and a named street crosses
+/// its own box, `HALF_M` either way; one in a city of `grids` names that city and has no cut. It is an error for no place to be listed.
 pub fn make(roads: &[u8], places: &[u8], data: &str, grids: &[(String, Grid)], out: &Path) -> Result<Places, String> {
     let settlements = read_settlements(places)?;
     let roads = read_roads(roads)?;
@@ -300,7 +329,9 @@ pub fn make(roads: &[u8], places: &[u8], data: &str, grids: &[(String, Grid)], o
     for settlement in &settlements {
         let at = settlement.at;
         let ways = &near[&at];
-        if !ways.iter().any(|&w| is_road(&roads.ways[w])) {
+        // the cut holds more than the area, which is what is opened
+        let area = at.frame(HALF_M);
+        if !ways.iter().map(|&w| &roads.ways[w]).any(|way| is_road(way) && crosses(&roads, way, &area)) {
             continue;
         }
         let city = city_of(at, grids);
@@ -312,6 +343,7 @@ pub fn make(roads: &[u8], places: &[u8], data: &str, grids: &[(String, Grid)], o
         }
         listed.push(Place {
             name: settlement.name.clone(),
+            names: settlement.names.clone(),
             kind: settlement.kind.clone(),
             lat: at.lat(),
             lon: at.lon(),

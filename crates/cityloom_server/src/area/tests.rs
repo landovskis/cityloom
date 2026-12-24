@@ -67,6 +67,7 @@ fn place(at: Position, city: Option<&str>) -> Place {
         lon: f64::from(at.lon_e4) / 1e4,
         near: None,
         city: city.map(str::to_string),
+        names: Vec::new(),
     }
 }
 

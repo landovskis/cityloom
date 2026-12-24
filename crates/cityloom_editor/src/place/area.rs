@@ -138,43 +138,69 @@ pub struct Area {
     pub name: String,
     pub lat: f64,
     pub lon: f64,
+    /// The date of the OpenStreetMap data its streets are read from, `YYYY-MM-DD`, where the place has its own.
+    pub data: Option<String>,
 }
 
 impl Area {
     pub fn new(name: &str, lat: f64, lon: f64) -> Area {
         // A position is kept to the metre or so: four places of a degree. The same place found twice is one area.
         let round = |d: f64| (d * 1e4).round() / 1e4;
-        Area { name: name.trim().to_string(), lat: round(lat), lon: round(lon) }
+        Area { name: name.trim().to_string(), lat: round(lat), lon: round(lon), data: None }
     }
 
-    /// What the area is kept under: its position, which names it better than its name does.
-    pub fn key(&self) -> String {
+    /// The same place with its streets read from the data of the date `data`; a text that is not such a date leaves none.
+    pub fn dated(self, data: &str) -> Area {
+        Area { data: is_date(data).then(|| data.to_string()), ..self }
+    }
+
+    /// Where it is, which names it better than its name does: `45.5261,-73.5978`.
+    pub fn position(&self) -> String {
         format!("{:.4},{:.4}", self.lat, self.lon)
+    }
+
+    /// What the area is kept under: its position, and the date of its data where it has one, so that two dates of one
+    /// place are kept apart. No `@`: `shared::scoped` splits a key on it.
+    pub fn key(&self) -> String {
+        match &self.data {
+            Some(data) => format!("{}/{data}", self.position()),
+            None => self.position(),
+        }
     }
 
     pub fn bounds(&self) -> Bounds {
         Bounds::around(self.lat, self.lon, HALF_M)
     }
 
-    /// The query string of a page that opens this area: `area=52.5010,13.4235&name=Kreuzberg`.
+    /// The query string of a page that opens this area: `area=52.5010,13.4235&name=Kreuzberg`, then `&data=2026-04-23`
+    /// where the area has its own date.
     pub fn to_query(&self) -> String {
-        format!("area={}&name={}", self.key(), super::encode(&self.name))
+        let data = self.data.as_ref().map(|data| format!("&data={data}")).unwrap_or_default();
+        format!("area={}&name={}{data}", self.position(), super::encode(&self.name))
     }
 
     /// The area a query string names, if it names one. A name is optional.
     pub fn from_query(query: &str) -> Option<Area> {
         let mut at = None;
         let mut name = String::new();
+        let mut data = "";
         for pair in query.trim_start_matches('?').split('&') {
             match pair.split_once('=') {
                 Some(("area", v)) => at = v.split_once(',').and_then(|(a, o)| Some((a.parse::<f64>().ok()?, o.parse::<f64>().ok()?))),
                 Some(("name", v)) => name = super::decode(v),
+                Some(("data", v)) => data = v,
                 _ => {}
             }
         }
         let (lat, lon) = at.filter(|(a, o)| (-90.0..=90.0).contains(a) && (-180.0..=180.0).contains(o))?;
-        Some(Area::new(&name, lat, lon))
+        Some(Area::new(&name, lat, lon).dated(data))
     }
+}
+
+/// Whether `text` is written as a date, `YYYY-MM-DD`, with a month from 01 to 12 and a day from 01 to 31.
+pub(super) fn is_date(text: &str) -> bool {
+    let written = text.len() == 10 && text.bytes().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
+    written && ("01"..="12").contains(&&text[5..7]) && ("01"..="31").contains(&&text[8..])
 }
 
 #[cfg(test)]
@@ -194,6 +220,40 @@ mod tests {
         let q = a.to_query();
         assert_eq!(q, "area=48.8566,2.3522&name=Rue%20de%20l%27%C3%89glise%2C%20Paris");
         assert_eq!(Area::from_query(&format!("?{q}")), Some(a));
+    }
+
+    #[test]
+    fn a_dated_area_carries_its_date_in_its_query_and_its_key() {
+        let a = Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23");
+        assert_eq!(a.to_query(), "area=48.4489,-68.5240&name=Rimouski&data=2026-04-23");
+        assert_eq!(Area::from_query(&a.to_query()), Some(a.clone()));
+        assert_eq!(a.position(), "48.4489,-68.5240");
+        assert_eq!(a.key(), "48.4489,-68.5240/2026-04-23");
+    }
+
+    #[test]
+    fn a_text_that_is_not_a_date_leaves_an_area_without_one() {
+        let area = Area::new("Rimouski", 48.4489, -68.524);
+        for text in [
+            "",
+            "soon",
+            "2026-4-23",
+            "2026-04-23x",
+            "26-04-2026",
+            "2026/04/23",
+            "2026-00-10",
+            "2026-13-01",
+            "2026-04-00",
+            "2026-04-32",
+            "2026-04-2é",
+            // ten bytes, as a date is, with a letter of two where the day is
+            "2026-04-é",
+            "202é-04-23",
+        ] {
+            assert_eq!(area.clone().dated(text), area, "{text}");
+        }
+        assert_eq!(area.clone().dated("2026-12-31").data.as_deref(), Some("2026-12-31"));
+        assert_eq!(Area::from_query("area=48.4489,-68.5240&data=soon").unwrap().data, None);
     }
 
     #[test]

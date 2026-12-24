@@ -25,7 +25,7 @@ use cityloom_ui::{RadioGroup, RadioOption};
 
 #[cfg(target_arch = "wasm32")]
 use crate::map::vm::camera::Insets;
-use crate::map::vm::{CanvasState, Design, MapVm, NoteItem, PlaceRow, StateTag};
+use crate::map::vm::{Design, MapVm, NoteItem, PlaceRow, StateTag};
 use crate::shared::bind::Bound;
 use crate::shared::said::Said;
 use crate::shared::tick::Tick;
@@ -247,13 +247,10 @@ pub fn MapView(vm: Rc<MapVm>) -> impl IntoView {
     view! {
         <p
             class="map-canvas-note"
-            role="status"
-            hidden=move || !matches!(vm.with(|v| v.canvas_state()), CanvasState::Unavailable(_))
+            role=move || vm.with(|v| v.canvas_note_is_news()).then_some("status")
+            hidden=move || vm.with(|v| v.canvas_note()).is_none()
         >
-            {move || match vm.with(|v| v.canvas_state()) {
-                CanvasState::Unavailable(key) => vm.with(|v| v.word(key)),
-                _ => String::new(),
-            }}
+            {move || vm.with(|v| v.canvas_note()).unwrap_or_default()}
         </p>
     }
 }

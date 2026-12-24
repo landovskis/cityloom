@@ -248,7 +248,9 @@ provider is offered only when all of its variables are set. Without the account 
 `/auth/*` and `/api/*` answer 503. `/api/work` has its own rate limit, `WORK_RATE_PERIOD_SECS` (default 1) and
 `WORK_RATE_BURST` (default 60), apart from the sign-in routes' `AUTH_RATE_*`. So have `/api/share`
 (`SHARE_RATE_PERIOD_SECS`, default 1; `SHARE_RATE_BURST`, default 30) and `/api/area` (`AREA_RATE_PERIOD_SECS`,
-default 2; `AREA_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder that new areas are imported from.
+default 2; `AREA_RATE_BURST`, default 20). `CITYLOOM_PLACES` is the folder `just places quebec` makes
+(`data/quebec`): the server gives its `places.json` to the home page and imports new areas from its cuts. Without it,
+only the three cities can be chosen.
 
 Register the redirect URL `https://cityloom.app/auth/{osm|google|microsoft|apple}/callback` with each provider.
 
