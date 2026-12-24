@@ -1,4 +1,7 @@
 version: 2
+# One pull request a week for each entry: its minor and patch updates together, and a major one on its own (an action's
+# goes with the others). Separate ones would soon reach Dependabot's limit of five open pull requests an entry, which
+# hides the updates after them.
 updates:
   - package-ecosystem: github-actions
     directory: /
@@ -11,15 +14,31 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    groups:
+      rust:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /tests/e2e
     schedule:
       interval: weekly
+    groups:
+      browser-tests:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /website
     schedule:
       interval: weekly
+    groups:
+      website:
+        patterns: ["*"]
+        update-types: [minor, patch]
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    groups:
+      web:
+        patterns: ["*"]
+        update-types: [minor, patch]
