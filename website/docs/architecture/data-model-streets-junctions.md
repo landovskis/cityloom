@@ -116,7 +116,8 @@ erDiagram
   OpenStreetMap ways they were read from. The corridors are kept only when there are some.
 - `Junction` (`junction.rs`): a junction or a street end. `id` is a `NodeId`, its id in the network's graph and not an
   OpenStreetMap node. `junction` is true where three or more roads meet, as opposed to a street running off the data or
-  ending. `control` is `None`, `Signs`, `Signals` or `Priority`, which lists the roads (`RoadId`) that have priority.
+  ending. `control` is `None`, `Signs` (every street stops), `Signals` or `Priority`, which lists the roads (`RoadId`) with no stop
+  or yield sign.
 - `Road` (`road.rs`): a street between two nodes, made from one or more OpenStreetMap ways. The importer leaves out a
   road with no name. `road_type` is `Motorway`, `Highway`, `Arterial`, `Collector` or `Local`, folded from OSM's
   `highway` by `RoadType::from_osm` (`road_type.rs`). `points` is the road's centre line. `against` names, as positions
@@ -556,7 +557,7 @@ plan never changes, and a scenario an `id` unique in its place.
 
 The network and the edits document each have a version:
 
-- `IMPORTER_VERSION` (13, in `cityloom_model`'s `importer.rs`) is the version of what the importer makes of a tile. It
+- `IMPORTER_VERSION` (17, in `cityloom_model`'s `importer.rs`) is the version of what the importer makes of a tile. It
   is raised when the importer's output changes for the same data, so that the areas kept from a tile are read again.
   An area is kept with its tile's checksum as `<checksum>+i<N>` (`with_importer`, `importer_of`). The network's types
   are kept as they are written, so a change to one is a decision about `IMPORTER_VERSION`.
@@ -571,4 +572,6 @@ The network and the edits document each have a version:
   (`Edits::written_version`), so a build that does not know a feature leaves alone a document that holds it. Versions
   4 to `NEWEST` are read; a newer document is neither read nor written over.
 - A record's `import` is the `IMPORTER_VERSION` of the network its place came from. A record without it, or below
-  `STALE_BEFORE_IMPORT` (11), is stale.
+  `STALE_BEFORE_IMPORT` (11), is stale. A junction's record below 17 (`SIGNS_READ_SINCE`) that is the all-way stop every
+  junction without signals was first laid out as is read as the junction its stop signs now make. A junction's record
+  never takes an `import` lower than the one it had.
