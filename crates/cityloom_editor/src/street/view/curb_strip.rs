@@ -68,8 +68,8 @@ pub struct DragSpan {
 /// gap, a cell that is not there or a strip with no width. It may move into the gap before it and the gap after it, never over a neighbouring thing.
 pub fn drag_span<C: StripCell>(cells: &[C], cell: usize, strip_px: f64) -> Option<DragSpan> {
     let c = cells.get(cell).filter(|c| c.instance().is_some())?;
-    let length = c.to_mm() - c.from_mm();
-    let street_mm = cells.last().map_or(0, |l| l.to_mm()) - cells.first().map_or(0, |f| f.from_mm());
+    let length = c.end_mm() - c.start_mm();
+    let street_mm = cells.last().map_or(0, |l| l.end_mm()) - cells.first().map_or(0, |f| f.start_mm());
     if strip_px <= 0.0 || length <= 0 || street_mm <= 0 {
         return None;
     }
@@ -145,7 +145,7 @@ fn strip_cell<R: Row>(w: SheetWatch, side: Side, i: usize, on_down: impl Fn(lept
             style=move || {
                 let v = w.view();
                 let lengths: Vec<i32> =
-                    R::strips(&v).sides.iter().find(|s| s.side == side).map(|s| s.cells.iter().map(|c| c.to_mm() - c.from_mm()).collect()).unwrap_or_default();
+                    R::strips(&v).sides.iter().find(|s| s.side == side).map(|s| s.cells.iter().map(|c| c.end_mm() - c.start_mm()).collect()).unwrap_or_default();
                 format!("flex-grow: {:.4}", basis_by_length(&lengths).get(i).copied().unwrap_or(0.0))
             }
             on:pointerdown=move |e| on_down(e, i)

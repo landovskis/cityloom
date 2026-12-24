@@ -194,7 +194,7 @@ pub(super) fn strip_cells<C>(length_mm: i32, items: impl Iterator<Item = (usize,
 /// The cell of `side` that holds the place the person chose, if they chose on this side.
 pub(super) fn selected_cell<C: StripCell>(cells: &[C], chosen: Option<(Side, i32)>, side: Side) -> Option<usize> {
     let (_, mm) = chosen.filter(|(s, _)| *s == side)?;
-    cells.iter().position(|c| c.from_mm() <= mm && mm < c.to_mm())
+    cells.iter().position(|c| c.start_mm() <= mm && mm < c.end_mm())
 }
 
 /// What the person chose on a strip, and the move that carries the choice through the history. The choice is a side

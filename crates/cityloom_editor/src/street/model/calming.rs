@@ -185,10 +185,10 @@ impl super::StripCell for CalmingCell {
     fn instance(&self) -> Option<usize> {
         self.element
     }
-    fn from_mm(&self) -> i32 {
+    fn start_mm(&self) -> i32 {
         self.from_mm
     }
-    fn to_mm(&self) -> i32 {
+    fn end_mm(&self) -> i32 {
         self.to_mm
     }
     fn label(&self) -> &Said {
