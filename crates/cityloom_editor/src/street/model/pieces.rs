@@ -21,8 +21,9 @@ pub fn curb_width_mm(curb: &str) -> f64 {
 }
 
 /// The edges of the piece at `i` that carry its curb, each `true` for its right edge: those that
-/// face a road piece. A bike lane's is looked for past the buffers beside it, which are paint: its curb stands between
-/// the lane and them. An island stands on one side only, the one facing the buses, and only right beside them.
+/// face a road piece. A bike lane's is looked for past the buffers beside it: its curb stands between
+/// the lane and them, also where the network has it on their road side (240 of the 365 such lanes of
+/// Montréal). An island stands on one side only, the one facing the buses, and only right beside them.
 pub fn curb_edges(segs: &[SegView], i: usize) -> Vec<bool> {
     let Some(s) = segs.get(i) else { return Vec::new() };
     let Some(curb) = s.curb else { return Vec::new() };
