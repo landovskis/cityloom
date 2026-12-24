@@ -229,16 +229,28 @@ def problems(
         if key not in bazel:
             found.append(f"{named(key)}: Bazel does not compile it")
         elif key not in cargo:
-            if build_copies is None:
-                found.append(f"{named(key)}: only Bazel compiles it")
-            elif key in (with_tests or {}) and key not in build_copies:
-                found.append(f"{named(key)}: only Bazel compiles it, and Cargo uses it for tests alone")
+            found += only_bazels(key, build_copies, with_tests)
         else:
-            extra = bazel[key] - cargo[key] - (build_copies or {}).get(key, set())
-            if extra:
-                found.append(f"{named(key)}: Bazel adds {', '.join(sorted(extra))}")
-            if lacking := cargo[key] - bazel[key]:
-                found.append(f"{named(key)}: Bazel lacks {', '.join(sorted(lacking))}")
+            found += feature_problems(key, bazel[key], cargo[key], (build_copies or {}).get(key, set()))
+    return found
+
+
+def only_bazels(key: tuple[str, str], build_copies: Crates | None, with_tests: Crates | None) -> list[str]:
+    """What is wrong with a crate that only Bazel compiles for what ships; the arguments are those of problems()."""
+    if build_copies is None:
+        return [f"{named(key)}: only Bazel compiles it"]
+    if key in (with_tests or {}) and key not in build_copies:
+        return [f"{named(key)}: only Bazel compiles it, and Cargo uses it for tests alone"]
+    return []
+
+
+def feature_problems(key: tuple[str, str], bazel: set[str], cargo: set[str], allowed: set[str]) -> list[str]:
+    """How the features Bazel gives a crate differ from Cargo's; `allowed` are those Bazel may add."""
+    found = []
+    if extra := bazel - cargo - allowed:
+        found.append(f"{named(key)}: Bazel adds {', '.join(sorted(extra))}")
+    if lacking := cargo - bazel:
+        found.append(f"{named(key)}: Bazel lacks {', '.join(sorted(lacking))}")
     return found
 
 
