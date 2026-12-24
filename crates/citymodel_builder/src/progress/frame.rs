@@ -37,7 +37,9 @@ pub fn badge(state: State, color: bool) -> String {
 pub fn row(step: &Step, color: bool) -> String {
     let subject = if color { format!("\x1b[1m{}\x1b[22m", step.subject) } else { step.subject.clone() };
     let mut parts = vec![format!("{} {}", badge(step.state, color), step.group), subject, step.detail.clone()];
-    if step.state == State::Passed && let Some(took) = step.took {
+    if step.state == State::Passed
+        && let Some(took) = step.took
+    {
         parts.push(duration(took));
     }
     parts.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join("  ")
