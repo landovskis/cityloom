@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use crate::importer::OFF_ROAD_HIGHWAYS;
 use crate::metro_index::Grid;
 
-/// How far an area reaches either way of its centre, in metres: the editor's `shared::area::HALF_M`.
+/// How far an area reaches either way of its centre, in metres: the editor's `place::area::HALF_M`.
 pub const HALF_M: f64 = 400.0;
 /// What a cut holds round an area, in metres, so that a junction at the area's edge is imported with its roads.
 pub const MARGIN_M: f64 = 500.0;
