@@ -45,7 +45,7 @@ def gh(*args: str) -> str:
 
 
 def restore(repo: str, name: str, folder: Path) -> bool:
-    there = folder.exists()
+    existed = folder.exists()
     try:
         run = newest(json.loads(gh("api", ARTIFACTS.format(repo=repo, name=name)))["artifacts"])
         if run is None:
@@ -57,7 +57,7 @@ def restore(repo: str, name: str, folder: Path) -> bool:
         detail = err.stderr.strip() if isinstance(err, subprocess.CalledProcessError) else str(err)
         print(f"city_data.py: {name} could not be restored ({detail}): it is made now", file=sys.stderr)
         # What a download left half done would be taken for the data.
-        if not there:
+        if not existed:
             shutil.rmtree(folder, ignore_errors=True)
         return False
 

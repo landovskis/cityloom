@@ -82,6 +82,10 @@ esac
         done, there = self.run_with_gh(self.gh('mkdir -p "$into"; : > "$into/index.json"; exit 1'))
         self.assertEqual((done.returncode, done.stdout, there), (0, "name=tiles-x\nfound=false\n", False), done.stderr)
 
+    def test_a_folder_that_was_there_is_left_after_a_failed_download(self):
+        done, there = self.run_with_gh(self.gh("exit 1"), existing=True)
+        self.assertEqual((done.stdout, there), ("name=tiles-x\nfound=false\n", True), done.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -495,18 +495,10 @@ jobs:
           sudo apt-get install --yes --no-install-recommends osmium-tool
           # Geofabrik refuses or drops a connection now and then, which has failed deploys: try again after a pause. A
           # download cut off half way goes on from where it stopped.
-          retry() {
-            for pause in 30 120 300; do
-              if "$@"; then return 0; fi
-              echo "::warning::'$*' failed; trying again in ${pause} seconds"
-              sleep "$pause"
-            done
-            "$@"
-          }
           # Before the cities, which delete the extracts, so that Montréal and Quebec share one download. When Montréal
           # is not being prepared nothing else reads it: delete it, for the disk.
           if [ -n "$PLACES" ]; then
-            retry just places "$PLACES"
+            ./scripts/retry.sh 4 30 just places "$PLACES"
             rm -rf data/places-work
             case " $* " in
               *" montreal "*) ;;
@@ -516,7 +508,7 @@ jobs:
           # osmium keeps the area's roads; the importer then reads them whole (several GB of the runner's 16 GB) and
           # the network is cut into tiles. One city at a time, for the memory, and only its tiles are kept, for the disk.
           for city in "$@"; do
-            retry just prepare "$city"
+            ./scripts/retry.sh 4 30 just prepare "$city"
             rm -rf data/*-latest.osm.pbf "data/metro-work/$city" "data/$city.citymodel"
           done
 
