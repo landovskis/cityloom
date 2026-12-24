@@ -67,7 +67,7 @@ pub struct WayTags {
 
 /// The way `id` at `version` among `ways`, which are in order of id as a network keeps them; a version unknown on either
 /// side matches.
-fn held<'a>(ways: &'a [SourceWay], id: i64, version: Option<i32>) -> Option<&'a SourceWay> {
+fn held(ways: &[SourceWay], id: i64, version: Option<i32>) -> Option<&SourceWay> {
     let way = &ways[ways.binary_search_by_key(&id, |w| w.id).ok()?];
     (version.is_none() || way.version.is_none() || way.version == version).then_some(way)
 }
