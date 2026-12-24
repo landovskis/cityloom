@@ -52,3 +52,7 @@ website/.docusaurus/
 
 # Python: the scripts' bytecode.
 __pycache__/
+
+# Bazel: the links to its output folders, and one person's own options (.bazelrc imports it).
+/bazel-*
+/user.bazelrc

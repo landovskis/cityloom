@@ -1,0 +1,20 @@
+# Bazel beside Cargo. MODULE.bazel declares the dependencies and the Rust release.
+
+# Outside the workspace's own output folder, so every worktree shares what any of them built. Bazel removes the oldest
+# entries past the size.
+build --disk_cache=~/.cache/cityloom-bazel
+build --experimental_disk_cache_gc_max_size=10G
+
+# A failing test's output is the reason to run it.
+test --test_output=errors
+
+# The tests tagged `resources:postgres:1` take turns on the one Postgres. A tag is on a test's compile too: it is taken
+# off there, so that they compile side by side and `bazel build` needs to be told of no resource.
+test --local_resources=postgres=1
+build --modify_execution_info=Rustc=-resources:postgres:1
+
+# `--config=ci`: a compiler warning fails, as under CI's RUSTFLAGS=-D warnings.
+build:ci --@rules_rust//rust/settings:extra_rustc_flag=-Dwarnings
+
+# One person's own options, not in git.
+try-import %workspace%/user.bazelrc

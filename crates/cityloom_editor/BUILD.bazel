@@ -1,0 +1,41 @@
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_editor",
+    hub = "crates",
+    deps = [
+        "//crates/cityloom_model:lib",
+        "//crates/cityloom_report:lib",
+        "//crates/cityloom_ui:lib",
+    ],
+)
+
+cityloom_library(
+    name = "web",
+    crate_name = "cityloom_editor",
+    hub = "crates_web",
+    deps = [
+        "//crates/cityloom_model:web",
+        "//crates/cityloom_report:web",
+        "//crates/cityloom_ui:web",
+    ],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = [
+        "//:web_pages",
+        "//crates/cityloom_server:accept_rules",
+        "//crates/cityloom_server:places_list",
+    ],
+    # The guards walk src/ as it is, and some tests list web/ or read cities/: all found through CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + [
+        "//:cities",
+        "//:web_pages",
+    ],
+    lib = ":lib",
+    # One to two minutes on a laptop, within the five that "medium" allows.
+    size = "medium",
+    deps = ["//crates/cityloom_report_pdf:lib"],
+)
