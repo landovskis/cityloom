@@ -529,6 +529,22 @@ mod tests {
     }
 
     #[test]
+    fn a_sign_on_every_street_is_an_all_way_stop() {
+        let mut net = crossing();
+        net.junctions[0].control = Control::Signs;
+        assert_eq!(control_in(&net), ALL_WAY_KEY);
+    }
+
+    #[test]
+    fn a_meeting_of_more_streets_than_a_junction_has_takes_no_control_from_its_signs() {
+        let ends: Vec<(f64, f64)> = (0..=MAX_ARMS).map(|i| (i as f64 * 0.9).sin_cos()).map(|(s, c)| (200.0 * s, 200.0 * c)).collect();
+        let mut net = star(&ends);
+        net.junctions[0].control = Control::Priority(vec![net.roads[0].edge.id, net.roads[3].edge.id]);
+        let layout = Layout::from_network(&net, "Many");
+        assert!(layout.nodes.iter().all(|n| !n.junction && n.control == 0));
+    }
+
+    #[test]
     fn motorways_with_no_sign_have_no_control() {
         let mut net = star(&[(200.0, 0.0), (-200.0, 0.0), (-150.0, -100.0)]);
         net.junctions[0].control = Control::None;

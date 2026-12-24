@@ -247,3 +247,14 @@ fn a_sign_where_nobody_arrives_stops_nobody() {
     let net = read(&tagged(&main_street_with(r#"<tag k="oneway" v="yes"/>"#), &[(22, BACKWARD)]));
     assert_eq!(control_at(&net, 2), Control::None, "only on the way out");
 }
+
+#[test]
+fn the_editor_shows_what_the_signs_say() {
+    use cityloom_editor::city::model::City;
+    let shown = |net: &Network| City::from_network(net, "Town").view(0).nodes.iter().find(|n| n.junction).expect("a junction").control.unwrap();
+    let wide = main_street_with(r#"<tag k="lanes" v="4"/>"#);
+    assert_eq!(shown(&read(&wide)), "jn-control-priority", "nothing mapped");
+    assert_eq!(shown(&read(&tagged(&wide, &[(23, FORWARD), (24, BACKWARD)]))), "jn-control-priority", "the side street stops");
+    assert_eq!(shown(&read(&tagged(&wide, &[(21, FORWARD), (22, BACKWARD)]))), "jn-control-stop", "the main street stops, and the side one goes free");
+    assert_eq!(shown(&read(&tagged(&wide, &[(21, FORWARD), (22, BACKWARD), (23, FORWARD), (24, BACKWARD)]))), "jn-control-stop");
+}
