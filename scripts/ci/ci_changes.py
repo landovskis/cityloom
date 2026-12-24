@@ -45,13 +45,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EDITOR_TOML = "crates/cityloom_editor/Cargo.toml"  # where the product's version is
 TIERS = ("ui", "integration", "e2e")  # the tiers of tests/e2e/tiers.json, and the CI job of each
+CLAUDE_FILES = ".claude/**"
+CI_SCRIPTS = "scripts/ci/**"
+CI_INCLUDES = "scripts/include/**"
+CARGO_TOML = "Cargo.toml"
+CARGO_LOCK = "Cargo.lock"
 # CI configuration and its tooling: they change nothing the pages show, so they need no version bump (they still run
 # every test).
-CI_CONFIGURATION = (".github/**", "scripts/ci/**", "scripts/include/**", "scripts/check-version.sh", ".claude/**")
+CI_CONFIGURATION = (".github/**", CI_SCRIPTS, CI_INCLUDES, "scripts/check-version.sh", CLAUDE_FILES)
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
 # (web/, tests/e2e/fixtures, Cargo.lock, the justfile, the workflows) runs every crate: the tests include_str! the pages, read the
 # fixtures and are built by those files.
-RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", "scripts/ci/**", "scripts/include/**", ".claude/**")
+RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CI_INCLUDES, CLAUDE_FILES)
 # `just test-wasm` leaves these out: they are not built for the browser.
 NOT_WASM = ("cityloom_server", "citymodel_builder")
 EDITOR = "cityloom_editor"
@@ -64,8 +69,8 @@ DEPLOY_INPUTS = (
     "deploy/**",
     "cities/**",
     "regions/**",
-    "Cargo.toml",
-    "Cargo.lock",
+    CARGO_TOML,
+    CARGO_LOCK,
     "package.json",
     "package-lock.json",
     "justfile",
@@ -97,7 +102,7 @@ NOT_SERVED = (
     "docs/**",
     "LICENSE*",
     "*.md",
-    ".claude/**",
+    CLAUDE_FILES,
     ".impeccable/**",
     ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
     ".github/workflows/images.yml",
@@ -113,8 +118,8 @@ NOT_SERVED = (
     ".github/workflows/sonar.yml",
     ".github/workflows/labels.yml",
     ".github/workflows/issue-labels.yml",
-    "scripts/ci/**",
-    "scripts/include/**",
+    CI_SCRIPTS,
+    CI_INCLUDES,
     "scripts/e2e-archive.sh",
     "scripts/check-version.sh",
     "scripts/pin-server.sh",
@@ -173,9 +178,9 @@ def is_docs(rules: dict, path: str) -> bool:
 
 def crate_dependents() -> dict[str, set[str]]:
     """For each crate of crates/, the crates that depend on it by path (`x = { path = "../x" }`), from their Cargo.toml."""
-    dependents: dict[str, set[str]] = {d.name: set() for d in CRATES.iterdir() if (d / "Cargo.toml").is_file()}
+    dependents: dict[str, set[str]] = {d.name: set() for d in CRATES.iterdir() if (d / CARGO_TOML).is_file()}
     for name in dependents:
-        toml = (CRATES / name / "Cargo.toml").read_text(encoding="utf-8")
+        toml = (CRATES / name / CARGO_TOML).read_text(encoding="utf-8")
         for dep in re.findall(r'path\s*=\s*"\.\./([\w-]+)"', toml):
             if dep in dependents:
                 dependents[dep].add(name)
@@ -186,8 +191,8 @@ def crate_spec(crate: str, root: Path = ROOT) -> str:
     """What `cargo -p` calls a crate of crates/: its name, or `name@version` when Cargo.lock has another package of that
     name (the design system has a `cityloom_ui` too), which cargo refuses to choose between."""
     try:
-        packages = re.findall(rf'(?m)^name = "{re.escape(crate)}"$', (root / "Cargo.lock").read_text(encoding="utf-8"))
-        manifest = (root / "crates" / crate / "Cargo.toml").read_text(encoding="utf-8")
+        packages = re.findall(rf'(?m)^name = "{re.escape(crate)}"$', (root / CARGO_LOCK).read_text(encoding="utf-8"))
+        manifest = (root / "crates" / crate / CARGO_TOML).read_text(encoding="utf-8")
     except OSError:
         return crate
     version = re.search(r'(?m)^version = "([^"]+)"', manifest)
@@ -364,7 +369,7 @@ def changed_files(base: str, head: str, repo: Path | None = None) -> list[str] |
     try:
         diff = git("diff", "--name-only", "--no-renames", base, head, "--", repo=repo)
         files = [f for f in diff.splitlines() if f]
-        for name, norm in ((EDITOR_TOML, normalize_toml), ("Cargo.lock", normalize_lock)):
+        for name, norm in ((EDITOR_TOML, normalize_toml), (CARGO_LOCK, normalize_lock)):
             if name in files and norm(git("show", f"{base}:{name}", repo=repo)) == norm(
                 git("show", f"{head}:{name}", repo=repo)
             ):
