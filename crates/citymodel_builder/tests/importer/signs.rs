@@ -82,13 +82,14 @@ fn a_sign_on_the_junction_itself_is_an_all_way_stop_unless_it_or_the_streets_say
     assert_eq!(control_at(&signed(&[(2, &[("highway", "stop"), ("stop", "minor")])]), 2), Control::None);
 }
 
-/// `SIGNS` with Far Road crossing Main Street at node 3, going on to node 6.
+/// `SIGNS` with Far Road crossing Main Street at node 3, now 50 m from node 2, so 40 m from node 22, going on to node 6.
 fn two_crossings() -> String {
-    let osm = replaced(SIGNS, r#"<nd ref="22"/><nd ref="3"/>"#, r#"<nd ref="22"/><nd ref="3"/><nd ref="6"/>"#);
+    let osm = replaced(SIGNS, r#"<node id="3" lat="45.5000" lon="-73.59872"/>"#, r#"<node id="3" lat="45.5000" lon="-73.59936"/>"#);
+    let osm = replaced(&osm, r#"<nd ref="22"/><nd ref="3"/>"#, r#"<nd ref="22"/><nd ref="3"/><nd ref="6"/>"#);
     replaced(
         &osm,
         r#" <way id="10">"#,
-        r#" <node id="6" lat="45.5000" lon="-73.59744"/><node id="7" lat="45.5009" lon="-73.59872"/><node id="8" lat="45.4991" lon="-73.59872"/>
+        r#" <node id="6" lat="45.5000" lon="-73.59744"/><node id="7" lat="45.5009" lon="-73.59936"/><node id="8" lat="45.4991" lon="-73.59936"/>
  <way id="12"><nd ref="7"/><nd ref="3"/><nd ref="8"/><tag k="highway" v="residential"/><tag k="name" v="Far Road"/></way>
  <way id="10">"#,
     )
@@ -106,7 +107,7 @@ fn a_sign_that_faces_away_belongs_to_the_junction_it_faces() {
 #[test]
 fn a_sign_with_no_direction_faces_the_way_of_a_one_way_street_or_the_nearer_junction() {
     let net = read(&tagged(&two_crossings(), &[(22, STOP)]));
-    assert!(free_at(&net, 2).is_some(), "10 m from node 2 and 90 m from node 3");
+    assert!(free_at(&net, 2).is_some(), "10 m from node 2 and 40 m from node 3");
     assert_eq!(control_at(&net, 3), Control::None);
     let one_way = replaced(&two_crossings(), r#"v="Main Street"/>"#, r#"v="Main Street"/><tag k="oneway" v="yes"/>"#);
     let net = read(&tagged(&one_way, &[(22, STOP)]));
@@ -257,4 +258,21 @@ fn the_editor_shows_what_the_signs_say() {
     assert_eq!(shown(&read(&tagged(&wide, &[(23, FORWARD), (24, BACKWARD)]))), "jn-control-priority", "the side street stops");
     assert_eq!(shown(&read(&tagged(&wide, &[(21, FORWARD), (22, BACKWARD)]))), "jn-control-stop", "the main street stops, and the side one goes free");
     assert_eq!(shown(&read(&tagged(&wide, &[(21, FORWARD), (22, BACKWARD), (23, FORWARD), (24, BACKWARD)]))), "jn-control-stop");
+}
+
+#[test]
+fn a_sign_far_from_the_next_junction_is_for_something_else() {
+    // node 31 is on Main Street 60 m before the junction and node 32 is 40 m before it: where an alley with no name
+    // comes out, say
+    let osm = replaced(SIGNS, r#"<way id="10"><nd ref="1"/>"#, r#"<way id="10"><nd ref="1"/><nd ref="31"/><nd ref="32"/>"#);
+    let osm = replaced(
+        &osm,
+        r#" <way id="10">"#,
+        r#" <node id="31" lat="45.5000" lon="-73.60077"/><node id="32" lat="45.5000" lon="-73.60051"/>
+ <way id="10">"#,
+    );
+    assert_eq!(control_at(&read(&tagged(&osm, &[(31, FORWARD)])), 2), Control::None);
+    assert_eq!(control_at(&read(&tagged(&osm, &[(31, &[("highway", "stop"), ("direction", "forward"), ("stop", "all")])])), 2), Control::None);
+    assert_eq!(control_at(&read(&tagged(&osm, &[(31, STOP)])), 2), Control::None, "nor with no direction");
+    assert!(free_at(&read(&tagged(&osm, &[(32, FORWARD)])), 2).is_some());
 }

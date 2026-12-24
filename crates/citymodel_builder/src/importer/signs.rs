@@ -11,6 +11,10 @@ use streets_reader::osm_reader::{Document, Way as OsmWay};
 
 use super::{Control, Network, NodeId, Road, RoadId};
 
+/// How far before its junction a sign may stand, in metres as the crow flies. In Montréal, Toronto and Vancouver 98 %
+/// stand within 20 m; past 50 m about half have another road between, one the network leaves out, and are for that.
+const REACH_M: f64 = 50.0;
+
 /// The two ends of a road.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum End {
@@ -97,6 +101,11 @@ fn posted(network: &Network, doc: &Document, approaches: &HashMap<NodeId, Vec<Ap
             roads.entry(WayID(way.id())).or_default().push((i, road.drawn_against(k as u32)));
         }
     }
+    let own_nodes: HashMap<NodeId, Vec<NodeID>> =
+        network.junctions.iter().filter(|j| approaches.contains_key(&j.id)).map(|j| (j.id, j.provenance.nodes().map(|n| NodeID(n.id)).collect())).collect();
+    let near = |junction: NodeId, sign: geom::Pt2D| {
+        own_nodes[&junction].iter().filter_map(|n| doc.nodes.get(n)).any(|n| (n.pt.x() - sign.x()).hypot(n.pt.y() - sign.y()) <= REACH_M)
+    };
     let mut found: HashMap<NodeId, Posted> = HashMap::new();
     // the pieces a clip cuts a way into keep all its nodes, so one of them is enough
     let ways: BTreeMap<WayID, &OsmWay> = doc.ways.iter().map(|(id, w)| (*id, w)).chain(doc.clipped_copied_ways.iter().map(|(id, w)| (*id, w))).collect();
@@ -106,6 +115,9 @@ fn posted(network: &Network, doc: &Document, approaches: &HashMap<NodeId, Vec<Ap
             let Some(node) = doc.nodes.get(node).filter(|node| is_sign(&node.tags)) else { continue };
             for forward in faces(&node.tags, way, at, doc, &junctions) {
                 let Some((junction, approach)) = faced(network, approaches, &junctions, way, roads, at, forward) else { continue };
+                if !near(junction, node.pt) {
+                    continue;
+                }
                 let posted = found.entry(junction).or_default();
                 posted.on.insert(approach);
                 posted.all |= node.tags.is("stop", "all");
