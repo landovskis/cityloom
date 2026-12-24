@@ -172,13 +172,28 @@ const ALLOWED: &[Entry] = &[
     },
     Entry {
         by: &["map/mod.rs"],
-        uses: &["place::loader::Loader"],
-        why: "The map page asks the place slice's loader for the roads around its place: those kept with its roads, else fetched once from the tiles and kept; the loader is the only code that reads the tile index and tiles.",
+        uses: &["place::loader::Loader", "place::why_no_roads"],
+        why: "The map page asks the place slice's loader for the roads around its place: those kept with its roads, else fetched once from the tiles and kept; the loader is the only code that reads the tile index and tiles. A map with no roads shows why the page's load could not have them, which the place slice alone knows.",
     },
     Entry {
         by: &["map/vm/report.rs"],
         uses: &["street::view::drawing", "junction::view::figure"],
         why: "The report draws the figures of the streets and the junctions.",
+    },
+    Entry {
+        by: &["project/vm.rs", "project/text.rs"],
+        uses: &["place::gazetteer"],
+        why: "A new project's place is chosen from the places the place slice finds.",
+    },
+    Entry {
+        by: &["project/getting.rs"],
+        uses: &["place::loader"],
+        why: "The home page gets a new project's streets through the loader, the only code that asks for them.",
+    },
+    Entry {
+        by: &["place/mod.rs"],
+        uses: &["project::getting", "project::store::find"],
+        why: "A map page whose project's data is gone notes it, so that the home page offers the current streets; a project that page does not list is not sent there.",
     },
     Entry {
         by: &["sync/local.rs"],

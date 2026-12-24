@@ -13,6 +13,7 @@ use crate::archive::view::ArchiveView;
 use crate::archive::vm::ArchiveVm;
 use crate::city::edits::{self, EDITS_KEY, NEWEST};
 use crate::city::store::CityStore;
+use crate::place::area::Area;
 use crate::presentation::store::{PRESENTATION_KEY, RECORD};
 use crate::restriction::model::Rule;
 use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
@@ -134,6 +135,18 @@ fn importing_an_unchanged_archive_again_finds_everything_the_same_and_changes_no
     // and the archive of the device that imported it is the same design
     let again = model::parse_and_validate(&archive_of(&b)).unwrap();
     assert_eq!(model::plan_import(&again, &a.ports.storage).unwrap().count(Status::Same), 3);
+}
+
+#[test]
+fn an_export_of_a_dated_area_names_its_position_and_reads_the_checksum_of_its_date() {
+    let t = device();
+    let area = Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23");
+    assert!(CityStore::choose(&*t.ports.storage, &area));
+    assert!(CityStore::for_area(t.ports.storage.clone(), area.clone()).keep_network_from(&Default::default(), Some("ab12")));
+    let doc: Value = serde_json::from_str(&archive_of(&t)).unwrap();
+    assert_eq!(doc["source"]["area_key"], "48.4489,-68.5240");
+    assert_eq!(doc["source"]["tile_checksum"], "ab12");
+    assert_eq!(doc["area"], area.to_query());
 }
 
 #[test]

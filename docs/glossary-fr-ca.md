@@ -385,10 +385,18 @@ The French the app speaks (fr-CA), for translators and reviewers. The messages a
 | Home page | project | projet | A named container of the person's work, tied to one area. |
 | Home page | Your projects / New project / First project | Vos projets / Nouveau projet / Premier projet |  |
 | Home page | area (of a project) | lieu | As the place search: not `zone`, which is an area rule's. |
-| Home page | Metropolitan area (the create form's choice and the label before a project's, `project-metro`) | Région métropolitaine | A project's metropolitan area is a `région métropolitaine` in every sentence too (docs included); the place its map opens on stays a `lieu`; `zone` is kept for area rules (`règles de zone`) and the map's drawn areas. |
-| Home page | The metropolitan area cannot be changed once the project is created. (`project-metro-fixed`) | La région métropolitaine ne peut plus être changée une fois le projet créé. |  |
+| Home page | Town or city (the create form’s field and the label before a project’s, `project-place`) | Ville ou village | The field takes any named place; in a sentence it stays a `lieu`; `zone` is kept for area rules (`règles de zone`) and the map’s drawn areas. |
+| Home page | It cannot be changed once the project is created. (`project-place-hint`) | Le lieu ne peut plus être changé une fois le projet créé. |  |
+| Home page | covered (a place CityLoom has streets for) | couvert | `CityLoom couvre les lieux du Québec qui ont des rues nommées …` |
+| Home page | map data | données cartographiques |  |
+| Home page | Getting the streets… / Try again / Use the current streets | Chargement des rues… / Réessayer / Utiliser les rues actuelles | As the place search’s `Chargement des rues de X…`. |
 | Home page | Montréal (a metropolitan area of the catalogue, `place-metro-montreal`) | Montréal | The same in both languages. |
 | Home page | Toronto, Vancouver (metropolitan areas, `place-metro-toronto`, `place-metro-vancouver`) | Toronto, Vancouver | The same in both languages. |
+| Home page | city, town, village, hamlet (what a place of the list is, `place-kind-*`) | `ville`, `petite ville`, `village`, `hameau` | `town` is `petite ville` to tell it from `city`; to confirm. |
+| Home page | neighbourhood (a place of the list) | `quartier` |  |
+| Home page | district (OpenStreetMap's `suburb` and `quarter`, parts of a city larger than a neighbourhood) | `secteur` | Not `banlieue` (a suburb outside a city) nor `arrondissement` (not each is one). To confirm. |
+| Home page | municipality (a place of the list) | `municipalité` |  |
+| Home page | near X (the place a place of the list is near, `place-near`) | `à proximité : X` | X is a place's own name; the colon avoids `près de` and its elision before a vowel. |
 | Home page | Changed (a date) | Modifié le | Dates read `12 novembre 2026`, `1er mars 2026`. |
 | Timeline page | Timeline (the page of a project's milestones) | Chronologie | `Chronologie de Plateau`. |
 | Timeline page | Milestone (a named snapshot of a project's work) | Jalon | `Enregistrer un jalon`; `jalon` is also the project-management word, which is the sense kept. To confirm, see below. |

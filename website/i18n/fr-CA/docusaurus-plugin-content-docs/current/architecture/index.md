@@ -22,7 +22,7 @@ qui possède la fonctionnalité.
 | `city/`         | La ville : sa disposition, son stockage, sa projection sur la Terre, le document des modifications et l’importation d’un réseau.                                                                                                                                                                                       |
 | `junction/`     | L’éditeur de jonction, avec sa géométrie, son dessin en 2,5D, ses arrêts et ses feux, et sa moitié de la page de comparaison.                                                                                                                                                                                          |
 | `map/`          | La carte de la ville dessinée par MapLibre, le panneau Règles de zone, les vérifications du réseau, le rapport de revue de conception et la ville de la page À propos.                                                                                                                                                 |
-| `place/`        | L’origine d’une ville : les régions métropolitaines, l’index des tuiles, ainsi que la récupération et le découpage des routes du lieu sur lequel s’ouvre un projet. Il n’y a pas de recherche de lieu.                                                                                                                 |
+| `place/`        | L’origine d’une ville : les régions métropolitaines, les lieux où un projet peut être créé et leur recherche, l’index des tuiles, ainsi que l’obtention et le découpage des routes du lieu sur lequel s’ouvre un projet, des tuiles ou du serveur.                                                                     |
 | `presentation/` | Le mode présentation : la présentation du projet (ses mots et ses lieux), son stockage et son panneau sur la carte.                                                                                                                                                                                                    |
 | `project/`      | Les projets : la liste de la page d’accueil, le projet dans lequel une page est ouverte (`context.rs`), les copies des aménagements partagés (`copies.rs`) et le déplacement du travail d’avant les projets (`migrate.rs`).                                                                                            |
 | `restriction/`  | Les règles déclarées sur une zone de la carte.                                                                                                                                                                                                                                                                         |
@@ -190,10 +190,11 @@ Le navigateur exécute deux modules WebAssembly, tous deux pilotés par `wasm-bi
   lourde dépendance (krilla) reste hors du module de l’éditeur. L’éditeur lui remet le rapport sous forme de données
   simples (`cityloom_report`).
 
-Le réseau de rues est préparé à l’avance, et non dans le navigateur : `citymodel_builder` exécute
+Le réseau de rues d’une ville préparée l’est à l’avance, et non dans le navigateur : `citymodel_builder` exécute
 [osm2streets](https://github.com/a-b-street/osm2streets) une seule fois sur toute la région métropolitaine et découpe le
-réseau (`cityloom_model`) en tuiles JSON que l’éditeur télécharge et dans lesquelles il découpe un lieu. Seul
-`citymodel_builder` dépend d’osm2streets, derrière sa fonctionnalité `import`; osm2streets n’atteint donc jamais le
+réseau (`cityloom_model`) en tuiles JSON que l’éditeur télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre
+ville sont importées par le serveur à la première demande, avec le même importeur. Seul `citymodel_builder` dépend
+d’osm2streets, derrière sa fonctionnalité `import`, que le serveur utilise : osm2streets n’atteint donc jamais le
 navigateur. Le serveur, `cityloom_server`, n’est pas construit en WebAssembly.
 [Organisation du dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
 

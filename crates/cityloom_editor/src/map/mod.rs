@@ -88,6 +88,8 @@ pub fn mount_map(canvas: crate::shared::platform::MapCanvas) -> Option<MapPage> 
     let store = crate::city::store::CityStore::current(ports.storage.clone());
     let context = Loader::new(ports.clone());
     let vm = vm::MapVm::new(ports, i18n.clone());
+    // What `prepare_city` found, said then and shown here where the map has no roads to draw.
+    vm.set_why_no_roads(crate::place::why_no_roads());
     vm.attach();
     let at =
         |id: &str| -> HtmlElement { leptos::prelude::document().get_element_by_id(id).unwrap_or_else(|| panic!("the page has no #{id}")).unchecked_into() };
