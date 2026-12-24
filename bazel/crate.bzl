@@ -1,0 +1,260 @@
+"""How a crate of crates/ is built by Bazel."""
+
+load("@crates//:defs.bzl", crates_aliases = "aliases", crates_deps = "all_crate_deps")
+load("@crates_server//:defs.bzl", server_aliases = "aliases", server_deps = "all_crate_deps")
+load("@crates_web//:defs.bzl", web_aliases = "aliases", web_deps = "all_crate_deps")
+load("@rules_rust//cargo:defs.bzl", "cargo_toml_env_vars")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_library", "rust_test")
+
+# Each hub of MODULE.bazel: the functions that list its crates.
+_HUBS = {
+    "crates": struct(aliases = crates_aliases, all_crate_deps = crates_deps),
+    "crates_server": struct(aliases = server_aliases, all_crate_deps = server_deps),
+    "crates_web": struct(aliases = web_aliases, all_crate_deps = web_deps),
+}
+
+# Files of a crate's src/ that only `cargo test` compiles (their `mod` lines are under #[cfg(test)]).
+_TEST_ONLY = [
+    "src/**/tests.rs",
+    "src/**/*_guard.rs",
+    "src/**/fixtures.rs",
+    "src/atlas_contract.rs",
+    "src/shared/contrast.rs",
+    # By path, not by name: citymodel_builder's progress/testing.rs is part of its library.
+    "src/shared/testing.rs",
+    "src/street/view/iso/testing.rs",
+    "src/testing.rs",
+]
+
+def _crate(name, crate_name, hub, deps, crate_features):
+    """The attributes that a library and a binary of a crate of crates/ share."""
+    third_party = _HUBS[hub]
+
+    # CARGO_PKG_VERSION and the rest of what Cargo tells rustc about the package, so that the version is written once.
+    env_vars = name + "_cargo_env"
+    cargo_toml_env_vars(
+        name = env_vars,
+        src = "Cargo.toml",
+    )
+
+    return {
+        "name": name,
+        "aliases": third_party.aliases(package_name = native.package_name()),
+        "crate_features": crate_features,
+        "crate_name": crate_name,
+        "edition": "2024",
+        "proc_macro_deps": third_party.all_crate_deps(proc_macro = True, package_name = native.package_name()),
+        "rustc_env": {
+            "CARGO_MANIFEST_DIR": native.package_name(),
+            "CARGO_MANIFEST_PATH": native.package_name() + "/Cargo.toml",
+        },
+        "rustc_env_files": [":" + env_vars],
+        "visibility": ["//visibility:public"],
+        "deps": third_party.all_crate_deps(normal = True, package_name = native.package_name()) + deps,
+    }
+
+def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], compile_data = []):
+    """A crate of crates/ as Cargo builds it without its tests.
+
+    Args:
+        name: The target. `web` is the one built for the browser, and only for it.
+        crate_name: The crate's name.
+        hub: The repository its third-party crates come from, one of _HUBS.
+        deps: The crates of crates/ it depends on.
+        crate_features: Its own features.
+        compile_data: What it reads at compile time from outside its src/.
+    """
+    rust_library(
+        srcs = native.glob(["src/**/*.rs"], exclude = _TEST_ONLY),
+        # What the sources include_str!: translations and the like. Not the notes.
+        compile_data = compile_data + native.glob(
+            ["src/**"],
+            allow_empty = True,
+            exclude = [
+                "src/**/*.md",
+                "src/**/*.rs",
+            ],
+        ),
+        target_compatible_with = ["@platforms//cpu:wasm32"] if name == "web" else [],
+        **_crate(name, crate_name, hub, deps, crate_features)
+    )
+
+def cityloom_binary(name, crate_name, hub, deps, crate_features = []):
+    """The program of a crate of crates/: its src/main.rs.
+
+    Args:
+        name: The target, and the file it makes.
+        crate_name: The crate's name.
+        hub: The repository its third-party crates come from, one of _HUBS.
+        deps: The crates of crates/ it uses, its own library among them.
+        crate_features: Its own features.
+    """
+    rust_binary(
+        srcs = ["src/main.rs"],
+        **_crate(name, crate_name, hub, deps, crate_features)
+    )
+
+def _list(value):
+    # existing_rule gives a list back as a tuple, which a list cannot be added to. A select() stays as it is.
+    return value if type(value) == "select" else list(value)
+
+def _test(lib, crate_name, compile_data, deps, rustc_env = {}, **kwargs):
+    """A test compiled as its library is, with the dev-dependencies as well.
+
+    Args:
+        lib: The library tested, declared above in the same package, from the hub `crates`.
+        crate_name: The test's crate's name, or None for the library's.
+        compile_data: What only the test reads at compile time.
+        deps: What it depends on beside the library's dependencies and the dev-dependencies.
+        rustc_env: What rustc is told beside what the library's is.
+        **kwargs: The attributes of rust_test.
+    """
+    library = native.existing_rule(lib.removeprefix(":"))
+    if not library:
+        fail("{} is not a library of this package declared before its tests".format(lib))
+    third_party = _HUBS["crates"]
+    package = native.package_name()
+    rust_test(
+        aliases = third_party.aliases(
+            normal = True,
+            normal_dev = True,
+            proc_macro = True,
+            proc_macro_dev = True,
+            package_name = package,
+        ),
+        compile_data = _list(library["compile_data"]) + compile_data,
+        crate_features = _list(library["crate_features"]),
+        crate_name = crate_name or library["crate_name"],
+        edition = library["edition"],
+        proc_macro_deps = _list(library["proc_macro_deps"]) +
+                          third_party.all_crate_deps(proc_macro_dev = True, package_name = package),
+        # CARGO_MANIFEST_DIR and the version.
+        rustc_env = dict(library["rustc_env"], **rustc_env),
+        rustc_env_files = _list(library["rustc_env_files"]),
+        deps = _list(library["deps"]) + third_party.all_crate_deps(normal_dev = True, package_name = package) + deps,
+        **kwargs
+    )
+
+def cityloom_unit_test(name, lib, data = [], compile_data = [], deps = [], env_inherit = [], size = "medium"):
+    """The tests in a library's own sources, as `cargo test` runs them.
+
+    Not rust_test's `crate`: it takes no sources beside the library's, and the library leaves the test-only files out.
+
+    Args:
+        name: The target: `unit`, which is how the tests are compared with Cargo's.
+        lib: The library tested, one of this package from the hub `crates`.
+        data: What the tests read at run time.
+        compile_data: What only the tests read at compile time.
+        deps: The crates of crates/ only the tests depend on.
+        env_inherit: The caller's environment variables the tests see.
+        size: Bazel's size of the test, which sets its time limit.
+    """
+    _test(
+        lib,
+        name = name,
+        size = size,
+        srcs = native.glob(["src/**/*.rs"]),
+        compile_data = compile_data,
+        crate_name = None,
+        crate_root = "src/lib.rs",
+        data = data,
+        deps = deps,
+        env_inherit = env_inherit,
+    )
+
+def cityloom_main_test(name, lib, size = "medium"):
+    """The tests in src/main.rs, which `cargo test` runs apart from the library's.
+
+    Args:
+        name: The target: `unit_main`, which is how the tests are compared with Cargo's.
+        lib: The package's library, one of this package from the hub `crates`. The program's name is the library's.
+        size: Bazel's size of the test, which sets its time limit.
+    """
+    _test(
+        lib,
+        name = name,
+        size = size,
+        srcs = ["src/main.rs"],
+        compile_data = [],
+        crate_name = None,
+        crate_root = "src/main.rs",
+        deps = [lib],
+    )
+
+def cityloom_integration_tests(
+        lib,
+        data = [],
+        compile_data = [],
+        deps = [],
+        env_inherit = [],
+        shared = [],
+        roots = {},
+        binaries = [],
+        size = "medium",
+        tags = [],
+        untagged = []):
+    """The tests of a package's tests/ folder, under Cargo's names for them.
+
+    Every tests/*.rs is a test, named after the file: a new one needs no edit here. A test that is a folder,
+    tests/<name>/main.rs, is named in `roots`, and the package does not load until it is. So is an example whose tests
+    Cargo runs (`test = true` in Cargo.toml).
+
+    Args:
+        lib: The library tested, one of this package from the hub `crates`.
+        data: What the tests read at run time.
+        compile_data: What they read at compile time.
+        deps: The crates of crates/ only the tests depend on.
+        env_inherit: The caller's environment variables the tests see.
+        shared: The sources every test has beside its own, such as tests/support/mod.rs.
+        roots: Each test that is a folder, or an example with tests: its name to its root file. Its sources are the
+            folder's .rs files.
+        binaries: The package's programs, cityloom_binary targets such as ":name". Every test can run them:
+            env!("CARGO_BIN_EXE_name") is the program's path. Unlike Cargo's, the path is relative to the workspace's
+            folder among the runfiles, so it breaks for a test that changes its working folder.
+        size: Bazel's size of each test, which sets its time limit.
+        tags: Bazel's tags of each test that `untagged` does not name, so that a new test gets them.
+        untagged: The tests that go without `tags`.
+    """
+    for main in native.glob(["tests/*/main.rs"], allow_empty = True):
+        if main not in roots.values():
+            fail("{}/{} is a test to Cargo and not to Bazel: name it in `roots`".format(native.package_name(), main))
+
+    # Each test's name to its root file and the sources of its own.
+    tests = {
+        source.removeprefix("tests/").removesuffix(".rs"): (source, [source])
+        for source in native.glob(["tests/*.rs"], allow_empty = True)
+    }
+    for name, root in roots.items():
+        if name in tests:
+            fail("{}: `roots` names {}, which would replace the test {}".format(native.package_name(), name, tests[name][0]))
+        tests[name] = (root, native.glob([root.rsplit("/", 1)[0] + "/**/*.rs"]))
+
+    for name in untagged:
+        if name not in tests:
+            fail("{}: `untagged` names {}, which is not a test".format(native.package_name(), name))
+
+    for binary in binaries:
+        if not binary.startswith(":"):
+            fail('{}: `binaries` takes targets of this package, such as ":name", not {}'.format(native.package_name(), binary))
+
+    # Relative to the workspace's folder among the runfiles, where a test starts.
+    programs = {
+        "CARGO_BIN_EXE_" + binary.removeprefix(":"): "$(rootpath {})".format(binary)
+        for binary in binaries
+    }
+
+    for name, (root, sources) in tests.items():
+        _test(
+            lib,
+            name = name,
+            size = size,
+            srcs = sources + shared,
+            compile_data = compile_data,
+            crate_name = name,
+            crate_root = root,
+            data = data + binaries,
+            deps = [lib] + deps,
+            env_inherit = env_inherit,
+            rustc_env = programs,
+            tags = [] if name in untagged else tags,
+        )

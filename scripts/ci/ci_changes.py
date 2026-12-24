@@ -81,7 +81,13 @@ DEPLOY_INPUTS = (
     "rust-toolchain.toml",  # the Rust release the deploy builds with, and the release CI tests on
 )
 # Inside a folder of DEPLOY_INPUTS, and not served: the tests, the guards, the notes.
-CARVED_OUT = ("**/tests.rs", "crates/*/tests/**", "crates/cityloom_editor/src/*_guard.rs", "**/*.md")
+CARVED_OUT = (
+    "**/tests.rs",
+    "crates/*/tests/**",
+    "crates/cityloom_editor/src/*_guard.rs",
+    "**/*.md",
+    "crates/**/BUILD.bazel",  # Bazel's, which no deploy runs
+)
 # Everything else git tracks. scripts/include/tests/test_ci_changes.py fails on a file in neither list, so a new kind of
 # file is put on one side by the pull request that adds it.
 NOT_SERVED = (
@@ -94,6 +100,7 @@ NOT_SERVED = (
     ".impeccable/**",
     ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
     ".github/workflows/images.yml",
+    ".github/workflows/bazel.yml",
     ".github/actions/**",
     ".github/ISSUE_TEMPLATE/**",
     ".github/dependabot.yml",
@@ -117,6 +124,15 @@ NOT_SERVED = (
     ".prettierignore",
     ".gitignore",
     ".env.example",
+    # Bazel builds beside Cargo and no deploy step runs it.
+    "MODULE.bazel",
+    "MODULE.bazel.lock",
+    ".bazelversion",
+    ".bazelrc",
+    ".bazelignore",
+    "BUILD.bazel",
+    "bazel/**",
+    "scripts/bazel/**",
 )
 
 
