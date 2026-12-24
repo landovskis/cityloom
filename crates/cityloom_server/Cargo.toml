@@ -27,7 +27,7 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 aes-gcm = { version = "0.11.1", features = ["zeroize"] }
 hmac = { version = "0.13.0", features = ["zeroize"] }
-sha2 = "0.11.1"
+sha2 = "0.11.3"
 hex = "0.4.3"
 subtle = "2.6.1"
 getrandom = "0.4.4"
