@@ -27,7 +27,7 @@ just e2e-archive     # E2E tier: packs the e2e fixtures into target/e2e-archive 
 just e2e             # builds wasm and server, then the three tiers; with arguments only those specs (`just e2e tests/street.spec.ts`), whatever their tier; the integration tier needs DATABASE_URL
 just deploy          # build and upload to Railway (needs the CLI logged in, `just prepare` tiles of every city of cities/, `just places quebec`'s data/quebec, zig; musl build; refuses a fake-provider server): scripts/deploy-build.sh, scripts/deploy-tiles.sh (publishes the tiles as images; docker, and a GHCR login when they changed), then scripts/deploy-upload.sh
 just verify          # before a pull request: every browser test this branch's changes need, by CI's rules (`--list` only says which); builds first, own port and database
-just check           # everything
+just check           # everything; CI runs the whole suite, so not needed locally
 just format          # rustfmt + Prettier; `just format-check` only checks, as CI does
 just serve           # server on http://127.0.0.1:8137/ (E2E_PORT moves it); without DATABASE_URL the account side answers 503
 just docs            # Docusaurus site in website/ (English, fr-CA) on :3000; `just docs-build` fails on a broken link; `just setup-docs` once
@@ -64,6 +64,12 @@ Translation: English and fr-CA on every app page (all but `credits.html`) and th
 
 - How the code is written (Rust, Leptos and SVG, comments, tests, JavaScript, TypeScript, Python, shell, CSS, SQL, Fluent, commits and pull requests): `website/docs/coding-style.md`, which says what enforces each rule. The bullets below are what to know before starting.
 - Test-driven: write the failing test first. Commit each change separately once the tests pass.
+- Run the fewest tests that cover the change, not the whole suite (`just test`, `just e2e`, `just check`):
+  - While working: the tests of what you changed (`cargo test -p <crate> <module>`, `just e2e tests/<name>.spec.ts`; `just test-host -p cityloom_server` for the server).
+  - Before committing Rust: `just test-host -p <crate>` for each crate touched (the whole crate, since its guards are tests of it), and `just test-wasm -p <crate>` for one with `cfg(wasm32)` code.
+  - Before a pull request: the crates CI would test (`python3 scripts/ci/ci_changes.py --base origin/main` prints them as `rust_parts` and `wasm_args`, comparing commits only, so merge `origin/main` first), and `just verify` for the browser tests. This also holds where the `verify` skill says `just test`.
+  - `just test-scripts` only for a change to what it covers (the CI paragraph under Commands lists it); `just docs-build` only for `website/`. Documentation alone needs no `cargo` or browser test.
+  - Test every crate only when the selector does (`--workspace` in `rust_parts`, or `wasm` true with empty `wasm_args`, as for the root `Cargo.toml`), or the user asks. `just test-host` needs `DATABASE_URL` for any crate (`just db`).
 - Logic belongs in Rust; JS in `web/` is start-up glue only. The exceptions are `web/mapcanvas.js`, the adapter owning the MapLibre map (vendored MapLibre in `web/vendor`), and `web/sw.js`, the offline worker, which only answers from the caches the module fills.
 - Adding a string: add it to both `.ftl` files with the same id and variables (a parity test fails otherwise). Write an ordinary space before `:` in the `.ftl`. fr-CA follows the OQLF: no-break space before `:` and inside `« »`, none before `;` `!` `?`. Terms: `docs/glossary-fr-ca.md`. Lengths and typed numbers go through `Units::*_in(…, locale)` and `parse_number`, never `format!("{:.1}")`.
 - `src/i18n_guard.rs` fails on any wording in the files listed in `MIGRATED` (add a file when its slice migrates; `LEFT_OUT` names the few left out; a file of a translated slice (account, archive, map, place, junction, city, restriction, sync, project, timeline, standards, share, presentation) in neither list fails). A literal that only looks like a word goes in `ALLOWED_LITERALS`, a kebab-case literal that is not a message (an element id, a CSS class) in `NOT_MESSAGE_IDS`, each with its reason; any other kebab-case literal must be a message in both languages, and a dead entry fails.
