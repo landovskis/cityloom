@@ -11,7 +11,7 @@ test.describe("the delivery of the site's code", () => {
       const code: { url: string; status: number; cache: string | undefined }[] = [];
       page.on("response", (res) => {
         const url = new URL(res.url());
-        if (/\.(js|mjs|css|wasm|svg)$/.test(url.pathname) && !/favicon|logo-|\/boot\.js$/.test(url.pathname))
+        if (/\.(js|mjs|css|wasm|svg)$/.test(url.pathname) && !/favicon|logo-|\/(boot|sw)\.js$/.test(url.pathname))
           code.push({ url: url.pathname, status: res.status(), cache: res.headers()["cache-control"] });
       });
       if (path === "street" || path === "junction") {

@@ -278,6 +278,52 @@ fn compared_place(path: &str, name: &str) -> Option<u32> {
     shared::compare::params(path).find(|(key, _)| *key == name).and_then(|(_, value)| value.parse::<u32>().ok()).filter(|&n| n != 0)
 }
 
+/// The present page as its script sees it: the presentation of the project it is opened in, full screen at 16:9. It
+/// mounts no shell: the page has no top bar.
+#[wasm_bindgen]
+pub struct PresentPage(std::rc::Rc<presentation::present::PresentVm>);
+
+#[wasm_bindgen]
+impl PresentPage {
+    /// The maps of a street step, Before and After, which the script makes once the page is drawn.
+    pub fn mount_canvases(&self, before: shared::platform::MapCanvas, after: shared::platform::MapCanvas) {
+        presentation::mount_canvases(&self.0, before, after);
+    }
+}
+
+/// `place::prepare_city` for the present page, which waits in the presentation's language, not the browser's: someone
+/// who opens a share link has no roads kept, and sees this first.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn prepare_present() -> js_sys::Promise {
+    let ports = place::page_ports();
+    let locale = presentation::present::page_language(&ports);
+    ports.page.set_lang(locale.tag());
+    place::prepare_in(ports, locale)
+}
+
+/// Draws the present page of the page's project (`project::context::open_page`), in the presentation's language, over
+/// the city as kept now (`web/present.js` calls `prepare_present` first). Nothing where the project is not here: the page
+/// has then gone to the list.
+#[wasm_bindgen]
+pub fn mount_present() -> Option<PresentPage> {
+    // Components create effects as they are built, before any is mounted.
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let ports = project::context::open_page(shared::platform::browser_ports())?;
+    let locale = presentation::present::page_language(&ports);
+    ports.page.set_lang(locale.tag());
+    let store = city::store::CityStore::current(ports.storage.clone());
+    let region = store.region();
+    let city = store.open();
+    // without the area's roads there is no place in the city, so nothing is ever projected
+    let projection =
+        city::projection::for_store(&store, city.view(region).origin_m).unwrap_or_else(|| city::projection::Projection::new(store.area().bounds(), [0.0, 0.0]));
+    let back = shared::project_id::link_for("map.html", &*ports.storage);
+    let vm = presentation::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), back);
+    presentation::mount_present(vm.clone());
+    Some(PresentPage(vm))
+}
+
 /// The share page as its script sees it (#221): the links of the project it is opened in, or a link being opened.
 #[wasm_bindgen]
 pub struct SharePage {

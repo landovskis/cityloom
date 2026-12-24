@@ -10,10 +10,20 @@ pub enum Outcome {
     Exported {
         name: String,
         count: usize,
+        /// Photos the presentation names that this device lacks, so the file does too.
+        photos_missing: usize,
     },
     ExportEmpty,
     ExportFailed,
-    Imported(Applied),
+    Imported {
+        done: Applied,
+        /// Photos the presentation was to have and did not get.
+        photos_lost: usize,
+    },
+    /// Nothing differed, but photos this device lacked were added.
+    PhotosAdded(usize),
+    /// Asked while the export or import before still waits for the photo store.
+    Busy,
     NothingNew,
     /// Nothing was left to import because every street and junction record was stale.
     StaleOnly,
@@ -54,10 +64,10 @@ impl Differences {
 /// The message and arguments of an outcome that is not an error (an error is said from its `Said`).
 fn parts(outcome: &Outcome) -> Option<(&'static str, Args)> {
     Some(match outcome {
-        Outcome::Exported { name, count } => ("archive-exported", Args::new().str("name", name.clone()).num("count", *count as i64)),
+        Outcome::Exported { name, count, .. } => ("archive-exported", Args::new().str("name", name.clone()).num("count", *count as i64)),
         Outcome::ExportEmpty => ("archive-export-empty", Args::new()),
         Outcome::ExportFailed => ("archive-export-failed", Args::new()),
-        Outcome::Imported(a) => (
+        Outcome::Imported { done: a, .. } => (
             if a.profile_replaced {
                 "archive-imported-profile-replaced"
             } else if a.profile_kept {
@@ -67,6 +77,8 @@ fn parts(outcome: &Outcome) -> Option<(&'static str, Args)> {
             },
             Args::new().num("added", a.added as i64).num("replaced", a.replaced as i64).num("kept", a.kept as i64).num("same", a.same as i64),
         ),
+        Outcome::PhotosAdded(n) => ("archive-photos-added", Args::new().num("count", *n as i64)),
+        Outcome::Busy => ("archive-busy", Args::new()),
         Outcome::NothingNew => ("archive-nothing-new", Args::new()),
         Outcome::StaleOnly => ("archive-stale-only", Args::new()),
         Outcome::Cancelled => ("archive-cancelled", Args::new()),
@@ -74,21 +86,39 @@ fn parts(outcome: &Outcome) -> Option<(&'static str, Args)> {
     })
 }
 
+/// The sentence about photos that follows an outcome's, where there is something to say of them.
+fn photos(outcome: &Outcome) -> Option<(&'static str, Args)> {
+    let (key, n) = match outcome {
+        Outcome::Exported { photos_missing, .. } => ("archive-photos-not-exported", *photos_missing),
+        Outcome::Imported { photos_lost, .. } => ("archive-photos-not-imported", *photos_lost),
+        _ => return None,
+    };
+    (n > 0).then(|| (key, Args::new().num("count", n as i64)))
+}
+
+/// An outcome's sentences, each put into words by `tr`.
+fn sentences(outcome: &Outcome, tr: impl Fn(&str, &Args) -> String) -> Option<String> {
+    let (key, args) = parts(outcome)?;
+    let mut text = tr(key, &args);
+    if let Some((key, args)) = photos(outcome) {
+        text = format!("{text} {}", tr(key, &args));
+    }
+    Some(text)
+}
+
 /// The outcome in words; tracked, for a view.
 pub fn outcome_text(i18n: &I18n, outcome: &Outcome) -> String {
-    match (outcome, parts(outcome)) {
-        (_, Some((key, args))) => i18n.tr(key, &args),
-        (Outcome::Failed(e), None) => say(i18n, Units::default(), &e.said()),
-        (_, None) => String::new(),
+    match outcome {
+        Outcome::Failed(e) => say(i18n, Units::default(), &e.said()),
+        _ => sentences(outcome, |key, args| i18n.tr(key, args)).unwrap_or_default(),
     }
 }
 
 /// The same, for a command: nothing is watched.
 pub fn outcome_text_now(i18n: &I18n, outcome: &Outcome) -> String {
-    match (outcome, parts(outcome)) {
-        (_, Some((key, args))) => i18n.tr_now(key, &args),
-        (Outcome::Failed(e), None) => say_now(i18n, Units::default(), &e.said()),
-        (_, None) => String::new(),
+    match outcome {
+        Outcome::Failed(e) => say_now(i18n, Units::default(), &e.said()),
+        _ => sentences(outcome, |key, args| i18n.tr_now(key, args)).unwrap_or_default(),
     }
 }
 

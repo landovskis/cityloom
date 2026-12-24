@@ -497,6 +497,24 @@ async fn the_build_is_looked_for_again_only_after_the_interval() {
     assert_eq!(get(&router, &format!("/v/{before}/app.css"), None).await.2, b"changed", "the name still holds");
 }
 
+/// The offline worker (`web/sw.js`) is served at the root, not under the build: the pages of every build register it
+/// there, and its scope is the site. It is kept no longer than the site's own `Cache-Control` says, as `boot.js` is.
+#[tokio::test]
+async fn sw_js_is_served_unversioned() {
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let router = cityloom_server::static_files::router(web.clone(), "no-cache".to_string());
+    for name in ["sw.js", "boot.js"] {
+        let (status, headers, body) = get(&router, &format!("/{name}"), None).await;
+        assert_eq!(status, StatusCode::OK, "{name}");
+        assert_eq!(body, std::fs::read(web.join(name)).unwrap(), "{name}");
+        assert_eq!(headers[header::CONTENT_TYPE], "text/javascript; charset=utf-8", "{name}");
+        assert_eq!(headers[header::CACHE_CONTROL], "no-cache", "{name}");
+    }
+    // the pages register it with their build in the query
+    let (status, _, body) = get(&router, "/sw.js?build=x", None).await;
+    assert_eq!((status, body), (StatusCode::OK, std::fs::read(web.join("sw.js")).unwrap().into()));
+}
+
 // ---- the list of places ----
 
 const PLACES: &str = r#"{"data":"2026-04-23","places":[{"name":"Rimouski","kind":"city","lat":48.45,"lon":-68.52}]}"#;

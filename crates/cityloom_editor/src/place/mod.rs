@@ -128,14 +128,25 @@ pub fn load_for_page(ports: Ports, done: impl FnOnce(Result<(), Problem>) + 'sta
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
 pub fn prepare_city() -> js_sys::Promise {
-    use crate::shared::platform::browser_ports;
+    let ports = page_ports();
+    let locale = crate::shared::i18n::detect(&ports);
+    prepare_in(ports, locale)
+}
+
+/// The ports of the page's project. With no project the default area's roads are got: only the roads are kept (shared by
+/// every project), no project's work.
+#[cfg(target_arch = "wasm32")]
+pub fn page_ports() -> crate::shared::ports::Ports {
+    let root = crate::shared::platform::browser_ports();
+    crate::project::context::peek(root.clone()).unwrap_or(root)
+}
+
+/// `prepare_city` for the project of `ports`, saying what it waits for and what went wrong in `locale`.
+#[cfg(target_arch = "wasm32")]
+pub fn prepare_in(ports: crate::shared::ports::Ports, locale: crate::shared::i18n::Locale) -> js_sys::Promise {
     js_sys::Promise::new(&mut |resolve, _| {
-        // With no project the default area's roads are got: only the roads are kept (shared by every project), no
-        // project's work.
-        let root = browser_ports();
-        let ports = crate::project::context::peek(root.clone()).unwrap_or(root);
-        let announcer = ports.announcer.clone();
-        let i18n = crate::i18n_for(crate::shared::i18n::detect(&ports));
+        let (ports, announcer) = (ports.clone(), ports.announcer.clone());
+        let i18n = crate::i18n_for(locale);
         let _ = any_spawner::Executor::init_wasm_bindgen();
         let slot = leptos::prelude::document().get_element_by_id(view::SLOT);
         let waiting = slot.map(|slot| {

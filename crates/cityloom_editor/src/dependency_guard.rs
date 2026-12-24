@@ -119,8 +119,13 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &["share"], uses: &["project::copies"], why: "Opening a share link makes the copy of a shared design." },
     Entry {
         by: &["shell"],
-        uses: &["project::copies::is_copy", "project::copies::fork", "project::copies::Unforked"],
-        why: "The shell makes a copy one of the person's projects; Unforked is what fork refuses with.",
+        uses: &["project::copies::is_copy", "project::copies::fork", "project::copies::Unforked", "project::copies::Overtaken"],
+        why: "The shell makes a copy one of the person's projects; Unforked is what fork refuses with, Overtaken what cost a fork its photos.",
+    },
+    Entry {
+        by: &["presentation/vm.rs"],
+        uses: &["project::copies::is_copy"],
+        why: "In a copy of a shared design, a photo that is not there was not carried by the link, and the panel says so.",
     },
     Entry { by: &["shell"], uses: &["project::context::read_only"], why: "The shell says whether the page shows its project read-only." },
     Entry { by: &["shell"], uses: &["sync::SyncVm"], why: "The shell builds the sync's view-model." },
@@ -211,6 +216,28 @@ const ALLOWED: &[Entry] = &[
         why: "The sync and a project's deletion read and write the presentation as they do the milestones.",
     },
     Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
+    Entry {
+        by: &["sync/local.rs"],
+        uses: &["presentation::model::read_photo"],
+        why: "A pulled photo is trusted no further than one a link or a file carries.",
+    },
+    Entry {
+        by: &["presentation"],
+        uses: &["map::vm::overlay", "map::vm::style", "map::vm::Design"],
+        why: "The present page draws a place in plan exactly as the map does.",
+    },
+    Entry {
+        by: &["presentation/text.rs"],
+        uses: &["timeline::text::when_text"],
+        why: "The time a presentation was made ready is written as the timeline writes when a milestone was made.",
+    },
+    Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
+    Entry { by: &["presentation"], uses: &["street::view::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
+    Entry {
+        by: &["presentation/offline.rs", "presentation/offline_vm.rs"],
+        uses: &["place::tiles"],
+        why: "Offline keeps the tiles of the presentation's area.",
+    },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.
@@ -628,6 +655,10 @@ fn layer(file: &str) -> Option<&'static str> {
     if !SLICES.contains(&slice) {
         return None;
     }
+    // the presenting page's view-model and the offline one, beside the panel's `vm.rs`
+    if file == "presentation/present.rs" || file == "presentation/offline_vm.rs" {
+        return Some(VIEW_MODEL);
+    }
     match rest.split('/').next()? {
         "model" | "model.rs" => Some(MODEL),
         "vm" | "vm.rs" => Some(VIEW_MODEL),
@@ -755,6 +786,12 @@ mod tests {
         for (file, path) in yes {
             assert_eq!(refused(&[one(file, path)], allowed), Vec::<String>::new(), "{file} may use {path}");
         }
+    }
+
+    #[test]
+    fn the_present_view_model_is_one_file_of_one_slice() {
+        assert_eq!(layer("presentation/present.rs"), Some(VIEW_MODEL));
+        assert_eq!(layer("street/present.rs"), None, "a file of that name elsewhere is no view-model for it");
     }
 
     #[test]

@@ -48,6 +48,7 @@ presentation-summary = { $n ->
 }
 presentation-newer = Cette présentation vient d’une version plus récente de CityLoom : elle ne peut pas être modifiée ici.
 presentation-damaged = La présentation conservée ici est illisible; une nouvelle commencera à votre prochaine modification.
+presentation-damaged-read-only = La présentation conservée ici est illisible.
 presentation-replaced = Votre modification de la présentation a été remplacée par une plus récente.
 # Pourquoi un changement a été refusé.
 presentation-refused-too-long = Ce texte est trop long.
@@ -57,3 +58,65 @@ presentation-refused-unknown = Introuvable.
 presentation-refused-unusable = Cette présentation vient d’une version plus récente de CityLoom, ou n’a pas pu être enregistrée. Rien n’a été changé.
 presentation-refused-read-only = Cet aménagement est ouvert en lecture seule : la présentation ne peut pas être modifiée.
 presentation-refused-photo-full = La présentation contient déjà le nombre maximal de photos.
+# Les photos d’un lieu.
+presentation-photo-add = Ajouter une photo
+presentation-photo-add-named = Ajouter une photo : lieu { $n }, { $place }
+presentation-photo-remove = Retirer la photo
+presentation-photo-remove-named = Retirer la photo { $p } du lieu { $n }, { $place }, { $alt }
+presentation-photo-missing = absente de cet appareil
+presentation-photo-not-carried = non transmise par ce lien
+presentation-photo-added = Photo ajoutée au lieu { $n }, { $place }.
+presentation-photo-removed = Photo retirée du lieu { $n }, { $place }.
+presentation-photo-step-full = Un lieu peut contenir au plus { $n } photos.
+presentation-photo-unavailable = Ce navigateur n’a pas pu conserver la photo. Rien n’a été changé.
+presentation-photo-no-room = Ce navigateur n’a plus d’espace pour les photos. Rien n’a été changé.
+presentation-photo-not-an-image = Ce fichier n’est pas une image que ce navigateur peut lire.
+presentation-photo-too-large = Cette image est trop volumineuse, même réduite. Choisissez-en une autre.
+# La question posée au sujet d’une image choisie : sa description.
+presentation-alt-question = Décrivez la photo du lieu { $n }, { $place }
+presentation-alt = Description de la photo
+presentation-alt-left = { $n ->
+    [0] Il ne reste aucun caractère
+    [one] Il reste un caractère
+   *[other] Il reste { $n } caractères
+}
+presentation-alt-keep = Conserver la photo
+presentation-alt-cancel = Annuler
+presentation-alt-empty = Décrivez la photo avant de la conserver.
+presentation-alt-too-long = La description doit compter au plus { $n } caractères.
+presentation-alt-dropped = La photo qui attendait une description a été abandonnée.
+# La page de présentation (src/presentation/present.rs).
+presentation-closing-heading = Notre demande
+presentation-counter = { $at } / { $count }
+presentation-after-name = Après · { $name }
+presentation-after-now = Après · l’aménagement actuel
+presentation-present = Présenter
+presentation-start = Démarrer en plein écran
+presentation-leave = Quitter
+presentation-leave-offline = Il n’y a pas de connexion : la carte ne peut pas être ouverte. La présentation peut être relancée.
+presentation-before = Avant
+presentation-no-webgl = Ce navigateur ne peut pas dessiner la carte : les rues sont montrées en 2,5D.
+presentation-not-drawn = Ce lieu ne peut pas être dessiné.
+presentation-places-missing = Aucun des lieux de cette présentation ne peut être montré ici.
+presentation-previous = Précédent
+presentation-next = Suivant
+presentation-newer-unpresentable = Cette présentation vient d’une version plus récente de CityLoom : la présente version ne peut pas la présenter.
+presentation-map-alt = { $name }, en vue de dessus : { $pieces }.
+presentation-map-piece = { $kind } { $width }
+presentation-map-stretch = { $stretch } : { $pieces }
+presentation-map-list = { $first }, { $next }
+presentation-map-stretches = { $first }; { $next }
+presentation-map-raised = { $kind }
+presentation-map-same = Dessin identique à celui d’avant.
+
+# Si la présentation peut fonctionner sans réseau (le panneau de la carte et la première étape de la page de présentation).
+# $when : une date et une heure, comme les écrit la chronologie.
+presentation-offline-checking = Vérification du fonctionnement hors ligne…
+presentation-offline-unavailable = Ce navigateur ne peut pas conserver de fichiers pour fonctionner hors ligne (fenêtre privée, ou stockage hors ligne désactivé).
+presentation-offline-quota = La présentation n’a pas pu être préparée pour fonctionner hors ligne : l’espace de stockage de cet appareil est insuffisant. Libérez de l’espace, puis réessayez.
+presentation-offline-ready = Prête à fonctionner hors ligne (en date du { $when })
+presentation-offline-not-ready = Pas prête à fonctionner hors ligne
+presentation-offline-out-of-date = Périmée (nouvelle version)
+presentation-offline-making = Préparation en cours…
+presentation-offline-failed = La présentation n’a pas pu être préparée pour fonctionner hors ligne. Vérifiez votre connexion, ou rechargez la page, puis réessayez.
+presentation-offline-make-ready = Préparer pour l’utilisation hors ligne

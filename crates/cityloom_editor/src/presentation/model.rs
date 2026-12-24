@@ -1,9 +1,15 @@
 //! What a presentation holds and the edits it takes. No I/O, no wording: a refusal is data and says its message by key.
 
+use std::collections::BTreeMap;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value};
+use serde_json::{Map, Value, json};
 
 use crate::shared::i18n::Locale;
+use crate::shared::photo_plan::MAX_PHOTO_BYTES;
+use crate::shared::ports::Photo;
 use crate::shared::said::Said;
 
 /// The longest a presentation's title, its presenter or a step's title may be, in characters.
@@ -16,6 +22,10 @@ pub const MAX_ALT_CHARS: usize = 150;
 pub const MAX_PHOTOS_PER_STEP: usize = 3;
 /// The most photos the whole presentation may hold, over all its steps.
 pub const MAX_PHOTOS: usize = 12;
+/// The type every photo is encoded as, and the only one taken from a share link or an archive.
+pub const PHOTO_MIME: &str = "image/jpeg";
+/// The longest a photo's id may be.
+const MAX_PHOTO_ID: usize = 64;
 /// A hard limit, well past the soft one.
 pub const MAX_STEPS: usize = 20;
 /// More places than this and the panel warns that the talk may run long.
@@ -241,4 +251,70 @@ pub fn shown(p: &Presentation, resolve: &dyn Fn(&str) -> Option<Place>) -> (Vec<
     }
     screens.push(Shown::Closing);
     (screens, dropped)
+}
+
+// ---- photos carried in a document (a share link, a design archive) ----
+//
+// Both carry `"photos": {<id>: {alt, mime, data}}` beside the presentation document, `data` in base64. They work on the
+// raw document, so that what a newer build added to it is kept.
+
+/// The photo ids the steps of `document` name, in step order, each once.
+pub fn named_photos(document: &Value) -> Vec<String> {
+    let steps = document.get("steps").and_then(Value::as_array).into_iter().flatten();
+    let mut out: Vec<String> = Vec::new();
+    for id in steps.flat_map(|step| step.get("photos").and_then(Value::as_array).into_iter().flatten()).filter_map(Value::as_str) {
+        if !out.iter().any(|known| known == id) {
+            out.push(id.to_string());
+        }
+    }
+    out
+}
+
+/// Drops from the steps of `document` the photos `keep` does not hold, and says how many different ones went.
+pub fn keep_photos(document: &mut Value, keep: impl Fn(&str) -> bool) -> usize {
+    let lost = named_photos(document).iter().filter(|id| !keep(id)).count();
+    for step in document.get_mut("steps").and_then(Value::as_array_mut).into_iter().flatten() {
+        if let Some(photos) = step.get_mut("photos").and_then(Value::as_array_mut) {
+            photos.retain(|photo| photo.as_str().is_none_or(&keep));
+        }
+    }
+    lost
+}
+
+/// A photo as a document carries it, under its id.
+pub fn carried_photo(photo: &Photo) -> Value {
+    json!({ "alt": photo.alt, "mime": photo.mime, "data": STANDARD.encode(&photo.bytes) })
+}
+
+/// The photo `value` carries as `id`; none where it cannot be trusted: an id the stores could not key it by, a type other
+/// than `PHOTO_MIME`, no description or one over `MAX_ALT_CHARS`, data that is not base64 or over `MAX_PHOTO_BYTES`.
+pub fn read_photo(id: &str, value: &Value) -> Option<Photo> {
+    let keyed = (1..=MAX_PHOTO_ID).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b));
+    let text = |name: &str| value.get(name).and_then(Value::as_str);
+    let (alt, mime, data) = (text("alt")?, text("mime")?, text("data")?);
+    let described = !alt.trim().is_empty() && alt.chars().count() <= MAX_ALT_CHARS;
+    // Measured before it is decoded: four characters carry three bytes.
+    if !(keyed && described && mime == PHOTO_MIME && data.len() <= MAX_PHOTO_BYTES.div_ceil(3) * 4) {
+        return None;
+    }
+    let bytes = STANDARD.decode(data).ok().filter(|bytes| bytes.len() <= MAX_PHOTO_BYTES)?;
+    Some(Photo { id: id.to_string(), alt: alt.to_string(), mime: mime.to_string(), bytes })
+}
+
+/// The photos `carried` holds for the ids `document` names. One it holds but that cannot be trusted (`read_photo`) is
+/// ignored and dropped from the document; one it does not hold stays named.
+pub fn read_photos(carried: Option<&Value>, document: &mut Value) -> BTreeMap<String, Photo> {
+    let mut read = BTreeMap::new();
+    let Some(carried) = carried.and_then(Value::as_object) else { return read };
+    let mut refused = Vec::new();
+    for id in named_photos(document) {
+        if let Some(value) = carried.get(&id) {
+            match read_photo(&id, value) {
+                Some(photo) => drop(read.insert(id, photo)),
+                None => refused.push(id),
+            }
+        }
+    }
+    keep_photos(document, |id| !refused.iter().any(|r| r == id));
+    read
 }

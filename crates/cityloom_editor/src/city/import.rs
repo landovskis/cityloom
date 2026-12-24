@@ -1008,6 +1008,23 @@ mod tests {
     }
 
     #[test]
+    fn an_imported_bike_lane_behind_paint_and_then_a_curb_has_its_curb_on_the_road_s_side_with_no_tag() {
+        // Most of Montréal's buffered lanes that have a curb: the network's curb is at the road's edge of the paint.
+        let lanes = vec![
+            lane(LaneKind::Driving, Direction::Forward, 3.3),
+            Lane { width_m: 0.1, ..buffer(Some(BufferType::Curb)) },
+            Lane { width_m: 1.0, ..buffer(Some(BufferType::Stripes)) },
+            lane(LaneKind::Bike, Direction::Forward, 1.8),
+            lane(LaneKind::Sidewalk, Direction::Forward, 2.0),
+        ];
+        let street = section_of(&two_way_road(vec![Zone::whole(lanes)]));
+        let v = crate::street::model::Editor::from_street(&street, &street, 0).view();
+        let bike = v.segments.iter().position(|s| KINDS[s.kind].id == "bike").unwrap();
+        assert_eq!(KINDS[v.segments[bike - 1].kind].id, "buffer", "the paint is between it and the road");
+        assert_eq!(crate::street::model::pieces::curb_edges(&v.segments, bike), [false]);
+    }
+
+    #[test]
     fn a_merged_divided_street_s_median_names_no_way() {
         use cityloom_model::street::RoadSide;
         let median = Lane { buffer_type: Some(BufferType::Verge), ..lane(LaneKind::Buffer, Direction::Forward, 3.0) };

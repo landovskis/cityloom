@@ -323,8 +323,8 @@ pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, Str
 }
 
 /// The values of `separation` that say something physical stands between a bike lane and the traffic. The editor draws
-/// each as a curb with posts, the one thing it has for them, where the lane is right beside the road. Known limit: the wiki's `bump`, `vertical_panel`,
-/// `greenery`, `hedge` and `tree_row` are not read (on no street of Montréal, Toronto or Vancouver in 2026-12).
+/// each as a curb with posts, the one thing it has for them, where only buffers, or nothing, lie between the lane and
+/// the road. Known limit: the wiki's `bump`, `vertical_panel`, `greenery`, `hedge` and `tree_row` are not read (on no street of Montréal, Toronto or Vancouver in 2026-12).
 const PHYSICAL: [&str; 6] = ["flex_post", "bollard", "kerb", "curb", "jersey_barrier", "planter"];
 
 /// Whether a bike lane's way says that something physical separates its side from the traffic: the first of

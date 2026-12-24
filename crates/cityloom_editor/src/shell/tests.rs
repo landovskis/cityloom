@@ -267,6 +267,7 @@ fn every_page_that_loads_the_module_has_its_start_failure_in_both_languages() {
         ("intersection", include_str!("../../../../web/intersection.html")),
         ("account", include_str!("../../../../web/account.html")),
         ("compare", include_str!("../../../../web/compare.html")),
+        ("present", include_str!("../../../../web/present.html")),
     ];
     let block_of = |html: &str| {
         let start = html.find(r#"<div id="boot-failed""#).expect("the page has a boot-failed block");
@@ -387,6 +388,7 @@ fn the_pages_that_read_the_city_preload_the_tile_index() {
         ("street", include_str!("../../../../web/street.html")),
         ("intersection", include_str!("../../../../web/intersection.html")),
         ("compare", include_str!("../../../../web/compare.html")),
+        ("present", include_str!("../../../../web/present.html")),
     ] {
         assert!(html.contains(r#"<link rel="preload" as="fetch" crossorigin href="data/metro/index.json">"#), "{name}.html");
     }
@@ -660,6 +662,105 @@ fn a_fork_is_said_in_french() {
     vm.fork();
     assert_eq!(said.take(), ["Une copie de Shared fait maintenant partie de vos projets. Ouvrez-la pour la modifier."]);
     crate::sync::hub::reset();
+}
+
+/// A photo store that keeps back the answer to `get_many`, as IndexedDB answers later, or never.
+#[derive(Default)]
+struct HeldPhotos {
+    kept: crate::shared::ports::MemoryPhotos,
+    held: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+}
+
+impl crate::shared::ports::PhotoStore for HeldPhotos {
+    fn put(&self, key: &str, photo: crate::shared::ports::Photo, done: Box<dyn FnOnce(Result<(), crate::shared::ports::PhotoError>)>) {
+        self.kept.put(key, photo, done);
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<crate::shared::ports::Photo>)>) {
+        self.kept.get(key, done);
+    }
+    fn get_many(&self, _: Vec<String>, done: Box<dyn FnOnce(Vec<(String, crate::shared::ports::Photo)>)>) {
+        self.held.borrow_mut().push(Box::new(move || done(Vec::new())));
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        self.kept.remove(key, done);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        self.kept.keys(prefix, done);
+    }
+}
+
+/// A shell over a copy whose presentation names one photo, forked, its photo not yet copied.
+fn forking_a_pictured_copy(
+    locale: Locale,
+) -> (
+    std::rc::Rc<crate::shell::vm::ShellVm>,
+    std::rc::Rc<crate::shared::ports::RecordingAnnouncer>,
+    std::rc::Rc<crate::shared::ports::MemoryStorage>,
+    std::rc::Rc<HeldPhotos>,
+) {
+    crate::sync::hub::reset();
+    let (mut ports, page, storage) = crate::shared::ports::test_ports_with_page();
+    let said = std::rc::Rc::new(crate::shared::ports::RecordingAnnouncer::default());
+    let photos = std::rc::Rc::new(HeldPhotos::default());
+    ports.announcer = said.clone();
+    ports.photos = photos.clone();
+    let root: std::rc::Rc<dyn crate::shared::ports::Storage> = storage.clone();
+    let presentation = r#"{"version":1,"title":"Rachel","steps":[{"place":"w1","photos":["p-1"]}]}"#;
+    let copy = crate::project::copies::keep(&root, "tok", "Shared", "area=45.5,-73.5&name=Plateau", &[("cityloom-presentation", presentation)]).unwrap();
+    *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}&view=1");
+    let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy)));
+    let vm = crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(locale), target, "details-details", vec![], false, true);
+    vm.fork();
+    (vm, said, storage, photos)
+}
+
+#[test]
+fn the_fork_button_waits_while_the_photos_are_copied_and_stays_in_the_tab_order() {
+    let (vm, _, _, _) = shell_of_a_copy(Locale::En);
+    assert!(!fork_html(vm).contains("aria-disabled"));
+    let (vm, _, _, _) = forking_a_pictured_copy(Locale::En);
+    assert!(vm.forked().is_none(), "the store has not answered");
+    let html = fork_html(vm);
+    let button = crate::shared::testing::button_tag(&html, "fork-btn");
+    assert!(button.contains(r#"aria-disabled="true""#) && !button.contains(" disabled"), "{button}");
+    crate::sync::hub::reset();
+}
+
+/// The copy was changed, or deleted, while its photos were copied: said as such, and a deleted one is not offered.
+#[test]
+fn a_copy_changed_or_deleted_while_its_photos_were_copied_is_said_as_such() {
+    for (locale, left) in [
+        (Locale::En, "1 photo of the shared design was not copied: your copy was changed or deleted while the photos were being copied."),
+        (Locale::FrCa, "1 photo de l’aménagement partagé n’a pas été copiée\u{a0}: votre copie a été modifiée ou supprimée pendant la copie des photos."),
+    ] {
+        for deleted in [false, true] {
+            let (vm, said, storage, photos) = forking_a_pictured_copy(locale);
+            let store = crate::project::ProjectStore::new(storage.clone());
+            let new = store.list()[0].id.clone();
+            if deleted {
+                store.delete(&new);
+            } else {
+                use crate::shared::ports::Storage as _;
+                assert!(storage.remember(&format!("cityloom-presentation@{new}"), r#"{"version":1,"title":"Mine","steps":[]}"#));
+            }
+            for answer in photos.held.take() {
+                answer();
+            }
+            let said = said.take().join(" ");
+            assert!(said.ends_with(left), "{said}");
+            assert_eq!(vm.forked().is_none(), deleted);
+            let html = fork_html(vm.clone());
+            assert_eq!(html.contains(r#"id="fork-open""#), !deleted, "{html}");
+            if deleted {
+                assert_eq!(said, left, "a copy that is gone is not said to be among the projects");
+                assert_eq!(vm.fork_error().as_deref(), Some(left));
+                assert!(html.contains(left) && !crate::shared::testing::button_tag(&html, "fork-btn").contains("aria-disabled"), "{html}");
+            } else {
+                assert!(vm.fork_note().ends_with(left), "{}", vm.fork_note());
+            }
+            crate::sync::hub::reset();
+        }
+    }
 }
 
 /// Only a copy of a shared design is forked: a project of the person's own opened with `view=1` is theirs already.
@@ -1032,13 +1133,15 @@ fn every_page_loads_the_design_systems_brand_before_its_own_stylesheets() {
         ("index", include_str!("../../../../web/index.html")),
         ("intersection", include_str!("../../../../web/intersection.html")),
         ("map", include_str!("../../../../web/map.html")),
+        ("present", include_str!("../../../../web/present.html")),
         ("share", include_str!("../../../../web/share.html")),
         ("street", include_str!("../../../../web/street.html")),
         ("timeline", include_str!("../../../../web/timeline.html")),
     ];
     let brand = r#"href="v/{{build}}/design-system/cityloom.css""#;
     for (name, html) in pages {
-        assert!(html.contains(r#"<html lang="en" data-brand="cityloom">"#), "{name}.html sets data-brand");
+        // the present page also fixes its theme there
+        assert!(html.contains(r#"<html lang="en" data-brand="cityloom""#), "{name}.html sets data-brand");
         assert_eq!(html.matches(brand).count(), 1, "{name}.html loads the brand once");
         let own = html.find(r#"href="v/{{build}}/app.css""#).unwrap_or_else(|| panic!("{name}.html loads app.css"));
         let at = |sheet: &str| {
@@ -1067,4 +1170,17 @@ fn every_page_loads_the_design_systems_brand_before_its_own_stylesheets() {
     let on_disk = std::fs::read_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../../web")).unwrap();
     let count = on_disk.filter_map(Result::ok).filter(|e| e.path().extension().is_some_and(|x| x == "html")).count();
     assert_eq!(count, pages.len(), "a page of web/ that is not in this list");
+}
+
+/// A photo the copy could not give the new project is said with the fork (CLM-125).
+#[test]
+fn a_fork_says_how_many_photos_it_did_not_receive() {
+    let (vm, said, storage, copy) = shell_of_a_copy(Locale::En);
+    let doc = r#"{"version":1,"title":"T","steps":[{"place":"w1","photos":["p-gone"]}]}"#;
+    crate::shared::ports::Storage::remember(&*storage, &format!("cityloom-presentation@{copy}"), doc);
+    vm.fork();
+    let words = "1 photo of the shared design is not in your copy: the link did not carry it, or this browser could not keep it.";
+    assert!(said.take().join(" ").contains(words));
+    assert!(vm.fork_note().contains(words), "{}", vm.fork_note());
+    crate::sync::hub::reset();
 }

@@ -123,7 +123,7 @@ says how the move is done.
 ## Projects on several devices
 
 When you are signed in and chose **Store my work on the server** on the Account page, your projects travel with your
-work: each device you sign in on receives every project, each with its own edits and rules. A project created, renamed
+work: each device you sign in on receives every project, each with its own edits, rules and presentation, photos included. A project created, renamed
 or deleted on one device is created, renamed or deleted on the others the next time they sync. When you choose server
 storage, the message after the merge counts places (streets, junctions, area rules), not the projects themselves.
 
@@ -132,5 +132,5 @@ Work an older CityLoom stored on the server belongs to the first project.
 ## The design archive
 
 **Export design** on the Account page saves the work of the project you opened last. **Import design** adds the work of
-an archive to that project. The archive carries the project's presentation too; where this device already has a
+an archive to that project. The archive carries the project's presentation and its photos too (the file can be up to 10 MB; a photo that is not on the device is not in it, and the page says so, as it does for one an import could not bring); where this device already has a
 different one, it follows the same choice as the places that differ: **Keep mine** or **Use the archive's**.

@@ -50,3 +50,14 @@ archive-profile-follows-browser = this browser's choice
 archive-profile-builtin = the built-in standards
 archive-imported-profile-replaced = Import finished. Added: { $added }. Replaced: { $replaced }. Kept as they were here: { $kept }. Already identical: { $same }. The project now uses the archive's standards profile.
 archive-imported-profile-kept = Import finished. Added: { $added }. Replaced: { $replaced }. Kept as they were here: { $kept }. Already identical: { $same }. The project keeps its own standards profile.
+# The presentation's photos, said after the outcome of an export or an import.
+archive-photos-not-exported = { $count ->
+    [one] 1 photo is not on this device, so it is not in the file.
+   *[other] { $count } photos are not on this device, so they are not in the file.
+}
+archive-photos-not-imported = { $count ->
+    [one] 1 photo could not be imported: the file does not hold a usable copy, or this browser could not keep it.
+   *[other] { $count } photos could not be imported: the file does not hold usable copies, or this browser could not keep them.
+}
+archive-photos-added = Import finished. Photos added: { $count }.
+archive-busy = Still working on the last export or import. Try again in a moment.

@@ -193,7 +193,8 @@ What belongs in JavaScript is in [Architecture](architecture/index.md#javascript
 
 - A `.js` file of `web/` opens with a comment that says what it does. Example: `web/mapcanvas.js` (the comment above
   `createMapCanvas`). **Review**
-- The `.js` files of `web/` are ES modules, except `boot.js`, which is a classic script. Example: `web/mapcanvas.js`
+- The `.js` files of `web/` are ES modules, except `boot.js`, which is a classic script, and `sw.js`, a classic
+  worker script. Example: `web/mapcanvas.js`
   (`createMapCanvas`). **Review**
 - The `.js` files of `web/` declare with `const` and `let`, never `var`, and compare with `===`, never `==`. Example:
   `web/mapcanvas.js` (`here`, `themeNow`). **Review**

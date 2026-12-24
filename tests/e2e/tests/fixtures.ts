@@ -1,7 +1,15 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { expect, test as base, type Browser, type BrowserContext, type Locator, type Page } from "@playwright/test";
+import {
+  expect,
+  test as base,
+  type Browser,
+  type BrowserContext,
+  type BrowserContextOptions,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 
 /** The version the edits document is written as (`IMPORT_STAMP_VERSION` in `city/edits.rs`), which every street record's
  *  import stamp makes the document hold. */
@@ -145,9 +153,14 @@ export async function prepareContext(context: BrowserContext) {
 
 /** A second browser with its own cookies and storage (another person, or the same one on another device), set up
  *  as each test's own is: `prepareContext`, the options `playwright.config.ts` gives every test, and a page that
- *  serves the Plateau's tile. The `errors` fixture watches only the test's own `page`; check this one's if it matters. */
-export async function anotherBrowser(browser: Browser, baseURL: string) {
-  const context = await browser.newContext({ baseURL, locale: "en-CA", viewport: { width: 1440, height: 900 } });
+ *  serves the Plateau's tile. `options` are over those. The `errors` fixture watches only the test's own `page`; check this one's if it matters. */
+export async function anotherBrowser(browser: Browser, baseURL: string, options: BrowserContextOptions = {}) {
+  const context = await browser.newContext({
+    baseURL,
+    locale: "en-CA",
+    viewport: { width: 1440, height: 900 },
+    ...options,
+  });
   await prepareContext(context);
   const page = await context.newPage();
   await serveWorld(page);
@@ -393,3 +406,37 @@ export async function openSignalFolds(page: Page) {
     await expect(closed).toHaveCount(n - 1);
   }
 }
+
+/** The photos the browser keeps, each with the size of its own pixels, read as they lie (any orientation tag
+ *  ignored), and the colour near its top and its bottom. */
+export const storedPhotos = (page: Page) =>
+  page.evaluate(async () => {
+    const asked = <T>(request: IDBRequest<T>) =>
+      new Promise<T>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    const database = await asked(indexedDB.open("cityloom"));
+    const values = await asked(database.transaction("photos").objectStore("photos").getAll());
+    database.close();
+    return Promise.all(
+      values.map(async (value) => {
+        const blob = new Blob([value.bytes], { type: value.mime });
+        const bitmap = await createImageBitmap(blob, { imageOrientation: "none" });
+        const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+        const context = canvas.getContext("2d")!;
+        context.drawImage(bitmap, 0, 0);
+        const at = (y: number) => [...context.getImageData(20, y, 1, 1).data.slice(0, 3)];
+        const top = at(20);
+        const bottom = at(bitmap.height - 20);
+        return {
+          alt: value.alt as string,
+          mime: value.mime as string,
+          width: bitmap.width,
+          height: bitmap.height,
+          skyOnTop: top[2] > 180 && top[2] - top[0] > 60,
+          roadBelow: Math.max(...bottom) < 100,
+        };
+      }),
+    );
+  });

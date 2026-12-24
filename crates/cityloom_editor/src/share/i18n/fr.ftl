@@ -4,17 +4,22 @@ share-page-title = Partage CityLoom
 share-skip = Aller au partage
 share-heading = Partager { $project }
 share-back = Retour à la carte
-share-intro = Un lien de partage permet à quiconque l’a de consulter ce projet tel qu’il est maintenant, en lecture seule et sans compte : ses rues, ses jonctions, ses règles de zone et sa présentation. Les modifications que vous ferez ensuite n’y seront pas.
+share-intro = Un lien de partage permet à quiconque l’a de consulter ce projet tel qu’il est maintenant, en lecture seule et sans compte : ses rues, ses jonctions, ses règles de zone et sa présentation, avec ses photos. Les modifications que vous ferez ensuite n’y seront pas.
 share-retention = Le serveur conserve chaque copie partagée pendant { $days } jours, puis la supprime; son lien indique alors qu’il a expiré. Vous pouvez supprimer un lien plus tôt ici, et supprimer votre compte les supprime tous.
 share-create = Créer un lien de partage
 share-links-heading = Liens créés sur cet appareil
 share-links-empty = Aucun lien de partage n’a encore été créé sur cet appareil pour ce projet.
 share-link-label = Lien de partage
 share-copy = Copier le lien
+# Le second lien d’un partage qui contient une présentation, qui ouvre directement celle-ci (CLM-128).
+share-presentation-label = Lien vers la présentation
+share-presentation-hint = Ouvre directement la présentation, dans sa propre langue.
+share-presentation-copy = Copier le lien vers la présentation
 share-delete = Supprimer le lien
 # La question posée avant de supprimer un lien, qui le nomme par son jour d’expiration (share-date).
 share-delete-confirm = { $state ->
     [expired] Supprimer le lien de partage qui a expiré le { $date }? Il n’ouvre déjà plus l’aménagement; il sera retiré de cette liste. Cette action est irréversible.
+    [presents] Supprimer le lien de partage qui fonctionne jusqu’au { $date }, et son lien vers la présentation? Quiconque a l’un ou l’autre ne pourra plus ouvrir l’aménagement ni sa présentation. Cette action est irréversible.
    *[live] Supprimer le lien de partage qui fonctionne jusqu’au { $date }? Quiconque l’a ne pourra plus ouvrir l’aménagement. Cette action est irréversible.
 }
 share-delete-yes = Supprimer le lien
@@ -29,6 +34,8 @@ share-copy-named = { $state ->
     [expired] Copier le lien qui a expiré le { $date }
    *[live] Copier le lien qui fonctionne jusqu’au { $date }
 }
+share-presentation-named = Lien vers la présentation, qui fonctionne jusqu’au { $date }
+share-presentation-copy-named = Copier le lien vers la présentation, qui fonctionne jusqu’au { $date }
 share-delete-named = { $state ->
     [expired] Supprimer le lien qui a expiré le { $date }
    *[live] Supprimer le lien qui fonctionne jusqu’au { $date }
@@ -55,6 +62,11 @@ share-date = { $day ->
    *[12] décembre
 } { $year }
 share-created = Lien de partage créé. Il fonctionne jusqu’au { $date }.
+# Dit après share-created quand le lien ne transmet pas toutes les photos de la présentation.
+share-photos-left-out = { $count ->
+    [one] 1 photo n’est pas dans ce lien. Un lien contient au plus { $megabytes } Mo, et seulement les photos conservées sur cet appareil.
+   *[other] { $count } photos ne sont pas dans ce lien. Un lien contient au plus { $megabytes } Mo, et seulement les photos conservées sur cet appareil.
+}
 share-copied = Lien copié.
 share-copy-failed = Le lien n’a pas pu être copié. Sélectionnez-le et copiez-le vous-même.
 share-deleted = Lien de partage supprimé. Quiconque l’ouvre apprend qu’il a été supprimé.
@@ -62,6 +74,13 @@ share-deleted = Lien de partage supprimé. Quiconque l’ouvre apprend qu’il a
 share-open-heading = Aménagement partagé
 share-opening = Ouverture de l’aménagement partagé…
 share-open-projects = Aller à vos projets
+# La copie est conservée, mais le navigateur n’a pas pris certaines de ses photos.
+share-open-photos-lost = { $count ->
+    [one] L’aménagement partagé est ouvert, mais ce navigateur n’a pas pu conserver 1 de ses photos.
+   *[other] L’aménagement partagé est ouvert, mais ce navigateur n’a pas pu conserver { $count } de ses photos.
+}
+share-open-continue = Ouvrir l’aménagement partagé
+share-open-continue-presentation = Ouvrir la présentation
 # Pourquoi un lien n’a pas pu être ouvert, là où créer ou supprimer un lien le dit autrement : rien n’a été conservé.
 share-open-error-network = Le serveur n’a pas pu être joint. Vérifiez votre connexion et réessayez. Rien n’a été conservé sur cet appareil.
 share-open-error-unavailable = Le serveur qui conserve les aménagements partagés ne peut pas répondre pour le moment. Réessayez plus tard. Rien n’a été conservé sur cet appareil.

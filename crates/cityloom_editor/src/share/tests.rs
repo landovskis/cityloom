@@ -9,7 +9,9 @@ use crate::place::area::default_area;
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::restriction::store::RESTRICTIONS_KEY;
 use crate::shared::i18n::Locale;
-use crate::shared::ports::{FAKE_ORIGIN, MemoryStorage, ShareCall, ShareFailure, ShareMade, ShareReply, Storage, TestPorts, test_ports_full};
+use crate::shared::ports::{
+    FAKE_ORIGIN, MemoryStorage, Photo, PhotoError, PhotoStore, ShareCall, ShareFailure, ShareMade, ShareReply, Storage, TestPorts, test_ports_full,
+};
 use crate::shared::testing::{en, fr};
 
 const TOKEN: &str = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde";
@@ -39,7 +41,7 @@ fn project_storage() -> (Rc<MemoryStorage>, Rc<dyn Storage>) {
 
 fn share_text() -> String {
     let (_, storage) = project_storage();
-    compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z").unwrap()
+    compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z", &[]).unwrap().text
 }
 
 fn with(change: &dyn Fn(&mut Value)) -> String {
@@ -76,7 +78,7 @@ fn claims_ride_a_share_link_untouched() {
     let memory = Rc::new(MemoryStorage::default());
     memory.remember(EDITS_KEY, &doc.to_string());
     let storage: Rc<dyn Storage> = memory;
-    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z").unwrap();
+    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z", &[]).unwrap().text;
     let shared = parse_and_validate(&text).unwrap();
     let kept: Value = serde_json::from_str(&shared.documents()[0].1).unwrap();
     assert_eq!(kept["streets"]["w1~n2~n3"]["claims"], claims, "the copy shows the claims chosen");
@@ -96,7 +98,7 @@ fn every_document_a_share_holds_is_one_a_fork_of_its_copy_takes() {
 #[test]
 fn a_project_with_no_work_shares_its_area_alone_and_unknown_fields_are_ignored() {
     let empty: Rc<dyn Storage> = Rc::new(MemoryStorage::default());
-    let text = compose(&empty, "Empty", &default_area().to_query(), "0.97.0", "x").unwrap();
+    let text = compose(&empty, "Empty", &default_area().to_query(), "0.97.0", "x", &[]).unwrap().text;
     let v: Value = serde_json::from_str(&text).unwrap();
     assert!(v.get("edits").is_none() && v.get("restrictions").is_none());
     assert!(parse_and_validate(&text).unwrap().documents().is_empty());
@@ -131,13 +133,13 @@ fn what_is_not_a_whole_share_is_refused_as_damaged_or_newer() {
 fn a_project_whose_work_cannot_be_read_or_is_too_large_is_not_shared() {
     let (memory, storage) = project_storage();
     memory.remember(EDITS_KEY, "{not json");
-    assert_eq!(compose(&storage, "P", "q", "v", "t"), Err(ShareError::Unusable));
+    assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::Unusable));
     memory.remember(EDITS_KEY, "{\"version\":99,\"streets\":{}}");
-    assert_eq!(compose(&storage, "P", "q", "v", "t"), Err(ShareError::Unusable), "a newer build's");
+    assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::Unusable), "a newer build's");
     memory.remember(EDITS_KEY, &edits().to_string());
     let big = json!({"version": 5, "streets": {"w1": {"pad": " ".repeat(model::MAX_BYTES)}}, "junctions": {}});
     memory.remember(EDITS_KEY, &big.to_string());
-    assert_eq!(compose(&storage, "P", "q", "v", "t"), Err(ShareError::TooLarge));
+    assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::TooLarge));
 }
 
 #[test]
@@ -644,7 +646,12 @@ fn project_links() -> (TestPorts, super::links::ProjectShares) {
     for (token, expires_at) in
         [("stale", "2026-12-01T00:00:00.000Z"), ("old", "2027-01-15T07:00:00.000Z"), ("one", "2027-04-15T08:00:00.000Z"), ("two", "2027-04-16T08:00:00.000Z")]
     {
-        store.add(super::store::Made { token: token.into(), created_at: "2026-09-01T00:00:00.000Z".into(), expires_at: expires_at.into() });
+        store.add(super::store::Made {
+            token: token.into(),
+            created_at: "2026-09-01T00:00:00.000Z".into(),
+            expires_at: expires_at.into(),
+            presentation: false,
+        });
     }
     let links = super::links::ProjectShares::new(t.ports.clone());
     (t, links)
@@ -893,6 +900,22 @@ mod page {
         assert!(alert.contains("Aucun aménagement partagé n’a ce lien."), "{out}");
         assert!(out.contains(r#"href="index.html""#) && out.contains("Aller à vos projets"));
     }
+
+    #[test]
+    fn an_opened_share_that_lost_photos_says_so_in_a_warning_notice_and_sends_focus_to_the_link() {
+        let (vm, t) = opening(Locale::En, TOKEN);
+        assert_eq!(vm.focus_target(), None);
+        t.photos.set_full(true);
+        vm.start();
+        t.share.answer(ShareReply::Opened(Ok(pictured_share(&five(10)).text)));
+        assert_eq!(vm.focus_target(), Some("sharing-open-copy"));
+        let shown = vm.clone();
+        let out = html(move || view! { <OpenView vm=shown/> }.into_any());
+        let notice = &out[..out.find("id=\"sharing-open-copy\"").unwrap_or_else(|| panic!("{out}"))];
+        assert!(notice.contains("id=\"sharing-open-lost\"") && notice.contains("notice--warning") && notice.contains("notice__body"), "{out}");
+        assert!(out.contains("aria-describedby=\"sharing-open-lost\""), "the link says why the page stayed: {out}");
+        crate::sync::hub::reset();
+    }
 }
 
 // ---- a project's standards profile travels with it (CLM-113) ----
@@ -912,7 +935,7 @@ mod profile {
     fn shared_with(kept: &Kept) -> String {
         let (_, storage) = project_storage();
         keep(&*storage, kept).unwrap();
-        compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z").unwrap()
+        compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "2027-01-15T08:00:00.000Z", &[]).unwrap().text
     }
 
     #[test]
@@ -947,7 +970,7 @@ mod profile {
         for text in ["{damaged", r#"{"version": 9, "profile": "builtin"}"#] {
             let (_, storage) = project_storage();
             storage.remember(KEY, text);
-            assert_eq!(compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x"), Err(ShareError::Unusable), "{text}");
+            assert_eq!(compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x", &[]), Err(ShareError::Unusable), "{text}");
         }
     }
 
@@ -988,7 +1011,7 @@ fn presentation() -> Value {
 fn a_share_carries_the_presentation_and_a_copy_keeps_it() {
     let (memory, storage) = project_storage();
     memory.remember(PRESENTATION_KEY, &presentation().to_string());
-    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x").unwrap();
+    let text = compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x", &[]).unwrap().text;
     let v: Value = serde_json::from_str(&text).unwrap();
     assert_eq!(v["presentation"], presentation(), "the store's own document, a newer build's fields too");
     assert_eq!(v["format_version"], 1);
@@ -1014,11 +1037,11 @@ fn a_share_without_one_has_no_presentation_field() {
     let before = json!({"kind": "cityloom-share", "format_version": 1, "app_version": "0.97.0", "created_at": "x",
         "project": {"name": "Plateau", "area": area}, "edits": edits(), "restrictions": rules()})
     .to_string();
-    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x").unwrap(), before);
+    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x", &[]).unwrap().text, before);
     // A removed presentation leaves a blank document, which is none.
     memory.remember(PRESENTATION_KEY, &presentation().to_string());
     assert!(PresentationStore::new(storage.clone()).remove_raw());
-    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x").unwrap(), before);
+    assert_eq!(compose(&storage, "Plateau", &area, "0.97.0", "x", &[]).unwrap().text, before);
 }
 
 #[test]
@@ -1026,12 +1049,437 @@ fn a_share_refuses_a_presentation_it_cannot_carry_whole() {
     let (memory, storage) = project_storage();
     for unreadable in ["{not json", "{\"version\":2}"] {
         memory.remember(PRESENTATION_KEY, unreadable);
-        assert_eq!(compose(&storage, "P", "q", "v", "t"), Err(ShareError::Unusable), "{unreadable}: never shared without it");
+        assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::Unusable), "{unreadable}: never shared without it");
     }
     let mut big = presentation();
     big["pad"] = " ".repeat(model::MAX_BYTES).into();
     memory.remember(PRESENTATION_KEY, &big.to_string());
-    assert_eq!(compose(&storage, "P", "q", "v", "t"), Err(ShareError::TooLarge), "the limit holds with it, never cut");
+    assert_eq!(compose(&storage, "P", "q", "v", "t", &[]), Err(ShareError::TooLarge), "the limit holds with it, never cut");
     assert_eq!(parse_and_validate(&with(&|v| v["presentation"] = json!("x"))), Err(ShareError::Damaged));
     assert!(parse_and_validate(&with(&|v| v["presentation"] = Value::Null)).unwrap().documents().iter().all(|(k, _)| *k != PRESENTATION_KEY));
+}
+
+// ---- a link that opens the presentation (CLM-128) ----
+
+fn presentation_share() -> String {
+    with(&|v| v["presentation"] = presentation())
+}
+
+/// Opens the link whose address has the query `search`, over the share `text`; where the page went.
+fn opened_with(search: &str, text: String) -> Vec<String> {
+    let t = test_ports_full();
+    *t.page.path.borrow_mut() = format!("/share.html{search}");
+    opened(&t, TOKEN, text);
+    t.navigator.take_replaced()
+}
+
+#[test]
+fn the_presentation_link_keeps_the_token_in_the_fragment() {
+    let link = model::presentation_link("https://cityloom.example", TOKEN);
+    assert_eq!(link, format!("https://cityloom.example/share.html?present=1#{TOKEN}"));
+    assert!(model::opens_a_link(TOKEN, "?present=1") && model::opens_a_link("short", "?present=1"), "it is a share link as any other");
+    assert!(model::opens_a_link("", "?present=1") && !model::opens_a_link("", "?project=p1&present=1"), "cut before its token, it is said not whole");
+    assert!(!model::opens_a_link("account=signed-in", "?present=1"), "the sign-in's fragment");
+    assert!(model::opens_presentation("?present=1") && model::opens_presentation("a=b&present=1"));
+    for other in ["", "?", "?present=0", "?present", "?represent=1", "?present=10", "?project=p1"] {
+        assert!(!model::opens_presentation(other), "{other}");
+    }
+}
+
+#[test]
+fn a_presentation_link_opens_the_present_page_read_only() {
+    assert_eq!(opened_with("?present=1", presentation_share()), ["present.html?project=s1&view=1"]);
+    assert_eq!(opened_with("", presentation_share()), ["map.html?project=s1&view=1"], "the design's own link still opens its map");
+}
+
+#[test]
+fn a_presentation_link_to_a_share_without_one_opens_the_map() {
+    assert_eq!(opened_with("?present=1", share_text()), ["map.html?project=s1&view=1"]);
+}
+
+#[test]
+fn a_presentation_link_whose_photos_were_lost_leads_on_to_the_presentation() {
+    let t = test_ports_full();
+    *t.page.path.borrow_mut() = "/share.html?present=1".into();
+    t.photos.set_full(true);
+    let vm = opened(&t, TOKEN, pictured_share(&five(10)).text);
+    assert!(t.navigator.take_replaced().is_empty(), "the page stays to say it");
+    assert_eq!(vm.copy_href().as_deref(), Some("present.html?project=s1&view=1"));
+    assert_eq!(vm.word(vm.copy_label()), "Open the presentation");
+
+    let t = test_ports_full();
+    t.photos.set_full(true);
+    let vm = opened(&t, TOKEN, pictured_share(&five(10)).text);
+    assert_eq!(vm.copy_href().as_deref(), Some("map.html?project=s1&view=1"));
+    assert_eq!(vm.word(vm.copy_label()), "Open the shared design");
+}
+
+/// Makes a link of the project `vm` shares, which the server gives `token`.
+fn make(vm: &Rc<ShareVm>, t: &TestPorts, token: &str) {
+    vm.create();
+    assert!(t.share.answer(ShareReply::Made(Ok(ShareMade { token: token.into(), expires_at: "2027-04-15T08:00:00.000Z".into() }))));
+}
+
+#[test]
+fn deleting_a_link_with_a_presentation_says_that_both_links_end() {
+    let (vm, t) = sharing(Locale::En);
+    signed_in(&vm, &t, true);
+    make(&vm, &t, TOKEN);
+    vm.ask_delete(TOKEN);
+    assert!(!vm.delete_question().unwrap().contains("presentation"));
+    vm.cancel_delete();
+    t.storage.remember(PRESENTATION_KEY, &presentation().to_string());
+    make(&vm, &t, "presents");
+    vm.ask_delete("presents");
+    assert!(vm.delete_question().unwrap().contains("and its presentation link?"));
+    t.storage.set_now(1_800_000_000_000 + 91 * 86_400_000);
+    vm.cancel_delete();
+    vm.ask_delete("presents");
+    assert!(vm.delete_question().unwrap().starts_with("Delete the share link that expired on"), "neither opens any more");
+}
+
+#[test]
+fn a_project_without_a_presentation_offers_no_presentation_link() {
+    let (vm, t) = sharing(Locale::En);
+    signed_in(&vm, &t, true);
+    make(&vm, &t, TOKEN);
+    assert_eq!(vm.links()[0].presentation, None);
+}
+
+/// A share is a snapshot: what its link can open is what it carried, whatever the project holds since.
+#[test]
+fn a_link_offers_the_presentation_its_share_carries_not_the_project_s_as_it_is_now() {
+    let (vm, t) = sharing(Locale::En);
+    signed_in(&vm, &t, true);
+    make(&vm, &t, "before");
+    t.storage.remember(PRESENTATION_KEY, &presentation().to_string());
+    assert!(vm.links()[0].presentation.is_none(), "made before there was one: it would open the map");
+    make(&vm, &t, TOKEN);
+    assert!(PresentationStore::new(t.ports.storage.clone()).remove_raw());
+    make(&vm, &t, "after");
+    let links = vm.links();
+    assert_eq!(links.iter().map(|row| row.presentation.is_some()).collect::<Vec<_>>(), [false, true, false], "newest first");
+    let row = links[1].presentation.as_ref().unwrap();
+    assert_eq!(row.link, format!("{FAKE_ORIGIN}/share.html?present=1#{TOKEN}"));
+    assert_eq!(
+        (row.field_name.as_str(), row.copy_name.as_str()),
+        ("Presentation link that works until April 15, 2027", "Copy presentation link that works until April 15, 2027")
+    );
+    t.storage.set_now(1_800_000_000_000 + 91 * 86_400_000);
+    assert!(vm.links().iter().all(|row| row.presentation.is_none()), "an expired link opens nothing");
+}
+
+#[test]
+fn the_presentation_link_is_a_labelled_field_and_a_copy_button_beside_the_design_s() {
+    use leptos::prelude::*;
+    for (locale, label, copy, name, hint) in [
+        (
+            Locale::En,
+            "Presentation link",
+            "Copy presentation link",
+            "Presentation link that works until April 15, 2027",
+            "Opens straight into the presentation, in its own language.",
+        ),
+        (
+            Locale::FrCa,
+            "Lien vers la présentation",
+            "Copier le lien vers la présentation",
+            "Lien vers la présentation, qui fonctionne jusqu’au 15 avril 2027",
+            "Ouvre directement la présentation, dans sa propre langue.",
+        ),
+    ] {
+        let (vm, t) = sharing(locale);
+        t.storage.remember(PRESENTATION_KEY, &presentation().to_string());
+        signed_in(&vm, &t, true);
+        make(&vm, &t, TOKEN);
+        let out = crate::shared::testing::html(move || view! { <crate::share::view::ShareView vm=vm/> }.into_any());
+        let id = format!("sharing-present-{TOKEN}");
+        assert!(out.contains(&format!(r#"for="{id}""#)) && out.contains(&format!(r#"id="{id}""#)), "{out}");
+        assert!(out.contains(&format!("{FAKE_ORIGIN}/share.html?present=1#{TOKEN}")), "{out}");
+        assert!(out.contains(&format!(r#"id="sharing-link-{TOKEN}""#)), "beside the design's own link: {out}");
+        assert_eq!(out.matches(r#"class="copy-button""#).count(), 2, "{out}");
+        for words in [label, copy, hint, &format!(r#"aria-label="{name}""#)] {
+            assert!(out.contains(words), "{words}: {out}");
+        }
+    }
+}
+
+// ---- the presentation's photos (CLM-125) ----
+
+fn picture(id: &str, size: usize) -> Photo {
+    Photo { id: id.into(), alt: format!("Photo {id}"), mime: "image/jpeg".into(), bytes: vec![7; size] }
+}
+
+/// A presentation whose two steps name `p-1`, `p-2`, `p-3` and then `p-4`, `p-5`.
+fn pictured() -> Value {
+    json!({"version": 1, "language": "en", "title": "Rachel", "presenter": "", "closing": "", "after": null, "steps": [
+        {"place": "w1", "title": "", "line": "", "photos": ["p-1", "p-2", "p-3"]},
+        {"place": "w2", "title": "", "line": "", "photos": ["p-4", "p-5"]}]})
+}
+
+fn five(size: usize) -> Vec<(String, Photo)> {
+    // Out of order on purpose: the steps say the order.
+    ["p-5", "p-4", "p-3", "p-2", "p-1"].iter().map(|id| (id.to_string(), picture(id, size))).collect()
+}
+
+fn pictured_share(photos: &[(String, Photo)]) -> model::Composed {
+    let (memory, storage) = project_storage();
+    memory.remember(PRESENTATION_KEY, &pictured().to_string());
+    compose(&storage, "Plateau", &default_area().to_query(), "0.97.0", "x", photos).unwrap()
+}
+
+fn carried(text: &str) -> Vec<String> {
+    let v: Value = serde_json::from_str(text).unwrap();
+    v["photos"].as_object().map(|photos| photos.keys().cloned().collect()).unwrap_or_default()
+}
+
+fn step_photos(document: &str) -> Vec<Vec<String>> {
+    let v: Value = serde_json::from_str(document).unwrap();
+    v["steps"].as_array().unwrap().iter().map(|step| serde_json::from_value(step["photos"].clone()).unwrap()).collect()
+}
+
+#[test]
+fn photos_go_in_step_order_while_they_fit() {
+    for (size, fit) in [(250_000, 3), (crate::shared::photo_plan::MAX_PHOTO_BYTES, 2)] {
+        let composed = pictured_share(&five(size));
+        assert!(composed.text.len() <= model::MAX_BYTES, "{size}");
+        assert_eq!(carried(&composed.text), ["p-1", "p-2", "p-3"][..fit], "{size}: the first ones, whole");
+        assert_eq!(composed.photos_left_out, 5 - fit, "{size}");
+        let shared = parse_and_validate(&composed.text).unwrap();
+        assert_eq!(shared.photos.values().cloned().collect::<Vec<_>>(), (1..=fit).map(|n| picture(&format!("p-{n}"), size)).collect::<Vec<_>>());
+    }
+}
+
+#[test]
+fn a_share_with_photos_is_never_refused_for_photos_alone() {
+    let (memory, storage) = project_storage();
+    let mut big = pictured();
+    big["pad"] = " ".repeat(model::MAX_BYTES - 100_000).into();
+    memory.remember(PRESENTATION_KEY, &big.to_string());
+    let area = default_area().to_query();
+    let composed = compose(&storage, "Plateau", &area, "0.97.0", "x", &five(200_000)).expect("shared without them");
+    assert_eq!((carried(&composed.text), composed.photos_left_out), (Vec::<String>::new(), 5));
+    assert_eq!(composed.text, compose(&storage, "Plateau", &area, "0.97.0", "x", &[]).unwrap().text, "no empty `photos` field");
+    // One this device does not have counts as left out too.
+    assert_eq!(pictured_share(&five(10)[..3]).photos_left_out, 2);
+}
+
+#[test]
+fn a_photo_the_share_cannot_be_trusted_with_is_ignored_and_its_reference_dropped() {
+    let whole = pictured_share(&five(10)).text;
+    for (name, broken) in [
+        ("not base64", json!({"alt": "a", "mime": "image/jpeg", "data": "%%%"})),
+        ("an unknown type", json!({"alt": "a", "mime": "image/svg+xml", "data": "AQID"})),
+        ("too large", json!({"alt": "a", "mime": "image/jpeg", "data": "A".repeat(400_008)})),
+        ("too long a description", json!({"alt": "é".repeat(151), "mime": "image/jpeg", "data": "AQID"})),
+        ("no description", json!({"mime": "image/jpeg", "data": "AQID"})),
+        ("not an object", json!("AQID")),
+    ] {
+        let mut v: Value = serde_json::from_str(&whole).unwrap();
+        v["photos"]["p-2"] = broken;
+        let shared = parse_and_validate(&v.to_string()).unwrap();
+        assert!(!shared.photos.contains_key("p-2") && shared.photos.len() == 4, "{name}");
+        let documents = shared.documents();
+        let (_, presentation) = documents.iter().find(|(key, _)| *key == PRESENTATION_KEY).unwrap();
+        assert_eq!(step_photos(presentation), [vec!["p-1", "p-3"], vec!["p-4", "p-5"]], "{name}");
+    }
+}
+
+fn held(t: &TestPorts, prefix: &str) -> Vec<String> {
+    let out = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let answer = out.clone();
+    t.ports.photos.keys(prefix, Box::new(move |keys| *answer.borrow_mut() = keys));
+    out.take()
+}
+
+fn opened(t: &TestPorts, token: &str, text: String) -> Rc<OpenVm> {
+    *t.page.fragment.borrow_mut() = Some(token.to_string());
+    let vm = OpenVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    vm.start();
+    assert!(t.share.answer(ShareReply::Opened(Ok(text))));
+    vm
+}
+
+#[test]
+fn opening_a_share_keeps_its_photos_under_the_copy() {
+    let t = test_ports_full();
+    opened(&t, TOKEN, pictured_share(&five(10)[2..]).text);
+    assert_eq!(t.navigator.take_replaced(), ["map.html?project=s1&view=1"]);
+    assert_eq!(held(&t, ""), ["s1:p-1", "s1:p-2", "s1:p-3"]);
+    let kept = t.storage.recall("cityloom-presentation@s1").unwrap();
+    assert_eq!(step_photos(&kept), [vec!["p-1", "p-2", "p-3"], vec!["p-4", "p-5"]], "what the link did not carry keeps its place");
+}
+
+#[test]
+fn a_photo_the_browser_cannot_keep_is_said_and_its_reference_dropped() {
+    let t = test_ports_full();
+    t.photos.set_full(true);
+    let vm = opened(&t, TOKEN, pictured_share(&five(10)).text);
+    assert!(t.navigator.take_replaced().is_empty(), "the page stays to say it");
+    assert_eq!(vm.message(), "The shared design is open, but this browser could not keep 5 of its photos.");
+    assert_eq!(vm.copy_href().as_deref(), Some("map.html?project=s1&view=1"));
+    assert_eq!(step_photos(&t.storage.recall("cityloom-presentation@s1").unwrap()), [Vec::<String>::new(), Vec::new()]);
+}
+
+#[test]
+fn a_replaced_or_evicted_copy_takes_its_photos_with_it() {
+    let t = test_ports_full();
+    opened(&t, TOKEN, pictured_share(&five(10)).text);
+    opened(&t, TOKEN, pictured_share(&five(10)[3..]).text);
+    assert_eq!(held(&t, ""), ["s1:p-1", "s1:p-2"], "the same link again: only what it carries now");
+    for n in 0..crate::project::copies::MAX_COPIES {
+        opened(&t, &format!("{n}{}", &TOKEN[1..]), share_text());
+    }
+    assert_eq!(held(&t, ""), Vec::<String>::new(), "the oldest copy made room, photos and all");
+}
+
+#[test]
+fn a_copy_that_is_not_kept_leaves_no_photo() {
+    let t = test_ports_full();
+    t.storage.refuse("cityloom-shared-copies");
+    let vm = opened(&t, TOKEN, pictured_share(&five(10)).text);
+    assert_eq!(vm.state(), Opening::Failed(ShareError::Storage));
+    assert_eq!(held(&t, ""), Vec::<String>::new());
+}
+
+#[test]
+fn the_share_page_carries_the_photos_and_says_how_many_it_left_out() {
+    for (locale, one, many) in [
+        (Locale::En, "Share link created. It works until April 15, 2027. 1 photo is not in this link.", "3 photos are not in this link."),
+        (Locale::FrCa, "1 photo n’est pas dans ce lien.", "3 photos ne sont pas dans ce lien."),
+    ] {
+        for (kept, expected) in [(4, one), (2, many)] {
+            let (vm, t) = sharing(locale);
+            t.storage.remember(PRESENTATION_KEY, &pictured().to_string());
+            for n in 1..=kept {
+                t.ports.photos.put(&format!("first:p-{n}"), picture(&format!("p-{n}"), 10), Box::new(|_| {}));
+            }
+            signed_in(&vm, &t, true);
+            vm.create();
+            let calls = t.share.calls();
+            let [ShareCall::Create(body)] = calls.as_slice() else { panic!("{calls:?}") };
+            assert_eq!(carried(body).len(), kept);
+            assert!(t.share.answer(ShareReply::Made(Ok(ShareMade { token: TOKEN.into(), expires_at: "2027-04-15T08:00:00.000Z".into() }))));
+            let said = t.announcer.take().join(" ");
+            assert!(said.contains(expected), "{said}");
+            assert!(vm.outcome().unwrap().0.contains(expected));
+        }
+    }
+}
+
+#[test]
+fn photos_left_under_a_copy_that_was_never_listed_are_swept() {
+    let t = test_ports_full();
+    for key in ["s-dead:p-9", "s7:p-9", "first:p-own", "p1:p-own"] {
+        t.ports.photos.put(key, picture("p-9", 3), Box::new(|_| {}));
+    }
+    opened(&t, TOKEN, pictured_share(&five(10)[3..]).text);
+    assert_eq!(held(&t, ""), ["first:p-own", "p1:p-own", "s1:p-1", "s1:p-2"]);
+}
+
+#[test]
+fn a_replaced_copy_does_not_keep_the_old_picture_of_one_it_could_not_put() {
+    let t = test_ports_full();
+    opened(&t, TOKEN, pictured_share(&five(10)).text);
+    t.photos.set_full(true);
+    opened(&t, TOKEN, pictured_share(&five(20)).text);
+    assert_eq!(held(&t, ""), Vec::<String>::new());
+}
+
+/// A photo store that lists its keys only when the test says.
+#[derive(Default)]
+struct LateKeys {
+    kept: std::rc::Rc<crate::shared::ports::MemoryPhotos>,
+    waiting: std::cell::RefCell<Vec<Box<dyn FnOnce()>>>,
+}
+
+impl PhotoStore for LateKeys {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        self.kept.put(key, photo, done);
+    }
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        self.kept.get(key, done);
+    }
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        self.kept.get_many(keys, done);
+    }
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        self.kept.remove(key, done);
+    }
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        let (kept, prefix) = (self.kept.clone(), prefix.to_string());
+        self.waiting.borrow_mut().push(Box::new(move || kept.keys(&prefix, done)));
+    }
+}
+
+/// Another tab lists a copy of its own while this one waits for the store's keys: that copy keeps its photos.
+#[test]
+fn a_copy_listed_while_the_sweep_waits_keeps_its_photos() {
+    let t = test_ports_full();
+    let store = Rc::new(LateKeys::default());
+    let mut ports = t.ports.clone();
+    ports.photos = store.clone();
+    *t.page.fragment.borrow_mut() = Some(TOKEN.to_string());
+    let vm = OpenVm::new(ports, crate::i18n_for(Locale::En));
+    vm.start();
+    assert!(t.share.answer(ShareReply::Opened(Ok(pictured_share(&five(10)[3..]).text))));
+    let storage: Rc<dyn Storage> = t.storage.clone();
+    let other = crate::project::copies::keep(&storage, "another", "B", &default_area().to_query(), &[]).unwrap();
+    store.put(&format!("{other}:p-theirs"), picture("p-theirs", 3), Box::new(|_| {}));
+    for answer in store.waiting.take() {
+        answer();
+    }
+    let kept = Rc::new(std::cell::RefCell::new(Vec::new()));
+    let answer = kept.clone();
+    store.kept.keys("", Box::new(move |keys| *answer.borrow_mut() = keys));
+    assert_eq!(kept.take(), ["s1:p-1", "s1:p-2", &format!("{other}:p-theirs")]);
+    assert_eq!(t.navigator.take_replaced(), ["map.html?project=s1&view=1"]);
+}
+
+/// The standards profile (CLM-113) counts against the share's limit as the rest does: a photo that would fit without it
+/// is left out, the profile travels whole, and what opens the link gets the profile and the photos carried.
+#[test]
+fn a_share_counts_the_profile_against_the_limit_and_drops_only_photos() {
+    use crate::standards::per_project::{self, Kept, OwnCopy, Read};
+
+    let profile = Kept::Own(OwnCopy { uid: "u1".into(), name: "n".repeat(60), standards: Default::default(), source: None });
+    let photos = [("p-1".to_string(), picture("p-1", 1_000)), ("p-2".to_string(), picture("p-2", 100_000))];
+    let area = default_area().to_query();
+    let composed = |kept: Option<&Kept>, pad: usize| {
+        let (memory, storage) = project_storage();
+        let mut doc = pictured();
+        doc["steps"] = json!([{"place": "w1", "title": "", "line": "", "photos": ["p-1", "p-2"]}]);
+        doc["pad"] = " ".repeat(pad).into();
+        memory.remember(PRESENTATION_KEY, &doc.to_string());
+        if let Some(kept) = kept {
+            per_project::keep(&*storage, kept).unwrap();
+        }
+        compose(&storage, "Plateau", &area, "0.97.0", "x", &photos).unwrap()
+    };
+    // Padded so that, with no profile, both photos fit with 10 bytes to spare.
+    let pad = model::MAX_BYTES - composed(None, 0).text.len() - 10;
+    let without = composed(None, pad);
+    assert_eq!((without.text.len(), without.photos_left_out), (model::MAX_BYTES - 10, 0), "the premise");
+
+    let with_profile = composed(Some(&profile), pad);
+    assert!(with_profile.text.len() <= model::MAX_BYTES);
+    assert_eq!((carried(&with_profile.text), with_profile.photos_left_out), (vec!["p-1".to_string()], 1));
+    let v: Value = serde_json::from_str(&with_profile.text).unwrap();
+    assert_eq!(v["standards"], per_project::document(&profile), "the profile is whole");
+
+    let t = test_ports_full();
+    opened(&t, TOKEN, with_profile.text);
+    let root: Rc<dyn Storage> = t.storage.clone();
+    let read = |id: &str| per_project::read(&crate::shared::scoped::ScopedStorage::new(root.clone(), id));
+    assert_eq!(read("s1"), Read::Kept(profile.clone()), "the opened copy");
+    assert_eq!(held(&t, ""), ["s1:p-1"]);
+
+    let out = Rc::new(std::cell::RefCell::new(None));
+    let answer = out.clone();
+    crate::project::copies::fork(&root, &t.ports.photos, "s1", Box::new(move |forked| *answer.borrow_mut() = Some(forked)));
+    let forked = out.take().expect("answered").expect("forked");
+    let id = forked.project.id;
+    assert_eq!(read(&id), Read::Kept(profile), "the forked copy");
+    assert_eq!(forked.photos_lost, 1, "the one the link did not carry");
+    assert_eq!(held(&t, &id), [format!("{id}:p-1")]);
 }

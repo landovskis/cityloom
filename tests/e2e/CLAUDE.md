@@ -18,10 +18,15 @@ Loaded when working in this folder; the root `CLAUDE.md` has the project-wide ru
 ## Fixtures
 
 - The OSM fixtures are imported into JSON network tiles in `tests/e2e/fixtures/generated/` (gitignored) by `just e2e-fixtures`, which every browser recipe runs first; `fixtures.ts` names them `PLATEAU_TILE`, `TURBO_TILE`, `OPEN_ENDS_TILE`, and `tileFrom(file)` answers a request for a tile with one. Test data: `website/docs/testing/test-data.md`.
+- `photo.jpg`, the picture `presentation.spec.ts` chooses, is our own portrait with EXIF Orientation 6, made by `node fixtures/make-photo.mjs` (from `tests/e2e`). The photo picker's `<input type=file>` is never in the page: give it the file through the `filechooser` event, not `page.setInputFiles`.
 - `about.spec.ts` checks the city behind the About card is read from the metro tile and no other host is asked (no Overpass), and, on every page, the top bar (Projects and About, the current one `aria-current="page"`, no Map link, the logo to `index.html`); `home.spec.ts` that the list asks for no road tile; `world.spec.ts` serves a one-place tile from `PLATEAU_TILE`.
 - `junction.spec.ts` turbo tests serve `TURBO_TILE`: no Plateau junction has room for the basic layout. `street.spec.ts` serves `OPEN_ENDS_TILE` for open street ends (its source `open-ends.osm` has a `<bounds>` element: the importer panics inside osm2streets on OSM XML without one).
 - `restrictions.spec.ts`: area by clicks and by keyboard (map focused, Enter places a corner at the centre, Shift+Enter closes).
 - Map page: `mapReady(page)` waits for places; MapLibre is a WebGL canvas (`window.cityloomMap`).
+
+## The offline worker
+
+`playwright.config.ts` blocks service workers for every spec: a worker's requests go past `page.route`. `offline.spec.ts` allows them; it routes with `context.route`, which does see them, and unroutes before `setOffline(true)`. Its tests that change the site serve their own copy of `web/` on a free port.
 
 ## Server and account specs
 
