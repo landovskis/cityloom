@@ -83,6 +83,7 @@ impl ClaimsPage for StreetVm {
 
 #[cfg(test)]
 mod tests {
+    use crate::street::vm::areas::NoAreas;
     use std::rc::Rc;
 
     use crate::city::binding::CityBinding;
@@ -109,7 +110,13 @@ mod tests {
         let edge = store.open().view(0).edges[0].uid;
         let street = store.open().street_editor(edge, 0).unwrap();
         let binding = CityBinding::street(store, edge);
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), Vec::new()), said, time, storage, binding }
+        Rig {
+            vm: StreetVm::new(ports, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas)),
+            said,
+            time,
+            storage,
+            binding,
+        }
     }
 
     fn rig() -> Rig {
@@ -268,7 +275,8 @@ mod tests {
         let store = CityStore::sample(storage.clone());
         let street = store.open().street_editor(edge, 0).unwrap();
         let binding = CityBinding::street(store, edge);
-        let vm = StreetVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), Vec::new());
+        let vm =
+            StreetVm::new(Ports { storage, ..ports }, crate::i18n_for(Locale::En), street, Some(std::rc::Rc::new(binding.clone())), std::rc::Rc::new(NoAreas));
         assert_eq!(chosen(&vm), [ClaimKind::Speed], "the claims can be read");
         let before = root.recall("cityloom-edits@p1");
         let refused = "This design is open read-only: nothing can be changed.";

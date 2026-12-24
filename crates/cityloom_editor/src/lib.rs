@@ -99,23 +99,11 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     };
     // One instance for the page: the shell switches it and the street's words follow.
     let i18n = i18n_browser(&ports);
+    let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store.clone(), edge);
-    let areas = areas_holding(&ports, &binding);
-    let vm = street::vm::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), areas);
+    let vm = street::vm::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas));
     vm.watch_sync();
     Some((street::Sheet::new(vm, ends, shell::tray::chosen_tab()), store))
-}
-
-/// The areas whose outline holds the midpoint of the street `binding` names, read once when its page opens: none for
-/// a place that is no street, or a city that does not say where it lies.
-fn areas_holding(ports: &shared::ports::Ports, binding: &city::binding::CityBinding) -> Vec<restriction::model::Restriction> {
-    use street::vm::home::StreetHome;
-    let Some(edge) = binding.edge() else { return Vec::new() };
-    let city = binding.store.open();
-    let (Some(shape), Some(projection)) = (city.street_shape(edge), city::projection::for_store(&binding.store, city.origin_m())) else {
-        return Vec::new();
-    };
-    restriction::store::RestrictionStore::new(ports.storage.clone()).all().into_iter().filter(|r| r.holds(&shape, &projection)).collect()
 }
 
 /// The street half of the comparison page: the designs of street `edge` of the city of the page's project, read-only.
@@ -133,9 +121,9 @@ fn compare_street_vm(
 ) -> Option<std::rc::Rc<street::vm::compare::StreetCompareVm>> {
     standards::store::activate(ports.storage.clone());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store, edge);
-    let areas = areas_holding(&ports, &binding);
-    street::vm::compare::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), areas)
+    street::vm::compare::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), std::rc::Rc::new(areas))
 }
 
 /// Whether the city of the page's project (`project::context`) has junction `node`. Where it has not, the page has
@@ -703,7 +691,9 @@ mod tests {
         *page.path.borrow_mut() = format!("/compare.html?street={edge}");
         ports.storage = own;
         let binding = city::binding::CityBinding::street(store, edge);
-        let vm = street::vm::compare::StreetCompareVm::new(ports, i18n_for(Locale::En), std::rc::Rc::new(binding), Vec::new()).unwrap();
+        let vm =
+            street::vm::compare::StreetCompareVm::new(ports, i18n_for(Locale::En), std::rc::Rc::new(binding), std::rc::Rc::new(street::vm::areas::NoAreas))
+                .unwrap();
         let target = CompareTarget::new(Some("p1".into()), vm.clone());
         assert_eq!(vm.units(), Units::Metres, "the shell starts in metres, as every page does");
         target.set_units(Units::Feet);

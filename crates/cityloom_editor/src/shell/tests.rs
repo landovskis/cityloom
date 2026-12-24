@@ -4,6 +4,7 @@ use crate::shared::i18n::tests::parity_problems;
 use crate::shared::i18n::{Args, Locale};
 use crate::shell::RESOURCES;
 use crate::shell::view::i18n_keys;
+use crate::street::vm::areas::NoAreas;
 
 #[test]
 fn i18n_keys_reads_the_text_and_the_attributes_of_a_tag() {
@@ -467,7 +468,7 @@ fn the_shell_s_links_to_the_map_and_the_editors_stay_in_the_page_s_project() {
         crate::i18n_for(Locale::En),
         crate::street::model::Editor::new(0),
         None,
-        Vec::new(),
+        std::rc::Rc::new(NoAreas),
     );
     assert_eq!(shell(street).link("map.html"), "map.html?project=p2");
     crate::sync::hub::reset();
@@ -850,7 +851,7 @@ fn a_page_shown_read_only_takes_no_region_says_nothing_on_load_and_refuses_a_cho
         crate::i18n_for(Locale::En),
         crate::street::model::Editor::new(0),
         None,
-        Vec::new(),
+        std::rc::Rc::new(NoAreas),
     );
     let before = street.read(|e| e.snapshot());
     let shell = crate::shell::vm::ShellVm::new_with(ports, crate::i18n_for(Locale::En), street.clone(), "details-details", vec![], false, true);

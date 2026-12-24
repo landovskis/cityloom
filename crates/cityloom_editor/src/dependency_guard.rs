@@ -107,11 +107,6 @@ const PENDING: &[(&str, &str)] = &[
     ("shell/vm.rs", "city::store"),
     ("shell/vm.rs", "project::context"),
     ("shell/vm.rs", "project::copies"),
-    ("street/view/notes.rs", "restriction::model"),
-    ("street/vm/compare.rs", "restriction::model"),
-    ("street/vm/impact.rs", "restriction::model"),
-    ("street/vm/mod.rs", "restriction::model"),
-    ("street/vm/watch.rs", "restriction::model"),
     ("sync/local.rs", "city::edits"),
     ("sync/local.rs", "city::store"),
     ("sync/local.rs", "presentation::store"),
@@ -163,6 +158,11 @@ const ALLOWED: &[Entry] = &[
         why: "The city's binding is the street and junction pages' home: it implements the ports their view-models reach their city through.",
     },
     Entry { by: &[ANY], uses: &["restriction::store"], why: "Any slice may use the kept restrictions." },
+    Entry {
+        by: &["restriction/on_street.rs"],
+        uses: &["street::vm::areas::AreaCheck", "street::vm::areas::StreetAreas"],
+        why: "The areas a street lies in are the street page's checks: it implements the port the street's view-models judge a design through.",
+    },
     Entry { by: &[ANY], uses: &["sync::hub"], why: "A slice reaches the sync only through its hub and its model." },
     Entry {
         by: &["map"],

@@ -522,6 +522,7 @@ mod pick_tests {
     use crate::street::model::{Calming, Instance, Piece, PlanThing, Street, StreetExt, ZoneEnd, ZoneFrame, zoned};
     use crate::street::model::{CalmingKind, CalmingKindExt, Green, GreenKind, Stop, StopKind, TreeSize, Use};
     use crate::street::vm::add_menu::Item;
+    use crate::street::vm::areas::NoAreas;
     use crate::street::vm::level::Level;
 
     const LEN: i32 = 60_000;
@@ -539,7 +540,7 @@ mod pick_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(Some(ZoneFrame { length_mm: LEN, from_end }));
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None, Vec::new()), said }
+        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn sample() -> Street {

@@ -6,7 +6,6 @@
 
 use std::rc::Rc;
 
-use crate::restriction::model::{Finding, Restriction};
 use crate::shared::compare::{Compare, CompareHost, CompareState, DiffGroup, Pick, Summary};
 use crate::shared::i18n::I18n;
 use crate::shared::ports::Ports;
@@ -14,6 +13,7 @@ use crate::shared::said::{Arg, Said};
 use crate::shared::units::Units;
 use crate::street::model::compare::{lanes, others, pieces};
 use crate::street::model::{Street, StreetExt, View, Walk};
+use crate::street::vm::areas::{AreaCheck, StreetAreas};
 use crate::street::vm::home::StreetHome;
 use crate::street::vm::impact::{Cause, Input, diff};
 
@@ -23,7 +23,7 @@ struct Side {
     view: Rc<View>,
     /// The whole street, to see it from the sidewalk.
     walk: Rc<Walk>,
-    findings: Vec<Finding>,
+    findings: Vec<AreaCheck>,
 }
 
 pub struct StreetCompareVm {
@@ -31,23 +31,23 @@ pub struct StreetCompareVm {
     home: Rc<dyn StreetHome>,
     edge: u32,
     /// The areas the street lies in, read once when the page opens.
-    areas: Vec<Restriction>,
+    areas: Rc<dyn StreetAreas>,
 }
 
 impl StreetCompareVm {
     /// The comparison of the street of `home`, on the designs the page's address picks (`a=`, `b=`), each checked
     /// against `areas`, those the street lies in. None where the baseline cannot be opened (not a street, or not in the
     /// city).
-    pub fn new(ports: Ports, i18n: Rc<I18n>, home: Rc<dyn StreetHome>, areas: Vec<Restriction>) -> Option<Rc<Self>> {
+    pub fn new(ports: Ports, i18n: Rc<I18n>, home: Rc<dyn StreetHome>, areas: Rc<dyn StreetAreas>) -> Option<Rc<Self>> {
         let edge = home.edge()?;
-        let shared = Compare::open(ports, i18n, home.scenarios(), |id| Self::open_side(&*home, &areas, id))?;
+        let shared = Compare::open(ports, i18n, home.scenarios(), |id| Self::open_side(&*home, &*areas, id))?;
         Some(Rc::new(StreetCompareVm { shared, home, edge, areas }))
     }
 
-    fn open_side(home: &dyn StreetHome, areas: &[Restriction], id: Option<u32>) -> Option<Side> {
+    fn open_side(home: &dyn StreetHome, areas: &dyn StreetAreas, id: Option<u32>) -> Option<Side> {
         let editor = home.street_editor(id)?;
         let street = editor.snapshot();
-        let findings = areas.iter().map(|r| Finding::of(r, &street)).collect();
+        let findings = areas.checks(&street);
         Some(Side { street, view: Rc::new(editor.view()), walk: Rc::new(editor.walk()), findings })
     }
 
@@ -94,7 +94,7 @@ impl CompareHost for StreetCompareVm {
     }
 
     fn choose(&self, side: Pick, id: Option<u32>) {
-        self.shared.choose(side, id, self.home.scenarios(), |id| Self::open_side(&*self.home, &self.areas, id), Self::summary_of);
+        self.shared.choose(side, id, self.home.scenarios(), |id| Self::open_side(&*self.home, &*self.areas, id), Self::summary_of);
     }
 
     fn summary(&self) -> Summary {
@@ -131,6 +131,7 @@ mod tests {
     use crate::shared::ports::{FakePage, MemoryStorage, Page, RecordingAnnouncer, Storage, test_ports_with_time};
     use crate::shared::scenarios::{Action, ScenarioStore};
     use crate::shared::scoped::ScopedStorage;
+    use crate::street::vm::areas::NoAreas;
 
     struct Rig {
         vm: Option<Rc<StreetCompareVm>>,
@@ -167,7 +168,7 @@ mod tests {
         let scoped: Rc<dyn Storage> = if read_only { Rc::new(ScopedStorage::new(storage.clone(), "p1").only_to_read()) } else { own };
         ports.storage = scoped.clone();
         let binding = CityBinding::street(CityStore::sample(scoped), edge);
-        let vm = StreetCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), Vec::new());
+        let vm = StreetCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), std::rc::Rc::new(NoAreas));
         Rig { vm, binding, page, said, storage, ports }
     }
 
@@ -194,7 +195,7 @@ mod tests {
         *page.path.borrow_mut() = format!("/compare.html?street={edge}");
         ports.storage = own.clone();
         let binding = CityBinding::street(CityStore::sample(own), edge);
-        let vm = StreetCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), Vec::new());
+        let vm = StreetCompareVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(binding.clone()), std::rc::Rc::new(NoAreas));
         Rig { vm, binding, page, said, storage, ports }
     }
 
@@ -389,7 +390,7 @@ mod tests {
     fn opening_and_choosing_write_nothing() {
         let r = rig(&[500, 900], "", false);
         let before = stored(&r.storage);
-        let again = StreetCompareVm::new(r.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(r.binding.clone()), Vec::new()).unwrap();
+        let again = StreetCompareVm::new(r.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(r.binding.clone()), std::rc::Rc::new(NoAreas)).unwrap();
         let ids: Vec<u32> = r.binding.scenarios().iter().map(|(id, _)| *id).collect();
         again.choose(Pick::A, Some(ids[1]));
         again.choose(Pick::B, None);
