@@ -44,7 +44,7 @@ fn text_starts(doc: &Document, n: u32) -> Vec<(f32, f32)> {
     for op in &content.operations {
         let num = |i: usize| match &op.operands[i] {
             Object::Integer(v) => *v as f32,
-            Object::Real(v) => *v,
+            Object::Real(v) => *v as f32,
             _ => 0.0,
         };
         match op.operator.as_str() {
@@ -270,7 +270,7 @@ fn operations(doc: &Document, n: u32) -> Vec<lopdf::content::Operation> {
 fn number(o: &Object) -> f32 {
     match o {
         Object::Integer(v) => *v as f32,
-        Object::Real(v) => *v,
+        Object::Real(v) => *v as f32,
         _ => f32::NAN,
     }
 }
