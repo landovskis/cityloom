@@ -121,11 +121,20 @@ fn areas_holding(ports: &shared::ports::Ports, binding: &city::binding::CityBind
 /// `ports` are already scoped to the project (`project::context::peek`); nothing is written. None when the street cannot
 /// be opened (not a street of the city), and nothing is mounted.
 fn compare_street(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, edge: u32) -> Option<std::rc::Rc<dyn shared::compare::CompareHost>> {
+    street::mount_compare_street(compare_street_vm(ports, i18n, edge)?)
+}
+
+/// `compare_street`'s view-model, before it is mounted (tests read it on the host).
+fn compare_street_vm(
+    ports: shared::ports::Ports,
+    i18n: std::rc::Rc<shared::i18n::I18n>,
+    edge: u32,
+) -> Option<std::rc::Rc<street::vm::compare::StreetCompareVm>> {
     standards::store::activate(ports.storage.clone());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let binding = city::binding::CityBinding { store, place: city::binding::Place::Street(edge) };
     let areas = areas_holding(&ports, &binding);
-    street::mount_compare_street(street::vm::compare::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), areas)?)
+    street::vm::compare::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), areas)
 }
 
 /// Draws the Profiles section into the street page's `#standards-slot`: the browser's standards profiles, to create,

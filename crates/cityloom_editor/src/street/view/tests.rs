@@ -285,6 +285,55 @@ fn bendville_in_p1(path: &str) -> crate::shared::ports::TestPorts {
     t
 }
 
+/// Keeps a car-free area round the middle of Bendville's street among `p1`'s restrictions, and gives `p1`'s storage.
+fn car_free_old_town_in_p1(t: &crate::shared::ports::TestPorts) -> Rc<dyn crate::shared::ports::Storage> {
+    use crate::restriction::fixtures::{bent_midpoint, bent_store, square};
+    let own = crate::shared::scoped::in_project(t.ports.clone(), "p1").storage;
+    let (_, mid) = bent_midpoint(&bent_store(own.clone()));
+    crate::restriction::store::RestrictionStore::new(own.clone()).add("Old town", crate::restriction::model::Rule::CarFree, square(mid, 0.0005)).unwrap();
+    own
+}
+
+#[test]
+fn a_street_opened_in_a_project_is_checked_against_the_areas_it_lies_in() {
+    crate::sync::hub::reset();
+    let t = bendville_in_p1("/street.html?street=1&project=p1");
+    car_free_old_town_in_p1(&t);
+    let sheet = crate::open_street_in(t.ports.clone(), 1).expect("Bendville's street, in p1");
+    let checks = sheet.vm().area_checks();
+    assert_eq!(checks.len(), 1, "the area the street lies in");
+    assert!(!checks[0].ok(), "a street with traffic breaks car-free");
+    crate::sync::hub::reset();
+}
+
+#[test]
+fn a_street_s_compared_designs_are_checked_against_the_areas_it_lies_in() {
+    use crate::restriction::model::Finding;
+    use crate::shared::compare::CompareHost;
+    use crate::shared::said::{Arg, Said};
+    use crate::shared::scenarios::{Action, ScenarioStore};
+    crate::sync::hub::reset();
+    let t = bendville_in_p1("/compare.html?street=1&project=p1");
+    let own = car_free_old_town_in_p1(&t);
+    let area = crate::restriction::store::RestrictionStore::new(own.clone()).all().remove(0);
+    let store = crate::restriction::fixtures::bent_store(own);
+    // kept with the importer's version, so that a record written over these roads is read again
+    assert!(store.keep_network_from(&crate::restriction::fixtures::bent_network(), Some(&cityloom_model::with_importer("bend"))));
+    let binding = crate::city::binding::CityBinding { store, place: crate::city::binding::Place::Street(1) };
+    // The scenario keeps to the rule the baseline breaks: its sidewalks and nothing with a motor.
+    let id = binding.act(Action::Create("Car-free".into())).unwrap().unwrap();
+    let mut editor = binding.street_editor(Some(id)).unwrap();
+    assert!(editor.make_pedestrian(crate::shared::catalogue::kind_index("sidewalk").unwrap()));
+    binding.keep_street_in(editor.snapshot(), Some(id)).unwrap();
+    let ports = crate::project::context::peek(t.ports.clone()).expect("p1 is here");
+    let vm = crate::compare_street_vm(ports, crate::i18n_for(Locale::En), 1).expect("Bendville's street, compared");
+    let label = Finding::of(&area, &editor.snapshot()).label();
+    let passes = Said::new("cmp-only-passes").with("check", Arg::Said(Box::new(label)));
+    let summary = vm.summary();
+    assert!(summary.groups.iter().any(|g| g.heading == "cmp-h-checks" && g.lines.contains(&passes)), "the area rule passes only in B");
+    crate::sync::hub::reset();
+}
+
 #[test]
 fn a_street_opened_in_a_project_keeps_its_edits_in_that_project_only() {
     use crate::shared::ports::Storage;
