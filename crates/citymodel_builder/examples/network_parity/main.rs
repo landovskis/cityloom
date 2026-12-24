@@ -2,6 +2,7 @@
 //! and `check` imports them again, with the importer as it is then, and says what differs.
 
 mod diff;
+mod graph;
 mod keys;
 mod lanes;
 mod snapshot;
@@ -10,7 +11,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use citymodel_builder::importer::lane_differences;
+use citymodel_builder::importer::{graph_differences, lane_differences};
 use clap::{Parser, Subcommand};
 
 use crate::diff::{Difference, Kind, Report};
@@ -51,6 +52,15 @@ enum Command {
         /// How many ways of each group to name.
         #[arg(long, default_value_t = 3)]
         ids: usize,
+    },
+    /// Make the street graph of OSM files our own way and osm2streets' way, and say where they differ after each step;
+    /// fails when any does.
+    Graph {
+        #[arg(required = true)]
+        inputs: Vec<PathBuf>,
+        /// How many differences of each kind to show for each step of each file.
+        #[arg(long, default_value_t = 3)]
+        show: usize,
     },
 }
 
@@ -116,6 +126,23 @@ fn run(command: Command) -> Result<bool, String> {
             }
             Ok(same)
         }
+        Command::Graph { inputs, show } => {
+            let mut same = true;
+            for (name, file) in snapshot::osm_files(&inputs)? {
+                match snapshot::read(&file).and_then(|osm| snapshot::guarded(|| graph_differences(&osm))) {
+                    Ok(check) => {
+                        println!("{name}: {} differences in a graph of {} roads", check.differences.len(), check.roads);
+                        print!("{}", graph::words(&check.differences, show));
+                        same &= check.differences.is_empty();
+                    }
+                    Err(why) => {
+                        println!("{name}: FAILED: {why}");
+                        same = false;
+                    }
+                }
+            }
+            Ok(same)
+        }
     }
 }
 
@@ -160,11 +187,12 @@ mod tests {
     }
 
     #[test]
-    fn a_file_whose_lanes_cannot_be_read_is_no_pass() {
+    fn a_file_that_cannot_be_read_is_no_pass() {
         let dir = tempfile::tempdir().unwrap();
         let bad = dir.path().join("bad.osm");
         std::fs::write(&bad, "no map").unwrap();
-        assert_eq!(run(Command::Lanes { inputs: vec![bad], show: 1, ids: 1 }), Ok(false));
+        assert_eq!(run(Command::Lanes { inputs: vec![bad.clone()], show: 1, ids: 1 }), Ok(false));
+        assert_eq!(run(Command::Graph { inputs: vec![bad], show: 1 }), Ok(false));
     }
 
     #[test]
