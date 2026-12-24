@@ -38,6 +38,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -165,6 +166,11 @@ def matched(rules: dict, path: str) -> bool:
     return rule_for(rules, path) is not None
 
 
+def is_docs(rules: dict, path: str) -> bool:
+    rule = rule_for(rules, path)
+    return rule is not None and bool(rule.get("docs"))
+
+
 def crate_dependents() -> dict[str, set[str]]:
     """For each crate of crates/, the crates that depend on it by path (`x = { path = "../x" }`), from their Cargo.toml."""
     dependents: dict[str, set[str]] = {d.name: set() for d in CRATES.iterdir() if (d / "Cargo.toml").is_file()}
@@ -193,14 +199,18 @@ def rust_crates(rules: dict, files: list[str], dependents: dict[str, set[str]]) 
     not. None is every crate (a file that no crate owns and that the crates may read). Empty is none."""
     touched: set[str] = set()
     for f in files:
-        rule = rule_for(rules, f)
-        if (rule is not None and rule.get("docs")) or any(glob(p, f) for p in RUST_NEUTRAL):
+        if is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL):
             continue
         owner = f.split("/")[1] if f.startswith("crates/") and f.count("/") >= 2 else None
         if owner not in dependents:
             return None
         touched.add(owner)
-    closure, todo = set(touched), list(touched)
+    return with_dependents(touched, dependents)
+
+
+def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> list[str]:
+    """These crates and every crate that depends on one of them, directly or not, sorted."""
+    closure, todo = set(crates), list(crates)
     while todo:
         for user in dependents[todo.pop()]:
             if user not in closure:
@@ -296,6 +306,14 @@ def specs_for(rules: dict, every_spec: list[str], f: str) -> set[str] | None:
     return chosen
 
 
+def asked_specs(rules: dict, every_spec: list[str], f: str) -> set[str] | None:
+    """What select() takes one changed file to ask for: None is every spec, as for a file no rule names; a
+    documentation file asks for none."""
+    if rule_for(rules, f) is None:
+        return None
+    return set() if is_docs(rules, f) else specs_for(rules, every_spec, f)
+
+
 def select(
     rules: dict,
     every_spec: list[str],
@@ -306,24 +324,11 @@ def select(
 ) -> Selection:
     if not files:
         return Selection(all=not empty_means_none, tiers=tiers)
-    docs = 0
-    no_version = 0
-    chosen: set[str] = set()
-    everything = False
-    for f in files:
-        rule = rule_for(rules, f)
-        if (rule is not None and rule.get("docs")) or any(glob(p, f) for p in CI_CONFIGURATION):
-            no_version += 1
-        if rule is None:
-            everything = True
-        elif rule.get("docs"):
-            docs += 1
-        else:
-            asked = specs_for(rules, every_spec, f)
-            if asked is None:
-                everything = True
-            else:
-                chosen |= asked
+    docs = sum(is_docs(rules, f) for f in files)
+    no_version = sum(is_docs(rules, f) or any(glob(p, f) for p in CI_CONFIGURATION) for f in files)
+    asked = [asked_specs(rules, every_spec, f) for f in files]
+    everything = None in asked
+    chosen: set[str] = set().union(*(specs for specs in asked if specs is not None))
     return Selection(
         docs_only=docs == len(files),
         version=no_version < len(files),
@@ -386,51 +391,74 @@ LIFETIME = re.compile(r"'(?:r#)?[^\W\d]\w*")
 WORD = re.compile(r"(?:r#)?\w+")  # identifiers, keywords and numbers (a number's parts may split; both sides alike)
 MARK = ["#", "[", "cfg", "(", "test", ")", "]"]  # exactly #[cfg(test)]: the code that only `cargo test` builds
 PAIRS = {")": "(", "]": "[", "}": "{"}
+ANGLES = {"<": 1, ">": -1, ">>": -2}  # how each changes the depth of generics
+
+
+def comment_end(text: str, i: int) -> int | None:
+    """Where the comment that starts at i ends; None when a block comment (which may hold others) does not."""
+    if text.startswith("//", i):
+        end = text.find("\n", i)
+        return len(text) if end < 0 else end + 1
+    depth, i = 1, i + 2
+    while depth:
+        if i >= len(text):
+            return None
+        if text.startswith("/*", i):
+            depth, i = depth + 1, i + 2
+        elif text.startswith("*/", i):
+            depth, i = depth - 1, i + 2
+        else:
+            i += 1
+    return i
+
+
+def token_end(text: str, i: int) -> int | None:
+    """Where the token that starts at i ends; None when it is a string that does not."""
+    c = text[i]
+    if m := RAW_STRING_START.match(text, i):
+        closer = '"' + m.group(1)
+        end = text.find(closer, m.end())
+        return None if end < 0 else end + len(closer)
+    if c == '"' or (c in "bc" and text.startswith('"', i + 1)):
+        m = STRING.match(text, i)
+        return None if m is None else m.end()
+    if m := CHAR.match(text, i) or LIFETIME.match(text, i) or WORD.match(text, i):
+        return m.end()
+    return i + len(next((o for o in OPERATORS if text.startswith(o, i)), c))
 
 
 def rust_tokens(text: str) -> list[str] | None:
     """The tokens of a Rust file; None when a string, char or comment does not end."""
     tokens: list[str] = []
-    i, n = 0, len(text)
-    while i < n:
-        c = text[i]
-        if c.isspace():
+    i = 0
+    while i < len(text):
+        if text[i].isspace():
             i += 1
-        elif text.startswith("//", i):
-            end = text.find("\n", i)
-            i = n if end < 0 else end + 1
-        elif text.startswith("/*", i):
-            depth, i = 1, i + 2
-            while depth:
-                if i >= n:
-                    return None
-                if text.startswith("/*", i):
-                    depth, i = depth + 1, i + 2
-                elif text.startswith("*/", i):
-                    depth, i = depth - 1, i + 2
-                else:
-                    i += 1
-        elif m := RAW_STRING_START.match(text, i):
-            end = text.find('"' + m.group(1), m.end())
-            if end < 0:
-                return None
-            end += 1 + len(m.group(1))
+            continue
+        comment = text.startswith(("//", "/*"), i)
+        end = comment_end(text, i) if comment else token_end(text, i)
+        if end is None:
+            return None
+        if not comment:
             tokens.append(text[i:end])
-            i = end
-        elif c == '"' or (c in "bc" and text.startswith('"', i + 1)):
-            m = STRING.match(text, i)
-            if m is None:
-                return None
-            tokens.append(m.group())
-            i = m.end()
-        elif m := CHAR.match(text, i) or LIFETIME.match(text, i) or WORD.match(text, i):
-            tokens.append(m.group())
-            i = m.end()
-        else:
-            op = next((o for o in OPERATORS if text.startswith(o, i)), c)
-            tokens.append(op)
-            i += len(op)
+        i = end
     return tokens
+
+
+def outside_brackets(tokens: list[str], i: int) -> Iterator[tuple[int, str | None]]:
+    """From i, each token outside brackets and each closer that leads back outside them, with its place. A closer that
+    closes nothing, or another kind of bracket, comes as None and ends them."""
+    stack: list[str] = []
+    for k in range(i, len(tokens)):
+        t = tokens[k]
+        if t in "([{":
+            stack.append(t)
+            continue
+        if t in PAIRS and (not stack or stack.pop() != PAIRS[t]):
+            yield k, None
+            return
+        if not stack:
+            yield k, t
 
 
 def item_end(tokens: list[str], i: int) -> int | None:
@@ -438,28 +466,17 @@ def item_end(tokens: list[str], i: int) -> int | None:
     after the `}` closing its first block (and a `;` right after it). None when it reaches a `,` (outside `<…>`, which
     holds a signature's generics), a `=>`, its parent's closer or the end first: a field, an argument or an arm, which
     this does not take apart."""
-    stack: list[str] = []
     angles = 0  # `<` minus `>` outside brackets; a `<` that is less-than only keeps a `,` from ending the item
     bounds = False  # past a `where`, whose bounds a `,` separates (no field, argument or arm holds the keyword)
-    for k in range(i, len(tokens)):
-        t = tokens[k]
-        if not stack and t == "where":
-            bounds = True
-        elif not stack and t in ("<", ">", ">>"):
-            angles += {"<": 1, ">": -1, ">>": -2}[t]
-        elif not stack and t == "=>":
-            return None
-        elif t in "([{":
-            stack.append(t)
-        elif t in PAIRS:
-            if not stack or stack.pop() != PAIRS[t]:
-                return None
-            if not stack and t == "}":
-                return k + 2 if tokens[k + 1 : k + 2] == [";"] else k + 1
-        elif not stack and t == ";":
+    for k, t in outside_brackets(tokens, i):
+        if t == "}":
+            return k + 2 if tokens[k + 1 : k + 2] == [";"] else k + 1
+        if t == ";":
             return k + 1
-        elif not stack and t == "," and angles <= 0 and not bounds:
+        if t is None or t == "=>" or (t == "," and angles <= 0 and not bounds):
             return None
+        bounds = bounds or t == "where"
+        angles += ANGLES.get(t, 0)
     return None
 
 
