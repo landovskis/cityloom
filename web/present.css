@@ -186,6 +186,26 @@ body {
   height: auto;
   padding: 0.4em 1.2em;
 }
+/* The title step alone: whether the presentation can run offline, between the Start button and the steps. */
+.present-stage .presentation-offline {
+  position: absolute;
+  top: 70%;
+  left: 3%;
+  right: 3%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1em;
+  font-size: calc(var(--stage-h) * 0.026);
+}
+.present-stage .presentation-offline p {
+  margin: 0;
+}
+.present-stage .presentation-offline :is(.status-tag, .btn, .notice) {
+  height: auto;
+  font-size: calc(var(--stage-h) * 0.026);
+}
 .present-steps {
   position: absolute;
   bottom: 1%;

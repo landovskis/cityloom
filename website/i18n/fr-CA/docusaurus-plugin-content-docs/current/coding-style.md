@@ -207,7 +207,8 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 
 - Un fichier `.js` de `web/` s’ouvre sur un commentaire qui dit ce qu’il fait. Exemple : `web/mapcanvas.js` (le
   commentaire au-dessus de `createMapCanvas`). **Revue**
-- Les fichiers `.js` de `web/` sont des modules ES, sauf `boot.js`, qui est un script classique. Exemple :
+- Les fichiers `.js` de `web/` sont des modules ES, sauf `boot.js`, qui est un script classique, et `sw.js`, un script
+  classique de service worker. Exemple :
   `web/mapcanvas.js` (`createMapCanvas`). **Revue**
 - Les fichiers `.js` de `web/` déclarent avec `const` et `let`, jamais `var`, et comparent avec `===`, jamais `==`.
   Exemple : `web/mapcanvas.js` (`here`, `themeNow`). **Revue**

@@ -197,6 +197,10 @@ ne couvre, ce palier et le numéro de son billet.
 - Seul Chromium est testé : chaque projet Playwright est Desktop Chrome, et `just setup` n’installe que Chromium.
 - Dans l’intégration continue, un test de navigateur en échec est repris une fois : un test instable peut donc
   réussir.
+- Le service worker hors ligne, `web/sw.js`, n’a aucun test unitaire : seul `offline.spec.ts` l’exécute, au niveau de
+  bout en bout, donc après la fusion. Aucun test ne remplit le quota de stockage du navigateur, ne lui fait évincer un
+  cache ni n’utilise une fenêtre privée. Toutes les autres spécifications s’exécutent avec les service workers bloqués,
+  sauf le test de connexion et de synchronisation de `account-server.spec.ts`.
 - SonarCloud ne mesure que la couverture des tests sur l’hôte : ni le code propre au wasm, ni les tests dans le
   navigateur, ni `cityloom_server`, `cityloom_report` ou `cityloom_report_pdf`, que `sonar-project.properties` laisse
   de côté. Ses nombres sont dans [Couverture de lignes](coverage-matrix.md#couverture-de-lignes). SonarCloud ne bloque

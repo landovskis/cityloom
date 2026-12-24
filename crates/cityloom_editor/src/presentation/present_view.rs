@@ -11,6 +11,7 @@ use leptos::prelude::*;
 use crate::presentation::figure_svg::{Label, labels, svg};
 use crate::presentation::keys::Go;
 use crate::presentation::model::Shown;
+use crate::presentation::offline_view::OfflineControl;
 use crate::presentation::present::{Drawing, Figures, Picture, PresentVm};
 use crate::shared::platform::{object_url, revoke_object_url};
 use crate::shared::ports::Photo;
@@ -191,6 +192,7 @@ pub fn PresentView(vm: Rc<PresentVm>) -> impl IntoView {
                             <button type="button" id="present-start" class="btn btn--primary" on:click=move |_| vm.with_value(|v| v.start())>
                                 {word(vm, "presentation-start")}
                             </button>
+                            <OfflineControl vm=vm.with_value(|v| v.offline().clone())/>
                         }
                     })
             }}

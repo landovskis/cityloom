@@ -6,6 +6,8 @@ use serde_json::json;
 use super::figure_svg::{labels, svg};
 use super::keys::Go;
 use super::model::*;
+use super::offline::{PRESENT_ASSETS, Readiness, files_to_keep, holds, readiness};
+use super::offline_view::OfflineControl;
 use super::photos::*;
 use super::present::{CanvasPort, Drawing, FRAME_PAD, Picture, PresentVm, STEP_MIN_ZOOM, Seen, StepDrawing, page_language};
 use super::present_view::PresentView;
@@ -19,8 +21,8 @@ use crate::map::vm::{Design, overlay};
 use crate::place::area::Area;
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::ports::{
-    FakeMapper, MapCall, MapEvent, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, RecordingAnnouncer, Storage, TestPorts, test_ports,
-    test_ports_full,
+    FakeFetcher, FakeMapper, KeepFailure, Kept, MapCall, MapEvent, MemoryPhotos, MemoryStorage, Photo, PhotoError, PhotoStore, RecordingAnnouncer, Storage,
+    TestPorts, test_ports, test_ports_full,
 };
 use crate::shared::said::Said;
 use crate::shared::scoped::ScopedStorage;
@@ -412,7 +414,10 @@ fn a_damaged_document_that_cannot_be_copied_aside_is_not_written_over() {
 
 /// A panel over the sample city, in `locale`, with what it said.
 fn panel_in(locale: Locale) -> (Rc<PanelVm>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>, CityStore) {
-    let (ports, announcer, storage) = test_ports();
+    let t = test_ports_full();
+    // the server's pages name their build
+    *t.page.build.borrow_mut() = BUILD.to_string();
+    let (ports, announcer, storage) = (t.ports, t.announcer, t.storage);
     let store = CityStore::sample(ports.storage.clone());
     let city = store.clone();
     let vm = PanelVm::new(ports, crate::i18n_for(locale), Rc::new(move || Some(city.open())));
@@ -1441,7 +1446,9 @@ fn a_photo_refusal_is_announced_once_and_shown_without_a_live_region() {
     let h = html(move || view! { <super::view::PresentationView vm=vm/> }.into_any());
     let at = h.find("That file is not a picture").unwrap_or_else(|| panic!("shown: {h}"));
     assert!(h[..at].rfind("<p").is_some_and(|p| h[p..at].contains("presentation-photo-trouble")), "{h}");
-    assert!(!h.contains("role=\"status\"") && !h.contains("role=\"alert\"") && !h.contains("aria-live=\"assertive\""), "{h}");
+    // the offline line is the panel's one live region of its own, and says nothing of photos
+    let rest = h.replace(r#"<p id="presentation-offline-status" role="status">"#, "<p>");
+    assert!(!rest.contains("role=\"status\"") && !rest.contains("role=\"alert\"") && !rest.contains("aria-live=\"assertive\""), "{h}");
 }
 
 #[test]
@@ -2543,4 +2550,707 @@ fn the_map_adapter_keeps_a_still_canvas_still_and_attributed() {
     assert!(js.contains("export async function createMapCanvas(container, { interactive = true } = {})"));
     assert!(js.contains("      interactive,\n") && js.contains("compact: interactive,") && js.contains("duration: interactive ? ms(300) : 0"));
     assert!(js.contains("OpenStreetMap contributors"));
+}
+
+fn texts(list: &[&str]) -> Vec<String> {
+    list.iter().map(|text| text.to_string()).collect()
+}
+
+#[test]
+fn the_list_holds_the_page_its_code_glyphs_index_and_tiles() {
+    let tiles = texts(&["data/metro-toronto/3_4.json", "data/metro-toronto/3_5.json"]);
+    let list = files_to_keep("abc123", "data/metro-toronto", &tiles, &["0-255", "256-511"]);
+    let mut wanted = texts(&["present.html", "boot.js"]);
+    wanted.extend(PRESENT_ASSETS.iter().map(|asset| format!("v/abc123/{asset}")));
+    wanted.extend(texts(&[
+        "glyphs/Noto Sans Regular/0-255.pbf",
+        "glyphs/Noto Sans Bold/0-255.pbf",
+        "glyphs/Noto Sans Regular/256-511.pbf",
+        "glyphs/Noto Sans Bold/256-511.pbf",
+        "data/metro-toronto/index.json",
+        "data/metro-toronto/3_4.json",
+        "data/metro-toronto/3_5.json",
+    ]));
+    assert_eq!(list, wanted);
+}
+
+/// What follows each `opening` in `text`, up to `closing`.
+fn quoted<'a>(text: &'a str, opening: &str, closing: char) -> impl Iterator<Item = &'a str> {
+    text.split(opening).skip(1).filter_map(move |rest| rest.split_once(closing)).map(|(name, _)| name)
+}
+
+/// The relative imports of `script`: every literal that starts `./` in any kind of quotes, so a static import, a
+/// side-effect one and a dynamic one. A computed path, or one that climbs (`../`), is not seen.
+fn relative_imports(script: &str) -> impl Iterator<Item = &str> {
+    ['"', '\'', '`'].into_iter().flat_map(move |quote| {
+        // the quote and `./` before each literal
+        let starts = script.match_indices("./").filter(move |(at, _)| script[..*at].ends_with(quote));
+        starts.filter_map(move |(at, _)| script[at + 2..].split_once(quote)).map(|(name, _)| name)
+    })
+}
+
+/// Every file `scripts` import, as paths from `web/`, and every file those import in turn: each `.js` outside `vendor/`
+/// and `pkg/`, which are built, is read with `read`.
+fn imported(scripts: Vec<String>, read: impl Fn(&str) -> String) -> std::collections::BTreeSet<String> {
+    let mut found = std::collections::BTreeSet::new();
+    let mut next = scripts;
+    while let Some(script) = next.pop() {
+        if !found.insert(script.clone()) || !script.ends_with(".js") || script.starts_with("vendor/") || script.starts_with("pkg/") {
+            continue;
+        }
+        let folder = script.rsplit_once('/').map(|(folder, _)| format!("{folder}/")).unwrap_or_default();
+        next.extend(relative_imports(&read(&script)).map(|name| format!("{folder}{name}")));
+    }
+    found
+}
+
+/// What the present page loads under `/v/<build>/`, as its sources name it:
+/// - every `v/{{build}}/…"` of `present.html`;
+/// - what each of those scripts imports, and so on (`imported`);
+/// - every `url('./…')` of the listed stylesheets that are in the repository;
+/// - every MapLibre file `scripts/build.sh` copies into `web/vendor`: MapLibre finds its worker beside itself, which
+///   no source of ours names. (`vendor/` and `pkg/` are built, so their own contents are not read here.)
+fn present_page_references() -> std::collections::BTreeSet<String> {
+    let web = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web");
+    let read = |file: &str| std::fs::read_to_string(web.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+    let page = quoted(include_str!("../../../../web/present.html"), "v/{{build}}/", '"').map(String::from).collect();
+    let mut found = imported(page, read);
+    for sheet in PRESENT_ASSETS.iter().filter(|asset| asset.ends_with(".css") && !asset.starts_with("vendor/")) {
+        let folder = sheet.rsplit_once('/').map(|(folder, _)| format!("{folder}/")).unwrap_or_default();
+        found.extend(quoted(&read(sheet), "url('./", '\'').map(|name| format!("{folder}{name}")));
+    }
+    let build = include_str!("../../../../scripts/build.sh");
+    found.extend(build.split_whitespace().filter_map(|word| word.strip_prefix("node_modules/maplibre-gl/dist/")).map(|name| format!("vendor/{name}")));
+    found
+}
+
+#[test]
+fn a_module_only_another_module_imports_is_found() {
+    let read = |file: &str| {
+        match file {
+            "present.js" => r#"const [a, b] = await Promise.all([import("./pkg/glue.js"), import("./mapcanvas.js")]);"#,
+            "mapcanvas.js" => "import { x } from './lib/only.js';\nimport(`./late.js`);",
+            "lib/only.js" => r#"import "./deeper.js";"#,
+            "late.js" | "lib/deeper.js" => "",
+            other => panic!("{other} is built or is no script: it is not read"),
+        }
+        .to_string()
+    };
+    let found = imported(vec!["present.js".to_string()], read);
+    let wanted = ["late.js", "lib/deeper.js", "lib/only.js", "mapcanvas.js", "pkg/glue.js", "present.js"];
+    assert_eq!(found.iter().map(String::as_str).collect::<Vec<_>>(), wanted);
+}
+
+#[test]
+fn every_present_page_reference_is_listed() {
+    let listed: std::collections::BTreeSet<String> = PRESENT_ASSETS.iter().map(|asset| asset.to_string()).collect();
+    assert_eq!(listed, present_page_references());
+    assert_eq!(listed.len(), PRESENT_ASSETS.len(), "each file is listed once");
+}
+
+/// A copy of `build` holding `files`, kept at 14:05 UTC on the first day of 1970.
+fn copy(build: &str, files: &[String]) -> Kept {
+    Kept { build: build.to_string(), files: files.to_vec(), at: 50_700_000 }
+}
+
+#[test]
+fn ready_only_with_every_file_of_this_build() {
+    let wanted = texts(&["present.html", "v/abc/present.js", "data/metro/index.json"]);
+    let ready = |kept: &[Kept]| readiness("abc", kept, &wanted);
+    let at = Readiness::Ready { at: "1970-01-01T14:05:00.000Z".to_string() };
+    let mut more = wanted.clone();
+    more.push("data/metro/1_1.json".to_string());
+    assert_eq!(ready(&[copy("abc", &wanted)]), at);
+    assert_eq!(ready(&[copy("abc", &more)]), at);
+    assert_eq!(ready(&[copy("abc", &wanted[..2])]), Readiness::NotReady);
+    assert_eq!(ready(&[copy("abc", &[])]), Readiness::NotReady);
+    assert_eq!(ready(&[]), Readiness::NotReady);
+    // an older copy that stayed beside this build's one does not change it
+    assert_eq!(ready(&[copy("old", &wanted), copy("abc", &wanted)]), at);
+}
+
+#[test]
+fn an_older_build_is_out_of_date() {
+    let wanted = texts(&["present.html", "v/new/present.js"]);
+    let kept = texts(&["present.html", "v/old/present.js"]);
+    assert_eq!(readiness("new", &[copy("old", &kept)], &wanted), Readiness::NotReady, "it holds no road data of this area");
+    let with_data = texts(&["present.html", "v/new/present.js", "data/metro/0_0.json"]);
+    assert_eq!(readiness("new", &[copy("old", &kept)], &with_data), Readiness::NotReady);
+    assert_eq!(readiness("new", &[copy("old", &texts(&["data/metro/0_0.json"]))], &with_data), Readiness::OutOfDate);
+    // whatever it holds: an older build's page runs none of this build's files
+    assert_eq!(readiness("new", &[copy("old", &with_data)], &with_data), Readiness::OutOfDate);
+    // another project's copy of this build does not make this area's older one ready
+    assert_eq!(readiness("new", &[copy("new", &kept), copy("old", &with_data)], &with_data), Readiness::OutOfDate);
+}
+
+#[test]
+fn the_present_maps_write_no_text_so_need_no_glyphs() {
+    let (vm, _t) = presenting();
+    let maps = canvases(&vm);
+    vm.start();
+    for map in [&maps.before, &maps.after] {
+        let mut sent: Vec<String> = map
+            .take()
+            .into_iter()
+            .filter_map(|call| match call {
+                MapCall::Places { layers, .. } | MapCall::Context { layers, .. } => Some(layers),
+                _ => None,
+            })
+            .collect();
+        sent.extend([map.pieces().0, map.calming().0, map.curbside().0, map.stops().0].into_iter().filter(|layers| !layers.is_empty()));
+        assert!(!sent.is_empty());
+        for layers in sent {
+            let layers: Vec<serde_json::Value> = serde_json::from_str(&layers).unwrap();
+            assert!(layers.iter().all(|layer| layer["type"] != "symbol"), "{layers:?}");
+        }
+    }
+}
+
+#[test]
+fn a_kept_address_is_compared_as_a_path_of_the_site() {
+    let kept = texts(&["https://cityloom.example/glyphs/Noto%20Sans%20Regular/0-255.pbf"]);
+    assert!(holds(&kept, &texts(&["glyphs/Noto Sans Regular/0-255.pbf"])));
+}
+
+const BUILD: &str = "b2";
+
+/// The index of the Montréal tiles naming the one that holds the sample city's area, and another far from it.
+fn offline_index() -> Vec<u8> {
+    let area = crate::place::area::default_area();
+    let (x, y) = (((area.lon + 74.40) / 0.0257).floor() as i64, ((area.lat - 45.20) / 0.018).floor() as i64);
+    let mut names = Vec::new();
+    for x in x - 1..=x + 1 {
+        names.extend((y - 1..=y + 1).map(|y| format!("{x}_{y}")));
+    }
+    names.push("0_0".to_string());
+    json!({ "lon0": -74.40, "lat0": 45.20, "dlon": 0.0257, "dlat": 0.018, "tiles": names }).to_string().into_bytes()
+}
+
+/// The tiles of `offline_index` the sample city's area touches.
+fn offline_tiles() -> Vec<String> {
+    let area = crate::place::area::default_area();
+    crate::place::tiles::Index::parse(&offline_index(), "data/metro").unwrap().tiles_touching(area.bounds())
+}
+
+fn offline_wanted() -> Vec<String> {
+    files_to_keep(BUILD, "data/metro", &offline_tiles(), &[])
+}
+
+/// Ports of a page of build `BUILD`, with the fetcher that answers for the tile index.
+fn offline_ports() -> (TestPorts, Rc<FakeFetcher>) {
+    let mut t = test_ports_full();
+    *t.page.build.borrow_mut() = BUILD.to_string();
+    let fetcher = Rc::new(FakeFetcher::default());
+    t.ports.fetcher = fetcher.clone();
+    // 2026-11-12T15:04:00Z
+    t.offline.set_now(1_794_495_840_000);
+    (t, fetcher)
+}
+
+fn kept_by(build: &str, files: &[String]) -> Kept {
+    Kept { build: build.to_string(), files: files.iter().map(|file| format!("https://cityloom.example/{file}")).collect(), at: 1_794_495_840_000 }
+}
+
+/// Answers every fetch still out with the index.
+fn answer_index(fetcher: &FakeFetcher) {
+    while let Some((url, _)) = fetcher.asked().first() {
+        assert_eq!(url, "data/metro/index.json");
+        fetcher.answer(Ok(offline_index()));
+    }
+}
+
+fn offline_panel(t: &TestPorts) -> Rc<PanelVm> {
+    let store = CityStore::sample(t.ports.storage.clone());
+    PanelVm::new(t.ports.clone(), crate::i18n_for(Locale::En), Rc::new(move || Some(store.open())))
+}
+
+#[test]
+fn make_ready_keeps_this_builds_files_and_says_ready() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    vm.make_ready();
+    assert!(vm.offline().making() && t.offline.asked().is_empty(), "nothing is kept before the tiles are known");
+    assert_eq!(vm.offline().status_text(), "Making it ready…");
+    answer_index(&fetcher);
+    assert!(!offline_tiles().is_empty());
+    assert_eq!(t.offline.asked(), [(BUILD.to_string(), offline_wanted())]);
+    vm.make_ready();
+    assert_eq!(t.offline.asked().len(), 1, "one keep at a time");
+    t.offline.answer_keep(Ok(()));
+    assert_eq!(vm.readiness(), Readiness::Ready { at: "2026-11-12T15:04:00.000Z".to_string() });
+    assert!(!vm.offline().making() && !vm.offline().failed());
+    assert_eq!(vm.offline().status_text(), "Ready to run offline (as of November 12, 2026, 15:04 UTC)");
+    assert!(t.announcer.take().is_empty(), "the line announces itself");
+}
+
+#[test]
+fn a_failed_keep_says_so_and_stays_not_ready() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.shown();
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err(KeepFailure::Other));
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    assert!(vm.offline().failed() && !vm.offline().making());
+    let shown = vm.offline().clone();
+    let html = html(move || view! { <OfflineControl vm=shown/> }.into_any());
+    assert!(html.contains("role=\"alert\"") && html.contains("It could not be made ready to run offline."), "{html}");
+    // pressed again, the failure goes while it tries
+    vm.make_ready();
+    assert!(!vm.offline().failed() && vm.offline().making());
+}
+
+#[test]
+fn a_tile_index_that_cannot_be_had_is_never_ready() {
+    let (t, fetcher) = offline_ports();
+    // everything but the tiles is kept, as of this build
+    t.offline.set_kept(kept_by(BUILD, &files_to_keep(BUILD, "data/metro", &[], &[])));
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::Checking, "the tiles are not known yet");
+    fetcher.answer(Err("offline".into()));
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::NotReady, "a tile is missing");
+    vm.make_ready();
+    fetcher.answer(Ok(b"<html>".to_vec()));
+    assert!(t.offline.asked().is_empty(), "nothing is kept without the tiles");
+    assert!(vm.offline().failed() && !vm.offline().making());
+}
+
+#[test]
+fn a_cache_of_this_build_with_every_file_is_ready_when_the_page_opens() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::Ready { at: "2026-11-12T15:04:00.000Z".to_string() });
+    assert!(t.offline.asked().is_empty());
+}
+
+#[test]
+fn opening_online_with_an_older_cache_says_out_of_date() {
+    let (t, fetcher) = offline_ports();
+    let older: Vec<String> = offline_wanted().iter().map(|file| file.replace(BUILD, "b1")).collect();
+    t.offline.set_kept(kept_by("b1", &older));
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::Checking, "the area's tiles are not known yet");
+    // it was ready: this build's files are kept without a press, and it is said to be out of date until they are
+    answer_index(&fetcher);
+    assert_eq!(vm.offline().status_text(), "Making it ready…");
+    assert_eq!(t.offline.asked(), [(BUILD.to_string(), offline_wanted())]);
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert!(t.announcer.take().is_empty(), "nobody pressed");
+    t.offline.answer_keep(Ok(()));
+    assert!(matches!(vm.readiness(), Readiness::Ready { .. }));
+}
+
+#[test]
+fn an_older_cache_of_another_area_is_not_ready_and_not_replaced() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &texts(&["present.html", "data/metro/index.json", "data/metro/0_0.json"])));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    assert!(t.offline.asked().is_empty());
+}
+
+#[test]
+fn an_older_copy_beside_another_project_s_one_of_this_build_is_kept_again() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by(BUILD, &files_to_keep(BUILD, "data/metro", &[], &[])));
+    t.offline.add_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked(), [(BUILD.to_string(), offline_wanted())]);
+}
+
+#[test]
+fn until_the_first_answer_it_says_it_is_checking() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    t.offline.hold_status();
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::Checking);
+    assert_eq!(vm.offline().status_text(), "Checking whether it can run offline…");
+    assert!(t.offline.answer_status());
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    assert!(fetcher.asked().is_empty());
+}
+
+#[test]
+fn a_press_that_fails_while_checking_is_not_left_checking() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    t.offline.hold_status();
+    vm.shown();
+    vm.make_ready();
+    fetcher.answer(Err("offline".into()));
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+}
+
+#[test]
+fn the_present_page_registers_the_worker_and_the_panel_when_mounted() {
+    let (t, _fetcher) = offline_ports();
+    let (city, streets, junction) = presented_city(&t);
+    keep_presented(&t, &[&streets[0], &junction]);
+    let vm = present(&t, city);
+    assert_eq!(t.offline.registered(), [BUILD]);
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    let panel = offline_panel(&t);
+    assert_eq!(t.offline.registered(), [BUILD], "the panel's vm registers as it is mounted, not as it is made");
+    panel.offline().register();
+    assert_eq!(t.offline.registered(), [BUILD, BUILD]);
+    // a page that names no build has no worker to register
+    let none = test_ports_full();
+    offline_panel(&none).offline().register();
+    assert!(none.offline.registered().is_empty());
+}
+
+#[test]
+fn the_title_step_alone_offers_to_make_the_presentation_ready() {
+    let (t, fetcher) = offline_ports();
+    let (city, streets, junction) = presented_city(&t);
+    keep_presented(&t, &[&streets[0], &junction]);
+    let vm = present(&t, city);
+    let shown = vm.clone();
+    let title = html(move || view! { <PresentView vm=shown/> }.into_any());
+    assert!(title.contains("Not ready to run offline") && title.contains(r#"id="presentation-offline-make""#), "{title}");
+    assert!(title.contains("status-tag") && title.contains("btn btn--outline"));
+    vm.make_ready();
+    let shown = vm.clone();
+    let making = html(move || view! { <PresentView vm=shown/> }.into_any());
+    assert!(making.contains("Making it ready…") && making.contains(r#"aria-disabled="true""#), "{making}");
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    let shown = vm.clone();
+    let ready = html(move || view! { <PresentView vm=shown/> }.into_any());
+    assert!(ready.contains("Ready to run offline (as of"));
+    vm.start();
+    let step = html(move || view! { <PresentView vm=vm/> }.into_any());
+    assert!(!step.contains("presentation-offline-make"));
+}
+
+#[test]
+fn the_panel_says_whether_the_presentation_can_run_offline() {
+    let (t, _fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.shown();
+    let html = html(move || view! { <PresentationView vm=vm/> }.into_any());
+    assert!(html.contains("Not ready to run offline") && html.contains("Make ready to run offline"), "{html}");
+    assert!(html.contains(r#"id="presentation-offline-make""#));
+}
+
+#[test]
+fn the_pages_with_the_offline_worker_name_their_build() {
+    let meta = r#"<meta name="cityloom-build" content="{{build}}">"#;
+    for (name, page) in [("present", include_str!("../../../../web/present.html")), ("map", include_str!("../../../../web/map.html"))] {
+        assert!(page.contains(meta), "{name}");
+    }
+}
+
+#[test]
+fn a_keep_that_is_never_answered_stops_saying_it_is_making() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.scheduler.advance(59_999);
+    assert!(vm.offline().making() && !vm.offline().failed());
+    t.scheduler.advance(1);
+    assert!(!vm.offline().making() && !vm.offline().failed(), "a wait that ran out is no failure");
+    // the line says what a fresh check finds
+    answer_index(&fetcher);
+    assert_eq!(vm.offline().status_text(), "Not ready to run offline");
+    // a keep that was only slow still counts when it answers
+    t.offline.answer_keep(Ok(()));
+    assert!(matches!(vm.readiness(), Readiness::Ready { .. }) && !vm.offline().failed());
+}
+
+#[test]
+fn a_status_that_is_never_answered_is_asked_again_after_the_wait() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    t.offline.hold_status();
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    assert!(vm.offline().making(), "ready is what the worker says it holds");
+    t.scheduler.advance(60_000);
+    assert!(!vm.offline().making() && !vm.offline().failed());
+    // the first question and the one asked again
+    assert!(t.offline.answer_status() && t.offline.answer_status());
+    answer_index(&fetcher);
+    assert!(matches!(vm.readiness(), Readiness::Ready { .. }) && !vm.offline().failed());
+}
+
+#[test]
+fn a_try_that_was_answered_is_not_given_up_later() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    t.scheduler.advance(120_000);
+    assert!(!vm.offline().failed() && fetcher.asked().is_empty());
+}
+
+#[test]
+fn giving_up_on_a_keep_does_not_start_another() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked().len(), 1, "kept again without a press");
+    t.scheduler.advance(60_000);
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked().len(), 1);
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert!(!vm.offline().failed(), "nobody pressed");
+}
+
+#[test]
+fn a_late_index_answer_to_a_check_is_dropped() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    vm.make_ready();
+    // the check's index arrives after the press: it judges nothing
+    fetcher.answer(Ok(offline_index()));
+    assert_eq!(vm.readiness(), Readiness::Checking);
+    assert!(vm.offline().making());
+}
+
+#[test]
+fn a_late_status_answer_to_a_check_is_dropped() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()));
+    t.offline.hold_status();
+    let vm = offline_panel(&t);
+    vm.shown();
+    vm.make_ready();
+    assert!(t.offline.answer_status());
+    assert_eq!(fetcher.asked().len(), 1, "only the press reads the index");
+}
+
+#[test]
+fn a_check_while_making_asks_nothing() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    t.offline.hold_status();
+    vm.shown();
+    assert!(!t.offline.answer_status());
+    assert_eq!(fetcher.asked().len(), 1);
+    assert!(vm.offline().making());
+}
+
+#[test]
+fn a_keep_the_worker_then_holds_only_part_of_has_failed() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    t.offline.hold_status();
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()[1..]));
+    assert!(t.offline.answer_status());
+    assert_eq!(vm.readiness(), Readiness::NotReady);
+    assert!(vm.offline().failed() && !vm.offline().making());
+    assert_eq!(vm.offline().status_text(), "Not ready to run offline");
+    assert!(t.announcer.take().is_empty());
+}
+
+#[test]
+fn a_failed_keep_without_a_press_stays_out_of_date_and_says_nothing() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err(KeepFailure::Other));
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert!(!vm.offline().failed() && !vm.offline().making());
+    assert!(t.announcer.take().is_empty());
+}
+
+#[test]
+fn a_keep_without_a_press_is_tried_once_a_page() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err(KeepFailure::Other));
+    vm.shown();
+    answer_index(&fetcher);
+    assert!(t.offline.asked().is_empty());
+    assert!(!vm.offline().making());
+    // a press still tries
+    vm.make_ready();
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked().len(), 1);
+}
+
+#[test]
+fn a_later_check_that_finds_everything_clears_a_failure() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err(KeepFailure::Other));
+    assert!(vm.offline().failed());
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()));
+    vm.shown();
+    answer_index(&fetcher);
+    assert!(matches!(vm.readiness(), Readiness::Ready { .. }) && !vm.offline().failed());
+}
+
+#[test]
+fn an_answer_to_a_keep_given_up_on_is_dropped_once_another_has_begun() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.scheduler.advance(60_000);
+    answer_index(&fetcher);
+    vm.make_ready();
+    t.offline.answer_keep(Err(KeepFailure::Other));
+    assert!(vm.offline().making() && !vm.offline().failed());
+}
+
+#[test]
+fn a_tile_index_that_arrives_after_giving_up_starts_no_keep() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    t.scheduler.advance(60_000);
+    answer_index(&fetcher);
+    assert!(t.offline.asked().is_empty());
+    assert!(!vm.offline().failed() && !vm.offline().making());
+}
+
+#[test]
+fn a_browser_that_keeps_nothing_says_so_and_cannot_make_ready() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_unavailable();
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::Unavailable);
+    vm.make_ready();
+    assert!(!vm.offline().making() && fetcher.asked().is_empty() && t.offline.asked().is_empty());
+    assert!(t.announcer.take().is_empty());
+    let shown = vm.offline().clone();
+    let html = html(move || view! { <OfflineControl vm=shown/> }.into_any());
+    assert!(html.contains("This browser cannot keep files to run offline"), "{html}");
+    assert!(html.contains(r#"aria-disabled="true""#) && html.contains(r#"aria-describedby="presentation-offline-status""#), "{html}");
+}
+
+#[test]
+fn a_page_that_names_no_build_has_no_offline_copy_to_make() {
+    let t = test_ports_full();
+    let vm = offline_panel(&t);
+    vm.shown();
+    assert_eq!(vm.readiness(), Readiness::Unavailable);
+}
+
+#[test]
+fn a_failed_keep_says_why() {
+    for (why, said) in [
+        (KeepFailure::Quota, "not enough storage space"),
+        (KeepFailure::Unavailable, "This browser cannot keep files to run offline"),
+        (KeepFailure::Other, "It could not be made ready to run offline."),
+    ] {
+        let (t, fetcher) = offline_ports();
+        let vm = offline_panel(&t);
+        vm.shown();
+        vm.make_ready();
+        answer_index(&fetcher);
+        t.offline.answer_keep(Err(why));
+        let shown = vm.offline().clone();
+        let html = html(move || view! { <OfflineControl vm=shown/> }.into_any());
+        assert!(html.contains("role=\"alert\"") && html.contains(said), "{why:?} {html}");
+    }
+}
+
+#[test]
+fn a_keep_nobody_pressed_for_that_is_only_part_held_says_nothing() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    t.offline.hold_status();
+    answer_index(&fetcher);
+    t.offline.answer_keep(Ok(()));
+    t.offline.set_kept(kept_by(BUILD, &offline_wanted()[1..]));
+    assert!(t.offline.answer_status());
+    assert!(!vm.offline().failed() && !vm.offline().making());
+    assert!(t.announcer.take().is_empty());
+}
+
+#[test]
+fn a_keep_nobody_pressed_for_without_the_tile_index_says_nothing() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    fetcher.answer(Ok(offline_index()));
+    fetcher.answer(Err("offline".into()));
+    assert!(t.offline.asked().is_empty());
+    assert!(!vm.offline().failed() && !vm.offline().making());
+}
+
+#[test]
+fn a_keep_given_up_on_that_then_reports_a_failure_says_so() {
+    let (t, fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    vm.make_ready();
+    answer_index(&fetcher);
+    t.scheduler.advance(60_000);
+    answer_index(&fetcher);
+    t.offline.answer_keep(Err(KeepFailure::Quota));
+    assert_eq!(vm.offline().failure(), Some(KeepFailure::Quota));
+}
+
+#[test]
+fn no_keep_is_started_by_itself_while_the_browser_says_it_is_offline() {
+    let (t, fetcher) = offline_ports();
+    t.offline.set_online(false);
+    t.offline.set_kept(kept_by("b1", &offline_wanted()));
+    let vm = offline_panel(&t);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(vm.readiness(), Readiness::OutOfDate);
+    assert!(t.offline.asked().is_empty() && !vm.offline().making());
+    // back online, the next check keeps: none was used up
+    t.offline.set_online(true);
+    vm.shown();
+    answer_index(&fetcher);
+    assert_eq!(t.offline.asked().len(), 1);
+}
+
+#[test]
+fn a_screen_reader_is_told_when_the_offline_line_changes() {
+    let (t, _fetcher) = offline_ports();
+    let vm = offline_panel(&t);
+    let shown = vm.offline().clone();
+    let html = html(move || view! { <OfflineControl vm=shown/> }.into_any());
+    assert!(html.contains(r#"<p id="presentation-offline-status" role="status">"#), "{html}");
 }

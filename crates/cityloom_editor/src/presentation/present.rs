@@ -15,6 +15,8 @@ use crate::junction::view::figure;
 use crate::map::vm::{Design, overlay, style};
 use crate::presentation::keys::Go;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
+use crate::presentation::offline::Readiness;
+use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::store::PresentationStore;
 use crate::shared::catalogue::{KINDS, Side};
 use crate::shared::i18n::{Args, I18n, Locale, detect};
@@ -218,9 +220,25 @@ pub struct PresentVm {
     no_webgl: ArcRwSignal<bool>,
     at: ArcRwSignal<usize>,
     started: ArcRwSignal<bool>,
+    offline: Rc<OfflineVm>,
 }
 
 impl PresentVm {
+    /// Whether the presentation can run offline, which the title step shows.
+    pub fn offline(&self) -> &Rc<OfflineVm> {
+        &self.offline
+    }
+
+    /// Tracked.
+    pub fn readiness(&self) -> Readiness {
+        self.offline.readiness()
+    }
+
+    /// Keeps what the presentation needs to run offline. Called from a press.
+    pub fn make_ready(&self) {
+        self.offline.make_ready();
+    }
+
     /// The presentation that `ports.storage`'s project keeps, over `city` as `region` reads it. `i18n` is in the
     /// presentation's language, `context` the roads around the place, `back` where leaving goes.
     pub fn new(
@@ -238,7 +256,9 @@ impl PresentVm {
         let presentation = store.load();
         let resolve = |key: &str| city.street_uid(key).map(Place::Street).or_else(|| city.junction_uid(key).map(Place::Junction));
         let (screens, _) = shown(&presentation, &resolve);
+        let offline = OfflineVm::new(ports.clone(), i18n.clone());
         let vm = Rc::new(PresentVm {
+            offline,
             ports,
             i18n,
             city,
@@ -260,6 +280,9 @@ impl PresentVm {
             started: ArcRwSignal::new(false),
         });
         vm.read_photos(Rc::downgrade(&vm));
+        // the page that runs offline is the one that registers the worker, and says at once how it stands
+        vm.offline.register();
+        vm.offline.check();
         vm
     }
 
@@ -425,7 +448,7 @@ impl PresentVm {
             Go::Last => self.move_to(self.count() - 1),
             Go::Leave => {
                 self.ports.screen.exit_fullscreen();
-                self.ports.navigator.go(&self.back);
+                self.ports.navigator.leave(&self.back);
             }
         }
     }

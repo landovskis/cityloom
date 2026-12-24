@@ -226,8 +226,18 @@ const ALLOWED: &[Entry] = &[
         uses: &["map::vm::overlay", "map::vm::style", "map::vm::Design"],
         why: "The present page draws a place in plan exactly as the map does.",
     },
+    Entry {
+        by: &["presentation/text.rs"],
+        uses: &["timeline::text::when_text"],
+        why: "The time a presentation was made ready is written as the timeline writes when a milestone was made.",
+    },
     Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
     Entry { by: &["presentation"], uses: &["street::view::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
+    Entry {
+        by: &["presentation/offline.rs", "presentation/offline_vm.rs"],
+        uses: &["place::tiles"],
+        why: "Offline keeps the tiles of the presentation's area.",
+    },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.
@@ -645,8 +655,8 @@ fn layer(file: &str) -> Option<&'static str> {
     if !SLICES.contains(&slice) {
         return None;
     }
-    // the presenting page's view-model, beside the panel's `vm.rs`
-    if file == "presentation/present.rs" {
+    // the presenting page's view-model and the offline one, beside the panel's `vm.rs`
+    if file == "presentation/present.rs" || file == "presentation/offline_vm.rs" {
         return Some(VIEW_MODEL);
     }
     match rest.split('/').next()? {

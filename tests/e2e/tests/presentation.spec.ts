@@ -342,7 +342,9 @@ test.describe("the presentation", () => {
     await expect(titleOf(steps(page).nth(0))).toHaveValue("Our school street");
     // the settings, and each of the two steps
     await expect(slot(page).locator("fieldset.read-only-controls[disabled]")).toHaveCount(3);
-    const controls = slot(page).locator("input, select, button");
+    // Make ready stays: keeping files for offline changes nothing in the project.
+    await expect(page.locator("#presentation-offline-make")).toBeEnabled();
+    const controls = slot(page).locator("input, select, button:not(#presentation-offline-make)");
     await expect(controls).toHaveCount(5 + 2 * 6);
     for (const control of await controls.all()) await expect(control).toBeDisabled();
     expect(await kept(page)).toBe(before);
@@ -456,6 +458,7 @@ test.describe("the presentation", () => {
 
     // Tab goes through every control of the panel, in the order it is read; what is typed is kept on leaving.
     await tabOn(page, page.locator("#presentation-present"));
+    await tabOn(page, page.locator("#presentation-offline-make"));
     for (const [id, typed] of [
       ["presentation-title", "Safer crossings"],
       ["presentation-presenter", "A neighbour"],

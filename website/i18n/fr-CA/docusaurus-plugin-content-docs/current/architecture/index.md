@@ -267,7 +267,9 @@ module, appellent `mount_*` et montent le shell. Les scripts de la rue, de la jo
 aussi les motifs de hachures; ceux de la rue et de la jonction enregistrent les modifications de la page à `pagehide`,
 et `map.js` crée la carte (`present.js`, les deux cartes de la présentation). `boot.js` affiche un avis quand le module d’une page ne peut pas être chargé ou démarré,
 `city.js` lit pour quel lieu une page a été ouverte, et `report.js` charge le générateur de PDF. La seule exception à la
-règle est `web/mapcanvas.js`, l’adaptateur qui possède la carte MapLibre.
+règle est `web/mapcanvas.js`, l’adaptateur qui possède la carte MapLibre; `web/sw.js`, le service worker hors ligne,
+en est une seconde, et ne fait que répondre aux requêtes à partir des caches que le module remplit
+([Sans connexion](runtime.md#sans-connexion)).
 
 ## Modèle de données
 

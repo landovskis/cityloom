@@ -53,6 +53,10 @@ export default defineConfig({
     baseURL: `http://127.0.0.1:${port}`,
     locale: "en-CA",
     trace: "retain-on-failure",
+    // The offline worker (CLM-127) claims a page, and what it fetches goes past `page.route`, so specs have none; one
+    // that tests it asks with `test.use({ serviceWorkers: "allow" })`. Not by tier: the E2E tier runs UI specs too
+    // (`archive_also`).
+    serviceWorkers: "block",
   },
   // With E2E_ARCHIVE=1 only the E2E tier runs, and it also runs the UI specs of `archive_also` over the unpacked archive.
   projects: (fromArchive ? (["e2e"] as const) : names).map((name) => ({

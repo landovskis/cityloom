@@ -970,10 +970,11 @@ Le serveur livre rapidement le site et les données de la ville : adresses vers
 Ces spécifications ont été écrites après le commit compté ici. Leurs tests ne figurent dans aucun total ni tableau
 ci-dessus.
 
-| Fichier de test ou spécification       | Palier                | Tests | Fonctionnalité |
-| -------------------------------------- | --------------------- | ----: | -------------- |
-| `tests/e2e/tests/present.spec.ts`      | Niveau de l’interface |     7 | `presentation` |
-| `tests/e2e/tests/presentation.spec.ts` | Niveau de l’interface |     5 | `presentation` |
+| Fichier de test ou spécification       | Palier                 | Tests | Fonctionnalité |
+| -------------------------------------- | ---------------------- | ----: | -------------- |
+| `tests/e2e/tests/offline.spec.ts`      | Niveau de bout en bout |    12 | `presentation` |
+| `tests/e2e/tests/present.spec.ts`      | Niveau de l’interface  |     7 | `presentation` |
+| `tests/e2e/tests/presentation.spec.ts` | Niveau de l’interface  |     5 | `presentation` |
 
 ## Non associés
 

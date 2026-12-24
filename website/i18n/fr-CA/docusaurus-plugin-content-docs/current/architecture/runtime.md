@@ -240,6 +240,45 @@ Le script de la page Rue, `web/app.js`, appelle `prepare_city`, puis `open_stree
 Quand la ville n’a pas cette rue, la page va à la `map.html` du projet. La rue est dessinée en SVG par les fonctions de
 rendu pures de `street/view/iso/`, et non par MapLibre.
 
+## Sans connexion
+
+Une présentation peut être préparée pour fonctionner sans réseau (mode présentation, dans le panneau de la carte et à
+l’étape du titre de la page de présentation). Le code Rust de `presentation/offline.rs` dresse la liste de ce qu’il faut
+conserver : `present.html`, `boot.js`, les fichiers versionnés de la page et les tuiles de routes de la zone. La page les
+conserve elle-même, dans Cache Storage (`shared/offline.rs`), une conservation à la fois entre les onglets, sous un
+verrou Web (Web Lock). Le service worker hors ligne, `web/sw.js`, ne fait que répondre à partir de ces caches. Il est
+servi sans version à la racine du site, pour que sa portée soit tout le site.
+
+```mermaid
+sequenceDiagram
+  participant vm as OfflineVm
+  participant offline as BrowserOffline
+  participant server as Serveur
+  participant cache as CacheStorage cityloom-#lt;build#gt;
+  vm->>server: GET l’index des tuiles de la zone
+  vm->>offline: keep (build, files)
+  offline->>server: GET present.html, toujours de cette version ?
+  offline->>server: GET les fichiers
+  offline->>cache: les fichiers, puis la trace du moment
+  offline->>server: GET les autres tuiles de routes des anciens caches
+  offline->>cache: supprime les anciens caches
+  offline-->>vm: conservé, ou la raison de l’échec
+  vm->>offline: status
+  offline->>cache: lit les caches complets
+  offline-->>vm: version, fichiers et moment de chaque copie
+```
+
+- Le service worker ne répond que pour `present.html`, `boot.js` et ce qui se trouve sous `v/`, `data/` et `glyphs/`.
+  Toute autre adresse, dont l’API du serveur, passe sans lui.
+- Ces requêtes passent d’abord par le réseau. Un cache ne répond que lorsque le réseau échoue ou que le serveur répond
+  par une erreur (5xx) : le site en ligne reste donc tel qu’il était. Les requêtes n’écrivent jamais dans un cache; seule
+  une conservation le fait.
+- Une conservation qui échoue laisse en place un cache complet plus ancien. Un ancien cache reste aussi lorsque des
+  tuiles de routes qu’il contenait pour un autre projet ne peuvent pas être téléchargées de nouveau.
+- Après une nouvelle publication, la version conservée fonctionne toujours sans réseau. En ligne, lorsque l’ancien cache
+  contenait les tuiles de cette présentation, la page dit qu’elle est périmée et conserve d’elle-même les fichiers de la
+  nouvelle version, une fois par chargement de page. Sans réseau, elle n’essaie pas. L’échec de cette conservation n’est pas affiché.
+
 ## Un projet créé dans une ville
 
 Le formulaire de création de la page d’accueil cherche parmi les villes préparées et la liste des lieux du serveur

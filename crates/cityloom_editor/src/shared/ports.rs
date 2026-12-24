@@ -79,11 +79,51 @@ pub trait Screen {
     fn exit_fullscreen(&self);
 }
 
+/// What one complete offline copy holds (`shared::offline`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Kept {
+    /// The build the files are of.
+    pub build: String,
+    /// The files, as the cache names them: absolute, percent-encoded addresses.
+    pub files: Vec<String>,
+    /// When the keep completed, in milliseconds since 1970.
+    pub at: u64,
+}
+
+/// Why a keep did not keep everything.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum KeepFailure {
+    /// The browser has no room for the files.
+    Quota,
+    /// The browser keeps nothing: no offline worker or no caches, as in some private windows.
+    Unavailable,
+    Other,
+}
+
+/// The site's offline copies, and the worker that answers from them.
+pub trait Offline {
+    /// Registers the worker of `build`, so that a new build installs a new one.
+    fn register(&self, build: &str);
+    /// Whether this browser can keep anything.
+    fn available(&self) -> bool;
+    /// Whether the browser says it has a network (`navigator.onLine`): false is certain, true is not.
+    fn online(&self) -> bool;
+    /// Fetches and keeps `files` as `build`'s. The answer arrives later, once, to `done`: how many, or why not all.
+    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>);
+    /// The complete copies, given to `done` once.
+    fn status(&self, done: Box<dyn FnOnce(Vec<Kept>)>);
+}
+
 /// Opens another page of the site.
 pub trait Navigator {
     fn go(&self, href: &str);
     /// Goes to `href` in place of this page, so going back does not come here again (a page that cannot open).
     fn replace(&self, href: &str) {
+        self.go(href);
+    }
+    /// Leaves for the page this one was opened from, `href`. With no network that page may be had only from the
+    /// history, so a browser goes back there instead.
+    fn leave(&self, href: &str) {
         self.go(href);
     }
 }
@@ -611,6 +651,10 @@ pub trait Page {
     fn languages(&self) -> Vec<String>;
     /// Sets the `lang` of the document.
     fn set_lang(&self, tag: &str);
+    /// The build the page was made for (its `cityloom-build` meta); empty where it names none.
+    fn build(&self) -> String {
+        String::new()
+    }
     /// The text after `#` in the address, without it; empty where there is none. Only read: the address is left as it is.
     fn hash(&self) -> String {
         String::new()
@@ -974,7 +1018,127 @@ pub struct Ports {
     pub share: Rc<dyn ShareApi>,
     pub photos: Rc<dyn PhotoStore>,
     pub photo_picker: Rc<dyn PhotoPicker>,
+    pub offline: Rc<dyn Offline>,
     pub areas: Rc<dyn AreaApi>,
+}
+
+/// An offline worker that keeps what a test has it keep. A keep waits for `answer_keep`.
+#[derive(Default)]
+pub struct FakeOffline {
+    registered: RefCell<Vec<String>>,
+    kept: RefCell<Vec<Kept>>,
+    unavailable: Cell<bool>,
+    offline: Cell<bool>,
+    asked: RefCell<Vec<KeepAsked>>,
+    /// The time it gives the files it keeps.
+    now: Cell<u64>,
+    /// Whether a status waits for `answer_status`.
+    holding: Cell<bool>,
+    waiting: RefCell<Vec<StatusWaiting>>,
+}
+
+type StatusWaiting = Box<dyn FnOnce(Vec<Kept>)>;
+
+/// A keep a test has not answered yet.
+struct KeepAsked {
+    build: String,
+    files: Vec<String>,
+    done: Box<dyn FnOnce(Result<usize, KeepFailure>)>,
+}
+
+impl FakeOffline {
+    /// From now on a status is not answered until `answer_status`.
+    pub fn hold_status(&self) {
+        self.holding.set(true);
+    }
+
+    /// Answers the oldest status held, with what is kept now. False when there is none.
+    pub fn answer_status(&self) -> bool {
+        let first = {
+            let mut waiting = self.waiting.borrow_mut();
+            if waiting.is_empty() { None } else { Some(waiting.remove(0)) }
+        };
+        let answered = first.is_some();
+        if let Some(done) = first {
+            done(self.kept.borrow().clone());
+        }
+        answered
+    }
+
+    /// The builds it was registered for.
+    pub fn registered(&self) -> Vec<String> {
+        self.registered.borrow().clone()
+    }
+
+    /// Makes `kept` the one copy it has, as from an earlier visit.
+    pub fn set_kept(&self, kept: Kept) {
+        *self.kept.borrow_mut() = vec![kept];
+    }
+
+    /// One copy more.
+    pub fn add_kept(&self, kept: Kept) {
+        self.kept.borrow_mut().push(kept);
+    }
+
+    /// Whether the browser says it has a network; it does until told otherwise.
+    pub fn set_online(&self, online: bool) {
+        self.offline.set(!online);
+    }
+
+    /// A browser that keeps nothing.
+    pub fn set_unavailable(&self) {
+        self.unavailable.set(true);
+    }
+
+    pub fn set_now(&self, ms: u64) {
+        self.now.set(ms);
+    }
+
+    /// The keeps not answered yet, each as its build and files.
+    pub fn asked(&self) -> Vec<(String, Vec<String>)> {
+        self.asked.borrow().iter().map(|asked| (asked.build.clone(), asked.files.clone())).collect()
+    }
+
+    /// Answers the first keep not answered. A success keeps the files, named by their addresses on a test site.
+    pub fn answer_keep(&self, result: Result<(), KeepFailure>) {
+        let KeepAsked { build, files, done } = self.asked.borrow_mut().remove(0);
+        match result {
+            Ok(()) => {
+                let count = files.len();
+                let files = files.iter().map(|file| format!("https://cityloom.example/{}", file.replace(' ', "%20"))).collect();
+                *self.kept.borrow_mut() = vec![Kept { build, files, at: self.now.get() }];
+                done(Ok(count));
+            }
+            Err(why) => done(Err(why)),
+        }
+    }
+}
+
+impl Offline for FakeOffline {
+    fn register(&self, build: &str) {
+        self.registered.borrow_mut().push(build.to_string());
+    }
+
+    fn available(&self) -> bool {
+        !self.unavailable.get()
+    }
+
+    fn online(&self) -> bool {
+        !self.offline.get()
+    }
+
+    fn keep(&self, build: &str, files: Vec<String>, done: Box<dyn FnOnce(Result<usize, KeepFailure>)>) {
+        self.asked.borrow_mut().push(KeepAsked { build: build.to_string(), files, done });
+    }
+
+    fn status(&self, done: Box<dyn FnOnce(Vec<Kept>)>) {
+        if self.holding.get() {
+            self.waiting.borrow_mut().push(done);
+            return;
+        }
+        let kept = self.kept.borrow().clone();
+        done(kept);
+    }
 }
 
 /// An announcer that keeps what it was told.
@@ -1314,11 +1478,18 @@ pub struct FakePage {
     pub lang: RefCell<String>,
     pub path: RefCell<String>,
     pub fragment: RefCell<Option<String>>,
+    pub build: RefCell<String>,
 }
 
 impl Default for FakePage {
     fn default() -> Self {
-        FakePage { languages: RefCell::new(Vec::new()), lang: RefCell::new(String::new()), path: RefCell::new("/".into()), fragment: RefCell::new(None) }
+        FakePage {
+            languages: RefCell::new(Vec::new()),
+            lang: RefCell::new(String::new()),
+            path: RefCell::new("/".into()),
+            fragment: RefCell::new(None),
+            build: RefCell::default(),
+        }
     }
 }
 
@@ -1326,6 +1497,9 @@ impl Default for FakePage {
 pub const FAKE_ORIGIN: &str = "https://cityloom.test";
 
 impl Page for FakePage {
+    fn build(&self) -> String {
+        self.build.borrow().clone()
+    }
     fn path(&self) -> String {
         self.path.borrow().clone()
     }
@@ -1684,6 +1858,7 @@ pub fn test_ports_with_time() -> (Ports, Rc<RecordingAnnouncer>, Rc<MemoryStorag
             share: Rc::new(FakeShare::default()),
             photos: Rc::new(MemoryPhotos::default()),
             photo_picker: Rc::new(FakePicker::default()),
+            offline: Rc::new(FakeOffline::default()),
             areas: Rc::new(FakeAreas::default()),
         },
         announcer,
@@ -1716,6 +1891,7 @@ pub struct TestPorts {
     pub areas: Rc<FakeAreas>,
     pub scheduler: Rc<ManualScheduler>,
     pub screen: Rc<FakeScreen>,
+    pub offline: Rc<FakeOffline>,
 }
 
 /// The same, with the account, the navigator and the page too.
@@ -1739,7 +1915,9 @@ pub fn test_ports_full() -> TestPorts {
     ports.screen = screen.clone();
     let areas = Rc::new(FakeAreas::default());
     ports.areas = areas.clone();
-    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, areas, scheduler, screen }
+    let offline = Rc::new(FakeOffline::default());
+    ports.offline = offline.clone();
+    TestPorts { ports, account, navigator, page, announcer, storage, work, files, share, photos, picker, areas, scheduler, screen, offline }
 }
 
 /// The same, with the PDF writer and the downloads too.

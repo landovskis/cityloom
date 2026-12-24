@@ -234,6 +234,43 @@ The street page's script, `web/app.js`, calls `prepare_city`, then `open_street`
 When the city has no such street, the page goes to the project's `map.html`. The street is drawn as SVG by the pure
 renderers of `street/view/iso/`, not by MapLibre.
 
+## With no connection
+
+A presentation can be made ready to run with no network (presentation mode, on the map's panel and the present page's
+title step). The Rust in `presentation/offline.rs` lists what to keep: `present.html`, `boot.js`, the page's versioned
+files and the area's road tiles. The page keeps them itself, in Cache Storage (`shared/offline.rs`), one keep at a time
+across tabs under a Web Lock. The offline worker, `web/sw.js`, only answers from those caches. It is served unversioned
+at the site's root, so that its scope is the whole site.
+
+```mermaid
+sequenceDiagram
+  participant vm as OfflineVm
+  participant offline as BrowserOffline
+  participant server as Server
+  participant cache as CacheStorage cityloom-#lt;build#gt;
+  vm->>server: GET the tile index of the area
+  vm->>offline: keep (build, files)
+  offline->>server: GET present.html, still of this build?
+  offline->>server: GET the files
+  offline->>cache: the files, then the record of when
+  offline->>server: GET what else the older caches held of the road tiles
+  offline->>cache: delete the older caches
+  offline-->>vm: kept, or why not
+  vm->>offline: status
+  offline->>cache: read the complete caches
+  offline-->>vm: each copy's build, files, time
+```
+
+- The worker answers only for `present.html`, `boot.js` and what is under `v/`, `data/` and `glyphs/`. Every other
+  address, the server's API with it, goes past it.
+- Those requests go to the network first. A cache answers only when the network fails or the server answers with an
+  error (5xx), so the site online is as it was. Requests never write to a cache; only a keep does.
+- A keep that fails leaves an older complete cache in place. An older cache also stays when road tiles it held for
+  another project cannot be fetched again.
+- After a new release, the kept build still runs with no network. Online, where the old cache held this presentation's
+  tiles, the page says it is out of date and keeps the new build's files by itself, once per page load. With no network it does not try. A failure of
+  that keep is not shown.
+
 ## A project made in a town
 
 The home page's create form searches the pre-built cities and the server's list of places (`place/gazetteer.rs`). It

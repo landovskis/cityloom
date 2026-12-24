@@ -6,6 +6,7 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::*;
 
 // `account_error` is imported inside `api` below, where only the wasm32 build uses it: a host build would warn about an unused import, and CI builds with `-D warnings`.
+use crate::shared::offline::BrowserOffline;
 #[cfg(target_arch = "wasm32")]
 use crate::shared::photo_plan;
 use crate::shared::ports::{
@@ -276,6 +277,20 @@ impl Downloads for BrowserDownloads {
 struct BrowserNavigator;
 
 impl Navigator for BrowserNavigator {
+    fn leave(&self, href: &str) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let window = leptos::prelude::window();
+            if !window.navigator().on_line()
+                && let Ok(history) = window.history()
+                && history.length().is_ok_and(|entries| entries > 1)
+                && history.back().is_ok()
+            {
+                return;
+            }
+        }
+        self.go(href);
+    }
     fn go(&self, href: &str) {
         #[cfg(target_arch = "wasm32")]
         {
@@ -597,6 +612,16 @@ impl AreaApi for BrowserAreas {
 struct BrowserPage;
 
 impl Page for BrowserPage {
+    fn build(&self) -> String {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let meta = leptos::prelude::document().query_selector("meta[name=cityloom-build]").ok().flatten();
+            meta.and_then(|meta| meta.get_attribute("content")).unwrap_or_default()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        String::new()
+    }
+
     fn path(&self) -> String {
         #[cfg(target_arch = "wasm32")]
         {
@@ -1076,6 +1101,7 @@ pub fn browser_ports() -> Ports {
         share: Rc::new(BrowserShare),
         photos: Rc::new(BrowserPhotos),
         photo_picker: Rc::new(BrowserPicker),
+        offline: Rc::new(BrowserOffline::default()),
         areas: Rc::new(BrowserAreas),
     }
 }
