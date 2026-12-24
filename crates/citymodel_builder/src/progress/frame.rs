@@ -62,7 +62,7 @@ pub fn summary(steps: &[Step], color: bool) -> String {
 }
 
 pub fn blink_on(elapsed: f64) -> bool {
-    (elapsed / BLINK_SECONDS) as u64 % 2 == 0
+    ((elapsed / BLINK_SECONDS) as u64).is_multiple_of(2)
 }
 
 /// 40 columns of coloured blanks: failed, passed, running (grey while it blinks off), then grey.
