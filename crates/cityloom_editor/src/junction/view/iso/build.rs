@@ -113,10 +113,8 @@ pub(super) fn scene(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, units:
                 d.stand("sidewalk", flatten(&p.island), wall, true);
             }
         });
-        if !c.straight {
-            if selected("corner", c.uid) {
-                d.outline(&flatten(&c.wedge), if c.walk { wall } else { 0.0 });
-            }
+        if !c.straight && selected("corner", c.uid) {
+            d.outline(&flatten(&c.wedge), if c.walk { wall } else { 0.0 });
         }
     }
 

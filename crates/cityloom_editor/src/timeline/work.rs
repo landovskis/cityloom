@@ -115,10 +115,10 @@ fn at<'a>(record: &'a Value, path: &[&str]) -> Option<&'a Value> {
 
 fn without(record: &Value, path: &[&str]) -> Value {
     let mut copy = record.clone();
-    if let Some((last, parents)) = path.split_last() {
-        if let Some(object) = parents.iter().try_fold(&mut copy, |value, key| value.get_mut(*key)).and_then(Value::as_object_mut) {
-            object.remove(*last);
-        }
+    if let Some((last, parents)) = path.split_last()
+        && let Some(object) = parents.iter().try_fold(&mut copy, |value, key| value.get_mut(*key)).and_then(Value::as_object_mut)
+    {
+        object.remove(*last);
     }
     copy
 }

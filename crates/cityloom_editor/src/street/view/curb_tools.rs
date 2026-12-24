@@ -136,10 +136,8 @@ pub fn CurbTools(vm: Rc<StreetVm>) -> impl IntoView {
                             aria-disabled=move || chosen().is_none_or(|c| c.0.is_some()).then_some("true")
                             on:click=move |_| {
                                 let t = typed("curb-length");
-                                if commit_add(w, shown_use(), &t) {
-                                    if let Some(id) = strip_to_focus(w) {
-                                        focus_later(id);
-                                    }
+                                if commit_add(w, shown_use(), &t) && let Some(id) = strip_to_focus(w) {
+                                    focus_later(id);
                                 }
                             }
                         >
@@ -151,10 +149,8 @@ pub fn CurbTools(vm: Rc<StreetVm>) -> impl IntoView {
                             aria-disabled=move || chosen_use().is_none().then_some("true")
                             on:click=move |_| {
                                 let side = strip_to_focus(w);
-                                if w.remove_curb() {
-                                    if let Some(id) = side {
-                                        focus_later(id);
-                                    }
+                                if w.remove_curb() && let Some(id) = side {
+                                    focus_later(id);
                                 }
                             }
                         >
