@@ -416,6 +416,75 @@ mod tests {
         assert_eq!(*page.lang.borrow(), "fr-CA");
     }
 
+    /// A browser holding project `p1`, whose record names Testville and whose storage has no area of its own, with the
+    /// roads of a T junction (node 2) whose first arm is street 1, and the page at `path`.
+    fn testville_in_p1(path: &str) -> shared::ports::TestPorts {
+        use cityloom_model::{
+            Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
+        };
+        let node = |id: u32, x_m, y_m, junction| Junction {
+            id: NodeId(id),
+            provenance: Provenance::of_nodes([NodeRef::new(id as i64)]),
+            position: Point::new(x_m, y_m),
+            junction,
+            control: Control::None,
+        };
+        let lane = |way| Lane {
+            tracks: Vec::new(),
+            ways: Vec::new(),
+            kind: LaneKind::Driving,
+            direction: way,
+            width_m: 3.0,
+            buffer_type: None,
+            windows: vec![],
+            shape: vec![],
+        };
+        let road = |id: u32, from: u32, to: u32, a: (f64, f64), b: (f64, f64)| Road {
+            edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
+            provenance: Provenance::of_ways([WayRef::new(id as i64)]),
+            against: Vec::new(),
+            name: format!("Street {id}"),
+            road_type: RoadType::Local,
+            zones: vec![Zone::whole(vec![lane(Direction::Forward), lane(Direction::Backward)])],
+            points: vec![Point::new(a.0, a.1), Point::new(b.0, b.1)],
+        };
+        let network = Network {
+            ways: Vec::new(),
+            left_hand: false,
+            corridors: vec![],
+            junctions: vec![node(1, 0.0, 0.0, false), node(2, 100.0, 0.0, true), node(3, 200.0, 0.0, false), node(4, 100.0, 100.0, false)],
+            roads: vec![road(1, 1, 2, (0.0, 0.0), (100.0, 0.0)), road(2, 2, 3, (100.0, 0.0), (200.0, 0.0)), road(3, 2, 4, (100.0, 0.0), (100.0, 100.0))],
+        };
+        let t = shared::ports::test_ports_full();
+        let projects = project::ProjectStore::new(t.ports.storage.clone());
+        let p = projects.create("Testville").unwrap();
+        assert_eq!(p.id, "p1");
+        let area = shared::area::Area::new("Testville", 1.0, 2.0);
+        assert!(projects.put_raw(project::model::Project { area: area.to_query(), ..p }));
+        let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        assert!(city::store::CityStore::for_area(own, area).keep_network(&network));
+        *t.page.path.borrow_mut() = path.into();
+        t
+    }
+
+    #[test]
+    fn a_street_sheet_opened_in_a_project_has_the_store_of_the_project_s_area() {
+        sync::hub::reset();
+        let t = testville_in_p1("/street.html?street=1&project=p1");
+        let sheet = street::open_street_in(t.ports.clone(), 1).expect("street 1, in p1");
+        assert_eq!(sheet.area().name, "Testville");
+        sync::hub::reset();
+    }
+
+    #[test]
+    fn a_junction_editor_opened_in_a_project_has_the_store_of_the_project_s_area() {
+        sync::hub::reset();
+        let t = testville_in_p1("/intersection.html?junction=2&project=p1");
+        let editor = junction::open_junction_in(t.ports.clone(), 2).expect("junction 2, in p1");
+        assert_eq!(editor.area().name, "Testville");
+        sync::hub::reset();
+    }
+
     #[test]
     fn the_compared_place_is_read_from_the_query_alone() {
         assert_eq!(compared_place("/compare.html?street=7&b=2", "street"), Some(7));

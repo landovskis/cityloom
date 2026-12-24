@@ -43,7 +43,7 @@ thread_local! {
 /// nothing there, and is told only that the data is gone.
 pub fn load_for_page(ports: Ports, done: impl FnOnce(Result<(), Problem>) + 'static) {
     let storage = ports.storage.clone();
-    let store = CityStore::current(storage.clone());
+    let store = CityStore::current(storage.clone(), crate::project::context::area_of(&*storage));
     Loader::new(ports).load(&store, move |mut result| {
         if let Err(Problem { next: Next::UseCurrent(_), said }) = &mut result {
             match storage.project().filter(|id| crate::project::store::find(&*storage, id).is_some()) {

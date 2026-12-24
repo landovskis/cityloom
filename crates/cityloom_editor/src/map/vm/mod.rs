@@ -530,7 +530,7 @@ impl MapVm {
     /// The city of the area chosen, saying what it says in the language of `i18n` (the one the shell
     /// switches). When that area's roads could not be had it is a city of no places, named after the area.
     pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<MapVm> {
-        let store = CityStore::current(ports.storage.clone());
+        let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
         MapVm::over(store, ports, i18n)
     }
 
@@ -3625,7 +3625,7 @@ mod tests {
         let (vm, mapper, navigator, said, storage) = area_vm_all();
         mapper.say(COVERING);
         mapper.take();
-        let (_, mid) = bent_midpoint(&CityStore::current(storage.clone()));
+        let (_, mid) = bent_midpoint(&CityStore::current(storage.clone(), crate::project::context::area_of(&*storage)));
         let a = vm.areas();
         assert!(a.start());
         for p in square(mid, 0.0005) {
@@ -3770,7 +3770,7 @@ mod tests {
     fn an_area_away_from_the_loaded_streets_holds_none_and_a_roadless_city_finds_nothing() {
         let (vm, mapper, _, storage) = area_vm();
         mapper.say(COVERING);
-        let (_, mid) = bent_midpoint(&CityStore::current(storage.clone()));
+        let (_, mid) = bent_midpoint(&CityStore::current(storage.clone(), crate::project::context::area_of(&*storage)));
         let far = RestrictionStore::new(storage.clone()).add("Far", Rule::CarFree, square([mid[0] + 0.05, mid[1]], 0.001)).unwrap();
         vm.areas().reload();
         assert!(vm.area_streets(&far.id).is_empty());
@@ -3791,7 +3791,7 @@ mod tests {
         });
         mapper.say(COVERING);
         mapper.take();
-        let (_, mid) = bent_midpoint(&CityStore::current(storage));
+        let (_, mid) = bent_midpoint(&CityStore::current(storage.clone(), crate::project::context::area_of(&*storage)));
         assert!(vm.areas().start());
         for p in square(mid, 0.0005) {
             assert!(vm.areas().add_at(p));
@@ -3833,7 +3833,7 @@ mod tests {
     #[test]
     fn the_streets_breaking_the_area_rules_are_found_once_for_a_city_view_and_each_counted_once() {
         let (vm, _, _, storage) = car_free_bendville();
-        let (_, mid) = bent_midpoint(&CityStore::current(storage.clone()));
+        let (_, mid) = bent_midpoint(&CityStore::current(storage.clone(), crate::project::context::area_of(&*storage)));
         RestrictionStore::new(storage.clone()).add("Twin", Rule::CarFree, square(mid, 0.001)).unwrap();
         vm.areas().reload();
         assert_eq!(vm.findings().len(), 2, "the street is inside both areas");
@@ -3849,7 +3849,7 @@ mod tests {
     #[test]
     fn the_streets_of_one_area_are_found_without_checking_the_others() {
         let (vm, _, _, storage) = car_free_bendville();
-        let (_, mid) = bent_midpoint(&CityStore::current(storage.clone()));
+        let (_, mid) = bent_midpoint(&CityStore::current(storage.clone(), crate::project::context::area_of(&*storage)));
         let far = RestrictionStore::new(storage.clone()).add("Far", Rule::CarFree, square([mid[0] + 0.05, mid[1]], 0.001)).unwrap();
         vm.areas().reload();
         vm.editors_read.set(0);

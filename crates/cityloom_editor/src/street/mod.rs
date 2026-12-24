@@ -35,6 +35,12 @@ impl Sheet {
         self.0.clone()
     }
 
+    /// The area of the store the page reads and writes (tests).
+    #[cfg(test)]
+    pub(crate) fn area(&self) -> &crate::shared::area::Area {
+        self.1.area()
+    }
+
     /// The view-model behind the page, for the composition root (`lib.rs`), which hands what it reads to the sections
     /// of other slices.
     pub(crate) fn view_model(&self) -> Rc<vm::StreetVm> {
@@ -141,7 +147,7 @@ pub fn open_street_in(ports: Ports, edge: u32) -> Option<Sheet> {
     // The standards the browser chose are in force before the street is read: the checks and the widths a piece may
     // take follow them (none chosen: the built-in standards).
     crate::standards::store::activate(ports.storage.clone());
-    let store = CityStore::current(ports.storage.clone());
+    let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     // No street is numbered 0: the page's script gives 0 for an address with no street.
     let Some(street) = (edge != 0).then(|| store.open().street_editor(edge, store.region())).flatten() else {
         ports.navigator.replace(&link_for("map.html", &*ports.storage));
@@ -162,7 +168,8 @@ pub fn open_street_in(ports: Ports, edge: u32) -> Option<Sheet> {
 /// first, as every `mount_*` must.
 pub fn mount_compare_street(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, edge: u32) -> Option<Rc<dyn crate::shared::compare::CompareHost>> {
     crate::standards::store::activate(ports.storage.clone());
-    let binding = CityBinding { store: CityStore::current(ports.storage.clone()), place: Place::Street(edge) };
+    let binding =
+        CityBinding { store: CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)), place: Place::Street(edge) };
     let vm = vm::compare::StreetCompareVm::new(ports, i18n, binding)?;
     let slot = leptos::prelude::document().get_element_by_id("compare-slot")?;
     let host: Rc<dyn crate::shared::compare::CompareHost> = vm.clone();

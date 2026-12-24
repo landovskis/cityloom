@@ -97,7 +97,6 @@ const ORDER: &[&str] = &[
 /// Each upward use still allowed: the file and the path prefix, component by component, of what it uses.
 const PENDING: &[(&str, &str)] = &[
     ("account/mod.rs", "i18n_browser"),
-    ("city/store.rs", "project::context"),
     ("junction/mod.rs", "city::binding"),
     ("junction/mod.rs", "city::store"),
     ("junction/mod.rs", "i18n_browser"),
@@ -109,6 +108,7 @@ const PENDING: &[(&str, &str)] = &[
     ("place/mod.rs", "project::context"),
     ("place/mod.rs", "project::getting"),
     ("place/mod.rs", "project::store"),
+    ("presentation/mod.rs", "project::context"),
     ("shell/view.rs", "archive::vm"),
     ("shell/vm.rs", "city::store"),
     ("shell/vm.rs", "project::context"),
@@ -193,9 +193,14 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &["shell"], uses: &["project::context::read_only"], why: "The shell says whether the page shows its project read-only." },
     Entry { by: &["shell"], uses: &["sync::SyncVm"], why: "The shell builds the sync's view-model." },
     Entry {
-        by: &["map", "street", "junction", "place", "archive", "city/store.rs"],
+        by: &["map", "street", "junction", "place", "archive"],
         uses: &["project::context"],
-        why: "These ask which project a page is opened in, and the city's store the area that project's record names.",
+        why: "These ask which project a page is opened in, and the area that project's record names, which they give the city's store.",
+    },
+    Entry {
+        by: &["shell/vm.rs", "presentation/mod.rs"],
+        uses: &["project::context::area_of"],
+        why: "Temporary, until a port gives it to them: they open the city's store, which is given the area the project's record names.",
     },
     Entry {
         by: &["account/mod.rs", "shell/view.rs"],
@@ -1126,6 +1131,7 @@ mod tests {
                 ("share/vm.rs", "project::context::open_page"),
                 ("shell/vm.rs", "project::context::open_page"),
                 ("city/binding.rs", "project::context::area_of"),
+                ("city/store.rs", "project::context::area_of"),
                 ("account/vm.rs", "standards::store::activate"),
                 ("shell/vm.rs", "project::copies::keep"),
                 ("account/vm.rs", "sync::SyncVm"),
@@ -1139,7 +1145,7 @@ mod tests {
                 ("junction/model/mod.rs", "street::model::Street"),
                 ("street/view/notes_tray.rs", "shell::tray::Tray"),
                 ("map/vm/report.rs", "street::view::drawing"),
-                ("city/store.rs", "project::context::area_of"),
+                ("presentation/mod.rs", "project::context::area_of"),
                 ("shell/vm.rs", "project::context::read_only"),
                 ("sync/local.rs", "project::store::ProjectStore"),
                 ("account/mod.rs", "project::migrate::move_legacy_work"),

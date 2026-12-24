@@ -75,10 +75,10 @@ impl CityStore {
         }
     }
 
-    /// The store of the area of the storage's project (`current_area`). Until that area's roads are kept (the page
-    /// loads them before it opens the city) its city has no places.
-    pub fn current(storage: Rc<dyn Storage>) -> CityStore {
-        let area = CityStore::current_area(&*storage);
+    /// The store of the area of the storage's project (`current_area`, which says what `project_area` is). Until that
+    /// area's roads are kept (the page loads them before it opens the city) its city has no places.
+    pub fn current(storage: Rc<dyn Storage>, project_area: Option<Area>) -> CityStore {
+        let area = CityStore::current_area(&*storage, project_area);
         CityStore::for_area(storage, area)
     }
 
@@ -87,12 +87,12 @@ impl CityStore {
         self.storage.project()
     }
 
-    /// The area `current` would open, whether or not its roads are kept yet: the one the project's record names
-    /// (`project::context::area_of`), fixed when the project was made; where there is no such record (the root
-    /// storage, a project not listed, a placeholder, an area that cannot be read), the one kept under `AREA_KEY`, and
-    /// the default one when none was or what was kept is not an area.
-    pub fn current_area(storage: &dyn Storage) -> Area {
-        crate::project::context::area_of(storage).or_else(|| storage.recall(AREA_KEY).and_then(|v| Area::from_query(&v))).unwrap_or_else(default_area)
+    /// The area `current` would open, whether or not its roads are kept yet: `project_area`, the one the record of
+    /// `storage`'s project names (`project::context::area_of`, which the caller asks), fixed when the project was made;
+    /// where there is no such record (the root storage, a project not listed, a placeholder, an area that cannot be
+    /// read), the one kept under `AREA_KEY`, and the default one when none was or what was kept is not an area.
+    pub fn current_area(storage: &dyn Storage, project_area: Option<Area>) -> Area {
+        project_area.or_else(|| storage.recall(AREA_KEY).and_then(|v| Area::from_query(&v))).unwrap_or_else(default_area)
     }
 
     /// Makes `area` the one every page opens. Says whether that was kept.
@@ -1513,55 +1513,65 @@ mod tests {
         // The record names Mile End and the project's own area key was never written: Mile End, not the default.
         let (root, scoped) = listed(&mile_end().to_query(), false);
         assert_eq!(scoped.recall(AREA_KEY), None);
-        assert_eq!(CityStore::current_area(&*scoped), mile_end());
-        assert_eq!(CityStore::current(scoped.clone()).area(), &mile_end());
+        assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), mile_end());
+        assert_eq!(CityStore::current(scoped.clone(), crate::project::context::area_of(&*scoped)).area(), &mile_end());
         // the record wins over an area key that says something else
         assert!(scoped.remember(AREA_KEY, &Area::new("Elsewhere", 45.4, -73.7).to_query()));
-        assert_eq!(CityStore::current_area(&*scoped), mile_end());
+        assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), mile_end());
         // the root storage belongs to no project: it reads its own key, as before
         let root: Rc<dyn Storage> = root;
-        assert_eq!(CityStore::current_area(&*root), default_area());
+        assert_eq!(CityStore::current_area(&*root, crate::project::context::area_of(&*root)), default_area());
     }
 
     #[test]
     fn a_project_whose_record_is_a_placeholder_unreadable_or_gone_opens_its_area_key_else_the_default() {
         for (area, placeholder) in [(mile_end().to_query(), true), ("area=nonsense".to_string(), false)] {
             let (_, scoped) = listed(&area, placeholder);
-            assert_eq!(CityStore::current_area(&*scoped), default_area(), "{area} {placeholder}");
+            assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), default_area(), "{area} {placeholder}");
             let kept = Area::new("Verdun", 45.45, -73.57);
             assert!(scoped.remember(AREA_KEY, &kept.to_query()));
-            assert_eq!(CityStore::current_area(&*scoped), kept, "{area} {placeholder}");
+            assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), kept, "{area} {placeholder}");
         }
         // a project that is not listed (deleted since)
         let (_, _, root) = test_ports();
         let scoped: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(root, "gone"));
-        assert_eq!(CityStore::current_area(&*scoped), default_area());
+        assert_eq!(CityStore::current_area(&*scoped, crate::project::context::area_of(&*scoped)), default_area());
     }
 
     #[test]
     fn pages_open_the_area_that_was_chosen_and_the_default_before_one_is() {
         let (ports, _, storage) = test_ports();
-        assert_eq!(CityStore::current_area(&*storage), default_area());
+        assert_eq!(CityStore::current_area(&*storage, crate::project::context::area_of(&*storage)), default_area());
         let chosen = Area::new("Testville", 1.0, 2.0);
         assert!(CityStore::choose(&*storage, &chosen));
-        assert_eq!(CityStore::current_area(&*storage), chosen);
+        assert_eq!(CityStore::current_area(&*storage, crate::project::context::area_of(&*storage)), chosen);
         // its roads are not kept yet: the pages have its city, with no places in it
-        let store = CityStore::current(ports.storage.clone());
+        let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
         assert_eq!(store.area(), &chosen);
         assert!(!store.has_network());
         assert_eq!(store.open().view(0).places, 0);
         fresh(&store, &tiny_network());
-        assert_eq!(CityStore::current(ports.storage.clone()).open().view(0).name, "Testville");
+        assert_eq!(CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)).open().view(0).name, "Testville");
         storage.remember(AREA_KEY, "area=nonsense");
-        assert_eq!(CityStore::current_area(&*storage), default_area());
+        assert_eq!(CityStore::current_area(&*storage, crate::project::context::area_of(&*storage)), default_area());
     }
 
     #[test]
     fn what_an_older_visit_kept_as_the_sample_city_is_the_default_area_now() {
         let (ports, _, storage) = test_ports();
         storage.remember(AREA_KEY, "sample");
-        assert_eq!(CityStore::current_area(&*storage), default_area());
-        assert_eq!(CityStore::current(ports.storage).area(), &default_area());
+        assert_eq!(CityStore::current_area(&*storage, crate::project::context::area_of(&*storage)), default_area());
+        assert_eq!(CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)).area(), &default_area());
+    }
+
+    #[test]
+    fn the_area_given_for_the_project_wins_over_the_kept_one_and_none_kept_is_the_default() {
+        let (_, _, storage) = test_ports();
+        assert!(CityStore::choose(&*storage, &Area::new("Elsewhere", 45.4, -73.7)));
+        let area = Area::new("Testville", 1.0, 2.0);
+        assert_eq!(CityStore::current_area(&*storage, Some(area.clone())), area);
+        let (_, _, empty) = test_ports();
+        assert_eq!(CityStore::current_area(&*empty, None), default_area());
     }
 
     #[test]

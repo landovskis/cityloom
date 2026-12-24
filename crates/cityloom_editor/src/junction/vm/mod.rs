@@ -82,6 +82,12 @@ enum PatternNote {
 }
 
 impl JunctionVm {
+    /// The area of the store the junction is written back to (tests).
+    #[cfg(test)]
+    pub(crate) fn area(&self) -> crate::shared::area::Area {
+        self.binding.as_ref().expect("a junction of the city").store.area().clone()
+    }
+
     /// A junction to edit, saying what it says in the language of `i18n`. Bound to a place in the
     /// city, what is made is written back to it; otherwise it is a sandbox.
     pub fn new(ports: Ports, i18n: Rc<I18n>, junction: Junction, binding: Option<CityBinding>) -> Rc<JunctionVm> {

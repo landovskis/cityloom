@@ -25,7 +25,7 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 /// The panel draws nothing until its level is shown (`PanelVm::shown`). The page's entry point (`lib.rs`) puts it
 /// together.
 pub fn mount_panel(ports: Ports, i18n: Rc<I18n>) -> Rc<vm::PanelVm> {
-    let store = CityStore::current(ports.storage.clone());
+    let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let panel = vm::PanelVm::new(ports, i18n, Rc::new(move || store.has_network().then(|| store.open())));
     let slot_id = "presentation-slot";
     let slot = leptos::prelude::document().get_element_by_id(slot_id).unwrap_or_else(|| panic!("the page has no #{slot_id}"));

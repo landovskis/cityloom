@@ -85,7 +85,7 @@ pub fn mount_map(canvas: crate::shared::platform::MapCanvas) -> Option<MapPage> 
     // One instance for the page: the shell switches it and the map's words follow.
     let i18n = crate::i18n_browser(&ports);
     // The roads around the place, as kept with its roads, fetched only when they are not; drawn as context.
-    let store = crate::city::store::CityStore::current(ports.storage.clone());
+    let store = crate::city::store::CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let context = Loader::new(ports.clone());
     let vm = vm::MapVm::new(ports, i18n.clone());
     // What `prepare_city` found, said then and shown here where the map has no roads to draw.

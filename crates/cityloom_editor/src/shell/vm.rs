@@ -236,7 +236,7 @@ impl ShellVm {
         }
         let Some(project) = self.target.project() else { return };
         let storage: Rc<dyn crate::shared::ports::Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(self.ports.storage.clone(), &project));
-        if crate::city::store::CityStore::current(storage).discard_stale() > 0 {
+        if crate::city::store::CityStore::current(storage.clone(), crate::project::context::area_of(&*storage)).discard_stale() > 0 {
             self.edits_cleared.set(true);
             self.ports.announcer.say(&self.say("shell-edits-cleared"));
         }

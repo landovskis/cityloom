@@ -2904,7 +2904,10 @@ mod dated_area {
         assert!(store.put_raw(pulled));
         assert_eq!(store.get("p7").unwrap().area, DATED);
         let page = crate::shared::scoped::ScopedStorage::new(root, "p7");
-        assert_eq!(crate::city::store::CityStore::current_area(&page), Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23"));
+        assert_eq!(
+            crate::city::store::CityStore::current_area(&page, crate::project::context::area_of(&page)),
+            Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23")
+        );
     }
 
     #[test]

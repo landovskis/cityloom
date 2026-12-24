@@ -588,7 +588,7 @@ mod tests {
         assert_eq!(h.t.storage.recall(GETTING_KEY), None);
 
         let ports = crate::shared::scoped::in_project(h.t.ports.clone(), "p2");
-        assert_eq!(CityStore::current_area(&*ports.storage).key(), "45.4586,-73.5719");
+        assert_eq!(CityStore::current_area(&*ports.storage, crate::project::context::area_of(&*ports.storage)).key(), "45.4586,-73.5719");
         crate::place::load_for_page(ports, |_| ());
         assert_eq!(h.fetcher.asked(), [("data/metro/index.json".to_string(), None)]);
         assert!(h.t.areas.calls().is_empty());

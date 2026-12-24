@@ -27,6 +27,14 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 #[wasm_bindgen]
 pub struct Editor(Rc<vm::JunctionVm>, RwSignal<String>);
 
+impl Editor {
+    /// The area of the store the page reads and writes (tests).
+    #[cfg(test)]
+    pub(crate) fn area(&self) -> crate::shared::area::Area {
+        self.0.area()
+    }
+}
+
 #[wasm_bindgen]
 impl Editor {
     /// Binds the shell every page shares (settings menu, sidebars, notes tabs)
@@ -101,7 +109,7 @@ pub fn enter_junction(node: u32) -> bool {
 pub fn enter_junction_in(ports: Ports, node: u32) -> bool {
     let Some(ports) = crate::project::context::enter(ports) else { return false };
     // No junction is numbered 0: the page's script gives 0 for an address with no junction.
-    let here = node != 0 && CityStore::current(ports.storage.clone()).open().junction_name(node).is_some();
+    let here = node != 0 && CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)).open().junction_name(node).is_some();
     if !here {
         ports.navigator.replace(&link_for("map.html", &*ports.storage));
     }
@@ -119,7 +127,7 @@ pub fn mount_bare_shell(node: u32) {
     let project = ports.storage.project();
     let map = link_for("map.html", &*ports.storage);
     let i18n = page_i18n(&ports);
-    let name = CityStore::current(ports.storage.clone()).open().junction_name(node);
+    let name = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)).open().junction_name(node);
     let doc = leptos::prelude::document();
     let find = |selector: &str| doc.query_selector(selector).ok().flatten();
     // Nothing here can be drawn or changed: the drawing and its tools make way for the message. The page mounts no
@@ -156,7 +164,7 @@ pub fn open_junction_in(ports: Ports, node: u32) -> Option<Editor> {
     let ports = crate::project::context::open_page(ports)?;
     // The standards profile the street page uses, in force before any junction is read, so both pages agree.
     crate::standards::store::activate(ports.storage.clone());
-    let store = CityStore::current(ports.storage.clone());
+    let store = CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage));
     let junction = store.open().junction_editor(node, store.region())?;
     let place = Place::Junction(node);
     let i18n = page_i18n(&ports);
@@ -175,7 +183,8 @@ pub fn open_junction_in(ports: Ports, node: u32) -> Option<Editor> {
 /// under the figures the project's other pages use.
 pub fn mount_compare_junction(ports: Ports, i18n: Rc<crate::shared::i18n::I18n>, node: u32) -> Option<Rc<dyn crate::shared::compare::CompareHost>> {
     crate::standards::store::activate(ports.storage.clone());
-    let binding = CityBinding { store: CityStore::current(ports.storage.clone()), place: Place::Junction(node) };
+    let binding =
+        CityBinding { store: CityStore::current(ports.storage.clone(), crate::project::context::area_of(&*ports.storage)), place: Place::Junction(node) };
     let vm = vm::compare::JunctionCompareVm::new(ports, i18n, binding)?;
     let slot = leptos::prelude::document().get_element_by_id("compare-slot")?;
     let host: Rc<dyn crate::shared::compare::CompareHost> = vm.clone();

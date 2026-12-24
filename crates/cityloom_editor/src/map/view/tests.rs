@@ -158,7 +158,7 @@ fn the_map_opens_the_area_of_its_project_and_offers_no_way_to_change_it() {
     *page.path.borrow_mut() = format!("/map.html?project={}", p.id);
     let before: Vec<(String, Option<String>)> = storage.keys().into_iter().map(|k| (k.clone(), storage.recall(&k))).collect();
     let ports = crate::project::context::peek(ports).expect("the page's project");
-    assert_eq!(CityStore::current_area(&*ports.storage), area);
+    assert_eq!(CityStore::current_area(&*ports.storage, crate::project::context::area_of(&*ports.storage)), area);
     let vm = MapVm::new(ports, crate::i18n_for(Locale::En));
     assert_eq!(vm.title(), area.name);
     let h = map_html(|| view! { <map_ui::TitleBlock vm=vm.clone()/><map_ui::SearchBox vm=vm.clone()/><map_ui::MapTools vm=vm.clone()/> });
@@ -928,7 +928,7 @@ fn a_city_whose_roads_arrive_after_the_page_was_made_is_drawn_and_fitted_on_reop
             points: vec![Point::new(0.0, 0.0), Point::new(100.0, 0.0)],
         }],
     };
-    assert!(CityStore::current(storage.clone()).keep_network_from(&network, None));
+    assert!(CityStore::current(storage.clone(), crate::project::context::area_of(&*storage)).keep_network_from(&network, None));
     vm.zoom_in();
     vm.reopen();
     assert_eq!(vm.view().edges.len(), 1);
