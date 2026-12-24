@@ -44,6 +44,13 @@ filegroup(
     visibility = ["//crates/cityloom_editor:__pkg__"],
 )
 
+# The list of places the server is tested with, which the editor's tests hold its own side to.
+filegroup(
+    name = "places_list",
+    srcs = ["tests/data/places/places.json"],
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
+
 cityloom_binary(
     name = "cityloom_server",
     crate_features = ["test-provider"],

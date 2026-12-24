@@ -27,6 +27,7 @@ cityloom_unit_test(
     compile_data = [
         "//:web_pages",
         "//crates/cityloom_server:accept_rules",
+        "//crates/cityloom_server:places_list",
     ],
     # The guards walk src/ as it is, and some tests list web/ or read cities/: all found through CARGO_MANIFEST_DIR.
     data = glob(["src/**"]) + [
