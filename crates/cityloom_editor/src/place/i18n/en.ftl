@@ -17,7 +17,7 @@ place-area-unavailable = The streets cannot be fetched right now. Try again late
 place-area-offline = CityLoom could not be reached. Check your connection and try again.
 # While they are got (src/place/view.rs).
 place-roads-loading = Loading the streets…
-# The name of a metropolitan area of the catalogue (src/place/area.rs), as the list of projects shows it.
+# The name of a metropolitan area of the catalogue (src/shared/area.rs), as the list of projects shows it.
 place-metro-montreal = Montréal
 place-metro-toronto = Toronto
 place-metro-vancouver = Vancouver

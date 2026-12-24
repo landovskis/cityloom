@@ -11,7 +11,7 @@ use crate::city::edits::{self, DAMAGED_KEY, Document, Draft, EDITS_KEY, Edits, J
 use crate::city::model::{City, Layout};
 use crate::city::scenario::{Refusal, Scenarios};
 use crate::junction::model::State;
-use crate::place::area::{Area, default_area};
+use crate::shared::area::{Area, default_area};
 use crate::shared::claims::Choice;
 use crate::shared::ports::Storage;
 use crate::street::model::Street;

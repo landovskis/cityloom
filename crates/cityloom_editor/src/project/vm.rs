@@ -7,7 +7,6 @@ use std::rc::{Rc, Weak};
 use cityloom_ui::ComboOption;
 use leptos::prelude::*;
 
-use crate::place::area::{Area, Metro, default_metro, metro_of};
 use crate::place::gazetteer::{Found, Gazetteer, PLACES_URL};
 use crate::project::getting::Getter;
 pub use crate::project::getting::{Next, Streets};
@@ -15,6 +14,7 @@ use crate::project::migrate::move_legacy_work;
 use crate::project::model::{Ending, NoLinks, Project, ProjectLinks, clean_name};
 use crate::project::store::{ProjectStore, last_changed};
 use crate::project::text::{changed_text, place_detail, refused_key};
+use crate::shared::area::{Area, Metro, default_metro, metro_of};
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Ports;
 use crate::shared::project_id::{FIRST, link};

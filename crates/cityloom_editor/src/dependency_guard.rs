@@ -97,8 +97,6 @@ const ORDER: &[&str] = &[
 /// Each upward use still allowed: the file and the path prefix, component by component, of what it uses.
 const PENDING: &[(&str, &str)] = &[
     ("account/mod.rs", "i18n_browser"),
-    ("city/projection.rs", "place::Bounds"),
-    ("city/store.rs", "place::area"),
     ("city/store.rs", "project::context"),
     ("junction/mod.rs", "city::binding"),
     ("junction/mod.rs", "city::store"),
@@ -131,7 +129,6 @@ const PENDING: &[(&str, &str)] = &[
     ("street/vm/watch.rs", "restriction::model"),
     ("sync/local.rs", "city::edits"),
     ("sync/local.rs", "city::store"),
-    ("sync/local.rs", "place::area"),
     ("sync/local.rs", "presentation::store"),
     ("sync/local.rs", "project::migrate"),
     ("sync/local.rs", "project::model"),
@@ -176,7 +173,6 @@ const ALLOWED: &[Entry] = &[
         why: "Any slice may use the city's documents, their binding to a page, the projection and the edits.",
     },
     Entry { by: &[ANY], uses: &["restriction::store"], why: "Any slice may use the kept restrictions." },
-    Entry { by: &[ANY], uses: &["place::area", "place::Bounds"], why: "Any slice may use a place's area and Bounds, the box Area::bounds gives." },
     Entry { by: &[ANY], uses: &["sync::hub"], why: "A slice reaches the sync only through its hub and its model." },
     Entry {
         by: &["street", "junction", "map"],

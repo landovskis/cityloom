@@ -14,12 +14,12 @@ use serde_json::{Value, json};
 
 use crate::city::edits::{self, Document, Draft, EDITS_KEY, JUNCTIONS, STREETS};
 use crate::city::store::AREA_KEY;
-use crate::place::area::Area;
 use crate::presentation::store::{PresentationStore, RECORD};
 use crate::project::migrate::{area_moved, legacy_kept, legacy_waiting};
 use crate::project::model::Project;
 use crate::project::store::{self as projects, ProjectStore};
 use crate::restriction::store::RestrictionStore;
+use crate::shared::area::Area;
 use crate::shared::ports::Storage;
 use crate::shared::project_id::{FIRST, split_key, valid, wire_key};
 use crate::shared::scoped::ScopedStorage;
@@ -560,7 +560,7 @@ mod tests {
     }
 
     fn project_body(name: &str) -> Value {
-        json!({"id": "ignored", "name": name, "area": crate::place::area::default_area().to_query(), "created_at": "2027-01-15T08:00:00.000Z"})
+        json!({"id": "ignored", "name": name, "area": crate::shared::area::default_area().to_query(), "created_at": "2027-01-15T08:00:00.000Z"})
     }
 
     fn list_ids(s: &Rc<dyn Storage>) -> Vec<String> {
@@ -622,7 +622,8 @@ mod tests {
         let (s, _) = storage();
         let mut draft = Draft::new();
         assert!(draft.put_raw(STREETS, "w1", json!({"mine": "shared"})));
-        let copy = crate::project::copies::keep(&s, "tok", "Shared", &crate::place::area::default_area().to_query(), &[(EDITS_KEY, &draft.to_json())]).unwrap();
+        let copy =
+            crate::project::copies::keep(&s, "tok", "Shared", &crate::shared::area::default_area().to_query(), &[(EDITS_KEY, &draft.to_json())]).unwrap();
         assert!(crate::project::context::find(&*s, &copy).is_some(), "the pages find it");
         assert!(ProjectStore::new(s.clone()).get(&copy).is_none(), "the person's list does not");
         assert!(!projects(&s).contains(&copy));
@@ -698,7 +699,7 @@ mod tests {
         assert!(write(&s, &Id::new(Kind::Street, "p9:w1"), &stamped(json!({"x": 1}))));
         let placeholder = ProjectStore::new(s.clone()).get("p9").expect("its places are reachable");
         assert_eq!(placeholder.name, PLACEHOLDER_NAME);
-        assert_eq!(placeholder.area, crate::place::area::default_area().to_query());
+        assert_eq!(placeholder.area, crate::shared::area::default_area().to_query());
         assert_eq!(placeholder.created_at, crate::sync::model::stamp(1_800_000_000_000));
         assert!(placeholder.placeholder);
         assert!(write(&s, &Id::new(Kind::Street, "p9:w2"), &stamped(json!({"x": 2}))));
@@ -710,7 +711,7 @@ mod tests {
         assert!(write(
             &s,
             &Id::new(Kind::Project, "p9"),
-            &json!({"name": "Verdun", "area": crate::place::area::default_area().to_query(), "created_at": "2027-01-15T08:00:00.000Z", "placeholder": true})
+            &json!({"name": "Verdun", "area": crate::shared::area::default_area().to_query(), "created_at": "2027-01-15T08:00:00.000Z", "placeholder": true})
         ));
         let list = ProjectStore::new(s.clone()).list();
         assert_eq!(list.iter().map(|p| (p.id.as_str(), p.name.as_str(), p.placeholder)).collect::<Vec<_>>(), [("p9", "Verdun", false)]);
@@ -764,7 +765,7 @@ mod tests {
         let street = Id::new(Kind::Street, "w1");
         let area = Id::new(Kind::Area, AREA_RECORD);
         // nothing kept under the old edits or rules: no move is waiting, nothing is held, not even an area left behind
-        memory.remember("cityloom-area", &crate::place::area::default_area().to_query());
+        memory.remember("cityloom-area", &crate::shared::area::default_area().to_query());
         assert!(legacy_hold(&s).is_none());
         let mut draft = Draft::new();
         assert!(draft.put_raw(STREETS, "w1", stamped(json!({"x": 1}))));
@@ -775,7 +776,7 @@ mod tests {
         assert!(!hold.holds(&Id::new(Kind::Street, "p1:w1")), "another project's");
         assert!(hold.holds(&area), "a Montreal area the move would take");
         // an area the move would leave behind is not held
-        memory.remember("cityloom-area", &crate::place::area::Area::new("Berlin", 52.5, 13.4).to_query());
+        memory.remember("cityloom-area", &crate::shared::area::Area::new("Berlin", 52.5, 13.4).to_query());
         assert!(!legacy_hold(&s).unwrap().holds(&area));
         // once `first` holds it, it is sent from there
         assert!(write(&s, &street, &stamped(json!({"x": 2}))));

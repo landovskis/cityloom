@@ -2123,11 +2123,11 @@ impl crate::shell::Target for MapVm {
 mod tests {
     use super::*;
     use crate::map::vm::camera::Insets;
-    use crate::place::area::Area;
     use crate::restriction::draw::Draw;
     use crate::restriction::fixtures::{bent_midpoint, square};
     use crate::restriction::model::Conflict;
     use crate::restriction::store::RestrictionStore;
+    use crate::shared::area::Area;
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{FakeMapper, MapCall, MapEvent, MemoryStorage, Ports, RecordingAnnouncer, RecordingNavigator, Storage, test_ports};
     use crate::shared::said::say_now;
@@ -3017,7 +3017,7 @@ mod tests {
         let owner = Owner::new();
         owner.set();
         assert_eq!(vm.canvas_state(), CanvasState::Unavailable(NO_ROADS));
-        assert_eq!(vm.title(), crate::place::area::default_area().name, "the area that could not be loaded");
+        assert_eq!(vm.title(), crate::shared::area::default_area().name, "the area that could not be loaded");
         assert!(vm.junction_rows().is_empty() && vm.street_rows().is_empty());
         assert_eq!((vm.places(), vm.changes()), (0, 0));
         assert_eq!(vm.counts(), "0 junctions, 0 streets");
@@ -3082,7 +3082,7 @@ mod tests {
         nudge_street(&storage, 1, -100); // under the keys of no area
         vm.reload();
         assert_eq!((vm.places(), vm.changes()), (0, 0));
-        assert_eq!(vm.title(), crate::place::area::default_area().name);
+        assert_eq!(vm.title(), crate::shared::area::default_area().name);
     }
 
     #[test]

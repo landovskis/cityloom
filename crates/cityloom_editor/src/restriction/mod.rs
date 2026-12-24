@@ -23,8 +23,8 @@ pub(crate) mod fixtures {
 
     use crate::city::projection::{self, Projection};
     use crate::city::store::CityStore;
-    use crate::place::area::Area;
     use crate::restriction::model::{LonLat, midpoint};
+    use crate::shared::area::Area;
     use crate::shared::ports::Storage;
 
     /// One street of two driving lanes that bends: east for 80 m, then north-east to 100 m east and 50 m north.

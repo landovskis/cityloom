@@ -312,7 +312,7 @@ pub fn mount_share() -> Option<SharePage> {
     let record = project.as_deref().and_then(|id| project::context::find(&*ports.storage, id));
     let context = share::vm::Context {
         project_name: record.as_ref().map(|p| p.name.clone()).unwrap_or_default(),
-        project_area: record.map(|p| p.area).unwrap_or_else(|| place::area::default_area().to_query()),
+        project_area: record.map(|p| p.area).unwrap_or_else(|| shared::area::default_area().to_query()),
         app_version: env!("CARGO_PKG_VERSION").to_string(),
     };
     share::mount_share(ports, i18n.clone(), context);

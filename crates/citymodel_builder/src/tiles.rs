@@ -32,7 +32,7 @@ const SUFFIX: &str = ".json";
 /// The tiles osmium cut before the importer made them; removed with the old tiles.
 const OLD_SUFFIX: &str = ".osm.pbf";
 
-/// How far an area reaches from its centre (the editor's `place::area::HALF_M`), which a margin must be wide enough for.
+/// How far an area reaches from its centre (the editor's `shared::area::HALF_M`), which a margin must be wide enough for.
 pub const AREA_REACH_M: f64 = 400.0;
 
 /// A city's grid, as its config file gives it: the south-west corner of tile 0_0, the size of a tile's core (degrees)

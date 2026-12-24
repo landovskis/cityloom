@@ -59,7 +59,7 @@ It also imports them and cuts the network into tiles, and packs the tiles into o
 
 ### Add a city
 
-A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it; `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of `crates/cityloom_editor/src/place/area.rs`, with its name in both languages, and `.github/workflows/postsubmit.yml` caches and prepares its tiles. Its keys:
+A city is one file, `cities/<id>.toml`, checked in. `just prepare <id>` reads it; `cities/toronto.toml` is an example. The app offers the city once it is also in the catalogue of `crates/cityloom_editor/src/shared/area.rs`, with its name in both languages, and `.github/workflows/postsubmit.yml` caches and prepares its tiles. Its keys:
 
 - `id`: the file's name, which is also the archive's area name: 1 to 64 lower-case letters, digits and hyphens.
 - `extract_url`: the `http://` or `https://` address of the city's OpenStreetMap extract. Its last part, a plain file name ending in `.osm.pbf`, is the extract's name in `data/`. Two cities share an extract only by giving the same address.

@@ -12,11 +12,11 @@ use std::rc::{Rc, Weak};
 use leptos::prelude::*;
 
 use crate::city::store::CityStore;
-use crate::place::area::Area;
 pub use crate::place::loader::Next;
 use crate::place::loader::{self, Loader, Problem};
 use crate::project::model::{Project, Refused};
 use crate::project::store::{self, ProjectStore};
+use crate::shared::area::Area;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{Ports, Storage};
 use crate::shared::said::{Said, say, say_now};

@@ -2,6 +2,7 @@
 //! reaches the browser through (and the browser's side of them), the reactive
 //! core a view-model is built on, and the helpers a view binds with.
 
+pub mod area;
 pub mod atlas;
 pub mod bind;
 pub mod catalogue;

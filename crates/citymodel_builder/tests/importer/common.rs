@@ -11,7 +11,7 @@ use cityloom_editor::city::model::CityView;
 use cityloom_editor::city::projection::Projection;
 use cityloom_editor::city::store::CityStore;
 use cityloom_editor::junction::model::RING_STEP_MM;
-use cityloom_editor::place::area::Area;
+use cityloom_editor::shared::area::Area;
 use cityloom_editor::shared::ports::{MemoryStorage, Storage};
 use citymodel_builder::importer::Network;
 
