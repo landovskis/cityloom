@@ -19,6 +19,7 @@ share-delete = Delete link
 # The question asked before a link is deleted, naming it by its expiry day (share-date).
 share-delete-confirm = { $state ->
     [expired] Delete the share link that expired on { $date }? It already no longer opens the design; it will be removed from this list. This cannot be undone.
+    [presents] Delete the share link that works until { $date }, and its presentation link? Anyone who has either will no longer be able to open the design or its presentation. This cannot be undone.
    *[live] Delete the share link that works until { $date }? Anyone who has it will no longer be able to open the design. This cannot be undone.
 }
 share-delete-yes = Delete the link
@@ -76,6 +77,7 @@ share-open-photos-lost = { $count ->
    *[other] The shared design is open, but this browser could not keep { $count } of its photos.
 }
 share-open-continue = Open the shared design
+share-open-continue-presentation = Open the presentation
 # Why a link could not be opened, where making or deleting a link says it otherwise: nothing was kept.
 share-open-error-network = The server could not be reached. Check your connection and try again. Nothing was kept on this device.
 share-open-error-unavailable = The server that keeps shared designs cannot answer now. Try again later. Nothing was kept on this device.

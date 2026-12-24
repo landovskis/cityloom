@@ -19,8 +19,8 @@ shows; choose **Create a share link**.
 - The link is shown in a field you can select, with **Copy link** and the day it stops working. The links you made are
   listed there again on the same device, newest first.
 - When the project has a presentation, the link comes with a second one, **Presentation link**, with **Copy presentation
-  link**. It opens the same shared copy straight into the presentation. A link made before the project had a presentation
-  has none: make a new link.
+  link**. It opens the same shared copy straight into the presentation. A link made before the project had a presentation,
+  or by a version of CityLoom before this one, has none: make a new link.
 - **Delete link** deletes the shared copy from the server before it expires. Anyone who opens the link afterwards, or
   its presentation link, is told the person who shared it deleted it.
 - An account holds at most 50 links that still work, makes at most 100 links in any 24 hours (deleted ones count
@@ -43,7 +43,9 @@ A presentation link looks like `https://…/share.html?present=1#<token>`. It op
 presentation, in the presentation's language whatever the browser's, ready to be shown from a computer that is not the
 presenter's. While the link is fetched, and if it cannot be opened, the page speaks the browser's language. **Make ready
 to run offline** on that first step keeps in the browser what the presentation needs, so that it runs without a
-connection. **Leave** goes to the shared design's map. If the shared copy holds no presentation, the link opens the map.
+connection. The link itself needs one: before going offline, leave the presentation open, or bookmark the page it opened
+(`present.html?project=…`), which opens again without a connection in the same browser. **Leave** goes to the shared
+design's map; without a connection, it returns to the first step. If the shared copy holds no presentation, the link opens the map.
 
 To change a shared design, choose **Edit a copy** in the notice under the top bar. It needs no account: the
 design becomes a new project of your own, with the same name, area, edits, area rules, presentation and the photos the link carried, listed on the home page and

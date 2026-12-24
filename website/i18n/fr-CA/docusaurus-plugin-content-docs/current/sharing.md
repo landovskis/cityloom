@@ -21,7 +21,7 @@ Sur la page d’accueil, choisissez **Partager** dans la rangée d’un projet. 
   fonctionner. Les liens que vous avez créés y sont de nouveau listés sur le même appareil, du plus récent au plus ancien.
 - Quand le projet a une présentation, le lien est accompagné d’un second, **Lien vers la présentation**, avec **Copier le
   lien vers la présentation**. Il ouvre la même copie partagée directement sur la présentation. Un lien créé avant que le
-  projet ait une présentation n’en a pas : créez un nouveau lien.
+  projet ait une présentation, ou par une version de CityLoom antérieure à celle-ci, n’en a pas : créez un nouveau lien.
 - **Supprimer le lien** supprime la copie partagée du serveur avant son expiration. Quiconque ouvre ensuite le lien, ou
   son lien vers la présentation, apprend que la personne qui l’a partagé l’a supprimé.
 - Un compte peut avoir au plus 50 liens qui fonctionnent encore et créer au plus 100 liens en 24 heures (les liens
@@ -47,8 +47,10 @@ Un lien vers la présentation ressemble à `https://…/share.html?present=1#<je
 étape de sa présentation, dans la langue de la présentation quelle que soit celle du navigateur, prête à être montrée
 depuis un ordinateur qui n’est pas celui de la personne qui présente. Pendant que le lien est récupéré, et s’il ne peut
 pas être ouvert, la page parle la langue du navigateur. À cette première étape, **Préparer pour l’utilisation hors
-ligne** conserve dans le navigateur ce dont la présentation a besoin pour fonctionner sans connexion. **Quitter** mène à
-la carte de l’aménagement partagé. Si la copie partagée ne contient aucune présentation, le lien ouvre la carte.
+ligne** conserve dans le navigateur ce dont la présentation a besoin pour fonctionner sans connexion. Le lien
+lui-même en demande une : avant de vous déconnecter, laissez la présentation ouverte, ou ajoutez aux favoris la page qu’il
+a ouverte (`present.html?project=…`), qui s’ouvre de nouveau sans connexion dans le même navigateur. **Quitter** mène à
+la carte de l’aménagement partagé; sans connexion, ce bouton ramène à la première étape. Si la copie partagée ne contient aucune présentation, le lien ouvre la carte.
 
 Pour modifier un aménagement partagé, choisissez **Modifier une copie** dans l’avis sous la barre du haut. Aucun compte n’est nécessaire : l’aménagement devient un nouveau projet à vous, avec le même nom, la même
 zone, les mêmes modifications, les mêmes règles de zone, la même présentation et les photos que le lien a transmises, affiché sur la page d’accueil et synchronisé avec votre

@@ -1078,6 +1078,7 @@ fn the_presentation_link_keeps_the_token_in_the_fragment() {
     let link = model::presentation_link("https://cityloom.example", TOKEN);
     assert_eq!(link, format!("https://cityloom.example/share.html?present=1#{TOKEN}"));
     assert!(model::opens_a_link(TOKEN, "?present=1") && model::opens_a_link("short", "?present=1"), "it is a share link as any other");
+    assert!(model::opens_a_link("", "?present=1") && !model::opens_a_link("", "?project=p1&present=1"), "cut before its token, it is said not whole");
     assert!(model::opens_presentation("?present=1") && model::opens_presentation("a=b&present=1"));
     for other in ["", "?", "?present=0", "?present", "?represent=1", "?present=10", "?project=p1"] {
         assert!(!model::opens_presentation(other), "{other}");
@@ -1103,12 +1104,27 @@ fn a_presentation_link_whose_photos_were_lost_leads_on_to_the_presentation() {
     let vm = opened(&t, TOKEN, pictured_share(&five(10)).text);
     assert!(t.navigator.take_replaced().is_empty(), "the page stays to say it");
     assert_eq!(vm.copy_href().as_deref(), Some("present.html?project=s1&view=1"));
+    assert_eq!(vm.word(vm.copy_label()), "Open the presentation");
 }
 
 /// Makes a link of the project `vm` shares, which the server gives `token`.
 fn make(vm: &Rc<ShareVm>, t: &TestPorts, token: &str) {
     vm.create();
     assert!(t.share.answer(ShareReply::Made(Ok(ShareMade { token: token.into(), expires_at: "2027-04-15T08:00:00.000Z".into() }))));
+}
+
+#[test]
+fn deleting_a_link_with_a_presentation_says_that_both_links_end() {
+    let (vm, t) = sharing(Locale::En);
+    signed_in(&vm, &t, true);
+    make(&vm, &t, TOKEN);
+    vm.ask_delete(TOKEN);
+    assert!(!vm.delete_question().unwrap().contains("presentation"));
+    vm.cancel_delete();
+    t.storage.remember(PRESENTATION_KEY, &presentation().to_string());
+    make(&vm, &t, "presents");
+    vm.ask_delete("presents");
+    assert!(vm.delete_question().unwrap().contains("and its presentation link?"));
 }
 
 #[test]

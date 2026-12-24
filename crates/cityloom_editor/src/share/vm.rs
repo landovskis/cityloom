@@ -336,7 +336,11 @@ impl ShareVm {
     pub fn delete_question(&self) -> Option<String> {
         let token = self.deleting.get()?;
         let made = self.store.list().into_iter().find(|m| m.token == token)?;
-        let state = if made.expires_at <= stamp(self.ports.storage.now_ms()) { "expired" } else { "live" };
+        let state = match (made.expires_at <= stamp(self.ports.storage.now_ms()), made.presentation) {
+            (true, _) => "expired",
+            (false, true) => "presents",
+            (false, false) => "live",
+        };
         Some(self.i18n.tr("share-delete-confirm", &Args::new().str("state", state).str("date", date_text(&self.i18n, &made.expires_at))))
     }
 
@@ -439,6 +443,15 @@ impl OpenVm {
         match self.state.get() {
             Opening::PhotosLost(_) => self.copy.borrow().clone(),
             Opening::Working | Opening::Failed(_) => None,
+        }
+    }
+
+    /// What the link to `copy_href` is called (a message's key): the design, or its presentation.
+    pub fn copy_label(&self) -> &'static str {
+        if self.copy.borrow().as_deref().is_some_and(|href| href.starts_with("present.html")) {
+            "share-open-continue-presentation"
+        } else {
+            "share-open-continue"
         }
     }
 

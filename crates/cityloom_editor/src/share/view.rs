@@ -220,7 +220,7 @@ pub fn OpenView(vm: Rc<OpenVm>) -> impl IntoView {
                     view! {
                         <Notice tone=NoticeTone::Warning attr:id="sharing-open-lost">{move || vm.with_value(|v| v.message())}</Notice>
                         <p class="share-back-row">
-                            <a class="share-back" id="sharing-open-copy" aria-describedby="sharing-open-lost" href=href>{move || vm.with_value(|v| v.word("share-open-continue"))}</a>
+                            <a class="share-back" id="sharing-open-copy" aria-describedby="sharing-open-lost" href=href>{move || vm.with_value(|v| v.word(v.copy_label()))}</a>
                         </p>
                     }
                 })

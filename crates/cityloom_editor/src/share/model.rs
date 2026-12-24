@@ -166,13 +166,14 @@ pub fn valid_token(text: &str) -> bool {
 
 /// Whether the share page whose address has the fragment `hash` (without `#`) and the query string `search` opens a
 /// link (`share.html#<token>`) rather than shares a project (`share.html?project=<id>`): for a whole token, or for any
-/// other fragment where no project is named (it is then said not to be a whole link). A project's page keeps its own
+/// other fragment, or a presentation link with none, where no project is named (it is then said not to be a whole link). A project's page keeps its own
 /// anchors (a skip link's, after a reload) and the account's sign-in fragment.
 pub fn opens_a_link(hash: &str, search: &str) -> bool {
     if valid_token(hash) {
         return true;
     }
-    !hash.is_empty() && !crate::shared::ports::is_account_fragment(hash) && crate::shared::project_id::named_project(search).is_none()
+    let meant = if hash.is_empty() { opens_presentation(search) } else { !crate::shared::ports::is_account_fragment(hash) };
+    meant && crate::shared::project_id::named_project(search).is_none()
 }
 
 /// The link that opens the share behind `token`, on the site at `origin`. The token rides in the fragment, which the
