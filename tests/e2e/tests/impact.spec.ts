@@ -98,9 +98,10 @@ test.describe("the summary of the last change", () => {
 
   test("the card waits for the edits to settle: it does not change while a run of keys goes on", async ({ page }) => {
     await selectSidewalk(page);
+    await page.clock.install();
     for (let i = 0; i < 4; i++) {
       await page.keyboard.press("+");
-      await page.waitForTimeout(100);
+      await page.clock.runFor(100);
       await expect(body(page)).toContainText("No change yet.");
     }
     // Only the last key's change is summarized.

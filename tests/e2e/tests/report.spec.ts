@@ -127,6 +127,7 @@ test("a report that cannot be written saves nothing", async ({ page, errors }) =
   await mapReady(page);
   let saved = false;
   page.on("download", () => (saved = true));
+  await page.clock.install();
   await page.locator("#share-btn").click();
   await page.locator("#report").click();
   await expect(live(page)).toContainText("The report could not be made", { timeout: 5000 });
@@ -136,7 +137,7 @@ test("a report that cannot be written saves nothing", async ({ page, errors }) =
   await expect(notice).toHaveAttribute("role", "status");
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(notice).toHaveCount(0);
-  await page.waitForTimeout(2000);
+  await page.clock.runFor(2000);
   expect(saved).toBe(false);
   forgive(errors, /404|Failed to load|cityloom_report/i);
 });
@@ -173,7 +174,7 @@ test("an edited street and an edited junction each get a page in the report", as
   expect(text).toContain(name);
   expect(text.indexOf("Before")).toBeLessThan(text.indexOf("Network effects"));
   const alts = await figureAlts(bytes);
-  expect(alts.length).toBe(4);
+  expect(alts).toHaveLength(4);
   for (const alt of alts) expect(alt.length).toBeGreaterThan(20);
   await file.saveAs(process.env.REPORT_SAMPLE_PLACES ?? test.info().outputPath("report-places.pdf"));
 });
@@ -194,5 +195,5 @@ test("the place pages follow the language", async ({ page }) => {
   expect(text).not.toContain("Network effects");
   expect(text).not.toMatch(/\bBefore\b/);
   const alts = await figureAlts(bytes);
-  expect(alts.length).toBe(4);
+  expect(alts).toHaveLength(4);
 });

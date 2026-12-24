@@ -159,8 +159,9 @@ test("with nothing chosen only the first storage choice is in the tab order, and
   await expect(serverChoice(page)).toBeChecked();
   expect(sent).toHaveLength(1);
   // Choosing what is chosen already asks the server nothing.
+  await page.clock.install();
   await page.keyboard.press("Space");
-  await page.waitForTimeout(250);
+  await page.clock.runFor(250);
   await expect(serverChoice(page)).toBeChecked();
   expect(sent).toHaveLength(1);
 });

@@ -167,10 +167,11 @@ test("Alt and the arrows on the plan's point do not leave the page", async ({ pa
   await makeStretches(page, 2);
   await page.locator("#plan-point").focus();
   const url = page.url();
+  await page.clock.install();
   await page.keyboard.press("Alt+ArrowLeft");
   await page.keyboard.press("Alt+ArrowRight");
   await page.keyboard.press("Alt+ArrowLeft");
-  await page.waitForTimeout(300);
+  await page.clock.runFor(300);
   expect(page.url(), "Alt+Arrow is not the browser's Back or Forward").toBe(url);
   await expect(page.locator("#plan")).toBeVisible();
 });
@@ -345,7 +346,11 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(
       page.locator('#transform-dialog [role=option][aria-disabled="true"] .template-reason').first(),
     ).toBeVisible();
-    await page.locator('#transform-dialog [data-template="school"]').click({ force: true });
+    // a refused template is aria-disabled, so `click` would wait for it to be enabled: press where it is
+    const school = page.locator('#transform-dialog [data-template="school"]');
+    await school.scrollIntoViewIfNeeded();
+    const box = (await school.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.locator("#transform-preview-h")).toHaveText("School street");
     await expectNoDialogViolations(page);
   });

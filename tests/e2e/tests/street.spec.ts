@@ -875,11 +875,12 @@ test.describe("changing part of a street", () => {
       page.locator("#drawing .iso-top").evaluateAll((els) => els.map((e) => e.getAttribute("points")).join("|"));
     await pickStretch(page, 10, 25);
     await selectFirstPiece(page);
+    await page.clock.install();
     await page.keyboard.press("-");
     await expect(planBoundaries(page)).toHaveCount(2);
     const edited = await tops();
     const plan = await page.locator("#plan svg").innerHTML();
-    await page.waitForTimeout(500); // the debounced write
+    await page.clock.runFor(500); // past the debounced write
     await page.reload();
     await expect(planBoundaries(page)).toHaveCount(2);
     await pickWhole(page);
