@@ -34,6 +34,12 @@ pub(super) fn blocks(segs: &[SegView], stops: &[ShownStop], p: &Projection) -> V
         .collect()
 }
 
+/// Whether riders of one of `stops` cross the bike lane `piece` somewhere in `z` along the street, so that no post may
+/// stand there.
+pub(super) fn crosses(stops: &[ShownStop], piece: usize, z: (f64, f64)) -> bool {
+    stops.iter().any(|s| s.crossed.contains(&piece) && z.0 < s.along.1 && z.1 > s.along.0)
+}
+
 /// The stops that are drawn at all in a drawing `width` wide: a raised platform, or a sign or a shelter that lies in
 /// the reach of the selected zone's run. The label lists these, not the stops that merely overlap the stretch. It asks
 /// the very functions that draw (`sign_panel`, `blocks`), so a sign scaled up to its minimum size, or a shelter on a
@@ -209,6 +215,82 @@ mod tests {
         assert!(!m.contains("<title>Curb stop</title>"));
         // The sidewalk is the platform: only the sign is added.
         assert_eq!(m.replace(stop_sign(&m), ""), none);
+    }
+
+    /// A bike lane between the bus and the sidewalk, with another across the street.
+    const BIKES: [(&str, i32, Option<usize>); 6] = [
+        ("sidewalk", 3000, None),
+        ("bike", 1800, Some(1)),
+        ("travel", 3300, Some(1)),
+        ("bus", 3300, Some(0)),
+        ("bike", 1800, Some(0)),
+        ("sidewalk", 3000, None),
+    ];
+
+    /// The bike lanes' posts in a drawing, each as its markup: a stop sign has a post of its own, left out here.
+    fn posts(e: &Editor) -> Vec<String> {
+        let mut m = drawn(e);
+        while m.contains("<g class=\"iso-stop-sign\"") {
+            m = m.replace(stop_sign(&m), "");
+        }
+        m.split("<g class=\"iso-solid s-post\">").skip(1).map(|m| m[..m.find("</g>").unwrap()].to_string()).collect()
+    }
+
+    /// `pieces` with a stop of `kind` on `side`.
+    fn stop_at(pieces: &Layout, kind: StopKind, side: Side, from_mm: i32, length_mm: i32) -> Editor {
+        let mut e = editor(pieces, ZoneEnd::First);
+        e.add_stop(side, from_mm, length_mm, kind).unwrap();
+        e
+    }
+
+    #[test]
+    fn a_stop_of_each_kind_has_no_posts_where_its_riders_cross() {
+        let bulb = [
+            ("sidewalk", 3000, None),
+            ("travel", 3300, Some(1)),
+            ("bus", 3300, Some(0)),
+            ("bike", 1800, Some(0)),
+            ("parking", 2400, None),
+            ("sidewalk", 3000, None),
+        ];
+        // Posts stand every 4 m from 2 m on: those at 10, 14, 18 and 22 m are in the stop.
+        for (pieces, kind, before, after) in [
+            (&BIKES[2..], StopKind::Curb, 10, 6),
+            // The bike lane has a curb, and so posts, on both its edges.
+            (&bulb[..], StopKind::Bulb, 20, 12),
+            (&ISLAND[..], StopKind::Island, 10, 6),
+        ] {
+            let all = posts(&editor(pieces, ZoneEnd::First));
+            let left = posts(&stop_at(pieces, kind, Side::Right, 10_000, 12_000));
+            assert_eq!((all.len(), left.len()), (before, after), "{kind:?}");
+            assert!(left.iter().all(|post| all.contains(post)), "{kind:?}: the others stand where they stood");
+        }
+    }
+
+    #[test]
+    fn only_the_posts_that_reach_into_a_stop_are_left_out() {
+        let left = |from_mm, length_mm| posts(&stop_at(&BIKES[2..], StopKind::Curb, Side::Right, from_mm, length_mm)).len();
+        assert_eq!(left(10_500, 11_000), 8, "10 m and 22 m are just outside");
+        assert_eq!(left(34_000, 12_000), 8, "the stretch ends in the stop, at 40 m");
+    }
+
+    #[test]
+    fn each_side_s_stop_leaves_out_its_own_side_s_posts() {
+        assert_eq!(posts(&editor(&BIKES, ZoneEnd::First)).len(), 20);
+        let mut e = stop_at(&BIKES, StopKind::Curb, Side::Right, 10_000, 12_000);
+        assert_eq!(posts(&e).len(), 16);
+        e.add_stop(Side::Left, 10_000, 12_000, StopKind::Curb).unwrap();
+        assert_eq!(posts(&e).len(), 12);
+    }
+
+    #[test]
+    fn the_curb_stays_along_a_stop_and_a_stop_that_is_not_drawn_leaves_the_posts() {
+        let curb = |e: &Editor| count(&drawn(e), "class=\"iso-curb\"");
+        let none = editor(&BIKES, ZoneEnd::First);
+        assert!(curb(&none) > 0);
+        assert_eq!(curb(&stop_at(&BIKES, StopKind::Curb, Side::Right, 10_000, 12_000)), curb(&none));
+        // No parking lane to extend the sidewalk onto.
+        assert_eq!(posts(&stop_at(&BIKES, StopKind::Bulb, Side::Right, 10_000, 12_000)).len(), 20);
     }
 
     #[test]
