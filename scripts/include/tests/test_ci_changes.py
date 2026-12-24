@@ -409,7 +409,7 @@ class PageFiles(unittest.TestCase):
     def test_the_map_runtime_runs_the_map_and_the_about_page(self):
         # The About page draws a city of the project opened last with the same map code.
         s = pick("web/mapcanvas.js")
-        self.assertTrue({"map", "about", "a11y"} <= set(s.specs))
+        self.assertLessEqual({"map", "about", "a11y"}, set(s.specs))
         self.assertFalse(s.all)
 
     def test_a_helper_runs_the_specs_that_import_it(self):
@@ -562,7 +562,7 @@ class Coverage(unittest.TestCase):
         for workflow, started_by in events.items():
             with self.subTest(workflow):
                 lists = paths_ignore(ROOT / ".github" / "workflows" / workflow)
-                self.assertTrue(started_by <= set(lists), f"{workflow}: {sorted(lists)}")
+                self.assertLessEqual(started_by, set(lists), f"{workflow}: {sorted(lists)}")
                 for event, paths in lists.items():
                     if event != "workflow_dispatch":
                         self.assertEqual(sorted(paths or []), docs, f"{workflow} {event}")
@@ -948,10 +948,10 @@ class Pipelines(unittest.TestCase):
         step = re.compile(r"- uses: Swatinem/rust-cache@.*\n((?:        .*\n)*)")
         pre, post = self.jobs("presubmit.yml"), self.jobs("postsubmit.yml")
         cached = {job: step.findall(text) for job, text in pre.items() if "Swatinem/rust-cache" in text}
-        self.assertEqual({"test", "wasm", "server-release", "build"}, set(cached))
+        self.assertEqual(set(cached), {"test", "wasm", "server-release", "build"})
         for job, steps in cached.items():
             with self.subTest(job):
-                self.assertEqual(1, len(steps))
+                self.assertEqual(len(steps), 1)
                 self.assertIn("          save-if: false\n", steps[0])
                 saver = post["presubmit-cache" if job == "build" else job]
                 self.assertIn("Swatinem/rust-cache", saver)
@@ -1009,7 +1009,7 @@ class Pipelines(unittest.TestCase):
         self.assertRegex(images, r"uses: landovskis/build/\.github/workflows/images\.yml@[0-9a-f]{40} # v\d+\.\d+\.\d+")
         self.assertIn("versions-script: scripts/ci/image_versions.py\n", images)
         # The versions are read in the called job: every run would wait for the start of one more here.
-        self.assertEqual(["images"], list(self.jobs("images.yml")))
+        self.assertEqual(list(self.jobs("images.yml")), ["images"])
         self.assertIn("prefix: cityloom-", images)
 
     # The jobs that build or test run in the toolchain images, and which image each takes: Format and the browser build
