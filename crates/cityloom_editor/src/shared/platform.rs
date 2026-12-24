@@ -284,7 +284,9 @@ impl Navigator for BrowserNavigator {
             if !window.navigator().on_line() {
                 let referrer = window.document().map(|d| d.referrer()).unwrap_or_default();
                 let origin = window.location().origin().unwrap_or_default();
-                return crate::shared::ports::came_from_a_page(&referrer, &origin) && window.history().is_ok_and(|h| h.back().is_ok());
+                // a tab of its own has the referrer and nothing behind it, and going back then does nothing
+                return crate::shared::ports::came_from_a_page(&referrer, &origin)
+                    && window.history().is_ok_and(|h| h.length().is_ok_and(|entries| entries > 1) && h.back().is_ok());
             }
         }
         self.go(href);

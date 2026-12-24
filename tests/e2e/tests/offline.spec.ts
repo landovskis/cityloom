@@ -219,6 +219,32 @@ test("leaving with the network cut goes back where the presentation was opened f
   await expect(page).toHaveURL(/from=here$/);
 });
 
+test("leaving with the network cut, in a tab of its own, stays at the title and says why", async ({
+  page,
+  context,
+  errors,
+}) => {
+  await serveWorkerWorld(context);
+  await keep(page, "en");
+  await open(page);
+  await makeReady(page);
+  const opening = context.waitForEvent("page");
+  await page.evaluate(() => {
+    const link = Object.assign(document.createElement("a"), { href: "/present.html?project=first", target: "_blank" });
+    document.body.append(link);
+    link.click();
+  });
+  const tab = await opening;
+  await expect(status(tab)).toHaveText(READY);
+  expect(await tab.evaluate(() => [new URL(document.referrer).pathname, history.length])).toEqual(["/present.html", 1]);
+  await cut(context, tab, errors);
+
+  await tab.getByRole("button", { name: "Leave" }).click();
+
+  await expect(tab.locator(".present-notice")).toHaveText(/^There is no connection/);
+  await expect(tab).toHaveURL(/present\.html\?project=first$/);
+});
+
 test("the editors are unchanged online", async ({ page, context }) => {
   await serveWorkerWorld(context);
   await keep(page, "en");

@@ -1079,6 +1079,7 @@ fn the_presentation_link_keeps_the_token_in_the_fragment() {
     assert_eq!(link, format!("https://cityloom.example/share.html?present=1#{TOKEN}"));
     assert!(model::opens_a_link(TOKEN, "?present=1") && model::opens_a_link("short", "?present=1"), "it is a share link as any other");
     assert!(model::opens_a_link("", "?present=1") && !model::opens_a_link("", "?project=p1&present=1"), "cut before its token, it is said not whole");
+    assert!(!model::opens_a_link("account=signed-in", "?present=1"), "the sign-in's fragment");
     assert!(model::opens_presentation("?present=1") && model::opens_presentation("a=b&present=1"));
     for other in ["", "?", "?present=0", "?present", "?represent=1", "?present=10", "?project=p1"] {
         assert!(!model::opens_presentation(other), "{other}");
@@ -1105,6 +1106,12 @@ fn a_presentation_link_whose_photos_were_lost_leads_on_to_the_presentation() {
     assert!(t.navigator.take_replaced().is_empty(), "the page stays to say it");
     assert_eq!(vm.copy_href().as_deref(), Some("present.html?project=s1&view=1"));
     assert_eq!(vm.word(vm.copy_label()), "Open the presentation");
+
+    let t = test_ports_full();
+    t.photos.set_full(true);
+    let vm = opened(&t, TOKEN, pictured_share(&five(10)).text);
+    assert_eq!(vm.copy_href().as_deref(), Some("map.html?project=s1&view=1"));
+    assert_eq!(vm.word(vm.copy_label()), "Open the shared design");
 }
 
 /// Makes a link of the project `vm` shares, which the server gives `token`.
@@ -1125,6 +1132,10 @@ fn deleting_a_link_with_a_presentation_says_that_both_links_end() {
     make(&vm, &t, "presents");
     vm.ask_delete("presents");
     assert!(vm.delete_question().unwrap().contains("and its presentation link?"));
+    t.storage.set_now(1_800_000_000_000 + 91 * 86_400_000);
+    vm.cancel_delete();
+    vm.ask_delete("presents");
+    assert!(vm.delete_question().unwrap().starts_with("Delete the share link that expired on"), "neither opens any more");
 }
 
 #[test]

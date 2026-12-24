@@ -1807,7 +1807,7 @@ fn leaving_with_nowhere_to_go_back_to_stays_at_the_title_and_says_why() {
 fn only_a_page_of_the_site_other_than_the_share_page_can_be_gone_back_to() {
     let from = |referrer: &str| crate::shared::ports::came_from_a_page(referrer, "https://cityloom.example");
     assert!(from("https://cityloom.example/map.html?project=p1") && from("https://cityloom.example/"));
-    assert!(!from("https://cityloom.example/share.html?present=1") && !from("https://cityloom.example/share.html"));
+    assert!(!from("https://cityloom.example/share.html?present=1") && !from("https://cityloom.example/share.html#cut"));
     assert!(!from("") && !from("https://mail.example/inbox") && !from("https://cityloom.example.org/map.html"));
 }
 
