@@ -688,11 +688,14 @@ fn focus_current() {
     crate::shared::focus::after_press(PATH_CURRENT);
 }
 
+/// A step of the path: what it says, and where its button goes; none for the last.
+type PathStep = (Box<dyn Fn() -> String + Send + Sync>, Option<Target>);
+
 /// The path from the junction to what is chosen: Junction › a street › its crossing or one of its lanes, or Junction ›
 /// a corner, the bus lane or the cycle track. Each step before the last is a button to that level.
 fn path(w: Watch, kind: Option<&'static str>, uid: u32, lane: usize) -> AnyView {
     let street = move || w.arm(uid, |a| w.say(&a.street)).unwrap_or_default();
-    let mut steps: Vec<(Box<dyn Fn() -> String + Send + Sync>, Option<Target>)> = vec![(Box::new(move || w.tr("jn-path-junction")), Some(Target::None))];
+    let mut steps: Vec<PathStep> = vec![(Box::new(move || w.tr("jn-path-junction")), Some(Target::None))];
     match kind {
         Some("arm") => steps.push((Box::new(street), None)),
         Some("crossing") => {

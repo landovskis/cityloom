@@ -43,6 +43,9 @@ struct Resume {
     rev: i64,
 }
 
+/// Told the report of the run waited for.
+type Waiter = Box<dyn FnOnce(Report)>;
+
 pub struct SyncVm {
     ports: Ports,
     i18n: Rc<I18n>,
@@ -71,9 +74,9 @@ pub struct SyncVm {
     /// again who is signed in (the shell wires it).
     account_changed: RefCell<Option<Box<dyn Fn()>>>,
     /// Those waiting for the end of the run (the Account page, to count what it merged).
-    waiting: RefCell<Vec<Box<dyn FnOnce(Report)>>>,
+    waiting: RefCell<Vec<Waiter>>,
     /// Asked for while a run was going: they wait for the next run, which starts after the one going.
-    queued: RefCell<Vec<Box<dyn FnOnce(Report)>>>,
+    queued: RefCell<Vec<Waiter>>,
 }
 
 impl SyncVm {

@@ -142,6 +142,9 @@ enum Join {
     Middle { ring: Vec<[f64; 2]> },
 }
 
+/// A street's end at a node: the street, the end's point and the next point along it.
+type StreetEnd<'a> = (&'a EdgeView, [i32; 2], Option<[i32; 2]>);
+
 /// Where streets meet, how they are joined (`Join`): one for each node two streets or more end at. An end no other
 /// street meets (a dead end, or where the street leaves the map) stays square, so a short wide stub is not rounded. At
 /// a junction the join is the junction's ground: it takes the junction's colour and state, so it lights and opens with
@@ -149,7 +152,7 @@ enum Join {
 /// lines, filling only the gap their square ends leave) and a shape is its own (`Whose::Meeting`), drawn under the
 /// lines too (`places-middle`), filling only the gaps between their ends.
 fn joints(v: &CityView) -> Vec<(Whose<'_>, Join)> {
-    let mut ends: BTreeMap<u32, Vec<(&EdgeView, [i32; 2], Option<[i32; 2]>)>> = BTreeMap::new();
+    let mut ends: BTreeMap<u32, Vec<StreetEnd>> = BTreeMap::new();
     for e in &v.edges {
         let (Some(&first), Some(&last)) = (e.shape_mm.first(), e.shape_mm.last()) else { continue };
         ends.entry(e.a).or_default().push((e, first, e.shape_mm.iter().copied().find(|q| *q != first)));

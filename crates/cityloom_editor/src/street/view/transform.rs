@@ -75,13 +75,16 @@ pub fn list_key(key: &str) -> Option<ListKey> {
     }
 }
 
+/// The street the previews were made for, and each preview made.
+type Made = (Option<Rc<View>>, Vec<(Choice, Rc<Preview>)>);
+
 /// The previews the dialog has made, kept until the street changes, so the live line, the drawing and Apply share
 /// one: the street does not change while the dialog is open, but for a reload from another device, after which they
 /// are made again.
 #[derive(Clone, Copy)]
 pub struct Previews {
     w: SheetWatch,
-    kept: StoredValue<(Option<Rc<View>>, Vec<(Choice, Rc<Preview>)>), LocalStorage>,
+    kept: StoredValue<Made, LocalStorage>,
 }
 
 impl Previews {

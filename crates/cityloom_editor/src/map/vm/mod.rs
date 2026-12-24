@@ -458,6 +458,9 @@ struct Worded {
     rows: Rc<WordedRows>,
 }
 
+/// The shapes where streets meet, each with the streets that meet there.
+type Meetings = Rc<Vec<(String, Vec<String>)>>;
+
 pub struct MapVm {
     me: Weak<MapVm>,
     core: Core<CityModel>,
@@ -474,7 +477,7 @@ pub struct MapVm {
     editable: RefCell<Option<Vec<String>>>,
     /// The shapes where streets meet and their streets (`overlay::meetings`), for the city view they were made from:
     /// the view changes with the city, not with every move of the map.
-    meetings: RefCell<Option<(Rc<CityView>, Rc<Vec<(String, Vec<String>)>>)>>,
+    meetings: RefCell<Option<(Rc<CityView>, Meetings)>>,
     /// The curbside uses and the stops as last sent to the map, as (layers, data): they are sent only when they change.
     sent_curbside: RefCell<(String, String)>,
     /// The same for the streets' pieces and traffic calming: the city view and the design they were made for.
@@ -1598,7 +1601,7 @@ impl MapVm {
     }
 
     /// The shapes where streets meet in `city` and their streets, made once for each city view.
-    fn meetings_of(&self, city: &Rc<CityView>) -> Rc<Vec<(String, Vec<String>)>> {
+    fn meetings_of(&self, city: &Rc<CityView>) -> Meetings {
         if let Some((at, made)) = &*self.meetings.borrow()
             && Rc::ptr_eq(at, city)
         {

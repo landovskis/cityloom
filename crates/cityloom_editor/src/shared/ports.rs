@@ -874,6 +874,9 @@ pub enum PhotoError {
     Cancelled,
 }
 
+/// Told the photos found, each under its key.
+pub type PhotosFound = Box<dyn FnOnce(Vec<(String, Photo)>)>;
+
 /// Where photos are kept. Every method calls `done` exactly once, at once or later.
 pub trait PhotoStore {
     /// Keys are `<project>:<photo id>`.
@@ -881,7 +884,7 @@ pub trait PhotoStore {
     /// None where there is none, or it cannot be read.
     fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>);
     /// The photos found among `keys`, in the order asked.
-    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>);
+    fn get_many(&self, keys: Vec<String>, done: PhotosFound);
     /// True once the key holds nothing, false where it could not be made to.
     fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>);
     /// The keys that start with `prefix`; none where they cannot be read.
