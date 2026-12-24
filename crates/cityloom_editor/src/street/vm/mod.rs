@@ -21,7 +21,7 @@ use std::rc::{Rc, Weak};
 
 use leptos::prelude::*;
 
-use crate::city::binding::{CityBinding, Place, ScenarioPage, scenario_actions};
+use crate::city::binding::{CityBinding, Place};
 use crate::restriction::model::{Finding, Restriction};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::catalogue::Side;
@@ -31,7 +31,7 @@ use crate::shared::i18n::{Args, I18n};
 use crate::shared::keeper::Keeper;
 use crate::shared::ports::Ports;
 use crate::shared::said::{Said, say_now};
-use crate::shared::scenarios::{ScenarioHost, ScenarioState};
+use crate::shared::scenarios::{ScenarioHost, ScenarioPage, ScenarioState, ScenarioStore, scenario_actions};
 use crate::shared::units::Units;
 use crate::street::model::CalmingKindExt;
 use crate::street::model::{
@@ -1543,6 +1543,11 @@ impl StreetVm {
         self.ports.announcer.say(&self.with_pick_note(said, pick));
     }
 
+    /// The page's place where it keeps scenarios.
+    fn scenario_binding(&self) -> Option<&CityBinding> {
+        self.binding.as_ref().filter(|_| self.offers_scenarios)
+    }
+
     /// Design `id` (None: the baseline) as the city keeps it now, its history begun there: undo goes back to it and no
     /// further (not to the street as imported, which Start over still gives, as one step undo takes back). What both a
     /// switch and a sync reload show.
@@ -1696,7 +1701,7 @@ impl ScenarioHost for StreetVm {
     }
 
     fn compare_href(&self) -> Option<String> {
-        let Some(Place::Street(edge)) = self.binding().map(|b| b.place) else { return None };
+        let Some(Place::Street(edge)) = self.scenario_binding().map(|b| b.place) else { return None };
         let b = self.scenarios.active().map(|id| format!("&b={id}")).unwrap_or_default();
         Some(self.link(&format!("compare.html?street={edge}{b}")))
     }
@@ -1723,8 +1728,8 @@ impl ScenarioHost for StreetVm {
 }
 
 impl ScenarioPage for StreetVm {
-    fn binding(&self) -> Option<&CityBinding> {
-        self.binding.as_ref().filter(|_| self.offers_scenarios)
+    fn store(&self) -> Option<&dyn ScenarioStore> {
+        self.scenario_binding().map(|b| b as &dyn ScenarioStore)
     }
 
     fn flush(&self) {
@@ -2115,7 +2120,7 @@ mod tests {
 
     #[test]
     fn a_sync_reloads_the_scenario_shown_and_falls_back_to_the_baseline_when_it_is_gone() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         use crate::sync::hub;
         hub::reset();
@@ -2149,7 +2154,7 @@ mod tests {
 
     #[test]
     fn an_edit_of_a_scenario_deleted_elsewhere_shows_the_baseline_says_so_and_leaves_the_storage_warning_for_real_failures() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         let (r, binding) = city_rig();
         let baseline = width(&r);
@@ -2180,7 +2185,7 @@ mod tests {
 
     #[test]
     fn an_action_whose_flush_finds_the_scenario_gone_stops_there_with_the_baseline_shown() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         let actions: [(&str, fn(&StreetVm) -> bool); 5] = [
             ("switch", |vm| vm.switch_scenario(None)),
@@ -2210,7 +2215,7 @@ mod tests {
 
     #[test]
     fn a_scenario_deleted_elsewhere_while_only_a_piece_was_chosen_in_it_says_no_change_was_lost() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         let (r, binding) = city_rig();
         assert!(r.vm.create_scenario("Wider bike lane"));
@@ -2227,7 +2232,7 @@ mod tests {
 
     #[test]
     fn the_baseline_shown_for_a_scenario_deleted_elsewhere_keeps_the_piece_chosen() {
-        use crate::city::scenario::Action;
+        use crate::shared::scenarios::Action;
         use crate::shared::scenarios::ScenarioHost;
         let (r, binding) = city_rig();
         assert!(r.vm.create_scenario("Wider bike lane"));

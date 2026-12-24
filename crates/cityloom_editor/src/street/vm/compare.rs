@@ -12,6 +12,7 @@ use crate::shared::compare::{Compare, CompareHost, CompareState, DiffGroup, Pick
 use crate::shared::i18n::I18n;
 use crate::shared::ports::Ports;
 use crate::shared::said::{Arg, Said};
+use crate::shared::scenarios::ScenarioStore;
 use crate::shared::units::Units;
 use crate::street::model::compare::{lanes, others, pieces};
 use crate::street::model::{Street, StreetExt, View, Walk};
@@ -125,10 +126,10 @@ impl CompareHost for StreetCompareVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::city::scenario::Action;
     use crate::city::store::CityStore;
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{FakePage, MemoryStorage, Page, RecordingAnnouncer, Storage, test_ports_with_time};
+    use crate::shared::scenarios::Action;
     use crate::shared::scoped::ScopedStorage;
 
     struct Rig {

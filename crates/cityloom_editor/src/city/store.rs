@@ -9,11 +9,12 @@ use cityloom_model::{Network, SourceWay};
 
 use crate::city::edits::{self, DAMAGED_KEY, Document, Draft, EDITS_KEY, Edits, JUNCTIONS, JunctionRecord, STREETS, StreetRecord};
 use crate::city::model::{City, Layout};
-use crate::city::scenario::{Refusal, Scenarios};
+use crate::city::scenario::Scenarios;
 use crate::junction::model::State;
 use crate::shared::area::{Area, default_area};
 use crate::shared::claims::Choice;
 use crate::shared::ports::Storage;
+use crate::shared::scenarios::{Refusal, ScenarioFailure};
 use crate::street::model::Street;
 use crate::sync::model::Kind;
 
@@ -27,15 +28,6 @@ pub const CHECKSUM_KEY: &str = "cityloom-checksum";
 /// made with; the area's key follows. The person's cache, like the network: one per area, never synced.
 pub const CONTEXT_KEY: &str = "cityloom-context";
 pub const REGION_KEY: &str = "cityloom-region";
-
-/// Why a scenario action of a place was not done.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScenarioFailure {
-    /// The action itself was refused, for this reason.
-    Refused(Refusal),
-    /// The place has no key of its own, or what was made could not be written.
-    NotKept,
-}
 
 /// The roads around an area as kept under `CONTEXT_KEY`, with the checksum of the roads they were made with.
 #[derive(serde::Serialize, serde::Deserialize)]

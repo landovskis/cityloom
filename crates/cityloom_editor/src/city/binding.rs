@@ -1,12 +1,10 @@
 //! A place in the city that a page edits, and how what it makes is written back.
 
-use crate::city::scenario::Action;
-use crate::city::store::{CityStore, ScenarioFailure};
+use crate::city::store::CityStore;
 use crate::junction::model::State;
 use crate::shared::claims::Choice;
 use crate::shared::project_id::wire_key;
-use crate::shared::said::Said;
-use crate::shared::scenarios::ScenarioHost;
+use crate::shared::scenarios::{Action, ScenarioFailure, ScenarioStore};
 use crate::street::model::Street;
 use crate::sync::model::{Id, Kind};
 use cityloom_model::SourceWay;
@@ -89,24 +87,6 @@ impl CityBinding {
         }
     }
 
-    /// The scenarios of this page's place, by id and name, in the order they were made.
-    pub fn scenarios(&self) -> Vec<(u32, String)> {
-        let city = self.store.open();
-        match self.place {
-            Place::Street(edge) => city.street_scenarios(edge).map(|s| s.iter().map(|s| (s.id, s.name.clone())).collect()),
-            Place::Junction(node) => city.junction_scenarios(node).map(|s| s.iter().map(|s| (s.id, s.name.clone())).collect()),
-        }
-        .unwrap_or_default()
-    }
-
-    /// Does a scenario action on this page's place and keeps it. The id of the scenario it made, if it made one.
-    pub fn act(&self, action: Action) -> Result<Option<u32>, ScenarioFailure> {
-        match self.place {
-            Place::Street(edge) => self.store.change_street_scenarios(edge, |s, baseline| s.act(action, baseline)),
-            Place::Junction(node) => self.store.change_junction_scenarios(node, |s, baseline| s.act(action, baseline)),
-        }
-    }
-
     /// The claims chosen for this page's place, for its baseline (`scenario` None) or one of its scenarios, as the
     /// city keeps them now; none where none were chosen.
     pub fn claims(&self, scenario: Option<u32>) -> Option<Choice> {
@@ -139,196 +119,21 @@ impl CityBinding {
     }
 }
 
-/// A page that edits a place's scenarios (the street's and the junction's view-models): what the scenario actions
-/// (`scenario_actions`) need of it.
-pub trait ScenarioPage: ScenarioHost {
-    /// The place in the city the page edits; none for a sandbox, which keeps no scenarios.
-    fn binding(&self) -> Option<&CityBinding>;
-    /// Writes what waits to be kept, now (to the design shown). Where the scenario shown has been deleted elsewhere,
-    /// that write finds it gone and the page then shows the baseline and says why (`gone`): what is shown may change.
-    fn flush(&self);
-    /// Shows design `id` (None: the baseline) as the city keeps it, starting a history of its own: what could be
-    /// undone in the design shown before is not carried over. With `keep_choices`, what is chosen stays chosen where
-    /// the design has it too (a fallback to the baseline the person did not ask for); otherwise the design starts as
-    /// a page opens. Whether it could be shown.
-    fn show_design(&self, id: Option<u32>, keep_choices: bool) -> bool;
-    /// Tells the person (the live region).
-    fn tell(&self, said: &Said);
-}
-
-/// The scenario actions of a page, whichever kind of place it edits. Each keeps what the page shows before it reads
-/// it or acts (`kept_first`), so no edit is lost, and tells the person what it did or why it did nothing.
-pub mod scenario_actions {
-    use super::{Action, ScenarioFailure, ScenarioPage};
-    use crate::city::scenario::{News, Refusal};
-    use crate::shared::said::Said;
-
-    /// The scenario shown is gone (deleted elsewhere, found by a write or a sync): the baseline is shown, with a
-    /// history of its own, and the person is told, `edit_lost` where a change made to it could not be kept.
-    pub fn gone(page: &impl ScenarioPage, edit_lost: bool) {
-        refresh(page);
-        // the person did not ask for this: what they had chosen stays chosen, so the details panel and its focus stay
-        page.show_design(None, true);
-        page.scenario_state().show(None);
-        page.tell(&News::Gone { edit_lost }.said());
+impl ScenarioStore for CityBinding {
+    fn scenarios(&self) -> Vec<(u32, String)> {
+        let city = self.store.open();
+        match self.place {
+            Place::Street(edge) => city.street_scenarios(edge).map(|s| s.iter().map(|s| (s.id, s.name.clone())).collect()),
+            Place::Junction(node) => city.junction_scenarios(node).map(|s| s.iter().map(|s| (s.id, s.name.clone())).collect()),
+        }
+        .unwrap_or_default()
     }
 
-    /// What a write of the design shown came to, for the page's keeper: false only where the storage failed (which
-    /// the keeper says once). A scenario gone since it was shown is no storage failure: the page shows the baseline and
-    /// says why (`gone`), and the keeper's one warning is kept for a real failure. `changed`: the design written
-    /// differs from the one last opened or kept, so a change to it is lost (a write also follows a mere choice of a
-    /// piece, which loses nothing).
-    pub fn kept(page: &impl ScenarioPage, outcome: Result<(), ScenarioFailure>, changed: bool) -> bool {
-        match outcome {
-            Ok(()) => true,
-            Err(ScenarioFailure::NotKept) => false,
-            Err(ScenarioFailure::Refused(_)) => {
-                gone(page, changed);
-                true
-            }
+    fn act(&self, action: Action) -> Result<Option<u32>, ScenarioFailure> {
+        match self.place {
+            Place::Street(edge) => self.store.change_street_scenarios(edge, |s, baseline| s.act(action, baseline)),
+            Place::Junction(node) => self.store.change_junction_scenarios(node, |s, baseline| s.act(action, baseline)),
         }
-    }
-
-    /// Lists the place's scenarios as kept now.
-    pub fn refresh(page: &impl ScenarioPage) {
-        if let Some(binding) = page.binding() {
-            page.scenario_state().list(binding.scenarios());
-        }
-    }
-
-    /// Shows scenario `id`, or the baseline.
-    /// Writes what waits to be kept before an action reads what is shown. False where the action is to stop: the page
-    /// edits no place, or the write found the scenario shown gone, so the page already shows the baseline and has
-    /// said why (anything said after it would only replace that in the live region).
-    fn kept_first(page: &impl ScenarioPage) -> bool {
-        if page.binding().is_none() {
-            return false;
-        }
-        let shown = page.scenario_state().active_now();
-        page.flush();
-        !(shown.is_some() && page.scenario_state().active_now().is_none())
-    }
-
-    pub fn switch(page: &impl ScenarioPage, id: Option<u32>) -> bool {
-        if !kept_first(page) {
-            return false;
-        }
-        let state = page.scenario_state();
-        if !page.show_design(id, false) {
-            // gone since it was listed (deleted in another tab, say)
-            refresh(page);
-            let why = Refusal::Missing.said("");
-            state.refuse(why.clone());
-            page.tell(&why);
-            return false;
-        }
-        state.show(id);
-        page.tell(&News::Showing(id.and_then(|id| state.name_now(id))).said());
-        true
-    }
-
-    /// Does `action` on the place, `name` the name it was given (as typed): what it made, or None where it was
-    /// refused or not kept (and the person told why). What was waiting is kept first (`kept_first`).
-    fn act(page: &impl ScenarioPage, action: Action, name: &str) -> Option<Option<u32>> {
-        let binding = page.binding()?;
-        let state = page.scenario_state();
-        match binding.act(action) {
-            Ok(made) => {
-                refresh(page);
-                Some(made)
-            }
-            Err(ScenarioFailure::Refused(why)) => {
-                let why = why.said(name);
-                state.refuse(why.clone());
-                page.tell(&why);
-                None
-            }
-            Err(ScenarioFailure::NotKept) => {
-                state.settle();
-                page.tell(&Said::new("not-kept"));
-                None
-            }
-        }
-    }
-
-    /// Shows scenario `made`, just made, and says `news` of it.
-    fn show_made(page: &impl ScenarioPage, made: u32, news: impl FnOnce(String) -> News) -> bool {
-        if !page.show_design(Some(made), false) {
-            return false;
-        }
-        let state = page.scenario_state();
-        state.show(Some(made));
-        page.tell(&news(state.name_now(made).unwrap_or_default()).said());
-        true
-    }
-
-    /// Says so, and is true, where the page shows its project read-only: an action on its scenarios is an edit,
-    /// refused as every edit is there (switching to look at another design is not one).
-    fn refused_read_only(page: &impl ScenarioPage) -> bool {
-        let read_only = page.read_only();
-        if read_only {
-            page.tell(&Said::new("read-only-refused"));
-        }
-        read_only
-    }
-
-    pub fn create(page: &impl ScenarioPage, name: &str) -> bool {
-        if refused_read_only(page) || !kept_first(page) {
-            return false;
-        }
-        let Some(Some(made)) = act(page, Action::Create(name.to_string()), name) else { return false };
-        show_made(page, made, News::Created)
-    }
-
-    /// Duplicates the scenario shown; nothing on the baseline (a new scenario is made from it).
-    pub fn duplicate(page: &impl ScenarioPage, name: &str) -> bool {
-        if refused_read_only(page) || !kept_first(page) {
-            return false;
-        }
-        let state = page.scenario_state();
-        let Some(from) = state.active_now() else { return false };
-        let from_name = state.name_now(from).unwrap_or_default();
-        let Some(Some(made)) = act(page, Action::Duplicate(from, name.to_string()), name) else { return false };
-        show_made(page, made, |name| News::Duplicated { from: from_name, name })
-    }
-
-    /// Renames the scenario shown; the baseline has no name of its own.
-    pub fn rename(page: &impl ScenarioPage, name: &str) -> bool {
-        if refused_read_only(page) || !kept_first(page) {
-            return false;
-        }
-        let state = page.scenario_state();
-        let Some(id) = state.active_now() else { return false };
-        let from = state.name_now(id).unwrap_or_default();
-        if act(page, Action::Rename(id, name.to_string()), name).is_none() {
-            return false;
-        }
-        state.settle();
-        page.tell(&News::Renamed { from, name: state.name_now(id).unwrap_or_default() }.said());
-        true
-    }
-
-    /// Deletes the scenario shown, the second time it is asked with nothing done in between, and shows the
-    /// baseline; the baseline cannot be deleted.
-    pub fn delete(page: &impl ScenarioPage) -> bool {
-        if refused_read_only(page) || !kept_first(page) {
-            return false;
-        }
-        let state = page.scenario_state();
-        let Some(id) = state.active_now() else { return false };
-        let name = state.name_now(id).unwrap_or_default();
-        if !state.asking_delete_now() {
-            state.ask_delete();
-            page.tell(&News::AskDelete(name).said());
-            return false;
-        }
-        if act(page, Action::Delete(id), "").is_none() {
-            return false;
-        }
-        page.show_design(None, false);
-        state.show(None);
-        page.tell(&News::Deleted(name).said());
-        true
     }
 }
 
@@ -430,7 +235,7 @@ mod tests {
             let a = b.act(Action::Create("Wider bike lane".into())).unwrap().unwrap();
             let p = b.act(Action::Create("Parking kept".into())).unwrap().unwrap();
             assert_eq!(b.scenarios(), [(a, "Wider bike lane".to_string()), (p, "Parking kept".to_string())]);
-            assert_eq!(b.act(Action::Create("parking KEPT".into())), Err(ScenarioFailure::Refused(crate::city::scenario::Refusal::NameTaken)));
+            assert_eq!(b.act(Action::Create("parking KEPT".into())), Err(ScenarioFailure::Refused(crate::shared::scenarios::Refusal::NameTaken)));
             if street {
                 let mut e = b.street_editor(Some(a)).unwrap();
                 let u = e.view().segments[0].uid;

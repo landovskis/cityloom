@@ -14,6 +14,7 @@ use crate::shared::compare::{Compare, CompareHost, CompareState, DiffGroup, Pick
 use crate::shared::i18n::I18n;
 use crate::shared::ports::Ports;
 use crate::shared::said::{Arg, Said};
+use crate::shared::scenarios::ScenarioStore;
 use crate::shared::units::Units;
 
 /// One side's design: the junction as kept, and what the drawing and the summary read of it.
@@ -106,12 +107,12 @@ impl CompareHost for JunctionCompareVm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::city::scenario::Action;
     use crate::city::store::CityStore;
     use crate::junction::model::{Junction, PRIORITY, ROUNDABOUT, SIGNAL};
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{FakePage, MemoryStorage, Page, RecordingAnnouncer, Storage, test_ports_with_time};
     use crate::shared::said::say_now;
+    use crate::shared::scenarios::Action;
     use crate::shared::scoped::ScopedStorage;
 
     struct Rig {

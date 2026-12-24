@@ -2,7 +2,7 @@
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
-Scenarios (#190): `StreetVm` keeps a `ScenarioState` and is a `ScenarioHost` and `city::binding::ScenarioPage`; its keeper writes to the design shown (`keep_*_in`), its sync reload reads it, and `page::Scenarios` draws `shared::scenarios_view::ScenarioPanel` in `#scenario-slot` (see `city/CLAUDE.md`, Scenarios, and `shared/CLAUDE.md`).
+Scenarios (#190): `StreetVm` keeps a `ScenarioState` and is a `ScenarioHost` and `shared::scenarios::ScenarioPage`; its keeper writes to the design shown (`keep_*_in`), its sync reload reads it, and `page::Scenarios` draws `shared::scenarios_view::ScenarioPanel` in `#scenario-slot` (see `city/CLAUDE.md`, Scenarios, and `shared/CLAUDE.md`).
 
 Headline claims (CLM-121; `vm/claims.rs`): `StreetVm` is a `shared::claims_page::ClaimsPage`, so the claims panel's host (the commands, their words and the settling are `claims_page`'s, shared with the junction). The claims are the design shown against the street as imported (`today`, the binding's `street_editor_today`, worked out once at open; a street of no city offers none), by `street::model::claims`. The choice is read from the binding for the design shown (`reload_claims`: at open, after `show_design`, on a sync of the place's record) and kept by `keep_choice` through `CityBinding::keep_claims` after a flush, never through the editor, so it is no step of the history. A chosen claim an edit hides or brings back is said once the edits settle (`watch_claims` from `touch`). `page::Claims` mounts `shared::claims_view::ClaimsPanel` in `#claims-slot` of the tray's fourth tab (`shell::tray::claims_page`).
 
