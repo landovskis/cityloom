@@ -219,6 +219,7 @@ fn nodes(ids: &[NodeID]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::super::graph::testing::Map;
     use super::*;
 
     const PLATEAU: &str = "../../tests/e2e/fixtures/plateau.osm.pbf";
@@ -239,6 +240,71 @@ mod tests {
             let some = &check.differences[..check.differences.len().min(5)];
             assert!(some.is_empty(), "{file:?}: {} differences, such as {some:#?}", check.differences.len());
         }
+    }
+
+    /// The pairs of tags (or none) by which one of the two graphs joins the pieces of a street and the other does not.
+    fn joined_by_one_only(pairs: &[(&str, &str)]) -> Vec<String> {
+        let differ = |(one, other): &&(&str, &str)| {
+            let [one, other] = [one, other].map(|tag| tag.split_once('=').into_iter().collect::<Vec<_>>());
+            let map = Map::default().node(1, 0.0, 0.0).node(2, 100.0, 50.0).node(3, 200.0, 0.0);
+            let map = map.way(10, &[1, 2], &one).way(11, &[2, 3], &other);
+            !graph_differences(map.osm().as_bytes()).unwrap().differences.is_empty()
+        };
+        pairs.iter().filter(differ).map(|(one, other)| format!("{one} / {other}")).collect()
+    }
+
+    #[test]
+    fn what_tags_say_joins_the_pieces_of_a_street_as_in_osm2streets() {
+        let pairs = [
+            ("maxspeed=50", "maxspeed=50 km/h"),
+            ("maxspeed=50", "maxspeed=50 kmh"),
+            ("maxspeed=50", "maxspeed=50.0"),
+            ("maxspeed=30 mph", "maxspeed=30mph"),
+            ("maxspeed=30 mph", "maxspeed=48"),
+            ("maxspeed=walk", ""),
+            ("maxspeed=none", ""),
+            ("maxweight=5", "maxweight=5 t"),
+            ("maxweight=5", "maxweight=5000 kg"),
+            ("maxweight=5.5", "maxweight=5.50"),
+            ("maxweight=5 st", "maxweight=5 lbs"),
+            ("maxweight=5 tonnes", ""),
+            ("maxheight=4", "maxheight=4 m"),
+            ("maxheight=4", "maxheight=4.0"),
+            ("maxheight=13'", "maxheight=13 ft"),
+            ("maxheight=400 cm", ""),
+            ("maxheight=default", ""),
+            ("surface=earth", "surface=dirt"),
+            ("surface=Asphalt", "surface=asphalt"),
+            ("surface=asphalt;gravel", ""),
+            ("surface=grass", ""),
+            ("sidewalk:both:surface=weird", ""),
+            ("smoothness=poor", ""),
+            ("bicycle_road=no", ""),
+            ("cyclestreet=yes", ""),
+            ("priority_road=end", "priority_road=no"),
+            ("segregated=weird", ""),
+            ("change=not_left", "change=only_right"),
+            ("change=not_left", "change=not_right"),
+            ("overtaking=both", "overtaking=yes"),
+            ("overtaking=forward", "overtaking=no"),
+            ("overtaking=caution", "overtaking=no"),
+            ("bicycle=official", ""),
+            ("access=official", ""),
+            ("hgv=military", ""),
+            ("ohv=no", ""),
+            ("ski=no", ""),
+            ("dog=no", ""),
+            ("parking:right=lane", "parking:right=yes"),
+            ("parking:right=lane", "parking:right=street_side"),
+            ("maxspeed:conditional=30 @ (Mo-Fr 08:00-17:00)", "maxspeed:conditional=30 km/h @ (Mo-Fr 08:00-17:00)"),
+            ("maxspeed:conditional=none @ (Mo-Fr 08:00-17:00)", ""),
+            ("maxspeed:lanes=50|weird", "maxspeed:lanes=50|"),
+            ("maxspeed:lanes=weird|weird", ""),
+            ("maxspeed:lanes=50|50", "maxspeed:lanes=50 km/h|50 km/h"),
+            ("access:conditional=weird @ (Mo-Fr 08:00-17:00)", ""),
+            ("bicycle:lanes=weird|weird", ""),
+        ];
+        assert_eq!(joined_by_one_only(&pairs), Vec::<String>::new());
     }
 
     #[test]

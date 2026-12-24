@@ -11,25 +11,41 @@ use super::width::metres;
 use super::{OneWay, Side, Way};
 
 /// Who a tag lets in or keeps out.
-const USERS: [&str; 34] = [
+const USERS: [&str; 61] = [
     "access",
     "agricultural",
     "atv",
+    "auto_rickshaw",
     "bicycle",
     "boat",
+    "bulk",
     "bus",
+    "canoe",
+    "car_sharing",
+    "caravan",
     "carriage",
+    "coach",
+    "container",
+    "cycle_rickshaw",
     "disabled",
     "dog",
+    "double_tracked_motor_vehicle",
+    "electric_bicycle",
     "emergency",
+    "fishing_vessel",
     "foot",
     "golf_cart",
     "goods",
+    "hand_cart",
     "hazmat",
     "hgv",
     "horse",
     "hov",
+    "ice_skates",
+    "imdg",
     "inline_skates",
+    "isps",
+    "kick_scooter",
     "minibus",
     "mofa",
     "moped",
@@ -37,15 +53,26 @@ const USERS: [&str; 34] = [
     "motorboat",
     "motorcar",
     "motorcycle",
+    "motorhome",
+    "nev",
+    "ohv",
+    "passenger",
     "psv",
+    "sailboat",
     "school_bus",
     "share_taxi",
+    "ship",
+    "ski",
+    "small_electric_vehicle",
+    "snowmobile",
+    "speed_pedelec",
     "stroller",
+    "swimming",
+    "tanker",
     "taxi",
     "tourist_bus",
     "trailer",
     "vehicle",
-    "snowmobile",
 ];
 
 /// What a tag limits, each with a number.
@@ -53,6 +80,49 @@ const LIMITS: [&str; 8] = ["maxspeed", "minspeed", "maxheight", "maxwidth", "max
 
 /// What else a tag says of every lane.
 const QUALITIES: [&str; 8] = ["surface", "smoothness", "overtaking", "priority_road", "segregated", "bicycle_road", "cyclestreet", "change"];
+
+/// The surfaces that are read; any other says nothing.
+const SURFACES: [&str; 37] = [
+    "acrylic",
+    "artificial_turf",
+    "asphalt",
+    "brick",
+    "carpet",
+    "chipseal",
+    "clay",
+    "cobblestone",
+    "compacted",
+    "concrete",
+    "concrete:lanes",
+    "concrete:plates",
+    "dirt",
+    "fine_gravel",
+    "grass",
+    "grass_paver",
+    "gravel",
+    "ground",
+    "ice",
+    "metal",
+    "metal_grid",
+    "mud",
+    "paved",
+    "paving_stones",
+    "pebblestone",
+    "rock",
+    "rubber",
+    "salt",
+    "sand",
+    "sett",
+    "snow",
+    "stepping_stones",
+    "tartan",
+    "unhewn_cobblestone",
+    "unpaved",
+    "wood",
+    "woodchips",
+];
+
+const SMOOTHNESSES: [&str; 8] = ["excellent", "good", "intermediate", "bad", "very_bad", "horrible", "very_horrible", "impassable"];
 
 /// What a tag says of the cars parked on a side.
 const OF_PARKING: [&str; 12] = [
@@ -87,6 +157,10 @@ impl Way<'_> {
         for side in Side::BOTH.into_iter().filter(|&side| self.has_parking(side)) {
             let said = |rest: &&str| Some((format!("parking:{}{rest}", side.name()), self.own_side("parking", side, rest)?.to_owned()));
             rules.extend(OF_PARKING.iter().filter_map(said));
+            // beside the street, not on it: the one place that is told apart
+            if self.own_side("parking", side, "") == Some("street_side") {
+                rules.insert(format!("parking:{}", side.name()), "street_side".to_owned());
+            }
         }
         let mut say = |key: &str, value: &str| rules.insert(key.to_owned(), value.to_owned());
         if self.one_way() != OneWay::No {
@@ -118,7 +192,7 @@ impl Way<'_> {
             return is_read.then(|| self.listed_rule(layout, of, rest, value))?;
         }
         if rest.ends_with(":conditional") {
-            return if USERS.contains(&word) || LIMITS.contains(&word) || word == "oneway" { conditions(value) } else { None };
+            return if USERS.contains(&word) || LIMITS.contains(&word) || word == "oneway" { conditions(word, value) } else { None };
         }
         let of_a_direction = matches!(rest, "" | ":forward" | ":backward");
         let says = match word {
@@ -126,26 +200,34 @@ impl Way<'_> {
             // who goes both ways, or is let in by going one way
             "oneway" => rest.strip_prefix(':').is_some_and(|who| value == "no" || value == "yes" && self.get(who).is_none()),
             "sidewalk" | "cycleway" | "shoulder" => {
-                [":surface", ":smoothness", ":bicycle"].iter().any(|of| rest.strip_suffix(of).is_some_and(|side| self.has_beside(word, side)))
+                let (_, of) = rest.rsplit_once(':').filter(|(side, _)| self.has_beside(word, side))?;
+                return match of {
+                    "bicycle" => Some(value.to_owned()),
+                    "surface" | "smoothness" => quality(of, value).map(str::to_owned),
+                    _ => None,
+                };
             }
-            _ if USERS.contains(&word) => is_access(value) && !self.goes_without_saying(key, value),
-            _ if LIMITS.contains(&word) => (of_a_direction || matches!(rest, ":hgv" | ":bicycle")) && is_number(value),
-            _ => of_a_direction && QUALITIES.contains(&word),
+            _ if USERS.contains(&word) => says_who(value) && !self.goes_without_saying(key, value),
+            _ if LIMITS.contains(&word) => return limit(word, value).filter(|_| of_a_direction || matches!(rest, ":hgv" | ":bicycle")),
+            _ => return quality(word, value).filter(|_| of_a_direction).map(str::to_owned),
         };
         says.then(|| value.to_owned())
     }
 
     /// What a list says of the lanes: nothing where it lists more or fewer than there are, or has nothing for any.
     fn listed_rule(&self, layout: &Layout, of: &str, rest: &str, list: &str) -> Option<String> {
-        let (group, when) = rest.split_once(":conditional").map_or((rest, ""), |(group, _)| (group, ":conditional"));
-        if !when.is_empty() {
-            return conditions(list);
+        let word = of.split(':').next().unwrap_or(of);
+        if rest.contains(":conditional") {
+            return conditions(word, list);
         }
-        let lanes = layout.counted_by(group).filter(|_| group.is_empty() || !self.is_undirected())?;
-        let items: Vec<&str> = list.split('|').map(str::trim).map(|item| if of.starts_with("turn") && !is_turn(item) { "" } else { item }).collect();
+        let lanes = layout.counted_by(rest).filter(|_| rest.is_empty() || !self.is_undirected())?;
+        let items: Vec<&str> = list.split('|').map(str::trim).map(|item| if word == "turn" && !is_turn(item) { "" } else { item }).collect();
         // osm2streets' answer: one list for a one-way street, and no other, changes its lanes though it says nothing
-        let is_alone = || group.is_empty() && self.one_way() != OneWay::No && self.tags.keys().filter(|key| key.ends_with(":lanes")).count() == 1;
-        (items.len() == lanes && (items.iter().any(|item| !item.is_empty()) || is_alone())).then(|| items.join("|"))
+        let is_alone = || rest.is_empty() && self.one_way() != OneWay::No && self.tags.keys().filter(|key| key.ends_with(":lanes")).count() == 1;
+        (items.len() == lanes && (items.iter().any(|item| !item.is_empty()) || is_alone())).then(|| {
+            let in_one_unit = |item: &&str| if LIMITS.contains(&word) { limit(word, item).unwrap_or_default() } else { (*item).to_owned() };
+            items.iter().map(in_one_unit).collect::<Vec<_>>().join("|")
+        })
     }
 
     /// Whether the street has the rule without the tag.
@@ -164,7 +246,7 @@ impl Way<'_> {
         if matches!(self.class(), "service" | "pedestrian") {
             return None;
         }
-        if let Some(access) = self.get("access").filter(|&access| access != "yes" && is_access(access)) {
+        if let Some(access) = self.get("access").filter(|&access| access != "yes" && says_who(access)) {
             return Some(access);
         }
         let says_none = |value: &str| matches!(value, "no" | "none" | "shared");
@@ -198,24 +280,82 @@ impl Way<'_> {
     }
 }
 
+/// Whether an access value says who may use a lane. osm2streets' answer: `official` makes a lane theirs and says no more.
+fn says_who(value: &str) -> bool {
+    value == "military" || value != "official" && is_access(value)
+}
+
 fn is_turn(turns: &str) -> bool {
     turns.split(';').any(|turn| TURNS.contains(&turn.trim()))
 }
 
-/// Whether a limit is a plain number, in its usual unit or with one after it.
-fn is_number(value: &str) -> bool {
-    let number = ["mph", "km/h", "kg", "t"].iter().find_map(|unit| value.strip_suffix(unit)).unwrap_or(value);
-    metres(number.trim()).is_some()
+/// A limit in kilometres an hour, tonnes or metres, whatever unit it is written in, and to how many digits it is given:
+/// osm2streets takes `4.0` for another height than `4`. None where it is no number (`none`, `12'6"`).
+fn limit(of: &str, value: &str) -> Option<String> {
+    if of.ends_with("speed") && value == "walk" {
+        return Some(value.to_owned());
+    }
+    let (number, unit) = value.split_at(value.find(|c: char| !matches!(c, '0'..='9' | '.' | '-')).unwrap_or(value.len()));
+    let amount = match of {
+        "maxspeed" | "minspeed" => number.parse::<f64>().ok()? * in_kilometres_an_hour(unit)?,
+        "maxweight" | "maxaxleload" => number.parse::<f64>().ok()? * in_tonnes(unit)?,
+        _ => metres(value)?,
+    };
+    let digits: String = number.chars().filter(char::is_ascii_digit).collect();
+    let digits = if number.contains('.') { &digits } else { digits.trim_end_matches('0') };
+    Some(format!("{amount:.6} to {} digits", digits.trim_start_matches('0').len()))
+}
+
+fn in_kilometres_an_hour(unit: &str) -> Option<f64> {
+    match unit.trim().to_lowercase().as_str() {
+        "" | "km/h" | "kmh" | "kph" => Some(1.0),
+        "mph" => Some(1.609_344),
+        "knots" => Some(1.852),
+        _ => None,
+    }
+}
+
+fn in_tonnes(unit: &str) -> Option<f64> {
+    match unit.trim().to_lowercase().as_str() {
+        "" | "t" => Some(1.0),
+        "kg" => Some(0.001),
+        "st" => Some(0.907_184_74),
+        "lt" => Some(1.016_046_908_8),
+        "cwt" => Some(0.050_802_345_44),
+        "lb" | "lbs" => Some(0.000_453_592_37),
+        _ => None,
+    }
+}
+
+/// What a value says of a quality of the lanes, one word for all that mean the same; none for one that is not known.
+fn quality<'a>(of: &str, value: &'a str) -> Option<&'a str> {
+    match (of, value) {
+        ("surface", "earth") => Some("dirt"),
+        ("surface", _) => SURFACES.into_iter().find(|surface| value.eq_ignore_ascii_case(surface)),
+        ("smoothness", _) => SMOOTHNESSES.contains(&value).then_some(value),
+        ("overtaking", "yes" | "both") => Some("yes"),
+        ("overtaking", "caution") => Some(value),
+        ("overtaking", _) | ("priority_road", "no" | "end") => Some("no"),
+        ("priority_road", "yes" | "designated" | "yes_unposted") | ("segregated" | "change", "yes" | "no") => Some(value),
+        ("bicycle_road" | "cyclestreet", "yes") => Some(value),
+        ("change", "not_left" | "only_right") => Some("only_right"),
+        ("change", "not_right" | "only_left") => Some("only_left"),
+        _ => None,
+    }
 }
 
 /// The parts of a conditional value that say when they hold: `30 @ (Mo-Fr 08:00-17:00); 40 @ wet`.
-fn conditions(value: &str) -> Option<String> {
+fn conditions(of: &str, value: &str) -> Option<String> {
     let mut depth = 0;
     let parts = value.split(|c: char| {
         depth += i32::from(c == '(') - i32::from(c == ')');
         c == ';' && depth == 0
     });
-    let read: Vec<&str> = parts.map(str::trim).filter(|part| is_read(part)).collect();
+    let in_one_unit = |part: &str| match part.split_once('@') {
+        Some((amount, when)) if LIMITS.contains(&of) => limit(of, amount.trim()).map(|amount| format!("{amount} @{when}")),
+        _ => Some(part.to_owned()),
+    };
+    let read: Vec<String> = parts.map(str::trim).filter(|part| is_read(part)).filter_map(in_one_unit).collect();
     (!read.is_empty()).then(|| read.join("; "))
 }
 
@@ -311,11 +451,11 @@ mod tests {
         {
             assert_eq!(speed(unread), None, "{unread}");
         }
-        for read in ["30 @ (08:00-17:00 \"school days\")", "30 @ (Mo-Fr 08:00-17:00; PH Off; SH Off)", "30 @ dawn-dusk", "50 @ (Sep-Jun AND Mo-Fr 07:00-17:00)"]
-        {
-            assert_eq!(speed(read).as_deref(), Some(read));
+        for read in ["(08:00-17:00 \"school days\")", "(Mo-Fr 08:00-17:00; PH Off; SH Off)", "dawn-dusk", "(Sep-Jun AND Mo-Fr 07:00-17:00)"] {
+            assert!(speed(&format!("30 @ {read}")).is_some_and(|said| said.ends_with(&format!(" @ {read}"))), "{read}");
         }
-        assert_eq!(speed("30 @ \"school days\":0800-1700; 30 @ dawn-dusk").as_deref(), Some("30 @ dawn-dusk"), "the part that is read");
+        assert_eq!(speed("30 @ \"school days\":0800-1700; 30 @ dawn-dusk"), speed("30 @ dawn-dusk"), "the part that is read");
+        assert_eq!(speed("30 @ dawn-dusk"), speed("30 km/h @ dawn-dusk"));
     }
 
     #[test]
@@ -365,5 +505,26 @@ mod tests {
         check(&["highway=tertiary", "cycleway:right=lane", "cycleway:right:buffer=0"], true, &["maxspeed=30", "turn:lanes=left", "foot=no"]);
         check(&["highway=tertiary", "cycleway:right=lane", "cycleway:right:buffer=0.6"], false, &["maxspeed=30"]);
         check(&["highway=tertiary", "cycleway:right=no", "cycleway:right:buffer=0"], false, &["maxspeed=30"]);
+    }
+
+    #[test]
+    fn a_limit_is_the_same_in_any_unit() {
+        let same = |one: &str, other: &str| rules(&[&STREET[..], &[one]].concat()) == rules(&[&STREET[..], &[other]].concat());
+        assert!(same("maxspeed=50", "maxspeed=50 km/h") && same("maxspeed=30 mph", "maxspeed=30mph"));
+        assert!(same("maxweight=5", "maxweight=5 t") && same("maxweight=5", "maxweight=5000 kg"));
+        assert!(same("maxheight=4", "maxheight=4 m") && same("maxheight=13'", "maxheight=13 ft"));
+        assert!(!same("maxspeed=30", "maxspeed=30 mph") && !same("maxweight=5", "maxweight=5 st"));
+        assert!(!same("maxheight=4", "maxheight=4.0"), "as osm2streets does");
+        check(&STREET, true, &["maxspeed=none", "maxspeed=50 t", "maxweight=5 tonnes", "maxheight=default"]);
+    }
+
+    #[test]
+    fn a_quality_is_the_same_in_other_words() {
+        let same = |one: &str, other: &str| rules(&[&STREET[..], &[one]].concat()) == rules(&[&STREET[..], &[other]].concat());
+        assert!(same("surface=earth", "surface=dirt") && same("surface=Asphalt", "surface=asphalt"));
+        assert!(same("overtaking=both", "overtaking=yes") && same("change=not_left", "change=only_right"));
+        assert!(!same("overtaking=no", "overtaking=yes") && !same("priority_road=yes", "priority_road=end"));
+        check(&STREET, true, &["surface=asphalt;gravel", "smoothness=poor", "bicycle_road=no", "cyclestreet=no", "segregated=weird", "bicycle=official"]);
+        check(&STREET, false, &["hgv=military", "ohv=no", "ski=no"]);
     }
 }
