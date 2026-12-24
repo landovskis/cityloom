@@ -155,7 +155,7 @@ fn pieces_of(lanes: &[Lane]) -> Vec<(Piece, Vec<usize>)> {
     // what each owner can still take: its kind's maximum less its own width
     let mut room: Vec<i32> = lanes
         .iter()
-        .map(|l| has_own_curb(l).then(|| kind_index(kind_of(l)).map_or(0, |k| KINDS[k].max_mm) - (l.width_m * 1000.0).round() as i32).unwrap_or(0).max(0))
+        .map(|l| if has_own_curb(l) { kind_index(kind_of(l)).map_or(0, |k| KINDS[k].max_mm) - (l.width_m * 1000.0).round() as i32 } else { 0 }.max(0))
         .collect();
     let buffer_min_mm = kind_index("buffer").map_or(0, |k| KINDS[k].min_mm);
     let mut merged: Vec<Lane> = lanes.to_vec();
