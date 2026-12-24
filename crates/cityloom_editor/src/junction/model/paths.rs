@@ -210,45 +210,54 @@ pub struct JunctionPaths {
     pub ring: bool,
 }
 
+/// The paths of the movements, the crossings (with their stages) and the rides, in that order.
+fn paths_of(moves: &[(PathId, Vec<Value>)], crossings: &[CrossingLine], rides: &[RideLine]) -> Vec<(PathId, Path)> {
+    let mut paths: Vec<(PathId, Path)> = moves.iter().map(|(id, commands)| (*id, Path::from_commands(commands))).collect();
+    let id = |kind, from, to| PathId { kind, from, to, lane: None };
+    for c in crossings {
+        paths.push((id(PathKind::Crossing, c.uid, 0), Path::from_points(vec![c.left, c.right])));
+        if c.island_mm > 0.0 {
+            let span = dist(c.left, c.right).max(1e-9);
+            let unit = ((c.right.0 - c.left.0) / span, (c.right.1 - c.left.1) / span);
+            let at = |d: f64| (c.left.0 + unit.0 * d, c.left.1 + unit.1 * d);
+            let stage = (span - c.island_mm) / 2.0;
+            paths.push((id(PathKind::Stage, c.uid, 0), Path::from_points(vec![c.left, at(stage)])));
+            paths.push((id(PathKind::Stage, c.uid, 0), Path::from_points(vec![at(span - stage), c.right])));
+        }
+    }
+    for r in rides {
+        paths.push((id(PathKind::Ride, r.from, r.to), Path::from_points(vec![r.start, r.end])));
+    }
+    paths
+}
+
+/// Where paths `i` and `j` meet: where they cross and, off a ring, where they merge or diverge.
+fn meetings_of(paths: &[(PathId, Path)], (i, j): (usize, usize), ring: bool, meetings: &mut Vec<Meeting>) {
+    let ((ia, pa), (ib, pb)) = (&paths[i], &paths[j]);
+    let both_moves = ia.kind == PathKind::Movement && ib.kind == PathKind::Movement;
+    if ia.from != ib.from && ia.to != ib.to && !(ring && both_moves) {
+        for (along_a_mm, along_b_mm) in polyline_crossings(&pa.points, &pb.points) {
+            meetings.push(Meeting { kind: MeetingKind::Crossing, a: i, b: j, along_a_mm, along_b_mm, at: pa.at(along_a_mm).point });
+        }
+    }
+    let same_kind = ia.kind == ib.kind && matches!(ia.kind, PathKind::Movement | PathKind::Ride);
+    let merging = ia.to == ib.to;
+    if same_kind && !ring && (merging || ia.from == ib.from) {
+        let (along_a_mm, along_b_mm) = (pa.meets(pb, merging), pb.meets(pa, merging));
+        let kind = if merging { MeetingKind::Merging } else { MeetingKind::Diverging };
+        meetings.push(Meeting { kind, a: i, b: j, along_a_mm, along_b_mm, at: pa.at(along_a_mm).point });
+    }
+}
+
 impl JunctionPaths {
     /// The paths of a junction: one for each movement in `moves` (its id and drawing commands), one across each crossing
     /// (and two stages when it has an island), one for each ride, and where they meet.
     pub fn build(moves: &[(PathId, Vec<Value>)], crossings: &[CrossingLine], rides: &[RideLine], ring: bool) -> JunctionPaths {
-        let mut paths: Vec<(PathId, Path)> = moves.iter().map(|(id, commands)| (*id, Path::from_commands(commands))).collect();
-        let id = |kind, from, to| PathId { kind, from, to, lane: None };
-        for c in crossings {
-            paths.push((id(PathKind::Crossing, c.uid, 0), Path::from_points(vec![c.left, c.right])));
-            if c.island_mm > 0.0 {
-                let span = dist(c.left, c.right).max(1e-9);
-                let unit = ((c.right.0 - c.left.0) / span, (c.right.1 - c.left.1) / span);
-                let at = |d: f64| (c.left.0 + unit.0 * d, c.left.1 + unit.1 * d);
-                let stage = (span - c.island_mm) / 2.0;
-                paths.push((id(PathKind::Stage, c.uid, 0), Path::from_points(vec![c.left, at(stage)])));
-                paths.push((id(PathKind::Stage, c.uid, 0), Path::from_points(vec![at(span - stage), c.right])));
-            }
-        }
-        for r in rides {
-            paths.push((id(PathKind::Ride, r.from, r.to), Path::from_points(vec![r.start, r.end])));
-        }
+        let paths = paths_of(moves, crossings, rides);
         let mut meetings = Vec::new();
         for i in 0..paths.len() {
             for j in i + 1..paths.len() {
-                let ((ia, pa), (ib, pb)) = (&paths[i], &paths[j]);
-                let both_moves = ia.kind == PathKind::Movement && ib.kind == PathKind::Movement;
-                if ia.from != ib.from && ia.to != ib.to && !(ring && both_moves) {
-                    for (along_a_mm, along_b_mm) in polyline_crossings(&pa.points, &pb.points) {
-                        meetings.push(Meeting { kind: MeetingKind::Crossing, a: i, b: j, along_a_mm, along_b_mm, at: pa.at(along_a_mm).point });
-                    }
-                }
-                let same_kind = ia.kind == ib.kind && matches!(ia.kind, PathKind::Movement | PathKind::Ride);
-                if same_kind && !ring {
-                    let merging = ia.to == ib.to;
-                    if merging || ia.from == ib.from {
-                        let (along_a_mm, along_b_mm) = (pa.meets(pb, merging), pb.meets(pa, merging));
-                        let kind = if merging { MeetingKind::Merging } else { MeetingKind::Diverging };
-                        meetings.push(Meeting { kind, a: i, b: j, along_a_mm, along_b_mm, at: pa.at(along_a_mm).point });
-                    }
-                }
+                meetings_of(&paths, (i, j), ring, &mut meetings);
             }
         }
         let mut built = JunctionPaths { paths, meetings, ring };
