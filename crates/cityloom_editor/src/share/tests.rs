@@ -951,10 +951,10 @@ mod profile {
     #[test]
     fn an_own_profile_travels_without_its_source() {
         let copy = OwnCopy { uid: "u1".into(), name: "Mine".into(), standards: Standards::default(), source: Some("b1:s1".into()) };
-        let text = shared_with(&Kept::Own(copy.clone()));
+        let text = shared_with(&Kept::Own(Box::new(copy.clone())));
         let v: Value = serde_json::from_str(&text).unwrap();
         assert!(v["standards"]["profile"]["own"].get("source").is_none(), "{v}");
-        assert_eq!(parse_and_validate(&text).unwrap().standards, Some(Kept::Own(OwnCopy { source: None, ..copy })));
+        assert_eq!(parse_and_validate(&text).unwrap().standards, Some(Kept::Own(Box::new(OwnCopy { source: None, ..copy }))));
     }
 
     #[test]
@@ -1442,7 +1442,7 @@ fn a_copy_listed_while_the_sweep_waits_keeps_its_photos() {
 fn a_share_counts_the_profile_against_the_limit_and_drops_only_photos() {
     use crate::standards::per_project::{self, Kept, OwnCopy, Read};
 
-    let profile = Kept::Own(OwnCopy { uid: "u1".into(), name: "n".repeat(60), standards: Default::default(), source: None });
+    let profile = Kept::Own(Box::new(OwnCopy { uid: "u1".into(), name: "n".repeat(60), standards: Default::default(), source: None }));
     let photos = [("p-1".to_string(), picture("p-1", 1_000)), ("p-2".to_string(), picture("p-2", 100_000))];
     let area = default_area().to_query();
     let composed = |kept: Option<&Kept>, pad: usize| {
