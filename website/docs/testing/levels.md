@@ -109,6 +109,17 @@ disagree on how many lanes there are get counted apart. The painted buffers besi
 are left out: the importer reads them as buffers, osm2streets as closed lanes. Without a file, the command reads the
 repository's fixtures, which `cargo test` also does.
 
+The importer also has its own code for the street graph, the roads and the junctions they meet at
+(`src/importer/graph/`), which it does not use yet. It is compared with osm2streets' after each of its steps:
+
+```sh
+just graph-check data/metro-work/montreal/roads.osm.pbf
+```
+
+The command fails when a road or a junction differs, and says at which step. A difference carries over to the later
+steps, so read the first step that shows it. Four known streets of Montréal and Toronto differ. Without a file, the
+command reads the repository's fixtures, which `cargo test` also does.
+
 ## Report and PDF tests
 
 - `cityloom_report` has its tests inline, in `crates/cityloom_report/src/lib.rs`.
