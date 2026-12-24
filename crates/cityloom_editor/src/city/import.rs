@@ -5,10 +5,10 @@ use std::collections::BTreeMap;
 use cityloom_model::street::{
     PieceSource, bike_curbs, class_of, has_empty_buffer, lanes_before_buffers, legacy_pieces, one_way_bike_lanes, piece_sources, pieces, refs,
 };
-use cityloom_model::{Control, Lane, Network, NodeId, Point, Road, SourceWay};
+use cityloom_model::{Control, Lane, Network, NodeId, Point, Road, RoadType, SourceWay};
 
 use super::model::{City, EdgeDef, Layout, NodeDef};
-use crate::junction::model::{ALL_WAY_STOP, MAX_ARMS, MIN_ARMS, PRIORITY, SIGNAL};
+use crate::junction::model::{ALL_WAY_STOP, MAX_ARMS, MIN_ARMS, PRIORITY, SIGNAL, UNCONTROLLED};
 use crate::shared::catalogue::Side;
 use crate::street::model::StreetExt;
 use crate::street::model::{Piece, Segment, Speed, Street, Zone, ZoneEnd, ZoneFrame};
@@ -16,11 +16,14 @@ use crate::street::model::{Piece, Segment, Speed, Street, Zone, ZoneEnd, ZoneFra
 /// How wide a corner is rounded where nothing in the data says.
 const CORNER_MM: i32 = 4_000;
 
-fn control_of(c: &Control) -> usize {
+/// The control of a junction where `roads` meet, before what a priority leaves to stop is known (`settle_priority`).
+/// Where no sign is mapped, side streets stop, but for motorways: nothing stops where they meet or part.
+fn control_of(c: &Control, roads: &[&Road]) -> usize {
     match c {
         Control::Signals => SIGNAL,
-        Control::Signs => ALL_WAY_STOP,
-        Control::None | Control::Priority(_) => PRIORITY,
+        Control::Signs | Control::Priority(_) => ALL_WAY_STOP,
+        Control::None if roads.iter().all(|r| r.road_type == RoadType::Motorway) => UNCONTROLLED,
+        Control::None => PRIORITY,
     }
 }
 
@@ -133,12 +136,12 @@ impl Layout {
     /// network lacks are left out, and so is a node nothing leads to.
     pub fn from_network(network: &Network, name: &str) -> Layout {
         let roads: Vec<_> = network.roads.iter().filter(|r| r.edge.from != r.edge.to && !r.base_lanes().is_empty()).collect();
-        let mut degree: BTreeMap<NodeId, usize> = BTreeMap::new();
-        for r in &roads {
-            *degree.entry(r.edge.from).or_default() += 1;
-            *degree.entry(r.edge.to).or_default() += 1;
+        let mut meeting: BTreeMap<NodeId, Vec<&Road>> = BTreeMap::new();
+        for &r in &roads {
+            meeting.entry(r.edge.from).or_default().push(r);
+            meeting.entry(r.edge.to).or_default().push(r);
         }
-        let nodes: Vec<_> = network.junctions.iter().filter(|n| degree.contains_key(&n.id)).collect();
+        let nodes: Vec<_> = network.junctions.iter().filter(|n| meeting.contains_key(&n.id)).collect();
         let index: BTreeMap<NodeId, usize> = nodes.iter().enumerate().map(|(i, n)| (n.id, i)).collect();
         let roads: Vec<_> = roads.into_iter().filter(|r| index.contains_key(&r.edge.from) && index.contains_key(&r.edge.to)).collect();
         let (min_x, max_y) = nodes.iter().fold((f64::MAX, f64::MIN), |(x, y), n| (x.min(n.position.x_m()), y.max(n.position.y_m())));
@@ -188,12 +191,12 @@ impl Layout {
         let nodes = nodes
             .iter()
             .map(|n| {
-                let junction = n.junction && (MIN_ARMS..=MAX_ARMS).contains(&degree[&n.id]);
+                let junction = n.junction && (MIN_ARMS..=MAX_ARMS).contains(&meeting[&n.id].len());
                 NodeDef {
                     x_mm: ((n.position.x_m() - min_x) * 1000.0).round() as i32,
                     y_mm: ((max_y - n.position.y_m()) * 1000.0).round() as i32,
                     junction,
-                    control: if junction { control_of(&n.control) } else { 0 },
+                    control: if junction { control_of(&n.control, &meeting[&n.id]) } else { 0 },
                     corner_mm: if junction { CORNER_MM } else { 0 },
                     source: refs(&n.provenance),
                 }
@@ -205,6 +208,19 @@ impl Layout {
         for (edge, road) in roads.iter().enumerate().filter(|(_, r)| r.zones.len() > 1) {
             if let Some(frame) = layout.zone_frame(edge) {
                 open_zones(&mut layout.edges[edge].section, road, &network.ways, frame);
+            }
+        }
+        for junction in &network.junctions {
+            let (Control::Priority(free), Some(&node)) = (&junction.control, index.get(&junction.id)) else { continue };
+            // the streets traffic arrives by, and whether each has a sign
+            let stops: Vec<(usize, bool)> = layout
+                .edges_at(node)
+                .into_iter()
+                .filter(|&e| roads[e].arrives_at(layout.edges[e].a == node))
+                .map(|e| (e, !free.contains(&roads[e].edge.id)))
+                .collect();
+            if layout.nodes[node].junction && layout.side_streets_stop(node, &stops) {
+                layout.nodes[node].control = PRIORITY;
             }
         }
         layout
@@ -219,7 +235,7 @@ mod tests {
 
     use super::*;
     use crate::junction::model::CONTROLS;
-    use crate::junction::model::SIGNAL;
+    use crate::junction::model::{SIGNAL, UNCONTROLLED};
     use crate::shared::catalogue::{KINDS, StreetClass};
     use crate::shared::said::{Arg, Said};
     use crate::shared::testing::en;
@@ -432,14 +448,111 @@ mod tests {
         assert!(city.junction_editor(junctions[0].uid, 0).is_some());
     }
 
+    /// The control of the one junction of `net`, its streets going free those at `free` in it.
+    fn control_with_free(mut net: Network, free: &[usize]) -> &'static str {
+        net.junctions[0].control = Control::Priority(free.iter().map(|&i| net.roads[i].edge.id).collect());
+        control_in(&net)
+    }
+
+    fn control_in(net: &Network) -> &'static str {
+        City::from_network(net, "Testville").view(0).nodes.iter().find(|n| n.junction).expect("a junction").control.expect("a control")
+    }
+
+    /// The road at `at` with traffic only away from the junction, which is its `from` end.
+    fn only_leaving(mut net: Network, at: usize) -> Network {
+        for lane in net.roads[at].base_lanes_mut().iter_mut().filter(|l| l.kind == LaneKind::Driving) {
+            lane.direction = Direction::Forward;
+        }
+        net
+    }
+
+    // the roads of `crossing`: 0 north and 2 south are Side Road, 1 east and 3 west Main Street
+    const PRIORITY_KEY: &str = CONTROLS[PRIORITY].key;
+    const ALL_WAY_KEY: &str = CONTROLS[ALL_WAY_STOP].key;
+
     #[test]
-    fn a_junction_with_priority_roads_is_run_with_priority() {
-        let mut net = crossing();
-        net.junctions[0].control = Control::Priority(vec![net.roads[0].edge.id, net.roads[2].edge.id]);
+    fn side_streets_stop_where_the_main_street_is_the_straight_one_the_editor_frees() {
+        let free = junction_pair(&crossing());
+        assert_eq!(control_with_free(crossing(), &free), PRIORITY_KEY);
+        let other: Vec<usize> = (0..4).filter(|i| !free.contains(i)).collect();
+        assert_eq!(control_with_free(crossing(), &other), ALL_WAY_KEY, "the editor would stop the main street and free the side one");
+    }
+
+    /// The two roads of a crossing that the editor frees where side streets stop, as it draws them.
+    fn junction_pair(net: &Network) -> Vec<usize> {
+        let mut net = net.clone();
+        net.junctions[0].control = Control::None;
         let city = City::from_network(&net, "Testville");
-        let v = city.view(0);
-        let junction = v.nodes.iter().find(|n| n.junction).unwrap();
-        assert_eq!(junction.control, Some(CONTROLS[PRIORITY].key));
+        let uid = city.view(0).nodes.iter().find(|n| n.junction).unwrap().uid;
+        let junction = city.junction_editor(uid, 0).unwrap();
+        let free: Vec<u32> = junction.view().arms.iter().filter(|a| a.role == "free").map(|a| a.uid).collect();
+        let mut roads: Vec<usize> = junction.snapshot().arms.iter().filter(|a| free.contains(&a.uid)).map(|a| a.edge as usize - 1).collect();
+        roads.sort_unstable();
+        roads
+    }
+
+    #[test]
+    fn a_main_street_that_turns_is_still_an_all_way_stop() {
+        assert_eq!(control_with_free(crossing(), &[0, 1]), ALL_WAY_KEY);
+    }
+
+    #[test]
+    fn one_street_going_free_is_still_an_all_way_stop() {
+        let t = || star(&[(200.0, 0.0), (-200.0, 0.0), (0.0, -200.0)]);
+        assert_eq!(control_with_free(t(), &[0]), ALL_WAY_KEY);
+        assert_eq!(control_with_free(t(), &[0, 1]), PRIORITY_KEY);
+    }
+
+    #[test]
+    fn a_street_that_only_leaves_is_not_asked_for_a_sign() {
+        let t = || star(&[(200.0, 0.0), (-200.0, 0.0), (0.0, -200.0)]);
+        // the side street, where the editor puts a stop, has nobody to stop; going free by name changes nothing
+        assert_eq!(control_with_free(only_leaving(crossing_wide_main(), 0), &[0, 1, 3]), PRIORITY_KEY);
+        // the main street past the junction is one way out, and the editor frees it whether it is named or not
+        assert_eq!(control_with_free(only_leaving(t(), 0), &[1]), PRIORITY_KEY);
+        assert_eq!(control_with_free(only_leaving(t(), 0), &[0, 1]), PRIORITY_KEY);
+    }
+
+    /// `crossing` with Main Street wider, so that the editor frees it.
+    fn crossing_wide_main() -> Network {
+        let mut net = crossing();
+        for i in [1, 3] {
+            net.roads[i].base_lanes_mut()[1].width_m = 4.0;
+        }
+        assert_eq!(junction_pair(&net), [1, 3]);
+        net
+    }
+
+    #[test]
+    fn a_free_street_missing_from_the_place_does_not_stop_another() {
+        assert_eq!(control_with_free(crossing(), &[]), ALL_WAY_KEY);
+    }
+
+    #[test]
+    fn a_sign_on_every_street_is_an_all_way_stop() {
+        let mut net = crossing();
+        net.junctions[0].control = Control::Signs;
+        assert_eq!(control_in(&net), ALL_WAY_KEY);
+    }
+
+    #[test]
+    fn a_meeting_of_more_streets_than_a_junction_has_takes_no_control_from_its_signs() {
+        let ends: Vec<(f64, f64)> = (0..=MAX_ARMS).map(|i| (i as f64 * 0.9).sin_cos()).map(|(s, c)| (200.0 * s, 200.0 * c)).collect();
+        let mut net = star(&ends);
+        net.junctions[0].control = Control::Priority(vec![net.roads[0].edge.id, net.roads[3].edge.id]);
+        let layout = Layout::from_network(&net, "Many");
+        assert!(layout.nodes.iter().all(|n| !n.junction && n.control == 0));
+    }
+
+    #[test]
+    fn motorways_with_no_sign_have_no_control() {
+        let mut net = star(&[(200.0, 0.0), (-200.0, 0.0), (-150.0, -100.0)]);
+        net.junctions[0].control = Control::None;
+        assert_eq!(control_in(&net), PRIORITY_KEY);
+        net.roads.iter_mut().for_each(|r| r.road_type = RoadType::Motorway);
+        assert_eq!(control_in(&net), CONTROLS[UNCONTROLLED].key);
+        net.roads[2].road_type = RoadType::Local;
+        assert_eq!(control_in(&net), PRIORITY_KEY);
     }
 
     #[test]

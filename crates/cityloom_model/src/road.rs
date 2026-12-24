@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::{Edge, Lane, OsmRef, Point, Provenance, RoadType, Street, Zone};
+use crate::{Direction, Edge, Lane, LaneKind, OsmRef, Point, Provenance, RoadType, Street, Zone};
 
 /// A road of the network, by its id in it. Not an OSM way: see `WayRef`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -103,6 +103,13 @@ impl Road {
     pub fn has_way(&self, id: i64) -> bool {
         self.provenance.has_way(id)
     }
+
+    /// Whether cars or buses arrive by the road at the node of one of its ends: its first (`edge.from`) or its last.
+    pub fn arrives_at(&self, first: bool) -> bool {
+        let (zone, toward) = if first { (self.zones.first(), Direction::Backward) } else { (self.zones.last(), Direction::Forward) };
+        let traffic = |l: &Lane| matches!(l.kind, LaneKind::Driving | LaneKind::Bus);
+        zone.is_some_and(|z| z.lanes.iter().any(|l| traffic(l) && (l.direction == toward || l.direction == Direction::Both)))
+    }
 }
 
 #[cfg(test)]
@@ -120,6 +127,23 @@ mod tests {
             zones,
             points: vec![Point::new(0.0, 1.0)],
         }
+    }
+
+    #[test]
+    fn traffic_arrives_at_an_end_by_the_lanes_of_the_zone_there() {
+        use crate::Direction::*;
+        let of = |lanes: &[(LaneKind, crate::Direction)]| lanes.iter().map(|&(kind, direction)| Lane { kind, direction, ..lane(3.0) }).collect::<Vec<_>>();
+        let ends = |zones: Vec<Zone>| (road_of(zones.clone()).arrives_at(true), road_of(zones).arrives_at(false));
+        assert_eq!(ends(vec![Zone::whole(of(&[(LaneKind::Driving, Forward), (LaneKind::Sidewalk, Backward)]))]), (false, true), "one way, on");
+        assert_eq!(ends(vec![Zone::whole(of(&[(LaneKind::Bus, Backward), (LaneKind::Bike, Forward)]))]), (true, false), "one way back, a bus lane");
+        assert_eq!(ends(vec![Zone::whole(of(&[(LaneKind::Driving, Both)]))]), (true, true));
+        assert_eq!(ends(vec![Zone::whole(of(&[(LaneKind::Sidewalk, Both)]))]), (false, false));
+        let two = vec![
+            Zone::whole(of(&[(LaneKind::Driving, Backward)])),
+            Zone { from: Coordinate::new(50.0), speed_kmh: None, lanes: of(&[(LaneKind::Driving, Forward)]) },
+        ];
+        assert_eq!(ends(two), (true, true), "each end by its own zone");
+        assert_eq!(ends(vec![]), (false, false));
     }
 
     fn lane(width_m: f64) -> Lane {
