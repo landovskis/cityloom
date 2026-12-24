@@ -69,43 +69,51 @@ fn delete_question(vm: Vm) -> impl IntoView {
     }
 }
 
-/// One link made here: the link itself, to select or copy, until when it works, and its two buttons.
+/// A link in a read-only field, chosen whole as it takes the focus.
+fn link_field(id: String, label: Signal<String>, hint: impl Into<Signal<String>>, name: String, link: String) -> impl IntoView {
+    view! {
+        <FormField id=id label=label hint=hint>
+            <TextInput
+                attr:aria-label=name.clone()
+                attr:readonly=true
+                attr:value=link.clone()
+                on:focus=move |ev| {
+                    use wasm_bindgen::JsCast;
+                    if let Some(input) = ev.target().and_then(|t| t.dyn_into::<leptos::web_sys::HtmlInputElement>().ok()) {
+                        input.select();
+                    }
+                }
+            />
+        </FormField>
+    }
+}
+
+fn copy_button(vm: Vm, label: &'static str, name: String, link: String) -> impl IntoView {
+    let name: Signal<String> = name.into();
+    view! { <CopyButton text=link label=words(vm, label) copied=words(vm, "share-copied") failed=words(vm, "share-copy-failed") name=name/> }
+}
+
+/// One link made here: the link itself, to select or copy, until when it works, the link straight into its presentation
+/// where it has one, and its buttons.
 fn link_view(vm: Vm, row: LinkRow) -> impl IntoView {
-    let (field_name, link, expiry) = (row.field_name.clone(), row.link.clone(), row.expiry.clone());
     let (delete_token, here) = (row.token.clone(), row.token.clone());
-    let copy_name: Signal<String> = row.copy_name.clone().into();
+    let presentation = row.presentation.clone();
     view! {
         // A shared list row in its markup: what stands for its title is a field.
         <li class="record" class:share-expired=row.expired>
             <div class="record__main">
-            <FormField id=part("link", &row.token) label=words(vm, "share-link-label") hint=expiry>
-                <TextInput
-                    attr:aria-label=field_name.clone()
-                    attr:readonly=true
-                    attr:value=link.clone()
-                    on:focus=move |ev| {
-                        use wasm_bindgen::JsCast;
-                        if let Some(input) = ev.target().and_then(|t| t.dyn_into::<leptos::web_sys::HtmlInputElement>().ok()) {
-                            input.select();
-                        }
-                    }
-                />
-            </FormField>
+                {link_field(part("link", &row.token), words(vm, "share-link-label"), row.expiry.clone(), row.field_name.clone(), row.link.clone())}
+                {presentation
+                    .clone()
+                    .map(|p| {
+                        let hint = words(vm, "share-presentation-hint");
+                        link_field(part("present", &row.token), words(vm, "share-presentation-label"), hint, p.field_name, p.link)
+                    })}
             </div>
             <div class="record__actions">
                 // A link that no longer works is not worth copying.
-                {(!row.expired)
-                    .then(|| {
-                        view! {
-                            <CopyButton
-                                text=row.link.clone()
-                                label=words(vm, "share-copy")
-                                copied=words(vm, "share-copied")
-                                failed=words(vm, "share-copy-failed")
-                                name=copy_name
-                            />
-                        }
-                    })}
+                {(!row.expired).then(|| copy_button(vm, "share-copy", row.copy_name.clone(), row.link.clone()))}
+                {presentation.map(|p| copy_button(vm, "share-presentation-copy", p.copy_name, p.link))}
                 <button
                     type="button"
                     class="btn btn--outline danger"

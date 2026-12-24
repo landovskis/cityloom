@@ -2123,6 +2123,7 @@ pub(crate) mod page {
             token: "late".into(),
             created_at: "2026-10-17T08:00:00.000Z".into(),
             expires_at: "2027-01-15T07:00:00.000Z".into(),
+            presentation: false,
         });
         vm.ask_delete(&id);
         assert_eq!(vm.delete_question().as_deref(), Some("Delete Plateau and everything in it? This cannot be undone."), "none still works by this clock");

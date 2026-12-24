@@ -182,6 +182,20 @@ pub fn link(origin: &str, token: &str) -> String {
     format!("{origin}/{PAGE}#{token}")
 }
 
+/// What a share link's query holds to open straight into the presentation (`presentation_link`).
+const PRESENT: &str = "present=1";
+
+/// The link that opens the presentation of the share behind `token`: `link`, asking for the presentation. The query
+/// holds no secret; the token stays in the fragment.
+pub fn presentation_link(origin: &str, token: &str) -> String {
+    format!("{origin}/{PAGE}?{PRESENT}#{token}")
+}
+
+/// Whether the share link whose query string is `search` (with or without its `?`) asks for the presentation.
+pub fn opens_presentation(search: &str) -> bool {
+    search.trim_start_matches('?').split('&').any(|pair| pair == PRESENT)
+}
+
 /// A share that was read and found whole.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Shared {
@@ -221,9 +235,16 @@ pub struct Composed {
     pub text: String,
     /// How many photos the presentation names that the share does not carry.
     pub photos_left_out: usize,
+    /// Whether it carries a presentation, so that its link can open one.
+    pub presentation: bool,
 }
 
 impl Shared {
+    /// Whether it carries a presentation.
+    pub fn presents(&self) -> bool {
+        self.presentation.is_some()
+    }
+
     /// The documents a copy of it keeps: each a key of a project's storage and its text.
     pub fn documents(&self) -> Vec<(&'static str, String)> {
         let mut out = Vec::new();
@@ -330,9 +351,10 @@ pub fn compose(
         Read::Legacy => {}
         Read::Unreadable => return Err(ShareError::Unusable),
     }
+    let presents = doc.contains_key("presentation");
     let photos_left_out = ids.len() - carry(&mut doc, &ids, photos);
     let text = Value::Object(doc).to_string();
-    if text.len() > MAX_BYTES { Err(ShareError::TooLarge) } else { Ok(Composed { text, photos_left_out }) }
+    if text.len() > MAX_BYTES { Err(ShareError::TooLarge) } else { Ok(Composed { text, photos_left_out, presentation: presents }) }
 }
 
 /// Reads `text` as a share and checks it whole: nothing is kept until every part has been found sound.

@@ -11,6 +11,10 @@ share-links-heading = Liens créés sur cet appareil
 share-links-empty = Aucun lien de partage n’a encore été créé sur cet appareil pour ce projet.
 share-link-label = Lien de partage
 share-copy = Copier le lien
+# Le second lien d’un partage qui contient une présentation, qui ouvre directement celle-ci (CLM-128).
+share-presentation-label = Lien vers la présentation
+share-presentation-hint = Ouvre directement la présentation, dans sa propre langue.
+share-presentation-copy = Copier le lien vers la présentation
 share-delete = Supprimer le lien
 # La question posée avant de supprimer un lien, qui le nomme par son jour d’expiration (share-date).
 share-delete-confirm = { $state ->
@@ -29,6 +33,8 @@ share-copy-named = { $state ->
     [expired] Copier le lien qui a expiré le { $date }
    *[live] Copier le lien qui fonctionne jusqu’au { $date }
 }
+share-presentation-named = Lien vers la présentation, qui fonctionne jusqu’au { $date }
+share-presentation-copy-named = Copier le lien vers la présentation, qui fonctionne jusqu’au { $date }
 share-delete-named = { $state ->
     [expired] Supprimer le lien qui a expiré le { $date }
    *[live] Supprimer le lien qui fonctionne jusqu’au { $date }

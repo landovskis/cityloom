@@ -11,6 +11,10 @@ share-links-heading = Links made on this device
 share-links-empty = No share link has been made on this device for this project yet.
 share-link-label = Share link
 share-copy = Copy link
+# The second link of a share that carries a presentation, which opens straight into it (CLM-128).
+share-presentation-label = Presentation link
+share-presentation-hint = Opens straight into the presentation, in its own language.
+share-presentation-copy = Copy presentation link
 share-delete = Delete link
 # The question asked before a link is deleted, naming it by its expiry day (share-date).
 share-delete-confirm = { $state ->
@@ -29,6 +33,8 @@ share-copy-named = { $state ->
     [expired] Copy link that expired on { $date }
    *[live] Copy link that works until { $date }
 }
+share-presentation-named = Presentation link that works until { $date }
+share-presentation-copy-named = Copy presentation link that works until { $date }
 share-delete-named = { $state ->
     [expired] Delete link that expired on { $date }
    *[live] Delete link that works until { $date }
