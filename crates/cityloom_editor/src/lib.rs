@@ -66,6 +66,68 @@ pub fn say(text: &str) {
     shared::live::say(text);
 }
 
+/// The street editor on one street of the city of the page's project (`project::context`), which writes what is
+/// made back to the city. Nothing when there is no such street (the page has then gone to its project's map), or
+/// when the project is not here (the page has gone to the list). Put together here, where slices may meet: the project
+/// slice says which project, the city holds the street (`CityBinding`, its `StreetHome`), the street slice edits it.
+#[wasm_bindgen]
+pub fn open_street(edge: u32) -> Option<street::Sheet> {
+    open_street_in(shared::platform::browser_ports(), edge)
+}
+
+/// `open_street` from the page's own ports (root storage).
+pub fn open_street_in(ports: shared::ports::Ports, edge: u32) -> Option<street::Sheet> {
+    open_street_with_store(ports, edge).map(|(sheet, _)| sheet)
+}
+
+/// `open_street_in`, giving also the store the sheet's street reads and writes (tests read its area).
+fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(street::Sheet, city::store::CityStore)> {
+    let ports = project::context::open_page(ports)?;
+    // The standards the browser chose are in force before the street is read: the checks and the widths a piece may
+    // take follow them (none chosen: the built-in standards).
+    standards::store::activate(ports.storage.clone());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    // No street is numbered 0: the page's script gives 0 for an address with no street.
+    let found = (edge != 0).then(|| store.open()).and_then(|city| {
+        let editor = city.street_editor(edge, store.region())?;
+        let ends = street::vm::home::StreetEnds { ends: city.street_ends(edge), neighbours: city.street_neighbours(edge) };
+        Some((editor, ends))
+    });
+    let Some((editor, ends)) = found else {
+        ports.navigator.replace(&shared::project_id::link_for("map.html", &*ports.storage));
+        return None;
+    };
+    // One instance for the page: the shell switches it and the street's words follow.
+    let i18n = i18n_browser(&ports);
+    let binding = city::binding::CityBinding { store: store.clone(), place: city::binding::Place::Street(edge) };
+    let areas = areas_holding(&ports, &binding);
+    let vm = street::vm::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), areas);
+    vm.watch_sync();
+    Some((street::Sheet::new(vm, ends, shell::tray::chosen_tab()), store))
+}
+
+/// The areas whose outline holds the midpoint of the street `binding` names, read once when its page opens: none for
+/// a place that is no street, or a city that does not say where it lies.
+fn areas_holding(ports: &shared::ports::Ports, binding: &city::binding::CityBinding) -> Vec<restriction::model::Restriction> {
+    let city::binding::CityBinding { store, place: city::binding::Place::Street(edge) } = binding else { return Vec::new() };
+    let city = store.open();
+    let (Some(shape), Some(projection)) = (city.street_shape(*edge), city::projection::for_store(store, city.origin_m())) else {
+        return Vec::new();
+    };
+    restriction::store::RestrictionStore::new(ports.storage.clone()).all().into_iter().filter(|r| r.holds(&shape, &projection)).collect()
+}
+
+/// The street half of the comparison page: the designs of street `edge` of the city of the page's project, read-only.
+/// `ports` are already scoped to the project (`project::context::peek`); nothing is written. None when the street cannot
+/// be opened (not a street of the city), and nothing is mounted.
+fn compare_street(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, edge: u32) -> Option<std::rc::Rc<dyn shared::compare::CompareHost>> {
+    standards::store::activate(ports.storage.clone());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    let binding = city::binding::CityBinding { store, place: city::binding::Place::Street(edge) };
+    let areas = areas_holding(&ports, &binding);
+    street::mount_compare_street(street::vm::compare::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), areas)?)
+}
+
 /// Draws the Profiles section into the street page's `#standards-slot`: the browser's standards profiles, to create,
 /// edit, choose, export, import and remove. The street's checks are drawn again whenever one changes. The street page's
 /// script calls it after `mount_street_page`.
@@ -258,7 +320,7 @@ pub fn mount_compare() -> Option<ComparePage> {
     let place = |name: &str| compared_place(&path, name);
     let i18n = i18n_browser(&ports);
     let mounted = match (place("street"), place("junction")) {
-        (Some(edge), _) => street::mount_compare_street(ports.clone(), i18n.clone(), edge),
+        (Some(edge), _) => compare_street(ports.clone(), i18n.clone(), edge),
         (None, Some(node)) => junction::mount_compare_junction(ports.clone(), i18n.clone(), node),
         (None, None) => None,
     };
@@ -471,8 +533,8 @@ mod tests {
     fn a_street_sheet_opened_in_a_project_has_the_store_of_the_project_s_area() {
         sync::hub::reset();
         let t = testville_in_p1("/street.html?street=1&project=p1");
-        let sheet = street::open_street_in(t.ports.clone(), 1).expect("street 1, in p1");
-        assert_eq!(sheet.area().name, "Testville");
+        let (_, store) = open_street_with_store(t.ports.clone(), 1).expect("street 1, in p1");
+        assert_eq!(store.area().name, "Testville");
         sync::hub::reset();
     }
 
@@ -509,7 +571,7 @@ mod tests {
         *page.path.borrow_mut() = format!("/compare.html?street={edge}");
         ports.storage = own;
         let binding = city::binding::CityBinding { store, place: city::binding::Place::Street(edge) };
-        let vm = street::vm::compare::StreetCompareVm::new(ports, i18n_for(Locale::En), binding).unwrap();
+        let vm = street::vm::compare::StreetCompareVm::new(ports, i18n_for(Locale::En), std::rc::Rc::new(binding), Vec::new()).unwrap();
         let target = CompareTarget::new(Some("p1".into()), vm.clone());
         assert_eq!(vm.units(), Units::Metres, "the shell starts in metres, as every page does");
         target.set_units(Units::Feet);

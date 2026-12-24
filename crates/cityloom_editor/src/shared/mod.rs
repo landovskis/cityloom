@@ -18,6 +18,7 @@ pub mod compare_view;
 pub mod contrast;
 pub mod core;
 pub mod diagram;
+pub mod ends;
 pub mod eye_view;
 pub mod flat;
 pub mod focus;

@@ -6,6 +6,7 @@ use crate::shared::claims::Choice;
 use crate::shared::project_id::wire_key;
 use crate::shared::scenarios::{Action, ScenarioFailure, ScenarioStore};
 use crate::street::model::Street;
+use crate::street::vm::home::StreetHome;
 use crate::sync::model::{Id, Kind};
 use cityloom_model::SourceWay;
 
@@ -134,6 +135,47 @@ impl ScenarioStore for CityBinding {
             Place::Street(edge) => self.store.change_street_scenarios(edge, |s, baseline| s.act(action, baseline)),
             Place::Junction(node) => self.store.change_junction_scenarios(node, |s, baseline| s.act(action, baseline)),
         }
+    }
+}
+
+impl StreetHome for CityBinding {
+    fn edge(&self) -> Option<u32> {
+        match self.place {
+            Place::Street(edge) => Some(edge),
+            Place::Junction(_) => None,
+        }
+    }
+
+    fn street_editor(&self, scenario: Option<u32>) -> Option<crate::street::model::Editor> {
+        CityBinding::street_editor(self, scenario)
+    }
+
+    fn street_editor_today(&self) -> Option<crate::street::model::Editor> {
+        CityBinding::street_editor_today(self)
+    }
+
+    fn keep_street(&self, street: Street) -> bool {
+        CityBinding::keep_street(self, street)
+    }
+
+    fn keep_street_in(&self, street: Street, scenario: Option<u32>) -> Result<(), ScenarioFailure> {
+        CityBinding::keep_street_in(self, street, scenario)
+    }
+
+    fn claims(&self, scenario: Option<u32>) -> Option<Choice> {
+        CityBinding::claims(self, scenario)
+    }
+
+    fn keep_claims(&self, scenario: Option<u32>, claims: Option<Choice>) -> bool {
+        CityBinding::keep_claims(self, scenario, claims)
+    }
+
+    fn source_ways(&self) -> Vec<SourceWay> {
+        CityBinding::source_ways(self)
+    }
+
+    fn record(&self) -> Option<Id> {
+        CityBinding::record(self)
     }
 }
 

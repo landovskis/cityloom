@@ -3,7 +3,7 @@
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
 ## The slice
-- `keys.rs` (place keys), `edits.rs` (edits document), `model.rs`, `store.rs` (storage), `projection.rs` (`Projection`: where a kept city lies on the earth), `binding.rs` (`CityBinding`, what a page writes back through), `import.rs`.
+- `keys.rs` (place keys), `edits.rs` (edits document), `model.rs`, `store.rs` (storage), `projection.rs` (`Projection`: where a kept city lies on the earth), `binding.rs` (`CityBinding`, what a page writes back through; it is the street page's `street::vm::home::StreetHome`), `import.rs`.
 - `Layout::sample()` is the tests' hand-made city, not part of the app; likewise `street::model::fixtures` and `junction::model::fixtures` (test-only).
 - An edge keeps the road's centreline (`EdgeDef.shape`, `EdgeView.shape_mm`, layout mm); the layout remembers where it sits on the earth (`Layout.origin_m`, `CityView.origin_m`) for the map. Only the editors and the About page's city draw an edge as a straight line.
 

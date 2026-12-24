@@ -145,6 +145,8 @@ const MIGRATED: &[(&str, &str)] = &[
     ("src/city/mod.rs", include_str!("city/mod.rs")),
     ("src/street/vm/watch.rs", include_str!("street/vm/watch.rs")),
     ("src/street/mod.rs", include_str!("street/mod.rs")),
+    ("src/street/vm/home.rs", include_str!("street/vm/home.rs")),
+    ("src/shared/ends.rs", include_str!("shared/ends.rs")),
     ("src/shared/iso/format.rs", include_str!("shared/iso/format.rs")),
     ("src/shared/iso/shading.rs", include_str!("shared/iso/shading.rs")),
     ("src/shared/iso/paint.rs", include_str!("shared/iso/paint.rs")),
