@@ -2,11 +2,6 @@
    viewport and a bar, two panels and a few controls float over it as quiet white
    cards. One blue for what is chosen, amber for what needs attention. */
 
-/* A control the keyboard focuses scrolls clear of the sticky bar (src/shell/header.rs keeps its real height). */
-html {
-  scroll-padding-top: var(--bar-stuck, 0px);
-}
-
 /* The design system's tokens are on `:root[data-brand="cityloom"]` (design-system/cityloom.css, before this file), so the rules
    that override them match its specificity and come later; the closed sidebars beat the editors' widths too. */
 :root[data-brand="cityloom"][data-inspector="closed"] {
@@ -30,6 +25,8 @@ html {
 html {
   background: var(--land);
   -webkit-text-size-adjust: 100%;
+  /* A control the keyboard focuses scrolls clear of the sticky bar (src/shell/header.rs keeps its real height). */
+  scroll-padding-top: var(--bar-stuck, 0px);
 }
 body {
   margin: 0;
@@ -127,7 +124,9 @@ kbd {
   border-radius: var(--r-ctl);
   font-size: 14px;
   line-height: inherit;
-  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out);
 }
 .btn--icon {
   width: 40px;
@@ -262,7 +261,10 @@ kbd {
   font-size: 16px;
   -webkit-appearance: none;
   appearance: none;
-  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+  transition:
+    background-color 120ms var(--ease-out),
+    border-color 120ms var(--ease-out),
+    box-shadow 120ms var(--ease-out);
 }
 .search input::placeholder {
   color: var(--ink-3);
@@ -400,6 +402,15 @@ kbd {
 }
 
 /* The header's menus: the design system's menu button panel, which shell/view.rs opens and closes. */
+/* The menus and switches of the pages' markup are fieldsets (a group by their element): without its frame. */
+fieldset.menu-button__panel {
+  margin: 0;
+}
+fieldset.choice-switch {
+  min-inline-size: 0;
+  margin: 0;
+  border: 0;
+}
 .top-end .menu-button__panel {
   width: 300px;
 }
@@ -1275,7 +1286,9 @@ kbd {
 .fit.bad {
   background: var(--warn-wash);
   color: var(--warn);
-  box-shadow: var(--shadow-soft), inset 0 0 0 1px var(--warn-line);
+  box-shadow:
+    var(--shadow-soft),
+    inset 0 0 0 1px var(--warn-line);
 }
 /* The notice floats over the map, and its dark wash is translucent: it is laid on the panel's colour. */
 #report-notice {
@@ -1729,7 +1742,6 @@ details.src ul {
   font-size: 0.85em;
   font-weight: 400;
 }
-
 
 /* A standards profile (#79): which standard a check or a range came from. */
 .check-standard {

@@ -35,6 +35,12 @@ function styleFor(theme) {
 // Always an adapter: a map that cannot start (no WebGL) says `failed`, and the module shows why, rather than the page never mounting.
 // `interactive` false is a canvas of the present page: it takes no input and its fits are at once.
 export async function createMapCanvas(container, { interactive = true } = {}) {
+  // The page's `#map-canvas` is the map's one stop for the keyboard, a group with the name its markup gives it.
+  if (interactive) {
+    const box = document.getElementById(container);
+    box.tabIndex = 0;
+    box.setAttribute("role", "group");
+  }
   // What is said before the module listens waits for it.
   let listener = null;
   const queue = [];
@@ -90,8 +96,7 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
   }
   // The first style is ready as soon as it is loaded; the module has places to send from then on.
   map.once("style.load", () => emit({ kind: "ready" }));
-  // The page's `#map-canvas` is the map's one stop for the keyboard, and holds its name: MapLibre's canvas
-  // inside it would be a second.
+  // MapLibre's canvas inside `#map-canvas` would be a second stop for the keyboard.
   map.getCanvas().setAttribute("tabindex", "-1");
   map.touchZoomRotate.disableRotation();
   map.addControl(
@@ -266,11 +271,11 @@ export async function createMapCanvas(container, { interactive = true } = {}) {
       "stops-platform",
       "curbside-fill",
     ];
-    const junction = ["places-junction-hit", "places-ground"];
+    const junction = new Set(["places-junction-hit", "places-ground"]);
     const layers = order.filter((id) => map.getLayer(id));
     if (!layers.length) return null;
-    const targets = layers.filter((id) => junction.includes(id));
-    const rest = layers.filter((id) => !junction.includes(id));
+    const targets = layers.filter((id) => junction.has(id));
+    const rest = layers.filter((id) => !junction.has(id));
     const found = [
       ...(targets.length ? map.queryRenderedFeatures([point.x, point.y], { layers: targets }) : []),
       ...(rest.length ? map.queryRenderedFeatures(near(point), { layers: rest }) : []),
