@@ -100,9 +100,6 @@ class Repository(unittest.TestCase):
     def read(self, name: str) -> str:
         return (self.repo / name).read_bytes().decode("utf-8")
 
-    def state(self) -> tuple[str, str]:
-        return self.git("rev-parse", "HEAD"), self.git("status", "--porcelain", "--untracked-files=all")
-
     def cli(self, command: str, *args: str) -> tuple[int, str]:
         done = subprocess.run(
             [sys.executable, str(SCRIPT), command, "--repo", str(self.repo), *args], capture_output=True, text=True
@@ -110,14 +107,18 @@ class Repository(unittest.TestCase):
         return done.returncode, done.stdout.strip()
 
 
+def state(case: Repository) -> tuple[str, str]:
+    return case.git("rev-parse", "HEAD"), case.git("status", "--porcelain", "--untracked-files=all")
+
+
 class Conflicts(Repository):
     def test_version_lines_alone_are_no_conflict(self) -> None:
         theirs = self.branch("pr", versions("0.116.15"))
         ours = self.commit(versions("0.117.0"), "main moved")
-        before = self.state()
+        before = state(self)
         self.assertEqual(batch.conflicts(self.repo, ours, theirs), [])
         self.assertEqual(self.cli("conflicts", "--ours", "main", "--theirs", theirs), (0, "clean"))
-        self.assertEqual(self.state(), before)
+        self.assertEqual(state(self), before)
 
     def test_a_dependency_beside_the_version_is_a_real_conflict(self) -> None:
         theirs = self.branch("pr", {TOML: toml("0.116.15", serde="1.0.2")})
@@ -142,7 +143,7 @@ class Conflicts(Repository):
         self.assertEqual(batch.conflicts(self.repo, ours, theirs), [LOCK])
 
     def test_an_unknown_sha_is_refused(self) -> None:
-        before = self.state()
+        before = state(self)
         for command, args in (
             ("conflicts", ("--ours", "main", "--theirs", NEVER_FETCHED)),
             ("conflicts", ("--ours", NEVER_FETCHED, "--theirs", "main")),
@@ -156,7 +157,7 @@ class Conflicts(Repository):
             batch.conflicts(self.repo, "main", NEVER_FETCHED)
         with self.assertRaises(gate.Refused):
             batch.merge(self.repo, NEVER_FETCHED, "m")
-        self.assertEqual(self.state(), before)
+        self.assertEqual(state(self), before)
 
     def test_histories_with_nothing_in_common_are_refused(self) -> None:
         self.git("checkout", "-q", "--orphan", "other")
@@ -192,12 +193,12 @@ class ConflictsWithoutStages(Repository):
         with self.assertRaises(subprocess.CalledProcessError):
             self.git("merge", "--no-commit", head)
         self.git("merge", "--abort")
-        before = self.state()
+        before = state(self)
         self.assertEqual(batch.conflicts(self.repo, ours, head), paths)
         self.assertEqual(self.cli("conflicts", "--ours", ours, "--theirs", head), (1, "\n".join(paths)))
         self.assertEqual(batch.merge(self.repo, head, "m"), paths)
         self.assertEqual(self.cli("merge", "--head", head, "--message", "m"), (1, "\n".join(paths)))
-        self.assertEqual(self.state(), before)
+        self.assertEqual(state(self), before)
         self.assertEqual(before, (ours, ""))
 
     def test_a_directory_split_in_two_is_a_real_conflict(self) -> None:
@@ -220,13 +221,13 @@ class ConflictsWithoutStages(Repository):
         """Set so, git moves a new file along with its renamed folder, and says so in a kind that is no conflict's."""
         ours, head = self.sides({"d/a": page(1)}, {"d/new": "new\n"}, {"d/a": None, "z/a": page(1)})
         self.git("config", "merge.directoryRenames", "true")
-        before = self.state()
+        before = state(self)
         status, out = self.cli("merge", "--head", head, "--message", "m")
         self.assertEqual(status, 2)
         self.assertRegex(out, "^REFUSED .*Path updated due to directory rename")
         with self.assertRaises(gate.Refused):
             batch.conflicts(self.repo, ours, head)
-        self.assertEqual(self.state(), before)
+        self.assertEqual(state(self), before)
 
 
     def test_output_that_does_not_say_what_conflicts_is_refused(self) -> None:
@@ -258,7 +259,7 @@ class ConflictsWithoutStages(Repository):
                 with mock.patch.object(batch, "_run", fake):
                     with self.assertRaises(gate.Refused):
                         batch.merge(self.repo, head, "m")
-                self.assertEqual(self.state(), (ours, ""))
+                self.assertEqual(state(self), (ours, ""))
 
 
 class EditorsVersionLine(Repository):
@@ -272,7 +273,7 @@ class EditorsVersionLine(Repository):
         tip = self.commit({TOML: ours}, "main moved")
         self.assertEqual(batch.conflicts(self.repo, tip, head), [TOML])
         self.assertEqual(batch.merge(self.repo, head, "m"), [TOML])
-        self.assertEqual(self.state(), (tip, ""))
+        self.assertEqual(state(self), (tip, ""))
         self.assertEqual(self.read(TOML), ours)
 
     def test_a_side_without_the_packages_version_is_a_real_conflict(self) -> None:
@@ -349,27 +350,27 @@ class Merge(Repository):
         self.assertEqual(self.git("rev-list", "--parents", "-n", "1", "HEAD").split()[1:], [ours, head])
         self.assertEqual(self.git("log", "-1", "--format=%B"), "Merge the pull request")
         self.assertEqual(self.git("symbolic-ref", "--short", "HEAD"), "main")
-        self.assertEqual(self.state()[1], "")
+        self.assertEqual(state(self)[1], "")
 
     def test_a_merge_with_nothing_to_resolve_still_makes_a_merge_commit(self) -> None:
         head = self.branch("pr", {CODE: "// theirs\n"})
         status, out = self.cli("merge", "--head", head, "--message", "m")
         self.assertEqual((status, out), (0, f"merged {self.git('rev-parse', 'HEAD')}"))
         self.assertEqual(self.git("rev-list", "--parents", "-n", "1", "HEAD").split()[1:], [self.base, head])
-        self.assertEqual(self.state()[1], "")
+        self.assertEqual(state(self)[1], "")
 
     def test_a_head_already_in_the_branch_adds_no_commit(self) -> None:
         ours = self.commit({CODE: "// more\n"}, "main moved")
         self.assertEqual(self.cli("merge", "--head", self.base, "--message", "m"), (0, f"merged {ours}"))
-        self.assertEqual(self.state(), (ours, ""))
+        self.assertEqual(state(self), (ours, ""))
 
     def test_a_real_conflict_leaves_the_branch_as_it_was(self) -> None:
         head = self.branch("pr", {**versions("0.116.15"), CODE: "// theirs\n"})
         self.commit({**versions("0.117.0"), CODE: "// ours\n"}, "main moved")
-        before = self.state()
+        before = state(self)
         self.assertEqual(batch.merge(self.repo, head, "m"), [CODE])
         self.assertEqual(self.cli("merge", "--head", head, "--message", "m"), (1, CODE))
-        self.assertEqual(self.state(), before)
+        self.assertEqual(state(self), before)
         self.assertEqual(self.read(CODE), "// ours\n")
         self.assertFalse((self.repo / ".git" / "MERGE_HEAD").exists())
 
@@ -388,7 +389,7 @@ class Merge(Repository):
         self.assertEqual(self.read(CODE), "// remembered\n", "git itself applies it")
         self.git("reset", "-q", "--hard", ours)
         self.assertEqual(batch.merge(self.repo, head, "m"), [CODE])
-        self.assertEqual(self.state(), (ours, ""))
+        self.assertEqual(state(self), (ours, ""))
 
     def test_only_a_full_commit_id_is_merged(self) -> None:
         """A name may point at commits pushed since the approval."""
@@ -399,7 +400,7 @@ class Merge(Repository):
         (self.repo / ".git" / "FETCH_HEAD").write_text(f"{head}\t\tbranch 'pr' of .\n", encoding="utf-8")
         self.git("tag", "-a", "-m", "a tag", "tagged", head)
         self.assertNotEqual(first, head)
-        before = self.state()
+        before = state(self)
         for name in ("pr", "FETCH_HEAD", "pr~1", "HEAD~0", head[:12], self.git("rev-parse", "tagged")):
             with self.subTest(name=name):
                 status, out = self.cli("merge", "--head", name, "--message", "m")
@@ -407,7 +408,7 @@ class Merge(Repository):
                 self.assertRegex(out, "^REFUSED .*full commit id")
                 with self.assertRaises(gate.Refused):
                     batch.merge(self.repo, name, "m")
-                self.assertEqual(self.state(), before)
+                self.assertEqual(state(self), before)
         self.assertEqual(batch.merge(self.repo, head.upper(), "m"), [])
         self.assertEqual(self.git("rev-parse", "HEAD^2"), head)
 
@@ -416,11 +417,11 @@ class Merge(Repository):
         for name in (CODE, "untracked.txt"):
             with self.subTest(name=name):
                 (self.repo / name).write_text("// not committed\n", encoding="utf-8")
-                before = self.state()
+                before = state(self)
                 status, out = self.cli("merge", "--head", head, "--message", "m")
                 self.assertEqual(status, 2)
                 self.assertRegex(out, "^REFUSED .*uncommitted")
-                self.assertEqual(self.state(), before)
+                self.assertEqual(state(self), before)
                 self.git("checkout", "-q", "--", ".")
                 self.git("clean", "-qfd")
 
@@ -680,7 +681,7 @@ class Bump(Repository):
         status, out = self.cli("bump", "--base", "main", "--level", "patch", "--level", "major")
         self.assertEqual(status, 1)
         self.assertIn("major", out)
-        self.assertEqual(self.state(), (self.base, ""))
+        self.assertEqual(state(self), (self.base, ""))
 
     def test_bump_is_refused_on_a_dirty_worktree_or_an_unknown_base(self) -> None:
         status, out = self.cli("bump", "--base", NEVER_FETCHED, "--level", "patch")

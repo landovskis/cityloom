@@ -464,8 +464,9 @@ class Repository(unittest.TestCase):
         saved = os.environ.pop("DATABASE_URL", None)
         self.addCleanup(lambda: saved is None or os.environ.__setitem__("DATABASE_URL", saved))
 
-    def blob(self) -> str:
-        return git(self.repo, "rev-parse", f"{self.base}:web/app.css")
+
+def blob(case: Repository) -> str:
+    return git(case.repo, "rev-parse", f"{case.base}:web/app.css")
 
 
 class ChangedPaths(Repository):
@@ -477,19 +478,19 @@ class ChangedPaths(Repository):
     def test_the_first_path_keeps_its_leading_space_or_newline(self) -> None:
         for path in [" scripts/a.py", "\nscripts/a.py"]:
             with self.subTest(repr(path)):
-                made = tree_commit(self.repo, [("100644", self.blob(), path.encode())])
+                made = tree_commit(self.repo, [("100644", blob(self), path.encode())])
                 self.assertEqual(self.changed(made), [path])
                 self.assertEqual(list(gate.Gate(self.repo)._modes(self.base, made)), [path])
 
     def test_each_path_has_its_own_modes(self) -> None:
-        made = tree_commit(self.repo, [("100755", self.blob(), b"web/a.sh"), ("120000", self.blob(), b"web/b")])
+        made = tree_commit(self.repo, [("100755", blob(self), b"web/a.sh"), ("120000", blob(self), b"web/b")])
         self.assertEqual(
             gate.Gate(self.repo)._modes(self.base, made),
             {"web/a.sh": ("000000", "100755"), "web/b": ("000000", "120000")},
         )
 
     def test_a_path_that_is_not_utf8_is_refused(self) -> None:
-        made = tree_commit(self.repo, [("100644", self.blob(), b"scripts/\xff.py")])
+        made = tree_commit(self.repo, [("100644", blob(self), b"scripts/\xff.py")])
         with self.assertRaisesRegex(gate.Refused, "not UTF-8"):
             self.changed(made)
         reader = gate.Gate(self.repo)
