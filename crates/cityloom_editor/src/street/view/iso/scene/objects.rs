@@ -60,8 +60,10 @@ pub(in crate::street::view::iso) fn objects(
     trees: &[ShownGreen],
     signs: Vec<(Bx, Shape)>,
 ) -> Layer {
-    let solids = (0..segs.len())
-        .flat_map(|i| blocks_among(segs, i, p, &green::tree_stands(segs, trees, i, p)))
+    let on_pieces = (0..segs.len()).flat_map(|i| {
+        blocks_among(segs, i, p, &green::tree_stands(segs, trees, i, p)).into_iter().filter(move |b| b.solid != Solid::Post || !stops::crosses(stops, i, b.z))
+    });
+    let solids = on_pieces
         .chain(curbside::blocks(segs, uses, p))
         .chain(stops::blocks(segs, stops, p))
         .chain(green::blocks(segs, trees, p))

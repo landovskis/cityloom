@@ -27,6 +27,9 @@ pub struct ShownStop {
     /// The piece the stop's sign and shelter stand on, an index into `View.segments`: the sidewalk beside the bus's
     /// lane (curb stop), the platform (bulb, island). None when there is nothing to stand on.
     pub stand: Option<usize>,
+    /// The bike lanes riders cross between the bus and the edge of the street, indices into `View.segments`: no post
+    /// stands on them along the stop.
+    pub crossed: Vec<usize>,
     /// Where it lies along the stretch, in millimetres from the stretch's near end: only the part inside the stretch
     /// and the zone.
     pub along: (f64, f64),
@@ -159,8 +162,8 @@ impl Editor {
             .filter_map(|s| {
                 let (along, full) = stretch.map(s.from_mm, s.to_mm())?;
                 let lane = bus_lane(segs, s.side, driving)?;
-                let Stand { raised, stand } = stand(segs, lane, s.side, s.kind)?;
-                Some(ShownStop { raised, stand, along, full, kind: s.kind, shelter: s.shelter })
+                let Stand { raised, stand, crossed } = stand(segs, lane, s.side, s.kind)?;
+                Some(ShownStop { raised, stand, crossed, along, full, kind: s.kind, shelter: s.shelter })
             })
             .collect()
     }
@@ -296,6 +299,10 @@ mod tests {
         let mut ids = vec![("sidewalk", 3000, None), ("travel", 3300, Some(1)), ("bus", 3300, Some(0))];
         ids.extend_from_slice(extra);
         ids.push(("sidewalk", 3000, None));
+        street_of(&ids)
+    }
+
+    fn street_of(ids: &[(&str, i32, Option<usize>)]) -> Street {
         let pieces: Vec<Piece> =
             ids.iter().map(|&(id, width_mm, direction)| Piece { kind: kind_index(id).unwrap(), width_mm, direction, variants: Vec::new() }).collect();
         Street::imported(crate::shared::catalogue::StreetClass::Local, Side::Right, &pieces)
@@ -339,6 +346,49 @@ mod tests {
         let mut e = stop_editor(&street, ZoneEnd::First);
         e.add_stop(Side::Right, 41_000, 12_000, StopKind::Curb).unwrap();
         assert!(e.view().stops_shown.is_empty());
+    }
+
+    #[test]
+    fn a_stop_names_the_bike_lanes_its_riders_cross() {
+        let (bike, parking, buffer) = (("bike", 1800, Some(0)), ("parking", 2400, None), ("buffer", 1000, None));
+        for (extra, kind, crossed) in [
+            (vec![bike], StopKind::Curb, vec![3]),
+            (vec![], StopKind::Curb, vec![]),
+            (vec![bike, parking], StopKind::Bulb, vec![3]),
+            (vec![parking, bike], StopKind::Bulb, vec![4]),
+            (vec![buffer, bike], StopKind::Island, vec![4]),
+            (vec![bike, buffer, bike], StopKind::Curb, vec![3, 5]),
+        ] {
+            let mut e = stop_editor(&bus_street(&extra), ZoneEnd::First);
+            e.add_stop(Side::Right, 10_000, 12_000, kind).unwrap();
+            assert_eq!(e.view().stops_shown[0].crossed, crossed, "{kind:?} {extra:?}");
+        }
+    }
+
+    #[test]
+    fn a_stop_on_the_left_names_the_left_s_bike_lanes_from_either_end() {
+        let bikes = [
+            ("sidewalk", 3000, None),
+            ("bike", 1800, Some(1)),
+            ("travel", 3300, Some(1)),
+            ("bus", 3300, Some(0)),
+            ("bike", 1800, Some(0)),
+            ("sidewalk", 3000, None),
+        ];
+        for end in [ZoneEnd::First, ZoneEnd::Last] {
+            let mut e = stop_editor(&street_of(&bikes), end);
+            e.add_stop(Side::Left, 10_000, 12_000, StopKind::Curb).unwrap();
+            assert_eq!(e.view().stops_shown[0].crossed, [1]);
+        }
+    }
+
+    #[test]
+    fn a_curb_stop_with_no_sidewalk_is_not_drawn_so_its_riders_cross_nothing() {
+        let mut e =
+            stop_editor(&street_of(&[("sidewalk", 3000, None), ("travel", 3300, Some(1)), ("bus", 3300, Some(0)), ("bike", 1800, Some(0))]), ZoneEnd::First);
+        e.add_stop(Side::Right, 10_000, 12_000, StopKind::Curb).unwrap();
+        let s = &e.view().stops_shown[0];
+        assert_eq!((s.raised.clone(), s.stand, s.crossed.clone()), (vec![], None, vec![]));
     }
 
     // ---- the green elements, mapped by the same stretch ----
