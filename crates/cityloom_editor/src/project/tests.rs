@@ -1800,6 +1800,19 @@ pub(crate) mod page {
     }
 
     #[test]
+    fn two_places_of_one_name_are_told_apart_by_their_province() {
+        let h = home();
+        h.vm.open_places();
+        let places = ["ON", "NS"].map(|province| format!(r#"{{"name":"Windsor","kind":"town","lat":45.0,"lon":-64.0,"province":"{province}"}}"#));
+        let list = format!(r#"{{"data":"{DATE}","places":[{}]}}"#, places.join(","));
+        assert!(h.fetcher.answer(Ok(list.into_bytes())));
+        h.vm.type_place("windsor");
+        let mut details: Vec<String> = offered(&h.vm).into_iter().map(|(_, detail)| detail).collect();
+        details.sort();
+        assert_eq!(details, ["Town, NS", "Town, ON"]);
+    }
+
+    #[test]
     fn the_form_says_how_many_places_match() {
         let h = home();
         h.places();
