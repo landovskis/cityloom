@@ -587,10 +587,6 @@ impl Editor {
     fn curb_failures(&self) -> Vec<Failure> {
         let content = &self.states[self.cursor].content;
         let length_mm = self.street_length_mm().unwrap_or(i32::MAX);
-        let (near, far) = match content.from_end {
-            ZoneEnd::First => (self.ends[0], self.ends[1]),
-            ZoneEnd::Last => (self.ends[1], self.ends[0]),
-        };
         let mut out: Vec<Failure> = Vec::new();
         for (k, i) in content.curb.iter().enumerate() {
             let mut fail = |rule: usize, detail: Said| Failure::record(&mut out, k, rule, detail);
@@ -603,61 +599,78 @@ impl Editor {
                         .with("min", Arg::Length(i.use_.min_mm())),
                 );
             }
-            let stops = matches!(i.use_, Use::Parking | Use::Loading);
-            let clear = |from_end: i32| from_end >= standards::crossing_clearance_mm();
-            if stops && ((near.crossing && !clear(i.from_mm)) || (far.crossing && !clear(length_mm.saturating_sub(i.to_mm())))) {
-                fail(2, Said::new("check-detail-curb-crossing").with("amount", Arg::Length(standards::crossing_clearance_mm())));
-            }
+            self.judge_curb_crossing(i, &mut fail);
             for segs in content.sections_over(i.from_mm, i.to_mm(), length_mm) {
                 let Some(c) = curbside(segs, i.side) else {
                     fail(1, Said::new("check-detail-curb-lane"));
                     continue;
                 };
-                match i.use_ {
-                    Use::Parking => {
-                        // The bike lane on the curb side, and the buffer pieces between it and the lane.
-                        let mut buffer_mm = 0;
-                        for s in toward_edge(segs, c, i.side) {
-                            match KINDS[s.kind].id {
-                                "buffer" => buffer_mm += s.width_mm,
-                                "bike" if buffer_mm < standards::door_buffer_mm() => {
-                                    fail(3, Said::new("check-detail-curb-bike-door").with("amount", Arg::Length(standards::door_buffer_mm())));
-                                    break;
-                                }
-                                _ => break,
-                            }
-                        }
-                    }
-                    Use::Platform => {
-                        for s in toward_road(segs, c, i.side) {
-                            match KINDS[s.kind].id {
-                                "bike" => {
-                                    fail(3, Said::new("check-detail-curb-bike-platform"));
-                                    break;
-                                }
-                                "travel" | "bus" => break,
-                                _ => {}
-                            }
-                        }
-                    }
-                    Use::Patio => {
-                        let between = match i.side {
-                            Side::Left => &segs[..c],
-                            Side::Right => &segs[c + 1..],
-                        };
-                        let have = widest_walkway_mm(between);
-                        if have < standards::patio_walk_mm() {
-                            fail(
-                                4,
-                                Said::new("check-detail-curb-sidewalk").with("have", Arg::Length(have)).with("need", Arg::Length(standards::patio_walk_mm())),
-                            );
-                        }
-                    }
-                    _ => {}
-                }
+                judge_use_beside(segs, c, i, &mut fail);
             }
         }
         out
+    }
+
+    /// Nobody parks or loads too near a crossing at either end.
+    fn judge_curb_crossing(&self, i: &Instance, fail: &mut impl FnMut(usize, Said)) {
+        let (near, far) = match self.states[self.cursor].content.from_end {
+            ZoneEnd::First => (self.ends[0], self.ends[1]),
+            ZoneEnd::Last => (self.ends[1], self.ends[0]),
+        };
+        let length_mm = self.street_length_mm().unwrap_or(i32::MAX);
+        let stops = matches!(i.use_, Use::Parking | Use::Loading);
+        let clear = |from_end: i32| from_end >= standards::crossing_clearance_mm();
+        if stops && ((near.crossing && !clear(i.from_mm)) || (far.crossing && !clear(length_mm.saturating_sub(i.to_mm())))) {
+            fail(2, Said::new("check-detail-curb-crossing").with("amount", Arg::Length(standards::crossing_clearance_mm())));
+        }
+    }
+}
+
+/// What the use `i` on piece `c` of `segs` needs of the pieces beside it.
+fn judge_use_beside(segs: &[Segment], c: usize, i: &Instance, fail: &mut impl FnMut(usize, Said)) {
+    match i.use_ {
+        Use::Parking => judge_door_buffer(toward_edge(segs, c, i.side), fail),
+        Use::Platform => judge_platform_bike(toward_road(segs, c, i.side), fail),
+        Use::Patio => {
+            let between = match i.side {
+                Side::Left => &segs[..c],
+                Side::Right => &segs[c + 1..],
+            };
+            let have = widest_walkway_mm(between);
+            if have < standards::patio_walk_mm() {
+                fail(4, Said::new("check-detail-curb-sidewalk").with("have", Arg::Length(have)).with("need", Arg::Length(standards::patio_walk_mm())));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The bike lane on the curb side of parking, and the buffer pieces between it and the lane.
+fn judge_door_buffer(beside: Vec<&Segment>, fail: &mut impl FnMut(usize, Said)) {
+    let mut buffer_mm = 0;
+    for s in beside {
+        match KINDS[s.kind].id {
+            "buffer" => buffer_mm += s.width_mm,
+            "bike" if buffer_mm < standards::door_buffer_mm() => {
+                fail(3, Said::new("check-detail-curb-bike-door").with("amount", Arg::Length(standards::door_buffer_mm())));
+                return;
+            }
+            _ => return,
+        }
+    }
+}
+
+/// No bike lane between a platform and the traffic it boards from.
+fn judge_platform_bike(beside: Vec<&Segment>, fail: &mut impl FnMut(usize, Said)) {
+    for s in beside {
+        match KINDS[s.kind].id {
+            "bike" => {
+                fail(3, Said::new("check-detail-curb-bike-platform"));
+                return;
+            }
+            "travel" | "bus" => return,
+            _ => {}
+        }
     }
 }
 
