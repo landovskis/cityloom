@@ -1,0 +1,184 @@
+//! Which streets stop at a junction without signals, from the stop and yield signs OpenStreetMap has.
+//!
+//! osm2streets calls every such junction signed, whether anything is mapped there or not. The signs are read here from
+//! the OSM document itself, once the network's roads are final, so that a priority names roads that stay.
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+use abstutil::Tags;
+use osm2streets::osm::{NodeID, WayID};
+use streets_reader::osm_reader::{Document, Way as OsmWay};
+
+use super::{Control, Direction, LaneKind, Network, NodeId, Road, RoadId};
+
+/// The two ends of a road.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+enum End {
+    From,
+    To,
+}
+
+/// A road of the network, by its position in it, at one of its ends.
+type Approach = (usize, End);
+
+/// What the signs of one junction say.
+#[derive(Default)]
+struct Signs {
+    /// The approaches with a sign.
+    on: BTreeSet<Approach>,
+    /// Whether one of them says that every street stops (`stop=all`).
+    all: bool,
+}
+
+/// Gives each junction where three or more roads meet, and that has no signals, the control its signs say:
+/// - `Signs` (every street stops) where one of them says so, where every road traffic arrives by has one, or where the
+///   only one is on the junction's own node;
+/// - `Priority`, naming the roads with none, where some of the roads traffic arrives by have one;
+/// - `None` where none has, or where the only one is on the junction's own node and says that only some streets stop.
+///
+/// A yield sign counts as a stop sign.
+pub(super) fn read_signs(network: &mut Network, doc: &Document) {
+    let approaches = approaches(network);
+    let found = signs(network, doc, &approaches);
+    for junction in &mut network.junctions {
+        let Some(at) = approaches.get(&junction.id).filter(|_| junction.control != Control::Signals) else { continue };
+        let on_node = junction.provenance.nodes().filter_map(|n| doc.nodes.get(&NodeID(n.id))).map(|node| &node.tags).filter(|tags| is_sign(tags));
+        let on_node: Vec<&Tags> = on_node.collect();
+        let none = Signs::default();
+        let signs = found.get(&junction.id).unwrap_or(&none);
+        let entering = || at.iter().filter(|&&(road, end)| enters(&network.roads[road], end));
+        junction.control = if signs.all || on_node.iter().any(|tags| tags.is("stop", "all")) {
+            Control::Signs
+        } else if signs.on.is_empty() {
+            if on_node.is_empty() || on_node.iter().any(|tags| tags.is("stop", "minor")) { Control::None } else { Control::Signs }
+        } else if entering().all(|a| signs.on.contains(a)) {
+            Control::Signs
+        } else if entering().any(|a| signs.on.contains(a)) {
+            let free: BTreeSet<RoadId> = at.iter().filter(|a| !signs.on.contains(a)).map(|&(road, _)| network.roads[road].edge.id).collect();
+            Control::Priority(free.into_iter().collect())
+        } else {
+            Control::None
+        };
+    }
+}
+
+/// The road ends at each junction where three or more meet.
+fn approaches(network: &Network) -> HashMap<NodeId, Vec<Approach>> {
+    let mut at: HashMap<NodeId, Vec<Approach>> = HashMap::new();
+    for (i, road) in network.roads.iter().enumerate() {
+        at.entry(road.edge.from).or_default().push((i, End::From));
+        at.entry(road.edge.to).or_default().push((i, End::To));
+    }
+    at.retain(|_, ends| ends.len() >= 3);
+    at
+}
+
+/// Whether traffic arrives at a junction by this end of `road`.
+fn enters(road: &Road, end: End) -> bool {
+    let (zone, toward) = match end {
+        End::From => (road.zones.first(), Direction::Backward),
+        End::To => (road.zones.last(), Direction::Forward),
+    };
+    let traffic = |kind| matches!(kind, LaneKind::Driving | LaneKind::Bus);
+    zone.is_some_and(|z| z.lanes.iter().any(|l| traffic(l.kind) && (l.direction == toward || l.direction == Direction::Both)))
+}
+
+fn is_sign(tags: &Tags) -> bool {
+    tags.is_any("highway", vec!["stop", "give_way"])
+}
+
+/// The signs along the ways, each at the junction it faces and on the road it stands on there.
+fn signs(network: &Network, doc: &Document, approaches: &HashMap<NodeId, Vec<Approach>>) -> HashMap<NodeId, Signs> {
+    let junctions: HashMap<NodeID, NodeId> =
+        network.junctions.iter().filter(|j| approaches.contains_key(&j.id)).flat_map(|j| j.provenance.nodes().map(move |n| (NodeID(n.id), j.id))).collect();
+    // the roads made of each way, and whether it is drawn against them
+    let mut roads: HashMap<WayID, Vec<(usize, bool)>> = HashMap::new();
+    for (i, road) in network.roads.iter().enumerate() {
+        for (k, way) in road.provenance.refs.iter().enumerate() {
+            roads.entry(WayID(way.id())).or_default().push((i, road.drawn_against(k as u32)));
+        }
+    }
+    let mut found: HashMap<NodeId, Signs> = HashMap::new();
+    // the pieces a clip cuts a way into keep all its nodes, so one of them is enough
+    let ways: BTreeMap<WayID, &OsmWay> = doc.ways.iter().map(|(id, w)| (*id, w)).chain(doc.clipped_copied_ways.iter().map(|(id, w)| (*id, w))).collect();
+    for (id, way) in ways {
+        let Some(roads) = roads.get(&id) else { continue };
+        for (at, node) in way.nodes.iter().enumerate().filter(|(_, n)| !junctions.contains_key(n)) {
+            let Some(node) = doc.nodes.get(node).filter(|node| is_sign(&node.tags)) else { continue };
+            for forward in faces(&node.tags, way, at, doc, &junctions) {
+                let Some((junction, approach)) = faced(network, approaches, &junctions, way, roads, at, forward) else { continue };
+                let signs = found.entry(junction).or_default();
+                signs.on.insert(approach);
+                signs.all |= node.tags.is("stop", "all");
+            }
+        }
+    }
+    found
+}
+
+/// The ways along `way` that a sign at its `at`th node faces, true for the way it is drawn: as the sign's `direction`
+/// says, else the way of a one-way street, else toward the nearer junction.
+fn faces(sign: &Tags, way: &OsmWay, at: usize, doc: &Document, junctions: &HashMap<NodeID, NodeId>) -> Vec<bool> {
+    match sign.get("direction").map(String::as_str) {
+        Some("forward") => return vec![true],
+        Some("backward") => return vec![false],
+        Some("both") => return vec![true, false],
+        _ => {}
+    }
+    if let Some(forward) = one_way(&way.tags) {
+        return vec![forward];
+    }
+    let run = |forward: bool| {
+        let ahead: Vec<NodeID> = ahead(way, at, forward).collect();
+        let to = ahead.iter().position(|n| junctions.contains_key(n))?;
+        let points: Vec<_> = std::iter::once(&way.nodes[at]).chain(&ahead[..=to]).filter_map(|n| doc.nodes.get(n)).map(|n| n.pt).collect();
+        Some(points.windows(2).map(|w| (w[1].x() - w[0].x()).hypot(w[1].y() - w[0].y())).sum::<f64>())
+    };
+    match (run(true), run(false)) {
+        (Some(on), Some(back)) => vec![on <= back],
+        (Some(_), None) => vec![true],
+        (None, Some(_)) => vec![false],
+        // no junction on the way itself: nothing says which of its two ends the sign is for
+        (None, None) => Vec::new(),
+    }
+}
+
+/// The way traffic runs along a one-way street, true for the way it is drawn; none for a street of both ways.
+fn one_way(tags: &Tags) -> Option<bool> {
+    match tags.get("oneway").map(String::as_str) {
+        Some("yes" | "true" | "1") => Some(true),
+        Some("-1" | "reverse") => Some(false),
+        Some(_) => None,
+        None => tags.is_any("junction", vec!["roundabout", "circular"]).then_some(true),
+    }
+}
+
+/// The nodes of `way` past its `at`th, the way it is drawn or back.
+fn ahead(way: &OsmWay, at: usize, forward: bool) -> Box<dyn Iterator<Item = NodeID> + '_> {
+    if forward { Box::new(way.nodes[at + 1..].iter().copied()) } else { Box::new(way.nodes[..at].iter().rev().copied()) }
+}
+
+/// The junction that a sign at the `at`th node of `way` is for, facing along it, and the road end it stands on there:
+/// the first junction ahead on the way, or, where the way ends before one, the one its road goes on to.
+fn faced(
+    network: &Network,
+    approaches: &HashMap<NodeId, Vec<Approach>>,
+    junctions: &HashMap<NodeID, NodeId>,
+    way: &OsmWay,
+    roads: &[(usize, bool)],
+    at: usize,
+    forward: bool,
+) -> Option<(NodeId, Approach)> {
+    // where each road of the way leads, going the way the sign faces
+    let mut leads = roads.iter().map(|&(road, against)| {
+        let edge = network.roads[road].edge;
+        if forward != against { (edge.to, (road, End::To)) } else { (edge.from, (road, End::From)) }
+    });
+    match ahead(way, at, forward).find_map(|n| junctions.get(&n).copied()) {
+        Some(junction) => leads.find(|(to, _)| *to == junction),
+        None => {
+            let on_way: HashSet<NodeId> = way.nodes.iter().filter_map(|n| junctions.get(n).copied()).collect();
+            leads.find(|(to, _)| approaches.contains_key(to) && !on_way.contains(to))
+        }
+    }
+}

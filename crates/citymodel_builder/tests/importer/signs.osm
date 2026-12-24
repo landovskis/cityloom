@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Main Street (way 10, west to east) crosses Side Road (way 11, north to south) at node 2. Nodes 21 to 24 are 10 m
+     before it on the four approaches: west, east, north, south. The tests put the signs on them. -->
+<osm version="0.6">
+ <bounds minlat="45.4980" minlon="-73.6040" maxlat="45.5020" maxlon="-73.5960"/>
+ <node id="1" lat="45.5000" lon="-73.60128"/>
+ <node id="2" lat="45.5000" lon="-73.6000"/>
+ <node id="3" lat="45.5000" lon="-73.59872"/>
+ <node id="4" lat="45.5009" lon="-73.6000"/>
+ <node id="5" lat="45.4991" lon="-73.6000"/>
+ <node id="21" lat="45.5000" lon="-73.600128"/>
+ <node id="22" lat="45.5000" lon="-73.599872"/>
+ <node id="23" lat="45.50009" lon="-73.6000"/>
+ <node id="24" lat="45.49991" lon="-73.6000"/>
+ <way id="10"><nd ref="1"/><nd ref="21"/><nd ref="2"/><nd ref="22"/><nd ref="3"/>
+  <tag k="highway" v="residential"/><tag k="name" v="Main Street"/></way>
+ <way id="11"><nd ref="4"/><nd ref="23"/><nd ref="2"/><nd ref="24"/><nd ref="5"/>
+  <tag k="highway" v="residential"/><tag k="name" v="Side Road"/></way>
+</osm>
