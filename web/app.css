@@ -344,6 +344,61 @@ kbd {
   background: var(--accent-wash);
 }
 
+/* The combobox (cityloom_ui): its field is the design system's, its list floats over what follows it. */
+.combo {
+  position: relative;
+}
+.combo-pop {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  max-height: min(50vh, 22rem);
+  margin: 0;
+  overflow: auto;
+  padding: 6px;
+  border: 1px solid var(--field-line);
+  border-radius: var(--r-card);
+  background: var(--panel);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  list-style: none;
+}
+.combo-opt {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.combo-opt:hover {
+  background: var(--accent-wash);
+}
+/* The wash alone is too faint to show which option the keys are on. */
+.combo-opt[aria-selected="true"] {
+  background: var(--accent-wash);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.combo-name {
+  font-weight: 600;
+}
+.combo-detail {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+.combo-status {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+.combo-status:not(:empty) {
+  margin-top: 0.4rem;
+}
+
 /* The header's menus: the design system's menu button panel, which shell/view.rs opens and closes. */
 .top-end .menu-button__panel {
   width: 300px;

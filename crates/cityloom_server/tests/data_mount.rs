@@ -26,6 +26,7 @@ fn site(cache_control: &str, mounted: bool) -> (tempfile::TempDir, Router) {
     let router = cityloom_server::static_files::router_with_data(
         root,
         if mounted { vec![Mount { area: "montreal".into(), dir: area }] } else { Vec::new() },
+        None,
         cache_control.to_string(),
     );
     (tmp, router)
@@ -164,7 +165,7 @@ fn two_cities() -> (tempfile::TempDir, Router) {
         std::fs::write(dir.join(".index-sha256"), "secret-ish").unwrap();
         Mount { area: area.into(), dir }
     });
-    (tmp, cityloom_server::static_files::router_with_data(root, mounts.to_vec(), "no-cache".into()))
+    (tmp, cityloom_server::static_files::router_with_data(root, mounts.to_vec(), None, "no-cache".into()))
 }
 
 const INDEX_CACHE: &str = "public, max-age=300, stale-while-revalidate=600";

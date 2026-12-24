@@ -34,7 +34,7 @@ fn a_project_is_made_in_the_metropolitan_area_chosen_and_keeps_where_its_map_ope
     use crate::place::area::{MONTREAL, metro, metro_of};
     let (s, _) = store();
     let montreal = metro(MONTREAL).unwrap();
-    let p = s.create_in("Plateau", montreal).unwrap();
+    let p = s.create_in("Plateau", &montreal.start(), montreal.province).unwrap();
     // The record keeps an area query, as every build reads it: the place in the metropolitan area its map opens on.
     assert_eq!(p.area, montreal.start().to_query());
     let area = crate::place::area::Area::from_query(&p.area).unwrap();
@@ -348,6 +348,147 @@ fn last_changed_counts_the_projects_own_record() {
     storage.set_now(7_000);
     s.rename(&a.id, "B").unwrap();
     assert_eq!(last_changed(&*storage, &a), crate::sync::model::stamp(7_000));
+}
+
+// ---- the streets of a deleted project's area ----
+
+mod freed_streets {
+    use std::rc::Rc;
+
+    use cityloom_model::Network;
+
+    use crate::city::store::CityStore;
+    use crate::map::vm::MapVm;
+    use crate::place::area::Area;
+    use crate::project::context::enter;
+    use crate::project::model::Project;
+    use crate::project::{ProjectStore, copies};
+    use crate::shared::ports::{MemoryStorage, Storage, TestPorts, test_ports_full};
+
+    const DATE: &str = "2026-04-23";
+
+    fn rimouski() -> Area {
+        Area::new("Rimouski", 48.4502, -68.53).dated(DATE)
+    }
+
+    fn keys(area: &Area) -> [String; 3] {
+        ["cityloom-network", "cityloom-checksum", "cityloom-context"].map(|base| format!("{base}:{}", area.key()))
+    }
+
+    /// What the page of an area keeps: its streets, the checksum of their data and the roads around it.
+    fn keep_streets(storage: &Rc<dyn Storage>, area: &Area) {
+        let store = CityStore::for_area(storage.clone(), area.clone());
+        assert!(store.keep_network_from(&Network::default(), Some("ab12")));
+        assert!(store.keep_context(&[vec![[-68.53, 48.45], [-68.52, 48.45]]], Some("ab12")));
+    }
+
+    fn kept(storage: &MemoryStorage, area: &Area) -> [bool; 3] {
+        keys(area).map(|key| storage.recall(&key).is_some_and(|value| !value.is_empty()))
+    }
+
+    fn everything(storage: &MemoryStorage) -> Vec<(String, String)> {
+        let mut keys = storage.keys();
+        keys.sort();
+        keys.into_iter().map(|key| (key.clone(), storage.recall(&key).unwrap_or_default())).collect()
+    }
+
+    fn world() -> (TestPorts, ProjectStore) {
+        let t = test_ports_full();
+        let store = ProjectStore::new(t.ports.storage.clone());
+        (t, store)
+    }
+
+    /// A project made in `area`, its streets kept.
+    fn made(t: &TestPorts, store: &ProjectStore, name: &str, area: &Area) -> Project {
+        let project = store.create_in(name, area, "QC").unwrap();
+        keep_streets(&t.ports.storage, area);
+        project
+    }
+
+    #[test]
+    fn deleting_the_one_project_of_a_dated_area_frees_its_streets_and_nothing_else() {
+        let (t, store) = world();
+        let project = made(&t, &store, "A", &rimouski());
+        // The same place with other dates, and another place: each keeps what is its own.
+        let others = [rimouski().dated("2026-07-01"), Area::new("Chambly", 45.4502, -73.2867), Area::new("Matane", 48.8500, -67.5300).dated(DATE)];
+        for area in &others {
+            keep_streets(&t.ports.storage, area);
+        }
+        t.storage.remember("cityloom-lang", "fr");
+        let before: Vec<_> = everything(&t.storage).into_iter().filter(|(key, _)| key.contains(':')).collect();
+        assert!(store.delete(&project.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [false; 3]);
+        for (key, value) in before.into_iter().filter(|(key, _)| !keys(&rimouski()).contains(key)) {
+            assert_eq!(t.storage.recall(&key), Some(value), "{key}");
+        }
+        assert_eq!(t.storage.recall("cityloom-lang").as_deref(), Some("fr"));
+    }
+
+    #[test]
+    fn another_project_of_the_same_area_keeps_the_streets_until_it_goes_too() {
+        let (t, store) = world();
+        let a = made(&t, &store, "A", &rimouski());
+        // Another name for the same position and date is the same area.
+        let b = made(&t, &store, "B", &Area::new("Rimouski-Centre", 48.4502, -68.53).dated(DATE));
+        assert!(store.delete(&a.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
+        assert!(store.delete(&b.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [false; 3]);
+    }
+
+    #[test]
+    fn a_copy_of_a_shared_design_in_the_same_area_keeps_the_streets() {
+        let (t, store) = world();
+        let project = made(&t, &store, "A", &rimouski());
+        copies::keep(&t.ports.storage, "token", "Shared", &rimouski().to_query(), &[]).unwrap();
+        assert!(store.delete(&project.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
+    }
+
+    #[test]
+    fn an_undated_area_s_streets_stay() {
+        let (t, store) = world();
+        let chambly = Area::new("Chambly", 45.4502, -73.2867);
+        let project = made(&t, &store, "A", &chambly);
+        assert!(store.delete(&project.id));
+        assert_eq!(kept(&t.storage, &chambly), [true; 3]);
+    }
+
+    #[test]
+    fn a_project_removed_by_the_sync_frees_its_streets() {
+        let (t, store) = world();
+        let project = made(&t, &store, "A", &rimouski());
+        assert!(store.remove_raw(&project.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [false; 3]);
+    }
+
+    #[test]
+    fn a_record_whose_area_cannot_be_read_frees_nothing() {
+        let (t, store) = world();
+        keep_streets(&t.ports.storage, &rimouski());
+        let project = made(&t, &store, "A", &Area::new("Chambly", 45.4502, -73.2867));
+        assert!(store.put_raw(Project { area: format!("area=nowhere&data={DATE}"), ..project.clone() }));
+        assert!(store.delete(&project.id));
+        assert_eq!(kept(&t.storage, &rimouski()), [true; 3]);
+    }
+
+    #[test]
+    fn a_map_open_on_the_deleted_project_reads_its_city_again_without_failing() {
+        let (t, store) = world();
+        let project = made(&t, &store, "A", &rimouski());
+        assert!(store.open(&project.id));
+        let page = enter(t.ports.clone()).unwrap();
+        let vm = MapVm::new(page.clone(), crate::i18n_for(crate::shared::i18n::Locale::En));
+        assert!(store.delete(&project.id));
+        let after = everything(&t.storage);
+        // As after the Back button, or another tab's write.
+        vm.reload();
+        vm.areas().reload();
+        let city = CityStore::for_area(page.storage.clone(), rimouski());
+        assert_eq!((city.has_network(), city.checksum(), city.context(), city.source_ways().len()), (false, None, None, 0));
+        city.open();
+        assert_eq!(everything(&t.storage), after, "and nothing is written of the project that is gone");
+    }
 }
 
 // ---- migration of the work kept before projects existed ----
@@ -1421,7 +1562,7 @@ mod context {
 }
 
 /// The home page: the list of projects, its view-model and its markup.
-mod page {
+pub(crate) mod page {
     use std::rc::Rc;
 
     use leptos::prelude::*;
@@ -1450,6 +1591,12 @@ mod page {
     fn page() -> (Rc<ProjectsVm>, TestPorts) {
         let t = test_ports_full();
         (page_in(Locale::En, &t), t)
+    }
+
+    /// Makes the project `name` in Montréal, the first of the places offered before anything is typed.
+    fn create(vm: &ProjectsVm, name: &str) -> bool {
+        vm.pick_place("0");
+        vm.create(name)
     }
 
     fn names(vm: &ProjectsVm) -> Vec<String> {
@@ -1526,20 +1673,241 @@ mod page {
         assert_eq!(t.storage.recall(EDITS_KEY).as_deref(), Some(LEGACY_EDITS), "with projects listed nothing is moved");
     }
 
+    // ---- choosing the place ------------------------------------------------------------------
+
+    use crate::place::gazetteer::PLACES_URL;
+    use crate::shared::ports::{AreaFailure, FakeFetcher};
+
+    /// The date of `LIST`'s data.
+    pub(crate) const DATE: &str = "2026-04-23";
+
+    /// The server's list of places, as the tests answer it.
+    pub(crate) const LIST: &str = r#"{"data":"2026-04-23","places":[
+        {"name":"Rimouski","kind":"city","lat":48.4489,"lon":-68.524},
+        {"name":"Matane","kind":"town","lat":48.8450,"lon":-67.5300},
+        {"name":"Knowlton","kind":"village","lat":45.2192,"lon":-72.5085,"near":"Lac-Brome"},
+        {"name":"Twin","kind":"islet","lat":46.0,"lon":-72.0,"near":"Alma"},
+        {"name":"Chambly","kind":"city","lat":45.4500,"lon":-73.2870,"city":"montreal"}
+    ]}"#;
+
+    /// A home page with a fetcher the test answers.
+    pub(crate) struct Home {
+        pub(crate) vm: Rc<ProjectsVm>,
+        pub(crate) t: TestPorts,
+        pub(crate) fetcher: Rc<FakeFetcher>,
+    }
+
+    /// The home page over `t`'s storage.
+    pub(crate) fn home_over(locale: Locale, mut t: TestPorts) -> Home {
+        let fetcher = Rc::new(FakeFetcher::default());
+        t.ports.fetcher = fetcher.clone();
+        Home { vm: page_in(locale, &t), t, fetcher }
+    }
+
+    pub(crate) fn home() -> Home {
+        home_over(Locale::En, test_ports_full())
+    }
+
+    impl Home {
+        /// Opens the form's list and answers it with `LIST`, if it was asked.
+        pub(crate) fn places(&self) {
+            self.vm.open_places();
+            self.fetcher.answer(Ok(LIST.as_bytes().to_vec()));
+        }
+
+        /// Types `text` and picks the first place it offers.
+        pub(crate) fn choose(&self, text: &str) {
+            self.places();
+            self.vm.type_place(text);
+            let id = self.vm.place_options().first().unwrap_or_else(|| panic!("{text} finds a place")).id.clone();
+            self.vm.pick_place(&id);
+        }
+
+        /// Makes the project `name` in the first place `text` finds, and gives its id.
+        pub(crate) fn make(&self, name: &str, text: &str) -> String {
+            self.choose(text);
+            assert!(self.vm.create(name));
+            id_of(&self.vm, name)
+        }
+    }
+
+    fn offered(vm: &ProjectsVm) -> Vec<(String, String)> {
+        vm.place_options().into_iter().map(|o| (o.name, o.detail)).collect()
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    #[test]
+    fn the_list_of_places_is_asked_for_once_when_the_form_first_needs_it() {
+        let h = home();
+        assert!(h.fetcher.asked().is_empty(), "not before the form needs it");
+        h.vm.open_places();
+        h.vm.open_places();
+        assert_eq!(h.fetcher.asked(), [(PLACES_URL.to_string(), None)]);
+        assert!(h.fetcher.answer(Ok(LIST.as_bytes().to_vec())));
+        h.vm.open_places();
+        assert!(h.fetcher.asked().is_empty(), "the list is had");
+    }
+
+    #[test]
+    fn a_list_that_failed_is_asked_for_again_at_the_next_opening() {
+        let h = home();
+        h.vm.open_places();
+        assert!(h.fetcher.answer(Err("404".into())));
+        h.vm.open_places();
+        assert_eq!(h.fetcher.asked().len(), 1);
+        assert!(h.fetcher.answer(Ok(LIST.as_bytes().to_vec())));
+        h.vm.type_place("rimou");
+        assert_eq!(offered(&h.vm), pairs(&[("Rimouski", "City")]));
+        assert_eq!(h.vm.place_status(), "1 place matches, 1 shown");
+    }
+
+    #[test]
+    fn without_the_list_the_three_cities_are_offered_and_the_form_says_why() {
+        let unlisted = "The list of places could not be loaded. Only the three cities can be chosen for now.";
+        for answer in [Err("404".to_string()), Ok(b"<!doctype html>".to_vec())] {
+            let h = home();
+            h.vm.open_places();
+            assert!(h.fetcher.answer(answer));
+            assert_eq!(offered(&h.vm), pairs(&[("Montréal", ""), ("Toronto", ""), ("Vancouver", "")]));
+            assert_eq!(h.vm.place_status(), unlisted);
+            h.vm.type_place("rimouski");
+            assert_eq!((offered(&h.vm), h.vm.place_status()), (Vec::new(), unlisted.to_string()), "not said to be uncovered");
+            h.vm.type_place("toron");
+            h.vm.pick_place(&h.vm.place_options()[0].id);
+            assert!(h.vm.create("Study"));
+        }
+    }
+
+    #[test]
+    fn an_option_says_its_kind_and_what_it_is_near_in_the_page_s_language() {
+        for (locale, village, near) in
+            [(Locale::En, "Village, near Lac-Brome", "near Alma"), (Locale::FrCa, "Village, à proximité\u{a0}: Lac-Brome", "à proximité\u{a0}: Alma")]
+        {
+            let h = home_over(locale, test_ports_full());
+            h.places();
+            h.vm.type_place("knowl");
+            assert_eq!(offered(&h.vm), pairs(&[("Knowlton", village)]));
+            h.vm.type_place("twin");
+            assert_eq!(offered(&h.vm), pairs(&[("Twin", near)]), "a kind with no word leaves what it is near");
+        }
+    }
+
+    #[test]
+    fn the_form_says_how_many_places_match() {
+        let h = home();
+        h.places();
+        assert_eq!(h.vm.place_status(), "", "nothing typed: the three cities");
+        h.vm.type_place("rimou");
+        assert_eq!(h.vm.place_status(), "1 place matches, 1 shown");
+        h.vm.type_place("moncton");
+        assert_eq!(
+            h.vm.place_status(),
+            "No place matches. CityLoom covers places in Quebec with named streets, and Toronto and Vancouver, each by the city's name only."
+        );
+        let fr = home_over(Locale::FrCa, test_ports_full());
+        fr.places();
+        fr.vm.type_place("moncton");
+        assert_eq!(
+            fr.vm.place_status(),
+            "Aucun lieu ne correspond. CityLoom couvre les lieux du Québec qui ont des rues nommées, ainsi que Toronto et Vancouver, chacune seulement par le nom de la ville."
+        );
+        let names: Vec<String> = (0..12).map(|i| format!(r#"{{"name":"Lac {i:02}","kind":"hamlet","lat":46.0,"lon":-72.0}}"#)).collect();
+        let h = home();
+        h.vm.open_places();
+        h.vm.type_place("lac");
+        assert_eq!(h.vm.place_status(), "", "nothing is said to be missing while the list is on its way");
+        assert!(h.fetcher.answer(Ok(format!(r#"{{"data":"2026-04-23","places":[{}]}}"#, names.join(",")).into_bytes())));
+        assert_eq!(h.vm.place_status(), "12 places match, 8 shown");
+    }
+
+    #[test]
+    fn a_pick_names_the_place_and_typing_after_it_clears_the_pick() {
+        let h = home();
+        h.choose("rimou");
+        assert_eq!((h.vm.place_text(), h.vm.place_status()), ("Rimouski".to_string(), String::new()));
+        h.vm.type_place("Rimous");
+        assert_eq!(h.vm.place_text(), "Rimous");
+        assert!(!h.vm.create("Study"), "the pick is gone");
+        h.vm.type_place("");
+        assert_eq!(offered(&h.vm), pairs(&[("Montréal", ""), ("Toronto", ""), ("Vancouver", "")]));
+    }
+
+    #[test]
+    fn create_without_a_place_is_refused_and_makes_nothing() {
+        for (locale, why) in [(Locale::En, "Choose a place from the list."), (Locale::FrCa, "Choisissez un lieu dans la liste.")] {
+            let h = home_over(locale, test_ports_full());
+            h.places();
+            h.vm.type_place("Rimouski");
+            assert!(!h.vm.create("Study"), "typing a name is not choosing");
+            assert_eq!(h.vm.place_error().as_deref(), Some(why));
+            assert_eq!((h.vm.create_error(), h.t.announcer.take()), (None, vec![why.to_string()]));
+            assert_eq!(h.vm.focus_request().1, Focus::PlaceField);
+            assert!(h.vm.is_empty());
+            h.vm.type_place("Rimouski ");
+            assert_eq!(h.vm.place_error(), None, "typing clears the refusal");
+        }
+    }
+
+    #[test]
+    fn a_refused_name_keeps_the_pick_and_a_create_empties_the_place() {
+        let h = home();
+        h.choose("rimou");
+        assert!(!h.vm.create(" "));
+        assert_eq!((h.vm.place_text(), h.vm.place_error()), ("Rimouski".to_string(), None));
+        assert!(h.vm.create("Study"));
+        assert_eq!(h.vm.place_text(), "");
+        assert!(!h.vm.create("Other"), "the place is chosen again for another project");
+    }
+
+    // ---- what is made ------------------------------------------------------------------------
+
+    fn kept(h: &Home, id: &str) -> crate::project::Project {
+        ProjectStore::new(h.t.ports.storage.clone()).get(id).unwrap()
+    }
+
+    #[test]
+    fn a_project_in_a_town_keeps_its_position_the_date_of_the_list_s_data_and_quebec_s_profile() {
+        use crate::standards::per_project::{Kept, Read, read};
+        let h = home();
+        let id = h.make("Study", "rimou");
+        assert_eq!(kept(&h, &id).area, format!("area=48.4489,-68.5240&name=Rimouski&data={DATE}"));
+        let scoped = crate::shared::scoped::ScopedStorage::new(h.t.ports.storage.clone(), &id);
+        assert_eq!(read(&scoped), Read::Kept(Kept::Shipped("qc-mtq".to_string())));
+        assert_eq!(h.vm.rows()[0].area_label, "Rimouski");
+    }
+
+    #[test]
+    fn a_project_in_a_pre_built_city_is_made_as_before_and_asks_the_server_for_nothing() {
+        let h = home();
+        for (text, metro) in [("montr", "montreal"), ("toron", "toronto"), ("vanc", "vancouver")] {
+            let id = h.make(metro, text);
+            assert_eq!(kept(&h, &id).area, crate::place::area::metro(metro).unwrap().start().to_query());
+        }
+        let id = h.make("Chambly study", "chambly");
+        assert_eq!(kept(&h, &id).area, "area=45.4500,-73.2870&name=Chambly", "a listed place of a pre-built city has no date");
+        assert_eq!(h.t.areas.calls(), Vec::<(String, String)>::new());
+        let mut labels: Vec<String> = h.vm.rows().into_iter().map(|r| r.area_label).collect();
+        labels.sort();
+        assert_eq!(labels, ["Chambly", "Montréal", "Toronto", "Vancouver"]);
+    }
+
     #[test]
     fn creating_adds_a_row_and_an_empty_name_is_refused_with_a_reason() {
         let (vm, t) = page();
-        assert!(vm.create("  Plateau "));
+        assert!(create(&vm, "  Plateau "));
         assert_eq!(names(&vm), ["Plateau"]);
         assert!(!vm.is_empty());
         assert_eq!(vm.create_error(), None);
         assert_eq!(vm.rows()[0].area_label, "Montréal");
-        assert!(!vm.create(""));
+        assert!(!create(&vm, ""));
         assert_eq!(vm.create_error().as_deref(), Some("Give the project a name."));
-        assert!(!vm.create(&"x".repeat(81)));
+        assert!(!create(&vm, &"x".repeat(81)));
         assert_eq!(vm.create_error().as_deref(), Some("A project name has at most 80 characters."));
         assert_eq!(names(&vm), ["Plateau"]);
-        assert!(vm.create("Verdun"));
+        assert!(create(&vm, "Verdun"));
         assert_eq!(vm.create_error(), None, "a project taken clears the reason");
         assert_eq!(t.announcer.take().last().map(String::as_str), Some("Project Verdun created."));
     }
@@ -1553,9 +1921,9 @@ mod page {
         ] {
             let t = test_ports_full();
             let vm = page_in(locale, &t);
-            assert!(!vm.create(" "));
+            assert!(!create(&vm, " "));
             assert_eq!(t.announcer.take(), [empty]);
-            assert!(vm.create("Plateau"));
+            assert!(create(&vm, "Plateau"));
             t.announcer.take();
             let id = id_of(&vm, "Plateau");
             vm.start_rename(&id);
@@ -1567,7 +1935,7 @@ mod page {
     #[test]
     fn renaming_changes_the_row_and_an_empty_name_is_refused() {
         let (vm, _) = page();
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         let id = id_of(&vm, "Plateau");
         vm.start_rename(&id);
         assert_eq!(vm.renaming().as_deref(), Some(id.as_str()));
@@ -1586,8 +1954,8 @@ mod page {
     #[test]
     fn deleting_is_asked_first_and_cancelling_deletes_nothing() {
         let (vm, t) = page();
-        vm.create("Plateau");
-        vm.create("Verdun");
+        create(&vm, "Plateau");
+        create(&vm, "Verdun");
         let id = id_of(&vm, "Plateau");
         t.storage.remember(&format!("cityloom-edits@{id}"), "{}");
         vm.ask_delete(&id);
@@ -1610,8 +1978,8 @@ mod page {
     #[test]
     fn deleting_says_so_and_goes_to_the_heading_when_the_list_cannot_be_changed() {
         let (vm, t) = page();
-        vm.create("Plateau");
-        vm.create("Verdun");
+        create(&vm, "Plateau");
+        create(&vm, "Verdun");
         let id = id_of(&vm, "Plateau");
         vm.ask_delete(&id);
         let (before, _) = vm.focus_request();
@@ -1679,7 +2047,7 @@ mod page {
     #[test]
     fn a_project_with_share_links_has_them_deleted_on_the_server_before_it_goes() {
         let (vm, t, links) = page_with_links(2);
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         let id = id_of(&vm, "Plateau");
         vm.ask_delete(&id);
         assert_eq!(
@@ -1699,14 +2067,14 @@ mod page {
         assert_eq!(vm.deleting(), None);
         assert_eq!(t.announcer.take().last().map(String::as_str), Some("Project Plateau deleted."));
         let (vm, _, links) = page_with_links(1);
-        vm.create("Verdun");
+        create(&vm, "Verdun");
         vm.ask_delete(&id_of(&vm, "Verdun"));
         assert_eq!(
             vm.delete_question().as_deref(),
             Some("Delete Verdun and everything in it? Its share link made on this device stops working too. This cannot be undone.")
         );
         let (vm, _, links0) = page_with_links(0);
-        vm.create("Rosemont");
+        create(&vm, "Rosemont");
         vm.ask_delete(&id_of(&vm, "Rosemont"));
         assert!(vm.confirm_delete(), "no link: deleted at once");
         assert!(links0.asked.borrow().is_empty() && links.asked.borrow().is_empty());
@@ -1715,7 +2083,7 @@ mod page {
     #[test]
     fn a_project_whose_share_links_could_not_be_deleted_is_kept_and_says_why() {
         let (vm, t, links) = page_with_links(1);
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         let id = id_of(&vm, "Plateau");
         vm.ask_delete(&id);
         vm.confirm_delete();
@@ -1745,7 +2113,7 @@ mod page {
         t.storage.set_now(1_800_000_000_000); // 2027-01-15T08:00:00Z
         let links = Rc::new(crate::share::links::ProjectShares::new(t.ports.clone()));
         let vm = ProjectsVm::new_with(t.ports.clone(), crate::i18n_for(Locale::En), links);
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         let id = id_of(&vm, "Plateau");
         let store = crate::share::store::ShareStore::new(Rc::new(crate::shared::scoped::ScopedStorage::new(t.ports.storage.clone(), &id)));
         store.add(crate::share::store::Made {
@@ -1769,7 +2137,7 @@ mod page {
     fn a_project_whose_links_cannot_be_ended_from_here_can_be_deleted_anyway() {
         for reason in ["share-error-end-signed-out", "share-error-not-yours"] {
             let (vm, t, links) = page_with_links(1);
-            vm.create("Plateau");
+            create(&vm, "Plateau");
             let id = id_of(&vm, "Plateau");
             vm.ask_delete(&id);
             assert!(!vm.delete_anyway(), "{reason}: offered only once its links could not be ended");
@@ -1798,8 +2166,8 @@ mod page {
     #[test]
     fn while_its_links_are_deleted_renaming_and_other_questions_wait() {
         let (vm, _, links) = page_with_links(1);
-        vm.create("Plateau");
-        vm.create("Verdun");
+        create(&vm, "Plateau");
+        create(&vm, "Verdun");
         let (plateau, verdun) = (id_of(&vm, "Plateau"), id_of(&vm, "Verdun"));
         vm.ask_delete(&plateau);
         vm.confirm_delete();
@@ -1821,7 +2189,7 @@ mod page {
     #[test]
     fn the_question_counts_the_links_left_after_some_could_not_be_deleted() {
         let (vm, _, links) = page_with_links(2);
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         vm.ask_delete(&id_of(&vm, "Plateau"));
         assert!(vm.delete_question().unwrap().contains("Its 2 share links"));
         vm.confirm_delete();
@@ -1838,7 +2206,7 @@ mod page {
     fn while_its_links_are_deleted_the_question_follows_each_step() {
         use crate::project::model::Ending;
         let (vm, _, links) = page_with_links(3);
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         vm.ask_delete(&id_of(&vm, "Plateau"));
         vm.confirm_delete();
         links.live.set(2);
@@ -1859,7 +2227,7 @@ mod page {
     #[test]
     fn while_its_links_are_deleted_the_question_says_so() {
         let (vm, _, links) = page_with_links(1);
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         vm.ask_delete(&id_of(&vm, "Plateau"));
         assert_eq!(vm.ending_status(), None);
         vm.confirm_delete();
@@ -1879,7 +2247,7 @@ mod page {
     fn a_project_whose_links_end_at_once_is_said_deleted_by_confirm() {
         let (vm, _, links) = page_with_links(1);
         links.at_once.set(true);
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         vm.ask_delete(&id_of(&vm, "Plateau"));
         assert!(vm.confirm_delete());
         assert_eq!(names(&vm), Vec::<String>::new());
@@ -1889,8 +2257,8 @@ mod page {
     #[test]
     fn while_its_links_are_deleted_every_row_s_rename_and_delete_wait() {
         let (vm, _, links) = page_with_links(1);
-        vm.create("Plateau");
-        vm.create("Verdun");
+        create(&vm, "Plateau");
+        create(&vm, "Verdun");
         let ids = [id_of(&vm, "Plateau"), id_of(&vm, "Verdun")];
         let out = markup(vm.clone());
         for id in &ids {
@@ -1914,7 +2282,7 @@ mod page {
     #[test]
     fn while_its_links_are_deleted_the_question_s_buttons_wait_and_keep_focus() {
         let (vm, _, _links) = page_with_links(1);
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         vm.ask_delete(&id_of(&vm, "Plateau"));
         vm.confirm_delete();
         let out = markup(vm);
@@ -1928,9 +2296,9 @@ mod page {
     fn the_rows_are_newest_change_first() {
         let (vm, t) = page();
         t.storage.set_now(MAR_1);
-        vm.create("Old");
+        create(&vm, "Old");
         t.storage.set_now(MAR_1 + 1_000);
-        vm.create("Newer");
+        create(&vm, "Newer");
         assert_eq!(names(&vm), ["Newer", "Old"]);
         t.storage.set_now(NOV_12);
         assert!(vm.rename(&id_of(&vm, "Old"), "Renamed"));
@@ -1941,7 +2309,7 @@ mod page {
     #[test]
     fn opening_remembers_the_project_and_goes_to_its_map() {
         let (vm, t) = page();
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         let id = id_of(&vm, "Plateau");
         vm.open(&id);
         assert_eq!(t.storage.recall(LAST_KEY), Some(id.clone()));
@@ -2029,8 +2397,8 @@ mod page {
     #[test]
     fn the_list_has_a_heading_and_one_item_per_project_named_with_its_area() {
         let (vm, _) = page();
-        vm.create("Plateau");
-        vm.create("Verdun <b>");
+        create(&vm, "Plateau");
+        create(&vm, "Verdun <b>");
         let id = id_of(&vm, "Plateau");
         let out = markup(vm.clone());
         assert_eq!(out.matches("<h1").count(), 1);
@@ -2053,129 +2421,227 @@ mod page {
     }
 
     #[test]
-    fn an_empty_list_asks_for_the_first_project_and_the_form_offers_the_metropolitan_area() {
+    fn an_empty_list_asks_for_the_first_project_and_the_form_asks_for_a_town_or_city() {
         let (vm, _) = page();
         let out = markup(vm);
         assert!(out.contains("<h1"));
         assert!(out.contains(r#"class="empty-state""#) && out.contains("You have no projects yet."));
-        assert!(!out.contains("<li"));
+        assert!(!out.contains(r#"class="record""#), "{out}");
         assert!(out.contains(r#"<label for="project-name""#) && out.contains(r#"id="project-name""#));
-        assert!(out.contains(r#"<label for="project-metro-field""#) && out.contains("Metropolitan area"), "{out}");
-        assert!(out.contains(r#"<select id="project-metro-field""#), "{out}");
+        assert!(out.contains(r#"<label for="project-place""#) && out.contains("Town or city"), "{out}");
+        assert!(!out.contains("<select"), "{out}");
     }
 
-    // ---- the metropolitan area ---------------------------------------------------------------
-
-    #[test]
-    fn the_form_offers_the_metropolitan_areas_of_the_catalogue_with_montreal_chosen() {
-        for locale in [Locale::En, Locale::FrCa] {
-            let t = test_ports_full();
-            let vm = page_in(locale, &t);
-            let offered: Vec<(&str, String, bool)> = vm.metro_options().into_iter().map(|o| (o.id, o.label, o.chosen)).collect();
-            assert_eq!(
-                offered,
-                [("montreal", "Montréal".to_string(), true), ("toronto", "Toronto".to_string(), false), ("vancouver", "Vancouver".to_string(), false)]
-            );
-        }
-    }
-
-    #[test]
-    fn a_metropolitan_area_the_catalogue_does_not_have_is_not_chosen() {
-        let (vm, _) = page();
-        assert!(!vm.choose_metro("atlantis"));
-        assert!(!vm.choose_metro(""));
-        assert!(vm.choose_metro("montreal"));
-        assert_eq!(vm.metro_options().iter().filter(|o| o.chosen).map(|o| o.id).collect::<Vec<_>>(), ["montreal"]);
-    }
-
-    #[test]
-    fn creating_keeps_the_chosen_metropolitan_area_and_the_row_names_it() {
-        use crate::place::area::metro;
-        for (metro_id, label) in [("montreal", "Montréal"), ("toronto", "Toronto"), ("vancouver", "Vancouver")] {
-            let (vm, t) = page();
-            assert!(vm.choose_metro(metro_id));
-            assert!(vm.create("Study"));
-            let id = id_of(&vm, "Study");
-            let kept = ProjectStore::new(t.ports.storage.clone()).get(&id).unwrap();
-            assert_eq!(kept.area, metro(metro_id).unwrap().start().to_query());
-            assert_eq!(vm.rows()[0].area_label, label);
-        }
-    }
+    // ---- the place of a project ---------------------------------------------------------------
 
     fn record(id: &str, area: &str) -> crate::project::Project {
         crate::project::Project { id: id.into(), name: id.into(), area: area.into(), created_at: stamp(0), placeholder: false }
     }
 
     #[test]
-    fn a_row_names_the_metropolitan_area_its_project_lies_in() {
+    fn a_row_names_its_project_s_place_and_the_city_for_its_starting_place() {
         use crate::place::area::{Area, default_area};
         for (locale, montreal) in [(Locale::En, "Montréal"), (Locale::FrCa, "Montréal")] {
             let t = test_ports_full();
             let store = ProjectStore::new(t.ports.storage.clone());
-            // A record made before the catalogue: the Plateau, or another place in Montréal.
+            // A record made before the catalogue: the Plateau (the city's starting place), or another place in Montréal.
             assert!(store.put_raw(record("p1", &default_area().to_query())));
             assert!(store.put_raw(record("p2", &Area::new("Verdun", 45.4586, -73.5719).to_query())));
-            // A place no metropolitan area holds is named by its own name.
+            // A place no metropolitan area holds is named by its own name too.
             assert!(store.put_raw(record("p3", &Area::new("Berlin", 52.5, 13.4).to_query())));
             // An area that cannot be read opens the default area: it is named by the default metropolitan area.
             assert!(store.put_raw(record("p4", "area=nonsense")));
             assert!(store.put_raw(record("p5", "")));
+            // With no name, a place is called by its position, not by the date of its streets.
+            assert!(store.put_raw(record("p6", &Area::new("", 48.4489, -68.524).dated("2026-04-23").to_query())));
+            // With no name, a place in a metropolitan area is called by the city's.
+            assert!(store.put_raw(record("p7", &Area::new("", 45.4586, -73.5719).to_query())));
             let vm = page_in(locale, &t);
             let mut labels: Vec<(String, String)> = vm.rows().into_iter().map(|r| (r.id, r.area_label)).collect();
             labels.sort();
-            let want = [("p1", montreal), ("p2", montreal), ("p3", "Berlin"), ("p4", montreal), ("p5", montreal)];
+            let want = [("p1", montreal), ("p2", "Verdun"), ("p3", "Berlin"), ("p4", montreal), ("p5", montreal), ("p6", "48.4489,-68.5240"), ("p7", montreal)];
             assert_eq!(labels, want.map(|(id, label)| (id.to_string(), label.to_string())), "{locale:?}");
         }
     }
 
     #[test]
-    fn the_first_project_moved_from_before_projects_is_named_by_its_metropolitan_area() {
+    fn the_first_project_moved_from_before_projects_is_named_by_its_place() {
         let t = test_ports_full();
         t.storage.remember(EDITS_KEY, LEGACY_EDITS);
         t.storage.remember("cityloom-area", &crate::place::area::Area::new("Verdun", 45.4586, -73.5719).to_query());
         let vm = page_in(Locale::En, &t);
-        assert_eq!(vm.rows().into_iter().map(|r| (r.id, r.area_label)).collect::<Vec<_>>(), [("first".to_string(), "Montréal".to_string())]);
+        assert_eq!(vm.rows().into_iter().map(|r| (r.id, r.area_label)).collect::<Vec<_>>(), [("first".to_string(), "Verdun".to_string())]);
     }
 
     #[test]
-    fn the_form_has_a_labelled_choice_of_metropolitan_area_said_to_be_fixed() {
-        for (locale, label, fixed) in [
-            (Locale::En, "Metropolitan area", "The metropolitan area cannot be changed once the project is created."),
-            (Locale::FrCa, "Région métropolitaine", "La région métropolitaine ne peut plus être changée une fois le projet créé."),
+    fn the_form_has_a_labelled_field_for_the_town_or_city_said_to_be_fixed() {
+        for (locale, label, hint) in [
+            (Locale::En, "Town or city", "A place in Quebec with named streets, or Toronto or Vancouver. It cannot be changed once the project is created."),
+            (
+                Locale::FrCa,
+                "Ville ou village",
+                "Un lieu au Québec qui a des rues nommées, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.",
+            ),
         ] {
             let t = test_ports_full();
             let out = markup(page_in(locale, &t));
-            let field = &out[out.find(r#"<label for="project-metro-field""#).expect(&out)..];
-            assert!(field.starts_with(&format!(r#"<label for="project-metro-field" class="form-field__label">{label}</label>"#)), "{field}");
-            let select = &field[field.find("<select").unwrap()..];
-            let select = &select[..select.find("</select>").unwrap()];
-            assert!(select.contains(r#"aria-describedby="project-metro-field-hint""#), "{select}");
-            assert_eq!(select.matches("<option").count(), 3, "{select}");
-            assert!(select.contains(r#"<option value="montreal" selected"#) && select.contains(">Montréal</option>"), "{select}");
-            assert!(out.contains(&format!(r#"<p id="project-metro-field-hint" class="form-field__hint">{fixed}</p>"#)), "{out}");
+            let field = &out[out.find(r#"<label for="project-place""#).expect(&out)..];
+            assert!(field.starts_with(&format!(r#"<label for="project-place" class="form-field__label">{label}</label>"#)), "{field}");
+            let input = &field[field.find("<input").unwrap()..];
+            let input = &input[..input.find('>').unwrap()];
+            assert!(input.contains(r#"role="combobox""#) && input.contains(r#"aria-describedby="project-place-hint""#), "{input}");
+            assert!(out.contains(hint), "{out}");
         }
     }
 
     #[test]
-    fn a_project_s_metropolitan_area_is_shown_and_nothing_changes_it() {
-        let (vm, _) = page();
-        vm.create("Plateau");
-        let id = id_of(&vm, "Plateau");
-        vm.start_rename(&id);
-        let out = markup(vm);
-        // One choice of metropolitan area, the create form's; the row and its rename form have none.
-        assert_eq!(out.matches("<select").count(), 1, "{out}");
+    fn a_project_s_place_is_shown_and_nothing_changes_it() {
+        let h = home();
+        let id = h.make("Study", "rimou");
+        h.vm.start_rename(&id);
+        let out = markup(h.vm);
+        // One field for a place, the create form's; the row and its rename form have none.
+        assert_eq!(out.matches(r#"role="combobox""#).count(), 1, "{out}");
         let row = &out[out.find(r#"class="record""#).unwrap()..out.find("</li>").unwrap()];
-        assert!(row.contains(&format!(r#"<span id="project-area-{id}">Montréal</span>"#)), "{row}");
-        assert!(row.contains("Metropolitan area"), "{row}");
-        assert!(!row.contains("<select") && !row.contains("project-metro-field"), "{row}");
+        assert!(row.contains(&format!(r#"<span id="project-area-{id}">Rimouski</span>"#)), "{row}");
+        assert!(row.contains("Town or city"), "{row}");
+        assert!(!row.contains(r#"role="combobox""#), "{row}");
+    }
+
+    // ---- the streets of a project's place, in its row ------------------------------------------
+
+    /// The markup of the item of project `id`.
+    fn row_of<'a>(out: &'a str, id: &str) -> &'a str {
+        let named = out.find(&format!(r#"aria-labelledby="project-name-{id} "#)).unwrap_or_else(|| panic!("a row: {out}"));
+        let row = &out[out[..named].rfind("<li").unwrap()..];
+        &row[..row.find("</li>").unwrap()]
+    }
+
+    /// A row has the link to its map and one status for its life, holding `status`.
+    fn assert_row_says(row: &str, id: &str, status: &str) {
+        assert!(row.contains(&format!(r#"id="project-name-{id}" href="map.html?project={id}""#)), "the name stays a link: {row}");
+        assert_eq!(row.matches(r#"role="status""#).count(), 1, "{row}");
+        assert!(row.contains(&format!(r#"<p role="status" class="project-streets-status">{status}</p>"#)), "{row}");
+    }
+
+    /// The row's buttons about its streets: `retry`, `current`, or neither. Each is named by its own words and the
+    /// project's name.
+    fn assert_row_offers(row: &str, id: &str, offered: Option<(&str, &str)>) {
+        for what in ["retry", "current"] {
+            let button = format!(r#"id="project-{what}-{id}""#);
+            match offered {
+                Some((offered, words)) if offered == what => {
+                    let tag = crate::shared::testing::button_tag(row, &format!("project-{what}-{id}"));
+                    assert!(tag.contains(r#"type="button""#), "{tag}");
+                    assert!(tag.contains(&format!(r#"aria-labelledby="project-{what}-{id} project-name-{id}""#)), "{tag}");
+                    let after = &row[row.find(&tag).unwrap() + tag.len()..];
+                    assert!(after.starts_with(&format!("{words}</button>")), "{after}");
+                }
+                _ => assert!(!row.contains(&button), "no {what}: {row}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_says_its_streets_are_being_got() {
+        for (locale, getting) in
+            [(Locale::En, "Getting the streets… You can leave this page."), (Locale::FrCa, "Chargement des rues… Vous pouvez quitter cette page.")]
+        {
+            let h = home_over(locale, test_ports_full());
+            let id = h.make("Study", "rimou");
+            let out = markup(h.vm.clone());
+            assert_row_says(row_of(&out, &id), &id, getting);
+            assert_row_offers(row_of(&out, &id), &id, None);
+        }
+    }
+
+    #[test]
+    fn a_row_with_nothing_to_get_has_an_empty_status_and_no_button() {
+        let h = home();
+        let id = h.make("Study", "toron");
+        let out = markup(h.vm.clone());
+        assert_row_says(row_of(&out, &id), &id, "");
+        assert_row_offers(row_of(&out, &id), &id, None);
+    }
+
+    /// The row of a project in Rimouski whose request answered `failure`, and its id.
+    fn failed_row(locale: Locale, failure: AreaFailure) -> (String, String) {
+        let h = home_over(locale, test_ports_full());
+        let id = h.make("Study", "rimou");
+        assert!(h.t.areas.answer(Err(failure)));
+        let out = markup(h.vm.clone());
+        (row_of(&out, &id).to_string(), id)
+    }
+
+    #[test]
+    fn a_failed_row_says_why_and_offers_to_try_again() {
+        for (locale, again, busy) in [
+            (Locale::En, "Try again", "Many towns are being fetched right now. Try again in a moment."),
+            (Locale::FrCa, "Réessayer", "Les rues de nombreuses villes sont demandées en ce moment. Réessayez dans un instant."),
+        ] {
+            let (row, id) = failed_row(locale, AreaFailure::Busy);
+            // The reason is announced once, by the page's live region: here it is only shown.
+            assert_row_says(&row, &id, "");
+            assert!(row.contains(&format!(r#"<p class="project-error">{busy}</p>"#)), "{row}");
+            assert_row_offers(&row, &id, Some(("retry", again)));
+        }
+    }
+
+    #[test]
+    fn a_row_whose_data_is_gone_offers_the_current_streets() {
+        let (row, id) = failed_row(Locale::En, AreaFailure::DataGone { current: "2026-10-01".into() });
+        assert!(row.contains("The map data was updated before this project"), "{row}");
+        assert_row_offers(&row, &id, Some(("current", "Use the current streets")));
+    }
+
+    #[test]
+    fn current_streets_refused_is_said_in_the_row_until_the_next_command() {
+        for (locale, why) in [
+            (Locale::En, "The list of projects could not be changed on this device."),
+            (Locale::FrCa, "La liste des projets n’a pas pu être modifiée sur cet appareil."),
+        ] {
+            let h = home_over(locale, test_ports_full());
+            let id = h.make("Study", "rimou");
+            assert!(h.t.areas.answer(Err(AreaFailure::DataGone { current: "2026-10-01".into() })));
+            h.t.announcer.take();
+            h.t.storage.refuse(PROJECTS_KEY);
+            let said = format!(r#"<p class="project-error">{why}</p>"#);
+            h.vm.use_current(&id);
+            assert_eq!(h.t.announcer.take(), [why.to_string()]);
+            let out = markup(h.vm.clone());
+            let row = row_of(&out, &id);
+            assert!(row.contains(&said), "{row}");
+            assert_row_offers(row, &id, Some(("current", if locale == Locale::En { "Use the current streets" } else { "Utiliser les rues actuelles" })));
+
+            // The next command takes it away.
+            h.t.storage.refuse_nothing();
+            assert!(h.vm.rename(&id, "Other"));
+            let out = markup(h.vm.clone());
+            assert!(!out.contains(why), "{out}");
+            // And so does the current streets taken after all: a later failure does not bring it back.
+            h.t.storage.refuse(PROJECTS_KEY);
+            h.vm.use_current(&id);
+            h.t.storage.refuse_nothing();
+            h.vm.use_current(&id);
+            assert_eq!(h.vm.streets(&id), crate::project::vm::Streets::Getting);
+            assert!(h.t.areas.answer(Err(AreaFailure::DataGone { current: "2027-01-01".into() })));
+            let out = markup(h.vm.clone());
+            assert!(!out.contains(why), "{out}");
+        }
+    }
+
+    #[test]
+    fn a_row_with_nothing_to_get_for_its_place_says_why_and_offers_nothing() {
+        let (row, id) = failed_row(Locale::En, AreaFailure::NotCovered);
+        assert!(row.contains(r#"<p class="project-error">"#), "{row}");
+        assert_row_offers(&row, &id, None);
     }
 
     #[test]
     fn a_question_before_deleting_and_a_refusal_are_in_the_page() {
         let (vm, _) = page();
-        vm.create("Plateau");
-        vm.create("");
+        create(&vm, "Plateau");
+        create(&vm, "");
         vm.ask_delete(&id_of(&vm, "Plateau"));
         let out = markup(vm);
         assert!(out.contains("Delete Plateau and everything in it?"));
@@ -2192,7 +2658,7 @@ mod page {
         assert!(!out.contains(r#"role="alert""#));
         type Command = fn(&ProjectsVm);
         let commands: [(&str, Command); 4] = [
-            ("create", |vm| assert!(vm.create("Plateau"))),
+            ("create", |vm| assert!(create(vm, "Plateau"))),
             ("open", |vm| vm.open("first")),
             ("rename", |vm| assert!(vm.rename("first", "Renamed"))),
             ("delete", |vm| {
@@ -2226,7 +2692,7 @@ mod page {
     #[test]
     fn the_rename_form_says_which_project_it_renames() {
         let (vm, _) = page();
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         vm.start_rename(&id_of(&vm, "Plateau"));
         let out = markup(vm);
         let form = &out[out.find("<form").unwrap()..];
@@ -2238,7 +2704,7 @@ mod page {
     fn the_page_speaks_french() {
         let t = test_ports_full();
         let vm = page_in(Locale::FrCa, &t);
-        vm.create("Plateau");
+        create(&vm, "Plateau");
         let out = markup(vm);
         assert!(out.contains("Vos projets"), "{out}");
         assert!(out.contains(r#"aria-label="Renommer Plateau""#));
@@ -2353,7 +2819,7 @@ mod profile_at_creation {
     #[test]
     fn a_project_made_in_quebec_starts_on_quebec() {
         let root = root();
-        let p = ProjectStore::new(root.clone()).create_in("Plateau", metro(MONTREAL).unwrap()).unwrap();
+        let p = ProjectStore::new(root.clone()).create_in("Plateau", &metro(MONTREAL).unwrap().start(), "QC").unwrap();
         assert_eq!(kept(&root, &p.id), Read::Kept(Kept::Shipped("qc-mtq".into())));
         let crate::sync::model::Loaded::Current(doc) = crate::sync::model::load(&*root) else { panic!("a sync document") };
         assert!(doc.records.get(&format!("standards/{}:current", p.id)).is_some_and(|e| e.pending), "it travels with the project");
@@ -2365,7 +2831,7 @@ mod profile_at_creation {
             let root = root();
             let metro = metro(id).unwrap();
             assert_eq!(metro.province, province);
-            let p = ProjectStore::new(root.clone()).create_in("Elsewhere", metro).unwrap();
+            let p = ProjectStore::new(root.clone()).create_in("Elsewhere", &metro.start(), metro.province).unwrap();
             assert_eq!(kept(&root, &p.id), Read::Legacy, "{id}");
         }
     }
@@ -2399,5 +2865,52 @@ mod profile_at_creation {
         assert_eq!(metro(MONTREAL).unwrap().province, "QC");
         assert_eq!(crate::standards::shipped::for_province("QC").map(|s| s.id), Some("qc-mtq"));
         assert!(crate::standards::shipped::for_province("ON").is_none());
+    }
+}
+
+/// The date of an area's data travels in the area query, which these keep as text.
+mod dated_area {
+    use std::rc::Rc;
+
+    use super::super::{ProjectStore, copies};
+    use crate::place::area::Area;
+    use crate::shared::ports::{MemoryStorage, Storage};
+
+    const DATED: &str = "area=48.4489,-68.5240&name=Rimouski&data=2026-04-23";
+
+    fn root() -> Rc<dyn Storage> {
+        Rc::new(MemoryStorage::default())
+    }
+
+    #[test]
+    fn a_rename_keeps_it() {
+        let store = ProjectStore::new(root());
+        let p = store.create_at("Study", DATED).unwrap();
+        assert_eq!(store.rename(&p.id, "Other"), Ok(()));
+        assert_eq!(store.get(&p.id).unwrap().area, DATED);
+    }
+
+    #[test]
+    fn a_pulled_record_keeps_it_and_its_pages_open_that_date() {
+        let root = root();
+        let store = ProjectStore::new(root.clone());
+        let mut pulled = ProjectStore::new(self::root()).create_at("Study", DATED).unwrap();
+        pulled.id = "p7".into();
+        assert!(store.put_raw(pulled));
+        assert_eq!(store.get("p7").unwrap().area, DATED);
+        let page = crate::shared::scoped::ScopedStorage::new(root, "p7");
+        assert_eq!(crate::city::store::CityStore::current_area(&page), Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23"));
+    }
+
+    #[test]
+    fn a_share_a_copy_of_it_and_a_fork_keep_it() {
+        let root = root();
+        let text = crate::share::model::compose(&root, "Study", DATED, "0.0.0", "2026-12-23T00:00:00.000Z").unwrap();
+        let shared = crate::share::model::parse_and_validate(&text).unwrap();
+        assert_eq!(shared.area, DATED);
+        let id = copies::keep(&root, "tok", &shared.name, &shared.area, &[]).unwrap();
+        assert_eq!(copies::find(&*root, &id).unwrap().area, DATED);
+        let forked = copies::fork(&root, &id).unwrap();
+        assert_eq!(ProjectStore::new(root).get(&forked.id).unwrap().area, DATED);
     }
 }

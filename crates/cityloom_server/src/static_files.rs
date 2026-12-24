@@ -386,6 +386,9 @@ const BUILD_CHECK: Duration = Duration::from_secs(2);
 /// The area `/data/metro/` is served from when there are several.
 pub const ROOT_AREA: &str = "montreal";
 
+/// The one file of the places folder the site serves; the cuts beside it are the server's own.
+const PLACES_LIST: &str = "/data/places.json";
+
 /// The city a request path is under and the file it names there: `/data/metro/x` is `(None, "x")`, and
 /// `/data/metro-toronto/x` is `(Some("toronto"), "x")`.
 fn city_file(path: &str) -> Option<(Option<&str>, &str)> {
@@ -393,11 +396,12 @@ fn city_file(path: &str) -> Option<(Option<&str>, &str)> {
     if folder.is_empty() { Some((None, file)) } else { Some((Some(folder.strip_prefix('-')?), file)) }
 }
 
-/// The file services: the site's, and the unpacked areas', by name (`DATA_ROOT/<area>`, whose tiles are in `metro/`).
+/// The file services: the site's, the places folder's, and the unpacked areas', by name (`DATA_ROOT/<area>`, whose tiles are in `metro/`).
 /// With an area mounted every city's tiles are answered from the areas and never from `WEB_ROOT/data/`.
 #[derive(Clone)]
 struct Files {
     site: ServeDir,
+    places: Option<ServeDir>,
     areas: Arc<[(String, ServeDir)]>,
 }
 
@@ -415,7 +419,14 @@ impl Files {
 /// The router's fallback. `apply` has already normalised the path, so a `..` never reaches here.
 async fn serve(State(files): State<Files>, mut req: Request) -> Response {
     let mut service = files.site.clone();
-    if !files.areas.is_empty()
+    if req.uri().path() == PLACES_LIST {
+        // never the site's own file of this name
+        let (Some(places), Some(uri)) = (&files.places, with_path(req.uri(), "/places.json")) else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
+        service = places.clone();
+        *req.uri_mut() = uri;
+    } else if !files.areas.is_empty()
         && let Some((city, file)) = city_file(req.uri().path())
     {
         let (Some(area), Some(uri)) = (files.area(city), with_path(req.uri(), &format!("/metro/{file}"))) else {
@@ -431,24 +442,26 @@ async fn serve(State(files): State<Files>, mut req: Request) -> Response {
 }
 
 pub fn router(root: PathBuf, cache_control: String) -> Router {
-    router_with_data(root, Vec::new(), cache_control)
+    router_with_data(root, Vec::new(), None, cache_control)
 }
 
-/// `router`, with the cities' tiles served from `data` (the unpacked areas) when there are any.
-pub fn router_with_data(root: PathBuf, data: Vec<Mount>, cache_control: String) -> Router {
-    build_router(root, data, cache_control, BUILD_CHECK)
+/// `router`, with the cities' tiles served from `data` (the unpacked areas) when there are any, and the list of
+/// places from the folder `places`.
+pub fn router_with_data(root: PathBuf, data: Vec<Mount>, places: Option<PathBuf>, cache_control: String) -> Router {
+    build_router(root, data, places, cache_control, BUILD_CHECK)
 }
 
 /// `router`, looking for a change of the build's files at most once per `interval`.
 pub fn router_checking_every(root: PathBuf, cache_control: String, interval: Duration) -> Router {
-    build_router(root, Vec::new(), cache_control, interval)
+    build_router(root, Vec::new(), None, cache_control, interval)
 }
 
-fn build_router(root: PathBuf, data: Vec<Mount>, cache_control: String, interval: Duration) -> Router {
+fn build_router(root: PathBuf, data: Vec<Mount>, places: Option<PathBuf>, cache_control: String, interval: Duration) -> Router {
     let cache_control = HeaderValue::from_str(&cache_control).unwrap_or_else(|_| HeaderValue::from_static("no-store"));
     let site = Arc::new(Site { root: root.clone(), cache_control, build: Build::new(root.clone(), interval) });
     let files = Files {
         site: ServeDir::new(root).append_index_html_on_directories(true).precompressed_br().precompressed_gzip(),
+        places: places.map(ServeDir::new),
         areas: data.into_iter().map(|mount| (mount.area, ServeDir::new(mount.dir))).collect(),
     };
     let compression = CompressionLayer::new()

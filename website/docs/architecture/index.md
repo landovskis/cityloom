@@ -20,7 +20,7 @@ The code is organised by feature, one folder per slice, not by layer. New code g
 | `city/`         | The city: its layout, its storage, its projection onto the earth, the edits document and the import of a network.                                                                                                                                                                      |
 | `junction/`     | The junction editor, with its geometry, its 2.5D drawing, stops and signals, and its half of the comparison page.                                                                                                                                                                      |
 | `map/`          | The city map drawn by MapLibre, the Area rules panel, the network checks, the design review report, and the About page's city.                                                                                                                                                         |
-| `place/`        | Where a city comes from: the metropolitan areas, the tile index, and fetching and cutting out the roads of the place a project opens on. There is no place search.                                                                                                                     |
+| `place/`        | Where a city comes from: the metropolitan areas, the places a project can be made in and their search, the tile index, and getting and cutting out the roads of the place a project opens on, from the tiles or from the server.                                                       |
 | `presentation/` | Presentation mode: the project's presentation (its words and places), its storage and its panel on the map.                                                                                                                                                                            |
 | `project/`      | The projects: the list on the home page, which project a page is opened in (`context.rs`), the copies of shared designs (`copies.rs`) and the move of the work from before projects (`migrate.rs`).                                                                                    |
 | `restriction/`  | The rules declared over an area of the map.                                                                                                                                                                                                                                            |
@@ -175,10 +175,11 @@ The browser runs two WebAssembly modules, both driven by `wasm-bindgen`:
 - the PDF writer, `cityloom_report_pdf`, loaded only the first time a report is asked for, so that its large dependency
   (krilla) stays out of the editor's module. The editor hands it the report as plain data (`cityloom_report`).
 
-The street network is prepared ahead of time, not in the browser: `citymodel_builder` runs
+A city's street network is prepared ahead of time, not in the browser: `citymodel_builder` runs
 [osm2streets](https://github.com/a-b-street/osm2streets) once over the whole metropolitan area and cuts the network
-(`cityloom_model`) into JSON tiles that the editor fetches and cuts a place out of. Only `citymodel_builder` depends on
-osm2streets, behind its `import` feature, so osm2streets never reaches the browser. The server, `cityloom_server`, is
+(`cityloom_model`) into JSON tiles that the editor fetches and cuts a place out of. A town's streets are imported by the
+server when first asked for, with the same importer. Only `citymodel_builder` depends on osm2streets, behind its
+`import` feature, which the server uses, so osm2streets never reaches the browser. The server, `cityloom_server`, is
 not built to WebAssembly. [Project layout](../project-layout.md#the-crates) lists every crate.
 
 How the crates depend on one another, outside their tests (an arrow reads "depends on"):

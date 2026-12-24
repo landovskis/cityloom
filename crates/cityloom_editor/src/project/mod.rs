@@ -2,6 +2,7 @@
 
 pub mod context;
 pub mod copies;
+pub mod getting;
 pub mod migrate;
 pub mod model;
 pub mod store;
@@ -10,16 +11,18 @@ pub mod view;
 pub mod vm;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::rc::Rc;
 
 use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 
+use crate::city::store::CHECKSUM_KEY;
 use crate::shared::i18n::{I18n, Resources};
 use crate::shared::ports::Ports;
 
+pub use getting::GETTING_KEY;
 pub use migrate::migrate_legacy;
 pub use model::{Project, Refused};
 pub use store::{DAMAGED_KEY, LAST_KEY, PROJECTS_KEY, ProjectStore, last_changed};
@@ -40,11 +43,27 @@ pub fn mount_list(ports: Ports, i18n: Rc<I18n>, links: Rc<dyn model::ProjectLink
     leptos::mount::mount_to(slot.unchecked_into(), move || view! { <view::ProjectsView vm=list/> }).forget();
     let other = projects.clone();
     let on_storage = Closure::<dyn FnMut(leptos::web_sys::StorageEvent)>::new(move |e: leptos::web_sys::StorageEvent| {
-        if e.key().is_none_or(|k| k == PROJECTS_KEY || k == crate::sync::model::SYNC_KEY) {
+        if e.key().is_none_or(|k| redrawn_by(&k)) {
             other.refresh();
         }
     });
     let _ = leptos::prelude::window().add_event_listener_with_callback("storage", on_storage.as_ref().unchecked_ref());
     on_storage.forget();
+    // A page restored by the Back button has heard of nothing that happened meanwhile.
+    let restored = projects.clone();
+    let on_show = Closure::<dyn FnMut(leptos::web_sys::PageTransitionEvent)>::new(move |e: leptos::web_sys::PageTransitionEvent| {
+        if e.persisted() {
+            restored.refresh();
+        }
+    });
+    let _ = leptos::prelude::window().add_event_listener_with_callback("pageshow", on_show.as_ref().unchecked_ref());
+    on_show.forget();
     projects
+}
+
+/// Whether the list is read again when another tab writes `key`: the list, what waits for streets, the sync's document,
+/// or the streets of an area (their checksum is kept last).
+fn redrawn_by(key: &str) -> bool {
+    let streets = key.strip_prefix(CHECKSUM_KEY).is_some_and(|area| area.starts_with(':'));
+    streets || [PROJECTS_KEY, GETTING_KEY, crate::sync::model::SYNC_KEY].contains(&key)
 }
