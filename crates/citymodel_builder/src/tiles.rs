@@ -242,7 +242,7 @@ pub fn run(p: &Progress, job: &TilesJob) -> Result<(), StepError> {
         }
         fs::create_dir_all(job.work)?;
         let bounds = metro_bounds(&job.grid, &job.margin);
-        let mut cut = |from: &Path, to: &Path| s.run(command(job.osmium, &[&"extract", &"-b", &bounds, &from, &"-o", &to, &"--overwrite"]));
+        let cut = |from: &Path, to: &Path| s.run(command(job.osmium, &[&"extract", &"-b", &bounds, &from, &"-o", &to, &"--overwrite"]));
         if job.more.is_empty() {
             return cut(job.source, &metro);
         }
