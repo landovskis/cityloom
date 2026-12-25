@@ -38,7 +38,7 @@ Planned, for presentation mode, not built: a council meeting, with the project o
 
 ### Built
 
-- Projects: a person's work is kept in named projects, each tied to one metropolitan area. They are Montréal, Toronto and Vancouver. A new project's map opens on one place about 800 m across (the Plateau Mont-Royal, Kensington Market or Mount Pleasant), not on the whole city, and no control chooses another place.
+- Projects: a person's work is kept in named projects, each tied to one metropolitan area. It is Montréal, Toronto, Vancouver or a place with named streets in a Canadian metropolitan area, as Statistics Canada defines them. A new project's map opens on one place about 800 m across (the Plateau Mont-Royal, Kensington Market or Mount Pleasant), not on the whole city, and no control chooses another place of those cities.
 - Map: the place's streets and junctions, search by name, six network checks (cycling links, pedestrian streets, crossings, lane steps, transit lanes, walking), rules for drawn areas, one change (a street template or Make pedestrian) tried on several selected streets, and a guided goal (through traffic, a school route or buses).
 - Street editor: pieces and zones, speed limits, curbside uses, transit stops, trees and planting, traffic calming, templates, and local standards profiles, which the checks of the streets, the junctions and the network read.
 - Junction editor: arms, corners, crossings and controls, including roundabouts and signals with phases, time-of-day plans and responsive policies (pedestrian calls, vehicle and bicycle detection, transit priority, emergency pre-emption).
@@ -49,7 +49,7 @@ Planned, for presentation mode, not built: a council meeting, with the project o
 
 ### Data
 
-- Streets and junctions come from OpenStreetMap (ODbL): Geofabrik's Quebec, Ontario and British Columbia extracts, cut to the Montréal, Toronto and Vancouver areas set in `cities/*.toml`, imported with osm2streets into tiles the site serves. The browser does not fetch from OpenStreetMap, and a place no tile holds is not covered.
+- Streets and junctions come from OpenStreetMap (ODbL): Geofabrik's Quebec, Ontario and British Columbia extracts, cut to the Montréal, Toronto and Vancouver areas set in `cities/*.toml`, imported with osm2streets into tiles the site serves. The browser does not fetch from OpenStreetMap, and a place no tile holds is not covered, unless it is a listed place of a metropolitan area: the server imports its roads from the cuts made by `just places metro-areas`.
 - Metro area boundaries: adapted from Statistics Canada, 2021 Census boundary files, under the Statistics Canada Open Licence (`regions/cma-2021.geojson`, made by `scripts/metro-boundaries.py`).
 - The catalogue's rules, rates and thresholds are synthetic placeholders. Some rules name a source (among them MTQ's Tome I, the Ville de Montréal's Répertoire, a York Region standard and the Transit Priority Atlas), and no figure has been verified against one.
 
@@ -57,7 +57,7 @@ Planned, for presentation mode, not built: a council meeting, with the project o
 
 All of these are in Linear's Backlog (as of 2026-11-29), and several still wait on a person's decision.
 
-- Cityloom 2.0: a built-in Quebec (MTQ) standards profile that says which figures are verified (CLM-106), eye-level and in-plan views, Before and After (CLM-114), headline claims (CLM-119), presentation mode (CLM-123), and a project anywhere in Quebec (CLM-129). Decided: Canada only, Quebec first (CLM-106).
+- Cityloom 2.0: a built-in Quebec (MTQ) standards profile that says which figures are verified (CLM-106), eye-level and in-plan views, Before and After (CLM-114), headline claims (CLM-119), presentation mode (CLM-123), and a project anywhere in Quebec (CLM-129). Decided: Canada only, Quebec first (CLM-106); new projects have since been opened to every metropolitan area, and places outside one are not covered.
 - Cityloom 3.0: Quebec bus timetables from Transitland (CLM-133), buses on the map and in the editors (CLM-141), transit claims (CLM-144) and checks along a route (CLM-147).
 - Cityloom 4.0: destinations from OpenStreetMap, population from Statistics Canada and bike share stations from GBFS feeds (CLM-150), cycling stress ratings (CLM-155), low-stress reach (CLM-158), bike share location suggestions (CLM-161) and cycling claims (CLM-165).
 - Simulation Mode: a rough simulation of a design, growing from one junction to the whole area, that says it does not model real traffic (CLM-20).
@@ -68,7 +68,7 @@ All of these are in Linear's Backlog (as of 2026-11-29), and several still wait 
 
 - Licensing: the repository has no licence file for its own code.
 - Data: where a new area's data comes from and how long it is kept (CLM-130), which transit feeds and on what terms (CLM-134), and the cycling data sources and their licences (CLM-151).
-- Which areas elsewhere in Canada are supported after Quebec (CLM-106; CLM-129 leaves areas outside Quebec out "for now").
+- Whether places outside a metropolitan area are supported.
 - The whole-city scenario model: which levers and outcomes make a city-wide scenario, and how such scenarios are compared.
 - Whether sign-in, server storage and share links are turned on at the live site; the repository allows for either.
 
