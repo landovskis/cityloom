@@ -173,23 +173,26 @@
       "en": "A junction's arms, lanes, turns, crossings and control are drawn and edited, and every part is reached by keyboard or by a tap",
       "fr-CA": "Les branches, voies, virages, passages pour piétons et la signalisation d’une jonction sont dessinés et modifiés, et chaque partie s’atteint au clavier ou d’une touche",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
+      "owner": "crates/cityloom_junction/src/junction",
       "code": [
-        "crates/cityloom_editor/src/junction/model/mod.rs",
-        "crates/cityloom_editor/src/junction/model/geometry.rs",
-        "crates/cityloom_editor/src/junction/model/control.rs",
-        "crates/cityloom_editor/src/junction/model/read_model.rs",
-        "crates/cityloom_editor/src/junction/model/beyond.rs",
-        "crates/cityloom_editor/src/junction/model/curbside.rs",
-        "crates/cityloom_editor/src/junction/model/stops.rs",
-        "crates/cityloom_editor/src/junction/model/paths.rs",
-        "crates/cityloom_editor/src/junction/vm/*.rs",
-        "crates/cityloom_editor/src/junction/view/*.rs",
-        "crates/cityloom_editor/src/junction/view/iso/*.rs",
+        "crates/cityloom_junction/src/junction/model/mod.rs",
+        "crates/cityloom_junction/src/junction/model/geometry.rs",
+        "crates/cityloom_junction/src/junction/model/control.rs",
+        "crates/cityloom_junction/src/junction/model/read_model.rs",
+        "crates/cityloom_junction/src/junction/model/beyond.rs",
+        "crates/cityloom_junction/src/junction/model/curbside.rs",
+        "crates/cityloom_junction/src/junction/model/stops.rs",
+        "crates/cityloom_junction/src/junction/model/paths.rs",
+        "crates/cityloom_junction/src/junction/vm/*.rs",
+        "crates/cityloom_junction/src/junction/view/*.rs",
+        "crates/cityloom_junction/src/junction/view/iso/*.rs",
         "crates/cityloom_ui/src/keys.rs",
         "crates/cityloom_ui/src/radio.rs",
         "crates/cityloom_ui/src/stepper.rs",
-        "crates/cityloom_ui/src/section.rs"
+        "crates/cityloom_ui/src/section.rs",
+        "crates/cityloom_editor/src/across/junction_vm.rs",
+        "crates/cityloom_editor/src/across/junction_view.rs",
+        "crates/cityloom_editor/src/across/junction_model.rs"
       ],
       "specs": ["junction", "junction-a11y", "focus-touch"]
     },
@@ -198,8 +201,8 @@
       "en": "A junction is made a roundabout or a turbo roundabout",
       "fr-CA": "Une jonction devient un carrefour giratoire ou un giratoire turbo",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/turbo*.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/turbo*.rs"],
       "specs": ["junction"]
     },
     {
@@ -207,12 +210,12 @@
       "en": "A signalled junction's phases are chosen from ready-made patterns or set by hand, with their timing",
       "fr-CA": "Les phases d’une jonction à feux se choisissent parmi des modèles tout faits ou se règlent à la main, avec leur minutage",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
+      "owner": "crates/cityloom_junction/src/junction",
       "code": [
-        "crates/cityloom_editor/src/junction/model/signal.rs",
-        "crates/cityloom_editor/src/junction/view/phase_svg.rs",
-        "crates/cityloom_editor/src/junction/view/turns.rs",
-        "crates/cityloom_editor/src/junction/view/signal_folds.rs"
+        "crates/cityloom_junction/src/junction/model/signal.rs",
+        "crates/cityloom_junction/src/junction/view/phase_svg.rs",
+        "crates/cityloom_junction/src/junction/view/turns.rs",
+        "crates/cityloom_junction/src/junction/view/signal_folds.rs"
       ],
       "specs": ["junction"]
     },
@@ -221,8 +224,8 @@
       "en": "A signal follows time-of-day plans on a weekly schedule",
       "fr-CA": "Des feux suivent des plans selon l’heure, d’après l’horaire de la semaine",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/plans.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/plans.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -230,8 +233,8 @@
       "en": "A signal serves pedestrians on call, by push button or by passive detection",
       "fr-CA": "Des feux servent les piétons sur appel, par bouton-poussoir ou par détection passive",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/calls.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/calls.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -239,8 +242,8 @@
       "en": "A signal's green responds to vehicle demand (actuation)",
       "fr-CA": "Le vert des feux répond à la demande des véhicules (à la demande)",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/actuation.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/actuation.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -248,8 +251,8 @@
       "en": "A signal detects bicycles and gives them their green",
       "fr-CA": "Des feux détectent les vélos et leur donnent leur vert",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/bicycles.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/bicycles.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -257,8 +260,8 @@
       "en": "A signal gives transit priority by early green or green extension",
       "fr-CA": "Des feux donnent la priorité au transport en commun par vert hâtif ou prolongation du vert",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/transit.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/transit.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -266,8 +269,8 @@
       "en": "A junction's signal pre-empts for emergency calls",
       "fr-CA": "Les feux d’une jonction accordent la préemption aux appels d’urgence",
       "pages": ["intersection.html"],
-      "owner": "crates/cityloom_editor/src/junction",
-      "code": ["crates/cityloom_editor/src/junction/model/preemption.rs"],
+      "owner": "crates/cityloom_junction/src/junction",
+      "code": ["crates/cityloom_junction/src/junction/model/preemption.rs"],
       "specs": ["junction", "read-only"]
     },
     {
@@ -294,10 +297,11 @@
         "crates/cityloom_shared/src/shared/claims_view.rs",
         "crates/cityloom_street/src/street/model/claims.rs",
         "crates/cityloom_street/src/street/vm/claims.rs",
-        "crates/cityloom_editor/src/junction/model/claims.rs",
-        "crates/cityloom_editor/src/junction/vm/claims.rs",
+        "crates/cityloom_junction/src/junction/model/claims.rs",
+        "crates/cityloom_junction/src/junction/vm/claims.rs",
         "crates/cityloom_shared/src/shared/claims_page.rs",
-        "crates/cityloom_editor/src/across/street_claims.rs"
+        "crates/cityloom_editor/src/across/street_claims.rs",
+        "crates/cityloom_editor/src/across/junction_claims.rs"
       ],
       "specs": []
     },
@@ -310,8 +314,8 @@
       "code": [
         "crates/cityloom_shared/src/shared/eye_view.rs",
         "crates/cityloom_shared/src/shared/iso/person.rs",
-        "crates/cityloom_editor/src/junction/*/eye.rs",
-        "crates/cityloom_editor/src/junction/view/iso/eye.rs",
+        "crates/cityloom_junction/src/junction/*/eye.rs",
+        "crates/cityloom_junction/src/junction/view/iso/eye.rs",
         "crates/cityloom_street/src/street/model/walk.rs",
         "crates/cityloom_street/src/street/vm/eye.rs",
         "crates/cityloom_street/src/street/view/eye.rs",
@@ -329,8 +333,9 @@
         "crates/cityloom_shared/src/shared/compare.rs",
         "crates/cityloom_shared/src/shared/compare_view.rs",
         "crates/cityloom_street/src/street/*/compare.rs",
-        "crates/cityloom_editor/src/junction/*/compare.rs",
-        "crates/cityloom_editor/src/across/street_compare.rs"
+        "crates/cityloom_junction/src/junction/*/compare.rs",
+        "crates/cityloom_editor/src/across/street_compare.rs",
+        "crates/cityloom_editor/src/across/junction_compare.rs"
       ],
       "specs": ["compare"]
     },
@@ -586,7 +591,8 @@
       "code": [
         "crates/cityloom_shared/src/shared/locked.rs",
         "crates/cityloom_editor/src/project/context.rs",
-        "crates/cityloom_editor/src/across/street_read_only.rs"
+        "crates/cityloom_editor/src/across/street_read_only.rs",
+        "crates/cityloom_editor/src/across/junction_read_only.rs"
       ],
       "specs": ["read-only"]
     },

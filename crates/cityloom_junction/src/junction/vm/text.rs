@@ -197,7 +197,7 @@ pub fn preempt_text(v: &JView, i18n: &I18n, uid: u32) -> Option<String> {
 }
 
 /// A sample junction was loaded.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn sample_text(v: &JView, i18n: &I18n) -> String {
     format!("{}. {}", say_now(i18n, Units::Metres, &v.name), fit_text_now(v, i18n))
 }

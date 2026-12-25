@@ -23,7 +23,7 @@
     { "paths": ["MODULE.bazel", "MODULE.bazel.lock", ".bazelversion", ".bazelrc", ".bazelignore", "BUILD.bazel", "bazel/**", "scripts/bazel/**", "crates/**/BUILD.bazel", ".github/workflows/bazel.yml"], "specs": "none" },
     { "paths": ["crates/cityloom_street/src/street/**", "crates/cityloom_street/src/lib.rs"], "specs": ["@street", "@junction", "@map", "@cross"] },
     { "paths": ["crates/cityloom_standards/src/standards/**", "crates/cityloom_standards/src/lib.rs"], "specs": ["@standards", "@street", "@cross"] },
-    { "paths": ["crates/cityloom_editor/src/junction/**"], "specs": ["@junction", "@cross"] },
+    { "paths": ["crates/cityloom_junction/src/junction/**", "crates/cityloom_junction/src/lib.rs"], "specs": ["@junction", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/map/**", "crates/cityloom_editor/src/place/**"], "specs": ["@map", "@presentation", "@home", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/presentation/**"], "specs": ["@presentation", "@offline", "@map", "@share", "@archive", "@sync", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/timeline/**"], "specs": ["@timeline", "@home", "@sync", "@cross"] },

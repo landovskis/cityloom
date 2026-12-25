@@ -43,6 +43,10 @@ const DEPENDS: &[Dependency] = &[
     Dependency { of: "street", on: "shell", why: "The street page mounts the shell around itself, and its view-model is the shell's target." },
     Dependency { of: "street", on: "standards", why: "A street's checks, and the widths its pieces may take, follow the figures of the standards in force." },
     Dependency { of: "street", on: "sync", why: "The street's view-model reloads a street that a sync has changed." },
+    Dependency { of: "junction", on: "shell", why: "The junction page mounts the shell around itself, and its view-model is the shell's target." },
+    Dependency { of: "junction", on: "standards", why: "A junction's checks follow the figures of the standards in force." },
+    Dependency { of: "junction", on: "street", why: "A junction is made of the streets that meet at it: its model reads each arm's street." },
+    Dependency { of: "junction", on: "sync", why: "The junction's view-model reloads a junction that a sync has changed." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.

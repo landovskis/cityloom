@@ -1,8 +1,8 @@
 //! A place in the city that a page edits, and how what it makes is written back.
 
 use crate::city::store::CityStore;
+use crate::junction::JunctionHome;
 use crate::junction::model::{Junction, State};
-use crate::junction::vm::home::JunctionHome;
 use crate::shared::claims::Choice;
 use crate::shared::project_id::wire_key;
 use crate::shared::scenarios::{Action, ScenarioFailure, ScenarioStore};

@@ -164,7 +164,7 @@ class Scope(unittest.TestCase):
 
     def test_each_allowed_folder_passes(self) -> None:
         for path in [
-            f"{SRC}/junction/view/iso/build.rs",
+            "crates/cityloom_junction/src/junction/view/iso/build.rs",
             "crates/cityloom_ui/tests/keys.rs",
             "web/street.html",
             "tests/e2e/tests/street.spec.ts",

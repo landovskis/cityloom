@@ -244,11 +244,13 @@ pub fn commit_typed(typed: &str, set: &dyn Fn(f64)) -> bool {
 }
 
 /// Sets the cycle track's width from what was typed, in the units shown; false when it is not a number.
+#[cfg(test)]
 pub fn commit_cycle(w: Watch, typed: &str) -> bool {
     commit_typed(typed, &|v| set_cycle_width(w, v))
 }
 
 /// Turns a street to the degrees typed: a fraction is rounded, and the model snaps it to its step.
+#[cfg(test)]
 pub fn commit_bearing(w: Watch, uid: u32, typed: &str) -> bool {
     commit_typed(typed, &|v| set_bearing_degrees(w, uid, v))
 }
