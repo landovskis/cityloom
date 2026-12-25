@@ -125,7 +125,7 @@ class Run(unittest.TestCase):
             return 0
 
         steps = verify.steps(verify.selection(["justfile"]))
-        own = mock.patch.object(verify, "database", lambda: contextlib.nullcontext("postgres://own"))
+        own = mock.patch.object(verify, "database", return_value=contextlib.nullcontext("postgres://own"))
         with mock.patch.object(verify.subprocess, "call", call), own, mock.patch.dict("os.environ", {"E2E_PORT": "8291"}):
             os.environ.pop("DATABASE_URL", None)
             verify.run(steps)

@@ -160,27 +160,8 @@ impl Network {
             }
         }
         let used: BTreeSet<NodeId> = roads.iter().flat_map(|r| [r.edge.from, r.edge.to]).collect();
-        let mut junctions: Vec<Junction> = self
-            .junctions
-            .iter()
-            .filter(|j| used.contains(&j.id))
-            .map(|j| {
-                let mut j = j.clone();
-                j.position = metres.point(degrees.of_point(j.position));
-                if let Control::Priority(ids) = &mut j.control {
-                    let mut named = Vec::new();
-                    for id in ids.iter() {
-                        let now = if whole.contains(id) { Some(*id) } else { pieces_at.get(&(*id, j.id)).copied() };
-                        if let Some(now) = now.filter(|now| !named.contains(now)) {
-                            named.push(now);
-                        }
-                    }
-                    named.sort_unstable();
-                    *ids = named;
-                }
-                j
-            })
-            .collect();
+        let mut junctions: Vec<Junction> =
+            self.junctions.iter().filter(|j| used.contains(&j.id)).map(|j| kept_junction(j, &degrees, &metres, &whole, &pieces_at)).collect();
         junctions.extend(ends);
         junctions.sort_by_key(|j| j.id);
         roads.sort_by_key(|r| r.edge.id);
@@ -201,6 +182,24 @@ impl Network {
         }
         lines
     }
+}
+
+/// A junction the cut keeps: as it was, but for its position and the pieces its priority names.
+fn kept_junction(j: &Junction, degrees: &Degrees, metres: &Metres, whole: &BTreeSet<RoadId>, pieces_at: &BTreeMap<(RoadId, NodeId), RoadId>) -> Junction {
+    let mut j = j.clone();
+    j.position = metres.point(degrees.of_point(j.position));
+    if let Control::Priority(ids) = &mut j.control {
+        let mut named = Vec::new();
+        for id in ids.iter() {
+            let now = if whole.contains(id) { Some(*id) } else { pieces_at.get(&(*id, j.id)).copied() };
+            if let Some(now) = now.filter(|now| !named.contains(now)) {
+                named.push(now);
+            }
+        }
+        named.sort_unstable();
+        *ids = named;
+    }
+    j
 }
 
 /// The runs of a line, in degrees, that lie outside the box, in order: a run ends where the line goes into the box

@@ -52,64 +52,89 @@ fn run(x0: f64, z0: f64, x1: f64, z1: f64, h: f64, flat: bool) -> JointRun {
 /// point is inside the top: the joints are cut to its edges here, and a joint on an edge is left to the edge. The
 /// courses stay at multiples of their size from the near end of the stretch, so a reach continues the texture.
 pub(super) fn runs(p: &Projection, j: &Joints, x0: f64, x1: f64, h: f64) -> Vec<JointRun> {
-    const EDGE: f64 = 0.5;
-    let (near, far) = (p.reach.near, p.reach.far);
-    let mut d = Vec::new();
-    // Across the street, one every course, at their own depth.
-    for k in 1.. {
-        let z = k as f64 * j.course_mm;
-        if z >= far - EDGE {
-            break;
+    let top = Top { p, j, x0, x1, h };
+    let mut d = top.courses();
+    d.extend(if j.bond { top.bond() } else { top.grid() });
+    d
+}
+
+const EDGE: f64 = 0.5;
+
+/// A top to be jointed.
+struct Top<'a> {
+    p: &'a Projection,
+    j: &'a Joints,
+    x0: f64,
+    x1: f64,
+    h: f64,
+}
+
+impl Top<'_> {
+    /// Across the street, one every course, at their own depth.
+    fn courses(&self) -> Vec<JointRun> {
+        let (j, near, far) = (self.j, self.p.reach.near, self.p.reach.far);
+        let mut d = Vec::new();
+        for k in 1.. {
+            let z = k as f64 * j.course_mm;
+            if z >= far - EDGE {
+                break;
+            }
+            if z <= near + EDGE {
+                continue;
+            }
+            if (k as u64).trailing_zeros() >= course_level(self.p, self.h, j.course_mm, z) {
+                d.push(run(self.x0, z, self.x1, z, self.h, true));
+            }
         }
-        if z <= near + EDGE {
-            continue;
-        }
-        if (k as u64).trailing_zeros() >= course_level(p, h, j.course_mm, z) {
-            d.push(run(x0, z, x1, z, h, true));
-        }
+        d
     }
-    let first = (x0 / j.unit_mm).floor() as u64;
-    if j.bond {
-        // A running bond: the short joints between the units of each course, a half unit out in every other one.
+
+    /// A running bond: the short joints between the units of each course, a half unit out in every other one.
+    fn bond(&self) -> Vec<JointRun> {
+        let (p, j, near, far) = (self.p, self.j, self.p.reach.near, self.p.reach.far);
+        let mut d = Vec::new();
         for k in 0.. {
             let z = k as f64 * j.course_mm;
             if z + j.course_mm <= near {
                 // It ends before the reach begins, and may lie behind the eye.
                 continue;
             }
-            if z >= far - EDGE || course_level(p, h, j.course_mm, z) > 0 || j.unit_mm * p.scale_at(z) < MIN_JOINT_GAP_PX {
+            if z >= far - EDGE || course_level(p, self.h, j.course_mm, z) > 0 || j.unit_mm * p.scale_at(z) < MIN_JOINT_GAP_PX {
                 break;
             }
-            let out = if k % 2 == 1 { 0.5 } else { 0.0 };
-            for i in first.. {
-                let u = (i as f64 + out) * j.unit_mm;
-                if u >= x1 - EDGE {
-                    break;
-                }
-                if u > x0 + EDGE {
-                    // A course that ends before the reach begins is not drawn; one that crosses its edge is cut there.
-                    let (from, to) = (z.max(near), (z + j.course_mm).min(far));
-                    if to > from {
-                        d.push(run(u, from, u, to, h, false));
-                    }
-                }
+            // A course that ends before the reach begins is not drawn; one that crosses its edge is cut there.
+            let (from, to) = (z.max(near), (z + j.course_mm).min(far));
+            if to > from {
+                let out = if k % 2 == 1 { 0.5 } else { 0.0 };
+                d.extend(self.across(out).map(|u| run(u, from, u, to, self.h, false)));
             }
         }
-    } else {
-        // A grid: a line along the street, as far as it keeps its neighbours 2 px away.
-        for i in first + 1.. {
-            let u = i as f64 * j.unit_mm;
-            if u >= x1 - EDGE {
-                break;
-            }
-            let reach = along_reach(p, j.unit_mm, i);
-            let to = reach.min(far);
-            if u > x0 + EDGE && to - near >= 1.0 {
-                d.push(run(u, near, u, to, h, false));
-            }
-        }
+        d
     }
-    d
+
+    /// Where the joints along the street lie inside the top, each `out` of a unit past a multiple of it.
+    fn across(&self, out: f64) -> impl Iterator<Item = f64> + '_ {
+        let first = (self.x0 / self.j.unit_mm).floor() as u64;
+        (first..).map(move |i| (i as f64 + out) * self.j.unit_mm).take_while(|&u| u < self.x1 - EDGE).filter(|&u| u > self.x0 + EDGE)
+    }
+
+    /// A grid: a line along the street, as far as it keeps its neighbours 2 px away.
+    fn grid(&self) -> Vec<JointRun> {
+        let (near, far) = (self.p.reach.near, self.p.reach.far);
+        let first = (self.x0 / self.j.unit_mm).floor() as u64;
+        let mut d = Vec::new();
+        for i in first + 1.. {
+            let u = i as f64 * self.j.unit_mm;
+            if u >= self.x1 - EDGE {
+                break;
+            }
+            let to = along_reach(self.p, self.j.unit_mm, i).min(far);
+            if u > self.x0 + EDGE && to - near >= 1.0 {
+                d.push(run(u, near, u, to, self.h, false));
+            }
+        }
+        d
+    }
 }
 
 #[cfg(test)]

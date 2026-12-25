@@ -67,7 +67,7 @@ pub struct WayTags {
 
 /// The way `id` at `version` among `ways`, which are in order of id as a network keeps them; a version unknown on either
 /// side matches.
-fn held<'a>(ways: &'a [SourceWay], id: i64, version: Option<i32>) -> Option<&'a SourceWay> {
+fn held(ways: &[SourceWay], id: i64, version: Option<i32>) -> Option<&SourceWay> {
     let way = &ways[ways.binary_search_by_key(&id, |w| w.id).ok()?];
     (version.is_none() || way.version.is_none() || way.version == version).then_some(way)
 }
@@ -82,8 +82,11 @@ fn bounded<T>(ways: &[T], key: impl Fn(&T) -> (i64, Option<i32>)) -> impl Iterat
     ways.iter().filter(move |way| seen.insert(key(way))).take(MAX_WAYS)
 }
 
+/// A time window as two sources are compared: its start, end, kind, direction and days.
+type Window<'a> = (i32, i32, usize, Option<usize>, Option<&'a str>);
+
 /// What OpenStreetMap says of time windows, in order of start (they never overlap): not the surface, the editor's own.
-fn windows(variants: &[Variant]) -> Vec<(i32, i32, usize, Option<usize>, Option<&str>)> {
+fn windows(variants: &[Variant]) -> Vec<Window<'_>> {
     let mut windows: Vec<_> = variants.iter().map(|v| (v.from_min, v.to_min, v.kind, v.direction, v.days.as_deref())).collect();
     windows.sort_unstable();
     windows

@@ -83,165 +83,225 @@ fn marks(material: &str, with_joints: bool) -> String {
     let (w, h) = tile_mm(material);
     let line = format!("var(--mat-{material}-line)");
     let alt = format!("var(--mat-{material}-alt)");
-    let mut out = String::new();
-    let mut r = Lcg(material.bytes().fold(7u64, |a, b| a * 31 + b as u64));
+    let seed = material.bytes().fold(7u64, |a, b| a * 31 + b as u64);
+    let mut tile = Tile { out: String::new(), r: Lcg(seed), w, h, line, alt, with_joints };
     match material {
-        // Concrete: a panel's joints on two edges of the tile (a 1.8 m panel), and a broom finish.
-        "concrete" => {
-            let mut y = 45.0;
-            while y < h {
-                write!(out, "<path d=\"M0,{y:.0}H{w}\" style=\"stroke:{alt};stroke-width:9;stroke-opacity:0.35\"/>").unwrap();
-                y += 90.0;
-            }
-            if with_joints {
-                write!(out, "<path d=\"M0,0H{w}M0,0V{h}\" style=\"stroke:{line};stroke-width:30;fill:none\"/>").unwrap();
+        "concrete" => tile.concrete(),
+        "permeable" => tile.permeable(),
+        "brick" => tile.brick(),
+        "grass" => tile.grass(),
+        "planted" => tile.planted(),
+        "gravel" => tile.gravel(),
+        "trees" => tile.trees(),
+        "rain_garden" => tile.rain_garden(),
+        _ => tile.asphalt(),
+    }
+    tile.out
+}
+
+/// One tile of a material's texture as it is drawn.
+struct Tile {
+    out: String,
+    r: Lcg,
+    w: f64,
+    h: f64,
+    line: String,
+    alt: String,
+    with_joints: bool,
+}
+
+impl Tile {
+    /// Concrete: a panel's joints on two edges of the tile (a 1.8 m panel), and a broom finish.
+    fn concrete(&mut self) {
+        let w = self.w;
+        let h = self.h;
+        let with_joints = self.with_joints;
+        let Tile { out, line, alt, .. } = self;
+        let mut y = 45.0;
+        while y < h {
+            write!(out, "<path d=\"M0,{y:.0}H{w}\" style=\"stroke:{alt};stroke-width:9;stroke-opacity:0.35\"/>").unwrap();
+            y += 90.0;
+        }
+        if with_joints {
+            write!(out, "<path d=\"M0,0H{w}M0,0V{h}\" style=\"stroke:{line};stroke-width:30;fill:none\"/>").unwrap();
+        }
+    }
+
+    /// Permeable pavers: 225 by 100 mm stones in two courses, laid with a 25 mm gap.
+    fn permeable(&mut self) {
+        let w = self.w;
+        let with_joints = self.with_joints;
+        let Tile { out, line, alt, .. } = self;
+        if with_joints {
+            write!(out, "<path d=\"M0,0H{w}M0,125H{w}M0,0V125M250,125V250\" style=\"stroke:{line};stroke-width:25;fill:none\"/>").unwrap();
+        }
+        write!(out, "<rect x=\"262\" y=\"12\" width=\"225\" height=\"100\" style=\"fill:{alt};fill-opacity:0.5\"/>").unwrap();
+    }
+
+    /// Brick in running bond: 200 by 100 mm bricks, the courses a half brick out, a few bricks of another tone.
+    fn brick(&mut self) {
+        let w = self.w;
+        let with_joints = self.with_joints;
+        let Tile { out, line, alt, .. } = self;
+        for (x, y) in [(200.0, 100.0), (600.0, 300.0), (0.0, 200.0)] {
+            write!(out, "<rect x=\"{x}\" y=\"{y}\" width=\"200\" height=\"100\" style=\"fill:{alt};fill-opacity:0.6\"/>").unwrap();
+        }
+        let mut d = String::new();
+        for course in (0..4).filter(|_| with_joints) {
+            let y = course as f64 * 100.0;
+            write!(d, "M0,{y}H{w}").unwrap();
+            let shift = if course % 2 == 0 { 0.0 } else { 100.0 };
+            for k in 0..5 {
+                write!(d, "M{},{y}V{}", shift + k as f64 * 200.0, y + 100.0).unwrap();
             }
         }
-        // Permeable pavers: 225 by 100 mm stones in two courses, laid with a 25 mm gap.
-        "permeable" => {
-            if with_joints {
-                write!(out, "<path d=\"M0,0H{w}M0,125H{w}M0,0V125M250,125V250\" style=\"stroke:{line};stroke-width:25;fill:none\"/>").unwrap();
-            }
-            write!(out, "<rect x=\"262\" y=\"12\" width=\"225\" height=\"100\" style=\"fill:{alt};fill-opacity:0.5\"/>").unwrap();
+        if with_joints {
+            write!(out, "<path d=\"{d}\" style=\"stroke:{line};stroke-width:16;fill:none\"/>").unwrap();
         }
-        // Brick in running bond: 200 by 100 mm bricks, the courses a half brick out, a few bricks of another tone.
-        "brick" => {
-            for (x, y) in [(200.0, 100.0), (600.0, 300.0), (0.0, 200.0)] {
-                write!(out, "<rect x=\"{x}\" y=\"{y}\" width=\"200\" height=\"100\" style=\"fill:{alt};fill-opacity:0.6\"/>").unwrap();
-            }
-            let mut d = String::new();
-            for course in (0..4).filter(|_| with_joints) {
-                let y = course as f64 * 100.0;
-                write!(d, "M0,{y}H{w}").unwrap();
-                let shift = if course % 2 == 0 { 0.0 } else { 100.0 };
-                for k in 0..5 {
-                    write!(d, "M{},{y}V{}", shift + k as f64 * 200.0, y + 100.0).unwrap();
-                }
-            }
-            if with_joints {
-                write!(out, "<path d=\"{d}\" style=\"stroke:{line};stroke-width:16;fill:none\"/>").unwrap();
-            }
+    }
+
+    /// Grass: mottled patches and short blades.
+    fn grass(&mut self) {
+        let w = self.w;
+        let h = self.h;
+        let Tile { out, r, line, alt, .. } = self;
+        for _ in 0..5 {
+            write!(
+                out,
+                "<ellipse cx=\"{:.0}\" cy=\"{:.0}\" rx=\"{:.0}\" ry=\"{:.0}\" style=\"fill:{alt};fill-opacity:0.35\"/>",
+                r.between(0.0, w),
+                r.between(0.0, h),
+                r.between(50.0, 110.0),
+                r.between(35.0, 80.0)
+            )
+            .unwrap();
         }
-        // Grass: mottled patches and short blades.
-        "grass" => {
-            for _ in 0..5 {
-                write!(
-                    out,
-                    "<ellipse cx=\"{:.0}\" cy=\"{:.0}\" rx=\"{:.0}\" ry=\"{:.0}\" style=\"fill:{alt};fill-opacity:0.35\"/>",
-                    r.between(0.0, w),
-                    r.between(0.0, h),
-                    r.between(50.0, 110.0),
-                    r.between(35.0, 80.0)
-                )
-                .unwrap();
-            }
-            for k in 0..26 {
-                let (x, y, len, lean) = (r.between(0.0, w), r.between(0.0, h), r.between(60.0, 120.0), r.between(-30.0, 30.0));
-                let tone = if k % 3 == 0 { &alt } else { &line };
-                write!(out, "<path d=\"M{x:.0},{y:.0}l{lean:.0},-{len:.0}\" style=\"stroke:{tone};stroke-width:14;fill:none;stroke-linecap:round\"/>").unwrap();
-            }
+        for k in 0..26 {
+            let (x, y, len, lean) = (r.between(0.0, w), r.between(0.0, h), r.between(60.0, 120.0), r.between(-30.0, 30.0));
+            let tone = if k % 3 == 0 { &alt } else { &line };
+            write!(out, "<path d=\"M{x:.0},{y:.0}l{lean:.0},-{len:.0}\" style=\"stroke:{tone};stroke-width:14;fill:none;stroke-linecap:round\"/>").unwrap();
         }
-        // A planted bed: mulch and soil speckle, with a few clumps of plants.
-        "planted" => {
-            for _ in 0..40 {
-                write!(
-                    out,
-                    "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{alt};fill-opacity:0.8\"/>",
-                    r.between(0.0, w),
-                    r.between(0.0, h),
-                    r.between(14.0, 26.0)
-                )
-                .unwrap();
-            }
-            for _ in 0..3 {
-                let (cx, cy) = (r.between(60.0, w - 60.0), r.between(60.0, h - 60.0));
-                for _ in 0..4 {
-                    write!(
-                        out,
-                        "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{line};fill-opacity:0.85\"/>",
-                        cx + r.between(-45.0, 45.0),
-                        cy + r.between(-45.0, 45.0),
-                        r.between(28.0, 48.0)
-                    )
-                    .unwrap();
-                }
-            }
+    }
+
+    /// A planted bed: mulch and soil speckle, with a few clumps of plants.
+    fn planted(&mut self) {
+        let w = self.w;
+        let h = self.h;
+        let Tile { out, r, line, alt, .. } = self;
+        for _ in 0..40 {
+            write!(
+                out,
+                "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{alt};fill-opacity:0.8\"/>",
+                r.between(0.0, w),
+                r.between(0.0, h),
+                r.between(14.0, 26.0)
+            )
+            .unwrap();
         }
-        // Gravel: dense small stones of varied tone.
-        "gravel" => {
-            for k in 0..70 {
-                let tone = if k % 3 == 1 { &alt } else { &line };
-                write!(
-                    out,
-                    "<ellipse cx=\"{:.0}\" cy=\"{:.0}\" rx=\"{:.0}\" ry=\"{:.0}\" style=\"fill:{tone};fill-opacity:{:.2}\"/>",
-                    r.between(0.0, w),
-                    r.between(0.0, h),
-                    r.between(18.0, 34.0),
-                    r.between(14.0, 26.0),
-                    r.between(0.45, 0.9)
-                )
-                .unwrap();
-            }
-        }
-        // A tree pit: a grate of bars over mulch.
-        "trees" => {
-            for _ in 0..24 {
-                write!(
-                    out,
-                    "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{line};fill-opacity:0.5\"/>",
-                    r.between(0.0, w),
-                    r.between(0.0, h),
-                    r.between(14.0, 24.0)
-                )
-                .unwrap();
-            }
-            if with_joints {
-                write!(out, "<path d=\"M0,0H{w}M0,200H{w}M0,0V{h}M200,0V{h}\" style=\"stroke:{alt};stroke-width:30;fill:none\"/>").unwrap();
-            }
-        }
-        // A rain garden: wet dark soil with cobbles, and a few clumps of reeds, in their own tones.
-        "rain_garden" => {
-            for _ in 0..16 {
-                write!(
-                    out,
-                    "<ellipse cx=\"{:.0}\" cy=\"{:.0}\" rx=\"{:.0}\" ry=\"{:.0}\" style=\"fill:{alt};fill-opacity:0.7\"/>",
-                    r.between(0.0, w),
-                    r.between(0.0, h),
-                    r.between(22.0, 42.0),
-                    r.between(16.0, 30.0)
-                )
-                .unwrap();
-            }
+        for _ in 0..3 {
+            let (cx, cy) = (r.between(60.0, w - 60.0), r.between(60.0, h - 60.0));
             for _ in 0..4 {
-                let (cx, cy) = (r.between(50.0, w - 50.0), r.between(50.0, h - 50.0));
-                for _ in 0..5 {
-                    write!(
-                        out,
-                        "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{line};fill-opacity:0.85\"/>",
-                        cx + r.between(-40.0, 40.0),
-                        cy + r.between(-40.0, 40.0),
-                        r.between(14.0, 26.0)
-                    )
-                    .unwrap();
-                }
-            }
-        }
-        // Asphalt: a speckle of stones, light and dark.
-        _ => {
-            for k in 0..48 {
-                let tone = if k % 2 == 0 { &line } else { &alt };
                 write!(
                     out,
-                    "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{tone};fill-opacity:0.7\"/>",
-                    r.between(0.0, w),
-                    r.between(0.0, h),
-                    r.between(16.0, 30.0)
+                    "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{line};fill-opacity:0.85\"/>",
+                    cx + r.between(-45.0, 45.0),
+                    cy + r.between(-45.0, 45.0),
+                    r.between(28.0, 48.0)
                 )
                 .unwrap();
             }
         }
     }
-    out
+
+    /// Gravel: dense small stones of varied tone.
+    fn gravel(&mut self) {
+        let w = self.w;
+        let h = self.h;
+        let Tile { out, r, line, alt, .. } = self;
+        for k in 0..70 {
+            let tone = if k % 3 == 1 { &alt } else { &line };
+            write!(
+                out,
+                "<ellipse cx=\"{:.0}\" cy=\"{:.0}\" rx=\"{:.0}\" ry=\"{:.0}\" style=\"fill:{tone};fill-opacity:{:.2}\"/>",
+                r.between(0.0, w),
+                r.between(0.0, h),
+                r.between(18.0, 34.0),
+                r.between(14.0, 26.0),
+                r.between(0.45, 0.9)
+            )
+            .unwrap();
+        }
+    }
+
+    /// A tree pit: a grate of bars over mulch.
+    fn trees(&mut self) {
+        let w = self.w;
+        let h = self.h;
+        let with_joints = self.with_joints;
+        let Tile { out, r, line, alt, .. } = self;
+        for _ in 0..24 {
+            write!(
+                out,
+                "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{line};fill-opacity:0.5\"/>",
+                r.between(0.0, w),
+                r.between(0.0, h),
+                r.between(14.0, 24.0)
+            )
+            .unwrap();
+        }
+        if with_joints {
+            write!(out, "<path d=\"M0,0H{w}M0,200H{w}M0,0V{h}M200,0V{h}\" style=\"stroke:{alt};stroke-width:30;fill:none\"/>").unwrap();
+        }
+    }
+
+    /// A rain garden: wet dark soil with cobbles, and a few clumps of reeds, in their own tones.
+    fn rain_garden(&mut self) {
+        let w = self.w;
+        let h = self.h;
+        let Tile { out, r, line, alt, .. } = self;
+        for _ in 0..16 {
+            write!(
+                out,
+                "<ellipse cx=\"{:.0}\" cy=\"{:.0}\" rx=\"{:.0}\" ry=\"{:.0}\" style=\"fill:{alt};fill-opacity:0.7\"/>",
+                r.between(0.0, w),
+                r.between(0.0, h),
+                r.between(22.0, 42.0),
+                r.between(16.0, 30.0)
+            )
+            .unwrap();
+        }
+        for _ in 0..4 {
+            let (cx, cy) = (r.between(50.0, w - 50.0), r.between(50.0, h - 50.0));
+            for _ in 0..5 {
+                write!(
+                    out,
+                    "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{line};fill-opacity:0.85\"/>",
+                    cx + r.between(-40.0, 40.0),
+                    cy + r.between(-40.0, 40.0),
+                    r.between(14.0, 26.0)
+                )
+                .unwrap();
+            }
+        }
+    }
+
+    /// Asphalt: a speckle of stones, light and dark.
+    fn asphalt(&mut self) {
+        let w = self.w;
+        let h = self.h;
+        let Tile { out, r, line, alt, .. } = self;
+        for k in 0..48 {
+            let tone = if k % 2 == 0 { &line } else { &alt };
+            write!(
+                out,
+                "<circle cx=\"{:.0}\" cy=\"{:.0}\" r=\"{:.0}\" style=\"fill:{tone};fill-opacity:0.7\"/>",
+                r.between(0.0, w),
+                r.between(0.0, h),
+                r.between(16.0, 30.0)
+            )
+            .unwrap();
+        }
+    }
 }
 
 /// The materials no piece can be of: what a thing laid over a piece (a rain garden) is drawn in. A drawing carries

@@ -502,6 +502,26 @@ mod tests {
         );
     }
 
+    /// Checks no walk from any lane between any pair of streets crosses a divider; returns how many walks there were.
+    fn walks_clear_of_dividers(shape: &RingShape, ring_lanes: usize, sign: f64, what: &str) -> usize {
+        let streets = [0.0, 90.0, 180.0, 270.0];
+        let pairs = streets.into_iter().flat_map(|from| streets.into_iter().filter(move |&to| from != to).map(move |to| (from, to)));
+        let mut walks = 0;
+        for ((from, to), k) in pairs.flat_map(|pair| (0..ring_lanes).map(move |k| (pair, k))) {
+            let (enter, leave) = ((from, -1_750.0 * sign), (to, 1_750.0 * sign));
+            // A walk that cannot reach its street without crossing the ring is None (see the test before this one).
+            let Some(w) = spiral_walk(shape, k, enter, leave) else { continue };
+            let mut path = vec![at(enter.0, enter.1, 60_000.0)];
+            path.extend(&w.points);
+            path.push(at(leave.0, leave.1, 60_000.0));
+            for d in &shape.dividers {
+                assert!(!polylines_cross(&path, d), "{what}: lane {k} from {from} to {to} crosses a divider");
+            }
+            walks += 1;
+        }
+        walks
+    }
+
     #[test]
     fn no_walk_crosses_a_divider_for_any_block_lane_count_street_pair_or_side_of_the_road() {
         let mut walks = 0;
@@ -514,29 +534,8 @@ mod tests {
                 for ring_lanes in [2, 3] {
                     let shape = ring_shape(b, ring_lanes, 0, &axes, right_hand, &cross_mouths());
                     assert!(!shape.dividers.is_empty());
-                    for from in [0.0, 90.0, 180.0, 270.0] {
-                        for to in [0.0, 90.0, 180.0, 270.0] {
-                            if from == to {
-                                continue;
-                            }
-                            for k in 0..ring_lanes {
-                                let (enter, leave) = ((from, -1_750.0 * sign), (to, 1_750.0 * sign));
-                                // A walk that cannot reach its street without crossing the ring is None (see the test before this one).
-                                let Some(w) = spiral_walk(&shape, k, enter, leave) else { continue };
-                                let mut path = vec![at(enter.0, enter.1, 60_000.0)];
-                                path.extend(&w.points);
-                                path.push(at(leave.0, leave.1, 60_000.0));
-                                for d in &shape.dividers {
-                                    assert!(
-                                        !polylines_cross(&path, d),
-                                        "{} {ring_lanes} lanes, right-hand {right_hand}: lane {k} from {from} to {to} crosses a divider",
-                                        b.id
-                                    );
-                                }
-                                walks += 1;
-                            }
-                        }
-                    }
+                    let what = format!("{} {ring_lanes} lanes, right-hand {right_hand}", b.id);
+                    walks += walks_clear_of_dividers(&shape, ring_lanes, sign, &what);
                 }
             }
         }

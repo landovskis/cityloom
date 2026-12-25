@@ -11,6 +11,7 @@ import {
   makeStretches,
   streetLength,
   test,
+  installClock,
 } from "./fixtures";
 
 // Keyboard and small-window behaviour that the audit (WCAG 2.2 AA) found wanting.
@@ -167,10 +168,18 @@ test("Alt and the arrows on the plan's point do not leave the page", async ({ pa
   await makeStretches(page, 2);
   await page.locator("#plan-point").focus();
   const url = page.url();
+  // The browser leaves the page only if nothing refuses the key, which is known as soon as the key has been handled.
+  await page.evaluate(() => {
+    const refused: boolean[] = [];
+    (window as any).refusedArrows = refused;
+    window.addEventListener("keydown", (e) => {
+      if (e.altKey && e.key.startsWith("Arrow")) refused.push(e.defaultPrevented);
+    });
+  });
   await page.keyboard.press("Alt+ArrowLeft");
   await page.keyboard.press("Alt+ArrowRight");
   await page.keyboard.press("Alt+ArrowLeft");
-  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as any).refusedArrows)).toEqual([true, true, true]);
   expect(page.url(), "Alt+Arrow is not the browser's Back or Forward").toBe(url);
   await expect(page.locator("#plan")).toBeVisible();
 });
@@ -345,7 +354,11 @@ for (const scheme of ["light", "dark"] as const) {
     await expect(
       page.locator('#transform-dialog [role=option][aria-disabled="true"] .template-reason').first(),
     ).toBeVisible();
-    await page.locator('#transform-dialog [data-template="school"]').click({ force: true });
+    // a refused template is aria-disabled, so `click` would wait for it to be enabled: press where it is
+    const school = page.locator('#transform-dialog [data-template="school"]');
+    await school.scrollIntoViewIfNeeded();
+    const box = (await school.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await expect(page.locator("#transform-preview-h")).toHaveText("School street");
     await expectNoDialogViolations(page);
   });

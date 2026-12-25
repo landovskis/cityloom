@@ -34,6 +34,16 @@ fn metres(mm: i32) -> String {
     format!("{}", f64::from(mm) / 1000.0)
 }
 
+/// Scrolls the plan's box so the point at `x` is in sight.
+#[cfg(target_arch = "wasm32")]
+fn keep_in_sight(b: &leptos::web_sys::HtmlDivElement, x: f64) {
+    let (left, shown) = (f64::from(b.scroll_left()), f64::from(b.client_width()));
+    let by = crate::street::view::scroll::scroll_into_view_px(x - 12.0, x + 12.0, left, left + shown);
+    if by != 0.0 {
+        b.set_scroll_left(b.scroll_left() + by.round() as i32);
+    }
+}
+
 /// The whole street from above, first end on the left: one group holding the drawing and the point along it, the one tab
 /// stop (a slider: the arrows move it, with Shift they pick from where they began). A press on the drawing picks the run
 /// there; a drag picks a stretch, or moves a handle of the pick, a boundary between runs or a thing along the street.
@@ -167,11 +177,7 @@ pub fn Plan(vm: Rc<StreetVm>) -> impl IntoView {
         Effect::new(move |_| {
             let x = layout(vm.with_value(|vm| vm.plan_point())).1;
             if let Some(b) = boxed.get() {
-                let (left, shown) = (f64::from(b.scroll_left()), f64::from(b.client_width()));
-                let by = crate::street::view::scroll::scroll_into_view_px(x - 12.0, x + 12.0, left, left + shown);
-                if by != 0.0 {
-                    b.set_scroll_left(b.scroll_left() + by.round() as i32);
-                }
+                keep_in_sight(&b, x);
             }
         });
     }
