@@ -12,6 +12,10 @@ if [ "$(uname)" = Darwin ]; then
   DYLD_FALLBACK_LIBRARY_PATH="$(rustc --print sysroot)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
   export DYLD_FALLBACK_LIBRARY_PATH
 fi
+# One codegen unit for the wasm: the editor is split into a crate for each feature, and with the default 16 the copies of
+# generic code each crate makes are not all merged, which grows the download. It costs build time, so it is set here and
+# not in [profile.release], which the server builds with too.
+export CARGO_PROFILE_RELEASE_CODEGEN_UNITS="${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-1}"
 cargo build --release --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder
 # The target directory may be shared with other checkouts, whose builds replace these files: take both at once.
 dir=$(./scripts/target-dir.sh)
