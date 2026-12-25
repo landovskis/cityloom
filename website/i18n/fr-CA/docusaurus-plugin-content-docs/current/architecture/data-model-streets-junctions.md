@@ -582,7 +582,7 @@ plan, et un scénario un `id` unique dans son lieu.
 
 Le réseau et le document des modifications ont chacun une version :
 
-- `IMPORTER_VERSION` (19, dans `importer.rs` de `cityloom_model`) est la version de ce que l’importateur fait d’une
+- `IMPORTER_VERSION` (20, dans `importer.rs` de `cityloom_model`) est la version de ce que l’importateur fait d’une
   tuile. Elle est augmentée quand la sortie de l’importateur change pour les mêmes données, pour que les lieux
   conservés à partir d’une tuile soient lus de nouveau. Un lieu est conservé avec la somme de contrôle de sa tuile
   sous la forme `<checksum>+i<N>` (`with_importer`, `importer_of`). Les types du réseau sont conservés tels qu’ils sont

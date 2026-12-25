@@ -706,3 +706,33 @@ fn a_length_may_have_a_unit() {
 fn the_middle_has_at_most_20_lanes_too() {
     assert_eq!(lanes(&["highway=primary", "sidewalk=none", "lanes:both_ways=200"], false).len(), 22);
 }
+
+#[test]
+fn where_lists_disagree_those_as_long_as_the_count_are_read() {
+    let lists = ["oneway=yes", "bus:lanes=yes|yes|yes|designated", "psv:lanes=yes|yes|designated"];
+    let with = |more: &[&'static str]| road(&[&lists[..], more].concat());
+    assert_eq!(with(&["lanes=4"]), "dddB/^^^^");
+    assert_eq!(with(&["lanes=3"]), "ddB/^^^");
+}
+
+#[test]
+fn a_list_of_another_length_is_read_where_none_is_as_long_as_the_count() {
+    let lists = ["oneway=yes", "bus:lanes=yes|yes|yes|designated", "psv:lanes=yes|yes|designated"];
+    let with = |more: &[&'static str]| road(&[&lists[..], more].concat());
+    assert_eq!(with(&[]), "dddB/^^^^", "no count: the first list says it");
+    assert_eq!(with(&["lanes=6"]), with(&[]));
+    assert_eq!(with(&["lanes=four"]), with(&[]));
+}
+
+#[test]
+fn each_direction_has_its_own_count_and_lists() {
+    let both = ["lanes=5", "lanes:forward=3", "lanes:backward=2", "bus:lanes:forward=yes|yes|designated", "bus:lanes:backward=yes|designated"];
+    let with = |more: &[&'static str]| road(&[&both[..], more].concat());
+    assert_eq!(with(&["psv:lanes:forward=yes|designated"]), "BdddB/vv^^^");
+    assert_eq!(with(&["psv:lanes:backward=yes|yes|designated"]), "BdddB/vv^^^");
+}
+
+#[test]
+fn lists_that_agree_are_read_whatever_the_count() {
+    assert_eq!(road(&["oneway=yes", "lanes=2", "bus:lanes=yes|yes|designated", "turn:lanes=left||"]), "ddB/^^^");
+}

@@ -4,7 +4,6 @@
 mod clip_agrees;
 mod common;
 mod import;
-mod own_lanes;
 mod projection;
 mod real_city;
 mod signs;

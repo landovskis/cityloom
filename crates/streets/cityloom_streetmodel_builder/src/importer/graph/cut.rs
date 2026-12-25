@@ -9,8 +9,7 @@ use streets_reader::osm_reader::{Document, Way};
 
 use super::ways::is_street;
 use super::{Graph, Junction, NodeNo, Placement, Road, RoadNo};
-use crate::importer::lanes::rules_of;
-use crate::importer::their_lanes::lanes_of_way;
+use crate::importer::lanes::{WayLane, lanes_of, rules_of};
 use crate::importer::{is_off_road, pieces_of_ways};
 
 /// How far, in metres, a point of a way may lie from its line and be left out of it. A curve of many points close
@@ -38,7 +37,7 @@ pub fn cut(doc: &Document, config: &MapConfig) -> (Graph, Points) {
     };
     let mut next = 0;
     for (id, way) in streets {
-        let whole = as_a_road(way, config);
+        let whole = as_a_road(way, graph.left_hand);
         let mut piece = vec![way.pts[0]];
         for &point in &way.pts[1..] {
             piece.push(point);
@@ -95,7 +94,7 @@ fn junctions<'a>(doc: &Document, ways: impl Iterator<Item = &'a [Pt2D]>, places:
 }
 
 /// What each road of a way has of it; its number, its ends and its line are yet to be given.
-fn as_a_road(way: &Way, config: &MapConfig) -> Road {
+fn as_a_road(way: &Way, left_hand: bool) -> Road {
     let tag = |key: &str| way.tags.get(key).map(String::as_str);
     Road {
         id: RoadNo(0),
@@ -106,8 +105,8 @@ fn as_a_road(way: &Way, config: &MapConfig) -> Road {
         highway: tag("highway").or(tag("railway")).unwrap_or_default().to_owned(),
         layer: tag("layer").and_then(|layer| layer.parse::<f64>().ok()).map_or(0, |layer| layer as isize),
         speed: tag("maxspeed").and_then(speed),
-        lanes: lanes_of_way(&way.tags, config).into(),
-        rules: rules_of(way.tags.inner(), config.driving_side == DrivingSide::Left).into(),
+        lanes: lanes_of(way.tags.inner(), left_hand).into_iter().map(rounded).collect(),
+        rules: rules_of(way.tags.inner(), left_hand).into(),
         placement: Placement::of(way.tags.inner()),
         line: PolyLine::dummy(),
         cut_start: Distance::ZERO,
@@ -117,6 +116,11 @@ fn as_a_road(way: &Way, config: &MapConfig) -> Road {
         signals_start: false,
         signals_end: false,
     }
+}
+
+/// A lane with its width to the tenth of a millimetre, as `geom` keeps a length.
+fn rounded(lane: WayLane) -> WayLane {
+    WayLane { width_m: Distance::meters(lane.width_m).inner_meters(), ..lane }
 }
 
 /// A speed limit in kilometres an hour, or in miles an hour where it says so.
@@ -254,16 +258,5 @@ mod tests {
     fn a_file_with_no_street_is_an_empty_graph() {
         let graph = graph(&crossing().way(10, &[1, 2], &[("highway", "proposed")]));
         assert!(graph.roads.is_empty() && graph.junctions.is_empty());
-    }
-
-    #[test]
-    fn a_way_whose_lists_disagree_has_the_lanes_osm2streets_gives_it() {
-        let tags = [("highway", "primary"), ("oneway", "yes"), ("bus:lanes", "yes|yes|yes|designated"), ("psv:lanes", "yes|yes|designated")];
-        let map = crossing().way(10, &[1, 2], &tags).way(11, &[2, 3], &[]);
-        let (doc, config) = map.read(None);
-        let (graph, _) = cut(&doc, &config);
-        let theirs = osm2streets::get_lane_specs_ltr(&doc.ways[&osm2streets::osm::WayID(10)].tags, &config);
-        assert_eq!(graph.roads[&RoadNo(0)].lanes.len(), theirs.len());
-        assert_eq!(text(&graph.roads[&RoadNo(1)].lanes), "dd/v^");
     }
 }

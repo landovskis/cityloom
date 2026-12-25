@@ -105,19 +105,6 @@ positions, les longueurs et les largeurs peuvent différer de 1 cm (`--tolerance
 dans `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais
 aucune tâche de CI ne fait la comparaison.
 
-L’importateur a ses propres règles pour lire les voies d’une rue dans ses étiquettes
-(`src/importer/lanes.rs`). Elles sont comparées à celles d’osm2streets sur chaque chemin des fichiers donnés :
-
-```sh
-just lanes-check data/metro-work/montreal/roads.osm.pbf
-```
-
-La commande échoue lorsque les voies d’un chemin diffèrent et réunit en un groupe les chemins qui diffèrent de la même
-façon. Les rues dont les étiquettes se contredisent sur le nombre de voies sont comptées à part. Les zones tampons
-peintes le long des voies cyclables (`cycleway:right:buffer`) sont laissées de côté : l’importateur les lit comme des
-zones tampons, osm2streets comme des voies fermées. Sans fichier, la commande lit les données d’essai du dépôt, ce que
-`cargo test` fait aussi.
-
 ## Tests du rapport et du PDF
 
 - `cityloom_report` a ses tests dans le code, dans `crates/cityloom_report/src/lib.rs`.

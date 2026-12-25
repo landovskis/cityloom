@@ -10,7 +10,6 @@ mod lanes;
 mod merge;
 mod middle;
 mod signs;
-mod their_lanes;
 
 use abstutil::{Tags, Timer};
 pub use cityloom_model::*;
@@ -18,7 +17,6 @@ use graph::{Graph, NodeNo};
 use lanes::{Kind, WayLane};
 use osm2streets::{MapConfig, StreetNetwork};
 use std::collections::{BTreeMap, HashSet};
-pub use their_lanes::{LaneCheck, LaneDifference, lane_differences};
 
 use osm2streets::osm::WayID;
 use streets_reader::osm_reader::Document;
@@ -607,7 +605,7 @@ fn lane_kind(kind: Kind) -> LaneKind {
         Kind::Sidewalk | Kind::Footway => LaneKind::Sidewalk,
         Kind::Bike => LaneKind::Bike,
         Kind::Bus => LaneKind::Bus,
-        Kind::Buffer(_) | Kind::Shoulder => LaneKind::Buffer,
+        Kind::Buffer(_) => LaneKind::Buffer,
         Kind::SharedPath | Kind::TurnBothWays | Kind::Construction | Kind::Rail => LaneKind::Other,
     }
 }
@@ -820,7 +818,6 @@ mod tests {
 
     #[test]
     fn a_shoulder_is_a_buffer_and_not_a_sidewalk() {
-        assert_eq!(lane_kind(Kind::Shoulder), LaneKind::Buffer);
         assert_eq!(lane_kind(Kind::Sidewalk), LaneKind::Sidewalk);
         assert_eq!(lane_kind(Kind::Footway), LaneKind::Sidewalk);
     }
