@@ -1,5 +1,5 @@
 //! Where a box of the earth lies, and how a `Network`'s local metres map onto it: linearly over the
-//! box, scaled to its size on the ground, the way osm2streets/`geom` lays it out.
+//! box, scaled to its size on the ground, the way `geom` lays it out.
 
 use serde::{Deserialize, Serialize};
 

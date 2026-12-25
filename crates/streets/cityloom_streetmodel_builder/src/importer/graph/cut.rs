@@ -3,14 +3,13 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use geom::{Distance, HashablePt2D, PolyLine, Pt2D, Speed};
-use osm2streets::osm::NodeID;
-use osm2streets::{DrivingSide, MapConfig};
-use streets_reader::osm_reader::{Document, Way};
 
 use super::ways::is_street;
 use super::{Graph, Junction, NodeNo, Placement, Road, RoadNo};
+use crate::importer::document::{Document, Way};
 use crate::importer::is_off_road;
 use crate::importer::lanes::{WayLane, lanes_of, rules_of};
+use crate::osm::NodeID;
 
 /// How far, in metres, a point of a way may lie from its line and be left out of it. A curve of many points close
 /// together cannot be moved aside.
@@ -27,14 +26,11 @@ pub struct Points {
 
 /// The roads and junctions of the document's streets, none of them laid out yet. A road that ends where it starts is
 /// left out.
-pub fn cut(doc: &Document, config: &MapConfig) -> (Graph, Points) {
+pub fn cut(doc: &Document, left_hand: bool) -> (Graph, Points) {
     let streets: Vec<_> = doc.ways.iter().filter(|(_, way)| !is_off_road(&way.tags) && is_street(&way.tags) && !way.pts.is_empty()).collect();
     let mut points = Points::default();
-    let mut graph = Graph {
-        left_hand: config.driving_side == DrivingSide::Left,
-        roads: BTreeMap::new(),
-        junctions: junctions(doc, streets.iter().map(|(_, way)| way.pts.as_slice()), &mut points.junctions),
-    };
+    let mut graph =
+        Graph { left_hand, roads: BTreeMap::new(), junctions: junctions(doc, streets.iter().map(|(_, way)| way.pts.as_slice()), &mut points.junctions) };
     let mut next = 0;
     for (&id, way) in streets {
         let whole = as_a_road(way, graph.left_hand);
@@ -104,9 +100,9 @@ fn as_a_road(way: &Way, left_hand: bool) -> Road {
         highway: tag("highway").or(tag("railway")).unwrap_or_default().to_owned(),
         layer: tag("layer").and_then(|layer| layer.parse::<f64>().ok()).map_or(0, |layer| layer as isize),
         speed: tag("maxspeed").and_then(speed),
-        lanes: lanes_of(way.tags.inner(), left_hand).into_iter().map(rounded).collect(),
-        rules: rules_of(way.tags.inner(), left_hand).into(),
-        placement: Placement::of(way.tags.inner()),
+        lanes: lanes_of(&way.tags, left_hand).into_iter().map(rounded).collect(),
+        rules: rules_of(&way.tags, left_hand).into(),
+        placement: Placement::of(&way.tags),
         line: PolyLine::dummy(),
         cut_start: Distance::ZERO,
         cut_end: Distance::ZERO,
@@ -146,8 +142,8 @@ mod tests {
     }
 
     fn graph(map: &Map) -> Graph {
-        let (doc, config) = map.read();
-        cut(&doc, &config).0
+        let (doc, left_hand) = map.read();
+        cut(&doc, left_hand).0
     }
 
     fn crossing() -> Map {
@@ -221,8 +217,8 @@ mod tests {
     #[test]
     fn a_line_is_made_simpler_and_its_points_are_still_found() {
         let map = Map::default().node(1, 0.0, 0.0).node(2, 50.0, 0.3).node(3, 100.0, 0.0).way(10, &[1, 2, 3], &[]);
-        let (doc, config) = map.read();
-        let (graph, points) = cut(&doc, &config);
+        let (doc, left_hand) = map.read();
+        let (graph, points) = cut(&doc, left_hand);
         assert_eq!(graph.roads[&RoadNo(0)].line.points().len(), 2, "30 cm aside is left out");
         assert_eq!((points.roads.len(), points.junctions.len()), (1, 2));
     }

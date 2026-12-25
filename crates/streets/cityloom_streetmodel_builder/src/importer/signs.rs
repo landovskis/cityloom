@@ -5,12 +5,10 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use abstutil::Tags;
-use osm2streets::osm::{NodeID, WayID};
-use streets_reader::osm_reader::{Document, Way as OsmWay};
-
+use super::document::{Document, Way as OsmWay};
 use super::merge::nearest;
 use super::{Control, Network, NodeId, Point, Road, RoadId};
+use crate::osm::{NodeID, Tags, WayID};
 
 /// How far before its junction a sign may stand, in metres as the crow flies. In Montréal, Toronto and Vancouver 98 %
 /// stand within 20 m; past 50 m about half have another road between, one the network leaves out, and are for that.
@@ -89,7 +87,7 @@ fn approaches(network: &Network) -> HashMap<NodeId, Vec<Approach>> {
 }
 
 fn is_sign(tags: &Tags) -> bool {
-    tags.is_any("highway", vec!["stop", "give_way"])
+    tags.is_any("highway", &["stop", "give_way"])
 }
 
 /// The signs along the ways, each at the junction it faces and on the road it stands on there.
@@ -161,7 +159,7 @@ fn one_way(tags: &Tags) -> Option<bool> {
         Some("yes" | "true" | "1") => Some(true),
         Some("-1" | "reverse") => Some(false),
         Some(_) => None,
-        None => tags.is_any("junction", vec!["roundabout", "circular"]).then_some(true),
+        None => tags.is_any("junction", &["roundabout", "circular"]).then_some(true),
     }
 }
 

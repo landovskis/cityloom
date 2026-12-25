@@ -408,7 +408,7 @@ map-report-def-network = Une vérification qui porte sur l’ensemble du réseau
 map-report-def-area = Une règle de circulation tracée sur une partie de la ville, comme la zone sans voitures ou une limite de vitesse.
 map-report-def-placeholder = Un chiffre qui tient lieu du chiffre réel jusqu’à ce qu’une source faisant autorité le remplace.
 map-report-appendix-credits = Crédits
-map-report-credits-osm = Les rues, les voies et les jonctions viennent d’OpenStreetMap, © les contributeurs d’OpenStreetMap, disponible sous la licence Open Database Licence (opendatacommons.org/licenses/odbl). osm2streets (licence Apache 2.0) transforme les données cartographiques en rues et en jonctions.
+map-report-credits-osm = Les rues, les voies et les jonctions viennent d’OpenStreetMap, © les contributeurs d’OpenStreetMap, disponible sous la licence Open Database Licence (opendatacommons.org/licenses/odbl). La façon dont CityLoom transforme les données cartographiques en rues et en jonctions vient d’osm2streets (licence Apache 2.0), et ses lignes sont tracées avec geom, la bibliothèque de géométrie d’osm2streets (licence Apache 2.0).
 map-report-credits-atlas = Les mesures de priorité au transport en commun suivent la boîte à outils du Transit Priority Atlas, publié par le Marron Institute. CityLoom n’est ni affilié ni approuvé par l’Atlas ou le Marron Institute.
 map-report-credits-software = Ce rapport est produit avec krilla (licences MIT et Apache 2.0) et composé en Noto Sans, © The Noto Project Authors, sous la licence SIL Open Font License 1.1. Les crédits complets se trouvent sur la page Crédits de l’application.
 

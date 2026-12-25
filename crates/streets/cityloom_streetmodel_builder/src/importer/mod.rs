@@ -1,26 +1,25 @@
 //! OpenStreetMap to a plain street network.
 //!
 //! The ways are cut into roads and junctions (`graph`) whose lanes are read from their tags (`lanes`), and handed on
-//! as a small, stable shape, so the editor depends on that shape and not on the importer. osm2streets still gives the
-//! reader of the file, and its projection and shapes (`geom`).
+//! as a small, stable shape, so the editor depends on that shape and not on the importer. The lines are
+//! `geom`'s, which also lays a box of the earth out in metres.
 
 mod blocks;
+mod country;
+mod document;
 mod graph;
 mod lanes;
 mod merge;
 mod middle;
 mod signs;
 
-use abstutil::{Tags, Timer};
 pub use cityloom_model::*;
 use graph::{Graph, NodeNo};
 use lanes::{Kind, WayLane};
-use osm2streets::{MapConfig, StreetNetwork};
 use std::collections::{BTreeMap, HashSet};
 
-use osm2streets::osm::WayID;
-use streets_reader::osm_reader::Document;
-use streets_reader::osm_reader::Way as OsmWay;
+use crate::osm::{NodeID, Tags, WayID};
+use document::{Document, Way as OsmWay};
 
 /// Reads OSM XML (or PBF) into a network.
 pub fn import(osm: &[u8]) -> Result<Network, String> {
@@ -29,10 +28,11 @@ pub fn import(osm: &[u8]) -> Result<Network, String> {
 
 /// The same, with the frame its positions are in: the box of the data, whose south-west corner is the network's origin.
 pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
-    let (config, gps, mut doc) = open(osm)?;
+    let mut doc = Document::read(osm)?;
+    let left_hand = is_left_hand(&doc);
     let sources = prepare_ways(&mut doc);
-    let graph = Graph::build(&doc, &config);
-    let height = gps.to_bounds().max_y;
+    let graph = Graph::build(&doc, left_hand);
+    let height = doc.bounds.to_bounds().max_y;
     let mut network = convert(&graph, height, &doc, &sources.tracks);
     // counted on the graph's roads, those with no name too, so a node an alley meets keeps its roads apart
     let through = through_nodes(&graph, &doc);
@@ -46,7 +46,7 @@ pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
     // the tags of the ways the roads and their lanes were read from, as OSM has them
     network.ways = sources.ways.into_values().collect();
     network.keep_used_ways();
-    Ok((network, frame_of(&gps)))
+    Ok((network, frame_of(&doc.bounds)))
 }
 
 /// The box the network's positions are in, as a frame.
@@ -62,7 +62,7 @@ const SIGNAL_CARRY_M: f64 = 40.0;
 
 /// Whether any of the OSM nodes has signals of its own: signals tagged at the node, or a crossing with signals, which
 /// signals on the approach to it face.
-fn own_signals(doc: &Document, nodes: &[osm2streets::osm::NodeID]) -> bool {
+fn own_signals(doc: &Document, nodes: &[NodeID]) -> bool {
     nodes.iter().any(|n| {
         doc.nodes.get(n).is_some_and(|node| {
             node.tags.is("highway", "traffic_signals") || node.tags.is("crossing", "traffic_signals") || node.tags.is("crossing:signals", "yes")
@@ -80,20 +80,15 @@ fn merge_streets(network: &mut Network, mut through: HashSet<NodeId>) {
     blocks::merge_blocks(network, &through);
 }
 
-/// Reads the OSM file into a document, how its streets are read there (the country of the data says which side traffic
-/// drives on), and the box its positions are in.
-fn open(osm: &[u8]) -> Result<(MapConfig, geom::GPSBounds, Document), String> {
-    let mut streets = StreetNetwork::blank();
-    let doc = Document::read(osm, None, &mut Timer::throwaway()).map_err(|e| e.to_string())?;
-    streets.gps_bounds = doc.gps_bounds.clone().ok_or("the OSM input has no GPS bounds")?;
-    streets_reader::detect_country_code(&mut streets);
-    Ok((streets.config, streets.gps_bounds, doc))
+/// Whether traffic drives on the left where the data is, by the country that holds its south-west corner.
+fn is_left_hand(doc: &Document) -> bool {
+    country::drives_on_left(doc.bounds.min_lat, doc.bounds.min_lon)
 }
 
 /// Makes explicit in the ways' tags what the lanes are read from (sidewalks, bike tracks), and gives what they said before.
 fn prepare_ways(doc: &mut Document) -> Sources {
     let as_read: BTreeMap<i64, SourceWay> =
-        doc.ways.iter().map(|(id, way)| (id.0, SourceWay { id: id.0, version: way.version, tags: way.tags.inner().clone() })).collect();
+        doc.ways.iter().map(|(id, way)| (id.0, SourceWay { id: id.0, version: way.version, tags: way.tags.0.clone() })).collect();
     // which road side each track belongs to, worked out once for both readings of it
     let (tracks, two_way) = {
         let ways: Vec<_> = doc.ways.iter().map(|(id, way)| (*id, way)).collect();
@@ -103,7 +98,7 @@ fn prepare_ways(doc: &mut Document) -> Sources {
     let sources = Sources { ways: as_read, tracks };
     for (i, way) in doc.ways.values_mut().enumerate() {
         for key in two_way.get(&i).into_iter().flatten() {
-            way.tags.insert(key.clone(), "no");
+            way.tags.set(key, "no");
         }
         explicit_sidewalks(&mut way.tags);
         explicit_cycleways(&mut way.tags);
@@ -131,10 +126,10 @@ fn explicit_sidewalks(tags: &mut Tags) {
     if tags.is("sidewalk", "separate") {
         tags.remove("sidewalk");
         if !tags.contains_key("sidewalk:both") {
-            tags.insert("sidewalk:both", "separate");
+            tags.set("sidewalk:both", "separate");
         }
     }
-    if tags.contains_key("sidewalk") || !["sidewalk:left", "sidewalk:right", "sidewalk:both"].iter().any(|k| tags.contains_key(k)) {
+    if tags.contains_key("sidewalk") || !["sidewalk:left", "sidewalk:right", "sidewalk:both"].iter().any(|k| tags.contains_key(*k)) {
         return;
     }
     let has = |side: &str| tags.get(side).or_else(|| tags.get("sidewalk:both")).is_some_and(|v| v != "no" && v != "none");
@@ -147,7 +142,7 @@ fn explicit_sidewalks(tags: &mut Tags) {
     tags.remove("sidewalk:left");
     tags.remove("sidewalk:right");
     tags.remove("sidewalk:both");
-    tags.insert("sidewalk", value);
+    tags.set("sidewalk", value);
 }
 
 /// A side whose bike track is mapped as a way of its own (`cycleway:left=separate`, `cycleway:right=separate`,
@@ -160,7 +155,7 @@ fn explicit_sidewalks(tags: &mut Tags) {
 fn explicit_cycleways(tags: &mut Tags) {
     for key in ["cycleway", "cycleway:left", "cycleway:right", "cycleway:both"] {
         if tags.is(key, "separate") {
-            tags.insert(key, "track");
+            tags.set(key, "track");
         }
     }
 }
@@ -238,7 +233,7 @@ fn separate_tracks(ways: &[(WayID, &OsmWay)], owned: &[(usize, &'static str, usi
 /// `cycleway:<side>`, `cycleway:both` and `cycleway`.
 /// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn separate(road: &OsmWay, side: &str) -> bool {
-    ["cycleway", "cycleway:both", &format!("cycleway:{side}")].iter().rev().find_map(|k| road.tags.get(k)).is_some_and(|v| v == "separate")
+    ["cycleway", "cycleway:both", &format!("cycleway:{side}")].iter().rev().find_map(|k| road.tags.get(*k)).is_some_and(|v| v == "separate")
 }
 
 /// Whether the road says which ways its `side`'s bike lane runs.
@@ -291,7 +286,7 @@ fn bounding_box(line: &[geom::Pt2D]) -> (f64, f64, f64, f64) {
 /// living_street, busway, and a `service` road that is not a driveway, a parking aisle, a drive-through or an alley
 /// (a back lane is not a street a track is mapped for).
 fn is_carriageway(tags: &Tags) -> bool {
-    if tags.is("highway", "service") && tags.is_any("service", vec!["driveway", "parking_aisle", "drive-through", "alley"]) {
+    if tags.is("highway", "service") && tags.is_any("service", &["driveway", "parking_aisle", "drive-through", "alley"]) {
         return false;
     }
     tags.get("highway").is_some_and(|h| {
@@ -320,7 +315,7 @@ fn is_carriageway(tags: &Tags) -> bool {
 fn is_track(tags: &Tags) -> bool {
     !tags.is("cycleway", "crossing")
         && !tags.is("footway", "crossing")
-        && (tags.is("highway", "cycleway") || (tags.is_any("highway", vec!["path", "footway"]) && tags.is("bicycle", "designated")))
+        && (tags.is("highway", "cycleway") || (tags.is_any("highway", &["path", "footway"]) && tags.is("bicycle", "designated")))
 }
 
 /// The `highway=` values of the ways that are not streets (`is_off_road`).
@@ -330,12 +325,12 @@ pub(crate) const OFF_ROAD_HIGHWAYS: [&str; 3] = ["cycleway", "path", "footway"];
 /// them), but they are not streets. The graph would make roads of them, with a junction wherever one meets or
 /// crosses a road, so it leaves them out.
 fn is_off_road(tags: &Tags) -> bool {
-    tags.is_any("highway", OFF_ROAD_HIGHWAYS.to_vec())
+    tags.is_any("highway", &OFF_ROAD_HIGHWAYS)
 }
 
 /// Whether a way is one-way for bicycles: what `oneway:bicycle` or `bicycle:oneway` says, or else `oneway`.
 fn is_one_way(tags: &Tags) -> bool {
-    let value = ["oneway:bicycle", "bicycle:oneway", "oneway"].iter().find_map(|k| tags.get(k));
+    let value = ["oneway:bicycle", "bicycle:oneway", "oneway"].iter().find_map(|k| tags.get(*k));
     value.is_some_and(|v| matches!(v.as_str(), "yes" | "true" | "1" | "-1"))
 }
 
@@ -409,8 +404,7 @@ fn distance_to_segment(p: geom::Pt2D, a: geom::Pt2D, b: geom::Pt2D) -> f64 {
 /// signalled, and none of its OSM nodes is tagged as a stop, a give-way or signals. Whether ways of driving cross
 /// there (`Graph::is_junction`) does not tell it from a junction.
 fn through_nodes(graph: &Graph, doc: &Document) -> HashSet<NodeId> {
-    let controlled =
-        |n: &osm2streets::osm::NodeID| doc.nodes.get(n).is_some_and(|node| ["stop", "give_way", "traffic_signals"].iter().any(|v| node.tags.is("highway", v)));
+    let controlled = |n: &NodeID| doc.nodes.get(n).is_some_and(|node| ["stop", "give_way", "traffic_signals"].iter().any(|v| node.tags.is("highway", v)));
     let goes_on = |j: &&graph::Junction| j.roads.len() == 2 && !j.signals && !j.nodes.iter().any(controlled);
     graph.junctions.values().filter(goes_on).map(|j| node_id(j.id)).collect()
 }
@@ -568,7 +562,7 @@ fn lane_kind(kind: Kind) -> LaneKind {
 /// The hours a way's bus lane is one, from `lanes:bus:conditional` or `lanes:psv:conditional`
 /// (`1 @ (Mo-Fr 06:00-10:00,14:30-19:00)`): what follows the `@`, without its parentheses.
 fn bus_hours(tags: &Tags) -> Option<String> {
-    let value = ["lanes:bus:conditional", "lanes:psv:conditional"].iter().find_map(|k| tags.get(k))?;
+    let value = ["lanes:bus:conditional", "lanes:psv:conditional"].iter().find_map(|k| tags.get(*k))?;
     let (_, hours) = value.split_once('@')?;
     let hours = hours.trim();
     let hours = hours.strip_prefix('(').and_then(|h| h.strip_suffix(')')).unwrap_or(hours).trim();
@@ -664,11 +658,11 @@ mod tests {
     }
 
     fn way(pts: &[(f64, f64)]) -> OsmWay {
-        OsmWay { nodes: Vec::new(), pts: pts.iter().map(|&(x, y)| geom::Pt2D::new(x, y)).collect(), tags: Tags::empty(), version: None }
+        OsmWay { nodes: Vec::new(), pts: pts.iter().map(|&(x, y)| geom::Pt2D::new(x, y)).collect(), tags: Tags::default(), version: None }
     }
 
     fn tags(pairs: &[(&str, &str)]) -> Tags {
-        Tags::new(pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect())
+        pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
     }
 
     /// A road along the x axis, drawn west to east, 100 m long. y runs south, so the road's left is y < 0.
@@ -778,9 +772,9 @@ mod tests {
     }
 
     fn sidewalks(tags: &[(&str, &str)]) -> Vec<(String, String)> {
-        let mut tags = Tags::new(tags.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+        let mut tags: Tags = tags.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         explicit_sidewalks(&mut tags);
-        tags.into_inner().into_iter().collect()
+        tags.0.into_iter().collect()
     }
 
     #[test]
@@ -799,9 +793,9 @@ mod tests {
     }
 
     fn cycleways(tags: &[(&str, &str)]) -> Vec<(String, String)> {
-        let mut tags = Tags::new(tags.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect());
+        let mut tags: Tags = tags.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         explicit_cycleways(&mut tags);
-        tags.into_inner().into_iter().collect()
+        tags.0.into_iter().collect()
     }
 
     #[test]
@@ -840,7 +834,7 @@ mod tests {
     }
 
     fn hours(key: &str, value: &str) -> Option<String> {
-        bus_hours(&Tags::new([(key.to_string(), value.to_string())].into()))
+        bus_hours(&Tags::from_iter([(key.to_string(), value.to_string())]))
     }
 
     #[test]

@@ -86,7 +86,7 @@ ce que produit l’importateur change pour les mêmes données.
 ### Comparer l’importateur avec lui-même
 
 Les tests de l’importateur vérifient des cas choisis. Pour savoir qu’un changement laisse intact tout ce que
-l’importateur produit, comme une nouvelle version d’osm2streets, comparez des réseaux entiers. Avant le changement :
+l’importateur produit, comme une partie réécrite, comparez des réseaux entiers. Avant le changement :
 
 ```sh
 just importer-snapshot

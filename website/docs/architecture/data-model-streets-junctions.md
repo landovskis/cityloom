@@ -24,8 +24,7 @@ The types are in two crates:
   alone: `cityloom_model` has only the network's `Junction`. The records of the edits document and their scenarios are
   in `city/` (`city/edits.rs`, `city/scenario.rs`).
 
-The network stands between the importer and the editor so that the editor does not depend on osm2streets: only
-`cityloom_streetmodel_builder` uses it. `city/import.rs` reads each road of the network as a street with
+The network stands between the importer and the editor so that the editor does not depend on the importer. `city/import.rs` reads each road of the network as a street with
 `cityloom_model::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## The street network
