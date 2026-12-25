@@ -157,7 +157,9 @@ RESOLVED_CHECKS = (
     "crates/*/src/**/*_guard.rs",
     "crates/*/build.rs",
     "crates/streets/*/src/**/*_guard.rs",
+    "crates/transit/*/src/**/*_guard.rs",
     "crates/streets/*/build.rs",
+    "crates/transit/*/build.rs",
     ".github/workflows/images.yml",
     "**/.cargo/**",
     "**/.prettierignore",
@@ -552,11 +554,11 @@ NOT_BROWSER = {"cityloom_server", "cityloom_streetmodel_builder", "cityloom_repo
 
 
 def crate_of(path: str) -> str:
-    """The crate a path of crates/ is in, also from a group folder (crates/streets/), or "" outside crates/."""
+    """The crate a path of crates/ is in, also from a group folder (crates/streets/, crates/transit/), or "" outside crates/."""
     parts = path.split("/")
     if parts[0] != "crates":
         return ""
-    return parts[2] if parts[1] == "streets" else parts[1]
+    return parts[2] if parts[1] in ("streets", "transit") else parts[1]
 
 
 def without_test_code(src: str) -> str:

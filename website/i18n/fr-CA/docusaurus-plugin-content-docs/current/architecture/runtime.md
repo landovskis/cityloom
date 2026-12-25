@@ -57,6 +57,8 @@ flowchart LR
 `just pack <id>` n’exécute que la dernière étape, et refuse les tuiles d’une autre grille que celle de la ville.
 `cargo run -p cityloom_streetmodel_builder --release -- tiles <id>` ou `-- pack <id>` exécute une seule étape. Les étapes écrivent leurs journaux dans `data/logs`.
 
+[Importation des rues](./street-import.md) montre ce que fait l’importateur, étape par étape.
+
 Qui se sert de ce que produisent les étapes :
 
 - L’éditeur lit les tuiles à `/data/metro/`, ou à `/data/metro-<id>/` pour une autre ville que Montréal (voir [Ouverture d’une page](#ouverture-dune-page)).

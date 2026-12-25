@@ -55,6 +55,8 @@ shipped_workspace(
         "streets/cityloom_streetmodel_builder",
         "cityloom_model",
         "cityloom_server",
+        "transit/cityloom_transitmodel",
+        "transit/cityloom_transitmodel_builder",
     ],
     # The server takes the importer's library alone, without the command line's crates.
     no_default_features = ["streets/cityloom_streetmodel_builder"],
@@ -76,6 +78,8 @@ crate.from_cargo(
         "//:crates/cityloom_report_pdf/Cargo.toml",
         "//:crates/cityloom_server/Cargo.toml",
         "//:crates/cityloom_ui/Cargo.toml",
+        "//:crates/transit/cityloom_transitmodel/Cargo.toml",
+        "//:crates/transit/cityloom_transitmodel_builder/Cargo.toml",
     ],
     skip_cargo_lockfile_overwrite = True,
     supported_platform_triples = [
@@ -110,6 +114,8 @@ crate.from_cargo(
         "@server_workspace//:crates/streets/cityloom_streetmodel_builder/Cargo.toml",
         "@server_workspace//:crates/cityloom_model/Cargo.toml",
         "@server_workspace//:crates/cityloom_server/Cargo.toml",
+        "@server_workspace//:crates/transit/cityloom_transitmodel/Cargo.toml",
+        "@server_workspace//:crates/transit/cityloom_transitmodel_builder/Cargo.toml",
     ],
     skip_cargo_lockfile_overwrite = True,
     supported_platform_triples = [

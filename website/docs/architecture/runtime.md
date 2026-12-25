@@ -54,6 +54,8 @@ flowchart LR
 `cargo run -p cityloom_streetmodel_builder --release -- tiles <id>` or `-- pack <id>` runs one step.
 The steps write their logs in `data/logs`.
 
+[Importing the streets](./street-import.md) shows what the importer does, step by step.
+
 Who uses what the steps make:
 
 - The editor reads the tiles from `/data/metro/`, or `/data/metro-<id>/` for another city than Montréal (see [A page opening](#a-page-opening)).

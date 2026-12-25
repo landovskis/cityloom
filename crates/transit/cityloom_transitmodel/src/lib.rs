@@ -1,0 +1,58 @@
+//! Transit data as CityLoom keeps it: the chosen feeds, their versions and how long they stay. No network, no storage.
+use time::{Date, OffsetDateTime};
+
+/// A chosen feed: its Transitland feed id and the agency's download address.
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+pub struct Feed {
+    pub id: String,
+    pub url: String,
+}
+
+/// Versions fetched before this (24 calendar months before `now`) may be dropped.
+pub fn retention_cutoff(now: OffsetDateTime) -> OffsetDateTime {
+    let (year, month, day) = (now.year() - 2, now.month(), now.day());
+    let day = day.min(time::util::days_in_month(month, year));
+    now.replace_date(Date::from_calendar_date(year, month, day).expect("a valid day"))
+}
+
+/// What Transitland says of a feed's latest version.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LatestVersion {
+    pub sha1: String,
+    pub fetched_at: Option<OffsetDateTime>,
+}
+
+/// A version to keep.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NewVersion {
+    pub feed_id: String,
+    pub transitland_sha1: String,
+    /// Our own hash of the file, lower-case hex SHA-256.
+    pub sha256: String,
+    pub fetched_at: OffsetDateTime,
+    pub source_url: String,
+    pub body: Vec<u8>,
+}
+
+/// A kept version, without its bytes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct VersionMeta {
+    pub feed_id: String,
+    pub transitland_sha1: String,
+    pub sha256: String,
+    pub fetched_at: OffsetDateTime,
+    pub source_url: String,
+    pub byte_size: i64,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use time::macros::datetime;
+
+    #[test]
+    fn retention_is_24_calendar_months() {
+        assert_eq!(retention_cutoff(datetime!(2026-12-25 12:30 UTC)), datetime!(2024-12-25 12:30 UTC));
+        assert_eq!(retention_cutoff(datetime!(2028-02-29 00:00 UTC)), datetime!(2026-02-28 00:00 UTC), "no 29 February two years before");
+    }
+}
