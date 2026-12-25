@@ -374,9 +374,13 @@ test.describe("area restrictions", () => {
       await page.mouse.click(s.x, s.y);
       await expect(live(page)).toHaveText(`Corner ${n + 1} placed.`);
     }
+    await mapStill(page);
+    const open = await firstDraftCorner(page);
     await page.keyboard.press("]");
     await expect(page.locator("#notes-toggle")).toHaveAttribute("aria-expanded", "false");
-    // the map may have grown into the room the details left: the first corner is where the map now draws it
+    // The city is fitted again in the room the details left. That fit starts a frame or more after they close, so a
+    // still map alone does not say it is over: wait for the first corner to have moved, then for the map to stop.
+    await expect.poll(async () => near(open, await firstDraftCorner(page))).toBe(false);
     await mapStill(page);
     const first = await firstDraftCorner(page);
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.tagName, first)).toBe("CANVAS");
