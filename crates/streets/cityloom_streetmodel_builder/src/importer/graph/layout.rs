@@ -206,6 +206,32 @@ mod tests {
     }
 
     #[test]
+    fn a_corner_of_two_streets_lies_in_the_middle_of_the_shape_round_their_ends() {
+        let map = Map::default().node(1, 0.0, 100.0).node(2, 100.0, 100.0).node(3, 100.0, 0.0);
+        let graph = laid_out(&map.way(10, &[1, 2], &[("lanes", "4")]).way(11, &[2, 3], &[("name", "Narrow")]));
+        let at = at(&graph, 2);
+        let (wide, narrow) = (&graph.roads[&between(&graph, 1, 2)], &graph.roads[&between(&graph, 2, 3)]);
+        let (h, k) = (wide.width().inner_meters() / 2.0, narrow.width().inner_meters() / 2.0);
+        assert_eq!((wide.cut_end, narrow.cut_start, h, k), (m(1.0), m(1.0), 6.0, 3.0));
+        // from the node, the corners of the wide street's end are at (-1, -6) and (-1, 6) and those of the narrow one's at
+        // (-3, 1) and (3, 1): two triangles on the line between the last two, of 21 and 15 m2, their centres at
+        // (-1/3, -4/3) and (-1/3, 8/3)
+        let node = wide.line_to(at).last_pt();
+        let place = graph.junctions[&at].place;
+        assert!(place.dist_to(node.offset(-1.0 / 3.0, 1.0 / 3.0)) < m(0.01), "{place} {node}");
+    }
+
+    #[test]
+    fn a_side_street_of_another_width_does_not_pull_its_junction_off_the_street_it_meets() {
+        let map = Map::default().node(1, 0.0, 100.0).node(2, 100.0, 100.0).node(3, 200.0, 100.0).node(4, 100.0, 0.0);
+        let graph = laid_out(&map.way(10, &[1, 2, 3], &[("lanes", "4")]).way(11, &[2, 4], &[("name", "Side")]));
+        let at = at(&graph, 2);
+        // the ends' corners are those of a box round the node, where the mean of the three ends lies toward the side street
+        let node = graph.roads[&between(&graph, 1, 2)].line_to(at).last_pt();
+        assert!(graph.junctions[&at].place.dist_to(node) < m(0.01), "{} {node}", graph.junctions[&at].place);
+    }
+
+    #[test]
     fn a_dead_end_lies_half_its_cut_past_the_street() {
         let graph = laid_out(&one_street().way(10, &[1, 2], &[]));
         let road = &graph.roads[&RoadNo(0)];
