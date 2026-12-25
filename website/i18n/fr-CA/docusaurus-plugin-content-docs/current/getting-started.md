@@ -267,7 +267,7 @@ site est servi et `/auth/*` et `/api/*` répondent 503. `/api/work` a sa propre 
 défaut), distincte des `AUTH_RATE_*` des routes de connexion. `/api/share` a aussi la sienne
 (`SHARE_RATE_PERIOD_SECS`, 1 par défaut; `SHARE_RATE_BURST`, 30 par défaut), de même que `/api/area`
 (`AREA_RATE_PERIOD_SECS`, 2 par défaut; `AREA_RATE_BURST`, 20 par défaut). `CITYLOOM_PLACES` est le dossier que fait
-`just places quebec` (`data/quebec`) : le serveur donne son `places.json` à la page d’accueil et importe les nouveaux
+`just places metro-areas` (`data/metro-areas`) : le serveur donne son `places.json` à la page d’accueil et importe les nouveaux
 lieux de ses découpes. Sans lui, seules les trois villes peuvent être choisies.
 
 Enregistrez l’URL de redirection `https://cityloom.app/auth/{osm|google|microsoft|apple}/callback` auprès de chaque
@@ -293,11 +293,12 @@ nombre d’identités vérifiées, le nombre de celles qui ont été recalculée
 nouvelle clé.
 
 `just deploy` construit le wasm et le serveur pour Linux (`x86_64-unknown-linux-musl`), refuse un serveur qui contient le
-faux fournisseur, publie les tuiles des villes dans des images de conteneur et téléverse le reste de `web/`, les lieux du
-Québec et le binaire vers Railway. L’image lit ces lieux dans `CITYLOOM_PLACES=/app/places`; faites-les d’abord avec
-`just places quebec` (qui exige osmium-tool et télécharge l’extrait du Québec de Geofabrik, sauf si `data/` l’a déjà).
+faux fournisseur, publie les tuiles des villes et les lieux des régions métropolitaines du Canada dans des images de conteneur, et
+téléverse le reste de `web/` et le binaire vers Railway. L’image lit les lieux dans `CITYLOOM_PLACES=/app/places`; faites-les d’abord avec
+`just places metro-areas` (qui exige osmium-tool et télécharge les extraits de Geofabrik de neuf provinces, environ
+4,5 Go, sauf si `data/` les a déjà).
 Elle exige `just setup-deploy` (cargo-zigbuild et la cible musl), zig (`brew install zig` ou
-`python3 -m pip install ziglang`) et Docker. Si les tuiles ont changé, connectez-vous d’abord avec un compte qui peut
+`python3 -m pip install ziglang`) et Docker. Si les tuiles ou les lieux ont changé, connectez-vous d’abord avec un compte qui peut
 écrire les paquets de `landovskis` : `docker login ghcr.io`. `just check-no-fake` fait la même
 vérification sur une version de production, comme l’intégration continue.
 
