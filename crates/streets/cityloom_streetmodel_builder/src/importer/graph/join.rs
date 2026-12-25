@@ -53,13 +53,15 @@ impl Graph {
         };
         road.line = PolyLine::new(Pt2D::simplify_rdp(points, SIMPLER_M)).expect("two roads that share one end make a line");
         road.ways.extend(other.ways);
+        // it says so again if its junctions leave nothing of the joined road; a piece of it says nothing of the rest
+        road.swallowed = false;
         self.insert(road);
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::testing::{Map, assert_whole, at, laid_out};
+    use super::super::testing::{Map, assert_whole, at, between, laid_out};
     use super::super::{NodeNo, RoadNo};
     use super::*;
 
@@ -104,6 +106,42 @@ mod tests {
         let graph = joined(&nodes().way(10, &[1, 2], &[]).way(11, &[2, 3], &[]).way(12, &[3, 4], &[]));
         assert_eq!((graph.roads.len(), graph.junctions.len()), (1, 2));
         assert_eq!(graph.roads.values().next().unwrap().ways.len(), 3);
+    }
+
+    #[test]
+    fn a_piece_to_be_folded_does_not_take_the_street_it_is_joined_to() {
+        for piece in [[1, 2], [2, 3]] {
+            let mut graph = laid_out(&nodes().way(10, &[1, 2], &[]).way(11, &[2, 3], &[]));
+            let id = between(&graph, piece[0], piece[1]);
+            graph.road_mut(id).swallowed = true;
+            join(&mut graph);
+            assert_eq!(graph.roads.len(), 1);
+            assert!(graph.roads.values().all(|road| !road.swallowed), "{piece:?}");
+        }
+    }
+
+    #[test]
+    fn a_street_whose_last_piece_is_short_is_still_there_once_the_graph_is_built() {
+        // joining the others leaves the last piece, for a moment, with nothing between its junctions
+        let map = Map::default().node(1, 0.0, 100.0).node(2, 60.0, 120.0).node(3, 120.0, 100.0).node(4, 180.0, 120.0).node(5, 188.0, 100.0);
+        let map = map.node(6, 0.0, 0.0).node(7, 0.0, 200.0).node(8, 188.0, 0.0).node(9, 188.0, 200.0);
+        let street = (1..5).fold(map, |map, n| map.way(10 + n, &[n, n + 1], &[("name", "Long")]));
+        let (doc, config) = street.way(20, &[6, 1, 7], &[("name", "West")]).way(21, &[8, 5, 9], &[("name", "East")]).read(None);
+        let graph = Graph::build(&doc, &config);
+        let long: Vec<_> = graph.roads.values().filter(|road| road.name.as_deref() == Some("Long")).collect();
+        assert_eq!(long.iter().map(|road| road.ways.len()).collect::<Vec<_>>(), [4]);
+    }
+
+    #[test]
+    fn a_joined_road_shorter_than_its_junctions_is_still_to_be_folded() {
+        // two crossings 5 m apart, the road between them of two ways
+        let map = Map::default().node(1, 100.0, 100.0).node(2, 102.5, 100.0).node(3, 105.0, 100.0);
+        let map = map.node(4, 0.0, 100.0).node(5, 100.0, 0.0).node(6, 100.0, 200.0);
+        let map = map.node(7, 200.0, 100.0).node(8, 105.0, 0.0).node(9, 105.0, 200.0);
+        let map = map.way(10, &[1, 2], &[]).way(11, &[2, 3], &[]).way(12, &[4, 1], &[("name", "West")]).way(13, &[3, 7], &[("name", "East")]);
+        let map = map.way(14, &[5, 1, 6], &[("name", "First")]).way(15, &[8, 3, 9], &[("name", "Second")]);
+        let graph = joined(&map);
+        assert!(graph.roads[&between(&graph, 1, 3)].swallowed);
     }
 
     #[test]
