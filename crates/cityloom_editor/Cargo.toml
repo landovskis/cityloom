@@ -11,10 +11,11 @@ editor = true
 cityloom_model = { path = "../cityloom_model" }
 cityloom_report = { path = "../cityloom_report" }
 cityloom_shared = { path = "../cityloom_shared" }
+cityloom_sync = { path = "../cityloom_sync" }
 cityloom_ui = { path = "../cityloom_ui" }
 design_system_cityloom.workspace = true
 any_spawner = { version = "0.3.0", features = ["wasm-bindgen"] }
-base64 = "0.23.1"
+base64.workspace = true
 js-sys.workspace = true
 leptos = { workspace = true, features = ["csr"] }
 serde = { workspace = true, features = ["derive"] }
@@ -28,6 +29,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dev-dependencies]
 cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
+cityloom_sync = { path = "../cityloom_sync", features = ["testing"] }
 fluent-syntax.workspace = true
 leptos = { workspace = true, features = ["ssr"] }
 proc-macro2 = { version = "1.0.107", features = ["span-locations"] }

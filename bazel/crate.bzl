@@ -13,6 +13,16 @@ _HUBS = {
     "crates_web": struct(aliases = web_aliases, all_crate_deps = web_deps),
 }
 
+# The crates the editor is made of (`editor = true` in their manifests). Their tests read each other's words.
+_EDITOR_CRATES = [
+    "cityloom_editor",
+    "cityloom_shared",
+    "cityloom_sync",
+]
+
+# What a test that reads every editor crate's words takes as data.
+EDITOR_GUARD_INPUTS = ["//crates/{}:guard_inputs".format(crate) for crate in _EDITOR_CRATES]
+
 # Files of a crate's src/ that only `cargo test` compiles (their `mod` lines are under #[cfg(test)]).
 _TEST_ONLY = [
     "src/**/tests.rs",
@@ -20,6 +30,7 @@ _TEST_ONLY = [
     "src/guard_sources.rs",
     "src/**/fixtures.rs",
     "src/atlas_contract.rs",
+    "src/across/**/*.rs",
     # By path, not by name: cityloom_streetmodel_builder's progress/testing.rs is part of its library.
     "src/street/view/iso/testing.rs",
     "src/testing.rs",
@@ -30,6 +41,7 @@ _TEST_ONLY = [
 _TESTING_FEATURE = [
     "src/shared/contrast.rs",
     "src/shared/testing.rs",
+    "src/sync/testing.rs",
 ]
 
 def _crate(name, crate_name, hub, deps, crate_features):
@@ -76,11 +88,8 @@ def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], comp
         native.filegroup(
             name = "guard_inputs",
             srcs = ["Cargo.toml"] + native.glob(["src/*/i18n/**"], allow_empty = True),
-            # cityloom_shared's tests read the words too.
-            visibility = [
-                "//crates/cityloom_editor:__pkg__",
-                "//crates/cityloom_shared:__pkg__",
-            ],
+            # The tests of every editor crate read the words too.
+            visibility = ["//crates/{}:__pkg__".format(crate) for crate in _EDITOR_CRATES],
         )
 
     left_out = _TEST_ONLY if "testing" in crate_features else _TEST_ONLY + _TESTING_FEATURE

@@ -45,7 +45,10 @@ cityloom_library(
 filegroup(
     name = "accept_rules",
     srcs = ["tests/data/accept_rules.json"],
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = [
+        "//crates/cityloom_editor:__pkg__",
+        "//crates/cityloom_sync:__pkg__",
+    ],
 )
 
 # The list of places the server is tested with, which the editor's tests hold its own side to.

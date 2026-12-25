@@ -1,4 +1,4 @@
-load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+load("//bazel:crate.bzl", "EDITOR_GUARD_INPUTS", "cityloom_library", "cityloom_unit_test")
 
 cityloom_library(
     name = "lib",
@@ -35,11 +35,15 @@ cityloom_library(
     ],
 )
 
-# What the editor's guards walk.
+# What the editor's guards walk. The tests of the crates over this one take it too: it has no words, so without it their
+# runfiles hold no src/ for `shared::testing` to look in.
 filegroup(
     name = "sources",
     srcs = glob(["src/**"]),
-    visibility = ["//crates/cityloom_editor:__pkg__"],
+    visibility = [
+        "//crates/cityloom_editor:__pkg__",
+        "//crates/cityloom_sync:__pkg__",
+    ],
 )
 
 cityloom_unit_test(
@@ -47,11 +51,9 @@ cityloom_unit_test(
     compile_data = ["//:web_pages"],
     # `shared::testing` reads the words of every editor crate, and some tests read web/ or cities/: all found through
     # CARGO_MANIFEST_DIR.
-    data = glob(["src/**"]) + [
-        ":guard_inputs",
+    data = glob(["src/**"]) + EDITOR_GUARD_INPUTS + [
         "//:cities",
         "//:web_pages",
-        "//crates/cityloom_editor:guard_inputs",
     ],
     lib = ":lib",
 )

@@ -680,6 +680,7 @@ dependencies = [
  "cityloom_report",
  "cityloom_report_pdf",
  "cityloom_shared",
+ "cityloom_sync",
  "cityloom_ui 0.1.0",
  "cityloom_ui 0.6.0",
  "fluent-syntax",
@@ -812,6 +813,17 @@ dependencies = [
  "thiserror 2.0.24",
  "toml",
  "ureq",
+]
+
+[[package]]
+name = "cityloom_sync"
+version = "0.0.0"
+dependencies = [
+ "base64 0.23.1",
+ "cityloom_shared",
+ "leptos",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

@@ -32,16 +32,22 @@ pub const GUARDED: &[&str] = &[
     // The checks, of every editor crate, as `gate.py` builds them from the crates' manifests.
     "crates/cityloom_editor/src/i18n_guard.rs",
     "crates/cityloom_shared/src/i18n_guard.rs",
+    "crates/cityloom_sync/src/i18n_guard.rs",
     "crates/cityloom_editor/src/layout_guard.rs",
     "crates/cityloom_shared/src/layout_guard.rs",
+    "crates/cityloom_sync/src/layout_guard.rs",
     "crates/cityloom_editor/src/dependency_guard.rs",
     "crates/cityloom_shared/src/dependency_guard.rs",
+    "crates/cityloom_sync/src/dependency_guard.rs",
     "crates/cityloom_editor/src/guard_sources.rs",
     "crates/cityloom_shared/src/guard_sources.rs",
+    "crates/cityloom_sync/src/guard_sources.rs",
     "crates/cityloom_editor/src/manifest_guard.rs",
     "crates/cityloom_shared/src/manifest_guard.rs",
+    "crates/cityloom_sync/src/manifest_guard.rs",
     "crates/cityloom_editor/src/shared/contrast.rs",
     "crates/cityloom_shared/src/shared/contrast.rs",
+    "crates/cityloom_sync/src/shared/contrast.rs",
 ];
 
 /// The documentation site's configuration, code and dependencies (`gate.py` `SITE_CONFIGURATION`).
@@ -55,6 +61,7 @@ pub const TESTS_FLOW_FILES: &[&str] = &[
     "tests/e2e/tiers.json",
     "crates/cityloom_editor/src/shared/contrast.rs",
     "crates/cityloom_shared/src/shared/contrast.rs",
+    "crates/cityloom_sync/src/shared/contrast.rs",
 ];
 
 /// The paths of the first rule of `scripts/ci/spec-map.json`, the one marked `docs`: documentation as CI counts it.

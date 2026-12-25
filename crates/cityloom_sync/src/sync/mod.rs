@@ -8,12 +8,15 @@ pub mod hub;
 pub mod local;
 pub mod model;
 pub mod source;
-#[cfg(test)]
-pub(crate) mod testing;
+#[cfg(any(test, feature = "testing"))]
+pub mod testing;
 #[cfg(test)]
 mod tests;
 pub mod text;
+#[cfg(any(test, feature = "testing"))]
 pub mod vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod vm;
 
 pub use vm::{Status, SyncVm};
 

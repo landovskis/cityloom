@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The crates the editor is made of.
-pub const CRATES: &[&str] = &["cityloom_editor", "cityloom_shared"];
+pub const CRATES: &[&str] = &["cityloom_editor", "cityloom_shared", "cityloom_sync"];
 
 /// The text of each file, by its path from its crate's `src/` with `/` between the folders; a crate's `lib.rs`, which
 /// every crate has, is `<crate>/lib.rs`.

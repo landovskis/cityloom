@@ -606,9 +606,10 @@
       "en": "A signed-in person's work is kept on the server and merged between devices, also after working offline",
       "fr-CA": "Le travail d’une personne connectée est conservé sur le serveur et fusionné entre ses appareils, même après un travail hors ligne",
       "pages": ["street.html", "intersection.html", "map.html", "account.html"],
-      "owner": "crates/cityloom_editor/src/sync",
+      "owner": "crates/cityloom_sync/src/sync",
       "code": [
-        "crates/cityloom_editor/src/sync/*.rs",
+        "crates/cityloom_sync/src/sync/*.rs",
+        "crates/cityloom_editor/src/across/sync_*.rs",
         "crates/cityloom_editor/src/*/records.rs",
         "crates/cityloom_shared/src/shared/time.rs",
         "crates/cityloom_server/src/work.rs",
@@ -624,6 +625,7 @@
       "owner": "crates/cityloom_editor/src/shell",
       "code": [
         "crates/cityloom_editor/src/shell/*.rs",
+        "crates/cityloom_editor/src/across/shell_*.rs",
         "crates/cityloom_shared/src/shared/units.rs",
         "crates/cityloom_shared/src/shared/shortcut.rs"
       ],
