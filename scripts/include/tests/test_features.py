@@ -354,6 +354,11 @@ class Coverage(Case):
         with self.assertRaises(FileNotFoundError):
             problems(tree(self.root), ("crates/cityloom_editor", "crates/cityloom_gone"))
 
+    def test_a_crate_in_a_group_folder_is_a_crate_of_its_own(self) -> None:
+        root = tree(self.root, crates=("cityloom_editor", "transit/feeds"))
+        write(root, CRATES / "transit" / "feeds" / "Cargo.toml", "")
+        self.assertOneProblem(root, "the crate crates/transit/feeds belongs to no feature")
+
     def test_a_crate_no_feature_reaches_is_named(self) -> None:
         self.assertOneProblem(tree(self.root, crates=("cityloom_editor", "cityloom_server")), "cityloom_server")
 

@@ -360,6 +360,15 @@ class Crates(unittest.TestCase):
             ["cityloom_editor", "cityloom_report", "cityloom_report_pdf", "cityloom_server", "cityloom_streetmodel_builder"],
         )
 
+    def test_a_crate_in_a_group_folder_is_found_with_what_depends_on_it(self):
+        d = ci_changes.crate_dependents()
+        self.assertEqual(d["cityloom_transitmodel"], {"cityloom_transitmodel_builder", "cityloom_server"})
+        self.assertEqual(d["cityloom_transitmodel_builder"], {"cityloom_server"})
+        self.assertEqual(pick("crates/transit/cityloom_transitmodel/src/lib.rs").crates,
+                         ["cityloom_server", "cityloom_transitmodel", "cityloom_transitmodel_builder"])
+        self.assertEqual(pick("crates/transit/cityloom_transitmodel_builder/transit_feeds.json").crates,
+                         ["cityloom_server", "cityloom_transitmodel_builder"])
+
     def test_every_crate_is_a_member_of_the_workspace(self):
         # Cargo says nothing about a crate that no pattern of `members` names: it is never built or tested.
         manifest = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
