@@ -23,6 +23,7 @@ mod carriageway;
 mod rules;
 mod width;
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::ops::Bound;
 
@@ -92,13 +93,17 @@ pub fn text(lanes: &[WayLane]) -> String {
 
 /// The lanes of a way with these tags, left to right looking along it. `left_hand`: traffic drives on the left.
 pub fn lanes_of(tags: &BTreeMap<String, String>, left_hand: bool) -> Vec<WayLane> {
-    if let Some(counted) = carriageway::without_miscounts(tags) {
-        let lanes = Way::new(&counted, left_hand).lanes();
-        if tags.get("lanes").and_then(|n| n.parse().ok()) == Some(lanes.iter().filter(|lane| is_counted(lane.kind)).count()) {
-            return lanes;
-        }
-    }
-    Way::new(tags, left_hand).lanes()
+    Way::new(&without_miscounts(tags, left_hand), left_hand).lanes()
+}
+
+/// The tags that are read: without the lists that miscount the lanes, if the way then has as many as `lanes` says.
+fn without_miscounts(tags: &BTreeMap<String, String>, left_hand: bool) -> Cow<'_, BTreeMap<String, String>> {
+    let count = || tags.get("lanes")?.parse().ok();
+    let has_the_count = |fewer: &BTreeMap<String, String>| {
+        let lanes = Way::new(fewer, left_hand).lanes();
+        Some(lanes.iter().filter(|lane| is_counted(lane.kind)).count()) == count()
+    };
+    carriageway::without_miscounts(tags).filter(has_the_count).map_or(Cow::Borrowed(tags), Cow::Owned)
 }
 
 /// Whether `lanes` counts such a lane.

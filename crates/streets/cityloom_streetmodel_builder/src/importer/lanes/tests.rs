@@ -726,10 +726,10 @@ fn a_list_of_another_length_is_read_where_none_is_as_long_as_the_count() {
 
 #[test]
 fn each_direction_has_its_own_count_and_lists() {
-    let both = ["lanes=5", "lanes:forward=3", "lanes:backward=2", "bus:lanes:forward=yes|yes|designated", "bus:lanes:backward=yes|designated"];
+    let both = ["lanes=5", "lanes:forward=3", "lanes:backward=2", "psv:lanes:forward=yes|yes|designated", "psv:lanes:backward=yes|designated"];
     let with = |more: &[&'static str]| road(&[&both[..], more].concat());
-    assert_eq!(with(&["psv:lanes:forward=yes|designated"]), "BdddB/vv^^^");
-    assert_eq!(with(&["psv:lanes:backward=yes|yes|designated"]), "BdddB/vv^^^");
+    assert_eq!(with(&["bus:lanes:forward=yes|designated"]), "BdddB/vv^^^");
+    assert_eq!(with(&["bus:lanes:backward=yes|yes|designated"]), "BdddB/vv^^^");
 }
 
 #[test]
@@ -743,6 +743,10 @@ fn a_list_that_names_a_bike_lane_is_read_whatever_the_count() {
     let listed = ["oneway=yes", "bicycle:lanes=yes|designated|yes", "motor_vehicle:lanes=yes|no|yes"];
     let with = |more: &[&'static str]| road(&[&listed[..], more].concat());
     assert_eq!(with(&["lanes=2", "turn:lanes=none|right"]), with(&[]));
+    for bike in ["bicycle:lanes=yes|official|yes", "bicycle:lanes=yes | designated | yes"] {
+        let listed = ["oneway=yes", bike, "motor_vehicle:lanes=yes|no|yes"];
+        assert_eq!(road(&[&listed[..], &["lanes=2", "turn:lanes=none|right"]].concat()), road(&listed), "{bike}");
+    }
     let tracks = ["oneway=yes", "cycleway:lanes=no|lane|no", "vehicle:lanes=yes|no|yes"];
     let with = |more: &[&'static str]| road(&[&tracks[..], more].concat());
     assert_eq!(with(&["lanes=2", "turn:lanes=none|right"]), with(&[]));

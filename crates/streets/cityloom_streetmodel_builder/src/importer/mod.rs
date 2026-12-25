@@ -553,7 +553,6 @@ fn join_two_way_bike_lanes(lanes: Vec<Lane>) -> Vec<Lane> {
     joined
 }
 
-/// A shoulder is not somewhere to walk: it is a buffer between the road and what lies beside it.
 fn lane_kind(kind: Kind) -> LaneKind {
     match kind {
         Kind::Driving => LaneKind::Driving,
@@ -773,7 +772,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shoulder_is_a_buffer_and_not_a_sidewalk() {
+    fn a_sidewalk_and_a_footway_are_both_sidewalks() {
         assert_eq!(lane_kind(Kind::Sidewalk), LaneKind::Sidewalk);
         assert_eq!(lane_kind(Kind::Footway), LaneKind::Sidewalk);
     }

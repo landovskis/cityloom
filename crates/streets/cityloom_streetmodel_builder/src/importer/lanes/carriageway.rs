@@ -53,8 +53,9 @@ pub(super) fn without_miscounts(tags: &BTreeMap<String, String>) -> Option<BTree
     let mut wrong: Vec<String> = Vec::new();
     for rest in ["", ":forward", ":backward", ":both_ways"] {
         let Some(count) = tags.get(&format!("lanes{rest}")).and_then(|n| n.parse::<usize>().ok()) else { continue };
-        let names = |key: &str, bike: &[&str]| tags.get(&format!("{key}:lanes{rest}")).is_some_and(|list| list.split('|').any(|lane| bike.contains(&lane)));
-        if names("bicycle", &["designated"]) || names("cycleway", &["lane", "track"]) {
+        let names =
+            |key: &str, bike: &[&str]| tags.get(&format!("{key}:lanes{rest}")).is_some_and(|list| list.split('|').any(|lane| bike.contains(&lane.trim())));
+        if names("bicycle", &["designated", "official"]) || names("cycleway", &["lane", "track"]) {
             continue;
         }
         let keys = ACCESS_LISTS.iter().chain(&OTHER_LISTS).chain(&["cycleway"]).map(|key| format!("{key}:lanes{rest}"));

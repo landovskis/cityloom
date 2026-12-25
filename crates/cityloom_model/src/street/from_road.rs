@@ -423,14 +423,14 @@ mod tests {
     }
 
     #[test]
-    fn paint_posts_a_barrier_and_a_shoulder_beside_a_bike_lane_stay_buffers_of_their_own() {
+    fn paint_posts_a_barrier_and_a_buffer_of_no_type_beside_a_bike_lane_stay_buffers_of_their_own() {
         for t in [Some(BufferType::Stripes), Some(BufferType::FlexPosts), Some(BufferType::JerseyBarrier), None] {
             let lanes = [bike(), buffer(t), driving()];
             assert_eq!(ids(&lanes), ["bike", "buffer", "travel"], "{t:?}");
             assert_eq!(widths(&lanes), [1800, 600, 3300], "{t:?}");
         }
-        let shoulder = lane(LaneKind::Buffer, Direction::Forward, 1.0);
-        assert_eq!(ids(&[shoulder, driving()]), ["buffer", "travel"]);
+        let untyped = lane(LaneKind::Buffer, Direction::Forward, 1.0);
+        assert_eq!(ids(&[untyped, driving()]), ["buffer", "travel"]);
     }
 
     #[test]
