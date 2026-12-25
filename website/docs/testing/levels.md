@@ -167,6 +167,11 @@ The guards are tests about the code itself. They run with the host tests.
   another value in CityLoom, and on a figure of the table that no slice gives a value for.
 - **`layout_guard.rs`** keeps the files of `street/`, `junction/` and `map/` in `model/`, `vm/` and `view/`: their
   roots hold only `mod.rs`, `CLAUDE.md` and `i18n/`.
+- **`manifest_guard.rs`** reads the `Cargo.toml` files. It fails when an editor crate depends on a slice's crate that
+  its `DEPENDS` table does not list, or that is not earlier in the order of the slices, on an entry of the table that no
+  crate uses or that has no reason, on a `testing` or `ssr` feature turned on for what is shipped with the editor, on a
+  crate shipped with the editor that depends on an editor crate, on editor crates that ask for different versions of
+  `wasm-bindgen`, and on a manifest it cannot read.
 - **`ui_guard.rs`** fails when a slice draws its own radio group, stepper or headed section of the details instead of
   `cityloom_ui`'s, or its own question, tabs or scrolling table instead of the design system's.
 - **`atlas_contract.rs`** holds the Atlas table (`shared::atlas::MEASURES`) as a contract: every measure it lists is
@@ -175,4 +180,4 @@ The guards are tests about the code itself. They run with the host tests.
 - **`no_plaintext.rs`** (in the server's tests) reads every column of `users`, `identities`, `sessions`, `work` and
   `shares` as raw bytes and finds nothing the person signed in with.
 
-The first six are `#[cfg(test)]` modules of the editor.
+The first seven are `#[cfg(test)]` modules of the editor.
