@@ -1,5 +1,6 @@
 //! Lays out a junction: its outline, and how far it cuts its roads back. The outline itself is osm2streets' until our
-//! own junction shapes take its place; nothing else of the graph asks it for anything.
+//! own junction shapes take its place; the graph asks it for nothing else but the lanes of a way whose own lists
+//! disagree (`their_lanes::lanes_of_way`).
 
 use std::collections::BTreeMap;
 

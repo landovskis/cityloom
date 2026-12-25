@@ -179,13 +179,9 @@ mod tests {
         let map = Map::default().node(1, 0.0, 0.0).node(2, 100.0, 0.0).node_with(3, 100.0, 80.0, &[("highway", "traffic_signals")]);
         let map = map.node(4, -100.0, -50.0).way(10, &[1, 2, 3, 1], &[("oneway", "yes")]).way(11, &[4, 1], &[]);
         let (doc, config) = map.read(None);
-        let mut steps = 0;
-        Graph::steps(&doc, &config, &mut |_, graph| {
-            assert_whole(graph);
-            assert_eq!((graph.roads.len(), graph.junctions.values().filter(|j| j.signals).count()), (1, 0));
-            steps += 1;
-        });
-        assert_eq!(steps, 5);
+        let graph = Graph::build(&doc, &config);
+        assert_whole(&graph);
+        assert_eq!((graph.roads.len(), graph.junctions.values().filter(|j| j.signals).count()), (1, 0));
     }
 
     #[test]

@@ -1,32 +1,27 @@
 //! OpenStreetMap to a plain street network.
 //!
-//! osm2streets does the hard part (splitting ways at junctions, collapsing the
-//! tangle around a big crossing, reading lane tags). This module runs it and
-//! hands the result on as a small, stable shape of its own, so the editor
-//! depends on that shape and not on osm2streets.
+//! The ways are cut into roads and junctions (`graph`) whose lanes are read from their tags (`lanes`), and handed on
+//! as a small, stable shape, so the editor depends on that shape and not on the importer. osm2streets still gives the
+//! reader of the file and the outline of a junction, and its projection and shapes (`geom`).
 
 mod blocks;
 mod graph;
 mod lanes;
 mod merge;
 mod signs;
-mod their_graph;
 mod their_lanes;
 
 use abstutil::{Tags, Timer};
 pub use cityloom_model::*;
-pub use graph::Step;
-use osm2streets::{
-    Direction as StreetsDirection, DrivingSide, IntersectionControl, IntersectionID, IntersectionKind, LaneType, MapConfig, RoadID, StreetNetwork,
-    TrafficInterruption, Transformation,
-};
+use graph::{Graph, NodeNo};
+use lanes::{Kind, WayLane};
+use osm2streets::{MapConfig, StreetNetwork};
 use std::collections::{BTreeMap, HashSet};
-pub use their_graph::{GraphCheck, GraphDifference, GraphKind, JoinDifference, graph_differences};
 pub use their_lanes::{LaneCheck, LaneDifference, lane_differences};
 
 use osm2streets::osm::WayID;
+use streets_reader::osm_reader::Document;
 use streets_reader::osm_reader::Way as OsmWay;
-use streets_reader::{OsmExtract, osm_reader::Document};
 
 /// Reads OSM XML (or PBF) into a network.
 pub fn import(osm: &[u8]) -> Result<Network, String> {
@@ -45,29 +40,27 @@ pub fn import_whole(osm: &[u8]) -> Result<(Network, Frame), String> {
     read_network(osm, None).map(|(network, gps)| (network, frame_of(&gps)))
 }
 
-/// The box osm2streets laid the network out over, as a frame.
+/// The box the network's positions are in, as a frame.
 fn frame_of(gps: &geom::GPSBounds) -> Frame {
     Frame { south: gps.min_lat, west: gps.min_lon, north: gps.max_lat, east: gps.max_lon }
 }
 
-/// `import_in`, with the bounds osm2streets laid the network out over.
+/// `import_in`, with the box the network's positions are in.
 fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::GPSBounds), String> {
     let mut timer = Timer::throwaway();
     let clip = bounds.map(|[south, west, north, east]| {
         [(west, south), (east, south), (east, north), (west, north), (west, south)].into_iter().map(|(lon, lat)| geom::LonLat::new(lon, lat)).collect()
     });
-    let (mut streets, doc, sources) = read_streets(osm, clip, config(), &mut timer)?;
-    // osm2streets reads the lanes as it makes the roads, so ours take their place here, before anything looks at them
-    their_lanes::use_our_lanes(&mut streets, &doc);
-    // before osm2streets collapses the splits of a way, and the signals with them
-    carry_signals_past_splits(&mut streets, &doc);
-    streets.apply_transformations(Transformation::standard_for_clipped_areas(), &mut timer);
-    let mut network = convert(&streets, &doc, &sources.tracks);
-    // counted on osm2streets' roads, those with no name too, so a node an alley meets keeps its roads apart
-    let through = through_nodes(&streets, &doc);
+    let (config, gps, mut doc) = open(osm, clip, config(), &mut timer)?;
+    let sources = prepare_ways(&mut doc);
+    let graph = Graph::build(&doc, &config);
+    let height = gps.to_bounds().max_y;
+    let mut network = convert(&graph, height, &doc, &sources.tracks);
+    // counted on the graph's roads, those with no name too, so a node an alley meets keeps its roads apart
+    let through = through_nodes(&graph, &doc);
     merge_streets(&mut network, through);
     // which streets stop, now that the roads a junction's control names are the ones that stay
-    signs::read_signs(&mut network, &doc, streets.gps_bounds.to_bounds().max_y);
+    signs::read_signs(&mut network, &doc, height);
     // merging changes a road's lanes, so their shapes are laid out last
     network.roads.iter_mut().for_each(Road::lay_out_lanes);
     // and the corridors, which name the roads that are left
@@ -75,12 +68,13 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
     // the tags of the ways the roads and their lanes were read from, as OSM has them
     network.ways = sources.ways.into_values().collect();
     network.keep_used_ways();
-    Ok((network, streets.gps_bounds))
+    Ok((network, gps))
 }
 
-/// How osm2streets is asked to read streets.
+/// How streets are read; the country of the data adds the side traffic drives on.
 fn config() -> MapConfig {
-    // Most streets carry no sidewalk tags: without inference they would have none.
+    // for the ways that take osm2streets' lanes (`their_lanes`): most streets carry no sidewalk tags, and without
+    // inference they would have none, where our own rules always infer them
     MapConfig { inferred_sidewalks: true, ..MapConfig::default() }
 }
 
@@ -90,63 +84,6 @@ fn config() -> MapConfig {
 /// at a time).
 const SIGNAL_CARRY_M: f64 = 40.0;
 
-/// osm2streets puts signals tagged on a way's approach (`traffic_signals:direction`, or a one-way road) on the next
-/// node it splits the way at, marking the stop line of the road that reaches it. That is the junction they face unless
-/// the way is only split there: two roads of one street meet (`one_street`), and the node has no signals of its own
-/// (`own_signals`); where one street becomes another, the signals stop traffic at that change. Then the
-/// signals are carried on along the road beyond the split, through any further splits, to the first node where three
-/// or more roads meet, at most `SIGNAL_CARRY_M` past the split; the split they were carried from loses them
-/// (osm2streets drops such a node when it joins the two roads into one, signals and all). Signals that reach no
-/// junction are not carried, and neither are signals facing the split from both sides: they stop traffic both ways at
-/// it, as at a crossing there, not at the junctions beyond. Such signals stay on the split only where osm2streets keeps
-/// it (the two roads differ); the editor never opens a node of two roads as a junction either way.
-fn carry_signals_past_splits(streets: &mut StreetNetwork, doc: &Document) {
-    let splits: Vec<IntersectionID> = streets
-        .intersections
-        .values()
-        .filter(|i| i.control == IntersectionControl::Signalled && one_street(streets, i.id) && !own_signals(doc, &i.osm_ids))
-        .map(|i| i.id)
-        .collect();
-    let mut carried: Vec<(IntersectionID, IntersectionID)> = Vec::new(); // (the split, the junction ahead)
-    for &split in &splits {
-        if let [arriving] = facing(streets, split)[..]
-            && let Some(ahead) = junction_ahead(streets, doc, split, arriving)
-        {
-            carried.push((split, ahead));
-        }
-    }
-    for &(split, ahead) in &carried {
-        streets.intersections.get_mut(&split).unwrap().control = IntersectionControl::Signed;
-        streets.intersections.get_mut(&ahead).unwrap().control = IntersectionControl::Signalled;
-    }
-}
-
-/// Whether exactly two roads meet at `node` and they are pieces of one street: the same name (or none) and the same
-/// kind of road, as `blocks.rs` joins them.
-fn one_street(streets: &StreetNetwork, node: IntersectionID) -> bool {
-    match streets.intersections[&node].roads[..] {
-        [a, b] => {
-            let (a, b) = (&streets.roads[&a], &streets.roads[&b]);
-            a.name == b.name && a.highway_type == b.highway_type
-        }
-        _ => false,
-    }
-}
-
-/// The roads that reach `node` with a stop line at signals there: those whose approach signals osm2streets put on it.
-fn facing(streets: &StreetNetwork, node: IntersectionID) -> Vec<RoadID> {
-    streets.intersections[&node]
-        .roads
-        .iter()
-        .copied()
-        .filter(|arriving| {
-            let road = &streets.roads[arriving];
-            let stop = if road.dst_i == node { &road.stop_line_end } else { &road.stop_line_start };
-            stop.interruption == TrafficInterruption::Signal
-        })
-        .collect()
-}
-
 /// Whether any of the OSM nodes has signals of its own: signals tagged at the node, or a crossing with signals, which
 /// signals on the approach to it face.
 fn own_signals(doc: &Document, nodes: &[osm2streets::osm::NodeID]) -> bool {
@@ -155,38 +92,6 @@ fn own_signals(doc: &Document, nodes: &[osm2streets::osm::NodeID]) -> bool {
             node.tags.is("highway", "traffic_signals") || node.tags.is("crossing", "traffic_signals") || node.tags.is("crossing:signals", "yes")
         })
     })
-}
-
-/// The first node past `from`, leaving it by the road other than `came`, where three or more roads meet, through
-/// splits of the street (`one_street`), no more than `SIGNAL_CARRY_M` on; none past the edge of the map, a dead end, a
-/// ring, a node where the street becomes another, or a split that stops the traffic being carried: one with signals of its own, one that only the road the walk
-/// reaches it by faces with signals (which keeps them or carries them on), or one signalled where osm2streets placed
-/// no stop line (signals face it, from a side not known). A node of two roads faced from both sides, or only from
-/// the far side, is walked through: its signals stop traffic at it both ways, or the other way.
-fn junction_ahead(streets: &StreetNetwork, doc: &Document, from: IntersectionID, came: RoadID) -> Option<IntersectionID> {
-    let (mut at, mut came, mut run) = (from, came, 0.0);
-    loop {
-        let leaving = *streets.intersections[&at].roads.iter().find(|r| **r != came)?;
-        let road = &streets.roads[&leaving];
-        run += road.untrimmed_length().inner_meters();
-        let far = if road.src_i == at { road.dst_i } else { road.src_i };
-        let node = &streets.intersections[&far];
-        if run > SIGNAL_CARRY_M || far == from || node.is_map_edge() {
-            return None;
-        }
-        let stops = |faced: Vec<RoadID>| faced.is_empty() || faced == [leaving];
-        match node.roads.len() {
-            2 if !one_street(streets, far)
-                || own_signals(doc, &node.osm_ids)
-                || (node.control == IntersectionControl::Signalled && stops(facing(streets, far))) =>
-            {
-                return None;
-            }
-            2 => (at, came) = (far, leaving),
-            n if n >= 3 => return Some(far),
-            _ => return None,
-        }
-    }
 }
 
 /// Merges the carriageways of each divided street, then the pieces of each block (`through`: the nodes where the
@@ -199,8 +104,8 @@ fn merge_streets(network: &mut Network, mut through: HashSet<NodeId>) {
     blocks::merge_blocks(network, &through);
 }
 
-/// Reads the OSM file, clipped to `clip`, into a document and a network with nothing in it but where it lies.
-fn open(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(StreetNetwork, Document), String> {
+/// Reads the OSM file, clipped to `clip`, into a document, how its streets are read there, and the box its positions are in.
+fn open(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(MapConfig, geom::GPSBounds, Document), String> {
     let err = |e: &dyn std::fmt::Display| e.to_string();
     let mut streets = StreetNetwork::blank();
     streets.config = config;
@@ -213,32 +118,7 @@ fn open(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &
         streets.boundary_polygon = streets.gps_bounds.to_bounds().get_rectangle();
     }
     streets_reader::detect_country_code(&mut streets);
-    Ok((streets, doc))
-}
-
-/// `streets_reader::osm_to_street_network`, with the sidewalk tags made explicit before the lanes are worked out
-/// from them. That function does not let anything in between, and its reading step is private, so the steps are
-/// repeated here as it takes them. Also gives what the lanes are read from, before the tags are made explicit.
-fn read_streets(osm: &[u8], clip: Option<Vec<geom::LonLat>>, config: MapConfig, timer: &mut Timer) -> Result<(StreetNetwork, Document, Sources), String> {
-    let (mut streets, mut doc) = open(osm, clip, config, timer)?;
-    let mut extract = OsmExtract::new();
-    for (id, node) in &doc.nodes {
-        extract.handle_node(*id, node);
-    }
-    let sources = prepare_ways(&mut doc);
-    for (id, way) in doc.ways.iter().chain(doc.clipped_copied_ways.iter().map(|(id, way)| (id, way))) {
-        if is_off_road(&way.tags) {
-            continue;
-        }
-        extract.handle_way(*id, way, &streets.config);
-    }
-    for (id, rel) in &doc.relations {
-        extract.handle_relation(*id, rel);
-    }
-    streets_reader::split_ways::split_up_roads(&mut streets, extract, timer);
-    // Cul-de-sacs aren't supported yet.
-    streets.retain_roads(|r| r.src_i != r.dst_i);
-    Ok((streets, doc, sources))
+    Ok((streets.config, streets.gps_bounds, doc))
 }
 
 /// Makes explicit in the ways' tags what the lanes are read from (sidewalks, bike tracks), and gives what they said before.
@@ -275,14 +155,14 @@ struct Sources {
 }
 
 /// A way tagged `sidewalk=separate` is given `sidewalk=both`, which says the same. A way tagged `sidewalk:left`,
-/// `sidewalk:right` and/or `sidewalk:both` (and not `sidewalk`) is given the `sidewalk` they say. osm2streets takes a side not marked `no` to have one but then leaves out one mapped as `separate`, and
-/// takes a side that is not tagged at all to have one as well. Here a side has a sidewalk whatever it is tagged,
+/// `sidewalk:right` and/or `sidewalk:both` (and not `sidewalk`) is given the `sidewalk` they say. The lane rules take a side not marked `no` to have one but then leave out one mapped as `separate`, and
+/// take a side that is not tagged at all to have one as well. Here a side has a sidewalk whatever it is tagged,
 /// except `no`, and a side not tagged has none. The sidewalk beside the road is shown whether it is part of the
 /// road's own way or a separate way of its own. `both` is the shorthand for the two sides, and a side tagged on its
 /// own says more than it does.
 /// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn explicit_sidewalks(tags: &mut Tags) {
-    // `sidewalk=separate` is the shorthand `sidewalk:both=separate`, which osm2streets leaves out
+    // `sidewalk=separate` is the shorthand `sidewalk:both=separate`, which the lane rules leave out
     if tags.is("sidewalk", "separate") {
         tags.remove("sidewalk");
         if !tags.contains_key("sidewalk:both") {
@@ -307,9 +187,9 @@ fn explicit_sidewalks(tags: &mut Tags) {
 
 /// A side whose bike track is mapped as a way of its own (`cycleway:left=separate`, `cycleway:right=separate`,
 /// `cycleway:both=separate` or `cycleway=separate`) has the bike track beside the road that it has, as a sidewalk
-/// mapped separately has its sidewalk: osm2streets leaves a track mapped as `separate` out of the road's lanes, and
-/// the way that is the track itself is not a road (`is_off_road` leaves it out of what osm2streets is given). Whether the track
-/// runs one way (with the traffic, as osm2streets reads `cycleway=track`) or both is told by the road's own
+/// mapped separately has its sidewalk: the lane rules leave a track mapped as `separate` out of the road's lanes, and
+/// the way that is the track itself is not a road (`is_off_road` leaves it out of the graph). Whether the track
+/// runs one way (with the traffic, as `cycleway=track` is read) or both is told by the road's own
 /// `cycleway:<side>:oneway`, or, for a track mapped as ways of its own, by `two_way_tracks`.
 /// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn explicit_cycleways(tags: &mut Tags) {
@@ -337,9 +217,9 @@ const TRACK_SAMPLES: usize = 5;
 
 /// The `cycleway:<side>:oneway` tags (`=no`) to give the roads whose bike track is mapped as ways of its own and runs
 /// both ways, by the index of the piece of way (the ways of the document in order, then the pieces the clip cut, each
-/// its own). osm2streets does not keep the ways of a track (and its lane has one direction only), so the road's side
-/// is tied to them here, before it runs. A track is a `highway=cycleway` way, or a `path` or `footway` designated for
-/// bicycles (osm2streets reads those as bike lanes as well), that is not a crossing.
+/// its own). The lane rules read a road's own tags only, so the road's side is tied to
+/// its track's ways here, before they do. A track is a `highway=cycleway` way, or a `path` or `footway` designated for
+/// bicycles, that is not a crossing.
 ///
 /// A track belongs to one road, chosen among the carriageways it runs along (`runs_along`: at least 60% of five points
 /// along it lie within the road's extent, 1.5 to 16 m from its centre line on a side, and within 30 degrees of it).
@@ -488,8 +368,8 @@ fn is_track(tags: &Tags) -> bool {
 pub(crate) const OFF_ROAD_HIGHWAYS: [&str; 3] = ["cycleway", "path", "footway"];
 
 /// A cycleway, path or footway: the data holds those for `two_way_tracks` (and a person may bring a file that has
-/// them), but they are not streets. osm2streets would make roads of them, with a junction wherever one meets or
-/// crosses a road, so they are not handed to it.
+/// them), but they are not streets. The graph would make roads of them, with a junction wherever one meets or
+/// crosses a road, so it leaves them out.
 fn is_off_road(tags: &Tags) -> bool {
     tags.is_any("highway", OFF_ROAD_HIGHWAYS.to_vec())
 }
@@ -566,84 +446,72 @@ fn distance_to_segment(p: geom::Pt2D, a: geom::Pt2D, b: geom::Pt2D) -> f64 {
     (p.x() - (a.x() + t * dx)).hypot(p.y() - (a.y() + t * dy))
 }
 
-/// The nodes where a street only goes on: exactly two of osm2streets' roads meet there (named or not), it is not
-/// signalled, and none of its OSM nodes is tagged as a stop, a give-way or signals. osm2streets' own kind for such a
-/// node (two two-way roads meeting make an `Intersection`) and its control (every OSM node is `Signed` unless it is
-/// signalled) do not tell it from a junction.
-fn through_nodes(streets: &StreetNetwork, doc: &Document) -> HashSet<NodeId> {
+/// The nodes where a street only goes on: exactly two of the graph's roads meet there (named or not), it is not
+/// signalled, and none of its OSM nodes is tagged as a stop, a give-way or signals. Whether ways of driving cross
+/// there (`Graph::is_junction`) does not tell it from a junction.
+fn through_nodes(graph: &Graph, doc: &Document) -> HashSet<NodeId> {
     let controlled =
         |n: &osm2streets::osm::NodeID| doc.nodes.get(n).is_some_and(|node| ["stop", "give_way", "traffic_signals"].iter().any(|v| node.tags.is("highway", v)));
-    streets
-        .intersections
-        .iter()
-        .filter(|(_, i)| i.roads.len() == 2 && i.control != IntersectionControl::Signalled && !i.osm_ids.iter().any(controlled))
-        .map(|(id, _)| NodeId(id.0 as u32))
-        .collect()
+    let goes_on = |j: &&graph::Junction| j.roads.len() == 2 && !j.signals && !j.nodes.iter().any(controlled);
+    graph.junctions.values().filter(goes_on).map(|j| node_id(j.id)).collect()
 }
 
-fn convert(streets: &StreetNetwork, doc: &Document, tracks: &BTreeMap<(i64, &'static str), Vec<i64>>) -> Network {
-    let bounds = streets.gps_bounds.to_bounds();
-    let height = bounds.max_y;
-    let mut net = Network { left_hand: streets.config.driving_side == DrivingSide::Left, ..Network::default() };
-    for (id, i) in &streets.intersections {
-        let c = i.polygon.center();
+fn node_id(NodeNo(no): NodeNo) -> NodeId {
+    NodeId(no as u32)
+}
+
+/// The network of a graph; `height`: how far its south lies from its north, as positions are measured from the south.
+fn convert(graph: &Graph, height: f64, doc: &Document, tracks: &BTreeMap<(i64, &'static str), Vec<i64>>) -> Network {
+    let point = |p: &geom::Pt2D| Point::new(p.x(), height - p.y());
+    let mut net = Network { left_hand: graph.left_hand, ..Network::default() };
+    for j in graph.junctions.values() {
         net.junctions.push(Junction {
-            id: NodeId(id.0 as u32),
-            provenance: Provenance::of_nodes(i.osm_ids.iter().map(|n| NodeRef { id: n.0, version: doc.nodes.get(n).and_then(|node| node.version) })),
-            position: Point::new(c.x(), height - c.y()),
-            junction: i.kind == IntersectionKind::Intersection,
-            control: match i.control {
-                IntersectionControl::Signalled => Control::Signals,
-                IntersectionControl::Signed => Control::Signs,
-                _ => Control::None,
+            id: node_id(j.id),
+            provenance: Provenance::of_nodes(j.nodes.iter().map(|n| NodeRef { id: n.0, version: doc.nodes.get(n).and_then(|node| node.version) })),
+            position: point(&j.outline.center()),
+            junction: graph.is_junction(j.id),
+            control: match (j.signals, j.edge) {
+                (true, _) => Control::Signals,
+                (false, true) => Control::None,
+                (false, false) => Control::Signs,
             },
         });
     }
-    for (id, r) in &streets.roads {
-        // osm2streets leaves a way's conditional tags behind, so they are read from the way itself
+    for r in graph.roads.values() {
         // a road needs a name: a way with none, or a blank one, is not one
         let Some(name) = r.name.clone().filter(|n| Road::is_name(Some(n))) else { continue };
-        let hours = r.osm_ids.iter().find_map(|w| doc.ways.get(w).and_then(|w| bus_hours(&w.tags)));
-        // each way with whether it is drawn against the road, as osm2streets joins ways that meet head on
-        let runs: Vec<(WayID, bool)> = r.osm_ids.iter().map(|w| (*w, way_runs_against(doc, *w, r.reference_line.points()))).collect();
+        // the lanes say nothing of a way's conditional tags, so they are read from the way itself
+        let hours = r.ways.iter().find_map(|w| doc.ways.get(w).and_then(|w| bus_hours(&w.tags)));
+        // each way with whether it is drawn against the road, as ways that meet head on may be one road
+        let runs: Vec<(WayID, bool)> = r.ways.iter().map(|w| (*w, way_runs_against(doc, *w, r.line.points()))).collect();
+        let lane = |l: &WayLane| {
+            let mut lane = Lane {
+                kind: lane_kind(l.kind),
+                buffer_type: if let Kind::Buffer(of) = l.kind { Some(of) } else { None },
+                direction: l.direction,
+                width_m: l.width_m,
+                windows: Vec::new(),
+                // a road made of several ways is read from all of them
+                ways: (0..r.ways.len() as u32).collect(),
+                tracks: Vec::new(),
+                shape: Vec::new(),
+            };
+            // a bus lane that is one only at certain hours is parking the rest of the time; hours that cannot be read
+            // leave it a bus lane all day
+            if let (Kind::Bus, Some(hours)) = (l.kind, &hours) {
+                lane.only_during(hours, LaneKind::Parking);
+            }
+            lane
+        };
+        let lanes = join_two_way_bike_lanes(r.lanes.iter().map(lane).collect());
         net.roads.push(Road {
-            edge: Edge { id: RoadId(id.0 as u32), from: NodeId(r.src_i.0 as u32), to: NodeId(r.dst_i.0 as u32) },
-            provenance: Provenance::of_ways(r.osm_ids.iter().map(|w| WayRef { id: w.0, version: doc.ways.get(w).and_then(|way| way.version) })),
+            edge: Edge { id: RoadId(r.id.0 as u32), from: node_id(r.from), to: node_id(r.to) },
+            provenance: Provenance::of_ways(r.ways.iter().map(|w| WayRef { id: w.0, version: doc.ways.get(w).and_then(|way| way.version) })),
             against: runs.iter().enumerate().filter(|(_, (_, against))| *against).map(|(i, _)| i as u32).collect(),
             name,
-            road_type: RoadType::from_osm(&r.highway_type),
-            zones: vec![Zone {
-                speed_kmh: speed_kmh(r.speed_limit),
-                ..Zone::whole(with_tracks(
-                    join_two_way_bike_lanes(
-                        r.lane_specs_ltr
-                            .iter()
-                            .map(|l| {
-                                let mut lane = Lane {
-                                    kind: lane_kind(l.lt),
-                                    buffer_type: buffer_type(l.lt),
-                                    direction: if l.dir == StreetsDirection::Forward { Direction::Forward } else { Direction::Backward },
-                                    width_m: l.width.inner_meters(),
-                                    windows: Vec::new(),
-                                    // a road osm2streets made of several ways is read from all of them
-                                    ways: (0..r.osm_ids.len() as u32).collect(),
-                                    tracks: Vec::new(),
-                                    shape: Vec::new(),
-                                };
-                                // a bus lane that is one only at certain hours is parking the rest of the time; hours that
-                                // cannot be read leave it a bus lane all day
-                                if let (LaneType::Bus, Some(hours)) = (l.lt, &hours) {
-                                    lane.only_during(hours, LaneKind::Parking);
-                                }
-                                lane
-                            })
-                            .collect(),
-                    ),
-                    &runs,
-                    tracks,
-                ))
-            }],
-            points: r.center_line.points().iter().map(|p| Point::new(p.x(), height - p.y())).collect(),
+            road_type: RoadType::from_osm(&r.highway),
+            zones: vec![Zone { speed_kmh: speed_kmh(r.speed), ..Zone::whole(with_tracks(lanes, &runs, tracks)) }],
+            points: r.middle.points().iter().map(point).collect(),
         });
     }
     net
@@ -676,8 +544,8 @@ fn other_side(side: &'static str) -> &'static str {
     if side == "left" { "right" } else { "left" }
 }
 
-/// Whether the way `id` is drawn against the road whose reference line is `road`, as osm2streets may join two ways
-/// that meet head on into one road: the way's segment nearest the middle of the road points away from the road's
+/// Whether the way `id` is drawn against the road whose reference line is `road`, as two ways that meet head on may be joined into one
+/// road: the way's segment nearest the middle of the road points away from the road's
 /// direction there. A way not in the document is taken to run with the road.
 fn way_runs_against(doc: &Document, id: WayID, road: &[geom::Pt2D]) -> bool {
     let Some(way) = doc.ways.get(&id).or_else(|| doc.clipped_copied_ways.iter().find(|(w, _)| *w == id).map(|(_, w)| w)) else { return false };
@@ -710,7 +578,7 @@ fn speed_kmh(s: Option<geom::Speed>) -> Option<u16> {
     (kmh >= 1.0).then_some(kmh.min(f64::from(u16::MAX)) as u16)
 }
 
-/// A bike track that runs both ways is two lanes to osm2streets, one for each way, side by side (a `oneway=no` on the
+/// A bike track that runs both ways is two lanes to the lane rules, one for each way, side by side (a `oneway=no` on the
 /// side of the road). It is one lane here, as wide as the two, that runs both ways.
 fn join_two_way_bike_lanes(lanes: Vec<Lane>) -> Vec<Lane> {
     let mut joined: Vec<Lane> = Vec::with_capacity(lanes.len());
@@ -730,29 +598,16 @@ fn join_two_way_bike_lanes(lanes: Vec<Lane>) -> Vec<Lane> {
     joined
 }
 
-/// What a buffer lane is made of, osm2streets' own types. A shoulder has none: see `lane_kind`.
-fn buffer_type(lt: LaneType) -> Option<BufferType> {
-    let LaneType::Buffer(t) = lt else { return None };
-    Some(match t {
-        osm2streets::BufferType::Stripes => BufferType::Stripes,
-        osm2streets::BufferType::FlexPosts => BufferType::FlexPosts,
-        osm2streets::BufferType::Planters => BufferType::Planters,
-        osm2streets::BufferType::JerseyBarrier => BufferType::JerseyBarrier,
-        osm2streets::BufferType::Curb => BufferType::Curb,
-        osm2streets::BufferType::Verge => BufferType::Verge,
-    })
-}
-
 /// A shoulder is not somewhere to walk: it is a buffer between the road and what lies beside it.
-fn lane_kind(lt: LaneType) -> LaneKind {
-    match lt {
-        LaneType::Driving => LaneKind::Driving,
-        LaneType::Parking(_) => LaneKind::Parking,
-        LaneType::Sidewalk | LaneType::Footway => LaneKind::Sidewalk,
-        LaneType::Biking => LaneKind::Bike,
-        LaneType::Bus => LaneKind::Bus,
-        LaneType::Buffer(_) | LaneType::Shoulder => LaneKind::Buffer,
-        _ => LaneKind::Other,
+fn lane_kind(kind: Kind) -> LaneKind {
+    match kind {
+        Kind::Driving => LaneKind::Driving,
+        Kind::Parking(_) => LaneKind::Parking,
+        Kind::Sidewalk | Kind::Footway => LaneKind::Sidewalk,
+        Kind::Bike => LaneKind::Bike,
+        Kind::Bus => LaneKind::Bus,
+        Kind::Buffer(_) | Kind::Shoulder => LaneKind::Buffer,
+        Kind::SharedPath | Kind::TurnBothWays | Kind::Construction | Kind::Rail => LaneKind::Other,
     }
 }
 
@@ -963,29 +818,10 @@ mod tests {
     }
 
     #[test]
-    fn a_buffer_keeps_the_type_osm2streets_gave_it() {
-        use osm2streets::BufferType as B;
-        let types = [
-            (B::Stripes, BufferType::Stripes),
-            (B::FlexPosts, BufferType::FlexPosts),
-            (B::Planters, BufferType::Planters),
-            (B::JerseyBarrier, BufferType::JerseyBarrier),
-            (B::Curb, BufferType::Curb),
-            (B::Verge, BufferType::Verge),
-        ];
-        for (from, to) in types {
-            assert_eq!(lane_kind(LaneType::Buffer(from)), LaneKind::Buffer);
-            assert_eq!(buffer_type(LaneType::Buffer(from)), Some(to));
-        }
-        assert_eq!(buffer_type(LaneType::Shoulder), None);
-        assert_eq!(buffer_type(LaneType::Driving), None);
-    }
-
-    #[test]
     fn a_shoulder_is_a_buffer_and_not_a_sidewalk() {
-        assert_eq!(lane_kind(LaneType::Shoulder), LaneKind::Buffer);
-        assert_eq!(lane_kind(LaneType::Sidewalk), LaneKind::Sidewalk);
-        assert_eq!(lane_kind(LaneType::Footway), LaneKind::Sidewalk);
+        assert_eq!(lane_kind(Kind::Shoulder), LaneKind::Buffer);
+        assert_eq!(lane_kind(Kind::Sidewalk), LaneKind::Sidewalk);
+        assert_eq!(lane_kind(Kind::Footway), LaneKind::Sidewalk);
     }
 
     fn sidewalks(tags: &[(&str, &str)]) -> Vec<(String, String)> {

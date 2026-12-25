@@ -14,7 +14,7 @@ on the [overview](./index.md). The paths of the editor's files are relative to `
 The street network is prepared ahead of time by `citymodel_builder`, never in the browser, one city at a time. A city
 is a configuration file, `cities/<id>.toml`, that gives its OpenStreetMap extract's address, its grid of tiles and their
 margin. `just prepare montreal` runs every step for Montréal: it downloads the city's extract, Geofabrik's Quebec
-extract, into `data/` unless it is already there, keeps the roads with osmium-tool, imports them once with osm2streets,
+extract, into `data/` unless it is already there, keeps the roads with osmium-tool, imports them once,
 cuts the network along the city's grid into tiles, and packs the tiles into the city's area archive.
 
 ```mermaid
@@ -43,8 +43,7 @@ flowchart LR
 - osmium-tool is a program of its own, not part of the repository. It keeps the roads of the metropolitan area (the
   steps `area`, `highways`, `tracks` and `merge`), in `data/metro-work/<id>`, so cities do not overwrite each other's
   files.
-- The importer, `citymodel_builder::importer` (feature `import`), runs osm2streets over the whole area's filtered roads
-  in one import.
+- The importer, `citymodel_builder::importer` (feature `import`), reads the whole area's filtered roads in one import.
 - The network is cut along the city's grid, each tile its core widened by the city's margin (Montréal's: 51 by 34
   tiles, a margin of 0.5 km), written as `<x>_<y>.json`. `index.json` lists them with their checksums.
   Montréal's are in `web/data/metro`, another city's in `web/data/metro-<id>`, the folder its config names (`tiles`).

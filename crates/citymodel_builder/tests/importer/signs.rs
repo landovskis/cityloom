@@ -128,7 +128,7 @@ fn a_yield_sign_counts_as_a_stop_of_its_street() {
 }
 
 /// `SIGNS` with Side Road from the north in two ways: way 12 as far as node 25, 30 m before the junction (far enough
-/// that osm2streets does not make them one), and way 11 from there. Node 28 is on way 12, 40 m before it.
+/// that the importer does not make them one), and way 11 from there. Node 28 is on way 12, 40 m before it.
 fn split_side_road() -> String {
     let osm = replaced(SIGNS, r#"<way id="11"><nd ref="4"/>"#, r#"<way id="11"><nd ref="25"/>"#);
     replaced(

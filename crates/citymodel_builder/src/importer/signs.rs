@@ -1,6 +1,6 @@
 //! Which streets stop at a junction without signals, from the stop and yield signs OpenStreetMap has.
 //!
-//! osm2streets calls every such junction signed, whether anything is mapped there or not. The signs are read here from
+//! The graph calls every such junction signed, whether anything is mapped there or not. The signs are read here from
 //! the OSM document itself, once the network's roads are final, so that a priority names roads that stay.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

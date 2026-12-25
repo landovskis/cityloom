@@ -181,10 +181,6 @@ importer-check *args:
 lanes-check *inputs:
     cargo run --release -q -p citymodel_builder --example network_parity -- lanes {{ if inputs == "" { "crates/citymodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
 
-# Make the street graph of OSM files (XML or PBF, or folders of them) the importer's own way and osm2streets' way, and say where they differ after each step; fails when any does. `--show 10` shows more of each kind.
-graph-check *inputs:
-    cargo run --release -q -p citymodel_builder --example network_parity -- graph {{ if inputs == "" { "crates/citymodel_builder/tests/importer tests/e2e/fixtures" } else { inputs } }}
-
 # Serve the pages at http://127.0.0.1:8137/ (build first). The server answers range requests, as the map's tiles need.
 serve:
     cargo run -p cityloom_server

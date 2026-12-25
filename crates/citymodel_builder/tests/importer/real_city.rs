@@ -57,7 +57,7 @@ fn a_montreal_neighbourhood_opens_and_most_of_its_meetings_of_streets_are_juncti
 
 #[test]
 fn no_street_of_the_montreal_extract_has_a_median_that_came_from_a_buffer() {
-    // Every buffer of the extract is a curb that osm2streets inferred. One beside a bike lane is that lane's own
+    // Every buffer of the extract is a curb that the lane rules inferred. One beside a bike lane is that lane's own
     // curb; any other is the neutral buffer. A median is only what lies between two merged carriageways.
     let net = import(PLATEAU).expect("the extract reads");
     let city = City::from_network(&net, "Plateau");
@@ -105,7 +105,7 @@ fn every_street_of_the_montreal_extract_that_changed_width_with_the_buffers_is_f
 
 #[test]
 fn no_street_of_the_montreal_extract_has_planting_the_data_does_not_show() {
-    // Every buffer of the extract is a curb that osm2streets inferred; none is a planter or a verge.
+    // Every buffer of the extract is a curb that the lane rules inferred; none is a planter or a verge.
     let net = import(PLATEAU).expect("the extract reads");
     let buffers = net.roads.iter().flat_map(|r| r.base_lanes()).filter(|l| l.kind == importer::LaneKind::Buffer).count();
     assert!(buffers > 100, "{buffers} buffers");

@@ -487,7 +487,7 @@ fn signals_facing_the_node_where_one_street_becomes_another_stay_there() {
 #[test]
 fn signals_tagged_on_the_approach_before_a_cycleway_crossing_run_the_junction_ahead() {
     // Rue Test is one way from node 1 to node 3; a cycleway crosses it at node 15, between the signals and node 3.
-    // The importer keeps cycleways out of osm2streets, so the crossing does not split the road
+    // The importer keeps cycleways out of the graph, so the crossing does not split the road
     let osm = APPROACH_SIGNAL
         .replace(r#"<nd ref="1"/><nd ref="9"/><nd ref="2"/>"#, r#"<nd ref="1"/><nd ref="9"/><nd ref="15"/><nd ref="3"/>"#)
         .replace(
@@ -565,7 +565,7 @@ fn signals_are_carried_through_a_second_split_to_the_junction() {
 
 #[test]
 fn signals_are_not_carried_past_a_second_split_that_other_signals_face() {
-    // node 8 splits the second way, and signals on its first piece (four lanes, so osm2streets keeps both splits)
+    // node 8 splits the second way, and signals on its first piece (four lanes, so the graph keeps both splits)
     // face it: the first signals stop traffic at node 2, the second at node 8, which carries them on to node 3
     let osm = APPROACH_SIGNAL
         .replace(
@@ -588,7 +588,7 @@ fn signals_are_not_carried_past_a_second_split_that_other_signals_face() {
 
 #[test]
 fn signals_are_carried_through_a_second_split_whose_signals_stay_on_it() {
-    // signals face node 8 from both sides (the piece before it has four lanes, so osm2streets keeps the splits): they stay
+    // signals face node 8 from both sides (the piece before it has four lanes, so the graph keeps the splits): they stay
     // there, and the signals facing node 2 go on through node 8 to node 3
     let osm = APPROACH_SIGNAL
         .replace(
@@ -612,7 +612,7 @@ fn signals_are_carried_through_a_second_split_whose_signals_stay_on_it() {
 
 #[test]
 fn signals_are_carried_through_a_second_split_whose_own_signals_face_the_other_way() {
-    // signals on the piece past node 8 face west, to it (that piece has four lanes, so osm2streets keeps node 8):
+    // signals on the piece past node 8 face west, to it (that piece has four lanes, so the graph keeps node 8):
     // they do not stop eastbound traffic, so the signals facing node 2 go on through node 8 to node 3
     let osm = APPROACH_SIGNAL
         .replace(
@@ -632,7 +632,7 @@ fn signals_are_carried_through_a_second_split_whose_own_signals_face_the_other_w
 
 #[test]
 fn signals_facing_each_other_across_a_plain_split_run_neither_junction() {
-    // both ways have the same tags, so osm2streets joins them and drops the split with its signals; the junctions
+    // both ways have the same tags, so the graph joins them and drops the split with its signals; the junctions
     // beyond were never what the signals faced
     let osm = APPROACH_SIGNAL.replace(r#"<nd ref="2"/><nd ref="3"/>"#, r#"<nd ref="2"/><nd ref="19"/><nd ref="3"/>"#).replace(
         r#"<node id="3" "#,
@@ -653,7 +653,7 @@ fn the_distance_to_the_junction_counts_every_piece_past_the_split() {
 
 #[test]
 fn signals_facing_each_other_across_a_split_stay_on_it() {
-    // the second way has four lanes, so osm2streets keeps the split; signals on it face west, to node 2, as the first
+    // the second way has four lanes, so the graph keeps the split; signals on it face west, to node 2, as the first
     // way's face east to it: they stop traffic both ways at node 2 (a crossing there), not at the junctions beyond
     let osm = APPROACH_SIGNAL
         .replace(

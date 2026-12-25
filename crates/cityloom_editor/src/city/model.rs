@@ -368,7 +368,7 @@ impl Layout {
     }
 
     /// The way street `edge` leaves `node`, in degrees clockwise from north: from the layout node to the first point
-    /// at least a metre along its centreline (the last, where it is shorter). The centreline is osm2streets' trimmed
+    /// at least a metre along its centreline (the last, where it is shorter). The centreline is the importer's trimmed
     /// one and the node is its junction's point, both of which move when the junction's cluster changes with the
     /// area's box: the same street measured in two areas has differed by up to 60 degrees (43 the worst among 5442
     /// pairs with the same key; 90 pairs 20 degrees or more). See `keys::HEADINGS` for what that risks.
