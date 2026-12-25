@@ -1,0 +1,26 @@
+$ just verify
+
+Running 18 tests using 7 workers
+
+  ✓   3 [ui] › tests/restrictions.spec.ts:397:3 › area restrictions › the area rules are a level of the details, reached from the city's row and left by its path (9.4s)
+  ✓   4 [ui] › tests/restrictions.spec.ts:356:3 › area restrictions › closing from the keyboard with the details hidden shows the Area rules form (12.6s)
+  ✓   1 [ui] › tests/restrictions.spec.ts:369:3 › area restrictions › closing on the first corner with the details collapsed opens them on the Area rules form (12.7s)
+  ✓   7 [ui] › tests/restrictions.spec.ts:418:3 › area restrictions › the ] key types into the area name field and leaves the details open (13.9s)
+  ✓   5 [ui] › tests/restrictions.spec.ts:335:3 › area restrictions › an area is declared from the keyboard alone; Backspace takes a corner back and Escape cancels (14.9s)
+  ✓   8 [ui] › tests/restrictions.spec.ts:424:3 › area restrictions › Finish and Cancel, while drawing, have a gap between them (7.0s)
+  ✓  10 [ui] › tests/restrictions.spec.ts:442:3 › area restrictions › at phone width the details stack below the map (5.0s)
+  ✓   6 [ui] › tests/restrictions.spec.ts:300:3 › area restrictions › a speed limit tints the streets above it, and the street page lists each street's speed against it (18.3s)
+  ✓   2 [ui] › tests/restrictions.spec.ts:242:3 › area restrictions › an area clicked out on the map is listed, drawn, flags the street inside, and the street editor says so (21.0s)
+  ✓   9 [ui] › tests/restrictions.spec.ts:434:3 › area restrictions › on a 1100 px window the status line stays a short pill and the Notes start closed (9.2s)
+  ✓  11 [ui] › tests/restrictions.spec.ts:450:3 › area restrictions › on a small outline a press on the first corner closes it, though a later corner is there too (9.2s)
+  ✓  13 [ui] › tests/restrictions.spec.ts:524:3 › area restrictions › Ctrl+Z brings a deleted area back, but not while an outline is drawn (11.3s)
+  ✓  15 [ui] › tests/restrictions.spec.ts:575:3 › area restrictions › a click on a corner of the selected area moves nothing and opens nothing under it (11.1s)
+  ✓  14 [ui] › tests/restrictions.spec.ts:547:3 › area restrictions › a corner of the selected area is dragged and kept, and the map does not pan under it (13.2s)
+  ✓  16 [ui] › tests/restrictions.spec.ts:609:3 › area restrictions › a right button let go during a corner drag does not end it (13.0s)
+  ✓  17 [ui] › tests/restrictions.spec.ts:631:3 › area restrictions › a corner drag whose release was lost ends where the corner last was (12.3s)
+  ✓  18 [ui] › tests/restrictions.spec.ts:653:3 › area restrictions › a corner drag ends where the corner was when the window loses focus (11.5s)
+  ✓  12 [ui] › tests/restrictions.spec.ts:491:3 › area restrictions › a deleted area goes from the list and the map, comes back with Undo, and a reload keeps what is left (22.1s)
+
+  18 passed (40.8s)
+
+  ui: passed

@@ -1,0 +1,31 @@
+# tests/e2e/tests/restrictions.spec.ts as on main 4a3b191e
+$ npx playwright test --project=ui restrictions.spec.ts -g "closing on the first corner with the details collapsed" --repeat-each=60
+
+1) [ui] › tests/restrictions.spec.ts:369:3 › area restrictions › closing on the first corner with the details collapsed opens them on the Area rules form 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: locator('#area-save')
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" locator('#area-save') with timeout 5000ms
+      - waiting for locator('#area-save')
+
+
+      196 | /** The closed outline's form is shown wherever the person had gone, and asks for its rule first. */
+      197 | async function formShown(page: Page) {
+    > 198 |   await expect(page.locator("#area-save")).toBeVisible();
+          |                                            ^
+      199 |   await expect(page.locator("#notes-toggle")).toHaveAttribute("aria-expanded", "true");
+      200 |   await expect(page.locator("#area-rule")).toBeFocused();
+      201 |   await expect(page.locator("#map-canvas")).not.toHaveAttribute("data-drawing", "");
+        at formShown (<worktree>/tests/e2e/tests/restrictions.spec.ts:198:44)
+        at <worktree>/tests/e2e/tests/restrictions.spec.ts:384:11
+
+    Error Context: <results>/restrictions-area-restrict-8a1c6-them-on-the-Area-rules-form-ui-repeat3/error-context.md
+
+  4 failed
+  56 passed (1.4m)

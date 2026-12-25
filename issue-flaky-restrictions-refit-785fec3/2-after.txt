@@ -1,0 +1,12 @@
+# the branch, 785fec36
+$ npx playwright test --project=ui restrictions.spec.ts -g "closing on the first corner with the details collapsed" --repeat-each=60
+
+Running 60 tests using 7 workers
+
+  ✓   6 [ui] › tests/restrictions.spec.ts:369:3 › area restrictions › closing on the first corner with the details collapsed opens them on the Area rules form (3.9s)
+  ...
+  ✓  58 [ui] › tests/restrictions.spec.ts:369:3 › area restrictions › closing on the first corner with the details collapsed opens them on the Area rules form (3.2s)
+  ✓  59 [ui] › tests/restrictions.spec.ts:369:3 › area restrictions › closing on the first corner with the details collapsed opens them on the Area rules form (3.2s)
+  ✓  60 [ui] › tests/restrictions.spec.ts:369:3 › area restrictions › closing on the first corner with the details collapsed opens them on the Area rules form (3.0s)
+
+  60 passed (41.1s)
