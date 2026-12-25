@@ -680,6 +680,7 @@ dependencies = [
  "cityloom_report",
  "cityloom_report_pdf",
  "cityloom_shared",
+ "cityloom_shell",
  "cityloom_standards",
  "cityloom_sync",
  "cityloom_ui 0.1.0",
@@ -789,6 +790,19 @@ dependencies = [
  "unic-langid",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "cityloom_shell"
+version = "0.0.0"
+dependencies = [
+ "cityloom_shared",
+ "cityloom_sync",
+ "cityloom_ui 0.1.0",
+ "cityloom_ui 0.6.0",
+ "leptos",
+ "wasm-bindgen",
  "web-sys",
 ]
 

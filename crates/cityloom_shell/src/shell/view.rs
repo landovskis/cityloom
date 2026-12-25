@@ -311,6 +311,7 @@ pub fn ForkAction(vm: Rc<ShellVm>) -> impl IntoView {
 const TRANSLATED_ATTRIBUTES: [&str; 4] = ["aria-label", "title", "placeholder", "content"];
 
 /// The value of attribute `name` in `tag` (the text between `<` and `>`), if it has one in double quotes.
+#[cfg(any(test, feature = "testing"))]
 fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
     let start = tag.find(&format!(" {name}=\""))? + name.len() + 3;
     let len = tag[start..].find('"')?;
@@ -320,6 +321,7 @@ fn attribute<'a>(tag: &'a str, name: &str) -> Option<&'a str> {
 /// Every message the markup asks for, with the English text the markup has meanwhile: `(key, text)` for each
 /// `data-i18n="key"` (the text up to the next tag) and `(key, value)` for each `data-i18n-<attribute>="key"`
 /// (the value of that attribute on the same tag).
+#[cfg(any(test, feature = "testing"))]
 pub fn i18n_keys(html: &str) -> Vec<(String, String)> {
     let mut found = Vec::new();
     let mut rest = html;

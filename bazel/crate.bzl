@@ -19,6 +19,7 @@ _EDITOR_CRATES = [
     "cityloom_shared",
     "cityloom_sync",
     "cityloom_standards",
+    "cityloom_shell",
 ]
 
 # What a test that reads every editor crate's words takes as data.

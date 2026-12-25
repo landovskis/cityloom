@@ -586,7 +586,7 @@
       "owner": "crates/cityloom_server",
       "code": [
         "crates/cityloom_editor/src/account/*.rs",
-        "crates/cityloom_editor/src/shell/session*.rs",
+        "crates/cityloom_shell/src/shell/session*.rs",
         "crates/cityloom_server/src/accounts.rs",
         "crates/cityloom_server/src/auth.rs",
         "crates/cityloom_server/src/flow.rs",
@@ -623,9 +623,9 @@
       "en": "Every page has the top bar, the settings menu (theme, units, region, keyboard shortcuts), the details panel and the notes tray",
       "fr-CA": "Chaque page a la barre du haut, le menu des réglages (thème, unités, région, raccourcis clavier), le panneau des détails et le tiroir des notes",
       "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html"],
-      "owner": "crates/cityloom_editor/src/shell",
+      "owner": "crates/cityloom_shell/src/shell",
       "code": [
-        "crates/cityloom_editor/src/shell/*.rs",
+        "crates/cityloom_shell/src/shell/*.rs",
         "crates/cityloom_editor/src/across/shell_*.rs",
         "crates/cityloom_shared/src/shared/units.rs",
         "crates/cityloom_shared/src/shared/shortcut.rs"
@@ -644,7 +644,7 @@
         "crates/cityloom_editor/src/manifest_guard.rs",
         "crates/cityloom_shared/src/shared/i18n.rs",
         "crates/cityloom_shared/src/shared/said.rs",
-        "crates/cityloom_editor/src/shell/i18n/*.ftl"
+        "crates/cityloom_shell/src/shell/i18n/*.ftl"
       ],
       "specs": ["language"]
     },

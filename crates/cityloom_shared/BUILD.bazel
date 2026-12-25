@@ -42,6 +42,7 @@ filegroup(
     srcs = glob(["src/**"]),
     visibility = [
         "//crates/cityloom_editor:__pkg__",
+        "//crates/cityloom_shell:__pkg__",
         "//crates/cityloom_standards:__pkg__",
         "//crates/cityloom_sync:__pkg__",
     ],
