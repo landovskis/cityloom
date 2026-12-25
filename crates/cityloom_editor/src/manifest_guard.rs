@@ -47,6 +47,10 @@ const DEPENDS: &[Dependency] = &[
     Dependency { of: "junction", on: "standards", why: "A junction's checks follow the figures of the standards in force." },
     Dependency { of: "junction", on: "street", why: "A junction is made of the streets that meet at it: its model reads each arm's street." },
     Dependency { of: "junction", on: "sync", why: "The junction's view-model reloads a junction that a sync has changed." },
+    Dependency { of: "city", on: "junction", why: "A city keeps its junctions' designs, and its binding is the junction page's home." },
+    Dependency { of: "city", on: "standards", why: "A city's junctions are laid out by the built-in figures, whatever the profile in force." },
+    Dependency { of: "city", on: "street", why: "A city keeps its streets' designs, and its binding is the street page's home." },
+    Dependency { of: "city", on: "sync", why: "A city's edits are records that sync: each is marked, and the sync reads them through `records`." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.

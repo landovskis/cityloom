@@ -99,7 +99,7 @@ Folder-level `CLAUDE.md` files hold the details of each area and load when you w
 - `cityloom_street/src/street/CLAUDE.md`: Street slice (`cityloom_street/src/street/`)
 - `cityloom_junction/src/junction/CLAUDE.md`: Junction slice (`cityloom_junction/src/junction/`)
 - `src/map/CLAUDE.md`: Map slice (`src/map/`)
-- `src/city/CLAUDE.md`: City, import and persistence (`src/city/`)
+- `cityloom_city/src/city/CLAUDE.md`: City, import and persistence (`cityloom_city/src/city/`)
 - `src/place/CLAUDE.md`: Place slice (`src/place/`)
 - `src/project/CLAUDE.md`: Project slice (`src/project/`): projects, the home page's list, the move of older work
 - `src/restriction/CLAUDE.md`: Restriction slice (`src/restriction/`)

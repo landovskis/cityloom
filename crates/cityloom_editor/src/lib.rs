@@ -7,7 +7,7 @@
 
 pub mod account;
 pub mod archive;
-pub mod city;
+pub use cityloom_city::city;
 pub use cityloom_junction::junction;
 pub mod map;
 pub mod place;

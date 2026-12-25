@@ -42,22 +42,22 @@ pub struct CityStore {
     /// The part of the world the city is made from.
     area: Area,
     /// In the tests: the hand-made city they are written against, kept under the keys of no area.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     sample: bool,
     /// In the tests: the hand-made city with none of the OpenStreetMap ids its places are made from.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     keyless: bool,
 }
 
 impl CityStore {
     /// The store of the hand-made city the tests use. It is not part of the app.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn sample(storage: Rc<dyn Storage>) -> CityStore {
         CityStore { storage, area: default_area(), sample: true, keyless: false }
     }
 
     /// The same, with every place stripped of the OpenStreetMap ids its key is made from, so that none has a key.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn sample_without_osm_ids(storage: Rc<dyn Storage>) -> CityStore {
         CityStore { keyless: true, ..CityStore::sample(storage) }
     }
@@ -68,9 +68,9 @@ impl CityStore {
         CityStore {
             storage,
             area,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             sample: false,
-            #[cfg(test)]
+            #[cfg(any(test, feature = "testing"))]
             keyless: false,
         }
     }
@@ -109,7 +109,7 @@ impl CityStore {
     }
 
     fn key(&self, base: &str) -> String {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         if self.sample {
             return base.to_string();
         }
@@ -137,7 +137,7 @@ impl CityStore {
     /// a record written over it is stamped with. None where the checksum does not say (none kept, or one without the
     /// version), so such a record is unstamped and stale. The tests' hand-made city is this build's.
     fn importer(&self) -> Option<u32> {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         if self.sample {
             return Some(cityloom_model::IMPORTER_VERSION);
         }
@@ -163,7 +163,7 @@ impl CityStore {
 
     /// Whether the area's street network is kept.
     pub fn has_network(&self) -> bool {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         if self.sample {
             return true;
         }
@@ -181,7 +181,7 @@ impl CityStore {
     }
 
     fn layout(&self) -> Layout {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "testing"))]
         if self.sample {
             let mut layout = Layout::sample();
             if self.keyless {

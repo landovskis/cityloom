@@ -8,6 +8,7 @@ edition = "2024"
 editor = true
 
 [dependencies]
+cityloom_city = { path = "../cityloom_city" }
 cityloom_model = { path = "../cityloom_model" }
 cityloom_report = { path = "../cityloom_report" }
 cityloom_junction = { path = "../cityloom_junction" }
@@ -32,6 +33,7 @@ web-sys = { workspace = true, features = ["ResizeObserver", "ResizeObserverEntry
 crate-type = ["cdylib", "rlib"]
 
 [dev-dependencies]
+cityloom_city = { path = "../cityloom_city", features = ["testing"] }
 cityloom_junction = { path = "../cityloom_junction", features = ["testing"] }
 cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
 cityloom_sync = { path = "../cityloom_sync", features = ["testing"] }

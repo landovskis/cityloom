@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 /// The crates the editor is made of.
 pub const CRATES: &[&str] =
-    &["cityloom_editor", "cityloom_shared", "cityloom_sync", "cityloom_standards", "cityloom_shell", "cityloom_street", "cityloom_junction"];
+    &["cityloom_editor", "cityloom_shared", "cityloom_sync", "cityloom_standards", "cityloom_shell", "cityloom_street", "cityloom_junction", "cityloom_city"];
 
 /// The text of each file, by its path from its crate's `src/` with `/` between the folders; a crate's `lib.rs`, which
 /// every crate has, is `<crate>/lib.rs`.

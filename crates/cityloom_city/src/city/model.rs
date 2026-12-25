@@ -13,8 +13,12 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
+#[cfg(any(test, feature = "testing"))]
+mod fixtures;
 mod neighbours;
 mod network_read;
+#[cfg(any(test, feature = "testing"))]
+pub use fixtures::NAME;
 pub use network_read::{ArmRead, EndRead, NetworkRead, NodeRead, StreetRead};
 
 use super::edits::{ArmStreet, Edits, Ids, JunctionRecord, SAME_WAY_DEG, StreetRecord, assign, degrees_apart, is_stale_record};
@@ -26,7 +30,7 @@ use crate::shared::claims::Choice;
 use crate::shared::ends::EndView;
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 use crate::street::model::SAMPLES;
 use crate::street::model::StreetExt;
 use crate::street::model::{
@@ -45,12 +49,12 @@ pub(super) struct NodeDef {
     pub(super) source: Vec<OsmRef>,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 const fn junction_at(x_m: i32, y_m: i32, control: usize, corner_mm: i32) -> NodeDef {
     NodeDef { x_mm: x_m * 1000, y_mm: y_m * 1000, junction: true, control, corner_mm, source: Vec::new() }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 const fn gate_at(x_m: i32, y_m: i32) -> NodeDef {
     NodeDef { x_mm: x_m * 1000, y_mm: y_m * 1000, junction: false, control: 0, corner_mm: 0, source: Vec::new() }
 }
@@ -80,28 +84,28 @@ pub(super) struct EdgeDef {
 }
 
 /// A street of the hand-made test city: between two nodes, laid out like one of the sample streets.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 struct TestEdge {
     a: usize,
     b: usize,
     fixture: usize,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 const fn street(a: usize, b: usize, fixture: usize) -> TestEdge {
     TestEdge { a, b, fixture }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 const STREET: usize = 0;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 const AVENUE: usize = 1;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 const LANE: usize = 2;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 const FREEWAY: usize = 3;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 #[rustfmt::skip]
 const NODES: [NodeDef; 21] = [
     gate_at(20, 340),                           //  0 avenue, west
@@ -127,7 +131,7 @@ const NODES: [NodeDef; 21] = [
     gate_at(900, 660),                          // 20 freeway, east
 ];
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 #[rustfmt::skip]
 const EDGES: [TestEdge; 23] = [
     street(0, 1, AVENUE),   //  1
@@ -159,10 +163,6 @@ const EDGES: [TestEdge; 23] = [
 pub fn street_note(called: Said, ends: Said) -> Said {
     Said::new("map-note-street").with("street", Arg::Said(Box::new(called))).with("ends", Arg::Said(Box::new(ends)))
 }
-
-/// The map name of the city.
-#[cfg(test)]
-pub const NAME: &str = "Sample city";
 
 /// Node and street uids are their place in the tables above, counting from 1.
 fn node_uid(i: usize) -> u32 {
@@ -244,7 +244,7 @@ fn separate(b: &mut [i32]) {
 
 impl Layout {
     /// The hand-made city the tests are written against. It is not part of the app.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn sample() -> Layout {
         let edges = EDGES
             .iter()
@@ -712,7 +712,7 @@ impl Layout {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 thread_local! {
     /// How many junctions have had their corners tuned on this thread (tests only).
     static TUNED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
@@ -829,7 +829,7 @@ fn arm_at_end(arms: &[Arm], edge: u32, first_end: bool, loops: bool) -> Option<&
     if loops && !first_end { None } else { arms.iter().find(|a| a.edge == edge) }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl Default for City {
     fn default() -> Self {
         City::new()
@@ -839,7 +839,7 @@ impl Default for City {
 impl City {
     /// The hand-made city the tests are written against, as first laid out: every street a sample, every
     /// junction generated from the streets that meet there. It is not part of the app.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn new() -> City {
         City::on(Layout::sample())
     }

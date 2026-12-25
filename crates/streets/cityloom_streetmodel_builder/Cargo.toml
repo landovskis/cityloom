@@ -40,7 +40,9 @@ flate2 = { version = "1.1.11", optional = true }
 [dev-dependencies]
 tempfile = "3.27.0"
 serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
-cityloom_editor = { path = "../../cityloom_editor" }
+cityloom_city = { path = "../../cityloom_city" }
+cityloom_junction = { path = "../../cityloom_junction" }
+cityloom_shared = { path = "../../cityloom_shared" }
 
 [[test]]
 name = "city"

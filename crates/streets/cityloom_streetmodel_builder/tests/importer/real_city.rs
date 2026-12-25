@@ -2,7 +2,7 @@
 //! The extracts are Kreuzberg in Berlin (a quarter of a square kilometre) and the Plateau Mont-Royal in
 //! Montréal (800 m square), © OpenStreetMap contributors, ODbL.
 
-use cityloom_editor::city::model::City;
+use cityloom_city::city::model::City;
 use cityloom_streetmodel_builder::importer::{self, import};
 
 const KREUZBERG: &[u8] = include_bytes!("data/kreuzberg.osm");
@@ -128,9 +128,9 @@ mod kept {
     use std::collections::BTreeMap;
     use std::rc::Rc;
 
-    use cityloom_editor::city::store::CityStore;
-    use cityloom_editor::shared::area::{Area, default_area};
-    use cityloom_editor::shared::ports::MemoryStorage;
+    use cityloom_city::city::store::CityStore;
+    use cityloom_shared::shared::area::{Area, default_area};
+    use cityloom_shared::shared::ports::MemoryStorage;
     use cityloom_streetmodel_builder::importer;
 
     use super::common::{Follow, document, edit_everything, followed, shifted_from, store_with};
@@ -226,9 +226,9 @@ mod two_way_track {
 
     use std::rc::Rc;
 
-    use cityloom_editor::city::store::CityStore;
-    use cityloom_editor::shared::area::Area;
-    use cityloom_editor::shared::ports::{MemoryStorage, Storage};
+    use cityloom_city::city::store::CityStore;
+    use cityloom_shared::shared::area::Area;
+    use cityloom_shared::shared::ports::{MemoryStorage, Storage};
     use cityloom_streetmodel_builder::importer;
 
     const FIXTURE: &str = include_str!("de_maisonneuve.osm");

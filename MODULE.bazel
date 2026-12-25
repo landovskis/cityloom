@@ -41,6 +41,7 @@ shipped_workspace(
     members = [
         "cityloom_editor",
         "cityloom_junction",
+        "cityloom_city",
         "cityloom_model",
         "cityloom_report",
         "cityloom_report_pdf",
@@ -80,6 +81,7 @@ crate.from_cargo(
         "//:crates/streets/cityloom_streetmodel_builder/Cargo.toml",
         "//:crates/cityloom_editor/Cargo.toml",
         "//:crates/cityloom_junction/Cargo.toml",
+        "//:crates/cityloom_city/Cargo.toml",
         "//:crates/cityloom_model/Cargo.toml",
         "//:crates/cityloom_report/Cargo.toml",
         "//:crates/cityloom_report_pdf/Cargo.toml",
@@ -106,6 +108,7 @@ crate.from_cargo(
         "@web_workspace//:Cargo.toml",
         "@web_workspace//:crates/cityloom_editor/Cargo.toml",
         "@web_workspace//:crates/cityloom_junction/Cargo.toml",
+        "@web_workspace//:crates/cityloom_city/Cargo.toml",
         "@web_workspace//:crates/cityloom_model/Cargo.toml",
         "@web_workspace//:crates/cityloom_report/Cargo.toml",
         "@web_workspace//:crates/cityloom_report_pdf/Cargo.toml",
