@@ -395,10 +395,12 @@ id = "testland"
 
 [[province]]
 code = "AA"
+iso = "ZZ-AA"
 extract_url = "http://127.0.0.1:1/extracts/aa-latest.osm.pbf"
 
 [[province]]
 code = "BB"
+iso = "ZZ-BB"
 extract_url = "http://127.0.0.1:1/extracts/bb-latest.osm.pbf"
 "#;
 
@@ -458,7 +460,7 @@ impl Repository {
 case "$1" in
 fileinfo) case "$4" in */aa-*) echo 2026-04-23T20:21:08Z ;; *) echo 2026-04-21T20:21:08Z ;; esac ;;
 merge) code=$(basename "$(dirname "$5")"); cp '{}'-$code.osm "$5" ;;
-tags-filter) case "$3" in n/place=*) code=$(basename "$(dirname "$6")"); cp '{}'-$code.osm "$6" ;; esac ;;
+extract) code=$(basename "$(dirname "$6")"); cp '{}'-$code.osm "$6" ;;
 esac"#,
             self.path("roads"),
             self.path("places")
@@ -492,14 +494,17 @@ fn each_province_is_read_and_lists_the_places_in_the_cities_rectangles() {
         let extract = repository.path(extract);
         let (streets, designated, tracks, roads) =
             (work("streets.osm.pbf"), work("designated.osm.pbf"), work("designated-tracks.osm.pbf"), work("roads.osm.pbf"));
-        let named = work("places.osm.pbf");
+        let (boundary, named, inside) = (work("boundary.osm.pbf"), work("named.osm.pbf"), work("places.osm.pbf"));
         expected.extend([
             format!("fileinfo -g header.option.osmosis_replication_timestamp {extract}"),
             format!("tags-filter {extract} w/highway={HIGHWAYS},cycleway -o {streets} --overwrite"),
             format!("tags-filter {extract} w/bicycle=designated -o {designated} --overwrite"),
             format!("tags-filter {designated} w/highway=path,footway -o {tracks} --overwrite"),
             format!("merge {streets} {tracks} -o {roads} --overwrite"),
+            // the province's own boundary: an extract holds places a little past it
+            format!("tags-filter {extract} r/ISO3166-2=ZZ-{code} -o {boundary} --overwrite"),
             format!("tags-filter {extract} n/place=city,town,village,hamlet,suburb,neighbourhood,quarter,municipality -R -o {named} --overwrite"),
+            format!("extract -p {boundary} {named} -o {inside} --overwrite"),
         ]);
     }
     assert_eq!(calls(repository.dir.path(), "osmium"), expected);
@@ -518,7 +523,7 @@ fn each_province_is_read_and_lists_the_places_in_the_cities_rectangles() {
 #[test]
 fn a_province_that_fails_leaves_the_last_good_folder() {
     // the second province's last osmium call fails; then its roads reach no place
-    for failing in ["case \"$*\" in tags-filter*n/place=*/BB/*) exit 1 ;; esac", "case \"$1 $*\" in merge*/BB/*) echo junk > \"$5\"; exit 0 ;; esac"] {
+    for failing in ["case \"$1 $*\" in extract*/BB/*) exit 1 ;; esac", "case \"$1 $*\" in merge*/BB/*) echo junk > \"$5\"; exit 0 ;; esac"] {
         let repository = Repository::new();
         repository.keep_an_old_folder();
         assert!(repository.run(&repository.osmium(failing)).is_err(), "{failing}");

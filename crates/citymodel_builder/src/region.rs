@@ -38,6 +38,8 @@ pub struct Region {
 pub struct Province {
     /// Its postal abbreviation, which each of its places is listed with.
     pub code: String,
+    /// The `ISO3166-2` tag of its boundary relation in the extract.
+    pub iso: String,
     pub extract_url: String,
 }
 
@@ -118,7 +120,9 @@ pub fn steps(job: &PlacesJob, province: &Province) -> Vec<Spec> {
     let mut steps = vec![spec("extract", "extract", province.extract_name())];
     steps.extend(tiles::road_steps());
     steps.extend([
+        spec("boundary", "places", "boundary"),
         spec("names", "places", "named places"),
+        spec("inside", "places", "inside the boundary"),
         spec("cuts", "places", &format!("cuts of {} ({} of {})", province.code, job.position(province), job.region.province.len())),
     ]);
     steps
@@ -187,13 +191,20 @@ fn run_province(p: &Progress, job: &PlacesJob, province: &Province, cuts: &Path)
         Ok(day(time))
     })?;
     let roads = tiles::keep_roads(p, osmium, &extract, &work)?;
-    let named = work.join("places.osm.pbf");
+    let (boundary, named, inside) = (work.join("boundary.osm.pbf"), work.join("named.osm.pbf"), work.join("places.osm.pbf"));
+    let overwrite = "--overwrite";
+    p.step("boundary", |s| {
+        let tag = format!("r/ISO3166-2={}", province.iso);
+        s.run(tiles::command(osmium, &[&"tags-filter", &extract, &tag, &"-o", &boundary, &overwrite]))
+    })?;
     p.step("names", |s| {
         let kinds = format!("n/place={}", KINDS.join(","));
-        s.run(tiles::command(osmium, &[&"tags-filter", &extract, &kinds, &"-R", &"-o", &named, &"--overwrite"]))
+        s.run(tiles::command(osmium, &[&"tags-filter", &extract, &kinds, &"-R", &"-o", &named, &overwrite]))
     })?;
+    // an extract reaches a little past its province: without this a place near the border is listed in both
+    p.step("inside", |s| s.run(tiles::command(osmium, &[&"extract", &"-p", &boundary, &named, &"-o", &inside, &overwrite])))?;
     let listed = p.step("cuts", |s| {
-        let listed = places::make_part(&read(&roads)?, &read(&named)?, &province.code, &job.listed, &job.grids, cuts).map_err(|e| StepError::new([e]))?;
+        let listed = places::make_part(&read(&roads)?, &read(&inside)?, &province.code, &job.listed, &job.grids, cuts).map_err(|e| StepError::new([e]))?;
         s.update(None, Some(&format!("{} places, data of {date}", thousands(listed.len()))), None);
         Ok(listed)
     })?;

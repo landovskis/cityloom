@@ -4,40 +4,50 @@
 # The list's id: this file's name, and the folder of its places in data/.
 id = "metro-areas"
 # Which places are listed is said by the cities: those in the rectangle of a file of cities/. Each province with such
-# an area is read from its extract.
+# an area is read from its extract; `iso` is the
+# `ISO3166-2` tag of its boundary there, outside which no place is listed.
 
 [[province]]
 code = "NL"
+iso = "CA-NL"
 extract_url = "https://download.geofabrik.de/north-america/canada/newfoundland-and-labrador/newfoundland-and-labrador-latest.osm.pbf"
 
 [[province]]
 code = "NS"
+iso = "CA-NS"
 extract_url = "https://download.geofabrik.de/north-america/canada/nova-scotia/nova-scotia-latest.osm.pbf"
 
 [[province]]
 code = "NB"
+iso = "CA-NB"
 extract_url = "https://download.geofabrik.de/north-america/canada/new-brunswick/new-brunswick-latest.osm.pbf"
 
 [[province]]
 code = "QC"
+iso = "CA-QC"
 extract_url = "https://download.geofabrik.de/north-america/canada/quebec/quebec-latest.osm.pbf"
 
 [[province]]
 code = "ON"
+iso = "CA-ON"
 extract_url = "https://download.geofabrik.de/north-america/canada/ontario/ontario-latest.osm.pbf"
 
 [[province]]
 code = "MB"
+iso = "CA-MB"
 extract_url = "https://download.geofabrik.de/north-america/canada/manitoba/manitoba-latest.osm.pbf"
 
 [[province]]
 code = "SK"
+iso = "CA-SK"
 extract_url = "https://download.geofabrik.de/north-america/canada/saskatchewan/saskatchewan-latest.osm.pbf"
 
 [[province]]
 code = "AB"
+iso = "CA-AB"
 extract_url = "https://download.geofabrik.de/north-america/canada/alberta/alberta-latest.osm.pbf"
 
 [[province]]
 code = "BC"
+iso = "CA-BC"
 extract_url = "https://download.geofabrik.de/north-america/canada/british-columbia/british-columbia-latest.osm.pbf"
