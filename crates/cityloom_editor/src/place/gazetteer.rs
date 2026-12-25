@@ -172,10 +172,19 @@ fn shown_name(name: &str, others: &[String]) -> String {
 }
 
 /// A name, or what is typed, as the two are compared: folded, `œ` as `oe`, its words one space apart, `st` and `ste`
-/// written out. Apostrophes, hyphens, dashes, slashes, parentheses and periods are between words as spaces are.
+/// written out. Apostrophes, hyphens, dashes, slashes, parentheses and periods are between words as spaces are, but the
+/// apostrophe of an English possessive is left out: `John's` is `johns`, as people type it.
 fn key(text: &str) -> String {
-    fold(text)
-        .replace('œ', "oe")
+    let folded = fold(text).replace('œ', "oe");
+    let mut words = String::with_capacity(folded.len());
+    let mut chars = folded.chars().peekable();
+    while let Some(c) = chars.next() {
+        let possessive = c == '\'' && chars.peek() == Some(&'s') && !chars.clone().nth(1).is_some_and(char::is_alphanumeric);
+        if !possessive {
+            words.push(c);
+        }
+    }
+    words
         .split(|c: char| c.is_whitespace() || matches!(c, '\'' | '-' | '–' | '/' | '(' | ')' | '.'))
         .filter(|word| !word.is_empty())
         .map(|word| match word {
@@ -364,6 +373,15 @@ mod tests {
         let gazetteer = Gazetteer::parse(br#"{"data":"2026-04-23","places":[]}"#).unwrap();
         assert_eq!(gazetteer.search(""), Gazetteer::cities().search(""));
         assert_eq!(gazetteer.search("a"), Gazetteer::cities().search("a"));
+    }
+
+    #[test]
+    fn a_possessive_s_is_part_of_its_word() {
+        let json = r#"{"data":"2026-04-23","places":[{"name":"St. John's","kind":"city","lat":47.5615,"lon":-52.7126,"province":"NL"}]}"#;
+        let gazetteer = Gazetteer::parse(json.as_bytes()).unwrap();
+        for typed in ["st john", "st johns", "st. john's", "St John’s", "saint john's", "johns"] {
+            assert_eq!(gazetteer.search(typed).1, 1, "{typed}");
+        }
     }
 
     #[test]
