@@ -2598,143 +2598,32 @@ fn transit_view(s: &State, a: &Arm, l: &ArmLayout, off: f64, far: f64, has_cross
     let len = ARM_LENGTH_MM as f64;
     let kerb_side = usize::from(side == Side::Left);
     let (ke, sg) = if kerb_side == 0 { (l.cl, 1.0) } else { (l.cr, -1.0) };
-    let park = l.prof.park[kerb_side] as f64;
+    let mut at_arm = Measures { s, a, l, off, far, has_crossing, ke, sg, park: l.prof.park[kerb_side] as f64, problems: Vec::new() };
     let lane_w = TRANSIT_LANE_MM as f64;
-    let span = |from: f64, to: f64| (ke + sg * from).min(ke + sg * to)..(ke + sg * from).max(ke + sg * to);
-    let range = |from: f64, to: f64| {
-        let r = span(from, to);
-        (r.start, r.end)
-    };
-    let stop_t = far + 600.0;
-    // However far a measure reaches, it stays on the arm as drawn.
-    let reach = |t: f64| t.min(len - 1_500.0);
-    let mut problems = Vec::new();
-    let problem = |key: &'static str| Said::new(key).with("arm", Arg::Said(Box::new(arm_name(a))));
 
-    let (lo, hi) = range(0.0, lane_w);
-    let bus = a.bus_lane.then(|| poly(&strip(l.bearing, lo, hi, l.mouth, len)));
-
-    let queue_len = a.approach_mm as f64;
-    let queue_pts = match a.approach {
-        Q_OFFSET => {
-            let (lo, hi) = range(park, park + lane_w);
-            if park == 0.0 {
-                problems.push(problem("jn-problem-offset-parking"));
-            }
-            Some(strip(l.bearing, lo, hi, l.mouth, reach(stop_t + queue_len)))
-        }
-        Q_CURB => {
-            let (lo, hi) = range(0.0, lane_w);
-            Some(strip(l.bearing, lo, hi, l.mouth, reach(stop_t + queue_len)))
-        }
-        _ => None,
-    };
-    let queue = queue_pts.as_ref().map(|p| poly(p));
-    let loop_pts = (a.approach == Q_VIRTUAL).then(|| {
-        if s.control != SIGNAL {
-            problems.push(problem("jn-problem-virtual-signal"));
-        }
-        let (lo, hi) = range(0.0, lane_w);
-        strip(l.bearing, lo, hi, stop_t + 2_000.0, stop_t + 5_000.0)
-    });
-    let virtual_loop = loop_pts.as_ref().map(|p| poly(p));
-    let gate = matches!(a.approach, GATE_SIGNAL | GATE_YIELD).then(|| {
-        if !a.bus_lane {
-            problems.push(problem("jn-problem-gate-bus-lane"));
-        }
-        if l.prof.enter_x.len() < 2 && a.bus_lane {
-            problems.push(problem("jn-problem-gate-lane"));
-        }
-        let t = reach(stop_t + queue_len);
-        [at(l.bearing, l.lat(off, l.prof.enter_span.0), t), at(l.bearing, l.lat(off, l.prof.enter_span.1), t)]
-    });
-
-    let (stop_poly, stop_at) = match a.stop {
-        STOP_BULB => {
-            if park == 0.0 {
-                problems.push(problem("jn-problem-bulb-parking"));
-            }
-            let w = if park > 0.0 { park } else { 2_400.0 };
-            let (lo, hi) = range(0.0, w);
-            (Some(poly(&strip(l.bearing, lo, hi, far + 3_000.0, far + 11_000.0))), Some(at(l.bearing, (lo + hi) / 2.0, far + 7_000.0)))
-        }
-        STOP_PLATFORM => {
-            if s.control != SIGNAL {
-                problems.push(problem("jn-problem-platform-signal"));
-            }
-            if !has_crossing {
-                problems.push(problem("jn-problem-platform-crossing"));
-            }
-            let (lo, hi) = range(lane_w, lane_w + 2_500.0);
-            (Some(poly(&strip(l.bearing, lo, hi, far + 3_000.0, far + 11_000.0))), Some(at(l.bearing, (lo + hi) / 2.0, far + 7_000.0)))
-        }
-        _ => (None, None),
-    };
-
-    // A measure on the kerb side and a stop of the street on that side are two stops where there should be one.
-    let kerb = if kerb_side == 0 { Side::Left } else { Side::Right };
-    if a.stop != 0 && s.turbo.is_none() && !a.is_pedestrian() && a.stops.iter().any(|e| e.side == kerb && f64::from(e.near_mm) < len) {
-        problems.push(problem("jn-problem-stop-twice").with("measure", Arg::MsgLower(STOPS[a.stop].key)));
-    }
-
+    let bus = a.bus_lane.then(|| poly(&at_arm.lane_strip(0.0, lane_w, l.mouth, len)));
+    let queue_pts = at_arm.queue_jump();
+    let loop_pts = at_arm.virtual_loop();
+    let gate = at_arm.gate();
+    let (stop_poly, stop_at) = at_arm.stop();
+    at_arm.stop_twice(kerb_side);
+    let bollards = at_arm.bollards();
     let mid = (l.cl + l.cr) / 2.0;
-    let bollards = if a.filter {
-        if !a.bus_lane {
-            problems.push(problem("jn-problem-filter-bus-lane"));
-        }
-        let mut v = Vec::new();
-        let mut x = l.cl + 900.0;
-        while x < l.cr {
-            let in_bus = a.bus_lane && x >= lo.min(hi) - 100.0 && x <= lo.max(hi) + 100.0;
-            if !in_bus {
-                v.push(at(l.bearing, x, l.mouth + 10_000.0));
-            }
-            x += 1_800.0;
-        }
-        v
-    } else {
-        Vec::new()
-    };
     let cap = (a.rule == RULE_DEAD_END).then(|| [at(l.bearing, l.cl, l.mouth + 6_000.0), at(l.bearing, l.cr, l.mouth + 6_000.0)]);
     let island = (a.rule == RULE_RIRO).then(|| poly(&strip(l.bearing, mid - 900.0, mid + 900.0, l.mouth + 1_500.0, l.mouth + 9_000.0)));
-    let _ = (&queue_len, off);
-    let centre = |pts: &[P]| scale(pts.iter().fold((0.0, 0.0), |acc, p| add(acc, *p)), 1.0 / pts.len() as f64);
     let icon_at = at(l.bearing, mid, l.mouth + 14_000.0);
+
     // Where each measure is labelled, in the order they are drawn.
-    let mut tags = Vec::new();
+    let centre = |pts: &[P]| scale(pts.iter().fold((0.0, 0.0), |acc, p| add(acc, *p)), 1.0 / pts.len() as f64);
+    let approach_at = [queue_pts.map(|p| centre(&p)), loop_pts.map(|p| centre(&p)), gate.map(|g| scale(add(g[0], g[1]), 0.5))];
     let approach_code = APPROACHES[a.approach].code;
-    if let Some(p) = &queue_pts {
-        tags.push(MeasureTag { code: approach_code, at: centre(p) });
-    }
-    if let Some(p) = &loop_pts {
-        tags.push(MeasureTag { code: approach_code, at: centre(p) });
-    }
-    if let Some(g) = &gate {
-        tags.push(MeasureTag { code: approach_code, at: scale(add(g[0], g[1]), 0.5) });
-    }
-    if let (Some(_), Some(p)) = (&stop_poly, stop_at) {
-        tags.push(MeasureTag { code: STOPS[a.stop].code, at: p });
-    }
-    if let (true, Some(p)) = (a.filter, bollards.get(bollards.len() / 2)) {
-        tags.push(MeasureTag { code: FILTER_CODE, at: *p });
-    }
-    if cap.is_some() || island.is_some() || matches!(a.rule, RULE_AROUND | RULE_WITHIN) {
-        tags.push(MeasureTag { code: RULES[a.rule].code, at: icon_at });
-    }
-    let mut codes = Vec::new();
-    for (on, code) in
-        [(a.approach != 0, APPROACHES[a.approach].code), (a.stop != 0, STOPS[a.stop].code), (a.rule != 0, RULES[a.rule].code), (a.filter, FILTER_CODE)]
-    {
-        if on {
-            codes.push(code);
-        }
-    }
-    let approach_kind = match a.approach {
-        Q_OFFSET | Q_CURB => "queue",
-        Q_VIRTUAL => "virtual",
-        GATE_SIGNAL | GATE_YIELD => "gate",
-        _ => "none",
-    };
+    let mut tags: Vec<MeasureTag> = approach_at.into_iter().flatten().map(|at| MeasureTag { code: approach_code, at }).collect();
+    let stop_tag = stop_poly.as_ref().and(stop_at).map(|at| MeasureTag { code: STOPS[a.stop].code, at });
+    let filter_tag = bollards.get(bollards.len() / 2).filter(|_| a.filter).map(|&at| MeasureTag { code: FILTER_CODE, at });
+    let has_rule_mark = cap.is_some() || island.is_some() || matches!(a.rule, RULE_AROUND | RULE_WITHIN);
+    let rule_tag = has_rule_mark.then(|| MeasureTag { code: RULES[a.rule].code, at: icon_at });
+    tags.extend([stop_tag, filter_tag, rule_tag].into_iter().flatten());
+
     TransitView {
         bus_lane: a.bus_lane,
         approach: a.approach,
@@ -2745,8 +2634,8 @@ fn transit_view(s: &State, a: &Arm, l: &ArmLayout, off: f64, far: f64, has_cross
         filter: a.filter,
         kerb_side,
         bus,
-        queue,
-        virtual_loop,
+        queue: queue_pts.as_ref().map(|p| poly(p)),
+        virtual_loop: loop_pts.as_ref().map(|p| poly(p)),
         gate,
         stop_poly,
         stop_at,
@@ -2754,12 +2643,174 @@ fn transit_view(s: &State, a: &Arm, l: &ArmLayout, off: f64, far: f64, has_cross
         cap,
         island,
         icon_at,
-        problems,
-        approach_kind,
+        problems: at_arm.problems,
+        approach_kind: approach_kind(a.approach),
         gate_yields: a.approach == GATE_YIELD,
         dead: a.rule == RULE_DEAD_END,
         tags,
-        codes,
+        codes: measure_codes(a),
+    }
+}
+
+/// What kind of approach measure there is.
+fn approach_kind(approach: usize) -> &'static str {
+    match approach {
+        Q_OFFSET | Q_CURB => "queue",
+        Q_VIRTUAL => "virtual",
+        GATE_SIGNAL | GATE_YIELD => "gate",
+        _ => "none",
+    }
+}
+
+/// The Atlas codes of the measures on an arm.
+fn measure_codes(a: &Arm) -> Vec<&'static str> {
+    [(a.approach != 0, APPROACHES[a.approach].code), (a.stop != 0, STOPS[a.stop].code), (a.rule != 0, RULES[a.rule].code), (a.filter, FILTER_CODE)]
+        .into_iter()
+        .filter_map(|(on, code)| on.then_some(code))
+        .collect()
+}
+
+/// The transit measures of one arm as they are laid out, and what they need and do not have.
+struct Measures<'a> {
+    s: &'a State,
+    a: &'a Arm,
+    l: &'a ArmLayout,
+    off: f64,
+    far: f64,
+    has_crossing: bool,
+    /// The curb the traffic coming in runs beside, and the way into the road from it.
+    ke: f64,
+    sg: f64,
+    /// The width of the parking beside that curb.
+    park: f64,
+    problems: Vec<Said>,
+}
+
+impl Measures<'_> {
+    fn problem(&mut self, key: &'static str) {
+        self.problems.push(self.said(key));
+    }
+
+    fn said(&self, key: &'static str) -> Said {
+        Said::new(key).with("arm", Arg::Said(Box::new(arm_name(self.a))))
+    }
+
+    /// Across the arm, from `from` to `to` in from the curb.
+    fn range(&self, from: f64, to: f64) -> (f64, f64) {
+        let (p, q) = (self.ke + self.sg * from, self.ke + self.sg * to);
+        (p.min(q), p.max(q))
+    }
+
+    fn lane_strip(&self, from: f64, to: f64, t0: f64, t1: f64) -> [P; 4] {
+        let (lo, hi) = self.range(from, to);
+        strip(self.l.bearing, lo, hi, t0, t1)
+    }
+
+    fn stop_line_t(&self) -> f64 {
+        self.far + 600.0
+    }
+
+    /// The end of the approach measure; however far it reaches, it stays on the arm as drawn.
+    fn approach_end(&self) -> f64 {
+        (self.stop_line_t() + self.a.approach_mm as f64).min(ARM_LENGTH_MM as f64 - 1_500.0)
+    }
+
+    fn queue_jump(&mut self) -> Option<[P; 4]> {
+        let lane_w = TRANSIT_LANE_MM as f64;
+        let from = match self.a.approach {
+            Q_OFFSET => self.park,
+            Q_CURB => 0.0,
+            _ => return None,
+        };
+        if self.a.approach == Q_OFFSET && self.park == 0.0 {
+            self.problem("jn-problem-offset-parking");
+        }
+        Some(self.lane_strip(from, from + lane_w, self.l.mouth, self.approach_end()))
+    }
+
+    fn virtual_loop(&mut self) -> Option<[P; 4]> {
+        if self.a.approach != Q_VIRTUAL {
+            return None;
+        }
+        if self.s.control != SIGNAL {
+            self.problem("jn-problem-virtual-signal");
+        }
+        let stop_t = self.stop_line_t();
+        Some(self.lane_strip(0.0, TRANSIT_LANE_MM as f64, stop_t + 2_000.0, stop_t + 5_000.0))
+    }
+
+    fn gate(&mut self) -> Option<[P; 2]> {
+        if !matches!(self.a.approach, GATE_SIGNAL | GATE_YIELD) {
+            return None;
+        }
+        if !self.a.bus_lane {
+            self.problem("jn-problem-gate-bus-lane");
+        }
+        let l = self.l;
+        if l.prof.enter_x.len() < 2 && self.a.bus_lane {
+            self.problem("jn-problem-gate-lane");
+        }
+        let t = self.approach_end();
+        Some([at(l.bearing, l.lat(self.off, l.prof.enter_span.0), t), at(l.bearing, l.lat(self.off, l.prof.enter_span.1), t)])
+    }
+
+    /// A bulb or a boarding platform: its shape and where it is labelled.
+    fn stop(&mut self) -> (Option<Vec<Value>>, Option<P>) {
+        let (from, to) = match self.a.stop {
+            STOP_BULB => {
+                if self.park == 0.0 {
+                    self.problem("jn-problem-bulb-parking");
+                }
+                (0.0, if self.park > 0.0 { self.park } else { 2_400.0 })
+            }
+            STOP_PLATFORM => {
+                if self.s.control != SIGNAL {
+                    self.problem("jn-problem-platform-signal");
+                }
+                if !self.has_crossing {
+                    self.problem("jn-problem-platform-crossing");
+                }
+                let lane_w = TRANSIT_LANE_MM as f64;
+                (lane_w, lane_w + 2_500.0)
+            }
+            _ => return (None, None),
+        };
+        let (lo, hi) = self.range(from, to);
+        let far = self.far;
+        (Some(poly(&strip(self.l.bearing, lo, hi, far + 3_000.0, far + 11_000.0))), Some(at(self.l.bearing, (lo + hi) / 2.0, far + 7_000.0)))
+    }
+
+    /// A measure on the kerb side and a stop of the street on that side are two stops where there should be one.
+    fn stop_twice(&mut self, kerb_side: usize) {
+        let kerb = if kerb_side == 0 { Side::Left } else { Side::Right };
+        let a = self.a;
+        let len = ARM_LENGTH_MM as f64;
+        if a.stop != 0 && self.s.turbo.is_none() && !a.is_pedestrian() && a.stops.iter().any(|e| e.side == kerb && f64::from(e.near_mm) < len) {
+            let twice = self.said("jn-problem-stop-twice").with("measure", Arg::MsgLower(STOPS[a.stop].key));
+            self.problems.push(twice);
+        }
+    }
+
+    /// The bollards of a modal filter, across the road but for the bus lane.
+    fn bollards(&mut self) -> Vec<P> {
+        if !self.a.filter {
+            return Vec::new();
+        }
+        if !self.a.bus_lane {
+            self.problem("jn-problem-filter-bus-lane");
+        }
+        let l = self.l;
+        let (lo, hi) = self.range(0.0, TRANSIT_LANE_MM as f64);
+        let mut v = Vec::new();
+        let mut x = l.cl + 900.0;
+        while x < l.cr {
+            let in_bus = self.a.bus_lane && x >= lo - 100.0 && x <= hi + 100.0;
+            if !in_bus {
+                v.push(at(l.bearing, x, l.mouth + 10_000.0));
+            }
+            x += 1_800.0;
+        }
+        v
     }
 }
 
@@ -5374,6 +5425,25 @@ mod tests {
         }
     }
 
+    /// Checks no movement of the turbo crosses a divider at any block size; returns how many movements were checked.
+    fn movements_clear_of_dividers(j: &mut Junction, what: &str) -> usize {
+        let mut checked = 0;
+        for size in 0..4 {
+            let _ = j.set_turbo_size(size); // the block it already has is no change
+            let v = j.view();
+            let ring = v.ring.as_ref().unwrap();
+            assert!(!ring.dividers.is_empty());
+            for m in &v.movements {
+                let path = sample_path(&m.path);
+                for d in &ring.dividers {
+                    assert!(!polylines_cross(&path, d), "{what} block {size}: {} to {} crosses a divider", m.from, m.to);
+                }
+                checked += 1;
+            }
+        }
+        checked
+    }
+
     #[test]
     fn no_movement_on_a_turbo_crosses_a_divider_in_any_layout_block_or_side_of_the_road() {
         // Streets of three lanes in and one out (3.5 m each), so that every layout, the spiral and the rotor included, stands, and every
@@ -5388,26 +5458,10 @@ mod tests {
                 assert!(j.set_control(ROUNDABOUT));
                 for layout in layouts {
                     assert!(j.set_turbo(Some(layout)), "layout {layout}, region {region}, three arms {three_arms}");
-                    for size in 0..4 {
-                        let _ = j.set_turbo_size(size); // the block it already has is no change
-                        let v = j.view();
-                        let ring = v.ring.as_ref().unwrap();
-                        assert!(!ring.dividers.is_empty());
-                        for m in &v.movements {
-                            let path = sample_path(&m.path);
-                            for d in &ring.dividers {
-                                assert!(
-                                    !polylines_cross(&path, d),
-                                    "layout {layout} block {size} region {region} three arms {three_arms}: {} to {} crosses a divider",
-                                    m.from,
-                                    m.to
-                                );
-                            }
-                            checked += 1;
-                            if three_arms {
-                                checked_three += 1;
-                            }
-                        }
+                    let movements = movements_clear_of_dividers(&mut j, &format!("layout {layout} region {region} three arms {three_arms}"));
+                    checked += movements;
+                    if three_arms {
+                        checked_three += movements;
                     }
                 }
             }
