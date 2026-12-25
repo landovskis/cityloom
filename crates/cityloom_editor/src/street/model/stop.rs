@@ -344,10 +344,10 @@ impl StripCell for StopCell {
     fn instance(&self) -> Option<usize> {
         self.instance
     }
-    fn from_mm(&self) -> i32 {
+    fn start_mm(&self) -> i32 {
         self.from_mm
     }
-    fn to_mm(&self) -> i32 {
+    fn end_mm(&self) -> i32 {
         self.to_mm
     }
     fn label(&self) -> &Said {
@@ -473,31 +473,11 @@ impl Editor {
     fn stop_failures(&self) -> Vec<Failure> {
         let content = &self.states[self.cursor].content;
         let length_mm = self.street_length_mm().unwrap_or(i32::MAX);
-        // The far end is measured from the frame's length, as the junction measures it (the two differ by up to the tolerance).
-        let end_length_mm = self.frame.map_or(length_mm, |f| f.length_mm);
         let driving = REGIONS[self.region].drive_side;
-        let (near, far) = match content.from_end {
-            ZoneEnd::First => (self.ends[0], self.ends[1]),
-            ZoneEnd::Last => (self.ends[1], self.ends[0]),
-        };
-        let (boarding_mm, shelter_mm, island_bike_mm) = (figure_mm(Field::Boarding), figure_mm(Field::ShelterDepth), figure_mm(Field::IslandBike));
-        let junction_clear_mm = figure_mm(Field::StopJunctionClear);
         let mut out: Vec<Failure> = Vec::new();
         for (k, s) in content.stops.iter().enumerate() {
             let mut fail = |rule: usize, detail: Said| Failure::record(&mut out, k, rule, detail);
-            // The stop's distance from each end, judged against how far that end's junction reaches.
-            for (end, from_end_mm) in [(near, s.from_mm), (far, end_length_mm.saturating_sub(s.to_mm()))] {
-                if end.reach_mm <= 0 {
-                    continue;
-                }
-                let gap = stop_gap_mm(from_end_mm, end.reach_mm);
-                if gap < 0 {
-                    fail(6, Said::new("check-detail-stop-junction-inside"));
-                } else if gap < junction_clear_mm {
-                    let key = if end.crossing { "check-detail-stop-junction-crossing" } else { "check-detail-stop-junction-mouth" };
-                    fail(6, Said::new(key).with("gap", Arg::Length(gap)).with("need", Arg::Length(junction_clear_mm)));
-                }
-            }
+            self.judge_stop_ends(s, &mut fail);
             if s.length_mm < standards::stop_min_mm() {
                 fail(2, Said::new("check-detail-stop-length").with("length", Arg::Length(s.length_mm)).with("min", Arg::Length(standards::stop_min_mm())));
             }
@@ -507,39 +487,65 @@ impl Editor {
                     continue;
                 };
                 let Some(p) = platform(segs, lane, s.side, s.kind) else {
-                    let key = match s.kind {
-                        StopKind::Curb => "check-detail-stop-kind-curb",
-                        StopKind::Bulb => "check-detail-stop-kind-bulb",
-                        StopKind::Island => "check-detail-stop-kind-island",
-                    };
-                    fail(1, Said::new(key));
+                    fail(1, Said::new(by_kind(s.kind, ["check-detail-stop-kind-curb", "check-detail-stop-kind-bulb", "check-detail-stop-kind-island"])));
                     continue;
                 };
-                if p.width_mm < boarding_mm {
-                    let key = match s.kind {
-                        StopKind::Curb => "check-detail-stop-width-curb",
-                        StopKind::Bulb => "check-detail-stop-width-bulb",
-                        StopKind::Island => "check-detail-stop-width-island",
-                    };
-                    fail(3, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(boarding_mm)));
-                }
-                if p.bike_crosses {
-                    fail(4, Said::new("check-detail-stop-bike-cross"));
-                }
-                if let Some(have) = p.bike_behind_mm.filter(|&w| w < island_bike_mm) {
-                    fail(4, Said::new("check-detail-stop-bike-narrow").with("have", Arg::Length(have)).with("need", Arg::Length(island_bike_mm)));
-                }
-                if s.shelter && p.width_mm < boarding_mm + shelter_mm {
-                    let key = match s.kind {
-                        StopKind::Curb => "check-detail-stop-shelter-curb",
-                        StopKind::Bulb => "check-detail-stop-shelter-bulb",
-                        StopKind::Island => "check-detail-stop-shelter-island",
-                    };
-                    fail(5, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(boarding_mm + shelter_mm)));
-                }
+                judge_stop_platform(s, &p, &mut fail);
             }
         }
         out
+    }
+
+    /// The stop's distance from each end, judged against how far that end's junction reaches.
+    fn judge_stop_ends(&self, s: &Stop, fail: &mut impl FnMut(usize, Said)) {
+        let content = &self.states[self.cursor].content;
+        // The far end is measured from the frame's length, as the junction measures it (the two differ by up to the tolerance).
+        let end_length_mm = self.frame.map_or_else(|| self.street_length_mm().unwrap_or(i32::MAX), |f| f.length_mm);
+        let (near, far) = match content.from_end {
+            ZoneEnd::First => (self.ends[0], self.ends[1]),
+            ZoneEnd::Last => (self.ends[1], self.ends[0]),
+        };
+        let junction_clear_mm = figure_mm(Field::StopJunctionClear);
+        for (end, from_end_mm) in [(near, s.from_mm), (far, end_length_mm.saturating_sub(s.to_mm()))] {
+            if end.reach_mm <= 0 {
+                continue;
+            }
+            let gap = stop_gap_mm(from_end_mm, end.reach_mm);
+            if gap < 0 {
+                fail(6, Said::new("check-detail-stop-junction-inside"));
+            } else if gap < junction_clear_mm {
+                let key = if end.crossing { "check-detail-stop-junction-crossing" } else { "check-detail-stop-junction-mouth" };
+                fail(6, Said::new(key).with("gap", Arg::Length(gap)).with("need", Arg::Length(junction_clear_mm)));
+            }
+        }
+    }
+}
+
+/// The message of `keys` (at the curb, on a bulb, on an island) for a stop of this kind.
+fn by_kind(kind: StopKind, keys: [&'static str; 3]) -> &'static str {
+    match kind {
+        StopKind::Curb => keys[0],
+        StopKind::Bulb => keys[1],
+        StopKind::Island => keys[2],
+    }
+}
+
+/// What the platform of a stop is too narrow for, or lets cross it.
+fn judge_stop_platform(s: &Stop, p: &Platform, fail: &mut impl FnMut(usize, Said)) {
+    let (boarding_mm, shelter_mm, island_bike_mm) = (figure_mm(Field::Boarding), figure_mm(Field::ShelterDepth), figure_mm(Field::IslandBike));
+    if p.width_mm < boarding_mm {
+        let key = by_kind(s.kind, ["check-detail-stop-width-curb", "check-detail-stop-width-bulb", "check-detail-stop-width-island"]);
+        fail(3, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(boarding_mm)));
+    }
+    if p.bike_crosses {
+        fail(4, Said::new("check-detail-stop-bike-cross"));
+    }
+    if let Some(have) = p.bike_behind_mm.filter(|&w| w < island_bike_mm) {
+        fail(4, Said::new("check-detail-stop-bike-narrow").with("have", Arg::Length(have)).with("need", Arg::Length(island_bike_mm)));
+    }
+    if s.shelter && p.width_mm < boarding_mm + shelter_mm {
+        let key = by_kind(s.kind, ["check-detail-stop-shelter-curb", "check-detail-stop-shelter-bulb", "check-detail-stop-shelter-island"]);
+        fail(5, Said::new(key).with("have", Arg::Length(p.width_mm)).with("need", Arg::Length(boarding_mm + shelter_mm)));
     }
 }
 

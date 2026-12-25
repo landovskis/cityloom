@@ -440,3 +440,31 @@ export const storedPhotos = (page: Page) =>
       }),
     );
   });
+
+// Playwright's fake timers number from 10^12. The wasm module keeps a timer's handle in 32 bits, so its clearTimeout
+// would call off nothing and every superseded timer would still fire. This hands the page small ids instead, from
+// 2^30 so that they meet no real one.
+function keepTimerIdsSmall() {
+  const ids = new Map<number, number>();
+  let last = 2 ** 30;
+  const w = window as unknown as Record<string, (...args: any[]) => any>;
+  for (const [set, clear] of [
+    ["setTimeout", "clearTimeout"],
+    ["setInterval", "clearInterval"],
+  ]) {
+    const fakeSet = w[set].bind(window);
+    const fakeClear = w[clear].bind(window);
+    w[set] = (...args: any[]) => {
+      ids.set(++last, fakeSet(...args));
+      return last;
+    };
+    w[clear] = (id: number) => fakeClear(ids.get(id) ?? id);
+  }
+}
+
+/** `page.clock.install()`, with timers the app can call off. */
+export async function installClock(page: Page) {
+  await page.clock.install();
+  await page.addInitScript(keepTimerIdsSmall);
+  await page.evaluate(keepTimerIdsSmall);
+}

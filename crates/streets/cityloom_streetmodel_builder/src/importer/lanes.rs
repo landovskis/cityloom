@@ -189,7 +189,7 @@ impl Way<'_> {
     /// for a way.
     fn joined(&self, parts: &[&str]) -> Option<&str> {
         let from_first = self.tags.range::<str, _>((Bound::Included(parts[0]), Bound::Unbounded));
-        let is_all = |key: &str| parts.iter().try_fold(key, |rest, part| rest.strip_prefix(part)) == Some("");
+        let is_all = |key: &str| parts.iter().try_fold(key, str::strip_prefix) == Some("");
         from_first.take_while(|(key, _)| key.starts_with(parts[0])).find(|(key, _)| is_all(key)).map(|(_, value)| value.as_str())
     }
 

@@ -84,12 +84,15 @@ fn edges(segs: &[Segment], row_mm: i32) -> Vec<(i32, i32)> {
         .collect()
 }
 
+/// A zone as the map's parts are laid in it: its anchored span, its section and the lateral edges of the section's
+/// pieces.
+type ZoneParts<'a> = ((i32, i32), &'a [Segment], Vec<(i32, i32)>);
+
 /// The parts of the programme (`curb`, `stops`) to draw on the map, laid along `frame.length_mm` (the street as
 /// loaded). A part is one use or stop inside one zone; a part whose zone has no piece to stand on draws nothing.
 pub(super) fn map_uses(street: &Street, frame: ZoneFrame) -> MapUses {
     let length = frame.length_mm;
-    // Each zone: its anchored span, its section and the lateral edges of the section's pieces.
-    let zones: Vec<((i32, i32), &[Segment], Vec<(i32, i32)>)> = street
+    let zones: Vec<ZoneParts> = street
         .sections()
         .into_iter()
         .enumerate()

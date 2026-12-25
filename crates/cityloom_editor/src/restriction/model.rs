@@ -152,7 +152,7 @@ pub enum Rule {
 
 impl Rule {
     /// Every rule's id, in the order a choice lists them.
-    pub const IDS: [&'static str; 4] = ["car_free", "bus_and_bike_only", "speed_limit", "no_parking_or_loading"];
+    pub const IDS: [&str; 4] = ["car_free", "bus_and_bike_only", "speed_limit", "no_parking_or_loading"];
 
     pub fn id(self) -> &'static str {
         match self {

@@ -706,7 +706,7 @@ impl StreetVm {
         let v = self.view_now();
         R::strips(&v).sides.iter().find_map(|s| {
             let c = s.cells.get(s.selected?)?;
-            Some((s.side, c.instance(), c.from_mm()))
+            Some((s.side, c.instance(), c.start_mm()))
         })
     }
 
@@ -714,7 +714,7 @@ impl StreetVm {
     /// stretch starts (`start_of_pick_in`).
     fn start_in_gap<R: Row>(&self, gap_from_mm: i32, length_mm: i32) -> i32 {
         let v = self.view_now();
-        let gap_to_mm = R::strips(&v).sides.iter().find_map(|s| s.cells.get(s.selected?)).map_or(gap_from_mm, |c| c.to_mm());
+        let gap_to_mm = R::strips(&v).sides.iter().find_map(|s| s.cells.get(s.selected?)).map_or(gap_from_mm, |c| c.end_mm());
         self.start_of_pick_in((gap_from_mm, gap_to_mm), length_mm)
     }
 
@@ -741,7 +741,7 @@ impl StreetVm {
         let v = self.view_now();
         let Some(s) = R::strips(&v).sides.iter().find(|s| s.side == side) else { return };
         let Some(c) = s.cells.get(cell) else { return };
-        let at = c.from_mm();
+        let at = c.start_mm();
         self.ask(R::LEVEL);
         self.edit(|e| R::select(e, side, at));
         self.ports.announcer.say(&text::cell_text(R::CELL_KEY, s, cell, &self.i18n, self.units_now()));

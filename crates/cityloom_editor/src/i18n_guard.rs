@@ -907,7 +907,6 @@ const NOT_MESSAGE_IDS: &[(&str, &str)] = &[
     ("transform-slot", "the id of the element of the street page the Transform dialog mounts into"),
     ("transform-btn", "the id of the street page's Transform button, which the focus returns to when the dialog closes"),
     ("transform-choices", "the id of the Transform dialog's list of choices, which takes the focus when the dialog opens"),
-    ("h-drawing", "the id of the street drawing's heading"),
     ("iso-ground", "the CSS class of the 2.5D's ground polygon (street/view/iso/mod.rs)"),
     ("iso-section", "the CSS class of a section of the 2.5D (street/view/iso/mod.rs)"),
     ("iso-sign-panel", "the CSS class of a sign's panel in the 2.5D (street/view/iso/sign.rs)"),

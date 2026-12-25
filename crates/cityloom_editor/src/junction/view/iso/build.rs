@@ -4,7 +4,7 @@
 
 use super::scene::{Post, Scene};
 use super::{IsoFrame, circle, content_points, flatten, height_of, hit_attrs, shades};
-use crate::junction::model::read_model::{ArmView, JView};
+use crate::junction::model::read_model::{ArmView, CornerView, CrossingView, JView, RingView};
 use crate::junction::view::frame::Frame;
 use crate::junction::view::iso_marks::{
     LEAVE_ARROW_MM, Spot, crossing_dimension, lane_arrow, lane_arrow_size, movement_strokes, plain_arrow, ring_arrows, spread_labels,
@@ -43,165 +43,28 @@ pub(super) fn build_with(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, u
 /// Everything there is of the junction, as the scene the 2.5D is drawn from, and the eye-level view (`eye.rs`).
 pub(super) fn scene(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, units: Units) -> Scene {
     let mut d = Scene::new(f, pressable);
-    let wall = height_of("sidewalk");
-    let sel = if pressable { (v.selected.kind, v.selected.uid, v.selected.lane) } else { (None, 0, 0) };
-    let selected = |kind: &str, uid: u32| sel.0 == Some(kind) && sel.1 == uid;
+    let sketch = Sketch {
+        v,
+        i18n,
+        units,
+        pressable,
+        wall: height_of("sidewalk"),
+        sel: if pressable { (v.selected.kind, v.selected.uid, v.selected.lane) } else { (None, 0, 0) },
+    };
 
-    // the carriageway where the streets meet, and a roundabout's ring and island
-    if let Some(ring) = &v.ring {
-        let track = ring.cycle_mm.is_some_and(|c| c != 0);
-        if ring.lanes.is_empty() {
-            if track {
-                // The cycle track is the band outside the carriageway: the whole ring in its colour, the carriageway over it.
-                d.pressing(hit_attrs("cycle", None, None), |d| d.lay("bike", &circle(ring.radius_mm as f64)));
-                d.lay("travel", &circle(ring.road_mm as f64));
-            } else {
-                d.lay("travel", &circle(ring.radius_mm as f64));
-            }
-            if let Some(bus) = &v.bus {
-                let poly = flatten(&bus.poly);
-                d.pressing(hit_attrs("bus", None, None), |d| d.lay("bus", &poly));
-                if sel.0 == Some("bus") {
-                    d.outline(&poly, 0.0);
-                }
-            }
-            d.stand("median", circle(ring.island_mm as f64), height_of("median"), true);
-            if track && sel.0 == Some("cycle") {
-                d.outline(&circle(ring.radius_mm as f64), 0.0);
-                d.outline(&circle(ring.road_mm as f64), 0.0);
-            }
-        } else {
-            // A turbo: the carriageway (the lanes and the 300 mm between them) is one travel surface, the dividers are paint on it.
-            if track {
-                d.pressing(hit_attrs("cycle", None, None), |d| d.lay("bike", &ring.outer_edge));
-            }
-            d.lay("travel", &ring.road_edge);
-            for divider in &ring.dividers {
-                d.divider(divider);
-            }
-            d.stand("median", ring.island_edge.clone(), height_of("median"), true);
-            if track && sel.0 == Some("cycle") {
-                d.outline(&ring.outer_edge, 0.0);
-                d.outline(&ring.road_edge, 0.0);
-            }
-        }
-    } else {
-        d.lay("travel", &flatten(&v.core));
-    }
-    // Which way the ring runs, and what the bus lane across the middle of a plain one is.
-    for a in ring_arrows(v) {
-        d.glyph("", &plain_arrow(a.at, a.heading, a.size, RING_HEAD), a.size, 0.0);
-    }
-    d.ground_laid();
-    if v.ring.as_ref().is_some_and(|r| r.lanes.is_empty()) && v.bus.is_some() {
-        d.label("t-mark t-halo", (0.0, 0.0), 0.0, 5.0, &i18n.tr("jn-svg-bus-only", &Args::new()));
-    }
-
+    sketch.middle(&mut d);
     for c in &v.corners {
-        // A corner that fails its check has its curb drawn in the warning's colour.
-        if !c.ok || c.fast {
-            d.mark_lines(true, "curb-line bad", true, &[flatten(&c.curb)], if c.walk { wall } else { 0.0 });
-        }
-        // A straight curb is no corner: nothing of it is pressed.
-        let hit = if c.straight || !pressable { String::new() } else { hit_attrs("corner", Some(c.uid), None) };
-        d.pressing(hit.clone(), |d| {
-            if c.walk {
-                d.stand("sidewalk", flatten(&c.wedge), wall, true);
-            }
-            if let Some(p) = &c.protected {
-                d.lay("bike", &flatten(&p.track));
-                d.stand("sidewalk", flatten(&p.island), wall, true);
-            }
-        });
-        if !c.straight {
-            if selected("corner", c.uid) {
-                d.outline(&flatten(&c.wedge), if c.walk { wall } else { 0.0 });
-            }
-        }
+        sketch.corner(&mut d, c);
     }
-
     for a in &v.arms {
-        d.pressing(hit_attrs("arm", Some(a.uid), None), |d| {
-            // The arm's end zone, then the taper and the zone across: a taper's quad stands or lies like any piece.
-            for piece in a.pieces.iter().chain(&a.beyond) {
-                let id = KINDS[piece.kind].id;
-                let foot = flatten(&piece.poly);
-                // A walkway is walking surface wall to wall, whatever stands on it.
-                let h = if a.pedestrian { wall } else { height_of(id) };
-                match h {
-                    h if h > 0.0 => d.stand_in(id, piece.material, foot, h, true),
-                    _ => d.lay_in(id, piece.material, &foot),
-                }
-            }
-            // The street's curbside uses stand or lie on their piece, over it.
-            for u in &a.curb_uses {
-                let Some(poly) = &u.poly else { continue };
-                let id = KINDS[u.kind].id;
-                let foot = flatten(poly);
-                let h = if a.pedestrian { wall } else { height_of(id) };
-                // One that fails its check is outlined over what it stands on.
-                if u.bad {
-                    d.mark_ring(true, "curb-use curb-use-bad", false, &foot, h);
-                }
-                match h {
-                    h if h > 0.0 => d.stand_in(id, u.material, foot, h, true),
-                    _ => d.lay_in(id, u.material, &foot),
-                }
-            }
-            // A turbo's entry is wider than its street, where the layout wants more lanes than the street has.
-            if let Some(entry) = &a.turbo_entry {
-                d.lay("travel", &flatten(entry));
-            }
-            // Where there is no parking beside the curb the road runs on, over the parking piece.
-            for gap in &a.gaps {
-                d.lay("travel", &flatten(gap));
-            }
-            // The bus lane and the queue jump run over the arm's pieces; a stop's bulb and an island stand like a sidewalk.
-            let t = &a.transit;
-            for lane in [&t.bus, &t.queue].into_iter().flatten() {
-                d.lay("bus", &flatten(lane));
-            }
-            // The queue jump is a dashed lane.
-            if let Some(queue) = &t.queue {
-                d.mark_ring(false, "iso-queue", false, &flatten(queue), 0.0);
-            }
-            for poly in [&t.stop_poly, &t.island].into_iter().flatten() {
-                d.stand("sidewalk", flatten(poly), wall, true);
-            }
-            for lane in &a.core_bike {
-                d.lay("bike", &flatten(lane));
-            }
-            if let Some(b) = &a.bike_box {
-                d.lay("bike", &flatten(b));
-            }
-            for bulb in a.bulbs.iter().flatten() {
-                d.stand("sidewalk", flatten(bulb), wall, true);
-            }
-            if let Some(i) = a.crossing.as_ref().and_then(|c| c.island_poly.as_ref()) {
-                // The island of a crossing is a part of the crossing.
-                if pressable {
-                    d.hit = hit_attrs("crossing", Some(a.uid), None);
-                }
-                d.stand("sidewalk", flatten(i), wall, true);
-            }
-        });
-        // An entering lane is pressed over the arm's pieces, as it is on the plan.
-        let name = say(i18n, units, &a.label);
-        for (i, lane) in a.lanes.iter().enumerate() {
-            let on = selected("lane", a.uid) && sel.2 == i;
-            let title = i18n.tr("jn-sel-lane", &Args::new().num("n", i as i64 + 1).num("count", a.lanes.len() as i64).str("arm", name.clone()));
-            let class = if on { "lane-hit on" } else { "lane-hit" };
-            d.press_area(class, &hit_attrs("lane", Some(a.uid), Some(i)), &flatten(&lane.poly), 0.0, Some(&title));
-            if on {
-                d.outline(&flatten(&lane.poly), 0.0);
-            }
-        }
+        sketch.arm_surfaces(&mut d, a);
+        sketch.arm_lanes(&mut d, a);
     }
 
     // A corner is a place to press, drawn after the streets so that it is the one pressed where it is made wider than
     // it is, to be as big as a finger (bare ground or a sidewalk's corner alike).
     for c in v.corners.iter().filter(|c| !c.straight) {
-        d.press_area("iso-hit", &hit_attrs("corner", Some(c.uid), None), &flatten(&c.wedge), if c.walk { wall } else { 0.0 }, None);
+        d.press_area("iso-hit", &hit_attrs("corner", Some(c.uid), None), &flatten(&c.wedge), sketch.corner_height(c), None);
     }
 
     // The lengths of the crossings, written over the drawing once all are known: two that would overlap on the
@@ -210,16 +73,218 @@ pub(super) fn scene(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, units:
 
     // Surfaces raised to the sidewalk's level go over the road they are on, so they come after everything flat.
     if v.raised && v.ring.is_none() {
-        d.table("sidewalk", &flatten(&v.core), wall);
+        d.table("sidewalk", &flatten(&v.core), sketch.wall);
     }
     for a in &v.arms {
+        sketch.arm_furniture(&mut d, a);
+        sketch.arm_name_and_outline(&mut d, a);
+        if let Some(c) = a.crossing.as_ref() {
+            dims.extend(sketch.crossing_over(&mut d, a, c));
+        }
+    }
+
+    write_dims(&mut d, dims);
+    sketch.turns(&mut d);
+    d
+}
+
+/// What every part of the scene is drawn with.
+struct Sketch<'a> {
+    v: &'a JView,
+    i18n: &'a I18n,
+    units: Units,
+    pressable: bool,
+    /// How high a sidewalk stands.
+    wall: f64,
+    /// What is selected: its kind, its uid and, for a lane, which.
+    sel: (Option<&'static str>, u32, usize),
+}
+
+impl Sketch<'_> {
+    fn selected(&self, kind: &str, uid: u32) -> bool {
+        self.sel.0 == Some(kind) && self.sel.1 == uid
+    }
+
+    /// The carriageway where the streets meet, a roundabout's ring and island, and what is written on them.
+    fn middle(&self, d: &mut Scene) {
+        let v = self.v;
+        match &v.ring {
+            Some(ring) if ring.lanes.is_empty() => self.plain_ring(d, ring),
+            Some(ring) => self.turbo_ring(d, ring),
+            None => d.lay("travel", &flatten(&v.core)),
+        }
+        // Which way the ring runs, and what the bus lane across the middle of a plain one is.
+        for a in ring_arrows(v) {
+            d.glyph("", &plain_arrow(a.at, a.heading, a.size, RING_HEAD), a.size, 0.0);
+        }
+        d.ground_laid();
+        if v.ring.as_ref().is_some_and(|r| r.lanes.is_empty()) && v.bus.is_some() {
+            d.label("t-mark t-halo", (0.0, 0.0), 0.0, 5.0, &self.i18n.tr("jn-svg-bus-only", &Args::new()));
+        }
+    }
+
+    fn plain_ring(&self, d: &mut Scene, ring: &RingView) {
+        let track = ring.cycle_mm.is_some_and(|c| c != 0);
+        if track {
+            // The cycle track is the band outside the carriageway: the whole ring in its colour, the carriageway over it.
+            d.pressing(hit_attrs("cycle", None, None), |d| d.lay("bike", &circle(ring.radius_mm as f64)));
+            d.lay("travel", &circle(ring.road_mm as f64));
+        } else {
+            d.lay("travel", &circle(ring.radius_mm as f64));
+        }
+        if let Some(bus) = &self.v.bus {
+            let poly = flatten(&bus.poly);
+            d.pressing(hit_attrs("bus", None, None), |d| d.lay("bus", &poly));
+            if self.sel.0 == Some("bus") {
+                d.outline(&poly, 0.0);
+            }
+        }
+        d.stand("median", circle(ring.island_mm as f64), height_of("median"), true);
+        if track && self.sel.0 == Some("cycle") {
+            d.outline(&circle(ring.radius_mm as f64), 0.0);
+            d.outline(&circle(ring.road_mm as f64), 0.0);
+        }
+    }
+
+    /// A turbo: the carriageway (the lanes and the 300 mm between them) is one travel surface, the dividers are paint on
+    /// it.
+    fn turbo_ring(&self, d: &mut Scene, ring: &RingView) {
+        let track = ring.cycle_mm.is_some_and(|c| c != 0);
+        if track {
+            d.pressing(hit_attrs("cycle", None, None), |d| d.lay("bike", &ring.outer_edge));
+        }
+        d.lay("travel", &ring.road_edge);
+        for divider in &ring.dividers {
+            d.divider(divider);
+        }
+        d.stand("median", ring.island_edge.clone(), height_of("median"), true);
+        if track && self.sel.0 == Some("cycle") {
+            d.outline(&ring.outer_edge, 0.0);
+            d.outline(&ring.road_edge, 0.0);
+        }
+    }
+
+    fn corner_height(&self, c: &CornerView) -> f64 {
+        if c.walk { self.wall } else { 0.0 }
+    }
+
+    fn corner(&self, d: &mut Scene, c: &CornerView) {
+        let wall = self.wall;
+        // A corner that fails its check has its curb drawn in the warning's colour.
+        if !c.ok || c.fast {
+            d.mark_lines(true, "curb-line bad", true, &[flatten(&c.curb)], self.corner_height(c));
+        }
+        // A straight curb is no corner: nothing of it is pressed.
+        let hit = if c.straight || !self.pressable { String::new() } else { hit_attrs("corner", Some(c.uid), None) };
+        d.pressing(hit, |d| {
+            if c.walk {
+                d.stand("sidewalk", flatten(&c.wedge), wall, true);
+            }
+            if let Some(p) = &c.protected {
+                d.lay("bike", &flatten(&p.track));
+                d.stand("sidewalk", flatten(&p.island), wall, true);
+            }
+        });
+        if !c.straight && self.selected("corner", c.uid) {
+            d.outline(&flatten(&c.wedge), self.corner_height(c));
+        }
+    }
+
+    /// What lies and stands on an arm before the markings.
+    fn arm_surfaces(&self, d: &mut Scene, a: &ArmView) {
+        d.pressing(hit_attrs("arm", Some(a.uid), None), |d| {
+            self.arm_pieces(d, a);
+            self.arm_overlays(d, a);
+        });
+    }
+
+    fn arm_pieces(&self, d: &mut Scene, a: &ArmView) {
+        // A walkway is walking surface wall to wall, whatever stands on it.
+        let height = |id: &str| if a.pedestrian { self.wall } else { height_of(id) };
+        // The arm's end zone, then the taper and the zone across: a taper's quad stands or lies like any piece.
+        for piece in a.pieces.iter().chain(&a.beyond) {
+            let id = KINDS[piece.kind].id;
+            stand_or_lie(d, id, piece.material, flatten(&piece.poly), height(id));
+        }
+        // The street's curbside uses stand or lie on their piece, over it.
+        for u in &a.curb_uses {
+            let Some(poly) = &u.poly else { continue };
+            let id = KINDS[u.kind].id;
+            let foot = flatten(poly);
+            let h = height(id);
+            // One that fails its check is outlined over what it stands on.
+            if u.bad {
+                d.mark_ring(true, "curb-use curb-use-bad", false, &foot, h);
+            }
+            stand_or_lie(d, id, u.material, foot, h);
+        }
+    }
+
+    /// What goes over an arm's pieces: the road where it is wider or runs over parking, the transit and bike lanes, and
+    /// what stands on them.
+    fn arm_overlays(&self, d: &mut Scene, a: &ArmView) {
+        let wall = self.wall;
+        // A turbo's entry is wider than its street, where the layout wants more lanes than the street has.
+        if let Some(entry) = &a.turbo_entry {
+            d.lay("travel", &flatten(entry));
+        }
+        // Where there is no parking beside the curb the road runs on, over the parking piece.
+        for gap in &a.gaps {
+            d.lay("travel", &flatten(gap));
+        }
+        // The bus lane and the queue jump run over the arm's pieces; a stop's bulb and an island stand like a sidewalk.
+        let t = &a.transit;
+        for lane in [&t.bus, &t.queue].into_iter().flatten() {
+            d.lay("bus", &flatten(lane));
+        }
+        // The queue jump is a dashed lane.
+        if let Some(queue) = &t.queue {
+            d.mark_ring(false, "iso-queue", false, &flatten(queue), 0.0);
+        }
+        for poly in [&t.stop_poly, &t.island].into_iter().flatten() {
+            d.stand("sidewalk", flatten(poly), wall, true);
+        }
+        for lane in &a.core_bike {
+            d.lay("bike", &flatten(lane));
+        }
+        if let Some(b) = &a.bike_box {
+            d.lay("bike", &flatten(b));
+        }
+        for bulb in a.bulbs.iter().flatten() {
+            d.stand("sidewalk", flatten(bulb), wall, true);
+        }
+        if let Some(i) = a.crossing.as_ref().and_then(|c| c.island_poly.as_ref()) {
+            // The island of a crossing is a part of the crossing.
+            if self.pressable {
+                d.hit = hit_attrs("crossing", Some(a.uid), None);
+            }
+            d.stand("sidewalk", flatten(i), wall, true);
+        }
+    }
+
+    /// An entering lane is pressed over the arm's pieces, as it is on the plan.
+    fn arm_lanes(&self, d: &mut Scene, a: &ArmView) {
+        let name = say(self.i18n, self.units, &a.label);
+        for (i, lane) in a.lanes.iter().enumerate() {
+            let on = self.selected("lane", a.uid) && self.sel.2 == i;
+            let title = self.i18n.tr("jn-sel-lane", &Args::new().num("n", i as i64 + 1).num("count", a.lanes.len() as i64).str("arm", name.clone()));
+            let class = if on { "lane-hit on" } else { "lane-hit" };
+            d.press_area(class, &hit_attrs("lane", Some(a.uid), Some(i)), &flatten(&lane.poly), 0.0, Some(&title));
+            if on {
+                d.outline(&flatten(&lane.poly), 0.0);
+            }
+        }
+    }
+
+    /// The table, the lines, posts, arrows, stops and measures of an arm.
+    fn arm_furniture(&self, d: &mut Scene, a: &ArmView) {
+        let wall = self.wall;
         if let Some(r) = &a.raised {
             let top = flatten(&r.top);
             d.table("sidewalk", &top, wall);
             d.ramp("travel", &flatten(&r.ramp), &top, wall);
         }
-        // The markings lie on the road, or on the table where it is raised.
-        let level = if a.raised.is_some() { wall } else { 0.0 };
+        let level = self.markings_level(a);
         // Only where traffic is controlled: the street that has the right of way has no line.
         if let Some([from, to]) = a.stop_line.filter(|_| a.role != "free") {
             d.stop_line(from, to, level, a.role == "yield");
@@ -227,24 +292,7 @@ pub(super) fn scene(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, units:
         if let Some(c) = a.crossing.as_ref().filter(|c| !c.continuous) {
             d.zebra(&flatten(&c.poly), level);
         }
-        if let Some([end, _]) = a.stop_line {
-            match a.role {
-                "signal" => d.post(end, SIGNAL_POST_MM, "signal"),
-                "stop" => d.post(end, SIGN_POST_MM, "stop"),
-                _ => {}
-            }
-        }
-        // The 2.5D's symbol is at the end of the stop line, and a yield has only its dashed line; a person sees the sign or
-        // the signal itself, behind the curb.
-        if let Some(post) = a.control_post {
-            let foot_mm = post.on.map_or(0.0, |kind| height_of(KINDS[kind].id));
-            let h_mm = foot_mm + if a.role == "signal" { SIGNAL_POST_MM } else { SIGN_POST_MM };
-            d.standing.push(Post { at: post.at, foot_mm, h_mm, head: a.role, faces: a.bearing as f64 });
-        }
-        for b in &a.transit.bollards {
-            d.post(*b, BOLLARD_MM, "bollard");
-            d.standing.push(Post { at: *b, foot_mm: 0.0, h_mm: BOLLARD_MM, head: "bollard", faces: a.bearing as f64 });
-        }
+        posts(d, a);
         // The turn arrows on the lanes, and the small ones where the traffic leaves.
         let size = lane_arrow_size(&a.lanes);
         for lane in &a.lanes {
@@ -253,24 +301,36 @@ pub(super) fn scene(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, units:
         for out in &a.leave_arrows {
             d.glyph(" out", &plain_arrow(out.at, out.heading as f64, LEAVE_ARROW_MM, LEAVE_HEAD), LEAVE_ARROW_MM, level);
         }
-        draw_stops(&mut d, a, wall, level);
-        draw_measures(&mut d, a, level);
-        let on = selected("arm", a.uid);
-        d.name(a.end, &say(i18n, units, &a.street), on);
+        draw_stops(d, a, wall, level);
+        draw_measures(d, a, level);
+    }
+
+    /// The markings lie on the road, or on the table where it is raised.
+    fn markings_level(&self, a: &ArmView) -> f64 {
+        if a.raised.is_some() { self.wall } else { 0.0 }
+    }
+
+    fn arm_name_and_outline(&self, d: &mut Scene, a: &ArmView) {
+        let on = self.selected("arm", a.uid);
+        d.name(a.end, &say(self.i18n, self.units, &a.street), on);
         if on {
             d.outline(&flatten(&a.outline), 0.0);
         }
-        let Some(c) = a.crossing.as_ref() else { continue };
+    }
+
+    /// What goes over a crossing, and the length to be written beside it.
+    fn crossing_over(&self, d: &mut Scene, a: &ArmView, c: &CrossingView) -> Option<Dim> {
+        let wall = self.wall;
         let top = flatten(&c.poly);
-        let h = if c.continuous { wall } else { level };
+        let h = if c.continuous { wall } else { self.markings_level(a) };
         // How far across, on the junction side of the crossing.
-        if let Some((strokes, at)) = crossing_dimension(&top, a.bearing as f64) {
+        let dim = crossing_dimension(&top, a.bearing as f64).map(|(strokes, at)| {
             d.mark_lines(false, if c.too_far { "dim dim-warn" } else { "dim" }, c.too_far, &strokes, h);
-            let number = |mm: i32| units.number_in(mm, i18n.locale());
+            let number = |mm: i32| self.units.number_in(mm, self.i18n.locale());
             let text = if c.stages > 1 { format!("{} × {}", c.stages, number(c.stage_mm)) } else { number(c.distance_mm) };
             let (x, y) = d.f.at(at, h);
-            dims.push(Dim { at: (x, y + 5.0), warn: c.too_far, mm: c.distance_mm, text });
-        }
+            Dim { at: (x, y + 5.0), warn: c.too_far, mm: c.distance_mm, text }
+        });
         if c.continuous {
             d.table("sidewalk", &top, wall);
             for ramp in &c.ramps {
@@ -278,24 +338,20 @@ pub(super) fn scene(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, units:
             }
         }
         d.press_area("iso-hit", &hit_attrs("crossing", Some(a.uid), None), &top, h, None);
-        if selected("crossing", a.uid) {
+        if self.selected("crossing", a.uid) {
             d.outline(&top, h);
         }
+        dim
     }
 
-    dims.sort_by(|a, b| b.warn.cmp(&a.warn).then(b.mm.cmp(&a.mm)));
-    let spots: Vec<Spot> = dims.iter().map(|m| Spot { at: m.at, chars: m.text.chars().count() }).collect();
-    for (m, spot) in dims.iter().zip(spread_labels(&spots)) {
-        if let Some((x, y)) = spot {
-            d.label_px(&format!("t-dim t-halo{}", if m.warn { " t-warn" } else { "" }), (x, y), &m.text);
+    /// The turns of the street that is selected (or of a part of it), where they may go and where they may not.
+    fn turns(&self, d: &mut Scene) {
+        let v = self.v;
+        if self.sel.0.is_none() {
+            return;
         }
-    }
-
-    // The turns of the street that is selected (or of a part of it), where they may go and where they may not.
-    if sel.0.is_some()
-        && let Some(sa) = v.arms.iter().find(|a| a.uid == sel.1)
-    {
-        let level = if v.raised && v.ring.is_none() { wall } else { 0.0 };
+        let Some(sa) = v.arms.iter().find(|a| a.uid == self.sel.1) else { return };
+        let level = if v.raised && v.ring.is_none() { self.wall } else { 0.0 };
         for m in v.movements.iter().filter(|m| m.from == sa.uid) {
             let class = format!(
                 "mv{}{}{}",
@@ -307,8 +363,46 @@ pub(super) fn scene(v: &JView, i18n: &I18n, f: IsoFrame, pressable: bool, units:
             d.mark_lines(true, &class, m.allowed && !m.lane, &strokes, level);
         }
     }
+}
 
-    d
+fn stand_or_lie(d: &mut Scene, id: &'static str, material: &'static str, foot: Vec<P>, h: f64) {
+    if h > 0.0 {
+        d.stand_in(id, material, foot, h, true);
+    } else {
+        d.lay_in(id, material, &foot);
+    }
+}
+
+/// The signals, signs and bollards of an arm.
+fn posts(d: &mut Scene, a: &ArmView) {
+    if let Some([end, _]) = a.stop_line {
+        match a.role {
+            "signal" => d.post(end, SIGNAL_POST_MM, "signal"),
+            "stop" => d.post(end, SIGN_POST_MM, "stop"),
+            _ => {}
+        }
+    }
+    // The 2.5D's symbol is at the end of the stop line, and a yield has only its dashed line; a person sees the sign or
+    // the signal itself, behind the curb.
+    if let Some(post) = a.control_post {
+        let foot_mm = post.on.map_or(0.0, |kind| height_of(KINDS[kind].id));
+        let h_mm = foot_mm + if a.role == "signal" { SIGNAL_POST_MM } else { SIGN_POST_MM };
+        d.standing.push(Post { at: post.at, foot_mm, h_mm, head: a.role, faces: a.bearing as f64 });
+    }
+    for b in &a.transit.bollards {
+        d.post(*b, BOLLARD_MM, "bollard");
+        d.standing.push(Post { at: *b, foot_mm: 0.0, h_mm: BOLLARD_MM, head: "bollard", faces: a.bearing as f64 });
+    }
+}
+
+fn write_dims(d: &mut Scene, mut dims: Vec<Dim>) {
+    dims.sort_by(|a, b| b.warn.cmp(&a.warn).then(b.mm.cmp(&a.mm)));
+    let spots: Vec<Spot> = dims.iter().map(|m| Spot { at: m.at, chars: m.text.chars().count() }).collect();
+    for (m, spot) in dims.iter().zip(spread_labels(&spots)) {
+        if let Some((x, y)) = spot {
+            d.label_px(&format!("t-dim t-halo{}", if m.warn { " t-warn" } else { "" }), (x, y), &m.text);
+        }
+    }
 }
 
 /// A crossing's length, to be written where there is room for it: where it wants to stand on the screen, and whether

@@ -27,32 +27,42 @@ if [ -n "${GHCR_TOKEN:-}" ]; then
 fi
 
 publish() { # REF FOLDER DESCRIPTION
+  publish_ref=$1
+  publish_folder=$2
+  publish_description=$3
   printf 'FROM scratch\nCOPY . /\n' | docker buildx build --platform linux/amd64 --provenance=false --push \
     --label org.opencontainers.image.source=https://github.com/landovskis/cityloom \
-    --label org.opencontainers.image.description="$3" \
+    --label org.opencontainers.image.description="$publish_description" \
     --label org.opencontainers.image.licenses=ODbL-1.0 \
-    --file - --tag "$1" "$2"
+    --file - --tag "$publish_ref" "$publish_folder"
 }
-digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}' 2>/dev/null; }
+digest() { # REF
+  digest_ref=$1
+  docker buildx imagetools inspect "$digest_ref" --format '{{.Manifest.Digest}}' 2>/dev/null
+}
 
 : > "$work/copies"
 # Publishes FOLDER, unless it already is, and notes the line that copies it to DEST in the image.
 image() { # NAME FOLDER DEST DESCRIPTION
-  hash=$(cd "$2" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)
-  ref="$images:$1-$hash"
+  image_name=$1
+  image_folder=$2
+  image_dest=$3
+  image_description=$4
+  hash=$(cd "$image_folder" && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)
+  ref="$images:$image_name-$hash"
   if sum=$(digest "$ref"); then
-    echo "$1: already published"
+    echo "$image_name: already published"
   else
-    echo "$1: publishing $ref"
+    echo "$image_name: publishing $ref"
     # Three attempts, after 10 and 20 s.
     for pause in 10 20 0; do
-      publish "$ref" "$2" "$4" && break
-      [ "$pause" -gt 0 ] || { echo "$1 could not be published" >&2; exit 1; }
+      publish "$ref" "$image_folder" "$image_description" && break
+      [ "$pause" -gt 0 ] || { echo "$image_name could not be published" >&2; exit 1; }
       sleep "$pause"
     done
     sum=$(digest "$ref") || { echo "$ref was published and cannot be read back" >&2; exit 1; }
   fi
-  echo "COPY --from=$ref@$sum / $3" >> "$work/copies"
+  echo "COPY --from=$ref@$sum / $image_dest" >> "$work/copies"
 }
 
 for folder in "$stage"/web/data/metro*/; do
