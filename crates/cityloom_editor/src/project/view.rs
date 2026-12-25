@@ -2,7 +2,7 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::Combobox;
+use cityloom_ui::{ComboEvents, ComboWords, Combobox};
 use design_system_cityloom::{Confirm, ConfirmActions, EmptyState, FormField, Notice, NoticeTone, RecordList, TextInput};
 use leptos::prelude::*;
 
@@ -293,15 +293,19 @@ fn create_form(vm: Vm) -> impl IntoView {
             </FormField>
             <Combobox
                 id="project-place"
-                label=words(vm, "project-place")
-                hint=words(vm, "project-place-hint")
-                error=Signal::derive(move || vm.with_value(|v| v.place_error()))
+                words=ComboWords {
+                    label: words(vm, "project-place"),
+                    hint: words(vm, "project-place-hint"),
+                    error: Signal::derive(move || vm.with_value(|v| v.place_error())),
+                }
                 text=Signal::derive(move || vm.with_value(|v| v.place_text()))
                 options=Signal::derive(move || vm.with_value(|v| v.place_options()))
                 status=Signal::derive(move || vm.with_value(|v| v.place_status()))
-                on_input=Callback::new(move |text: String| vm.with_value(|v| v.type_place(&text)))
-                on_pick=Callback::new(move |id: String| vm.with_value(|v| v.pick_place(&id)))
-                on_open=Callback::new(move |()| vm.with_value(|v| v.open_places()))
+                events=ComboEvents {
+                    on_input: Callback::new(move |text: String| vm.with_value(|v| v.type_place(&text))),
+                    on_pick: Callback::new(move |id: String| vm.with_value(|v| v.pick_place(&id))),
+                    on_open: Callback::new(move |()| vm.with_value(|v| v.open_places())),
+                }
             />
             <button type="submit" class="btn btn--primary project-create-go">{move || word(vm, "project-create-submit")}</button>
         </form>
