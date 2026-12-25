@@ -34,7 +34,7 @@ jobs:
           # run <label> <output base> <repository cache>
           run() {
             start=$(date +%s)
-            "$bazel" --output_base="$2" query --repository_cache="$3" --disk_cache= --lockfile_mode=off \
+            "$bazel" --output_base="$2" query --repository_cache="$3" --disk_cache= --lockfile_mode="$mode" \
               --noshow_progress "$query"
             echo "$1: $(($(date +%s) - start)) s" | tee -a "$GITHUB_STEP_SUMMARY"
           }
@@ -44,20 +44,12 @@ jobs:
 
           # Downloads Bazel itself, so that no query is charged with it.
           "$bazel" version
-          run "Cold: nothing cached" "$RUNNER_TEMP/base1" "$RUNNER_TEMP/repo"
-          size "Repository cache" "$RUNNER_TEMP/repo"
-          size "Output base's external folder" "$RUNNER_TEMP/base1/external"
-          run "Same server, asked again" "$RUNNER_TEMP/base1" "$RUNNER_TEMP/repo"
-          "$bazel" --output_base="$RUNNER_TEMP/base1" shutdown
-          run "Repository cache kept, output base new" "$RUNNER_TEMP/base2" "$RUNNER_TEMP/repo"
-          "$bazel" --output_base="$RUNNER_TEMP/base2" shutdown
-
-          # What keeping the repository cache would cost: packing is what a cache save does, unpacking a restore.
-          start=$(date +%s)
-          tar -C "$RUNNER_TEMP" -cf - repo | zstd -q -T0 >"$RUNNER_TEMP/repo.tar.zst"
-          echo "Pack the repository cache: $(($(date +%s) - start)) s" | tee -a "$GITHUB_STEP_SUMMARY"
-          size "Packed repository cache" "$RUNNER_TEMP/repo.tar.zst"
-          start=$(date +%s)
-          mkdir "$RUNNER_TEMP/unpacked"
-          zstd -q -d -c "$RUNNER_TEMP/repo.tar.zst" | tar -C "$RUNNER_TEMP/unpacked" -xf -
-          echo "Unpack it: $(($(date +%s) - start)) s" | tee -a "$GITHUB_STEP_SUMMARY"
+          for mode in update off; do
+            run "Lock file $mode, nothing cached" "$RUNNER_TEMP/$mode-1" "$RUNNER_TEMP/$mode-repo"
+            "$bazel" --output_base="$RUNNER_TEMP/$mode-1" shutdown
+            run "Lock file $mode, repository cache kept" "$RUNNER_TEMP/$mode-2" "$RUNNER_TEMP/$mode-repo"
+            "$bazel" --output_base="$RUNNER_TEMP/$mode-2" shutdown
+            size "Repository cache ($mode)" "$RUNNER_TEMP/$mode-repo"
+          done
+          git status --short MODULE.bazel.lock | tee -a "$GITHUB_STEP_SUMMARY"
+          git diff --stat MODULE.bazel.lock
