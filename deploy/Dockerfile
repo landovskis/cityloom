@@ -1,5 +1,5 @@
-# The image `just deploy` uploads to Railway: the server (built for musl by scripts/deploy-build.sh), the built web/
-# and the places new areas are imported from. Nothing is compiled here.
+# The image `just deploy` uploads to Railway: the server (built for musl by scripts/deploy-build.sh) and the built web/.
+# Nothing is compiled here.
 FROM alpine:3
 # The server checks the sign-in providers' certificates against the system's authorities: without them every
 # call to a provider fails. The ls fails the build if the store is empty.
@@ -7,10 +7,9 @@ RUN apk add --no-cache ca-certificates && ls /etc/ssl/certs/ca-certificates.crt
 # The server needs no privileges: Railway's PORT is above 1024.
 RUN adduser -D -u 10001 app
 WORKDIR /app
-# scripts/deploy-tiles.sh puts here a COPY of each city's tiles, from its image, into web/data/.
-
-# The metropolitan areas' places and the roads near each (`just places metro-areas`). The server does not start when it cannot read them.
-COPY places places
+# What the server reads beside itself, from images of their own: each city's tiles, in web/data/, and the
+# metropolitan areas' places (`just places metro-areas`), in places/, without which it does not start.
+# scripts/deploy-tiles.sh puts their COPY lines here.
 COPY cityloom_server cityloom_server
 COPY web web
 USER app

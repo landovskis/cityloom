@@ -77,6 +77,8 @@ esac""",
     def tiled_stage(self) -> Path:
         stage = self.stage()
         shutil.copy2(ROOT / "deploy" / "Dockerfile", stage / "Dockerfile")
+        self.write(stage / "places" / "places.json", "{}\n")
+        self.write(stage / "places" / "cuts" / "46.0000,-72.0000.osm.gz", "cut\n")
         for folder in ("metro", "metro-second"):
             self.write(stage / "web" / "data" / folder / "index.json", f"{folder}\n")
             self.write(stage / "web" / "data" / folder / "0_0.json", "{}\n")
@@ -110,10 +112,8 @@ esac""",
     def stage(self) -> Path:
         stage = self.dir / "stage"
         self.write(stage / "web" / "index.html", "<p>\n")
-        self.write(stage / "Dockerfile", "FROM scratch\n")
+        self.write(stage / "Dockerfile", "FROM scratch\nCOPY --from=places@sha256:0 / places/\n")
         self.write(stage / "cityloom_server", "server\n")
-        self.write(stage / "places" / "places.json", "{}\n")
-        self.write(stage / "places" / "cuts" / "46.0000,-72.0000.osm.gz", "cut\n")
         (stage / "cityloom_server").chmod(0o644)  # a CI artifact keeps no file modes
         return stage
 
@@ -121,10 +121,11 @@ esac""",
         done = self.run_script("deploy.sh", RAILWAY_TOKEN=TOKEN)
         self.assertEqual(done.returncode, 0, done.stderr)
         uploaded = self.dir / "uploaded"
-        for f in ("cityloom_server", "Dockerfile", "web/.gitignore", "places/places.json", "places/cuts/46.0000,-72.0000.osm.gz"):
+        for f in ("cityloom_server", "Dockerfile", "web/.gitignore"):
             self.assertTrue((uploaded / f).is_file(), f)
         self.assertEqual(list((uploaded / "web").glob("data/metro*")), [], "the tiles are in images, not in the upload")
-        self.assertEqual((uploaded / "Dockerfile").read_text(encoding="utf-8").count("COPY --from="), 2)
+        self.assertFalse((uploaded / "places").exists(), "the places are in an image, not in the upload")
+        self.assertEqual((uploaded / "Dockerfile").read_text(encoding="utf-8").count("COPY --from="), 3)
         self.assertEqual(self.logged()[-1], f"railway token={TOKEN}")
 
     def test_no_build_step_sees_the_token(self) -> None:
@@ -198,22 +199,32 @@ esac""",
             needed = 0o005 if path.is_dir() else 0o004
             self.assertEqual(path.stat().st_mode & needed, needed, path)
 
-    def test_the_image_holds_the_places_and_names_their_folder(self) -> None:
+    def test_the_image_names_the_folder_of_the_places(self) -> None:
         lines = (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8").splitlines()
-        # A layer of its own, before what each deploy changes.
-        self.assertLess(lines.index("COPY places places"), lines.index("COPY cityloom_server cityloom_server"))
         self.assertIn("WORKDIR /app", lines)
         self.assertTrue(any(line.startswith("ENV ") and "CITYLOOM_PLACES=/app/places" in line.split() for line in lines))
+        # The upload holds none: scripts/deploy-tiles.sh copies them from their image.
+        self.assertNotIn("COPY places places", lines)
 
-    def test_the_tiles_step_leaves_the_places_alone(self) -> None:
+    def test_the_places_leave_the_stage_for_an_image_of_their_own(self) -> None:
         stage = self.tiled_stage()
-        before = {p.relative_to(stage): p.read_bytes() for p in (stage / "places").rglob("*") if p.is_file()}
-        self.assertEqual(len(before), 2)
         done = self.run_script("deploy-tiles.sh", "stage")
         self.assertEqual(done.returncode, 0, done.stderr)
-        self.assertEqual({p.relative_to(stage): p.read_bytes() for p in (stage / "places").rglob("*") if p.is_file()}, before)
-        self.assertNotIn("places.json", (self.dir / "context").read_text(encoding="utf-8"))
-        self.assertIn("COPY places places", (stage / "Dockerfile").read_text(encoding="utf-8").splitlines())
+        self.assertFalse((stage / "places").exists())
+        refs = (self.dir / "pushed").read_text(encoding="utf-8").splitlines()
+        [ref] = [r for r in refs if ":places-" in r]
+        self.assertRegex(ref, r"^ghcr\.io/landovskis/cityloom-tiles:places-[0-9a-f]{64}$")
+        lines = (stage / "Dockerfile").read_text(encoding="utf-8").splitlines()
+        copy = f"COPY --from={ref}@sha256:{'a' * 64} / places/"
+        self.assertLess(lines.index("WORKDIR /app"), lines.index(copy))
+        self.assertLess(lines.index(copy), lines.index("COPY cityloom_server cityloom_server"))
+
+    def test_a_stage_without_places_is_refused(self) -> None:
+        shutil.rmtree(self.tiled_stage() / "places")
+        done = self.run_script("deploy-tiles.sh", "stage")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("no places", done.stderr)
+        self.assertFalse((self.dir / "pushed").exists())
 
     def test_the_deploy_recipes_comment_names_what_the_deploy_needs(self) -> None:
         above = (ROOT / "justfile").read_text(encoding="utf-8").split("\ndeploy:\n")[0].split("\n\n")[-1]
@@ -231,10 +242,11 @@ esac""",
         done = self.run_script("deploy-tiles.sh", "stage")
         self.assertEqual(done.returncode, 0, done.stderr)
         pushed = (self.dir / "pushed").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(len(pushed), 2)
+        self.assertEqual(len(pushed), 3)
+        pushed = pushed[:2]
         for ref, folder in zip(pushed, ("metro-second", "metro")):
             self.assertRegex(ref, rf"^ghcr\.io/landovskis/cityloom-tiles:{folder}-[0-9a-f]{{64}}$")
-        self.assertEqual((self.dir / "context").read_text(encoding="utf-8").split(), ["0_0.json", "index.json"] * 2)
+        self.assertEqual((self.dir / "context").read_text(encoding="utf-8").split(), ["0_0.json", "index.json"] * 2 + ["cuts", "places.json"])
         self.assertFalse(list((stage / "web" / "data").glob("metro*")))
         # Copied by digest, before what each deploy changes, so that Railway can keep the layers.
         lines = (stage / "Dockerfile").read_text(encoding="utf-8").splitlines()
@@ -243,18 +255,18 @@ esac""",
         self.assertEqual(lines[first : first + 2], copies)
         self.assertLess(lines.index("WORKDIR /app"), first)
         self.assertLess(first, lines.index("COPY cityloom_server cityloom_server"))
-        self.assertEqual([x for x in lines if x not in copies], (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8").splitlines())
+        self.assertEqual([x for x in lines if not x.startswith("COPY --from=")], (ROOT / "deploy" / "Dockerfile").read_text(encoding="utf-8").splitlines())
 
     def test_tiles_already_published_are_not_pushed_again(self) -> None:
         for _ in range(2):
             self.tiled_stage()
             self.assertEqual(self.run_script("deploy-tiles.sh", "stage").returncode, 0)
             shutil.rmtree(self.dir / "stage")
-        self.assertEqual(len(self.docker("buildx build")), 2)
+        self.assertEqual(len(self.docker("buildx build")), 3)
         stage = self.tiled_stage()
         self.write(stage / "web" / "data" / "metro" / "0_0.json", "changed\n")
         self.assertEqual(self.run_script("deploy-tiles.sh", "stage").returncode, 0)
-        self.assertEqual(len(self.docker("buildx build")), 3, "only the city whose tiles changed")
+        self.assertEqual(len(self.docker("buildx build")), 4, "only the city whose tiles changed")
 
     def test_tiles_nobody_can_pull_stop_the_deploy_once_all_are_published(self) -> None:
         # GHCR makes a new package private, and Railway pulls without an account: say so here, not in its build.
@@ -262,7 +274,7 @@ esac""",
         done = self.run_script("deploy.sh")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("https://github.com/orgs/landovskis/packages/container/cityloom-tiles/settings", done.stderr)
-        self.assertEqual(len((self.dir / "pushed").read_text(encoding="utf-8").splitlines()), 2)
+        self.assertEqual(len((self.dir / "pushed").read_text(encoding="utf-8").splitlines()), 3)
         self.assertFalse((self.dir / "uploaded").exists())
         # Asked with an empty configuration, so without the login that pushed them.
         self.assertTrue(all(line.endswith("config=own") for line in self.docker("manifest inspect")))
@@ -283,6 +295,20 @@ esac""",
 
     def test_the_upload_refuses_tiles(self) -> None:
         self.tiled_stage()
+        done = self.run_script("deploy-upload.sh", "stage")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("deploy-tiles.sh", done.stderr)
+        self.assertEqual(self.logged(), [])
+
+    def test_the_upload_refuses_places_it_would_carry(self) -> None:
+        self.write(self.stage() / "places" / "places.json", "{}\n")
+        done = self.run_script("deploy-upload.sh", "stage")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("deploy-tiles.sh", done.stderr)
+        self.assertEqual(self.logged(), [])
+
+    def test_the_upload_refuses_an_image_without_places(self) -> None:
+        self.write(self.stage() / "Dockerfile", "FROM scratch\n")
         done = self.run_script("deploy-upload.sh", "stage")
         self.assertNotEqual(done.returncode, 0)
         self.assertIn("deploy-tiles.sh", done.stderr)
@@ -317,7 +343,7 @@ esac""",
             self.assertGreaterEqual((web / f"index.html.{suffix}").stat().st_mtime, (web / "index.html").stat().st_mtime)
 
     def test_the_upload_refuses_an_incomplete_stage(self) -> None:
-        for missing in ("cityloom_server", "Dockerfile", "web", "places/places.json", "places/cuts"):
+        for missing in ("cityloom_server", "Dockerfile", "web"):
             with self.subTest(missing):
                 stage = self.stage()
                 target = stage / missing
