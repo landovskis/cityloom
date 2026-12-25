@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use geom::{Distance, InfiniteLine, PolyLine, Pt2D};
+use geom::{Angle, Distance, EPSILON_DIST, InfiniteLine, PolyLine, Pt2D, Ring};
 
 use super::{Graph, NodeNo, Road, RoadNo};
 
@@ -68,8 +68,7 @@ impl Graph {
         for (i, one) in roads.iter().enumerate() {
             let two = &roads[(i + 1) % roads.len()];
             // clockwise, the right side of a road seen from the junction faces the next one
-            let half = |id: &RoadNo| self.roads[id].width() / 2.0;
-            let (Ok(edge), Ok(next_edge)) = (middles[one].shift_right(half(one)), middles[two].shift_left(half(two))) else { continue };
+            let (Some([_, edge]), Some([next_edge, _])) = (self.edges_from(*one, at), self.edges_from(*two, at)) else { continue };
             let Some(corner) = corner_of(&edge, &next_edge) else { continue };
             // two roads between the same junctions meet at the other one as well
             let other = self.roads[one].other_end(at);
@@ -77,7 +76,7 @@ impl Graph {
                 continue;
             }
             for (id, edge) in [(one, &edge), (two, &next_edge)] {
-                if let Some(cut) = cut_square(&middles[id], edge, corner) {
+                if let Some((cut, _)) = along_at(&edge.reversed(), corner).and_then(|along| cut_square(&middles[id], corner, along)) {
                     let farthest = cuts.get_mut(id).expect("each road has a cut");
                     *farthest = cut.max(*farthest);
                 }
@@ -91,9 +90,7 @@ impl Graph {
         let junction = &self.junctions[&at];
         let cut = |id: RoadNo| {
             let end = junction.kept_ends.get(&(id, self.roads[&id].from == at))?;
-            let middle = self.middle_from(id, at);
-            // one at the very far end, or no longer on the road, would leave nothing of it
-            if middle.last_pt() == *end { None } else { middle.dist_along_of_point(*end).map(|(cut, _)| cut) }
+            cut_at(&self.middle_from(id, at), *end)
         };
         junction.roads.iter().map(|id| (*id, cut(*id).unwrap_or(Distance::ZERO))).collect()
     }
@@ -116,30 +113,56 @@ impl Graph {
         // the narrowest; of two as narrow, one that leaves the junction
         sides.sort_by_key(|side| (side.half, self.roads[&side.id].to == at));
         let [thin, others @ ..] = &sides[..] else { return None };
-        let mut best: Option<(Distance, Distance, &Sides)> = None;
+        let mut best: Option<((Distance, Pt2D), (Distance, Pt2D), &Sides)> = None;
         for edge in &thin.edges {
             for wide in others.iter().rev() {
                 for wide_edge in &wide.edges {
                     if edge == wide_edge {
                         return None;
                     }
-                    let Some((corner, _)) = edge.intersection(wide_edge) else { continue };
-                    let cut = cut_square(&thin.middle.reversed(), edge, corner)?;
-                    let past = cut_square(&wide.middle.reversed(), wide_edge, corner)?;
-                    if best.is_none_or(|(farthest, _, _)| cut > farthest) {
+                    let Some((corner, along)) = edge.intersection(wide_edge) else { continue };
+                    let cut = cut_square(&thin.middle.reversed(), corner, along)?;
+                    let past = cut_square(&wide.middle.reversed(), corner, along_at(wide_edge, corner)?)?;
+                    if best.is_none_or(|((farthest, _), ..)| cut.0 > farthest) {
                         best = Some((cut, past, wide));
                     }
                 }
             }
         }
-        let (cut, past, beside) = best?;
+        let ((cut, end), (past, parting), beside) = best?;
         let third = others.iter().find(|side| side.id != beside.id)?;
-        let longer = past - Distance::meters(MERGE_M);
-        // the third road can only go on along the other where the two are in line
-        if longer <= Distance::ZERO || third.middle.last_pt() != beside.middle.last_pt() {
+        // it can only go on along the other where the two are in line
+        let shared = beside.middle.safe_get_slice_starting_at(parting)?;
+        if shared.length() <= Distance::meters(MERGE_M) + 3.0 * EPSILON_DIST {
             return None;
         }
-        Some(vec![(thin.id, cut), (beside.id, past), (third.id, -longer)])
+        let shared = shared.maybe_exact_slice(Distance::meters(MERGE_M), shared.length()).ok()?;
+        let longer = third.middle.clone().extend(shared.reversed()).ok()?;
+        let third_cut = third.middle.length() - longer.length();
+        let lines = BTreeMap::from([
+            (thin.id, thin.middle.safe_get_slice_ending_at(end)?),
+            (beside.id, beside.middle.safe_get_slice_ending_at(parting)?),
+            (third.id, longer),
+        ]);
+        self.corners_differ(at, &lines).then(|| vec![(thin.id, cut), (beside.id, past), (third.id, third_cut)])
+    }
+
+    /// Whether the corners of the ends of some roads, given by their middles up to a junction, are places of their own
+    /// but for those of neighbours: where they are not, nothing lies between the roads.
+    fn corners_differ(&self, at: NodeNo, middles: &BTreeMap<RoadNo, PolyLine>) -> bool {
+        let corners = self.junctions[&at].roads.iter().map(|id| {
+            let road = &self.roads[id];
+            let (middle, half) = (&middles[id], road.width() / 2.0);
+            Some(if road.from == at {
+                let middle = middle.reversed();
+                [middle.shift_left(half).ok()?.first_pt(), middle.shift_right(half).ok()?.first_pt()]
+            } else {
+                [middle.shift_right(half).ok()?.last_pt(), middle.shift_left(half).ok()?.last_pt()]
+            })
+        });
+        let Some(mut corners) = corners.collect::<Option<Vec<_>>>().map(|ends| ends.concat()) else { return false };
+        corners.push(corners[0]);
+        Ring::deduping_new(corners).is_ok()
     }
 
     /// The whole middle of a road, from one of its junctions on.
@@ -147,6 +170,16 @@ impl Graph {
         let road: &Road = &self.roads[&id];
         let middle = road.uncut_middle(self.left_hand);
         if road.from == at { middle } else { middle.reversed() }
+    }
+
+    /// The left and the right edge of a road, seen from one of its junctions and starting there; none where its line
+    /// bends too tightly for them.
+    fn edges_from(&self, id: RoadNo, at: NodeNo) -> Option<[PolyLine; 2]> {
+        let road = &self.roads[&id];
+        let (middle, half) = (road.uncut_middle(self.left_hand), road.width() / 2.0);
+        // moving a line aside does not give the same line for its two directions, so it is done in the road's own
+        let (left, right) = (middle.shift_left(half).ok()?, middle.shift_right(half).ok()?);
+        Some(if road.from == at { [left, right] } else { [right.reversed(), left.reversed()] })
     }
 
     /// About where a junction and its neighbours are: where the last of the roads there ends.
@@ -165,13 +198,23 @@ fn corner_of(edge: &PolyLine, other: &PolyLine) -> Option<Pt2D> {
     Some(if edge.first_pt() == other.first_pt() { edge.first_pt() } else { corner })
 }
 
-/// How much of a road's middle, from the junction on, lies before the line through a corner and square to the road's
-/// edge there.
-fn cut_square(middle: &PolyLine, edge: &PolyLine, corner: Pt2D) -> Option<Distance> {
-    let (_, along) = edge.dist_along_of_point(corner)?;
+/// The direction of a road's edge, given from its far end, at a corner on it. Where it bends there, the part before the
+/// corner says it.
+fn along_at(edge: &PolyLine, corner: Pt2D) -> Option<Angle> {
+    edge.dist_along_of_point(corner).map(|(_, along)| along)
+}
+
+/// How much of a road's middle, from the junction on, lies before the line through a corner and square to the direction
+/// of the road's edge there; and where on the middle that is.
+fn cut_square(middle: &PolyLine, corner: Pt2D, along: Angle) -> Option<(Distance, Pt2D)> {
     let square = InfiniteLine::from_pt_angle(corner, along.rotate_degs(90.0));
     let hits = middle.lines().filter_map(|line| line.intersection_infinite(&square));
-    hits.filter_map(|hit| middle.dist_along_of_point(hit)).map(|(cut, _)| cut).min()
+    hits.filter_map(|hit| Some((cut_at(middle, hit)?, hit))).min_by_key(|(cut, _)| *cut)
+}
+
+/// How much of a road's middle, from the junction on, a cut at a point of it takes; none where that is all of it.
+fn cut_at(middle: &PolyLine, point: Pt2D) -> Option<Distance> {
+    middle.safe_get_slice_starting_at(point).map(|left| middle.length() - left.length())
 }
 
 #[cfg(test)]
@@ -386,5 +429,40 @@ mod tests {
         let map = round_one().node(6, 20.0, 130.0);
         let graph = laid_out(&map.way(10, &[2, 1], &[]).way(11, &[1, 3], &[("name", "B")]).way(12, &[1, 6], &[]));
         assert!(graph.cuts_at(at(&graph, 1)).expect("an answer").iter().all(|(_, cut)| *cut >= m(0.0)));
+    }
+
+    #[test]
+    fn corners_that_fall_on_each_other_leave_nothing_between_the_roads() {
+        let graph = motorway("motorway_link", 20.0);
+        let node = at(&graph, 1);
+        let roads = &graph.junctions[&node].roads;
+        let mut middles: BTreeMap<_, _> = roads.iter().map(|id| (*id, graph.middle_from(*id, node).reversed())).collect();
+        for middle in middles.values_mut() {
+            *middle = middle.maybe_exact_slice(m(0.0), middle.length() - m(60.0)).expect("each is longer");
+        }
+        assert!(graph.corners_differ(node, &middles));
+        // the two halves of the motorway are as wide as each other: over each other, their corners are the same two
+        let halves: Vec<_> = roads.iter().filter(|id| graph.roads[id].ways[0].0 != 12).collect();
+        let one = middles[halves[0]].clone();
+        middles.insert(*halves[1], if graph.roads[halves[0]].to == graph.roads[halves[1]].to { one } else { one.shift_right(m(0.0)).expect("the same line") });
+        assert!(!graph.corners_differ(node, &middles));
+    }
+
+    #[test]
+    fn the_edges_of_a_road_are_the_same_lines_from_both_its_ends() {
+        // `geom` cuts the corner of an edge off at a bend after a long part, so at one end of this road only
+        let map = Map::default().node(1, 0.0, 0.0).node(2, 900.0, 0.0).node(3, 950.0, 60.0);
+        let graph = laid_out(&map.way(10, &[1, 2, 3], &[]));
+        let id = RoadNo(0);
+        let [left, right] = graph.edges_from(id, graph.roads[&id].from).expect("it has edges");
+        let [other_left, other_right] = graph.edges_from(id, graph.roads[&id].to).expect("it has edges");
+        assert_eq!([left, right], [other_right.reversed(), other_left.reversed()]);
+    }
+
+    #[test]
+    fn at_a_bend_the_part_of_an_edge_before_it_gives_the_direction() {
+        let edge = PolyLine::must_new(vec![Pt2D::new(0.0, 0.0), Pt2D::new(10.0, 0.0), Pt2D::new(10.0, 10.0)]);
+        assert_eq!(along_at(&edge, Pt2D::new(10.0, 0.0)), Some(Angle::degrees(0.0)));
+        assert_eq!(along_at(&edge, Pt2D::new(5.0, 5.0)), None, "it is not on the edge");
     }
 }
