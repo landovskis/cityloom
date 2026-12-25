@@ -12,8 +12,8 @@ use proptest::sample::select;
 use proptest::test_runner::RngSeed;
 
 use super::{
-    Calming, CalmingKind, Green, GreenKind, Instance, PieceSource, ReadLane, ReadWay, RoadSide, Segment, Speed, Stop, StopKind, Street, TreeSize, Use, Variant, Zone, ZoneEnd,
-    same_pieces, total,
+    Calming, CalmingKind, Green, GreenKind, Instance, PieceSource, ReadLane, ReadWay, RoadSide, Segment, Speed, Stop, StopKind, Street, TreeSize, Use, Variant,
+    Zone, ZoneEnd, same_pieces, total,
 };
 use crate::catalogue::{DIRECTIONS, DirectionRule, KINDS, Side, StreetClass, kind_index};
 use crate::{BufferType, Direction, LaneKind, SourceRef, WayRef};
