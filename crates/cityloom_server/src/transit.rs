@@ -1,14 +1,17 @@
 //! Quebec's transit feeds (GTFS zips): fetched weekly through Transitland's REST API, downloaded from the agency's
 //! own address, and kept for 24 months. This only fetches and keeps; nothing reads a feed here.
 use async_trait::async_trait;
-use time::OffsetDateTime;
+use sha2::{Digest, Sha256};
+use time::{Date, Duration, Month, OffsetDateTime, Time, Weekday};
 use zeroize::Zeroizing;
+
+pub mod reqwest_api;
 
 /// The largest feed kept; a bigger download is a failure of its feed.
 pub const MAX_FEED_BYTES: usize = 256 * 1024 * 1024;
 
 /// A chosen feed: its Transitland feed id and the agency's download address.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 pub struct Feed {
     pub id: String,
     pub url: String,
@@ -16,17 +19,49 @@ pub struct Feed {
 
 /// The committed list of feeds (`transit_feeds.json`).
 pub fn feeds() -> Vec<Feed> {
-    Vec::new()
+    serde_json::from_str(include_str!("../transit_feeds.json")).expect("transit_feeds.json is a list of feeds")
+}
+
+/// The first Sunday on or after `from`.
+fn sunday_from(from: Date) -> Date {
+    let mut day = from;
+    while day.weekday() != Weekday::Sunday {
+        day = day.next_day().expect("a day within range");
+    }
+    day
+}
+
+/// Whether Monday `date` at 04:00 in America/Toronto is on daylight time: after the second Sunday of March and before
+/// the first Sunday of November (the change is at 02:00 on a Sunday, so a Monday is never in doubt).
+fn monday_is_daylight(date: Date) -> bool {
+    let year = date.year();
+    let day = |month, n| Date::from_calendar_date(year, month, n).expect("a day of the month");
+    let starts = sunday_from(day(Month::March, 8));
+    let ends = sunday_from(day(Month::November, 1));
+    date > starts && date < ends
 }
 
 /// The next Monday 04:00 America/Toronto strictly after `after`, as a UTC instant.
-pub fn next_run(_after: OffsetDateTime) -> OffsetDateTime {
-    todo!()
+pub fn next_run(after: OffsetDateTime) -> OffsetDateTime {
+    let four = Time::from_hms(4, 0, 0).expect("a time");
+    let mut date = after.date().previous_day().expect("a day within range");
+    loop {
+        if date.weekday() == Weekday::Monday {
+            let offset = if monday_is_daylight(date) { 4 } else { 5 };
+            let at = date.with_time(four).assume_utc() + Duration::hours(offset);
+            if at > after {
+                return at;
+            }
+        }
+        date = date.next_day().expect("a day within range");
+    }
 }
 
 /// Versions fetched before this (24 calendar months before `now`) may be dropped.
-pub fn retention_cutoff(_now: OffsetDateTime) -> OffsetDateTime {
-    todo!()
+pub fn retention_cutoff(now: OffsetDateTime) -> OffsetDateTime {
+    let (year, month, day) = (now.year() - 2, now.month(), now.day());
+    let day = day.min(time::util::days_in_month(month, year));
+    now.replace_date(Date::from_calendar_date(year, month, day).expect("a valid day"))
 }
 
 /// What Transitland says of a feed's latest version.
@@ -52,16 +87,22 @@ pub enum TransitError {
 }
 
 /// The Transitland API key. Its `Debug` hides it.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct TransitKey(Zeroizing<String>);
 
 impl TransitKey {
-    pub fn new(_key: String) -> TransitKey {
-        todo!()
+    pub fn new(key: String) -> TransitKey {
+        TransitKey(Zeroizing::new(key))
     }
     /// The key, for the request's header only.
     pub fn expose(&self) -> &str {
-        todo!()
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for TransitKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("TransitKey(..)")
     }
 }
 
@@ -119,19 +160,63 @@ pub struct Report {
 
 /// One pass over `feeds`: one Transitland call each, a download only for a version not kept, and a feed that fails
 /// is logged and leaves the others to run.
-pub async fn refresh(_api: &dyn TransitlandApi, _repo: &dyn TransitRepo, _feeds: &[Feed], _now: OffsetDateTime) -> Report {
-    todo!()
+pub async fn refresh(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feeds: &[Feed], now: OffsetDateTime) -> Report {
+    let mut report = Report::default();
+    for feed in feeds {
+        report.calls += 1;
+        match refresh_one(api, repo, feed, now).await {
+            Ok(true) => report.stored += 1,
+            Ok(false) => report.skipped += 1,
+            Err(error) => {
+                // The error holds a kind only: no address, header or key.
+                tracing::warn!(feed = %feed.id, %error, "a transit feed could not be fetched; the version before it stays");
+                report.failed += 1;
+            }
+        }
+    }
+    report
+}
+
+/// Whether a new version was kept.
+async fn refresh_one(api: &dyn TransitlandApi, repo: &dyn TransitRepo, feed: &Feed, now: OffsetDateTime) -> Result<bool, TransitError> {
+    let latest = api.latest_version(&feed.id).await?;
+    if repo.has_version(&feed.id, &latest.sha1).await? {
+        return Ok(false);
+    }
+    let body = api.download(&feed.url).await?;
+    if body.len() > MAX_FEED_BYTES {
+        return Err(TransitError::TooLarge);
+    }
+    let sha256 = hex::encode(Sha256::digest(&body));
+    repo.store(NewVersion { feed_id: feed.id.clone(), transitland_sha1: latest.sha1, sha256, fetched_at: now, source_url: feed.url.clone(), body }).await?;
+    Ok(true)
 }
 
 /// Waits for the migrations (`ready`), then each Monday 04:00 America/Toronto refreshes and purges. No start-up pass.
 pub fn spawn_refresh(
-    _repo: std::sync::Arc<dyn TransitRepo>,
-    _api: std::sync::Arc<dyn TransitlandApi>,
-    _clock: std::sync::Arc<dyn crate::clock::Clock>,
-    _ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
-    _feeds: Vec<Feed>,
+    repo: std::sync::Arc<dyn TransitRepo>,
+    api: std::sync::Arc<dyn TransitlandApi>,
+    clock: std::sync::Arc<dyn crate::clock::Clock>,
+    ready: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    feeds: Vec<Feed>,
 ) -> tokio::task::JoinHandle<()> {
-    todo!()
+    tokio::spawn(async move {
+        while !ready.load(std::sync::atomic::Ordering::Acquire) {
+            tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        }
+        loop {
+            let now = clock.now();
+            let wait = std::time::Duration::try_from(next_run(now) - now).unwrap_or(std::time::Duration::from_secs(60));
+            tokio::time::sleep(wait).await;
+            let now = clock.now();
+            let report = refresh(api.as_ref(), repo.as_ref(), &feeds, now).await;
+            tracing::info!(calls = report.calls, stored = report.stored, skipped = report.skipped, failed = report.failed, "transit feeds refreshed");
+            match repo.purge(retention_cutoff(now)).await {
+                Ok(dropped) => tracing::info!(dropped, "old transit feed versions purged"),
+                Err(error) => tracing::warn!(%error, "old transit feed versions could not be purged"),
+            }
+        }
+    })
 }
 
 #[cfg(test)]

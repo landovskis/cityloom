@@ -28,6 +28,16 @@ pub async fn build_account(
     places: Option<area::Source>,
     clock: std::sync::Arc<dyn clock::Clock>,
 ) -> Result<std::sync::Arc<app::Account>, String> {
+    build_account_with_transit(config, places, clock, None).await
+}
+
+/// `build_account`, and with a Transitland key the weekly fetch of the transit feeds, which is kept in the database.
+pub async fn build_account_with_transit(
+    config: &config::AccountConfig,
+    places: Option<area::Source>,
+    clock: std::sync::Arc<dyn clock::Clock>,
+    transit: Option<transit::TransitKey>,
+) -> Result<std::sync::Arc<app::Account>, String> {
     let pool = db::connect_lazy(&config.database_url).map_err(|_| "DATABASE_URL could not be used".to_string())?;
     let masters = crypto::MasterKeys::new(&config.data_keys, config.data_key_current).map_err(|e| e.to_string())?;
     let ready = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -36,6 +46,14 @@ pub async fn build_account(
     let repo: std::sync::Arc<dyn accounts::Repo> = pg.clone();
     let work: std::sync::Arc<dyn work::WorkRepo> = pg.clone();
     let shares: std::sync::Arc<dyn share::ShareRepo> = pg.clone();
+    if let Some(key) = transit {
+        let api = std::sync::Arc::new(transit::reqwest_api::ReqwestTransitland::new(key));
+        transit::spawn_refresh(pg.clone(), api, clock.clone(), ready.clone(), transit::feeds());
+        let next = transit::next_run(clock.now());
+        tracing::info!(next = %next, "transit data is on: the feeds are fetched weekly");
+    } else {
+        tracing::info!("transit data is off: TRANSITLAND_API_KEY is not set");
+    }
     let areas = std::sync::Arc::new(area::Areas::new(pg, places, std::sync::Arc::new(area::import_tile), area::Limits::default(), clock.clone()));
     // Its first pass waits for the migrations, which make the table it purges.
     share::spawn_purge(shares.clone(), clock.clone(), ready.clone());
@@ -119,15 +137,19 @@ pub async fn run(mut config: Config) -> std::io::Result<()> {
     unpack_areas(&mut config).await?;
     let places = open_places(&config).await?;
     let account = match &config.account {
-        config::AccountSide::On(account_config) => match build_account(account_config, places, std::sync::Arc::new(clock::SystemClock)).await {
-            Ok(account) => Some(account),
-            Err(reason) => {
-                tracing::warn!(%reason, "the account side is off");
-                None
+        config::AccountSide::On(account_config) => {
+            match build_account_with_transit(account_config, places, std::sync::Arc::new(clock::SystemClock), config::transit_key(&|k| std::env::var(k).ok()))
+                .await
+            {
+                Ok(account) => Some(account),
+                Err(reason) => {
+                    tracing::warn!(%reason, "the account side is off");
+                    None
+                }
             }
-        },
+        }
         config::AccountSide::Off(reason) => {
-            tracing::warn!(%reason, "the account side is off");
+            tracing::warn!(%reason, "the account side is off, so transit data is off");
             None
         }
     };

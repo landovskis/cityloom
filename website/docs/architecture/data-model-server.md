@@ -5,15 +5,15 @@ sidebar_label: "Data model: server"
 
 # Data model: the server's database
 
-This page describes the Postgres schema of `cityloom_server` as migrations `0001` to `0009` leave it
+This page describes the Postgres schema of `cityloom_server` as migrations `0001` to `0010` leave it
 (`crates/cityloom_server/migrations/`). The server runs them at start-up. The paths below are relative to
 `crates/cityloom_server/`. Where the server and its database run is on [How CityLoom runs](./runtime.md); what the
 browser keeps is on [Data model: projects](./data-model-projects.md).
 
 ## The tables
 
-The database has six tables. Neither `users` nor `areas` refers to another table; each of the other four refers to
-`users`, by the foreign key `user_id references users (id) on delete cascade`.
+The database has seven tables. Neither `users`, `areas` nor `transit_feed_versions` refers to another table; each of
+the other four refers to `users`, by the foreign key `user_id references users (id) on delete cascade`.
 
 ```mermaid
 erDiagram
@@ -75,6 +75,16 @@ erDiagram
     integer importer
     timestamptz created_at
   }
+  transit_feed_versions {
+    uuid id PK
+    text feed_id "Transitland feed id"
+    text transitland_sha1 "unique with feed_id"
+    text sha256 "our own hash"
+    timestamptz fetched_at
+    text source_url
+    bigint byte_size
+    bytea body "the GTFS zip"
+  }
 ```
 
 Every person has at least one identity. `PgRepo::create_user` (`src/db.rs`) inserts the user and the first identity in
@@ -90,6 +100,7 @@ The checks:
 - A deleted share has no body (`not deleted or body is null`).
 - `areas.lat_e4` is between -900,000 and 900,000 and `areas.lon_e4` between -1,800,000 and 1,800,000: a position in
   ten-thousandths of a degree.
+- `transit_feed_versions` holds one row for each feed and Transitland version (`unique (feed_id, transitland_sha1)`).
 
 The indexes, besides the primary keys and `shares.lookup`'s unique one:
 
@@ -99,6 +110,7 @@ The indexes, besides the primary keys and `shares.lookup`'s unique one:
 - `shares_expires` on `shares (expires_at)`.
 - `shares_user_created` on `shares (user_id, created_at)`.
 - `shares_live` on `shares (user_id, expires_at)`, partial: only the rows `where body is not null`.
+- `transit_feed_versions_feed_fetched` on `transit_feed_versions (feed_id, fetched_at desc)`.
 
 Later migrations changed the tables of earlier ones:
 
@@ -111,7 +123,8 @@ Later migrations changed the tables of earlier ones:
   `photo`.
 - `0008_work_standards_kind.sql` drops and adds `work_kind_check` again, adding the kind `standards`.
 
-`0009_areas.sql` makes `areas` and changes no earlier table.
+`0009_areas.sql` makes `areas` and `0010_transit_feeds.sql` makes `transit_feed_versions`; neither changes an earlier
+table.
 
 ## Keys and secrets
 
@@ -134,52 +147,61 @@ recomputes the identity lookups under a new `LOOKUP_KEY` (`src/db/rotate.rs`). T
 ## How each column is stored
 
 "Sealed" means AES-256-GCM under the person's data key, unless the row says otherwise. The row id in the associated
-data is given for each. Nothing of `areas` is sealed: it is public OpenStreetMap data, and holds nothing of a person's.
+data is given for each. Nothing of `areas` or `transit_feed_versions` is sealed: it is public data, and holds nothing of
+a person's.
 
-| Table        | Column            | Stored as                                                                                    | Why                                                                                                                                                                                           |
-| ------------ | ----------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`      | `id`              | In the clear                                                                                 | Every other table refers to it.                                                                                                                                                               |
-| `users`      | `wrapped_key`     | Sealed under the master key of `master_key_id`, row id the user id                           | It is the data key.                                                                                                                                                                           |
-| `users`      | `master_key_id`   | In the clear                                                                                 | The server picks the master key that opens `wrapped_key` by it, and `rewrap` finds the rows under an older one.                                                                               |
-| `users`      | `display_name`    | Sealed, row id the user id                                                                   |                                                                                                                                                                                               |
-| `users`      | `store_on_server` | Sealed, row id the user id: `1`, `0`, or `-` while not chosen                                |                                                                                                                                                                                               |
-| `users`      | `created_at`      | In the clear                                                                                 | A default of the database: the server never reads it.                                                                                                                                         |
-| `users`      | `work_rev`        | In the clear                                                                                 | The account's revision counter, which every push raises and every pull compares.                                                                                                              |
-| `users`      | `work_floor`      | In the clear                                                                                 | The highest revision of a purged tombstone, which a pull compares.                                                                                                                            |
-| `users`      | `work_epoch`      | In the clear                                                                                 | The id of the account's current copy of the work on the server, new each time storage is turned on, which a pull compares with the epoch the device read last (`410 reset` when they differ). |
-| `identities` | `lookup`          | HMAC-SHA256 under `LOOKUP_KEY` of the provider, a `0x00` byte and the subject                | The server finds the identity by it at sign-in, without keeping the subject in the clear.                                                                                                     |
-| `identities` | `user_id`         | In the clear                                                                                 | The row belongs to the account.                                                                                                                                                               |
-| `identities` | `provider`        | Sealed, row id the lookup in hex                                                             |                                                                                                                                                                                               |
-| `identities` | `subject`         | Sealed, row id the lookup in hex                                                             |                                                                                                                                                                                               |
-| `identities` | `label`           | Sealed, row id the lookup in hex; may be null                                                |                                                                                                                                                                                               |
-| `identities` | `created_at`      | In the clear                                                                                 | The account's sign-ins are listed in its order, and `/api/me` gives it with each.                                                                                                             |
-| `sessions`   | `token_hash`      | SHA-256 of the cookie's token; the token is never stored                                     | The server finds the session by it.                                                                                                                                                           |
-| `sessions`   | `user_id`         | In the clear                                                                                 | The row belongs to the account.                                                                                                                                                               |
-| `sessions`   | `created_at`      | In the clear                                                                                 | Written when the session starts; the server does not read it.                                                                                                                                 |
-| `sessions`   | `last_seen_at`    | In the clear                                                                                 | A session used more than a day after this is given 30 more days.                                                                                                                              |
-| `sessions`   | `expires_at`      | In the clear                                                                                 | A session past it is refused and deleted, and a daily pass deletes the rest.                                                                                                                  |
-| `work`       | `user_id`         | In the clear                                                                                 | The row belongs to the account.                                                                                                                                                               |
-| `work`       | `kind`            | In the clear                                                                                 | The server matches on it.                                                                                                                                                                     |
-| `work`       | `key`             | In the clear                                                                                 | The server matches on it.                                                                                                                                                                     |
-| `work`       | `rev`             | In the clear                                                                                 | A pull sorts and pages by it.                                                                                                                                                                 |
-| `work`       | `edited_at`       | In the clear                                                                                 | The later edit wins: the server compares it with a pushed record's.                                                                                                                           |
-| `work`       | `changed_at`      | In the clear                                                                                 | Tombstones are purged 90 days after it.                                                                                                                                                       |
-| `work`       | `deleted`         | In the clear                                                                                 | A pull from revision 0 leaves tombstones out.                                                                                                                                                 |
-| `work`       | `body`            | Sealed, associated data `work.<kind>.<key>.<user id>`; null when deleted                     |                                                                                                                                                                                               |
-| `shares`     | `id`              | In the clear                                                                                 | The body's associated data names it.                                                                                                                                                          |
-| `shares`     | `lookup`          | SHA-256 of `cityloom.share.lookup`, a `0x00` byte and the token; the token is never stored   | The server finds the share by it.                                                                                                                                                             |
-| `shares`     | `user_id`         | In the clear                                                                                 | Only the share's creator may delete it, and the account's shares are counted.                                                                                                                 |
-| `shares`     | `created_at`      | In the clear                                                                                 | The shares made in the last day are counted.                                                                                                                                                  |
-| `shares`     | `expires_at`      | In the clear                                                                                 | The share ends then, and its marker is deleted 365 days later.                                                                                                                                |
-| `shares`     | `deleted`         | In the clear                                                                                 | A deleted share's link says so.                                                                                                                                                               |
-| `shares`     | `body`            | Sealed under a key made from the token, associated data `share.body.<id>`; null once dropped | Neither a master key nor a data key opens it.                                                                                                                                                 |
-| `areas`      | `lat_e4`          | In the clear                                                                                 | With `lon_e4` and `data_date`, the server finds the area by it.                                                                                                                               |
-| `areas`      | `lon_e4`          | In the clear                                                                                 | As `lat_e4`.                                                                                                                                                                                  |
-| `areas`      | `data_date`       | In the clear                                                                                 | The date of the data: each date keeps its own area, so newer data replaces none.                                                                                                              |
-| `areas`      | `osm`             | In the clear, gzipped OSM XML                                                                | A newer importer reads the same data again from it.                                                                                                                                           |
-| `areas`      | `tile`            | In the clear, gzipped `NetworkTile` JSON                                                     | The streets of the area.                                                                                                                                                                      |
-| `areas`      | `importer`        | In the clear                                                                                 | The version of the importer that made `tile`: only a newer one's tile replaces it.                                                                                                            |
-| `areas`      | `created_at`      | In the clear                                                                                 | When the area was first kept; the server does not read it.                                                                                                                                    |
+| Table                   | Column             | Stored as                                                                                    | Why                                                                                                                                                                                           |
+| ----------------------- | ------------------ | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`                 | `id`               | In the clear                                                                                 | Every other table refers to it.                                                                                                                                                               |
+| `users`                 | `wrapped_key`      | Sealed under the master key of `master_key_id`, row id the user id                           | It is the data key.                                                                                                                                                                           |
+| `users`                 | `master_key_id`    | In the clear                                                                                 | The server picks the master key that opens `wrapped_key` by it, and `rewrap` finds the rows under an older one.                                                                               |
+| `users`                 | `display_name`     | Sealed, row id the user id                                                                   |                                                                                                                                                                                               |
+| `users`                 | `store_on_server`  | Sealed, row id the user id: `1`, `0`, or `-` while not chosen                                |                                                                                                                                                                                               |
+| `users`                 | `created_at`       | In the clear                                                                                 | A default of the database: the server never reads it.                                                                                                                                         |
+| `users`                 | `work_rev`         | In the clear                                                                                 | The account's revision counter, which every push raises and every pull compares.                                                                                                              |
+| `users`                 | `work_floor`       | In the clear                                                                                 | The highest revision of a purged tombstone, which a pull compares.                                                                                                                            |
+| `users`                 | `work_epoch`       | In the clear                                                                                 | The id of the account's current copy of the work on the server, new each time storage is turned on, which a pull compares with the epoch the device read last (`410 reset` when they differ). |
+| `identities`            | `lookup`           | HMAC-SHA256 under `LOOKUP_KEY` of the provider, a `0x00` byte and the subject                | The server finds the identity by it at sign-in, without keeping the subject in the clear.                                                                                                     |
+| `identities`            | `user_id`          | In the clear                                                                                 | The row belongs to the account.                                                                                                                                                               |
+| `identities`            | `provider`         | Sealed, row id the lookup in hex                                                             |                                                                                                                                                                                               |
+| `identities`            | `subject`          | Sealed, row id the lookup in hex                                                             |                                                                                                                                                                                               |
+| `identities`            | `label`            | Sealed, row id the lookup in hex; may be null                                                |                                                                                                                                                                                               |
+| `identities`            | `created_at`       | In the clear                                                                                 | The account's sign-ins are listed in its order, and `/api/me` gives it with each.                                                                                                             |
+| `sessions`              | `token_hash`       | SHA-256 of the cookie's token; the token is never stored                                     | The server finds the session by it.                                                                                                                                                           |
+| `sessions`              | `user_id`          | In the clear                                                                                 | The row belongs to the account.                                                                                                                                                               |
+| `sessions`              | `created_at`       | In the clear                                                                                 | Written when the session starts; the server does not read it.                                                                                                                                 |
+| `sessions`              | `last_seen_at`     | In the clear                                                                                 | A session used more than a day after this is given 30 more days.                                                                                                                              |
+| `sessions`              | `expires_at`       | In the clear                                                                                 | A session past it is refused and deleted, and a daily pass deletes the rest.                                                                                                                  |
+| `work`                  | `user_id`          | In the clear                                                                                 | The row belongs to the account.                                                                                                                                                               |
+| `work`                  | `kind`             | In the clear                                                                                 | The server matches on it.                                                                                                                                                                     |
+| `work`                  | `key`              | In the clear                                                                                 | The server matches on it.                                                                                                                                                                     |
+| `work`                  | `rev`              | In the clear                                                                                 | A pull sorts and pages by it.                                                                                                                                                                 |
+| `work`                  | `edited_at`        | In the clear                                                                                 | The later edit wins: the server compares it with a pushed record's.                                                                                                                           |
+| `work`                  | `changed_at`       | In the clear                                                                                 | Tombstones are purged 90 days after it.                                                                                                                                                       |
+| `work`                  | `deleted`          | In the clear                                                                                 | A pull from revision 0 leaves tombstones out.                                                                                                                                                 |
+| `work`                  | `body`             | Sealed, associated data `work.<kind>.<key>.<user id>`; null when deleted                     |                                                                                                                                                                                               |
+| `shares`                | `id`               | In the clear                                                                                 | The body's associated data names it.                                                                                                                                                          |
+| `shares`                | `lookup`           | SHA-256 of `cityloom.share.lookup`, a `0x00` byte and the token; the token is never stored   | The server finds the share by it.                                                                                                                                                             |
+| `shares`                | `user_id`          | In the clear                                                                                 | Only the share's creator may delete it, and the account's shares are counted.                                                                                                                 |
+| `shares`                | `created_at`       | In the clear                                                                                 | The shares made in the last day are counted.                                                                                                                                                  |
+| `shares`                | `expires_at`       | In the clear                                                                                 | The share ends then, and its marker is deleted 365 days later.                                                                                                                                |
+| `shares`                | `deleted`          | In the clear                                                                                 | A deleted share's link says so.                                                                                                                                                               |
+| `shares`                | `body`             | Sealed under a key made from the token, associated data `share.body.<id>`; null once dropped | Neither a master key nor a data key opens it.                                                                                                                                                 |
+| `areas`                 | `lat_e4`           | In the clear                                                                                 | With `lon_e4` and `data_date`, the server finds the area by it.                                                                                                                               |
+| `areas`                 | `lon_e4`           | In the clear                                                                                 | As `lat_e4`.                                                                                                                                                                                  |
+| `areas`                 | `data_date`        | In the clear                                                                                 | The date of the data: each date keeps its own area, so newer data replaces none.                                                                                                              |
+| `areas`                 | `osm`              | In the clear, gzipped OSM XML                                                                | A newer importer reads the same data again from it.                                                                                                                                           |
+| `areas`                 | `tile`             | In the clear, gzipped `NetworkTile` JSON                                                     | The streets of the area.                                                                                                                                                                      |
+| `areas`                 | `importer`         | In the clear                                                                                 | The version of the importer that made `tile`: only a newer one's tile replaces it.                                                                                                            |
+| `areas`                 | `created_at`       | In the clear                                                                                 | When the area was first kept; the server does not read it.                                                                                                                                    |
+| `transit_feed_versions` | `id`               | In the clear                                                                                 | The row's own id.                                                                                                                                                                             |
+| `transit_feed_versions` | `feed_id`          | In the clear                                                                                 | The Transitland feed id, which the weekly refresh looks a version up by.                                                                                                                      |
+| `transit_feed_versions` | `transitland_sha1` | In the clear                                                                                 | The `sha1` Transitland gives the version: a version already kept for the feed is not downloaded again.                                                                                        |
+| `transit_feed_versions` | `sha256`           | In the clear                                                                                 | Our own hash of the file as downloaded.                                                                                                                                                       |
+| `transit_feed_versions` | `fetched_at`       | In the clear                                                                                 | When the server fetched the version; a version is purged 24 months after it, except a feed's newest.                                                                                          |
+| `transit_feed_versions` | `source_url`       | In the clear                                                                                 | The agency's address the file came from, never a Transitland download.                                                                                                                        |
+| `transit_feed_versions` | `byte_size`        | In the clear                                                                                 | The size of `body`, so listing needs not read the bytes.                                                                                                                                      |
+| `transit_feed_versions` | `body`             | In the clear, the GTFS zip                                                                   | The file, kept as downloaded.                                                                                                                                                                 |
 
 The `work` table's own comment gives the reason for its clear columns: the server matches and sorts on them, and they
 say nothing about the person by themselves.
@@ -229,6 +251,16 @@ streets it was made from when the data is refreshed. A row is one position in th
 one kept for them stays: after that, only `tile` and `importer` change, and only for a newer importer. No row says who
 asked for it.
 
+## Transit feeds
+
+With a `TRANSITLAND_API_KEY`, the server fetches Quebec's GTFS feeds every Monday at 04:00 (America/Toronto) from a task
+of its own (`src/transit.rs`, `transit::spawn_refresh`, started once the migrations have run; a deploy does not start a
+pass). For each of the feeds of `transit_feeds.json` it makes one call to Transitland's REST API for the latest version,
+and downloads the file from the agency's own address only when that version's `sha1` is not already kept. A feed that
+fails keeps the version before it and is logged, and the others go on. After each pass, the versions fetched more than
+24 months ago are dropped (`src/db/transit.rs`, `purge`), except the newest one of each feed. Without the key, the
+server starts and logs that transit data is off.
+
 ## Share links
 
 A share link carries a token: 32 random bytes in base64url. The server never stores the token and never logs it. A
@@ -256,8 +288,8 @@ while the account's row is locked, over indexes that the markers do not grow.
 
 **Deleting an account** deletes its `users` row (`src/db.rs`, `delete_user`). The foreign keys remove the rest at
 once: every row of `identities`, `sessions`, `work` and `shares` of the account, the markers of its shares included. A
-link to one of its shares then answers `404 not-found`, as a link that never was. The `areas` rows stay: they are no
-account's.
+link to one of its shares then answers `404 not-found`, as a link that never was. The `areas` and `transit_feed_versions` rows
+stay: they are no account's.
 
 **Turning storage off** (`set_storage`, in one transaction) records the choice, deletes every `work` row of the account
 and sets `work_rev` and `work_floor` back to 0. The account, its identities, its sessions and its shares stay. Turning

@@ -140,8 +140,8 @@ impl Config {
 }
 
 /// The Transitland API key (`TRANSITLAND_API_KEY`); unset or blank, transit data is off.
-pub fn transit_key(_get: &dyn Fn(&str) -> Option<String>) -> Option<crate::transit::TransitKey> {
-    todo!()
+pub fn transit_key(get: &dyn Fn(&str) -> Option<String>) -> Option<crate::transit::TransitKey> {
+    get("TRANSITLAND_API_KEY").map(|key| key.trim().to_string()).filter(|key| !key.is_empty()).map(crate::transit::TransitKey::new)
 }
 
 const DEFAULT_PERIOD_SECS: u64 = 6; // 10 a minute

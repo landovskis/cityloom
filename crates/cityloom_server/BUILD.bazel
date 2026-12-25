@@ -10,11 +10,14 @@ load(
 # What `sqlx::migrate!` reads while the library compiles. build.rs only tells Cargo to watch the folder.
 _MIGRATIONS = glob(["migrations/**"])
 
+# The transit feeds the server fetches, which `include_str!` reads while the library compiles.
+_COMPILE_DATA = _MIGRATIONS + ["transit_feeds.json"]
+
 # With the fake sign-in provider, for tests. `jsonwebtoken` is what the feature turns on, which the hub does not list
 # for a build without it.
 cityloom_library(
     name = "lib",
-    compile_data = _MIGRATIONS,
+    compile_data = _COMPILE_DATA,
     crate_features = ["test-provider"],
     crate_name = "cityloom_server",
     hub = "crates",
@@ -28,7 +31,7 @@ cityloom_library(
 # The one that is deployed: no fake provider.
 cityloom_library(
     name = "server",
-    compile_data = _MIGRATIONS,
+    compile_data = _COMPILE_DATA,
     crate_name = "cityloom_server",
     hub = "crates_server",
     deps = [
@@ -98,6 +101,7 @@ cityloom_integration_tests(
         "data_mount",
         "providers",
         "static_files",
+        "transit",
         "unavailable",
     ],
 )
