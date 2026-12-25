@@ -208,6 +208,7 @@ class TestFiles(unittest.TestCase):
             "crates/cityloom_editor/src/guard_sources.rs",
             "crates/cityloom_editor/src/manifest_guard.rs",
             "crates/cityloom_editor/src/shared/contrast.rs",
+            "crates/cityloom_shared/src/shared/contrast.rs",
         ]:
             with self.subTest(path):
                 self.assertTrue(gate.is_guarded(path))
