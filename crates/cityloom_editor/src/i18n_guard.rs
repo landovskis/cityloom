@@ -42,6 +42,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("junction/view/tests.rs", "test-only"),
     ("junction/model/fixtures.rs", "test-only"),
     ("city/model/fixtures.rs", "test-only"),
+    ("restriction/fixtures.rs", "test-only"),
     (
         "shared/atlas.rs",
         "the Atlas's English names and notes are source data; what a person reads goes through `name_key` / `note_key`, and a test holds the English .ftl names and notes equal to them",

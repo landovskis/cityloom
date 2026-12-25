@@ -402,9 +402,9 @@
       "en": "Rules are declared over an area drawn on the map (car-free, bus and bike only, speed limit, no parking or loading), and streets that break them are flagged",
       "fr-CA": "Des règles se déclarent sur une zone tracée sur la carte (sans voitures, autobus et vélos seulement, limite de vitesse, stationnement et chargement interdits), et les rues qui les enfreignent sont signalées",
       "pages": ["map.html", "street.html"],
-      "owner": "crates/cityloom_editor/src/restriction",
+      "owner": "crates/cityloom_restriction/src/restriction",
       "code": [
-        "crates/cityloom_editor/src/restriction/*.rs",
+        "crates/cityloom_restriction/src/restriction/*.rs",
         "crates/cityloom_editor/src/map/vm/areas.rs",
         "crates/cityloom_editor/src/map/view/areas_view.rs"
       ],

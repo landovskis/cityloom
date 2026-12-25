@@ -1,4 +1,4 @@
-# Restriction slice (`src/restriction/`)
+# Restriction slice (`cityloom_restriction/src/restriction/`)
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

@@ -102,7 +102,7 @@ Folder-level `CLAUDE.md` files hold the details of each area and load when you w
 - `cityloom_city/src/city/CLAUDE.md`: City, import and persistence (`cityloom_city/src/city/`)
 - `src/place/CLAUDE.md`: Place slice (`src/place/`)
 - `src/project/CLAUDE.md`: Project slice (`src/project/`): projects, the home page's list, the move of older work
-- `src/restriction/CLAUDE.md`: Restriction slice (`src/restriction/`)
+- `cityloom_restriction/src/restriction/CLAUDE.md`: Restriction slice (`cityloom_restriction/src/restriction/`)
 - `cityloom_sync/src/sync/CLAUDE.md`: Sync slice (`cityloom_sync/src/sync/`)
 - `src/timeline/CLAUDE.md`: Timeline slice (`src/timeline/`): milestones of a project's work and their page
 - `src/archive/CLAUDE.md`: Archive slice (`src/archive/`)

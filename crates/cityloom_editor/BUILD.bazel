@@ -7,6 +7,7 @@ cityloom_library(
     deps = [
         "//crates/cityloom_junction:lib",
         "//crates/cityloom_city:lib",
+        "//crates/cityloom_restriction:lib",
         "//crates/cityloom_model:lib",
         "//crates/cityloom_report:lib",
         "//crates/cityloom_shared:lib",
@@ -25,6 +26,7 @@ cityloom_library(
     deps = [
         "//crates/cityloom_junction:web",
         "//crates/cityloom_city:web",
+        "//crates/cityloom_restriction:web",
         "//crates/cityloom_model:web",
         "//crates/cityloom_report:web",
         "//crates/cityloom_shared:web",
@@ -53,8 +55,10 @@ cityloom_unit_test(
         "//:web_pages",
         "//crates/cityloom_junction:guard_inputs",
         "//crates/cityloom_city:guard_inputs",
+        "//crates/cityloom_restriction:guard_inputs",
         "//crates/cityloom_junction:sources",
         "//crates/cityloom_city:sources",
+        "//crates/cityloom_restriction:sources",
         "//crates/cityloom_model:guard_inputs",
         "//crates/cityloom_report:guard_inputs",
         "//crates/cityloom_report_pdf:guard_inputs",
@@ -78,6 +82,7 @@ cityloom_unit_test(
     replaced = {
         "//crates/cityloom_junction:lib": "//crates/cityloom_junction:testing",
         "//crates/cityloom_city:lib": "//crates/cityloom_city:testing",
+        "//crates/cityloom_restriction:lib": "//crates/cityloom_restriction:testing",
         "//crates/cityloom_shared:lib": "//crates/cityloom_shared:testing",
         "//crates/cityloom_shell:lib": "//crates/cityloom_shell:testing",
         "//crates/cityloom_standards:lib": "//crates/cityloom_standards:testing",

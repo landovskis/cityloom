@@ -13,7 +13,7 @@ pub mod map;
 pub mod place;
 pub mod presentation;
 pub mod project;
-pub mod restriction;
+pub use cityloom_restriction::restriction;
 pub mod share;
 pub mod timeline;
 

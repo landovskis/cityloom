@@ -23,6 +23,7 @@ _EDITOR_CRATES = [
     "cityloom_street",
     "cityloom_junction",
     "cityloom_city",
+    "cityloom_restriction",
 ]
 
 # What a test that reads every editor crate's words takes as data.
@@ -50,6 +51,7 @@ _TESTING_FEATURE = [
     "src/street/model/fixtures.rs",
     "src/junction/model/fixtures.rs",
     "src/city/model/fixtures.rs",
+    "src/restriction/fixtures.rs",
 ]
 
 def _crate(name, crate_name, hub, deps, crate_features):

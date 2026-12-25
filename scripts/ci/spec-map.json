@@ -29,7 +29,7 @@
     { "paths": ["crates/cityloom_editor/src/timeline/**"], "specs": ["@timeline", "@home", "@sync", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/project/vm.rs", "crates/cityloom_editor/src/project/view.rs", "crates/cityloom_editor/src/project/text.rs", "crates/cityloom_editor/src/project/i18n/**"], "specs": ["@home", "@timeline", "@share", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/project/**"], "specs": ["@home", "@cross", "@map", "@street", "@junction", "@sync", "@account", "@archive", "@share"] },
-    { "paths": ["crates/cityloom_editor/src/restriction/**"], "specs": ["@map", "@street"] },
+    { "paths": ["crates/cityloom_restriction/src/restriction/**", "crates/cityloom_restriction/src/lib.rs"], "specs": ["@map", "@street"] },
     { "paths": ["crates/cityloom_editor/src/across/**"], "specs": "none" },
     { "paths": ["crates/cityloom_sync/src/sync/**", "crates/cityloom_sync/src/lib.rs"], "specs": ["@sync", "@account", "@share", "@cross"] },
     { "paths": ["crates/cityloom_editor/src/account/**"], "specs": ["@account", "@cross"] },

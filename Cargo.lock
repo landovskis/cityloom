@@ -656,6 +656,7 @@ dependencies = [
  "cityloom_model",
  "cityloom_report",
  "cityloom_report_pdf",
+ "cityloom_restriction",
  "cityloom_shared",
  "cityloom_shell",
  "cityloom_standards",
@@ -723,6 +724,19 @@ dependencies = [
  "serde_json",
  "ttf-parser",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "cityloom_restriction"
+version = "0.0.0"
+dependencies = [
+ "cityloom_city",
+ "cityloom_model",
+ "cityloom_shared",
+ "cityloom_street",
+ "cityloom_sync",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

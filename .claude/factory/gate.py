@@ -133,6 +133,7 @@ TEST_FILES = (
     "crates/*/src/across/**",  # the tests that need more than one slice's crate
     "crates/*/src/sync/testing.rs",  # the sync tests' fake server
     "crates/*/src/city/model/fixtures.rs",  # the sample city's name
+    "crates/*/src/restriction/fixtures.rs",  # Bendville, the restriction tests' city
     "*/**/tests/**",  # a tests/ folder below the root; the root's tests/e2e/ is named entry by entry
     "tests/e2e/tests/**",
     "tests/e2e/fixtures/**",
