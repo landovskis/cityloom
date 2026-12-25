@@ -14,12 +14,16 @@ Not for the software factory's pull requests: `factory-evidence` and `factory-ac
 Commit, and merge `origin/main` first if it moved: `main` takes only a branch that is up to date.
 
 ```sh
-just test            # needs DATABASE_URL: `just db` prints it
+python3 scripts/ci/ci_changes.py --base origin/main   # which crates: `rust_parts` and `wasm_args`
+just test-host <args>   # once for each `args` of `rust_parts`, when `rust` is true; needs DATABASE_URL: `just db` prints it
+just test-wasm <wasm_args>   # when `wasm` is true
 just format-check
 just test-scripts    # when scripts/, .claude/, website/ or the issue system changed; macOS's own Python 3.9 fails two of them, a current one first on PATH does not
 just docs-build      # when website/ changed (`just setup-docs` once)
 just verify          # the browser tests the change needs, in all three tiers; `--list` says which
 ```
+
+Run only the crates the selector prints, not `just test`: CI runs the rest. It compares commits only. Empty `wasm_args` with `wasm` true means every crate, and `just test-wasm` then takes no argument. When `rust` and `wasm` are false, run neither.
 
 Run `just verify` as it is. Its list comes from the files changed, by CI's own rules, and a test often breaks on a page the change does not name: a button added to the junction's tools broke `editors.spec.ts`. It counts uncommitted files, takes a free port and makes its own database. A branch cut from another one is compared with it: `just verify --base <branch>`. The full list takes minutes, so run it in the background. After a fix, run the failed spec alone (`just e2e tests/<name>.spec.ts`), then `just verify` once more on the final code.
 
@@ -57,7 +61,7 @@ In the pull request's body, from output you have seen, never in advance:
 ## Proof
 
 - `just verify`: ui (every spec), integration, e2e passed at <commit>. <a test that failed, and why>
-- `just test`, `just format-check`: passed.
+- `just test-host <args>`, `just test-wasm <args>`, `just format-check`: passed. <or "no Rust change">
 - Used it: <what was done, on which page, and what was seen>. <screenshot, for a visual change>
 - Not checked: <what, and why>.
 ```
