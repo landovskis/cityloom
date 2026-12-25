@@ -5,7 +5,7 @@ import type { Download, Page } from "@playwright/test";
 // @ts-expect-error pdfjs-dist ships its Node build without declarations for this path
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-import { expect, forgive, live, mapReady, openJunction, openStreet, test } from "./fixtures";
+import { expect, forgive, live, mapReady, openJunction, openStreet, test, installClock } from "./fixtures";
 
 // The design review report: the map page's Share menu writes a PDF in the browser (a cover, a summary, a page per changed
 // place and the sources pages; the `cityloom_report`
@@ -127,7 +127,7 @@ test("a report that cannot be written saves nothing", async ({ page, errors }) =
   await mapReady(page);
   let saved = false;
   page.on("download", () => (saved = true));
-  await page.clock.install();
+  await installClock(page);
   await page.locator("#share-btn").click();
   await page.locator("#report").click();
   await expect(live(page)).toContainText("The report could not be made", { timeout: 5000 });

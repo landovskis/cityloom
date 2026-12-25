@@ -19,6 +19,7 @@ import {
   test,
   tileFrom,
   transform,
+  installClock,
 } from "./fixtures";
 
 const selectFirstPiece = async (page: Page) => {
@@ -875,7 +876,7 @@ test.describe("changing part of a street", () => {
       page.locator("#drawing .iso-top").evaluateAll((els) => els.map((e) => e.getAttribute("points")).join("|"));
     await pickStretch(page, 10, 25);
     await selectFirstPiece(page);
-    await page.clock.install();
+    await installClock(page);
     await page.keyboard.press("-");
     await expect(planBoundaries(page)).toHaveCount(2);
     const edited = await tops();

@@ -11,6 +11,7 @@ import {
   makeStretches,
   streetLength,
   test,
+  installClock,
 } from "./fixtures";
 
 // Keyboard and small-window behaviour that the audit (WCAG 2.2 AA) found wanting.
@@ -167,7 +168,7 @@ test("Alt and the arrows on the plan's point do not leave the page", async ({ pa
   await makeStretches(page, 2);
   await page.locator("#plan-point").focus();
   const url = page.url();
-  await page.clock.install();
+  await installClock(page);
   await page.keyboard.press("Alt+ArrowLeft");
   await page.keyboard.press("Alt+ArrowRight");
   await page.keyboard.press("Alt+ArrowLeft");

@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 
-import { expect, mapReady, test } from "./fixtures";
+import { expect, mapReady, test, installClock } from "./fixtures";
 import { counter, expectMaps, heading, JUNCTION, keep, stage, STREET } from "./present-helpers";
 
 // The present page (CLM-126), where only the built page can show it: the keys a clicker sends, Escape back to the map,
@@ -150,7 +150,7 @@ test("Start leaves the focus on the stage", async ({ page }) => {
 });
 
 test("nothing moves by itself", async ({ page }) => {
-  await page.clock.install();
+  await installClock(page);
   await open(page);
   await page.keyboard.press("PageDown");
   await page.keyboard.press("PageDown");

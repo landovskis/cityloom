@@ -2,7 +2,7 @@
 
 import type { Page } from "@playwright/test";
 
-import { expect, live, test } from "./fixtures";
+import { expect, live, test, installClock } from "./fixtures";
 
 interface Identity {
   id: string;
@@ -159,7 +159,7 @@ test("with nothing chosen only the first storage choice is in the tab order, and
   await expect(serverChoice(page)).toBeChecked();
   expect(sent).toHaveLength(1);
   // Choosing what is chosen already asks the server nothing.
-  await page.clock.install();
+  await installClock(page);
   await page.keyboard.press("Space");
   await page.clock.runFor(250);
   await expect(serverChoice(page)).toBeChecked();

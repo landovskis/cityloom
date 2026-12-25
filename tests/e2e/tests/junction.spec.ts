@@ -15,6 +15,7 @@ import {
   tileFrom,
   transform,
   TURBO_TILE,
+  installClock,
 } from "./fixtures";
 
 import type { Locator, Page } from "@playwright/test";
@@ -249,7 +250,7 @@ test.describe("the junction editor on a junction of the city", () => {
 
     // V does nothing here: the drawing stays the 2.5D and nothing is announced.
     const said = await live(page).innerText();
-    await page.clock.install();
+    await installClock(page);
     await page.keyboard.press("v");
     await page.clock.runFor(250);
     await expect(page.locator("#drawing .iso")).toHaveCount(1);
@@ -1863,7 +1864,7 @@ test("the turbo layouts are a radio group: one tab stop, the arrow keys choose, 
   // (The live region fills 40 ms after a change, so wait for the first choice's words and again before comparing.)
   await expect(live(page)).toContainText("basic turbo");
   const said = await live(page).innerText();
-  await page.clock.install();
+  await installClock(page);
   await page.keyboard.press("Enter");
   await page.clock.runFor(250);
   await expect(basic).toHaveAttribute("aria-checked", "true");
@@ -1967,7 +1968,7 @@ test.describe("the approach of an arm whose street is divided", () => {
     const { junction, street } = await junctionWithStreet(page, "Rue Saint-Viateur Ouest", "Rue Saint-Urbain");
     // The street's second half loses its first piece, so its section differs from the first half's.
     await pickToEnd(page, Math.floor((await streetLength(page)) / 2));
-    await page.clock.install();
+    await installClock(page);
     await changeZone(page);
     await expect(planBoundaries(page)).toHaveCount(1);
     await page.clock.runFor(500); // past the debounced write (250 ms)

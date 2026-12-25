@@ -1,4 +1,4 @@
-import { expect, live, openJunction, openSignalFolds, test } from "./fixtures";
+import { expect, live, openJunction, openSignalFolds, test, installClock } from "./fixtures";
 
 import type { Page } from "@playwright/test";
 
@@ -145,7 +145,7 @@ test.describe("the junction's parts are reached without a pointer, and with one 
     await page.locator("#part-next").click();
     await expect(live(page)).toHaveText(/degrees$/);
     await expect(page.locator("#part-next")).toBeFocused();
-    await page.clock.install();
+    await installClock(page);
     for (const key of [
       "Shift+ArrowRight",
       "Shift+ArrowLeft",
