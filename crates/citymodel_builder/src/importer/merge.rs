@@ -15,7 +15,7 @@ fn dist(a: Point, b: Point) -> f64 {
 }
 
 /// The nearest point of the polyline `line` to `p`.
-fn nearest(line: &[Point], p: Point) -> Point {
+pub(super) fn nearest(line: &[Point], p: Point) -> Point {
     let mut best = (f64::MAX, p);
     for w in line.windows(2) {
         let (a, b) = (w[0], w[1]);
@@ -269,7 +269,7 @@ fn fold_nodes(net: &mut Network, index: &HashMap<NodeId, usize>, moved: Vec<(Nod
             let n = &mut net.junctions[ti];
             n.provenance.extend(g.provenance);
             n.junction |= g.junction;
-            // signals on either node run the junction (osm2streets calls every other OSM node `Signed`, never none)
+            // signals on either node run the junction (every other OSM node has `Signs` here, never none)
             if n.control == crate::importer::Control::None || g.control == crate::importer::Control::Signals {
                 n.control = g.control;
             }
@@ -527,7 +527,7 @@ mod tests {
 
     #[test]
     fn a_junction_is_signalled_when_the_node_merged_into_it_was() {
-        // osm2streets calls every OSM node it does not find signalled `Signed`
+        // every OSM node not found signalled has `Signs` here
         assert_eq!(joined_control(Control::Signs, Control::Signals), Control::Signals);
     }
 

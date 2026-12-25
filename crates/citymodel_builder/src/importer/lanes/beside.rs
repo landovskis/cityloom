@@ -101,6 +101,19 @@ impl Way<'_> {
         Some(Draft { kind: Kind::Buffer(BufferType::Stripes), direction: None, width_m: Some(width_m), share: Some(0.0) })
     }
 
+    /// Whether a bike lane has a buffer that is said to be nothing, which osm2streets takes for a lane for nobody.
+    pub(super) fn has_buffer_of_no_width(&self, side: Side) -> bool {
+        self.of_side("cycleway", side, ":buffer").and_then(metres).is_some_and(|width| width <= 0.0) && self.has_bike_lane(side)
+    }
+
+    pub(super) fn has_bike_lane(&self, side: Side) -> bool {
+        self.cycleway(side).is_some()
+    }
+
+    pub(super) fn has_parking(&self, side: Side) -> bool {
+        self.parking(side).is_some()
+    }
+
     pub(super) fn has_sidewalk(&self, side: Side) -> bool {
         if matches!(self.class(), "footway" | "path") {
             return false;
@@ -127,7 +140,7 @@ impl Way<'_> {
         !(self.is("oneway", "yes") && one_of_two_halves) || self.traffic_on(side) == Direction::Forward
     }
 
-    fn has_shoulder(&self, side: Side) -> bool {
+    pub(super) fn has_shoulder(&self, side: Side) -> bool {
         match self.own_side("shoulder", side, "") {
             Some(own) => own == "yes",
             None => matches!(self.get("shoulder"), Some("both" | "yes")) || self.is("shoulder", side.name()),

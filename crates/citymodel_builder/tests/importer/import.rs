@@ -1,5 +1,7 @@
 use citymodel_builder::importer::{self, Control, RoadType, import};
 
+use crate::common::control_at;
+
 const CROSSING: &[u8] = include_bytes!("crossing.osm");
 
 #[test]
@@ -461,16 +463,11 @@ const MIDDLE: &str = r#"<node id="2" lat="45.5000" lon="-73.6000"/>"#;
 
 const APPROACH_SIGNAL: &str = include_str!("approach_signal.osm");
 
-/// The control of the node that stands for the OSM node `osm`.
-fn control_at(net: &importer::Network, osm: i64) -> Control {
-    net.junctions.iter().find(|n| n.provenance.has_node(osm)).unwrap_or_else(|| panic!("no node for {osm}: {:?}", net.junctions)).control.clone()
-}
-
 #[test]
 fn signals_tagged_on_the_approach_before_a_split_of_the_way_run_the_junction_ahead() {
     let net = import(APPROACH_SIGNAL.as_bytes()).unwrap();
     assert_eq!(control_at(&net, 3), Control::Signals, "the signals face traffic heading east, to node 3");
-    assert_eq!(control_at(&net, 1), Control::Signs, "and not the junction behind them");
+    assert_eq!(control_at(&net, 1), Control::None, "and not the junction behind them");
 }
 
 #[test]
@@ -484,13 +481,13 @@ fn signals_facing_the_node_where_one_street_becomes_another_stay_there() {
     );
     let net = import(osm.as_bytes()).unwrap();
     assert_eq!(control_at(&net, 2), Control::Signals);
-    assert_eq!(control_at(&net, 3), Control::Signs);
+    assert_eq!(control_at(&net, 3), Control::None);
 }
 
 #[test]
 fn signals_tagged_on_the_approach_before_a_cycleway_crossing_run_the_junction_ahead() {
     // Rue Test is one way from node 1 to node 3; a cycleway crosses it at node 15, between the signals and node 3.
-    // The importer keeps cycleways out of osm2streets, so the crossing does not split the road
+    // The importer keeps cycleways out of the graph, so the crossing does not split the road
     let osm = APPROACH_SIGNAL
         .replace(r#"<nd ref="1"/><nd ref="9"/><nd ref="2"/>"#, r#"<nd ref="1"/><nd ref="9"/><nd ref="15"/><nd ref="3"/>"#)
         .replace(
@@ -508,14 +505,14 @@ fn signals_tagged_on_the_approach_before_a_cycleway_crossing_run_the_junction_ah
         );
     let net = import(osm.as_bytes()).unwrap();
     assert_eq!(control_at(&net, 3), Control::Signals, "the signals face traffic heading east, to node 3");
-    assert_eq!(control_at(&net, 1), Control::Signs);
+    assert_eq!(control_at(&net, 1), Control::None);
 }
 
 #[test]
 fn signals_facing_the_other_way_run_the_junction_behind() {
     let net = import(APPROACH_SIGNAL.replace(r#"v="forward""#, r#"v="backward""#).as_bytes()).unwrap();
     assert_eq!(control_at(&net, 1), Control::Signals);
-    assert_eq!(control_at(&net, 3), Control::Signs);
+    assert_eq!(control_at(&net, 3), Control::None);
 }
 
 #[test]
@@ -529,7 +526,7 @@ fn signals_facing_west_on_the_second_way_run_the_junction_past_the_split() {
         .replace(r#"v="forward""#, r#"v="backward""#);
     let net = import(osm.as_bytes()).unwrap();
     assert_eq!(control_at(&net, 1), Control::Signals, "heading west, node 1 is past the split at node 2");
-    assert_eq!(control_at(&net, 3), Control::Signs);
+    assert_eq!(control_at(&net, 3), Control::None);
 }
 
 #[test]
@@ -539,7 +536,7 @@ fn signals_before_a_split_far_from_the_junction_are_not_carried_to_it() {
         .replace(r#"<node id="2" lat="45.5000" lon="-73.5994"/>"#, r#"<node id="2" lat="45.5000" lon="-73.6000"/>"#)
         .replace(r#"lon="-73.5997""#, r#"lon="-73.6003""#);
     let net = import(osm.as_bytes()).unwrap();
-    assert_eq!(control_at(&net, 3), Control::Signs);
+    assert_eq!(control_at(&net, 3), Control::None);
 }
 
 /// `approach_signal.osm` with node 2 at `split_lon` and the second way split again at node 8, at `second_lon`, into
@@ -568,7 +565,7 @@ fn signals_are_carried_through_a_second_split_to_the_junction() {
 
 #[test]
 fn signals_are_not_carried_past_a_second_split_that_other_signals_face() {
-    // node 8 splits the second way, and signals on its first piece (four lanes, so osm2streets keeps both splits)
+    // node 8 splits the second way, and signals on its first piece (four lanes, so the graph keeps both splits)
     // face it: the first signals stop traffic at node 2, the second at node 8, which carries them on to node 3
     let osm = APPROACH_SIGNAL
         .replace(
@@ -591,7 +588,7 @@ fn signals_are_not_carried_past_a_second_split_that_other_signals_face() {
 
 #[test]
 fn signals_are_carried_through_a_second_split_whose_signals_stay_on_it() {
-    // signals face node 8 from both sides (the piece before it has four lanes, so osm2streets keeps the splits): they stay
+    // signals face node 8 from both sides (the piece before it has four lanes, so the graph keeps the splits): they stay
     // there, and the signals facing node 2 go on through node 8 to node 3
     let osm = APPROACH_SIGNAL
         .replace(
@@ -615,7 +612,7 @@ fn signals_are_carried_through_a_second_split_whose_signals_stay_on_it() {
 
 #[test]
 fn signals_are_carried_through_a_second_split_whose_own_signals_face_the_other_way() {
-    // signals on the piece past node 8 face west, to it (that piece has four lanes, so osm2streets keeps node 8):
+    // signals on the piece past node 8 face west, to it (that piece has four lanes, so the graph keeps node 8):
     // they do not stop eastbound traffic, so the signals facing node 2 go on through node 8 to node 3
     let osm = APPROACH_SIGNAL
         .replace(
@@ -635,7 +632,7 @@ fn signals_are_carried_through_a_second_split_whose_own_signals_face_the_other_w
 
 #[test]
 fn signals_facing_each_other_across_a_plain_split_run_neither_junction() {
-    // both ways have the same tags, so osm2streets joins them and drops the split with its signals; the junctions
+    // both ways have the same tags, so the graph joins them and drops the split with its signals; the junctions
     // beyond were never what the signals faced
     let osm = APPROACH_SIGNAL.replace(r#"<nd ref="2"/><nd ref="3"/>"#, r#"<nd ref="2"/><nd ref="19"/><nd ref="3"/>"#).replace(
         r#"<node id="3" "#,
@@ -643,20 +640,20 @@ fn signals_facing_each_other_across_a_plain_split_run_neither_junction() {
  <node id="3" "#,
     );
     let net = import(osm.as_bytes()).unwrap();
-    assert_eq!(control_at(&net, 1), Control::Signs);
-    assert_eq!(control_at(&net, 3), Control::Signs);
+    assert_eq!(control_at(&net, 1), Control::None);
+    assert_eq!(control_at(&net, 3), Control::None);
 }
 
 #[test]
 fn the_distance_to_the_junction_counts_every_piece_past_the_split() {
     // node 2 is 47 m before node 3, in two pieces of 23 m: too far, though neither piece is
     let net = split_twice("-73.5996", "-73.5993");
-    assert_eq!(control_at(&net, 3), Control::Signs);
+    assert_eq!(control_at(&net, 3), Control::None);
 }
 
 #[test]
 fn signals_facing_each_other_across_a_split_stay_on_it() {
-    // the second way has four lanes, so osm2streets keeps the split; signals on it face west, to node 2, as the first
+    // the second way has four lanes, so the graph keeps the split; signals on it face west, to node 2, as the first
     // way's face east to it: they stop traffic both ways at node 2 (a crossing there), not at the junctions beyond
     let osm = APPROACH_SIGNAL
         .replace(
@@ -672,7 +669,7 @@ fn signals_facing_each_other_across_a_split_stay_on_it() {
         );
     let net = import(osm.as_bytes()).unwrap();
     assert_eq!(control_at(&net, 2), Control::Signals);
-    assert_eq!(control_at(&net, 3), Control::Signs);
+    assert_eq!(control_at(&net, 3), Control::None);
 }
 
 #[test]
@@ -689,7 +686,7 @@ fn signals_are_not_carried_past_a_second_split_with_signals_of_its_own() {
  <way id="11"><nd ref="2"/><nd ref="8"/>"#,
             );
         let net = import(osm.as_bytes()).unwrap();
-        assert_eq!(control_at(&net, 3), Control::Signs, "{own}: the signals face node 8");
+        assert_eq!(control_at(&net, 3), Control::None, "{own}: the signals face node 8");
     }
 }
 
@@ -701,7 +698,7 @@ fn signals_facing_a_signalled_crossing_at_the_split_stay_with_the_crossing() {
             &format!(r#"<node id="2" lat="45.5000" lon="-73.5994"><tag k="highway" v="crossing"/>{crossing}</node>"#),
         );
         let net = import(osm.as_bytes()).unwrap();
-        assert_eq!(control_at(&net, 3), Control::Signs, "{crossing}");
+        assert_eq!(control_at(&net, 3), Control::None, "{crossing}");
     }
 }
 

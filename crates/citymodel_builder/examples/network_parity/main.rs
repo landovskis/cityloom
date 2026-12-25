@@ -160,7 +160,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_whose_lanes_cannot_be_read_is_no_pass() {
+    fn a_file_that_cannot_be_read_is_no_pass() {
         let dir = tempfile::tempdir().unwrap();
         let bad = dir.path().join("bad.osm");
         std::fs::write(&bad, "no map").unwrap();

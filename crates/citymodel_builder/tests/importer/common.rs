@@ -1,6 +1,6 @@
 //! Edits kept on real data: every place of an area edited and kept as the store's writes do, then what a city made
 //! from another network of the same place (another area's box, a cut of the whole area) does with those records.
-//! Shared by `real_city.rs` and `clip_agrees.rs`; each uses part of it.
+//! Shared by the importer's tests; each uses part of it.
 #![allow(dead_code)]
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,7 +13,12 @@ use cityloom_editor::city::store::CityStore;
 use cityloom_editor::junction::model::RING_STEP_MM;
 use cityloom_editor::place::area::Area;
 use cityloom_editor::shared::ports::{MemoryStorage, Storage};
-use citymodel_builder::importer::Network;
+use citymodel_builder::importer::{Control, Network};
+
+/// The control of the node that stands for the OSM node `osm`.
+pub fn control_at(net: &Network, osm: i64) -> Control {
+    net.junctions.iter().find(|n| n.provenance.has_node(osm)).unwrap_or_else(|| panic!("no node for {osm}: {:?}", net.junctions)).control.clone()
+}
 
 /// A store of `area` in `storage`, holding `network` as the area's roads, kept as this build's tiles are (a checksum
 /// with the importer's version), so the records written over it are stamped and fresh.
@@ -151,7 +156,7 @@ fn apart_m(a: &[[f64; 2]], b: &[[f64; 2]]) -> f64 {
 }
 
 /// Whether `line` is of the same piece of road as the edited street `took`: of the edited streets made from one
-/// of the same ways, it is the nearest (osm2streets may draw the same piece tens of metres apart in two areas,
+/// of the same ways, it is the nearest (the importer may draw the same piece tens of metres apart in two areas,
 /// where it moves a junction's point, so nearness is measured against the other pieces, not in metres).
 fn same_piece(line: &[[f64; 2]], ways: &BTreeSet<i64>, took: &str, edits: &Edits, placed: &Placed) -> bool {
     let d = |key: &str| apart_m(line, &placed.streets[key]);
@@ -225,7 +230,7 @@ impl Matched<'_> {
         }
         if let Some(took) = city.took_junction(n.uid) {
             // the edit applied is the record's (its mark), and the record was made on this junction: of the same
-            // OpenStreetMap nodes, or of some of them and where it lies (osm2streets may put the same junction's point
+            // OpenStreetMap nodes, or of some of them and where it lies (the importer may put the same junction's point
             // a few metres apart in two areas, where its arms are trimmed otherwise)
             let record = &edits.junctions[took];
             let here = metres(at.lon_lat(n.x_mm, n.y_mm), placed.junctions[took]);

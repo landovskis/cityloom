@@ -27,7 +27,7 @@ Les types se trouvent dans deux caisses :
   `city/scenario.rs`).
 
 Le réseau se tient entre l’importateur et l’éditeur pour que l’éditeur ne dépende pas d’osm2streets : seul
-`citymodel_builder` l’exécute. `city/import.rs` lit chaque route du réseau comme une rue avec
+`citymodel_builder` s’en sert. `city/import.rs` lit chaque route du réseau comme une rue avec
 `cityloom_model::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## Le réseau routier
@@ -118,13 +118,13 @@ erDiagram
   chemins OpenStreetMap dont ils ont été lus. Les corridors ne sont conservés que s’il y en a.
 - `Junction` (`junction.rs`) : une jonction ou une extrémité de rue. `id` est un `NodeId`, son identifiant dans le
   graphe du réseau et non un nœud OpenStreetMap. `junction` est vrai là où trois routes ou plus se rencontrent, par
-  opposition à une rue qui sort des données ou qui se termine. `control` vaut `None`, `Signs`, `Signals` ou `Priority`,
-  qui énumère les routes (`RoadId`) qui ont la priorité.
+  opposition à une rue qui sort des données ou qui se termine. `control` vaut `None`, `Signs` (toutes les rues
+  s’arrêtent), `Signals` ou `Priority`, qui énumère les routes (`RoadId`) sans panneau d’arrêt ni de cédez-le-passage.
 - `Road` (`road.rs`) : une rue entre deux nœuds, faite d’un ou de plusieurs chemins OpenStreetMap. L’importateur laisse
   de côté une route sans nom. `road_type` vaut `Motorway`, `Highway`, `Arterial`, `Collector` ou `Local`, tiré de la
   valeur `highway` d’OSM par `RoadType::from_osm` (`road_type.rs`). `points` est l’axe de la route. `against` nomme,
   par leurs positions dans sa `provenance`, les chemins tracés à contresens de la route (de son extrémité `to` vers son
-  extrémité `from`), dont les étiquettes `:left` et `:right` nomment l’autre côté de la route : osm2streets fait une
+  extrémité `from`), dont les étiquettes `:left` et `:right` nomment l’autre côté de la route : l’importateur fait une
   seule route de chemins qui se rencontrent bout à bout, et la seconde chaussée d’une rue divisée va à contresens de la
   route qu’elles deviennent. Il est vide, et n’est pas écrit, pour la plupart des routes.
 - `Edge` (`graph.rs`) : l’identifiant de la route, un `RoadId` qui n’est pas un chemin OpenStreetMap, et les nœuds
@@ -582,7 +582,7 @@ plan, et un scénario un `id` unique dans son lieu.
 
 Le réseau et le document des modifications ont chacun une version :
 
-- `IMPORTER_VERSION` (13, dans `importer.rs` de `cityloom_model`) est la version de ce que l’importateur fait d’une
+- `IMPORTER_VERSION` (17, dans `importer.rs` de `cityloom_model`) est la version de ce que l’importateur fait d’une
   tuile. Elle est augmentée quand la sortie de l’importateur change pour les mêmes données, pour que les lieux
   conservés à partir d’une tuile soient lus de nouveau. Un lieu est conservé avec la somme de contrôle de sa tuile
   sous la forme `<checksum>+i<N>` (`with_importer`, `importer_of`). Les types du réseau sont conservés tels qu’ils sont
@@ -599,4 +599,7 @@ Le réseau et le document des modifications ont chacun une version :
   fonctionnalité laisse tel quel un document qui la contient. Les versions 4 à `NEWEST` sont lues; un document plus
   récent n’est ni lu ni écrasé.
 - L’`import` d’un enregistrement est l’`IMPORTER_VERSION` du réseau dont vient son lieu. Un enregistrement qui n’en a
-  pas, ou dont l’`import` est inférieur à `STALE_BEFORE_IMPORT` (11), est périmé.
+  pas, ou dont l’`import` est inférieur à `STALE_BEFORE_IMPORT` (11), est périmé. L’enregistrement d’une jonction dont
+  l’`import` est inférieur à 17 (`SIGNS_READ_SINCE`), et qui est l’arrêt toutes directions que recevait d’abord toute
+  jonction sans feux, est lu comme la jonction que donnent maintenant ses panneaux d’arrêt. L’enregistrement d’une
+  jonction ne prend jamais un `import` inférieur à celui qu’il avait.

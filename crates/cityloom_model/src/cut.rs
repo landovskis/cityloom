@@ -101,7 +101,7 @@ impl Network {
         let position: BTreeMap<NodeId, Point> = self.junctions.iter().map(|j| (j.id, j.position)).collect();
         let inside = |p: Point| holds(to, degrees.of_point(p));
         for road in in_order {
-            // osm2streets trims a road back from its junction: where one of the junction and the trimmed end is in the
+            // the importer trims a road back from its junction: where one of the junction and the trimmed end is in the
             // box and the other is not, the way it was made from crosses the edge between them, so the line runs on to
             // the junction's point
             let reach = |end: NodeId, own: Option<&Point>| position.get(&end).copied().filter(|&j| own.is_some_and(|&p| inside(j) != inside(p)));
@@ -732,7 +732,7 @@ mod tests {
 
     #[test]
     fn clip_to_keeps_the_stretch_from_a_junction_in_the_box_to_its_edge_where_the_trimmed_line_lies_outside() {
-        // the junction is a metre inside the north edge; osm2streets trimmed the road back to beyond it
+        // the junction is a metre inside the north edge; the importer trimmed the road back to beyond it
         let mut r = road(1, 1, 2, &[(500.0, 605.0), (500.0, 700.0)]);
         r.zones.push(Zone { from: crate::Coordinate::new(50.0), speed_kmh: Some(40), lanes: vec![lane(LaneKind::Bus)] });
         let mut net = network(vec![r]);
@@ -752,7 +752,7 @@ mod tests {
 
     #[test]
     fn clip_to_cuts_at_the_edge_a_road_whose_trimmed_line_is_inside_and_whose_junction_is_not() {
-        // the junction is a metre beyond the east edge; osm2streets trimmed the road back to inside the box
+        // the junction is a metre beyond the east edge; the importer trimmed the road back to inside the box
         let mut net = network(vec![road(1, 1, 2, &[(595.0, 500.0), (450.0, 500.0)])]);
         net.junctions[0].position = Point::new(601.0, 500.0);
         let (from, to) = (frame(), middle());

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Rue Test runs east from Rue Croisée (node 1) to Rue Croisée Est (node 3), in two ways split at node 2, 31 m
      before node 3, with the same tags. Node 9, on the first way, is signals tagged on the approach, for traffic
-     heading east: osm2streets puts them on the next node it splits the way at, node 2, which is no junction. -->
+     heading east: the importer puts them on the next node it splits the way at, node 2, which is no junction. -->
 <osm version="0.6">
  <bounds minlat="45.4990" minlon="-73.6020" maxlat="45.5010" maxlon="-73.5980"/>
  <node id="1" lat="45.5000" lon="-73.6010"/>

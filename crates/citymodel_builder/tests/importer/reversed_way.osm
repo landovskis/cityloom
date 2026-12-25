@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <osm version="0.6">
-<!-- One street drawn as two ways that meet head on at node 2 (100 runs east, 200 west), so osm2streets reads them as one road; neither has a track of its own. Node 3 sits a little north, so the area has a height. -->
+<!-- One street drawn as two ways that meet head on at node 2 (100 runs east, 200 west), so the importer reads them as one road; neither has a track of its own. Node 3 sits a little north, so the area has a height. -->
 <node id="1" lat="45.5" lon="-73.6000"/>
 <node id="2" lat="45.5" lon="-73.5980"/>
 <node id="3" lat="45.50002" lon="-73.5960"/>

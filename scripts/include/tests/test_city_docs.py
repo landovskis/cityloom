@@ -83,30 +83,35 @@ def paragraph_with(text: str, word: str) -> str:
 
 
 class CityTiles(unittest.TestCase):
-    """postsubmit.yml keeps each city's tiles in a cache of its own and prepares the cities whose cache missed."""
+    """postsubmit.yml keeps each city's tiles as an artifact of its own and prepares the cities that no run kept."""
 
-    def test_each_city_has_its_own_cache_and_is_prepared(self):
+    def test_each_city_is_kept_on_its_own_and_is_prepared(self):
         workflow = read(".github/workflows/postsubmit.yml")
         steps = re.split(r"(?m)^      - ", workflow)
         sources = {}
         for config in sorted((ROOT / "cities").glob("*.toml")):
             city, name = config.stem, f"cities/{config.name}"
             folder = re.search(r'(?m)^tiles = "(.+)"$', config.read_text(encoding="utf-8"))
+            into = f"web/data/{folder.group(1) if folder else 'metro'}"
             with self.subTest(city):
-                caches = [s for s in steps if "actions/cache@" in s and f"'{name}'" in s]
-                self.assertEqual(len(caches), 1, "one cache step hashes its config")
-                step = caches[0]
+                restores = [s for s in steps if "city_data.py" in s and f"'{name}'" in s]
+                self.assertEqual(len(restores), 1, "one step hashes its config")
+                step = restores[0]
                 self.assertTrue(step.startswith(f"id: tiles-{city}\n"), step)
-                self.assertEqual(re.findall(r"web/data/\S+", step), [f"web/data/{folder.group(1) if folder else 'metro'}"])
+                self.assertIn(f"NAME: tiles-{city}-${{{{ hashFiles(", step)
+                self.assertEqual(re.findall(r"web/data/\S+", step), [into])
                 hashed = re.search(r"hashFiles\((.*)\)", step).group(1)
                 self.assertEqual(re.findall(r"cities/[\w.*-]+", hashed), [name], "another city's config remakes no tiles of this one")
                 sources[city] = hashed.replace(name, "")
+                kept = [s for s in steps if f"name: ${{{{ steps.tiles-{city}.outputs.name }}}}" in s]
+                self.assertEqual(len(kept), 1, f"{city} is not kept for the next run")
+                self.assertRegex(kept[0], rf"path: {into}\n")
                 self.says_prepared(steps, city)
-        self.assertEqual(len(set(sources.values())), 1, "the caches hash the same sources")
+        self.assertEqual(len(set(sources.values())), 1, "the names hash the same sources")
 
     def says_prepared(self, steps: list[str], city: str) -> None:
-        missed = f"steps.tiles-{city}.outputs.cache-hit != 'true' && '{city}'"
-        self.assertEqual(len([s for s in steps if missed in s and "just prepare" in s]), 1, f"{city} is not prepared when its cache misses")
+        missed = f"steps.tiles-{city}.outputs.found != 'true' && '{city}'"
+        self.assertEqual(len([s for s in steps if missed in s and "just prepare" in s]), 1, f"{city} is not prepared when no run kept it")
 
 
 class CityDocs(unittest.TestCase):
