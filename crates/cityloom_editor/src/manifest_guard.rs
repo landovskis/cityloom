@@ -40,6 +40,9 @@ const DEPENDS: &[Dependency] = &[
         on: "sync",
         why: "A project's standards profile is a record that syncs: it is marked, and the sync reads it through `records`.",
     },
+    Dependency { of: "street", on: "shell", why: "The street page mounts the shell around itself, and its view-model is the shell's target." },
+    Dependency { of: "street", on: "standards", why: "A street's checks, and the widths its pieces may take, follow the figures of the standards in force." },
+    Dependency { of: "street", on: "sync", why: "The street's view-model reloads a street that a sync has changed." },
 ];
 
 /// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.

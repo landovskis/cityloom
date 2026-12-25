@@ -15,12 +15,12 @@ pub mod presentation;
 pub mod project;
 pub mod restriction;
 pub mod share;
-pub mod street;
 pub mod timeline;
 
 pub use cityloom_shared::shared;
 pub use cityloom_shell::shell;
 pub use cityloom_standards::standards;
+pub use cityloom_street::street;
 pub use cityloom_sync::sync;
 
 use shared::{atlas, json, symbols};
@@ -124,7 +124,7 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     // No street is numbered 0: the page's script gives 0 for an address with no street.
     let found = (edge != 0).then(|| store.open()).and_then(|city| {
         let editor = city.street_editor(edge, store.region())?;
-        let ends = street::vm::home::StreetEnds { ends: city.street_ends(edge), neighbours: city.street_neighbours(edge) };
+        let ends = street::StreetEnds { ends: city.street_ends(edge), neighbours: city.street_neighbours(edge) };
         Some((editor, ends))
     });
     let Some((editor, ends)) = found else {
@@ -136,7 +136,7 @@ fn open_street_with_store(ports: shared::ports::Ports, edge: u32) -> Option<(str
     let shell = shell_ports_over(&root, i18n.clone());
     let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store.clone(), edge);
-    let vm = street::vm::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas));
+    let vm = street::StreetVm::new(ports, i18n, editor, Some(std::rc::Rc::new(binding)), std::rc::Rc::new(areas));
     vm.watch_sync();
     Some((street::Sheet::new(vm, ends, shell::tray::chosen_tab(), shell), store))
 }
@@ -149,16 +149,12 @@ fn compare_street(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I
 }
 
 /// `compare_street`'s view-model, before it is mounted (tests read it on the host).
-fn compare_street_vm(
-    ports: shared::ports::Ports,
-    i18n: std::rc::Rc<shared::i18n::I18n>,
-    edge: u32,
-) -> Option<std::rc::Rc<street::vm::compare::StreetCompareVm>> {
+fn compare_street_vm(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, edge: u32) -> Option<std::rc::Rc<street::StreetCompareVm>> {
     standards::store::activate(ports.storage.clone());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let areas = restriction::on_street::HeldAreas::holding(&ports, &store, edge);
     let binding = city::binding::CityBinding::street(store, edge);
-    street::vm::compare::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), std::rc::Rc::new(areas))
+    street::StreetCompareVm::new(ports, i18n, std::rc::Rc::new(binding), std::rc::Rc::new(areas))
 }
 
 /// Whether the city of the page's project (`project::context`) has junction `node`. Where it has not, the page has

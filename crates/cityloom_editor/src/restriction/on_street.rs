@@ -7,7 +7,7 @@ use crate::restriction::model::{Finding, Restriction};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::ports::Ports;
 use crate::street::model::Street;
-use crate::street::vm::areas::{AreaCheck, StreetAreas};
+use crate::street::{AreaCheck, StreetAreas};
 
 /// The areas whose outline holds one street.
 pub struct HeldAreas(Vec<Restriction>);

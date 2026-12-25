@@ -14,6 +14,7 @@ cityloom_shared = { path = "../cityloom_shared" }
 cityloom_sync = { path = "../cityloom_sync" }
 cityloom_standards = { path = "../cityloom_standards" }
 cityloom_shell = { path = "../cityloom_shell" }
+cityloom_street = { path = "../cityloom_street" }
 cityloom_ui = { path = "../cityloom_ui" }
 design_system_cityloom.workspace = true
 any_spawner = { version = "0.3.0", features = ["wasm-bindgen"] }
@@ -34,6 +35,7 @@ cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
 cityloom_sync = { path = "../cityloom_sync", features = ["testing"] }
 cityloom_standards = { path = "../cityloom_standards", features = ["testing"] }
 cityloom_shell = { path = "../cityloom_shell", features = ["testing"] }
+cityloom_street = { path = "../cityloom_street", features = ["testing"] }
 fluent-syntax.workspace = true
 leptos = { workspace = true, features = ["ssr"] }
 proc-macro2 = { version = "1.0.107", features = ["span-locations"] }

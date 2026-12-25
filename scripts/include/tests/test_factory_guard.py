@@ -38,7 +38,7 @@ class Worktree(unittest.TestCase):
 
     def test_the_implementer_may_not_edit_a_test(self):
         for path in [
-            "crates/cityloom_editor/src/street/view/tests.rs",
+            "crates/cityloom_street/src/street/view/tests.rs",
             "tests/e2e/tests/street.spec.ts",
             "tests/e2e/tiers.json",
             "scripts/ci/spec-map.json",
@@ -56,7 +56,7 @@ class Worktree(unittest.TestCase):
                     self.assertIn("dispute", why)
 
     def test_the_implementer_may_edit_the_code(self):
-        for path in ["crates/cityloom_editor/src/street/model/mod.rs", "crates/cityloom_editor/Cargo.toml", "Cargo.lock"]:
+        for path in ["crates/cityloom_street/src/street/model/mod.rs", "crates/cityloom_editor/Cargo.toml", "Cargo.lock"]:
             with self.subTest(path):
                 self.assertIsNone(self.call("Edit", {"file_path": str(self.root / path)}))
 
@@ -77,7 +77,7 @@ class Worktree(unittest.TestCase):
 
     def test_a_shell_command_that_writes_a_test_is_refused(self):
         for command in [
-            "sed -i '' 's/2/3/' crates/cityloom_editor/src/street/view/tests.rs",
+            "sed -i '' 's/2/3/' crates/cityloom_street/src/street/view/tests.rs",
             "echo x > tests/e2e/tests/street.spec.ts",
             "cat >> tests/e2e/tiers.json <<EOF\nx\nEOF",
             "printf x | tee scripts/ci/spec-map.json",

@@ -6,8 +6,8 @@ use crate::junction::vm::home::JunctionHome;
 use crate::shared::claims::Choice;
 use crate::shared::project_id::wire_key;
 use crate::shared::scenarios::{Action, ScenarioFailure, ScenarioStore};
+use crate::street::StreetHome;
 use crate::street::model::Street;
-use crate::street::vm::home::StreetHome;
 use crate::sync::model::{Id, Kind};
 use cityloom_model::SourceWay;
 
