@@ -153,9 +153,10 @@ pub(crate) mod tests {
         })
     }
 
-    /// Whether the crate name `name` is the kernel's or a slice's: `cityloom_shared`, or `cityloom_<slice in ORDER>`.
+    /// Whether the crate name `name` is the kernel's or a slice's: `cityloom_shared`, or `cityloom_<slice in ORDER>`, a
+    /// `-` read as a `_`, as Rust names the crate.
     fn is_the_editor_s_name(name: &str) -> bool {
-        name.strip_prefix("cityloom_").is_some_and(|slice| slice == "shared" || ORDER.contains(&slice))
+        name.replace('-', "_").strip_prefix("cityloom_").is_some_and(|slice| slice == "shared" || ORDER.contains(&slice))
     }
 
     /// The crates under `dir` that are not marked as the editor's but look it: named as the kernel's or a slice's crate
@@ -308,9 +309,13 @@ pub(crate) mod tests {
                 ("cityloom_report/Cargo.toml", "[package]\nname = \"cityloom_report\"\n"),
                 ("cityloom_streetmodel_builder/Cargo.toml", ""),
                 ("street/Cargo.toml", ""),
+                ("cityloom-junction/Cargo.toml", ""),
+                ("hyphenated/Cargo.toml", "[package]\nname = \"cityloom-timeline\"\n"),
+                ("cityloom-report/Cargo.toml", ""),
             ],
         );
-        assert_eq!(unmarked_editor_crates(&dir), ["cityloom_map", "cityloom_shared", "cityloom_street", "renamed"]);
+        let expected = ["cityloom-junction", "cityloom_map", "cityloom_shared", "cityloom_street", "hyphenated", "renamed"];
+        assert_eq!(unmarked_editor_crates(&dir), expected);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -23,10 +23,10 @@
 //! rules. `EXCEPTIONS` lets a break pass, with the reason; an entry no break matches fails, and so does a blank reason.
 //!
 //! A root's paths are not held, so every crate's `lib.rs` but `cityloom_editor`'s holds only `mod` (its body in another
-//! file) and `use`, and no root has a `pub extern crate .. as`, which would give a crate a name no rule knows.
+//! file) and `use`, and no root has an `extern crate .. as`, which would give a crate a name no rule knows.
 //!
 //! The product's version is `cityloom_editor`'s, so only that crate's `lib.rs` reads `CARGO_PKG_VERSION`: another crate
-//! would get its own.
+//! would get its own. Elsewhere `env!` and `option_env!` take a string literal, so that none reads it unseen.
 //!
 //! The files are read from disk with Rust's own lexer (`proc_macro2`), from each crate's `lib.rs` down the `mod` declarations, so a
 //! path in a macro's body (`view!`, `vec!`) counts and one in a comment or a string does not. Test code is exempt: an
@@ -53,7 +53,7 @@
 //!   Leptos (`prelude::window()`), passes.
 //! - A name of the code's own that begins as a library's does (`leptos_rules`, a field `web_sys`) counts as the library.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::str::FromStr;
 
@@ -797,19 +797,25 @@ fn unknown_folders(src: &Path) -> Vec<String> {
 }
 
 /// Where `sources` read the version of the crate that holds them, other than in the root that hands it on: test code
-/// too, which would expect the wrong one.
+/// too, which would expect the wrong one. A variable named by anything but a string (`concat!`, a macro's `$n`) may be
+/// the version, so it is one.
 fn version_readers(sources: &Sources) -> Vec<String> {
     let mut found = Vec::new();
     for (file, text) in sources.iter().filter(|(file, _)| *file != EDITOR_ROOT) {
         let stream = TokenStream::from_str(text).unwrap_or_else(|e| panic!("{} does not lex: {e}", guard_sources::path(file)));
         let mut lines = Vec::new();
         version_lines(stream, &mut lines);
-        found.extend(lines.into_iter().map(|line| format!("src/{file}:{line}: reads the version of its own crate; only {EDITOR_ROOT} does, and hands it on")));
+        found.extend(
+            lines.into_iter().map(|line| {
+                format!("src/{file}:{line}: reads the version of its own crate, or a variable no string names; only {EDITOR_ROOT} reads the version")
+            }),
+        );
     }
     found
 }
 
-/// Adds to `lines` the line of each `env!` or `option_env!` of a variable of the package's version in `stream`.
+/// Adds to `lines` the line of each `env!` or `option_env!` in `stream` of a variable of the package's version, or of
+/// one not named by a string literal.
 fn version_lines(stream: TokenStream, lines: &mut Vec<usize>) {
     let t: Vec<TokenTree> = stream.into_iter().collect();
     for (i, token) in t.iter().enumerate() {
@@ -819,54 +825,57 @@ fn version_lines(stream: TokenStream, lines: &mut Vec<usize>) {
         let [TokenTree::Ident(name), bang, TokenTree::Group(arguments), ..] = &t[i..] else { continue };
         if (name == "env" || name == "option_env")
             && is_punct(bang, '!')
-            && arguments.stream().into_iter().next().is_some_and(|first| first.to_string().contains("CARGO_PKG_VERSION"))
+            && !arguments.stream().into_iter().next().is_some_and(|first| names_another_variable(&first))
         {
             lines.push(name.span().start().line);
         }
     }
 }
 
+/// Whether `argument` is a string literal that names a variable other than the package's version.
+fn names_another_variable(argument: &TokenTree) -> bool {
+    let TokenTree::Literal(literal) = argument else { return false };
+    let text = literal.to_string();
+    text.starts_with(['"', 'r']) && !text.contains("CARGO_PKG_VERSION")
+}
+
 /// What is wrong with the crates' roots in `sources`. A root's paths are its own business, so every root but the
 /// editor's holds only `mod` and `use`; and no root, the editor's included, gives a crate another name by
-/// `pub extern crate`.
+/// `extern crate .. as`. A line with both faults has the second's message.
 fn root_faults(sources: &Sources) -> Vec<String> {
     let mut found = Vec::new();
     for file in sources.keys().filter(|file| is_root(file)) {
         let stream = TokenStream::from_str(&sources[file]).unwrap_or_else(|e| panic!("{} does not lex: {e}", guard_sources::path(file)));
-        let mut renamed = Vec::new();
-        renamed_crates(stream.clone(), &mut renamed);
-        found.extend(renamed.into_iter().map(|line| format!("src/{file}:{line}: re-exports a crate under another name")));
+        let mut faults = BTreeMap::new();
         if file != EDITOR_ROOT {
-            let lines = other_items(stream);
-            found.extend(lines.into_iter().map(|line| format!("src/{file}:{line}: holds more than `mod` and `use`, which this root may not")));
+            faults.extend(other_items(stream.clone()).into_iter().map(|line| (line, "holds more than `mod` and `use`, which this root may not")));
         }
+        let mut renamed = Vec::new();
+        renamed_crates(stream, &mut renamed);
+        faults.extend(renamed.into_iter().map(|line| (line, "gives a crate another name")));
+        found.extend(faults.into_iter().map(|(line, fault)| format!("src/{file}:{line}: {fault}")));
     }
     found
 }
 
-/// Adds to `lines` the line of each `pub extern crate .. as` in `stream`, whatever the `pub` is restricted to.
+/// Adds to `lines` the line of each `extern crate .. as` in `stream`, public or not.
 fn renamed_crates(stream: TokenStream, lines: &mut Vec<usize>) {
     let t: Vec<TokenTree> = stream.into_iter().collect();
     for (i, token) in t.iter().enumerate() {
         if let TokenTree::Group(group) = token {
             renamed_crates(group.stream(), lines);
         }
-        if !is_word(token, "pub") {
-            continue;
-        }
-        let at = after_visibility(&t, i);
-        if let [external, krate, _, alias, ..] = &t[at..]
+        if let [external, krate, _, alias, ..] = &t[i..]
             && is_word(external, "extern")
             && is_word(krate, "crate")
             && is_word(alias, "as")
         {
-            lines.push(token.span().start().line);
+            lines.push(external.span().start().line);
         }
     }
 }
 
-/// The line of each item of `stream` that is neither a `use` nor a `mod` whose body is another file. A crate renamed by
-/// `pub extern crate` is left to `renamed_crates`.
+/// The line of each item of `stream` that is neither a `use` nor a `mod` whose body is another file.
 fn other_items(stream: TokenStream) -> Vec<usize> {
     let t: Vec<TokenTree> = stream.into_iter().collect();
     let mut lines = Vec::new();
@@ -880,8 +889,7 @@ fn other_items(stream: TokenStream) -> Vec<usize> {
         let at = after_visibility(&t, i);
         let Some(word) = t.get(at) else { break };
         let module = is_word(word, "mod") && t.get(at + 2).is_some_and(|x| is_punct(x, ';'));
-        let renamed = is_word(word, "extern") && t[i..at].iter().any(|x| is_word(x, "pub")) && t.get(at + 3).is_some_and(|x| is_word(x, "as"));
-        if !module && !renamed && !is_word(word, "use") {
+        if !module && !is_word(word, "use") {
             lines.push(word.span().start().line);
         }
         // An item ends at its `;` or, but for a `use`, at its braces, with the `;` some have after them.
@@ -1976,6 +1984,14 @@ mod tests {
     }
 
     #[test]
+    fn a_variable_named_by_anything_but_a_string_is_refused() {
+        let others = "const A: &str = env!(concat!(\"CARGO_PKG_\", \"VERSION\"));\nmacro_rules! read {\n    ($n:expr) => {\n        env!($n)\n    };\n}\nconst B: Option<&str> = option_env!(NAME);\nconst C: &str = env!(r\"CARGO_MANIFEST_DIR\");\nconst D: bool = env != (1);\n";
+        let sources = tree(&[("cityloom_editor/lib.rs", others), ("shell/mod.rs", others)]);
+        let found: Vec<String> = version_readers(&sources).iter().map(|m| m.split_once(": ").unwrap().0.to_string()).collect();
+        assert_eq!(found, ["src/shell/mod.rs:1", "src/shell/mod.rs:4", "src/shell/mod.rs:7"]);
+    }
+
+    #[test]
     fn no_slice_reads_its_own_crate_s_version() {
         let found = version_readers(&guard_sources::sources());
         assert!(found.is_empty(), "{}", located(&found));
@@ -2029,12 +2045,15 @@ mod tests {
     }
 
     #[test]
-    fn no_root_re_exports_a_crate_under_another_name() {
-        let logic = "fn f() {}\nextern crate std as s;\npub extern crate core;\n";
+    fn no_root_gives_a_crate_another_name() {
+        let logic = "fn f() {}\nextern crate std;\npub extern crate core;\n";
         assert_eq!(root_lines(&[("cityloom_editor/lib.rs", logic)]), Vec::<String>::new());
         let renamed = "mod junction;\npub extern crate cityloom_sync as sync;\n#[cfg(test)]\npub(crate) extern crate cityloom_city as city;\n";
         let expected = ["src/cityloom_editor/lib.rs:2", "src/cityloom_editor/lib.rs:4"];
         assert_eq!(root_lines(&[("cityloom_editor/lib.rs", renamed)]), expected);
+        let private = "mod junction;\nextern crate cityloom_sync as sync;\nfn f() {\n    extern crate std as s;\n}\n";
+        let expected = ["src/cityloom_editor/lib.rs:2", "src/cityloom_editor/lib.rs:4"];
+        assert_eq!(root_lines(&[("cityloom_editor/lib.rs", private)]), expected);
         // Only a root's: a slice's `extern crate` is read as a use.
         assert_eq!(root_lines(&[("junction/mod.rs", renamed)]), Vec::<String>::new());
     }
