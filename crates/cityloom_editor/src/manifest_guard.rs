@@ -4,9 +4,9 @@
 //! it depends on none. `cityloom_editor`, the composition root, is over all of them and may depend on any. A
 //! dependency for the tests is held as any other is, except a crate's on itself.
 //!
-//! A `testing` feature opens what a crate keeps private, so only the tests may turn one on: not a dependency of the
-//! crate or of its build, and not a feature of its own other than `testing`. And every editor crate asks for the same
-//! `wasm-bindgen`.
+//! A `testing` feature opens what a crate keeps private, and Leptos's `ssr` puts a server's rendering in what is
+//! shipped, so only the tests may turn either on: not a dependency of the crate or of its build, and not a feature of
+//! its own other than `testing`. And every editor crate asks for the same `wasm-bindgen`.
 //!
 //! The manifests are read with a TOML parser, `[workspace.dependencies]` standing for `workspace = true`. What it cannot
 //! make out is a fault, not a pass.
@@ -28,6 +28,9 @@ struct Dependency {
 
 /// The dependencies between the slices' crates, by slice names: stage 3 adds one with each crate it moves.
 const DEPENDS: &[Dependency] = &[];
+
+/// The features only the tests may turn on: what opens a crate's private parts, and Leptos's server-side rendering.
+const TEST_FEATURES: &[&str] = &["testing", "ssr"];
 
 /// What is wrong with the manifests of `crates`, each by its name under `crates/`, in a workspace whose root manifest is
 /// `workspace`.
@@ -57,8 +60,8 @@ fn faults(workspace: &str, crates: &[(&str, &str)], depends: &[Dependency]) -> V
             found.insert("not named for a slice of ORDER, shared or editor".to_string());
         }
         for Declared { package, features, version, for_tests } in declared(&manifest, &inherited, &mut found) {
-            if !for_tests && features.iter().any(|feature| feature == "testing") {
-                found.insert(format!("turns on the testing feature of {package} outside [dev-dependencies]"));
+            for feature in features.iter().filter(|feature| !for_tests && TEST_FEATURES.contains(&feature.as_str())) {
+                found.insert(format!("turns on the {feature} feature of {package} outside [dev-dependencies]"));
             }
             if package == "wasm-bindgen" {
                 match version {
@@ -87,7 +90,7 @@ fn faults(workspace: &str, crates: &[(&str, &str)], depends: &[Dependency]) -> V
                 found.insert(format!("depends on {package}, which DEPENDS does not list"));
             }
         }
-        own_testing(&manifest, &mut found);
+        own_test_features(&manifest, &mut found);
         faults.extend(found.into_iter().map(|fault| format!("{krate}: {fault}")));
     }
     for (&Dependency { of, on, why }, used) in depends.iter().zip(used) {
@@ -208,8 +211,9 @@ fn dependency(name: &str, value: &Value, inherited: &Table, for_tests: bool) -> 
     Some(out)
 }
 
-/// The features of `manifest` other than `testing` that turn a `testing` feature on, its own or a dependency's.
-fn own_testing(manifest: &Table, found: &mut BTreeSet<String>) {
+/// The features of `manifest` other than `testing` that turn a test feature on: a `testing` one, its own or a
+/// dependency's, or a dependency's `ssr`.
+fn own_test_features(manifest: &Table, found: &mut BTreeSet<String>) {
     let Some(features) = manifest.get("features") else { return };
     let Some(features) = features.as_table() else {
         found.insert("cannot read the table features".to_string());
@@ -220,7 +224,8 @@ fn own_testing(manifest: &Table, found: &mut BTreeSet<String>) {
             found.insert(format!("cannot read the feature {feature}"));
             continue;
         };
-        for item in items.into_iter().filter(|item| feature != "testing" && item.rsplit('/').next() == Some("testing")) {
+        let opens = |item: &&str| *item == "testing" || item.rsplit_once('/').is_some_and(|(_, of)| TEST_FEATURES.contains(&of));
+        for item in items.into_iter().filter(|item| feature != "testing" && opens(item)) {
             found.insert(format!("the feature {feature} turns on {item}"));
         }
     }
@@ -374,6 +379,31 @@ cityloom_street = { path = "crates/cityloom_street", features = ["testing"] }
             "[target.'cfg(unix)'.dev-dependencies]\ncityloom_shared = { features = [\"testing\"] }\n",
             "[features]\ntesting = [\"cityloom_shared/testing\"]\ndefault = [\"web\"]\nweb = []\n",
         ] {
+            assert_eq!(of("sync", rest, &[]), Vec::<String>::new(), "{rest}");
+        }
+    }
+
+    #[test]
+    fn server_side_rendering_is_for_the_tests_alone() {
+        let fault = "cityloom_sync: turns on the ssr feature of leptos outside [dev-dependencies]";
+        for rest in [
+            "[dependencies]\nleptos = { version = \"1\", features = [\"csr\", \"ssr\"] }\n",
+            "[dependencies.leptos]\nfeatures = [\"ssr\"]\n",
+            "[dependencies]\nother = { package = \"leptos\", features = [\"ssr\"] }\n",
+            "[build-dependencies]\nleptos = { features = [\"ssr\"] }\n",
+            "[target.'cfg(unix)'.dependencies]\nleptos = { features = [\"ssr\"] }\n",
+        ] {
+            assert_eq!(of("sync", rest, &[]), [fault], "{rest}");
+        }
+        let workspace = "[workspace.dependencies]\nleptos = { version = \"1\", features = [\"ssr\"] }\n";
+        let inherits = manifest("cityloom_sync", "[dependencies]\nleptos.workspace = true\n");
+        assert_eq!(faults(workspace, &[("cityloom_sync", &inherits)], &[]), [fault]);
+        for (rest, feature, item) in
+            [("[features]\ndefault = [\"leptos/ssr\"]\n", "default", "leptos/ssr"), ("[features]\nextra = [\"leptos?/ssr\"]\n", "extra", "leptos?/ssr")]
+        {
+            assert_eq!(of("sync", rest, &[]), [format!("cityloom_sync: the feature {feature} turns on {item}")], "{rest}");
+        }
+        for rest in ["[dev-dependencies]\nleptos = { features = [\"ssr\"] }\n", "[features]\ntesting = [\"leptos/ssr\"]\n"] {
             assert_eq!(of("sync", rest, &[]), Vec::<String>::new(), "{rest}");
         }
     }
