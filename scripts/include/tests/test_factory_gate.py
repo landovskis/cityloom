@@ -212,6 +212,31 @@ class TestFiles(unittest.TestCase):
                 self.assertTrue(gate.is_guarded(path))
 
 
+class SecondEditorCrate(unittest.TestCase):
+    """A second editor crate's files are guarded, and the tests flow held to them, as the first crate's are."""
+
+    FOLDERS = ("crates/cityloom_editor", "crates/group/cityloom_records")
+    CONTRAST, STORE, SYNC = (
+        f"crates/group/cityloom_records/src/{name}" for name in ("shared/contrast.rs", "city/store.rs", "sync/model.rs")
+    )
+
+    def test_its_guards_are_guarded_and_its_code_is_not(self):
+        with mock.patch.object(gate, "GUARDED", gate.guarded(self.FOLDERS)):
+            self.assertEqual([gate.is_guarded(p) for p in (self.CONTRAST, self.STORE, self.SYNC)], [True, False, False])
+            for name in ("guard_sources.rs", "manifest_guard.rs", "i18n_guard.rs"):
+                self.assertTrue(gate.is_guarded(f"crates/group/cityloom_records/src/{name}"))
+
+    def test_the_tests_flow_may_change_its_contrast_measures_alone(self):
+        repo = mock.Mock()
+        repo._show.side_effect = lambda rev, path: f"pub fn {rev}() {{}}\n"
+        with mock.patch.object(gate, "GUARDED", gate.guarded(self.FOLDERS)), mock.patch.object(
+            gate, "TESTS_FLOW_FILES", gate.tests_flow_files(self.FOLDERS)
+        ):
+            found = gate.Gate._only_tests(repo, "base", "head", [self.CONTRAST, self.STORE, self.SYNC])
+        product = "product code changed, and only test code (#[cfg(test)]) may"
+        self.assertEqual(found, [f"{self.STORE}: {product}", f"{self.SYNC}: {product}"])
+
+
 class CfgTestBlocks(unittest.TestCase):
     def test_a_test_module_is_one_block_to_its_closing_brace(self):
         src = 'fn a() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn b() { assert_eq!(1, 1); }\n}\n\nfn c() {}\n'
@@ -2131,6 +2156,104 @@ class ResolvedGate(unittest.TestCase):
             {MODEL: "#[cfg(test)]\nmod fixtures;\nmod other;\npub fn model() {}\n", SHARED: "pub fn check_model(_n: u8) {}\n"},
         )
         self.assert_problem(found, self.differs(SHARED))
+
+    # ---- test code built for the testing feature too ----------------------------------------------------------------
+
+    TESTING = '#[cfg(any(test, feature = "testing"))]\n'
+    SPELLINGS = (
+        TESTING,
+        '#[cfg(any(feature = "testing", test))]\n',
+        '#[cfg( any (\n    test ,\n    feature="testing",\n) )]\n',
+    )
+    NOT_TEST_CODE = (
+        '#[cfg(any(test, feature = "other"))]\n',
+        '#[cfg(not(any(test, feature = "testing")))]\n',
+        '#[cfg(any(test, feature = "testing", unix))]\n',
+        '#[cfg(any(feature = "testing"))]\n',
+    )
+
+    @staticmethod
+    def sample(attribute: str = "", size: int = 3, name: str = "a") -> str:
+        return (
+            f"pub fn model() {{}}\n\n{attribute}pub fn sample() -> (u8, &'static str) {{\n"
+            f'    let size = {size};\n    (size, "{name}")\n}}\n'
+        )
+
+    def resolution_of_sample(self, attribute: str, resolved: str) -> list[str]:
+        """Neither side touches the helper under `attribute`; the resolution writes `resolved` for it."""
+        self.old_base = self.side(self.old_base, {STREET: self.sample(attribute)}, "a helper")
+        return self.problems({"web/app.css": "b {}\n"}, {"web/other.css": "c {}\n"}, {STREET: resolved, "web/app.css": "b {}\n"})
+
+    def resolution_of_fixtures(self, attribute: str) -> list[str]:
+        """Neither side touches the file its parent declares under `attribute`; the resolution changes it."""
+        parent = f"{attribute}mod fixtures;\npub fn model() {{}}\n"
+        self.old_base = self.side(self.old_base, {MODEL: parent, SHARED: self.sample()}, "a fixtures file")
+        return self.problems(
+            {"web/app.css": "b {}\n"}, {"web/other.css": "c {}\n"}, {SHARED: self.sample(size=0), "web/app.css": "b {}\n"}
+        )
+
+    def test_a_changed_helper_built_for_the_testing_feature_fails(self):
+        start = self.old_base
+        for attribute in self.SPELLINGS:
+            with self.subTest(attribute):
+                self.old_base = start
+                found = self.resolution_of_sample(attribute, self.sample(attribute, size=0))
+                self.assertEqual(found, [self.differs(STREET)])
+
+    def test_a_changed_file_declared_for_the_testing_feature_fails(self):
+        start = self.old_base
+        for attribute in self.SPELLINGS:
+            with self.subTest(attribute):
+                self.old_base = start
+                self.assertEqual(self.resolution_of_fixtures(attribute), [self.differs(SHARED)])
+
+    def test_a_faithful_resolution_of_a_helper_built_for_the_testing_feature_passes(self):
+        start = self.old_base
+        for before, mine, theirs in (
+            (self.TESTING, self.TESTING, self.TESTING),
+            ("#[cfg(test)]\n", "#[cfg(test)]\n", self.TESTING),  # an older branch rebased over the attribute's change
+            ("#[cfg(test)]\n", self.TESTING, "#[cfg(test)]\n"),
+        ):
+            with self.subTest(mine=mine, theirs=theirs):
+                self.old_base = self.side(start, {STREET: self.sample(before)}, "a helper")
+                merged = mine if mine != before else theirs
+                branch, main = self.sample(mine, size=4), self.sample(theirs, name="b")
+                both = self.sample(merged, size=4, name="b")
+                self.assertEqual(self.problems({STREET: branch}, {STREET: main}, {STREET: both}), [])
+                for weakened in (self.sample(merged, size=0, name="b"), self.sample(merged, name="b")):
+                    self.assertEqual(self.problems({STREET: branch}, {STREET: main}, {STREET: weakened}), [self.differs(STREET)])
+
+    def test_a_faithful_resolution_of_a_file_declared_for_the_testing_feature_passes(self):
+        def parent(attribute: str) -> str:
+            return f"{attribute}mod fixtures;\npub fn model() {{}}\n"
+
+        before = "#[cfg(test)]\n"
+        self.old_base = self.side(self.old_base, {MODEL: parent(before), SHARED: self.sample()}, "a fixtures file")
+        branch = {SHARED: self.sample(size=4)}
+        main = {MODEL: parent(self.TESTING), SHARED: self.sample(name="b")}
+        both = {MODEL: parent(self.TESTING), SHARED: self.sample(size=4, name="b")}
+        self.assertEqual(self.problems(branch, main, both), [])
+        weakened = dict(both, **{SHARED: self.sample(name="b")})
+        self.assertEqual(self.problems(branch, main, weakened), [self.differs(SHARED)])
+
+    def test_other_conditions_naming_test_or_testing_are_product_code(self):
+        start = self.old_base
+        for attribute in self.NOT_TEST_CODE:
+            with self.subTest(attribute):
+                self.old_base = start
+                self.assertEqual(self.resolution_of_sample(attribute, self.sample(attribute, size=0)), [])
+                self.old_base = start
+                self.assertEqual(self.resolution_of_fixtures(attribute), [])
+
+    def test_the_tests_flow_still_takes_the_testing_feature_for_product_code(self):
+        parent = f"{self.TESTING}mod fixtures;\n"
+        before = self.side(self.old_base, {MODEL: parent, SHARED: self.sample(), STREET: self.sample(self.TESTING)}, "helpers")
+        after = self.side(before, {SHARED: self.sample(size=0), STREET: self.sample(self.TESTING, size=0)}, "changed")
+        flow = gate.Gate(self.repo)
+        self.assertFalse(flow._declared_for_tests(after, SHARED))
+        self.assertIn("pub fn sample", gate.without_test_code(self.sample(self.TESTING)))
+        product = "product code changed, and only test code (#[cfg(test)]) may"
+        self.assertEqual(flow._only_tests(before, after, [SHARED, STREET]), [f"{SHARED}: {product}", f"{STREET}: {product}"])
 
     def test_a_guarded_file_only_main_changed_must_equal_mains(self):
         found = self.problems(

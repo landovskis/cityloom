@@ -2,7 +2,8 @@
 
 Three tables of the documentation site list what the code has, in English and in fr-CA, and each must name all of it:
 
-- the overview's slice table (`architecture/index.md`) names every folder of `crates/cityloom_editor/src/`;
+- the overview's slice table (`architecture/index.md`) names every folder of the `src/` of each editor crate
+  (`editor_crates` of `scripts/ci/ci_changes.py`);
 - the browser data page's key table (`architecture/data-model-projects.md`) names every `cityloom-*` key the editor
   reads or writes, outside its tests;
 - the database page's column table (`architecture/data-model-server.md`) names every table a server migration makes.
@@ -14,11 +15,15 @@ root of a tree, so the tests below run it on the repository and on small fixture
 from __future__ import annotations
 
 import re
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "ci"))
+
+from ci_changes import EDITOR_FOLDERS  # noqa: E402
 
 EDITOR_SRC = Path("crates/cityloom_editor/src")
 MIGRATIONS = Path("crates/cityloom_server/migrations")
@@ -94,9 +99,19 @@ def problems(root: Path, page: str, headers: set[str], wanted: set[str], what: s
     return found
 
 
-def missing_slices(root: Path) -> list[str]:
-    """Each folder of the editor's src/ that a language's slice table does not name."""
-    slices = {entry.name + "/" for entry in (root / EDITOR_SRC).iterdir() if entry.is_dir()}
+def crate_sources(root: Path, editors: tuple[str, ...]) -> list[Path]:
+    """The `src/` of each of the crates in the folders `editors`; one that is not there is an error, not a crate with
+    nothing to name."""
+    folders = [root / editor / "src" for editor in editors]
+    for folder in folders:
+        if not folder.is_dir():
+            raise FileNotFoundError(folder)
+    return folders
+
+
+def missing_slices(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> list[str]:
+    """Each folder of an editor crate's src/ that a language's slice table does not name."""
+    slices = {entry.name + "/" for src in crate_sources(root, editors) for entry in src.iterdir() if entry.is_dir()}
     return problems(root, SLICE_PAGE, SLICE_HEADERS, slices, "slice", first_column=True,
                     normalise=lambda span: span.rstrip("/") + "/")
 
@@ -163,20 +178,20 @@ def test_only_files(src: Path) -> set[Path]:
     return files
 
 
-def key_literals(root: Path) -> set[str]:
+def key_literals(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> set[str]:
     """Every `cityloom-*` literal of the editor's non-test code, keys or not."""
-    src = root / EDITOR_SRC
-    skipped = test_only_files(src)
     literals: set[str] = set()
-    for path in src.rglob("*.rs"):
-        if path not in skipped:
-            literals.update(KEY_LITERAL.findall(without_tests(path.read_text(encoding="utf-8"))))
+    for src in crate_sources(root, editors):
+        skipped = test_only_files(src)
+        for path in src.rglob("*.rs"):
+            if path not in skipped:
+                literals.update(KEY_LITERAL.findall(without_tests(path.read_text(encoding="utf-8"))))
     return literals
 
 
-def missing_keys(root: Path) -> list[str]:
+def missing_keys(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> list[str]:
     """Each `cityloom-*` key of the editor's non-test code that a language's key table does not name."""
-    keys = key_literals(root) - set(NOT_KEYS)
+    keys = key_literals(root, editors) - set(NOT_KEYS)
     return problems(root, KEY_PAGE, KEY_HEADERS, keys, "key", first_column=False,
                     normalise=lambda span: span.split(":", 1)[0])
 
@@ -249,6 +264,47 @@ class FixtureCase(unittest.TestCase):
 
     def tearDown(self) -> None:
         self._dir.cleanup()
+
+
+class SeveralCrates(FixtureCase):
+    """A slice or a key of any editor crate is wanted in the pages."""
+
+    TWO = ("crates/cityloom_editor", "crates/group/cityloom_records")
+
+    def records(self, path: str, text: str) -> None:
+        write(self.root, Path("crates/group/cityloom_records/src") / path, text)
+
+    def test_a_slice_split_between_crates_is_listed_once(self) -> None:
+        tree(self.root)
+        self.records("lib.rs", "")
+        self.records("city/store.rs", "")
+        self.assertEqual(missing_slices(self.root, self.TWO), [])
+
+    def test_a_slice_of_the_second_crate_is_named(self) -> None:
+        tree(self.root)
+        self.records("sync/model.rs", "")
+        found = missing_slices(self.root, self.TWO)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("`sync/`", found[0])
+
+    def test_a_key_of_a_store_in_the_second_crate_is_named(self) -> None:
+        tree(self.root)
+        self.records("sync/store.rs", 'pub const KEY: &str = "cityloom-sync";\n')
+        found = missing_keys(self.root, self.TWO)
+        self.assertEqual(len(found), 2, found)
+        self.assertIn("`cityloom-sync`", found[0])
+
+    def test_a_key_only_the_second_crates_tests_hold_is_not_wanted(self) -> None:
+        tree(self.root)
+        self.records("lib.rs", "#[cfg(test)]\nmod fixtures;\n")
+        self.records("fixtures.rs", 'pub const KEY: &str = "cityloom-fixture";\n')
+        self.assertEqual(missing_keys(self.root, self.TWO), [])
+
+    def test_an_editor_crate_that_is_not_there_is_not_passed_over(self) -> None:
+        tree(self.root)
+        for check in (missing_slices, missing_keys):
+            with self.subTest(check.__name__), self.assertRaises(FileNotFoundError):
+                check(self.root, ("crates/cityloom_editor", "crates/cityloom_gone"))
 
 
 class SliceTable(FixtureCase):

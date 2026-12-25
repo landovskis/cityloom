@@ -56,6 +56,108 @@ def pick(*files: str) -> ci_changes.Selection:
     return ci_changes.select(MAP, SPECS, list(files), tiers=TIERS)
 
 
+TWO_EDITORS = ("cityloom_editor", "cityloom_records")
+MARKED = "[package.metadata.cityloom]\neditor = true\n"
+
+
+def manifests(root: Path, crates: dict) -> Path:
+    """A crates/ tree with a Cargo.toml of the given text at each path under it."""
+    for path, text in crates.items():
+        (root / "crates" / path).mkdir(parents=True)
+        (root / "crates" / path / "Cargo.toml").write_text(text, encoding="utf-8")
+    return root
+
+
+def without_rule(root: Path, folders: tuple) -> list:
+    """What of the editor crates' src/ no rule of the spec map names: each folder by its mod.rs, each file."""
+    found = []
+    for folder in folders:
+        for entry in sorted((root / folder / "src").iterdir()):
+            path = entry.relative_to(root).as_posix() + ("/mod.rs" if entry.is_dir() else "")
+            if not ci_changes.matched(MAP, path):
+                found.append(path)
+    return found
+
+
+def missing_sonar_sources(properties: str, folders: tuple) -> list:
+    """The editor crates' src/ folders that `sonar.sources` does not name."""
+    (line,) = re.findall(r"(?m)^sonar\.sources=(.*)$", properties)
+    named = {entry.strip() for entry in line.split(",")}
+    return [f"{folder}/src" for folder in folders if f"{folder}/src" not in named]
+
+
+class EditorCrates(unittest.TestCase):
+    """The editor's crates are those whose manifest marks them, however deep in crates/."""
+
+    def test_they_are_read_from_the_manifests_at_any_depth_and_sorted(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = manifests(Path(d), {"cityloom_records": MARKED, "a/group/cityloom_editor": MARKED, "cityloom_model": "[package]\n"})
+            self.assertEqual(ci_changes.editor_crates(root), ["cityloom_editor", "cityloom_records"])
+            self.assertEqual(
+                ci_changes.editor_crate_folders(root),
+                {"cityloom_editor": "crates/a/group/cityloom_editor", "cityloom_records": "crates/cityloom_records"},
+            )
+
+    def test_a_manifest_marks_its_crate_only_in_its_own_table(self):
+        self.assertTrue(ci_changes.marks_an_editor_crate('[package]\nname = "a"\n\n' + MARKED + "\n[dependencies]\n"))
+        self.assertTrue(ci_changes.marks_an_editor_crate("  [package.metadata.cityloom]\n# why\n  editor=true\n"))
+        for manifest in (
+            "",
+            "[package.metadata.cityloom]\neditor = false\n",
+            "[package.metadata.cityloom]\n[features]\neditor = true\n",
+            "editor = true\n",
+        ):
+            with self.subTest(manifest):
+                self.assertFalse(ci_changes.marks_an_editor_crate(manifest))
+
+    def test_the_editor_is_among_them(self):
+        self.assertIn("cityloom_editor", ci_changes.editor_crates(ROOT))
+
+    def test_the_editor_part_is_every_editor_crate_and_the_others_leave_each_out(self):
+        s = ci_changes.Selection(editors=TWO_EDITORS, tiers=TIERS)
+        self.assertEqual(
+            s.rust_parts,
+            [
+                {"name": "editor", "args": "-p cityloom_editor -p cityloom_records"},
+                {"name": "others", "args": "--workspace --exclude cityloom_editor --exclude cityloom_records"},
+            ],
+        )
+        s = ci_changes.Selection(editors=TWO_EDITORS, crates=["cityloom_model", "cityloom_records"], tiers=TIERS)
+        self.assertEqual(
+            s.rust_parts, [{"name": "editor", "args": "-p cityloom_records"}, {"name": "others", "args": "-p cityloom_model"}]
+        )
+
+    def test_a_message_file_of_an_editor_crate_selects_every_editor_crate(self):
+        # The tests of every editor crate read all the words from disk, whichever crate holds them.
+        dependents = {"cityloom_editor": set(), "cityloom_records": set(), "cityloom_server": set()}
+        for f in ("crates/cityloom_editor/src/street/i18n/en.ftl", "crates/cityloom_records/src/shared/i18n/fr.ftl"):
+            with self.subTest(f):
+                self.assertEqual(ci_changes.rust_crates(MAP, [f], dependents, TWO_EDITORS), list(TWO_EDITORS))
+        for f, crate in (("crates/cityloom_records/src/shared/units.rs", "cityloom_records"), ("crates/cityloom_server/i18n/en.ftl", "cityloom_server")):
+            with self.subTest(f):
+                self.assertEqual(ci_changes.rust_crates(MAP, [f], dependents, TWO_EDITORS), [crate])
+
+    def test_a_second_editor_crates_files_are_served_as_the_firsts_are(self):
+        carved = ci_changes.carved_out(("crates/cityloom_editor", "crates/cityloom_records"))
+        with mock.patch.object(ci_changes, "CARVED_OUT", carved):
+            for name in ("shared/contrast.rs", "city/store.rs", "sync/model.rs"):
+                with self.subTest(name):
+                    self.assertTrue(ci_changes.served("crates/cityloom_records/src/" + name))
+            for name in ("guard_sources.rs", "manifest_guard.rs", "ui_guard.rs"):
+                with self.subTest(name):
+                    self.assertFalse(ci_changes.served("crates/cityloom_records/src/" + name))
+
+    def test_sonar_analyses_every_editor_crate(self):
+        # sonar.sources names its folders one by one: a new editor crate needs its line.
+        properties = (ROOT / "sonar-project.properties").read_text(encoding="utf-8")
+        self.assertEqual(missing_sonar_sources(properties, ci_changes.EDITOR_FOLDERS), [])
+
+    def test_an_editor_crate_sonar_does_not_name_is_found(self):
+        folders = ("crates/cityloom_editor", "crates/cityloom_records")
+        properties = "sonar.sources=crates/cityloom_editor/src,web\nsonar.tests=crates/cityloom_records/src\n"
+        self.assertEqual(missing_sonar_sources(properties, folders), ["crates/cityloom_records/src"])
+
+
 class Selection(unittest.TestCase):
     def test_a_coordinator_change_runs_no_product_test(self):
         # Treadle is a Cargo workspace of its own, which no CI job builds: its tests are run by hand.
@@ -526,10 +628,17 @@ class Coverage(unittest.TestCase):
         self.assertGreater(checked, 0)
 
     def test_every_source_folder_has_a_rule(self):
-        for entry in sorted((ROOT / "crates/cityloom_editor" / "src").iterdir()):
-            path = f"crates/cityloom_editor/src/{entry.name}/mod.rs" if entry.is_dir() else f"crates/cityloom_editor/src/{entry.name}"
-            with self.subTest(path):
-                self.assertTrue(ci_changes.matched(MAP, path), f"no rule in scripts/ci/spec-map.json names {path}")
+        self.assertEqual(without_rule(ROOT, ci_changes.EDITOR_FOLDERS), [], "no rule in scripts/ci/spec-map.json names these")
+
+    def test_a_folder_of_any_editor_crate_needs_a_rule(self):
+        folders = ("crates/cityloom_editor", "crates/cityloom_records")
+        with tempfile.TemporaryDirectory() as d:
+            for path in ("crates/cityloom_editor/src/street/mod.rs", "crates/cityloom_records/src/bikeshare/mod.rs"):
+                (Path(d) / path).parent.mkdir(parents=True)
+                (Path(d) / path).write_text("", encoding="utf-8")
+            self.assertEqual(without_rule(Path(d), folders), ["crates/cityloom_records/src/bikeshare/mod.rs"])
+            with self.assertRaises(FileNotFoundError):
+                without_rule(Path(d), ("crates/cityloom_editor", "crates/cityloom_gone"))
 
     def test_every_crate_has_a_rule(self):
         for entry in sorted((ROOT / "crates").iterdir()):

@@ -6,7 +6,8 @@ the pages it lives on, the slice or crate that owns it, the paths of its code (g
 cover it. The checks below hold the file against the repository, and are tried against fixture trees that break it.
 
 Every slice of the editor, every other crate, every page of `web/` and every spec of `tests/e2e/tiers.json` belongs to at
-least one feature: a slice or a crate when a feature names it as its owner or one of its globs lies inside it.
+least one feature: a slice or a crate when a feature names it as its owner or one of its globs lies inside it. A slice
+split between the crates of the editor is one slice, reached through any of its folders.
 
 A Rust test is mapped to a feature when a glob of its `code` matches the test's file. The share of the Rust tests that
 are not stays at or below the list's limit, which a change may lower and never raise. Only the Rust tests are counted:
@@ -20,11 +21,15 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "ci"))
+
+from ci_changes import EDITOR_FOLDERS  # noqa: E402
 
 FEATURES = Path("scripts/ci/features.json")
 EDITOR_SRC = Path("crates/cityloom_editor/src")
@@ -87,7 +92,18 @@ def git(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True, check=False)
 
 
-def problems(root: Path) -> list[str]:
+def editor_slices(root: Path, editors: tuple[str, ...]) -> dict[str, set[str]]:
+    """Each slice of the editor, by its name, with its folder in every crate of `editors` (folders from `root`) that has
+    it. A crate with no `src/` is an error."""
+    slices: dict[str, set[str]] = {}
+    for crate in editors:
+        for entry in (root / crate / "src").iterdir():
+            if entry.is_dir():
+                slices.setdefault(entry.name, set()).add(entry.relative_to(root).as_posix())
+    return slices
+
+
+def problems(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> list[str]:
     """Everything wrong with the feature list of the tree at `root`, one line each; empty when it is whole."""
     try:
         listed = json.loads((root / FEATURES).read_text(encoding="utf-8"))
@@ -95,7 +111,8 @@ def problems(root: Path) -> list[str]:
     except (OSError, ValueError, KeyError, TypeError) as error:
         return [f"{FEATURES}: cannot be read as {{\"features\": [...]}} ({error})"]
 
-    slices = {entry.relative_to(root).as_posix() for entry in (root / EDITOR_SRC).iterdir() if entry.is_dir()}
+    slices = editor_slices(root, editors)
+    folders = set().union(*slices.values())
     crates = {crate.relative_to(root).as_posix() for entry in (root / CRATES).iterdir() if entry.is_dir()
               for crate in crates_in(entry) if crate.name != "cityloom_editor"}
     pages = {entry.name for entry in (root / WEB).glob("*.html")}
@@ -129,10 +146,10 @@ def problems(root: Path) -> list[str]:
 
         owner = entry.get("owner")
         if "owner" in entry:
-            if owner in slices or owner in crates:
+            if owner in folders or owner in crates:
                 reached.add(owner)
             else:
-                found.append(f"{where}: the owner {owner!r} is neither a slice of {EDITOR_SRC} nor a crate")
+                found.append(f"{where}: the owner {owner!r} is neither a slice of the editor nor a crate")
 
         code = entry.get("code", [])
         if "code" in entry and not code:
@@ -144,7 +161,7 @@ def problems(root: Path) -> list[str]:
             for path in matched:
                 text = path.relative_to(root).as_posix()
                 mapped.add(text)
-                reached.update(part for part in slices | crates if text.startswith(part + "/"))
+                reached.update(part for part in folders | crates if text.startswith(part + "/"))
 
         for page in entry.get("pages", []):
             if page in pages:
@@ -159,7 +176,8 @@ def problems(root: Path) -> list[str]:
                 found.append(f"{where}: the spec {spec} is in no tier of {TIERS}")
             specced.add(spec)
 
-    found += [f"the slice {slice_} belongs to no feature" for slice_ in sorted(slices - reached)]
+    unreached = sorted(sorted(named) for named in slices.values() if not named & reached)
+    found += [f"the slice {', '.join(named)} belongs to no feature" for named in unreached]
     found += [f"the crate {crate} belongs to no feature" for crate in sorted(crates - reached)]
     found += [f"the page {WEB / page} belongs to no feature" for page in sorted(pages - paged)]
     found += [f"the spec {spec} of {TIERS} belongs to no feature" for spec in sorted(tiered - specced)]
@@ -311,6 +329,30 @@ class Coverage(Case):
         other = feature(id="timeline.milestones", owner="crates/cityloom_editor/src/street",
                         code=["crates/cityloom_editor/src/timeline/*.rs"], specs=[])
         self.assertEqual(problems(tree(self.root, [feature(), other], slices=("street", "timeline"))), [])
+
+    TWO = ("crates/cityloom_editor", "crates/group/cityloom_records")
+
+    def records(self, root: Path, listed: dict) -> None:
+        write(root, CRATES / "group/cityloom_records/Cargo.toml", "")
+        write(root, FEATURES, json.dumps({"features": [feature(), listed], LIMIT: 0}))
+
+    def test_a_slice_split_between_crates_is_one_slice(self) -> None:
+        root = tree(self.root)
+        write(root, CRATES / "group/cityloom_records/src/street/model/mod.rs", "")
+        self.records(root, feature(id="records.kept", owner="crates/group/cityloom_records",
+                                   code=["crates/group/cityloom_records/src/**/*.rs"], specs=[]))
+        self.assertEqual(problems(root, self.TWO), [])
+
+    def test_a_slice_of_the_second_editor_crate_alone_is_named(self) -> None:
+        root = tree(self.root)
+        write(root, CRATES / "group/cityloom_records/src/sync/mod.rs", "")
+        self.records(root, feature(id="records.kept", owner="crates/group/cityloom_records",
+                                   code=["crates/group/cityloom_records/Cargo.toml"], specs=[]))
+        self.assertEqual(problems(root, self.TWO), ["the slice crates/group/cityloom_records/src/sync belongs to no feature"])
+
+    def test_an_editor_crate_that_is_not_there_is_not_passed_over(self) -> None:
+        with self.assertRaises(FileNotFoundError):
+            problems(tree(self.root), ("crates/cityloom_editor", "crates/cityloom_gone"))
 
     def test_a_crate_no_feature_reaches_is_named(self) -> None:
         self.assertOneProblem(tree(self.root, crates=("cityloom_editor", "cityloom_server")), "cityloom_server")

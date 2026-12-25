@@ -18,7 +18,8 @@ demande de fusion :
 
 - Les tests Rust des caisses qu’elle touche et des caisses qui en dépendent. Un changement à ce que lisent toutes les
   caisses, comme `web/`, `Cargo.lock`, le `justfile` ou un flux de travail, exécute toutes les caisses. La vérification
-  wasm et celle du serveur de publication suivent les mêmes caisses.
+  wasm et celle du serveur de publication suivent les mêmes caisses. Un fichier de messages modifié (`i18n/*.ftl`)
+  d’une caisse de l’éditeur exécute aussi les autres caisses de l’éditeur, dont les tests lisent tous les textes.
   Une simple hausse de version (la ligne de version de `crates/cityloom_editor/Cargo.toml` et son entrée dans
   `Cargo.lock`) ne compte pas comme un changement à ces fichiers.
 - Les spécifications de navigateur que ses fichiers peuvent toucher : la première règle de
@@ -43,8 +44,8 @@ demande de fusion :
 Les tâches sont Format, Unit tests, Wasm type-check, Release server has no fake provider, Build for the
 browser tests, UI tests, Integration tests et Version bump, et `CI`, qui les rassemble.
 
-Unit tests est faite de deux tâches simultanées, avant comme après la fusion : les tests de l’éditeur, et ceux de toutes
-les autres caisses. L’intégration continue les construit avec l’option `--cfg erase_components` de Leptos, qui compile
+Unit tests est faite de deux tâches simultanées, avant comme après la fusion : les tests des caisses de l’éditeur (celles
+dont le `Cargo.toml` porte `editor = true` sous `[package.metadata.cityloom]`), et ceux de toutes les autres caisses. L’intégration continue les construit avec l’option `--cfg erase_components` de Leptos, qui compile
 les tests de l’éditeur en trois fois moins de temps. Le site est construit sans elle, tout comme les tests qu’exécutent
 `just test` et l’analyse SonarCloud. Leptos met alors plus de commentaires vides (`<!>`) dans le HTML : la fonction
 `html` des tests les retire.
