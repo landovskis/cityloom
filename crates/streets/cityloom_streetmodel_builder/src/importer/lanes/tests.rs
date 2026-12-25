@@ -764,3 +764,20 @@ fn lists_are_left_out_only_where_the_street_then_has_the_lanes_it_counts() {
     assert_eq!(with(&[]), "dddBB/^^^^^");
     assert_eq!(with(&["psv:lanes=yes|yes|designated"]), "ddB/^^^");
 }
+
+#[test]
+fn a_way_with_no_count_of_all_its_lanes_keeps_every_list() {
+    let listed = ["lanes:forward=2", "lanes:backward=1", "bus:lanes:forward=yes|yes|designated"];
+    let with = |more: &[&'static str]| road(&[&listed[..], more].concat());
+    assert_eq!(with(&["turn:lanes:forward=left|through"]), with(&[]));
+    assert_ne!(with(&["turn:lanes:forward=left|through", "lanes=3"]), with(&["lanes=3"]));
+}
+
+#[test]
+fn a_lane_to_turn_from_both_ways_is_one_the_way_counts() {
+    let listed = ["lanes=3", "lanes:forward=1", "lanes:backward=1", "lanes:both_ways=1", "turn:lanes:both_ways=left"];
+    let with = |more: &[&'static str]| road(&[&listed[..], more].concat());
+    let lists = ["bus:lanes:forward=yes|yes", "turn:lanes:forward=through"];
+    assert_eq!(with(&[]), "dCd/v^^");
+    assert_eq!(with(&lists), with(&[]));
+}
