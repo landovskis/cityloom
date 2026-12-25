@@ -1,8 +1,0 @@
-# The province whose named places a project can be made at: what `just places quebec` reads.
-
-# The region's id: this file's name, and the folder of its places in data/.
-id = "quebec"
-# The OpenStreetMap extract; its file name in data/ follows from this.
-extract_url = "https://download.geofabrik.de/north-america/canada/quebec/quebec-latest.osm.pbf"
-# The OpenStreetMap relation of the province's boundary: only the places inside it are listed.
-boundary = 61549

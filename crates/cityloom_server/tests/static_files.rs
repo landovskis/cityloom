@@ -517,7 +517,7 @@ async fn sw_js_is_served_unversioned() {
 
 // ---- the list of places ----
 
-const PLACES: &str = r#"{"data":"2026-04-23","places":[{"name":"Rimouski","kind":"city","lat":48.45,"lon":-68.52}]}"#;
+const PLACES: &str = r#"{"data":"2026-04-23","places":[{"name":"Rimouski","kind":"city","lat":48.45,"lon":-68.52,"province":"QC"}]}"#;
 
 /// The server with no account side, on a site that has a `data/places.json` of its own, and with or without a
 /// places folder.
