@@ -469,7 +469,7 @@ class Gates(unittest.TestCase):
         # It lists the tests at the base, comes back to the branch it started on, and leaves no change behind.
         self.assertEqual(git(self.repo, "rev-parse", "--abbrev-ref", "HEAD"), "work")
         self.assertEqual(git(self.repo, "status", "--porcelain"), "")
-        self.assertIn(("cargo", "build", "--target", "wasm32-unknown-unknown", "--workspace", "--exclude", "cityloom_server", "--exclude", "citymodel_builder"), runner.commands)
+        self.assertIn(("cargo", "build", "--target", "wasm32-unknown-unknown", "--workspace", "--exclude", "cityloom_server", "--exclude", "cityloom_streetmodel_builder"), runner.commands)
 
     def test_the_red_gate_refuses_a_red_commit_that_does_not_compile(self):
         red = self.red_commit()
@@ -1782,13 +1782,13 @@ class FaultsCheck(unittest.TestCase):
             self.repo,
             {
                 "crates/m/src/street.rs": PRODUCT,
-                "crates/citymodel_builder/src/a.rs": "pub fn cut() -> usize {\n    2\n}\n",
+                "crates/streets/cityloom_streetmodel_builder/src/a.rs": "pub fn cut() -> usize {\n    2\n}\n",
                 "web/app.css": ":root {\n  --panel: #fff;\n}\n",
             },
             "base",
         )
         self.spec = Path(self.tmp.name) / "faults.json"
-        builder = dict(MUTANTS[0], file="crates/citymodel_builder/src/a.rs", function={"function_name": "cut"}, package="citymodel_builder")
+        builder = dict(MUTANTS[0], file="crates/streets/cityloom_streetmodel_builder/src/a.rs", function={"function_name": "cut"}, package="cityloom_streetmodel_builder")
         self.runner = TestsRunner(self.repo, mutants=MUTANTS + [builder])
 
     def tearDown(self):
@@ -1833,10 +1833,10 @@ class FaultsCheck(unittest.TestCase):
         self.assertEqual(self.check(spec, browser=True).problems, ["13 entries: more than the 12 faults a browser test can be proved against"])
 
     def test_a_browser_test_cannot_be_proved_against_the_server_or_the_builder(self):
-        report = self.check({"rust": [{"file": "crates/citymodel_builder/src/a.rs", "functions": ["cut"]}]}, browser=True)
+        report = self.check({"rust": [{"file": "crates/streets/cityloom_streetmodel_builder/src/a.rs", "functions": ["cut"]}]}, browser=True)
         self.assertEqual(
             report.problems,
-            ["rust crates/citymodel_builder/src/a.rs: citymodel_builder does not reach the browser, so a browser test cannot catch its faults"],
+            ["rust crates/streets/cityloom_streetmodel_builder/src/a.rs: cityloom_streetmodel_builder does not reach the browser, so a browser test cannot catch its faults"],
         )
 
     def test_a_plan_with_rust_faults_needs_the_pinned_cargo_mutants(self):

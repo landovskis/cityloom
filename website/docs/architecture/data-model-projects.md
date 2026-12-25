@@ -178,7 +178,7 @@ into it. The format is documented in `archive/model.rs`; it carries an integer `
 (`cityloom-project-standards`, a profile of the person's own without the `source` that names their browser; left out
 for a project that keeps none) and, in an optional `photos` object `{<id>: {alt, mime, data}}` (`data` in base64), the photos the presentation names that the device has. It does not carry the project's milestones, the sync document, anything of the
 account, the language and theme, or the downloaded street networks. The file is named `*.cityloom-design.json`, never
-a bare `.citymodel`, which is the area archive that `citymodel_builder` builds.
+a bare `.citymodel`, which is the area archive that `cityloom_streetmodel_builder` builds.
 
 The archive's `area` and `source` say which area the design was made on (`CityStore::current_area`). They are there
 for information: an import never changes the area.

@@ -26,7 +26,7 @@ demande de fusion :
   exécute toutes les spécifications.
   Les fichiers propres à une page dans `web/` exécutent le groupe de cette page et `@cross`, les spécifications
   communes aux pages. Ce que charge chaque page (`app.css`, `boot.js`, `city.js`), le serveur et
-  `crates/citymodel_builder/**`, qui fait les tuiles des données d’essai, exécutent toutes les spécifications.
+  `crates/streets/cityloom_streetmodel_builder/**`, qui fait les tuiles des données d’essai, exécutent toutes les spécifications.
 - Chaque spécification choisie s’exécute dans son niveau, et un niveau sans spécification choisie ne s’exécute pas. Il
   n’y a pas de tâche de bout en bout. Les niveaux de l’interface et d’intégration exécutent leurs tests de
   base, quelles que soient leurs spécifications choisies : les tests marqués `@smoke`, au plus 20 pour le niveau de

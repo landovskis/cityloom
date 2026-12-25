@@ -123,7 +123,7 @@ import faults as fl  # noqa: E402
 CARGO_TEST = ["cargo", "test", "--workspace", "--features", "cityloom_server/test-provider"]
 WASM_BUILD = [
     "cargo", "build", "--target", "wasm32-unknown-unknown", "--workspace",
-    "--exclude", "cityloom_server", "--exclude", "citymodel_builder",
+    "--exclude", "cityloom_server", "--exclude", "cityloom_streetmodel_builder",
 ]
 
 # Only the test-writer writes these: the tests, their fixtures, which tier runs a spec and which specs a change runs.
@@ -158,6 +158,8 @@ RESOLVED_CHECKS = (
     "sonar-project.properties",
     "crates/*/src/**/*_guard.rs",
     "crates/*/build.rs",
+    "crates/streets/*/src/**/*_guard.rs",
+    "crates/streets/*/build.rs",
     ".github/workflows/images.yml",
     "**/.cargo/**",
     "**/.prettierignore",
@@ -548,7 +550,15 @@ BASELINE_TIMEOUT = 10 * 60  # a new test run alone with no fault
 SPEC_TIMEOUT_MS = 30_000  # a browser test's own timeout under a fault
 BROWSER_RUN = 5 * 60  # a browser run as a whole; the tests not ended by then are hung
 LEVEL_1 = {"CARGO_PROFILE_DEV_OPT_LEVEL": "1", "CARGO_PROFILE_DEV_DEBUG": "0"}  # the wasm the faults are built into
-NOT_BROWSER = {"cityloom_server", "citymodel_builder", "cityloom_report_pdf"}  # crates whose code no browser test runs
+NOT_BROWSER = {"cityloom_server", "cityloom_streetmodel_builder", "cityloom_report_pdf"}  # crates whose code no browser test runs
+
+
+def crate_of(path: str) -> str:
+    """The crate a path of crates/ is in, also from a group folder (crates/streets/), or "" outside crates/."""
+    parts = path.split("/")
+    if parts[0] != "crates":
+        return ""
+    return parts[2] if parts[1] == "streets" else parts[1]
 
 
 def without_test_code(src: str) -> str:
@@ -1556,7 +1566,7 @@ class Gate:
                 return self._run_browser(where, pending)
 
             def unreachable(f: fl.Fault) -> bool:
-                return f.kind != "css" and f.file.startswith("crates/") and f.file.split("/")[1] in NOT_BROWSER
+                return f.kind != "css" and crate_of(f.file) in NOT_BROWSER
 
             proof.unreachable += [f.name for f in self._ordered(made, unreachable)]
             self._prove(tests, self._ordered(made, lambda f: not unreachable(f)), LIMITS["browser"], built, check, proof)
@@ -1608,7 +1618,7 @@ class Gate:
             report.problems.append(f"{len(made)} entries: more than the {LIMITS[kind]} faults a {kind} test can be proved against")
         if browser:
             for entry in fl.entries(spec):
-                crate = entry.file.split("/")[1] if entry.file.startswith("crates/") else ""
+                crate = crate_of(entry.file)
                 problem = f"{entry.kind} {entry.file}: {crate} does not reach the browser, so a browser test cannot catch its faults"
                 if crate in NOT_BROWSER and problem not in report.problems:
                     report.problems.append(problem)

@@ -1,0 +1,93 @@
+[package]
+name = "cityloom_streetmodel_builder"
+version = "0.1.0"
+edition = "2024"
+description = "CityLoom's data preparation: the .citymodel area archive (library) and the prepare command (binary)."
+
+[features]
+# The pipeline's binary and the crates only it needs. The server depends on the library with default-features = false.
+default = ["cli"]
+cli = ["import", "dep:ureq", "dep:clap", "dep:ctrlc", "dep:toml"]
+# The importer, which makes the network tiles (osm2streets and its git dependencies), and a region's places and their cuts.
+import = ["dep:osm2streets", "dep:streets_reader", "dep:abstutil", "dep:geom", "dep:cityloom_model", "dep:osm-reader", "dep:flate2", "dep:serde", "dep:serde_json"]
+
+[[bin]]
+name = "cityloom_streetmodel_builder"
+path = "src/main.rs"
+required-features = ["cli"]
+
+[dependencies]
+tar = { version = "0.4.47", default-features = false }
+sha2 = "0.11.3"
+thiserror = "2.0.24"
+# No gzip: Range and Content-Length must mean bytes on disk.
+ureq = { version = "3.6.0", optional = true, default-features = false, features = ["rustls"] }
+clap = { version = "4.6.7", optional = true, default-features = false, features = ["std", "derive", "help", "usage", "error-context"] }
+serde_json = { version = "1.0.157", optional = true, features = ["float_roundtrip"] }
+ctrlc = { version = "3.5.4", optional = true }
+# A city's config, `cities/<id>.toml`.
+toml = { version = "1.2.1", optional = true, default-features = false, features = ["parse", "serde"] }
+serde = { version = "1.0.230", optional = true, features = ["derive"] }
+cityloom_model = { path = "../../cityloom_model", optional = true }
+osm2streets = { git = "https://github.com/a-b-street/osm2streets", optional = true }
+streets_reader = { git = "https://github.com/a-b-street/osm2streets", optional = true }
+abstutil = { git = "https://github.com/a-b-street/abstreet", optional = true }
+geom = { git = "https://github.com/a-b-street/geom", version = "0.1.0", optional = true }
+# A region's roads and places, as osmium writes them; the reader osm2streets uses, so the same commit of it.
+osm-reader = { git = "https://github.com/a-b-street/osm-reader", optional = true }
+flate2 = { version = "1.1.11", optional = true }
+
+[dev-dependencies]
+tempfile = "3.27.0"
+serde_json = { version = "1.0.157", features = ["float_roundtrip"] }
+cityloom_editor = { path = "../../cityloom_editor" }
+
+[[test]]
+name = "city"
+required-features = ["cli"]
+
+[[test]]
+name = "commands"
+required-features = ["cli"]
+
+[[test]]
+name = "download"
+required-features = ["cli"]
+
+[[test]]
+name = "ctrl_c"
+required-features = ["cli"]
+
+[[test]]
+name = "tiles"
+required-features = ["cli"]
+
+[[test]]
+name = "prepare"
+required-features = ["cli"]
+
+[[test]]
+name = "progress"
+required-features = ["cli"]
+
+[[test]]
+name = "places"
+required-features = ["cli"]
+
+[[test]]
+name = "fake_tool"
+required-features = ["cli"]
+
+# The importer's tests (`tests/importer/`): one test crate, so its modules share `common` and the fixtures beside them.
+[[test]]
+name = "importer"
+path = "tests/importer/main.rs"
+required-features = ["import"]
+
+# Compares what the importer makes of OpenStreetMap data with what it made before (`just importer-check`). An example, so
+# that it may use the editor for the keys of the edits and nothing of it is shipped; `test` has `cargo test` run its tests.
+[[example]]
+name = "network_parity"
+path = "examples/network_parity/main.rs"
+test = true
+required-features = ["cli"]

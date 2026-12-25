@@ -21,7 +21,7 @@ _TEST_ONLY = [
     "src/**/fixtures.rs",
     "src/atlas_contract.rs",
     "src/shared/contrast.rs",
-    # By path, not by name: citymodel_builder's progress/testing.rs is part of its library.
+    # By path, not by name: cityloom_streetmodel_builder's progress/testing.rs is part of its library.
     "src/shared/testing.rs",
     "src/street/view/iso/testing.rs",
     "src/testing.rs",

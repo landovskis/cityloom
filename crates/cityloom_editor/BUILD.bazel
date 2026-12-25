@@ -41,7 +41,7 @@ cityloom_unit_test(
         "//crates/cityloom_report_pdf:guard_inputs",
         "//crates/cityloom_server:guard_inputs",
         "//crates/cityloom_ui:guard_inputs",
-        "//crates/citymodel_builder:guard_inputs",
+        "//crates/streets/cityloom_streetmodel_builder:guard_inputs",
     ],
     lib = ":lib",
     # One to two minutes on a laptop, within the five that "medium" allows.

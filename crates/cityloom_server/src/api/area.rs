@@ -11,7 +11,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Router, middleware};
 use cityloom_model::with_importer_version;
-use citymodel_builder::places::Position;
+use cityloom_streetmodel_builder::places::Position;
 use flate2::read::GzDecoder;
 use serde::Deserialize;
 use time::Date;
