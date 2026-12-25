@@ -1,6 +1,6 @@
 //! The stop and yield signs OpenStreetMap has, read into the controls of the junctions they face.
 
-use cityloom_streetmodel_builder::importer::{Control, Network, import, import_in};
+use cityloom_streetmodel_builder::importer::{Control, Network, import};
 
 use crate::common::control_at;
 
@@ -176,14 +176,6 @@ fn an_alley_with_no_name_changes_nothing() {
     );
     assert_eq!(control_at(&read(&osm), 2), Control::None);
     assert_eq!(free_at(&read(&tagged(&osm, &[(23, FORWARD), (24, BACKWARD)])), 2).as_deref(), Some(MAIN));
-}
-
-#[test]
-fn a_way_cut_by_the_box_keeps_its_signs() {
-    let osm = tagged(SIGNS, &[(23, FORWARD), (24, BACKWARD)]);
-    // the box leaves out the far ends of all four streets
-    let cut = import_in(osm.as_bytes(), Some([45.4995, -73.6008, 45.5005, -73.5992])).expect("the streets read");
-    assert_eq!(free_at(&cut, 2).as_deref(), Some(MAIN));
 }
 
 /// `SIGNS` with these tags on Main Street's way.

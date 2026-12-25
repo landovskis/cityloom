@@ -3,7 +3,7 @@
 //! The graph calls every such junction signed, whether anything is mapped there or not. The signs are read here from
 //! the OSM document itself, once the network's roads are final, so that a priority names roads that stay.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use abstutil::Tags;
 use osm2streets::osm::{NodeID, WayID};
@@ -109,10 +109,8 @@ fn posted(network: &Network, doc: &Document, height: f64, approaches: &HashMap<N
         own_nodes[&junction].iter().filter_map(|n| doc.nodes.get(n)).any(|n| (n.pt.x() - sign.x()).hypot(n.pt.y() - sign.y()) <= REACH_M)
     };
     let mut found: HashMap<NodeId, Posted> = HashMap::new();
-    // the pieces a clip cuts a way into keep all its nodes, so one of them is enough
-    let ways: BTreeMap<WayID, &OsmWay> = doc.ways.iter().map(|(id, w)| (*id, w)).chain(doc.clipped_copied_ways.iter().map(|(id, w)| (*id, w))).collect();
-    for (id, way) in ways {
-        let Some(roads) = roads.get(&id) else { continue };
+    for (id, way) in &doc.ways {
+        let Some(roads) = roads.get(id) else { continue };
         for (at, node) in way.nodes.iter().enumerate().filter(|(_, n)| !junctions.contains_key(n)) {
             let Some(node) = doc.nodes.get(node).filter(|node| is_sign(&node.tags)) else { continue };
             let stands = Point::new(node.pt.x(), height - node.pt.y());

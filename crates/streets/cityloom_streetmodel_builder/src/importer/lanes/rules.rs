@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use super::access::{is_access, is_condition};
 use super::carriageway::{Layout, TURNS};
 use super::width::metres;
-use super::{OneWay, Side, Way};
+use super::{OneWay, Side, Way, without_miscounts};
 
 /// Who a tag lets in or keeps out.
 const USERS: [&str; 61] = [
@@ -142,7 +142,7 @@ const OF_PARKING: [&str; 12] = [
 
 /// What the tags of a way say of its lanes, one value for each thing said. `left_hand`: traffic drives on the left.
 pub fn rules_of(tags: &BTreeMap<String, String>, left_hand: bool) -> BTreeMap<String, String> {
-    Way::new(tags, left_hand).rules()
+    Way::new(&without_miscounts(tags, left_hand), left_hand).rules()
 }
 
 impl Way<'_> {
@@ -464,8 +464,9 @@ mod tests {
     fn a_list_says_something_when_it_has_a_value_for_each_lane() {
         let street = ["highway=primary", "oneway=yes", "lanes=3"];
         check(&street, false, &["turn:lanes=left||", "change:lanes=no|no|no"]);
-        // a list of who may use the lanes is believed before `lanes`
-        check(&["highway=primary", "oneway=yes", "lanes=3", "bicycle:lanes=lane"], true, &["turn:lanes=left||", "change:lanes=no|no|no"]);
+        // a list of who may use the lanes is believed before the others, unless `lanes` says that it miscounts them
+        check(&["highway=primary", "oneway=yes", "bicycle:lanes=lane"], true, &["turn:lanes=left||", "change:lanes=no|no|no"]);
+        check(&["highway=primary", "oneway=yes", "lanes=3", "bicycle:lanes=lane"], false, &["turn:lanes=left||", "change:lanes=no|no|no"]);
         let turns = |list: &str| rules(&[&street[..], &[list]].concat());
         assert_eq!(turns("turn:lanes=left|none|none"), turns("turn:lanes=left||"));
         assert_ne!(turns("turn:lanes=left||"), turns("turn:lanes=left||right"));
@@ -543,5 +544,11 @@ mod tests {
         assert!(!same("overtaking=no", "overtaking=yes") && !same("priority_road=yes", "priority_road=end"));
         check(&STREET, true, &["surface=asphalt;gravel", "smoothness=poor", "bicycle_road=no", "cyclestreet=no", "segregated=weird", "bicycle=official"]);
         check(&STREET, false, &["hgv=military", "ohv=no", "ski=no"]);
+    }
+
+    #[test]
+    fn the_lists_that_miscount_the_lanes_say_nothing() {
+        let street = ["highway=primary", "oneway=yes", "lanes=3", "psv:lanes=yes|yes|designated", "turn:lanes=left||"];
+        check(&street, true, &["bus:lanes=yes|yes|yes|designated"]);
     }
 }

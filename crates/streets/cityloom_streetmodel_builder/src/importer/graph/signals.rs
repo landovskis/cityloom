@@ -25,7 +25,7 @@ pub fn place(graph: &mut Graph, doc: &Document, points: &Points) {
             *road.stops_ahead(direction) = true;
         }
         let ahead = graph.junctions.get_mut(&road.ahead(direction)).expect("a road ends at junctions of the graph");
-        ahead.signals |= !ahead.edge;
+        ahead.signals = true;
     }
     for node in nodes("cycleway", "asl") {
         let Some(road) = road_at(node).and_then(|id| graph.roads.get_mut(&id)) else { continue };
@@ -119,7 +119,7 @@ impl Graph {
             run += road.line.length().inner_meters();
             let far = road.other_end(at);
             let junction = &self.junctions[&far];
-            if run > SIGNAL_CARRY_M || far == from || junction.edge {
+            if run > SIGNAL_CARRY_M || far == from {
                 return None;
             }
             if junction.roads.len() != 2 {
@@ -147,7 +147,7 @@ mod tests {
     const CROSSING: (&str, &str) = ("highway", "crossing");
 
     fn placed(map: &Map) -> (Graph, Document) {
-        let (doc, config) = map.read(None);
+        let (doc, config) = map.read();
         let (mut graph, points) = cut(&doc, &config);
         place(&mut graph, &doc, &points);
         (graph, doc)
@@ -178,7 +178,7 @@ mod tests {
     fn a_ring_with_a_signal_on_it_is_dropped() {
         let map = Map::default().node(1, 0.0, 0.0).node(2, 100.0, 0.0).node_with(3, 100.0, 80.0, &[("highway", "traffic_signals")]);
         let map = map.node(4, -100.0, -50.0).way(10, &[1, 2, 3, 1], &[("oneway", "yes")]).way(11, &[4, 1], &[]);
-        let (doc, config) = map.read(None);
+        let (doc, config) = map.read();
         let graph = Graph::build(&doc, &config);
         assert_whole(&graph);
         assert_eq!((graph.roads.len(), graph.junctions.values().filter(|j| j.signals).count()), (1, 0));
@@ -224,16 +224,6 @@ mod tests {
         assert_eq!(ends(&street(90.0, &asl, &[])), NOWHERE);
         let signalled = map().node(1, 0.0, 0.0).node_with(2, 90.0, 0.0, &asl).node_with(9, 100.0, 0.0, &[SIGNAL]);
         assert_eq!(ends(&signalled.way(10, &[1, 2, 9], &[])), AT_END);
-    }
-
-    #[test]
-    fn a_signal_of_a_road_the_area_cuts_is_not_put_on_the_edge() {
-        let map = street(60.0, &[SIGNAL, FORWARD], &[]);
-        let (doc, config) = map.read(Some([(-10.0, -10.0), (80.0, 10.0)]));
-        let (mut graph, points) = cut(&doc, &config);
-        place(&mut graph, &doc, &points);
-        assert!(graph.junctions.values().any(|j| j.edge) && graph.junctions.values().all(|j| !j.signals));
-        assert!(graph.roads.values().all(|r| r.signals_end));
     }
 
     /// The nodes with signals once they are carried, on a street of the ways 1-2-3 (to the split), 3-4 and 4-5 (to the

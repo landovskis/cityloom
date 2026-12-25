@@ -21,7 +21,6 @@ impl Way<'_> {
             Kind::Bus => 3.048, // 10 ft
             Kind::Bike | Kind::Sidewalk => 1.5,
             Kind::Footway => 2.0,
-            Kind::Shoulder => 0.5,
             Kind::Buffer(BufferType::Curb) => 0.1,
             Kind::Buffer(BufferType::FlexPosts) => 0.5,
             Kind::Buffer(BufferType::Stripes | BufferType::JerseyBarrier) => 1.5,

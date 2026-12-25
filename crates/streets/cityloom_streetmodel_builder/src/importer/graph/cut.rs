@@ -9,9 +9,8 @@ use streets_reader::osm_reader::{Document, Way};
 
 use super::ways::is_street;
 use super::{Graph, Junction, NodeNo, Placement, Road, RoadNo};
-use crate::importer::lanes::rules_of;
-use crate::importer::their_lanes::lanes_of_way;
-use crate::importer::{is_off_road, pieces_of_ways};
+use crate::importer::is_off_road;
+use crate::importer::lanes::{WayLane, lanes_of, rules_of};
 
 /// How far, in metres, a point of a way may lie from its line and be left out of it. A curve of many points close
 /// together cannot be moved aside.
@@ -29,7 +28,7 @@ pub struct Points {
 /// The roads and junctions of the document's streets, none of them laid out yet. A road that ends where it starts is
 /// left out.
 pub fn cut(doc: &Document, config: &MapConfig) -> (Graph, Points) {
-    let streets: Vec<_> = pieces_of_ways(doc).into_iter().filter(|(_, way)| !is_off_road(&way.tags) && is_street(&way.tags) && !way.pts.is_empty()).collect();
+    let streets: Vec<_> = doc.ways.iter().filter(|(_, way)| !is_off_road(&way.tags) && is_street(&way.tags) && !way.pts.is_empty()).collect();
     let mut points = Points::default();
     let mut graph = Graph {
         left_hand: config.driving_side == DrivingSide::Left,
@@ -37,8 +36,8 @@ pub fn cut(doc: &Document, config: &MapConfig) -> (Graph, Points) {
         junctions: junctions(doc, streets.iter().map(|(_, way)| way.pts.as_slice()), &mut points.junctions),
     };
     let mut next = 0;
-    for (id, way) in streets {
-        let whole = as_a_road(way, config);
+    for (&id, way) in streets {
+        let whole = as_a_road(way, graph.left_hand);
         let mut piece = vec![way.pts[0]];
         for &point in &way.pts[1..] {
             piece.push(point);
@@ -82,7 +81,6 @@ fn junctions<'a>(doc: &Document, ways: impl Iterator<Item = &'a [Pt2D]>, places:
                 id,
                 nodes: node.into_iter().collect(),
                 roads: Vec::new(),
-                edge: node.is_none(),
                 signals: signals.contains(&place),
                 crossing: false,
                 place: *point,
@@ -95,7 +93,7 @@ fn junctions<'a>(doc: &Document, ways: impl Iterator<Item = &'a [Pt2D]>, places:
 }
 
 /// What each road of a way has of it; its number, its ends and its line are yet to be given.
-fn as_a_road(way: &Way, config: &MapConfig) -> Road {
+fn as_a_road(way: &Way, left_hand: bool) -> Road {
     let tag = |key: &str| way.tags.get(key).map(String::as_str);
     Road {
         id: RoadNo(0),
@@ -106,8 +104,8 @@ fn as_a_road(way: &Way, config: &MapConfig) -> Road {
         highway: tag("highway").or(tag("railway")).unwrap_or_default().to_owned(),
         layer: tag("layer").and_then(|layer| layer.parse::<f64>().ok()).map_or(0, |layer| layer as isize),
         speed: tag("maxspeed").and_then(speed),
-        lanes: lanes_of_way(&way.tags, config).into(),
-        rules: rules_of(way.tags.inner(), config.driving_side == DrivingSide::Left).into(),
+        lanes: lanes_of(way.tags.inner(), left_hand).into_iter().map(rounded).collect(),
+        rules: rules_of(way.tags.inner(), left_hand).into(),
         placement: Placement::of(way.tags.inner()),
         line: PolyLine::dummy(),
         cut_start: Distance::ZERO,
@@ -117,6 +115,11 @@ fn as_a_road(way: &Way, config: &MapConfig) -> Road {
         signals_start: false,
         signals_end: false,
     }
+}
+
+/// A lane with its width to the tenth of a millimetre, as `geom` keeps a length.
+fn rounded(lane: WayLane) -> WayLane {
+    WayLane { width_m: Distance::meters(lane.width_m).inner_meters(), ..lane }
 }
 
 /// A speed limit in kilometres an hour, or in miles an hour where it says so.
@@ -143,7 +146,7 @@ mod tests {
     }
 
     fn graph(map: &Map) -> Graph {
-        let (doc, config) = map.read(None);
+        let (doc, config) = map.read();
         cut(&doc, &config).0
     }
 
@@ -159,7 +162,7 @@ mod tests {
         assert_eq!(nodes(&graph), [[1], [3], [4], [2], [5]]);
         assert_eq!(ends(&graph), [(0, 10, 0, 3), (1, 10, 3, 1), (2, 11, 2, 3), (3, 11, 3, 4)]);
         assert_eq!(graph.junctions[&NodeNo(3)].roads, [0, 1, 2, 3].map(RoadNo));
-        assert!(graph.junctions.values().all(|j| !j.edge && !j.signals));
+        assert!(graph.junctions.values().all(|j| !j.signals));
     }
 
     #[test]
@@ -173,26 +176,6 @@ mod tests {
     fn two_ways_that_meet_end_to_end_have_a_junction_between_them() {
         let map = crossing().way(10, &[1, 2], &[]).way(11, &[3, 2], &[]);
         assert_eq!(ends(&graph(&map)), [(0, 10, 0, 1), (1, 11, 2, 1)]);
-    }
-
-    #[test]
-    fn a_way_cut_by_the_area_ends_at_its_edge() {
-        let (doc, config) = crossing().way(10, &[1, 2, 3], &[]).read(Some([(50.0, 0.0), (250.0, 200.0)]));
-        let (graph, _) = cut(&doc, &config);
-        let found: Vec<(bool, usize)> = graph.junctions.values().map(|j| (j.edge, j.nodes.len())).collect();
-        assert_eq!(found.iter().filter(|j| **j == (true, 0)).count(), 1, "{found:?}");
-        assert_eq!(found.iter().filter(|j| **j == (false, 1)).count(), 1, "{found:?}");
-    }
-
-    #[test]
-    fn a_way_the_area_cuts_in_two_has_the_lanes_of_each_piece() {
-        // the street leaves the area in the north and comes back; only its eastern half has a bike track beside it, which
-        // runs both ways and so is two lanes
-        let map = Map::default().node(1, 0.0, 0.0).node(2, 0.0, 440.0).node(3, 310.0, 440.0).node(4, 310.0, 0.0);
-        let map = map.node(5, 318.0, 50.0).node(6, 318.0, 150.0).way(10, &[1, 2, 3, 4], &[("cycleway:left", "separate")]);
-        let (doc, config) = map.way(20, &[5, 6], &[("highway", "cycleway"), ("oneway", "no")]).read(Some([(-80.0, -100.0), (400.0, 220.0)]));
-        let bike_lanes = |road: &Road| road.lanes.iter().filter(|lane| lane.kind == crate::importer::lanes::Kind::Bike).count();
-        assert_eq!(cut(&doc, &config).0.roads.values().map(bike_lanes).collect::<Vec<_>>(), [1, 2]);
     }
 
     #[test]
@@ -238,7 +221,7 @@ mod tests {
     #[test]
     fn a_line_is_made_simpler_and_its_points_are_still_found() {
         let map = Map::default().node(1, 0.0, 0.0).node(2, 50.0, 0.3).node(3, 100.0, 0.0).way(10, &[1, 2, 3], &[]);
-        let (doc, config) = map.read(None);
+        let (doc, config) = map.read();
         let (graph, points) = cut(&doc, &config);
         assert_eq!(graph.roads[&RoadNo(0)].line.points().len(), 2, "30 cm aside is left out");
         assert_eq!((points.roads.len(), points.junctions.len()), (1, 2));
@@ -254,16 +237,5 @@ mod tests {
     fn a_file_with_no_street_is_an_empty_graph() {
         let graph = graph(&crossing().way(10, &[1, 2], &[("highway", "proposed")]));
         assert!(graph.roads.is_empty() && graph.junctions.is_empty());
-    }
-
-    #[test]
-    fn a_way_whose_lists_disagree_has_the_lanes_osm2streets_gives_it() {
-        let tags = [("highway", "primary"), ("oneway", "yes"), ("bus:lanes", "yes|yes|yes|designated"), ("psv:lanes", "yes|yes|designated")];
-        let map = crossing().way(10, &[1, 2], &tags).way(11, &[2, 3], &[]);
-        let (doc, config) = map.read(None);
-        let (graph, _) = cut(&doc, &config);
-        let theirs = osm2streets::get_lane_specs_ltr(&doc.ways[&osm2streets::osm::WayID(10)].tags, &config);
-        assert_eq!(graph.roads[&RoadNo(0)].lanes.len(), theirs.len());
-        assert_eq!(text(&graph.roads[&RoadNo(1)].lanes), "dd/v^");
     }
 }
