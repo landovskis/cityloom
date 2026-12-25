@@ -194,11 +194,9 @@ fn in_french_the_group_is_named_for_the_2_5d() {
 }
 
 #[test]
-fn the_drawing_s_heading_names_the_street_in_2_5d_in_each_language() {
-    for (locale, iso) in [(Locale::En, "Street in 2.5D"), (Locale::FrCa, "Rue en 2,5D")] {
-        let s = street_in(locale);
-        assert_eq!(street_html(|| view! { <page::DrawingHeading vm=s.clone()/> }), iso);
-    }
+fn the_page_s_drawing_heading_is_worded_and_the_shell_translates_it() {
+    let page = include_str!("../../../../../web/street.html");
+    assert!(page.contains(r#"<h2 id="h-drawing" class="sr-only" data-i18n="st-street-2-5d">Street in 2.5D</h2>"#));
 }
 
 #[test]

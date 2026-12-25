@@ -304,13 +304,6 @@ pub fn History(vm: Rc<StreetVm>) -> impl IntoView {
     })
 }
 
-/// The drawing's heading, for a screen reader.
-#[component]
-pub fn DrawingHeading(vm: Rc<StreetVm>) -> impl IntoView {
-    let w = SheetWatch::new(vm);
-    move || w.i18n().tr("st-street-2-5d", &Args::new())
-}
-
 /// Where the list of pieces is drawn, in window pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MenuBox {
