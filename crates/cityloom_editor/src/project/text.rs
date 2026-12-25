@@ -26,12 +26,16 @@ pub fn changed_text(i18n: &I18n, stamp: &str) -> String {
     i18n.tr("project-changed", &Args::new().str("when", when))
 }
 
-/// What an option of the list of places says after its name, in the page's language (tracked): the kind of place and
-/// what it is near, either alone where the other is missing; empty for a pre-built city.
+/// What an option of the list of places says after its name, in the page's language (tracked): the kind of place,
+/// what it is near and its province, since names repeat across Canada; empty for a pre-built city.
 pub fn place_detail(i18n: &I18n, found: &Found) -> String {
     let kind = found.kind.as_ref().map(|kind| say(i18n, Units::Metres, kind));
     let near = found.near.as_ref().map(|name| i18n.tr("place-near", &Args::new().str("name", name.clone())));
-    kind.into_iter().chain(near).collect::<Vec<_>>().join(", ")
+    let mut said: Vec<String> = kind.into_iter().chain(near).collect();
+    if !said.is_empty() {
+        said.push(found.province.to_string());
+    }
+    said.join(", ")
 }
 
 /// The message saying why a name or a change was not taken.
