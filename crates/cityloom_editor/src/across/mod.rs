@@ -1,5 +1,11 @@
 //! Tests of a lower slice that need a later one, or what the composition root puts together.
 
+mod junction_claims;
+mod junction_compare;
+mod junction_model;
+mod junction_read_only;
+mod junction_view;
+mod junction_vm;
 mod shell_page;
 mod shell_session;
 mod street_claims;
