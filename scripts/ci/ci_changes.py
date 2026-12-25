@@ -85,6 +85,7 @@ CARVED_OUT = (
     "**/tests.rs",
     "crates/*/tests/**",
     "crates/cityloom_editor/src/*_guard.rs",
+    "crates/cityloom_editor/src/guard_sources.rs",  # what the guards read, test-only as they are
     "**/*.md",
     "crates/**/BUILD.bazel",  # Bazel's, which no deploy runs
 )

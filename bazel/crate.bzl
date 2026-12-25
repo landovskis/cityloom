@@ -17,6 +17,7 @@ _HUBS = {
 _TEST_ONLY = [
     "src/**/tests.rs",
     "src/**/*_guard.rs",
+    "src/guard_sources.rs",
     "src/**/fixtures.rs",
     "src/atlas_contract.rs",
     "src/shared/contrast.rs",

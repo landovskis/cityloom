@@ -1340,6 +1340,7 @@ class Deploy(unittest.TestCase):
                     "crates/cityloom_editor/src/street/view/tests.rs",
                     "crates/citymodel_builder/tests/tiles.rs",
                     "crates/cityloom_editor/src/ui_guard.rs",
+                    "crates/cityloom_editor/src/guard_sources.rs",
                 ]
             )
         )

@@ -106,7 +106,7 @@ pub(crate) mod tests {
         listed.sort_unstable();
         assert_eq!(listed, marked, "CRATES against the crates of crates/ whose Cargo.toml marks them");
         let sources = sources();
-        assert!(sources.len() >= 343, "only {} files of the editor crates are read", sources.len());
+        assert!(sources.len() >= 344, "only {} files of the editor crates are read", sources.len());
     }
 
     #[test]

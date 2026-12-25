@@ -58,6 +58,7 @@ PROTECTED = (
     (f"{_EDITOR}/src/i18n_guard.rs", "a guard"),
     (f"{_EDITOR}/src/layout_guard.rs", "a guard"),
     (f"{_EDITOR}/src/dependency_guard.rs", "a guard"),
+    (f"{_EDITOR}/src/guard_sources.rs", "a guard"),
     (f"{_EDITOR}/src/shared/contrast.rs", "a guard"),
     ("crates/*/src/**/*_guard.rs", "a guard"),
     ("PRODUCT.md", "the standard a feature is judged by"),

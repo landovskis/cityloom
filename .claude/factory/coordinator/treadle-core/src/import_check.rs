@@ -32,6 +32,7 @@ pub const GUARDED: &[&str] = &[
     "crates/cityloom_editor/src/i18n_guard.rs",
     "crates/cityloom_editor/src/layout_guard.rs",
     "crates/cityloom_editor/src/dependency_guard.rs",
+    "crates/cityloom_editor/src/guard_sources.rs",
     "crates/cityloom_editor/src/shared/contrast.rs",
 ];
 
@@ -457,6 +458,7 @@ mod tests {
             "scripts/x.py",
             ".claude/x",
             "crates/cityloom_editor/src/layout_guard.rs",
+            "crates/cityloom_editor/src/guard_sources.rs",
             "crates/cityloom_editor/src/shared/contrast.rs",
             "scripts/include/tests/x.py",
         ] {

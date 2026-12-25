@@ -74,6 +74,7 @@ class Scope(unittest.TestCase):
             f"{SRC}/i18n_guard.rs",
             f"{SRC}/layout_guard.rs",
             f"{SRC}/dependency_guard.rs",
+            f"{SRC}/guard_sources.rs",
             f"{SRC}/shared/contrast.rs",
             "PRODUCT.md",
             "CLAUDE.md",
