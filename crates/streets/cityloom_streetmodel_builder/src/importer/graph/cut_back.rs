@@ -313,9 +313,18 @@ mod tests {
 
     #[test]
     fn a_hairpin_tighter_than_its_street_does_not_panic() {
-        let map = round_one().node(6, 40.0, 100.0).node(7, 99.0, 100.5);
-        let graph = laid_out(&map.way(10, &[1, 6, 7], &[]).way(11, &[1, 4], &[]).way(12, &[1, 5], &[]));
-        assert_eq!(graph.cuts_at(at(&graph, 1)).expect("an answer").len(), 3);
+        let mut graph = laid_out(&round_one().way(10, &[1, 2], &[]).way(11, &[1, 4], &[]).way(12, &[1, 5], &[]));
+        let node = at(&graph, 1);
+        let bent = graph.roads.values().find(|road| road.ways[0].0 == 10).expect("the way has a road").id;
+        let (start, width) = (graph.roads[&bent].line.first_pt(), 2.0 * half_width(&graph, 10));
+        // out and back, its two halves as far apart as it is wide: one of its edges folds onto itself
+        let out = start.offset(-50.0, 0.0);
+        let back = [out.offset(0.0, width.inner_meters()), start.offset(0.0, width.inner_meters())];
+        graph.road_mut(bent).line = PolyLine::must_new(vec![start, out, back[0], back[1]]);
+        assert_eq!(graph.edges_from(bent, node), None);
+        let cuts = graph.cuts_at(node).expect("an answer");
+        assert_eq!(cuts.len(), 3);
+        assert_eq!(cuts.iter().find(|(id, _)| *id == bent).expect("it is told").1, m(0.0));
     }
 
     #[test]

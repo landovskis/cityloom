@@ -4,7 +4,7 @@ mod cut;
 mod cut_back;
 mod fold;
 mod join;
-mod outline;
+mod layout;
 mod passage;
 mod placement;
 mod signals;
@@ -13,7 +13,7 @@ mod ways;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
-use geom::{Distance, PolyLine, Polygon, Pt2D, Speed};
+use geom::{Distance, PolyLine, Pt2D, Speed};
 use osm2streets::MapConfig;
 use osm2streets::osm::{NodeID, WayID};
 use streets_reader::osm_reader::Document;
@@ -73,7 +73,8 @@ pub struct Junction {
     pub edge: bool,
     pub signals: bool,
     pub crossing: bool,
-    pub outline: Polygon,
+    /// Where it lies: in the middle of its roads' ends.
+    pub place: Pt2D,
     /// Where the middle of each road ended before a road between two junctions was folded into this one; true for the
     /// road's start.
     pub kept_ends: BTreeMap<(RoadNo, bool), Pt2D>,

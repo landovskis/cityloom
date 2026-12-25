@@ -776,6 +776,25 @@ fn forget_streets(s: &mut State) {
 /// was an all-way stop.
 const SIGNS_READ_SINCE: u32 = 17;
 
+/// The importer version since which a junction lies in the middle of its streets' ends. A street runs between its
+/// junctions' points, so nearly every one changed length a little then.
+const POINTS_MOVED_SINCE: u32 = 18;
+
+/// The most a street's length may have changed with those points and still be the same road. Of the streets of three
+/// cities 1 in 4 changed by more than `LENGTH_TOLERANCE_MM`, and fewer than 1 in 100 by more than this.
+const POINTS_MOVED_MM: i32 = 10_000;
+
+/// Takes a street drawn before the junctions' points moved as drawn on the road as it lies now. What is on it stays as
+/// far from the end it is measured from: how much of the change was at that end is not known.
+fn follow_points(street: &mut Street, frame: ZoneFrame) {
+    if let Some(drawn) = street.length_mm
+        && street.from_end == frame.from_end
+        && (drawn - frame.length_mm).abs() <= POINTS_MOVED_MM
+    {
+        street.length_mm = Some(frame.length_mm);
+    }
+}
+
 fn same_junction(a: &State, b: &State) -> bool {
     State { label: junction::unlabelled(), ..a.clone() } == State { label: junction::unlabelled(), ..b.clone() }
 }
@@ -896,15 +915,23 @@ impl City {
         for (e, taken) in assign(&places, &ids).into_iter().enumerate() {
             let Some(ri) = taken else { continue };
             let uid = e as u32 + 1;
-            let street = &records[ri].1.street;
-            if self.takes_street(uid, street) {
-                let street = read_street(&self.today_streets[&uid], street);
-                self.streets.insert(uid, street);
-                self.took_streets.insert(uid, records[ri].0.clone());
-                if !records[ri].1.scenarios.is_empty() {
-                    self.street_scenarios.insert(uid, records[ri].1.scenarios.clone());
+            let (key, record) = records[ri];
+            if self.takes_street(uid, &record.street) {
+                let mut street = read_street(&self.today_streets[&uid], &record.street);
+                let mut scenarios = record.scenarios.clone();
+                // of another key it may be another piece of the road
+                if record.import.is_some_and(|i| i < POINTS_MOVED_SINCE)
+                    && self.street_keys[e].as_ref() == Some(key)
+                    && let Some(frame) = self.layout.zone_frame(e)
+                {
+                    std::iter::once(&mut street).chain(scenarios.designs_mut()).for_each(|design| follow_points(design, frame));
                 }
-                if let Some(claims) = &records[ri].1.claims {
+                self.streets.insert(uid, street);
+                self.took_streets.insert(uid, key.clone());
+                if !scenarios.is_empty() {
+                    self.street_scenarios.insert(uid, scenarios);
+                }
+                if let Some(claims) = &record.claims {
                     self.street_claims.insert(uid, claims.clone());
                 }
             }
@@ -3228,6 +3255,62 @@ mod tests {
         let other = if frame.from_end == ZoneEnd::First { ZoneEnd::Last } else { ZoneEnd::First };
         assert!(city.keep_street(1, with_one_use(&city, Some(frame.length_mm), other)));
         assert!(city.view(0).edges[0].curb_mm.is_empty(), "anchored at the other end");
+    }
+
+    /// The sample city with a parking use on street 1, kept by a build of importer `import` when the street was
+    /// `longer_mm` longer; and a scenario of the same.
+    fn kept_when_longer(import: u32, longer_mm: i32) -> City {
+        let mut city = City::new();
+        let frame = city.layout.zone_frame(0).unwrap();
+        let design = with_one_use(&city, Some(frame.length_mm + longer_mm), frame.from_end);
+        assert!(city.keep_street(1, design.clone()));
+        let mut edits = edits_of(&city);
+        for record in edits.streets.values_mut() {
+            record.import = Some(import);
+            record.scenarios.create("Another", design.clone()).unwrap();
+        }
+        City::load(&edits)
+    }
+
+    #[test]
+    fn a_street_kept_before_junction_points_moved_keeps_its_uses_where_they_were() {
+        for longer_mm in [1_500, -1_500, POINTS_MOVED_MM, -POINTS_MOVED_MM] {
+            let city = kept_when_longer(POINTS_MOVED_SINCE - 1, longer_mm);
+            assert_eq!(city.view(0).edges[0].curb_mm.len(), 1, "{longer_mm}");
+            let now = Some(city.layout.zone_frame(0).unwrap().length_mm);
+            assert_eq!((city.streets[&1].length_mm, city.streets[&1].curb[0].from_mm), (now, 10_000), "{longer_mm}");
+            let scenario = &city.street_scenarios[&1].iter().next().unwrap().design;
+            assert_eq!((scenario.length_mm, scenario.curb[0].from_mm), (now, 10_000), "{longer_mm}, the scenario");
+        }
+    }
+
+    #[test]
+    fn a_street_of_another_length_is_still_another_road() {
+        for (import, longer_mm) in [(POINTS_MOVED_SINCE, 1_500), (POINTS_MOVED_SINCE - 1, POINTS_MOVED_MM + 1)] {
+            let city = kept_when_longer(import, longer_mm);
+            assert!(city.view(0).edges[0].curb_mm.is_empty(), "importer {import}, {longer_mm} mm longer");
+            let drawn = Some(city.layout.zone_frame(0).unwrap().length_mm + longer_mm);
+            assert_eq!(city.streets[&1].length_mm, drawn);
+            assert_eq!(city.street_scenarios[&1].iter().next().unwrap().design.length_mm, drawn);
+        }
+    }
+
+    #[test]
+    fn a_street_kept_from_its_other_end_or_under_another_key_is_not_fitted() {
+        let mut city = City::new();
+        let frame = city.layout.zone_frame(0).unwrap();
+        let drawn = Some(frame.length_mm + 1_500);
+        let other = if frame.from_end == ZoneEnd::First { ZoneEnd::Last } else { ZoneEnd::First };
+        for (from_end, key) in [(other, None), (frame.from_end, Some("w1~n1~n2"))] {
+            assert!(city.keep_street(1, with_one_use(&city, drawn, from_end)));
+            let (own, mut record) = city.street_record(1).unwrap();
+            record.import = Some(POINTS_MOVED_SINCE - 1);
+            let mut edits = Edits::new();
+            edits.streets.insert(key.map_or(own, str::to_string), record);
+            let back = City::load(&edits);
+            assert!(back.took_street(1).is_some(), "the record is the street's still");
+            assert_eq!(back.streets[&1].length_mm, drawn);
+        }
     }
 
     #[test]
