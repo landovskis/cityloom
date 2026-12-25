@@ -500,7 +500,8 @@ jobs:
               city=$(basename "$config" .toml)
               case " $* " in
                 *" $city "*) ;;
-                *) rm -f "data/$(extract_of "$city")" ;;
+                *) extract=$(extract_of "$city")
+                  rm -f "data/${extract:?no extract_url in cities/$city.toml}" ;;
               esac
             done
           fi
@@ -508,7 +509,8 @@ jobs:
           # the network is cut into tiles. One city at a time, for the memory, and only its tiles are kept, for the disk.
           for city in "$@"; do
             just prepare "$city"
-            rm -rf "data/$(extract_of "$city")" "data/metro-work/$city" "data/$city.citymodel"
+            extract=$(extract_of "$city")
+            rm -rf "data/${extract:?no extract_url in cities/$city.toml}" "data/metro-work/$city" "data/$city.citymodel"
           done
 
       - run: scripts/deploy-build.sh "$RUNNER_TEMP/deploy-stage"

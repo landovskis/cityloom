@@ -1242,6 +1242,15 @@ class Pipelines(unittest.TestCase):
         self.assertEqual(len(made), 1)
         self.assertIn("PLACES: ${{ steps.places-metro-areas.outputs.cache-hit != 'true' && 'metro-areas' || '' }}", made[0])
 
+    def test_the_step_finds_the_extract_of_every_city(self):
+        step = next(s for s in self.steps(self.jobs("postsubmit.yml")["deploy-build"]) if "just places" in s)
+        extract_of = next(line.strip() for line in step.splitlines() if line.strip().startswith("extract_of()"))
+        for config in sorted((ROOT / "cities").glob("*.toml")):
+            with self.subTest(config.stem):
+                done = subprocess.run(["sh", "-c", f'{extract_of}\nextract_of "$1"', "sh", config.stem], cwd=ROOT,
+                                      capture_output=True, text=True, check=True)
+                self.assertRegex(done.stdout.strip(), r"^[a-z-]+-latest\.osm\.pbf$")
+
     def prepared(self, cities: str, places: str) -> list[str]:
         """What the step that prepares what was not cached does, run with stand-ins for what installs, makes and packs.
         Each line is what was asked for, and whether the extract it reads was there (Québec's, for the places); the
@@ -1289,6 +1298,40 @@ ls data >> log 2>/dev/null || :
         self.assertEqual(self.prepared("", "metro-areas"), [*installed, made, "metro-areas"])
         self.assertEqual(self.prepared("montreal", ""), [*installed, "prepare montreal none"])
         self.assertEqual(self.prepared("  ", ""), [])
+
+    def test_the_images_workflow_alone_writes_packages(self):
+        # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
+        images = self.text("images.yml")
+        top = images.split("\njobs:")[0]
+        self.assertNotIn("packages: write", top)
+        self.assertIn("packages: write", self.jobs("images.yml")["images"])
+
+
+class Deploy(unittest.TestCase):
+    """A push to main deploys only when it changed a file the deployed site is built from (DEPLOY_INPUTS), since the
+    last deploy: postsubmit.yml's Changes job passes that commit as the base."""
+
+    def test_tests_alone_do_not_deploy(self):
+        self.assertFalse(
+            ci_changes.deploys(
+                [
+                    "tests/e2e/tests/map.spec.ts",
+                    "crates/cityloom_editor/src/street/view/tests.rs",
+                    "crates/citymodel_builder/tests/tiles.rs",
+                    "crates/cityloom_editor/src/ui_guard.rs",
+                ]
+            )
+        )
+
+    def test_ci_configuration_alone_does_not_deploy(self):
+        self.assertFalse(ci_changes.deploys([".claude/agents/deploy.md", "scripts/ci/spec-map.json", ".github/workflows/presubmit.yml"]))
+
+    def test_one_input_among_tests_deploys(self):
+        self.assertTrue(ci_changes.deploys(["tests/e2e/tests/map.spec.ts", "web/app.css"]))
+
+    def test_the_bazel_files_do_not_deploy(self):
+        # A crate's BUILD.bazel is inside crates/, a deploy input, and the deploy builds with Cargo alone.
+        self.assertFalse(ci_changes.deploys(["crates/cityloom_editor/BUILD.bazel", "MODULE.bazel"]))
 
     def test_each_kind_of_input_deploys(self):
         for f in (
