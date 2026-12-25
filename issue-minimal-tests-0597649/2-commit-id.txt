@@ -1,0 +1,4 @@
+$ python3 scripts/ci/ci_changes.py --base "$(git merge-base origin/main HEAD)"
+  .claude/skills/verify/SKILL.md: docs
+  CLAUDE.md: docs
+{"rust": "false", "rust_parts": "[]", "wasm": "false", "wasm_args": "", "server_release": "false", "version": "false", "browser": "false", "ui": "false", "integration": "false", "e2e": "false", "e2e_specs": ""}

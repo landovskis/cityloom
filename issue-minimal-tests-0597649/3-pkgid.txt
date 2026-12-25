@@ -1,0 +1,5 @@
+$ cargo pkgid -p cityloom_ui
+error: specification `cityloom_ui` is ambiguous
+help: re-run this command with one of the following specifications
+  cityloom_ui@0.1.0
+  cityloom_ui@0.6.0
