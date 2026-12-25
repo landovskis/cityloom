@@ -10,6 +10,7 @@ editor = true
 [dependencies]
 cityloom_model = { path = "../cityloom_model" }
 cityloom_report = { path = "../cityloom_report" }
+cityloom_junction = { path = "../cityloom_junction" }
 cityloom_shared = { path = "../cityloom_shared" }
 cityloom_sync = { path = "../cityloom_sync" }
 cityloom_standards = { path = "../cityloom_standards" }
@@ -25,12 +26,13 @@ serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures.workspace = true
-web-sys = { workspace = true, features = ["ResizeObserver", "ResizeObserverEntry", "FocusOptions", "DomRect", "PointerEvent", "Element", "HtmlElement", "Window", "KeyboardEvent", "CssStyleDeclaration", "HtmlBodyElement", "Document", "Node", "EventTarget", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior", "MediaQueryList", "NodeList", "HtmlDetailsElement", "HtmlDialogElement", "WheelEvent", "StorageEvent", "PageTransitionEvent", "HtmlSelectElement", "HtmlOptionElement", "MouseEvent", "FocusEvent", "MediaQueryListEvent", "Event", "Location", "RequestMode", "History", "AbortSignal", "console", "HtmlInputElement"] }
+web-sys = { workspace = true, features = ["ResizeObserver", "ResizeObserverEntry", "DomRect", "Element", "HtmlElement", "Window", "KeyboardEvent", "CssStyleDeclaration", "HtmlBodyElement", "Document", "Node", "EventTarget", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior", "MediaQueryList", "NodeList", "HtmlDetailsElement", "HtmlDialogElement", "WheelEvent", "StorageEvent", "PageTransitionEvent", "HtmlSelectElement", "HtmlOptionElement", "MouseEvent", "FocusEvent", "MediaQueryListEvent", "Event", "Location", "RequestMode", "History", "AbortSignal", "console", "HtmlInputElement"] }
 
 [lib]
 crate-type = ["cdylib", "rlib"]
 
 [dev-dependencies]
+cityloom_junction = { path = "../cityloom_junction", features = ["testing"] }
 cityloom_shared = { path = "../cityloom_shared", features = ["testing"] }
 cityloom_sync = { path = "../cityloom_sync", features = ["testing"] }
 cityloom_standards = { path = "../cityloom_standards", features = ["testing"] }

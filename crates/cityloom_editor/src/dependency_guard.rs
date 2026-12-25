@@ -145,7 +145,7 @@ const ALLOWED: &[Entry] = &[
     },
     Entry {
         by: &["city/binding.rs"],
-        uses: &["street::StreetHome", "junction::vm::home::JunctionHome"],
+        uses: &["street::StreetHome", "junction::JunctionHome"],
         why: "The city's binding is the street and junction pages' home: it implements the ports their view-models reach their city through.",
     },
     Entry { by: &[ANY], uses: &["restriction::store"], why: "Any slice may use the kept restrictions." },
@@ -208,11 +208,7 @@ const ALLOWED: &[Entry] = &[
         uses: &["place::loader::Loader", "place::why_no_roads"],
         why: "The map page asks the place slice's loader for the roads around its place: those kept with its roads, else fetched once from the tiles and kept; the loader is the only code that reads the tile index and tiles. A map with no roads shows why the page's load could not have them, which the place slice alone knows.",
     },
-    Entry {
-        by: &["map/vm/report.rs"],
-        uses: &["street::drawing", "junction::view::figure"],
-        why: "The report draws the figures of the streets and the junctions.",
-    },
+    Entry { by: &["map/vm/report.rs"], uses: &["street::drawing", "junction::figure"], why: "The report draws the figures of the streets and the junctions." },
     Entry {
         by: &["project/vm.rs", "project/text.rs"],
         uses: &["place::gazetteer"],
@@ -242,7 +238,7 @@ const ALLOWED: &[Entry] = &[
     },
     Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
     Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
-    Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
+    Entry { by: &["presentation"], uses: &["junction::figure"], why: "A junction step shows the report's 2.5D figure." },
     Entry { by: &["presentation"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
 ];
 

@@ -8,7 +8,7 @@
 pub mod account;
 pub mod archive;
 pub mod city;
-pub mod junction;
+pub use cityloom_junction::junction;
 pub mod map;
 pub mod place;
 pub mod presentation;
@@ -219,7 +219,7 @@ fn open_junction_with_store(ports: shared::ports::Ports, node: u32) -> Option<(j
     let i18n = i18n_browser(&ports);
     let shell = shell_ports_over(&root, i18n.clone());
     let binding = city::binding::CityBinding::junction(store.clone(), node);
-    let vm = junction::vm::JunctionVm::new(ports, i18n, junction, Some(std::rc::Rc::new(binding)));
+    let vm = junction::JunctionVm::new(ports, i18n, junction, Some(std::rc::Rc::new(binding)));
     vm.watch_sync();
     Some((junction::Editor::new(vm, shell::tray::chosen_tab(), shell), store))
 }
@@ -235,15 +235,11 @@ fn compare_junction(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n:
 /// `compare_junction`'s view-model, before it is mounted (tests read it on the host). The project's standards profile
 /// is activated first, as for the street's comparison, so both designs are checked under the figures the project's
 /// other pages use.
-fn compare_junction_vm(
-    ports: shared::ports::Ports,
-    i18n: std::rc::Rc<shared::i18n::I18n>,
-    node: u32,
-) -> Option<std::rc::Rc<junction::vm::compare::JunctionCompareVm>> {
+fn compare_junction_vm(ports: shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>, node: u32) -> Option<std::rc::Rc<junction::JunctionCompareVm>> {
     standards::store::activate(ports.storage.clone());
     let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
     let binding = city::binding::CityBinding::junction(store, node);
-    junction::vm::compare::JunctionCompareVm::new(ports, i18n, std::rc::Rc::new(binding))
+    junction::JunctionCompareVm::new(ports, i18n, std::rc::Rc::new(binding))
 }
 
 /// Draws the Profiles section into the street page's `#standards-slot`: the browser's standards profiles, to create,

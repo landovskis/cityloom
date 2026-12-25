@@ -36,9 +36,9 @@ use crate::junction::model::signal::Pattern;
 use crate::junction::model::turbo::{BLOCKS, LAYOUTS, Turbo};
 use crate::street::model::{Beyond, Editor, EndStop, EndUse, Street, View, named_said};
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 mod fixtures;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub use fixtures::{JUNCTION_SAMPLES, junction_biked, junction_of, junction_two_way, junction_with_walkways, suspended_turbo};
 
 pub const LEFT: u8 = 1;

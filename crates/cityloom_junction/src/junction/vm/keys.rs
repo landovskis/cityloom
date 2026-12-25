@@ -49,6 +49,7 @@ pub fn on_drawing(key: &str, shift: bool, selected: Option<&str>) -> Option<(Act
 }
 
 // What the keys do in a radio group is the UI crate's.
+#[cfg(test)]
 pub use cityloom_ui::keys::{Press, radio_choice, radio_choice_from_none, radio_tab_stop};
 
 #[cfg(test)]

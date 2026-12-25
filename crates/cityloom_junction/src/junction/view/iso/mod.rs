@@ -278,6 +278,7 @@ pub(super) fn circle(r: f64) -> Vec<P> {
 
 /// The junction in 2.5D, in a drawing `width` wide in a window `window_height` high: every part the keys select can be
 /// pressed (`hit_attrs`), and the one that is selected is outlined. The diagram's layers are in one group, `iso iso-junction`.
+#[cfg(test)]
 pub fn iso_svg(v: &JView, i18n: &I18n, width: f64, window_height: f64, units: Units) -> IsoSvg {
     iso_svg_framed(v, i18n, Frame::fit(width, window_height), units)
 }

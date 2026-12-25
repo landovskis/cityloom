@@ -11,7 +11,7 @@ use leptos::prelude::*;
 
 use crate::city::model::{City, CityView};
 use crate::city::projection::Projection;
-use crate::junction::view::figure;
+use crate::junction::figure;
 use crate::presentation::keys::Go;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
 use crate::presentation::offline::Readiness;

@@ -19,6 +19,7 @@ pub enum SignalFold {
 }
 
 impl SignalFold {
+    #[cfg(test)]
     pub const ALL: [SignalFold; 6] =
         [SignalFold::Plans, SignalFold::Calls, SignalFold::Actuation, SignalFold::Bikes, SignalFold::Priority, SignalFold::Preemption];
 

@@ -11,6 +11,7 @@ const AROUND: f64 = 555.0;
 /// The least tall a drawing sized to its column is made (`Frame::in_room`): about a third of the street's tallest, the
 /// least the street page scales its drawing down to (`street::view::iso::projection::MIN_FIT_SCALE`). Shorter than
 /// this, the column scrolls.
+#[cfg(any(target_arch = "wasm32", test))]
 pub const MIN_ROOM_HEIGHT: f64 = 160.0;
 
 /// The tallest a wide drawing is made, whatever room it has.
@@ -38,6 +39,7 @@ impl Frame {
     /// `view::drawing`): as tall as the room, between `MIN_ROOM_HEIGHT` and the tallest `fit` makes, so a short laptop
     /// with the notes' tray open draws the junction smaller and whole. A narrow drawing keeps `fit`'s height, and so
     /// does one whose column does not scroll (`room` is `INFINITY`): the window decides.
+    #[cfg(any(target_arch = "wasm32", test))]
     pub fn in_room(width: f64, room: f64, window_height: f64) -> Frame {
         let fitted = Frame::fit(width, window_height);
         if fitted.narrow || !room.is_finite() {

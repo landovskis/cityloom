@@ -36,15 +36,25 @@ impl Presents for Junction {
 }
 
 pub struct JunctionVm {
-    pub(crate) core: Core<Junction>,
+    #[cfg(any(test, feature = "testing"))]
+    pub core: Core<Junction>,
+    #[cfg(not(any(test, feature = "testing")))]
+    core: Core<Junction>,
     ports: Ports,
-    pub(crate) i18n: Rc<I18n>,
+    #[cfg(any(test, feature = "testing"))]
+    pub i18n: Rc<I18n>,
+    #[cfg(not(any(test, feature = "testing")))]
+    i18n: Rc<I18n>,
     keeper: Option<Rc<Keeper>>,
     /// The place of the city the junction is in; none for a junction of no city (a sandbox).
     home: Option<Rc<dyn JunctionHome>>,
     goal: crate::shared::goals::GoalChoice,
     /// Whether the details show the signal plan, a level of its own under the junction's (nothing chosen).
-    pub(crate) plan: ArcRwSignal<bool>,
+    #[cfg(any(test, feature = "testing"))]
+    pub plan: ArcRwSignal<bool>,
+    /// Whether the details show the signal plan, a level of its own under the junction's (nothing chosen).
+    #[cfg(not(any(test, feature = "testing")))]
+    plan: ArcRwSignal<bool>,
     /// Whether the Checks tab shows its passing checks.
     passes: crate::shared::check_fold::PassFold,
     /// The junction's scenarios and which design is shown (the baseline when the page opens).
@@ -55,7 +65,12 @@ pub struct JunctionVm {
     kept_design: std::cell::RefCell<State>,
     /// The junction as imported, worked out once when the page opened: the Before its claims are made against. None for
     /// a junction that is not of the city, which offers no claim.
-    pub(crate) today: Option<Rc<JView>>,
+    #[cfg(any(test, feature = "testing"))]
+    pub today: Option<Rc<JView>>,
+    /// The junction as imported, worked out once when the page opened: the Before its claims are made against. None for
+    /// a junction that is not of the city, which offers no claim.
+    #[cfg(not(any(test, feature = "testing")))]
+    today: Option<Rc<JView>>,
     /// The headline claims chosen for the design shown, as the city keeps them (`shared::claims_page`).
     claims: crate::shared::claims_page::ClaimsState,
     me: std::rc::Weak<JunctionVm>,
@@ -546,7 +561,7 @@ impl JunctionVm {
         done
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn load_sample(&self, sample: usize) {
         if self.refuse_read_only() {
             return;
