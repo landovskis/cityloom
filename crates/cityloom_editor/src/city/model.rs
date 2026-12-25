@@ -23,6 +23,7 @@ use crate::junction::model::{self as junction, Arm, Junction, State};
 use crate::junction::model::{ALL_WAY_STOP, PRIORITY, SIGNAL};
 use crate::shared::catalogue::{DEFAULT_CURB, KINDS, REGIONS, Side, StreetClass};
 use crate::shared::claims::Choice;
+use crate::shared::ends::EndView;
 use crate::shared::provenance::OsmRef;
 use crate::shared::said::{Arg, Said};
 #[cfg(test)]
@@ -1567,17 +1568,6 @@ pub struct PieceStretch {
     pub from_mm: i32,
     pub to_mm: i32,
     pub pieces: Vec<PieceView>,
-}
-
-/// One end of a street: a junction, or where it leaves the map.
-#[derive(Clone, Debug, PartialEq, Serialize)]
-pub struct EndView {
-    pub uid: u32,
-    /// The end as the street itself says it, without the street's own name.
-    pub name: Said,
-    /// The end named in full, as the place calls itself: what a reader matches against the place's own title.
-    pub title: Said,
-    pub junction: bool,
 }
 
 #[derive(Serialize)]

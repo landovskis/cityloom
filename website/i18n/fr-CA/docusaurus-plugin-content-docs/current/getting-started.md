@@ -68,7 +68,7 @@ s’arrête avant de télécharger quoi que ce soit.
 
 Une ville est un seul fichier de configuration, `cities/<id>.toml`, versionné. `just prepare <id>` le lit, et
 `cities/toronto.toml` en est un exemple. L’application propose la ville une fois qu’elle est aussi dans le catalogue de
-`crates/cityloom_editor/src/place/area.rs`, avec son nom dans les deux langues, et qu’elle a son étape de cache dans
+`crates/cityloom_editor/src/shared/area.rs`, avec son nom dans les deux langues, et qu’elle a son étape de cache dans
 `.github/workflows/postsubmit.yml`, qui prépare ses tuiles pour le déploiement. Ses clés :
 
 - `id` : le nom du fichier, qui est aussi le nom de zone de l’archive : de 1 à 64 lettres minuscules, chiffres et

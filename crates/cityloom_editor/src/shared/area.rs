@@ -1,10 +1,33 @@
 //! The area of the world a city is made from: where it is, and what to call it.
 
-use super::Bounds;
 use crate::shared::said::Said;
 
 /// How far either way of its centre an area reaches, in metres.
 pub const HALF_M: f64 = 400.0;
+
+/// A box on the earth, in degrees.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Bounds {
+    pub south: f64,
+    pub west: f64,
+    pub north: f64,
+    pub east: f64,
+}
+
+impl Bounds {
+    /// The same box as a `cityloom_model::Frame`.
+    pub fn frame(&self) -> cityloom_model::Frame {
+        cityloom_model::Frame { south: self.south, west: self.west, north: self.north, east: self.east }
+    }
+
+    /// The box `half_m` metres either way of a point.
+    pub fn around(lat: f64, lon: f64, half_m: f64) -> Bounds {
+        const M_PER_DEG_LAT: f64 = 111_320.0;
+        let dlat = half_m / M_PER_DEG_LAT;
+        let dlon = half_m / (M_PER_DEG_LAT * lat.to_radians().cos().max(0.01));
+        Bounds { south: lat - dlat, west: lon - dlon, north: lat + dlat, east: lon + dlon }
+    }
+}
 
 /// The catalogue id of the metropolitan area of Montréal.
 pub const MONTREAL: &str = "montreal";
@@ -176,7 +199,7 @@ impl Area {
     /// where the area has its own date.
     pub fn to_query(&self) -> String {
         let data = self.data.as_ref().map(|data| format!("&data={data}")).unwrap_or_default();
-        format!("area={}&name={}{data}", self.position(), super::encode(&self.name))
+        format!("area={}&name={}{data}", self.position(), encode(&self.name))
     }
 
     /// The area a query string names, if it names one. A name is optional.
@@ -187,7 +210,7 @@ impl Area {
         for pair in query.trim_start_matches('?').split('&') {
             match pair.split_once('=') {
                 Some(("area", v)) => at = v.split_once(',').and_then(|(a, o)| Some((a.parse::<f64>().ok()?, o.parse::<f64>().ok()?))),
-                Some(("name", v)) => name = super::decode(v),
+                Some(("name", v)) => name = decode(v),
                 Some(("data", v)) => data = v,
                 _ => {}
             }
@@ -198,9 +221,46 @@ impl Area {
 }
 
 /// Whether `text` is written as a date, `YYYY-MM-DD`, with a month from 01 to 12 and a day from 01 to 31.
-pub(super) fn is_date(text: &str) -> bool {
+pub(crate) fn is_date(text: &str) -> bool {
     let written = text.len() == 10 && text.bytes().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
     written && ("01"..="12").contains(&&text[5..7]) && ("01"..="31").contains(&&text[8..])
+}
+
+/// Percent-encodes `text` for a URL query value.
+fn encode(text: &str) -> String {
+    let mut out = String::new();
+    for b in text.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// The text a percent-encoded query value stands for; anything not valid is passed through as it is.
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |b: u8| (b as char).to_digit(16);
+        match (bytes[i], bytes.get(i + 1).copied().and_then(hex), bytes.get(i + 2).copied().and_then(hex)) {
+            (b'%', Some(h), Some(l)) => {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+            }
+            (b'+', ..) => {
+                out.push(b' ');
+                i += 1;
+            }
+            (b, ..) => {
+                out.push(b);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 #[cfg(test)]
@@ -291,8 +351,10 @@ mod tests {
     #[test]
     fn each_metropolitan_area_is_named_in_both_languages() {
         use crate::shared::i18n::Locale;
+        use crate::shared::said::say_now;
+        use crate::shared::units::Units;
         for locale in [Locale::En, Locale::FrCa] {
-            let names: Vec<_> = metros().iter().map(|m| crate::place::say_now(&crate::i18n_for(locale), &m.name())).collect();
+            let names: Vec<_> = metros().iter().map(|m| say_now(&crate::i18n_for(locale), Units::Metres, &m.name())).collect();
             assert_eq!(names, ["Montréal", "Toronto", "Vancouver"], "{locale:?}");
         }
     }
@@ -364,5 +426,27 @@ mod tests {
     fn the_bounds_reach_a_fixed_distance_either_way() {
         let b = Area::new("x", 0.0, 0.0).bounds();
         assert!(((b.north - b.south) * 111_320.0 - 2.0 * HALF_M).abs() < 1.0);
+    }
+
+    #[test]
+    fn a_box_around_a_point_is_as_wide_as_it_is_high_in_metres() {
+        let b = Bounds::around(51.5, -0.12, 500.0);
+        let high = (b.north - b.south) * 111_320.0;
+        let wide = (b.east - b.west) * 111_320.0 * 51.5_f64.to_radians().cos();
+        assert!((high - 1000.0).abs() < 1.0 && (wide - 1000.0).abs() < 1.0, "{high} x {wide}");
+        assert!(b.south < 51.5 && 51.5 < b.north && b.west < -0.12 && -0.12 < b.east);
+    }
+
+    #[test]
+    fn encoded_text_is_decoded_and_what_is_not_valid_is_left() {
+        assert_eq!(decode("Rue%20de%20l%27%C3%89glise%2C+Paris"), "Rue de l'Église, Paris");
+        assert_eq!(decode("100%"), "100%");
+        assert_eq!(decode("%zz"), "%zz");
+    }
+
+    #[test]
+    fn text_is_encoded_for_a_query() {
+        assert_eq!(encode("Rue de l'Église, Paris"), "Rue%20de%20l%27%C3%89glise%2C%20Paris");
+        assert_eq!(encode("a-b_c.d~e9"), "a-b_c.d~e9");
     }
 }

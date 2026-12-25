@@ -8,6 +8,7 @@ pub mod import;
 pub mod keys;
 pub mod model;
 pub mod projection;
+pub mod records;
 pub mod scenario;
 pub mod store;
 

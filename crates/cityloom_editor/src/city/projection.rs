@@ -2,7 +2,7 @@
 //! metres: linearly over the box, scaled to its size on the ground.
 
 use crate::city::store::CityStore;
-use crate::place::Bounds;
+use crate::shared::area::Bounds;
 use cityloom_model::Frame;
 
 /// Where a layout lies on the earth.
@@ -55,7 +55,7 @@ pub fn for_store(store: &CityStore, origin_m: Option<[f64; 2]>) -> Option<Projec
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::place::area::Area;
+    use crate::shared::area::Area;
 
     fn plateau() -> Bounds {
         Area::new("Plateau", 45.5261, -73.5978).bounds()

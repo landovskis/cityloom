@@ -3,6 +3,7 @@
 //! the markup each page keeps for them.
 
 mod header;
+pub mod ports;
 pub mod session;
 pub mod session_view;
 pub mod share_view;
@@ -14,6 +15,7 @@ pub mod vm;
 
 use crate::shared::i18n::Resources;
 
+pub use ports::ShellPorts;
 pub use view::{mount, mount_with_notes};
 pub use vm::NotesAtStart;
 pub use vm::{Bare, Target};

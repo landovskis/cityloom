@@ -6,8 +6,8 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::city::model::EndView;
 use crate::shared::catalogue::{KINDS, kind_key};
+use crate::shared::ends::EndView;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::provenance::Sources;
 use crate::shared::said::{self, hhmm};

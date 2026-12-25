@@ -703,7 +703,7 @@ A project's area is fetched from its tiles, cut out and made into a city of stre
 | `crates/cityloom_editor/src/place/area.rs`              | Model   |     9 |
 | `crates/cityloom_editor/src/place/loader.rs`            | Model   |    13 |
 | `crates/cityloom_editor/src/place/mod.rs`               | Model   |     6 |
-| `crates/cityloom_editor/src/place/tiles.rs`             | Model   |     7 |
+| `crates/cityloom_editor/src/shared/tiles.rs`            | Model   |     7 |
 | `tests/e2e/tests/world.spec.ts`                         | UI tier |     4 |
 
 ### `city.edits`

@@ -1,0 +1,16 @@
+//! The end of a street, as the city says it and the street page draws it.
+
+use serde::Serialize;
+
+use crate::shared::said::Said;
+
+/// One end of a street: a junction, or where it leaves the map.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct EndView {
+    pub uid: u32,
+    /// The end as the street itself says it, without the street's own name.
+    pub name: Said,
+    /// The end named in full, as the place calls itself: what a reader matches against the place's own title.
+    pub title: Said,
+    pub junction: bool,
+}

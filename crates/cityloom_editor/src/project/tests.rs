@@ -22,7 +22,7 @@ fn create_trims_keeps_and_gives_the_default_area() {
     storage.set_now(1_000);
     let p = s.create("  Plateau  ").unwrap();
     assert_eq!(p.name, "Plateau");
-    assert_eq!(p.area, crate::place::area::default_area().to_query());
+    assert_eq!(p.area, crate::shared::area::default_area().to_query());
     assert_eq!(p.created_at, crate::sync::model::stamp(1_000));
     assert!(valid(&p.id));
     assert_eq!(s.get(&p.id), Some(p.clone()));
@@ -31,13 +31,13 @@ fn create_trims_keeps_and_gives_the_default_area() {
 
 #[test]
 fn a_project_is_made_in_the_metropolitan_area_chosen_and_keeps_where_its_map_opens() {
-    use crate::place::area::{MONTREAL, metro, metro_of};
+    use crate::shared::area::{MONTREAL, metro, metro_of};
     let (s, _) = store();
     let montreal = metro(MONTREAL).unwrap();
     let p = s.create_in("Plateau", &montreal.start(), montreal.province).unwrap();
     // The record keeps an area query, as every build reads it: the place in the metropolitan area its map opens on.
     assert_eq!(p.area, montreal.start().to_query());
-    let area = crate::place::area::Area::from_query(&p.area).unwrap();
+    let area = crate::shared::area::Area::from_query(&p.area).unwrap();
     assert_eq!(metro_of(&area), Some(montreal));
     assert_eq!(s.get(&p.id).unwrap().area, p.area);
 }
@@ -237,7 +237,7 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
         crate::presentation::store::PresentationStore::new(scoped(&storage, &p.id))
             .change_in(crate::shared::i18n::Locale::En, |d| d.set_title("Walk"))
             .unwrap();
-        assert!(CityStore::choose(&*scoped(&storage, &p.id), &crate::place::area::default_area()));
+        assert!(CityStore::choose(&*scoped(&storage, &p.id), &crate::shared::area::default_area()));
     }
     // A junction known only to the sync document (its own document no longer holds it): marked deleted too.
     mark(&*storage, Kind::Junction, &format!("{}:n7", a.id), false);
@@ -267,7 +267,7 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
     ] {
         assert!(!entry_of(&storage, &id).unwrap_or_else(|| panic!("{id:?} has an entry")).deleted, "{id:?}");
     }
-    let listed = crate::sync::local::ids(&(storage.clone() as Rc<dyn Storage>));
+    let listed = crate::sync::local::ids(&crate::record_sources(), &(storage.clone() as Rc<dyn Storage>));
     assert!(listed.iter().all(|id| !id.key.starts_with(&format!("{}:", a.id))), "{listed:?}");
     assert!(listed.contains(&other(Kind::Street, &keys[1])));
     assert!(listed.contains(&other(Kind::Presentation, "current")));
@@ -288,7 +288,7 @@ fn a_first_project_key_that_names_another_project_is_not_its_record_and_deleting
     let root: Rc<dyn Storage> = storage.clone();
     assert_eq!(store::records(&root, "first"), [(Kind::Street, "w9".to_string())]);
     // the first project is a project like another: deleting it marks its own records only
-    let area = crate::place::area::default_area().to_query();
+    let area = crate::shared::area::default_area().to_query();
     assert!(s.put_raw(Project { id: "first".into(), name: "First".into(), area, created_at: crate::sync::model::stamp(0), placeholder: false }));
     assert!(s.delete("first"));
     assert!(entry_of(&storage, &Id::new(Kind::Street, "w9")).is_some_and(|e| e.deleted));
@@ -359,10 +359,10 @@ mod freed_streets {
 
     use crate::city::store::CityStore;
     use crate::map::vm::MapVm;
-    use crate::place::area::Area;
     use crate::project::context::enter;
     use crate::project::model::Project;
     use crate::project::{ProjectStore, copies};
+    use crate::shared::area::Area;
     use crate::shared::ports::{MemoryStorage, Storage, TestPorts, test_ports_full};
 
     const DATE: &str = "2026-04-23";
@@ -499,7 +499,7 @@ mod migration {
     use super::super::migrate_legacy;
     use super::*;
     use crate::city::store::CityStore;
-    use crate::place::area::{Area, default_area};
+    use crate::shared::area::{Area, default_area};
     use crate::shared::ports::Ports;
     use crate::shared::project_id::FIRST;
     use crate::shared::scoped::SCOPED_KEYS;
@@ -1267,8 +1267,13 @@ mod context {
     fn two_projects() -> TestPorts {
         let t = test_ports_full();
         let store = ProjectStore::new(t.ports.storage.clone());
-        let first =
-            Project { id: "first".into(), name: "First".into(), area: crate::place::area::default_area().to_query(), created_at: stamp(0), placeholder: false };
+        let first = Project {
+            id: "first".into(),
+            name: "First".into(),
+            area: crate::shared::area::default_area().to_query(),
+            created_at: stamp(0),
+            placeholder: false,
+        };
         assert!(store.put_raw(first));
         assert_eq!(store.create("Plateau").unwrap().id, "p1");
         t
@@ -1388,8 +1393,8 @@ mod context {
     #[test]
     fn a_page_opened_to_view_its_project_still_keeps_a_place_s_roads_and_the_goal_but_no_design() {
         use crate::city::store::CityStore;
-        use crate::place::area::default_area;
         use crate::project::context::peek;
+        use crate::shared::area::default_area;
         use crate::shared::goals::{Goal, GoalChoice};
         let t = two_projects();
         *t.page.path.borrow_mut() = "/map.html?project=p1&view=1".into();
@@ -1435,7 +1440,7 @@ mod context {
             &t.ports.storage,
             "tok",
             "Shared",
-            &crate::place::area::default_area().to_query(),
+            &crate::shared::area::default_area().to_query(),
             &[(crate::city::edits::EDITS_KEY, "{\"version\":5}")],
         )
         .unwrap();
@@ -1450,7 +1455,7 @@ mod context {
                 assert!(!crate::sync::model::mark(&*ports.storage, Kind::Street, "w1", false));
             }
         }
-        assert_eq!(crate::project::context::area_of(&*open_page(t.ports.clone()).unwrap().storage), Some(crate::place::area::default_area()));
+        assert_eq!(crate::project::context::area_of(&*open_page(t.ports.clone()).unwrap().storage), Some(crate::shared::area::default_area()));
         assert_eq!(ProjectStore::new(t.ports.storage.clone()).last_opened(), None, "a copy is not remembered as the person's project opened last");
         *t.page.path.borrow_mut() = "/map.html?project=p1".into();
         assert!(!open_page(t.ports.clone()).unwrap().storage.read_only(), "the person's own projects are written as ever");
@@ -1462,7 +1467,7 @@ mod context {
         use crate::presentation::store::{PRESENTATION_KEY, RECORD};
         let t = two_projects();
         let doc = "{\"version\":1,\"title\":\"Rachel\",\"later\":true}";
-        let area = crate::place::area::default_area().to_query();
+        let area = crate::shared::area::default_area().to_query();
         let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, doc)]).unwrap();
         let out = std::rc::Rc::new(std::cell::RefCell::new(None));
         let answer = out.clone();
@@ -1482,7 +1487,7 @@ mod context {
     fn a_page_is_read_only_where_its_address_says_so_or_its_project_is_a_copy() {
         use crate::project::context::read_only;
         let t = two_projects();
-        let id = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &crate::place::area::default_area().to_query(), &[]).unwrap();
+        let id = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &crate::shared::area::default_area().to_query(), &[]).unwrap();
         let root = &*t.ports.storage;
         assert!(read_only(root, Some(&id), "project=s1") && read_only(root, Some(&id), ""));
         assert!(read_only(root, Some("p1"), "project=p1&view=1") && read_only(root, None, "view=1"));
@@ -1494,7 +1499,7 @@ mod context {
     #[test]
     fn only_the_pages_lookup_knows_a_copy_and_the_list_s_own_calls_do_not() {
         let t = two_projects();
-        let id = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &crate::place::area::default_area().to_query(), &[]).unwrap();
+        let id = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &crate::shared::area::default_area().to_query(), &[]).unwrap();
         let store = ProjectStore::new(t.ports.storage.clone());
         assert!(crate::project::store::find(&*t.ports.storage, &id).is_none() && store.get(&id).is_none());
         assert_eq!(crate::project::context::find(&*t.ports.storage, &id).map(|p| p.name).as_deref(), Some("Shared"));
@@ -1887,7 +1892,7 @@ pub(crate) mod page {
         let h = home();
         for (text, metro) in [("montr", "montreal"), ("toron", "toronto"), ("vanc", "vancouver")] {
             let id = h.make(metro, text);
-            assert_eq!(kept(&h, &id).area, crate::place::area::metro(metro).unwrap().start().to_query());
+            assert_eq!(kept(&h, &id).area, crate::shared::area::metro(metro).unwrap().start().to_query());
         }
         let id = h.make("Chambly study", "chambly");
         assert_eq!(kept(&h, &id).area, "area=45.4500,-73.2870&name=Chambly", "a listed place of a pre-built city has no date");
@@ -2444,7 +2449,7 @@ pub(crate) mod page {
 
     #[test]
     fn a_row_names_its_project_s_place_and_the_city_for_its_starting_place() {
-        use crate::place::area::{Area, default_area};
+        use crate::shared::area::{Area, default_area};
         for (locale, montreal) in [(Locale::En, "Montréal"), (Locale::FrCa, "Montréal")] {
             let t = test_ports_full();
             let store = ProjectStore::new(t.ports.storage.clone());
@@ -2472,7 +2477,7 @@ pub(crate) mod page {
     fn the_first_project_moved_from_before_projects_is_named_by_its_place() {
         let t = test_ports_full();
         t.storage.remember(EDITS_KEY, LEGACY_EDITS);
-        t.storage.remember("cityloom-area", &crate::place::area::Area::new("Verdun", 45.4586, -73.5719).to_query());
+        t.storage.remember("cityloom-area", &crate::shared::area::Area::new("Verdun", 45.4586, -73.5719).to_query());
         let vm = page_in(Locale::En, &t);
         assert_eq!(vm.rows().into_iter().map(|r| (r.id, r.area_label)).collect::<Vec<_>>(), [("first".to_string(), "Verdun".to_string())]);
     }
@@ -2675,7 +2680,7 @@ pub(crate) mod page {
             let first = crate::project::Project {
                 id: "first".into(),
                 name: "First".into(),
-                area: crate::place::area::default_area().to_query(),
+                area: crate::shared::area::default_area().to_query(),
                 created_at: crate::sync::model::stamp(0),
                 placeholder: false,
             };
@@ -2806,9 +2811,9 @@ mod profile_at_creation {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use crate::place::area::{MONTREAL, metro};
     use crate::project::copies;
     use crate::project::store::ProjectStore;
+    use crate::shared::area::{MONTREAL, metro};
     use crate::shared::ports::{MemoryPhotos, MemoryStorage, PhotoStore, Storage};
     use crate::shared::scoped::ScopedStorage;
     use crate::standards::per_project::{Kept, Read, document, read};
@@ -2885,7 +2890,7 @@ fn editing_a_copy_keeps_its_photos() {
     let t = crate::shared::ports::test_ports_full();
     let doc = serde_json::json!({"version": 1, "title": "Rachel", "later": true,
         "steps": [{"place": "w1", "photos": ["p-1", "p-gone", "p-2"]}]});
-    let area = crate::place::area::default_area().to_query();
+    let area = crate::shared::area::default_area().to_query();
     let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, &doc.to_string())]).unwrap();
     let photo = |id: &str| Photo { id: id.into(), alt: "A crossing".into(), mime: "image/jpeg".into(), bytes: vec![1, 2, 3] };
     for id in ["p-1", "p-2"] {
@@ -2932,7 +2937,7 @@ fn a_fork_interrupted_while_its_photos_are_copied_is_a_whole_project() {
     use crate::presentation::store::{PRESENTATION_KEY, RECORD};
     let t = crate::shared::ports::test_ports_full();
     let doc = serde_json::json!({"version": 1, "title": "Rachel", "later": true, "steps": [{"place": "w1", "photos": ["p-1"]}]});
-    let area = crate::place::area::default_area().to_query();
+    let area = crate::shared::area::default_area().to_query();
     let copy = crate::project::copies::keep(&t.ports.storage, "tok", "Shared", &area, &[(PRESENTATION_KEY, &doc.to_string())]).unwrap();
     let silent: std::rc::Rc<dyn crate::shared::ports::PhotoStore> = std::rc::Rc::new(NeverPhotos);
     crate::project::copies::fork(&t.ports.storage, &silent, &copy, Box::new(|_| panic!("the store never answers")));
@@ -2950,7 +2955,7 @@ mod dated_area {
     use std::rc::Rc;
 
     use super::super::{ProjectStore, copies};
-    use crate::place::area::Area;
+    use crate::shared::area::Area;
     use crate::shared::ports::{MemoryStorage, Storage};
 
     const DATED: &str = "area=48.4489,-68.5240&name=Rimouski&data=2026-04-23";
@@ -2976,7 +2981,10 @@ mod dated_area {
         assert!(store.put_raw(pulled));
         assert_eq!(store.get("p7").unwrap().area, DATED);
         let page = crate::shared::scoped::ScopedStorage::new(root, "p7");
-        assert_eq!(crate::city::store::CityStore::current_area(&page), Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23"));
+        assert_eq!(
+            crate::city::store::CityStore::current_area(&page, crate::project::context::area_of(&page)),
+            Area::new("Rimouski", 48.4489, -68.524).dated("2026-04-23")
+        );
     }
 
     #[test]

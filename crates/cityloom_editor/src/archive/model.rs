@@ -241,7 +241,7 @@ pub fn export(storage: &Rc<dyn Storage>, photos: &[(String, Photo)]) -> Result<S
     doc.insert("format_version".into(), FORMAT_VERSION.into());
     doc.insert("app_version".into(), env!("CARGO_PKG_VERSION").into());
     doc.insert("created_at".into(), iso(storage.now_ms()).into());
-    let area = CityStore::current_area(&**storage);
+    let area = CityStore::current_area(&**storage, crate::project::context::area_of(&**storage));
     let mut source = Map::new();
     source.insert("area_key".into(), area.position().into());
     if let Some(sum) = storage.recall(&format!("{CHECKSUM_KEY}:{}", area.key())).filter(|s| !s.is_empty()) {

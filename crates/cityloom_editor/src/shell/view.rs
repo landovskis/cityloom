@@ -11,6 +11,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::shared::i18n::{Args, I18n, Locale};
 use crate::shared::units::Units;
+use crate::shell::ports::ShellPorts;
 use crate::shell::session_view::SessionMenu;
 use crate::shell::share_view::{ShareMenu, share_has_report};
 use crate::shell::vm::{NotesAtStart, RegionOption, ShellVm, Target, Theme};
@@ -108,21 +109,29 @@ fn focus_after_notice() {
 
 /// Binds the page's shell markup to a view-model made for `target`. `details_word`
 /// is the message that names what the details panel holds on this page.
-pub fn mount(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, notes: NotesAtStart) {
-    bind(i18n, target, details_word, notes, None);
+pub fn mount(ports: ShellPorts, i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, notes: NotesAtStart) {
+    bind(ports, i18n, target, details_word, notes, None);
 }
 
 /// `mount` on a page with a notes' tray (`shell::tray`), whose tab shown is `notes_tab`.
-pub fn mount_with_notes(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, notes: NotesAtStart, notes_tab: RwSignal<String>) {
-    bind(i18n, target, details_word, notes, Some(notes_tab));
+pub fn mount_with_notes(
+    ports: ShellPorts,
+    i18n: Rc<I18n>,
+    target: Rc<dyn Target>,
+    details_word: &'static str,
+    notes: NotesAtStart,
+    notes_tab: RwSignal<String>,
+) {
+    bind(ports, i18n, target, details_word, notes, Some(notes_tab));
 }
 
-fn bind(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, notes: NotesAtStart, notes_tab: Option<RwSignal<String>>) {
+fn bind(ports: ShellPorts, i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, notes: NotesAtStart, notes_tab: Option<RwSignal<String>>) {
     let tabs = all(".notes [role=tab]").iter().map(|t| t.id()).collect();
     let dark = leptos::prelude::window().match_media("(prefers-color-scheme: dark)").ok().flatten();
     // An editor has too little room for its notes beside the drawing below this width.
     let roomy = leptos::prelude::window().match_media("(min-width: 1360px)").ok().flatten().is_none_or(|m| m.matches());
     let vm = ShellVm::new_with(
+        ports,
         crate::shared::platform::browser_ports(),
         i18n,
         target,
@@ -203,9 +212,8 @@ fn bind(i18n: Rc<I18n>, target: Rc<dyn Target>, details_word: &'static str, note
         });
     }
     if let Some(export) = by_id("share-export") {
-        // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
-        let archive = crate::archive::vm::ArchiveVm::for_page(crate::shared::platform::browser_ports(), vm.i18n());
-        listen(&export, "click", move |_: MouseEvent| archive.export());
+        let v = vm.clone();
+        listen(&export, "click", move |_: MouseEvent| v.export());
     }
     // The map page's report item is the map slice's to answer, on its own listener.
     bind_menus();

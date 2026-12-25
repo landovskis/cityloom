@@ -12,15 +12,15 @@ use leptos::prelude::*;
 use crate::city::model::{City, CityView};
 use crate::city::projection::Projection;
 use crate::junction::view::figure;
-use crate::map::vm::{Design, overlay, style};
 use crate::presentation::keys::Go;
 use crate::presentation::model::{Place, Presentation, Shown, shown};
 use crate::presentation::offline::Readiness;
 use crate::presentation::offline_vm::OfflineVm;
 use crate::presentation::store::PresentationStore;
+use crate::shared::area::Area;
 use crate::shared::catalogue::{KINDS, Side};
 use crate::shared::i18n::{Args, I18n, Locale, detect};
-use crate::shared::ports::{MapEvent, Mapper, Photo, Ports};
+use crate::shared::ports::{MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
@@ -29,7 +29,7 @@ use crate::street::view::drawing;
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
 /// than shows the street among its neighbours.
-pub const STEP_MIN_ZOOM: f64 = style::PIECES_MIN_ZOOM as f64;
+pub const STEP_MIN_ZOOM: f64 = PIECES_MIN_ZOOM as f64;
 pub const STEP_MAX_ZOOM: f64 = 19.0;
 
 /// The box a step's figures are fitted into, each the same; the page scales the picture to its place.
@@ -141,10 +141,29 @@ pub struct CityMaps {
 }
 
 /// What the maps of the street steps are made from, read from the city once.
-struct CityDrawn {
-    maps: CityMaps,
+pub struct CityDrawn {
+    pub maps: CityMaps,
     /// Each place's box, by the id the map gives it.
-    boxes: Vec<(String, [f64; 4])>,
+    pub boxes: Vec<(String, [f64; 4])>,
+}
+
+/// The city drawn in plan exactly as the map page draws it, which is where the present page's maps come from.
+pub trait PlanMap {
+    /// The overlays of the city as it is (`before`) and as After, with `context`, the roads around the place, and each
+    /// place's box.
+    fn draw(&self, before: &CityView, after: &CityView, projection: &Projection, context: &[Vec<[f64; 2]>]) -> CityDrawn;
+
+    /// Puts `data` on a canvas, its lines' widths those of the latitude `lat`.
+    fn paint(&self, mapper: &dyn Mapper, lat: f64, data: &MapData);
+}
+
+/// What the present page is handed about where it stands.
+pub struct Surroundings {
+    /// Where leaving goes.
+    pub back: String,
+    /// The project's area, whose tiles are kept to run offline.
+    pub area: Area,
+    pub plan: Rc<dyn PlanMap>,
 }
 
 /// The Before and After of the step that is up, where it is a place.
@@ -202,6 +221,7 @@ pub struct PresentVm {
     projection: Projection,
     context: Vec<Vec<[f64; 2]>>,
     back: String,
+    plan: Rc<dyn PlanMap>,
     presentation: Presentation,
     screens: Vec<Shown>,
     /// The key that says why the kept presentation is not the one shown, where it cannot be read.
@@ -242,7 +262,7 @@ impl PresentVm {
     }
 
     /// The presentation that `ports.storage`'s project keeps, over `city` as `region` reads it. `i18n` is in the
-    /// presentation's language, `context` the roads around the place, `back` where leaving goes.
+    /// presentation's language, `context` the roads around the place.
     pub fn new(
         ports: Ports,
         i18n: Rc<I18n>,
@@ -250,15 +270,16 @@ impl PresentVm {
         region: usize,
         projection: Projection,
         context: Option<Vec<Vec<[f64; 2]>>>,
-        back: String,
+        surroundings: Surroundings,
     ) -> Rc<PresentVm> {
+        let Surroundings { back, area, plan } = surroundings;
         let store = PresentationStore::new(ports.storage.clone());
         let unreadable =
             if store.is_future() { Some("presentation-newer-unpresentable") } else { store.is_damaged().then_some("presentation-damaged-read-only") };
         let presentation = store.load();
         let resolve = |key: &str| city.street_uid(key).map(Place::Street).or_else(|| city.junction_uid(key).map(Place::Junction));
         let (screens, _) = shown(&presentation, &resolve);
-        let offline = OfflineVm::new(ports.clone(), i18n.clone());
+        let offline = OfflineVm::new(ports.clone(), i18n.clone(), area);
         let vm = Rc::new(PresentVm {
             offline,
             ports,
@@ -268,6 +289,7 @@ impl PresentVm {
             projection,
             context: context.unwrap_or_default(),
             back,
+            plan,
             presentation,
             screens,
             unreadable,
@@ -518,16 +540,7 @@ impl PresentVm {
         self.drawn.get_or_init(|| {
             let before = self.city.view(self.region);
             let after = self.city.view_after(self.region, self.presentation.after.as_deref());
-            let context = overlay::context(&self.context);
-            let data = |view: &CityView, design| MapData {
-                // the design, with none of the editor's marks
-                places: overlay::design_places(view, &self.projection),
-                pieces: overlay::pieces(view, &self.projection, design),
-                calming: overlay::calming(view, &self.projection, design),
-                context: context.clone(),
-            };
-            let maps = CityMaps { before: data(&before, Design::Before), after: data(&after, Design::After) };
-            CityDrawn { maps, boxes: overlay::place_boxes(&before, &self.projection) }
+            self.plan.draw(&before, &after, &self.projection, &self.context)
         })
     }
 
@@ -570,11 +583,7 @@ impl PresentVm {
         let lat = (frame[1] + frame[3]) / 2.0;
         let maps = self.city_maps();
         for (canvas, data) in canvases.iter().zip([&maps.before, &maps.after]) {
-            let mapper = &canvas.port.mapper;
-            mapper.set_context(&style::context_layers(), &data.context);
-            mapper.set_places(&style::layers(lat), &data.places);
-            mapper.set_pieces(&style::piece_layers(lat), &data.pieces);
-            mapper.set_calming(&style::calming_layers(), &data.calming);
+            self.plan.paint(&*canvas.port.mapper, lat, data);
         }
     }
 

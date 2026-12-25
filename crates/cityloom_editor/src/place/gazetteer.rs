@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use super::area::{Area, is_date, metro, metros};
+use crate::shared::area::{Area, is_date, metro, metros};
 use crate::shared::said::{Arg, Said};
 use crate::shared::search::fold;
 
@@ -235,7 +235,7 @@ mod tests {
             assert_eq!((names(&found), matched), (vec!["Montréal".to_string(), "Toronto".into(), "Vancouver".into()], 3), "{text:?}");
         }
         let cities = Gazetteer::cities().search("").0;
-        for (found, metro) in cities.iter().zip(crate::place::area::metros()) {
+        for (found, metro) in cities.iter().zip(crate::shared::area::metros()) {
             assert_eq!((&found.area, found.province, &found.kind, &found.near), (&metro.start(), metro.province, &None, &None));
         }
         assert_eq!(cities.len(), 3);
@@ -245,7 +245,7 @@ mod tests {
     #[test]
     fn each_city_is_found_by_its_name_in_both_languages() {
         let cities = Gazetteer::cities();
-        for metro in crate::place::area::metros() {
+        for metro in crate::shared::area::metros() {
             for locale in [Locale::En, Locale::FrCa] {
                 let name = words(&metro.name(), locale);
                 assert_eq!(cities.search(&name).0[0].area, metro.start(), "{name}");
@@ -297,7 +297,7 @@ mod tests {
     fn the_whole_name_comes_before_its_start_and_a_city_before_a_town_and_the_rest() {
         let (found, matched) = list().search("montreal");
         assert_eq!((names(&found), matched), (vec!["Montréal".to_string(), "Montréal-Ouest".into()], 2));
-        assert_eq!(found[0].area, crate::place::area::default_area(), "the pre-built city");
+        assert_eq!(found[0].area, crate::shared::area::default_area(), "the pre-built city");
 
         // A start of the name before a start of a word, whatever the kinds; a town before the rest.
         assert_eq!(names(&list().search("sainte").0), ["Sainte-Adèle", "Chauveau (Sainte-Foy)"]);

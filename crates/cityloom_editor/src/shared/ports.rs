@@ -710,6 +710,9 @@ pub enum MapEvent {
     Zoom { zoom: f64 },
 }
 
+/// The zoom from which a map draws the streets as their pieces.
+pub const PIECES_MIN_ZOOM: u8 = 17;
+
 /// The map the page shows the city on. It answers by telling `listen`'s function what happened.
 pub trait Mapper {
     /// Shows the places: `layers` is a MapLibre layer list over a GeoJSON source named `places`, whose

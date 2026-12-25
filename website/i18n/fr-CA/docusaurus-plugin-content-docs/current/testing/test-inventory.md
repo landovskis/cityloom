@@ -711,7 +711,7 @@ La zone d’un projet est tirée de ses tuiles, découpée et transformée en un
 | `crates/cityloom_editor/src/place/area.rs`              | Modèle                |     9 |
 | `crates/cityloom_editor/src/place/loader.rs`            | Modèle                |    13 |
 | `crates/cityloom_editor/src/place/mod.rs`               | Modèle                |     6 |
-| `crates/cityloom_editor/src/place/tiles.rs`             | Modèle                |     7 |
+| `crates/cityloom_editor/src/shared/tiles.rs`            | Modèle                |     7 |
 | `tests/e2e/tests/world.spec.ts`                         | Niveau de l’interface |     4 |
 
 ### `city.edits`

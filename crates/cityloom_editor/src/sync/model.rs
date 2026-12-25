@@ -3,6 +3,7 @@
 //! and cutting a batch. The stores mark through `mark` (they hold only a `Storage`), so this file depends on nothing
 //! but `shared`.
 
+pub use crate::shared::time::stamp;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -272,23 +273,6 @@ pub fn open(storage: &dyn Storage) -> Option<SyncDoc> {
 
 pub fn save(storage: &dyn Storage, doc: &SyncDoc) -> bool {
     storage.remember(SYNC_KEY, &serde_json::to_string(doc).expect("the sync document serialises"))
-}
-
-/// The time as the server writes it, so that two compare as text: UTC to the millisecond.
-pub fn stamp(ms: u64) -> String {
-    let secs = ms / 1000;
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    // civil date from days since 1970-01-01 (H. Hinnant's algorithm)
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z", rest / 3600, rest % 3600 / 60, rest % 60, ms % 1000)
 }
 
 /// The rule the server applies to a key: 1 to 200 characters of `[A-Za-z0-9~_.:-]`. A record whose key fails it would
