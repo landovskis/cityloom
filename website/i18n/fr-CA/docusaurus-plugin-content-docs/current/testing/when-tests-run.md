@@ -87,9 +87,8 @@ lire avec certitude (un champ, un argument ou une branche de `match` marqué, un
 fichier ajouté ou supprimé, et toute autre condition (`cfg(all(test, …))`, la fonctionnalité `test-provider`) comptent
 comme modifiés. Un changement du site dont l’exécution a
 échoué reste dans la comparaison de la poussée suivante, et part avec elle. Quand le dernier déploiement est
-introuvable, la poussée déploie. Chaque fichier que git suit est dans `DEPLOY_INPUTS` ou dans `NOT_SERVED`;
-Une demande de fusion qui ajoute un nouveau genre
-de fichier le place d’un côté.
+introuvable, la poussée déploie. Chaque fichier que git suit est dans `DEPLOY_INPUTS` ou dans `NOT_SERVED`.
+Une demande de fusion qui ajoute un nouveau genre de fichier devrait le placer d’un côté.
 
 ## Documentation
 

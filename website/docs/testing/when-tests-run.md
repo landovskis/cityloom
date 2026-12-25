@@ -77,8 +77,8 @@ confidence (a marked field, argument or match arm, a string that does not end), 
 condition (`cfg(all(test, …))`, the `test-provider` feature) count as changed. A site change whose own run failed is
 still in the next push's diff, and goes out with it.
 When the last deploy cannot be found, the push deploys. Every file git tracks is in `DEPLOY_INPUTS` or in
-`NOT_SERVED`; A pull request that adds a new kind of file
-puts it on one side.
+`NOT_SERVED`. A pull request that adds a new kind of file
+should put it on one side.
 
 ## Documentation
 

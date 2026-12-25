@@ -1047,4 +1047,4 @@ Cela fait 4 273 tests associés et 886 non associés.
 
 ### Tests Playwright non associés
 
-Aucun : chaque spécification d’`tests/e2e/tiers.json` est dans une fonctionnalité
+Aucun : chaque spécification d’`tests/e2e/tiers.json` est dans une fonctionnalité.
