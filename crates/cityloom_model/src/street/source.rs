@@ -186,8 +186,8 @@ const PARKING: Keys = Keys {
 
 // Sidewalks: `parse_sidewalk_lanes` (muv-osm `highway/side_lanes.rs`) reads `sidewalk` (as a whole), `sidewalk:both`
 // and `sidewalk:<side>`, with `segregated` and `width` as for bike lanes; the importer rewrites `separate`
-// (`explicit_sidewalks`). Where none is tagged the importer infers a sidewalk (`infer_sidewalk_tags`, switched on by
-// the importer's `MapConfig`) from `highway`, `foot`, `junction`, `oneway` and `dual_carriageway`.
+// (`explicit_sidewalks`). Where none is tagged the importer infers a sidewalk (`has_likely_sidewalk`,
+// `importer/lanes/beside.rs`) from `highway`, `foot`, `junction`, `oneway` and `dual_carriageway`.
 const SIDEWALK: Keys = Keys {
     kind: &["sidewalk", "sidewalk:both", "sidewalk:{side}", "sidewalk:both:segregated", "sidewalk:{side}:segregated"],
     width: &["sidewalk:{side}:width", "sidewalk:both:width", "sidewalk:width"],

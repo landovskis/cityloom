@@ -73,7 +73,8 @@ fn read_network(osm: &[u8], bounds: Option<[f64; 4]>) -> Result<(Network, geom::
 
 /// How streets are read; the country of the data adds the side traffic drives on.
 fn config() -> MapConfig {
-    // Most streets carry no sidewalk tags: without inference they would have none.
+    // for the ways that take osm2streets' lanes (`their_lanes`): most streets carry no sidewalk tags, and without
+    // inference they would have none, where our own rules always infer them
     MapConfig { inferred_sidewalks: true, ..MapConfig::default() }
 }
 
