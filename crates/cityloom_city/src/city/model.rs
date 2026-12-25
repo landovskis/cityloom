@@ -712,7 +712,7 @@ impl Layout {
     }
 }
 
-#[cfg(any(test, feature = "testing"))]
+#[cfg(test)]
 thread_local! {
     /// How many junctions have had their corners tuned on this thread (tests only).
     static TUNED: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };

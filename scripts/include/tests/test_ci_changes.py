@@ -345,7 +345,7 @@ class Crates(unittest.TestCase):
         d = ci_changes.crate_dependents()
         self.assertEqual(
             d["cityloom_model"],
-            {"cityloom_editor", "cityloom_server", "cityloom_shared", "cityloom_street", "cityloom_streetmodel_builder"},
+            {"cityloom_city", "cityloom_editor", "cityloom_restriction", "cityloom_server", "cityloom_shared", "cityloom_street", "cityloom_streetmodel_builder"},
             "the crates that name it as a path dependency",
         )
         self.assertEqual(d["cityloom_server"], set(), "nothing depends on the server")
@@ -356,7 +356,7 @@ class Crates(unittest.TestCase):
         self.assertTrue(pick("crates/cityloom_ui/src/radio.rs").all)
 
     def test_a_crate_runs_with_what_depends_on_it_however_far(self):
-        # report -> report_pdf, shared and editor; editor -> cityloom_streetmodel_builder; builder -> server
+        # report -> report_pdf, junction, shared, street and editor; shared -> cityloom_streetmodel_builder; builder -> server
         self.assertEqual(
             pick("crates/cityloom_report/src/lib.rs").crates,
             ["cityloom_city", "cityloom_editor", "cityloom_junction", "cityloom_report", "cityloom_report_pdf", "cityloom_restriction", "cityloom_server", "cityloom_shared", "cityloom_shell", "cityloom_standards", "cityloom_street", "cityloom_streetmodel_builder", "cityloom_sync"],
