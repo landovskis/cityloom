@@ -438,6 +438,7 @@
         "crates/cityloom_editor/src/city/import.rs",
         "crates/cityloom_editor/src/city/projection.rs",
         "crates/cityloom_editor/src/city/model.rs",
+        "crates/cityloom_editor/src/across/city_model.rs",
         "crates/cityloom_editor/src/city/model/*.rs"
       ],
       "specs": ["world"]
@@ -452,6 +453,7 @@
         "crates/cityloom_editor/src/city/edits.rs",
         "crates/cityloom_editor/src/city/keys.rs",
         "crates/cityloom_editor/src/city/store.rs",
+        "crates/cityloom_editor/src/across/city_store.rs",
         "crates/cityloom_editor/src/city/binding.rs",
         "crates/cityloom_shared/src/shared/store.rs",
         "crates/cityloom_shared/src/shared/scoped.rs"

@@ -3043,15 +3043,6 @@ mod tests {
         assert!(failing.iter().all(|f| en(f) != fr(f)), "{failing:?}");
     }
 
-    #[test]
-    fn a_street_s_shape_and_where_the_layout_lies_can_be_read_without_drawing_the_city() {
-        let city = City::from_network(&crate::restriction::fixtures::bent_network(), "Bendville");
-        assert_eq!(city.street_shape(1), Some(city.view(0).edges[0].shape_mm.clone()));
-        assert_eq!(city.street_shape(99), None);
-        assert_eq!(city.origin_m(), city.view(0).origin_m);
-        assert_eq!(City::new().origin_m(), None, "the sample city lies nowhere");
-    }
-
     // ---- zones in the city ----------------------------------------------------
 
     /// Street `uid` with its zones starting at `starts` tenths of its length; zone `own` is given a section of its
