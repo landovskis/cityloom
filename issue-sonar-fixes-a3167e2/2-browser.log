@@ -1,0 +1,24 @@
+head a3167e2d6d492ddaaad9758ae1c2d3bb699cffdb
+$ just verify (ui, integration, e2e: every spec), with other builds running on the machine (load average about 50)
+  ui: every spec
+  integration: every spec
+  e2e: every spec
+  1 skipped
+  646 passed (5.6m)
+  1) [integration] › tests/share.spec.ts:120:1 › a shared design is forked by keyboard into a project of one's own, whose edits leave the shared copy as it was 
+  2) [integration] › tests/share.spec.ts:235:1 › a share its creator deleted says so ──────────────
+  3) [integration] › tests/sync.spec.ts:88:1 › an edit on one device appears on another when its tab is shown again @smoke 
+  4) [integration] › tests/sync.spec.ts:133:1 › the last edit is sent when the page is left, with nothing else to send it 
+  5) [integration] › tests/sync.spec.ts:190:1 › turning storage off asks first, deletes the server copy, keeps this browser's work and stops the other device 
+  6) [integration] › tests/sync.spec.ts:259:1 › a person who never chose server storage sends nothing and the menu shows no status 
+  7) [integration] › tests/sync.spec.ts:274:1 › deleting the account deletes the server copy and keeps the browser's work 
+  7 failed
+  32 passed (1.9m)
+Steps: 1 passed, 1 total
+  161 passed (1.7m)
+  ui: passed
+  integration: FAILED
+  e2e: passed
+
+$ just e2e-integration, run again on its own at the same head
+39 passed (1.3m)

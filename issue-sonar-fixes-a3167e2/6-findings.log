@@ -1,0 +1,52 @@
+SonarCloud findings read before the work (analysis of 1fc86711): 232 open, 49 rules.
+SonarCloud has not re-analysed this branch, so none is confirmed closed.
+
+  2 Web:LinksIdenticalTextsDifferentTargetsCheck: changed in code
+ 40 Web:S6819: changed in code
+  1 Web:S6845: changed in code
+  1 Web:S6850: changed in code
+ 17 css:S4666: 2 rules merged in web/editor.css and web/app.css changed in code; the 15 in web/design-system/** excluded
+  7 external_clippy:collapsible_if: changed in code
+  1 external_clippy:double_ended_iterator_last: changed in code
+  3 external_clippy:large_enum_variant: changed in code
+  1 external_clippy:len_without_is_empty: changed in code
+  1 external_clippy:manual_is_multiple_of: changed in code
+  1 external_clippy:needless_lifetimes: changed in code
+  1 external_clippy:new_without_default: changed in code
+  1 external_clippy:obfuscated_if_else: changed in code
+  1 external_clippy:some_filter: changed in code
+  2 external_clippy:too_many_arguments: changed in code
+ 11 external_clippy:type_complexity: changed in code
+  1 external_clippy:unit_arg: changed in code
+  2 external_clippy:unnecessary_lazy_evaluations: changed in code
+  2 external_clippy:wrong_self_convention: changed in code
+  1 javascript:S1128: changed in code
+  1 javascript:S4624: changed in code
+  2 javascript:S7776: changed in code
+  5 python:S1192: changed in code
+  3 python:S3415: changed in code
+  1 python:S3516: changed in code
+  7 python:S3776: changed in code
+ 15 python:S5778: changed in code
+  2 python:S5899: changed in code
+  2 python:S5906: changed in code
+  1 python:S7494: changed in code
+  2 python:S8786: changed in code
+  2 python:S9081: changed in code
+  6 rust:S107: changed in code
+  1 rust:S1488: changed in code
+  4 rust:S1612: changed in code
+  3 rust:S2208: changed in code
+  1 rust:S2612: LEFT OPEN (tar entry mode 0644)
+ 26 rust:S3776: changed in code
+ 20 rust:S8863: changed in code
+  1 rust:S9047: changed in code
+  2 rust:S9059: changed in code
+  3 shell:S131: changed in code
+  1 shell:S6506: changed in code
+  5 shell:S7679: changed in code
+  1 shell:S7688: changed in code
+  3 typescript:S2699: changed in code
+ 11 typescript:S2925: changed in code
+  2 typescript:S5906: changed in code
+  2 typescript:S8783: changed in code

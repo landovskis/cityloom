@@ -1,0 +1,19 @@
+$ cargo clippy --workspace --all-targets  (warnings per lint that Sonar had reported: before -> at this head)
+clippy::collapsible_if: 7 -> 1
+clippy::double_ended_iterator_last: 1 -> 0
+clippy::large_enum_variant: 3 -> 1
+clippy::len_without_is_empty: 1 -> 0
+clippy::manual_is_multiple_of: 1 -> 0
+clippy::needless_lifetimes: 1 -> 0
+clippy::new_without_default: 1 -> 0
+clippy::obfuscated_if_else: 1 -> 0
+clippy::some_filter: 1 -> 0
+clippy::too_many_arguments: 2 -> 1
+clippy::type_complexity: 11 -> 32
+clippy::unit_arg: 1 -> 0
+clippy::unnecessary_lazy_evaluations: 2 -> 0
+clippy::wrong_self_convention: 2 -> 0
+
+Each warning still listed above for collapsible_if, large_enum_variant, too_many_arguments and type_complexity was traced with git blame:
+33 are on lines unchanged since 1fc86711 (the analysed commit), where Sonar reported nothing, 2 come from newer commits of main, none from a commit of this branch.
+All 23 locations Sonar reported for these four lints no longer warn.

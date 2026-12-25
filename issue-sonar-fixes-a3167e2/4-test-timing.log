@@ -1,0 +1,8 @@
+tests/impact.spec.ts with the clock paused, 15 repeats, before the timer helper (installClock) existed:
+15 failed, 150 passed
+Logged in that run: Playwright's timer ids are 1000000000000+, the wasm module cleared -727379968, so nothing was cancelled.
+
+The same spec and repeats with installClock:
+165 passed (2.1m)
+
+restrictions 'closing on the first corner', 180 runs each: base 1fc86711 25 failed; this branch before the fix 26 failed.

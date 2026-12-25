@@ -1,0 +1,5 @@
+head a3167e2d6d492ddaaad9758ae1c2d3bb699cffdb
+$ npx playwright test --project=ui restrictions.spec.ts -g 'closing on the first corner with the details collapsed' --repeat-each=60, three times (180 runs)
+  60 passed (1.4m)
+  60 passed (1.4m)
+  60 passed (1.4m)

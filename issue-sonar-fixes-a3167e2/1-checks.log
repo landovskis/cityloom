@@ -1,0 +1,10 @@
+head a3167e2d6d492ddaaad9758ae1c2d3bb699cffdb
+$ just format-check: exit 0
+All matched files use Prettier code style!
+$ RUSTFLAGS=-D warnings cargo build --target wasm32-unknown-unknown (all but server and builder): exit 0
+    Finished `dev` profile [unoptimized] target(s) in 29.91s
+$ cargo test --workspace --features cityloom_server/test-provider (with Postgres): exit 0
+6319 passed, 0 failed
+$ just test-scripts (Python 3.15)
+Ran 828 tests in 238.293s
+OK
