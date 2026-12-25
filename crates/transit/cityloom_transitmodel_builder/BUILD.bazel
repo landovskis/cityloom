@@ -1,0 +1,31 @@
+load("//bazel:crate.bzl", "cityloom_integration_tests", "cityloom_library", "cityloom_unit_test")
+
+# The committed list of feeds, which `include_str!` reads while the library compiles.
+_COMPILE_DATA = ["transit_feeds.json"]
+
+cityloom_library(
+    name = "lib",
+    compile_data = _COMPILE_DATA,
+    crate_name = "cityloom_transitmodel_builder",
+    hub = "crates",
+    deps = [
+        "//crates/transit/cityloom_transitmodel:lib",
+    ],
+)
+
+cityloom_library(
+    name = "server",
+    compile_data = _COMPILE_DATA,
+    crate_name = "cityloom_transitmodel_builder",
+    hub = "crates_server",
+    deps = [
+        "//crates/transit/cityloom_transitmodel:server",
+    ],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    lib = ":lib",
+)
+
+cityloom_integration_tests(lib = ":lib")

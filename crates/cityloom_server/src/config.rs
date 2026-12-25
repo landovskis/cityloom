@@ -140,8 +140,8 @@ impl Config {
 }
 
 /// The Transitland API key (`TRANSITLAND_API_KEY`); unset or blank, transit data is off.
-pub fn transit_key(get: &dyn Fn(&str) -> Option<String>) -> Option<crate::transit::TransitKey> {
-    get("TRANSITLAND_API_KEY").map(|key| key.trim().to_string()).filter(|key| !key.is_empty()).map(crate::transit::TransitKey::new)
+pub fn transit_key(get: &dyn Fn(&str) -> Option<String>) -> Option<cityloom_transitmodel_builder::TransitKey> {
+    get("TRANSITLAND_API_KEY").map(|key| key.trim().to_string()).filter(|key| !key.is_empty()).map(cityloom_transitmodel_builder::TransitKey::new)
 }
 
 const DEFAULT_PERIOD_SECS: u64 = 6; // 10 a minute
@@ -524,7 +524,7 @@ mod tests {
         assert_eq!(config(&[("CITYLOOM_PLACES", "/mnt/quebec")]).unwrap().places, Some("/mnt/quebec".into()));
     }
 
-    fn key_from(vars: &[(&str, &str)]) -> Option<crate::transit::TransitKey> {
+    fn key_from(vars: &[(&str, &str)]) -> Option<cityloom_transitmodel_builder::TransitKey> {
         let map: HashMap<String, String> = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
         transit_key(&|k| map.get(k).cloned())
     }

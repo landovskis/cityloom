@@ -258,6 +258,15 @@ class Crates(unittest.TestCase):
             ["cityloom_editor", "cityloom_report", "cityloom_report_pdf", "cityloom_server", "citymodel_builder"],
         )
 
+    def test_a_crate_in_a_group_folder_is_found_with_what_depends_on_it(self):
+        d = ci_changes.crate_dependents()
+        self.assertEqual(d["cityloom_transitmodel"], {"cityloom_transitmodel_builder", "cityloom_server"})
+        self.assertEqual(d["cityloom_transitmodel_builder"], {"cityloom_server"})
+        self.assertEqual(pick("crates/transit/cityloom_transitmodel/src/lib.rs").crates,
+                         ["cityloom_server", "cityloom_transitmodel", "cityloom_transitmodel_builder"])
+        self.assertEqual(pick("crates/transit/cityloom_transitmodel_builder/transit_feeds.json").crates,
+                         ["cityloom_server", "cityloom_transitmodel_builder"])
+
     def test_the_server_alone_runs_alone(self):
         s = pick("crates/cityloom_server/src/app.rs")
         self.assertEqual(s.crates, ["cityloom_server"])
@@ -365,7 +374,7 @@ class Crates(unittest.TestCase):
         self.assertIsNotNone(recipe)
         for name in ci_changes.NOT_WASM:
             self.assertIn(f"--exclude {name}", recipe.group(0))
-        crates = {d.name for d in (ROOT / "crates").iterdir() if (d / "Cargo.toml").is_file()}
+        crates = set(ci_changes.crate_dirs())
         self.assertLessEqual(set(ci_changes.NOT_WASM), crates)
 
     def test_the_server_feature_is_only_asked_when_the_server_is_tested(self):

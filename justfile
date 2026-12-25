@@ -64,12 +64,12 @@ test-host *crates:
         *) exec cargo test {{crates}} ;;
     esac
 
-# A type-check of the wasm-only code that the host tests do not compile: the workspace without the server and `citymodel_builder`, or the crates given as `-p <crate>`.
+# A type-check of the wasm-only code that the host tests do not compile: the workspace without the server, `citymodel_builder` and `cityloom_transitmodel_builder`, or the crates given as `-p <crate>`.
 test-wasm *crates:
     #!/usr/bin/env sh
     set -eu
     if [ -z "{{crates}}" ]; then
-        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude citymodel_builder
+        exec cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude citymodel_builder --exclude cityloom_transitmodel_builder
     fi
     exec cargo build --target wasm32-unknown-unknown {{crates}}
 

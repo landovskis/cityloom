@@ -735,6 +735,8 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "cityloom_model",
+ "cityloom_transitmodel",
+ "cityloom_transitmodel_builder",
  "citymodel_builder",
  "cookie",
  "flate2",
@@ -765,6 +767,35 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+ "zeroize",
+]
+
+[[package]]
+name = "cityloom_transitmodel"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "time",
+]
+
+[[package]]
+name = "cityloom_transitmodel_builder"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "cityloom_transitmodel",
+ "hex",
+ "http",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "thiserror 2.0.24",
+ "time",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
  "zeroize",
 ]
 

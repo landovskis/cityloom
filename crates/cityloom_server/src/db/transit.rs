@@ -1,10 +1,11 @@
 //! `TransitRepo` over Postgres (`transit_feed_versions`, migration `0010_transit_feeds.sql`).
 use async_trait::async_trait;
+use cityloom_transitmodel::{NewVersion, VersionMeta};
+use cityloom_transitmodel_builder::{TransitError, TransitRepo};
 use sqlx::Row;
 use time::OffsetDateTime;
 
 use super::{PgRepo, unavailable};
-use crate::transit::{NewVersion, TransitError, TransitRepo, VersionMeta};
 
 /// Logs the database's error by its kind, and says only that the feed could not be stored.
 fn store_error(e: sqlx::Error) -> TransitError {

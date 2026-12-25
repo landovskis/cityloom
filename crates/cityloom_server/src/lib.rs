@@ -36,7 +36,7 @@ pub async fn build_account_with_transit(
     config: &config::AccountConfig,
     places: Option<area::Source>,
     clock: std::sync::Arc<dyn clock::Clock>,
-    transit: Option<transit::TransitKey>,
+    transit: Option<cityloom_transitmodel_builder::TransitKey>,
 ) -> Result<std::sync::Arc<app::Account>, String> {
     let pool = db::connect_lazy(&config.database_url).map_err(|_| "DATABASE_URL could not be used".to_string())?;
     let masters = crypto::MasterKeys::new(&config.data_keys, config.data_key_current).map_err(|e| e.to_string())?;
@@ -47,8 +47,8 @@ pub async fn build_account_with_transit(
     let work: std::sync::Arc<dyn work::WorkRepo> = pg.clone();
     let shares: std::sync::Arc<dyn share::ShareRepo> = pg.clone();
     if let Some(key) = transit {
-        let api = std::sync::Arc::new(transit::reqwest_api::ReqwestTransitland::new(key));
-        transit::spawn_refresh(pg.clone(), api, clock.clone(), ready.clone(), transit::feeds());
+        let api = std::sync::Arc::new(cityloom_transitmodel_builder::reqwest_api::ReqwestTransitland::new(key));
+        transit::spawn_refresh(pg.clone(), api, clock.clone(), ready.clone(), cityloom_transitmodel_builder::feeds());
         let next = transit::next_run(clock.now());
         tracing::info!(next = %next, "transit data is on: the feeds are fetched weekly");
     } else {

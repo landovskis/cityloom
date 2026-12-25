@@ -255,7 +255,8 @@ asked for it.
 
 With a `TRANSITLAND_API_KEY`, the server fetches Quebec's GTFS feeds every Monday at 04:00 (America/Toronto) from a task
 of its own (`src/transit.rs`, `transit::spawn_refresh`, started once the migrations have run; a deploy does not start a
-pass). For each of the feeds of `transit_feeds.json` it makes one call to Transitland's REST API for the latest version,
+pass). The fetching is `cityloom_transitmodel_builder`, and what is kept is described by `cityloom_transitmodel`, both in
+`crates/transit/`. For each of the feeds of the builder's `transit_feeds.json` it makes one call to Transitland's REST API for the latest version,
 and downloads the file from the agency's own address only when that version's `sha1` is not already kept. A feed that
 fails keeps the version before it and is logged, and the others go on. After each pass, the versions fetched more than
 24 months ago are dropped (`src/db/transit.rs`, `purge`), except the newest one of each feed. Without the key, the

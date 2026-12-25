@@ -49,7 +49,7 @@ The shared controls' component tests are inline, in `crates/cityloom_ui/src/`: t
 ## The wasm32 build check
 
 `just test-wasm` runs
-`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude citymodel_builder`. It
+`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude citymodel_builder --exclude cityloom_transitmodel_builder`. It
 runs no test: it type-checks the code under `cfg(target_arch = "wasm32")`, which `cargo test` on the host does not
 compile.
 

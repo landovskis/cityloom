@@ -187,6 +187,8 @@ out of. A town's streets are imported by the server when first asked for, with t
 own rules for lanes and for how streets meet; [osm2streets](https://github.com/a-b-street/osm2streets) reads the file
 and draws the outline of each junction. Only `citymodel_builder` depends on it, behind its `import` feature, which the
 server uses, so osm2streets never reaches the browser. The server, `cityloom_server`, is not built to WebAssembly.
+The transit data has two crates of its own, in `crates/transit/`: `cityloom_transitmodel` (the feeds and their versions
+as they are kept) and `cityloom_transitmodel_builder` (which fetches them).
 [Project layout](../project-layout.md#the-crates) lists every crate.
 
 How the crates depend on one another, outside their tests (an arrow reads "depends on"):
@@ -202,6 +204,8 @@ flowchart LR
   model[cityloom_model]
   builder[citymodel_builder]
   server[cityloom_server]
+  transit[cityloom_transitmodel]
+  fetcher[cityloom_transitmodel_builder]
   editor --> ui
   editor --> model
   editor --> report
@@ -209,6 +213,9 @@ flowchart LR
   builder -. import feature .-> model
   server -- import feature --> builder
   server --> model
+  fetcher --> transit
+  server --> transit
+  server --> fetcher
 ```
 
 `city/import.rs` turns a network into the city's layout: roads become streets, and a meeting of three to five arms that

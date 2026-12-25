@@ -58,7 +58,7 @@ class Hubs(unittest.TestCase):
         module = (ROOT / "MODULE.bazel").read_text(encoding="utf-8")
         self.assertEqual(
             sorted(re.findall(r'^        "//:(crates/.*/Cargo.toml)",$', module, re.M)),
-            sorted(path.relative_to(ROOT).as_posix() for path in ROOT.glob("crates/*/Cargo.toml")),
+            sorted(path.relative_to(ROOT).as_posix() for path in ROOT.glob("crates/**/Cargo.toml")),
             "a manifest missing from `manifests` of the hub `crates` can change without Bazel noticing",
         )
 
@@ -662,7 +662,7 @@ class Bazelrc(unittest.TestCase):
     def test_a_resource_a_test_takes_is_known_to_bazel_test_and_not_taken_to_compile_it(self) -> None:
         # A tag of a test is on its compile too, which would run one at a time and fail a `bazel build` that was not
         # told of the resource.
-        builds = (path.read_text(encoding="utf-8") for path in ROOT.glob("crates/*/BUILD.bazel"))
+        builds = (path.read_text(encoding="utf-8") for path in ROOT.glob("crates/**/BUILD.bazel"))
         taken = {found for text in builds for found in re.findall(r'"resources:(\w+):(\d+)"', text)}
         taken = {(name, amount) for name, amount in taken if name not in ("cpu", "memory")}
         self.assertTrue(taken)

@@ -4,7 +4,9 @@ use async_trait::async_trait;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
-use super::{LatestVersion, MAX_FEED_BYTES, TransitError, TransitKey, TransitlandApi};
+use cityloom_transitmodel::LatestVersion;
+
+use crate::{MAX_FEED_BYTES, TransitError, TransitKey, TransitlandApi};
 
 const BASE_URL: &str = "https://transit.land";
 const API_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);

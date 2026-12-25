@@ -84,7 +84,7 @@ def _shipped_workspace_impl(rctx):
     if moved:
         fail("The cut-down Cargo.lock has what the real one does not:\n" + "\n".join(moved))
 
-    rctx.file("BUILD.bazel", """exports_files(glob(["Cargo.*", "crates/*/Cargo.toml"]))\n""")
+    rctx.file("BUILD.bazel", """exports_files(glob(["Cargo.*", "crates/**/Cargo.toml"]))\n""")
 
 shipped_workspace = repository_rule(
     implementation = _shipped_workspace_impl,
@@ -92,7 +92,7 @@ shipped_workspace = repository_rule(
     attrs = {
         "manifest": attr.label(mandatory = True, doc = "The workspace's Cargo.toml."),
         "lockfile": attr.label(mandatory = True, doc = "The workspace's Cargo.lock."),
-        "members": attr.string_list(mandatory = True, doc = "The folders of crates/ that ship."),
+        "members": attr.string_list(mandatory = True, doc = "The folders of crates/ that ship, as paths below it."),
         "no_default_features": attr.string_list(doc = "Members whose default features no shipped build turns on."),
         "_cargo": attr.label(default = "@cargo_tools//:bin/cargo"),
         "_rustc": attr.label(default = "@cargo_tools//:bin/rustc"),
