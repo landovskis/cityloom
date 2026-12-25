@@ -8,6 +8,8 @@ mod blocks;
 mod graph;
 mod lanes;
 mod merge;
+#[allow(dead_code)]
+mod middle;
 mod signs;
 mod their_lanes;
 
