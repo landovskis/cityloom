@@ -30,7 +30,7 @@ drop() {
 # commands <case> <disk cache>: each in an output base of its own, as each is a job of its own.
 commands() {
   local case=$1 disk=$2
-  run "$case / tests" "$work/base" "$disk" test --test_summary=short //crates/...
+  run "$case / tests" "$work/base" "$disk" test --test_summary=short --keep_going //crates/...
   drop "$work/base"
   run "$case / wasm" "$work/base" "$disk" build --platforms=//bazel/triples:wasm \
     //crates/cityloom_editor:web //crates/cityloom_report_pdf:web
@@ -72,7 +72,10 @@ for case in unchanged editor editor-and-version server web lock; do
       ;;
     server) echo 'pub fn spike_probe() {}' >>crates/cityloom_server/src/lib.rs ;;
     web) echo '// spike' >>web/app.js ;;
-    lock) cargo update -p serde_json --precise 1.0.156 ;;
+    lock)
+      v=$(grep -A1 '^name = "itoa"$' Cargo.lock | sed -n 's/^version = "1\.0\.\([0-9]*\)"$/\1/p' | head -1)
+      cargo update -p itoa --precise "1.0.$((v - 1))" || say "lock: cargo update FAILED"
+      ;;
   esac
   say "--- $case: $(git diff --stat | tail -1)"
   cp -r "$work/disk-base" "$work/disk"
