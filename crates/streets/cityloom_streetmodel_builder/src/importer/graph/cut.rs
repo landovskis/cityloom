@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use geom::{Circle, Distance, HashablePt2D, PolyLine, Pt2D, Speed};
+use geom::{Distance, HashablePt2D, PolyLine, Pt2D, Speed};
 use osm2streets::osm::NodeID;
 use osm2streets::{DrivingSide, MapConfig};
 use streets_reader::osm_reader::{Document, Way};
@@ -16,9 +16,6 @@ use crate::importer::{is_off_road, pieces_of_ways};
 /// How far, in metres, a point of a way may lie from its line and be left out of it. A curve of many points close
 /// together cannot be moved aside.
 const SIMPLER_M: f64 = 0.5;
-
-/// The radius of the circle a junction is before it is laid out, in metres.
-pub const CIRCLE_M: f64 = 3.0;
 
 /// Where the points of the ways ended up. A point, not a node of OpenStreetMap, says where ways meet, because cutting
 /// them to an area makes points that are no node.
@@ -88,7 +85,7 @@ fn junctions<'a>(doc: &Document, ways: impl Iterator<Item = &'a [Pt2D]>, places:
                 edge: node.is_none(),
                 signals: signals.contains(&place),
                 crossing: false,
-                outline: Circle::new(*point, Distance::meters(CIRCLE_M)).to_polygon(),
+                place: *point,
                 kept_ends: BTreeMap::new(),
             };
             found.insert(id, junction);

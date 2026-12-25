@@ -1,14 +1,9 @@
-//! Lays out a junction: its outline, and its roads cut back as `cut_back` says. The outline is osm2streets', for the
-//! point in its middle, until our own rule for that point takes its place; the graph asks osm2streets for nothing else
-//! but the lanes of a way whose own lists disagree (`their_lanes::lanes_of_way`).
+//! Lays out a junction: its roads cut back as `cut_back` says, and its place in the middle of their ends.
 
-use std::collections::BTreeMap;
+use geom::{Distance, PolyLine, Pt2D};
 
-use geom::{Circle, Distance, PolyLine, Pt2D};
-use osm2streets::{InputRoad, IntersectionID, IntersectionKind, RoadID, intersection_polygon};
-
-use super::cut::CIRCLE_M;
 use super::{Graph, Junction, NodeNo, Road, RoadNo};
+use crate::importer::middle::{StreetEnd, middle_of};
 
 impl Graph {
     /// Puts every junction's roads in order and lays it out.
@@ -19,31 +14,20 @@ impl Graph {
         }
     }
 
-    /// Works out the outline of a junction and cuts its roads back.
+    /// Cuts the roads of a junction back, and puts it in the middle of their ends.
     pub fn lay_out(&mut self, at: NodeNo) {
-        let junction = &self.junctions[&at];
-        let roads = junction.roads.clone();
-        let kept_ends: BTreeMap<_, _> = junction.kept_ends.iter().map(|(&(road, start), end)| ((RoadID(road.0), start), *end)).collect();
-        let kind = if junction.edge { IntersectionKind::MapEdge } else { IntersectionKind::Intersection };
-        let given = roads.iter().map(|id| as_theirs(&self.roads[id], self.left_hand)).collect();
-        let outline = match intersection_polygon(IntersectionID(at.0), kind, given, &kept_ends) {
-            Ok(laid_out) => {
-                for (id, cut) in self.cuts_at(at).unwrap_or_default() {
-                    let road = self.road_mut(id);
-                    let end = if road.from == at { &mut road.cut_start } else { &mut road.cut_end };
-                    *end = cut;
-                }
-                laid_out.intersection_polygon
-            }
-            // the roads stay cut back as they were
-            Err(_) => Circle::new(self.roads[&roads[0]].line_to(at).last_pt(), Distance::meters(CIRCLE_M)).to_polygon(),
-        };
-        self.junction_mut(at).outline = outline;
+        // where there is no answer they stay cut back as they were
+        for (id, cut) in self.cuts_at(at).unwrap_or_default() {
+            let road = self.road_mut(id);
+            let end = if road.from == at { &mut road.cut_start } else { &mut road.cut_end };
+            *end = cut;
+        }
+        let roads = self.junctions[&at].roads.clone();
         let left_hand = self.left_hand;
         for id in roads {
             let road = self.road_mut(id);
             let whole = road.uncut_middle(left_hand);
-            match cut_back(whole.clone(), road.cut_start, road.cut_end) {
+            match trimmed(whole.clone(), road.cut_start, road.cut_end) {
                 Some(middle) => road.middle = middle,
                 None => {
                     road.middle = whole;
@@ -51,6 +35,28 @@ impl Graph {
                 }
             }
         }
+        if let Some(place) = self.place_of(at) {
+            self.junction_mut(at).place = place;
+        }
+    }
+
+    /// The place its roads give a junction; none where it has no road.
+    fn place_of(&self, at: NodeNo) -> Option<Pt2D> {
+        let junction = &self.junctions[&at];
+        if let [id] = junction.roads[..] {
+            let road = &self.roads[&id];
+            let (middle, cut) = if road.from == at { (road.middle.reversed(), road.cut_start) } else { (road.middle.clone(), road.cut_end) };
+            // the street goes on past its end, out of the area or over half of what a dead end takes
+            let past = if junction.edge { road.width() / 2.0 } else { cut / 2.0 };
+            return Some(middle.last_pt().project_away(past, middle.last_line().angle()));
+        }
+        let ends = junction.roads.iter().map(|id| {
+            let road = &self.roads[id];
+            let points = road.middle.points();
+            let (end, next) = if road.from == at { (points[0], points[1]) } else { (points[points.len() - 1], points[points.len() - 2]) };
+            StreetEnd { at: [end.x(), end.y()], next: [next.x(), next.y()], half_width_m: road.width().inner_meters() / 2.0 }
+        });
+        middle_of(&ends.collect::<Vec<_>>()).map(|[x, y]| Pt2D::new(x, y))
     }
 
     /// Puts the roads of a junction in clockwise order.
@@ -110,19 +116,8 @@ impl Road {
     }
 }
 
-fn as_theirs(road: &Road, left_hand: bool) -> InputRoad {
-    InputRoad {
-        id: RoadID(road.id.0),
-        src_i: IntersectionID(road.from.0),
-        dst_i: IntersectionID(road.to.0),
-        center_line: road.uncut_middle(left_hand),
-        total_width: road.width(),
-        highway_type: road.highway.clone(),
-    }
-}
-
 /// What is left of a line cut back at both ends, or made longer where a cut is below zero; none when it is nothing.
-fn cut_back(mut line: PolyLine, start: Distance, end: Distance) -> Option<PolyLine> {
+fn trimmed(mut line: PolyLine, start: Distance, end: Distance) -> Option<PolyLine> {
     if start + end > line.length() {
         return None;
     }
@@ -143,7 +138,6 @@ fn cut_back(mut line: PolyLine, start: Distance, end: Distance) -> Option<PolyLi
 mod tests {
     use super::super::testing::{Map, assert_whole, at, between, laid_out, two_crossings};
     use super::*;
-    use geom::Pt2D;
 
     fn m(metres: f64) -> Distance {
         Distance::meters(metres)
@@ -152,7 +146,7 @@ mod tests {
     #[test]
     fn a_line_is_cut_back_at_both_ends_or_made_longer() {
         let line = PolyLine::must_new(vec![Pt2D::new(0.0, 0.0), Pt2D::new(10.0, 0.0)]);
-        let ends = |start, end| cut_back(line.clone(), m(start), m(end)).map(|l| (l.first_pt().x(), l.last_pt().x()));
+        let ends = |start, end| trimmed(line.clone(), m(start), m(end)).map(|l| (l.first_pt().x(), l.last_pt().x()));
         assert_eq!(ends(2.0, 3.0), Some((2.0, 7.0)));
         assert_eq!(ends(-2.0, -3.0), Some((-2.0, 13.0)));
         assert_eq!(ends(0.0, 0.0), Some((0.0, 10.0)));
@@ -166,7 +160,6 @@ mod tests {
         assert!(road.cut_start > m(1.0) && road.cut_end > m(1.0), "{} {}", road.cut_start, road.cut_end);
         assert_eq!(road.middle.length(), road.line.length() - road.cut_start - road.cut_end);
         assert!(graph.roads.values().all(|r| !r.swallowed));
-        assert!(graph.junctions[&at(&graph, 2)].outline.area() > 9.0);
         assert_whole(&graph);
     }
 
@@ -193,21 +186,74 @@ mod tests {
         let road = graph.remove(between(&graph, 2, 3));
         assert_eq!(graph.junctions[&at(&graph, 2)].roads.len(), 3);
         let side = graph.remove(between(&graph, 2, 5));
-        assert_ne!(graph.junctions[&at(&graph, 2)].outline, before.junctions[&at(&graph, 2)].outline);
+        assert_ne!(graph.junctions[&at(&graph, 2)].place, before.junctions[&at(&graph, 2)].place);
         graph.insert(side);
         graph.insert(road);
         assert_eq!(format!("{graph:?}"), format!("{before:?}"));
     }
 
+    /// A street of 100 m from node 1, at the corner of the map, to node 2; node 3 gives the map some height.
+    fn one_street() -> Map {
+        Map::default().node(1, 0.0, 50.0).node(2, 100.0, 50.0).node(3, 100.0, 0.0).node(4, 300.0, 0.0)
+    }
+
     #[test]
-    fn a_junction_that_cannot_be_drawn_is_a_circle_and_cuts_nothing() {
-        // a street mapped twice, one way on the other
-        let map = Map::default().node(1, 0.0, 0.0).node(2, 50.0, 0.0).node(3, 100.0, 0.0).node(4, 0.0, 50.0);
-        let graph = laid_out(&map.way(10, &[1, 2], &[]).way(11, &[1, 2], &[]).way(12, &[2, 3], &[]).way(13, &[2, 3], &[]));
+    fn a_crossing_lies_where_its_streets_meet() {
+        let graph = laid_out(&two_crossings(100.0));
+        let at = at(&graph, 2);
+        let node = graph.roads[&between(&graph, 2, 3)].line_to(at).last_pt();
+        assert!(graph.junctions[&at].place.dist_to(node) < m(0.01));
+    }
+
+    #[test]
+    fn a_dead_end_lies_half_its_cut_past_the_street() {
+        let graph = laid_out(&one_street().way(10, &[1, 2], &[]));
         let road = &graph.roads[&RoadNo(0)];
-        let circle = Circle::new(road.line.last_pt(), m(CIRCLE_M)).to_polygon();
-        assert_eq!(graph.junctions[&road.to].outline, circle);
-        assert_eq!(road.cut_end, m(0.0));
+        assert!(road.cut_start > m(3.0) && road.cut_end > m(3.0));
+        for (end, cut, along) in [(road.from, road.cut_start, road.cut_start / 2.0), (road.to, road.cut_end, road.line.length() - road.cut_end / 2.0)] {
+            let place = graph.junctions[&end].place;
+            let near = if end == road.from { road.middle.first_pt() } else { road.middle.last_pt() };
+            assert!((place.dist_to(near) - cut / 2.0).abs() < m(0.01));
+            let on_line = road.uncut_middle(false).must_dist_along(along).0;
+            assert!(place.dist_to(on_line) < m(0.01), "{place} is not {on_line}");
+        }
+    }
+
+    #[test]
+    fn a_street_that_leaves_the_area_ends_half_its_width_past_its_middle() {
+        let map = one_street().way(10, &[1, 2, 3, 4], &[]);
+        let (doc, config) = map.read(Some([(-10.0, -10.0), (200.0, 90.0)]));
+        let (mut graph, _) = super::super::cut::cut(&doc, &config);
+        graph.lay_out_all();
+        let edge = graph.junctions.values().find(|junction| junction.edge).expect("the area cuts the street");
+        let road = &graph.roads[&edge.roads[0]];
+        assert_eq!(edge.id, road.to);
+        let last = road.middle.last_pt();
+        assert!((edge.place.dist_to(last) - road.width() / 2.0).abs() < m(0.01));
+        assert!((edge.place.x() - last.x() - road.width().inner_meters() / 2.0).abs() < 0.01, "it goes on to the east");
+    }
+
+    #[test]
+    fn a_junction_with_no_street_keeps_its_point() {
+        let mut graph = laid_out(&one_street().way(10, &[1, 2], &[]));
+        let (alone, id) = (at(&graph, 1), between(&graph, 1, 2));
+        let before = graph.junctions[&alone].place;
+        graph.remove(id);
+        assert_eq!(graph.junctions[&alone].place, before);
+    }
+
+    #[test]
+    fn a_street_mapped_twice_is_cut_and_has_a_place_on_it() {
+        // one way on the other
+        let map = one_street();
+        let map = map.node(5, 200.0, 50.0);
+        let graph = laid_out(&map.way(10, &[1, 2], &[]).way(11, &[1, 2], &[]).way(12, &[2, 5], &[]).way(13, &[2, 5], &[]));
+        assert_whole(&graph);
+        for junction in graph.junctions.values() {
+            let road = &graph.roads[&junction.roads[0]];
+            let nearest = road.line_to(junction.id).last_pt();
+            assert!(junction.place.dist_to(nearest) < m(10.0), "{} is far from {nearest}", junction.place);
+        }
     }
 
     #[test]
