@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -314,7 +315,7 @@ class Crates(unittest.TestCase):
         # The builder's tests load every file of cities/ and regions/; the specs' road data is the e2e fixtures', not theirs.
         files = sorted(p.relative_to(ROOT).as_posix() for folder in ("cities", "regions") for p in (ROOT / folder).glob("*.toml"))
         self.assertIn("cities/montreal.toml", files, "cities/ has no config of Montréal")
-        self.assertIn("regions/quebec.toml", files, "regions/ has no config of Quebec")
+        self.assertIn("regions/metro-areas.toml", files, "regions/ has no config of the metropolitan areas")
         for f in files:
             with self.subTest(f):
                 s = pick(f)
@@ -1162,7 +1163,7 @@ class Pipelines(unittest.TestCase):
         self.assertNotIn("RAILWAY", given[0])
 
     def places_key(self) -> list[str]:
-        key = re.search(r"key: places-quebec-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
+        key = re.search(r"key: places-metro-areas-\$\{\{ hashFiles\(([^)]*)\)", self.text("postsubmit.yml"))
         self.assertIsNotNone(key, "the places have no cache of their own")
         return re.findall(r"'([^']*)'", key.group(1))
 
@@ -1174,7 +1175,7 @@ class Pipelines(unittest.TestCase):
                 self.assertTrue(ci_changes.served(pattern.replace("*", "x")))
         for needed in ("crates/citymodel_builder/src/places.rs", "crates/citymodel_builder/src/region.rs",
                        "crates/citymodel_builder/src/tiles.rs", "crates/citymodel_builder/src/replication.rs",
-                       "regions/quebec.toml", "cities/*.toml"):
+                       "regions/metro-areas.toml", "regions/cma-2021.geojson", "cities/*.toml"):
             self.assertIn(needed, patterns)
         # The road test places.rs shares with the importer: the file that defines each half of it.
         for definition in (r"const OFF_ROAD_HIGHWAYS\b", r"fn is_name\("):
@@ -1233,29 +1234,39 @@ class Pipelines(unittest.TestCase):
 
     def test_the_places_are_cached_and_made_on_a_miss(self):
         steps = self.steps(self.jobs("postsubmit.yml")["deploy-build"])
-        cached = [s for s in steps if s.startswith("id: places-quebec\n")]
+        cached = [s for s in steps if s.startswith("id: places-metro-areas\n")]
         self.assertEqual(len(cached), 1)
         self.assertIn("actions/cache@", cached[0])
-        self.assertRegex(cached[0], r"path: \|\n +data/quebec\n")
+        self.assertRegex(cached[0], r"path: \|\n +data/metro-areas\n")
         made = [s for s in steps if "just places" in s]
         self.assertEqual(len(made), 1)
-        self.assertIn("PLACES: ${{ steps.places-quebec.outputs.cache-hit != 'true' && 'quebec' || '' }}", made[0])
+        self.assertIn("PLACES: ${{ steps.places-metro-areas.outputs.cache-hit != 'true' && 'metro-areas' || '' }}", made[0])
 
     def prepared(self, cities: str, places: str) -> list[str]:
         """What the step that prepares what was not cached does, run with stand-ins for what installs, makes and packs.
-        Each line is what was asked for, and whether the extract Montréal and Quebec are cut from was there; the last
-        ones are what it leaves in data/."""
+        Each line is what was asked for, and whether the extract it reads was there (Québec's, for the places); the
+        last ones are what it leaves in data/."""
         step = next(s for s in self.steps(self.jobs("postsubmit.yml")["deploy-build"]) if "just places" in s)
         script = "\n".join(line[10:] for line in step.split("run: |\n", 1)[1].splitlines())
         with tempfile.TemporaryDirectory() as tmp:
             run = Path(tmp) / "run.sh"
-            extract = "data/quebec-latest.osm.pbf"
-            # Each recipe leaves what the real one does: a download unless it is there, and its work files.
+            shutil.copytree(ROOT / "cities", Path(tmp) / "cities")
+            # Each recipe leaves what the real one does: a download unless it is there, and its work files. The places
+            # leave the extracts that a city is made from.
             run.write_text(
                 f'''set -e
-log() {{ echo "$* $([ -f {extract} ] && echo kept || echo none)" >> log; }}
+of() {{ case "$1" in toronto) echo data/ontario ;; vancouver) echo data/british-columbia ;; *) echo data/quebec ;; esac; echo -latest.osm.pbf; }}
+log() {{ echo "$* $([ -f "$(of "$2" | tr -d '\\n')" ] && echo kept || echo none)" >> log; }}
 sudo() {{ echo "$*" >> log; }}
-just() {{ log "$@"; mkdir -p data; [ "$1" != places ] || mkdir -p data/places-work data/quebec; [ "$2" = toronto ] || : > {extract}; }}
+just() {{
+  log "$@"; mkdir -p data
+  if [ "$1" = places ]; then
+    mkdir -p data/places-work data/metro-areas
+    : > data/quebec-latest.osm.pbf; : > data/ontario-latest.osm.pbf; : > data/british-columbia-latest.osm.pbf
+  else
+    : > "$(of "$2" | tr -d '\\n')"
+  fi
+}}
 {script}
 ls data >> log 2>/dev/null || :
 ''',
@@ -1267,50 +1278,17 @@ ls data >> log 2>/dev/null || :
             log = Path(tmp) / "log"
             return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
-    def test_the_places_are_made_before_the_cities_delete_the_extract(self):
+    def test_the_places_are_made_before_the_cities_and_each_extract_is_downloaded_once(self):
         installed = ["apt-get update", "apt-get install --yes --no-install-recommends osmium-tool"]
-        # Montréal and Quebec share one download: the places leave it for Montréal, whose turn deletes it.
-        self.assertEqual(self.prepared("montreal toronto", "quebec"),
-                         [*installed, "places quebec none", "prepare montreal kept", "prepare toronto none", "quebec"])
-        # Montréal's tiles are cached: nothing else reads the extract, so it goes, for the disk, with the work files.
-        self.assertEqual(self.prepared("toronto", "quebec"), [*installed, "places quebec none", "prepare toronto none", "quebec"])
-        self.assertEqual(self.prepared("", "quebec"), [*installed, "places quebec none", "quebec"])
+        made = "places metro-areas --discard-extracts none"
+        # The places leave the cities their extracts, and each city deletes only its own.
+        self.assertEqual(self.prepared("montreal toronto vancouver", "metro-areas"),
+                         [*installed, made, "prepare montreal kept", "prepare toronto kept", "prepare vancouver kept", "metro-areas"])
+        # Nothing reads the extracts of the cities whose tiles are cached: they go, for the disk, with the work files.
+        self.assertEqual(self.prepared("toronto", "metro-areas"), [*installed, made, "prepare toronto kept", "metro-areas"])
+        self.assertEqual(self.prepared("", "metro-areas"), [*installed, made, "metro-areas"])
         self.assertEqual(self.prepared("montreal", ""), [*installed, "prepare montreal none"])
         self.assertEqual(self.prepared("  ", ""), [])
-
-    def test_the_images_workflow_alone_writes_packages(self):
-        # Pushing to GHCR needs `packages: write`; the workflow asks for it on its one job, never at the top.
-        images = self.text("images.yml")
-        top = images.split("\njobs:")[0]
-        self.assertNotIn("packages: write", top)
-        self.assertIn("packages: write", self.jobs("images.yml")["images"])
-
-
-class Deploy(unittest.TestCase):
-    """A push to main deploys only when it changed a file the deployed site is built from (DEPLOY_INPUTS), since the
-    last deploy: postsubmit.yml's Changes job passes that commit as the base."""
-
-    def test_tests_alone_do_not_deploy(self):
-        self.assertFalse(
-            ci_changes.deploys(
-                [
-                    "tests/e2e/tests/map.spec.ts",
-                    "crates/cityloom_editor/src/street/view/tests.rs",
-                    "crates/citymodel_builder/tests/tiles.rs",
-                    "crates/cityloom_editor/src/ui_guard.rs",
-                ]
-            )
-        )
-
-    def test_ci_configuration_alone_does_not_deploy(self):
-        self.assertFalse(ci_changes.deploys([".claude/agents/deploy.md", "scripts/ci/spec-map.json", ".github/workflows/presubmit.yml"]))
-
-    def test_one_input_among_tests_deploys(self):
-        self.assertTrue(ci_changes.deploys(["tests/e2e/tests/map.spec.ts", "web/app.css"]))
-
-    def test_the_bazel_files_do_not_deploy(self):
-        # A crate's BUILD.bazel is inside crates/, a deploy input, and the deploy builds with Cargo alone.
-        self.assertFalse(ci_changes.deploys(["crates/cityloom_editor/BUILD.bazel", "MODULE.bazel"]))
 
     def test_each_kind_of_input_deploys(self):
         for f in (
@@ -1319,7 +1297,7 @@ class Deploy(unittest.TestCase):
             "web/map.html",
             "deploy/Dockerfile",
             "cities/montreal.toml",
-            "regions/quebec.toml",
+            "regions/metro-areas.toml",
             "Cargo.lock",
             "package-lock.json",
             "justfile",

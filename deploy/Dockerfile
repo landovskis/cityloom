@@ -9,7 +9,7 @@ RUN adduser -D -u 10001 app
 WORKDIR /app
 # scripts/deploy-tiles.sh puts here a COPY of each city's tiles, from its image, into web/data/.
 
-# Quebec's places and the roads near each (`just places quebec`). The server does not start when it cannot read them.
+# The metropolitan areas' places and the roads near each (`just places metro-areas`). The server does not start when it cannot read them.
 COPY places places
 COPY cityloom_server cityloom_server
 COPY web web

@@ -38,8 +38,8 @@ class DeployScripts(unittest.TestCase):
         for folder in ("metro", "metro-second"):
             self.write(self.tree / "web" / "data" / folder / "index.json", "{}\n")
         self.write(self.tree / "web" / ".gitignore", "/data\n")
-        self.write(self.tree / "data" / "quebec" / "places.json", "{}\n")
-        self.write(self.tree / "data" / "quebec" / "cuts" / "46.0000,-72.0000.osm.gz", "cut\n")
+        self.write(self.tree / "data" / "metro-areas" / "places.json", "{}\n")
+        self.write(self.tree / "data" / "metro-areas" / "cuts" / "46.0000,-72.0000.osm.gz", "cut\n")
         self.write(self.tree / "scripts" / "precompress.mjs", "")
         self.write(self.tree / "target" / "x86_64-unknown-linux-musl" / "release" / "cityloom_server", "server\n")
         self.stand_in(self.tree / "scripts" / "build.sh", self.sees_token("build.sh"))
@@ -164,20 +164,20 @@ esac""",
                 self.assertEqual(self.logged(), [], "nothing is built")
 
     def test_the_build_refuses_to_run_without_the_places(self) -> None:
-        quebec = self.tree / "data" / "quebec"
+        places_dir = self.tree / "data" / "metro-areas"
         for name in ("places.json", "cuts"):
             with self.subTest(name):
-                (quebec / name).rename(self.dir / name)
+                (places_dir / name).rename(self.dir / name)
                 done = self.run_script("deploy-build.sh", f"out-{name}")
-                (self.dir / name).rename(quebec / name)
+                (self.dir / name).rename(places_dir / name)
                 self.assertNotEqual(done.returncode, 0)
-                self.assertIn(f"data/quebec/{name}", done.stderr)
-                self.assertIn("just places quebec", done.stderr)
+                self.assertIn(f"data/metro-areas/{name}", done.stderr)
+                self.assertIn("just places metro-areas", done.stderr)
                 self.assertEqual(self.logged(), [], "nothing is built")
 
     def test_the_build_stages_the_list_of_places_and_the_cuts_alone(self) -> None:
-        self.write(self.tree / "data" / "quebec" / "left-over", "x")
-        self.write(self.tree / "data" / "places-work" / "quebec" / "roads.osm.pbf", "x")
+        self.write(self.tree / "data" / "metro-areas" / "left-over", "x")
+        self.write(self.tree / "data" / "places-work" / "metro-areas" / "roads.osm.pbf", "x")
         done = self.run_script("deploy-build.sh", "out")
         self.assertEqual(done.returncode, 0, done.stderr)
         out = self.dir / "out"
@@ -188,8 +188,8 @@ esac""",
 
     def test_the_staged_places_are_readable_by_the_images_user(self) -> None:
         # The image's server runs as a user of its own and does not start on a folder it cannot read; a COPY keeps modes.
-        quebec = self.tree / "data" / "quebec"
-        for path, mode in ((quebec / "places.json", 0o600), (quebec / "cuts" / "46.0000,-72.0000.osm.gz", 0o600), (quebec / "cuts", 0o700)):
+        places_dir = self.tree / "data" / "metro-areas"
+        for path, mode in ((places_dir / "places.json", 0o600), (places_dir / "cuts" / "46.0000,-72.0000.osm.gz", 0o600), (places_dir / "cuts", 0o700)):
             path.chmod(mode)
         done = self.run_script("deploy-build.sh", "out")
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -217,7 +217,7 @@ esac""",
 
     def test_the_deploy_recipes_comment_names_what_the_deploy_needs(self) -> None:
         above = (ROOT / "justfile").read_text(encoding="utf-8").split("\ndeploy:\n")[0].split("\n\n")[-1]
-        for command in ("just prepare", "just places quebec"):
+        for command in ("just prepare", "just places metro-areas"):
             self.assertIn(command, above)
 
     def test_the_build_refuses_a_folder_with_files_in_it(self) -> None:
