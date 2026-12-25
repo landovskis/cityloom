@@ -409,7 +409,7 @@ fn the_account_menu_says_whether_the_work_is_synced_in_both_languages() {
     for (locale, pending, synced) in [(Locale::En, "Not synced yet", "Synced"), (Locale::FrCa, "Pas encore synchronisé", "Synchronisé")] {
         let t = test_ports_full();
         let vm = SessionVm::new(t.ports.clone(), crate::i18n_for(locale));
-        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(locale)));
+        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(locale), std::rc::Rc::new(crate::record_sources())));
         vm.start();
         let me = Me { id: "u".into(), display_name: "Ada".into(), store_on_server: Some(true), identities: vec![] };
         t.account.answer(AccountReply::Me(Ok(me)));
@@ -426,7 +426,7 @@ fn the_account_menu_says_whether_the_work_is_synced_in_both_languages() {
             let t = test_ports_full();
             let vm = SessionVm::new(t.ports.clone(), crate::i18n_for(locale));
             // a sync is attached, and nothing is synced: the choice was never made
-            vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(locale)));
+            vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(locale), std::rc::Rc::new(crate::record_sources())));
             vm.start();
             t.account.answer(AccountReply::Me(Ok(Me { store_on_server: None, id: "u".into(), display_name: "Ada".into(), identities: vec![] })));
             draw(&vm)
@@ -1232,7 +1232,7 @@ impl Export for Asked {
 }
 
 fn fakes(project: FakeProject, asked: Rc<Asked>) -> ShellPorts {
-    ShellPorts { project: Rc::new(project), stale: asked.clone(), export: asked }
+    ShellPorts { project: Rc::new(project), stale: asked.clone(), export: asked, records: Rc::new(crate::record_sources()) }
 }
 
 /// What a test whose page is in a project of the person's own, with nothing stale, hands the shell.

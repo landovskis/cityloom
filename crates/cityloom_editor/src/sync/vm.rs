@@ -9,11 +9,11 @@ use std::rc::Rc;
 
 use leptos::prelude::*;
 
-use crate::restriction::store::RestrictionStore;
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::{Me, Ports, WorkAsk, WorkError, WorkPushed, WorkPut, WorkRecord, WorkStatus};
 use crate::shared::project_id::wire_key;
 use crate::sync::model::{self, Change, Decision, Entry, Id, Kind, Origin, Report, SyncDoc};
+use crate::sync::source::Sources;
 use crate::sync::{hub, local, text};
 
 /// After the last write, before a run.
@@ -39,6 +39,8 @@ pub enum Status {
 pub struct SyncVm {
     ports: Ports,
     i18n: Rc<I18n>,
+    /// Where the records are read and written.
+    sources: Rc<Sources>,
     /// The account whose work is synced, while storage on the server is chosen and someone is signed in.
     user: RefCell<Option<String>>,
     status: ArcRwSignal<Status>,
@@ -65,12 +67,13 @@ impl SyncVm {
     /// `ports.storage` is the ROOT storage, never a project's (`ScopedStorage`): the sync carries every project, and
     /// `sync::local` finds each record's project from its wire key. Given a project's storage it refuses, in a release
     /// build too: it would prefix that project's keys a second time.
-    pub fn new(ports: Ports, i18n: Rc<I18n>) -> Rc<SyncVm> {
+    pub fn new(ports: Ports, i18n: Rc<I18n>, sources: Rc<Sources>) -> Rc<SyncVm> {
         assert!(ports.storage.project().is_none(), "the sync is given the root storage, not a project's");
         let key = ports.storage.identity();
         let vm = Rc::new(SyncVm {
             ports,
             i18n,
+            sources,
             user: RefCell::new(None),
             status: ArcRwSignal::new(Status::Off),
             running: Cell::new(false),
@@ -189,9 +192,9 @@ impl SyncVm {
         self.cancel_timer();
         let storage = self.ports.storage.clone();
         let Some(mut doc) = model::open(&*storage) else { return };
-        hold_legacy(&mut doc, &storage);
-        let usable = |kind: Kind| local::usable(&storage, kind);
-        let batch = model::next_batch(&doc, &|id| local::read(&storage, id), &usable, true);
+        hold_legacy(&mut doc, &self.sources, &storage);
+        let usable = |kind: Kind| local::usable(&self.sources, &storage, kind);
+        let batch = model::next_batch(&doc, &|id| local::read(&self.sources, &storage, id), &usable, true);
         if !batch.is_empty() {
             self.ports.work.push(batch, true, Box::new(|_| {}));
         }
@@ -298,8 +301,8 @@ impl SyncVm {
             doc.switch_user(user);
         }
         self.rename_rules(doc);
-        let all_usable = Kind::ALL.iter().all(|kind| local::usable(storage, *kind));
-        model::claim_unmarked(doc, &local::ids(storage), &model::stamp(storage.now_ms()), all_usable);
+        let all_usable = Kind::ALL.iter().all(|kind| local::usable(&self.sources, storage, *kind));
+        model::claim_unmarked(doc, &local::ids(&self.sources, storage), &model::stamp(storage.now_ms()), all_usable);
     }
 
     /// Gives the `r<n>` rules random ids (once: later there are none). A rule that had been sent under its old id is
@@ -307,19 +310,13 @@ impl SyncVm {
     fn rename_rules(&self, doc: &mut SyncDoc) {
         // The root storage: every project's rules are renamed, each in its own document.
         let storage = self.ports.storage.clone();
-        for project in local::projects(&storage) {
-            let rules = RestrictionStore::new(local::scoped(&storage, &project));
-            if !rules.is_usable() {
-                continue;
-            }
-            for (old, _) in rules.rename_numbered(&mut || storage.random_hex()) {
-                let id = Id::new(Kind::Rule, &wire_key(&project, &old));
-                let seen = doc.entry(&id).map_or(0, |e| e.rev);
-                if seen > 0 {
-                    doc.records.insert(id.name(), Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: true, rev: seen, blocked: false });
-                } else {
-                    doc.forget(&id);
-                }
+        for (project, old, _) in self.sources.projects.rename_rules(&storage) {
+            let id = Id::new(Kind::Rule, &wire_key(&project, &old));
+            let seen = doc.entry(&id).map_or(0, |e| e.rev);
+            if seen > 0 {
+                doc.records.insert(id.name(), Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: true, rev: seen, blocked: false });
+            } else {
+                doc.forget(&id);
             }
         }
     }
@@ -358,7 +355,7 @@ impl SyncVm {
             return Status::Off;
         }
         let storage = &self.ports.storage;
-        if paused || Kind::ALL.into_iter().any(|kind| !local::usable(storage, kind)) {
+        if paused || Kind::ALL.into_iter().any(|kind| !local::usable(&self.sources, storage, kind)) {
             self.tell_paused();
             return Status::Paused;
         }
@@ -380,8 +377,8 @@ impl SyncVm {
 /// holds and `first` does not (`local::legacy_hold`, read once, and only while a move is unfinished): read from
 /// `first` it has no body and would go up as a removal. Its entry stays pending in the stored document, so it goes once
 /// the move has taken it.
-fn hold_legacy(sendable: &mut SyncDoc, storage: &Rc<dyn crate::shared::ports::Storage>) {
-    let Some(hold) = local::legacy_hold(storage) else { return };
+fn hold_legacy(sendable: &mut SyncDoc, sources: &Sources, storage: &Rc<dyn crate::shared::ports::Storage>) {
+    let Some(hold) = local::legacy_hold(sources, storage) else { return };
     for (name, entry) in sendable.records.iter_mut().filter(|(_, e)| e.pending) {
         if Id::from_name(name).is_some_and(|id| hold.holds(&id)) {
             entry.pending = false;
@@ -507,7 +504,7 @@ impl Run {
     fn apply(&self, doc: &mut SyncDoc, remote: &WorkRecord) -> Applied {
         let Some(id) = Id::of_record(remote) else { return Applied::Done };
         let storage = &self.vm.ports.storage;
-        if !local::usable(storage, id.kind) {
+        if !local::usable(&self.vm.sources, storage, id.kind) {
             self.paused.set(true);
             self.skip(remote.rev);
             return Applied::Left;
@@ -520,25 +517,25 @@ impl Run {
         // A live record this build cannot keep (`local::keeps`: a photo, a newer build's presentation or profile) is left
         // alone the same way: not adopted, so it is pulled again after an update, and not a failure, which would stop
         // every run before its push.
-        if !remote.deleted && remote.body.as_ref().is_some_and(|body| !local::keeps(&id, body)) {
+        if !remote.deleted && remote.body.as_ref().is_some_and(|body| !local::keeps(&self.vm.sources, &id, body)) {
             self.skip(remote.rev);
             self.newer.set(true);
             return Applied::Left;
         }
-        // A stale street or junction (made against a network from before the cutoff, `edits::is_stale`) is no record
+        // A stale street or junction (made against a network from before the cutoff, `local::stale`) is no record
         // to keep. A stamped copy here (`local::read` gives no stale one), waiting or synced, stays and goes up again on
         // top of the server's revision, replacing the stale record there; otherwise any stale copy here goes and the
         // removal goes up. The entry is written on the document the caller saves (a mark would be overwritten by it).
-        if matches!(id.kind, Kind::Street | Kind::Junction) && !remote.deleted && remote.body.as_ref().is_some_and(crate::city::edits::is_stale) {
-            let stamped = local::read(storage, &id).is_some();
-            if !stamped && !local::remove(storage, &id) {
+        if !remote.deleted && remote.body.as_ref().is_some_and(|body| local::stale(&self.vm.sources, id.kind, body)) {
+            let stamped = local::read(&self.vm.sources, storage, &id).is_some();
+            if !stamped && !local::remove(&self.vm.sources, storage, &id) {
                 return Applied::Failed;
             }
             let entry = Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: !stamped, rev: remote.rev, blocked: false };
             doc.records.insert(id.name(), entry);
             return Applied::Done;
         }
-        let here = local::read(storage, &id);
+        let here = local::read(&self.vm.sources, storage, &id);
         match model::decide(doc.entry(&id), remote, here.as_ref()) {
             Decision::Skip => {
                 self.skip(remote.rev);
@@ -551,8 +548,8 @@ impl Run {
             Decision::Apply { changed, replaced } => {
                 if changed {
                     let kept = match &remote.body {
-                        Some(body) if !remote.deleted => local::write(storage, &id, body),
-                        _ => local::remove(storage, &id),
+                        Some(body) if !remote.deleted => local::write(&self.vm.sources, storage, &id, body),
+                        _ => local::remove(&self.vm.sources, storage, &id),
                     };
                     if !kept {
                         return Applied::Failed;
@@ -595,11 +592,11 @@ impl Run {
                 .iter()
                 .filter(|(name, e)| !e.pending && !e.deleted && e.rev > 0 && !listed.contains(*name))
                 .filter_map(|(name, _)| Id::from_name(name))
-                .filter(|id| id.kind != Kind::Area && local::usable(&storage, id.kind))
+                .filter(|id| id.kind != Kind::Area && local::usable(&self.vm.sources, &storage, id.kind))
                 .collect();
             for id in ghosts {
-                let here = local::read(&storage, &id).is_some();
-                if here && !local::remove(&storage, &id) {
+                let here = local::read(&self.vm.sources, &storage, &id).is_some();
+                if here && !local::remove(&self.vm.sources, &storage, &id) {
                     self.failed_apply.set(true);
                     continue;
                 }
@@ -641,7 +638,7 @@ impl Run {
             self.paused.set(true);
             return self.finish(false);
         };
-        let usable = |kind: Kind| local::usable(&storage, kind);
+        let usable = |kind: Kind| local::usable(&self.vm.sources, &storage, kind);
         // The places the server superseded with a record that could not be applied are left out of this run.
         let mut sendable = doc;
         for name in self.held.borrow().iter() {
@@ -649,8 +646,8 @@ impl Run {
                 e.pending = false;
             }
         }
-        hold_legacy(&mut sendable, &storage);
-        let mut batch = model::next_batch(&sendable, &|id| local::read(&storage, id), &usable, false);
+        hold_legacy(&mut sendable, &self.vm.sources, &storage);
+        let mut batch = model::next_batch(&sendable, &|id| local::read(&self.vm.sources, &storage, id), &usable, false);
         if self.single.get() {
             batch.truncate(1);
         }

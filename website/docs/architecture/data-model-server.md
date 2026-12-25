@@ -189,7 +189,7 @@ say nothing about the person by themselves.
 A person who stores their work on the server has one `work` row for each record the browser sends
 (`src/api/work.rs`). The server checks the kind, the key and the time, and passes the body through as the browser sent
 it, sealed. Each kind other than `project` is a part of a project's documents in the browser; a `project` record is
-the project's entry of `cityloom-projects`, which no project holds (`crates/cityloom_editor/src/sync/local.rs`). Both
+the project's entry of `cityloom-projects`, which no project holds (`crates/cityloom_editor/src/project/records.rs`). Both
 are described on [Data model: projects](./data-model-projects.md#every-key-the-browser-keeps):
 
 | `kind`         | The browser document                                                                       | `key`              |

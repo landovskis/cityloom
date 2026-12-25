@@ -58,7 +58,9 @@ La garde lit des noms, et non des éléments résolus : un élément qu’une t
 cette tranche. Elle accepte les cycles entre tranches. Son commentaire d’en-tête énumère toutes ses limites. Elle ne
 tient pas non plus deux habitudes plus étroites. `sync::model` n’utilise aucune autre tranche, seulement `shared` et le
 `hub` de sa propre tranche; les magasins et les éditeurs l’utilisent (`Id`, `Kind`, `Change`, `Origin`, `Report`,
-`mark`). Les tranches de la rue, de la jonction, de la ville et de la carte utilisent
+`mark`). La synchronisation elle-même n’utilise aucune
+tranche : elle lit et écrit chaque sorte d’enregistrement par un port (`sync::source`), que la tranche qui garde ces
+enregistrements implémente dans son `records.rs`; `lib.rs` réunit les sources. Les tranches de la rue, de la jonction, de la ville et de la carte utilisent
 `standards::model`.
 
 ## Couches dans une tranche

@@ -1,0 +1,91 @@
+//! Where the sync gets the records from: each slice that keeps some gives a source for its kind, and the projects give
+//! the set of projects. The composition root puts them together (`Sources`). A source reads and writes raw JSON with
+//! nothing added or dropped, and never marks (`local`).
+
+use std::rc::Rc;
+
+use serde_json::Value;
+
+use crate::shared::ports::Storage;
+use crate::sync::model::{Id, Kind};
+
+/// The root storage, or one project's view of it.
+pub type Shared = Rc<dyn Storage>;
+
+/// The records of one kind, as one project keeps them: `scoped` is that project's storage, `key` the record's key in it
+/// (not its wire key).
+pub trait RecordSource {
+    /// Whether the project's document of this kind can be read and changed.
+    fn usable(&self, scoped: &Shared) -> bool;
+    /// The record as kept; none where there is none, or it is not to be sent.
+    fn read(&self, scoped: &Shared, key: &str) -> Option<Value>;
+    /// Whether this build can ever keep `body` as the record `key`: a write that fails for one it can is tried again.
+    fn keeps(&self, key: &str, body: &Value) -> bool;
+    /// Keeps `body` as the record. False where the document is unusable, the body is not what the kind holds, or
+    /// storage refused.
+    fn write(&self, scoped: &Shared, key: &str, body: &Value) -> bool;
+    /// Removes the record; false where the document is unusable or storage refused. One that is not kept is removed
+    /// already.
+    fn remove(&self, scoped: &Shared, key: &str) -> bool;
+    /// Whether `body` is one made against a network this build has left behind: neither kept nor sent.
+    fn stale_body(&self, body: &Value) -> bool;
+    /// Whether the record kept under `key` is such a one.
+    fn stale_kept(&self, scoped: &Shared, key: &str) -> bool;
+}
+
+/// The projects, over the root storage, which the list belongs to.
+pub trait ProjectSet {
+    /// Whether the list can be read and changed.
+    fn usable(&self, root: &Shared) -> bool;
+    /// The first project, always, then every other listed one.
+    fn ids(&self, root: &Shared) -> Vec<String>;
+    /// The records `project` holds, by kind and key, stale ones included.
+    fn records(&self, root: &Shared, project: &str) -> Vec<(Kind, String)>;
+    /// The listed projects whose own record is sent: all but placeholders.
+    fn synced(&self, root: &Shared) -> Vec<String>;
+    /// The record of the project `id`, as sent; none where it is not listed or is a placeholder.
+    fn read(&self, root: &Shared, id: &str) -> Option<Value>;
+    /// Keeps `body` as the record of the project `id`.
+    fn write(&self, root: &Shared, id: &str, body: &Value) -> bool;
+    /// Removes the project and what it holds.
+    fn remove(&self, root: &Shared, id: &str) -> bool;
+    /// Whether the list holds the project `id`.
+    fn listed(&self, root: &Shared, id: &str) -> bool;
+    /// Adds a placeholder where the list has no project `id`; true where it is (now) listed.
+    fn ensure(&self, root: &Shared, id: &str) -> bool;
+    /// Whether work from before projects waits to be moved: no record but a project's own is to be sent or changed.
+    fn legacy_waiting(&self, root: &Shared) -> bool;
+    /// Which records an unfinished move still holds, read once; none where no move is unfinished.
+    fn legacy_hold(&self, root: &Shared) -> Option<Box<dyn Fn(&Id) -> bool>>;
+    /// Gives every project's numbered rules (`r<n>`) random ids; says which became which: the project, the old id and
+    /// the new one.
+    fn rename_rules(&self, root: &Shared) -> Vec<(String, String, String)>;
+}
+
+/// The source of every kind that is kept, and the projects. A photo has none: nothing of it is kept yet.
+pub struct Sources {
+    pub street: Box<dyn RecordSource>,
+    pub junction: Box<dyn RecordSource>,
+    pub rule: Box<dyn RecordSource>,
+    pub area: Box<dyn RecordSource>,
+    pub milestone: Box<dyn RecordSource>,
+    pub presentation: Box<dyn RecordSource>,
+    pub standards: Box<dyn RecordSource>,
+    pub projects: Box<dyn ProjectSet>,
+}
+
+impl Sources {
+    /// The source of `kind`'s records in a project; none for a project's own record (`projects`) and a photo.
+    pub(super) fn of(&self, kind: Kind) -> Option<&dyn RecordSource> {
+        match kind {
+            Kind::Street => Some(&*self.street),
+            Kind::Junction => Some(&*self.junction),
+            Kind::Rule => Some(&*self.rule),
+            Kind::Area => Some(&*self.area),
+            Kind::Milestone => Some(&*self.milestone),
+            Kind::Presentation => Some(&*self.presentation),
+            Kind::Standards => Some(&*self.standards),
+            Kind::Project | Kind::Photo => None,
+        }
+    }
+}

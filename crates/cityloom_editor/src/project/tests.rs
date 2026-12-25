@@ -267,7 +267,7 @@ fn delete_marks_every_record_of_the_project_deleted_and_no_other_projects() {
     ] {
         assert!(!entry_of(&storage, &id).unwrap_or_else(|| panic!("{id:?} has an entry")).deleted, "{id:?}");
     }
-    let listed = crate::sync::local::ids(&(storage.clone() as Rc<dyn Storage>));
+    let listed = crate::sync::local::ids(&crate::record_sources(), &(storage.clone() as Rc<dyn Storage>));
     assert!(listed.iter().all(|id| !id.key.starts_with(&format!("{}:", a.id))), "{listed:?}");
     assert!(listed.contains(&other(Kind::Street, &keys[1])));
     assert!(listed.contains(&other(Kind::Presentation, "current")));

@@ -52,7 +52,9 @@ exempt: an item under `#[cfg(test)]`, and a file whose `mod` declaration is unde
 The guard reads names, not resolved items: an item that a slice re-exports counts as that slice's. It accepts cycles
 between slices. Its header comment lists every limit. It does not hold two narrower habits either. `sync::model` uses
 no other slice, only `shared` and the sync's own hub; the stores and the editors use it (`Id`, `Kind`, `Change`,
-`Origin`, `Report`, `mark`). The street, junction, city and map slices use
+`Origin`, `Report`, `mark`). The sync itself uses no
+slice: it reads and writes each kind of record through a port (`sync::source`), which the slice that keeps the records
+implements in its `records.rs`; `lib.rs` puts the sources together. The street, junction, city and map slices use
 `standards::model`.
 
 ## Layers inside a slice

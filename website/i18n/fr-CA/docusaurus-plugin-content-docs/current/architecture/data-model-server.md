@@ -196,7 +196,7 @@ Une personne qui stocke son travail sur le serveur a une ligne de `work` pour ch
 navigateur (`src/api/work.rs`). Le serveur vérifie le genre, la clé et l’heure, et transmet le contenu tel que le
 navigateur l’a envoyé, scellé. Chaque genre autre que `project` est une partie des documents d’un projet dans le
 navigateur; un enregistrement `project` est l’entrée du projet dans `cityloom-projects`, qu’aucun projet ne contient
-(`crates/cityloom_editor/src/sync/local.rs`). Les deux sont décrits dans
+(`crates/cityloom_editor/src/project/records.rs`). Les deux sont décrits dans
 [Modèle de données : projets](./data-model-projects.md#toutes-les-clés-que-garde-le-navigateur) :
 
 | `kind`         | Le document du navigateur                                                                    | `key`                     |

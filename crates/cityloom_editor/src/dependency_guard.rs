@@ -101,17 +101,6 @@ const PENDING: &[(&str, &str)] = &[
     ("place/mod.rs", "project::getting"),
     ("place/mod.rs", "project::store"),
     ("presentation/mod.rs", "project::context"),
-    ("sync/local.rs", "city::edits"),
-    ("sync/local.rs", "city::store"),
-    ("sync/local.rs", "presentation::store"),
-    ("sync/local.rs", "project::migrate"),
-    ("sync/local.rs", "project::model"),
-    ("sync/local.rs", "project::store"),
-    ("sync/local.rs", "restriction::store"),
-    ("sync/local.rs", "standards::per_project"),
-    ("sync/local.rs", "timeline::store"),
-    ("sync/vm.rs", "city::edits"),
-    ("sync/vm.rs", "restriction::store"),
 ];
 
 /// Any slice of `SLICES`, as an entry's `by` or as the first component of its `uses`.
@@ -164,9 +153,9 @@ const ALLOWED: &[Entry] = &[
         why: "The map page activates and reads the standards profile that is kept, so it agrees with the street and junction pages, which the composition root opens, on a design's figures.",
     },
     Entry {
-        by: &["sync", "project", "share", "archive", "timeline"],
+        by: &["project", "share", "archive", "timeline"],
         uses: &["standards::per_project"],
-        why: "A project's standards profile is one of its records (CLM-113): the sync reads, checks and writes it, the project lists and tombstones it with the project's other records, a share link and a design archive carry it with the design, and a milestone records which one it was made under.",
+        why: "A project's standards profile is one of its records (CLM-113): the project lists and tombstones it with the project's other records, a share link and a design archive carry it with the design, and a milestone records which one it was made under.",
     },
     Entry { by: &["share"], uses: &["project::copies"], why: "Opening a share link makes the copy of a shared design." },
     Entry { by: &["shell"], uses: &["sync::SyncVm"], why: "The shell builds the sync's view-model." },
@@ -236,21 +225,14 @@ const ALLOWED: &[Entry] = &[
         uses: &["project::getting", "project::store::find"],
         why: "A map page whose project's data is gone notes it, so that the home page offers the current streets; a project that page does not list is not sent there.",
     },
+    Entry { by: &["project/store.rs"], uses: &["timeline::store"], why: "A project's milestones are among its records, which deleting the project blanks." },
+    Entry { by: &["project/store.rs"], uses: &["presentation::store"], why: "A project's deletion reads the presentation as it does the milestones." },
     Entry {
-        by: &["sync/local.rs"],
-        uses: &["project::store", "project::migrate::legacy_waiting", "project::migrate::legacy_kept", "project::migrate::area_moved"],
-        why: "The sync carries every project's records and the projects' own; the places wait while work from before projects waits to be moved.",
+        by: &["city/records.rs", "restriction/records.rs", "timeline/records.rs", "presentation/records.rs", "standards/records.rs", "project/records.rs"],
+        uses: &["sync::source"],
+        why: "Each slice that keeps records gives the sync their source: it implements the sync's port.",
     },
-    Entry {
-        by: &["project/store.rs", "sync/local.rs"],
-        uses: &["timeline::store"],
-        why: "A project's milestones are among its records, which the sync carries and deleting the project blanks.",
-    },
-    Entry {
-        by: &["project/store.rs", "sync/local.rs"],
-        uses: &["presentation::store"],
-        why: "The sync and a project's deletion read and write the presentation as they do the milestones.",
-    },
+    Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
     Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
 ];
 
@@ -1108,6 +1090,7 @@ mod tests {
                 ("account/mod.rs", "project::migrate::move_legacy_work"),
                 ("account/vm.rs", "sync::SyncVm"),
                 ("street/model/mod.rs", "city::scenario::Action"),
+                ("sync/local.rs", "project::store::ProjectStore"),
             ],
             &[
                 ("map/vm/mod.rs", "standards::store::activate"),
@@ -1118,7 +1101,7 @@ mod tests {
                 ("map/vm/report.rs", "street::view::drawing"),
                 ("presentation/mod.rs", "project::context::area_of"),
                 ("project/in_shell.rs", "shell::ports::OpenProject"),
-                ("sync/local.rs", "project::store::ProjectStore"),
+                ("city/records.rs", "sync::source::RecordSource"),
             ],
         );
     }

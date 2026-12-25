@@ -1,7 +1,9 @@
 //! What the shell needs of features it may not name: the project a page is opened in, the edits its city no longer
-//! fits, and the export of the page's design. The composition root (`lib.rs`) hands it the real ones.
+//! fits, the export of the page's design, and the records the sync carries. The composition root (`lib.rs`) hands it the real ones.
 
 use std::rc::Rc;
+
+use crate::sync::source::Sources;
 
 /// The project a copy of a shared design was made into.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,4 +51,6 @@ pub struct ShellPorts {
     pub project: Rc<dyn OpenProject>,
     pub stale: Rc<dyn Stale>,
     pub export: Rc<dyn Export>,
+    /// Where the sync, which the shell builds, reads and writes each kind of record.
+    pub records: Rc<Sources>,
 }

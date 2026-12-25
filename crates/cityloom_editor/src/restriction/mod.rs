@@ -5,6 +5,7 @@
 pub mod draw;
 pub mod model;
 pub mod on_street;
+pub mod records;
 pub mod store;
 
 use crate::shared::i18n::Resources;

@@ -209,7 +209,7 @@ impl ShellVm {
         };
         let session = SessionVm::new(ports.clone(), i18n.clone());
         // The shell builds what every page shares, the sync among it; the other pages reach it through `sync::hub`.
-        let sync = SyncVm::new(ports.clone(), i18n.clone());
+        let sync = SyncVm::new(ports.clone(), i18n.clone(), features.records.clone());
         session.set_sync(sync.clone());
         let vm = ShellVm {
             session,

@@ -225,14 +225,14 @@ pub(crate) struct Device {
 #[should_panic(expected = "the sync is given the root storage, not a project's")]
 fn the_sync_refuses_a_project_s_storage() {
     let (ports, ..) = test_ports_with_time();
-    SyncVm::new(crate::shared::scoped::in_project(ports, "p1"), crate::i18n_for(Locale::En));
+    SyncVm::new(crate::shared::scoped::in_project(ports, "p1"), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
 }
 
 pub(crate) fn device(server: &Rc<ServerSim>, now: u64) -> Device {
     let (mut ports, announcer, storage, scheduler) = test_ports_with_time();
     storage.set_now(now);
     ports.work = server.clone();
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     Device { ports, storage, scheduler, announcer, vm }
 }
 
@@ -269,7 +269,7 @@ fn street_id(key: &str) -> Id {
 }
 
 fn record_of(d: &Device, id: &Id) -> Option<Value> {
-    local::read(&d.ports.storage, id)
+    local::read(&crate::record_sources(), &d.ports.storage, id)
 }
 
 #[test]
@@ -307,7 +307,7 @@ fn a_local_record_never_marked_counts_as_edited_when_storage_is_turned_on() {
     let d = device(&server, T0 + 10_000);
     // work from before anything was marked (an older build's): written to the store with no mark
     let key = "w9~n1~n2";
-    assert!(local::write(&d.ports.storage, &street_id(key), &stamped(json!({"old": true}))));
+    assert!(local::write(&crate::record_sources(), &d.ports.storage, &street_id(key), &stamped(json!({"old": true}))));
     server.seed("street", key, stamped(json!({"newer": true})), "2027-01-15T07:00:00.000Z");
     d.vm.known(&ada());
     let row = server.row("street", key).unwrap();
@@ -371,7 +371,7 @@ fn a_second_account_on_the_same_browser_starts_at_revision_zero_and_sends_no_del
         bob_server.seed("street", key, stamped(json!({"bob": key})), "2027-01-15T07:00:00.000Z");
     }
     let calls_before = ada_server.calls.borrow().len();
-    let bobs = SyncVm::new(Ports { work: bob_server.clone(), ..d.ports.clone() }, crate::i18n_for(Locale::En));
+    let bobs = SyncVm::new(Ports { work: bob_server.clone(), ..d.ports.clone() }, crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     bobs.known(&Me { id: "bob".into(), ..ada() });
     assert_eq!(bob_server.calls.borrow()[0], "pull 0", "Ada's revision 2 is not Bob's");
     assert_eq!(bob_server.tombstones(), 0);
@@ -546,7 +546,7 @@ fn leaving_the_page_pushes_what_waits_with_keepalive_and_pulls_nothing() {
     let work = Rc::new(FakeWorkSync::default());
     ports.work = work.clone();
     storage.set_now(T0);
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert_eq!(work.calls(), [WorkCall::Pull(WorkAsk::first(0))]);
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
@@ -578,7 +578,7 @@ fn a_413_is_retried_one_record_at_a_time_and_the_refused_record_is_blocked_and_s
         s.segments[1].width_mm += 100;
         assert!(store.write_street(edge, s));
     }
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     let sent = |work: &FakeWorkSync| match work.calls().as_slice() {
@@ -623,7 +623,7 @@ fn two_waiting_places() -> (Rc<FakeWorkSync>, Rc<RecordingAnnouncer>, Rc<MemoryS
         s.segments[1].width_mm += 100;
         assert!(store.write_street(edge, s));
     }
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     (work, announcer, storage, scheduler, vm, ports)
@@ -690,7 +690,7 @@ fn a_pull_of_several_pages_is_not_started_over_by_a_tombstone_purged_meanwhile()
     d.vm.known(&ada());
     assert_eq!(*server.calls.borrow(), ["pull 0", "pull 500 from 0"], "the second page is judged by where the pull began");
     assert_eq!(model::open(&*d.storage).unwrap().rev, 602);
-    assert_eq!(local::ids(&d.ports.storage).len(), 600);
+    assert_eq!(local::ids(&crate::record_sources(), &d.ports.storage).len(), 600);
 }
 
 #[test]
@@ -881,7 +881,7 @@ fn a_language_chosen_before_any_pull_does_not_remove_the_presentation_made_elsew
             .unwrap();
         }
         let case = format!("{page:?} {choices:?}");
-        assert!(local::ids(&laptop.ports.storage).iter().all(|id| id.kind != Kind::Presentation), "{case}: nothing to claim");
+        assert!(local::ids(&crate::record_sources(), &laptop.ports.storage).iter().all(|id| id.kind != Kind::Presentation), "{case}: nothing to claim");
         laptop.vm.known(&ada());
         assert_eq!((server.live(), server.tombstones()), (vec!["presentation/current".to_string()], 0), "{case}");
         assert_eq!(server.row("presentation", "current").unwrap().body.as_ref(), Some(&theirs), "{case}");
@@ -969,7 +969,7 @@ fn signed_out_from_the_server_on_a_pull_stops_syncing_and_keeps_the_work_waiting
         store.open().street_record(1).unwrap().0
     };
     let key = widen(100);
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     // the session ended meanwhile: the server says nobody is signed in
     assert!(work.answer(WorkReply::Page(Err(WorkError::SignedOut))));
@@ -980,7 +980,7 @@ fn signed_out_from_the_server_on_a_pull_stops_syncing_and_keeps_the_work_waiting
     widen(50);
     assert_eq!(scheduler.pending(), 0, "nothing is scheduled once signed out");
     assert!(model::open(&*storage).unwrap().has_pending(&|_| true), "the work still waits to be sent");
-    assert!(local::read(&ports.storage, &street_id(&key)).is_some(), "the browser's work stays");
+    assert!(local::read(&crate::record_sources(), &ports.storage, &street_id(&key)).is_some(), "the browser's work stays");
 }
 
 #[test]
@@ -1033,7 +1033,7 @@ fn stopping_releases_a_request_queued_behind_a_run_that_is_going() {
     use crate::shared::ports::test_ports_full;
     hub::reset();
     let t = test_ports_full();
-    let vm = SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En));
+    let vm = SyncVm::new(t.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada()); // a run starts and waits for the server
     let told = Rc::new(Cell::new(false));
     let c = told.clone();
@@ -1129,7 +1129,7 @@ fn a_batch_413_does_not_send_the_rest_of_the_backlog_one_record_per_call() {
         s.segments[1].width_mm += 100;
         assert!(store.write_street(edge, s));
     }
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada());
     assert!(work.answer(WorkReply::Page(Ok(page(0)))));
     assert!(work.answer(WorkReply::Pushed(Err(WorkError::TooLarge("batch".into())))));
@@ -1153,7 +1153,7 @@ fn enabling_during_a_run_waits_for_the_run_it_triggers() {
     let work = Rc::new(FakeWorkSync::default());
     ports.work = work.clone();
     storage.set_now(T0);
-    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En));
+    let vm = SyncVm::new(ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     vm.known(&ada()); // a run is going: its pull is not answered yet
     let reports = Rc::new(RefCell::new(Vec::new()));
     let r = reports.clone();
@@ -1304,7 +1304,7 @@ fn a_tab_that_still_believes_in_the_previous_account_does_not_sync_under_the_new
     let bob = Me { id: "bob".into(), display_name: "Bob".into(), store_on_server: Some(true), identities: vec![] };
     tab2.vm.known(&bob);
     // tab 1 was open as Ada and is shown again
-    let tab1 = SyncVm::new(tab2.ports.clone(), crate::i18n_for(Locale::En));
+    let tab1 = SyncVm::new(tab2.ports.clone(), crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     let asked = Rc::new(Cell::new(0));
     let a = asked.clone();
     tab1.on_account_changed(Box::new(move || a.set(a.get() + 1)));
@@ -1407,7 +1407,7 @@ fn two_projects_records_go_up_and_come_down_on_another_device_each_in_its_projec
 fn the_sync_refuses_a_projects_storage() {
     let (mut ports, _, storage, _) = test_ports_with_time();
     ports.storage = Rc::new(crate::shared::scoped::ScopedStorage::new(storage, "p1"));
-    SyncVm::new(ports, crate::i18n_for(Locale::En));
+    SyncVm::new(ports, crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
 }
 
 #[test]
@@ -1508,7 +1508,7 @@ fn a_project_deleted_on_one_device_is_gone_from_the_other_with_its_places_and_it
     assert!(ProjectStore::new(phone.ports.storage.clone()).get(&plateau.id).is_none());
     assert_eq!(record_of(&phone, &gone), None);
     assert!(record_of(&phone, &street_id(&key)).is_some());
-    assert!(!local::ids(&phone.ports.storage).contains(&gone));
+    assert!(!local::ids(&crate::record_sources(), &phone.ports.storage).contains(&gone));
 }
 
 #[test]
@@ -1539,7 +1539,7 @@ fn pulling() -> (Rc<FakeWorkSync>, Rc<MemoryStorage>, Rc<SyncVm>) {
     let work = Rc::new(FakeWorkSync::default());
     ports.work = work.clone();
     storage.set_now(T0);
-    let vm = SyncVm::new(ports, crate::i18n_for(Locale::En));
+    let vm = SyncVm::new(ports, crate::i18n_for(Locale::En), std::rc::Rc::new(crate::record_sources()));
     (work, storage, vm)
 }
 
@@ -1576,7 +1576,7 @@ fn a_pulled_stamped_record_is_kept_as_before() {
     let body = json!({"ways": [1], "street": {"x": 1}, "import": crate::city::edits::STALE_BEFORE_IMPORT});
     assert!(work.answer(WorkReply::Page(Ok(WorkPage { records: vec![live_street("w1~n1~n2", 4, body.clone())], ..page(4) }))));
     let root: Rc<dyn Storage> = storage.clone();
-    assert_eq!(local::read(&root, &street_id("w1~n1~n2")), Some(body));
+    assert_eq!(local::read(&crate::record_sources(), &root, &street_id("w1~n1~n2")), Some(body));
     let entry = model::open(&*storage).unwrap().entry(&street_id("w1~n1~n2")).cloned().unwrap();
     assert!(!entry.pending && !entry.deleted && entry.rev == 4, "the server's record is what this device has");
     assert!(work.calls().is_empty(), "nothing goes back");
@@ -1586,7 +1586,7 @@ fn a_pulled_stamped_record_is_kept_as_before() {
 fn stamped_copy(storage: &Rc<MemoryStorage>, key: &str, pending: bool) -> Value {
     let root: Rc<dyn Storage> = storage.clone();
     let mine = stamped(json!({"ways": [1], "street": {"mine": true}}));
-    assert!(local::write(&root, &street_id(key), &mine));
+    assert!(local::write(&crate::record_sources(), &root, &street_id(key), &mine));
     let mut doc = model::open(&**storage).unwrap();
     let entry = model::Entry { edited_at: "2027-01-15T07:30:00.000Z".into(), pending, deleted: false, rev: 2, blocked: false };
     doc.records.insert(street_id(key).name(), entry);
@@ -1611,7 +1611,7 @@ fn a_pulled_stale_record_does_not_remove_a_stamped_copy_which_is_sent_over_it_wa
         let stale = live_street("w1~n1~n2", 4, json!({"ways": [1], "street": {"from": "an older build"}}));
         assert!(work.answer(WorkReply::Page(Ok(WorkPage { records: vec![stale], ..page(4) }))));
         let root: Rc<dyn Storage> = storage.clone();
-        assert_eq!(local::read(&root, &street_id("w1~n1~n2")), Some(mine.clone()), "pending {pending}: the copy is kept");
+        assert_eq!(local::read(&crate::record_sources(), &root, &street_id("w1~n1~n2")), Some(mine.clone()), "pending {pending}: the copy is kept");
         let entry = model::open(&*storage).unwrap().entry(&street_id("w1~n1~n2")).cloned().unwrap();
         assert!(entry.pending && !entry.deleted, "pending {pending}");
         assert_eq!((entry.rev, entry.edited_at), (4, model::stamp(T0)), "pending {pending}: on top of the stale revision, edited now");
@@ -1631,7 +1631,7 @@ fn a_stale_record_that_supersedes_a_stamped_copy_does_not_remove_it_and_the_copy
     let superseded = WorkResult { kind: "street".into(), key: "w1~n1~n2".into(), status: WorkStatus::Superseded, rev: 5, record: Some(stale) };
     assert!(work.answer(WorkReply::Pushed(Ok(WorkPushed { rev: 5, results: vec![superseded] }))));
     let root: Rc<dyn Storage> = storage.clone();
-    assert_eq!(local::read(&root, &street_id("w1~n1~n2")), Some(mine.clone()), "the copy is kept");
+    assert_eq!(local::read(&crate::record_sources(), &root, &street_id("w1~n1~n2")), Some(mine.clone()), "the copy is kept");
     assert_eq!(the_push(&work), ("w1~n1~n2".to_string(), false, 5, Some(mine)), "and sent again on top of the stale revision");
 }
 
@@ -1839,28 +1839,28 @@ fn every_kind_round_trips() {
             let (id, body) = (id_of(kind, project), body_of(kind));
             let before = all_kept(&memory);
             let kept = kept_as(kind, project);
-            assert!(local::usable(&s, kind), "{case}");
-            assert_eq!(local::ids(&s), listed, "{case}");
-            assert_eq!(local::read(&s, &id), None, "{case}");
-            assert_eq!(local::keeps(&id, &body), kind != Kind::Photo, "{case}");
-            assert_eq!(local::write(&s, &id, &body), kind != Kind::Photo, "{case}");
+            assert!(local::usable(&crate::record_sources(), &s, kind), "{case}");
+            assert_eq!(local::ids(&crate::record_sources(), &s), listed, "{case}");
+            assert_eq!(local::read(&crate::record_sources(), &s, &id), None, "{case}");
+            assert_eq!(local::keeps(&crate::record_sources(), &id, &body), kind != Kind::Photo, "{case}");
+            assert_eq!(local::write(&crate::record_sources(), &s, &id, &body), kind != Kind::Photo, "{case}");
             let written = kept.as_ref().map_or_else(|| before.clone(), |(key, written, _)| with(&before, key, written));
             assert_eq!(all_kept(&memory), written, "{case}");
             let mut holds = listed.clone();
             if kind != Kind::Photo {
                 holds.insert(0, id.clone());
             }
-            assert_eq!(local::ids(&s), holds, "{case}");
+            assert_eq!(local::ids(&crate::record_sources(), &s), holds, "{case}");
             let read = match kind {
                 Kind::Photo => None,
                 Kind::Project => Some(json!({"id": project, "name": "Plateau", "area": HOME, "created_at": STAMP})),
                 _ => Some(body.clone()),
             };
-            assert_eq!(local::read(&s, &id), read, "{case}");
-            assert!(local::remove(&s, &id), "{case}");
+            assert_eq!(local::read(&crate::record_sources(), &s, &id), read, "{case}");
+            assert!(local::remove(&crate::record_sources(), &s, &id), "{case}");
             let removed = kept.as_ref().map_or_else(|| before.clone(), |(key, _, removed)| with(&before, key, removed));
             assert_eq!(all_kept(&memory), removed, "{case}");
-            assert_eq!(local::ids(&s), if kind == Kind::Area { holds } else { listed }, "{case}");
+            assert_eq!(local::ids(&crate::record_sources(), &s), if kind == Kind::Area { holds } else { listed }, "{case}");
         }
     }
 }
@@ -1874,22 +1874,25 @@ fn every_record_is_listed_by_project_and_kind_and_then_the_projects_that_are_the
     let kinds = [Kind::Street, Kind::Junction, Kind::Rule, Kind::Milestone, Kind::Presentation, Kind::Area, Kind::Standards];
     for project in ["p2", "p1", "first"] {
         for kind in kinds.iter().rev() {
-            assert!(local::write(&s, &id_of(*kind, project), &body_of(*kind)), "{project} {kind:?}");
+            assert!(local::write(&crate::record_sources(), &s, &id_of(*kind, project), &body_of(*kind)), "{project} {kind:?}");
         }
     }
-    assert!(local::write(&s, &Id::new(Kind::Street, "has space"), &body_of(Kind::Street)), "kept, though the server would refuse it");
+    assert!(local::write(&crate::record_sources(), &s, &Id::new(Kind::Street, "has space"), &body_of(Kind::Street)), "kept, though the server would refuse it");
     let mut expected: Vec<Id> = ["first", "p1", "p2"].into_iter().flat_map(|project| kinds.iter().map(move |kind| id_of(*kind, project))).collect();
     expected.extend([Id::new(Kind::Project, "p1"), Id::new(Kind::Project, "first")]);
-    assert_eq!(local::ids(&s), expected);
-    assert_eq!(local::read(&s, &Id::new(Kind::Project, "p2")), None, "a placeholder is not sent");
-    assert_eq!(local::read(&s, &Id::new(Kind::Project, "p9")), None);
-    assert_eq!(local::read(&s, &Id::new(Kind::Project, "first")), Some(json!({"id": "first", "name": "N", "area": HOME, "created_at": STAMP})));
+    assert_eq!(local::ids(&crate::record_sources(), &s), expected);
+    assert_eq!(local::read(&crate::record_sources(), &s, &Id::new(Kind::Project, "p2")), None, "a placeholder is not sent");
+    assert_eq!(local::read(&crate::record_sources(), &s, &Id::new(Kind::Project, "p9")), None);
+    assert_eq!(
+        local::read(&crate::record_sources(), &s, &Id::new(Kind::Project, "first")),
+        Some(json!({"id": "first", "name": "N", "area": HOME, "created_at": STAMP}))
+    );
 }
 
 #[test]
 fn legacy_work_is_held() {
     let (s, memory) = browser();
-    assert!(local::legacy_hold(&s).is_none());
+    assert!(local::legacy_hold(&crate::record_sources(), &s).is_none());
     let old_edits = r#"{"junctions":{"n7":{"import":11,"nodes":[7]}},"streets":{"w1~n1~n2":{"import":11,"ways":[1]},"w2":{"import":11}},"version":17}"#;
     let old_rules =
         r#"{"next_id":1,"restrictions":{"r-abc":{"name":"R","ring":[[-73.6,45.52],[-73.59,45.52],[-73.59,45.53]],"rule":{"kind":"car_free"}}},"version":1}"#;
@@ -1898,13 +1901,13 @@ fn legacy_work_is_held() {
     memory.remember("cityloom-area", HOME);
     // while the move can still run, no place is sent or changed; the projects are
     for kind in Kind::ALL {
-        assert_eq!(local::usable(&s, kind), kind == Kind::Project, "{kind:?}");
+        assert_eq!(local::usable(&crate::record_sources(), &s, kind), kind == Kind::Project, "{kind:?}");
     }
     memory.remember("cityloom-projects", &list_of("p1"));
     for kind in Kind::ALL {
-        assert!(local::usable(&s, kind), "another project is listed, so nothing waits: {kind:?}");
+        assert!(local::usable(&crate::record_sources(), &s, kind), "another project is listed, so nothing waits: {kind:?}");
     }
-    assert!(local::write(&s, &Id::new(Kind::Street, "w2"), &body_of(Kind::Street)), "`first` holds w2");
+    assert!(local::write(&crate::record_sources(), &s, &Id::new(Kind::Street, "w2"), &body_of(Kind::Street)), "`first` holds w2");
     let holds = |hold: &local::LegacyHold, held: &[Kind]| {
         for project in ["first", "p1"] {
             for kind in Kind::ALL {
@@ -1912,17 +1915,17 @@ fn legacy_work_is_held() {
             }
         }
     };
-    let hold = local::legacy_hold(&s).expect("a move is unfinished");
+    let hold = local::legacy_hold(&crate::record_sources(), &s).expect("a move is unfinished");
     holds(&hold, &[Kind::Street, Kind::Junction, Kind::Rule, Kind::Area]);
     assert!(!hold.holds(&Id::new(Kind::Street, "w2")), "`first` holds it");
     assert!(!hold.holds(&Id::new(Kind::Street, "w9")), "neither does: a removal");
     assert!(!hold.holds(&Id::new(Kind::Junction, "n9")));
     assert!(!hold.holds(&Id::new(Kind::Rule, "r-9")));
     for kind in [Kind::Street, Kind::Junction, Kind::Rule, Kind::Area] {
-        assert!(local::write(&s, &id_of(kind, "first"), &body_of(kind)), "{kind:?}");
+        assert!(local::write(&crate::record_sources(), &s, &id_of(kind, "first"), &body_of(kind)), "{kind:?}");
     }
     holds(&hold, &[Kind::Street, Kind::Junction, Kind::Rule, Kind::Area]);
-    holds(&local::legacy_hold(&s).unwrap(), &[]);
+    holds(&local::legacy_hold(&crate::record_sources(), &s).unwrap(), &[]);
 }
 
 #[test]
@@ -1937,21 +1940,21 @@ fn a_stale_edit_is_neither_listed_nor_written() {
         let (street, junction) = (id_of(Kind::Street, project), id_of(Kind::Junction, project));
         let fresh = Id::new(Kind::Street, &crate::shared::project_id::wire_key(project, "w2"));
         listed.insert(0, fresh.clone());
-        assert_eq!(local::ids(&s), listed, "{project}");
-        assert_eq!((local::read(&s, &street), local::read(&s, &junction)), (None, None), "{project}");
-        assert_eq!(local::read(&s, &fresh), Some(json!({"import": 11})), "{project}");
+        assert_eq!(local::ids(&crate::record_sources(), &s), listed, "{project}");
+        assert_eq!((local::read(&crate::record_sources(), &s, &street), local::read(&crate::record_sources(), &s, &junction)), (None, None), "{project}");
+        assert_eq!(local::read(&crate::record_sources(), &s, &fresh), Some(json!({"import": 11})), "{project}");
         let before = all_kept(&memory);
         for (id, body) in [(&street, json!({"ways": [1]})), (&junction, json!({"import": 10})), (&fresh, json!({"import": 10, "new": true}))] {
-            assert!(local::keeps(id, &body), "{project} {id:?}");
-            assert!(local::write(&s, id, &body), "done with: {project} {id:?}");
+            assert!(local::keeps(&crate::record_sources(), id, &body), "{project} {id:?}");
+            assert!(local::write(&crate::record_sources(), &s, id, &body), "done with: {project} {id:?}");
         }
         assert_eq!(all_kept(&memory), before, "{project}");
-        assert!(local::remove(&s, &street) && local::remove(&s, &junction), "{project}");
+        assert!(local::remove(&crate::record_sources(), &s, &street) && local::remove(&crate::record_sources(), &s, &junction), "{project}");
         assert_eq!(memory.recall(&edits_key).as_deref(), Some(r#"{"junctions":{},"streets":{"w2":{"import":11}},"version":17}"#), "{project}");
     }
     // the answer yes also lets a project the list lacks be added
     let (s, memory) = browser();
-    assert!(local::write(&s, &Id::new(Kind::Street, "p9:w1"), &json!({"import": 10})));
+    assert!(local::write(&crate::record_sources(), &s, &Id::new(Kind::Street, "p9:w1"), &json!({"import": 10})));
     let area = crate::shared::area::default_area().to_query();
     let list = format!(r#"{{"projects":[{{"area":"{area}","created_at":"{STAMP}","id":"p9","name":"Project","placeholder":true}}],"version":1}}"#);
     assert_eq!(all_kept(&memory), BTreeMap::from([("cityloom-projects".to_string(), list)]));
@@ -1974,43 +1977,43 @@ fn an_unreadable_document_pauses_its_kind() {
                 memory.remember("cityloom-projects", &list_of("p1"));
                 memory.remember(&format!("{base}@{project}"), bad);
                 for kind in Kind::ALL {
-                    assert_eq!(local::usable(&s, kind), !paused.contains(&kind), "{case} {kind:?}");
+                    assert_eq!(local::usable(&crate::record_sources(), &s, kind), !paused.contains(&kind), "{case} {kind:?}");
                 }
                 let before = all_kept(&memory);
-                assert_eq!(local::ids(&s), [Id::new(Kind::Project, "p1")], "{case}");
+                assert_eq!(local::ids(&crate::record_sources(), &s), [Id::new(Kind::Project, "p1")], "{case}");
                 for &kind in paused {
                     let id = id_of(kind, project);
-                    assert_eq!(local::read(&s, &id), None, "{case} {kind:?}");
-                    assert!(!local::write(&s, &id, &body_of(kind)), "{case} {kind:?}");
-                    assert!(!local::remove(&s, &id), "{case} {kind:?}");
+                    assert_eq!(local::read(&crate::record_sources(), &s, &id), None, "{case} {kind:?}");
+                    assert!(!local::write(&crate::record_sources(), &s, &id, &body_of(kind)), "{case} {kind:?}");
+                    assert!(!local::remove(&crate::record_sources(), &s, &id), "{case} {kind:?}");
                 }
                 assert_eq!(all_kept(&memory), before, "not written over, nor copied aside: {case}");
                 // the kind is paused, yet a write for the project whose document is sound is still a write
                 let other = if project == "first" { "p1" } else { "first" };
                 for &kind in paused {
-                    assert!(local::write(&s, &id_of(kind, other), &body_of(kind)), "{case} {kind:?}");
+                    assert!(local::write(&crate::record_sources(), &s, &id_of(kind, other), &body_of(kind)), "{case} {kind:?}");
                 }
             }
         }
     }
     for bad in ["{broken", r#"{"version":99,"projects":[]}"#] {
         let (s, memory) = browser();
-        assert!(local::write(&s, &id_of(Kind::Street, "first"), &body_of(Kind::Street)));
+        assert!(local::write(&crate::record_sources(), &s, &id_of(Kind::Street, "first"), &body_of(Kind::Street)));
         memory.remember("cityloom-projects", bad);
         for kind in Kind::ALL {
-            assert_eq!(local::usable(&s, kind), kind != Kind::Project, "{bad} {kind:?}");
+            assert_eq!(local::usable(&crate::record_sources(), &s, kind), kind != Kind::Project, "{bad} {kind:?}");
         }
-        assert_eq!(local::ids(&s), [id_of(Kind::Street, "first")], "{bad}");
+        assert_eq!(local::ids(&crate::record_sources(), &s), [id_of(Kind::Street, "first")], "{bad}");
         let before = all_kept(&memory);
         for project in ["first", "p1"] {
             for kind in Kind::ALL {
-                assert!(!local::write(&s, &id_of(kind, project), &body_of(kind)), "no list, no write: {bad} {project} {kind:?}");
+                assert!(!local::write(&crate::record_sources(), &s, &id_of(kind, project), &body_of(kind)), "no list, no write: {bad} {project} {kind:?}");
             }
         }
-        assert_eq!(local::read(&s, &Id::new(Kind::Project, "p1")), None, "{bad}");
-        assert!(!local::remove(&s, &Id::new(Kind::Project, "p1")), "{bad}");
+        assert_eq!(local::read(&crate::record_sources(), &s, &Id::new(Kind::Project, "p1")), None, "{bad}");
+        assert!(!local::remove(&crate::record_sources(), &s, &Id::new(Kind::Project, "p1")), "{bad}");
         assert_eq!(all_kept(&memory), before, "{bad}");
-        assert!(local::remove(&s, &id_of(Kind::Street, "first")), "a removal does not read the list: {bad}");
+        assert!(local::remove(&crate::record_sources(), &s, &id_of(Kind::Street, "first")), "a removal does not read the list: {bad}");
         assert_eq!(memory.recall("cityloom-edits@first").as_deref(), Some(NO_STREETS), "{bad}");
     }
 }
@@ -2020,20 +2023,20 @@ fn what_is_not_a_record_is_refused_and_what_is_not_there_is_removed_already() {
     let (s, memory) = browser();
     let empty = BTreeMap::new();
     for kind in Kind::ALL {
-        assert!(local::remove(&s, &id_of(kind, "first")), "{kind:?}");
-        assert!(local::remove(&s, &id_of(kind, "p8")), "{kind:?}");
+        assert!(local::remove(&crate::record_sources(), &s, &id_of(kind, "first")), "{kind:?}");
+        assert!(local::remove(&crate::record_sources(), &s, &id_of(kind, "p8")), "{kind:?}");
     }
     assert_eq!(all_kept(&memory), empty, "nothing is written for them");
 
     let project = Id::new(Kind::Project, "p1");
     for body in [json!("text"), json!({"name": "No area"}), json!({"name": "X", "area": "area=nonsense", "created_at": STAMP})] {
-        assert!(local::keeps(&project, &body), "{body}");
-        assert!(!local::write(&s, &project, &body), "{body}");
+        assert!(local::keeps(&crate::record_sources(), &project, &body), "{body}");
+        assert!(!local::write(&crate::record_sources(), &s, &project, &body), "{body}");
     }
-    assert!(!local::write(&s, &Id::new(Kind::Project, "Not An Id"), &body_of(Kind::Project)));
+    assert!(!local::write(&crate::record_sources(), &s, &Id::new(Kind::Project, "Not An Id"), &body_of(Kind::Project)));
     for body in [json!({"query": "area=nonsense"}), json!({"query": 1}), json!({})] {
-        assert!(local::keeps(&id_of(Kind::Area, "first"), &body), "{body}");
-        assert!(!local::write(&s, &id_of(Kind::Area, "first"), &body), "{body}");
+        assert!(local::keeps(&crate::record_sources(), &id_of(Kind::Area, "first"), &body), "{body}");
+        assert!(!local::write(&crate::record_sources(), &s, &id_of(Kind::Area, "first"), &body), "{body}");
     }
     for (id, body) in [
         (Id::new(Kind::Presentation, "other"), body_of(Kind::Presentation)),
@@ -2041,28 +2044,28 @@ fn what_is_not_a_record_is_refused_and_what_is_not_there_is_removed_already() {
         (id_of(Kind::Standards, "first"), json!({"version": 1, "profile": "nothing"})),
         (id_of(Kind::Photo, "first"), body_of(Kind::Photo)),
     ] {
-        assert!(!local::keeps(&id, &body), "{id:?}");
-        assert!(!local::write(&s, &id, &body), "{id:?}");
-        assert_eq!(local::read(&s, &id), None, "{id:?}");
+        assert!(!local::keeps(&crate::record_sources(), &id, &body), "{id:?}");
+        assert!(!local::write(&crate::record_sources(), &s, &id, &body), "{id:?}");
+        assert_eq!(local::read(&crate::record_sources(), &s, &id), None, "{id:?}");
     }
     assert_eq!(all_kept(&memory), empty);
     for kind in [Kind::Street, Kind::Junction, Kind::Rule, Kind::Milestone] {
-        assert!(local::keeps(&id_of(kind, "first"), &json!({"anything": 1})), "{kind:?}");
+        assert!(local::keeps(&crate::record_sources(), &id_of(kind, "first"), &json!({"anything": 1})), "{kind:?}");
     }
 
     // only the project's one presentation is the record, for reading, writing and removing
     let presentation = id_of(Kind::Presentation, "first");
-    assert!(local::write(&s, &presentation, &body_of(Kind::Presentation)));
+    assert!(local::write(&crate::record_sources(), &s, &presentation, &body_of(Kind::Presentation)));
     let other = Id::new(Kind::Presentation, "other");
     let before = all_kept(&memory);
-    assert_eq!(local::read(&s, &other), None);
-    assert!(local::remove(&s, &other));
+    assert_eq!(local::read(&crate::record_sources(), &s, &other), None);
+    assert!(local::remove(&crate::record_sources(), &s, &other));
     assert_eq!(all_kept(&memory), before);
 
     // the key names the project, and a project the server sent is no placeholder
     let (s, memory) = browser();
     let body = json!({"id": "other", "name": "Plateau", "area": HOME, "created_at": STAMP, "placeholder": true});
-    assert!(local::write(&s, &project, &body));
+    assert!(local::write(&crate::record_sources(), &s, &project, &body));
     assert_eq!(all_kept(&memory), BTreeMap::from([("cityloom-projects".to_string(), list_of("p1"))]));
 }
 
@@ -2078,7 +2081,7 @@ fn a_record_of_a_project_the_list_lacks_adds_a_placeholder_except_a_profile() {
                 continue;
             }
             let (s, memory) = browser();
-            assert!(local::write(&s, &id_of(kind, project), &body_of(kind)), "{project} {kind:?}");
+            assert!(local::write(&crate::record_sources(), &s, &id_of(kind, project), &body_of(kind)), "{project} {kind:?}");
             let (key, written, _) = kept_as(kind, project).unwrap();
             let mut expected = BTreeMap::from([(key, written)]);
             if kind != Kind::Standards {
@@ -2090,13 +2093,13 @@ fn a_record_of_a_project_the_list_lacks_adds_a_placeholder_except_a_profile() {
     // a browser that will not keep the placeholder keeps the record and says no
     let (s, memory) = browser();
     memory.refuse("cityloom-projects");
-    assert!(!local::write(&s, &id_of(Kind::Street, "p9"), &body_of(Kind::Street)));
+    assert!(!local::write(&crate::record_sources(), &s, &id_of(Kind::Street, "p9"), &body_of(Kind::Street)));
     let (key, written, _) = kept_as(Kind::Street, "p9").unwrap();
     assert_eq!(all_kept(&memory), BTreeMap::from([(key, written)]));
     // one that will not keep the record adds no placeholder
     let (s, memory) = browser();
     memory.refuse("cityloom-edits@p9");
-    assert!(!local::write(&s, &id_of(Kind::Street, "p9"), &body_of(Kind::Street)));
+    assert!(!local::write(&crate::record_sources(), &s, &id_of(Kind::Street, "p9"), &body_of(Kind::Street)));
     assert_eq!(all_kept(&memory), BTreeMap::new());
 }
 

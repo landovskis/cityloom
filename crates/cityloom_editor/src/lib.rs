@@ -563,14 +563,29 @@ impl shell::ports::Stale for StaleEdits {
     }
 }
 
-/// What a page's shell is handed: the projects, the city's stale edits and the archive of the page's project, over the
-/// page's root ports.
+/// The records the sync carries, each kind from the slice that keeps it.
+fn record_sources() -> sync::source::Sources {
+    sync::source::Sources {
+        street: Box::new(city::records::EditRecords::streets()),
+        junction: Box::new(city::records::EditRecords::junctions()),
+        rule: Box::new(restriction::records::RuleRecords),
+        area: Box::new(city::records::AreaRecords),
+        milestone: Box::new(timeline::records::MilestoneRecords),
+        presentation: Box::new(presentation::records::PresentationRecords),
+        standards: Box::new(standards::records::StandardsRecords),
+        projects: Box::new(project::records::ProjectRecords),
+    }
+}
+
+/// What a page's shell is handed: the projects, the city's stale edits, the archive of the page's project and the
+/// records the sync carries, over the page's root ports.
 fn shell_ports_over(root: &shared::ports::Ports, i18n: std::rc::Rc<shared::i18n::I18n>) -> shell::ShellPorts {
     shell::ShellPorts {
         project: std::rc::Rc::new(project::in_shell::ShellProjects::new(root.storage.clone())),
         stale: std::rc::Rc::new(StaleEdits(root.storage.clone())),
         // The archive holds the work of the page's project (the sync keeps the root storage); with none it does nothing.
         export: archive::vm::ArchiveVm::for_page(root.clone(), i18n),
+        records: std::rc::Rc::new(record_sources()),
     }
 }
 
@@ -918,6 +933,42 @@ mod tests {
         t.storage.refuse_nothing();
         t.storage.remember(project::store::PROJECTS_KEY, "{\"version\":99,\"projects\":[]}");
         assert_eq!(shell.project.fork(&copy), Err(Unforked::Newer));
+    }
+
+    /// Each kind's source is the slice that keeps it: what it writes lands in that slice's document.
+    #[test]
+    fn each_kind_of_record_comes_from_the_slice_that_keeps_it() {
+        use serde_json::json;
+        use shared::ports::Storage;
+        let area = "area=45.5000,-73.6000&name=Home";
+        let ring = json!([[-73.6, 45.52], [-73.59, 45.52], [-73.59, 45.53]]);
+        let sources = record_sources();
+        let cases = [
+            (&sources.street, "w1", json!({"import": 11}), "cityloom-edits", r#"{"streets":{"w1":{"import":11}},"version":17}"#),
+            (&sources.junction, "n7", json!({"import": 11}), "cityloom-edits", r#"{"junctions":{"n7":{"import":11}},"version":17}"#),
+            (
+                &sources.rule,
+                "r-1",
+                json!({"name": "R", "rule": {"kind": "car_free"}, "ring": ring}),
+                "cityloom-restrictions",
+                r#"{"next_id":1,"restrictions":{"r-1":{"name":"R","ring":[[-73.6,45.52],[-73.59,45.52],[-73.59,45.53]],"rule":{"kind":"car_free"}}},"version":1}"#,
+            ),
+            (&sources.area, "current", json!({"query": area}), "cityloom-area", area),
+            (&sources.milestone, "m-1", json!({"name": "One"}), "cityloom-milestones", r#"{"milestones":{"m-1":{"name":"One"}},"version":1}"#),
+            (&sources.presentation, "current", json!({"version": 1, "title": "T"}), "cityloom-presentation", r#"{"title":"T","version":1}"#),
+            (&sources.standards, "current", json!({"version": 1, "profile": "builtin"}), "cityloom-project-standards", r#"{"profile":"builtin","version":1}"#),
+        ];
+        for (source, key, body, kept_under, kept) in cases {
+            let t = shared::ports::test_ports_full();
+            assert!(source.write(&t.ports.storage, key, &body), "{kept_under}");
+            assert_eq!(t.storage.recall(kept_under).as_deref(), Some(kept), "{kept_under}");
+            assert_eq!(t.storage.keys(), [kept_under], "{kept_under}");
+        }
+        let t = shared::ports::test_ports_full();
+        let project = json!({"name": "Plateau", "area": area, "created_at": "2027-01-15T08:00:00.000Z"});
+        assert!(sources.projects.write(&t.ports.storage, "p1", &project));
+        assert_eq!(t.storage.keys(), [project::store::PROJECTS_KEY]);
+        assert_eq!(sources.projects.synced(&t.ports.storage), ["p1"]);
     }
 
     #[test]

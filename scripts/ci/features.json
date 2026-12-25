@@ -588,6 +588,7 @@
       "owner": "crates/cityloom_editor/src/sync",
       "code": [
         "crates/cityloom_editor/src/sync/*.rs",
+        "crates/cityloom_editor/src/*/records.rs",
         "crates/cityloom_server/src/work.rs",
         "crates/cityloom_server/src/db/work.rs"
       ],
