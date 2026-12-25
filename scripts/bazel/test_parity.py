@@ -9,7 +9,7 @@ tests that Bazel is not told of would otherwise go unrun there without a word. E
 A target's tests are keyed `<package>:unit` (src/lib.rs), `<package>:unit_main` (src/main.rs) or
 `<package>:<name>` (a test or an example), which is how Bazel's targets are named. Cargo's doctests are
 `<package>:doctests`: Bazel has no such target, so a doctest is a difference. Bazel's key is the target's folder
-under crates/ and its name, so a crate's folder must be named as its package.
+under crates/ (without a group folder such as streets/) and its name, so a crate's folder must be named as its package.
 
 On Bazel's side only what `bazel test //crates/...` runs counts: a `manual` target is left out, so it shows as not run,
 and a target with `args` is refused, since they can leave tests out. .bazelrc must not filter tests either, which
@@ -167,9 +167,9 @@ def cargo_listing(*flags: str) -> str:
 
 
 def bazel_key(label: str) -> str:
-    """The key of a test target of crates/: //crates/<folder>:<name> is `<folder>:<name>`, and a crate's folder is named
-    as its package, which is Cargo's side of the key."""
-    return label.split("//crates/", 1)[1]
+    """The key of a test target of crates/: //crates/<folder>:<name>, or //crates/<group>/<folder>:<name>, is
+    `<folder>:<name>`, and a crate's folder is named as its package, which is Cargo's side of the key."""
+    return label.split("//crates/", 1)[1].rsplit("/", 1)[-1]
 
 
 def bazel_tests() -> tuple[Tests, Tests]:

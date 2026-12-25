@@ -12,8 +12,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use cityloom_model::{IMPORTER_VERSION, NetworkTile};
-use citymodel_builder::importer::import_whole;
-use citymodel_builder::places::{HALF_M, Places, Position};
+use cityloom_streetmodel_builder::importer::import_whole;
+use cityloom_streetmodel_builder::places::{HALF_M, Places, Position};
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;

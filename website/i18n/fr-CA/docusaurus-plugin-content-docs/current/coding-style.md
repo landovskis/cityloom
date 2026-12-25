@@ -47,8 +47,8 @@ d’avertissement.
 
 ### Modules et fichiers
 
-- Dans l’éditeur, le serveur, `citymodel_builder` et les deux caisses du rapport, un fichier de `src/` s’ouvre sur un
-  commentaire `//!` qui dit ce que contient le fichier. Les racines de caisse du serveur et de `citymodel_builder`
+- Dans l’éditeur, le serveur, `cityloom_streetmodel_builder` et les deux caisses du rapport, un fichier de `src/` s’ouvre sur un
+  commentaire `//!` qui dit ce que contient le fichier. Les racines de caisse du serveur et de `cityloom_streetmodel_builder`
   (`lib.rs`, `main.rs`) n’en ont pas, ni certains `tests.rs` de l’éditeur. Exemple : `shared/iso/format.rs` (le
   fichier de `esc`). **Revue**
 - Les importations au début de presque chaque fichier forment jusqu’à trois groupes, séparés par une ligne vide : la
@@ -74,7 +74,7 @@ d’avertissement.
 
 ### Possession et état partagé
 
-- L’éditeur partage presque chaque valeur avec `Rc`; le serveur et `citymodel_builder` partagent les leurs avec `Arc`.
+- L’éditeur partage presque chaque valeur avec `Rc`; le serveur et `cityloom_streetmodel_builder` partagent les leurs avec `Arc`.
   Exemples : `street/vm/watch.rs` (`SheetWatch`), `crates/cityloom_server/src/app.rs` (`Account`). **Revue**
 - Une valeur qui n’est pas `Send`, gardée dans un `StoredValue`, y est mise avec `new_local`. Exemple :
   `street/vm/watch.rs` (`SheetWatch::new`). **Outil** (le compilateur)

@@ -1,6 +1,6 @@
 //! The Postgres `AreaRepo`. The areas are public OpenStreetMap data, so they are stored as they are, not sealed.
 use async_trait::async_trait;
-use citymodel_builder::places::Position;
+use cityloom_streetmodel_builder::places::Position;
 use sqlx::Row;
 use time::{Date, OffsetDateTime};
 

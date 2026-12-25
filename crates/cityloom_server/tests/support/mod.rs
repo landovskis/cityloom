@@ -22,7 +22,7 @@ use cityloom_server::fake_provider::{self, FakeLogin, FakeState, LOGIN_COOKIE, p
 use cityloom_server::providers::{HttpClient, Providers};
 use cityloom_server::share::{Created, ShareError, ShareRepo, Token};
 use cityloom_server::work::{Ask, Pulled, Pushed, Put, WorkError, WorkRepo};
-use citymodel_builder::places::Position;
+use cityloom_streetmodel_builder::places::Position;
 use http_body_util::BodyExt;
 use sqlx::PgPool;
 use tower::ServiceExt;

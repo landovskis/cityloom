@@ -5,7 +5,7 @@
 //! wider than half an area makes one tile normally enough for an area whose centre lies in the tile's
 //! core; an area whose box reaches other tiles' cores is read from those too, merged by id, so that it
 //! does not rest on the margin alone.
-//! `citymodel_builder` makes the tiles and writes the index that names the grid and the tiles there are.
+//! `cityloom_streetmodel_builder` makes the tiles and writes the index that names the grid and the tiles there are.
 
 use std::collections::{HashMap, HashSet};
 

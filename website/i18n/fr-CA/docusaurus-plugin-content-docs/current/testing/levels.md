@@ -53,7 +53,7 @@ Les tests de composant des commandes partagées sont dans le code, dans `crates/
 ## La vérification de la construction wasm32
 
 `just test-wasm` exécute
-`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude citymodel_builder`. Elle
+`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude cityloom_streetmodel_builder`. Elle
 n’exécute aucun test : elle vérifie les types du code sous `cfg(target_arch = "wasm32")`, que `cargo test` sur l’hôte
 ne compile pas.
 
@@ -74,9 +74,9 @@ Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `area_a
 
 `just test-host` refuse de s’exécuter sans `DATABASE_URL`, quelles que soient les caisses qu’il teste.
 
-## Tests de `citymodel_builder` et de `cityloom_model`
+## Tests de `cityloom_streetmodel_builder` et de `cityloom_model`
 
-`crates/citymodel_builder/tests/` contient les tests de la chaîne (`archive`, `city`, `commands`, `ctrl_c`, `download`,
+`crates/streets/cityloom_streetmodel_builder/tests/` contient les tests de la chaîne (`archive`, `city`, `commands`, `ctrl_c`, `download`,
 `places`, `prepare`, `progress`, `replication` et `tiles`) et ceux de l’importateur, qui forment une seule caisse de tests, `tests/importer/` :
 `import.rs`, `real_city.rs`, `clip_agrees.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
 `boulevard.osm` et `split_block.osm`. Les tests de `cityloom_model` sont dans le code (voir
@@ -102,7 +102,7 @@ just importer-check
 La commande importe de nouveau les mêmes fichiers et échoue dès que quelque chose diffère : une route, une voie, une
 jonction, une source, l’emplacement sur la Terre ou une clé sous laquelle des modifications sont gardées. Les
 positions, les longueurs et les largeurs peuvent différer de 1 cm (`--tolerance-m` change cet écart). Le code est
-dans `crates/citymodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais
+dans `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; ses propres tests s’exécutent avec `cargo test`, mais
 aucune tâche de CI ne fait la comparaison.
 
 L’importateur a ses propres règles pour lire les voies d’une rue dans ses étiquettes
