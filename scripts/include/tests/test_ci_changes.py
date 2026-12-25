@@ -258,6 +258,15 @@ class Crates(unittest.TestCase):
             ["cityloom_editor", "cityloom_report", "cityloom_report_pdf", "cityloom_server", "cityloom_streetmodel_builder"],
         )
 
+    def test_every_crate_is_a_member_of_the_workspace(self):
+        # Cargo says nothing about a crate that no pattern of `members` names: it is never built or tested.
+        manifest = (ROOT / "Cargo.toml").read_text(encoding="utf-8")
+        patterns = re.findall(r'"([^"]+)"', re.search(r"(?m)^members = \[(.*)\]$", manifest).group(1))
+        for folder in ci_changes.crate_dirs().values():
+            path = folder.relative_to(ROOT).as_posix()
+            with self.subTest(path):
+                self.assertTrue(any(ci_changes.glob(p, path) for p in patterns), f"no pattern of `members` names {path}")
+
     def test_the_server_alone_runs_alone(self):
         s = pick("crates/cityloom_server/src/app.rs")
         self.assertEqual(s.crates, ["cityloom_server"])
