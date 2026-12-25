@@ -1,0 +1,28 @@
+# The Kitchener - Cambridge - Waterloo metropolitan area. Its tiles are not built ahead of time: a place in it has its streets fetched when it
+# is first asked for, and the places listed are those inside the grid below.
+
+# The city's id: this file's name, and the area name of its archive.
+id = "kitchener-cambridge-waterloo"
+# The OpenStreetMap extract it is cut from; its file name in data/ follows from this.
+extract_url = "https://download.geofabrik.de/north-america/canada/ontario/ontario-latest.osm.pbf"
+# The folder of its tiles in web/data, should they be made.
+tiles = "metro-kitchener-cambridge-waterloo"
+# Whether the deploy makes its tiles and serves them.
+prebuilt = false
+
+# The rectangle round Statistics Canada's census metropolitan area of 2021.
+[grid]
+# The south-west corner of tile 0_0, in degrees.
+west = -80.797
+south = 43.266
+# The size of a tile's core, in degrees: about 2 km square at this latitude.
+tile_width = 0.0248
+tile_height = 0.018
+# The number of tiles, west to east and south to north.
+columns = 25
+rows = 24
+
+# The margin round a tile's core, in degrees: 0.5 km, wider than the 0.4 km an area reaches from its centre.
+[margin]
+lon = 0.0063
+lat = 0.0045

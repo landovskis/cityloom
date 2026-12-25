@@ -15,6 +15,7 @@ fn job(root: &Path, osmium: &str) -> PrepareJob {
     PrepareJob {
         city: montreal(),
         extract: root.join("data/quebec-latest.osm.pbf"),
+        more: Vec::new(),
         refresh: false,
         osmium: osmium.to_string(),
         work: root.join("work"),
