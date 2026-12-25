@@ -16,7 +16,7 @@ Le réseau de rues est préparé à l’avance par `citymodel_builder`, jamais d
 ville est un fichier de configuration, `cities/<id>.toml`, qui donne l’adresse de son extrait OpenStreetMap, sa grille
 de tuiles et leur marge. `just prepare montreal` exécute toutes les étapes pour Montréal : il télécharge dans `data/`
 l’extrait de la ville, l’extrait du Québec de Geofabrik, s’il n’y est pas déjà, garde les routes avec osmium-tool, les
-importe en une fois avec osm2streets, découpe le réseau en tuiles selon la grille de la ville et empaquette les tuiles
+importe en une fois, découpe le réseau en tuiles selon la grille de la ville et empaquette les tuiles
 dans l’archive de zone de la ville.
 
 ```mermaid
@@ -45,8 +45,8 @@ flowchart LR
 - osmium-tool est un programme à part, qui ne fait pas partie du dépôt. Il garde les routes de la région métropolitaine
   (les étapes `area`, `highways`, `tracks` et `merge`), dans `data/metro-work/<id>`, de sorte que les villes
   n’écrasent pas les fichiers les unes des autres.
-- L’importateur, `citymodel_builder::importer` (fonctionnalité `import`), exécute osm2streets sur les routes filtrées de
-  toute la région, en une seule importation.
+- L’importateur, `citymodel_builder::importer` (fonctionnalité `import`), lit les routes filtrées de toute la région en
+  une seule importation.
 - Le réseau est découpé selon la grille de la ville, chaque tuile étant son cœur élargi de la marge de la ville (pour
   Montréal : 51 sur 34 tuiles, une marge de 0,5 km), écrites sous la forme `<x>_<y>.json`.
   `index.json` les énumère avec leurs sommes de contrôle. Celles de Montréal sont dans `web/data/metro`,

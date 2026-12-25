@@ -14,7 +14,7 @@ pub enum LaneKind {
     Other,
 }
 
-/// What a `Buffer` lane is made of, osm2streets' own types.
+/// What a `Buffer` lane is made of, by osm2streets' names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum BufferType {
@@ -54,7 +54,7 @@ pub struct Lane {
     /// What else the lane is at certain hours, in order. A lane with none is of its `kind` all day.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub windows: Vec<Window>,
-    /// The OSM ways the lane was read from, as positions in its road's `provenance`: one, or all the ways osm2streets
+    /// The OSM ways the lane was read from, as positions in its road's `provenance`: one, or all the ways
     /// read as one road. Empty where it is known from none, such as the median between two carriageways.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ways: Vec<u32>,

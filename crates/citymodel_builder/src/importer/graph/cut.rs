@@ -188,6 +188,17 @@ mod tests {
     }
 
     #[test]
+    fn a_way_the_area_cuts_in_two_has_the_lanes_of_each_piece() {
+        // the street leaves the area in the north and comes back; only its eastern half has a bike track beside it, which
+        // runs both ways and so is two lanes
+        let map = Map::default().node(1, 0.0, 0.0).node(2, 0.0, 440.0).node(3, 310.0, 440.0).node(4, 310.0, 0.0);
+        let map = map.node(5, 318.0, 50.0).node(6, 318.0, 150.0).way(10, &[1, 2, 3, 4], &[("cycleway:left", "separate")]);
+        let (doc, config) = map.way(20, &[5, 6], &[("highway", "cycleway"), ("oneway", "no")]).read(Some([(-80.0, -100.0), (400.0, 220.0)]));
+        let bike_lanes = |road: &Road| road.lanes.iter().filter(|lane| lane.kind == crate::importer::lanes::Kind::Bike).count();
+        assert_eq!(cut(&doc, &config).0.roads.values().map(bike_lanes).collect::<Vec<_>>(), [1, 2]);
+    }
+
+    #[test]
     fn a_signal_at_a_junction_is_its_own() {
         let map = Map::default().node(1, 0.0, 0.0).node_with(2, 100.0, 0.0, &[("highway", "traffic_signals")]).node(3, 200.0, 10.0);
         let graph = graph(&map.way(10, &[1, 2], &[]).way(11, &[2, 3], &[]));

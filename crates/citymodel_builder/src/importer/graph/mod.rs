@@ -86,36 +86,18 @@ pub struct Graph {
     pub junctions: BTreeMap<NodeNo, Junction>,
 }
 
-/// What has been done to the graph so far.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Step {
-    /// The ways are cut into roads, and the junctions between them laid out.
-    Cut,
-    /// Signals are carried on to the junctions they face.
-    Signals,
-    /// The roads their junctions leave nothing of are folded.
-    Fold,
-    /// Pieces of one street that are alike are one road.
-    Join,
-    /// And the roads that joining left nothing of are folded.
-    LastFold,
-}
-
 impl Graph {
-    /// Makes the graph of the document's streets, showing it to `seen` after each step.
-    pub fn steps(doc: &Document, config: &MapConfig, seen: &mut dyn FnMut(Step, &Graph)) {
+    /// The graph of the document's streets, once the tags their lanes are read from are explicit (`prepare_ways`).
+    pub fn build(doc: &Document, config: &MapConfig) -> Graph {
         let (mut graph, points) = cut::cut(doc, config);
         signals::place(&mut graph, doc, &points);
         graph.lay_out_all();
-        seen(Step::Cut, &graph);
         signals::carry(&mut graph, doc);
-        seen(Step::Signals, &graph);
         fold::fold(&mut graph);
-        seen(Step::Fold, &graph);
         join::join(&mut graph);
-        seen(Step::Join, &graph);
+        // joining leaves nothing of some roads
         fold::fold(&mut graph);
-        seen(Step::LastFold, &graph);
+        graph
     }
 }
 
@@ -147,7 +129,7 @@ fn width_of(lanes: &[WayLane]) -> Distance {
 }
 
 #[cfg(test)]
-pub mod testing;
+mod testing;
 
 #[cfg(test)]
 mod tests {

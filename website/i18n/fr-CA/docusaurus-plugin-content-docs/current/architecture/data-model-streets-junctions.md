@@ -27,7 +27,7 @@ Les types se trouvent dans deux caisses :
   `city/scenario.rs`).
 
 Le réseau se tient entre l’importateur et l’éditeur pour que l’éditeur ne dépende pas d’osm2streets : seul
-`citymodel_builder` l’exécute. `city/import.rs` lit chaque route du réseau comme une rue avec
+`citymodel_builder` s’en sert. `city/import.rs` lit chaque route du réseau comme une rue avec
 `cityloom_model::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## Le réseau routier
@@ -124,7 +124,7 @@ erDiagram
   de côté une route sans nom. `road_type` vaut `Motorway`, `Highway`, `Arterial`, `Collector` ou `Local`, tiré de la
   valeur `highway` d’OSM par `RoadType::from_osm` (`road_type.rs`). `points` est l’axe de la route. `against` nomme,
   par leurs positions dans sa `provenance`, les chemins tracés à contresens de la route (de son extrémité `to` vers son
-  extrémité `from`), dont les étiquettes `:left` et `:right` nomment l’autre côté de la route : osm2streets fait une
+  extrémité `from`), dont les étiquettes `:left` et `:right` nomment l’autre côté de la route : l’importateur fait une
   seule route de chemins qui se rencontrent bout à bout, et la seconde chaussée d’une rue divisée va à contresens de la
   route qu’elles deviennent. Il est vide, et n’est pas écrit, pour la plupart des routes.
 - `Edge` (`graph.rs`) : l’identifiant de la route, un `RoadId` qui n’est pas un chemin OpenStreetMap, et les nœuds

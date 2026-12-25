@@ -156,7 +156,7 @@ fn apart_m(a: &[[f64; 2]], b: &[[f64; 2]]) -> f64 {
 }
 
 /// Whether `line` is of the same piece of road as the edited street `took`: of the edited streets made from one
-/// of the same ways, it is the nearest (osm2streets may draw the same piece tens of metres apart in two areas,
+/// of the same ways, it is the nearest (the importer may draw the same piece tens of metres apart in two areas,
 /// where it moves a junction's point, so nearness is measured against the other pieces, not in metres).
 fn same_piece(line: &[[f64; 2]], ways: &BTreeSet<i64>, took: &str, edits: &Edits, placed: &Placed) -> bool {
     let d = |key: &str| apart_m(line, &placed.streets[key]);
@@ -210,7 +210,7 @@ pub fn followed(store: &CityStore, edits: &Edits, placed: &Placed) -> ([Follow; 
         }
         if let Some(took) = city.took_junction(n.uid) {
             // the edit applied is the record's (its mark), and the record was made on this junction: of the same
-            // OpenStreetMap nodes, or of some of them and where it lies (osm2streets may put the same junction's point
+            // OpenStreetMap nodes, or of some of them and where it lies (the importer may put the same junction's point
             // a few metres apart in two areas, where its arms are trimmed otherwise)
             let record = &edits.junctions[took];
             let here = metres(at.lon_lat(n.x_mm, n.y_mm), placed.junctions[took]);

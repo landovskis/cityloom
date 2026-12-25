@@ -49,7 +49,7 @@ Planned, for presentation mode, not built: a council meeting, with the project o
 
 ### Data
 
-- Streets and junctions come from OpenStreetMap (ODbL): Geofabrik's Quebec, Ontario and British Columbia extracts, cut to the Montréal, Toronto and Vancouver areas set in their files of `cities/`, imported with osm2streets into tiles the site serves. The browser does not fetch from OpenStreetMap, and a place no tile holds is not covered, unless it is a listed place of a metropolitan area: the server imports its roads from the cuts made by `just places metro-areas`.
+- Streets and junctions come from OpenStreetMap (ODbL): Geofabrik's Quebec, Ontario and British Columbia extracts, cut to the Montréal, Toronto and Vancouver areas set in their files of `cities/`, imported into tiles the site serves. The browser does not fetch from OpenStreetMap, and a place no tile holds is not covered, unless it is a listed place of a metropolitan area: the server imports its roads from the cuts made by `just places metro-areas`.
 - Metro areas: each file of `cities/` holds a rectangle round Statistics Canada's census metropolitan area of 2021, adapted from its boundary files under the Statistics Canada Open Licence.
 - The catalogue's rules, rates and thresholds are synthetic placeholders. Some rules name a source (among them MTQ's Tome I, the Ville de Montréal's Répertoire, a York Region standard and the Transit Priority Atlas), and no figure has been verified against one.
 

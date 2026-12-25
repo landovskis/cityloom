@@ -50,7 +50,7 @@ La recette exécute `citymodel_builder`, l’outil Rust du dépôt (`cargo run -
 sont ceux de la recette), pour la ville de `cities/montreal.toml`. Elle télécharge dans `data/` l’extrait OpenStreetMap
 de la ville, l’extrait du Québec de Geofabrik, s’il n’y est pas déjà (environ 1,2 Go; `just prepare montreal --refresh`
 en prend un plus récent, et `just prepare montreal --extract <path>` lit un autre fichier à sa place). Elle conserve
-ensuite les routes de la région métropolitaine (nécessite `osmium-tool`), les importe en une fois avec osm2streets et
+ensuite les routes de la région métropolitaine (nécessite `osmium-tool`), les importe en une fois et
 découpe le réseau de rues obtenu selon la grille de la ville en tuiles JSON dans `web/data/metro` (environ 1 700 tuiles,
 environ 570 Mo). Enfin, elle les réunit dans une seule archive, `data/montreal.citymodel`, un fichier tar muni d’un index
 SHA-256 que le serveur extrait au démarrage. Git ignore les tuiles et l’archive. `just pack montreal` empaquette de
