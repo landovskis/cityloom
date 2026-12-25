@@ -46,3 +46,10 @@ filegroup(
     ]),
     visibility = ["//visibility:public"],
 )
+
+# The script that builds the site, which a test holds to copying every file of the map's library.
+filegroup(
+    name = "build_script",
+    srcs = ["scripts/build.sh"],
+    visibility = ["//visibility:public"],
+)
