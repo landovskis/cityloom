@@ -1,10 +1,13 @@
 //! Helpers for the slices' tests: every slice's words, read from disk since the root's registry is above the slices,
 //! and drawing components to HTML on the host.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
+use fluent_syntax::ast::{Entry, Expression, InlineExpression, Pattern, PatternElement};
+use fluent_syntax::parser::parse;
 use leptos::prelude::*;
 use leptos::tachys::view::RenderHtml;
 
@@ -81,6 +84,85 @@ pub fn button_tag(html: &str, id: &str) -> String {
     let start = html[..at].rfind("<button").unwrap();
     let end = html[at..].find('>').unwrap() + at;
     html[start..=end].to_string()
+}
+
+fn variables_in_inline(e: &InlineExpression<&str>, out: &mut BTreeSet<String>) {
+    match e {
+        InlineExpression::VariableReference { id } => {
+            out.insert(id.name.to_string());
+        }
+        InlineExpression::Placeable { expression } => variables_in_expression(expression, out),
+        InlineExpression::FunctionReference { arguments, .. } | InlineExpression::TermReference { arguments: Some(arguments), .. } => {
+            for p in &arguments.positional {
+                variables_in_inline(p, out);
+            }
+            for n in &arguments.named {
+                variables_in_inline(&n.value, out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn variables_in_expression(e: &Expression<&str>, out: &mut BTreeSet<String>) {
+    match e {
+        Expression::Inline(i) => variables_in_inline(i, out),
+        Expression::Select { selector, variants } => {
+            variables_in_inline(selector, out);
+            for v in variants {
+                variables_in_pattern(&v.value, out);
+            }
+        }
+    }
+}
+
+fn variables_in_pattern(p: &Pattern<&str>, out: &mut BTreeSet<String>) {
+    for el in &p.elements {
+        if let PatternElement::Placeable { expression } = el {
+            variables_in_expression(expression, out);
+        }
+    }
+}
+
+fn messages(text: &str, lang: &str, problems: &mut Vec<String>) -> BTreeMap<String, BTreeSet<String>> {
+    let resource = match parse(text) {
+        Ok(r) => r,
+        Err((r, errors)) => {
+            problems.push(format!("{lang} does not parse: {errors:?}"));
+            r
+        }
+    };
+    let mut map = BTreeMap::new();
+    for entry in &resource.body {
+        if let Entry::Message(m) = entry {
+            let mut vars = BTreeSet::new();
+            if let Some(p) = &m.value {
+                variables_in_pattern(p, &mut vars);
+            }
+            map.insert(m.id.name.to_string(), vars);
+        }
+    }
+    map
+}
+
+/// What differs between the two languages of one slice: ids in one only, variables that differ,
+/// and a file that does not parse.
+pub fn parity_problems(en: &str, fr: &str) -> Vec<String> {
+    let mut problems = Vec::new();
+    let (e, f) = (messages(en, "en", &mut problems), messages(fr, "fr", &mut problems));
+    for id in e.keys().filter(|k| !f.contains_key(*k)) {
+        problems.push(format!("{id}: missing in fr"));
+    }
+    for id in f.keys().filter(|k| !e.contains_key(*k)) {
+        problems.push(format!("{id}: missing in en"));
+    }
+    for (id, ev) in &e {
+        if let Some(fv) = f.get(id).filter(|fv| *fv != ev) {
+            let join = |s: &BTreeSet<String>| s.iter().cloned().collect::<Vec<_>>().join(", ");
+            problems.push(format!("{id}: variables differ (en: {}; fr: {})", join(ev), join(fv)));
+        }
+    }
+    problems
 }
 
 #[cfg(test)]

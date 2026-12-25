@@ -7,10 +7,10 @@ use leptos::prelude::*;
 use crate::account::RESOURCES;
 use crate::account::view::AccountView;
 use crate::account::vm::AccountVm;
-use crate::shared::i18n::tests::parity_problems;
 use crate::shared::i18n::{Args, Locale};
 use crate::shared::ports::{AccountError, AccountReply, LinkedIdentity, Me, ProviderInfo, TestPorts, test_ports_full};
 use crate::shared::testing::html;
+use crate::shared::testing::parity_problems;
 use crate::shell::view::i18n_keys;
 
 fn page(locale: Locale, replies: Vec<AccountReply>, then: impl FnOnce(&Rc<AccountVm>, &TestPorts)) -> String {

@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// The crates the editor is made of.
-pub const CRATES: &[&str] = &["cityloom_editor"];
+pub const CRATES: &[&str] = &["cityloom_editor", "cityloom_shared"];
 
 /// The text of each file, by its path from its crate's `src/` with `/` between the folders; a crate's `lib.rs`, which
 /// every crate has, is `<crate>/lib.rs`.
@@ -86,6 +86,7 @@ pub(crate) fn slice_dirs_in(dir: &Path, crates: &[&str], slice: &str) -> Vec<Pat
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::dependency_guard::ORDER;
 
     /// Whether a `Cargo.toml` marks its crate as part of the editor.
     fn marks_an_editor_crate(manifest: &str) -> bool {
@@ -152,8 +153,15 @@ pub(crate) mod tests {
         })
     }
 
-    /// The crates under `dir` that are not marked as the editor's but look it: with words of their own (`src/*/i18n/`),
-    /// or depending on a marked one other than for their tests. Sorted.
+    /// Whether the crate name `name` is the kernel's or a slice's: `cityloom_shared`, or `cityloom_<slice in ORDER>`, a
+    /// `-` read as a `_`, as Rust names the crate.
+    fn is_the_editor_s_name(name: &str) -> bool {
+        name.replace('-', "_").strip_prefix("cityloom_").is_some_and(|slice| slice == "shared" || ORDER.contains(&slice))
+    }
+
+    /// The crates under `dir` that are not marked as the editor's but look it: named as the kernel's or a slice's crate
+    /// is, by folder or package, with words of their own (`src/*/i18n/`), or depending on a marked one other than for
+    /// their tests. Sorted.
     ///
     /// A dependency for the tests does not count: `cityloom_streetmodel_builder` has one on the editor, to hold what it imports to
     /// what the editor reads, and is no part of the editor. Were it to need the editor to build, it would be listed here.
@@ -164,8 +172,13 @@ pub(crate) mod tests {
         let mut unmarked: Vec<String> = manifests
             .iter()
             .filter(|(name, krate, manifest)| {
+                let package = toml::from_str::<toml::Table>(manifest).ok();
+                let package = package.as_ref().and_then(|manifest| manifest.get("package")?.get("name")?.as_str());
                 !marked.contains(&name.as_str())
-                    && (entries(&krate.join("src")).any(|slice| slice.join("i18n").is_dir()) || marked.iter().any(|editor| depends_on(manifest, editor)))
+                    && (is_the_editor_s_name(name)
+                        || package.is_some_and(is_the_editor_s_name)
+                        || entries(&krate.join("src")).any(|slice| slice.join("i18n").is_dir())
+                        || marked.iter().any(|editor| depends_on(manifest, editor)))
             })
             .map(|(name, ..)| name.clone())
             .collect();
@@ -280,5 +293,29 @@ pub(crate) mod tests {
     fn a_crate_that_is_not_there_is_a_panic() {
         let dir = crates_with("gone", &[("upper/src/lib.rs", "")]);
         read(&dir, TWO);
+    }
+
+    #[test]
+    fn a_crate_named_for_the_kernel_or_a_slice_is_part_of_the_editor() {
+        let marked = "[package.metadata.cityloom]\neditor = true\n";
+        let dir = crates_with(
+            "named",
+            &[
+                ("cityloom_shared/Cargo.toml", ""),
+                ("cityloom_street/Cargo.toml", "[package]\nname = \"cityloom_street\"\n"),
+                ("cityloom_city/Cargo.toml", marked),
+                ("group/cityloom_map/Cargo.toml", ""),
+                ("renamed/Cargo.toml", "[package]\nname = \"cityloom_sync\"\n"),
+                ("cityloom_report/Cargo.toml", "[package]\nname = \"cityloom_report\"\n"),
+                ("cityloom_streetmodel_builder/Cargo.toml", ""),
+                ("street/Cargo.toml", ""),
+                ("cityloom-junction/Cargo.toml", ""),
+                ("hyphenated/Cargo.toml", "[package]\nname = \"cityloom-timeline\"\n"),
+                ("cityloom-report/Cargo.toml", ""),
+            ],
+        );
+        let expected = ["cityloom-junction", "cityloom_map", "cityloom_shared", "cityloom_street", "hyphenated", "renamed"];
+        assert_eq!(unmarked_editor_crates(&dir), expected);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

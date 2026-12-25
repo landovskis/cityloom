@@ -22,6 +22,12 @@
 //! what is under its `model/` are the model, `vm.rs` and what is under `vm/` the view-model; no other file is held to these
 //! rules. `EXCEPTIONS` lets a break pass, with the reason; an entry no break matches fails, and so does a blank reason.
 //!
+//! A root's paths are not held, so every crate's `lib.rs` but `cityloom_editor`'s holds only `mod` (its body in another
+//! file) and `use`, and no root has an `extern crate .. as`, which would give a crate a name no rule knows.
+//!
+//! The product's version is `cityloom_editor`'s, so only that crate's `lib.rs` reads `CARGO_PKG_VERSION`: another crate
+//! would get its own. Elsewhere `env!` and `option_env!` take a string literal, so that none reads it unseen.
+//!
 //! The files are read from disk with Rust's own lexer (`proc_macro2`), from each crate's `lib.rs` down the `mod` declarations, so a
 //! path in a macro's body (`view!`, `vec!`) counts and one in a comment or a string does not. Test code is exempt: an
 //! item under `#[cfg(test)]`, and a file whose `mod` declaration is, whatever the file's name. A file that several
@@ -47,7 +53,7 @@
 //!   Leptos (`prelude::window()`), passes.
 //! - A name of the code's own that begins as a library's does (`leptos_rules`, a field `web_sys`) counts as the library.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::str::FromStr;
 
@@ -59,6 +65,10 @@ use crate::layout_guard::LAYERED;
 
 /// A crate's composition root, which may use any slice.
 const ROOT: &str = "lib.rs";
+
+/// The root of the crate that is the editor: the one root that holds code, and the one file that reads the product's
+/// version, which is its own crate's (a slice's crate has another).
+const EDITOR_ROOT: &str = "cityloom_editor/lib.rs";
 
 /// The kernel every slice may use, and which may use no slice.
 const SHARED: &str = "shared";
@@ -786,6 +796,110 @@ fn unknown_folders(src: &Path) -> Vec<String> {
     unknown
 }
 
+/// Where `sources` read the version of the crate that holds them, other than in the root that hands it on: test code
+/// too, which would expect the wrong one. A variable named by anything but a string (`concat!`, a macro's `$n`) may be
+/// the version, so it is one.
+fn version_readers(sources: &Sources) -> Vec<String> {
+    let mut found = Vec::new();
+    for (file, text) in sources.iter().filter(|(file, _)| *file != EDITOR_ROOT) {
+        let stream = TokenStream::from_str(text).unwrap_or_else(|e| panic!("{} does not lex: {e}", guard_sources::path(file)));
+        let mut lines = Vec::new();
+        version_lines(stream, &mut lines);
+        found.extend(
+            lines.into_iter().map(|line| {
+                format!("src/{file}:{line}: reads the version of its own crate, or a variable no string names; only {EDITOR_ROOT} reads the version")
+            }),
+        );
+    }
+    found
+}
+
+/// Adds to `lines` the line of each `env!` or `option_env!` in `stream` of a variable of the package's version, or of
+/// one not named by a string literal.
+fn version_lines(stream: TokenStream, lines: &mut Vec<usize>) {
+    let t: Vec<TokenTree> = stream.into_iter().collect();
+    for (i, token) in t.iter().enumerate() {
+        if let TokenTree::Group(group) = token {
+            version_lines(group.stream(), lines);
+        }
+        let [TokenTree::Ident(name), bang, TokenTree::Group(arguments), ..] = &t[i..] else { continue };
+        if (name == "env" || name == "option_env")
+            && is_punct(bang, '!')
+            && !arguments.stream().into_iter().next().is_some_and(|first| names_another_variable(&first))
+        {
+            lines.push(name.span().start().line);
+        }
+    }
+}
+
+/// Whether `argument` is a string literal that names a variable other than the package's version.
+fn names_another_variable(argument: &TokenTree) -> bool {
+    let TokenTree::Literal(literal) = argument else { return false };
+    let text = literal.to_string();
+    text.starts_with(['"', 'r']) && !text.contains("CARGO_PKG_VERSION")
+}
+
+/// What is wrong with the crates' roots in `sources`. A root's paths are its own business, so every root but the
+/// editor's holds only `mod` and `use`; and no root, the editor's included, gives a crate another name by
+/// `extern crate .. as`. A line with both faults has the second's message.
+fn root_faults(sources: &Sources) -> Vec<String> {
+    let mut found = Vec::new();
+    for file in sources.keys().filter(|file| is_root(file)) {
+        let stream = TokenStream::from_str(&sources[file]).unwrap_or_else(|e| panic!("{} does not lex: {e}", guard_sources::path(file)));
+        let mut faults = BTreeMap::new();
+        if file != EDITOR_ROOT {
+            faults.extend(other_items(stream.clone()).into_iter().map(|line| (line, "holds more than `mod` and `use`, which this root may not")));
+        }
+        let mut renamed = Vec::new();
+        renamed_crates(stream, &mut renamed);
+        faults.extend(renamed.into_iter().map(|line| (line, "gives a crate another name")));
+        found.extend(faults.into_iter().map(|(line, fault)| format!("src/{file}:{line}: {fault}")));
+    }
+    found
+}
+
+/// Adds to `lines` the line of each `extern crate .. as` in `stream`, public or not.
+fn renamed_crates(stream: TokenStream, lines: &mut Vec<usize>) {
+    let t: Vec<TokenTree> = stream.into_iter().collect();
+    for (i, token) in t.iter().enumerate() {
+        if let TokenTree::Group(group) = token {
+            renamed_crates(group.stream(), lines);
+        }
+        if let [external, krate, _, alias, ..] = &t[i..]
+            && is_word(external, "extern")
+            && is_word(krate, "crate")
+            && is_word(alias, "as")
+        {
+            lines.push(external.span().start().line);
+        }
+    }
+}
+
+/// The line of each item of `stream` that is neither a `use` nor a `mod` whose body is another file.
+fn other_items(stream: TokenStream) -> Vec<usize> {
+    let t: Vec<TokenTree> = stream.into_iter().collect();
+    let mut lines = Vec::new();
+    let mut i = 0;
+    while i < t.len() {
+        // An attribute of the crate's own, `#![..]`; `after_visibility` passes an item's.
+        if is_punct(&t[i], '#') && t.get(i + 1).is_some_and(|x| is_punct(x, '!')) {
+            i += 3;
+            continue;
+        }
+        let at = after_visibility(&t, i);
+        let Some(word) = t.get(at) else { break };
+        let module = is_word(word, "mod") && t.get(at + 2).is_some_and(|x| is_punct(x, ';'));
+        if !module && !is_word(word, "use") {
+            lines.push(word.span().start().line);
+        }
+        // An item ends at its `;` or, but for a `use`, at its braces, with the `;` some have after them.
+        let ends = |x: &TokenTree| is_punct(x, ';') || !is_word(word, "use") && braced(x).is_some();
+        i = t[at..].iter().position(ends).map_or(t.len(), |end| at + end + 1);
+        i += usize::from(t.get(i).is_some_and(|x| is_punct(x, ';')));
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1056,7 +1170,7 @@ mod tests {
     #[test]
     fn a_message_names_the_real_path_of_its_file() {
         let messages = ["src/shared/units.rs:3: uses x".to_string(), "src/none/such.rs:1: uses y".to_string(), "ALLOWED: nothing".to_string()];
-        assert_eq!(located(&messages), "crates/cityloom_editor/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nALLOWED: nothing");
+        assert_eq!(located(&messages), "crates/cityloom_shared/src/shared/units.rs:3: uses x\nsrc/none/such.rs:1: uses y\nALLOWED: nothing");
     }
 
     #[test]
@@ -1858,5 +1972,95 @@ mod tests {
         assert!(refused.is_empty(), "{}", located(&refused));
         let faulty = faulty(&breaks, EXCEPTIONS);
         assert!(faulty.is_empty(), "{}", faulty.join("\n"));
+    }
+
+    #[test]
+    fn only_the_editor_s_root_reads_a_crate_s_version() {
+        let read = "const V: &str = env!(\"CARGO_PKG_VERSION\");\n";
+        let others = "// env!(\"CARGO_PKG_VERSION\")\nconst S: &str = \"env!(CARGO_PKG_VERSION)\";\nfn f() { g(env!(\"CARGO_PKG_VERSION\")); }\n#[cfg(test)]\nmod tests {\n    fn t() { option_env!(\"CARGO_PKG_VERSION_MAJOR\"); }\n}\nconst N: &str = env!(\"CARGO_PKG_NAME\");\n";
+        let sources = tree(&[("cityloom_editor/lib.rs", read), ("cityloom_shared/lib.rs", read), ("shell/mod.rs", others)]);
+        let found: Vec<String> = version_readers(&sources).iter().map(|m| m.split_once(": ").unwrap().0.to_string()).collect();
+        assert_eq!(found, ["src/cityloom_shared/lib.rs:1", "src/shell/mod.rs:3", "src/shell/mod.rs:6"]);
+    }
+
+    #[test]
+    fn a_variable_named_by_anything_but_a_string_is_refused() {
+        let others = "const A: &str = env!(concat!(\"CARGO_PKG_\", \"VERSION\"));\nmacro_rules! read {\n    ($n:expr) => {\n        env!($n)\n    };\n}\nconst B: Option<&str> = option_env!(NAME);\nconst C: &str = env!(r\"CARGO_MANIFEST_DIR\");\nconst D: bool = env != (1);\n";
+        let sources = tree(&[("cityloom_editor/lib.rs", others), ("shell/mod.rs", others)]);
+        let found: Vec<String> = version_readers(&sources).iter().map(|m| m.split_once(": ").unwrap().0.to_string()).collect();
+        assert_eq!(found, ["src/shell/mod.rs:1", "src/shell/mod.rs:4", "src/shell/mod.rs:7"]);
+    }
+
+    #[test]
+    fn no_slice_reads_its_own_crate_s_version() {
+        let found = version_readers(&guard_sources::sources());
+        assert!(found.is_empty(), "{}", located(&found));
+    }
+
+    /// The file and line of each fault of the roots of `files`.
+    fn root_lines(files: &[(&str, &str)]) -> Vec<String> {
+        root_faults(&tree(files)).iter().map(|m| m.split_once(": ").unwrap().0.to_string()).collect()
+    }
+
+    #[test]
+    fn a_lower_crate_s_root_may_declare_modules_and_use() {
+        let root = "//! The kernel.\n\n#![recursion_limit = \"1024\"]\n\n/// Shared.\npub mod shared;\n#[cfg(test)]\nuse shared::testing::{dom, ssr};\npub(crate) mod a;\nmod r#b;\npub use shared::json;\npub(in crate::shared) use shared::{atlas, symbols};\nuse ::std::fmt as f;\n#[cfg(test)]\nmod guard;\n";
+        assert_eq!(root_lines(&[("cityloom_shared/lib.rs", root)]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_lower_crate_s_root_holds_no_logic() {
+        for item in [
+            "fn f() {}",
+            "pub fn f() {}",
+            "const A: u8 = 0;",
+            "static A: u8 = 0;",
+            "struct A;",
+            "impl A {}",
+            "trait A {}",
+            "type A = u8;",
+            "macro_rules! a { () => {} }",
+            "include!(\"more.rs\");",
+            "thread_local! { static A: u8 = 0; }",
+            "mod inline { fn f() {} }",
+            "pub extern crate cityloom_sync as sync;",
+            "extern crate cityloom_sync;",
+            "#[cfg(test)]\nmod tests {}",
+            "#[wasm_bindgen]\npub fn f() {}",
+            "pub(crate) const A: u8 = 0;",
+        ] {
+            let root = format!("pub mod shared;\n{item}\n");
+            let line = 1 + item.lines().count();
+            assert_eq!(root_lines(&[("cityloom_shared/lib.rs", &root)]), [format!("src/cityloom_shared/lib.rs:{line}")], "{item}");
+        }
+    }
+
+    #[test]
+    fn each_item_of_a_root_is_read_to_its_end() {
+        let root = "fn a() {}\nconst B: S = S { x: 0 };\nstruct C;\nuse x::{y, z};\nextern crate w as v;\nmod d {}\nmod e;\nfn f() {}\n";
+        let expected = [1, 2, 3, 5, 6, 8].map(|line| format!("src/cityloom_shared/lib.rs:{line}"));
+        assert_eq!(root_lines(&[("cityloom_shared/lib.rs", root)]), expected);
+        let nested = "mod inner {\n    pub extern crate cityloom_sync as sync;\n}\n";
+        assert_eq!(root_lines(&[("cityloom_editor/lib.rs", nested)]), ["src/cityloom_editor/lib.rs:2"]);
+    }
+
+    #[test]
+    fn no_root_gives_a_crate_another_name() {
+        let logic = "fn f() {}\nextern crate std;\npub extern crate core;\n";
+        assert_eq!(root_lines(&[("cityloom_editor/lib.rs", logic)]), Vec::<String>::new());
+        let renamed = "mod junction;\npub extern crate cityloom_sync as sync;\n#[cfg(test)]\npub(crate) extern crate cityloom_city as city;\n";
+        let expected = ["src/cityloom_editor/lib.rs:2", "src/cityloom_editor/lib.rs:4"];
+        assert_eq!(root_lines(&[("cityloom_editor/lib.rs", renamed)]), expected);
+        let private = "mod junction;\nextern crate cityloom_sync as sync;\nfn f() {\n    extern crate std as s;\n}\n";
+        let expected = ["src/cityloom_editor/lib.rs:2", "src/cityloom_editor/lib.rs:4"];
+        assert_eq!(root_lines(&[("cityloom_editor/lib.rs", private)]), expected);
+        // Only a root's: a slice's `extern crate` is read as a use.
+        assert_eq!(root_lines(&[("junction/mod.rs", renamed)]), Vec::<String>::new());
+    }
+
+    #[test]
+    fn every_crate_s_root_is_as_it_may_be() {
+        let found = root_faults(&guard_sources::sources());
+        assert!(found.is_empty(), "{}", located(&found));
     }
 }

@@ -274,7 +274,7 @@ fn record_of(d: &Device, id: &Id) -> Option<Value> {
 
 #[test]
 fn the_ftl_files_have_the_same_messages_and_variables() {
-    assert_eq!(crate::shared::i18n::tests::parity_problems(RESOURCES.en, RESOURCES.fr), Vec::<String>::new());
+    assert_eq!(crate::shared::testing::parity_problems(RESOURCES.en, RESOURCES.fr), Vec::<String>::new());
 }
 
 #[test]

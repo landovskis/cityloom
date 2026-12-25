@@ -221,7 +221,7 @@ impl Area {
 }
 
 /// Whether `text` is written as a date, `YYYY-MM-DD`, with a month from 01 to 12 and a day from 01 to 31.
-pub(crate) fn is_date(text: &str) -> bool {
+pub fn is_date(text: &str) -> bool {
     let written = text.len() == 10 && text.bytes().enumerate().all(|(i, c)| if i == 4 || i == 7 { c == b'-' } else { c.is_ascii_digit() });
     written && ("01"..="12").contains(&&text[5..7]) && ("01"..="31").contains(&&text[8..])
 }

@@ -491,7 +491,7 @@ fn an_exported_profile_is_shown_to_copy_and_to_download() {
 
 #[test]
 fn english_and_french_hold_the_same_messages() {
-    assert_eq!(crate::shared::i18n::tests::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
+    assert_eq!(crate::shared::testing::parity_problems(super::RESOURCES.en, super::RESOURCES.fr), Vec::<String>::new());
 }
 
 // ---- the figures of the street checks, grouped as the checks are (CLM-109) ----

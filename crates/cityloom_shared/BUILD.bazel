@@ -1,0 +1,57 @@
+load("//bazel:crate.bzl", "cityloom_library", "cityloom_unit_test")
+
+cityloom_library(
+    name = "lib",
+    crate_name = "cityloom_shared",
+    hub = "crates",
+    deps = [
+        "//crates/cityloom_model:lib",
+        "//crates/cityloom_report:lib",
+    ],
+)
+
+cityloom_library(
+    name = "web",
+    crate_name = "cityloom_shared",
+    hub = "crates_web",
+    deps = [
+        "//crates/cityloom_model:web",
+        "//crates/cityloom_report:web",
+    ],
+)
+
+# `lib` with the `testing` feature, for the tests of the crates that use it: Bazel does not turn a feature on for a
+# test as Cargo's dev-dependencies do.
+cityloom_library(
+    name = "testing",
+    # What `shared::contrast` includes.
+    compile_data = ["//:web_pages"],
+    crate_features = ["testing"],
+    crate_name = "cityloom_shared",
+    hub = "crates",
+    deps = [
+        "//crates/cityloom_model:lib",
+        "//crates/cityloom_report:lib",
+    ],
+)
+
+# What the editor's guards walk.
+filegroup(
+    name = "sources",
+    srcs = glob(["src/**"]),
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
+
+cityloom_unit_test(
+    name = "unit",
+    compile_data = ["//:web_pages"],
+    # `shared::testing` reads the words of every editor crate, and some tests read web/ or cities/: all found through
+    # CARGO_MANIFEST_DIR.
+    data = glob(["src/**"]) + [
+        ":guard_inputs",
+        "//:cities",
+        "//:web_pages",
+        "//crates/cityloom_editor:guard_inputs",
+    ],
+    lib = ":lib",
+)

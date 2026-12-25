@@ -19,8 +19,8 @@ pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr
 
 #[cfg(test)]
 mod tests {
-    use crate::shared::i18n::tests::parity_problems;
     use crate::shared::i18n::{Args, Locale};
+    use crate::shared::testing::parity_problems;
 
     #[test]
     fn the_city_ftl_files_have_the_same_messages_and_variables() {

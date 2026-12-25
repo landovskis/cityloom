@@ -93,7 +93,7 @@ pub(crate) mod fixtures {
 
 #[cfg(test)]
 mod tests {
-    use crate::shared::i18n::tests::parity_problems;
+    use crate::shared::testing::parity_problems;
 
     #[test]
     fn the_restriction_ftl_files_have_the_same_messages_and_variables() {

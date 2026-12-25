@@ -26,7 +26,7 @@ fn arm(shared: &JunctionVm, bearing: i32) -> u32 {
 
 #[test]
 fn the_junction_ftl_files_have_the_same_messages_and_variables() {
-    use crate::shared::i18n::tests::parity_problems;
+    use crate::shared::testing::parity_problems;
     assert_eq!(parity_problems(crate::junction::RESOURCES.en, crate::junction::RESOURCES.fr), Vec::<String>::new());
 }
 

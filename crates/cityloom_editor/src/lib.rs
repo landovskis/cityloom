@@ -15,12 +15,13 @@ pub mod presentation;
 pub mod project;
 pub mod restriction;
 pub mod share;
-pub mod shared;
 pub mod shell;
 pub mod standards;
 pub mod street;
 pub mod sync;
 pub mod timeline;
+
+pub use cityloom_shared::shared;
 
 use shared::{atlas, json, symbols};
 use wasm_bindgen::prelude::*;

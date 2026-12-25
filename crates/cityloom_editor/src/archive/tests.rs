@@ -18,9 +18,9 @@ use crate::restriction::model::Rule;
 use crate::restriction::store::{RESTRICTIONS_KEY, RestrictionStore};
 use crate::shared::area::Area;
 use crate::shared::i18n::Locale;
-use crate::shared::i18n::tests::parity_problems;
 use crate::shared::ports::{MemoryStorage, Photo, PhotoError, PhotoStore, Storage, TestPorts, test_ports_full};
 use crate::shared::testing::html;
+use crate::shared::testing::parity_problems;
 use crate::sync::model::{self as sync, Id, Kind};
 
 const RING: [[f64; 2]; 3] = [[-73.60, 45.52], [-73.59, 45.52], [-73.59, 45.53]];

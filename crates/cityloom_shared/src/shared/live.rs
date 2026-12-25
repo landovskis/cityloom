@@ -32,7 +32,7 @@ pub fn say(text: &str) {
 }
 
 /// What was said since this was last called, on the host.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub fn take_said() -> Vec<String> {
     SAID.with(|s| std::mem::take(&mut *s.borrow_mut()))
 }

@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "scripts" / "ci"))
@@ -109,9 +110,9 @@ def crate_sources(root: Path, editors: tuple[str, ...]) -> list[Path]:
     return folders
 
 
-def missing_slices(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> list[str]:
+def missing_slices(root: Path, editors: tuple[str, ...] | None = None) -> list[str]:
     """Each folder of an editor crate's src/ that a language's slice table does not name."""
-    slices = {entry.name + "/" for src in crate_sources(root, editors) for entry in src.iterdir() if entry.is_dir()}
+    slices = {entry.name + "/" for src in crate_sources(root, editors or EDITOR_FOLDERS) for entry in src.iterdir() if entry.is_dir()}
     return problems(root, SLICE_PAGE, SLICE_HEADERS, slices, "slice", first_column=True,
                     normalise=lambda span: span.rstrip("/") + "/")
 
@@ -178,10 +179,10 @@ def test_only_files(src: Path) -> set[Path]:
     return files
 
 
-def key_literals(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> set[str]:
+def key_literals(root: Path, editors: tuple[str, ...] | None = None) -> set[str]:
     """Every `cityloom-*` literal of the editor's non-test code, keys or not."""
     literals: set[str] = set()
-    for src in crate_sources(root, editors):
+    for src in crate_sources(root, editors or EDITOR_FOLDERS):
         skipped = test_only_files(src)
         for path in src.rglob("*.rs"):
             if path not in skipped:
@@ -189,7 +190,7 @@ def key_literals(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> set[s
     return literals
 
 
-def missing_keys(root: Path, editors: tuple[str, ...] = EDITOR_FOLDERS) -> list[str]:
+def missing_keys(root: Path, editors: tuple[str, ...] | None = None) -> list[str]:
     """Each `cityloom-*` key of the editor's non-test code that a language's key table does not name."""
     keys = key_literals(root, editors) - set(NOT_KEYS)
     return problems(root, KEY_PAGE, KEY_HEADERS, keys, "key", first_column=False,
@@ -261,6 +262,10 @@ class FixtureCase(unittest.TestCase):
     def setUp(self) -> None:
         self._dir = tempfile.TemporaryDirectory()
         self.root = Path(self._dir.name)
+        # A fixture's editor is one crate, unless its test names the crates.
+        one = mock.patch.object(sys.modules[__name__], "EDITOR_FOLDERS", ("crates/cityloom_editor",))
+        one.start()
+        self.addCleanup(one.stop)
 
     def tearDown(self) -> None:
         self._dir.cleanup()
