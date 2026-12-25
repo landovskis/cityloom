@@ -6,18 +6,22 @@
 //! depends on that shape and not on osm2streets.
 
 mod blocks;
+mod graph;
 mod lanes;
 mod merge;
 mod signs;
+mod their_graph;
 mod their_lanes;
 
 use abstutil::{Tags, Timer};
 pub use cityloom_model::*;
+pub use graph::Step;
 use osm2streets::{
     Direction as StreetsDirection, DrivingSide, IntersectionControl, IntersectionID, IntersectionKind, LaneType, MapConfig, RoadID, StreetNetwork,
     TrafficInterruption, Transformation,
 };
 use std::collections::{BTreeMap, HashSet};
+pub use their_graph::{GraphCheck, GraphDifference, GraphKind, JoinDifference, graph_differences};
 pub use their_lanes::{LaneCheck, LaneDifference, lane_differences};
 
 use osm2streets::osm::WayID;
