@@ -179,8 +179,8 @@ class Scope(unittest.TestCase):
 
     def test_the_crates_the_deploy_job_runs_are_deployment(self) -> None:
         for path in [
-            "crates/citymodel_builder/src/lib.rs",
-            "crates/citymodel_builder/tests/importer/a.osm",
+            "crates/streets/cityloom_streetmodel_builder/src/lib.rs",
+            "crates/streets/cityloom_streetmodel_builder/tests/importer/a.osm",
             "crates/cityloom_model/src/catalogue.rs",
             "crates/cityloom_model/tests/import.rs",
         ]:

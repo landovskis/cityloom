@@ -44,8 +44,8 @@ Clippy denies nothing: it runs only for [SonarCloud](testing/when-tests-run.md#s
 
 ### Modules and files
 
-- In the editor, the server, `citymodel_builder` and the two report crates, a file of `src/` opens with a `//!`
-  comment that says what the file holds. The crate roots of the server and of `citymodel_builder` (`lib.rs`,
+- In the editor, the server, `cityloom_streetmodel_builder` and the two report crates, a file of `src/` opens with a `//!`
+  comment that says what the file holds. The crate roots of the server and of `cityloom_streetmodel_builder` (`lib.rs`,
   `main.rs`) have none, nor have some `tests.rs` of the editor. Example: `shared/iso/format.rs` (the file of `esc`).
   **Review**
 - The imports at the top of almost every file are in up to three groups, with a blank line between them: the standard
@@ -70,7 +70,7 @@ Clippy denies nothing: it runs only for [SonarCloud](testing/when-tests-run.md#s
 
 ### Ownership and shared state
 
-- The editor shares almost every value with `Rc`; the server and `citymodel_builder` share theirs with `Arc`.
+- The editor shares almost every value with `Rc`; the server and `cityloom_streetmodel_builder` share theirs with `Arc`.
   Examples: `street/vm/watch.rs` (`SheetWatch`), `crates/cityloom_server/src/app.rs` (`Account`). **Review**
 - A value that is not `Send`, kept in a `StoredValue`, is put there with `new_local`. Example: `street/vm/watch.rs`
   (`SheetWatch::new`). **Tool** (the compiler)

@@ -11,7 +11,7 @@ This page describes the test data. The levels that use it are in [Levels of test
 The browser tests' road data are `tests/e2e/fixtures/plateau.osm.pbf`, `turbo.osm.pbf` and `open-ends.osm.pbf`.
 `open-ends.osm` is the OSM XML source of `open-ends.osm.pbf`, with its `<bounds>` element; it is not read by the tests.
 `just e2e-fixtures` imports each `.osm.pbf` into one network tile, `tests/e2e/fixtures/generated/<name>.json`
-(`citymodel_builder fixture`; ignored by git). It is a private recipe, so `just` does not list it; every browser recipe
+(`cityloom_streetmodel_builder fixture`; ignored by git). It is a private recipe, so `just` does not list it; every browser recipe
 runs it first. In CI, the `build` job runs it once and hands the tiles on in the `browser-build` artifact, with the
 wasm, `web/vendor` and the pinned server.
 
@@ -57,6 +57,6 @@ there. Its `README.md` says how it was made.
 ## The e2e archive
 
 `scripts/e2e-archive.sh` copies `tests/e2e/fixtures/generated/plateau.json` as the one metro tile, `0_0`, packs it with
-`citymodel_builder pack` into `target/e2e-archive/areas/plateau.citymodel`, and runs
+`cityloom_streetmodel_builder pack` into `target/e2e-archive/areas/plateau.citymodel`, and runs
 `E2E_ARCHIVE=1 npx playwright test --project=e2e`. The server unpacks the archive through `CITYLOOM_AREAS` and
 `DATA_ROOT`, both in `target/e2e-archive`.

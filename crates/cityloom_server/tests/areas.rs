@@ -3,8 +3,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use cityloom_server::config::{Config, Mount};
-use citymodel_builder::archive::{self, PackInputs};
-use citymodel_builder::metro_index::Grid;
+use cityloom_streetmodel_builder::archive::{self, PackInputs};
+use cityloom_streetmodel_builder::metro_index::Grid;
 
 const GRID: Grid = Grid { lon0: -73.6078, lat0: 45.5161, dlon: 0.0257, dlat: 0.018, nx: 4, ny: 3 };
 
