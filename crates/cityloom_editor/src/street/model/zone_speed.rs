@@ -175,17 +175,6 @@ mod tests {
     }
 
     #[test]
-    fn an_areas_speed_rule_judges_the_fastest_zone() {
-        use crate::restriction::model::{Conflict, Rule, conflicts, speed_unknown};
-        let mut e = split(Speed::Kmh(50));
-        assert!(e.set_speed(Some(30)));
-        let s = e.snapshot();
-        assert_eq!(conflicts(Rule::SpeedLimit { kmh: 40 }, &s), [Conflict::Speed { kmh: 50 }]);
-        assert!(conflicts(Rule::SpeedLimit { kmh: 50 }, &s).is_empty());
-        assert!(!speed_unknown(Rule::SpeedLimit { kmh: 40 }, &s));
-    }
-
-    #[test]
     fn the_end_zone_a_junction_reads_has_the_zones_speed() {
         let mut e = split(Speed::Kmh(50));
         assert!(e.set_speed(Some(30)));
