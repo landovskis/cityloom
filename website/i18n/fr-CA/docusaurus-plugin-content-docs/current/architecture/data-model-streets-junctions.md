@@ -14,7 +14,7 @@ sont relatifs à `crates/cityloom_editor/src/`, comme dans la [vue d’ensemble]
 
 Les types se trouvent dans deux caisses :
 
-- `cityloom_model` contient le réseau routier brut que produit l’importateur de `citymodel_builder` et que lit
+- `cityloom_model` contient le réseau routier brut que produit l’importateur de `cityloom_streetmodel_builder` et que lit
   l’éditeur (`lib.rs`). Il contient aussi la rue telle que la ville la conserve (`street/`) et le catalogue que nomment
   ses éléments (`catalogue.rs`) : ce qu’OpenStreetMap peut dire d’une rue, sans les règles de l’éditeur pour la
   modifier.
@@ -27,7 +27,7 @@ Les types se trouvent dans deux caisses :
   `city/scenario.rs`).
 
 Le réseau se tient entre l’importateur et l’éditeur pour que l’éditeur ne dépende pas d’osm2streets : seul
-`citymodel_builder` s’en sert. `city/import.rs` lit chaque route du réseau comme une rue avec
+`cityloom_streetmodel_builder` s’en sert. `city/import.rs` lit chaque route du réseau comme une rue avec
 `cityloom_model::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## Le réseau routier

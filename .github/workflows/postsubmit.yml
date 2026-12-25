@@ -342,7 +342,7 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
 
-  # E2E tier: the whole path from data to page. The archive is packed from the fixtures (citymodel_builder, so this job has
+  # E2E tier: the whole path from data to page. The archive is packed from the fixtures (cityloom_streetmodel_builder, so this job has
   # Rust, and no database) and unpacked by a fresh server; the delivery specs read the real server's headers and ranges.
   e2e:
     name: E2E tests
@@ -450,25 +450,25 @@ jobs:
       # Rust caches fill: each deploy takes the newest of main's by name and uploads it again, so none expires while
       # deploys go on. The upload comes before the build, so what was prepared
       # is kept when the build fails. Delete the artifacts of a city's name to take a newer extract. A name hashes only the
-      # sources that decide the tiles: citymodel_builder's tiles, metro_index and
-      # network_tiles modules, the importer that makes the network they are cut from (citymodel_builder's importer module,
+      # sources that decide the tiles: cityloom_streetmodel_builder's tiles, metro_index and
+      # network_tiles modules, the importer that makes the network they are cut from (cityloom_streetmodel_builder's importer module,
       # and cityloom_model, which holds the network's shape and IMPORTER_VERSION, but not its street and catalogue modules,
       # the street as the editor keeps it, which the importer does not use) and that city's config. A change to the
       # progress display, the archive, the street model or a dependency makes no tiles again.
       - id: tiles-montreal
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: tiles-montreal-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/montreal.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
+          NAME: tiles-montreal-${{ hashFiles('crates/streets/cityloom_streetmodel_builder/src/tiles.rs', 'crates/streets/cityloom_streetmodel_builder/src/metro_index.rs', 'crates/streets/cityloom_streetmodel_builder/src/network_tiles.rs', 'crates/streets/cityloom_streetmodel_builder/src/importer/**', 'cities/montreal.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
         run: scripts/ci/city_data.py "$NAME" web/data/metro >> "$GITHUB_OUTPUT"
       - id: tiles-toronto
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: tiles-toronto-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/toronto.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
+          NAME: tiles-toronto-${{ hashFiles('crates/streets/cityloom_streetmodel_builder/src/tiles.rs', 'crates/streets/cityloom_streetmodel_builder/src/metro_index.rs', 'crates/streets/cityloom_streetmodel_builder/src/network_tiles.rs', 'crates/streets/cityloom_streetmodel_builder/src/importer/**', 'cities/toronto.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
         run: scripts/ci/city_data.py "$NAME" web/data/metro-toronto >> "$GITHUB_OUTPUT"
       - id: tiles-vancouver
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: tiles-vancouver-${{ hashFiles('crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/metro_index.rs', 'crates/citymodel_builder/src/network_tiles.rs', 'crates/citymodel_builder/src/importer/**', 'cities/vancouver.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
+          NAME: tiles-vancouver-${{ hashFiles('crates/streets/cityloom_streetmodel_builder/src/tiles.rs', 'crates/streets/cityloom_streetmodel_builder/src/metro_index.rs', 'crates/streets/cityloom_streetmodel_builder/src/network_tiles.rs', 'crates/streets/cityloom_streetmodel_builder/src/importer/**', 'cities/vancouver.toml', 'crates/cityloom_model/src/**', '!crates/cityloom_model/src/street/**', '!crates/cityloom_model/src/catalogue.rs') }}
         run: scripts/ci/city_data.py "$NAME" web/data/metro-vancouver >> "$GITHUB_OUTPUT"
       # Quebec's places and the roads near each, from the extract Montréal is cut from: about 30 MB, kept the same way.
       # Its name hashes what decides them: the places, region, tiles and replication modules (the list and the cuts, the
@@ -478,7 +478,7 @@ jobs:
       - id: places-quebec
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: places-quebec-${{ hashFiles('crates/citymodel_builder/src/places.rs', 'crates/citymodel_builder/src/region.rs', 'crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/replication.rs', 'crates/citymodel_builder/src/importer/mod.rs', 'crates/cityloom_model/src/road.rs', 'regions/quebec.toml', 'cities/*.toml') }}
+          NAME: places-quebec-${{ hashFiles('crates/streets/cityloom_streetmodel_builder/src/places.rs', 'crates/streets/cityloom_streetmodel_builder/src/region.rs', 'crates/streets/cityloom_streetmodel_builder/src/tiles.rs', 'crates/streets/cityloom_streetmodel_builder/src/replication.rs', 'crates/streets/cityloom_streetmodel_builder/src/importer/mod.rs', 'crates/cityloom_model/src/road.rs', 'regions/quebec.toml', 'cities/*.toml') }}
         run: scripts/ci/city_data.py "$NAME" data/quebec >> "$GITHUB_OUTPUT"
       - name: Prepare the cities and places that no run kept
         env:

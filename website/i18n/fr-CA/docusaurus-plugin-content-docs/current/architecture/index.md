@@ -196,12 +196,12 @@ Le navigateur exécute deux modules WebAssembly, tous deux pilotés par `wasm-bi
   lourde dépendance (krilla) reste hors du module de l’éditeur. L’éditeur lui remet le rapport sous forme de données
   simples (`cityloom_report`).
 
-Le réseau de rues d’une ville préparée l’est à l’avance, et non dans le navigateur : `citymodel_builder` importe une
+Le réseau de rues d’une ville préparée l’est à l’avance, et non dans le navigateur : `cityloom_streetmodel_builder` importe une
 seule fois toute la région métropolitaine et découpe le réseau (`cityloom_model`) en tuiles JSON que l’éditeur
 télécharge et dans lesquelles il découpe un lieu. Les rues d’une autre ville sont importées par le serveur à la première
 demande, avec le même importeur. L’importateur a ses propres règles pour les voies et pour la rencontre des rues;
 [osm2streets](https://github.com/a-b-street/osm2streets) lit le fichier et trace le contour de chaque jonction. Seul
-`citymodel_builder` en dépend, derrière sa fonctionnalité `import`, que le serveur utilise : osm2streets n’atteint donc
+`cityloom_streetmodel_builder` en dépend, derrière sa fonctionnalité `import`, que le serveur utilise : osm2streets n’atteint donc
 jamais le navigateur. Le serveur, `cityloom_server`, n’est pas construit en WebAssembly. [Organisation du
 dépôt](../project-layout.md#les-caisses) énumère toutes les caisses.
 
@@ -216,7 +216,7 @@ flowchart LR
   ui[cityloom_ui]
   report[cityloom_report]
   model[cityloom_model]
-  builder[citymodel_builder]
+  builder[cityloom_streetmodel_builder]
   server[cityloom_server]
   editor --> ui
   editor --> model

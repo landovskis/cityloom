@@ -24,7 +24,7 @@ tests/e2e/fixtures/generated/
 .idea_modules/
 .impeccable/mocks/
 
-# The metropolitan area's OSM tiles are made by citymodel_builder (just prepare), not kept in git. The index
+# The metropolitan area's OSM tiles are made by cityloom_streetmodel_builder (just prepare), not kept in git. The index
 # beside them is a placeholder that names none; it is overwritten, and that is not committed.
 /web/data/metro/*.osm.pbf
 

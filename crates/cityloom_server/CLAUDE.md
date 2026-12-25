@@ -2,7 +2,7 @@
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 
-Workspace binary and library, not built to wasm (`just test` type-checks wasm with `--exclude cityloom_server --exclude citymodel_builder`).
+Workspace binary and library, not built to wasm (`just test` type-checks wasm with `--exclude cityloom_server --exclude cityloom_streetmodel_builder`).
 
 ## Modules
 
@@ -47,7 +47,7 @@ Workspace binary and library, not built to wasm (`just test` type-checks wasm wi
 
 ## Area archive
 
-- With `CITYLOOM_AREAS` (folder of `.citymodel` files, one per area; several must include `montreal`, `static_files::ROOT_AREA`) and `DATA_ROOT` (writable; both in `.env.example`), start-up unpacks each (`lib.rs::unpack_areas`, `citymodel_builder::archive::unpack_folder`): verifies index trailer and each member's size and SHA-256 (no path taken from the tar), writes to `DATA_ROOT/.unpack-*`, renames to `DATA_ROOT/<area>/` (`metro/` with the `index.json` it writes).
+- With `CITYLOOM_AREAS` (folder of `.citymodel` files, one per area; several must include `montreal`, `static_files::ROOT_AREA`) and `DATA_ROOT` (writable; both in `.env.example`), start-up unpacks each (`lib.rs::unpack_areas`, `cityloom_streetmodel_builder::archive::unpack_folder`): verifies index trailer and each member's size and SHA-256 (no path taken from the tar), writes to `DATA_ROOT/.unpack-*`, renames to `DATA_ROOT/<area>/` (`metro/` with the `index.json` it writes).
 - Marker `.index-sha256` with the same trailer and every file at its size skips the unpack on restart. Any failure (no archive, two of one area, several without `montreal`, bad index, wrong checksum, unwritable folder) is fatal.
 - `/data/metro-<area>/` is served from that area's folder, and `/data/metro/` from the only area's or, of several, `montreal`'s, by `static_files::router_with_data` with the existing rules; an area with no archive is a 404, never `web/data/`. Without the variable `web/data/` is served.
 - Limits: the deploy still ships the folders, from a public image of each city (`scripts/deploy-tiles.sh`), not this archive; files verified when written, only sizes on restart; bytes after the tar end marker ignored.

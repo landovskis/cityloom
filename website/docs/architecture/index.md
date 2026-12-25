@@ -181,11 +181,11 @@ The browser runs two WebAssembly modules, both driven by `wasm-bindgen`:
 - the PDF writer, `cityloom_report_pdf`, loaded only the first time a report is asked for, so that its large dependency
   (krilla) stays out of the editor's module. The editor hands it the report as plain data (`cityloom_report`).
 
-A city's street network is prepared ahead of time, not in the browser: `citymodel_builder` imports the whole
+A city's street network is prepared ahead of time, not in the browser: `cityloom_streetmodel_builder` imports the whole
 metropolitan area once and cuts the network (`cityloom_model`) into JSON tiles that the editor fetches and cuts a place
 out of. A town's streets are imported by the server when first asked for, with the same importer. The importer has its
 own rules for lanes and for how streets meet; [osm2streets](https://github.com/a-b-street/osm2streets) reads the file
-and draws the outline of each junction. Only `citymodel_builder` depends on it, behind its `import` feature, which the
+and draws the outline of each junction. Only `cityloom_streetmodel_builder` depends on it, behind its `import` feature, which the
 server uses, so osm2streets never reaches the browser. The server, `cityloom_server`, is not built to WebAssembly.
 [Project layout](../project-layout.md#the-crates) lists every crate.
 
@@ -200,7 +200,7 @@ flowchart LR
   ui[cityloom_ui]
   report[cityloom_report]
   model[cityloom_model]
-  builder[citymodel_builder]
+  builder[cityloom_streetmodel_builder]
   server[cityloom_server]
   editor --> ui
   editor --> model

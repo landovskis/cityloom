@@ -1,4 +1,4 @@
-//! The plain street network that the importer of `citymodel_builder` (`citymodel_builder::importer`) produces and
+//! The plain street network that the importer of `cityloom_streetmodel_builder` (`cityloom_streetmodel_builder::importer`) produces and
 //! the editor reads.
 //! It stands between them so that the editor does not depend on osm2streets.
 //!
