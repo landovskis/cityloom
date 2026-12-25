@@ -25,6 +25,7 @@ cityloom_library(
 cityloom_unit_test(
     name = "unit",
     compile_data = [
+        "//:scripts/build.sh",
         "//:web_pages",
         "//crates/cityloom_server:accept_rules",
         "//crates/cityloom_server:places_list",

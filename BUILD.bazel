@@ -7,6 +7,12 @@ exports_files(
     visibility = ["//crates/cityloom_editor:__pkg__"],
 )
 
+# A test of the editor's presentation slice reads which MapLibre files the build copies.
+exports_files(
+    ["scripts/build.sh"],
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
+
 # The pages as the deploy copies them, less what a build makes or fetches.
 filegroup(
     name = "web_pages",
