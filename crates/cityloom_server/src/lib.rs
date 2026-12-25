@@ -15,6 +15,7 @@ pub mod providers;
 pub mod session;
 pub mod share;
 pub mod static_files;
+pub mod transit;
 pub mod work;
 
 use config::{Config, Mount};

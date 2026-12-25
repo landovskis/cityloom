@@ -139,6 +139,11 @@ impl Config {
     }
 }
 
+/// The Transitland API key (`TRANSITLAND_API_KEY`); unset or blank, transit data is off.
+pub fn transit_key(_get: &dyn Fn(&str) -> Option<String>) -> Option<crate::transit::TransitKey> {
+    todo!()
+}
+
 const DEFAULT_PERIOD_SECS: u64 = 6; // 10 a minute
 const DEFAULT_BURST: u32 = 20;
 
@@ -517,6 +522,30 @@ mod tests {
         assert_eq!(config(&[]).unwrap().places, None);
         assert_eq!(config(&[("CITYLOOM_PLACES", "")]).unwrap().places, None);
         assert_eq!(config(&[("CITYLOOM_PLACES", "/mnt/quebec")]).unwrap().places, Some("/mnt/quebec".into()));
+    }
+
+    fn key_from(vars: &[(&str, &str)]) -> Option<crate::transit::TransitKey> {
+        let map: HashMap<String, String> = vars.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        transit_key(&|k| map.get(k).cloned())
+    }
+
+    #[test]
+    fn without_a_transitland_key_transit_is_off_and_the_config_builds() {
+        assert!(key_from(&[]).is_none());
+        assert!(config(&[]).is_ok());
+    }
+
+    #[test]
+    fn a_blank_transitland_key_is_not_set() {
+        assert!(key_from(&[("TRANSITLAND_API_KEY", "")]).is_none());
+        assert!(key_from(&[("TRANSITLAND_API_KEY", "   ")]).is_none());
+    }
+
+    #[test]
+    fn a_transitland_key_is_kept_and_debug_hides_it() {
+        let key = key_from(&[("TRANSITLAND_API_KEY", "tl-secret-key-123")]).expect("a key");
+        assert_eq!(key.expose(), "tl-secret-key-123");
+        assert!(!format!("{key:?}").contains("tl-secret-key-123"));
     }
 
     #[test]
