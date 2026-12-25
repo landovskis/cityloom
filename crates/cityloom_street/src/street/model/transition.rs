@@ -61,13 +61,13 @@ fn taper(kind: usize) -> Taper {
 }
 
 /// The divisor of the merge taper below 70 km/h (`merge_taper_mm`).
-pub(crate) const MERGE_SLOW: i64 = 155;
+pub const MERGE_SLOW: i64 = 155;
 /// The factor of the merge taper from 70 km/h, in hundredths (`merge_taper_mm`).
-pub(crate) const MERGE_FAST_HUNDREDTHS: i64 = 62;
+pub const MERGE_FAST_HUNDREDTHS: i64 = 62;
 /// The ratio of an added lane's taper at up to 50 km/h, up to 60 and above (`lane_added_mm`).
-pub(crate) const LANE_ADDED: [i64; 3] = [15, 18, 24];
+pub const LANE_ADDED: [i64; 3] = [15, 18, 24];
 /// The ratio of a bike lane's taper (`bike_mm`).
-pub(crate) const BIKE_TAPER: i64 = 5;
+pub const BIKE_TAPER: i64 = 5;
 
 /// Rounds a length in millimetres up to the next 100 mm.
 fn up_100(mm: i64) -> i64 {

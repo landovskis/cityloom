@@ -1,12 +1,12 @@
 //! Zones: a street divided along its length into ordered stretches, each with the street's base section or
 //! a section of its own. A street with no zones is the one-section street the city has always kept.
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 use super::Zone;
 use super::{ZoneEnd, ZoneFrame};
 use serde::Serialize;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 use super::Speed;
 use super::transition::{Host, Transition, transition};
 use super::zone_speed::taper_kmh;
@@ -214,7 +214,7 @@ impl Editor {
     /// Splits the selected zone at `at_mm` (default its middle, snapped to `SNAP_MM`). Both halves keep the section;
     /// the first keeps the name; the new zone is selected. Tests build zoned streets with it; the page splits only
     /// through an edit of the pick.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn split_zone(&mut self, at_mm: Option<i32>) -> Result<(), ZoneRefusal> {
         let frame = self.structure_frame(false)?;
         let z = self.zone;
@@ -249,7 +249,7 @@ impl Editor {
 
     /// Moves the start of the selected zone to `to_mm`, keeping both neighbours at least `MIN_ZONE_MM` long. Inside a
     /// gesture it is shown as it goes and recorded as one revision at the end. The pick is the zone's span after it.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn move_boundary(&mut self, to_mm: i32) -> Result<(), ZoneRefusal> {
         let z = self.zone;
         self.move_boundary_of(z, to_mm)?;

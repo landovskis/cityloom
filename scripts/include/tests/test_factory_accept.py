@@ -32,6 +32,7 @@ from test_factory_gate import commit, git  # noqa: E402
 
 EDITOR = "crates/cityloom_editor"
 SRC = f"{EDITOR}/src"
+STREET = "crates/cityloom_street/src/street"
 TOML = f"{EDITOR}/Cargo.toml"
 
 TOML_BASE = '[package]\nname = "cityloom_editor"\nversion = "0.1.0"\n\n[dependencies]\nserde = "1.0.0"\n'
@@ -82,8 +83,8 @@ class Scope(unittest.TestCase):
     def test_a_normal_feature_passes(self) -> None:
         files = {}
         for path in [
-            f"{SRC}/street/model/mod.rs",
-            f"{SRC}/street/i18n/fr.ftl",
+            f"{STREET}/model/mod.rs",
+            f"{STREET}/i18n/fr.ftl",
             "web/app.css",
             "tests/e2e/tests/street.spec.ts",
             "website/docs/projects.md",
@@ -107,7 +108,7 @@ class Scope(unittest.TestCase):
             "crates/cityloom_shared/src/shared/contrast.rs",
             "PRODUCT.md",
             "CLAUDE.md",
-            f"{SRC}/street/CLAUDE.md",
+            f"{STREET}/CLAUDE.md",
             "DESIGN.md",
             "docs/glossary-fr-ca.md",
             "justfile",
@@ -221,7 +222,7 @@ class Scope(unittest.TestCase):
 
     def test_each_area_admits_the_types_it_holds(self) -> None:
         for folder, types in [
-            (f"{SRC}/street/", ["rs", "ftl", "md"]),
+            (f"{STREET}/", ["rs", "ftl", "md"]),
             ("crates/cityloom_ui/tests/", ["rs", "json", "osm"]),
             ("web/", ["css", "html", "js", "pbf", "png", "svg", "ttf", "txt"]),
             ("tests/e2e/tests/", ["ts"]),
@@ -237,7 +238,7 @@ class Scope(unittest.TestCase):
     def test_each_area_refuses_any_other_type(self) -> None:
         configuration = ["a.toml", "a.yaml", "a.yml", "a.cjs", "a.mjs", "a.mts", "a.cts", "Makefile"]
         for folder, others in [
-            (f"{SRC}/street/", ["a.js", "a.ts", "a.json", "a.sh", "a.RS"]),
+            (f"{STREET}/", ["a.js", "a.ts", "a.json", "a.sh", "a.RS"]),
             ("crates/cityloom_ui/tests/", ["a.js", "a.ts", "a.py"]),
             ("web/", ["a.ts", "a.json", "a.rs", "a.sh", "a.wasm", "a.CSS"]),
             ("tests/e2e/tests/", ["a.js", "a.json", "a.sh"]),
@@ -282,7 +283,7 @@ class Scope(unittest.TestCase):
         ])
 
     def test_a_name_that_is_only_a_type_has_no_extension(self) -> None:
-        for path in ["docs/md", f"{SRC}/street/rs", "tests/e2e/tests/ts", "web/js"]:
+        for path in ["docs/md", f"{STREET}/rs", "tests/e2e/tests/ts", "web/js"]:
             with self.subTest(path):
                 self.assertEqual(problems(edited(path)), [f"{path}: not a type of file a feature has in that folder"])
 

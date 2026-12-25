@@ -1,4 +1,6 @@
-# Street slice (`src/street/`)
+# Street slice (`crates/cityloom_street/src/street/`)
+
+A crate of its own, `cityloom_street`, which `cityloom_editor` re-exports (`crate::street::…` there). `view` and `vm` are private outside tests: what the root and the later slices use is re-exported by name in `mod.rs` (`StreetVm`, `StreetCompareVm`, `StreetHome`, `StreetEnds`, `StreetAreas`, `AreaCheck`, `drawing`). Its `testing` feature, a dev-dependency only, opens `view`, `vm` and the model's sample streets (`model/fixtures.rs`). The tests that need the city, a project or an area's rules are the editor's, in `src/across/street_*.rs`; `lib.rs`, `city` and `restriction` below are the editor's too.
 
 Loaded when working in this folder; the root `CLAUDE.md` has the project-wide rules.
 

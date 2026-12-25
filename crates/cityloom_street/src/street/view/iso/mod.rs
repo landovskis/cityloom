@@ -46,7 +46,10 @@ mod testing;
 pub use eye::eye_svg;
 #[cfg(test)]
 pub use projection::drawn_mm;
-pub use projection::{ARROW_AT_MM, EYE_BACK_MM, EYE_HEIGHT_MM, MIN_SOLID_PX, Projection, RISE, Reach, STRETCH_MM, TALLEST_MM, fit, max_height};
+#[cfg(test)]
+pub use projection::{ARROW_AT_MM, EYE_BACK_MM, EYE_HEIGHT_MM, MIN_SOLID_PX, RISE, TALLEST_MM};
+pub use projection::{Projection, Reach, STRETCH_MM, fit, max_height};
+#[cfg(test)]
 pub use raised::{HEIGHTS, curb_height_mm, curb_top_mm, height_mm};
 
 use raised::{materials, shades, strips};
@@ -64,6 +67,7 @@ fn span_mm(v: &View) -> i32 {
     v.row_mm.max(v.total_mm).max(v.zones.joint.as_ref().map_or(0, |j| j.total_mm))
 }
 
+#[cfg(test)]
 /// How tall the 2.5D of this street is drawn `width` wide, without drawing it.
 pub fn iso_height(v: &View, width: f64) -> f64 {
     Projection::fit(width, span_mm(v)).height

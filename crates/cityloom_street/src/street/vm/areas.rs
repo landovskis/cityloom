@@ -19,9 +19,11 @@ pub trait StreetAreas {
     fn checks(&self, street: &Street) -> Vec<AreaCheck>;
 }
 
+#[cfg(any(test, feature = "testing"))]
 /// A street in no area.
 pub struct NoAreas;
 
+#[cfg(any(test, feature = "testing"))]
 impl StreetAreas for NoAreas {
     fn checks(&self, _street: &Street) -> Vec<AreaCheck> {
         Vec::new()

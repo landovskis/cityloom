@@ -15,8 +15,14 @@ mod hit;
 mod scale;
 
 pub use component::Plan;
-pub use hit::{COARSE_TARGET_PX, Hit, TARGET_PX, hit, plan_mm};
-pub use scale::{MIN_PX_PER_M, mm_per_px, x_px};
+#[cfg(any(target_arch = "wasm32", test))]
+pub use hit::COARSE_TARGET_PX;
+#[cfg(test)]
+pub use hit::Hit;
+pub use hit::{TARGET_PX, hit, plan_mm};
+#[cfg(test)]
+pub use scale::MIN_PX_PER_M;
+pub use scale::{mm_per_px, x_px};
 
 use crate::shared::catalogue::{KINDS, MATERIALS, Side, is_roadway};
 use crate::shared::i18n::{Args, I18n};

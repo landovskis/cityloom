@@ -43,7 +43,7 @@ class Steps(unittest.TestCase):
         self.assertEqual([s.tier for s in steps if s.database], ["integration"])
 
     def test_documentation_and_unit_tests_run_nothing(self):
-        for files in ([], ["website/docs/intro.md"], ["crates/cityloom_editor/src/street/view/tests.rs"]):
+        for files in ([], ["website/docs/intro.md"], ["crates/cityloom_street/src/street/view/tests.rs"]):
             with self.subTest(files):
                 self.assertEqual(verify.steps(verify.selection(files)), [])
 

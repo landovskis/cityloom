@@ -24,8 +24,8 @@ use crate::shared::ports::{MapEvent, Mapper, PIECES_MIN_ZOOM, Photo, Ports};
 use crate::shared::project_id::{FIRST, photo_key};
 use crate::shared::said::{self, Arg, Said};
 use crate::shared::units::Units;
+use crate::street::drawing;
 use crate::street::model::{CalmingKind, CalmingKindExt, Editor, View};
-use crate::street::view::drawing;
 
 /// The zoom a street step's canvases are framed at: from where the streets are drawn as their pieces, and no closer
 /// than shows the street among its neighbours.

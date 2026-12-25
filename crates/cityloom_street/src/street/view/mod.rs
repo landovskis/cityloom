@@ -165,6 +165,7 @@ pub fn StreetDrawing(vm: Rc<StreetVm>) -> impl IntoView {
     }
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
 /// What Control or Command (`command`) with `key` does on the street page: undo or redo, unless the person is typing
 /// in a field or a dialog is open over the page (`modal`).
 pub fn page_shortcut(command: bool, typing: bool, modal: bool, key: &str, shift: bool) -> Option<crate::shared::shortcut::Shortcut> {

@@ -11,6 +11,7 @@ use crate::street::vm::plan::PlanPress;
 
 /// The smallest a target is, each way, in pixels.
 pub const TARGET_PX: f64 = 24.0;
+#[cfg(any(target_arch = "wasm32", test))]
 /// The same on a coarse pointer (a finger).
 pub const COARSE_TARGET_PX: f64 = 44.0;
 

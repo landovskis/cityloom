@@ -88,6 +88,7 @@ pub fn clock_note(s: &SegView, i18n: &I18n) -> String {
     i18n.tr("clock-except", &Args::new().str("kind", kind(s.base_kind)).str("others", others.join(", ")))
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
 /// The ends of a street named in a sentence: `A`, or `A and B`, or `A, B and C`.
 fn ends_list(names: &[String], i18n: &I18n) -> String {
     match names {
@@ -97,6 +98,7 @@ fn ends_list(names: &[String], i18n: &I18n) -> String {
     }
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
 /// The title of the window: the street and where it runs between, or the page's own name when
 /// it is not a street of a city.
 pub fn page_title(i18n: &I18n, street: &str, ends: &[String]) -> String {
@@ -304,6 +306,7 @@ pub fn History(vm: Rc<StreetVm>) -> impl IntoView {
     })
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
 /// Where the list of pieces is drawn, in window pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MenuBox {
@@ -313,6 +316,7 @@ pub struct MenuBox {
     pub max_height: f64,
 }
 
+#[cfg(any(target_arch = "wasm32", test))]
 /// The list opens under its button, as wide as it likes up to 720 px, and is kept inside the
 /// window: moved left if the button is near the right edge, and given the height that is left
 /// below it (at least 160 px, moving up for that), so what does not fit scrolls.

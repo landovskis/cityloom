@@ -8,7 +8,9 @@ use leptos::prelude::*;
 use crate::shared::catalogue::Side;
 use crate::shared::i18n::I18n;
 use crate::shared::units::Units;
-use crate::street::model::{CalmingKind, Editor, GreenForm, SegView, StopKind, Use, View};
+#[cfg(test)]
+use crate::street::model::StopKind;
+use crate::street::model::{CalmingKind, Editor, GreenForm, SegView, Use, View};
 use crate::street::vm::StreetVm;
 use crate::street::vm::add_menu::{Entry, Item, Topic};
 use crate::street::vm::keys::Action;
@@ -134,10 +136,6 @@ impl SheetWatch {
         self.vm.with_value(|v| v.select(uid));
     }
 
-    pub fn finish_gesture(&self, commit: bool) {
-        self.vm.with_value(|v| v.end_gesture(commit));
-    }
-
     pub fn select_cell<R: Row>(&self, side: Side, cell: usize) {
         self.vm.with_value(|v| v.select_cell::<R>(side, cell));
     }
@@ -210,6 +208,7 @@ impl SheetWatch {
         self.vm.with_value(|v| v.pick_calming_first(side));
     }
 
+    #[cfg(test)]
     pub fn add_calming(&self, kind: CalmingKind, length_mm: i32) -> bool {
         self.vm.with_value(|v| v.add_calming(kind, length_mm))
     }
@@ -238,10 +237,12 @@ impl SheetWatch {
         self.vm.with_value(|v| v.end_calming_drag(keep));
     }
 
+    #[cfg(test)]
     pub fn stop_kind_shown(&self) -> StopKind {
         self.vm.with_value(|v| v.stop_kind_shown())
     }
 
+    #[cfg(test)]
     pub fn stop_shelter_shown(&self) -> bool {
         self.vm.with_value(|v| v.stop_shelter_shown())
     }
@@ -250,22 +251,27 @@ impl SheetWatch {
         self.vm.with_value(|v| v.stop_name_shown())
     }
 
+    #[cfg(test)]
     pub fn pick_stop_kind(&self, kind: StopKind) {
         self.vm.with_value(|v| v.pick_stop_kind(kind));
     }
 
+    #[cfg(test)]
     pub fn default_stop_kind(&self) -> StopKind {
         self.vm.with_value(|v| v.default_stop_kind())
     }
 
+    #[cfg(test)]
     pub fn add_stop(&self, kind: StopKind, length_mm: i32) -> bool {
         self.vm.with_value(|v| v.add_stop(kind, length_mm))
     }
 
+    #[cfg(test)]
     pub fn set_stop_kind(&self, kind: StopKind) -> bool {
         self.vm.with_value(|v| v.set_stop_kind(kind))
     }
 
+    #[cfg(test)]
     pub fn set_stop_shelter(&self, on: bool) -> bool {
         self.vm.with_value(|v| v.set_stop_shelter(on))
     }
@@ -310,10 +316,12 @@ impl SheetWatch {
         self.vm.with_value(|v| v.end_green_drag(keep));
     }
 
+    #[cfg(test)]
     pub fn add_green_clear(&self, form: GreenForm) -> bool {
         self.vm.with_value(|v| v.add_green_clear(form))
     }
 
+    #[cfg(test)]
     pub fn add_green(&self, form: GreenForm) -> bool {
         self.vm.with_value(|v| v.add_green(form))
     }
@@ -340,6 +348,7 @@ impl SheetWatch {
         self.vm.with_value(|v| v.speed_options())
     }
 
+    #[cfg(any(target_arch = "wasm32", test))]
     /// The level of the details panel shown, drawing again when another is.
     pub fn level(&self) -> super::level::Level {
         self.vm.with_value(|v| v.level())

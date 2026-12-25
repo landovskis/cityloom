@@ -157,6 +157,7 @@ pub fn commit_width(w: SheetWatch, uid: u32, typed: &str) -> bool {
 
 // The width field's keys: the arrows step it, and Enter and Escape end it and return the focus to the drawing (where
 // Enter had brought it from), as the drawing's own keys expect.
+#[cfg(test)]
 pub use cityloom_ui::keys::{FieldEnd, field_end as width_end, step_key as width_key};
 
 fn width_section(w: SheetWatch, uid: u32) -> impl IntoView {

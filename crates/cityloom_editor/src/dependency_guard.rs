@@ -145,13 +145,13 @@ const ALLOWED: &[Entry] = &[
     },
     Entry {
         by: &["city/binding.rs"],
-        uses: &["street::vm::home::StreetHome", "junction::vm::home::JunctionHome"],
+        uses: &["street::StreetHome", "junction::vm::home::JunctionHome"],
         why: "The city's binding is the street and junction pages' home: it implements the ports their view-models reach their city through.",
     },
     Entry { by: &[ANY], uses: &["restriction::store"], why: "Any slice may use the kept restrictions." },
     Entry {
         by: &["restriction/on_street.rs"],
-        uses: &["street::vm::areas::AreaCheck", "street::vm::areas::StreetAreas"],
+        uses: &["street::AreaCheck", "street::StreetAreas"],
         why: "The areas a street lies in are the street page's checks: it implements the port the street's view-models judge a design through.",
     },
     Entry { by: &[ANY], uses: &["sync::hub"], why: "A slice reaches the sync only through its hub and its model." },
@@ -210,7 +210,7 @@ const ALLOWED: &[Entry] = &[
     },
     Entry {
         by: &["map/vm/report.rs"],
-        uses: &["street::view::drawing", "junction::view::figure"],
+        uses: &["street::drawing", "junction::view::figure"],
         why: "The report draws the figures of the streets and the junctions.",
     },
     Entry {
@@ -243,7 +243,7 @@ const ALLOWED: &[Entry] = &[
     Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
     Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
     Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
-    Entry { by: &["presentation"], uses: &["street::view::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
+    Entry { by: &["presentation"], uses: &["street::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.
@@ -1370,7 +1370,7 @@ mod tests {
                 ("share/vm.rs", "restriction::draw::Draw"),
                 ("shared/units.rs", "city::edits::Draft"),
                 ("junction/view/page.rs", "shell::mount"),
-                ("map/vm/mod.rs", "street::view::drawing"),
+                ("map/vm/mod.rs", "street::drawing"),
                 ("share/vm.rs", "project::context::open_page"),
                 ("shell/vm.rs", "project::context::open_page"),
                 ("city/binding.rs", "project::context::area_of"),
@@ -1392,7 +1392,7 @@ mod tests {
                 ("share/model.rs", "archive::model::read_edits"),
                 ("junction/model/mod.rs", "street::model::Street"),
                 ("street/view/notes_tray.rs", "shell::tray::Tray"),
-                ("map/vm/report.rs", "street::view::drawing"),
+                ("map/vm/report.rs", "street::drawing"),
                 ("project/in_shell.rs", "shell::ports::OpenProject"),
                 ("city/records.rs", "sync::source::RecordSource"),
             ],

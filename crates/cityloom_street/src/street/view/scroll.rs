@@ -1,6 +1,7 @@
 //! How far a box that scrolls sideways must scroll to show a part of what it holds: a cell of a row, a tab of the Add
 //! menu, the point of the plan.
 
+#[cfg(any(target_arch = "wasm32", test))]
 /// How far the box must scroll to bring a cell wholly into view: negative to the left, positive to the right, zero
 /// when it already shows. A cell wider than the box is lined up on its left edge.
 pub fn scroll_into_view_px(cell_left: f64, cell_right: f64, box_left: f64, box_right: f64) -> f64 {

@@ -22,9 +22,9 @@ use cityloom_model::street::{SLOT_MIN, settle_zones, settled_class, sort_green, 
 
 pub use crate::shared::said::{Arg, Said};
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 mod fixtures;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub use fixtures::{SAMPLES, pedestrianised, two_zones, zoned};
 pub use joint::{JOINT_REACH_MM, Joint, SHOWN_MM, Taper};
 mod beyond;
@@ -41,8 +41,8 @@ mod plan;
 pub use plan::{PlanBand, PlanBoundary, PlanObject, PlanRun, PlanThing, PlanView};
 mod replay;
 mod transition;
-#[cfg(test)]
-pub(crate) use transition::{BIKE_TAPER, LANE_ADDED, MERGE_FAST_HUNDREDTHS, MERGE_SLOW};
+#[cfg(any(test, feature = "testing"))]
+pub use transition::{BIKE_TAPER, LANE_ADDED, MERGE_FAST_HUNDREDTHS, MERGE_SLOW};
 pub use transition::{Change, Host, Transition, transition};
 mod templates;
 pub use templates::{Template, TemplateRefusal, TemplateView};
@@ -147,7 +147,7 @@ pub trait StreetExt {
     /// The speed the transition at boundary `b` (between zones `b` and `b + 1`) is sized by.
     fn taper_speed_kmh(&self, b: usize) -> Option<u16>;
     /// The sample street laid out for a side of the road.
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     fn sample(sample: usize, side: Side) -> Street;
 }
 
@@ -180,7 +180,7 @@ impl StreetExt for Street {
         zone_speed::taper_speed_kmh(self, b)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     fn sample(sample: usize, side: Side) -> Street {
         fixtures::sample(sample, side)
     }

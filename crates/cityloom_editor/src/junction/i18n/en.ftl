@@ -216,7 +216,7 @@ jn-sel-arm-jog = { $arm }, { $degrees ->
     [one] { $degrees } degree
    *[other] { $degrees } degrees
 }. Its end zone reaches { $reach } from the centre, then { $zone }.
-# The zone across an end zone's boundary, by its number from the street's anchored end (src/street/model/beyond.rs).
+# The zone across an end zone's boundary, by its number from the street's anchored end (cityloom_street/src/street/model/beyond.rs).
 zone-unnamed-mid = Zone { $n }
 jn-side-left = on the left as seen from the centre
 jn-side-right = on the right as seen from the centre

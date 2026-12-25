@@ -7,6 +7,7 @@ use std::rc::Rc;
 use leptos::prelude::*;
 
 use crate::shared::i18n::Args;
+#[cfg(any(target_arch = "wasm32", test))]
 use crate::street::vm::level::Level;
 use crate::street::vm::watch::SheetWatch;
 use crate::street::vm::{Crumb, StreetVm};
@@ -14,6 +15,7 @@ use crate::street::vm::{Crumb, StreetVm};
 /// The id of the step of the path that is the level shown, which takes the focus when a step is pressed.
 pub const CURRENT_ID: &str = "panel-path-current";
 
+#[cfg(any(target_arch = "wasm32", test))]
 /// The id of a level's part of the panel.
 pub fn level_id(level: Level) -> String {
     format!("p-{}", level.id())

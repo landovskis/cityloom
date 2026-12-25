@@ -130,7 +130,7 @@ class EditorCrates(unittest.TestCase):
     def test_a_message_file_of_an_editor_crate_selects_every_editor_crate(self):
         # The tests of every editor crate read all the words from disk, whichever crate holds them.
         dependents = {"cityloom_editor": set(), "cityloom_records": set(), "cityloom_server": set()}
-        for f in ("crates/cityloom_editor/src/street/i18n/en.ftl", "crates/cityloom_records/src/shared/i18n/fr.ftl"):
+        for f in ("crates/cityloom_editor/src/junction/i18n/en.ftl", "crates/cityloom_records/src/shared/i18n/fr.ftl"):
             with self.subTest(f):
                 self.assertEqual(ci_changes.rust_crates(MAP, [f], dependents, TWO_EDITORS), list(TWO_EDITORS))
         for f, crate in (("crates/cityloom_records/src/shared/units.rs", "cityloom_records"), ("crates/cityloom_server/i18n/en.ftl", "cityloom_server")):
@@ -223,9 +223,10 @@ class Selection(unittest.TestCase):
         self.assertFalse(s.all)
 
     def test_editor_code_starts_neither_a_database_nor_the_archive(self):
-        for f in ("street/vm/mod.rs", "junction/view/iso/mod.rs", "map/model/network.rs", "restriction/model.rs"):
+        editor = [f"cityloom_editor/src/{f}" for f in ("junction/view/iso/mod.rs", "map/model/network.rs", "restriction/model.rs")]
+        for f in ("cityloom_street/src/street/vm/mod.rs", *editor):
             with self.subTest(f):
-                s = pick(f"crates/cityloom_editor/src/{f}")
+                s = pick(f"crates/{f}")
                 self.assertTrue(s.ui)
                 self.assertFalse(s.integration)
                 self.assertFalse(s.e2e)
@@ -272,7 +273,7 @@ class Selection(unittest.TestCase):
                 self.assertTrue(s.ui and s.integration and s.e2e)
 
     def test_a_unit_test_file_runs_no_browser_test(self):
-        s = pick("crates/cityloom_editor/src/street/view/tests.rs", "crates/cityloom_editor/src/map/view/tests.rs")
+        s = pick("crates/cityloom_street/src/street/view/tests.rs", "crates/cityloom_editor/src/map/view/tests.rs")
         self.assertFalse(s.docs_only)
         self.assertEqual(s.specs, [])
         self.assertFalse(s.browser)
@@ -344,13 +345,13 @@ class Crates(unittest.TestCase):
         d = ci_changes.crate_dependents()
         self.assertEqual(
             d["cityloom_model"],
-            {"cityloom_editor", "cityloom_server", "cityloom_shared", "cityloom_streetmodel_builder"},
+            {"cityloom_editor", "cityloom_server", "cityloom_shared", "cityloom_street", "cityloom_streetmodel_builder"},
             "the crates that name it as a path dependency",
         )
         self.assertEqual(d["cityloom_server"], set(), "nothing depends on the server")
         self.assertIn("cityloom_report_pdf", d["cityloom_report"])
         # The editor's controls depend on no crate of the workspace (so on no wording), and a change to them runs every spec.
-        self.assertEqual(d["cityloom_ui"], {"cityloom_editor", "cityloom_shell"}, "only the editor's crates use the controls")
+        self.assertEqual(d["cityloom_ui"], {"cityloom_editor", "cityloom_shell", "cityloom_street"}, "only the editor's crates use the controls")
         self.assertEqual([name for name, users in d.items() if "cityloom_ui" in users], [], "cityloom_ui depends on none")
         self.assertTrue(pick("crates/cityloom_ui/src/radio.rs").all)
 
@@ -358,7 +359,7 @@ class Crates(unittest.TestCase):
         # report -> report_pdf, shared and editor; editor -> cityloom_streetmodel_builder; builder -> server
         self.assertEqual(
             pick("crates/cityloom_report/src/lib.rs").crates,
-            ["cityloom_editor", "cityloom_report", "cityloom_report_pdf", "cityloom_server", "cityloom_shared", "cityloom_shell", "cityloom_standards", "cityloom_streetmodel_builder", "cityloom_sync"],
+            ["cityloom_editor", "cityloom_report", "cityloom_report_pdf", "cityloom_server", "cityloom_shared", "cityloom_shell", "cityloom_standards", "cityloom_street", "cityloom_streetmodel_builder", "cityloom_sync"],
         )
 
     def test_a_crate_in_a_group_folder_is_found_with_what_depends_on_it(self):
@@ -388,15 +389,15 @@ class Crates(unittest.TestCase):
         self.assertEqual(s.wasm_args, "")
 
     # The editor's tests take as long as all the others, so they are a part of their own.
-    EVERY_CRATE = [{"name": "editor", "args": "-p cityloom_editor -p cityloom_shared -p cityloom_shell -p cityloom_standards -p cityloom_sync"},
-                   {"name": "others", "args": "--workspace --exclude cityloom_editor --exclude cityloom_shared --exclude cityloom_shell --exclude cityloom_standards --exclude cityloom_sync"}]
+    EVERY_CRATE = [{"name": "editor", "args": "-p cityloom_editor -p cityloom_shared -p cityloom_shell -p cityloom_standards -p cityloom_street -p cityloom_sync"},
+                   {"name": "others", "args": "--workspace --exclude cityloom_editor --exclude cityloom_shared --exclude cityloom_shell --exclude cityloom_standards --exclude cityloom_street --exclude cityloom_sync"}]
 
     def test_the_parts_hold_each_selected_crate_once(self):
         s = pick("crates/cityloom_report/src/lib.rs")
         self.assertEqual([p["name"] for p in s.rust_parts], ["editor", "others"])
         named = " ".join(p["args"] for p in s.rust_parts).replace("-p ", "").split()
         self.assertEqual(sorted(named), s.crates)
-        self.assertEqual(s.rust_parts[0]["args"], "-p cityloom_editor -p cityloom_shared -p cityloom_shell -p cityloom_standards -p cityloom_sync")
+        self.assertEqual(s.rust_parts[0]["args"], "-p cityloom_editor -p cityloom_shared -p cityloom_shell -p cityloom_standards -p cityloom_street -p cityloom_sync")
 
     def test_no_crate_is_no_part(self):
         self.assertEqual(pick("tests/e2e/tests/street.spec.ts").rust_parts, [])
@@ -430,7 +431,7 @@ class Crates(unittest.TestCase):
 
     def test_the_wasm_check_leaves_out_what_the_browser_does_not_load(self):
         s = pick("crates/cityloom_report/src/lib.rs")
-        self.assertEqual(s.wasm_args, "-p cityloom_editor -p cityloom_report -p cityloom_report_pdf -p cityloom_shared -p cityloom_shell -p cityloom_standards -p cityloom_sync")
+        self.assertEqual(s.wasm_args, "-p cityloom_editor -p cityloom_report -p cityloom_report_pdf -p cityloom_shared -p cityloom_shell -p cityloom_standards -p cityloom_street -p cityloom_sync")
         self.assertTrue(s.wasm)
 
     def test_a_citys_or_regions_config_runs_every_crate_and_no_browser_spec(self):
@@ -644,7 +645,7 @@ class Coverage(unittest.TestCase):
     def test_a_folder_of_any_editor_crate_needs_a_rule(self):
         folders = ("crates/cityloom_editor", "crates/cityloom_records")
         with tempfile.TemporaryDirectory() as d:
-            for path in ("crates/cityloom_editor/src/street/mod.rs", "crates/cityloom_records/src/bikeshare/mod.rs"):
+            for path in ("crates/cityloom_editor/src/junction/mod.rs", "crates/cityloom_records/src/bikeshare/mod.rs"):
                 (Path(d) / path).parent.mkdir(parents=True)
                 (Path(d) / path).write_text("", encoding="utf-8")
             self.assertEqual(without_rule(Path(d), folders), ["crates/cityloom_records/src/bikeshare/mod.rs"])
@@ -1483,7 +1484,7 @@ class Deploy(unittest.TestCase):
             ci_changes.deploys(
                 [
                     "tests/e2e/tests/map.spec.ts",
-                    "crates/cityloom_editor/src/street/view/tests.rs",
+                    "crates/cityloom_street/src/street/view/tests.rs",
                     "crates/streets/cityloom_streetmodel_builder/tests/tiles.rs",
                     "crates/cityloom_editor/src/ui_guard.rs",
                     "crates/cityloom_editor/src/guard_sources.rs",

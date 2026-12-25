@@ -20,6 +20,7 @@ _EDITOR_CRATES = [
     "cityloom_sync",
     "cityloom_standards",
     "cityloom_shell",
+    "cityloom_street",
 ]
 
 # What a test that reads every editor crate's words takes as data.
@@ -44,6 +45,7 @@ _TESTING_FEATURE = [
     "src/shared/contrast.rs",
     "src/shared/testing.rs",
     "src/sync/testing.rs",
+    "src/street/model/fixtures.rs",
 ]
 
 def _crate(name, crate_name, hub, deps, crate_features):
@@ -94,9 +96,12 @@ def cityloom_library(name, crate_name, hub, deps = [], crate_features = [], comp
             visibility = ["//crates/{}:__pkg__".format(crate) for crate in _EDITOR_CRATES],
         )
 
-    left_out = _TEST_ONLY if "testing" in crate_features else _TEST_ONLY + _TESTING_FEATURE
+    # A file of _TESTING_FEATURE may match a pattern of _TEST_ONLY (a fixtures.rs): it is added back.
+    srcs = native.glob(["src/**/*.rs"], exclude = _TEST_ONLY + _TESTING_FEATURE)
+    if "testing" in crate_features:
+        srcs = srcs + native.glob(_TESTING_FEATURE, allow_empty = True)
     rust_library(
-        srcs = native.glob(["src/**/*.rs"], exclude = left_out),
+        srcs = srcs,
         # What the sources include_str!: translations and the like. Not the notes.
         compile_data = compile_data + native.glob(
             ["src/**"],

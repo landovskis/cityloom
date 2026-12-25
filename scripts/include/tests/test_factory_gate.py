@@ -171,7 +171,7 @@ class PlaywrightOutput(unittest.TestCase):
 class TestFiles(unittest.TestCase):
     def test_what_only_the_test_writer_may_change(self):
         for path in [
-            "crates/cityloom_editor/src/street/view/tests.rs",
+            "crates/cityloom_street/src/street/view/tests.rs",
             "crates/cityloom_editor/src/across/mod.rs",
             "crates/cityloom_editor/src/across/sync_vm.rs",
             "crates/cityloom_sync/src/sync/testing.rs",
@@ -187,10 +187,10 @@ class TestFiles(unittest.TestCase):
 
     def test_what_the_implementer_writes(self):
         for path in [
-            "crates/cityloom_editor/src/street/model/mod.rs",
+            "crates/cityloom_street/src/street/model/mod.rs",
             "crates/cityloom_editor/Cargo.toml",
             "Cargo.lock",
-            "crates/cityloom_editor/src/street/i18n/en.ftl",
+            "crates/cityloom_street/src/street/i18n/en.ftl",
             "tests/e2e/helpers.ts",
             "web/app.css",
         ]:

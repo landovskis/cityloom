@@ -44,31 +44,37 @@ pub const GUARDED: &[&str] = &[
     "crates/cityloom_shared/src/i18n_guard.rs",
     "crates/cityloom_shell/src/i18n_guard.rs",
     "crates/cityloom_standards/src/i18n_guard.rs",
+    "crates/cityloom_street/src/i18n_guard.rs",
     "crates/cityloom_sync/src/i18n_guard.rs",
     "crates/cityloom_editor/src/layout_guard.rs",
     "crates/cityloom_shared/src/layout_guard.rs",
     "crates/cityloom_shell/src/layout_guard.rs",
     "crates/cityloom_standards/src/layout_guard.rs",
+    "crates/cityloom_street/src/layout_guard.rs",
     "crates/cityloom_sync/src/layout_guard.rs",
     "crates/cityloom_editor/src/dependency_guard.rs",
     "crates/cityloom_shared/src/dependency_guard.rs",
     "crates/cityloom_shell/src/dependency_guard.rs",
     "crates/cityloom_standards/src/dependency_guard.rs",
+    "crates/cityloom_street/src/dependency_guard.rs",
     "crates/cityloom_sync/src/dependency_guard.rs",
     "crates/cityloom_editor/src/guard_sources.rs",
     "crates/cityloom_shared/src/guard_sources.rs",
     "crates/cityloom_shell/src/guard_sources.rs",
     "crates/cityloom_standards/src/guard_sources.rs",
+    "crates/cityloom_street/src/guard_sources.rs",
     "crates/cityloom_sync/src/guard_sources.rs",
     "crates/cityloom_editor/src/manifest_guard.rs",
     "crates/cityloom_shared/src/manifest_guard.rs",
     "crates/cityloom_shell/src/manifest_guard.rs",
     "crates/cityloom_standards/src/manifest_guard.rs",
+    "crates/cityloom_street/src/manifest_guard.rs",
     "crates/cityloom_sync/src/manifest_guard.rs",
     "crates/cityloom_editor/src/shared/contrast.rs",
     "crates/cityloom_shared/src/shared/contrast.rs",
     "crates/cityloom_shell/src/shared/contrast.rs",
     "crates/cityloom_standards/src/shared/contrast.rs",
+    "crates/cityloom_street/src/shared/contrast.rs",
     "crates/cityloom_sync/src/shared/contrast.rs",
 ];
 
@@ -85,6 +91,7 @@ pub const TESTS_FLOW_FILES: &[&str] = &[
     "crates/cityloom_shared/src/shared/contrast.rs",
     "crates/cityloom_shell/src/shared/contrast.rs",
     "crates/cityloom_standards/src/shared/contrast.rs",
+    "crates/cityloom_street/src/shared/contrast.rs",
     "crates/cityloom_sync/src/shared/contrast.rs",
 ];
 
@@ -529,13 +536,13 @@ mod tests {
     }
     #[test]
     fn red_allows_new_fluent_messages_in_both_languages() {
-        let both = ["crates/cityloom_editor/src/street/i18n/en.ftl", "crates/cityloom_editor/src/street/i18n/fr.ftl"];
+        let both = ["crates/cityloom_street/src/street/i18n/en.ftl", "crates/cityloom_street/src/street/i18n/fr.ftl"];
         let entries = [modified(both[0]), modified(both[1])];
         assert_eq!(red(&entries, &|p| both.contains(&p)), Ok(()));
     }
     #[test]
     fn red_refuses_a_changed_fluent_message() {
-        let path = "crates/cityloom_editor/src/street/i18n/en.ftl";
+        let path = "crates/cityloom_street/src/street/i18n/en.ftl";
         let faults = red(&[modified(path)], &|_| false).unwrap_err();
         assert!(faults[0].contains(path), "{faults:?}");
     }

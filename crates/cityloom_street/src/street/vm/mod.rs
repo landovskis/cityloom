@@ -579,7 +579,7 @@ impl StreetVm {
         }
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn split_zone(&self, at_mm: Option<i32>) -> bool {
         self.zone_edit(|e| e.split_zone(at_mm))
     }
@@ -592,7 +592,7 @@ impl StreetVm {
         self.move_boundary(from + delta_mm)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn move_boundary(&self, to_mm: i32) -> bool {
         self.zone_edit(|e| e.move_boundary(to_mm))
     }

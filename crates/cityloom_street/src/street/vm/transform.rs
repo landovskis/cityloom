@@ -255,6 +255,7 @@ impl DialogState {
         self.pointed = None;
     }
 
+    #[cfg(any(target_arch = "wasm32", test))]
     /// Follows `choices` when they change while the dialog is open (the street was reloaded from another device): a
     /// group no longer offered gives way to the first one that is, as the dialog opens; a chosen, pointed or active
     /// choice no longer offered in the open group is let go.

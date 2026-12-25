@@ -2,8 +2,24 @@
 //! model, view-model, words and views live together.
 
 pub mod model;
+#[cfg(any(test, feature = "testing"))]
 pub mod view;
+#[cfg(not(any(test, feature = "testing")))]
+mod view;
+#[cfg(any(test, feature = "testing"))]
 pub mod vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod vm;
+
+pub use vm::StreetVm;
+pub use vm::areas::{AreaCheck, StreetAreas};
+pub use vm::compare::StreetCompareVm;
+pub use vm::home::{StreetEnds, StreetHome};
+
+/// The street's drawing as a figure of a report or a presentation, with the words that describe it.
+pub mod drawing {
+    pub use super::view::drawing::{alt, figures};
+}
 
 use std::rc::Rc;
 
@@ -14,7 +30,6 @@ use wasm_bindgen::prelude::*;
 use crate::shared::i18n::Resources;
 use crate::shared::locked::locked;
 use crate::shell::ShellPorts;
-use crate::street::vm::home::StreetEnds;
 
 /// What the street page says, in both languages.
 pub const RESOURCES: Resources = Resources { en: include_str!("i18n/en.ftl"), fr: include_str!("i18n/fr.ftl") };
@@ -27,25 +42,25 @@ pub struct Sheet(Rc<vm::StreetVm>, StreetEnds, RwSignal<String>, ShellPorts);
 
 impl Sheet {
     /// The sheet of the street `vm` edits, running between `ends`, its notes on the tab `tab`.
-    pub(crate) fn new(vm: Rc<vm::StreetVm>, ends: StreetEnds, tab: RwSignal<String>, shell: ShellPorts) -> Sheet {
+    pub fn new(vm: Rc<vm::StreetVm>, ends: StreetEnds, tab: RwSignal<String>, shell: ShellPorts) -> Sheet {
         Sheet(vm, ends, tab, shell)
     }
 
     /// What the page's shell is handed (tests).
-    #[cfg(test)]
-    pub(crate) fn shell_ports(&self) -> &ShellPorts {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn shell_ports(&self) -> &ShellPorts {
         &self.3
     }
 
     /// The view-model behind the page (tests).
-    #[cfg(test)]
+    #[cfg(any(test, feature = "testing"))]
     pub fn vm(&self) -> Rc<vm::StreetVm> {
         self.0.clone()
     }
 
     /// The view-model behind the page, for the composition root (`lib.rs`), which hands what it reads to the sections
     /// of other slices.
-    pub(crate) fn view_model(&self) -> Rc<vm::StreetVm> {
+    pub fn view_model(&self) -> Rc<vm::StreetVm> {
         self.0.clone()
     }
 }

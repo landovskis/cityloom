@@ -682,6 +682,7 @@ dependencies = [
  "cityloom_shared",
  "cityloom_shell",
  "cityloom_standards",
+ "cityloom_street",
  "cityloom_sync",
  "cityloom_ui 0.1.0",
  "cityloom_ui 0.6.0",
@@ -813,6 +814,27 @@ dependencies = [
  "cityloom_shared",
  "cityloom_sync",
  "cityloom_ui 0.6.0",
+ "leptos",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "cityloom_street"
+version = "0.0.0"
+dependencies = [
+ "any_spawner",
+ "cityloom_model",
+ "cityloom_report",
+ "cityloom_shared",
+ "cityloom_shell",
+ "cityloom_standards",
+ "cityloom_sync",
+ "cityloom_ui 0.1.0",
+ "cityloom_ui 0.6.0",
+ "fluent-syntax",
  "leptos",
  "serde",
  "serde_json",
