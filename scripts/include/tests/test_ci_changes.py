@@ -1367,6 +1367,9 @@ class Deploy(unittest.TestCase):
         self.assertTrue(ci_changes.deploys(["rust-toolchain.toml"]))
         self.assertFalse(ci_changes.deploys([".github/workflows/images.yml"]))
 
+    def test_the_vendored_design_system_is_deployed(self):
+        self.assertTrue(ci_changes.deploys(["web/design-system/cityloom.css"]))
+
     def test_the_kiln_hooks_are_no_input(self):
         # Kiln runs .kiln/hooks on the maintainer's machine before it works an issue; nothing in them is built into the site.
         self.assertFalse(ci_changes.deploys([".kiln/hooks/pre-implement.d/10-tiles"]))

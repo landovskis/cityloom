@@ -5,7 +5,7 @@ import type { Download, Page } from "@playwright/test";
 // @ts-expect-error pdfjs-dist ships its Node build without declarations for this path
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-import { expect, forgive, live, mapReady, openJunction, openStreet, test, installClock } from "./fixtures";
+import { expect, forgive, live, mapReady, openJunction, openStreet, test } from "./fixtures";
 
 // The design review report: the map page's Share menu writes a PDF in the browser (a cover, a summary, a page per changed
 // place and the sources pages; the `cityloom_report`
@@ -125,9 +125,8 @@ test("a report that cannot be written saves nothing", async ({ page, errors }) =
   await page.route("**/cityloom_report*", (route) => route.fulfill({ status: 404, body: "gone" }));
   await page.goto("/map.html");
   await mapReady(page);
-  let saved = false;
-  page.on("download", () => (saved = true));
-  await installClock(page);
+  const saved: string[] = [];
+  page.on("download", (d) => saved.push(d.suggestedFilename()));
   await page.locator("#share-btn").click();
   await page.locator("#report").click();
   await expect(live(page)).toContainText("The report could not be made", { timeout: 5000 });
@@ -137,8 +136,16 @@ test("a report that cannot be written saves nothing", async ({ page, errors }) =
   await expect(notice).toHaveAttribute("role", "status");
   await page.getByRole("button", { name: "Dismiss" }).click();
   await expect(notice).toHaveCount(0);
-  await page.clock.runFor(2000);
-  expect(saved).toBe(false);
+  // Downloads are seen in order, so a report saved late would be listed before this one.
+  const after = page.waitForEvent("download");
+  await page.evaluate(() => {
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob(["after"]));
+    link.download = "after.txt";
+    link.click();
+  });
+  await after;
+  expect(saved).toEqual(["after.txt"]);
   forgive(errors, /404|Failed to load|cityloom_report/i);
 });
 

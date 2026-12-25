@@ -168,11 +168,18 @@ test("Alt and the arrows on the plan's point do not leave the page", async ({ pa
   await makeStretches(page, 2);
   await page.locator("#plan-point").focus();
   const url = page.url();
-  await installClock(page);
+  // The browser leaves the page only if nothing refuses the key, which is known as soon as the key has been handled.
+  await page.evaluate(() => {
+    const refused: boolean[] = [];
+    (window as any).refusedArrows = refused;
+    window.addEventListener("keydown", (e) => {
+      if (e.altKey && e.key.startsWith("Arrow")) refused.push(e.defaultPrevented);
+    });
+  });
   await page.keyboard.press("Alt+ArrowLeft");
   await page.keyboard.press("Alt+ArrowRight");
   await page.keyboard.press("Alt+ArrowLeft");
-  await page.clock.runFor(300);
+  expect(await page.evaluate(() => (window as any).refusedArrows)).toEqual([true, true, true]);
   expect(page.url(), "Alt+Arrow is not the browser's Back or Forward").toBe(url);
   await expect(page.locator("#plan")).toBeVisible();
 });

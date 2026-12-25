@@ -197,6 +197,8 @@ fn in_french_the_group_is_named_for_the_2_5d() {
 fn the_page_s_drawing_heading_is_worded_and_the_shell_translates_it() {
     let page = include_str!("../../../../../web/street.html");
     assert!(page.contains(r#"<h2 id="h-drawing" class="sr-only" data-i18n="st-street-2-5d">Street in 2.5D</h2>"#));
+    let french = street_in(Locale::FrCa);
+    assert_eq!(french.i18n().tr_now("st-street-2-5d", &Args::new()), "Rue en 2,5D");
 }
 
 #[test]
