@@ -2,8 +2,8 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 use citymodel_builder::city::City;
@@ -61,11 +61,16 @@ pub fn city_named(id: &str) -> String {
 
 /// A script named `name` in `dir` that appends its arguments, one invocation per line, to `dir/<name>.log` and then
 /// runs `body` (shell, `$LOG` is that file). Returns the directory to put on a command line as the program's path.
+/// A shell writes the script, so this process never holds it open for writing: Linux would not run it ("Text file busy")
+/// while a child that another test thread had just forked still held that open file.
 pub fn fake_tool(dir: &Path, name: &str, body: &str) -> PathBuf {
     let path = dir.join(name);
     let log = dir.join(format!("{name}.log"));
-    fs::write(&path, format!("#!/bin/sh\nLOG='{}'\necho \"$@\" >> \"$LOG\"\n{body}\n", log.display())).unwrap();
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
+    let script = format!("#!/bin/sh\nLOG='{}'\necho \"$@\" >> \"$LOG\"\n{body}\n", log.display());
+    let mut shell = Command::new("/bin/sh").args(["-c", "cat > \"$0\" && chmod 755 \"$0\""]).arg(&path).stdin(Stdio::piped()).spawn().unwrap();
+    // The pipe is closed once written, which ends `cat`.
+    shell.stdin.take().unwrap().write_all(script.as_bytes()).unwrap();
+    assert!(shell.wait().unwrap().success(), "cannot write {}", path.display());
     path
 }
 
