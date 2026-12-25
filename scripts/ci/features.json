@@ -420,6 +420,7 @@
         "crates/cityloom_editor/src/place/*.rs",
         "crates/cityloom_editor/src/project/loading.rs",
         "crates/cityloom_editor/src/shared/area.rs",
+        "crates/cityloom_editor/src/shared/tiles.rs",
         "crates/cityloom_editor/src/city/import.rs",
         "crates/cityloom_editor/src/city/projection.rs",
         "crates/cityloom_editor/src/city/model.rs",
@@ -590,6 +591,7 @@
       "code": [
         "crates/cityloom_editor/src/sync/*.rs",
         "crates/cityloom_editor/src/*/records.rs",
+        "crates/cityloom_editor/src/shared/time.rs",
         "crates/cityloom_server/src/work.rs",
         "crates/cityloom_server/src/db/work.rs"
       ],
