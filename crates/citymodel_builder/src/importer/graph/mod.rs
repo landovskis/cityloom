@@ -1,6 +1,7 @@
 //! The streets as a graph: the roads the ways of OpenStreetMap are cut into, and the junctions they meet at.
 
 mod cut;
+mod cut_back;
 mod fold;
 mod join;
 mod outline;
