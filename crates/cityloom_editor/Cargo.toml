@@ -1,6 +1,6 @@
 [package]
 name = "cityloom_editor"
-version = "0.119.0"
+version = "2.0.0"
 edition = "2024"
 
 [dependencies]
@@ -9,13 +9,14 @@ cityloom_report = { path = "../cityloom_report" }
 cityloom_ui = { path = "../cityloom_ui" }
 design_system_cityloom.workspace = true
 any_spawner = { version = "0.3.0", features = ["wasm-bindgen"] }
+base64 = "0.23.1"
 js-sys = "0.3.107"
 leptos = { version = "0.8.23", features = ["csr"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 wasm-bindgen = "0.2.130"
 wasm-bindgen-futures = "0.4.80"
-web-sys = { version = "0.3.107", features = ["ResizeObserver", "ResizeObserverEntry", "FocusOptions", "DomRect", "PointerEvent", "Element", "HtmlElement", "Window", "KeyboardEvent", "CssStyleDeclaration", "HtmlBodyElement", "Document", "Node", "EventTarget", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior", "MediaQueryList", "Storage", "NodeList", "HtmlDetailsElement", "HtmlDialogElement", "WheelEvent", "StorageEvent", "PageTransitionEvent", "HtmlSelectElement", "HtmlOptionElement", "MouseEvent", "FocusEvent", "MediaQueryListEvent", "Event", "Location", "Navigator", "Request", "RequestInit", "RequestMode", "Response", "Headers", "History", "AbortSignal", "Crypto", "console", "Blob", "BlobPropertyBag", "Url", "HtmlAnchorElement", "HtmlInputElement", "File", "FileList"] }
+web-sys = { version = "0.3.107", features = ["ResizeObserver", "ResizeObserverEntry", "FocusOptions", "DomRect", "PointerEvent", "Element", "HtmlElement", "Window", "KeyboardEvent", "CssStyleDeclaration", "HtmlBodyElement", "Document", "Node", "EventTarget", "ScrollIntoViewOptions", "ScrollLogicalPosition", "ScrollBehavior", "MediaQueryList", "Storage", "NodeList", "HtmlDetailsElement", "HtmlDialogElement", "WheelEvent", "StorageEvent", "PageTransitionEvent", "HtmlSelectElement", "HtmlOptionElement", "MouseEvent", "FocusEvent", "MediaQueryListEvent", "Event", "Location", "Navigator", "Request", "RequestInit", "RequestMode", "Response", "Headers", "History", "AbortSignal", "Crypto", "console", "Blob", "BlobPropertyBag", "Url", "HtmlAnchorElement", "HtmlInputElement", "File", "FileList", "IdbFactory", "IdbDatabase", "IdbObjectStore", "IdbRequest", "IdbOpenDbRequest", "IdbTransaction", "IdbTransactionMode", "DomException", "HtmlCanvasElement", "CanvasRenderingContext2d", "ImageBitmap", "ServiceWorkerContainer", "ServiceWorkerRegistration", "ServiceWorker", "RegistrationOptions", "Cache", "CacheStorage", "RequestCache"] }
 fluent-bundle = "0.16.0"
 unic-langid = { version = "0.9.6", features = ["macros"] }
 

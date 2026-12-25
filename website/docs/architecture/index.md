@@ -16,12 +16,12 @@ The code is organised by feature, one folder per slice, not by layer. New code g
 | Slice           | What it holds                                                                                                                                                                                                                                                                                                                                |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `account/`      | The Account page: linked sign-ins, where the work is kept, deleting the account.                                                                                                                                                                                                                                                             |
-| `archive/`      | The design archive: export and import of a project's edits, area rules and presentation as one file.                                                                                                                                                                                                                                         |
+| `archive/`      | The design archive: export and import of a project's edits, area rules and presentation, photos included, as one file.                                                                                                                                                                                                                       |
 | `city/`         | The city: its layout, its storage, its projection onto the earth, the edits document and the import of a network.                                                                                                                                                                                                                            |
 | `junction/`     | The junction editor, with its geometry, its 2.5D drawing, stops and signals, and its half of the comparison page.                                                                                                                                                                                                                            |
 | `map/`          | The city map drawn by MapLibre, the Area rules panel, the network checks, the design review report, and the About page's city.                                                                                                                                                                                                               |
 | `place/`        | Where a city comes from: the places a project can be made in and their search, the tile index, and getting and cutting out the roads of the place a project opens on, from the tiles or from the server.                                                                                                                                     |
-| `presentation/` | Presentation mode: the project's presentation (its words and places), its storage and its panel on the map.                                                                                                                                                                                                                                  |
+| `presentation/` | Presentation mode: the project's presentation (its words, places and photos), its storage and its panel on the map.                                                                                                                                                                                                                          |
 | `project/`      | The projects: the list on the home page, which project a page is opened in (`context.rs`), the copies of shared designs (`copies.rs`) the move of the work from before projects (`migrate.rs`) and getting a page’s roads before it opens the city (`loading.rs`).                                                                           |
 | `restriction/`  | The rules declared over an area of the map.                                                                                                                                                                                                                                                                                                  |
 | `share/`        | Sharing a project by a link: the share format, the share page (making a project's links, opening one) and its calls to the server.                                                                                                                                                                                                           |
@@ -103,13 +103,15 @@ Each page of `web/` has a script that loads the editor's module and calls its en
 | `timeline.html`     | `timeline.js` | `mount_timeline` (`lib.rs`): a project's milestones.                                              |
 | `share.html`        | `share.js`    | `mount_share` (`lib.rs`): a project's share links, or a share link being opened.                  |
 | `compare.html`      | `compare.js`  | `mount_compare` (`lib.rs`): two designs of one street or junction.                                |
+| `present.html`      | `present.js`  | `prepare_present`, then `mount_present` (`lib.rs`): the project's presentation, full screen.      |
 
-`credits.html` loads no module. Each script then mounts the shell (`mount_shell`). Its target is a `shell::Target`, which
+`credits.html` loads no module. Each script but `present.js` (the presentation has no top bar) then mounts the shell (`mount_shell`). Its target is a `shell::Target`, which
 `StreetVm`, `JunctionVm` and `MapVm` implement; the About page hands it its city's `MapVm`. The home, timeline, share
 and Account pages, and a junction that cannot be drawn, hand it a `shell::Bare`; the comparison page hands it a
 `CompareTarget` over one. The pages that open the city
-(`about.js`, `map.js`, `app.js`, `junction.js` and `compare.js`) call `prepare_city` (`lib.rs`, which runs `project/loading.rs`) before they open
-it: it gets the roads of the area the person is working in, unless they are already kept.
+(`about.js`, `map.js`, `app.js`, `junction.js`, `compare.js` and `present.js`) call `prepare_city` (`lib.rs`, which runs `project/loading.rs`; `present.js`
+calls `prepare_present`, `lib.rs`, the same in the presentation's language) before they open it: it
+gets the roads of the area the person is working in, unless they are already kept.
 
 `lib.rs` is the composition root, where slices may meet. The home page is `project::mount_list`, handed the share
 slice's `share::links::ProjectShares` as its `project::model::ProjectLinks`, so that a project's share links end before
@@ -139,7 +141,8 @@ with what differs in the second. It is read-only: `mount_compare` only peeks at 
 The share page, `share.html?project=<id>`, makes a project's share links: the `share/` slice composes a snapshot of the
 project and sends it to the server's `/api/share`. A link, `share.html#<token>`, opens a shared design: the page fetches
 the snapshot, keeps it as a copy (`project::copies`) that is never synced and is not one of the person's projects, and
-opens its map read-only. [Sharing a design](../sharing.md) says what is kept, for whom and for how long.
+opens its map read-only. `share.html?present=1#<token>` opens the copy's presentation instead (`present.html`), where the
+snapshot carries one. [Sharing a design](../sharing.md) says what is kept, for whom and for how long.
 
 ## Ports
 
@@ -177,12 +180,13 @@ The browser runs two WebAssembly modules, both driven by `wasm-bindgen`:
 - the PDF writer, `cityloom_report_pdf`, loaded only the first time a report is asked for, so that its large dependency
   (krilla) stays out of the editor's module. The editor hands it the report as plain data (`cityloom_report`).
 
-A city's street network is prepared ahead of time, not in the browser: `citymodel_builder` runs
-[osm2streets](https://github.com/a-b-street/osm2streets) once over the whole metropolitan area and cuts the network
-(`cityloom_model`) into JSON tiles that the editor fetches and cuts a place out of. A town's streets are imported by the
-server when first asked for, with the same importer. Only `citymodel_builder` depends on osm2streets, behind its
-`import` feature, which the server uses, so osm2streets never reaches the browser. The server, `cityloom_server`, is
-not built to WebAssembly. [Project layout](../project-layout.md#the-crates) lists every crate.
+A city's street network is prepared ahead of time, not in the browser: `citymodel_builder` imports the whole
+metropolitan area once and cuts the network (`cityloom_model`) into JSON tiles that the editor fetches and cuts a place
+out of. A town's streets are imported by the server when first asked for, with the same importer. The importer has its
+own rules for lanes and for how streets meet; [osm2streets](https://github.com/a-b-street/osm2streets) reads the file
+and draws the outline of each junction. Only `citymodel_builder` depends on it, behind its `import` feature, which the
+server uses, so osm2streets never reaches the browser. The server, `cityloom_server`, is not built to WebAssembly.
+[Project layout](../project-layout.md#the-crates) lists every crate.
 
 How the crates depend on one another, outside their tests (an arrow reads "depends on"):
 
@@ -230,23 +234,24 @@ imports the roads and keeps the area, and nothing of who asked is kept or, when 
 ## Cloud edits
 
 A person who chose "Store my work on the server" has the work of every project kept under their account: the projects
-themselves, their street and junction edits, area rules, presentation, chosen area and milestones. Every device they sign in on gets
+themselves, their street and junction edits, area rules, presentation and its photos, chosen area and milestones. Every device they sign in on gets
 them. The browser's storage stays the working copy, so the editors work offline and catch up when the network returns.
 Each place is a record with a revision the account's counter gives it; a device asks for what is above the last
 revision it saw, and sends what it changed. When two devices changed the same place, the later edit wins on both, and
 the device whose change lost says so. The record bodies are sealed like everything else the server stores, bound to
-their kind, key and account; the place keys (OpenStreetMap ids), the rule ids and the edit times are not sealed,
+their kind, key and account; the place keys (OpenStreetMap ids), the rule, project and photo ids and the edit times are not sealed,
 because the server matches and sorts on them. Turning storage off deletes the server copy and keeps the browser's;
 deleting the account deletes the server copy too. Preferences (theme, language, panels) stay on each device.
 
 ## JavaScript
 
 Logic belongs in Rust. The page scripts in `web/` (`home.js`, `about.js`, `map.js`, `app.js` for the street page,
-`junction.js`, `account.js`, `timeline.js`, `share.js` and `compare.js`) are start-up glue: they load the module, call
+`junction.js`, `account.js`, `timeline.js`, `share.js`, `compare.js` and `present.js`) are start-up glue: they load the module, call
 `mount_*` and mount the shell. The street, junction and comparison scripts also set up the hatch patterns; the street
-and junction scripts flush the page's edits on `pagehide`, and `map.js` creates the map. `boot.js` shows a notice when a
+and junction scripts flush the page's edits on `pagehide`, and `map.js` creates the map (`present.js` the presentation's two). `boot.js` shows a notice when a
 page's module cannot be loaded or started, `city.js` reads which place a page was opened for, and `report.js` loads the
-PDF writer. The one exception to the rule is `web/mapcanvas.js`, the adapter that owns the MapLibre map.
+PDF writer. The one exception to the rule is `web/mapcanvas.js`, the adapter that owns the MapLibre map; `web/sw.js`, the offline
+worker, is a second, and only answers requests from the caches the module fills ([With no connection](runtime.md#with-no-connection)).
 
 ## Data model
 

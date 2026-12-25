@@ -1892,6 +1892,18 @@ body.map-page {
   font-size: 16px;
   overflow-wrap: anywhere;
 }
+.presentation-offline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.presentation-offline p {
+  margin: 0;
+}
+.presentation-offline .btn[aria-disabled="true"] {
+  color: var(--ink-3);
+}
 .presentation-buttons {
   display: flex;
   flex-wrap: wrap;
@@ -1899,6 +1911,37 @@ body.map-page {
 }
 .presentation-buttons .btn[aria-disabled="true"] {
   color: var(--ink-3);
+}
+/* A step's photos: small pictures, each above what removes it, then the description asked of a new one. */
+.presentation-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+}
+.presentation-photos:empty {
+  margin: 0 0 6px;
+}
+.presentation-photo {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  max-width: 140px;
+}
+.presentation-photo img {
+  width: 140px;
+  height: 105px;
+  object-fit: cover;
+  border: 1px solid var(--rule);
+}
+.presentation-photos + .presentation-buttons {
+  margin-bottom: 8px;
+}
+.presentation-alt {
+  margin: 8px 0 16px;
 }
 #presentation-slot .form-field {
   margin-bottom: 10px;
@@ -1986,6 +2029,11 @@ body.map-page {
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+/* A button that waits (the fork, while its photos are copied): said, and still in the tab order. */
+.shell-notice button[aria-disabled="true"] {
+  opacity: 0.6;
+  cursor: default;
 }
 .shell-notice button:focus-visible {
   outline: 2px solid currentColor;

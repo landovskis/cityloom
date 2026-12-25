@@ -3,7 +3,6 @@
 
 pub mod gazetteer;
 pub mod loader;
-pub mod tiles;
 pub mod view;
 
 #[cfg(target_arch = "wasm32")]

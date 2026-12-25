@@ -16,7 +16,7 @@ Le réseau de rues est préparé à l’avance par `citymodel_builder`, jamais d
 ville est un fichier de configuration, `cities/<id>.toml`, qui donne l’adresse de son extrait OpenStreetMap, sa grille
 de tuiles et leur marge. `just prepare montreal` exécute toutes les étapes pour Montréal : il télécharge dans `data/`
 l’extrait de la ville, l’extrait du Québec de Geofabrik, s’il n’y est pas déjà, garde les routes avec osmium-tool, les
-importe en une fois avec osm2streets, découpe le réseau en tuiles selon la grille de la ville et empaquette les tuiles
+importe en une fois, découpe le réseau en tuiles selon la grille de la ville et empaquette les tuiles
 dans l’archive de zone de la ville.
 
 ```mermaid
@@ -45,8 +45,8 @@ flowchart LR
 - osmium-tool est un programme à part, qui ne fait pas partie du dépôt. Il garde les routes de la région métropolitaine
   (les étapes `area`, `highways`, `tracks` et `merge`), dans `data/metro-work/<id>`, de sorte que les villes
   n’écrasent pas les fichiers les unes des autres.
-- L’importateur, `citymodel_builder::importer` (fonctionnalité `import`), exécute osm2streets sur les routes filtrées de
-  toute la région, en une seule importation.
+- L’importateur, `citymodel_builder::importer` (fonctionnalité `import`), lit les routes filtrées de toute la région en
+  une seule importation.
 - Le réseau est découpé selon la grille de la ville, chaque tuile étant son cœur élargi de la marge de la ville (pour
   Montréal : 51 sur 34 tuiles, une marge de 0,5 km), écrites sous la forme `<x>_<y>.json`.
   `index.json` les énumère avec leurs sommes de contrôle. Celles de Montréal sont dans `web/data/metro`,
@@ -61,12 +61,16 @@ Qui se sert de ce que produisent les étapes :
 
 - L’éditeur lit les tuiles à `/data/metro/`, ou à `/data/metro-<id>/` pour une autre ville que Montréal (voir [Ouverture d’une page](#ouverture-dune-page)).
 - La tâche `deploy-build` de `.github/workflows/postsubmit.yml` s’exécute lors d’un envoi sur main, une fois toutes les
-  vérifications réussies. Elle garde les tuiles de chaque ville dans leur propre cache, dont la clé est un hachage de la
-  configuration de la ville (`cities/montreal.toml`) et des sources qui font les tuiles. Pour les villes dont le cache
-  manque, elle installe osmium-tool et exécute `just prepare <id>`, une ville après l’autre. Elle garde aussi les lieux
-  du Québec et leurs découpes, `data/quebec`, dans leur propre cache, dont la clé est un hachage de ce qui les
-  détermine; si ce cache manque, elle exécute `just places quebec` avant les villes, pour que Montréal et le Québec
-  partagent un seul téléchargement. Elle exécute ensuite `scripts/deploy-build.sh` et transmet ce que ce script
+  vérifications réussies. Elle conserve les tuiles de chaque ville, ainsi que les lieux du Québec et leurs découpes (`data/quebec`),
+  comme artéfacts du flux de travail, et non dans le cache d’Actions, que les caches de Rust remplissent. Le nom d’un
+  artéfact contient un hachage de ce qui sert à produire les données : pour les tuiles, la configuration de la ville
+  (`cities/montreal.toml`) et les sources qui font les tuiles. `scripts/ci/city_data.py` restaure le plus récent
+  artéfact de ce nom téléversé par une exécution sur main. Pour les villes qui n’en ont pas, la tâche installe
+  osmium-tool et exécute `just prepare <id>`, une ville après l’autre; sans les lieux, elle exécute
+  `just places quebec` avant les villes, pour que Montréal et le Québec partagent un seul téléchargement. Elle relance
+  chacune de ces deux commandes quand elle échoue. Elle téléverse ensuite de nouveau toutes les données, qui
+  n’expirent donc pas tant que les déploiements se poursuivent : il faut 90 jours sans déploiement pour les perdre.
+  Elle exécute enfin `scripts/deploy-build.sh` et transmet ce que ce script
   prépare, `web/` avec les tuiles mais pas l’archive, et les lieux, à la tâche `deploy`. Celle-ci publie les tuiles de
   chaque ville dans une image de conteneur publique avec
   `scripts/deploy-tiles.sh`, puis téléverse le reste avec `scripts/deploy-upload.sh`. Seule son étape de téléversement
@@ -240,6 +244,45 @@ Le script de la page Rue, `web/app.js`, appelle `prepare_city`, puis `open_stree
 Quand la ville n’a pas cette rue, la page va à la `map.html` du projet. La rue est dessinée en SVG par les fonctions de
 rendu pures de `street/view/iso/`, et non par MapLibre.
 
+## Sans connexion
+
+Une présentation peut être préparée pour fonctionner sans réseau (mode présentation, dans le panneau de la carte et à
+l’étape du titre de la page de présentation). Le code Rust de `presentation/offline.rs` dresse la liste de ce qu’il faut
+conserver : `present.html`, `boot.js`, les fichiers versionnés de la page et les tuiles de routes de la zone. La page les
+conserve elle-même, dans Cache Storage (`shared/offline.rs`), une conservation à la fois entre les onglets, sous un
+verrou Web (Web Lock). Le service worker hors ligne, `web/sw.js`, ne fait que répondre à partir de ces caches. Il est
+servi sans version à la racine du site, pour que sa portée soit tout le site.
+
+```mermaid
+sequenceDiagram
+  participant vm as OfflineVm
+  participant offline as BrowserOffline
+  participant server as Serveur
+  participant cache as CacheStorage cityloom-#lt;build#gt;
+  vm->>server: GET l’index des tuiles de la zone
+  vm->>offline: keep (build, files)
+  offline->>server: GET present.html, toujours de cette version ?
+  offline->>server: GET les fichiers
+  offline->>cache: les fichiers, puis la trace du moment
+  offline->>server: GET les autres tuiles de routes des anciens caches
+  offline->>cache: supprime les anciens caches
+  offline-->>vm: conservé, ou la raison de l’échec
+  vm->>offline: status
+  offline->>cache: lit les caches complets
+  offline-->>vm: version, fichiers et moment de chaque copie
+```
+
+- Le service worker ne répond que pour `present.html`, `boot.js` et ce qui se trouve sous `v/`, `data/` et `glyphs/`.
+  Toute autre adresse, dont l’API du serveur, passe sans lui.
+- Ces requêtes passent d’abord par le réseau. Un cache ne répond que lorsque le réseau échoue ou que le serveur répond
+  par une erreur (5xx) : le site en ligne reste donc tel qu’il était. Les requêtes n’écrivent jamais dans un cache; seule
+  une conservation le fait.
+- Une conservation qui échoue laisse en place un cache complet plus ancien. Un ancien cache reste aussi lorsque des
+  tuiles de routes qu’il contenait pour un autre projet ne peuvent pas être téléchargées de nouveau.
+- Après une nouvelle publication, la version conservée fonctionne toujours sans réseau. En ligne, lorsque l’ancien cache
+  contenait les tuiles de cette présentation, la page dit qu’elle est périmée et conserve d’elle-même les fichiers de la
+  nouvelle version, une fois par chargement de page. Sans réseau, elle n’essaie pas. L’échec de cette conservation n’est pas affiché.
+
 ## Un projet créé dans une ville
 
 Le formulaire de création de la page d’accueil cherche parmi les villes préparées et la liste des lieux du serveur
@@ -361,19 +404,24 @@ sequenceDiagram
   server-->>api: 200, l’instantané tel qu’il a été envoyé
   vm->>vm: parse_and_validate
   vm->>copies: keep, une copie à part
-  vm->>map: map.html?project=copie&view=1
+  vm->>map: map.html?project=copie&view=1, ou present.html quand le lien demande la présentation
 ```
 
 - `web/share.js` appelle `mount_share` (`lib.rs`). Quand l’adresse ouvre un lien (`share::model::opens_a_link`), il
   déplace le travail d’avant les projets (`project::migrate::move_legacy_work`) et appelle `share::mount_open`. Sinon, il
   ouvre le projet de la page avec `project::context::open_page` et dessine ses liens de partage.
-- `ShareVm::create` réunit les documents `cityloom-edits`, `cityloom-restrictions` et `cityloom-presentation` du
-  projet en un seul document `cityloom-share` (`share::model::compose`), appelle `ShareApi::create` et garde le jeton dans `cityloom-shares` sur cet
-  appareil (`ShareStore::add`). Le lien est `<origin>/share.html#<token>` : le jeton voyage dans le fragment.
+- `ShareVm::create` lit les photos de la présentation dans le `PhotoStore`, réunit les documents `cityloom-edits`,
+  `cityloom-restrictions` et `cityloom-presentation` du projet, avec ces photos tant que le texte tient dans 1 Mio, en
+  un seul document `cityloom-share` (`share::model::compose`), appelle `ShareApi::create` et garde le jeton dans `cityloom-shares` sur cet
+  appareil (`ShareStore::add`), en notant si l’instantané contient une présentation. Le lien est
+  `<origin>/share.html#<token>` : le jeton voyage dans le fragment. Quand l’instantané contient une présentation, la
+  page offre aussi `<origin>/share.html?present=1#<token>` (`share::model::presentation_link`).
 - `ShareApi` est le port vers `/api/share` : `create`, `open` et `delete` sont `POST`, `GET` et `DELETE`, avec le jeton
   dans l’en-tête `Share-Token`. Le serveur conserve un partage 90 jours (`RETENTION_DAYS`). Il scelle le contenu sous
   une clé tirée du jeton (`Token::body_key`) et ne conserve jamais le jeton. `GET` n’exige aucune session.
-- `OpenVm::start` télécharge le partage, le vérifie en entier (`share::model::parse_and_validate`) et le conserve avec
-  `project::copies::keep`. La copie est inscrite dans `cityloom-shared-copies`, n’est jamais synchronisée et n’est pas
-  l’un des projets de la personne. La page va ensuite à `map.html?project=<copy>&view=1`. Une copie s’ouvre en lecture
+- `OpenVm::start` télécharge le partage, le vérifie en entier (`share::model::parse_and_validate`), met ses photos dans
+  le `PhotoStore` sous l’identifiant de la copie, puis le conserve avec `project::copies::keep_as`, en retirant les
+  photos des copies qui sont parties. La copie est inscrite dans `cityloom-shared-copies`, n’est jamais synchronisée et n’est pas
+  l’un des projets de la personne. La page va ensuite à `map.html?project=<copy>&view=1` ou, pour un lien
+  vers la présentation d’un partage qui en contient une, à `present.html?project=<copy>&view=1`. Une copie s’ouvre en lecture
   seule, quoi que dise son adresse.

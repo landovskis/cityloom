@@ -77,6 +77,15 @@ fn roads_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, s
     (ports, i18n)
 }
 
+/// `roads_ports_and_words` for the present page: the words are the presentation's, and the document says so.
+#[cfg(any(target_arch = "wasm32", test))]
+fn present_ports_and_words(root: shared::ports::Ports) -> (shared::ports::Ports, std::rc::Rc<shared::i18n::I18n>) {
+    let ports = project::context::peek(root.clone()).unwrap_or(root);
+    let locale = presentation::present::page_language(&ports);
+    ports.page.set_lang(locale.tag());
+    (ports, i18n_for(locale))
+}
+
 /// Gets the roads of the area of the page's project before the page opens its city (`project::loading::prepare_city`,
 /// which says what the promise resolves with).
 #[cfg(target_arch = "wasm32")]
@@ -338,6 +347,12 @@ fn panel_city(ports: &shared::ports::Ports) -> city::store::CityStore {
     city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage))
 }
 
+/// Whether the page's project is a copy of a shared design, which the presentation panel words a missing photo by.
+fn copy_check(ports: &shared::ports::Ports) -> presentation::vm::Copied {
+    let storage = ports.storage.clone();
+    std::rc::Rc::new(move || storage.project().is_some_and(|id| project::copies::is_copy(&*storage, &id)))
+}
+
 /// The presentation panel as the map reaches it.
 struct PanelOnMap(std::rc::Rc<presentation::vm::PanelVm>);
 
@@ -363,7 +378,8 @@ impl MapPage {
     pub fn bind_presentation(&self) {
         let (ports, i18n) = self.parts();
         let store = panel_city(&ports);
-        self.set_presentation(std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store))));
+        let copied = copy_check(&ports);
+        self.set_presentation(std::rc::Rc::new(PanelOnMap(presentation::mount_panel(ports, i18n, store, copied))));
     }
 }
 
@@ -494,6 +510,51 @@ fn compared_place(path: &str, name: &str) -> Option<u32> {
     shared::compare::params(path).find(|(key, _)| *key == name).and_then(|(_, value)| value.parse::<u32>().ok()).filter(|&n| n != 0)
 }
 
+/// The present page as its script sees it: the presentation of the project it is opened in, full screen at 16:9. It
+/// mounts no shell: the page has no top bar.
+#[wasm_bindgen]
+pub struct PresentPage(std::rc::Rc<presentation::present::PresentVm>);
+
+#[wasm_bindgen]
+impl PresentPage {
+    /// The maps of a street step, Before and After, which the script makes once the page is drawn.
+    pub fn mount_canvases(&self, before: shared::platform::MapCanvas, after: shared::platform::MapCanvas) {
+        presentation::mount_canvases(&self.0, before, after);
+    }
+}
+
+/// `prepare_city` for the present page, which waits in the presentation's language, not the browser's: someone who
+/// opens a share link has no roads kept, and sees this first.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen]
+pub fn prepare_present() -> js_sys::Promise {
+    let (ports, i18n) = present_ports_and_words(shared::platform::browser_ports());
+    project::loading::prepare_city(ports, i18n)
+}
+
+/// Draws the present page of the page's project (`project::context::open_page`), in the presentation's language, over
+/// the city as kept now (`web/present.js` calls `prepare_present` first). Nothing where the project is not here: the page
+/// has then gone to the list.
+#[wasm_bindgen]
+pub fn mount_present() -> Option<PresentPage> {
+    // Components create effects as they are built, before any is mounted.
+    let _ = any_spawner::Executor::init_wasm_bindgen();
+    let ports = project::context::open_page(shared::platform::browser_ports())?;
+    let locale = presentation::present::page_language(&ports);
+    ports.page.set_lang(locale.tag());
+    let store = city::store::CityStore::current(ports.storage.clone(), project::context::area_of(&*ports.storage));
+    let region = store.region();
+    let city = store.open();
+    // without the area's roads there is no place in the city, so nothing is ever projected
+    let projection =
+        city::projection::for_store(&store, city.view(region).origin_m).unwrap_or_else(|| city::projection::Projection::new(store.area().bounds(), [0.0, 0.0]));
+    let back = shared::project_id::link_for("map.html", &*ports.storage);
+    let surroundings = presentation::present::Surroundings { back, area: store.area().clone(), plan: std::rc::Rc::new(map::vm::plan::MapPlan) };
+    let vm = presentation::present::PresentVm::new(ports, i18n_for(locale), city, region, projection, store.context(), surroundings);
+    presentation::mount_present(vm.clone());
+    Some(PresentPage(vm))
+}
+
 /// The share page as its script sees it (#221): the links of the project it is opened in, or a link being opened.
 #[wasm_bindgen]
 pub struct SharePage {
@@ -599,6 +660,7 @@ fn record_sources() -> sync::source::Sources {
         milestone: Box::new(timeline::records::MilestoneRecords),
         presentation: Box::new(presentation::records::PresentationRecords),
         standards: Box::new(standards::records::StandardsRecords),
+        photos: Box::new(presentation::records::PresentationPhotos),
         projects: Box::new(project::records::ProjectRecords),
     }
 }
@@ -759,6 +821,19 @@ mod tests {
     }
 
     #[test]
+    fn the_present_page_waits_for_its_roads_in_the_presentation_s_language_not_the_browser_s() {
+        use shared::ports::Storage;
+        let t = testville_in_p1("/present.html?project=p1");
+        let own = shared::scoped::in_project(t.ports.clone(), "p1").storage;
+        t.storage.remember(shared::i18n::LANG_KEY, Locale::En.tag());
+        assert!(own.remember(presentation::store::PRESENTATION_KEY, r#"{"version":1,"title":"T","language":"fr-CA"}"#));
+        let (ports, i18n) = present_ports_and_words(t.ports.clone());
+        assert_eq!(ports.storage.project().as_deref(), Some("p1"), "the project's area is the one got");
+        assert_eq!(i18n.locale_now(), Locale::FrCa);
+        assert_eq!(*t.page.lang.borrow(), "fr-CA");
+    }
+
+    #[test]
     fn a_street_sheet_opened_in_a_project_has_the_store_of_the_project_s_area() {
         sync::hub::reset();
         let t = testville_in_p1("/street.html?street=1&project=p1");
@@ -857,16 +932,24 @@ mod tests {
         (t, copy)
     }
 
+    /// What the shell's projects answer to a fork; the tests' photo store answers at once.
+    fn fork_through(shell: &shell::ShellPorts, t: &shared::ports::TestPorts, copy: &str) -> Result<shell::ports::Forked, shell::ports::Unforked> {
+        let answer = std::rc::Rc::new(std::cell::RefCell::new(None));
+        let told = answer.clone();
+        shell.project.fork(&t.ports.photos, copy, Box::new(move |forked| *told.borrow_mut() = Some(forked)));
+        answer.take().expect("answered at once")
+    }
+
     /// The copy is read-only, is known for a copy, and is forked into a project listed among the person's own.
     fn assert_real_projects(shell: &shell::ShellPorts, t: &shared::ports::TestPorts, copy: &str) {
         assert!(shell.project.read_only(Some(copy), ""));
         assert!(!shell.project.read_only(Some("p1"), ""));
         assert!(shell.project.read_only(Some("p1"), "view=1"));
         assert!(shell.project.is_copy(copy) && !shell.project.is_copy("p1"));
-        let forked = shell.project.fork(copy).expect("forked");
+        let forked = fork_through(shell, t, copy).expect("forked");
         let listed = project::ProjectStore::new(t.ports.storage.clone()).list();
         assert!(listed.iter().any(|p| p.id == forked.id && p.name == forked.name), "{listed:?}");
-        assert_eq!(shell.project.fork("p1"), Err(shell::ports::Unforked::Gone));
+        assert_eq!(fork_through(shell, t, "p1"), Err(shell::ports::Unforked::Gone));
     }
 
     #[test]
@@ -910,7 +993,7 @@ mod tests {
         let vm = sheet.view_model();
         assert!(vm.apply(|e| e.set_speed(Some(30))));
         sheet.flush();
-        sheet.shell_ports().export.export();
+        sheet.shell_ports().export.clone().export();
         assert_holds_p1_s_work(&t, &t.files.take_saved());
         sync::hub::reset();
     }
@@ -976,10 +1059,10 @@ mod tests {
         let copy = project::copies::keep(&t.ports.storage, "tok", "Shared", "area=45.5,-73.5&name=A", &[("cityloom-restrictions", "{}")]).unwrap();
         let shell = shell_ports_over(&t.ports, i18n_for(Locale::En));
         t.storage.refuse("cityloom-restrictions@p1");
-        assert_eq!(shell.project.fork(&copy), Err(Unforked::NotKept));
+        assert_eq!(fork_through(&shell, &t, &copy), Err(Unforked::NotKept));
         t.storage.refuse_nothing();
         t.storage.remember(project::store::PROJECTS_KEY, "{\"version\":99,\"projects\":[]}");
-        assert_eq!(shell.project.fork(&copy), Err(Unforked::Newer));
+        assert_eq!(fork_through(&shell, &t, &copy), Err(Unforked::Newer));
     }
 
     /// Each kind's source is the slice that keeps it: what it writes lands in that slice's document.
@@ -1016,6 +1099,25 @@ mod tests {
         assert!(sources.projects.write(&t.ports.storage, "p1", &project));
         assert_eq!(t.storage.keys(), [project::store::PROJECTS_KEY]);
         assert_eq!(sources.projects.synced(&t.ports.storage), ["p1"]);
+
+        // a photo: the presentation says what one is and whether it is wanted, the projects whose they are
+        let photo = sources.photos.photo("p-1", &json!({"alt": "A crossing", "mime": "image/jpeg", "data": "AQID"})).expect("a photo");
+        assert_eq!((photo.id.as_str(), photo.alt.as_str(), photo.mime.as_str(), &photo.bytes[..]), ("p-1", "A crossing", "image/jpeg", &[1, 2, 3][..]));
+        assert!(sources.photos.photo("p-1", &json!({"data": "AQID"})).is_none());
+        let t = shared::ports::test_ports_full();
+        assert!(!sources.photos.named(&t.ports.storage, "p-1"), "no presentation names it");
+        assert!(sources.presentation.write(&t.ports.storage, "current", &json!({"version": 1, "steps": [{"place": "w1", "photos": ["p-1"]}]})));
+        assert!(sources.photos.named(&t.ports.storage, "p-1") && !sources.photos.named(&t.ports.storage, "p-2"));
+        assert!(t.storage.remember("cityloom-presentation", r#"{"version":99}"#));
+        assert!(sources.photos.named(&t.ports.storage, "p-2"), "one that cannot be read may name any");
+        for key in ["p1:p-1", "p10:p-1"] {
+            t.ports.photos.put(key, photo.clone(), Box::new(|_| {}));
+        }
+        sources.projects.forget_photos(&t.ports.photos, "p1");
+        let left = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let answer = left.clone();
+        t.ports.photos.keys("", Box::new(move |keys| *answer.borrow_mut() = keys));
+        assert_eq!(left.take(), ["p10:p-1"]);
     }
 
     #[test]

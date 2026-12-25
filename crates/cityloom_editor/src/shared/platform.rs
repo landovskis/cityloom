@@ -6,10 +6,13 @@ use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::*;
 
 // `account_error` is imported inside `api` below, where only the wasm32 build uses it: a host build would warn about an unused import, and CI builds with `-D warnings`.
+use crate::shared::offline::BrowserOffline;
+#[cfg(target_arch = "wasm32")]
+use crate::shared::photo_plan;
 use crate::shared::ports::{
     Account, AccountError, Announcer, Answer, ArchiveFiles, AreaAnswer, AreaApi, AreaFailure, Downloads, Fetched, Fetcher, Me, Navigator, Page, PdfWriter,
-    Picked, Ports, ProviderInfo, Scheduler, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage, WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed,
-    WorkPut, WorkSync,
+    Photo, PhotoError, PhotoPicker, PhotoStore, Picked, Ports, ProviderInfo, Scheduler, Screen, ShareAnswer, ShareApi, ShareFailure, ShareMade, Storage,
+    WorkAnswer, WorkAsk, WorkError, WorkPage, WorkPushed, WorkPut, WorkSync,
 };
 use crate::shared::{live, store};
 
@@ -18,6 +21,38 @@ struct BrowserAnnouncer;
 impl Announcer for BrowserAnnouncer {
     fn say(&self, text: &str) {
         live::say(text);
+    }
+}
+
+struct BrowserScreen;
+
+impl Screen for BrowserScreen {
+    fn enter_fullscreen(&self) {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(root) = leptos::prelude::document().document_element() {
+            // `Element::request_fullscreen` drops the promise the browser answers with, so a refusal would be an
+            // unhandled rejection; the method is called as it is to take that promise.
+            let asked = js_sys::Reflect::get(&root, &"requestFullscreen".into())
+                .ok()
+                .and_then(|f| f.dyn_into::<js_sys::Function>().ok())
+                .and_then(|f| f.call0(&root).ok())
+                .and_then(|answer| answer.dyn_into::<js_sys::Promise>().ok());
+            if let Some(asked) = asked {
+                wasm_bindgen_futures::spawn_local(async move {
+                    let _ = wasm_bindgen_futures::JsFuture::from(asked).await;
+                });
+            }
+        }
+    }
+
+    fn exit_fullscreen(&self) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let document = leptos::prelude::document();
+            if document.fullscreen_element().is_some() {
+                document.exit_fullscreen();
+            }
+        }
     }
 }
 
@@ -169,6 +204,29 @@ async fn write_pdf(json: &str) -> Result<Vec<u8>, String> {
     Ok(js_sys::Uint8Array::new(&bytes).to_vec())
 }
 
+/// An address for `bytes`, which an `img` can show; none where there is no browser to make one. The caller revokes it
+/// (`revoke_object_url`) once nothing shows it, or the bytes are held until the page is left.
+#[cfg(target_arch = "wasm32")]
+pub fn object_url(bytes: &[u8], mime: &str) -> Option<String> {
+    let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(bytes));
+    let options = web_sys::BlobPropertyBag::new();
+    options.set_type(mime);
+    let blob = web_sys::Blob::new_with_u8_array_sequence_and_options(&parts, &options).ok()?;
+    web_sys::Url::create_object_url_with_blob(&blob).ok()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+pub fn object_url(_bytes: &[u8], _mime: &str) -> Option<String> {
+    None
+}
+
+pub fn revoke_object_url(url: &str) {
+    #[cfg(target_arch = "wasm32")]
+    let _ = web_sys::Url::revoke_object_url(url);
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = url;
+}
+
 /// Saves a file through a temporary link the browser is made to follow.
 struct BrowserDownloads;
 
@@ -219,6 +277,21 @@ impl Downloads for BrowserDownloads {
 struct BrowserNavigator;
 
 impl Navigator for BrowserNavigator {
+    fn leave(&self, href: &str) -> bool {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let window = leptos::prelude::window();
+            if !window.navigator().on_line() {
+                let referrer = window.document().map(|d| d.referrer()).unwrap_or_default();
+                let origin = window.location().origin().unwrap_or_default();
+                // a tab of its own has the referrer and nothing behind it, and going back then does nothing
+                return crate::shared::ports::came_from_a_page(&referrer, &origin)
+                    && window.history().is_ok_and(|h| h.length().is_ok_and(|entries| entries > 1) && h.back().is_ok());
+            }
+        }
+        self.go(href);
+        true
+    }
     fn go(&self, href: &str) {
         #[cfg(target_arch = "wasm32")]
         {
@@ -540,6 +613,16 @@ impl AreaApi for BrowserAreas {
 struct BrowserPage;
 
 impl Page for BrowserPage {
+    fn build(&self) -> String {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let meta = leptos::prelude::document().query_selector("meta[name=cityloom-build]").ok().flatten();
+            meta.and_then(|meta| meta.get_attribute("content")).unwrap_or_default()
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        String::new()
+    }
+
     fn path(&self) -> String {
         #[cfg(target_arch = "wasm32")]
         {
@@ -614,6 +697,266 @@ impl Page for BrowserPage {
         }
         #[cfg(not(target_arch = "wasm32"))]
         String::new()
+    }
+}
+
+/// Photos in IndexedDB: database `cityloom`, version 1, object store `photos`, each value `{id, alt, mime, bytes}` under
+/// its key. Each call opens the database, does its work in one transaction and closes it.
+struct BrowserPhotos;
+
+#[cfg(target_arch = "wasm32")]
+mod photo_db {
+    use wasm_bindgen::{JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+    use web_sys::{IdbDatabase, IdbObjectStore, IdbRequest, IdbTransactionMode};
+
+    use crate::shared::photo_plan::write_error;
+    use crate::shared::ports::{Photo, PhotoError};
+
+    const DATABASE: &str = "cityloom";
+    const STORE: &str = "photos";
+
+    fn unavailable<E>(_: E) -> PhotoError {
+        PhotoError::Unavailable
+    }
+
+    fn thrown(error: JsValue) -> PhotoError {
+        write_error(error.dyn_into::<web_sys::DomException>().ok().map(|e| e.name()).as_deref())
+    }
+
+    async fn open() -> Result<IdbDatabase, PhotoError> {
+        // A private window may have no `indexedDB`, throw on reaching it, or refuse to open the database.
+        let factory = web_sys::window().ok_or(PhotoError::Unavailable)?.indexed_db().map_err(unavailable)?.ok_or(PhotoError::Unavailable)?;
+        let request = factory.open_with_u32(DATABASE, 1).map_err(unavailable)?;
+        let upgrading = request.clone();
+        // Runs only where the database is new (version 1 is the only one), so it is held here and freed with the call: a
+        // closure given away to be called once would stay for good on every other open.
+        let upgrade = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
+            if let Some(database) = upgrading.result().ok().and_then(|r| r.dyn_into::<IdbDatabase>().ok()) {
+                let _ = database.create_object_store(STORE);
+            }
+        });
+        request.set_onupgradeneeded(Some(upgrade.as_ref().unchecked_ref()));
+        let opened = js_sys::Promise::new(&mut |resolve, reject| {
+            request.set_onsuccess(Some(&resolve));
+            request.set_onerror(Some(&reject));
+        });
+        let opened = JsFuture::from(opened).await;
+        request.set_onupgradeneeded(None);
+        opened.map_err(unavailable)?;
+        request.result().map_err(unavailable)?.dyn_into().map_err(unavailable)
+    }
+
+    /// Runs what `ask` asks of the store in one transaction, and gives back its requests once the transaction is kept.
+    /// `ask` must make every request before it returns: a transaction ends once the page waits on anything else.
+    async fn transact<T>(mode: IdbTransactionMode, ask: impl FnOnce(&IdbObjectStore) -> Result<T, JsValue>) -> Result<T, PhotoError> {
+        let database = open().await?;
+        let outcome = async {
+            let transaction = database.transaction_with_str_and_mode(STORE, mode).map_err(thrown)?;
+            // A failed request aborts its transaction, as does a quota that runs out as it is committed.
+            let ended = js_sys::Promise::new(&mut |resolve, reject| {
+                transaction.set_oncomplete(Some(&resolve));
+                transaction.set_onabort(Some(&reject));
+            });
+            let asked = ask(&transaction.object_store(STORE).map_err(thrown)?).map_err(thrown)?;
+            JsFuture::from(ended).await.map_err(|_| write_error(transaction.error().map(|e| e.name()).as_deref()))?;
+            Ok(asked)
+        }
+        .await;
+        database.close();
+        outcome
+    }
+
+    fn read(request: &IdbRequest) -> Option<Photo> {
+        let value = request.result().ok().filter(|v| v.is_object())?;
+        let field = |name: &str| js_sys::Reflect::get(&value, &name.into()).ok();
+        let bytes = field("bytes")?.dyn_into::<js_sys::Uint8Array>().ok()?.to_vec();
+        Some(Photo { id: field("id")?.as_string()?, alt: field("alt")?.as_string()?, mime: field("mime")?.as_string()?, bytes })
+    }
+
+    pub async fn put(key: String, photo: Photo) -> Result<(), PhotoError> {
+        let value = js_sys::Object::new();
+        for (name, field) in [
+            ("id", JsValue::from_str(&photo.id)),
+            ("alt", JsValue::from_str(&photo.alt)),
+            ("mime", JsValue::from_str(&photo.mime)),
+            ("bytes", js_sys::Uint8Array::from(&photo.bytes[..]).into()),
+        ] {
+            js_sys::Reflect::set(&value, &name.into(), &field).map_err(unavailable)?;
+        }
+        transact(IdbTransactionMode::Readwrite, |store| store.put_with_key(&value, &key.as_str().into())).await.map(drop)
+    }
+
+    pub async fn get_many(keys: Vec<String>) -> Vec<(String, Photo)> {
+        let asked = transact(IdbTransactionMode::Readonly, |store| {
+            keys.into_iter().map(|key| store.get(&key.as_str().into()).map(|request| (key, request))).collect::<Result<Vec<_>, _>>()
+        })
+        .await;
+        asked.map(|asked| asked.into_iter().filter_map(|(key, request)| read(&request).map(|photo| (key, photo))).collect()).unwrap_or_default()
+    }
+
+    pub async fn remove(key: String) -> bool {
+        transact(IdbTransactionMode::Readwrite, |store| store.delete(&key.as_str().into())).await.is_ok()
+    }
+
+    pub async fn keys(prefix: String) -> Vec<String> {
+        let Ok(request) = transact(IdbTransactionMode::Readonly, |store| store.get_all_keys()).await else { return Vec::new() };
+        let Ok(all) = request.result() else { return Vec::new() };
+        js_sys::Array::from(&all).iter().filter_map(|key| key.as_string()).filter(|key| key.starts_with(&prefix)).collect()
+    }
+}
+
+impl PhotoStore for BrowserPhotos {
+    fn put(&self, key: &str, photo: Photo, done: Box<dyn FnOnce(Result<(), PhotoError>)>) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let key = key.to_string();
+            wasm_bindgen_futures::spawn_local(async move { done(photo_db::put(key, photo).await) });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = (key, photo);
+            done(Err(PhotoError::Unavailable));
+        }
+    }
+
+    fn get(&self, key: &str, done: Box<dyn FnOnce(Option<Photo>)>) {
+        self.get_many(vec![key.to_string()], Box::new(move |found| done(found.into_iter().next().map(|(_, photo)| photo))));
+    }
+
+    fn get_many(&self, keys: Vec<String>, done: Box<dyn FnOnce(Vec<(String, Photo)>)>) {
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(async move { done(photo_db::get_many(keys).await) });
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = keys;
+            done(Vec::new());
+        }
+    }
+
+    fn remove(&self, key: &str, done: Box<dyn FnOnce(bool)>) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let key = key.to_string();
+            wasm_bindgen_futures::spawn_local(async move { done(photo_db::remove(key).await) });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = key;
+            done(false);
+        }
+    }
+
+    fn keys(&self, prefix: &str, done: Box<dyn FnOnce(Vec<String>)>) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let prefix = prefix.to_string();
+            wasm_bindgen_futures::spawn_local(async move { done(photo_db::keys(prefix).await) });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let _ = prefix;
+            done(Vec::new());
+        }
+    }
+}
+
+/// A file chooser for a picture, on an input that is never put in the page; the picture is drawn to a canvas and encoded
+/// as a JPEG, as `shared::photo_plan` says.
+struct BrowserPicker;
+
+#[cfg(target_arch = "wasm32")]
+async fn encode_photo(file: web_sys::File) -> Result<Vec<u8>, PhotoError> {
+    use wasm_bindgen::JsCast;
+    use wasm_bindgen_futures::JsFuture;
+    let window = web_sys::window().ok_or(PhotoError::Unavailable)?;
+    // The browser reads the picture, turned as its EXIF says; what it cannot read is not a picture here.
+    let bitmap: web_sys::ImageBitmap = JsFuture::from(window.create_image_bitmap_with_blob(&file).map_err(|_| PhotoError::NotAnImage)?)
+        .await
+        .map_err(|_| PhotoError::NotAnImage)?
+        .dyn_into()
+        .map_err(|_| PhotoError::NotAnImage)?;
+    let (w, h) = (bitmap.width(), bitmap.height());
+    let encoded = photo_plan::first_fit(|attempt| {
+        let (width, height) = photo_plan::scaled(w, h, attempt.long_side);
+        let bitmap = &bitmap;
+        async move { jpeg(bitmap, width, height, attempt.quality).await.map_err(|_| PhotoError::Unavailable) }
+    })
+    .await;
+    bitmap.close();
+    encoded
+}
+
+/// `bitmap` drawn at `width` × `height` on white (a JPEG has no transparency) and encoded at `quality`.
+#[cfg(target_arch = "wasm32")]
+async fn jpeg(bitmap: &web_sys::ImageBitmap, width: u32, height: u32, quality: f64) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use wasm_bindgen::{JsCast, JsValue};
+    let document = web_sys::window().and_then(|w| w.document()).ok_or(JsValue::NULL)?;
+    let canvas: web_sys::HtmlCanvasElement = document.create_element("canvas")?.dyn_into()?;
+    canvas.set_width(width);
+    canvas.set_height(height);
+    let encoded = encode_canvas(&canvas, bitmap, quality).await;
+    // Gives the pixels back now rather than when the canvas is collected: iOS Safari has little room for canvases.
+    canvas.set_width(0);
+    canvas.set_height(0);
+    encoded
+}
+
+/// `bitmap` drawn over the whole of `canvas` and encoded at `quality`.
+#[cfg(target_arch = "wasm32")]
+async fn encode_canvas(canvas: &web_sys::HtmlCanvasElement, bitmap: &web_sys::ImageBitmap, quality: f64) -> Result<Vec<u8>, wasm_bindgen::JsValue> {
+    use wasm_bindgen::{JsCast, JsValue};
+    use wasm_bindgen_futures::JsFuture;
+    let (width, height) = (f64::from(canvas.width()), f64::from(canvas.height()));
+    let context: web_sys::CanvasRenderingContext2d = canvas.get_context("2d")?.ok_or(JsValue::NULL)?.dyn_into()?;
+    context.set_fill_style_str("#fff");
+    context.fill_rect(0.0, 0.0, width, height);
+    // The picture is mostly made much smaller: the best smoothing the browser has. web-sys does not type the quality.
+    context.set_image_smoothing_enabled(true);
+    js_sys::Reflect::set(context.as_ref(), &"imageSmoothingQuality".into(), &"high".into())?;
+    context.draw_image_with_image_bitmap_and_dw_and_dh(bitmap, 0.0, 0.0, width, height)?;
+    let mut asked = Ok(());
+    let encoded = js_sys::Promise::new(&mut |resolve, _| {
+        asked = canvas.to_blob_with_type_and_encoder_options(&resolve, "image/jpeg", &quality.into());
+    });
+    asked?;
+    // A canvas the browser cannot encode gives null.
+    let blob: web_sys::Blob = JsFuture::from(encoded).await?.dyn_into()?;
+    Ok(js_sys::Uint8Array::new(&JsFuture::from(blob.array_buffer()).await?).to_vec())
+}
+
+impl PhotoPicker for BrowserPicker {
+    fn pick(&self, done: Box<dyn FnOnce(Result<Vec<u8>, PhotoError>)>) {
+        #[cfg(target_arch = "wasm32")]
+        {
+            use wasm_bindgen::JsCast;
+            let Some(input) = leptos::prelude::document().create_element("input").ok().and_then(|e| e.dyn_into::<web_sys::HtmlInputElement>().ok()) else {
+                return done(Err(PhotoError::Unavailable));
+            };
+            input.set_type("file");
+            input.set_accept("image/*");
+            // A choice is a `change`, a closed chooser a `cancel`: one promise takes whichever comes first, so `done` is
+            // called once, and no closure of ours waits for the event that never comes.
+            let mut listening = Ok(());
+            let answered = js_sys::Promise::new(&mut |resolve, _| {
+                listening = ["change", "cancel"].into_iter().try_for_each(|event| input.add_event_listener_with_callback(event, &resolve));
+            });
+            if listening.is_err() {
+                return done(Err(PhotoError::Unavailable));
+            }
+            // Before anything is waited on, while the person's press still allows a chooser.
+            input.click();
+            wasm_bindgen_futures::spawn_local(async move {
+                let _ = wasm_bindgen_futures::JsFuture::from(answered).await;
+                // A `cancel`, or a `change` that leaves no file, is a choice not made.
+                match input.files().and_then(|f| f.get(0)) {
+                    Some(file) => done(encode_photo(file).await),
+                    None => done(Err(PhotoError::Cancelled)),
+                }
+            });
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        done(Err(PhotoError::Unavailable));
     }
 }
 
@@ -744,6 +1087,7 @@ impl crate::shared::ports::Mapper for BrowserMapper {
 pub fn browser_ports() -> Ports {
     Ports {
         navigator: Rc::new(BrowserNavigator),
+        screen: Rc::new(BrowserScreen),
         pdf: Rc::new(BrowserPdfWriter),
         downloads: Rc::new(BrowserDownloads),
         fetcher: Rc::new(BrowserFetcher),
@@ -756,6 +1100,9 @@ pub fn browser_ports() -> Ports {
         work: Rc::new(BrowserWork),
         files: Rc::new(BrowserFiles),
         share: Rc::new(BrowserShare),
+        photos: Rc::new(BrowserPhotos),
+        photo_picker: Rc::new(BrowserPicker),
+        offline: Rc::new(BrowserOffline::default()),
         areas: Rc::new(BrowserAreas),
     }
 }
@@ -812,6 +1159,28 @@ mod tests {
         assert!(ports.storage.now_ms() > 1_700_000_000_000);
         let (a, b) = (ports.storage.random_hex().unwrap(), ports.storage.random_hex().unwrap());
         assert_eq!((a.len(), a == b), (32, false));
+    }
+
+    #[test]
+    fn natively_the_browser_photos_say_unavailable_once() {
+        let ports = browser_ports();
+        let got = Rc::new(RefCell::new(Vec::new()));
+        let g = got.clone();
+        ports.photo_picker.pick(Box::new(move |r| g.borrow_mut().push(r.map(|_| ()))));
+        let g = got.clone();
+        let photo = Photo { id: "p-1".into(), alt: String::new(), mime: "image/jpeg".into(), bytes: Vec::new() };
+        ports.photos.put("first:p-1", photo, Box::new(move |r| g.borrow_mut().push(r)));
+        assert_eq!(*got.borrow(), [Err(PhotoError::Unavailable), Err(PhotoError::Unavailable)]);
+        let got = Rc::new(RefCell::new(Vec::new()));
+        let g = got.clone();
+        ports.photos.get("first:p-1", Box::new(move |r| g.borrow_mut().push(r.is_some())));
+        let g = got.clone();
+        ports.photos.get_many(vec!["first:p-1".into()], Box::new(move |r| g.borrow_mut().push(!r.is_empty())));
+        let g = got.clone();
+        ports.photos.remove("first:p-1", Box::new(move |r| g.borrow_mut().push(r)));
+        let g = got.clone();
+        ports.photos.keys("first:", Box::new(move |r| g.borrow_mut().push(!r.is_empty())));
+        assert_eq!(*got.borrow(), [false; 4]);
     }
 
     #[test]

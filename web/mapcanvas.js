@@ -33,7 +33,8 @@ function styleFor(theme) {
 }
 
 // Always an adapter: a map that cannot start (no WebGL) says `failed`, and the module shows why, rather than the page never mounting.
-export async function createMapCanvas(container) {
+// `interactive` false is a canvas of the present page: it takes no input and its fits are at once.
+export async function createMapCanvas(container, { interactive = true } = {}) {
   // What is said before the module listens waits for it.
   let listener = null;
   const queue = [];
@@ -52,6 +53,7 @@ export async function createMapCanvas(container) {
   try {
     map = new MapLibreMap({
       container,
+      interactive,
       style: styleFor(theme),
       center: [0, 0],
       zoom: 1,
@@ -94,7 +96,8 @@ export async function createMapCanvas(container) {
   map.touchZoomRotate.disableRotation();
   map.addControl(
     new AttributionControl({
-      compact: true,
+      // with nothing to press it open, the credit stays written out
+      compact: interactive,
       customAttribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     }),
   );
@@ -445,7 +448,7 @@ export async function createMapCanvas(container) {
           [west, south],
           [east, north],
         ],
-        { padding: { top, right, bottom, left }, duration: ms(300) },
+        { padding: { top, right, bottom, left }, duration: interactive ? ms(300) : 0 },
       );
     },
     setInsets(next) {

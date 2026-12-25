@@ -132,7 +132,7 @@ pub fn piece_sources(road: &Road, lanes: &[Lane], ways: &[SourceWay]) -> Vec<Pie
 }
 
 /// The OSM keys that decide a kind of lane and give its width. `{side}` stands for the way's own side, `left` or `right`.
-/// A key is listed only where osm2streets or the importer reads it; the comment above each table says where.
+/// A key is listed only where the importer reads it; the comment above each table says where.
 struct Keys {
     /// What decides whether the lane is there and what it is, in the order they are shown.
     kind: &'static [&'static str],
@@ -186,8 +186,8 @@ const PARKING: Keys = Keys {
 
 // Sidewalks: `parse_sidewalk_lanes` (muv-osm `highway/side_lanes.rs`) reads `sidewalk` (as a whole), `sidewalk:both`
 // and `sidewalk:<side>`, with `segregated` and `width` as for bike lanes; the importer rewrites `separate`
-// (`explicit_sidewalks`). Where none is tagged osm2streets infers a sidewalk (`infer_sidewalk_tags`, switched on by
-// the importer's `MapConfig`) from `highway`, `foot`, `junction`, `oneway` and `dual_carriageway`.
+// (`explicit_sidewalks`). Where none is tagged the importer infers a sidewalk (`has_likely_sidewalk`,
+// `importer/lanes/beside.rs`) from `highway`, `foot`, `junction`, `oneway` and `dual_carriageway`.
 const SIDEWALK: Keys = Keys {
     kind: &["sidewalk", "sidewalk:both", "sidewalk:{side}", "sidewalk:both:segregated", "sidewalk:{side}:segregated"],
     width: &["sidewalk:{side}:width", "sidewalk:both:width", "sidewalk:width"],
@@ -323,8 +323,8 @@ pub fn deciding(source: &PieceSource, way: &ReadWay, tags: &BTreeMap<String, Str
 }
 
 /// The values of `separation` that say something physical stands between a bike lane and the traffic. The editor draws
-/// each as a curb with posts, the one thing it has for them, where the lane is right beside the road. Known limit: the wiki's `bump`, `vertical_panel`,
-/// `greenery`, `hedge` and `tree_row` are not read (on no street of Montréal, Toronto or Vancouver in 2026-12).
+/// each as a curb with posts, the one thing it has for them, where only buffers, or nothing, lie between the lane and
+/// the road. Known limit: the wiki's `bump`, `vertical_panel`, `greenery`, `hedge` and `tree_row` are not read (on no street of Montréal, Toronto or Vancouver in 2026-12).
 const PHYSICAL: [&str; 6] = ["flex_post", "bollard", "kerb", "curb", "jersey_barrier", "planter"];
 
 /// Whether a bike lane's way says that something physical separates its side from the traffic: the first of

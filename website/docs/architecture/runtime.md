@@ -14,7 +14,7 @@ on the [overview](./index.md). The paths of the editor's files are relative to `
 The street network is prepared ahead of time by `citymodel_builder`, never in the browser, one city at a time. A city
 is a configuration file, `cities/<id>.toml`, that gives its OpenStreetMap extract's address, its grid of tiles and their
 margin. `just prepare montreal` runs every step for Montréal: it downloads the city's extract, Geofabrik's Quebec
-extract, into `data/` unless it is already there, keeps the roads with osmium-tool, imports them once with osm2streets,
+extract, into `data/` unless it is already there, keeps the roads with osmium-tool, imports them once,
 cuts the network along the city's grid into tiles, and packs the tiles into the city's area archive.
 
 ```mermaid
@@ -43,8 +43,7 @@ flowchart LR
 - osmium-tool is a program of its own, not part of the repository. It keeps the roads of the metropolitan area (the
   steps `area`, `highways`, `tracks` and `merge`), in `data/metro-work/<id>`, so cities do not overwrite each other's
   files.
-- The importer, `citymodel_builder::importer` (feature `import`), runs osm2streets over the whole area's filtered roads
-  in one import.
+- The importer, `citymodel_builder::importer` (feature `import`), reads the whole area's filtered roads in one import.
 - The network is cut along the city's grid, each tile its core widened by the city's margin (Montréal's: 51 by 34
   tiles, a margin of 0.5 km), written as `<x>_<y>.json`. `index.json` lists them with their checksums.
   Montréal's are in `web/data/metro`, another city's in `web/data/metro-<id>`, the folder its config names (`tiles`).
@@ -59,11 +58,14 @@ Who uses what the steps make:
 
 - The editor reads the tiles from `/data/metro/`, or `/data/metro-<id>/` for another city than Montréal (see [A page opening](#a-page-opening)).
 - The `deploy-build` job of `.github/workflows/postsubmit.yml` runs on a push to main once every check passed. It keeps
-  each city's tiles in a cache of their own, whose key hashes the city's config (`cities/montreal.toml`) and the sources
-  that make the tiles. For the cities whose cache misses, it installs osmium-tool and runs `just prepare <id>`, one city
-  after another. It keeps Quebec's places and cuts, `data/quebec`, in a cache of their own too, whose key hashes what
-  decides them; on a miss it runs `just places quebec` before the cities, so that Montréal and Quebec share one
-  download. It then runs `scripts/deploy-build.sh` and passes what that stages,
+  each city's tiles, and Quebec's places and cuts (`data/quebec`), as workflow artifacts, not in the Actions cache, which
+  the Rust caches fill. An artifact's name hashes what the data is made from: for tiles, the city's config
+  (`cities/montreal.toml`) and the sources that make the tiles. `scripts/ci/city_data.py` restores the newest artifact of
+  that name that a run on main uploaded. For the cities that have none, the job installs osmium-tool and runs
+  `just prepare <id>`, one city after another; without the places, it runs `just places quebec` before the cities, so
+  that Montréal and Quebec share one download. It tries each of the two again when it fails. It then uploads all of the
+  data again, so none expires while deploys go on: it takes
+  90 days without a deploy to lose it. It then runs `scripts/deploy-build.sh` and passes what that stages,
   `web/` with the tiles in it and not the archive, and the places, to the `deploy` job. That job publishes each city's
   tiles as a public
   container image with `scripts/deploy-tiles.sh`, and uploads the rest with `scripts/deploy-upload.sh`.
@@ -234,6 +236,43 @@ The street page's script, `web/app.js`, calls `prepare_city`, then `open_street`
 When the city has no such street, the page goes to the project's `map.html`. The street is drawn as SVG by the pure
 renderers of `street/view/iso/`, not by MapLibre.
 
+## With no connection
+
+A presentation can be made ready to run with no network (presentation mode, on the map's panel and the present page's
+title step). The Rust in `presentation/offline.rs` lists what to keep: `present.html`, `boot.js`, the page's versioned
+files and the area's road tiles. The page keeps them itself, in Cache Storage (`shared/offline.rs`), one keep at a time
+across tabs under a Web Lock. The offline worker, `web/sw.js`, only answers from those caches. It is served unversioned
+at the site's root, so that its scope is the whole site.
+
+```mermaid
+sequenceDiagram
+  participant vm as OfflineVm
+  participant offline as BrowserOffline
+  participant server as Server
+  participant cache as CacheStorage cityloom-#lt;build#gt;
+  vm->>server: GET the tile index of the area
+  vm->>offline: keep (build, files)
+  offline->>server: GET present.html, still of this build?
+  offline->>server: GET the files
+  offline->>cache: the files, then the record of when
+  offline->>server: GET what else the older caches held of the road tiles
+  offline->>cache: delete the older caches
+  offline-->>vm: kept, or why not
+  vm->>offline: status
+  offline->>cache: read the complete caches
+  offline-->>vm: each copy's build, files, time
+```
+
+- The worker answers only for `present.html`, `boot.js` and what is under `v/`, `data/` and `glyphs/`. Every other
+  address, the server's API with it, goes past it.
+- Those requests go to the network first. A cache answers only when the network fails or the server answers with an
+  error (5xx), so the site online is as it was. Requests never write to a cache; only a keep does.
+- A keep that fails leaves an older complete cache in place. An older cache also stays when road tiles it held for
+  another project cannot be fetched again.
+- After a new release, the kept build still runs with no network. Online, where the old cache held this presentation's
+  tiles, the page says it is out of date and keeps the new build's files by itself, once per page load. With no network it does not try. A failure of
+  that keep is not shown.
+
 ## A project made in a town
 
 The home page's create form searches the pre-built cities and the server's list of places (`place/gazetteer.rs`). It
@@ -349,19 +388,24 @@ sequenceDiagram
   server-->>api: 200, the snapshot as sent
   vm->>vm: parse_and_validate
   vm->>copies: keep, a copy of its own
-  vm->>map: map.html?project=copy&view=1
+  vm->>map: map.html?project=copy&view=1, or present.html where the link asks for the presentation
 ```
 
 - `web/share.js` calls `mount_share` (`lib.rs`). When the address opens a link (`share::model::opens_a_link`), it moves
   the work from before projects (`project::migrate::move_legacy_work`) and calls `share::mount_open`. Otherwise it
   opens the page's project with `project::context::open_page` and draws its share links.
-- `ShareVm::create` composes the project's `cityloom-edits`, `cityloom-restrictions` and `cityloom-presentation` into one
+- `ShareVm::create` reads the presentation's photos from the `PhotoStore`, composes the project's `cityloom-edits`,
+  `cityloom-restrictions` and `cityloom-presentation`, with those photos while the text stays within 1 MiB, into one
   `cityloom-share` document (`share::model::compose`), calls `ShareApi::create`, and keeps the token in `cityloom-shares` on this device
-  (`ShareStore::add`). The link is `<origin>/share.html#<token>`: the token rides in the fragment.
+  (`ShareStore::add`), with whether the snapshot carries a presentation. The link is `<origin>/share.html#<token>`: the
+  token rides in the fragment. Where the snapshot carries a presentation, the page also offers
+  `<origin>/share.html?present=1#<token>` (`share::model::presentation_link`).
 - `ShareApi` is the port to `/api/share`: `create`, `open` and `delete` are `POST`, `GET` and `DELETE`, the token in
   the `Share-Token` header. The server keeps a share 90 days (`RETENTION_DAYS`). It seals the body under a key made
   from the token (`Token::body_key`) and never stores the token. `GET` needs no session.
-- `OpenVm::start` fetches the share, checks it whole (`share::model::parse_and_validate`), and keeps it with
-  `project::copies::keep`. The copy is listed in `cityloom-shared-copies`, is never synced, and is not one of the
-  person's projects. The page then goes to `map.html?project=<copy>&view=1`. A copy opens read-only whatever its
+- `OpenVm::start` fetches the share, checks it whole (`share::model::parse_and_validate`), puts its photos in the
+  `PhotoStore` under the copy's id, then keeps it with `project::copies::keep_as`, removing the photos of copies that
+  went. The copy is listed in `cityloom-shared-copies`, is never synced, and is not one of the
+  person's projects. The page then goes to `map.html?project=<copy>&view=1`, or, for a presentation link
+  to a share that carries one, to `present.html?project=<copy>&view=1`. A copy opens read-only whatever its
   address says.

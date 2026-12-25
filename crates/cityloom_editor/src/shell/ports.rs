@@ -3,6 +3,7 @@
 
 use std::rc::Rc;
 
+use crate::shared::ports::PhotoStore;
 use crate::sync::source::Sources;
 
 /// The project a copy of a shared design was made into.
@@ -10,6 +11,17 @@ use crate::sync::source::Sources;
 pub struct Forked {
     pub id: String,
     pub name: String,
+    /// How many photos the copy's presentation names that the new project did not receive.
+    pub photos_lost: usize,
+    /// What happened to the new project while its photos were copied, which cost it every one of them.
+    pub meanwhile: Option<Overtaken>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Overtaken {
+    /// Its presentation was changed.
+    Changed,
+    Deleted,
 }
 
 /// Why a copy of a shared design was not made one of the person's projects.
@@ -29,8 +41,9 @@ pub trait OpenProject {
     fn read_only(&self, id: Option<&str>, search: &str) -> bool;
     /// Whether `id` is a copy of a shared design.
     fn is_copy(&self, id: &str) -> bool;
-    /// Makes the copy `copy` one of the person's projects, to edit.
-    fn fork(&self, copy: &str) -> Result<Forked, Unforked>;
+    /// Makes the copy `copy` one of the person's projects, to edit, its photos copied within `photos`, which answers
+    /// later: `done` is told once, with the project made or why there is none.
+    fn fork(&self, photos: &Rc<dyn PhotoStore>, copy: &str, done: Box<dyn FnOnce(Result<Forked, Unforked>)>);
 }
 
 /// The edits made against a network from before the importer changed.
@@ -41,8 +54,8 @@ pub trait Stale {
 
 /// The design archive of the page's project.
 pub trait Export {
-    /// Offers the design work as a file.
-    fn export(&self);
+    /// Offers the design work as a file, once the photo store has answered for its photos.
+    fn export(self: Rc<Self>);
 }
 
 /// The ports the composition root hands the shell.

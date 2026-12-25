@@ -5,6 +5,7 @@
 pub mod areas;
 pub mod camera;
 pub mod overlay;
+pub mod plan;
 pub(in crate::map) mod report;
 pub(in crate::map) mod report_review;
 pub mod selection;

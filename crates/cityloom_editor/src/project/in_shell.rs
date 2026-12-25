@@ -3,8 +3,8 @@
 use std::rc::Rc;
 
 use crate::project::{context, copies};
-use crate::shared::ports::Storage;
-use crate::shell::ports::{Forked, OpenProject, Unforked};
+use crate::shared::ports::{PhotoStore, Storage};
+use crate::shell::ports::{Forked, OpenProject, Overtaken, Unforked};
 
 pub struct ShellProjects(Rc<dyn Storage>);
 
@@ -23,12 +23,23 @@ impl OpenProject for ShellProjects {
         copies::is_copy(&*self.0, id)
     }
 
-    fn fork(&self, copy: &str) -> Result<Forked, Unforked> {
-        match copies::fork(&self.0, copy) {
-            Ok(project) => Ok(Forked { id: project.id, name: project.name }),
-            Err(copies::Unforked::Gone) => Err(Unforked::Gone),
-            Err(copies::Unforked::NotKept) => Err(Unforked::NotKept),
-            Err(copies::Unforked::Newer) => Err(Unforked::Newer),
-        }
+    fn fork(&self, photos: &Rc<dyn PhotoStore>, copy: &str, done: Box<dyn FnOnce(Result<Forked, Unforked>)>) {
+        copies::fork(&self.0, photos, copy, Box::new(move |forked| done(forked.map(as_the_shell_reads).map_err(refused))));
+    }
+}
+
+fn as_the_shell_reads(forked: copies::Forked) -> Forked {
+    let meanwhile = forked.meanwhile.map(|meanwhile| match meanwhile {
+        copies::Overtaken::Changed => Overtaken::Changed,
+        copies::Overtaken::Deleted => Overtaken::Deleted,
+    });
+    Forked { id: forked.project.id, name: forked.project.name, photos_lost: forked.photos_lost, meanwhile }
+}
+
+fn refused(refused: copies::Unforked) -> Unforked {
+    match refused {
+        copies::Unforked::Gone => Unforked::Gone,
+        copies::Unforked::NotKept => Unforked::NotKept,
+        copies::Unforked::Newer => Unforked::Newer,
     }
 }

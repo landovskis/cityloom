@@ -41,6 +41,7 @@ NOT_KEYS = {
     "cityloom-": "the start of a design archive's file name (archive/model.rs `file_name`), not a key",
     "cityloom-design": "the `kind` of a design archive file (archive/model.rs `MAGIC`), a format tag",
     "cityloom-share": "the `kind` of a share document (share/model.rs `MAGIC`), a format tag",
+    "cityloom-keep": "the name of the Web Lock a keep of an offline copy holds (shared/offline.rs `LOCK`)",
 }
 
 

@@ -3,6 +3,7 @@
 //! and cutting a batch. The stores mark through `mark` (they hold only a `Storage`), so this file depends on nothing
 //! but `shared`.
 
+pub use crate::shared::time::stamp;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -29,6 +30,10 @@ pub const AREA_RECORD: &str = "current";
 pub const KINDS: u32 = 3;
 /// The key of the one record of kind `Standards` in a project: the profile it is checked against.
 pub const STANDARDS_RECORD: &str = "current";
+/// What the sync document calls a photo's entry, in place of the kind's wire name `photo`: the build before photos were
+/// kept shares the document, knows that kind, and would send each `photo/` entry as a removal, having no bytes for it.
+/// It cannot read this name, so it leaves these entries alone and keeps them when it saves.
+const PHOTO_ENTRY: &str = "picture";
 
 /// A new kind goes in `ALL` and raises `KINDS` (a test holds the two together).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -42,7 +47,7 @@ pub enum Kind {
     Milestone,
     /// A project's presentation: the one record, key `current` (`presentation`).
     Presentation,
-    /// A photo of a presentation (`presentation`; kept from Part B on).
+    /// A photo of a presentation (`presentation`), kept in the photo store, one record each.
     Photo,
     /// The standards profile a project is checked against (`standards::per_project`).
     Standards,
@@ -89,14 +94,19 @@ impl Id {
         Id { kind, key: key.to_string() }
     }
 
-    /// How the sync document names it: `kind/key` (a key never holds `/`).
+    /// How the sync document names it: `kind/key` (a key never holds `/`), a photo's kind as `PHOTO_ENTRY`.
     pub fn name(&self) -> String {
-        format!("{}/{}", self.kind.as_str(), self.key)
+        let kind = if self.kind == Kind::Photo { PHOTO_ENTRY } else { self.kind.as_str() };
+        format!("{kind}/{}", self.key)
     }
 
     pub fn from_name(name: &str) -> Option<Id> {
         let (kind, key) = name.split_once('/')?;
-        Some(Id { kind: Kind::parse(kind)?, key: key.to_string() })
+        let kind = match kind {
+            PHOTO_ENTRY => Kind::Photo,
+            _ => Kind::parse(kind).filter(|kind| *kind != Kind::Photo)?,
+        };
+        Some(Id { kind, key: key.to_string() })
     }
 
     /// None for a kind this build does not know.
@@ -200,6 +210,20 @@ impl SyncDoc {
         self.records.remove(&id.name());
     }
 
+    /// Whether the removal of `id` still has to reach a server: what a removal leaves behind (a photo's bytes) is kept
+    /// until it has, since a later presentation may name the photo again (`withdraw_removal`). Never where no account is
+    /// synced (nothing was ever chosen, or storage was turned off): there is no server to wait for.
+    pub fn removal_waits(&self, id: &Id) -> bool {
+        self.user.is_some() && self.entry(id).is_some_and(|e| e.pending && e.deleted)
+    }
+
+    /// Takes back a removal that waits to be sent: the record is kept after all. One the server never had is sent.
+    pub fn withdraw_removal(&mut self, id: &Id) {
+        if let Some(e) = self.records.get_mut(&id.name()).filter(|e| e.pending && e.deleted) {
+            (e.pending, e.deleted) = (e.rev == 0, false);
+        }
+    }
+
     /// Whether anything of a usable kind waits to be sent.
     pub fn has_pending(&self, usable: &dyn Fn(Kind) -> bool) -> bool {
         self.records.iter().any(|(name, e)| e.pending && Id::from_name(name).is_some_and(|id| usable(id.kind)))
@@ -251,23 +275,6 @@ pub fn save(storage: &dyn Storage, doc: &SyncDoc) -> bool {
     storage.remember(SYNC_KEY, &serde_json::to_string(doc).expect("the sync document serialises"))
 }
 
-/// The time as the server writes it, so that two compare as text: UTC to the millisecond.
-pub fn stamp(ms: u64) -> String {
-    let secs = ms / 1000;
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    // civil date from days since 1970-01-01 (H. Hinnant's algorithm)
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}.{:03}Z", rest / 3600, rest % 3600 / 60, rest % 60, ms % 1000)
-}
-
 /// The rule the server applies to a key: 1 to 200 characters of `[A-Za-z0-9~_.:-]`. A record whose key fails it would
 /// make the server refuse the whole batch it travels in, so it is never marked.
 pub fn valid_key(key: &str) -> bool {
@@ -306,6 +313,12 @@ pub fn mark_all(storage: &dyn Storage, records: &[(Kind, String)], deleted: bool
     let kept = save(storage, &doc);
     crate::sync::hub::marked(storage.identity());
     kept
+}
+
+/// `SyncDoc::removal_waits` for the record `key` of `storage`'s project; false where the sync document cannot be read.
+pub fn removal_waits(storage: &dyn Storage, kind: Kind, key: &str) -> bool {
+    let wire = storage.project().map_or_else(|| key.to_string(), |project| wire_key(&project, key));
+    matches!(load(storage), Loaded::Current(doc) if doc.removal_waits(&Id::new(kind, &wire)))
 }
 
 /// Gives the record `kind`/`key` (the key as it travels) an entry waiting to be sent, edited at `at`, where it has none;
@@ -400,22 +413,35 @@ pub fn block(doc: &mut SyncDoc, put: &WorkPut) {
 /// The records that wait to be sent, up to a batch: with their bodies read by `body_of`, or as removals (a record
 /// whose place has gone from the store is sent as a removal). `usable` says which kinds may be sent (a kind whose
 /// document is damaged or newer is not). A `keepalive` batch stops where the browser's 64 KiB would be passed; a
-/// record too big for that waits for the next page. A blocked record is left out. Places come first, and a milestone
-/// goes last and alone.
+/// record too big for that waits for the next page, and no photo goes in one. A blocked record is left out. Places
+/// come first, then milestones, then photos, each milestone and each photo alone.
+///
+/// A photo's bytes come from a store that answers later, so a photo with no body is not a removal: unless its own entry
+/// says it was removed, it is left out and waits.
 pub fn next_batch(doc: &SyncDoc, body_of: &dyn Fn(&Id) -> Option<Value>, usable: &dyn Fn(Kind) -> bool, keepalive: bool) -> Vec<WorkPut> {
     let mut out = Vec::new();
     let mut bytes = 0;
-    // Places first, milestones last: a milestone is a whole snapshot, so it goes in a batch of its own, and a full
-    // account or an oversized request holds back history, never the work it describes.
+    // Places first: a milestone is a whole snapshot and a photo is large, so each goes in a batch of its own, and a full
+    // account or an oversized request holds back history and pictures, never the work they describe.
     let mut waiting: Vec<(&String, &Entry)> = doc.records.iter().filter(|(_, e)| e.pending && !e.blocked).collect();
-    waiting.sort_by_key(|(name, _)| name.starts_with("milestone/"));
+    waiting.sort_by_cached_key(|(name, _)| {
+        let kind = Id::from_name(name).map(|id| id.kind);
+        (kind == Some(Kind::Photo), kind == Some(Kind::Milestone))
+    });
     for (name, e) in waiting {
         let Some(id) = Id::from_name(name).filter(|id| usable(id.kind)) else { continue };
-        let milestone = id.kind == Kind::Milestone;
-        if milestone && !out.is_empty() {
-            break;
+        let photo = id.kind == Kind::Photo;
+        if photo && keepalive {
+            continue;
         }
         let body = if e.deleted { None } else { body_of(&id) };
+        if photo && !e.deleted && body.is_none() {
+            continue;
+        }
+        let alone = photo || id.kind == Kind::Milestone;
+        if alone && !out.is_empty() {
+            break;
+        }
         let put = WorkPut { kind: id.kind.as_str().into(), key: id.key, base_rev: e.rev, edited_at: e.edited_at.clone(), deleted: body.is_none(), body };
         if keepalive {
             let size = serde_json::to_string(&put).map_or(usize::MAX, |s| s.len()) + 1;
@@ -425,7 +451,7 @@ pub fn next_batch(doc: &SyncDoc, body_of: &dyn Fn(&Id) -> Option<Value>, usable:
             bytes += size;
         }
         out.push(put);
-        if milestone || out.len() == BATCH {
+        if alone || out.len() == BATCH {
             break;
         }
     }
@@ -496,6 +522,38 @@ mod tests {
         assert_eq!(stamp(1_800_000_000_000), "2027-01-15T08:00:00.000Z");
         assert_eq!(stamp(951_782_400_000 + 43_200_000 + 7), "2000-02-29T12:00:00.007Z");
         assert!(stamp(1_800_000_000_999) > stamp(1_800_000_000_000), "they compare as text");
+    }
+
+    /// The build before this one (Part A, live while this one deploys) shares the sync document through local storage.
+    /// It knows the kind `photo` but has no photo store, so a `photo/` entry it could read would go up as a removal.
+    #[test]
+    fn a_photo_s_entry_is_named_so_that_the_build_before_cannot_read_it() {
+        let s = storage();
+        assert!(mark(&*s, Kind::Photo, "p-1", false));
+        assert!(mark(&*s, Kind::Photo, "p1:p-2", false));
+        let kept: Value = serde_json::from_str(&s.recall(SYNC_KEY).unwrap()).unwrap();
+        let names: Vec<&String> = kept["records"].as_object().unwrap().keys().collect();
+        assert_eq!(names, ["picture/p-1", "picture/p1:p-2"], "the stored names");
+        // Part A's `Id::from_name`: the part before `/` is a kind's wire name
+        let part_a = |name: &str| name.split_once('/').and_then(|(kind, _)| Kind::parse(kind));
+        assert!(names.iter().all(|name| part_a(name).is_none()));
+        assert_eq!(Id::from_name("picture/p1:p-2"), Some(id(Kind::Photo, "p1:p-2")));
+        assert_eq!(Id::from_name("photo/p-1"), None, "no entry goes by the wire kind");
+        assert_eq!(Kind::Photo.as_str(), "photo", "the server's kind is unchanged");
+    }
+
+    #[test]
+    fn a_keepalive_batch_takes_no_photo_even_with_its_body_at_hand() {
+        let mut doc = SyncDoc::new();
+        for name in [id(Kind::Photo, "p-1").name(), id(Kind::Rule, "r-1").name()] {
+            doc.records.insert(name, entry(T1, true, false, 0));
+        }
+        let kinds = |keepalive| next_batch(&doc, &|_| Some(json!({})), &|_| true, keepalive).into_iter().map(|p| p.kind).collect::<Vec<_>>();
+        assert_eq!(kinds(true), ["rule"]);
+        assert_eq!(kinds(false), ["rule"], "and in an ordinary one it goes alone, after the rest");
+        doc.records.get_mut("rule/r-1").unwrap().pending = false;
+        assert!(next_batch(&doc, &|_| Some(json!({})), &|_| true, true).is_empty());
+        assert_eq!(next_batch(&doc, &|_| Some(json!({})), &|_| true, false).len(), 1);
     }
 
     #[test]

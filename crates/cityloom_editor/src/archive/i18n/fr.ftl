@@ -50,3 +50,14 @@ archive-profile-follows-browser = le choix de ce navigateur
 archive-profile-builtin = les normes de base
 archive-imported-profile-replaced = Importation terminée. Ajouts : { $added }. Remplacements : { $replaced }. Conservés tels quels ici : { $kept }. Déjà identiques : { $same }. Le projet utilise maintenant le profil de normes de l’archive.
 archive-imported-profile-kept = Importation terminée. Ajouts : { $added }. Remplacements : { $replaced }. Conservés tels quels ici : { $kept }. Déjà identiques : { $same }. Le projet garde son propre profil de normes.
+# Les photos de la présentation, dites après le résultat d’une exportation ou d’une importation.
+archive-photos-not-exported = { $count ->
+    [one] 1 photo n’est pas sur cet appareil; elle n’est donc pas dans le fichier.
+   *[other] { $count } photos ne sont pas sur cet appareil; elles ne sont donc pas dans le fichier.
+}
+archive-photos-not-imported = { $count ->
+    [one] 1 photo n’a pas pu être importée : le fichier n’en contient pas de copie utilisable, ou ce navigateur n’a pas pu la conserver.
+   *[other] { $count } photos n’ont pas pu être importées : le fichier n’en contient pas de copies utilisables, ou ce navigateur n’a pas pu les conserver.
+}
+archive-photos-added = Importation terminée. Photos ajoutées : { $count }.
+archive-busy = L’exportation ou l’importation précédente est toujours en cours. Réessayez dans un instant.

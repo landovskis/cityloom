@@ -235,12 +235,12 @@ pub(super) mod tests {
 
     use super::*;
     use crate::city::store::{CHECKSUM_KEY, NETWORK_KEY};
-    use crate::place::tiles::testing::tile;
     use crate::project::PROJECTS_KEY;
     use crate::project::tests::page::{DATE, Home, home, home_over};
     use crate::project::vm::Focus;
     use crate::shared::i18n::Locale;
     use crate::shared::ports::{AreaFailure, AreaStreets, MemoryStorage, TestPorts, test_ports_full};
+    use crate::shared::tiles::testing::tile;
 
     pub(in crate::project) const NEWER: &str = "2026-10-01";
     pub(in crate::project) const GONE: &str = "The map data was updated before this project's streets were fetched.";

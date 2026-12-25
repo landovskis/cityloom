@@ -15,6 +15,17 @@ pub fn wire_key(project: &str, key: &str) -> String {
     if project == FIRST { key.to_string() } else { format!("{project}:{key}") }
 }
 
+/// Where the photo store keeps the photo `id` of `project`, the first one named too (`first:<id>`). With no id, the
+/// prefix of every photo of the project.
+pub fn photo_key(project: &str, id: &str) -> String {
+    format!("{project}:{id}")
+}
+
+/// Inverts `photo_key`: the project and the photo's id (empty where the key has no `:`).
+pub fn split_photo_key(key: &str) -> (&str, &str) {
+    key.split_once(':').unwrap_or((key, ""))
+}
+
 /// Inverts `wire_key`: the project and the key. A key with no project prefix belongs to the first project.
 pub fn split_key(wire: &str) -> (&str, &str) {
     match wire.split_once(':') {

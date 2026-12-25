@@ -46,7 +46,7 @@ pub const CURBSIDE: &str = "curbside";
 pub const STOPS: &str = "stops";
 /// The streets' pieces' source, and the zoom they are drawn from.
 pub const PIECES: &str = "pieces";
-pub const PIECES_MIN_ZOOM: u8 = 17;
+pub use crate::shared::ports::PIECES_MIN_ZOOM;
 /// The line round every piece on each theme's ground: a fill alone may be too close to the ground, so this is what sets
 /// a piece apart from it (3:1, WCAG 1.4.11).
 pub const PIECE_EDGE_LIGHT: &str = "#4b5563";

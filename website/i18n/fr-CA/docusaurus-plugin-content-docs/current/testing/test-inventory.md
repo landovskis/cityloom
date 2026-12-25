@@ -711,7 +711,7 @@ La zone d’un projet est tirée de ses tuiles, découpée et transformée en un
 | `crates/cityloom_editor/src/place/area.rs`              | Modèle                |     9 |
 | `crates/cityloom_editor/src/place/loader.rs`            | Modèle                |    13 |
 | `crates/cityloom_editor/src/place/mod.rs`               | Modèle                |     6 |
-| `crates/cityloom_editor/src/place/tiles.rs`             | Modèle                |     7 |
+| `crates/cityloom_editor/src/shared/tiles.rs`            | Modèle                |     7 |
 | `tests/e2e/tests/world.spec.ts`                         | Niveau de l’interface |     4 |
 
 ### `city.edits`
@@ -964,6 +964,17 @@ Le serveur livre rapidement le site et les données de la ville : adresses vers
 | `crates/cityloom_server/src/config.rs` | Serveur                |    17 |
 | `tests/e2e/tests/delivery.spec.ts`     | Niveau de bout en bout |    14 |
 | `tests/e2e/tests/serve.spec.ts`        | Niveau de bout en bout |     4 |
+
+### Ajouts depuis le décompte
+
+Ces spécifications ont été écrites après le commit compté ici. Leurs tests ne figurent dans aucun total ni tableau
+ci-dessus.
+
+| Fichier de test ou spécification       | Palier                 | Tests | Fonctionnalité |
+| -------------------------------------- | ---------------------- | ----: | -------------- |
+| `tests/e2e/tests/offline.spec.ts`      | Niveau de bout en bout |    12 | `presentation` |
+| `tests/e2e/tests/present.spec.ts`      | Niveau de l’interface  |     7 | `presentation` |
+| `tests/e2e/tests/presentation.spec.ts` | Niveau de l’interface  |     5 | `presentation` |
 
 ## Non associés
 

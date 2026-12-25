@@ -30,6 +30,8 @@ pub mod keeper;
 pub mod keys;
 pub mod live;
 pub mod locked;
+pub mod offline;
+pub mod photo_plan;
 pub mod platform;
 pub mod ports;
 pub mod project_id;
@@ -48,6 +50,8 @@ pub mod symbols;
 #[cfg(test)]
 pub mod testing;
 pub mod tick;
+pub mod tiles;
+pub mod time;
 pub mod units;
 
 /// `v` as the JSON a page script reads.

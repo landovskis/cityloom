@@ -11,7 +11,8 @@
 //!   "area": "area=45.5230,-73.5810&name=Plateau", "edits": { …the `cityloom-edits` document… },
 //!   "restrictions": { …the `cityloom-restrictions` document… },
 //!   "presentation": { …the `cityloom-presentation` document… },
-//!   "standards": { "version": 1, "profile": { "shipped": "qc-mtq" } } }
+//!   "standards": { "version": 1, "profile": { "shipped": "qc-mtq" } },
+//!   "photos": { "p-0123456789ab": { "alt": "…", "mime": "image/jpeg", "data": "…base64…" } } }
 //! ```
 //!
 //! `standards` (CLM-113, optional, so `format_version` stays 1) is the project's standards profile document
@@ -22,7 +23,9 @@
 //! `edits` and `restrictions` are the stores' own documents, taken as raw JSON, so a record this build cannot read and
 //! a field it does not know travel unchanged. The edits are written at the version their content needs
 //! (`Draft::to_json`) and read from `edits::VERSION - 1` to `edits::NEWEST`; the restrictions are version 1. The
-//! presentation is optional (left out where there is none), and one this build cannot keep is ignored on read.
+//! presentation is optional (left out where there is none), and one this build cannot keep is ignored on read. `photos`
+//! (optional, left out where none travels) are those it names that the exporting device has; one that cannot be trusted
+//! is ignored on read (`presentation::model::read_photos`).
 //!
 //! **Versioning.** `format_version` is an integer. A reader accepts exactly the versions it knows (1) and refuses a
 //! higher one as "from a newer CityLoom"; a change that old readers could misread must raise it, a change that only adds
@@ -41,16 +44,17 @@
 //! local document that is damaged or from a newer build (and so cannot be merged into safely) stops the import with
 //! local data untouched. Written records are marked for the sync like any edit.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
 use crate::city::edits::{self, Document, Draft, EDITS_KEY, JUNCTIONS, NEWEST, STREETS, VERSION as EDITS_VERSION};
 use crate::city::store::{CHECKSUM_KEY, CityStore};
+use crate::presentation::model::{carried_photo, keep_photos, named_photos, read_photos};
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore, RECORD as PRESENTATION_RECORD};
 use crate::restriction::store::{self as rules, RESTRICTIONS_KEY, RestrictionStore, Restrictions};
-use crate::shared::ports::Storage;
+use crate::shared::ports::{Photo, Storage};
 use crate::shared::project_id::{FIRST, round_trips};
 use crate::shared::said::{Arg, Said};
 use crate::standards::per_project::{self, Kept, Read};
@@ -163,6 +167,8 @@ pub struct Archive {
     junctions: BTreeMap<String, Value>,
     rules: BTreeMap<String, Value>,
     presentation: Option<Value>,
+    /// The presentation's photos it carries, by id.
+    photos: BTreeMap<String, Photo>,
     stale: usize,
     /// The project's standards profile, as it was archived (CLM-113); None for an archive without one.
     pub standards: Option<Kept>,
@@ -196,6 +202,26 @@ impl Archive {
         self.streets.is_empty() && self.junctions.is_empty() && self.rules.is_empty() && self.presentation.is_none()
     }
 
+    /// The photos its presentation names, in step order.
+    pub fn named_photos(&self) -> Vec<String> {
+        self.presentation.as_ref().map(named_photos).unwrap_or_default()
+    }
+
+    /// The photo `id`, where the file carries it.
+    pub fn photo(&self, id: &str) -> Option<&Photo> {
+        self.photos.get(id)
+    }
+
+    /// The archive as a project that has the photos `held` receives it: its presentation names no other, or the
+    /// project's sync would wait for one for good.
+    pub fn received(&self, held: &BTreeSet<String>) -> Archive {
+        let mut archive = self.clone();
+        if let Some(presentation) = &mut archive.presentation {
+            keep_photos(presentation, |id| held.contains(id));
+        }
+        archive
+    }
+
     fn records(&self, kind: Kind) -> &BTreeMap<String, Value> {
         match kind {
             Kind::Street => &self.streets,
@@ -207,9 +233,9 @@ impl Archive {
 
 // ---- export ----
 
-/// The archive of this browser's work as text. Fails only where the edits, the rules or the presentation cannot be
+/// The archive of this browser's work as text, with those of the presentation's `photos` (by id) it names. Fails only where the edits, the rules or the presentation cannot be
 /// read (damaged, or from a newer build): an archive made then would not hold the work.
-pub fn export(storage: &Rc<dyn Storage>) -> Result<String, ArchiveError> {
+pub fn export(storage: &Rc<dyn Storage>, photos: &[(String, Photo)]) -> Result<String, ArchiveError> {
     let mut doc = Map::new();
     doc.insert("kind".into(), MAGIC.into());
     doc.insert("format_version".into(), FORMAT_VERSION.into());
@@ -243,7 +269,14 @@ pub fn export(storage: &Rc<dyn Storage>) -> Result<String, ArchiveError> {
         return Err(ArchiveError::ExportUnreadable);
     }
     if let Some(presentation) = presentation.raw() {
+        let carried: Map<String, Value> = named_photos(&presentation)
+            .into_iter()
+            .filter_map(|id| photos.iter().find(|(known, _)| *known == id).map(|(_, photo)| (id, carried_photo(photo))))
+            .collect();
         doc.insert("presentation".into(), presentation);
+        if !carried.is_empty() {
+            doc.insert("photos".into(), Value::Object(carried));
+        }
     }
     match per_project::read(&**storage) {
         Read::Kept(kept) => drop(doc.insert("standards".into(), per_project::document(&kept.without_source()))),
@@ -318,8 +351,9 @@ pub fn parse_and_validate(text: &str) -> Result<Archive, ArchiveError> {
             _ => Some(per_project::parse(v).ok_or(ArchiveError::Damaged(PART_PROFILE))?),
         },
     };
-    let presentation = doc.get("presentation").filter(|p| PresentationStore::can_keep(p)).cloned();
-    Ok(Archive { format_version: version, app_version, created_at, source, area, streets, junctions, rules, presentation, stale, standards })
+    let mut presentation = doc.get("presentation").filter(|p| PresentationStore::can_keep(p)).cloned();
+    let photos = presentation.as_mut().map(|p| read_photos(doc.get("photos"), p)).unwrap_or_default();
+    Ok(Archive { format_version: version, app_version, created_at, source, area, streets, junctions, rules, presentation, photos, stale, standards })
 }
 
 pub(crate) type Records = BTreeMap<String, Value>;

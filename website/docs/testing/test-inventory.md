@@ -703,7 +703,7 @@ A project's area is fetched from its tiles, cut out and made into a city of stre
 | `crates/cityloom_editor/src/place/area.rs`              | Model   |     9 |
 | `crates/cityloom_editor/src/place/loader.rs`            | Model   |    13 |
 | `crates/cityloom_editor/src/place/mod.rs`               | Model   |     6 |
-| `crates/cityloom_editor/src/place/tiles.rs`             | Model   |     7 |
+| `crates/cityloom_editor/src/shared/tiles.rs`            | Model   |     7 |
 | `tests/e2e/tests/world.spec.ts`                         | UI tier |     4 |
 
 ### `city.edits`
@@ -956,6 +956,16 @@ The server delivers the site and the city's data quickly: versioned addresses, c
 | `crates/cityloom_server/src/config.rs` | Server   |    17 |
 | `tests/e2e/tests/delivery.spec.ts`     | E2E tier |    14 |
 | `tests/e2e/tests/serve.spec.ts`        | E2E tier |     4 |
+
+### Added since the count
+
+These specs were written after the commit counted here. Their tests are in no total or table above.
+
+| Test file or spec                      | Tier     | Tests | Feature        |
+| -------------------------------------- | -------- | ----: | -------------- |
+| `tests/e2e/tests/offline.spec.ts`      | E2E tier |    12 | `presentation` |
+| `tests/e2e/tests/present.spec.ts`      | UI tier  |     7 | `presentation` |
+| `tests/e2e/tests/presentation.spec.ts` | UI tier  |     5 | `presentation` |
 
 ## Unmapped
 

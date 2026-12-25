@@ -1,9 +1,9 @@
 //! A place cut from the whole area's network is the place the importer makes when it reads only the place's box,
 //! as far as edits are concerned: an edit made on the clipped import follows its place into the cut, and never onto
 //! another place. As in `real_city.rs`, the measure is the places the importer made the same in both (a street of the
-//! same ways, width and class; a junction of the same nodes and as many arms): near a box's edge osm2streets may
+//! same ways, width and class; a junction of the same nodes and as many arms): near a box's edge the importer may
 //! build a place otherwise when it reads the box alone, which no cut of the whole can follow.
-//! A cut key may name a way the clipped import lacks: osm2streets' rule that a way with no node in the box is not
+//! A cut key may name a way the clipped import lacks: the importer's rule that a way with no node in the box is not
 //! read is not reproduced (the network does not keep a way's nodes), so the cut keeps pieces across a box's corner.
 //! Plateau Mont-Royal and Kreuzberg, © OpenStreetMap contributors, ODbL.
 

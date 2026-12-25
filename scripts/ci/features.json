@@ -541,10 +541,10 @@
       "id": "presentation",
       "en": "Presentation mode",
       "fr-CA": "Mode présentation",
-      "pages": ["map.html"],
+      "pages": ["map.html", "present.html"],
       "owner": "crates/cityloom_editor/src/presentation",
-      "code": ["crates/cityloom_editor/src/presentation/*.rs"],
-      "specs": ["presentation"]
+      "code": ["crates/cityloom_editor/src/presentation/*.rs", "web/present.js", "web/present.css", "web/sw.js"],
+      "specs": ["offline", "present", "presentation"]
     },
     {
       "id": "projects.read-only",
@@ -612,7 +612,7 @@
       "id": "shell.language",
       "en": "Every app page can be read in English or in Canadian French, and the choice is kept",
       "fr-CA": "Chaque page de l’application se lit en anglais ou en français canadien, et le choix est conservé",
-      "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html"],
+      "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
       "owner": "crates/cityloom_editor/src/shared",
       "code": [
         "crates/cityloom_editor/src/i18n_guard.rs",
@@ -626,7 +626,7 @@
       "id": "shell.accessibility",
       "en": "Every page is usable by keyboard and screen reader, at any zoom and width, and its colours meet WCAG 2.2 AA",
       "fr-CA": "Chaque page s’utilise au clavier et avec un lecteur d’écran, à tout zoom et toute largeur, et ses couleurs respectent les WCAG 2.2 AA",
-      "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html"],
+      "pages": ["index.html", "about.html", "map.html", "street.html", "intersection.html", "account.html", "timeline.html", "share.html", "compare.html", "present.html"],
       "owner": "crates/cityloom_editor/src/shared",
       "code": [
         "crates/cityloom_editor/src/shared/contrast.rs",

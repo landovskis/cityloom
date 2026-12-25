@@ -1,9 +1,12 @@
-//! The presentation as the sync carries it (`sync::source`): a project's one record, `store::RECORD`.
+//! The presentation as the sync carries it (`sync::source`): a project's one record, `store::RECORD`, and what its
+//! photos are.
 
 use serde_json::Value;
 
+use crate::presentation::model::read_photo;
 use crate::presentation::store::{PresentationStore, RECORD};
-use crate::sync::source::{RecordSource, Shared};
+use crate::shared::ports::Photo;
+use crate::sync::source::{PhotoRecords, RecordSource, Shared};
 
 pub struct PresentationRecords;
 
@@ -34,5 +37,20 @@ impl RecordSource for PresentationRecords {
 
     fn stale_kept(&self, _scoped: &Shared, _key: &str) -> bool {
         false
+    }
+}
+
+pub struct PresentationPhotos;
+
+impl PhotoRecords for PresentationPhotos {
+    /// By the checks a share link's and an archive's photos pass (`model::read_photo`): a pulled photo is trusted no
+    /// further than one of those.
+    fn photo(&self, id: &str, body: &Value) -> Option<Photo> {
+        read_photo(id, body)
+    }
+
+    fn named(&self, scoped: &Shared, id: &str) -> bool {
+        let store = PresentationStore::new(scoped.clone());
+        !store.is_usable() || store.load().steps.iter().any(|step| step.photos.iter().any(|photo| photo == id))
     }
 }

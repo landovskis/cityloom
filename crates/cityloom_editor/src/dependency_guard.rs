@@ -218,8 +218,15 @@ const ALLOWED: &[Entry] = &[
         uses: &["sync::source"],
         why: "Each slice that keeps records gives the sync their source: it implements the sync's port.",
     },
+    Entry {
+        by: &["map/vm/plan.rs"],
+        uses: &["presentation::present::PlanMap", "presentation::present::CityDrawn", "presentation::present::CityMaps", "presentation::present::MapData"],
+        why: "The present page draws a place in plan exactly as the map does: the map implements the port it is painted through.",
+    },
     Entry { by: &["shell/ports.rs"], uses: &["sync::source::Sources"], why: "The shell is handed the sources its sync reads through." },
     Entry { by: &["share", "project/copies.rs", "archive"], uses: &["presentation::store"], why: "A presentation travels with the design it presents." },
+    Entry { by: &["presentation"], uses: &["junction::view::figure"], why: "A junction step shows the report's 2.5D figure." },
+    Entry { by: &["presentation"], uses: &["street::view::drawing"], why: "A street step shows the report's 2.5D figures where the browser can draw no map." },
 ];
 
 /// The breaks of a layer's rules that are let pass, if any.
@@ -657,6 +664,10 @@ fn layer(file: &str) -> Option<&'static str> {
     if !SLICES.contains(&slice) {
         return None;
     }
+    // the presenting page's view-model and the offline one, beside the panel's `vm.rs`
+    if file == "presentation/present.rs" || file == "presentation/offline_vm.rs" {
+        return Some(VIEW_MODEL);
+    }
     match rest.split('/').next()? {
         "model" | "model.rs" => Some(MODEL),
         "vm" | "vm.rs" => Some(VIEW_MODEL),
@@ -784,6 +795,12 @@ mod tests {
         for (file, path) in yes {
             assert_eq!(refused(&[one(file, path)], allowed), Vec::<String>::new(), "{file} may use {path}");
         }
+    }
+
+    #[test]
+    fn the_present_view_model_is_one_file_of_one_slice() {
+        assert_eq!(layer("presentation/present.rs"), Some(VIEW_MODEL));
+        assert_eq!(layer("street/present.rs"), None, "a file of that name elsewhere is no view-model for it");
     }
 
     #[test]

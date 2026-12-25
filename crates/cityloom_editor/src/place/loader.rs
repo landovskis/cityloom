@@ -5,11 +5,11 @@ use std::rc::Rc;
 
 use cityloom_model::{IMPORTER_VERSION, NetworkTile, importer_of};
 
-use super::tiles;
 use crate::city::store::CityStore;
 use crate::shared::area::{Area, tiles_of};
 use crate::shared::ports::{AreaFailure, Fetched, Ports};
 use crate::shared::said::{Arg, Said};
+use crate::shared::tiles;
 
 /// The roads that were fetched could not be read; `e` says what was wrong with them.
 fn not_understood(e: String) -> Said {
@@ -294,9 +294,9 @@ mod tests {
 
     use super::*;
     use crate::city::store::{CONTEXT_KEY, NETWORK_KEY};
-    use crate::place::tiles::testing::{AREA, INDEX, covering, tile};
     use crate::shared::area::default_area;
     use crate::shared::ports::{AreaFailure, AreaStreets, FakeAreas, FakeFetcher, MemoryStorage, Ports, test_ports_full, test_ports_with_fetcher};
+    use crate::shared::tiles::testing::{AREA, INDEX, covering, tile};
 
     type Seen<T> = Rc<RefCell<Option<T>>>;
 

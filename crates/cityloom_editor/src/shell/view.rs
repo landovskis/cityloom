@@ -289,6 +289,7 @@ pub fn ForkAction(vm: Rc<ShellVm>) -> impl IntoView {
                     <button
                         type="button"
                         id="fork-btn"
+                        aria-disabled=move || vm.with_value(|v| v.forking()).then_some("true")
                         aria-describedby=move || if vm.with_value(|v| v.fork_error()).is_some() { "fork-hint fork-error" } else { "fork-hint" }
                         on:click=move |_| vm.with_value(|v| v.fork())>
                         <svg class="btn-ico" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false">

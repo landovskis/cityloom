@@ -74,6 +74,10 @@ required-features = ["cli"]
 name = "places"
 required-features = ["cli"]
 
+[[test]]
+name = "fake_tool"
+required-features = ["cli"]
+
 # The importer's tests (`tests/importer/`): one test crate, so its modules share `common` and the fixtures beside them.
 [[test]]
 name = "importer"

@@ -30,6 +30,7 @@
 mod access;
 mod beside;
 mod carriageway;
+mod rules;
 mod width;
 
 use std::collections::BTreeMap;
@@ -38,8 +39,9 @@ use std::ops::Bound;
 use cityloom_model::{BufferType, Direction};
 
 pub(super) use carriageway::lists_disagree;
+pub use rules::rules_of;
 
-/// What a lane is for. Finer than the network's `LaneKind`: osm2streets, which makes the junctions, tells these apart.
+/// What a lane is for. Finer than the network's `LaneKind`: the outline of a junction depends on some of these.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Kind {
     Driving,
@@ -102,12 +104,7 @@ pub fn text(lanes: &[WayLane]) -> String {
 
 /// The lanes of a way with these tags, left to right looking along it. `left_hand`: traffic drives on the left.
 pub fn lanes_of(tags: &BTreeMap<String, String>, left_hand: bool) -> Vec<WayLane> {
-    let left_hand = match tags.get("driving_side").map(String::as_str) {
-        Some("left") => true,
-        Some("right") => false,
-        _ => left_hand,
-    };
-    Way { tags, left_hand, has_lists: carriageway::has_lists(tags) }.lanes()
+    Way::new(tags, left_hand).lanes()
 }
 
 fn reversed(direction: Direction) -> Direction {
@@ -169,6 +166,18 @@ struct Way<'a> {
     left_hand: bool,
     /// `carriageway::has_lists`, asked once.
     has_lists: bool,
+}
+
+impl<'a> Way<'a> {
+    /// `left_hand` is the country's side; a way that drives on the other says so itself.
+    fn new(tags: &'a BTreeMap<String, String>, left_hand: bool) -> Way<'a> {
+        let left_hand = match tags.get("driving_side").map(String::as_str) {
+            Some("left") => true,
+            Some("right") => false,
+            _ => left_hand,
+        };
+        Way { tags, left_hand, has_lists: carriageway::has_lists(tags) }
+    }
 }
 
 impl Way<'_> {

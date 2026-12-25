@@ -14,8 +14,8 @@ use crate::project::model::{Project, Refused, clean_name};
 use crate::project::{copies, getting};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::area::{Area, default_area, default_metro};
-use crate::shared::ports::Storage;
-use crate::shared::project_id::{round_trips, split_key, valid, wire_key};
+use crate::shared::ports::{PhotoStore, Storage};
+use crate::shared::project_id::{photo_key, round_trips, split_key, valid, wire_key};
 use crate::shared::scoped::{SCOPED_KEYS, ScopedStorage};
 use crate::standards::per_project;
 use crate::sync::model::{AREA_RECORD, Id, Kind, Loaded, STANDARDS_RECORD, load, mark, mark_all, stamp};
@@ -339,7 +339,13 @@ impl ProjectStore {
     }
 }
 
-/// The project's streets, junctions, rules and area, as kinds and the keys its own documents hold them under (not
+/// Removes a deleted project's photos from the photo store (keys `<project>:<photo id>`). Nothing is marked.
+pub fn remove_photos(photos: &Rc<dyn PhotoStore>, project: &str) {
+    let store = photos.clone();
+    photos.keys(&photo_key(project, ""), Box::new(move |keys| keys.iter().for_each(|key| store.remove(key, Box::new(|_| {})))));
+}
+
+/// The project's streets, junctions, rules, area, presentation and the photos it names, as kinds and the keys its own documents hold them under (not
 /// wire keys). A document that is damaged or a newer build's gives none. Takes the root storage.
 pub fn records(storage: &Rc<dyn Storage>, project: &str) -> Vec<(Kind, String)> {
     let scoped: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), project));
@@ -350,9 +356,12 @@ pub fn records(storage: &Rc<dyn Storage>, project: &str) -> Vec<(Kind, String)> 
     }
     out.extend(RestrictionStore::new(scoped.clone()).raw_ids().into_iter().map(|key| (Kind::Rule, key)));
     out.extend(MilestoneStore::new(scoped.clone()).raw_ids().into_iter().map(|key| (Kind::Milestone, key)));
-    if PresentationStore::new(scoped.clone()).raw().is_some() {
+    let presentation = PresentationStore::new(scoped.clone());
+    if presentation.raw().is_some() {
         out.push((Kind::Presentation, RECORD.to_string()));
     }
+    let photos: BTreeSet<String> = presentation.load().steps.into_iter().flat_map(|step| step.photos).collect();
+    out.extend(photos.into_iter().map(|id| (Kind::Photo, id)));
     if scoped.recall(AREA_KEY).is_some_and(|query| Area::from_query(&query).is_some()) {
         out.push((Kind::Area, AREA_RECORD.to_string()));
     }

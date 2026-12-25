@@ -13,6 +13,7 @@ use crate::project::model::Project;
 use crate::project::store::{self, ProjectStore};
 use crate::restriction::store::RestrictionStore;
 use crate::shared::area::Area;
+use crate::shared::ports::PhotoStore;
 use crate::shared::project_id::{FIRST, split_key, valid};
 use crate::shared::scoped::ScopedStorage;
 use crate::sync::model::{Id, Kind};
@@ -72,6 +73,10 @@ impl ProjectSet for ProjectRecords {
 
     fn ensure(&self, root: &Shared, id: &str) -> bool {
         list(root).ensure(id)
+    }
+
+    fn forget_photos(&self, photos: &std::rc::Rc<dyn PhotoStore>, project: &str) {
+        store::remove_photos(photos, project);
     }
 
     fn legacy_waiting(&self, root: &Shared) -> bool {

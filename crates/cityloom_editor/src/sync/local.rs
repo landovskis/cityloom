@@ -6,12 +6,20 @@
 //! Every function takes the ROOT storage. A record's key is its wire key (`shared::project_id`): the project is read
 //! from it and the record is kept in that project's own documents (`ScopedStorage`). A `project` record is the
 //! project's entry in the list, its key the project id.
+//!
+//! A photo is kept in the photo store, which answers later: `Photos` reads, writes and removes it, and `read`, `write`
+//! and `remove` take no part.
 
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
-use serde_json::Value;
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
 
-use crate::shared::project_id::{split_key, wire_key};
+use crate::shared::ports::{Photo, PhotoStore};
+use crate::shared::project_id::{photo_key, split_key, wire_key};
 use crate::shared::scoped::ScopedStorage;
 use crate::sync::model::{Id, Kind, valid_key};
 use crate::sync::source::{Shared, Sources};
@@ -114,12 +122,13 @@ pub fn write(sources: &Sources, storage: &Shared, id: &Id, body: &Value) -> bool
         && (listed || id.kind == Kind::Standards || sources.projects.ensure(storage, project))
 }
 
-/// Whether this build can ever keep `body` as the record `id`. Not a photo (kept from Part B on), not a presentation a
+/// Whether this build can ever keep `body` as the record `id`. Not a photo it cannot read, not a presentation a
 /// newer build wrote or one in a shape this build cannot read, and not a standards profile the pages could not read.
 /// A write that fails for any other record, or for want of room, is a failure to try again.
 pub fn keeps(sources: &Sources, id: &Id, body: &Value) -> bool {
     match id.kind {
         Kind::Project => true,
+        Kind::Photo => photo_of(sources, &id.key, body).is_some(),
         kind => sources.of(kind).is_some_and(|source| source.keeps(split_key(&id.key).1, body)),
     }
 }
@@ -132,8 +141,101 @@ pub fn remove(sources: &Sources, storage: &Shared, id: &Id) -> bool {
         return sources.projects.remove(storage, &id.key);
     }
     let (project, key) = split_key(&id.key);
-    // Photos are not kept yet, so there is nothing to remove.
-    sources.of(id.kind).is_none_or(|source| source.remove(&scoped(storage, project), key))
+    // A photo is removed by `Photos::remove`.
+    id.kind != Kind::Photo && sources.of(id.kind).is_none_or(|source| source.remove(&scoped(storage, project), key))
+}
+
+/// The photo store's key of the photo with the wire key `wire`: `<project>:<photo id>`, `first:` for the first project.
+fn store_key(wire: &str) -> String {
+    let (project, id) = split_key(wire);
+    photo_key(project, id)
+}
+
+/// A photo record's body: `{id, alt, mime, data}`, the picture in base64.
+fn body_of(photo: &Photo) -> Value {
+    json!({ "id": photo.id, "alt": photo.alt, "mime": photo.mime, "data": STANDARD.encode(&photo.bytes) })
+}
+
+/// The photo a record's body holds, its id the record's key whatever the body says; None where the body is not one
+/// (`PhotoRecords::photo`).
+fn photo_of(sources: &Sources, wire: &str, body: &Value) -> Option<Photo> {
+    sources.photos.photo(split_key(wire).1, body)
+}
+
+/// Whether a step of its project's presentation names the photo, or the presentation cannot be read to say.
+pub fn named(sources: &Sources, storage: &Shared, wire: &str) -> bool {
+    let (project, id) = split_key(wire);
+    sources.photos.named(&scoped(storage, project), id)
+}
+
+/// The photo records: the store, and the bodies read from it for the pushes, by wire key.
+pub struct Photos {
+    sources: Rc<Sources>,
+    store: Rc<dyn PhotoStore>,
+    cache: Rc<RefCell<BTreeMap<String, Value>>>,
+}
+
+impl Photos {
+    pub fn new(sources: Rc<Sources>, store: Rc<dyn PhotoStore>) -> Photos {
+        Photos { sources, store, cache: Rc::default() }
+    }
+
+    /// The body, where it has been read; the store is not asked.
+    pub fn read(&self, wire: &str) -> Option<Value> {
+        self.cache.borrow().get(wire).cloned()
+    }
+
+    /// Whether the store has the photo `wire`.
+    pub fn has(&self, wire: &str, done: Box<dyn FnOnce(bool)>) {
+        self.store.get(&store_key(wire), Box::new(move |photo| done(photo.is_some())));
+    }
+
+    /// Lets go of the bodies of the photos not in `wanted`.
+    pub fn retain(&self, wanted: &BTreeSet<String>) {
+        self.cache.borrow_mut().retain(|wire, _| wanted.contains(wire));
+    }
+
+    /// Reads the bodies of `wires` from the store, then tells `done` which the store did not give.
+    pub fn load(&self, wires: Vec<String>, done: Box<dyn FnOnce(Vec<String>)>) {
+        let (cache, keys) = (self.cache.clone(), wires.iter().map(|wire| store_key(wire)).collect());
+        self.store.get_many(
+            keys,
+            Box::new(move |found| {
+                let mut found: BTreeMap<String, Photo> = found.into_iter().collect();
+                let mut missing = Vec::new();
+                for wire in wires {
+                    match found.remove(&store_key(&wire)) {
+                        Some(photo) => drop(cache.borrow_mut().insert(wire, body_of(&photo))),
+                        None => missing.push(wire),
+                    }
+                }
+                done(missing);
+            }),
+        );
+    }
+
+    /// Keeps `body` as the photo `id`, adding a placeholder for a project the list does not hold, as `write` does.
+    /// Tells `done` whether it was kept.
+    pub fn write(&self, storage: &Shared, id: &Id, body: &Value, done: Box<dyn FnOnce(bool)>) {
+        let project = split_key(&id.key).0.to_string();
+        let listed = self.sources.projects.listed(storage, &project);
+        // The list is checked first: a photo must not be kept where no project could reach it.
+        let Some(photo) = photo_of(&self.sources, &id.key, body).filter(|_| listed || self.sources.projects.usable(storage)) else {
+            return done(false);
+        };
+        let (sources, storage) = (self.sources.clone(), storage.clone());
+        self.store.put(&store_key(&id.key), photo, Box::new(move |put| done(put.is_ok() && (listed || sources.projects.ensure(&storage, &project)))));
+    }
+
+    /// Removes the photo `id`; tells `done` once the store holds it no more, or that it could not be made to.
+    pub fn remove(&self, id: &Id, done: Box<dyn FnOnce(bool)>) {
+        self.store.remove(&store_key(&id.key), done);
+    }
+
+    /// Removes every photo of a project that was removed.
+    pub fn forget_project(&self, project: &str) {
+        self.sources.projects.forget_photos(&self.store, project);
+    }
 }
 
 #[cfg(test)]

@@ -44,6 +44,17 @@ fn position(p: &Projection, x_mm: i32, y_mm: i32) -> [f64; 2] {
 /// with `radius_m`, and each joint (`joints`) a point with `joint_m` or a polygon, with the `hot` of the place it is drawn as. A street in `conflicts` (by uid) has what
 /// the rule of an area it is inside does not allow.
 pub fn places(v: &CityView, p: &Projection, conflicts: &BTreeSet<u32>) -> String {
+    place_features(v, p, conflicts, true)
+}
+
+/// `places` as a design is shown to others, with none of the editor's marks: every place in its plain colour, whether it
+/// fails a check or was edited, and no junction marker (a junction is its ground).
+pub fn design_places(v: &CityView, p: &Projection) -> String {
+    place_features(v, p, &BTreeSet::new(), false)
+}
+
+fn place_features(v: &CityView, p: &Projection, conflicts: &BTreeSet<u32>, marks: bool) -> String {
+    let status = |ok, edited| if marks { status(ok, edited) } else { "ok" };
     let mut features: Vec<Value> = Vec::with_capacity(v.edges.len() + v.nodes.len());
     for e in &v.edges {
         features.push(json!({
@@ -76,7 +87,7 @@ pub fn places(v: &CityView, p: &Projection, conflicts: &BTreeSet<u32>) -> String
         }
         features.push(json!({ "type": "Feature", "properties": properties, "geometry": geometry }));
     }
-    for n in v.nodes.iter().filter(|n| n.junction) {
+    for n in v.nodes.iter().filter(|n| marks && n.junction) {
         features.push(json!({
             "type": "Feature",
             "properties": { "hot": format!("j-{}", n.uid), "status": status(n.ok, n.edited), "radius_m": target_m(n, grounds.get(&n.uid)) },

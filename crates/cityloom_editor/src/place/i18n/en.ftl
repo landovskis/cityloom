@@ -1,4 +1,4 @@
-# Why a place's roads could not be had (src/place/loader.rs, src/place/tiles.rs).
+# Why a place's roads could not be had (src/place/loader.rs, src/shared/tiles.rs).
 # `e` is the underlying error, as the browser or a library words it (not translated). `area` is the place's name.
 place-fetch-failed = The roads of { $area } could not be fetched ({ $e })
 place-no-streets = OpenStreetMap has no streets around { $area }

@@ -7,10 +7,11 @@ use leptos::prelude::*;
 
 use crate::shared::i18n::{Args, I18n};
 use crate::shared::ports::Ports;
+use crate::shared::time::when_text;
 use crate::sync::hub;
 use crate::timeline::model::{Draft, Milestone};
 use crate::timeline::store::MilestoneStore;
-use crate::timeline::text::{aspect_key, author_text, how_key, made_under_text, place_label, refused_key, summary_text, when_text};
+use crate::timeline::text::{aspect_key, author_text, how_key, made_under_text, place_label, refused_key, summary_text};
 use crate::timeline::work::{self, capture, records_of, summary_of};
 
 /// What the page is opened in, which this slice does not look up itself (the composition root does).

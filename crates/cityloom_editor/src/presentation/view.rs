@@ -1,15 +1,19 @@
 //! The presentation panel: it binds to `PanelVm` and decides nothing.
 
 use std::rc::Rc;
+use std::sync::Arc;
 
 use cityloom_ui::Section;
 use design_system_cityloom::{FormField, Notice, NoticeTone, Select, TextInput};
 use leptos::prelude::*;
 
-use crate::presentation::model::{MAX_LINE_CHARS, MAX_TITLE_CHARS};
+use crate::presentation::model::{MAX_LINE_CHARS, MAX_PHOTOS_PER_STEP, MAX_TITLE_CHARS};
+use crate::presentation::offline_view::OfflineControl;
 use crate::presentation::vm::{PanelVm, StepRow};
 use crate::shared::focus::after_press;
 use crate::shared::locked::locked;
+use crate::shared::platform::{object_url, revoke_object_url};
+use crate::shared::ports::Photo;
 
 type Vm = StoredValue<Rc<PanelVm>, LocalStorage>;
 
@@ -201,6 +205,155 @@ fn button(
     }
 }
 
+/// The picture of a photo, at an address made from its bytes for as long as it is shown.
+fn picture(vm: Vm, photo: &Arc<Photo>) -> impl IntoView {
+    let url = object_url(&photo.bytes, &photo.mime);
+    if let Some(url) = url.clone() {
+        on_cleanup(move || revoke_object_url(&url));
+    }
+    let language = presentation_language(vm);
+    view! { <img src=url alt=photo.alt.clone() lang=move || language.get()/> }
+}
+
+/// One photo of a step: its thumbnail and what removes it.
+fn photo(vm: Vm, pid: String, row: Signal<Option<StepRow>>) -> impl IntoView {
+    let own = pid.clone();
+    // A memo, so that the picture's address is made again only when the photo itself changes.
+    let read = Memo::new(move |_| vm.with_value(|v| v.thumb(&own)));
+    let own = pid.clone();
+    let name = move || {
+        row.get().map(|r| {
+            let p = r.photos.iter().position(|id| *id == own).unwrap_or_default();
+            let alt = read.get().flatten().map_or_else(|| vm.with_value(|v| v.missing_photo()), |photo| photo.alt.clone());
+            vm.with_value(|v| v.photo_named(p, r.index, &r.place_name, &alt))
+        })
+    };
+    let button_id = step_element("photo-remove", &pid);
+    view! {
+        <li class="presentation-photo">
+            {move || {
+                read.get().map(|photo| match photo {
+                    Some(photo) => picture(vm, &photo).into_any(),
+                    None => view! { <p class="hint">{move || vm.with_value(|v| v.missing_photo())}</p> }.into_any(),
+                })
+            }}
+            <button
+                type="button"
+                class="btn btn--outline danger"
+                id=button_id
+                aria-label=name
+                on:click=move |_| {
+                    let Some(r) = row.get_untracked() else { return };
+                    match vm.with_value(|v| v.remove_photo(&r.id, &pid)) {
+                        Some(Some(next)) => after_press(step_element("photo-remove", &next)),
+                        Some(None) => after_press(step_element("photo-add", &r.id)),
+                        None => {}
+                    }
+                }
+            >
+                {move || word(vm, "presentation-photo-remove")}
+            </button>
+        </li>
+    }
+}
+
+/// The description asked of the picture chosen for the step `id`: Enter in the field keeps the photo, Escape lets it
+/// go, and the focus goes back to the step's Add photo button.
+fn question(vm: Vm, id: String, row: Signal<Option<StepRow>>) -> impl IntoView {
+    let typed = RwSignal::new(String::new());
+    let (field_id, add_id) = (step_element("alt", &id), step_element("photo-add", &id));
+    let heading_id = step_element("alt-question", &id);
+    let language = presentation_language(vm);
+    let own = id.clone();
+    let error = Signal::derive(move || vm.with_value(|v| v.alt_error(&own)));
+    let left = Signal::derive(move || vm.with_value(|v| v.alt_left(&typed.get())));
+    let heading = move || row.get().map(|r| vm.with_value(|v| v.named("presentation-alt-question", r.index, &r.place_name)));
+    let back = add_id.clone();
+    let keep = Callback::new(move |()| {
+        vm.with_value(|v| v.confirm_alt(&typed.get_untracked()));
+        // the question has closed, whether the photo was taken or not: the focus would fall with it
+        if untrack(|| vm.with_value(|v| v.pending_alt())).is_none() {
+            after_press(back.clone());
+        }
+    });
+    let cancel = Callback::new(move |()| {
+        vm.with_value(|v| v.cancel_alt());
+        after_press(add_id.clone());
+    });
+    // the question has just appeared: its field takes the focus once it is drawn
+    after_press(field_id.clone());
+    view! {
+        <div
+            class="presentation-alt"
+            role="group"
+            aria-labelledby=heading_id.clone()
+            on:keydown=move |ev: leptos::ev::KeyboardEvent| {
+                if ev.key() == "Escape" && !ev.is_composing() {
+                    ev.prevent_default();
+                    ev.stop_propagation();
+                    cancel.run(());
+                }
+            }
+        >
+            <p id=heading_id.clone()>{heading}</p>
+            <FormField id=field_id label=words(vm, "presentation-alt") hint=left error=error>
+                <TextInput
+                    {..}
+                    autocomplete="off"
+                    lang=move || language.get()
+                    on:input=move |ev| typed_in(ev, typed)
+                    on:keydown=move |ev: leptos::ev::KeyboardEvent| {
+                        if ev.key() == "Enter" && !ev.is_composing() {
+                            ev.prevent_default();
+                            keep.run(());
+                        }
+                    }
+                />
+            </FormField>
+            <div class="presentation-buttons">
+                <button type="button" class="btn btn--outline" on:click=move |_| keep.run(())>
+                    {move || word(vm, "presentation-alt-keep")}
+                </button>
+                <button type="button" class="btn btn--outline" on:click=move |_| cancel.run(())>
+                    {move || word(vm, "presentation-alt-cancel")}
+                </button>
+            </div>
+        </div>
+    }
+}
+
+/// Keeps what is typed in the field `ev` came from. Nothing is typed on the host.
+fn typed_in(ev: leptos::ev::Event, typed: RwSignal<String>) {
+    #[cfg(target_arch = "wasm32")]
+    typed.set(value_of(&ev));
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = (ev, typed);
+}
+
+/// A step's photos, the button that adds one, the description asked of the one chosen, and what went wrong.
+fn photos(vm: Vm, id: String, row: Signal<Option<StepRow>>) -> impl IntoView {
+    let ids = Memo::new(move |_| row.get().map(|r| r.photos).unwrap_or_default());
+    let full = Signal::derive(move || ids.get().len() >= MAX_PHOTOS_PER_STEP);
+    let own = id.clone();
+    let asked = Memo::new(move |_| vm.with_value(|v| v.pending_alt()).is_some_and(|p| p.step == own));
+    let own = id.clone();
+    let trouble = Memo::new(move |_| vm.with_value(|v| v.photo_notice(&own)));
+    let add = button(vm, step_element("photo-add", &id), ("presentation-photo-add", "presentation-photo-add-named"), false, row, full, |v, id| {
+        v.add_photo(id);
+    });
+    view! {
+        <ul class="presentation-photos" role="list">
+            <For each=move || ids.get() key=|pid| pid.clone() children=move |pid| photo(vm, pid, row)/>
+        </ul>
+        <div class="presentation-buttons">{add}</div>
+        {move || asked.get().then(|| question(vm, id.clone(), row))}
+        // no live region: the view-model announces it, as it does every refusal
+        {move || {
+            trouble.get().map(|_| view! { <p class="hint presentation-photo-trouble">{move || trouble.get()}</p> })
+        }}
+    }
+}
+
 /// One step: its place, the person's title and line, and what moves or removes it.
 fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
     let own = id.clone();
@@ -213,6 +366,7 @@ fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
     let last = Signal::derive(move || row.get().is_some_and(|r| r.index + 1 == steps.get().len()));
     let never = Signal::derive(|| false);
     let language = presentation_language(vm);
+    let own = id.clone();
     let (up_focus, down_focus) = (up_id.clone(), down_id.clone());
     let controls = view! {
         {field(vm, step_element("step-title", &id), label("presentation-step-title"), part(|r| r.title.clone()), language, MAX_TITLE_CHARS, move |v, t| {
@@ -225,6 +379,7 @@ fn step(vm: Vm, id: String, steps: Memo<Vec<StepRow>>) -> impl IntoView {
                 v.set_step_line(&r.id, t);
             }
         })}
+        {photos(vm, own, row)}
         <div class="presentation-buttons">
             {button(vm, up_id, ("presentation-move-up", "presentation-move-up-named"), false, row, first, move |v, id| {
                 // asked before the list is redrawn, which moves the pressed button and drops its focus
@@ -300,6 +455,12 @@ pub fn PresentationView(vm: Rc<PanelVm>) -> impl IntoView {
             view! {
                 {move || vm.with_value(|v| v.unusable_notice()).map(|text| view! { <Notice tone=NoticeTone::Error>{text}</Notice> })}
                 {move || vm.with_value(|v| v.damaged_notice()).map(|text| view! { <Notice tone=NoticeTone::Warning>{text}</Notice> })}
+                <p class="btns">
+                    <a id="presentation-present" class="btn btn--primary" href=vm.with_value(|v| v.present_href())>
+                        {move || word(vm, "presentation-present")}
+                    </a>
+                </p>
+                <OfflineControl vm=vm.with_value(|v| v.offline().clone())/>
                 {settings(vm)}
                 {places(vm)}
             }

@@ -36,6 +36,13 @@ pub enum Status {
     Newer,
 }
 
+/// Where a page that lost a photo pulls from, valid for the account and server copy it was read from.
+struct Resume {
+    user: Option<String>,
+    epoch: Option<String>,
+    rev: i64,
+}
+
 pub struct SyncVm {
     ports: Ports,
     i18n: Rc<I18n>,
@@ -51,6 +58,14 @@ pub struct SyncVm {
     last_end: Cell<u64>,
     told_paused: Cell<bool>,
     told_large: Cell<bool>,
+    told_photo: Cell<bool>,
+    photos: local::Photos,
+    /// Set once the photo store failed to take a pulled photo on this page: the account and the server copy it happened
+    /// with, and where this page's later runs pull from. The saved revision stays below the photo, so the next page asks
+    /// for it again; without this every run of this page would pull from there.
+    retry_at_next_page: RefCell<Option<Resume>>,
+    /// The wire keys of the photos asked of the store that it has not answered for.
+    asked: RefCell<BTreeSet<String>>,
     /// The server refused the account's work for an account-wide limit (records or bytes): nothing is pushed on this
     /// page any more (the next page open tries again, and so does turning storage on), though pulls go on.
     capped: Cell<bool>,
@@ -71,6 +86,7 @@ impl SyncVm {
         assert!(ports.storage.project().is_none(), "the sync is given the root storage, not a project's");
         let key = ports.storage.identity();
         let vm = Rc::new(SyncVm {
+            photos: local::Photos::new(sources.clone(), ports.photos.clone()),
             ports,
             i18n,
             sources,
@@ -82,6 +98,9 @@ impl SyncVm {
             last_end: Cell::new(0),
             told_paused: Cell::new(false),
             told_large: Cell::new(false),
+            told_photo: Cell::new(false),
+            retry_at_next_page: RefCell::default(),
+            asked: RefCell::default(),
             capped: Cell::new(false),
             account_changed: RefCell::new(None),
             waiting: RefCell::new(Vec::new()),
@@ -133,6 +152,7 @@ impl SyncVm {
         self.status.set(Status::NotSynced);
         self.told_paused.set(false);
         self.told_large.set(false);
+        self.told_photo.set(false);
         self.capped.set(false);
         self.sync_with(Some(done));
     }
@@ -269,7 +289,7 @@ impl SyncVm {
         } else if catch_up {
             (0, doc.epoch.clone())
         } else {
-            (doc.rev, doc.epoch.clone())
+            (self.resume(&doc).map_or(doc.rev, |rev| rev.max(doc.rev)), doc.epoch.clone())
         };
         let run = Rc::new(Run {
             vm: self.clone(),
@@ -288,6 +308,11 @@ impl SyncVm {
             failed_apply: Cell::new(false),
             held: RefCell::new(BTreeSet::new()),
             single: Cell::new(false),
+            photos_out: Cell::new(0),
+            photo_lost: Cell::new(false),
+            answers: RefCell::new(Vec::new()),
+            holding: Cell::new(false),
+            advance_to: Cell::new(None),
             rounds: Cell::new(0),
         });
         run.pull(WorkAsk::first(rev).with_epoch(epoch));
@@ -343,10 +368,68 @@ impl SyncVm {
         }
     }
 
-    fn tell_large(&self, limit: &str) {
-        if !self.told_large.replace(true) {
+    fn tell_large(&self, kind: &str, limit: &str) {
+        if kind == Kind::Photo.as_str() {
+            if !self.told_photo.replace(true) {
+                self.say("sync-too-large-photo");
+            }
+        } else if !self.told_large.replace(true) {
             self.say(text::too_large_key(limit));
         }
+    }
+
+    /// Asks the store for the waiting photos not read yet. No run waits for it: the other kinds go on, and an answer
+    /// that comes later starts another run. A waiting photo that the store does not give and no step names (swept
+    /// before it was sent, or its presentation replaced) is forgotten: it could never go.
+    fn load_photos(self: &Rc<Self>) {
+        let Some(doc) = model::open(&*self.ports.storage) else { return };
+        let waiting: BTreeSet<String> = doc
+            .records
+            .iter()
+            .filter(|(_, e)| e.pending && !e.deleted && !e.blocked)
+            .filter_map(|(name, _)| Id::from_name(name).filter(|id| id.kind == Kind::Photo).map(|id| id.key))
+            .collect();
+        self.photos.retain(&waiting);
+        let wanted: Vec<String> = waiting.into_iter().filter(|wire| self.photos.read(wire).is_none() && self.asked.borrow_mut().insert(wire.clone())).collect();
+        if wanted.is_empty() {
+            return;
+        }
+        let at_once = Rc::new(Cell::new(true));
+        let (vm, now, asked) = (self.clone(), at_once.clone(), wanted.clone());
+        self.photos.load(
+            wanted,
+            Box::new(move |missing| {
+                for wire in &asked {
+                    vm.asked.borrow_mut().remove(wire);
+                }
+                let forgot = vm.forget_dead(&missing);
+                if !now.get() && (forgot || missing.len() < asked.len()) {
+                    vm.touch();
+                }
+            }),
+        );
+        at_once.set(false);
+    }
+
+    /// Drops from the sync document the waiting photos among `missing` that no step names. Says whether it dropped one.
+    fn forget_dead(&self, missing: &[String]) -> bool {
+        let storage = &self.ports.storage;
+        let Some(mut doc) = model::open(&**storage) else { return false };
+        let dead: Vec<Id> = missing
+            .iter()
+            .map(|wire| Id::new(Kind::Photo, wire))
+            .filter(|id| doc.entry(id).is_some_and(|e| e.pending && !e.deleted) && !local::named(&self.sources, storage, &id.key))
+            .collect();
+        for id in &dead {
+            doc.forget(id);
+        }
+        !dead.is_empty() && model::save(&**storage, &doc)
+    }
+
+    /// Where this page pulls from after losing a photo (`retry_at_next_page`), where `doc` is still of that copy.
+    fn resume(&self, doc: &SyncDoc) -> Option<i64> {
+        let resume = self.retry_at_next_page.borrow();
+        resume.as_ref().filter(|r| r.user == doc.user && r.epoch == doc.epoch).map(|r| r.rev)
     }
 
     /// The state a finished run leaves.
@@ -395,6 +478,18 @@ enum Applied {
     Left,
     /// A store refused it.
     Failed,
+    /// A photo asked of the photo store, which answers later (`Run::take_answers`).
+    Later,
+}
+
+/// What the photo store answered to a run.
+enum Answer {
+    /// A pulled record was written or removed, or could not be.
+    Applied(Id, WorkRecord, bool),
+    /// Whether it has a photo removed on the server that the presentation here names (`Run::settle_named`).
+    Named { id: Id, rev: i64, tombstone: Option<WorkRecord>, has: bool },
+    /// Whether it has a photo whose waiting removal was taken back.
+    Withdrawn { id: Id, has: bool },
 }
 
 /// One pass: pull everything above the revision seen, merge it, push what waits.
@@ -426,6 +521,16 @@ struct Run {
     held: RefCell<BTreeSet<String>>,
     /// A batch was refused for its size: the records go one at a time, to find the one that is too big.
     single: Cell<bool>,
+    /// Pulled photos the photo store has not answered for.
+    photos_out: Cell<usize>,
+    /// A pulled photo could not be written or removed: the revision stays below it, so that a pull brings it again.
+    photo_lost: Cell<bool>,
+    /// What the photo store has answered and the document does not say yet.
+    answers: RefCell<Vec<Answer>>,
+    /// A copy of the document is being changed: the answers wait for it.
+    holding: Cell<bool>,
+    /// Where the merge put the revision, taken once the photo store has every photo; None while the merge failed.
+    advance_to: Cell<Option<i64>>,
     rounds: Cell<u32>,
 }
 
@@ -501,7 +606,7 @@ impl Run {
     }
 
     /// Applies a record from the server to the stores and the document.
-    fn apply(&self, doc: &mut SyncDoc, remote: &WorkRecord) -> Applied {
+    fn apply(self: &Rc<Self>, doc: &mut SyncDoc, remote: &WorkRecord) -> Applied {
         let Some(id) = Id::of_record(remote) else { return Applied::Done };
         let storage = &self.vm.ports.storage;
         if !local::usable(&self.vm.sources, storage, id.kind) {
@@ -521,6 +626,9 @@ impl Run {
             self.skip(remote.rev);
             self.newer.set(true);
             return Applied::Left;
+        }
+        if id.kind == Kind::Photo {
+            return self.apply_photo(doc, id, remote);
         }
         // A stale street or junction (made against a network from before the cutoff, `local::stale`) is no record
         // to keep. A stamped copy here (`local::read` gives no stale one), waiting or synced, stays and goes up again on
@@ -554,6 +662,9 @@ impl Run {
                     if !kept {
                         return Applied::Failed;
                     }
+                    if id.kind == Kind::Project && remote.deleted {
+                        self.vm.photos.forget_project(&id.key);
+                    }
                     if id.kind.is_place() {
                         self.received.set(self.received.get() + 1);
                     }
@@ -563,6 +674,169 @@ impl Run {
                 Applied::Done
             }
         }
+    }
+
+    /// Asks the photo store whether it has `id`; the answer is written into the document by `take_answers`.
+    fn ask_photo(self: &Rc<Self>, id: Id, answer: impl FnOnce(Id, bool) -> Answer + 'static) {
+        self.photos_out.set(self.photos_out.get() + 1);
+        let (run, asked) = (self.clone(), id.clone());
+        self.vm.photos.has(&id.key, Box::new(move |has| run.answered(answer(asked, has))));
+    }
+
+    /// One answer of the photo store, which may come after the merge.
+    fn answered(self: &Rc<Self>, answer: Answer) {
+        self.photos_out.set(self.photos_out.get() - 1);
+        self.answers.borrow_mut().push(answer);
+        self.answered_later();
+    }
+
+    /// Asks the photo store to take a pulled photo, or to remove it. The entry says so only once it has
+    /// (`take_answers`): until then the device's record is unchanged and the revision stays below it.
+    fn apply_photo(self: &Rc<Self>, doc: &mut SyncDoc, id: Id, remote: &WorkRecord) -> Applied {
+        if remote.error.is_some() {
+            self.skip(remote.rev);
+            return Applied::Left;
+        }
+        let entry = doc.entry(&id);
+        // Taken already: it comes again where the revision was held back.
+        if entry.is_some_and(|e| !e.pending && e.rev == remote.rev && e.deleted == remote.deleted) {
+            return Applied::Done;
+        }
+        // A photo never changes under its id, so a copy waiting here loses nothing to the server's; only a removal, on
+        // either side, competes by time.
+        if entry.is_some_and(|e| e.pending && (e.deleted || remote.deleted) && e.edited_at > remote.edited_at) {
+            model::kept_local(doc, &id, remote.rev);
+            return Applied::Done;
+        }
+        // A removal made without knowing of a change here that still names the photo.
+        if remote.deleted && local::named(&self.vm.sources, &self.vm.ports.storage, &id.key) {
+            let (rev, tombstone) = (remote.rev, Some(remote.clone()));
+            self.ask_photo(id, move |id, has| Answer::Named { id, rev, tombstone, has });
+            return Applied::Later;
+        }
+        self.photos_out.set(self.photos_out.get() + 1);
+        let (run, answered, record) = (self.clone(), id.clone(), remote.clone());
+        let done = Box::new(move |done| run.answered(Answer::Applied(answered, record, done)));
+        match &remote.body {
+            Some(body) if !remote.deleted => self.vm.photos.write(&self.vm.ports.storage, &id, body, done),
+            _ => self.vm.photos.remove(&id, done),
+        }
+        Applied::Later
+    }
+
+    /// Writes into `doc` what the photo store has answered.
+    fn take_answers(&self, doc: &mut SyncDoc) {
+        for answer in self.answers.take() {
+            match answer {
+                Answer::Applied(id, remote, true) => self.adopt_photo(doc, id, &remote),
+                Answer::Applied(..) => self.photo_lost.set(true),
+                Answer::Named { id, rev, tombstone, has } => self.settle_named(doc, id, rev, tombstone, has),
+                Answer::Withdrawn { id, has } => self.settle_withdrawn(doc, &id, has),
+            }
+        }
+    }
+
+    /// Takes back the waiting removal of a photo the presentation here names, now that the store has said whether it
+    /// has the bytes. Without them there is nothing to keep: the entry is forgotten and, where the server may have the
+    /// photo, everything is pulled again, since it may be far below the revision.
+    fn settle_withdrawn(&self, doc: &mut SyncDoc, id: &Id, has: bool) {
+        self.held.borrow_mut().remove(&id.name());
+        // Removed again, or sent, since it was asked: that stands.
+        if !doc.removal_waits(id) || !local::named(&self.vm.sources, &self.vm.ports.storage, &id.key) {
+            return;
+        }
+        if has {
+            doc.withdraw_removal(id);
+        } else {
+            let seen = doc.entry(id).map_or(0, |e| e.rev);
+            doc.forget(id);
+            if seen > 0 {
+                doc.rev = 0;
+                self.photo_lost.set(true);
+            }
+        }
+        // It may be too late for this run's push, or for its status.
+        self.vm.touch();
+    }
+
+    /// The photo store has written or removed what `remote` says.
+    fn adopt_photo(&self, doc: &mut SyncDoc, id: Id, remote: &WorkRecord) {
+        // Removed here while the store was being written: a removal still waiting stands, and goes up; an entry already
+        // past this record (the removal was sent) is not taken back to it.
+        if doc.entry(&id).is_some_and(|e| e.rev > remote.rev || (e.pending && e.deleted && e.edited_at > remote.edited_at)) {
+            return;
+        }
+        model::adopted(doc, &id, remote);
+        self.changes.borrow_mut().push(Change { id, origin: Origin::Remote });
+    }
+
+    /// A removal from the server (`tombstone`; none where a full pull no longer listed it) of a photo the presentation
+    /// named. With the bytes here (`has`) the photo stays and goes up again over the removal; without them there is
+    /// nothing to send, and the removal is taken.
+    fn settle_named(&self, doc: &mut SyncDoc, id: Id, rev: i64, tombstone: Option<WorkRecord>, has: bool) {
+        let storage = &self.vm.ports.storage;
+        // Removed here since it was asked: that removal stands and goes up.
+        if doc.entry(&id).is_some_and(|e| e.pending && e.deleted) && !local::named(&self.vm.sources, storage, &id.key) {
+            return;
+        }
+        if has && local::named(&self.vm.sources, storage, &id.key) {
+            let entry = Entry { edited_at: model::stamp(storage.now_ms()), pending: true, deleted: false, rev, blocked: false };
+            doc.records.insert(id.name(), entry);
+            // It may be too late for this run's push.
+            self.vm.touch();
+            return;
+        }
+        if has {
+            self.vm.photos.remove(&id, Box::new(|_| {}));
+        }
+        match tombstone {
+            Some(remote) => model::adopted(doc, &id, &remote),
+            None => doc.forget(&id),
+        }
+        self.changes.borrow_mut().push(Change { id, origin: Origin::Remote });
+    }
+
+    /// Moves the revision on to what was pulled, once nothing of it is left behind. A photo the store did not take holds
+    /// the saved revision back for the rest of this page (`SyncVm::retry_at_next_page`), unless a full pull got every
+    /// photo after all.
+    fn advance(&self, doc: &mut SyncDoc) {
+        let lost_before = !self.full.get() && self.vm.resume(doc).is_some();
+        let settled = self.photos_out.get() == 0;
+        if settled && !self.photo_lost.get() && !lost_before {
+            if let Some(rev) = self.advance_to.get() {
+                doc.rev = rev;
+                self.vm.retry_at_next_page.take();
+            }
+            return;
+        }
+        if self.full.get() {
+            // Everything was pulled, so a photo still to be had may be below the old revision: pull everything again.
+            doc.rev = 0;
+        }
+        if let Some(rev) = self.advance_to.get().filter(|_| settled) {
+            *self.vm.retry_at_next_page.borrow_mut() = Some(Resume { user: doc.user.clone(), epoch: doc.epoch.clone(), rev });
+        }
+    }
+
+    /// The photo store answered after the merge: the stored document takes it, unless it is now another account's or
+    /// another copy's.
+    fn answered_later(&self) {
+        if self.holding.get() {
+            return;
+        }
+        let storage = self.vm.ports.storage.clone();
+        let Some(mut doc) = model::open(&*storage) else { return };
+        if doc.user.as_deref() != Some(self.user.as_str()) || doc.epoch != *self.epoch.borrow() {
+            return;
+        }
+        let before = self.changes.borrow().len();
+        self.take_answers(&mut doc);
+        // A later run may have read further already.
+        let seen = doc.rev;
+        self.advance(&mut doc);
+        doc.rev = doc.rev.max(seen);
+        model::save(&*storage, &doc);
+        hub::publish(&self.changes.borrow()[before..]);
     }
 
     fn merge(self: &Rc<Self>) {
@@ -575,7 +849,11 @@ impl Run {
         if self.switching.replace(false) {
             self.vm.prepare(&mut doc, &self.user);
         }
-        let pulled = self.pulled.take();
+        let mut pulled = self.pulled.take();
+        // Photos last: what is asked of a photo's removal is what the presentation says once the whole pull is applied,
+        // and one edited after the removal has a later revision than its tombstone.
+        pulled.sort_by_key(|r| r.kind == Kind::Photo.as_str());
+        self.holding.set(true);
         let mut listed = BTreeSet::new();
         for remote in &pulled {
             if let Some(id) = Id::of_record(remote) {
@@ -595,12 +873,29 @@ impl Run {
                 .filter(|id| id.kind != Kind::Area && local::usable(&self.vm.sources, &storage, id.kind))
                 .collect();
             for id in ghosts {
+                if id.kind == Kind::Photo && local::named(&self.vm.sources, &storage, &id.key) {
+                    // A removal (a full pull lists no tombstone) of a photo the presentation kept here still names.
+                    let rev = doc.entry(&id).map_or(0, |e| e.rev);
+                    self.ask_photo(id, move |id, has| Answer::Named { id, rev, tombstone: None, has });
+                    continue;
+                }
+                if id.kind == Kind::Photo {
+                    // Whether the store has it is not known yet: removing what is not there does nothing. One it cannot
+                    // remove is left with no entry, and the panel's sweep takes it.
+                    self.vm.photos.remove(&id, Box::new(|_| {}));
+                    self.changes.borrow_mut().push(Change { id: id.clone(), origin: Origin::Remote });
+                    doc.forget(&id);
+                    continue;
+                }
                 let here = local::read(&self.vm.sources, &storage, &id).is_some();
                 if here && !local::remove(&self.vm.sources, &storage, &id) {
                     self.failed_apply.set(true);
                     continue;
                 }
                 if here {
+                    if id.kind == Kind::Project {
+                        self.vm.photos.forget_project(&id.key);
+                    }
                     if id.kind.is_place() {
                         self.received.set(self.received.get() + 1);
                     }
@@ -611,28 +906,57 @@ impl Run {
         }
         if self.failed_apply.get() {
             // The revision stays where it was, so the page is pulled again; nothing is sent over what could not be kept.
+            self.take_answers(&mut doc);
+            self.advance(&mut doc);
+            self.holding.set(false);
             model::save(&*storage, &doc);
             hub::publish(&self.changes.borrow());
             return self.finish(false);
         }
+        doc.epoch = self.epoch.borrow().clone();
         // A run that skipped a record stops the revision just before it: the next run pulls it again, and only from
         // there (a revision older than the run's start is never reached: every record pulled is past it).
-        doc.rev = self.skipped.get().map_or(self.rev.get(), |low| self.rev.get().min(low - 1));
+        self.advance_to.set(Some(self.skipped.get().map_or(self.rev.get(), |low| self.rev.get().min(low - 1))));
         if self.full.get() {
             // Everything the server holds was pulled, and what was left alone will be pulled again: no kind is stepped
             // over any more.
             doc.kinds = model::KINDS;
         }
-        doc.epoch = self.epoch.borrow().clone();
+        self.take_answers(&mut doc);
+        self.advance(&mut doc);
+        self.holding.set(false);
         model::save(&*storage, &doc);
         hub::publish(&self.changes.borrow());
         self.push();
+    }
+
+    /// A removal of a photo the presentation here still names is never sent, however the two came to disagree (the
+    /// server's presentation stood, or this device's was edited before the removal went): it is held back while the
+    /// store is asked whether it has the bytes (`settle_withdrawn`). The document keeps the removal as it was until
+    /// the answer, so a page closed meanwhile asks again.
+    fn withhold_named_removals(self: &Rc<Self>) {
+        let storage = self.vm.ports.storage.clone();
+        let Some(doc) = model::open(&*storage) else { return };
+        let named: Vec<Id> = doc
+            .records
+            .keys()
+            .filter_map(|name| Id::from_name(name))
+            .filter(|id| {
+                id.kind == Kind::Photo && !self.held.borrow().contains(&id.name()) && doc.removal_waits(id) && local::named(&self.vm.sources, &storage, &id.key)
+            })
+            .collect();
+        for id in named {
+            self.held.borrow_mut().insert(id.name());
+            self.ask_photo(id, |id, has| Answer::Withdrawn { id, has });
+        }
     }
 
     fn push(self: &Rc<Self>) {
         if !self.round() {
             return self.finish(false);
         }
+        self.withhold_named_removals();
+        self.vm.load_photos();
         let storage = self.vm.ports.storage.clone();
         let Some(doc) = model::open(&*storage) else {
             self.paused.set(true);
@@ -647,7 +971,8 @@ impl Run {
             }
         }
         hold_legacy(&mut sendable, &self.vm.sources, &storage);
-        let mut batch = model::next_batch(&sendable, &|id| local::read(&self.vm.sources, &storage, id), &usable, false);
+        let body_of = |id: &Id| if id.kind == Kind::Photo { self.vm.photos.read(&id.key) } else { local::read(&self.vm.sources, &storage, id) };
+        let mut batch = model::next_batch(&sendable, &body_of, &usable, false);
         if self.single.get() {
             batch.truncate(1);
         }
@@ -670,9 +995,10 @@ impl Run {
                 }
                 // The account is full (records or bytes): no record is at fault, so none is blocked. Nothing more is
                 // pushed on this page; it is said once.
-                Err(WorkError::TooLarge(limit)) if limit == "records" || limit == "bytes" => {
+                // A photo goes alone, so one refused for the account's limits is the one blocked: the other work goes on.
+                Err(WorkError::TooLarge(limit)) if (limit == "records" || limit == "bytes") && sent[0].kind != Kind::Photo.as_str() => {
                     run.vm.capped.set(true);
-                    run.vm.tell_large(&limit);
+                    run.vm.tell_large(&sent[0].kind, &limit);
                     run.finish(false);
                 }
                 // Too big for the server: the batch goes again one record at a time, to find the one that is.
@@ -698,21 +1024,27 @@ impl Run {
             model::block(&mut doc, put);
             model::save(&*storage, &doc);
         }
-        self.vm.tell_large(limit);
+        self.vm.tell_large(&put.kind, limit);
     }
 
     /// What the server said of a batch: the records it took stop waiting; for each it did not take, the server's
     /// record (a later edit) replaces the device's.
-    fn absorb(&self, sent: &[WorkPut], pushed: WorkPushed) {
+    fn absorb(self: &Rc<Self>, sent: &[WorkPut], pushed: WorkPushed) {
         let storage = self.vm.ports.storage.clone();
         let Some(mut doc) = model::open(&*storage) else { return };
         let before = self.changes.borrow().len();
+        self.holding.set(true);
         for result in pushed.results {
             let Some(put) = sent.iter().find(|p| p.kind == result.kind && p.key == result.key) else { continue };
             let Some(kind) = Kind::parse(&put.kind) else { continue };
             match result.status {
                 WorkStatus::Accepted => {
                     model::accepted(&mut doc, put, result.rev);
+                    // The server has a photo's removal: only now do its bytes go from this device.
+                    let id = Id { kind, key: put.key.clone() };
+                    if kind == Kind::Photo && put.deleted && doc.entry(&id).is_some_and(|e| e.deleted && !e.pending) {
+                        self.vm.photos.remove(&id, Box::new(|_| {}));
+                    }
                     if kind.is_place() {
                         self.sent.set(self.sent.get() + 1);
                     }
@@ -723,8 +1055,9 @@ impl Run {
                     let Some(remote) = result.record else { continue };
                     match self.apply(&mut doc, &remote) {
                         Applied::Done => {}
-                        // The server's later record cannot be had here: the place stays marked, but it is not sent
-                        // again in this run (the server would say the same, and the run would never end).
+                        // The server's later record cannot be had here, or a photo's not yet: the record stays marked,
+                        // but it is not sent again in this run (the server would say the same, and the run would
+                        // never end).
                         applied => {
                             self.held.borrow_mut().insert(Id { kind, key: put.key.clone() }.name());
                             if applied == Applied::Failed {
@@ -735,6 +1068,8 @@ impl Run {
                 }
             }
         }
+        self.take_answers(&mut doc);
+        self.holding.set(false);
         model::save(&*storage, &doc);
         // What the server's later edits changed here: open editors reload and say the person's change lost.
         hub::publish(&self.changes.borrow()[before..]);

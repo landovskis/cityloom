@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use serde_json::Value;
 
-use crate::shared::ports::Storage;
+use crate::shared::ports::{Photo, PhotoStore, Storage};
 use crate::sync::model::{Id, Kind};
 
 /// The root storage, or one project's view of it.
@@ -53,6 +53,8 @@ pub trait ProjectSet {
     fn listed(&self, root: &Shared, id: &str) -> bool;
     /// Adds a placeholder where the list has no project `id`; true where it is (now) listed.
     fn ensure(&self, root: &Shared, id: &str) -> bool;
+    /// Removes from `store` every photo of a project that was removed.
+    fn forget_photos(&self, store: &Rc<dyn PhotoStore>, project: &str);
     /// Whether work from before projects waits to be moved: no record but a project's own is to be sent or changed.
     fn legacy_waiting(&self, root: &Shared) -> bool;
     /// Which records an unfinished move still holds, read once; none where no move is unfinished.
@@ -62,7 +64,16 @@ pub trait ProjectSet {
     fn rename_rules(&self, root: &Shared) -> Vec<(String, String, String)>;
 }
 
-/// The source of every kind that is kept, and the projects. A photo has none: nothing of it is kept yet.
+/// What the sync asks about a photo. The photo store keeps it and answers later, so the sync itself reads, writes and
+/// removes it there (`local::Photos`); what a photo is, and which are wanted, the presentation says.
+pub trait PhotoRecords {
+    /// The photo `id` that `body` holds; none where the body is not one this build keeps.
+    fn photo(&self, id: &str, body: &Value) -> Option<Photo>;
+    /// Whether the presentation of the project `scoped` names the photo `id`, or cannot be read to say.
+    fn named(&self, scoped: &Shared, id: &str) -> bool;
+}
+
+/// The source of every kind that is kept in a project's documents, the photos, and the projects.
 pub struct Sources {
     pub street: Box<dyn RecordSource>,
     pub junction: Box<dyn RecordSource>,
@@ -71,11 +82,12 @@ pub struct Sources {
     pub milestone: Box<dyn RecordSource>,
     pub presentation: Box<dyn RecordSource>,
     pub standards: Box<dyn RecordSource>,
+    pub photos: Box<dyn PhotoRecords>,
     pub projects: Box<dyn ProjectSet>,
 }
 
 impl Sources {
-    /// The source of `kind`'s records in a project; none for a project's own record (`projects`) and a photo.
+    /// The source of `kind`'s records in a project; none for a project's own record (`projects`) and a photo (`photos`).
     pub(super) fn of(&self, kind: Kind) -> Option<&dyn RecordSource> {
         match kind {
             Kind::Street => Some(&*self.street),

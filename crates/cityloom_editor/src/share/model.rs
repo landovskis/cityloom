@@ -10,7 +10,8 @@
 //!   "edits": { …the project's `cityloom-edits` document… },
 //!   "restrictions": { …the project's `cityloom-restrictions` document (its area rules)… },
 //!   "presentation": { …the project's `cityloom-presentation` document… },
-//!   "standards": { "version": 1, "profile": { "shipped": "qc-mtq" } } }
+//!   "standards": { "version": 1, "profile": { "shipped": "qc-mtq" } },
+//!   "photos": { "p-0123456789ab": { "alt": "…", "mime": "image/jpeg", "data": "…base64…" } } }
 //! ```
 //!
 //! `standards` (CLM-113) is the project's standards profile document (`standards::per_project`), an own profile's copy
@@ -22,6 +23,9 @@
 //! has none. The project's milestones are not in it (history, not work), nor anything of the account, the sync or the
 //! person's settings.
 //!
+//! `photos` (optional, left out where none travels) are the presentation's, in step order, each whole, while the text
+//! stays within `MAX_BYTES`. One that cannot be trusted is ignored on reading (`presentation::model::read_photos`).
+//!
 //! **Versioning** is the archive's: `format_version` is an integer; a reader takes exactly the versions it knows (1)
 //! and refuses a higher one as a newer CityLoom's; unknown fields are ignored. A change old readers could misread must
 //! raise it; one that only adds optional fields does not. The server checks `kind` and the version too.
@@ -30,16 +34,18 @@
 //! area, the edits and rules by the archive's rules (`archive::model::{read_edits, read_rules}`: versions, objects,
 //! keys the sync could carry), and that a presentation is an object.
 
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use serde_json::{Map, Value};
 
 use crate::archive::model::{ArchiveError, read_edits, read_rules};
 use crate::city::edits::EDITS_KEY;
+use crate::presentation::model::{carried_photo, keep_photos, named_photos, read_photos};
 use crate::presentation::store::{PRESENTATION_KEY, PresentationStore};
 use crate::restriction::store::RESTRICTIONS_KEY;
 use crate::shared::area::Area;
-use crate::shared::ports::{ShareFailure, Storage};
+use crate::shared::ports::{Photo, ShareFailure, Storage};
 use crate::shared::said::{Arg, Said};
 use crate::standards::per_project::{self, Kept, Read};
 
@@ -160,13 +166,14 @@ pub fn valid_token(text: &str) -> bool {
 
 /// Whether the share page whose address has the fragment `hash` (without `#`) and the query string `search` opens a
 /// link (`share.html#<token>`) rather than shares a project (`share.html?project=<id>`): for a whole token, or for any
-/// other fragment where no project is named (it is then said not to be a whole link). A project's page keeps its own
+/// other fragment, or a presentation link with none, where no project is named (it is then said not to be a whole link). A project's page keeps its own
 /// anchors (a skip link's, after a reload) and the account's sign-in fragment.
 pub fn opens_a_link(hash: &str, search: &str) -> bool {
     if valid_token(hash) {
         return true;
     }
-    !hash.is_empty() && !crate::shared::ports::is_account_fragment(hash) && crate::shared::project_id::named_project(search).is_none()
+    let meant = if hash.is_empty() { opens_presentation(search) } else { !crate::shared::ports::is_account_fragment(hash) };
+    meant && crate::shared::project_id::named_project(search).is_none()
 }
 
 /// The link that opens the share behind `token`, on the site at `origin`. The token rides in the fragment, which the
@@ -174,6 +181,20 @@ pub fn opens_a_link(hash: &str, search: &str) -> bool {
 /// a request header (`ShareApi`), to fetch the share.
 pub fn link(origin: &str, token: &str) -> String {
     format!("{origin}/{PAGE}#{token}")
+}
+
+/// What a share link's query holds to open straight into the presentation (`presentation_link`).
+const PRESENT: &str = "present=1";
+
+/// The link that opens the presentation of the share behind `token`: `link`, asking for the presentation. The query
+/// holds no secret; the token stays in the fragment.
+pub fn presentation_link(origin: &str, token: &str) -> String {
+    format!("{origin}/{PAGE}?{PRESENT}#{token}")
+}
+
+/// Whether the share link whose query string is `search` (with or without its `?`) asks for the presentation.
+pub fn opens_presentation(search: &str) -> bool {
+    search.trim_start_matches('?').split('&').any(|pair| pair == PRESENT)
 }
 
 /// A share that was read and found whole.
@@ -194,9 +215,37 @@ pub struct Shared {
     pub streets: usize,
     pub junctions: usize,
     pub rules: usize,
+    /// The photos it carries, by id.
+    pub photos: BTreeMap<String, Photo>,
 }
 
 impl Shared {
+    /// Drops the presentation's references to the photos `lost` (the ids this browser could not keep).
+    pub fn drop_photos(&mut self, lost: &[String]) {
+        if let Some(presentation) = &mut self.presentation
+            && !lost.is_empty()
+        {
+            keep_photos(presentation, |id| !lost.iter().any(|l| l == id));
+        }
+    }
+}
+
+/// A share made.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Composed {
+    pub text: String,
+    /// How many photos the presentation names that the share does not carry.
+    pub photos_left_out: usize,
+    /// Whether it carries a presentation, so that its link can open one.
+    pub presentation: bool,
+}
+
+impl Shared {
+    /// Whether it carries a presentation.
+    pub fn presents(&self) -> bool {
+        self.presentation.is_some()
+    }
+
     /// The documents a copy of it keeps: each a key of a project's storage and its text.
     pub fn documents(&self) -> Vec<(&'static str, String)> {
         let mut out = Vec::new();
@@ -232,11 +281,43 @@ fn kept(storage: &Rc<dyn Storage>, key: &str) -> Result<Option<Value>, ShareErro
     }
 }
 
+/// Adds `photos` to the share `doc` as `photos`, whole, in the order of `ids` (the steps'), while the text stays within
+/// `MAX_BYTES`: the first that does not fit ends it. One `ids` names and `photos` lacks is passed over. Gives how many
+/// went in.
+fn carry(doc: &mut Map<String, Value>, ids: &[String], photos: &[(String, Photo)]) -> usize {
+    let mut carried = Map::new();
+    // The text without photos, then each entry: its quoted id, a colon, its value, and a comma or the braces.
+    let mut size = Value::Object(doc.clone()).to_string().len() + r#","photos":{}"#.len();
+    for id in ids {
+        let Some((_, photo)) = photos.iter().find(|(known, _)| known == id) else { continue };
+        let value = carried_photo(photo);
+        let entry = Value::from(id.as_str()).to_string().len() + 1 + value.to_string().len() + usize::from(!carried.is_empty());
+        if size + entry > MAX_BYTES {
+            break;
+        }
+        size += entry;
+        carried.insert(id.clone(), value);
+    }
+    let n = carried.len();
+    if n > 0 {
+        doc.insert("photos".into(), Value::Object(carried));
+    }
+    n
+}
+
 /// The share document of the project whose storage is `storage` (its streets, junctions, area rules and presentation as
-/// they are now), named `name` in `area`. Refused where the project's work cannot be read (`Unusable`: what it holds is
+/// they are now), named `name` in `area`, with the presentation's `photos` this device has (by id), as many as fit
+/// (`carry`): a share is never refused for its photos. Refused where the project's work cannot be read (`Unusable`: what it holds is
 /// not known) or the document would be more than the server keeps (`TooLarge`, never cut). `created_at` is a sync
 /// stamp.
-pub fn compose(storage: &Rc<dyn Storage>, name: &str, area: &str, app_version: &str, created_at: &str) -> Result<String, ShareError> {
+pub fn compose(
+    storage: &Rc<dyn Storage>,
+    name: &str,
+    area: &str,
+    app_version: &str,
+    created_at: &str,
+    photos: &[(String, Photo)],
+) -> Result<Composed, ShareError> {
     let edits = kept(storage, EDITS_KEY)?;
     let restrictions = kept(storage, RESTRICTIONS_KEY)?;
     // What this build could not read back is not shared: the same checks as reading a share.
@@ -261,7 +342,9 @@ pub fn compose(storage: &Rc<dyn Storage>, name: &str, area: &str, app_version: &
     if let Some(restrictions) = restrictions {
         doc.insert("restrictions".into(), restrictions);
     }
+    let mut ids = Vec::new();
     if let Some(presentation) = presentation.raw() {
+        ids = named_photos(&presentation);
         doc.insert("presentation".into(), presentation);
     }
     match per_project::read(&**storage) {
@@ -269,8 +352,10 @@ pub fn compose(storage: &Rc<dyn Storage>, name: &str, area: &str, app_version: &
         Read::Legacy => {}
         Read::Unreadable => return Err(ShareError::Unusable),
     }
+    let presents = doc.contains_key("presentation");
+    let photos_left_out = ids.len() - carry(&mut doc, &ids, photos);
     let text = Value::Object(doc).to_string();
-    if text.len() > MAX_BYTES { Err(ShareError::TooLarge) } else { Ok(text) }
+    if text.len() > MAX_BYTES { Err(ShareError::TooLarge) } else { Ok(Composed { text, photos_left_out, presentation: presents }) }
 }
 
 /// Reads `text` as a share and checks it whole: nothing is kept until every part has been found sound.
@@ -299,10 +384,11 @@ pub fn parse_and_validate(text: &str) -> Result<Shared, ShareError> {
     let area = project.get("area").and_then(Value::as_str).filter(|a| Area::from_query(a).is_some()).ok_or(ShareError::Damaged)?.to_string();
     let present = |name: &str| doc.get(name).filter(|v| !v.is_null()).cloned();
     let (edits, restrictions) = (present("edits"), present("restrictions"));
-    let presentation = present("presentation");
+    let mut presentation = present("presentation");
     if presentation.as_ref().is_some_and(|p| !p.is_object()) {
         return Err(ShareError::Damaged);
     }
+    let photos = presentation.as_mut().map(|p| read_photos(doc.get("photos"), p)).unwrap_or_default();
     // Records made before importer 11 travel as the document holds them, and are never applied where it is opened.
     let (streets, junctions, _stale) = read_edits(edits.as_ref()).map_err(part_error)?;
     let rules = read_rules(restrictions.as_ref()).map_err(part_error)?;
@@ -324,5 +410,6 @@ pub fn parse_and_validate(text: &str) -> Result<Shared, ShareError> {
         streets: streets.len(),
         junctions: junctions.len(),
         rules: rules.len(),
+        photos,
     })
 }

@@ -55,3 +55,7 @@
 .record .form-field__control {
   font: 15px/1.2 var(--mono);
 }
+/* The link straight into the presentation, under the share link and its hint. */
+.record .form-field + .form-field {
+  margin-top: 12px;
+}

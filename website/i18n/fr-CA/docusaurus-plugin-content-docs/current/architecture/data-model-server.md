@@ -199,17 +199,17 @@ navigateur; un enregistrement `project` est l’entrée du projet dans `cityloom
 (`crates/cityloom_editor/src/project/records.rs`). Les deux sont décrits dans
 [Modèle de données : projets](./data-model-projects.md#toutes-les-clés-que-garde-le-navigateur) :
 
-| `kind`         | Le document du navigateur                                                                    | `key`                     |
-| -------------- | -------------------------------------------------------------------------------------------- | ------------------------- |
-| `street`       | Une rue de la section `streets` de `cityloom-edits`                                          | La clé de la rue          |
-| `junction`     | Une jonction de la section `junctions` de `cityloom-edits`                                   | La clé de la jonction     |
-| `rule`         | Une règle de zone de `cityloom-restrictions`                                                 | L’identifiant de la règle |
-| `area`         | `cityloom-area`, envoyé comme `{"query": …}`                                                 | `current`                 |
-| `milestone`    | Un jalon de `cityloom-milestones`                                                            | L’identifiant du jalon    |
-| `presentation` | `cityloom-presentation`, le document entier                                                  | `current`                 |
-| `photo`        | Une photo de la présentation : le serveur accepte le genre, l’éditeur n’en envoie pas encore | L’identifiant de la photo |
-| `standards`    | `cityloom-project-standards`, le profil du projet                                            | `current`                 |
-| `project`      | L’entrée du projet dans `cityloom-projects`                                                  | L’identifiant du projet   |
+| `kind`         | Le document du navigateur                                                         | `key`                     |
+| -------------- | --------------------------------------------------------------------------------- | ------------------------- |
+| `street`       | Une rue de la section `streets` de `cityloom-edits`                               | La clé de la rue          |
+| `junction`     | Une jonction de la section `junctions` de `cityloom-edits`                        | La clé de la jonction     |
+| `rule`         | Une règle de zone de `cityloom-restrictions`                                      | L’identifiant de la règle |
+| `area`         | `cityloom-area`, envoyé comme `{"query": …}`                                      | `current`                 |
+| `milestone`    | Un jalon de `cityloom-milestones`                                                 | L’identifiant du jalon    |
+| `presentation` | `cityloom-presentation`, le document entier                                       | `current`                 |
+| `photo`        | Une photo de la présentation, `{id, alt, mime, data}` (base64), tirée d’IndexedDB | L’identifiant de la photo |
+| `standards`    | `cityloom-project-standards`, le profil du projet                                 | `current`                 |
+| `project`      | L’entrée du projet dans `cityloom-projects`                                       | L’identifiant du projet   |
 
 - `key` est la clé de transmission. Pour `street`, `junction`, `rule`, `area`, `milestone`, `presentation`, `photo` et `standards`, un enregistrement du
   premier projet, dont l’identifiant est `first`, garde sa clé nue, et un enregistrement de tout autre projet a
