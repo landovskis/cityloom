@@ -24,6 +24,8 @@ pub fn montreal() -> City {
         tiles: "metro".into(),
         grid: CityGrid { west: -74.4, south: 45.2, tile_width: 0.0257, tile_height: 0.018, columns: 51, rows: 34 },
         margin: MONTREAL_MARGIN,
+        prebuilt: true,
+        listed: None,
     }
 }
 

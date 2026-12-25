@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use cityloom_editor::place::Bounds;
+use cityloom_model::Frame;
 use citymodel_builder::importer::import_whole;
 use citymodel_builder::metro_index::Grid;
 use citymodel_builder::places::{self, HALF_M, Place, Places, Position};
@@ -14,9 +15,12 @@ use citymodel_builder::progress::StepError;
 use citymodel_builder::region;
 use osm_reader::Element;
 use serde_json::Value;
-use support::{TESTVILLE, calls, fake_tool, quiet_progress, write_city};
+use support::{TESTVILLE, calls, city_named, fake_tool, quiet_progress, write_city};
 
 const DATE: &str = "2026-04-23";
+
+/// A rectangle that lists every place.
+const EVERYWHERE: [Frame; 1] = [Frame { south: -90.0, west: -180.0, north: 90.0, east: 180.0 }];
 
 fn document(body: &str) -> String {
     format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<osm version=\"0.6\">\n{body}</osm>\n")
@@ -50,7 +54,7 @@ fn street(id: i64, lat: f64, lon: f64) -> String {
 }
 
 fn make(dir: &Path, roads: &str, settlements: &str, grids: &[(String, Grid)]) -> Places {
-    let listed = places::make_part(document(roads).as_bytes(), document(settlements).as_bytes(), "QC", grids, &dir.join("cuts")).unwrap();
+    let listed = places::make_part(document(roads).as_bytes(), document(settlements).as_bytes(), "QC", &EVERYWHERE, grids, &dir.join("cuts")).unwrap();
     places::write_list(listed, DATE, dir).unwrap()
 }
 
@@ -149,7 +153,7 @@ fn a_cut_imports_to_the_network_its_source_does() {
     let dir = tempfile::tempdir().unwrap();
     let source = fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/importer/data/plateau.osm")).unwrap();
     let settlements = place(1, "Plateau", "suburb", 45.5258, -73.5982);
-    let listed = places::make_part(&source, document(&settlements).as_bytes(), "QC", &[], &dir.path().join("cuts")).unwrap();
+    let listed = places::make_part(&source, document(&settlements).as_bytes(), "QC", &EVERYWHERE, &[], &dir.path().join("cuts")).unwrap();
     places::write_list(listed, DATE, dir.path()).unwrap();
 
     let (expected, _) = import_whole(&source).unwrap();
@@ -258,6 +262,19 @@ fn a_place_in_a_pre_built_city_names_it_and_has_no_cut() {
 }
 
 #[test]
+fn only_a_place_in_one_of_the_rectangles_is_listed() {
+    let dir = tempfile::tempdir().unwrap();
+    let rectangles = [Frame { south: 48.4, west: -68.6, north: 48.5, east: -68.5 }, Frame { south: 48.55, west: -68.6, north: 48.65, east: -68.5 }];
+    let roads = street(1, 48.45, -68.55) + &street(2, 48.60, -68.55) + &street(3, 48.45, -68.40);
+    // the town outside is no place's `near`
+    let settlements = place(100, "Un", "village", 48.45, -68.55) + &place(101, "Deux", "village", 48.60, -68.55) + &place(102, "Dehors", "town", 48.45, -68.40);
+    let listed = places::make_part(document(&roads).as_bytes(), document(&settlements).as_bytes(), "QC", &rectangles, &[], &dir.path().join("cuts")).unwrap();
+    let got = places::write_list(listed, DATE, dir.path()).unwrap();
+    assert_eq!(near(&got), [("Deux", None), ("Un", None)]);
+    assert_eq!(cuts(dir.path()), ["48.4500,-68.5500.osm.gz", "48.6000,-68.5500.osm.gz"]);
+}
+
+#[test]
 fn a_place_without_a_name_or_a_road_is_not_listed() {
     let dir = tempfile::tempdir().unwrap();
     let roads = street(1, 48.45, -68.52)
@@ -348,7 +365,7 @@ fn two_parts_make_one_list_each_place_with_its_province() {
     let dir = tempfile::tempdir().unwrap();
     let part = |id: i64, name: &str, lat: f64, province: &str| {
         let (roads, settlements) = (document(&street(id, lat, 10.0)), document(&place(id + 100, name, "village", lat, 10.0)));
-        places::make_part(roads.as_bytes(), settlements.as_bytes(), province, &[], &dir.path().join("cuts")).unwrap()
+        places::make_part(roads.as_bytes(), settlements.as_bytes(), province, &EVERYWHERE, &[], &dir.path().join("cuts")).unwrap()
     };
     let mut listed = part(1, "Ouest", 45.0, "ON");
     listed.extend(part(2, "Est", 46.0, "QC"));
@@ -365,7 +382,7 @@ fn nothing_listed_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     let settlements = document(&place(100, "Ville", "town", 48.45, -68.52));
     // a file cut short is read as far as it goes, which can be to nothing
-    let error = places::make_part(b"not a file of roads", settlements.as_bytes(), "QC", &[], &dir.path().join("cuts")).unwrap_err();
+    let error = places::make_part(b"not a file of roads", settlements.as_bytes(), "QC", &EVERYWHERE, &[], &dir.path().join("cuts")).unwrap_err();
     assert_eq!(error, "no named place has a road near it");
     assert!(!dir.path().join("places.json").exists());
 }
@@ -375,25 +392,23 @@ const HIGHWAYS: &str = "motorway,motorway_link,trunk,trunk_link,primary,primary_
 /// A made-up region of two provinces, valid as the file `regions/testland.toml`.
 const TESTLAND: &str = r#"
 id = "testland"
-boundaries = "testland.geojson"
 
 [[province]]
 code = "AA"
-pruid = "1"
 extract_url = "http://127.0.0.1:1/extracts/aa-latest.osm.pbf"
 
 [[province]]
 code = "BB"
-pruid = "2"
 extract_url = "http://127.0.0.1:1/extracts/bb-latest.osm.pbf"
 "#;
 
-/// The areas of testland: two of AA, one a `Polygon` and one a `MultiPolygon`, and one of BB.
-const AREAS: &str = r#"{"type":"FeatureCollection","features":[
-{"type":"Feature","properties":{"pruid":"1"},"geometry":{"type":"Polygon","coordinates":[[[1,1],[2,1],[2,2],[1,1]]]}},
-{"type":"Feature","properties":{"pruid":"2"},"geometry":{"type":"Polygon","coordinates":[[[5,5],[6,5],[6,6],[5,5]]]}},
-{"type":"Feature","properties":{"pruid":"1"},"geometry":{"type":"MultiPolygon","coordinates":[[[[3,3],[4,3],[4,4],[3,3]]]]}}
-]}"#;
+/// A city whose tiles are not made ahead of time: 10.0 to 10.1 east, 45.9 to 47.4 north.
+fn unbuilt() -> String {
+    city_named("farville")
+        .replace("south = 45.0", "south = 45.9")
+        .replace("columns = 3\nrows = 2", "columns = 5\nrows = 100")
+        .replace("\n[grid]", "prebuilt = false\n\n[grid]")
+}
 
 /// A repository with the region testland, the city testville and testland's extracts.
 struct Repository {
@@ -405,15 +420,17 @@ impl Repository {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join("regions")).unwrap();
         fs::write(dir.path().join("regions/testland.toml"), TESTLAND).unwrap();
-        fs::write(dir.path().join("regions/testland.geojson"), AREAS).unwrap();
         write_city(dir.path(), "testville", TESTVILLE);
+        write_city(dir.path(), "farville", &unbuilt());
         fs::create_dir_all(dir.path().join("data")).unwrap();
         for extract in ["data/aa-latest.osm.pbf", "data/bb-latest.osm.pbf"] {
             fs::write(dir.path().join(extract), b"x").unwrap();
         }
-        // AA: one village in testville's grid and one outside it; BB: one village
-        let aa =
-            (street(1, 45.01, 10.01) + &street(2, 46.0, 10.01), place(100, "Dedans", "village", 45.01, 10.01) + &place(101, "Dehors", "village", 46.0, 10.01));
+        // AA: one village in testville's grid, one in farville's and one in no city's rectangle; BB: one in farville's
+        let aa = (
+            street(1, 45.01, 10.01) + &street(2, 46.0, 10.01) + &street(4, 48.0, 10.01),
+            place(100, "Dedans", "village", 45.01, 10.01) + &place(101, "Dehors", "village", 46.0, 10.01) + &place(103, "Loin", "village", 48.0, 10.01),
+        );
         let bb = (street(3, 47.0, 10.01), place(102, "Ailleurs", "village", 47.0, 10.01));
         for (code, (roads, settlements)) in [("AA", aa), ("BB", bb)] {
             fs::write(dir.path().join(format!("roads-{code}.osm")), document(&roads)).unwrap();
@@ -441,7 +458,7 @@ impl Repository {
 case "$1" in
 fileinfo) case "$4" in */aa-*) echo 2026-04-23T20:21:08Z ;; *) echo 2026-04-21T20:21:08Z ;; esac ;;
 merge) code=$(basename "$(dirname "$5")"); cp '{}'-$code.osm "$5" ;;
-extract) code=$(basename "$(dirname "$6")"); cp '{}'-$code.osm "$6" ;;
+tags-filter) case "$3" in n/place=*) code=$(basename "$(dirname "$6")"); cp '{}'-$code.osm "$6" ;; esac ;;
 esac"#,
             self.path("roads"),
             self.path("places")
@@ -464,7 +481,7 @@ esac"#,
 }
 
 #[test]
-fn each_province_is_read_and_clipped_to_its_areas() {
+fn each_province_is_read_and_lists_the_places_in_the_cities_rectangles() {
     let repository = Repository::new();
     repository.keep_an_old_folder();
     repository.run(&repository.osmium("")).unwrap();
@@ -475,7 +492,7 @@ fn each_province_is_read_and_clipped_to_its_areas() {
         let extract = repository.path(extract);
         let (streets, designated, tracks, roads) =
             (work("streets.osm.pbf"), work("designated.osm.pbf"), work("designated-tracks.osm.pbf"), work("roads.osm.pbf"));
-        let (boundary, named, inside) = (work("boundary.geojson"), work("named.osm.pbf"), work("places.osm.pbf"));
+        let named = work("places.osm.pbf");
         expected.extend([
             format!("fileinfo -g header.option.osmosis_replication_timestamp {extract}"),
             format!("tags-filter {extract} w/highway={HIGHWAYS},cycleway -o {streets} --overwrite"),
@@ -483,23 +500,9 @@ fn each_province_is_read_and_clipped_to_its_areas() {
             format!("tags-filter {designated} w/highway=path,footway -o {tracks} --overwrite"),
             format!("merge {streets} {tracks} -o {roads} --overwrite"),
             format!("tags-filter {extract} n/place=city,town,village,hamlet,suburb,neighbourhood,quarter,municipality -R -o {named} --overwrite"),
-            format!("extract -p {boundary} {named} -o {inside} --overwrite"),
         ]);
     }
     assert_eq!(calls(repository.dir.path(), "osmium"), expected);
-
-    // one feature, since osmium reads only the first of a collection
-    let boundary = |code: &str| -> Value {
-        serde_json::from_slice(&fs::read(repository.path(&format!("data/places-work/testland/{code}/boundary.geojson"))).unwrap()).unwrap()
-    };
-    assert_eq!(
-        boundary("AA"),
-        serde_json::json!({"type": "Feature", "properties": {}, "geometry": {"type": "MultiPolygon", "coordinates": [
-            [[[1, 1], [2, 1], [2, 2], [1, 1]]],
-            [[[3, 3], [4, 3], [4, 4], [3, 3]]]
-        ]}})
-    );
-    assert_eq!(boundary("BB")["geometry"]["coordinates"], serde_json::json!([[[[5, 5], [6, 5], [6, 6], [5, 5]]]]));
 
     let out = repository.dir.path().join("data/testland");
     let written: Places = serde_json::from_slice(&fs::read(out.join("places.json")).unwrap()).unwrap();
@@ -515,7 +518,7 @@ fn each_province_is_read_and_clipped_to_its_areas() {
 #[test]
 fn a_province_that_fails_leaves_the_last_good_folder() {
     // the second province's last osmium call fails; then its roads reach no place
-    for failing in ["case \"$1 $*\" in extract*/BB/*) exit 1 ;; esac", "case \"$1 $*\" in merge*/BB/*) echo junk > \"$5\"; exit 0 ;; esac"] {
+    for failing in ["case \"$*\" in tags-filter*n/place=*/BB/*) exit 1 ;; esac", "case \"$1 $*\" in merge*/BB/*) echo junk > \"$5\"; exit 0 ;; esac"] {
         let repository = Repository::new();
         repository.keep_an_old_folder();
         assert!(repository.run(&repository.osmium(failing)).is_err(), "{failing}");
@@ -526,15 +529,7 @@ fn a_province_that_fails_leaves_the_last_good_folder() {
 }
 
 #[test]
-fn a_province_of_no_boundary_is_refused_before_anything_is_done() {
-    let repository = Repository::new();
-    fs::write(repository.dir.path().join("regions/testland.toml"), TESTLAND.replace("pruid = \"2\"", "pruid = \"9\"")).unwrap();
-    let error = region::job(repository.dir.path(), "testland", false, false).err().unwrap();
-    assert!(error.ends_with("province BB: testland.geojson has no area with pruid \"9\""), "{error}");
-}
-
-#[test]
-fn discarded_extracts_leave_the_cities_own() {
+fn discarded_extracts_leave_the_pre_built_cities_own() {
     let repository = Repository::new();
     let shared = citymodel_builder::city::load(repository.dir.path(), "testville").unwrap().extract_name().to_string();
     fs::write(repository.dir.path().join("regions/testland.toml"), TESTLAND.replace("bb-latest.osm.pbf", &shared)).unwrap();
@@ -542,6 +537,13 @@ fn discarded_extracts_leave_the_cities_own() {
     repository.run_job(&repository.job(true, &repository.osmium("")).unwrap()).unwrap();
     assert!(!repository.dir.path().join("data/aa-latest.osm.pbf").exists());
     assert!(repository.dir.path().join("data").join(&shared).exists());
+
+    // nothing is made from a city's extract ahead of time when its tiles are not
+    let repository = Repository::new();
+    fs::write(repository.dir.path().join("regions/testland.toml"), TESTLAND.replace("bb-latest.osm.pbf", "farville-latest.osm.pbf")).unwrap();
+    fs::write(repository.dir.path().join("data/farville-latest.osm.pbf"), b"x").unwrap();
+    repository.run_job(&repository.job(true, &repository.osmium("")).unwrap()).unwrap();
+    assert!(!repository.dir.path().join("data/farville-latest.osm.pbf").exists());
 }
 
 #[test]
@@ -575,7 +577,6 @@ fn an_osmium_that_cannot_tell_the_date_is_not_an_extract_without_one() {
 #[test]
 fn every_region_file_loads() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    // beside the configs are the boundary files they name
     let files: Vec<_> = fs::read_dir(root.join("regions")).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "toml")).collect();
     assert!(!files.is_empty());
     for path in files {

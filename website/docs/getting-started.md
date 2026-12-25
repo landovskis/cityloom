@@ -79,6 +79,13 @@ A city is one configuration file, `cities/<id>.toml`, checked in. `just prepare 
   The grid must lie on the earth and hold at least one tile.
 - `[margin]`: how far a tile reaches past its core, in degrees, `lon` and `lat`. Each must be at least the 400 m an area
   reaches from its centre, measured at the grid's edge nearest a pole.
+- `prebuilt`: `false` for a metropolitan area whose tiles the deploy does not make; left out, `true`. A place in such an
+  area has its streets fetched when it is first asked for. The app's catalogue names only pre-built cities.
+- `[listed]`: the rectangle, `west`, `south`, `east` and `north` in degrees, in which `just places` lists places, when
+  that is more than the grid; left out, the grid. Montréal's reaches north of its tiles.
+
+Every metropolitan area of Canada has a file, most with `prebuilt = false`. To build one of them ahead of time, remove
+that line and add the rest of what a new city needs, above.
 
 Each city keeps its own extract, its own work folder, `data/metro-work/<id>`, its own tiles, `web/data/metro-<id>`, and its own
 archive, `data/<id>.citymodel`. A file that misses a key, has one it does not know or fails a

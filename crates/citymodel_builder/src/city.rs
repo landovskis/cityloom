@@ -5,6 +5,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use cityloom_model::Frame;
 use serde::Deserialize;
 
 use crate::archive::is_area;
@@ -29,8 +30,42 @@ pub struct City {
     /// The folder of its tiles in `web/data`, from which they are served: `metro`, or `metro-<id>`.
     #[serde(default = "main_tiles")]
     pub tiles: String,
+    /// Whether the deploy makes its tiles and serves them. Otherwise a place in it has its streets fetched when asked for.
+    #[serde(default = "yes")]
+    pub prebuilt: bool,
     pub grid: CityGrid,
     pub margin: Margin,
+    /// Where places are listed, when that is more than the grid.
+    #[serde(default)]
+    pub listed: Option<Rectangle>,
+}
+
+/// A rectangle of the earth, in degrees.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rectangle {
+    pub west: f64,
+    pub south: f64,
+    pub east: f64,
+    pub north: f64,
+}
+
+impl Rectangle {
+    fn is_on_earth(&self) -> bool {
+        // no range holds a NaN
+        let lat = -90.0..=90.0;
+        let lon = -180.0..=180.0;
+        lon.contains(&self.west)
+            && lon.contains(&self.east)
+            && lat.contains(&self.south)
+            && lat.contains(&self.north)
+            && self.west < self.east
+            && self.south < self.north
+    }
+}
+
+fn yes() -> bool {
+    true
 }
 
 fn main_tiles() -> String {
@@ -38,6 +73,17 @@ fn main_tiles() -> String {
 }
 
 impl City {
+    /// Where the places of this city's metropolitan area are listed: `listed`, else the grid.
+    pub fn listed_frame(&self) -> Frame {
+        if let Some(Rectangle { west, south, east, north }) = self.listed {
+            return Frame { south, west, north, east };
+        }
+        let grid = self.grid.grid();
+        let north = grid.lat0 + f64::from(grid.ny) * grid.dlat;
+        let east = grid.lon0 + f64::from(grid.nx) * grid.dlon;
+        Frame { south: grid.lat0, west: grid.lon0, north, east }
+    }
+
     /// The extract's file name: the last segment of its URL.
     pub fn extract_name(&self) -> &str {
         last_segment(&self.extract_url)
@@ -150,6 +196,9 @@ pub fn load(root: &Path, id: &str) -> Result<City, String> {
     }
     if let Err(e) = tiles::check(&city.grid, &city.margin) {
         return Err(said(e.field, &e.reason));
+    }
+    if city.listed.is_some_and(|listed| !listed.is_on_earth()) {
+        return Err(said("listed", "must be a rectangle on the earth, west of its east and south of its north"));
     }
     // cities share an extract only by giving the same address; one name for two would have one overwrite the other
     for other in ids.iter().filter(|other| *other != id) {

@@ -124,7 +124,7 @@ flowchart LR
   reaches it through `globalThis.cityloomReportPdf`. `createMapCanvas` in `web/mapcanvas.js` makes the MapLibre map,
   from the copy `scripts/build.sh` puts in `web/vendor`.
 - `just deploy` (`scripts/deploy.sh`) runs `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, then `scripts/deploy-upload.sh`. The build
-  refuses to run unless every city of `cities/` has its tiles (`web/data/metro/index.json` for Montréal) and the
+  refuses to run unless every pre-built city of `cities/` has its tiles (`web/data/metro/index.json` for Montréal) and the
   metropolitan areas' places are made (`data/metro-areas/places.json` and `data/metro-areas/cuts/`, by
   `just places metro-areas`). It runs `scripts/build.sh`, builds `cityloom_server` for `x86_64-unknown-linux-musl` and
   checks it holds no fake provider (`scripts/check-no-fake.sh`). It then copies `web/`, `places.json` and `cuts/` as

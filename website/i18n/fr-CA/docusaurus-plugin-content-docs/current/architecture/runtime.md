@@ -130,7 +130,7 @@ flowchart LR
   l’éditeur l’atteint par `globalThis.cityloomReportPdf`. `createMapCanvas`, dans `web/mapcanvas.js`, crée la carte
   MapLibre, à partir de la copie que `scripts/build.sh` place dans `web/vendor`.
 - `just deploy` (`scripts/deploy.sh`) exécute `scripts/deploy-build.sh`, `scripts/deploy-tiles.sh`, puis
-  `scripts/deploy-upload.sh`. La construction refuse de s’exécuter si une ville de `cities/` n’a pas ses tuiles
+  `scripts/deploy-upload.sh`. La construction refuse de s’exécuter si une ville préparée d’avance de `cities/` n’a pas ses tuiles
   (`web/data/metro/index.json` pour Montréal) ou si les lieux des régions métropolitaines ne sont pas faits
   (`data/metro-areas/places.json` et `data/metro-areas/cuts/`, par `just places metro-areas`). Elle exécute `scripts/build.sh`, construit `cityloom_server` pour
   `x86_64-unknown-linux-musl` et vérifie qu’il ne contient aucun faux fournisseur (`scripts/check-no-fake.sh`). Elle

@@ -474,11 +474,11 @@ jobs:
       # Its name hashes what decides them: the places, region, tiles and replication modules (the list and the cuts, the
       # roads osmium keeps, the date of the data, which keys every kept area), the road test the places share with the importer (OFF_ROAD_HIGHWAYS in its
       # module, Road::is_name in cityloom_model's road module), the region's config and every city's, whose grid says
-      # which places have no cut; the region's boundary file says which places are listed. The importer's other modules decide none of this: the server imports the cuts itself.
+      # which places are listed and which of them have no cut. The importer's other modules decide none of this: the server imports the cuts itself.
       - id: places-metro-areas
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: places-metro-areas-${{ hashFiles('crates/citymodel_builder/src/places.rs', 'crates/citymodel_builder/src/region.rs', 'crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/replication.rs', 'crates/citymodel_builder/src/importer/mod.rs', 'crates/cityloom_model/src/road.rs', 'regions/metro-areas.toml', 'regions/cma-2021.geojson', 'cities/*.toml') }}
+          NAME: places-metro-areas-${{ hashFiles('crates/citymodel_builder/src/places.rs', 'crates/citymodel_builder/src/region.rs', 'crates/citymodel_builder/src/tiles.rs', 'crates/citymodel_builder/src/replication.rs', 'crates/citymodel_builder/src/importer/mod.rs', 'crates/cityloom_model/src/road.rs', 'regions/metro-areas.toml', 'cities/*.toml') }}
         run: scripts/ci/city_data.py "$NAME" data/metro-areas >> "$GITHUB_OUTPUT"
       - name: Prepare the cities and places that no run kept
         env:
@@ -502,6 +502,8 @@ jobs:
             ./scripts/retry.sh 4 30 just places "$PLACES" --discard-extracts
             rm -rf data/places-work
             for config in cities/*.toml; do
+              # Only a pre-built city's extract is read again, and only a pre-built one has tiles to prepare.
+              if grep -q '^prebuilt *= *false' "$config"; then continue; fi
               city=$(basename "$config" .toml)
               case " $* " in
                 *" $city "*) ;;

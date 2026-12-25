@@ -1175,7 +1175,7 @@ class Pipelines(unittest.TestCase):
                 self.assertTrue(ci_changes.served(pattern.replace("*", "x")))
         for needed in ("crates/citymodel_builder/src/places.rs", "crates/citymodel_builder/src/region.rs",
                        "crates/citymodel_builder/src/tiles.rs", "crates/citymodel_builder/src/replication.rs",
-                       "regions/metro-areas.toml", "regions/cma-2021.geojson", "cities/*.toml"):
+                       "regions/metro-areas.toml", "cities/*.toml"):
             self.assertIn(needed, patterns)
         # The road test places.rs shares with the importer: the file that defines each half of it.
         for definition in (r"const OFF_ROAD_HIGHWAYS\b", r"fn is_name\("):

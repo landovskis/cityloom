@@ -79,6 +79,11 @@ fn refused_by_parser(text: &str, shown: &str) {
     assert!(said.contains(shown), "{said:?} does not show {shown}: {text}");
 }
 
+/// testville's config with `line` among its top-level keys.
+fn set_top(line: &str) -> String {
+    TESTVILLE.replace("\n[grid]", &format!("{line}\n\n[grid]"))
+}
+
 fn accepted(text: &str) {
     let dir = testville();
     write_city(dir.path(), "testville", text);
@@ -680,6 +685,50 @@ fn two_cities_with_one_tiles_folder_are_refused() {
         assert!(error.starts_with(&format!("{}: tiles: ", path(id))), "{error}");
         assert!(error.contains(&path(other)), "{error}");
     }
+}
+
+// ---- cities whose tiles are not made ahead of time ----
+
+#[test]
+fn a_city_is_pre_built_unless_its_file_says_not() {
+    let load = |text: &str| {
+        let dir = testville();
+        write_city(dir.path(), "testville", text);
+        city::load(dir.path(), "testville").unwrap()
+    };
+    assert!(load(TESTVILLE).prebuilt);
+    assert!(!load(&set_top("prebuilt = false")).prebuilt);
+}
+
+#[test]
+fn places_are_listed_in_the_grid_unless_the_file_gives_a_rectangle() {
+    let load = |text: &str| {
+        let dir = testville();
+        write_city(dir.path(), "testville", text);
+        city::load(dir.path(), "testville").unwrap()
+    };
+    let frame = load(TESTVILLE).listed_frame();
+    assert_eq!((frame.west, frame.south, frame.east, frame.north), (10.0, 45.0, 10.0 + 3.0 * 0.02, 45.0 + 2.0 * 0.015));
+    let frame = load(&format!("{TESTVILLE}\n[listed]\nwest = 9.0\nsouth = 44.0\neast = 11.0\nnorth = 46.0\n")).listed_frame();
+    assert_eq!((frame.west, frame.south, frame.east, frame.north), (9.0, 44.0, 11.0, 46.0));
+}
+
+#[test]
+fn a_listed_rectangle_that_is_none_is_named() {
+    for [west, south, east, north] in
+        [["11.0", "44.0", "9.0", "46.0"], ["9.0", "46.0", "11.0", "44.0"], ["9.0", "44.0", "181.0", "46.0"], ["nan", "44.0", "11.0", "46.0"]]
+    {
+        refused(&format!("{TESTVILLE}\n[listed]\nwest = {west}\nsouth = {south}\neast = {east}\nnorth = {north}\n"), "listed");
+    }
+}
+
+/// Every metro area has a file; the deploy makes tiles for these three only.
+#[test]
+fn the_repository_has_a_file_for_each_metro_area_and_builds_three() {
+    let ids = city::known(&repository());
+    assert_eq!(ids.len(), 41, "{ids:?}");
+    let built: Vec<_> = ids.iter().filter(|id| city::load(&repository(), id).unwrap().prebuilt).collect();
+    assert_eq!(built, ["montreal", "toronto", "vancouver"]);
 }
 
 // ---- no city in the source ----

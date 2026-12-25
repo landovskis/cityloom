@@ -1,14 +1,14 @@
 //! The `places` command: for each province of a region, its extract (downloaded if it is not kept) and the osmium
-//! steps that keep its roads and the places inside its areas; then `places::make_part` for each and one list, in
-//! `data/<region>`. A region is one file, `regions/<id>.toml`, and the boundary file it names.
+//! steps that keep its roads and its places; then `places::make_part` for each, which lists those in a city's
+//! metropolitan area (`cities/`), and one list, in `data/<region>`. A region is one file, `regions/<id>.toml`.
 
 use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use cityloom_model::Frame;
 use serde::Deserialize;
-use serde_json::{Value, json};
 
 use crate::archive::is_area;
 use crate::city;
@@ -29,19 +29,15 @@ const REGIONS: &str = "regions";
 pub struct Region {
     /// The file's name, and the folder of its places in `data/`.
     pub id: String,
-    /// The GeoJSON file beside it of the areas whose places are listed, each with its province's `pruid`.
-    pub boundaries: String,
     pub province: Vec<Province>,
 }
 
-/// A province with areas, read from an extract of its own.
+/// A province with metropolitan areas, read from an extract of its own.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Province {
     /// Its postal abbreviation, which each of its places is listed with.
     pub code: String,
-    /// Its code in the boundary file.
-    pub pruid: String,
     pub extract_url: String,
 }
 
@@ -81,29 +77,11 @@ fn load(root: &Path, id: &str) -> Result<Region, String> {
     Ok(region)
 }
 
-/// The areas of the province `pruid` as one `Feature`, all their polygons in it: of a collection osmium reads only the
-/// first. None when the file has no area of it.
-fn areas_of(boundaries: &Value, pruid: &str) -> Option<Value> {
-    let mut polygons = Vec::new();
-    for feature in boundaries["features"].as_array()? {
-        if feature["properties"]["pruid"] != pruid {
-            continue;
-        }
-        let geometry = &feature["geometry"];
-        match geometry["type"].as_str()? {
-            "Polygon" => polygons.push(geometry["coordinates"].clone()),
-            "MultiPolygon" => polygons.extend(geometry["coordinates"].as_array()?.iter().cloned()),
-            _ => return None,
-        }
-    }
-    (!polygons.is_empty()).then(|| json!({"type": "Feature", "properties": {}, "geometry": {"type": "MultiPolygon", "coordinates": polygons}}))
-}
-
 /// Everything `run_job` touches, so a test points the tools and the folders at temporary ones.
 pub struct PlacesJob {
     pub region: Region,
-    /// Each province's areas, as osmium reads them, in the region's order.
-    areas: Vec<Value>,
+    /// The cities' metropolitan areas: a place in none of them is not listed.
+    listed: Vec<Frame>,
     pub refresh: bool,
     /// Delete each extract once its province is read, but those a city is made from.
     pub discard_extracts: bool,
@@ -124,20 +102,14 @@ pub struct PlacesJob {
 pub fn job(root: &Path, region: &str, refresh: bool, discard_extracts: bool) -> Result<PlacesJob, String> {
     let region = load(root, region)?;
     let cities = city::known(root).into_iter().map(|id| city::load(root, &id).map(|city| (id, city))).collect::<Result<Vec<_>, _>>()?;
-    let cities_extracts = cities.iter().map(|(_, city)| city.extract_name().to_string()).collect();
-    let grids = cities.into_iter().map(|(id, city)| (id, city.grid.grid())).collect();
-    let path = root.join(REGIONS).join(&region.boundaries);
-    let said = |reason: String| format!("{}: {reason}", path.display());
-    let boundaries: Value = fs::read(&path).map_err(|e| e.to_string()).and_then(|b| serde_json::from_slice(&b).map_err(|e| e.to_string())).map_err(said)?;
-    let areas = region
-        .province
-        .iter()
-        .map(|p| areas_of(&boundaries, &p.pruid).ok_or_else(|| format!("province {}: {} has no area with pruid \"{}\"", p.code, region.boundaries, p.pruid)))
-        .collect::<Result<_, _>>()?;
+    let listed = cities.iter().map(|(_, city)| city.listed_frame()).collect();
+    let built = || cities.iter().filter(|(_, city)| city.prebuilt);
+    let cities_extracts = built().map(|(_, city)| city.extract_name().to_string()).collect();
+    let grids = built().map(|(id, city)| (id.clone(), city.grid.grid())).collect();
     let data = root.join("data");
     let work = data.join("places-work").join(&region.id);
     let out = data.join(&region.id);
-    Ok(PlacesJob { areas, refresh, discard_extracts, osmium: "osmium".into(), data, work, out, grids, cities_extracts, region })
+    Ok(PlacesJob { listed, refresh, discard_extracts, osmium: "osmium".into(), data, work, out, grids, cities_extracts, region })
 }
 
 /// What one province's part of the run does, in order.
@@ -145,10 +117,8 @@ pub fn steps(job: &PlacesJob, province: &Province) -> Vec<Spec> {
     let spec = |key, group, subject: &str| Spec { key, group, subject: subject.to_string() };
     let mut steps = vec![spec("extract", "extract", province.extract_name())];
     steps.extend(tiles::road_steps());
-    let areas = format!("inside {}'s areas", province.code);
     steps.extend([
         spec("names", "places", "named places"),
-        spec("inside", "places", &areas),
         spec("cuts", "places", &format!("cuts of {} ({} of {})", province.code, job.position(province), job.region.province.len())),
     ]);
     steps
@@ -204,7 +174,7 @@ fn read(path: &Path) -> Result<Vec<u8>, StepError> {
 }
 
 /// One province's steps through `p` (`steps`): its places, with their cuts written in `cuts`, and the date of its data.
-fn run_province(p: &Progress, job: &PlacesJob, province: &Province, areas: &Value, cuts: &Path) -> Result<(String, Vec<Place>), StepError> {
+fn run_province(p: &Progress, job: &PlacesJob, province: &Province, cuts: &Path) -> Result<(String, Vec<Place>), StepError> {
     let osmium = &job.osmium;
     let extract = job.data.join(province.extract_name());
     let work = job.work.join(&province.code);
@@ -217,18 +187,13 @@ fn run_province(p: &Progress, job: &PlacesJob, province: &Province, areas: &Valu
         Ok(day(time))
     })?;
     let roads = tiles::keep_roads(p, osmium, &extract, &work)?;
-    let (boundary, named, inside) = (work.join("boundary.geojson"), work.join("named.osm.pbf"), work.join("places.osm.pbf"));
-    let overwrite = "--overwrite";
+    let named = work.join("places.osm.pbf");
     p.step("names", |s| {
         let kinds = format!("n/place={}", KINDS.join(","));
-        s.run(tiles::command(osmium, &[&"tags-filter", &extract, &kinds, &"-R", &"-o", &named, &overwrite]))
-    })?;
-    p.step("inside", |s| {
-        fs::write(&boundary, areas.to_string())?;
-        s.run(tiles::command(osmium, &[&"extract", &"-p", &boundary, &named, &"-o", &inside, &overwrite]))
+        s.run(tiles::command(osmium, &[&"tags-filter", &extract, &kinds, &"-R", &"-o", &named, &"--overwrite"]))
     })?;
     let listed = p.step("cuts", |s| {
-        let listed = places::make_part(&read(&roads)?, &read(&inside)?, &province.code, &job.grids, cuts).map_err(|e| StepError::new([e]))?;
+        let listed = places::make_part(&read(&roads)?, &read(&named)?, &province.code, &job.listed, &job.grids, cuts).map_err(|e| StepError::new([e]))?;
         s.update(None, Some(&format!("{} places, data of {date}", thousands(listed.len()))), None);
         Ok(listed)
     })?;
@@ -246,9 +211,9 @@ pub fn run_job(job: &PlacesJob, mut progress: impl FnMut(&Province) -> Arc<Progr
     remove(&partial)?;
     let cuts = partial.join("cuts");
     let (mut listed, mut date): (Vec<Place>, Option<String>) = (Vec::new(), None);
-    for (province, areas) in job.region.province.iter().zip(&job.areas) {
+    for province in &job.region.province {
         let display = progress(province);
-        let part = run_province(&display, job, province, areas, &cuts);
+        let part = run_province(&display, job, province, &cuts);
         display.close();
         let (of, part) = part?;
         listed.extend(part);

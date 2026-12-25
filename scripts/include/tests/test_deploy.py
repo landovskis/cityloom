@@ -35,6 +35,8 @@ class DeployScripts(unittest.TestCase):
         shutil.copy2(ROOT / "deploy" / "Dockerfile", self.tree / "deploy" / "Dockerfile")
         self.write(self.tree / "cities" / "first.toml", 'id = "first"\n')
         self.write(self.tree / "cities" / "second.toml", 'id = "second"\n# Its folder.\ntiles = "metro-second"\n')
+        # Its tiles are not made ahead of time: none are asked for.
+        self.write(self.tree / "cities" / "third.toml", 'id = "third"\ntiles = "metro-third"\nprebuilt = false\n')
         for folder in ("metro", "metro-second"):
             self.write(self.tree / "web" / "data" / folder / "index.json", "{}\n")
         self.write(self.tree / "web" / ".gitignore", "/data\n")

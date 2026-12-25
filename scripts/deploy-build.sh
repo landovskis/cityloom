@@ -21,8 +21,10 @@ command -v cargo-zigbuild >/dev/null || missing="$missing cargo-zigbuild"
 command -v zig >/dev/null || python3 -m ziglang version >/dev/null 2>&1 || missing="$missing zig"
 rustup target list --installed 2>/dev/null | grep -qx x86_64-unknown-linux-musl || missing="$missing x86_64-unknown-linux-musl-target"
 [ -z "$missing" ] || { echo "missing:$missing: run 'just setup-deploy' (it says how to get zig)" >&2; exit 1; }
-# Every city the editor offers has its tiles, in the folder its config names (`metro` when it names none).
+# Every city the editor offers has its tiles, in the folder its config names (`metro` when it names none). A city
+# whose config says it is not pre-built has none: its places' streets are fetched when asked for.
 for config in cities/*.toml; do
+  if grep -q '^prebuilt *= *false' "$config"; then continue; fi
   city=$(basename "$config" .toml)
   folder=$(sed -n 's/^tiles *= *"\(.*\)".*/\1/p' "$config")
   index="web/data/${folder:-metro}/index.json"

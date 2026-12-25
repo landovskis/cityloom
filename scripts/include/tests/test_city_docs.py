@@ -18,7 +18,7 @@ BOTH = (EN, FR)
 BUILDER = "crates/citymodel_builder/CLAUDE.md"
 PLACE = "crates/cityloom_editor/src/place/CLAUDE.md"
 # Every key of a city's file, the sections among them.
-KEYS = ("id", "extract_url", "tiles", "grid", "west", "south", "tile_width", "tile_height", "columns", "rows", "margin", "lon", "lat")
+KEYS = ("id", "extract_url", "tiles", "grid", "west", "south", "tile_width", "tile_height", "columns", "rows", "margin", "lon", "lat", "prebuilt", "listed")
 EVERY_FILE = (
     "README.md",
     "CLAUDE.md",
@@ -89,7 +89,8 @@ class CityTiles(unittest.TestCase):
         workflow = read(".github/workflows/postsubmit.yml")
         steps = re.split(r"(?m)^      - ", workflow)
         sources = {}
-        for config in sorted((ROOT / "cities").glob("*.toml")):
+        # Only a pre-built city has tiles to make and keep.
+        for config in (c for c in sorted((ROOT / "cities").glob("*.toml")) if "prebuilt = false" not in c.read_text(encoding="utf-8")):
             city, name = config.stem, f"cities/{config.name}"
             folder = re.search(r'(?m)^tiles = "(.+)"$', config.read_text(encoding="utf-8"))
             into = f"web/data/{folder.group(1) if folder else 'metro'}"

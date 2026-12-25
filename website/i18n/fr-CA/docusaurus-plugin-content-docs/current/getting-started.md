@@ -84,6 +84,14 @@ Une ville est un seul fichier de configuration, `cities/<id>.toml`, versionné. 
 - `[margin]` : la marge, soit la distance jusqu’où une tuile s’étend au-delà de son cœur, en degrés, `lon` et `lat`.
   Chacune doit valoir au moins les 400 m qu’un lieu couvre depuis son centre, mesurés au bord de la grille le plus près
   d’un pôle.
+- `prebuilt` : `false` pour une région métropolitaine dont le déploiement ne fait pas les tuiles; sans cette clé,
+  `true`. Les rues d’un lieu d’une telle région sont obtenues à la première demande. Le catalogue de l’application ne
+  nomme que les villes préparées d’avance.
+- `[listed]` : le rectangle, `west`, `south`, `east` et `north` en degrés, dans lequel `just places` répertorie les
+  lieux, quand il dépasse la grille; sans cette table, la grille. Celui de Montréal dépasse ses tuiles au nord.
+
+Chaque région métropolitaine du Canada a son fichier, la plupart avec `prebuilt = false`. Pour en préparer une
+d’avance, retirez cette ligne et ajoutez le reste de ce qu’une nouvelle ville exige, ci-dessus.
 
 Chaque ville garde son propre extrait, son propre dossier de travail, `data/metro-work/<id>`, ses propres tuiles,
 `web/data/metro-<id>`, et sa propre archive de zone, `data/<id>.citymodel`. Un fichier auquel il

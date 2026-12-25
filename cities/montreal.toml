@@ -17,6 +17,14 @@ tile_height = 0.018
 columns = 51
 rows = 34
 
+# Places are listed to the north edge of Statistics Canada's metropolitan area, past the tiles: one north of them has
+# its streets fetched when it is first asked for.
+[listed]
+west = -74.4
+south = 45.2
+east = -73.09
+north = 45.97
+
 # The margin round a tile's core, in degrees: 0.5 km, wider than the 0.4 km an area reaches from its centre.
 [margin]
 lon = 0.0064

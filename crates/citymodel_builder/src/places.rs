@@ -315,12 +315,18 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::write(path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
+/// Whether `at` is in the rectangle, its south and west edges and not the other two.
+fn within(rectangle: &Frame, at: Position) -> bool {
+    (rectangle.south..rectangle.north).contains(&at.lat()) && (rectangle.west..rectangle.east).contains(&at.lon())
+}
+
 /// The listed places of one province, with their cuts written in the folder `cuts`: `roads` are its roads (OSM XML or
-/// PBF) and `places` its place nodes (the same). A place is listed when it has a name and a named street crosses its
-/// own box, `HALF_M` either way; one in a city of `grids` names that city and has no cut. It is an error for no place
-/// to be listed.
-pub fn make_part(roads: &[u8], places: &[u8], province: &str, grids: &[(String, Grid)], cuts: &Path) -> Result<Vec<Place>, String> {
-    let settlements = read_settlements(places)?;
+/// PBF) and `places` its place nodes (the same). A place is listed when it lies in one of the rectangles of `listed`,
+/// has a name and a named street crosses its own box, `HALF_M` either way; one in a city of `grids` names that city and
+/// has no cut. It is an error for no place to be listed.
+pub fn make_part(roads: &[u8], places: &[u8], province: &str, listed_in: &[Frame], grids: &[(String, Grid)], cuts: &Path) -> Result<Vec<Place>, String> {
+    let mut settlements = read_settlements(places)?;
+    settlements.retain(|settlement| listed_in.iter().any(|rectangle| within(rectangle, settlement.at)));
     let roads = read_roads(roads)?;
     let positions = settlements.iter().map(|s| (s.at.lat_e4, s.at.lon_e4)).collect();
     let near = ways_near(&roads, &positions);
