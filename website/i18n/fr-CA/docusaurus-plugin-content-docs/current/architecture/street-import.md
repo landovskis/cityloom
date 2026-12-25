@@ -136,7 +136,7 @@ flowchart TD
 ```
 
 - `osm.rs`, à côté de `importer/`, lit le fichier, XML ou PBF. Un fichier endommagé, ou sans limites ni nœuds qui disent où
-  il se trouve, arrête l’importation avec une erreur : aucun réseau n’est tiré d’une moitié de fichier.
+  il se trouve, arrête l’importation avec une erreur. Seul un fichier PBF coupé exactement entre deux de ses blocs passe pour entier.
 - Le pays est celui qui contient le coin sud-ouest des données (`importer/country.rs`).
 - Les deux questions du groupe du réseau sont posées pour chaque route; chaque étape parcourt tout le réseau avant la
   suivante.

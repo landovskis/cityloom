@@ -132,7 +132,7 @@ flowchart TD
 ```
 
 - `osm.rs`, beside `importer/`, reads the file, XML or PBF. A damaged file, or one with neither a box nor nodes to say where
-  it is, stops the import with an error: no network is made of half a file.
+  it is, stops the import with an error. Only a PBF file cut exactly between two of its blocks passes for a whole one.
 - The country is the one that holds the south-west corner of the data (`importer/country.rs`).
 - The two questions in the network group are asked of every road; each step runs over the whole network before the next.
 - The last group comes after merging because merging changes which roads there are and which lanes they have.

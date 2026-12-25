@@ -82,11 +82,13 @@ pub enum Element {
 }
 
 /// Hands each element of a file to `each`, in the file's order. A file that is damaged, or that lacks part of an
-/// element, is an error, met once the elements before it are handed on. A PBF file cut between two of its blocks
-/// cannot be told from a whole one.
+/// element, is an error, met once the elements before it are handed on; so is a PBF file with every version of its
+/// elements, or with no nodes but their positions in the ways. A PBF file cut between two of its blocks cannot be told
+/// from a whole one.
 pub fn read(osm: &[u8], each: impl FnMut(Element)) -> Result<(), String> {
     // a PBF file starts with the length of a short header, whose first byte is 0
-    if osm.starts_with(b"<") { xml::read(osm, each) } else { pbf::read(osm, each) }
+    let text = osm.strip_prefix("\u{feff}".as_bytes()).unwrap_or(osm).trim_ascii_start();
+    if text.starts_with(b"<") { xml::read(osm, each) } else { pbf::read(osm, each) }
 }
 
 /// The element, unless a position of it is not on the earth.
@@ -186,6 +188,56 @@ mod tests {
         let middle = damaged.len() / 2;
         damaged[middle] ^= 0xff;
         assert!(elements(&damaged).unwrap_err().contains("PBF"));
+    }
+
+    #[test]
+    fn a_pbf_file_is_read_to_its_last_byte() {
+        let file = pbf(&Pbf { nodes: vec![(1, 45.5, -73.6, vec![], 1)], ..Pbf::default() });
+        assert_eq!(elements(&file).unwrap().len(), 1);
+        for more in 1..=3 {
+            // cut within the length of the block that follows
+            let cut = [file.as_slice(), &[0, 0, 0][..more]].concat();
+            assert!(elements(&cut).unwrap_err().contains("PBF"), "{more} bytes more");
+        }
+        assert!(elements(b"").is_err());
+    }
+
+    #[test]
+    fn a_pbf_file_with_a_block_of_no_known_kind_is_refused() {
+        let mut file = pbf(&Pbf { nodes: vec![(1, 45.5, -73.6, vec![], 1)], ..Pbf::default() });
+        let kind = file.windows(7).position(|bytes| bytes == b"OSMData").unwrap();
+        file[kind + 6] = b'b';
+        assert!(elements(&file).unwrap_err().contains("OSMDatb"));
+    }
+
+    #[test]
+    fn a_pbf_file_that_would_be_misread_is_refused() {
+        // with its nodes' positions in the ways, or with every version of each element
+        let locations = Pbf { optional: Some("LocationsOnWays"), ..Pbf::default() };
+        assert!(elements(&pbf(&locations)).unwrap_err().contains("LocationsOnWays"));
+        let history = Pbf { required: Some("HistoricalInformation"), ..Pbf::default() };
+        assert!(elements(&pbf(&history)).unwrap_err().contains("HistoricalInformation"));
+        assert_eq!(elements(&pbf(&Pbf { optional: Some("Sort.Type_then_ID"), ..Pbf::default() })), Ok(vec![]));
+    }
+
+    #[test]
+    fn the_box_of_one_way_is_not_that_of_the_file() {
+        let way = r#"<way id="10"><bounds minlat="45.5" minlon="-73.6" maxlat="45.5" maxlon="-73.59"/><nd ref="1"/></way>"#;
+        let found = elements(format!(r#"<?xml version="1.0"?><osm>{way}</osm>"#).as_bytes()).unwrap();
+        assert_eq!(found, [Element::Way { id: WayID(10), nodes: vec![NodeID(1)], tags: tags(&[]), version: None }]);
+    }
+
+    #[test]
+    fn what_xml_says_was_deleted_is_left_out() {
+        let inside = r#"<node id="1" visible="false" version="3"/><node id="2" lat="45.5" lon="-73.6" visible="true"/><way id="10" visible="false"/>"#;
+        let found = elements(format!(r#"<?xml version="1.0"?><osm>{inside}</osm>"#).as_bytes()).unwrap();
+        assert_eq!(found, [Element::Node { id: NodeID(2), lon: -73.6, lat: 45.5, tags: tags(&[]), version: None }]);
+    }
+
+    #[test]
+    fn xml_is_known_behind_a_byte_order_mark_or_a_blank_line() {
+        assert_eq!(elements(format!("\u{feff}{XML}").as_bytes()).unwrap(), expected());
+        assert!(elements(format!("\n{XML}").as_bytes()).unwrap_err().contains("XML"));
     }
 
     #[test]

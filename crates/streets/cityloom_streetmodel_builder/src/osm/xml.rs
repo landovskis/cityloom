@@ -9,9 +9,11 @@ use super::{Element, NodeID, Tags, WayID, on_earth};
 pub fn read(osm: &[u8], mut each: impl FnMut(Element)) -> Result<(), String> {
     let text = std::str::from_utf8(osm).map_err(|e| format!("the XML is not text: {e}"))?;
     let document = Document::parse(text).map_err(|e| format!("the XML cannot be read: {e}"))?;
-    for node in document.descendants() {
+    // what was deleted may have no position
+    for node in document.descendants().filter(|node| node.attribute("visible") != Some("false")) {
         let element = match node.tag_name().name() {
-            "bounds" => Element::Bounds {
+            // a way may have a box of its own
+            "bounds" if node.parent() == Some(document.root_element()) => Element::Bounds {
                 south: attribute(node, "minlat")?,
                 west: attribute(node, "minlon")?,
                 north: attribute(node, "maxlat")?,

@@ -4,11 +4,24 @@ use osmpbf::{BlobDecode, BlobReader, Element as Raw};
 
 use super::{Element, NodeID, Tags, WayID, on_earth};
 
+/// The features a file may need of its reader. One with any other (a history, which has every version of an element) is
+/// refused.
+const KNOWN: [&str; 2] = ["OsmSchema-V0.6", "DenseNodes"];
+/// Has the nodes' positions in the ways, and leaves out most nodes.
+const LOCATIONS_ON_WAYS: &str = "LocationsOnWays";
+
 pub fn read(osm: &[u8], mut each: impl FnMut(Element)) -> Result<(), String> {
     let damaged = |e: osmpbf::Error| format!("the PBF file is damaged: {e}");
-    for blob in BlobReader::new(osm) {
+    let mut rest = osm;
+    // One reader a block: a reader of them all takes a file cut within a block's length for a whole one.
+    loop {
+        let blob = BlobReader::new(&mut rest).next().ok_or("the PBF file is cut short")?;
         match blob.map_err(damaged)?.decode().map_err(damaged)? {
             BlobDecode::OsmHeader(header) => {
+                let unknown = header.required_features().iter().find(|feature| !KNOWN.contains(&feature.as_str()));
+                if let Some(feature) = unknown.or_else(|| header.optional_features().iter().find(|feature| *feature == LOCATIONS_ON_WAYS)) {
+                    return Err(format!("the PBF file is of a kind that is not read: {feature}"));
+                }
                 if let Some(of) = header.bbox() {
                     // whichever of the two a writer calls the top
                     let (south, north) = (of.bottom.min(of.top), of.bottom.max(of.top));
@@ -22,10 +35,12 @@ pub fn read(osm: &[u8], mut each: impl FnMut(Element)) -> Result<(), String> {
                     }
                 }
             }
-            BlobDecode::Unknown(_) => {}
+            BlobDecode::Unknown(kind) => return Err(format!("the PBF file has a block of no known kind: {kind}")),
+        }
+        if rest.is_empty() {
+            return Ok(());
         }
     }
-    Ok(())
 }
 
 /// A node or a way, whose tags are places in the block's `texts`; none for a relation.

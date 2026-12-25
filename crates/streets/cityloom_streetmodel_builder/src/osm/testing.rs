@@ -17,6 +17,9 @@ pub struct Pbf {
     pub relation: bool,
     /// Without the texts its tags point at.
     pub no_texts: bool,
+    /// What its header says a reader must know of, and may, beside the usual.
+    pub required: Option<&'static str>,
+    pub optional: Option<&'static str>,
 }
 
 /// A number as protocol buffers write it.
@@ -111,6 +114,8 @@ pub fn pbf(file: &Pbf) -> Vec<u8> {
     let header_box = file
         .header_box
         .map(|[south, west, north, east]| bytes(1, &[number(1, nano(west)), number(2, nano(east)), number(3, nano(north)), number(4, nano(south))].concat()));
-    let header = [header_box.unwrap_or_default(), bytes(4, b"OsmSchema-V0.6"), bytes(4, b"DenseNodes")].concat();
+    let feature = |field: u64, name: Option<&str>| name.map(|name| bytes(field, name.as_bytes())).unwrap_or_default();
+    let features = [bytes(4, b"OsmSchema-V0.6"), bytes(4, b"DenseNodes"), feature(4, file.required), feature(5, file.optional)].concat();
+    let header = [header_box.unwrap_or_default(), features].concat();
     [block("OSMHeader", &header), block("OSMData", &[bytes(1, &table), groups].concat())].concat()
 }
