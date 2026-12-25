@@ -323,8 +323,9 @@ class CompiledForTheBuild(unittest.TestCase):
         self.assertEqual(found, ({}, {("serde", "1.0.229"): {"std"}}, []))
 
     def test_a_build_script_whose_crate_cannot_be_told_stops_the_check(self) -> None:
+        script = built(4, "", "", "std")
         with self.assertRaisesRegex(ValueError, "serde-1.0.229//:_bs_"):
-            self.compiled(built(4, "", "", "std"))
+            self.compiled(script)
 
     def test_two_compiles_with_different_features_are_a_problem(self) -> None:
         _, _, split = self.compiled(built(1, "serde", "1.0.229", "std"), built(1, "serde", "1.0.229"))
@@ -606,8 +607,9 @@ class CargoTests(unittest.TestCase):
             test_parity.cargo_tests(listing)
 
     def test_an_executable_cargo_did_not_report_stops_the_check(self) -> None:
+        listing = section(header("tests/pdf.rs", "pdf-0c2d"), "writes")
         with self.assertRaisesRegex(ValueError, "pdf-0c2d"):
-            test_parity.cargo_tests(section(header("tests/pdf.rs", "pdf-0c2d"), "writes"))
+            test_parity.cargo_tests(listing)
 
     def test_a_listing_that_lost_or_mixed_up_lines_stops_the_check(self) -> None:
         head = "   Doc-tests cityloom_model"

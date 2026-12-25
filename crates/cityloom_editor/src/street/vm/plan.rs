@@ -168,7 +168,7 @@ impl StreetVm {
     fn choose_at<R: Row>(&self, side: Side, at_mm: i32) -> bool {
         let v = self.view_now();
         let Some(strip) = R::strips(&v).sides.iter().find(|s| s.side == side) else { return false };
-        let Some(cell) = strip.cells.iter().position(|c| c.from_mm() <= at_mm && at_mm < c.to_mm()) else { return false };
+        let Some(cell) = strip.cells.iter().position(|c| c.start_mm() <= at_mm && at_mm < c.end_mm()) else { return false };
         self.select_cell::<R>(side, cell);
         true
     }

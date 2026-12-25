@@ -185,10 +185,10 @@ impl super::StripCell for CalmingCell {
     fn instance(&self) -> Option<usize> {
         self.element
     }
-    fn from_mm(&self) -> i32 {
+    fn start_mm(&self) -> i32 {
         self.from_mm
     }
-    fn to_mm(&self) -> i32 {
+    fn end_mm(&self) -> i32 {
         self.to_mm
     }
     fn label(&self) -> &Said {
@@ -531,6 +531,78 @@ impl Editor {
     /// Every rule each element breaks, element by element in order: `rule` indexes the rows of `calming_checks`.
     fn calming_failures(&self) -> Vec<Fail> {
         let content = &self.states[self.cursor].content;
+        let mut judging = Judging { out: Vec::new(), element: 0 };
+        for (k, c) in content.calming.iter().enumerate() {
+            judging.element = k;
+            let under = self.pieces_under(c);
+            judge_length(&mut judging, c);
+            judge_roadway(&mut judging, &under);
+            self.judge_speed(&mut judging, c, &under);
+            judge_chicane_lanes(&mut judging, c, &under);
+            judge_filter_ways(&mut judging, c, &under);
+            self.judge_stop_clear(&mut judging, c);
+            self.judge_junction_clear(&mut judging, c);
+        }
+        judging.out
+    }
+
+    /// The sections element `c` lies over: the street's with one zone, else that of every zone it overlaps.
+    fn pieces_under(&self, c: &Calming) -> Vec<Under<'_>> {
+        let content = &self.states[self.cursor].content;
+        let length_mm = self.street_length_mm().unwrap_or(i32::MAX);
+        if content.zone_count() < 2 {
+            return vec![Under { zone: None, named: None, section: &content.segments }];
+        }
+        (0..content.zone_count())
+            .filter(|&z| {
+                let (from, to) = content.span(z, length_mm);
+                from < c.to_mm() && c.from_mm < to
+            })
+            .map(|z| Under { zone: Some(z), named: Some(c.named_in(self.stretch_said(z))), section: content.section(z) })
+            .collect()
+    }
+
+    /// The speed of the zone the element lies in, in every zone it overlaps: the zone that is too fast is named. A modal
+    /// filter has no speed ceiling.
+    fn judge_speed(&self, judging: &mut Judging, c: &Calming, under: &[Under]) {
+        if c.kind == Kind::ModalFilter {
+            return;
+        }
+        let content = &self.states[self.cursor].content;
+        let max = c.kind.max_kmh().unwrap_or(u8::MAX);
+        for u in under {
+            let speed = u.zone.map_or(content.speed, |z| speed_in(content.speed, &content.zones, z));
+            if let Some(kmh) = speed.kmh().filter(|&n| n > u16::from(max)) {
+                let detail = Said::new("check-detail-calming-speed").with("kmh", Arg::Num(i64::from(kmh))).with("max", Arg::Num(i64::from(max)));
+                judging.fail(1, detail, u.named.clone());
+            }
+        }
+    }
+
+    /// A stop's boarding area is along the stop, on either side: the element spans the whole roadway. The stop the
+    /// detail names is the one with the smallest gap (an overlap is a negative one), the first of equals.
+    fn judge_stop_clear(&self, judging: &mut Judging, c: &Calming) {
+        let content = &self.states[self.cursor].content;
+        let stop_clear_mm = figure_mm(Field::CalmingStopClear);
+        let nearest = content
+            .stops
+            .iter()
+            .map(|s| ((c.from_mm - s.to_mm()).max(s.from_mm - c.to_mm()), s))
+            .filter(|(gap, _)| *gap < stop_clear_mm)
+            .min_by_key(|(gap, _)| *gap);
+        let Some((gap, s)) = nearest else { return };
+        let stop = Arg::Said(Box::new(s.named()));
+        let detail = if gap < 0 {
+            Said::new("check-detail-calming-stop-overlap").with("stop", stop)
+        } else {
+            Said::new("check-detail-calming-stop-near").with("stop", stop).with("gap", Arg::Length(gap)).with("need", Arg::Length(stop_clear_mm))
+        };
+        judging.fail(2, detail, None);
+    }
+
+    /// Clear of the junction at either end.
+    fn judge_junction_clear(&self, judging: &mut Judging, c: &Calming) {
+        let content = &self.states[self.cursor].content;
         let length_mm = self.street_length_mm().unwrap_or(i32::MAX);
         // The far end is measured from the frame's length, as the junction measures it.
         let end_length_mm = self.frame.map_or(length_mm, |f| f.length_mm);
@@ -538,146 +610,96 @@ impl Editor {
             ZoneEnd::First => (self.ends[0], self.ends[1]),
             ZoneEnd::Last => (self.ends[1], self.ends[0]),
         };
-        let (ramp_mm, table_mm, plateau_mm) = (figure_mm(Field::Ramp), figure_mm(Field::TableMin), figure_mm(Field::PlateauMin));
-        let (filter_mm, chicane_mm) = (Kind::ModalFilter.min_mm(), Kind::Chicane.min_mm());
-        let (stop_clear_mm, junction_clear_mm) = (figure_mm(Field::CalmingStopClear), figure_mm(Field::CalmingJunctionClear));
-        let mut out: Vec<Fail> = Vec::new();
-        for (k, c) in content.calming.iter().enumerate() {
-            let mut fail = |rule: usize, detail: Said, named: Option<Said>| {
-                if !out.iter().any(|f| f.element == k && f.rule == rule) {
-                    out.push(Fail { element: k, rule, detail, named });
-                }
-            };
-            if c.kind == Kind::ModalFilter {
-                if c.length_mm < filter_mm {
-                    fail(0, Said::new("check-detail-filter-length").with("length", Arg::Length(c.length_mm)).with("min", Arg::Length(filter_mm)), None);
-                }
-            } else if c.kind == Kind::Chicane {
-                if c.length_mm < chicane_mm {
-                    fail(0, Said::new("check-detail-chicane-length").with("length", Arg::Length(c.length_mm)).with("min", Arg::Length(chicane_mm)), None);
-                }
-            } else if c.length_mm < table_mm || c.length_mm - 2 * ramp_mm < plateau_mm {
-                fail(
-                    0,
-                    Said::new("check-detail-calming-length")
-                        .with("length", Arg::Length(c.length_mm))
-                        .with("ramp", Arg::Length(ramp_mm))
-                        .with("min", Arg::Length(needed_mm())),
-                    None,
-                );
+        let junction_clear_mm = figure_mm(Field::CalmingJunctionClear);
+        for (end, from_end_mm) in [(near, c.from_mm), (far, end_length_mm.saturating_sub(c.to_mm()))] {
+            if end.reach_mm <= 0 {
+                continue;
             }
-            // The roadway to raise, in every zone the element overlaps: the zone that has none is named.
-            if content.zone_count() < 2 {
-                if !content.segments.iter().any(|g| is_roadway(g.kind)) {
-                    fail(0, Said::new("check-detail-calming-roadway"), None);
-                }
-            } else {
-                for z in 0..content.zone_count() {
-                    let (from, to) = content.span(z, length_mm);
-                    if from < c.to_mm() && c.from_mm < to && !content.section(z).iter().any(|g| is_roadway(g.kind)) {
-                        fail(0, Said::new("check-detail-calming-roadway"), Some(c.named_in(self.stretch_said(z))));
-                    }
-                }
-            }
-            // The speed of the zone the element lies in, in every zone it overlaps: the zone that is too fast is named.
-            let max = c.kind.max_kmh().unwrap_or(u8::MAX);
-            let too_fast = |kmh: u16| Said::new("check-detail-calming-speed").with("kmh", Arg::Num(i64::from(kmh))).with("max", Arg::Num(i64::from(max)));
-            if c.kind == Kind::ModalFilter {
-                // No speed ceiling: nothing to judge.
-            } else if content.zone_count() < 2 {
-                if let Some(kmh) = content.speed.kmh().filter(|&n| n > u16::from(max)) {
-                    fail(1, too_fast(kmh), None);
-                }
-            } else {
-                for z in 0..content.zone_count() {
-                    let (from, to) = content.span(z, length_mm);
-                    let kmh = speed_in(content.speed, &content.zones, z).kmh().filter(|&n| n > u16::from(max));
-                    if let Some(kmh) = kmh.filter(|_| from < c.to_mm() && c.from_mm < to) {
-                        fail(1, too_fast(kmh), Some(c.named_in(self.stretch_said(z))));
-                    }
-                }
-            }
-            // A chicane narrows the roadway, so a bus or a bike lane cannot go through it: in every zone it overlaps, the
-            // zone that has one is named.
-            if c.kind == Kind::Chicane {
-                let lane = |section: &[super::Segment]| section.iter().any(|g| matches!(KINDS[g.kind].id, "bus" | "bike"));
-                if content.zone_count() < 2 {
-                    if lane(&content.segments) {
-                        fail(4, Said::new("check-detail-calming-lane"), None);
-                    }
-                } else {
-                    for z in 0..content.zone_count() {
-                        let (from, to) = content.span(z, length_mm);
-                        if from < c.to_mm() && c.from_mm < to && lane(content.section(z)) {
-                            fail(4, Said::new("check-detail-calming-lane"), Some(c.named_in(self.stretch_said(z))));
-                        }
-                    }
-                }
-            }
-            // A modal filter stops motor traffic, so a bus lane cannot go through it (a bike lane passes through the gap),
-            // and it is only worth having where people on foot or on bikes have a way past it: a sidewalk or a bike lane.
-            // Each is judged in every zone the filter overlaps, and the zone that fails is named.
-            if c.kind == Kind::ModalFilter {
-                let bus = |section: &[super::Segment]| section.iter().any(|g| KINDS[g.kind].id == "bus");
-                let way = |section: &[super::Segment]| section.iter().any(|g| matches!(KINDS[g.kind].id, "sidewalk" | "bike"));
-                if content.zone_count() < 2 {
-                    if bus(&content.segments) {
-                        fail(5, Said::new("check-detail-filter-bus"), None);
-                    }
-                    if !way(&content.segments) {
-                        fail(6, Said::new("check-detail-filter-passage"), None);
-                    }
-                } else {
-                    for z in 0..content.zone_count() {
-                        let (from, to) = content.span(z, length_mm);
-                        if from < c.to_mm() && c.from_mm < to {
-                            let named = || Some(c.named_in(self.stretch_said(z)));
-                            if bus(content.section(z)) {
-                                fail(5, Said::new("check-detail-filter-bus"), named());
-                            }
-                            if !way(content.section(z)) {
-                                fail(6, Said::new("check-detail-filter-passage"), named());
-                            }
-                        }
-                    }
-                }
-            }
-            // A stop's boarding area is along the stop, on either side: the element spans the whole roadway. The stop
-            // the detail names is the one with the smallest gap (an overlap is a negative one), the first of equals.
-            let nearest = content
-                .stops
-                .iter()
-                .map(|s| ((c.from_mm - s.to_mm()).max(s.from_mm - c.to_mm()), s))
-                .filter(|(gap, _)| *gap < stop_clear_mm)
-                .min_by_key(|(gap, _)| *gap);
-            if let Some((gap, s)) = nearest {
-                if gap < 0 {
-                    fail(2, Said::new("check-detail-calming-stop-overlap").with("stop", Arg::Said(Box::new(s.named()))), None);
-                } else {
-                    fail(
-                        2,
-                        Said::new("check-detail-calming-stop-near")
-                            .with("stop", Arg::Said(Box::new(s.named())))
-                            .with("gap", Arg::Length(gap))
-                            .with("need", Arg::Length(stop_clear_mm)),
-                        None,
-                    );
-                }
-            }
-            for (end, from_end_mm) in [(near, c.from_mm), (far, end_length_mm.saturating_sub(c.to_mm()))] {
-                if end.reach_mm <= 0 {
-                    continue;
-                }
-                let gap = stop_gap_mm(from_end_mm, end.reach_mm);
-                if gap < 0 {
-                    fail(3, Said::new("check-detail-calming-junction-inside"), None);
-                } else if gap < junction_clear_mm {
-                    let key = if end.crossing { "check-detail-calming-junction-crossing" } else { "check-detail-calming-junction-mouth" };
-                    fail(3, Said::new(key).with("gap", Arg::Length(gap)).with("need", Arg::Length(junction_clear_mm)), None);
-                }
+            let gap = stop_gap_mm(from_end_mm, end.reach_mm);
+            if gap < 0 {
+                judging.fail(3, Said::new("check-detail-calming-junction-inside"), None);
+            } else if gap < junction_clear_mm {
+                let key = if end.crossing { "check-detail-calming-junction-crossing" } else { "check-detail-calming-junction-mouth" };
+                judging.fail(3, Said::new(key).with("gap", Arg::Length(gap)).with("need", Arg::Length(junction_clear_mm)), None);
             }
         }
-        out
+    }
+}
+
+/// One section an element lies over: its zone and how the check names the element there, neither with one zone.
+struct Under<'a> {
+    zone: Option<usize>,
+    named: Option<Said>,
+    section: &'a [super::Segment],
+}
+
+/// The failures found so far, and the element being judged.
+struct Judging {
+    out: Vec<Fail>,
+    element: usize,
+}
+
+impl Judging {
+    /// Records that the element breaks `rule`, unless that is recorded already.
+    fn fail(&mut self, rule: usize, detail: Said, named: Option<Said>) {
+        let element = self.element;
+        if !self.out.iter().any(|f| f.element == element && f.rule == rule) {
+            self.out.push(Fail { element, rule, detail, named });
+        }
+    }
+}
+
+/// Long enough for what it is.
+fn judge_length(judging: &mut Judging, c: &Calming) {
+    let length = Arg::Length(c.length_mm);
+    let too_short = |key: &'static str, min_mm: i32| Said::new(key).with("length", length.clone()).with("min", Arg::Length(min_mm));
+    let detail = match c.kind {
+        Kind::ModalFilter => (c.length_mm < Kind::ModalFilter.min_mm()).then(|| too_short("check-detail-filter-length", Kind::ModalFilter.min_mm())),
+        Kind::Chicane => (c.length_mm < Kind::Chicane.min_mm()).then(|| too_short("check-detail-chicane-length", Kind::Chicane.min_mm())),
+        _ => {
+            let (ramp_mm, table_mm, plateau_mm) = (figure_mm(Field::Ramp), figure_mm(Field::TableMin), figure_mm(Field::PlateauMin));
+            (c.length_mm < table_mm || c.length_mm - 2 * ramp_mm < plateau_mm).then(|| {
+                Said::new("check-detail-calming-length").with("length", length.clone()).with("ramp", Arg::Length(ramp_mm)).with("min", Arg::Length(needed_mm()))
+            })
+        }
+    };
+    if let Some(detail) = detail {
+        judging.fail(0, detail, None);
+    }
+}
+
+/// The roadway to raise, in every zone the element overlaps: the zone that has none is named.
+fn judge_roadway(judging: &mut Judging, under: &[Under]) {
+    for u in under.iter().filter(|u| !u.section.iter().any(|g| is_roadway(g.kind))) {
+        judging.fail(0, Said::new("check-detail-calming-roadway"), u.named.clone());
+    }
+}
+
+/// A chicane narrows the roadway, so a bus or a bike lane cannot go through it: in every zone it overlaps, the zone that
+/// has one is named.
+fn judge_chicane_lanes(judging: &mut Judging, c: &Calming, under: &[Under]) {
+    if c.kind != Kind::Chicane {
+        return;
+    }
+    for u in under.iter().filter(|u| u.section.iter().any(|g| matches!(KINDS[g.kind].id, "bus" | "bike"))) {
+        judging.fail(4, Said::new("check-detail-calming-lane"), u.named.clone());
+    }
+}
+
+/// A modal filter stops motor traffic, so a bus lane cannot go through it (a bike lane passes through the gap), and it is
+/// only worth having where people on foot or on bikes have a way past it: a sidewalk or a bike lane. Each is judged in
+/// every zone the filter overlaps, and the zone that fails is named.
+fn judge_filter_ways(judging: &mut Judging, c: &Calming, under: &[Under]) {
+    if c.kind != Kind::ModalFilter {
+        return;
+    }
+    for u in under {
+        if u.section.iter().any(|g| KINDS[g.kind].id == "bus") {
+            judging.fail(5, Said::new("check-detail-filter-bus"), u.named.clone());
+        }
+        if !u.section.iter().any(|g| matches!(KINDS[g.kind].id, "sidewalk" | "bike")) {
+            judging.fail(6, Said::new("check-detail-filter-passage"), u.named.clone());
+        }
     }
 }
 

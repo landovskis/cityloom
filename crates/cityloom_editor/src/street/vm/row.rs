@@ -11,14 +11,14 @@ pub trait Row: 'static {
     /// What an edit of the row's things works on, which words its refusals.
     const SUBJECT: Subject;
     /// The word that starts the ids of the row's strips (`curb-strip-left`) and cells (`curb-left-0`).
-    const ID: &'static str;
+    const ID: &str;
     /// The message that names a cell for a screen reader.
-    const CELL_KEY: &'static str;
-    const CAPTION_KEY: &'static str;
-    const STRIP_LABEL_KEY: &'static str;
+    const CELL_KEY: &str;
+    const CAPTION_KEY: &str;
+    const STRIP_LABEL_KEY: &str;
     /// The messages said when a command needs a gap, or a thing, chosen first.
-    const CHOOSE_GAP_KEY: &'static str;
-    const CHOOSE_THING_KEY: &'static str;
+    const CHOOSE_GAP_KEY: &str;
+    const CHOOSE_THING_KEY: &str;
     /// The level of the details panel that shows the row's chosen cell.
     const LEVEL: Level;
 
@@ -35,12 +35,12 @@ impl Row for CurbRow {
     const LEVEL: Level = Level::Curb;
     type Cell = CurbCell;
     const SUBJECT: Subject = Subject::Use;
-    const ID: &'static str = "curb";
-    const CELL_KEY: &'static str = "curb-cell";
-    const CAPTION_KEY: &'static str = "st-curb-caption";
-    const STRIP_LABEL_KEY: &'static str = "st-curb-strip-label";
-    const CHOOSE_GAP_KEY: &'static str = "curb-choose-gap";
-    const CHOOSE_THING_KEY: &'static str = "curb-choose-use";
+    const ID: &str = "curb";
+    const CELL_KEY: &str = "curb-cell";
+    const CAPTION_KEY: &str = "st-curb-caption";
+    const STRIP_LABEL_KEY: &str = "st-curb-strip-label";
+    const CHOOSE_GAP_KEY: &str = "curb-choose-gap";
+    const CHOOSE_THING_KEY: &str = "curb-choose-use";
 
     fn strips(v: &View) -> &StripView<CurbCell> {
         &v.curb
@@ -62,12 +62,12 @@ impl Row for StopRow {
     const LEVEL: Level = Level::Stop;
     type Cell = StopCell;
     const SUBJECT: Subject = Subject::Stop;
-    const ID: &'static str = "stop";
-    const CELL_KEY: &'static str = "stop-cell";
-    const CAPTION_KEY: &'static str = "st-stop-caption";
-    const STRIP_LABEL_KEY: &'static str = "st-stop-strip-label";
-    const CHOOSE_GAP_KEY: &'static str = "stop-choose-gap";
-    const CHOOSE_THING_KEY: &'static str = "stop-choose-stop";
+    const ID: &str = "stop";
+    const CELL_KEY: &str = "stop-cell";
+    const CAPTION_KEY: &str = "st-stop-caption";
+    const STRIP_LABEL_KEY: &str = "st-stop-strip-label";
+    const CHOOSE_GAP_KEY: &str = "stop-choose-gap";
+    const CHOOSE_THING_KEY: &str = "stop-choose-stop";
 
     fn strips(v: &View) -> &StripView<StopCell> {
         &v.stops
@@ -106,7 +106,7 @@ pub struct CalmingRow;
 
 impl CalmingRow {
     /// The id of the strip, a listbox.
-    pub const STRIP_ID: &'static str = "calming-strip";
+    pub const STRIP_ID: &str = "calming-strip";
 
     /// The id of cell `index`.
     pub fn cell_id(index: usize) -> String {

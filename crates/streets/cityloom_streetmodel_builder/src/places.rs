@@ -96,6 +96,8 @@ pub struct Place {
     /// The pre-built city whose tiles hold the place; without one, the place has a cut.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub city: Option<String>,
+    /// The province it lies in, its postal abbreviation.
+    pub province: String,
 }
 
 /// A named place of one of `KINDS`.
@@ -313,17 +315,23 @@ fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
     fs::write(path, bytes).map_err(|e| format!("cannot write {}: {e}", path.display()))
 }
 
-/// Writes `out/places.json` and `out/cuts/` from `roads` (the region's roads, OSM XML or PBF) and `places` (its place
-/// nodes, the same); `out` is a new or empty folder. A place is listed when it has a name and a named street crosses
-/// its own box, `HALF_M` either way; one in a city of `grids` names that city and has no cut. It is an error for no place to be listed.
-pub fn make(roads: &[u8], places: &[u8], data: &str, grids: &[(String, Grid)], out: &Path) -> Result<Places, String> {
-    let settlements = read_settlements(places)?;
+/// Whether `at` is in the rectangle, its south and west edges and not the other two.
+fn within(rectangle: &Frame, at: Position) -> bool {
+    (rectangle.south..rectangle.north).contains(&at.lat()) && (rectangle.west..rectangle.east).contains(&at.lon())
+}
+
+/// The listed places of one province, with their cuts written in the folder `cuts`: `roads` are its roads (OSM XML or
+/// PBF) and `places` its place nodes (the same). A place is listed when it lies in one of the rectangles of `listed`,
+/// has a name and a named street crosses its own box, `HALF_M` either way; one in a city of `grids` names that city and
+/// has no cut. It is an error for no place to be listed.
+pub fn make_part(roads: &[u8], places: &[u8], province: &str, listed_in: &[Frame], grids: &[(String, Grid)], cuts: &Path) -> Result<Vec<Place>, String> {
+    let mut settlements = read_settlements(places)?;
+    settlements.retain(|settlement| listed_in.iter().any(|rectangle| within(rectangle, settlement.at)));
     let roads = read_roads(roads)?;
     let positions = settlements.iter().map(|s| (s.at.lat_e4, s.at.lon_e4)).collect();
     let near = ways_near(&roads, &positions);
 
-    let cuts = out.join("cuts");
-    fs::create_dir_all(&cuts).map_err(|e| format!("cannot make {}: {e}", cuts.display()))?;
+    fs::create_dir_all(cuts).map_err(|e| format!("cannot make {}: {e}", cuts.display()))?;
     let mut written = BTreeSet::new();
     let mut listed = Vec::new();
     for settlement in &settlements {
@@ -349,12 +357,18 @@ pub fn make(roads: &[u8], places: &[u8], data: &str, grids: &[(String, Grid)], o
             lon: at.lon(),
             near: nearest_larger(settlement, &settlements),
             city,
+            province: province.to_string(),
         });
     }
     // what cannot be read may be read as empty, which must not replace a list
     if listed.is_empty() {
         return Err("no named place has a road near it".to_string());
     }
+    Ok(listed)
+}
+
+/// Writes `out/places.json`: the places of every part, their streets of the data of the date `data`.
+pub fn write_list(mut listed: Vec<Place>, data: &str, out: &Path) -> Result<Places, String> {
     listed.sort_by(|a, b| a.name.cmp(&b.name).then(a.lat.total_cmp(&b.lat)).then(a.lon.total_cmp(&b.lon)));
 
     let places = Places { data: data.to_string(), places: listed };

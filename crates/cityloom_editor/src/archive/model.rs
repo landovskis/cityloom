@@ -587,13 +587,10 @@ pub struct Applied {
     pub profile_kept: bool,
 }
 
-/// Imports `archive` as `choice` says. The plan is made again from the storage as it is now; every document is
-/// checked before the first write, and if a write fails the ones made are put back.
-pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Result<Applied, ArchiveError> {
-    let plan = plan_import(archive, storage)?;
-    let mut done = Applied { same: plan.count(Status::Same), ..Applied::default() };
-    let mut writes: Vec<&Entry> = Vec::new();
-    for e in &plan.entries {
+/// The entries `choice` writes, counting each entry in `done`.
+fn entries_to_write<'a>(entries: &'a [Entry], choice: Choice, done: &mut Applied) -> Vec<&'a Entry> {
+    let mut writes = Vec::new();
+    for e in entries {
         match (e.status, choice) {
             (Status::New, _) => {
                 done.added += 1;
@@ -607,6 +604,15 @@ pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Re
             (Status::Same, _) => {}
         }
     }
+    writes
+}
+
+/// Imports `archive` as `choice` says. The plan is made again from the storage as it is now; every document is
+/// checked before the first write, and if a write fails the ones made are put back.
+pub fn apply(archive: &Archive, storage: &Rc<dyn Storage>, choice: Choice) -> Result<Applied, ArchiveError> {
+    let plan = plan_import(archive, storage)?;
+    let mut done = Applied { same: plan.count(Status::Same), ..Applied::default() };
+    let writes = entries_to_write(&plan.entries, choice, &mut done);
     let profile = match (plan.profile, choice, &archive.standards) {
         (Some(Status::Conflict), Choice::UseArchive, Some(theirs)) => Some(theirs),
         (Some(Status::Conflict), Choice::KeepMine, _) => {

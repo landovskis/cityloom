@@ -91,6 +91,37 @@ fn option_view(option: RadioOption, checked: Signal<bool>, tab_stop: Signal<bool
     .into_any()
 }
 
+/// What names and describes a [`RadioGroup`].
+#[derive(Clone, Default)]
+pub struct RadioNaming {
+    pub id: Option<String>,
+    pub labelled_by: Option<String>,
+    pub label: Option<Signal<String>>,
+    pub described_by: Option<String>,
+}
+
+impl RadioNaming {
+    pub fn id(mut self, id: impl Into<String>) -> Self {
+        self.id = Some(id.into());
+        self
+    }
+
+    pub fn labelled_by(mut self, id: impl Into<String>) -> Self {
+        self.labelled_by = Some(id.into());
+        self
+    }
+
+    pub fn label(mut self, label: Signal<String>) -> Self {
+        self.label = Some(label);
+        self
+    }
+
+    pub fn described_by(mut self, id: impl Into<String>) -> Self {
+        self.described_by = Some(id.into());
+        self
+    }
+}
+
 /// A list of radio buttons, one tab stop: the chosen option, or the first when none is. The arrow keys move the focus and
 /// the choice and wrap, Home and End go to the ends.
 #[component]
@@ -99,16 +130,14 @@ pub fn RadioGroup<K, D>(
     chosen: Signal<Option<K>>,
     draw: D,
     choose: Callback<K>,
-    #[prop(optional, into)] id: Option<String>,
-    #[prop(optional, into)] labelled_by: Option<String>,
-    #[prop(optional)] label: Option<Signal<String>>,
-    #[prop(optional, into)] described_by: Option<String>,
+    #[prop(optional)] naming: RadioNaming,
     #[prop(default = "opts")] class: &'static str,
 ) -> impl IntoView
 where
     K: Clone + Eq + std::hash::Hash + Send + Sync + 'static,
     D: Fn(K) -> RadioOption + Send + Sync + 'static,
 {
+    let RadioNaming { id, labelled_by, label, described_by } = naming;
     let options = Memo::new(move |_| options.get());
     // Where the chosen one is among the options; none when it is not one of them.
     let at = Memo::new(move |_| chosen.get().and_then(|c| options.with(|all| all.iter().position(|k| *k == c))));
@@ -165,7 +194,7 @@ mod tests {
     /// The group labelled by `h`, with `chosen` chosen, each option as `draw` makes it.
     fn drawn(chosen: Option<&'static str>, draw: impl Fn(&'static str) -> RadioOption + Send + Sync + 'static) -> String {
         html(move || {
-            view! { <RadioGroup options=keys() chosen=Signal::derive(move || chosen) draw=draw choose=Callback::new(|_| {}) labelled_by="h"/> }.into_any()
+            view! { <RadioGroup options=keys() chosen=Signal::derive(move || chosen) draw=draw choose=Callback::new(|_| {}) naming=RadioNaming::default().labelled_by("h")/> }.into_any()
         })
     }
 
@@ -224,9 +253,7 @@ mod tests {
                     chosen=Signal::derive(|| Some("a"))
                     draw=|k| RadioOption { id: Some(format!("opt-{k}")), ..RadioOption::new(name(k)) }
                     choose=Callback::new(|_| {})
-                    id="g"
-                    label=word("Pattern for phase 1")
-                    described_by="d"
+                    naming=RadioNaming::default().id("g").label(word("Pattern for phase 1")).described_by("d")
                     class="opts phase-patterns"
                 />
             }

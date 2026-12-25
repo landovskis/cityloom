@@ -1691,11 +1691,11 @@ pub(crate) mod page {
 
     /// The server's list of places, as the tests answer it.
     pub(crate) const LIST: &str = r#"{"data":"2026-04-23","places":[
-        {"name":"Rimouski","kind":"city","lat":48.4489,"lon":-68.524},
-        {"name":"Matane","kind":"town","lat":48.8450,"lon":-67.5300},
-        {"name":"Knowlton","kind":"village","lat":45.2192,"lon":-72.5085,"near":"Lac-Brome"},
-        {"name":"Twin","kind":"islet","lat":46.0,"lon":-72.0,"near":"Alma"},
-        {"name":"Chambly","kind":"city","lat":45.4500,"lon":-73.2870,"city":"montreal"}
+        {"name":"Rimouski","kind":"city","lat":48.4489,"lon":-68.524,"province":"QC"},
+        {"name":"Matane","kind":"town","lat":48.8450,"lon":-67.5300,"province":"QC"},
+        {"name":"Knowlton","kind":"village","lat":45.2192,"lon":-72.5085,"near":"Lac-Brome","province":"QC"},
+        {"name":"Twin","kind":"islet","lat":46.0,"lon":-72.0,"near":"Alma","province":"QC"},
+        {"name":"Chambly","kind":"city","lat":45.4500,"lon":-73.2870,"city":"montreal","province":"QC"}
     ]}"#;
 
     /// A home page with a fetcher the test answers.
@@ -1768,7 +1768,7 @@ pub(crate) mod page {
         assert_eq!(h.fetcher.asked().len(), 1);
         assert!(h.fetcher.answer(Ok(LIST.as_bytes().to_vec())));
         h.vm.type_place("rimou");
-        assert_eq!(offered(&h.vm), pairs(&[("Rimouski", "City")]));
+        assert_eq!(offered(&h.vm), pairs(&[("Rimouski", "City, QC")]));
         assert_eq!(h.vm.place_status(), "1 place matches, 1 shown");
     }
 
@@ -1791,9 +1791,10 @@ pub(crate) mod page {
 
     #[test]
     fn an_option_says_its_kind_and_what_it_is_near_in_the_page_s_language() {
-        for (locale, village, near) in
-            [(Locale::En, "Village, near Lac-Brome", "near Alma"), (Locale::FrCa, "Village, à proximité\u{a0}: Lac-Brome", "à proximité\u{a0}: Alma")]
-        {
+        for (locale, village, near) in [
+            (Locale::En, "Village, near Lac-Brome, QC", "near Alma, QC"),
+            (Locale::FrCa, "Village, à proximité\u{a0}: Lac-Brome, QC", "à proximité\u{a0}: Alma, QC"),
+        ] {
             let h = home_over(locale, test_ports_full());
             h.places();
             h.vm.type_place("knowl");
@@ -1801,6 +1802,19 @@ pub(crate) mod page {
             h.vm.type_place("twin");
             assert_eq!(offered(&h.vm), pairs(&[("Twin", near)]), "a kind with no word leaves what it is near");
         }
+    }
+
+    #[test]
+    fn two_places_of_one_name_are_told_apart_by_their_province() {
+        let h = home();
+        h.vm.open_places();
+        let places = ["ON", "NS"].map(|province| format!(r#"{{"name":"Windsor","kind":"town","lat":45.0,"lon":-64.0,"province":"{province}"}}"#));
+        let list = format!(r#"{{"data":"{DATE}","places":[{}]}}"#, places.join(","));
+        assert!(h.fetcher.answer(Ok(list.into_bytes())));
+        h.vm.type_place("windsor");
+        let mut details: Vec<String> = offered(&h.vm).into_iter().map(|(_, detail)| detail).collect();
+        details.sort();
+        assert_eq!(details, ["Town, NS", "Town, ON"]);
     }
 
     #[test]
@@ -1813,16 +1827,16 @@ pub(crate) mod page {
         h.vm.type_place("moncton");
         assert_eq!(
             h.vm.place_status(),
-            "No place matches. CityLoom covers places in Quebec with named streets, and Toronto and Vancouver, each by the city's name only."
+            "No place matches. CityLoom covers places with named streets in Canada's metropolitan areas, as Statistics Canada defines them."
         );
         let fr = home_over(Locale::FrCa, test_ports_full());
         fr.places();
         fr.vm.type_place("moncton");
         assert_eq!(
             fr.vm.place_status(),
-            "Aucun lieu ne correspond. CityLoom couvre les lieux du Québec qui ont des rues nommées, ainsi que Toronto et Vancouver, chacune seulement par le nom de la ville."
+            "Aucun lieu ne correspond. CityLoom couvre les lieux qui ont des rues nommées dans les régions métropolitaines du Canada, telles que Statistique Canada les définit."
         );
-        let names: Vec<String> = (0..12).map(|i| format!(r#"{{"name":"Lac {i:02}","kind":"hamlet","lat":46.0,"lon":-72.0}}"#)).collect();
+        let names: Vec<String> = (0..12).map(|i| format!(r#"{{"name":"Lac {i:02}","kind":"hamlet","lat":46.0,"lon":-72.0,"province":"QC"}}"#)).collect();
         let h = home();
         h.vm.open_places();
         h.vm.type_place("lac");
@@ -1885,6 +1899,18 @@ pub(crate) mod page {
         let scoped = crate::shared::scoped::ScopedStorage::new(h.t.ports.storage.clone(), &id);
         assert_eq!(read(&scoped), Read::Kept(Kept::Shipped("qc-mtq".to_string())));
         assert_eq!(h.vm.rows()[0].area_label, "Rimouski");
+    }
+
+    #[test]
+    fn a_project_starts_on_the_profile_of_its_places_province() {
+        use crate::standards::per_project::{Read, read};
+        let h = home();
+        h.vm.open_places();
+        let list = format!(r#"{{"data":"{DATE}","places":[{{"name":"Truro","kind":"town","lat":45.3647,"lon":-63.2800,"province":"NS"}}]}}"#);
+        assert!(h.fetcher.answer(Ok(list.into_bytes())));
+        let id = h.make("Study", "truro");
+        let scoped = crate::shared::scoped::ScopedStorage::new(h.t.ports.storage.clone(), &id);
+        assert_eq!(read(&scoped), Read::Legacy);
     }
 
     #[test]
@@ -2485,11 +2511,11 @@ pub(crate) mod page {
     #[test]
     fn the_form_has_a_labelled_field_for_the_town_or_city_said_to_be_fixed() {
         for (locale, label, hint) in [
-            (Locale::En, "Town or city", "A place in Quebec with named streets, or Toronto or Vancouver. It cannot be changed once the project is created."),
+            (Locale::En, "Town or city", "A place with named streets in a Canadian metropolitan area. It cannot be changed once the project is created."),
             (
                 Locale::FrCa,
                 "Ville ou village",
-                "Un lieu au Québec qui a des rues nommées, ou Toronto ou Vancouver. Le lieu ne peut plus être changé une fois le projet créé.",
+                "Un lieu qui a des rues nommées dans une région métropolitaine du Canada. Le lieu ne peut plus être changé une fois le projet créé.",
             ),
         ] {
             let t = test_ports_full();

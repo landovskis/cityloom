@@ -377,9 +377,9 @@ mod tests {
     fn the_worker_allows_the_same_paths() {
         let worker = include_str!("../../../../web/sw.js");
         let list = |names: &[&str]| names.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
-        assert!(worker.contains(&format!("const KEPT_FILES = [{}];", list(&KEPT_FILES))));
+        assert!(worker.contains(&format!("const KEPT_FILES = new Set([{}]);", list(&KEPT_FILES))));
         assert!(worker.contains(&format!("const KEPT_FOLDERS = [{}];", list(&KEPT_FOLDERS))));
-        assert!(worker.contains("return KEPT_FILES.includes(path) || KEPT_FOLDERS.some((folder) => path.startsWith(folder));"));
+        assert!(worker.contains("return KEPT_FILES.has(path) || KEPT_FOLDERS.some((folder) => path.startsWith(folder));"));
         assert!(worker.contains("if (!keepable(url.pathname.slice(1))) return;"));
     }
 

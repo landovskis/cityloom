@@ -240,11 +240,11 @@ mod tests {
     fn a_nearer_box_is_later_and_a_tree_s_crown_comes_after_its_trunk() {
         let p = Projection::fit(1050.0, 30_000);
         let b = |z: f64, y: f64| Block { solid: Solid::Crown, x: (2_000.0, 3_000.0), y: (y, y + 1.0), z: (z, z + 1_000.0) };
-        assert!(b(30_000.0, 0.0).bounds().from_eye(p.centre_mm, p.eye) > b(10_000.0, 0.0).bounds().from_eye(p.centre_mm, p.eye));
+        assert!(b(30_000.0, 0.0).bounds().distance_from_eye(p.centre_mm, p.eye) > b(10_000.0, 0.0).bounds().distance_from_eye(p.centre_mm, p.eye));
         // A box over the eye is as near across as it can be; one beside it is farther at the same depth.
         let over = Block { x: (14_000.0, 16_000.0), ..b(10_000.0, 0.0) };
-        assert!(b(10_000.0, 0.0).bounds().from_eye(p.centre_mm, p.eye) > over.bounds().from_eye(p.centre_mm, p.eye));
-        assert_eq!(over.bounds().from_eye(p.centre_mm, p.eye), 10_000.0 + EYE_BACK_MM);
+        assert!(b(10_000.0, 0.0).bounds().distance_from_eye(p.centre_mm, p.eye) > over.bounds().distance_from_eye(p.centre_mm, p.eye));
+        assert_eq!(over.bounds().distance_from_eye(p.centre_mm, p.eye), 10_000.0 + EYE_BACK_MM);
     }
 
     /// The index in the markup of the first solid of `class` whose front face is `front`.

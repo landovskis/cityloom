@@ -474,8 +474,8 @@
     },
     {
       "id": "data.areas",
-      "en": "The streets of any listed place in Quebec are made when first asked for, and kept",
-      "fr-CA": "Les rues de tout lieu répertorié au Québec sont créées à la première demande, puis conservées",
+      "en": "The streets of any listed place in a Canadian metropolitan area are made when first asked for, and kept",
+      "fr-CA": "Les rues de tout lieu répertorié d’une région métropolitaine du Canada sont créées à la première demande, puis conservées",
       "pages": [],
       "owner": "crates/cityloom_server",
       "code": [

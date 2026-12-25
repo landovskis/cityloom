@@ -4,8 +4,8 @@ resolver = "3"
 members = ["crates/c*", "crates/streets/*", "crates/transit/*"]
 
 [workspace.dependencies]
-# The design system: its stylesheets are vendored in web/design-system (scripts/sync-design-system.sh). Its CityLoom crate
-# is called `cityloom_ui` too, hence the name.
+# The design system: its stylesheets are vendored in web/design-system, copied from that release (a test fails
+# when they differ). Its CityLoom crate is called `cityloom_ui` too, hence the name.
 design_system_cityloom = { package = "cityloom_ui", git = "https://github.com/landovskis/design-system", tag = "v0.6.0" }
 
 [profile.release]

@@ -36,7 +36,7 @@ pub enum Kept {
     /// built-in figures.
     Shipped(String),
     /// A copy of one of the person's own profiles.
-    Own(OwnCopy),
+    Own(Box<OwnCopy>),
 }
 
 /// A copy of an own profile, kept with the project.
@@ -213,7 +213,7 @@ pub fn refresh(root: &Rc<dyn Storage>, owned: &dyn Fn(&str) -> bool, source: &st
             && copy.source.as_deref() == Some(source)
         {
             let fresh = OwnCopy { uid: copy.uid, name: name.to_string(), standards: standards.clone(), source: copy.source };
-            if keep(&scoped, &Kept::Own(fresh)).is_ok() {
+            if keep(&scoped, &Kept::Own(Box::new(fresh))).is_ok() {
                 rewritten += 1;
             } else {
                 refused += 1;
@@ -266,7 +266,7 @@ impl Kept {
     /// It as another browser is to keep it: an own copy without this browser's link to its profile.
     pub fn without_source(&self) -> Kept {
         match self {
-            Kept::Own(own) => Kept::Own(OwnCopy { source: None, ..own.clone() }),
+            Kept::Own(own) => Kept::Own(Box::new(OwnCopy { source: None, ..OwnCopy::clone(own) })),
             other => other.clone(),
         }
     }
@@ -294,7 +294,7 @@ mod tests {
     fn own(uid: &str, access: i32) -> Kept {
         let mut standards = Standards::default();
         standards.access_lane_mm = access;
-        Kept::Own(OwnCopy { uid: uid.into(), name: "City of X".into(), standards, source: Some("b1:s1".into()) })
+        Kept::Own(Box::new(OwnCopy { uid: uid.into(), name: "City of X".into(), standards, source: Some("b1:s1".into()) }))
     }
 
     #[test]
@@ -341,7 +341,7 @@ mod tests {
         let own = |cycle_s: i64, block_mm: i64| {
             let mut standards = Standards::default();
             assert!(standards.set_figure(Field::MaxCycle, cycle_s) && standards.set_figure(Field::BlockLength, block_mm));
-            Kept::Own(OwnCopy { uid: "u1".into(), name: "City of X".into(), standards, source: None })
+            Kept::Own(Box::new(OwnCopy { uid: "u1".into(), name: "City of X".into(), standards, source: None }))
         };
         for (kept, version) in [(own(120, 250_000), 1), (own(90, 250_000), 2), (own(120, 200_000), 3), (own(90, 200_000), 3)] {
             assert_eq!(document(&kept)["version"], json!(version));

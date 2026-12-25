@@ -4,7 +4,7 @@
 
 use std::rc::Rc;
 
-use cityloom_ui::{NumberField, RadioGroup, RadioOption, Section, Stepper};
+use cityloom_ui::{FieldNames, NumberField, RadioGroup, RadioNaming, RadioOption, Section, Stepper};
 use design_system_cityloom::{Choice, ChoiceSwitch};
 use leptos::prelude::*;
 use leptos::wasm_bindgen::JsCast;
@@ -177,13 +177,11 @@ fn width_section(w: SheetWatch, uid: u32) -> impl IntoView {
                 on_step=nudge
             >
                 <NumberField
-                    id="width"
+                    names=FieldNames::default().id("width").labelled_by("i-h-width").described_by(Signal::derive(|| Some("i-width-range i-width-varies".to_string())))
                     value=Signal::derive(value)
                     unit=Signal::derive(move || w.units().word().to_string())
                     commit=Callback::new(move |typed: String| commit_width(w, uid, &typed))
                     on_step=nudge
-                    labelled_by="i-h-width"
-                    described_by=Signal::derive(|| Some("i-width-range i-width-varies".to_string()))
                     on_end=Callback::new(move |_| {
                         if let Some(wrap) = document().get_element_by_id("wrap").and_then(|e| e.dyn_into::<leptos::web_sys::HtmlElement>().ok()) {
                             let _ = wrap.focus();
@@ -216,7 +214,7 @@ fn surface_section(w: SheetWatch, uid: u32) -> impl IntoView {
                     choose=Callback::new(move |m| {
                         w.edit(|e| e.set_material(uid, m));
                     })
-                    labelled_by="i-h-surface"
+                    naming=RadioNaming::default().labelled_by("i-h-surface")
                 />
             </Section>
         }
@@ -348,7 +346,7 @@ fn direction_section(w: SheetWatch, uid: u32, optional: bool) -> impl IntoView {
                 choose=Callback::new(move |i| {
                     w.edit(|e| e.set_direction(uid, i));
                 })
-                labelled_by="i-h-dir"
+                naming=RadioNaming::default().labelled_by("i-h-dir")
             />
         },
     )
@@ -374,7 +372,7 @@ fn curb_section(w: SheetWatch, uid: u32, curbs: &'static [usize]) -> impl IntoVi
                 choose=Callback::new(move |i| {
                     w.edit(|e| e.set_curb(uid, i));
                 })
-                labelled_by="i-h-curb"
+                naming=RadioNaming::default().labelled_by("i-h-curb")
             />
         },
     )

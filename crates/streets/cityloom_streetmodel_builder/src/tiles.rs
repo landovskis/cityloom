@@ -158,8 +158,16 @@ pub fn metro_bounds(grid: &Grid, margin: &Margin) -> String {
     format!("{west},{south},{east},{north}")
 }
 
+/// An extract beside a city's first: where it is kept and where it is downloaded from.
+pub struct Extract {
+    pub path: PathBuf,
+    pub url: String,
+}
+
 pub struct TilesJob<'a> {
     pub source: &'a Path,
+    /// The city's further extracts.
+    pub more: &'a [Extract],
     pub work: &'a Path,
     pub out: &'a Path,
     pub osmium: &'a str,
@@ -173,7 +181,7 @@ pub struct TilesJob<'a> {
 /// The osmium command with arguments that are strings and paths alike.
 pub(crate) fn command(osmium: &str, args: &[&dyn AsRef<std::ffi::OsStr>]) -> Command {
     let mut command = Command::new(osmium);
-    command.args(args.iter().map(|a| a.as_ref()));
+    command.args(args.iter().map(AsRef::as_ref));
     command
 }
 
@@ -226,14 +234,27 @@ pub fn run(p: &Progress, job: &TilesJob) -> Result<(), StepError> {
     let metro = job.work.join("metro.osm.pbf");
 
     p.step("area", |s| {
-        if !job.source.is_file() {
-            return Err(StepError::new([
-                format!("{} does not exist. Download the extract first:", job.source.display()),
-                format!("curl -L -o {} {}", job.extract_name, job.url),
-            ]));
+        let first = (job.source, job.extract_name, job.url);
+        let more = job.more.iter().map(|e| (e.path.as_path(), e.url.rsplit('/').next().unwrap_or_default(), e.url.as_str()));
+        let sources: Vec<_> = std::iter::once(first).chain(more).collect();
+        if let Some((path, name, url)) = sources.iter().find(|(path, ..)| !path.is_file()) {
+            return Err(StepError::new([format!("{} does not exist. Download the extract first:", path.display()), format!("curl -L -o {name} {url}")]));
         }
         fs::create_dir_all(job.work)?;
-        s.run(command(job.osmium, &[&"extract", &"-b", &metro_bounds(&job.grid, &job.margin), &job.source, &"-o", &metro, &"--overwrite"]))
+        let bounds = metro_bounds(&job.grid, &job.margin);
+        let cut = |from: &Path, to: &Path| s.run(command(job.osmium, &[&"extract", &"-b", &bounds, &from, &"-o", &to, &"--overwrite"]));
+        if job.more.is_empty() {
+            return cut(job.source, &metro);
+        }
+        let parts: Vec<PathBuf> = (0..sources.len()).map(|i| job.work.join(format!("area-{i}.osm.pbf"))).collect();
+        for ((from, ..), to) in sources.iter().zip(&parts) {
+            cut(from, to)?;
+        }
+        // an object in two extracts of the same day is written once
+        let mut args: Vec<&dyn AsRef<std::ffi::OsStr>> = vec![&"merge"];
+        args.extend(parts.iter().map(|part| part as &dyn AsRef<std::ffi::OsStr>));
+        args.extend([&"-o" as &dyn AsRef<std::ffi::OsStr>, &metro, &"--overwrite"]);
+        s.run(command(job.osmium, &args))
     })?;
     let roads = keep_roads(p, job.osmium, &metro, job.work)?;
 

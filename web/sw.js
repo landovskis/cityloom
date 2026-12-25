@@ -8,10 +8,10 @@
 
 // What a copy may hold (shared/offline.rs has the same, and a test holds them equal). Every other address, the
 // server's API and the other pages with it, is never answered by this worker.
-const KEPT_FILES = ["present.html", "boot.js"];
+const KEPT_FILES = new Set(["present.html", "boot.js"]);
 const KEPT_FOLDERS = ["v/", "data/", "glyphs/"];
 function keepable(path) {
-  return KEPT_FILES.includes(path) || KEPT_FOLDERS.some((folder) => path.startsWith(folder));
+  return KEPT_FILES.has(path) || KEPT_FOLDERS.some((folder) => path.startsWith(folder));
 }
 
 self.addEventListener("install", () => self.skipWaiting());

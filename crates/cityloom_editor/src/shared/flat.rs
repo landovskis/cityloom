@@ -275,10 +275,8 @@ impl Walk<'_> {
                     self.items.push(Item::Poly { pts, fill: st.fill, stroke: st.stroke });
                 }
             } else if run.len() >= 2 {
-                if closed {
-                    if let Some(first) = pts.first().copied() {
-                        pts.push(first);
-                    }
+                if closed && let Some(first) = pts.first().copied() {
+                    pts.push(first);
                 }
                 let (color, width) = match paint_of(class) {
                     Some(c) => (c, PAINT_WIDTH),

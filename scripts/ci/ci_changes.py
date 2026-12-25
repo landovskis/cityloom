@@ -39,6 +39,7 @@ import os
 import re
 import subprocess
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from itertools import takewhile
 from pathlib import Path
@@ -46,13 +47,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 EDITOR_TOML = "crates/cityloom_editor/Cargo.toml"  # where the product's version is
 TIERS = ("ui", "integration", "e2e")  # the tiers of tests/e2e/tiers.json, and the CI job of each
+CLAUDE_FILES = ".claude/**"
+CI_SCRIPTS = "scripts/ci/**"
+CI_INCLUDES = "scripts/include/**"
+CARGO_TOML = "Cargo.toml"
+CARGO_LOCK = "Cargo.lock"
 # CI configuration and its tooling: they change nothing the pages show, so they need no version bump (they still run
 # every test).
-CI_CONFIGURATION = (".github/**", "scripts/ci/**", "scripts/include/**", "scripts/check-version.sh", ".claude/**")
+CI_CONFIGURATION = (".github/**", CI_SCRIPTS, CI_INCLUDES, "scripts/check-version.sh", CLAUDE_FILES)
 # What no Rust crate reads: a change to only these leaves the crates' tests as they were. Anything else outside crates/
 # (web/, tests/e2e/fixtures, Cargo.lock, the justfile, the workflows) runs every crate: the tests include_str! the pages, read the
 # fixtures and are built by those files.
-RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", "scripts/ci/**", "scripts/include/**", ".claude/**")
+RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CI_INCLUDES, CLAUDE_FILES)
 # `just test-wasm` leaves these out: they are not built for the browser.
 NOT_WASM = ("cityloom_server", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder")
 CRATES = ROOT / "crates"
@@ -99,8 +105,8 @@ DEPLOY_INPUTS = (
     "deploy/**",
     "cities/**",
     "regions/**",
-    "Cargo.toml",
-    "Cargo.lock",
+    CARGO_TOML,
+    CARGO_LOCK,
     "package.json",
     "package-lock.json",
     "justfile",
@@ -140,7 +146,7 @@ NOT_SERVED = (
     "docs/**",
     "LICENSE*",
     "*.md",
-    ".claude/**",
+    CLAUDE_FILES,
     ".impeccable/**",
     ".kiln/**",  # Kiln's hooks, run on the maintainer's machine
     ".github/workflows/images.yml",
@@ -156,12 +162,11 @@ NOT_SERVED = (
     ".github/workflows/sonar.yml",
     ".github/workflows/labels.yml",
     ".github/workflows/issue-labels.yml",
-    "scripts/ci/**",
-    "scripts/include/**",
+    CI_SCRIPTS,
+    CI_INCLUDES,
     "scripts/e2e-archive.sh",
     "scripts/check-version.sh",
     "scripts/pin-server.sh",
-    "scripts/sync-design-system.sh",  # run by hand; what it copies, web/design-system/, is the input
     "sonar-project.properties",
     "rustfmt.toml",
     ".prettierrc.json",
@@ -210,12 +215,17 @@ def matched(rules: dict, path: str) -> bool:
     return rule_for(rules, path) is not None
 
 
+def is_docs(rules: dict, path: str) -> bool:
+    rule = rule_for(rules, path)
+    return rule is not None and bool(rule.get("docs"))
+
+
 def crate_dirs(root: Path = ROOT) -> dict[str, Path]:
     """Each crate's folder by its name: a folder of crates/ with a Cargo.toml, or one of a group folder (crates/streets/, crates/transit/),
     which is a folder of crates/ without one."""
     found = {}
     for entry in (root / "crates").iterdir():
-        inside = [entry] if (entry / "Cargo.toml").is_file() else [d for d in entry.glob("*") if (d / "Cargo.toml").is_file()]
+        inside = [entry] if (entry / CARGO_TOML).is_file() else [d for d in entry.glob("*") if (d / CARGO_TOML).is_file()]
         found.update({d.name: d for d in inside})
     return found
 
@@ -226,7 +236,7 @@ def crate_dependents() -> dict[str, set[str]]:
     names = {d.resolve(): name for name, d in dirs.items()}
     dependents: dict[str, set[str]] = {name: set() for name in dirs}
     for name, folder in dirs.items():
-        toml = (folder / "Cargo.toml").read_text(encoding="utf-8")
+        toml = (folder / CARGO_TOML).read_text(encoding="utf-8")
         for path in re.findall(r'path\s*=\s*"(\.\./[\w./-]+)"', toml):
             dep = names.get((folder / path).resolve())
             if dep:
@@ -238,9 +248,9 @@ def crate_spec(crate: str, root: Path = ROOT) -> str:
     """What `cargo -p` calls a crate of crates/: its name, or `name@version` when Cargo.lock has another package of that
     name (the design system has a `cityloom_ui` too), which cargo refuses to choose between."""
     try:
-        packages = re.findall(rf'(?m)^name = "{re.escape(crate)}"$', (root / "Cargo.lock").read_text(encoding="utf-8"))
+        packages = re.findall(rf'(?m)^name = "{re.escape(crate)}"$', (root / CARGO_LOCK).read_text(encoding="utf-8"))
         folder = crate_dirs(root).get(crate, root / "crates" / crate)
-        manifest = (folder / "Cargo.toml").read_text(encoding="utf-8")
+        manifest = (folder / CARGO_TOML).read_text(encoding="utf-8")
     except OSError:
         return crate
     version = re.search(r'(?m)^version = "([^"]+)"', manifest)
@@ -255,8 +265,7 @@ def rust_crates(
     that the crates may read). Empty is none."""
     touched: set[str] = set()
     for f in files:
-        rule = rule_for(rules, f)
-        if (rule is not None and rule.get("docs")) or any(glob(p, f) for p in RUST_NEUTRAL):
+        if is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL):
             continue
         # crates/<crate>/... or crates/<group>/<crate>/...
         folders = f.split("/")[1:-1] if f.startswith("crates/") else []
@@ -266,7 +275,12 @@ def rust_crates(
         touched.add(owner)
         if owner in editors and glob(MESSAGES, f):
             touched.update(editors)
-    closure, todo = set(touched), list(touched)
+    return with_dependents(touched, dependents)
+
+
+def with_dependents(crates: set[str], dependents: dict[str, set[str]]) -> list[str]:
+    """These crates and every crate that depends on one of them, directly or not, sorted."""
+    closure, todo = set(crates), list(crates)
     while todo:
         for user in dependents[todo.pop()]:
             if user not in closure:
@@ -368,6 +382,14 @@ def specs_for(rules: dict, every_spec: list[str], f: str) -> set[str] | None:
     return chosen
 
 
+def asked_specs(rules: dict, every_spec: list[str], f: str) -> set[str] | None:
+    """What select() takes one changed file to ask for: None is every spec, as for a file no rule names; a
+    documentation file asks for none."""
+    if rule_for(rules, f) is None:
+        return None
+    return set() if is_docs(rules, f) else specs_for(rules, every_spec, f)
+
+
 def select(
     rules: dict,
     every_spec: list[str],
@@ -378,24 +400,11 @@ def select(
 ) -> Selection:
     if not files:
         return Selection(all=not empty_means_none, tiers=tiers)
-    docs = 0
-    no_version = 0
-    chosen: set[str] = set()
-    everything = False
-    for f in files:
-        rule = rule_for(rules, f)
-        if (rule is not None and rule.get("docs")) or any(glob(p, f) for p in CI_CONFIGURATION):
-            no_version += 1
-        if rule is None:
-            everything = True
-        elif rule.get("docs"):
-            docs += 1
-        else:
-            asked = specs_for(rules, every_spec, f)
-            if asked is None:
-                everything = True
-            else:
-                chosen |= asked
+    docs = sum(is_docs(rules, f) for f in files)
+    no_version = sum(is_docs(rules, f) or any(glob(p, f) for p in CI_CONFIGURATION) for f in files)
+    asked = [asked_specs(rules, every_spec, f) for f in files]
+    everything = None in asked
+    chosen: set[str] = set().union(*(specs for specs in asked if specs is not None))
     return Selection(
         docs_only=docs == len(files),
         version=no_version < len(files),
@@ -431,7 +440,7 @@ def changed_files(base: str, head: str, repo: Path | None = None) -> list[str] |
     try:
         diff = git("diff", "--name-only", "--no-renames", base, head, "--", repo=repo)
         files = [f for f in diff.splitlines() if f]
-        for name, norm in ((EDITOR_TOML, normalize_toml), ("Cargo.lock", normalize_lock)):
+        for name, norm in ((EDITOR_TOML, normalize_toml), (CARGO_LOCK, normalize_lock)):
             if name in files and norm(git("show", f"{base}:{name}", repo=repo)) == norm(
                 git("show", f"{head}:{name}", repo=repo)
             ):
@@ -458,51 +467,74 @@ LIFETIME = re.compile(r"'(?:r#)?[^\W\d]\w*")
 WORD = re.compile(r"(?:r#)?\w+")  # identifiers, keywords and numbers (a number's parts may split; both sides alike)
 MARK = ["#", "[", "cfg", "(", "test", ")", "]"]  # exactly #[cfg(test)]: the code that only `cargo test` builds
 PAIRS = {")": "(", "]": "[", "}": "{"}
+ANGLES = {"<": 1, ">": -1, ">>": -2}  # how each changes the depth of generics
+
+
+def comment_end(text: str, i: int) -> int | None:
+    """Where the comment that starts at i ends; None when a block comment (which may hold others) does not."""
+    if text.startswith("//", i):
+        end = text.find("\n", i)
+        return len(text) if end < 0 else end + 1
+    depth, i = 1, i + 2
+    while depth:
+        if i >= len(text):
+            return None
+        if text.startswith("/*", i):
+            depth, i = depth + 1, i + 2
+        elif text.startswith("*/", i):
+            depth, i = depth - 1, i + 2
+        else:
+            i += 1
+    return i
+
+
+def token_end(text: str, i: int) -> int | None:
+    """Where the token that starts at i ends; None when it is a string that does not."""
+    c = text[i]
+    if m := RAW_STRING_START.match(text, i):
+        closer = '"' + m.group(1)
+        end = text.find(closer, m.end())
+        return None if end < 0 else end + len(closer)
+    if c == '"' or (c in "bc" and text.startswith('"', i + 1)):
+        m = STRING.match(text, i)
+        return None if m is None else m.end()
+    if m := CHAR.match(text, i) or LIFETIME.match(text, i) or WORD.match(text, i):
+        return m.end()
+    return i + len(next((o for o in OPERATORS if text.startswith(o, i)), c))
 
 
 def rust_tokens(text: str) -> list[str] | None:
     """The tokens of a Rust file; None when a string, char or comment does not end."""
     tokens: list[str] = []
-    i, n = 0, len(text)
-    while i < n:
-        c = text[i]
-        if c.isspace():
+    i = 0
+    while i < len(text):
+        if text[i].isspace():
             i += 1
-        elif text.startswith("//", i):
-            end = text.find("\n", i)
-            i = n if end < 0 else end + 1
-        elif text.startswith("/*", i):
-            depth, i = 1, i + 2
-            while depth:
-                if i >= n:
-                    return None
-                if text.startswith("/*", i):
-                    depth, i = depth + 1, i + 2
-                elif text.startswith("*/", i):
-                    depth, i = depth - 1, i + 2
-                else:
-                    i += 1
-        elif m := RAW_STRING_START.match(text, i):
-            end = text.find('"' + m.group(1), m.end())
-            if end < 0:
-                return None
-            end += 1 + len(m.group(1))
+            continue
+        comment = text.startswith(("//", "/*"), i)
+        end = comment_end(text, i) if comment else token_end(text, i)
+        if end is None:
+            return None
+        if not comment:
             tokens.append(text[i:end])
-            i = end
-        elif c == '"' or (c in "bc" and text.startswith('"', i + 1)):
-            m = STRING.match(text, i)
-            if m is None:
-                return None
-            tokens.append(m.group())
-            i = m.end()
-        elif m := CHAR.match(text, i) or LIFETIME.match(text, i) or WORD.match(text, i):
-            tokens.append(m.group())
-            i = m.end()
-        else:
-            op = next((o for o in OPERATORS if text.startswith(o, i)), c)
-            tokens.append(op)
-            i += len(op)
+        i = end
     return tokens
+
+
+def outside_brackets(tokens: list[str], i: int) -> Iterator[tuple[int, str | None]]:
+    """From i, each token outside brackets and each closer that leads back outside them, with its place. A closer that
+    closes nothing, or another kind of bracket, comes as None and ends them."""
+    stack: list[str] = []
+    for k in range(i, len(tokens)):
+        t = tokens[k]
+        if t in "([{":
+            stack.append(t)
+            continue
+        if t in PAIRS and (not stack or stack.pop() != PAIRS[t]):
+            yield k, None
+            return
+        if not stack:
+            yield k, t
 
 
 def item_end(tokens: list[str], i: int) -> int | None:
@@ -510,28 +542,17 @@ def item_end(tokens: list[str], i: int) -> int | None:
     after the `}` closing its first block (and a `;` right after it). None when it reaches a `,` (outside `<…>`, which
     holds a signature's generics), a `=>`, its parent's closer or the end first: a field, an argument or an arm, which
     this does not take apart."""
-    stack: list[str] = []
     angles = 0  # `<` minus `>` outside brackets; a `<` that is less-than only keeps a `,` from ending the item
     bounds = False  # past a `where`, whose bounds a `,` separates (no field, argument or arm holds the keyword)
-    for k in range(i, len(tokens)):
-        t = tokens[k]
-        if not stack and t == "where":
-            bounds = True
-        elif not stack and t in ("<", ">", ">>"):
-            angles += {"<": 1, ">": -1, ">>": -2}[t]
-        elif not stack and t == "=>":
-            return None
-        elif t in "([{":
-            stack.append(t)
-        elif t in PAIRS:
-            if not stack or stack.pop() != PAIRS[t]:
-                return None
-            if not stack and t == "}":
-                return k + 2 if tokens[k + 1 : k + 2] == [";"] else k + 1
-        elif not stack and t == ";":
+    for k, t in outside_brackets(tokens, i):
+        if t == "}":
+            return k + 2 if tokens[k + 1 : k + 2] == [";"] else k + 1
+        if t == ";":
             return k + 1
-        elif not stack and t == "," and angles <= 0 and not bounds:
+        if t is None or t == "=>" or (t == "," and angles <= 0 and not bounds):
             return None
+        bounds = bounds or t == "where"
+        angles += ANGLES.get(t, 0)
     return None
 
 
