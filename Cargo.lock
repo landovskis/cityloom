@@ -689,6 +689,7 @@ dependencies = [
  "proc-macro2",
  "serde",
  "serde_json",
+ "toml",
  "unic-langid",
  "wasm-bindgen",
  "wasm-bindgen-futures",

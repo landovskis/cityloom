@@ -33,6 +33,7 @@ cityloom_unit_test(
     # guard_sources.rs looks at every crate of crates/: a new one is listed here, or its check does not see it.
     data = glob(["src/**"]) + [
         ":guard_inputs",
+        "//:Cargo.toml",
         "//:cities",
         "//:web_pages",
         "//crates/cityloom_model:guard_inputs",

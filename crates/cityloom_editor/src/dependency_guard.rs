@@ -83,7 +83,7 @@ const SLICES: &[&str] = &[
 ];
 
 /// The slices, lowest first: each is to be a crate that uses only those before it, and `shared`.
-const ORDER: &[&str] = &[
+pub(crate) const ORDER: &[&str] = &[
     "sync",
     "standards",
     "shell",

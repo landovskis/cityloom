@@ -1,6 +1,12 @@
 # The workspace's root package. web/, cities/ and regions/ get no BUILD.bazel of their own, because the deploy reads
 # those folders and copies web/ whole: their file groups belong here.
 
+# The editor's manifest_guard.rs reads [workspace.dependencies].
+exports_files(
+    ["Cargo.toml"],
+    visibility = ["//crates/cityloom_editor:__pkg__"],
+)
+
 # The pages as the deploy copies them, less what a build makes or fetches.
 filegroup(
     name = "web_pages",
