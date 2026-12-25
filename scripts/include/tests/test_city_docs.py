@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[3]
 EN = "website/docs/"
 FR = "website/i18n/fr-CA/docusaurus-plugin-content-docs/current/"
 BOTH = (EN, FR)
-BUILDER = "crates/citymodel_builder/CLAUDE.md"
+BUILDER = "crates/streets/cityloom_streetmodel_builder/CLAUDE.md"
 PLACE = "crates/cityloom_editor/src/place/CLAUDE.md"
 # Every key of a city's file, the sections among them.
 KEYS = ("id", "extract_url", "tiles", "grid", "west", "south", "tile_width", "tile_height", "columns", "rows", "margin", "lon", "lat")

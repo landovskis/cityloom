@@ -735,7 +735,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "cityloom_model",
- "citymodel_builder",
+ "cityloom_streetmodel_builder",
  "cookie",
  "flate2",
  "getrandom 0.4.4",
@@ -769,25 +769,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "cityloom_ui"
-version = "0.1.0"
-dependencies = [
- "cityloom_ui 0.6.0",
- "leptos",
- "web-sys",
-]
-
-[[package]]
-name = "cityloom_ui"
-version = "0.6.0"
-source = "git+https://github.com/landovskis/design-system?tag=v0.6.0#2a36b5dd6ae0cccd667d9e3a0ea7051feab87f95"
-dependencies = [
- "forge_ui",
- "leptos",
-]
-
-[[package]]
-name = "citymodel_builder"
+name = "cityloom_streetmodel_builder"
 version = "0.1.0"
 dependencies = [
  "abstutil",
@@ -808,6 +790,24 @@ dependencies = [
  "thiserror 2.0.24",
  "toml",
  "ureq",
+]
+
+[[package]]
+name = "cityloom_ui"
+version = "0.1.0"
+dependencies = [
+ "cityloom_ui 0.6.0",
+ "leptos",
+ "web-sys",
+]
+
+[[package]]
+name = "cityloom_ui"
+version = "0.6.0"
+source = "git+https://github.com/landovskis/design-system?tag=v0.6.0#2a36b5dd6ae0cccd667d9e3a0ea7051feab87f95"
+dependencies = [
+ "forge_ui",
+ "leptos",
 ]
 
 [[package]]

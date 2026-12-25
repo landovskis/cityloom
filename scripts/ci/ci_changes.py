@@ -58,13 +58,13 @@ CI_CONFIGURATION = (".github/**", CI_SCRIPTS, CI_INCLUDES, "scripts/check-versio
 # fixtures and are built by those files.
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CI_INCLUDES, CLAUDE_FILES)
 # `just test-wasm` leaves these out: they are not built for the browser.
-NOT_WASM = ("cityloom_server", "citymodel_builder")
+NOT_WASM = ("cityloom_server", "cityloom_streetmodel_builder")
 EDITOR = "cityloom_editor"
 CRATES = ROOT / "crates"
 # What `just deploy` and postsubmit.yml's deploy jobs build the site from (scripts/deploy*.sh, scripts/build.sh, the tile
 # cache's key): a push to main that changes one of these since the last deploy deploys; any other does not.
 DEPLOY_INPUTS = (
-    "crates/**",  # every crate is served: the server links citymodel_builder, and the wasm is built from the rest
+    "crates/**",  # every crate is served: the server links cityloom_streetmodel_builder, and the wasm is built from the rest
     "web/**",
     "deploy/**",
     "cities/**",
@@ -90,6 +90,7 @@ DEPLOY_INPUTS = (
 CARVED_OUT = (
     "**/tests.rs",
     "crates/*/tests/**",
+    "crates/streets/*/tests/**",
     "crates/cityloom_editor/src/*_guard.rs",
     "**/*.md",
     "crates/**/BUILD.bazel",  # Bazel's, which no deploy runs
@@ -176,13 +177,26 @@ def is_docs(rules: dict, path: str) -> bool:
     return rule is not None and bool(rule.get("docs"))
 
 
+def crate_dirs(root: Path = ROOT) -> dict[str, Path]:
+    """Each crate's folder by its name: a folder of crates/ with a Cargo.toml, or one of a group folder (crates/streets/),
+    which is a folder of crates/ without one."""
+    found = {}
+    for entry in (root / "crates").iterdir():
+        inside = [entry] if (entry / CARGO_TOML).is_file() else [d for d in entry.glob("*") if (d / CARGO_TOML).is_file()]
+        found.update({d.name: d for d in inside})
+    return found
+
+
 def crate_dependents() -> dict[str, set[str]]:
     """For each crate of crates/, the crates that depend on it by path (`x = { path = "../x" }`), from their Cargo.toml."""
-    dependents: dict[str, set[str]] = {d.name: set() for d in CRATES.iterdir() if (d / CARGO_TOML).is_file()}
-    for name in dependents:
-        toml = (CRATES / name / CARGO_TOML).read_text(encoding="utf-8")
-        for dep in re.findall(r'path\s*=\s*"\.\./([\w-]+)"', toml):
-            if dep in dependents:
+    dirs = crate_dirs()
+    names = {d.resolve(): name for name, d in dirs.items()}
+    dependents: dict[str, set[str]] = {name: set() for name in dirs}
+    for name, folder in dirs.items():
+        toml = (folder / CARGO_TOML).read_text(encoding="utf-8")
+        for path in re.findall(r'path\s*=\s*"(\.\./[\w./-]+)"', toml):
+            dep = names.get((folder / path).resolve())
+            if dep:
                 dependents[dep].add(name)
     return dependents
 
@@ -192,7 +206,8 @@ def crate_spec(crate: str, root: Path = ROOT) -> str:
     name (the design system has a `cityloom_ui` too), which cargo refuses to choose between."""
     try:
         packages = re.findall(rf'(?m)^name = "{re.escape(crate)}"$', (root / CARGO_LOCK).read_text(encoding="utf-8"))
-        manifest = (root / "crates" / crate / CARGO_TOML).read_text(encoding="utf-8")
+        folder = crate_dirs(root).get(crate, root / "crates" / crate)
+        manifest = (folder / CARGO_TOML).read_text(encoding="utf-8")
     except OSError:
         return crate
     version = re.search(r'(?m)^version = "([^"]+)"', manifest)
@@ -206,7 +221,9 @@ def rust_crates(rules: dict, files: list[str], dependents: dict[str, set[str]]) 
     for f in files:
         if is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL):
             continue
-        owner = f.split("/")[1] if f.startswith("crates/") and f.count("/") >= 2 else None
+        # crates/<crate>/... or crates/<group>/<crate>/...
+        folders = f.split("/")[1:-1] if f.startswith("crates/") else []
+        owner = next((part for part in folders[:2] if part in dependents), None)
         if owner not in dependents:
             return None
         touched.add(owner)
