@@ -323,7 +323,7 @@ mod tests {
         e.add_curb(Side::Left, 10_000, 6_000, Use::Tree).unwrap();
         e.add_curb(Side::Left, 50_000, 6_000, Use::Tree).unwrap();
         assert_eq!(iso_label(&e.view(), &en(), Units::Metres), format!("{none} 2 curbside uses are shown."));
-        let fr = crate::i18n_for(crate::shared::i18n::Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
         assert!(iso_label(&e.view(), &fr, Units::Metres).ends_with("2 usages du bord de rue sont montrés."));
     }
 

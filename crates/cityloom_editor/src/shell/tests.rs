@@ -20,8 +20,8 @@ fn i18n_keys_reads_the_text_and_the_attributes_of_a_tag() {
 #[test]
 fn every_data_i18n_key_in_street_html_exists_in_both_languages() {
     let html = include_str!("../../../../web/street.html");
-    let i = crate::i18n_for(Locale::En);
-    let f = crate::i18n_for(Locale::FrCa);
+    let i = crate::shared::testing::i18n_for(Locale::En);
+    let f = crate::shared::testing::i18n_for(Locale::FrCa);
     let keys = i18n_keys(html);
     // The notes' words are the tray's (`street::view::notes_tray`), not the page's.
     assert!(keys.len() > 30, "the page should have been converted: {}", keys.len());
@@ -36,7 +36,7 @@ fn every_data_i18n_key_in_street_html_exists_in_both_languages() {
 #[test]
 fn the_english_text_in_street_html_is_the_english_message() {
     let html = include_str!("../../../../web/street.html");
-    let i = crate::i18n_for(Locale::En);
+    let i = crate::shared::testing::i18n_for(Locale::En);
     for (key, fallback) in i18n_keys(html) {
         assert_eq!(fallback, i.tr_now(&key, &Args::new()), "{key}");
     }
@@ -66,10 +66,14 @@ fn the_region_list_is_made_of_the_options_it_is_given() {
 }
 
 #[test]
-fn the_version_label_says_the_crate_version_in_both_languages() {
-    let version = env!("CARGO_PKG_VERSION");
-    assert_eq!(crate::shell::view::version_label(&crate::i18n_for(Locale::En)), format!("Version {version}"));
-    assert_eq!(crate::shell::view::version_label(&crate::i18n_for(Locale::FrCa)), format!("Version {version}"));
+fn the_version_label_says_the_version_it_is_given_in_both_languages() {
+    assert_eq!(crate::shell::view::version_label(&crate::shared::testing::i18n_for(Locale::En), "9.9.9"), "Version 9.9.9");
+    assert_eq!(crate::shell::view::version_label(&crate::shared::testing::i18n_for(Locale::FrCa), "9.9.9"), "Version 9.9.9");
+}
+
+#[test]
+fn the_shell_shows_the_version_it_is_handed() {
+    assert_eq!(vm_with(FakeProject::own(), Rc::default()).version(), "9.9.9");
 }
 
 #[test]
@@ -94,7 +98,7 @@ fn the_share_menu_is_a_button_and_a_hidden_menu_holding_print_and_export_in_the_
     use leptos::prelude::*;
 
     for (locale, print, export) in [(Locale::En, "Print this sheet", "Export design"), (Locale::FrCa, "Imprimer cette fiche", "Exporter la conception")] {
-        let i18n = crate::i18n_for(locale);
+        let i18n = crate::shared::testing::i18n_for(locale);
         let page = html(move || view! { <ShareMenu i18n=i18n report=false/> }.into_any());
         assert!(page.contains(r#"id="share-btn""#) && page.contains(r#"aria-controls="share-menu""#), "{page}");
         assert!(page.contains(r#"id="share-btn-label""#) && page.contains(r#"id="share-heading""#), "{page}");
@@ -114,7 +118,7 @@ fn the_report_share_menu_has_the_download_item_and_no_print_item() {
     use leptos::prelude::*;
 
     for (locale, said) in [(Locale::En, "Download report (PDF)"), (Locale::FrCa, "Télécharger le rapport (PDF)")] {
-        let i18n = crate::i18n_for(locale);
+        let i18n = crate::shared::testing::i18n_for(locale);
         let page = html(move || view! { <ShareMenu i18n=i18n report=true/> }.into_any());
         assert!(page.contains(r#"id="share-btn""#) && page.contains(r#"id="share-menu""#), "{page}");
         assert!(!page.contains(r#"id="print""#), "no Print item: {page}");
@@ -129,7 +133,7 @@ fn the_editors_share_menu_is_unchanged() {
     use crate::shell::share_view::ShareMenu;
     use leptos::prelude::*;
 
-    let i18n = crate::i18n_for(Locale::En);
+    let i18n = crate::shared::testing::i18n_for(Locale::En);
     let page = html(move || view! { <ShareMenu i18n=i18n report=false/> }.into_any());
     assert!(page.contains(r#"id="print""#) && !page.contains(r#"id="report""#), "{page}");
     // The items are Print and Export design (#74), after the heading; the report variant swaps only Print.
@@ -169,7 +173,7 @@ fn the_sign_in_menu_is_drawn_for_each_state_in_each_language() {
 
     let render = |locale: Locale, reply: Vec<AccountReply>| {
         let t = test_ports_full();
-        let vm = SessionVm::new(t.ports.clone(), crate::i18n_for(locale));
+        let vm = SessionVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale));
         vm.start();
         for r in reply {
             t.account.answer(r);
@@ -233,7 +237,7 @@ fn the_editors_open_with_a_skip_link_to_the_drawing_that_shows_on_focus() {
         css.contains(".skip-link {\n  position: fixed;") && css.contains(".skip-link:focus {\n  transform: none;\n}"),
         "off screen, then on screen when focused"
     );
-    let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     assert_eq!(en.tr_now("ui-skip-drawing", &Args::new()), "Skip to the drawing");
     assert_eq!(fr.tr_now("ui-skip-drawing", &Args::new()), "Passer au dessin");
 }
@@ -287,7 +291,7 @@ fn every_page_that_loads_the_module_has_its_start_failure_in_both_languages() {
         for (lang, locale) in [("en", Locale::En), ("fr-CA", Locale::FrCa)] {
             let part = &block[block.find(&format!(r#"<div lang="{lang}" hidden>"#)).unwrap_or_else(|| panic!("{name}.html has no {lang} block"))..];
             let part = &part[..part.find("</div>").unwrap()];
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             // `data-boot` is read as `data-i18n` is, but the shell does not fill it in: each block keeps its own language.
             let texts = i18n_keys(&part.replace("data-boot=", "data-i18n="));
             for (key, shown) in &texts {
@@ -352,7 +356,7 @@ fn every_page_s_bar_links_the_projects_and_about_and_never_a_map() {
         assert_eq!(nav.matches("aria-current").count(), usize::from(current.is_some()), "{name}.html: {nav}");
         assert!(!bar.contains("map.html"), "{name}.html: no way to a map from the bar");
     }
-    let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     let words = |i18n: &crate::shared::i18n::I18n| ["ui-nav", "ui-nav-projects", "ui-nav-about"].map(|k| i18n.tr_now(k, &Args::new()));
     assert_eq!(words(&en), ["Pages", "Projects", "About"]);
     assert_eq!(words(&fr), ["Pages", "Projets", "À propos"]);
@@ -376,7 +380,7 @@ fn the_comparison_page_has_its_skip_link_slot_live_region_and_words_in_both_lang
     assert!(at("app.css") < at("editor.css") && at("editor.css") < at("compare.css"), "app, then the drawing's, then the page's own");
     assert!(html.contains(r#"src="v/{{build}}/compare.js""#));
     assert!(html.contains(r#"<svg id="defs""#), "the hatches the drawings are filled with are defined in the page");
-    let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+    let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
     for (key, shown) in i18n_keys(html) {
         let (e, f) = (en.tr_now(&key, &Args::new()), fr.tr_now(&key, &Args::new()));
         assert!(e != key && f != key, "{key} is a message in both languages");
@@ -411,8 +415,8 @@ fn the_account_menu_says_whether_the_work_is_synced_in_both_languages() {
     crate::sync::hub::reset();
     for (locale, pending, synced) in [(Locale::En, "Not synced yet", "Synced"), (Locale::FrCa, "Pas encore synchronisé", "Synchronisé")] {
         let t = test_ports_full();
-        let vm = SessionVm::new(t.ports.clone(), crate::i18n_for(locale));
-        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(locale), std::rc::Rc::new(crate::record_sources())));
+        let vm = SessionVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale));
+        vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), std::rc::Rc::new(crate::record_sources())));
         vm.start();
         let me = Me { id: "u".into(), display_name: "Ada".into(), store_on_server: Some(true), identities: vec![] };
         t.account.answer(AccountReply::Me(Ok(me)));
@@ -427,9 +431,9 @@ fn the_account_menu_says_whether_the_work_is_synced_in_both_languages() {
         assert!(out.contains(&format!(">{synced}<")), "{locale:?}: {out}");
         let signed_out = {
             let t = test_ports_full();
-            let vm = SessionVm::new(t.ports.clone(), crate::i18n_for(locale));
+            let vm = SessionVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale));
             // a sync is attached, and nothing is synced: the choice was never made
-            vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::i18n_for(locale), std::rc::Rc::new(crate::record_sources())));
+            vm.set_sync(crate::sync::SyncVm::new(t.ports.clone(), crate::shared::testing::i18n_for(locale), std::rc::Rc::new(crate::record_sources())));
             vm.start();
             t.account.answer(AccountReply::Me(Ok(Me { store_on_server: None, id: "u".into(), display_name: "Ada".into(), identities: vec![] })));
             draw(&vm)
@@ -443,9 +447,9 @@ fn the_shell_builds_the_sync_and_the_session_reports_to_it() {
     let (ports, ..) = crate::shared::ports::test_ports_with_time();
     crate::sync::hub::reset();
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
         ports,
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         std::rc::Rc::new(crate::shell::Bare::default()),
         "details-details",
         vec![],
@@ -462,9 +466,9 @@ fn the_shell_s_links_to_the_map_and_the_editors_stay_in_the_page_s_project() {
         crate::sync::hub::reset();
         let (ports, ..) = crate::shared::ports::test_ports_with_time();
         crate::shell::vm::ShellVm::new_with(
-            crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+            crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
             ports,
-            crate::i18n_for(Locale::En),
+            crate::shared::testing::i18n_for(Locale::En),
             target,
             "details-details",
             vec![],
@@ -482,7 +486,7 @@ fn the_shell_s_links_to_the_map_and_the_editors_stay_in_the_page_s_project() {
     let (ports, ..) = crate::shared::ports::test_ports();
     let street = crate::street::vm::StreetVm::new(
         crate::shared::scoped::in_project(ports, "p2"),
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         crate::street::model::Editor::new(0),
         None,
         std::rc::Rc::new(NoAreas),
@@ -497,9 +501,9 @@ fn a_page_opened_offline_learns_it_is_signed_in_when_the_network_returns_and_sta
     crate::sync::hub::reset();
     let t = test_ports_full();
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&t.ports.clone(), crate::i18n_for(Locale::En)),
+        crate::shell_ports_over(&t.ports.clone(), crate::shared::testing::i18n_for(Locale::En)),
         t.ports.clone(),
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         std::rc::Rc::new(crate::shell::Bare::default()),
         "details-details",
         vec![],
@@ -528,7 +532,7 @@ fn tray_html(locale: Locale) -> String {
     use cityloom_ui::tray::Tray;
     use design_system_cityloom::{StatusTone, TabItem};
     use leptos::prelude::*;
-    let i18n = crate::i18n_for(locale);
+    let i18n = crate::shared::testing::i18n_for(locale);
     crate::shared::testing::html(move || {
         let w = StoredValue::new_local(i18n.clone());
         let tr = move |key: &'static str| Signal::derive(move || w.with_value(|i| i.tr(key, &crate::shared::i18n::Args::new())));
@@ -632,9 +636,9 @@ fn a_copy_of_a_shared_design_is_shown_read_only_whatever_its_address_says() {
     *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}");
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy.clone())));
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
         ports,
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         target,
         "details-details",
         vec![],
@@ -659,9 +663,9 @@ fn shell_of_a_copy(
     *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}&view=1");
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy.clone())));
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
         ports,
-        crate::i18n_for(locale),
+        crate::shared::testing::i18n_for(locale),
         target,
         "details-details",
         vec![],
@@ -745,8 +749,8 @@ fn forking_a_pictured_copy(
     let copy = crate::project::copies::keep(&root, "tok", "Shared", "area=45.5,-73.5&name=Plateau", &[("cityloom-presentation", presentation)]).unwrap();
     *page.path.borrow_mut() = format!("/street.html?street=7&project={copy}&view=1");
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(copy)));
-    let shell = crate::shell_ports_over(&ports, crate::i18n_for(Locale::En));
-    let vm = crate::shell::vm::ShellVm::new_with(shell, ports, crate::i18n_for(locale), target, "details-details", vec![], false, true);
+    let shell = crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En));
+    let vm = crate::shell::vm::ShellVm::new_with(shell, ports, crate::shared::testing::i18n_for(locale), target, "details-details", vec![], false, true);
     vm.fork();
     (vm, said, storage, photos)
 }
@@ -809,9 +813,9 @@ fn a_project_of_ones_own_shown_read_only_offers_no_fork() {
     *page.path.borrow_mut() = format!("/map.html?project={}&view=1", own.id);
     let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some(own.id.clone())));
     let vm = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
         ports,
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         target,
         "details-details",
         vec![],
@@ -950,9 +954,9 @@ fn a_page_shown_read_only_says_so_and_its_links_keep_it_read_only() {
         *page.path.borrow_mut() = path.to_string();
         let target = std::rc::Rc::new(crate::shell::Bare::in_project(Some("p1".into())));
         crate::shell::vm::ShellVm::new_with(
-            crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+            crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
             ports,
-            crate::i18n_for(Locale::En),
+            crate::shared::testing::i18n_for(Locale::En),
             target,
             "details-details",
             vec![],
@@ -970,7 +974,7 @@ fn a_page_shown_read_only_says_so_and_its_links_keep_it_read_only() {
     crate::sync::hub::reset();
 
     let tag = |locale: Locale| {
-        let i18n = crate::i18n_for(locale);
+        let i18n = crate::shared::testing::i18n_for(locale);
         crate::shared::testing::html(move || {
             use leptos::prelude::IntoAny;
             leptos::view! { <crate::shell::view::ReadOnlyTag i18n=i18n/> }.into_any()
@@ -1002,16 +1006,16 @@ fn a_page_shown_read_only_takes_no_region_says_nothing_on_load_and_refuses_a_cho
     let view: Rc<dyn Storage> = Rc::new(crate::shared::scoped::ScopedStorage::new(storage.clone(), "p1").only_to_read());
     let street = crate::street::vm::StreetVm::new(
         crate::shared::ports::Ports { storage: view, ..ports.clone() },
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         crate::street::model::Editor::new(0),
         None,
         std::rc::Rc::new(NoAreas),
     );
     let before = street.read(|e| e.snapshot());
     let shell = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
         ports,
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         street.clone(),
         "details-details",
         vec![],
@@ -1044,9 +1048,9 @@ fn a_map_shown_read_only_still_takes_a_region_keeps_it_and_says_it() {
     *page.path.borrow_mut() = "/map.html?project=p1&view=1".into();
     let target = Rc::new(crate::shell::Bare::in_project(Some("p1".into())));
     let shell = crate::shell::vm::ShellVm::new_with(
-        crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+        crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
         ports,
-        crate::i18n_for(Locale::En),
+        crate::shared::testing::i18n_for(Locale::En),
         target,
         "details-details",
         vec![],
@@ -1089,9 +1093,9 @@ mod edits_cleared {
         let target = Rc::new(Bare::in_project(project.map(String::from)));
         (
             ShellVm::new_with(
-                crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+                crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
                 ports,
-                crate::i18n_for(Locale::En),
+                crate::shared::testing::i18n_for(Locale::En),
                 target,
                 "details-details",
                 vec![],
@@ -1147,9 +1151,9 @@ mod edits_cleared {
         crate::sync::hub::reset();
         let target = Rc::new(Bare::in_project(Some("p1".into())));
         let vm = ShellVm::new_with(
-            crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+            crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
             ports,
-            crate::i18n_for(Locale::En),
+            crate::shared::testing::i18n_for(Locale::En),
             target,
             "details-details",
             vec![],
@@ -1191,9 +1195,9 @@ mod edits_cleared {
             let (mut ports, _, _) = test_ports_with_page();
             ports.storage = storage;
             crate::sync::hub::reset();
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             let vm = ShellVm::new_with(
-                crate::shell_ports_over(&ports, crate::i18n_for(Locale::En)),
+                crate::shell_ports_over(&ports, crate::shared::testing::i18n_for(Locale::En)),
                 ports,
                 i18n.clone(),
                 Rc::new(Bare::in_project(Some("p1".into()))),
@@ -1337,7 +1341,7 @@ impl Export for Asked {
 }
 
 fn fakes(project: FakeProject, asked: Rc<Asked>) -> ShellPorts {
-    ShellPorts { project: Rc::new(project), stale: asked.clone(), export: asked, records: Rc::new(crate::record_sources()) }
+    ShellPorts { version: "9.9.9", project: Rc::new(project), stale: asked.clone(), export: asked, records: Rc::new(crate::record_sources()) }
 }
 
 /// What a test whose page is in a project of the person's own, with nothing stale, hands the shell.
@@ -1349,7 +1353,7 @@ fn vm_with(project: FakeProject, asked: Rc<Asked>) -> Rc<ShellVm> {
     crate::sync::hub::reset();
     let (ports, ..) = crate::shared::ports::test_ports_with_page();
     let target = Rc::new(Bare::in_project(Some("p1".into())));
-    ShellVm::new_with(fakes(project, asked), ports, crate::i18n_for(Locale::En), target, "details-details", vec![], false, true)
+    ShellVm::new_with(fakes(project, asked), ports, crate::shared::testing::i18n_for(Locale::En), target, "details-details", vec![], false, true)
 }
 
 fn vm_over(project: FakeProject) -> Rc<ShellVm> {
@@ -1374,7 +1378,7 @@ fn a_fork_offers_the_page_of_the_project_made() {
 
 #[test]
 fn each_refusal_of_a_fork_has_its_message() {
-    let en = |key| crate::i18n_for(Locale::En).tr_now(key, &Args::new());
+    let en = |key| crate::shared::testing::i18n_for(Locale::En).tr_now(key, &Args::new());
     for (refused, key) in [(Unforked::Gone, "shell-fork-gone"), (Unforked::NotKept, "shell-fork-failed"), (Unforked::Newer, "shell-fork-newer")] {
         let vm = vm_over(FakeProject::refusing(refused));
         vm.fork();

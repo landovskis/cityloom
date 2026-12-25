@@ -9,7 +9,8 @@ decided and, when GITHUB_OUTPUT is set, writes the job's outputs:
     rust       true when some Rust crate has tests to run: the changed crates and every crate that depends on them (a
                change to anything else Rust reads, such as web/, Cargo.lock or a workflow, runs every crate)
     rust_parts their tests in two parts, run at once, as JSON: [{"name": "editor", "args": "-p cityloom_editor"}, {"name":
-               "others", "args": "-p a -p b"}]; a part with no crate is left out
+               "others", "args": "-p a -p b"}]; "editor" is every editor crate (`editor_crates`); a part with no crate is
+               left out
     wasm       true when some selected crate is built for wasm32; wasm_args the same for it
     server_release   true when the server is among the selected crates (its release build is checked for the fake provider)
     version    true unless every file is documentation or CI configuration (CI_CONFIGURATION): the version must be raised
@@ -40,6 +41,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from itertools import takewhile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -59,8 +61,42 @@ CI_CONFIGURATION = (".github/**", CI_SCRIPTS, CI_INCLUDES, "scripts/check-versio
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", CI_SCRIPTS, CI_INCLUDES, CLAUDE_FILES)
 # `just test-wasm` leaves these out: they are not built for the browser.
 NOT_WASM = ("cityloom_server", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder")
-EDITOR = "cityloom_editor"
 CRATES = ROOT / "crates"
+MESSAGES = "**/i18n/*.ftl"  # the words; the tests of every editor crate read all of them from disk
+
+
+def marks_an_editor_crate(manifest: str) -> bool:
+    """Whether a `Cargo.toml` marks its crate as part of the editor, `editor = true` under `[package.metadata.cityloom]`,
+    read as the editor's `guard_sources.rs` reads it: no tomllib, which Python has only from 3.11."""
+    lines = [line.strip() for line in manifest.splitlines()]
+    if "[package.metadata.cityloom]" not in lines:
+        return False
+    table = takewhile(lambda line: not line.startswith("["), lines[lines.index("[package.metadata.cityloom]") + 1 :])
+    return any("".join(line.split()) == "editor=true" for line in table)
+
+
+def editor_crate_folders(root: Path = ROOT) -> dict[str, str]:
+    """Each editor crate's folder from `root`, by its name, however deep in crates/: a folder with no Cargo.toml of its
+    own groups crates."""
+    found, todo = {}, [root / "crates"]
+    while todo:
+        for entry in todo.pop().iterdir():
+            manifest = entry / "Cargo.toml"
+            if manifest.is_file():
+                if marks_an_editor_crate(manifest.read_text(encoding="utf-8")):
+                    found[entry.name] = entry.relative_to(root).as_posix()
+            elif entry.is_dir():
+                todo.append(entry)
+    return dict(sorted(found.items()))
+
+
+def editor_crates(root: Path = ROOT) -> list[str]:
+    """The crates the editor is made of, sorted."""
+    return list(editor_crate_folders(root))
+
+
+EDITOR_CRATES = tuple(editor_crates())
+EDITOR_FOLDERS = tuple(editor_crate_folders().values())
 # What `just deploy` and postsubmit.yml's deploy jobs build the site from (scripts/deploy*.sh, scripts/build.sh, the tile
 # cache's key): a push to main that changes one of these since the last deploy deploys; any other does not.
 DEPLOY_INPUTS = (
@@ -87,15 +123,21 @@ DEPLOY_INPUTS = (
     "rust-toolchain.toml",  # the Rust release the deploy builds with, and the release CI tests on
 )
 # Inside a folder of DEPLOY_INPUTS, and not served: the tests, the guards, the notes.
-CARVED_OUT = (
-    "**/tests.rs",
-    "crates/*/tests/**",
-    "crates/streets/*/tests/**",
-    "crates/transit/*/tests/**",
-    "crates/cityloom_editor/src/*_guard.rs",
-    "**/*.md",
-    "crates/**/BUILD.bazel",  # Bazel's, which no deploy runs
-)
+def carved_out(editors: tuple[str, ...]) -> tuple[str, ...]:
+    """`CARVED_OUT`, with the editor made of the crates in the folders `editors`."""
+    return (
+        "**/tests.rs",
+        "crates/*/tests/**",
+        "crates/streets/*/tests/**",
+        "crates/transit/*/tests/**",
+        # guard_sources.rs: what the guards read, test-only as they are
+        *(f"{folder}/src/{name}" for name in ("*_guard.rs", "guard_sources.rs") for folder in editors),
+        "**/*.md",
+        "crates/**/BUILD.bazel",  # Bazel's, which no deploy runs
+    )
+
+
+CARVED_OUT = carved_out(EDITOR_FOLDERS)
 # Everything else git tracks. scripts/include/tests/test_ci_changes.py fails on a file in neither list, so a new kind of
 # file is put on one side by the pull request that adds it.
 NOT_SERVED = (
@@ -215,9 +257,12 @@ def crate_spec(crate: str, root: Path = ROOT) -> str:
     return f"{crate}@{version.group(1)}" if len(packages) > 1 and version else crate
 
 
-def rust_crates(rules: dict, files: list[str], dependents: dict[str, set[str]]) -> list[str] | None:
+def rust_crates(
+    rules: dict, files: list[str], dependents: dict[str, set[str]], editors: tuple[str, ...] = EDITOR_CRATES
+) -> list[str] | None:
     """The crates whose tests a change needs, sorted: the crates it touches and every crate depending on them, directly or
-    not. None is every crate (a file that no crate owns and that the crates may read). Empty is none."""
+    not. A message file of an editor crate also runs every other one. None is every crate (a file that no crate owns and
+    that the crates may read). Empty is none."""
     touched: set[str] = set()
     for f in files:
         if is_docs(rules, f) or any(glob(p, f) for p in RUST_NEUTRAL):
@@ -228,6 +273,8 @@ def rust_crates(rules: dict, files: list[str], dependents: dict[str, set[str]]) 
         if owner not in dependents:
             return None
         touched.add(owner)
+        if owner in editors and glob(MESSAGES, f):
+            touched.update(editors)
     return with_dependents(touched, dependents)
 
 
@@ -250,6 +297,7 @@ class Selection:
     crates: list[str] | None = None  # None: every crate
     specs: list[str] = field(default_factory=list)
     tiers: dict = field(default_factory=dict)  # tests/e2e/tiers.json
+    editors: tuple[str, ...] = EDITOR_CRATES
 
     @property
     def rust(self) -> bool:
@@ -260,12 +308,17 @@ class Selection:
         """The editor's tests, which take as long as every other crate's, and the others', each with its cargo arguments."""
         if not self.rust:
             return []
+
+        def named(crates: list[str]) -> str:
+            return " ".join(f"-p {crate_spec(c)}" for c in crates)
+
         if self.crates is None:
-            editor, others = True, f"--workspace --exclude {EDITOR}"
+            editor = named(list(self.editors))
+            others = " ".join(["--workspace", *(f"--exclude {c}" for c in self.editors)])
         else:
-            editor, others = EDITOR in self.crates, " ".join(f"-p {crate_spec(c)}" for c in self.crates if c != EDITOR)
-        parts = [("editor", f"-p {EDITOR}" if editor else ""), ("others", others)]
-        return [{"name": name, "args": args} for name, args in parts if args]
+            editor = named([c for c in self.crates if c in self.editors])
+            others = named([c for c in self.crates if c not in self.editors])
+        return [{"name": name, "args": args} for name, args in (("editor", editor), ("others", others)) if args]
 
     @property
     def wasm_crates(self) -> list[str] | None:

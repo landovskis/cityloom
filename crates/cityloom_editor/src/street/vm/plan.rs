@@ -540,7 +540,7 @@ mod pick_tests {
         let region = REGIONS.iter().position(|r| r.drive_side == Side::Right).unwrap();
         let (ports, said, _, _) = test_ports_with_time();
         let editor = Editor::from_street(street, street, region).with_frame(Some(ZoneFrame { length_mm: LEN, from_end }));
-        Rig { vm: StreetVm::new(ports, crate::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
+        Rig { vm: StreetVm::new(ports, crate::shared::testing::i18n_for(locale), editor, None, std::rc::Rc::new(NoAreas)), said }
     }
 
     fn sample() -> Street {

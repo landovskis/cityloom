@@ -306,12 +306,12 @@ mod tests {
 
     /// What a loader said, in English.
     fn en(said: &Said) -> String {
-        crate::shared::said::say_now(&crate::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, said)
+        crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), crate::shared::units::Units::Metres, said)
     }
 
     /// What a loader said, in French.
     fn fr(said: &Said) -> String {
-        crate::shared::said::say_now(&crate::i18n_for(crate::shared::i18n::Locale::FrCa), crate::shared::units::Units::Metres, said)
+        crate::shared::said::say_now(&crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), crate::shared::units::Units::Metres, said)
     }
 
     /// The URLs asked and not yet answered, oldest first.

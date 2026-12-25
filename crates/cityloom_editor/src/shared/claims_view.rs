@@ -209,7 +209,7 @@ mod tests {
 
     impl ClaimsHost for FakeHost {
         fn i18n(&self) -> Rc<I18n> {
-            crate::i18n_for(self.locale)
+            crate::shared::testing::i18n_for(self.locale)
         }
         fn units(&self) -> Units {
             Units::Metres

@@ -351,15 +351,15 @@ pub fn i18n_keys(html: &str) -> Vec<(String, String)> {
     found
 }
 
-/// "Version 0.2.0": the editor crate's own version, which is the product's.
-pub fn version_label(i18n: &I18n) -> String {
-    i18n.tr("ui-version", &Args::new().str("version", env!("CARGO_PKG_VERSION")))
+/// "Version 0.2.0": `version` is the product's, handed down by the composition root.
+pub fn version_label(i18n: &I18n, version: &'static str) -> String {
+    i18n.tr("ui-version", &Args::new().str("version", version))
 }
 
 /// Puts the words of the active language into the markup under `root`. It reads the locale, so run in an
 /// effect it is done again when the language changes. The `<title>` is deliberately left out: the page that
 /// knows its own title (a street named for where it runs) sets it, so it carries no `data-i18n`.
-pub fn apply_translations(root: &Element, i18n: &I18n) {
+pub fn apply_translations(root: &Element, i18n: &I18n, version: &'static str) {
     let _ = i18n.locale();
     let each = |selector: &str| -> Vec<Element> {
         let Ok(list) = root.query_selector_all(selector) else { return Vec::new() };
@@ -370,7 +370,7 @@ pub fn apply_translations(root: &Element, i18n: &I18n) {
         el.set_text_content(Some(&i18n.tr(&key, &Args::new())));
     }
     for el in each("[data-version]") {
-        el.set_text_content(Some(&version_label(i18n)));
+        el.set_text_content(Some(&version_label(i18n, version)));
     }
     for name in TRANSLATED_ATTRIBUTES {
         for el in each(&format!("[data-i18n-{name}]")) {
@@ -393,7 +393,7 @@ fn bind_language(vm: &Rc<ShellVm>) {
     let v = vm.clone();
     Effect::new(move |_| {
         if let Some(root) = document().document_element() {
-            apply_translations(&root, &v.i18n());
+            apply_translations(&root, &v.i18n(), v.version());
         }
     });
 }

@@ -604,7 +604,7 @@ mod tests {
         let mut s = timed();
         s.variants[0].from_min = 420;
         s.variants[0].to_min = 600;
-        let i18n = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         let note = clock_note(&s, &i18n);
         let base = i18n.tr_now(&crate::shared::catalogue::kind_key(KINDS[s.base_kind].id), &crate::shared::i18n::Args::new());
         assert!(note.starts_with(&base) && note.contains(" except "), "{note}");
@@ -619,7 +619,7 @@ mod tests {
     fn the_ends_of_a_city_street_are_read_from_the_city() {
         let city = crate::city::model::City::new();
         let ends = city.street_ends(1);
-        let i18n = crate::i18n_for(crate::shared::i18n::Locale::En);
+        let i18n = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En);
         let read = |e: &EndView| (said::say_now(&i18n, crate::shared::units::Units::Metres, &e.name), e.junction, e.uid);
         assert_eq!(ends.iter().map(read).collect::<Vec<_>>(), [("the edge of the map".to_string(), false, 1), ("Junction 4".to_string(), true, 2)]);
         assert!(city.street_ends(99).is_empty());

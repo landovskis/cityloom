@@ -87,7 +87,7 @@ mod tests {
     #[test]
     fn every_catalogue_kind_mode_and_group_has_a_message_in_both_languages() {
         for locale in Locale::ALL {
-            let i = crate::i18n_for(locale);
+            let i = crate::shared::testing::i18n_for(locale);
             for k in KINDS.iter() {
                 i.tr_now(&kind_key(k.id), &Args::new());
             }
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn the_english_messages_say_what_the_groups_still_say() {
-        let i = crate::i18n_for(Locale::En);
+        let i = crate::shared::testing::i18n_for(Locale::En);
         assert_eq!(i.tr_now(&kind_key("sidewalk"), &Args::new()), "Sidewalk");
         assert_eq!(i.tr_now(mode_key(Mode::Vehicle), &Args::new()), "Cars and trucks");
         for (g, word) in GROUP_IDS.iter().zip(GROUP_WORDS) {
@@ -114,7 +114,7 @@ mod tests {
     #[test]
     fn every_street_class_has_a_message_in_both_languages() {
         for locale in Locale::ALL {
-            let i18n = crate::i18n_for(locale);
+            let i18n = crate::shared::testing::i18n_for(locale);
             for class in StreetClass::ALL {
                 assert!(i18n.has_message(class_key(class), locale), "{} in {}", class_key(class), locale.tag());
             }
@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn every_material_curb_and_direction_has_a_message_in_both_languages_and_english_says_the_name() {
         for locale in Locale::ALL {
-            let i = crate::i18n_for(locale);
+            let i = crate::shared::testing::i18n_for(locale);
             for (key, name) in MATERIALS
                 .iter()
                 .map(|m| (material_key(m.id), m.name))

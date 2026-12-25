@@ -184,6 +184,12 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
   une autre valeur dans CityLoom, et sur un chiffre du tableau auquel aucune tranche ne donne de valeur.
 - **`layout_guard.rs`** garde les fichiers de `street/`, `junction/` et `map/` dans `model/`, `vm/` et `view/` : leur
   racine ne contient que `mod.rs`, `CLAUDE.md` et `i18n/`.
+- **`manifest_guard.rs`** lit les fichiers `Cargo.toml`. Il échoue quand une caisse de l’éditeur dépend de la caisse
+  d’une tranche que son tableau `DEPENDS` n’énumère pas, ou qui ne la précède pas dans l’ordre des tranches, sur une
+  entrée du tableau qu’aucune caisse n’utilise ou qui n’a pas de raison, sur une fonctionnalité `testing` ou `ssr`
+  activée pour ce qui est livré avec l’éditeur, sur une caisse livrée avec l’éditeur qui dépend d’une caisse de
+  l’éditeur, sur des caisses de l’éditeur qui demandent des versions différentes de `wasm-bindgen`, et sur un manifeste
+  qu’il ne peut pas lire.
 - **`ui_guard.rs`** échoue quand une tranche dessine elle-même un groupe de boutons radio, des boutons plus et moins ou une
   section des détails avec son titre au lieu d’utiliser ceux de `cityloom_ui`, ou une question, des onglets ou un
   tableau à défilement au lieu d’utiliser ceux du système de design.
@@ -194,4 +200,4 @@ Les gardes sont des tests sur le code lui-même. Ils s’exécutent avec les tes
 - **`no_plaintext.rs`** (dans les tests du serveur) lit chaque colonne de `users`, `identities`, `sessions`, `work` et
   `shares` en octets bruts et n’y trouve rien de ce avec quoi la personne s’est connectée.
 
-Les six premiers sont des modules `#[cfg(test)]` de l’éditeur.
+Les sept premiers sont des modules `#[cfg(test)]` de l’éditeur.

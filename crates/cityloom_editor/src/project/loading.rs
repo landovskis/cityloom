@@ -128,7 +128,7 @@ mod tests {
             (Locale::En, "The streets of Rimouski as they were when this project was made are no longer available."),
             (Locale::FrCa, "Les rues de Rimouski telles qu’elles étaient à la création de ce projet ne sont plus disponibles."),
         ] {
-            let words = say_now(&crate::i18n_for(locale), Units::Metres, &problem.said);
+            let words = say_now(&crate::shared::testing::i18n_for(locale), Units::Metres, &problem.said);
             assert_eq!(words.replace(['\u{2068}', '\u{2069}'], ""), said);
         }
         assert_eq!(crate::place::why_no_roads(), Some(problem.said), "the map says the same");

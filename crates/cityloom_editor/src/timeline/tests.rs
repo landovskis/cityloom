@@ -12,7 +12,7 @@ use crate::shared::ports::{AccountCall, AccountError, AccountReply, FakeAccount,
 fn page(locale: Locale) -> (Rc<TimelineVm>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>) {
     let (ports, announcer, storage) = test_ports();
     let context = Context { project_name: "Plateau".into(), app_version: "0.70.0".into() };
-    (TimelineVm::new(ports, crate::i18n_for(locale), context), announcer, storage)
+    (TimelineVm::new(ports, crate::shared::testing::i18n_for(locale), context), announcer, storage)
 }
 
 fn en() -> (Rc<TimelineVm>, Rc<RecordingAnnouncer>, Rc<MemoryStorage>) {
@@ -372,10 +372,10 @@ fn the_link_back_to_the_map_keeps_the_project_and_a_read_only_view() {
     let (ports, _, storage) = test_ports();
     let context = || Context { project_name: "Plateau".into(), app_version: "0.70.0".into() };
     let own: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage.clone(), "p1"));
-    let vm = TimelineVm::new(Ports { storage: own, ..ports.clone() }, crate::i18n_for(Locale::En), context());
+    let vm = TimelineVm::new(Ports { storage: own, ..ports.clone() }, crate::shared::testing::i18n_for(Locale::En), context());
     assert_eq!(vm.back_href(), "map.html?project=p1");
     let look: Rc<dyn Storage> = Rc::new(ScopedStorage::new(storage, "p1").only_to_read());
-    let vm = TimelineVm::new(Ports { storage: look, ..ports }, crate::i18n_for(Locale::En), context());
+    let vm = TimelineVm::new(Ports { storage: look, ..ports }, crate::shared::testing::i18n_for(Locale::En), context());
     assert_eq!(vm.back_href(), "map.html?project=p1&view=1", "a timeline shown read-only leads back to its map read-only");
 }
 
@@ -383,7 +383,7 @@ fn the_link_back_to_the_map_keeps_the_project_and_a_read_only_view() {
 fn a_stale_milestone_has_its_own_refusal_in_both_languages() {
     assert_eq!(super::text::refused_key(super::model::Refused::Stale), "timeline-refused-stale");
     for locale in [Locale::En, Locale::FrCa] {
-        assert!(!crate::i18n_for(locale).tr_now("timeline-refused-stale", &Default::default()).is_empty());
+        assert!(!crate::shared::testing::i18n_for(locale).tr_now("timeline-refused-stale", &Default::default()).is_empty());
     }
 }
 
@@ -396,7 +396,7 @@ fn the_ftl_files_have_the_same_messages_and_variables() {
 fn signed_page() -> (Rc<TimelineVm>, Rc<FakeAccount>, Rc<MemoryStorage>) {
     let t = test_ports_full();
     let context = Context { project_name: "Plateau".into(), app_version: "0.70.0".into() };
-    (TimelineVm::new(t.ports, crate::i18n_for(Locale::En), context), t.account, t.storage)
+    (TimelineVm::new(t.ports, crate::shared::testing::i18n_for(Locale::En), context), t.account, t.storage)
 }
 
 fn me(display_name: &str) -> AccountReply {

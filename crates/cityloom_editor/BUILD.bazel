@@ -31,9 +31,20 @@ cityloom_unit_test(
         "//crates/cityloom_server:places_list",
     ],
     # The guards walk src/ as it is, and some tests list web/ or read cities/: all found through CARGO_MANIFEST_DIR.
+    # guard_sources.rs looks at every crate of crates/: a new one is listed here, or its check does not see it.
     data = glob(["src/**"]) + [
+        ":guard_inputs",
+        "//:Cargo.toml",
         "//:cities",
         "//:web_pages",
+        "//crates/cityloom_model:guard_inputs",
+        "//crates/cityloom_report:guard_inputs",
+        "//crates/cityloom_report_pdf:guard_inputs",
+        "//crates/cityloom_server:guard_inputs",
+        "//crates/cityloom_ui:guard_inputs",
+        "//crates/streets/cityloom_streetmodel_builder:guard_inputs",
+        "//crates/transit/cityloom_transitmodel:guard_inputs",
+        "//crates/transit/cityloom_transitmodel_builder:guard_inputs",
     ],
     lib = ":lib",
     # One to two minutes on a laptop, within the five that "medium" allows.

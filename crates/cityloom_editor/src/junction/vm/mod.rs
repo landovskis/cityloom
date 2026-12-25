@@ -907,7 +907,7 @@ mod tests {
 
     fn rig(sample: usize) -> Rig {
         let (ports, said, storage, time) = test_ports_with_time();
-        Rig { vm: JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), Junction::new(sample), None), said, time, storage }
+        Rig { vm: JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Junction::new(sample), None), said, time, storage }
     }
 
     /// A home in memory: it holds the junctions given to it to keep, and nothing else.
@@ -964,7 +964,7 @@ mod tests {
                 ports.storage = storage;
             }
             let home = Rc::new(FakeHome::default());
-            let vm = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), Junction::new(0), Some(home.clone()));
+            let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), Junction::new(0), Some(home.clone()));
             let uid = vm.read(|j| j.current().arms[0].uid);
             assert_eq!(vm.apply(|j| j.set_corner(uid, 7_000)), !read_only);
             vm.flush();
@@ -1136,7 +1136,12 @@ mod tests {
         let store = CityStore::sample(storage.clone());
         let junction = store.open().junction_editor(node, 0).unwrap();
         let binding = CityBinding::junction(store, node);
-        let vm = JunctionVm::new(Ports { storage, ..ports }, crate::i18n_for(crate::shared::i18n::Locale::En), junction, Some(Rc::new(binding.clone())));
+        let vm = JunctionVm::new(
+            Ports { storage, ..ports },
+            crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+            junction,
+            Some(Rc::new(binding.clone())),
+        );
         assert!(vm.switch_scenario(Some(id)), "looking at a scenario is choosing, which goes on");
         said.take();
         let actions: [(&str, &dyn Fn() -> bool); 3] =
@@ -1216,7 +1221,12 @@ mod tests {
         let junction = store.open().junction_editor(node, 0).unwrap();
         let binding = CityBinding::junction(store, node);
         (
-            Rig { vm: JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), junction, Some(Rc::new(binding.clone()))), said, time, storage },
+            Rig {
+                vm: JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), junction, Some(Rc::new(binding.clone()))),
+                said,
+                time,
+                storage,
+            },
             binding,
         )
     }
@@ -1277,8 +1287,12 @@ mod tests {
         let protected = r.vm.scenario_state().active_now().unwrap();
         assert!(r.vm.apply(|j| j.set_corner(uid, imported + 1_500)));
         let (ports, _, _, _) = test_ports_with_time();
-        let again =
-            JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), binding.junction_editor(None).unwrap(), Some(Rc::new(binding.clone())));
+        let again = JunctionVm::new(
+            ports,
+            crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En),
+            binding.junction_editor(None).unwrap(),
+            Some(Rc::new(binding.clone())),
+        );
         for vm in [&r.vm, &again] {
             assert!(vm.switch_scenario(Some(raised)));
             assert!(!vm.view_now().can_undo, "nothing was done in it since it was shown");
@@ -1546,7 +1560,7 @@ mod tests {
         assert!(r.vm.apply(|j| j.add_period(crate::junction::model::plans::DayType::Weekday, 22 * 60, 1)));
         assert!(r.said.take()[0].starts_with("“Night” from 22:00 on weekdays."));
         let (ports, said, _, _) = test_ports_with_time();
-        let fr = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
+        let fr = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
         assert!(fr.add_plan("Nuit"));
         let t = said.take();
         assert!(t[0].starts_with("Ajout du plan «\u{a0}Nuit\u{a0}»."), "{t:?}");
@@ -1599,7 +1613,7 @@ mod tests {
         assert_eq!(findings.iter().map(|f| f.key).collect::<Vec<_>>(), vec!["jn-calls-finding-unwalked"]);
 
         let (ports, said, _, _) = test_ports_with_time();
-        let fr = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
+        let fr = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
         assert!(fr.set_on_call(e, true));
         let t = said.take();
         assert!(t[0].starts_with("Passage de Sample Street 1 (est) sur appel."), "{t:?}");
@@ -1652,7 +1666,7 @@ mod tests {
         assert_eq!(r.said.take(), vec!["No phase of the plan walks this crossing, so passive detection cannot serve it: walk it in a phase first."]);
 
         let (ports, said, _, _) = test_ports_with_time();
-        let fr = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
+        let fr = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
         assert!(fr.set_on_call(e, true));
         said.take();
         assert!(fr.set_detection(e, Detection::Passive));
@@ -1715,7 +1729,7 @@ mod tests {
         assert!(r.said.take()[0].starts_with("Sample Avenue 2 (north) back on recall."));
 
         let (ports, said, _, _) = test_ports_with_time();
-        let fr = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
+        let fr = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
         assert!(fr.set_actuated(n, true));
         let t = said.take();
         assert!(t[0].starts_with("Sample Avenue 2 (nord)\u{a0}: à la demande."), "{t:?}");
@@ -1735,7 +1749,7 @@ mod tests {
     /// its north and east streets.
     fn biked_rig(locale: crate::shared::i18n::Locale) -> (Rc<JunctionVm>, Rc<crate::shared::ports::RecordingAnnouncer>, u32, u32) {
         let (ports, said, _, _) = test_ports_with_time();
-        let vm = JunctionVm::new(ports, crate::i18n_for(locale), crate::junction::model::junction_biked(), None);
+        let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(locale), crate::junction::model::junction_biked(), None);
         let (n, e) = vm.read(|j| {
             let at = |b: i32| j.current().arms.iter().find(|a| a.bearing == b).unwrap().uid;
             (at(0), at(90))
@@ -1956,7 +1970,7 @@ mod tests {
         ] {
             for (count, words) in [(1, one), (2, two)] {
                 let (ports, said, _, _) = test_ports_with_time();
-                let vm = JunctionVm::new(ports, crate::i18n_for(locale), Junction::new(0), None);
+                let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(locale), Junction::new(0), None);
                 let (e, w) = vm.read(|j| {
                     let at = |b: i32| j.current().arms.iter().find(|a| a.bearing == b).unwrap().uid;
                     (at(90), at(270))
@@ -1984,7 +1998,7 @@ mod tests {
         let j = Junction::from_city(crate::street::model::named_said("Test"), &today, &now, 0).unwrap();
         drop(suspended);
         let (ports, said, _, _) = test_ports_with_time();
-        let vm = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), j, None);
+        let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
         assert_eq!(vm.view_now().calls_kept, 0);
         assert!(vm.undo());
         let t = said.take();
@@ -2012,7 +2026,7 @@ mod tests {
                 assert!(j.set_timing(u, TimingField::Green, 5));
             }
             let (ports, said, _, _) = test_ports_with_time();
-            let vm = JunctionVm::new(ports, crate::i18n_for(locale), j, None);
+            let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(locale), j, None);
             let e = vm.read(|j| j.current().arms.iter().find(|a| a.bearing == 90).unwrap().uid);
             assert!(vm.set_on_call(e, true));
             let t = said.take();
@@ -2030,7 +2044,7 @@ mod tests {
             assert!(j.set_timing(u, TimingField::Green, 5));
         }
         let (ports, said, _, _) = test_ports_with_time();
-        let vm = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::En), j, None);
+        let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En), j, None);
         let n = vm.read(|j| j.current().arms.iter().find(|a| a.bearing == 0).unwrap().uid);
         assert!(vm.set_on_call(n, true));
         assert!(said.take()[0].contains("cannot be served safely"), "said when it arises");
@@ -2044,7 +2058,7 @@ mod tests {
     #[test]
     fn no_calls_an_hour_are_said_as_none_in_french_never_as_one() {
         let (ports, said, _, _) = test_ports_with_time();
-        let fr = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
+        let fr = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
         let e = fr.read(|j| j.current().arms.iter().find(|a| a.bearing == 90).unwrap().uid);
         assert!(fr.set_on_call(e, true));
         said.take();
@@ -2072,7 +2086,7 @@ mod tests {
             (crate::shared::i18n::Locale::FrCa, "Le passage de Sample Street 1 (est) est sur appel, mais aucune phase ne l’ouvre"),
         ] {
             let (ports, said, _, _) = test_ports_with_time();
-            let vm = JunctionVm::new(ports, crate::i18n_for(locale), Junction::new(0), None);
+            let vm = JunctionVm::new(ports, crate::shared::testing::i18n_for(locale), Junction::new(0), None);
             let e = vm.read(|j| j.current().arms.iter().find(|a| a.bearing == 90).unwrap().uid);
             assert!(vm.set_on_call(e, true));
             let walking: Vec<usize> = vm.read(|j| {
@@ -2105,7 +2119,7 @@ mod tests {
         assert_eq!(r.said.take(), vec!["That phase cannot move any further that way."]);
 
         let (ports, said, _, _) = test_ports_with_time();
-        let fr = JunctionVm::new(ports, crate::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
+        let fr = JunctionVm::new(ports, crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa), Junction::new(0), None);
         assert!(fr.apply(|j| j.move_phase(0, 1)));
         let t = said.take();
         assert!(t[0].contains("reculée, maintenant 2 sur 4"), "{t:?}");
@@ -2188,7 +2202,10 @@ mod tests {
         r.time.advance(300);
         r.vm.edit(|j| j.set_corner(n, 7_500));
         r.time.advance(300);
-        assert_eq!(r.said.take(), vec![crate::i18n_for(crate::shared::i18n::Locale::En).tr_now("not-kept", &crate::shared::i18n::Args::new())]);
+        assert_eq!(
+            r.said.take(),
+            vec![crate::shared::testing::i18n_for(crate::shared::i18n::Locale::En).tr_now("not-kept", &crate::shared::i18n::Args::new())]
+        );
         assert_eq!(r.vm.read(|j| j.arm(n).unwrap().corner_mm), 7_500);
     }
 
@@ -2246,7 +2263,7 @@ mod read_only_tests {
         let store = CityStore::sample(view.clone());
         let junction = store.open().junction_editor(node, 0).unwrap();
         let binding = CityBinding::junction(store, node);
-        let vm = JunctionVm::new(Ports { storage: view, ..ports }, crate::i18n_for(locale), junction, Some(Rc::new(binding)));
+        let vm = JunctionVm::new(Ports { storage: view, ..ports }, crate::shared::testing::i18n_for(locale), junction, Some(Rc::new(binding)));
         Rig { vm, said, time, storage }
     }
 
@@ -2275,7 +2292,7 @@ mod read_only_tests {
     fn the_junction_says_it_is_read_only_and_one_opened_to_edit_is_not() {
         assert!(rig().vm.read_only());
         let (ports, ..) = test_ports_with_time();
-        assert!(!JunctionVm::new(ports, crate::i18n_for(Locale::En), Junction::new(0), None).read_only());
+        assert!(!JunctionVm::new(ports, crate::shared::testing::i18n_for(Locale::En), Junction::new(0), None).read_only());
     }
 
     #[test]

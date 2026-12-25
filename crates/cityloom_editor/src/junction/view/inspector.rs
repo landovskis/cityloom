@@ -3283,7 +3283,12 @@ mod tests {
 
     #[test]
     fn a_number_field_with_an_empty_hint_is_not_described_by_one() {
-        let vm = crate::junction::vm::JunctionVm::new(crate::shared::platform::browser_ports(), crate::i18n_for(Locale::En), Junction::new(0), None);
+        let vm = crate::junction::vm::JunctionVm::new(
+            crate::shared::platform::browser_ports(),
+            crate::shared::testing::i18n_for(Locale::En),
+            Junction::new(0),
+            None,
+        );
         let w = Watch::new(vm);
         let field = |hint: &'static str| Num {
             id: "f",
@@ -3309,7 +3314,7 @@ mod tests {
 
     #[test]
     fn a_crossing_in_stages_is_described_by_its_stages() {
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         let j = Junction::new(0);
         assert_eq!(crossing_range(&crossing(&j, 0), &en, Units::Metres), "2 stages of 9.0 m");
         assert_eq!(crossing_range(&crossing(&j, 0), &en, Units::Feet), "2 stages of 29.5 ft");
@@ -3318,7 +3323,7 @@ mod tests {
 
     #[test]
     fn a_crossing_in_one_go_is_described_by_its_length() {
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         let j = Junction::new(0);
         assert_eq!(crossing_range(&crossing(&j, 90), &en, Units::Metres), "11.4 m to cross");
         assert_eq!(crossing_range(&crossing(&j, 90), &fr, Units::Metres), "11,4\u{a0}m à traverser");
@@ -3328,12 +3333,12 @@ mod tests {
     fn a_crossing_that_is_too_far_says_so() {
         let mut c = crossing(&Junction::new(0), 90);
         c.too_far = true;
-        assert_eq!(crossing_range(&c, &crate::i18n_for(Locale::En), Units::Metres), "11.4 m to cross. Too far in one go.");
+        assert_eq!(crossing_range(&c, &crate::shared::testing::i18n_for(Locale::En), Units::Metres), "11.4 m to cross. Too far in one go.");
     }
 
     #[test]
     fn a_range_is_written_in_the_units_shown() {
-        let (en, fr) = (crate::i18n_for(Locale::En), crate::i18n_for(Locale::FrCa));
+        let (en, fr) = (crate::shared::testing::i18n_for(Locale::En), crate::shared::testing::i18n_for(Locale::FrCa));
         assert_eq!(range_text(&en, Units::Metres, 1_000, 15_000), "1.0 m to 15.0 m");
         assert_eq!(range_text(&en, Units::Feet, 3_048, 6_096), "10.0 ft to 20.0 ft");
         assert_eq!(range_text(&fr, Units::Metres, 1_000, 15_000), "De 1,0\u{a0}m à 15,0\u{a0}m");
@@ -3341,7 +3346,7 @@ mod tests {
 
     #[test]
     fn each_class_of_turn_has_its_own_words() {
-        let en = crate::i18n_for(Locale::En);
+        let en = crate::shared::testing::i18n_for(Locale::En);
         let words = |key: &str| en.tr_now(key, &Args::new().num("n", 1).str("street", "X"));
         assert_eq!([LEFT, THROUGH, RIGHT].map(|c| words(dest_key(c))), ["Lane 1 to X, left", "Lane 1 to X, straight on", "Lane 1 to X, right"]);
         assert_eq!([LEFT, THROUGH, RIGHT].map(|c| words(goes_key(c))), ["Left to X", "Straight on to X", "Right to X"]);

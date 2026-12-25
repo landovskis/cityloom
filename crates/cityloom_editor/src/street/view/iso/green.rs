@@ -342,7 +342,7 @@ mod tests {
         e.add_green(on_the_left(GreenKind::Bed, 20_000, 4_000)).unwrap();
         e.add_green(tree(50_000, 1_700, TreeSize::M)).unwrap();
         assert_eq!(iso_label(&e.view(), &en(), Units::Metres), format!("{none} Trees and plantings shown: 2."));
-        let fr = crate::i18n_for(crate::shared::i18n::Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
         assert!(iso_label(&e.view(), &fr, Units::Metres).ends_with("Arbres et plantations montrés\u{a0}: 2."));
     }
 }

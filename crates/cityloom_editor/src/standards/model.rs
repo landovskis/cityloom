@@ -1325,7 +1325,7 @@ mod tests {
             (crate::shared::i18n::Locale::En, "The checks use the standard \"City of X\"."),
             (crate::shared::i18n::Locale::FrCa, "Les vérifications utilisent la norme « City of X »."),
         ] {
-            let said = crate::shared::said::say_now(&crate::i18n_for(locale), crate::shared::units::Units::Metres, &super::in_force());
+            let said = crate::shared::said::say_now(&crate::shared::testing::i18n_for(locale), crate::shared::units::Units::Metres, &super::in_force());
             assert_eq!(said.replace(['\u{a0}', '\u{202f}'], " "), text);
         }
     }

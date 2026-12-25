@@ -97,7 +97,7 @@ mod tests {
         // Nor does the drawing's label say it: the label says what is drawn.
         let label = crate::street::view::iso::iso_label(&e.view(), &en(), crate::shared::units::Units::Metres);
         assert!(!label.contains("Speed"), "{label}");
-        let fr = crate::i18n_for(crate::shared::i18n::Locale::FrCa);
+        let fr = crate::shared::testing::i18n_for(crate::shared::i18n::Locale::FrCa);
         let label = crate::street::view::iso::iso_label(&e.view(), &fr, crate::shared::units::Units::Metres);
         assert!(!label.contains("vitesse"), "{label}");
     }
