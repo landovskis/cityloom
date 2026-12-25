@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::importer::middle::{StreetEnd, middle_of};
 use crate::importer::{Direction, Lane, LaneKind, Local, Network, NodeId, Point, Road, RoadId, Zone};
 
 /// The widest a median can be, from centre line to centre line of the carriageways, for them to be one street.
@@ -144,7 +145,32 @@ pub fn merge_dual_carriageways(net: &mut Network) -> HashSet<NodeId> {
     net.roads = roads;
     rename_priority(net, &kept_as);
     drop_unknown_priority(net);
-    into_of.into_values().collect()
+    let kept: HashSet<NodeId> = into_of.into_values().collect();
+    put_in_the_middle(net, &kept);
+    kept
+}
+
+/// Puts each of some junctions in the middle of the ends of the roads there are now; one with fewer than two stays.
+fn put_in_the_middle(net: &mut Network, junctions: &HashSet<NodeId>) {
+    let mut ends: HashMap<NodeId, Vec<StreetEnd>> = HashMap::new();
+    for road in &net.roads {
+        let mut from_there = road.points.clone();
+        for at in [road.edge.from, road.edge.to] {
+            if junctions.contains(&at)
+                && let [end, rest @ ..] = &from_there[..]
+            {
+                let next = rest.iter().find(|point| *point != end).unwrap_or(end);
+                let end = StreetEnd { at: [end.x_m(), end.y_m()], next: [next.x_m(), next.y_m()], half_width_m: width(road) / 2.0 };
+                ends.entry(at).or_default().push(end);
+            }
+            from_there.reverse();
+        }
+    }
+    for junction in &mut net.junctions {
+        if let Some([x, y]) = ends.get(&junction.id).filter(|ends| ends.len() > 1).and_then(|ends| middle_of(ends)) {
+            junction.position = Point::new(x, y);
+        }
+    }
 }
 
 /// Pairs each one-way road with the other carriageway of its street that runs back closest beside it; a road is in
@@ -407,6 +433,50 @@ mod tests {
         merge_dual_carriageways(&mut net);
         let b = net.roads.iter().find(|r| r.name == "Boulevard").unwrap();
         assert_eq!(b.provenance.ways().collect::<Vec<_>>(), [WayRef::with_version(10, 51), WayRef::with_version(20, 52)]);
+    }
+
+    /// Boulevard, 20 m from one carriageway's centre to the other's, from x = 0 to 100, with its own node at each end of
+    /// each half; at its east end a street 6 m wide goes on to the east, and one crosses between the halves.
+    fn between_halves() -> Network {
+        let street = |id: u32, from: u32, to: u32, points: Vec<Point>| Road {
+            edge: Edge { id: RoadId(id), from: NodeId(from), to: NodeId(to) },
+            provenance: Provenance::of_ways([WayRef::new(id as i64)]),
+            against: Vec::new(),
+            name: "Side".into(),
+            road_type: RoadType::Local,
+            zones: vec![Zone::whole(vec![lane(LaneKind::Driving, Direction::Forward, 3.0), lane(LaneKind::Driving, Direction::Backward, 3.0)])],
+            points,
+        };
+        Network {
+            ways: Vec::new(),
+            left_hand: false,
+            corridors: vec![],
+            junctions: vec![node(1, 0.0, -10.0), node(2, 100.0, -10.0), node(3, 100.0, 10.0), node(4, 0.0, 10.0), node(5, 200.0, 0.0)],
+            roads: vec![
+                oneway(1, "Boulevard", 1, 2, vec![Point::new(0.0, -10.0), Point::new(100.0, -10.0)]),
+                oneway(2, "Boulevard", 3, 4, vec![Point::new(100.0, 10.0), Point::new(0.0, 10.0)]),
+                street(3, 2, 3, vec![Point::new(103.0, -6.0), Point::new(103.0, 6.0)]),
+                street(4, 3, 5, vec![Point::new(106.0, 0.0), Point::new(200.0, 0.0)]),
+            ],
+        }
+    }
+
+    #[test]
+    fn a_junction_of_a_divided_street_lies_in_the_middle_of_its_streets() {
+        // the boulevard is 28 m wide (two halves of 8 m and a median of 12 m) and ends at x = 100; the street, 6 m wide,
+        // starts at x = 106: the middle of the trapezium of their corners is 6 / 3 * (28 + 2 * 6) / (28 + 6) from the wide side
+        let mut net = between_halves();
+        let into = merge_dual_carriageways(&mut net);
+        let at = net.junctions.iter().find(|j| into.contains(&j.id) && j.position.x_m() > 50.0).expect("the east end is merged").position;
+        assert!((at.x_m() - (100.0 + 2.0 * 40.0 / 34.0)).abs() < 0.01 && at.y_m().abs() < 0.01, "{at:?}");
+    }
+
+    #[test]
+    fn a_merged_junction_with_one_street_left_lies_between_the_two() {
+        let mut net = between_halves();
+        let into = merge_dual_carriageways(&mut net);
+        let at = net.junctions.iter().find(|j| into.contains(&j.id) && j.position.x_m() < 50.0).expect("the west end is merged").position;
+        assert_eq!((at.x_m(), at.y_m()), (0.0, 0.0));
     }
 
     #[test]
