@@ -1,6 +1,6 @@
-//! Lays out a junction: its outline, and how far it cuts its roads back. The outline itself is osm2streets' until our
-//! own junction shapes take its place; the graph asks it for nothing else but the lanes of a way whose own lists
-//! disagree (`their_lanes::lanes_of_way`).
+//! Lays out a junction: its outline, and its roads cut back as `cut_back` says. The outline is osm2streets', for the
+//! point in its middle, until our own rule for that point takes its place; the graph asks osm2streets for nothing else
+//! but the lanes of a way whose own lists disagree (`their_lanes::lanes_of_way`).
 
 use std::collections::BTreeMap;
 
@@ -19,7 +19,7 @@ impl Graph {
         }
     }
 
-    /// Works out the outline of a junction and how far it cuts back its roads, and cuts them.
+    /// Works out the outline of a junction and cuts its roads back.
     pub fn lay_out(&mut self, at: NodeNo) {
         let junction = &self.junctions[&at];
         let roads = junction.roads.clone();
@@ -28,11 +28,10 @@ impl Graph {
         let given = roads.iter().map(|id| as_theirs(&self.roads[id], self.left_hand)).collect();
         let outline = match intersection_polygon(IntersectionID(at.0), kind, given, &kept_ends) {
             Ok(laid_out) => {
-                for (road, cut) in laid_out.trim_starts {
-                    self.road_mut(RoadNo(road.0)).cut_start = cut;
-                }
-                for (road, cut) in laid_out.trim_ends {
-                    self.road_mut(RoadNo(road.0)).cut_end = cut;
+                for (id, cut) in self.cuts_at(at).unwrap_or_default() {
+                    let road = self.road_mut(id);
+                    let end = if road.from == at { &mut road.cut_start } else { &mut road.cut_end };
+                    *end = cut;
                 }
                 laid_out.intersection_polygon
             }
