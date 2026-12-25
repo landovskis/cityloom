@@ -102,7 +102,7 @@ pub async fn unpack_areas(config: &mut Config) -> std::io::Result<()> {
     let Some(areas) = config.areas.clone() else { return Ok(()) };
     let (folder, data_root) = (areas.folder.clone(), areas.data_root.clone());
     let refused = |error: String| std::io::Error::other(format!("CITYLOOM_AREAS {} (DATA_ROOT {}): {error}", folder.display(), data_root.display()));
-    let unpacked = tokio::task::spawn_blocking(move || citymodel_builder::archive::unpack_folder(&areas.folder, &areas.data_root))
+    let unpacked = tokio::task::spawn_blocking(move || cityloom_streetmodel_builder::archive::unpack_folder(&areas.folder, &areas.data_root))
         .await
         .map_err(std::io::Error::other)?
         .map_err(|error| {

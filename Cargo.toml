@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
-# `crates/transit/` is a folder of crates, not a crate: `crates/c*` leaves it out of the first pattern.
-members = ["crates/c*", "crates/transit/*"]
+# `crates/streets/` and `crates/transit/` are folders of crates, not crates: `crates/c*` leaves them out of the first pattern.
+members = ["crates/c*", "crates/streets/*", "crates/transit/*"]
 
 [workspace.dependencies]
 # The design system: its stylesheets are vendored in web/design-system (scripts/sync-design-system.sh). Its CityLoom crate

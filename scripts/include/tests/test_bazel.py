@@ -173,13 +173,13 @@ def rustc(
 
 class ImporterFeatures(unittest.TestCase):
     def test_the_command_lines_features_are_what_cargos_default_turns_on(self) -> None:
-        build = ast.parse((ROOT / "crates/citymodel_builder/BUILD.bazel").read_text(encoding="utf-8"))
+        build = ast.parse((ROOT / "crates/streets/cityloom_streetmodel_builder/BUILD.bazel").read_text(encoding="utf-8"))
         written = [
             ast.literal_eval(node.value)
             for node in build.body
             if isinstance(node, ast.Assign) and ast.unparse(node.targets[0]) == "_COMMAND_LINE"
         ]
-        manifest = (ROOT / "crates/citymodel_builder/Cargo.toml").read_text(encoding="utf-8")
+        manifest = (ROOT / "crates/streets/cityloom_streetmodel_builder/Cargo.toml").read_text(encoding="utf-8")
         features = tomllib.loads(manifest)["features"]
         turned_on, waiting = set(), ["default"]
         while waiting:
@@ -700,7 +700,7 @@ class TestDifferences(unittest.TestCase):
         )
 
     def test_a_target_without_tests_on_one_side_and_absent_on_the_other_is_no_difference(self) -> None:
-        cargo = {"cityloom_model:unit": {"a"}, "citymodel_builder:unit_main": set()}
+        cargo = {"cityloom_model:unit": {"a"}, "cityloom_streetmodel_builder:unit_main": set()}
         self.assertEqual(test_parity.differences(cargo, {"cityloom_model:unit": {"a"}}), [])
 
     def test_a_doctest_is_a_difference(self) -> None:

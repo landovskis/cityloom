@@ -134,7 +134,7 @@ Fixed: #48 a1b2c3d Reduce the cognitive complexity of MapVm::press (rust:S3776);
 Rebased: #49 step 6, main 1a2b3c4 → 5d6e7f8
 Re-run: #49 Unit tests, "The runner has received a shutdown signal" (<link>)
 Stopped at: #50, step 4 (Fix)
-Why: rust:S2612 at crates/citymodel_builder/src/archive/pack.rs:92 is in code the PR does not change; SonarCloud's open issues for main list it too (same file, line and message)
+Why: rust:S2612 at crates/streets/cityloom_streetmodel_builder/src/archive/pack.rs:92 is in code the PR does not change; SonarCloud's open issues for main list it too (same file, line and message)
 State left: branch at <sha>, pushed; nothing half-done
 Not started: #51, #52
 ```

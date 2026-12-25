@@ -14,7 +14,7 @@ the editors keep them, with their scenarios. The paths of the editor's files are
 
 The types are in two crates:
 
-- `cityloom_model` holds the plain street network that the importer of `citymodel_builder` produces and the editor
+- `cityloom_model` holds the plain street network that the importer of `cityloom_streetmodel_builder` produces and the editor
   reads (`lib.rs`). It also holds the street as the city keeps it (`street/`) and the catalogue its pieces name
   (`catalogue.rs`): what OpenStreetMap can say of a street, without the editor's rules for changing it.
 - The editor holds the rest. It re-exports `Street`, `Segment` and the other street types from
@@ -25,7 +25,7 @@ The types are in two crates:
   in `city/` (`city/edits.rs`, `city/scenario.rs`).
 
 The network stands between the importer and the editor so that the editor does not depend on osm2streets: only
-`citymodel_builder` uses it. `city/import.rs` reads each road of the network as a street with
+`cityloom_streetmodel_builder` uses it. `city/import.rs` reads each road of the network as a street with
 `cityloom_model::street::{class_of, pieces, refs}` (`street/from_road.rs`).
 
 ## The street network

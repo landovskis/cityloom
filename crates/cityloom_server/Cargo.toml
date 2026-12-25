@@ -9,7 +9,7 @@ description = "CityLoom's server: serves web/ and, later, the accounts."
 test-provider = ["dep:jsonwebtoken"]
 
 [dependencies]
-citymodel_builder = { path = "../citymodel_builder", default-features = false, features = ["import"] }
+cityloom_streetmodel_builder = { path = "../streets/cityloom_streetmodel_builder", default-features = false, features = ["import"] }
 cityloom_model = { path = "../cityloom_model" }
 cityloom_transitmodel = { path = "../transit/cityloom_transitmodel" }
 cityloom_transitmodel_builder = { path = "../transit/cityloom_transitmodel_builder" }

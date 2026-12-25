@@ -735,9 +735,9 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "cityloom_model",
+ "cityloom_streetmodel_builder",
  "cityloom_transitmodel",
  "cityloom_transitmodel_builder",
- "citymodel_builder",
  "cookie",
  "flate2",
  "getrandom 0.4.4",
@@ -768,6 +768,30 @@ dependencies = [
  "url",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "cityloom_streetmodel_builder"
+version = "0.1.0"
+dependencies = [
+ "abstutil",
+ "cityloom_editor",
+ "cityloom_model",
+ "clap",
+ "ctrlc",
+ "flate2",
+ "geom",
+ "osm-reader",
+ "osm2streets",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "streets_reader",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.24",
+ "toml",
+ "ureq",
 ]
 
 [[package]]
@@ -815,30 +839,6 @@ source = "git+https://github.com/landovskis/design-system?tag=v0.6.0#2a36b5dd6ae
 dependencies = [
  "forge_ui",
  "leptos",
-]
-
-[[package]]
-name = "citymodel_builder"
-version = "0.1.0"
-dependencies = [
- "abstutil",
- "cityloom_editor",
- "cityloom_model",
- "clap",
- "ctrlc",
- "flate2",
- "geom",
- "osm-reader",
- "osm2streets",
- "serde",
- "serde_json",
- "sha2 0.11.3",
- "streets_reader",
- "tar",
- "tempfile",
- "thiserror 2.0.24",
- "toml",
- "ureq",
 ]
 
 [[package]]

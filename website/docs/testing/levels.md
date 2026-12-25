@@ -49,7 +49,7 @@ The shared controls' component tests are inline, in `crates/cityloom_ui/src/`: t
 ## The wasm32 build check
 
 `just test-wasm` runs
-`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude citymodel_builder --exclude cityloom_transitmodel_builder`. It
+`cargo build --target wasm32-unknown-unknown --workspace --exclude cityloom_server --exclude cityloom_streetmodel_builder --exclude cityloom_transitmodel_builder`. It
 runs no test: it type-checks the code under `cfg(target_arch = "wasm32")`, which `cargo test` on the host does not
 compile.
 
@@ -68,9 +68,9 @@ The server's tests are `crates/cityloom_server/tests/`: `api`, `area_api`, `area
 
 `just test-host` refuses to run without `DATABASE_URL`, whichever crates it tests.
 
-## `citymodel_builder` and `cityloom_model` tests
+## `cityloom_streetmodel_builder` and `cityloom_model` tests
 
-`crates/citymodel_builder/tests/` holds the pipeline's tests (`archive`, `city`, `commands`, `ctrl_c`, `download`,
+`crates/streets/cityloom_streetmodel_builder/tests/` holds the pipeline's tests (`archive`, `city`, `commands`, `ctrl_c`, `download`,
 `places`, `prepare`, `progress`, `replication` and `tiles`) and the importer's, which are one test crate, `tests/importer/`:
 `import.rs`, `real_city.rs`, `clip_agrees.rs` and `projection.rs`, with small OpenStreetMap extracts such as `boulevard.osm` and `split_block.osm`.
 `cityloom_model`'s tests are inline (see [Model unit tests](#model-unit-tests)). `cityloom_model::IMPORTER_VERSION` is
@@ -94,7 +94,7 @@ just importer-check
 
 It imports the same files again and fails when anything differs: a road, a lane, a junction, a source, the place on
 the earth, or a key that edits are kept under. Positions, lengths and widths may differ by 1 cm (`--tolerance-m`
-changes this). The code is in `crates/citymodel_builder/examples/network_parity/`; its own tests run with `cargo
+changes this). The code is in `crates/streets/cityloom_streetmodel_builder/examples/network_parity/`; its own tests run with `cargo
 test`, but no CI job makes the comparison.
 
 The importer has its own rules for reading a street's lanes from its tags (`src/importer/lanes.rs`). They are compared

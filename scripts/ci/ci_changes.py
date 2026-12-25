@@ -52,13 +52,13 @@ CI_CONFIGURATION = (".github/**", "scripts/ci/**", "scripts/include/**", "script
 # fixtures and are built by those files.
 RUST_NEUTRAL = ("tests/e2e/tests/**", "website/**", "scripts/ci/**", "scripts/include/**", ".claude/**")
 # `just test-wasm` leaves these out: they are not built for the browser.
-NOT_WASM = ("cityloom_server", "citymodel_builder", "cityloom_transitmodel_builder")
+NOT_WASM = ("cityloom_server", "cityloom_streetmodel_builder", "cityloom_transitmodel_builder")
 EDITOR = "cityloom_editor"
 CRATES = ROOT / "crates"
 # What `just deploy` and postsubmit.yml's deploy jobs build the site from (scripts/deploy*.sh, scripts/build.sh, the tile
 # cache's key): a push to main that changes one of these since the last deploy deploys; any other does not.
 DEPLOY_INPUTS = (
-    "crates/**",  # every crate is served: the server links citymodel_builder, and the wasm is built from the rest
+    "crates/**",  # every crate is served: the server links cityloom_streetmodel_builder, and the wasm is built from the rest
     "web/**",
     "deploy/**",
     "cities/**",
@@ -84,6 +84,7 @@ DEPLOY_INPUTS = (
 CARVED_OUT = (
     "**/tests.rs",
     "crates/*/tests/**",
+    "crates/streets/*/tests/**",
     "crates/transit/*/tests/**",
     "crates/cityloom_editor/src/*_guard.rs",
     "**/*.md",
@@ -168,7 +169,7 @@ def matched(rules: dict, path: str) -> bool:
 
 
 def crate_dirs(root: Path = ROOT) -> dict[str, Path]:
-    """Each crate's folder by its name: a folder of crates/ with a Cargo.toml, or one of a group folder (crates/transit/),
+    """Each crate's folder by its name: a folder of crates/ with a Cargo.toml, or one of a group folder (crates/streets/, crates/transit/),
     which is a folder of crates/ without one."""
     found = {}
     for entry in (root / "crates").iterdir():

@@ -19,7 +19,7 @@ cityloom_library(
     crate_name = "cityloom_server",
     hub = "crates",
     deps = [
-        "//crates/citymodel_builder:lib",
+        "//crates/streets/cityloom_streetmodel_builder:lib",
         "//crates/cityloom_model:lib",
         "//crates/transit/cityloom_transitmodel:lib",
         "//crates/transit/cityloom_transitmodel_builder:lib",
@@ -34,7 +34,7 @@ cityloom_library(
     crate_name = "cityloom_server",
     hub = "crates_server",
     deps = [
-        "//crates/citymodel_builder:server",
+        "//crates/streets/cityloom_streetmodel_builder:server",
         "//crates/cityloom_model:server",
         "//crates/transit/cityloom_transitmodel:server",
         "//crates/transit/cityloom_transitmodel_builder:server",
