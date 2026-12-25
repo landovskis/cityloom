@@ -61,7 +61,7 @@ fn no_street_of_the_montreal_extract_has_a_median_that_came_from_a_buffer() {
     // curb; any other is the neutral buffer. A median is only what lies between two merged carriageways.
     let net = import(PLATEAU).expect("the extract reads");
     let city = City::from_network(&net, "Plateau");
-    let kind = |id| cityloom_model::catalogue::kind_index(id).unwrap();
+    let kind = |id| cityloom_streetsmodel::catalogue::kind_index(id).unwrap();
     let (median, buffer) = (kind("median"), kind("buffer"));
     let (mut medians, mut buffers) = (0, 0);
     for e in &city.view(0).edges {
@@ -110,7 +110,7 @@ fn no_street_of_the_montreal_extract_has_planting_the_data_does_not_show() {
     let buffers = net.roads.iter().flat_map(|r| r.base_lanes()).filter(|l| l.kind == importer::LaneKind::Buffer).count();
     assert!(buffers > 100, "{buffers} buffers");
     let city = City::from_network(&net, "Plateau");
-    let planting = cityloom_model::catalogue::kind_index("planting").unwrap();
+    let planting = cityloom_streetsmodel::catalogue::kind_index("planting").unwrap();
     for e in &city.view(0).edges {
         let view = city.street_editor(e.uid, 0).unwrap().view();
         assert!(view.segments.iter().all(|s| s.kind != planting), "{:?} has planting", e.name());
@@ -245,7 +245,7 @@ mod two_way_track {
         let storage = Rc::new(MemoryStorage::default());
         let store = CityStore::for_area(storage.clone() as Rc<dyn Storage>, Area::new("Saint-Marc", 45.4935, -73.58));
         // kept as this build's tiles are, so the record written over it is stamped and applies
-        assert!(store.keep_network_from(&before, Some(&cityloom_model::with_importer("test"))));
+        assert!(store.keep_network_from(&before, Some(&cityloom_streetsmodel::with_importer("test"))));
         // way 330153470's street
         let index = before
             .roads
@@ -259,7 +259,7 @@ mod two_way_track {
         edited.next_uid += 1;
         assert!(store.write_street(uid, edited.clone()));
 
-        assert!(store.keep_network_from(&now, Some(&cityloom_model::with_importer("test"))));
+        assert!(store.keep_network_from(&now, Some(&cityloom_streetsmodel::with_importer("test"))));
         let city = store.open();
         let view = city.view(0);
         let index = now.roads.iter().position(|r| r.has_way(330153470)).unwrap();
@@ -291,7 +291,7 @@ fn the_meetings_kept_as_junctions_are_the_same_as_when_corners_were_tuned_while_
 /// city was built. (Three roads of Rue Vignal in Montréal, cut out of a metro tile; © OpenStreetMap contributors, ODbL.)
 #[test]
 fn a_meeting_that_can_be_drawn_only_once_its_corners_are_tuned_is_still_a_junction() {
-    let net: cityloom_model::Network = serde_json::from_str(include_str!("data/corners_decide_drawable.json")).expect("the network reads");
+    let net: cityloom_streetsmodel::Network = serde_json::from_str(include_str!("data/corners_decide_drawable.json")).expect("the network reads");
     let city = City::from_network(&net, "Vignal");
     let junctions: Vec<_> = city.view(0).nodes.into_iter().filter(|n| n.junction).collect();
     assert_eq!(junctions.len(), 1, "the three streets meet in one junction");

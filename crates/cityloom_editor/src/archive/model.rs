@@ -59,7 +59,7 @@ use crate::shared::project_id::{FIRST, round_trips};
 use crate::shared::said::{Arg, Said};
 use crate::standards::per_project::{self, Kept, Read};
 use crate::sync::model::{Kind, mark, valid_key};
-use cityloom_model::IMPORTER_VERSION;
+use cityloom_streetsmodel::IMPORTER_VERSION;
 
 /// The `kind` field of every archive.
 pub const MAGIC: &str = "cityloom-design";

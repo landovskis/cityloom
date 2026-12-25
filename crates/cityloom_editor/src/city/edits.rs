@@ -1361,8 +1361,8 @@ mod tests {
     }
 
     /// A piece's source as the importer gives it, as small as it can be.
-    fn a_source() -> cityloom_model::street::PieceSource {
-        use cityloom_model::street::{PieceSource, RoadSide};
+    fn a_source() -> cityloom_streetsmodel::street::PieceSource {
+        use cityloom_streetsmodel::street::{PieceSource, RoadSide};
         PieceSource {
             kind: 0,
             read_width_mm: 3_000,
@@ -2315,21 +2315,21 @@ mod tests {
         pedestrian.street.speed = crate::street::model::Speed::Kmh(30);
         pedestrian.street.pieces_sourced = true;
         pedestrian.street.curb_chosen = true;
-        let source = cityloom_model::street::PieceSource {
+        let source = cityloom_streetsmodel::street::PieceSource {
             kind: 0,
             read_width_mm: 3_000,
             width_mm: 3_000,
             direction: Some(0),
             variants: vec![crate::street::model::Variant { kind: 0, material: 0, direction: Some(0), from_min: 360, to_min: 600, days: Some("Mo-Fr".into()) }],
-            side: cityloom_model::street::RoadSide::Right,
-            lanes: vec![cityloom_model::street::ReadLane {
-                kind: cityloom_model::LaneKind::Sidewalk,
-                direction: cityloom_model::Direction::Both,
+            side: cityloom_streetsmodel::street::RoadSide::Right,
+            lanes: vec![cityloom_streetsmodel::street::ReadLane {
+                kind: cityloom_streetsmodel::LaneKind::Sidewalk,
+                direction: cityloom_streetsmodel::Direction::Both,
                 width_mm: 3_000,
-                buffer_type: Some(cityloom_model::BufferType::Curb),
+                buffer_type: Some(cityloom_streetsmodel::BufferType::Curb),
             }],
-            ways: vec![cityloom_model::street::ReadWay { id: 8, version: Some(3), against: true }],
-            tracks: vec![cityloom_model::WayRef::new(9)],
+            ways: vec![cityloom_streetsmodel::street::ReadWay { id: 8, version: Some(3), against: true }],
+            tracks: vec![cityloom_streetsmodel::WayRef::new(9)],
         };
         pedestrian.street.segments[0].source = Some(source);
         pedestrian.street.curb.push(crate::street::model::Instance {
@@ -2361,7 +2361,7 @@ mod tests {
         e.streets.insert("w8~n1~n2".into(), pedestrian);
         e.streets.insert("w9~n1~n2".into(), speed_record(crate::street::model::Speed::NotSet));
         let (key, mut record) = city.junction_record(junction).unwrap();
-        record.import = Some(cityloom_model::IMPORTER_VERSION);
+        record.import = Some(cityloom_streetsmodel::IMPORTER_VERSION);
         record.state.turbo = Some(crate::junction::model::turbo::Turbo { layout: 0, size: 0, main: vec![1, 3] });
         record.state.signal_plan = Some(crate::junction::model::signal::SignalPlan {
             phases: vec![crate::junction::model::signal::StoredPhase {

@@ -890,7 +890,7 @@ fn the_details_are_opened_through_the_shell_s_own_toggle_only_where_they_are_clo
 /// The About page is built before the area's roads are read, so that its words do not wait for them.
 #[test]
 fn a_city_whose_roads_arrive_after_the_page_was_made_is_drawn_and_fitted_on_reopening() {
-    use cityloom_model::{
+    use cityloom_streetsmodel::{
         Control, Direction, Edge, Junction, Lane, LaneKind, Network, NodeId, NodeRef, Point, Provenance, Road, RoadId, RoadType, WayRef, Zone,
     };
     let (ports, _, storage) = crate::shared::ports::test_ports();

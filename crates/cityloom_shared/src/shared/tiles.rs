@@ -1,7 +1,7 @@
 //! The street network of a whole metropolitan area, cut into tiles that are fetched one at a time.
 //!
 //! A tile is a rectangle of the earth (its core) and holds every road that reaches into the core
-//! widened by a margin, whole, in the frame of the whole area (`cityloom_model::NetworkTile`). A margin
+//! widened by a margin, whole, in the frame of the whole area (`cityloom_streetsmodel::NetworkTile`). A margin
 //! wider than half an area makes one tile normally enough for an area whose centre lies in the tile's
 //! core; an area whose box reaches other tiles' cores is read from those too, merged by id, so that it
 //! does not rest on the margin alone.
@@ -11,7 +11,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde::Deserialize;
 
-use cityloom_model::with_importer;
+use cityloom_streetsmodel::with_importer;
 
 use crate::shared::area::Bounds;
 use crate::shared::said::{Arg, Said};
@@ -100,7 +100,7 @@ impl Index {
 /// Small hand-made tiles and the indexes that name them, for the tests of what reads them.
 #[cfg(any(test, feature = "testing"))]
 pub mod testing {
-    use cityloom_model::Frame;
+    use cityloom_streetsmodel::Frame;
 
     /// The frame of a whole area that holds tiles 12_9 and 12_10 of `INDEX`, about 2.7 km by 3.3 km.
     pub const AREA: Frame = Frame { south: 45.36, west: -74.095, north: 45.39, east: -74.06 };

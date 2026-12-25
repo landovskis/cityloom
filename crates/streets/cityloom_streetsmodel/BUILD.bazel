@@ -2,19 +2,19 @@ load("//bazel:crate.bzl", "cityloom_integration_tests", "cityloom_library", "cit
 
 cityloom_library(
     name = "lib",
-    crate_name = "cityloom_model",
+    crate_name = "cityloom_streetsmodel",
     hub = "crates",
 )
 
 cityloom_library(
     name = "web",
-    crate_name = "cityloom_model",
+    crate_name = "cityloom_streetsmodel",
     hub = "crates_web",
 )
 
 cityloom_library(
     name = "server",
-    crate_name = "cityloom_model",
+    crate_name = "cityloom_streetsmodel",
     hub = "crates_server",
 )
 

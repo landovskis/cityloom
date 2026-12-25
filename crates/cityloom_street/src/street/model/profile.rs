@@ -66,7 +66,7 @@ impl Editor {
         let class: StreetClass = self.class();
         let target = standards::target_kmh(class)?;
         let content = &self.states[self.cursor].content;
-        let highest = cityloom_model::street::max_kmh(content.speed, &content.zones);
+        let highest = cityloom_streetsmodel::street::max_kmh(content.speed, &content.zones);
         let over = highest.filter(|&kmh| kmh > target);
         let class = Arg::Msg(class_key(class));
         let detail = match (highest, over) {

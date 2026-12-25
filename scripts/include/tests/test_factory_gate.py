@@ -29,9 +29,9 @@ import ci_changes  # noqa: E402
 import gate  # noqa: E402
 
 CARGO_LIST_BASE = """\
-   Compiling cityloom_model v0.1.0
+   Compiling cityloom_streetsmodel v0.1.0
     Finished `test` profile [unoptimized + debuginfo] target(s) in 3.2s
-     Running unittests src/lib.rs (target/debug/deps/cityloom_model-0a1b2c3d4e5f6789)
+     Running unittests src/lib.rs (target/debug/deps/cityloom_streetsmodel-0a1b2c3d4e5f6789)
 street::tests::keeps_lanes: test
 street::tests::drops_empty: test
 
@@ -40,14 +40,14 @@ street::tests::drops_empty: test
 reads_a_way: test
 
 1 test, 0 benchmarks
-   Doc-tests cityloom_model
+   Doc-tests cityloom_streetsmodel
 src/lib.rs - street::Street (line 12): test
 
 1 test, 0 benchmarks
 """
 
 CARGO_RUN_RED = """\
-     Running unittests src/lib.rs (target/debug/deps/cityloom_model-0a1b2c3d4e5f6789)
+     Running unittests src/lib.rs (target/debug/deps/cityloom_streetsmodel-0a1b2c3d4e5f6789)
 
 running 3 tests
 test street::tests::keeps_lanes ... ok
@@ -62,21 +62,21 @@ not yet implemented
 
 test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out
 
-error: test failed, to rerun pass `-p cityloom_model --lib`
+error: test failed, to rerun pass `-p cityloom_streetsmodel --lib`
      Running tests/import.rs (target/debug/deps/import-89abcdef01234567)
 
 running 1 test
 test reads_a_way ... ok
 
 test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
-   Doc-tests cityloom_model
+   Doc-tests cityloom_streetsmodel
 
 running 1 test
 test src/lib.rs - street::Street (line 12) ... ignored
 
 test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out
 error: 1 target failed:
-    `-p cityloom_model --lib`
+    `-p cityloom_streetsmodel --lib`
 """
 
 
@@ -102,10 +102,10 @@ class CargoOutput(unittest.TestCase):
         self.assertEqual(
             gate.cargo_listing(CARGO_LIST_BASE),
             {
-                "cityloom_model unittests src/lib.rs::street::tests::keeps_lanes",
-                "cityloom_model unittests src/lib.rs::street::tests::drops_empty",
+                "cityloom_streetsmodel unittests src/lib.rs::street::tests::keeps_lanes",
+                "cityloom_streetsmodel unittests src/lib.rs::street::tests::drops_empty",
                 "import tests/import.rs::reads_a_way",
-                "doc cityloom_model::src/lib.rs - street::Street (line 12)",
+                "doc cityloom_streetsmodel::src/lib.rs - street::Street (line 12)",
             },
         )
 
@@ -113,11 +113,11 @@ class CargoOutput(unittest.TestCase):
         self.assertEqual(
             gate.cargo_results(CARGO_RUN_RED),
             {
-                "cityloom_model unittests src/lib.rs::street::tests::keeps_lanes": "ok",
-                "cityloom_model unittests src/lib.rs::street::tests::drops_empty": "ok",
-                "cityloom_model unittests src/lib.rs::street::tests::splits_at_a_junction": "failed",
+                "cityloom_streetsmodel unittests src/lib.rs::street::tests::keeps_lanes": "ok",
+                "cityloom_streetsmodel unittests src/lib.rs::street::tests::drops_empty": "ok",
+                "cityloom_streetsmodel unittests src/lib.rs::street::tests::splits_at_a_junction": "failed",
                 "import tests/import.rs::reads_a_way": "ok",
-                "doc cityloom_model::src/lib.rs - street::Street (line 12)": "ignored",
+                "doc cityloom_streetsmodel::src/lib.rs - street::Street (line 12)": "ignored",
             },
         )
 
@@ -139,7 +139,7 @@ class CargoOutput(unittest.TestCase):
 
     def test_a_compile_error_is_told_apart_from_a_failing_test(self):
         self.assertTrue(gate.did_not_compile(1, "error[E0425]: cannot find function `split` in this scope\n"))
-        self.assertTrue(gate.did_not_compile(101, "error: could not compile `cityloom_model` (lib test)\n"))
+        self.assertTrue(gate.did_not_compile(101, "error: could not compile `cityloom_streetsmodel` (lib test)\n"))
         self.assertFalse(gate.did_not_compile(101, CARGO_RUN_RED))
         self.assertFalse(gate.did_not_compile(0, "warning: unused variable\n"))
 
@@ -175,7 +175,7 @@ class TestFiles(unittest.TestCase):
             "crates/cityloom_editor/src/across/mod.rs",
             "crates/cityloom_editor/src/across/sync_vm.rs",
             "crates/cityloom_sync/src/sync/testing.rs",
-            "crates/cityloom_model/tests/import.rs",
+            "crates/streets/cityloom_streetsmodel/tests/import.rs",
             "crates/cityloom_server/tests/fixtures/a.json",
             "tests/e2e/tests/street.spec.ts",
             "tests/e2e/fixtures/plateau.osm.pbf",
@@ -1285,13 +1285,13 @@ class TestCode(unittest.TestCase):
     def test_a_test_binary_is_labelled_as_cargo_test_names_it(self):
         artifact = {
             "reason": "compiler-artifact",
-            "package_id": "path+file:///w/crates/cityloom_model#0.1.0",
-            "manifest_path": "/w/crates/cityloom_model/Cargo.toml",
-            "target": {"kind": ["test"], "name": "import", "src_path": "/w/crates/cityloom_model/tests/import.rs"},
+            "package_id": "path+file:///w/crates/streets/cityloom_streetsmodel#0.1.0",
+            "manifest_path": "/w/crates/streets/cityloom_streetsmodel/Cargo.toml",
+            "target": {"kind": ["test"], "name": "import", "src_path": "/w/crates/streets/cityloom_streetsmodel/tests/import.rs"},
             "profile": {"test": True},
             "executable": "/w/target/debug/deps/import-89abcdef01234567",
         }
-        self.assertEqual(gate.test_binaries(json.dumps(artifact) + "\n")["import tests/import.rs"].package, "cityloom_model")
+        self.assertEqual(gate.test_binaries(json.dumps(artifact) + "\n")["import tests/import.rs"].package, "cityloom_streetsmodel")
         artifact.update(
             package_id="path+file:///w/crates/x#cityloom_ui@0.2.0",
             manifest_path="/w/crates/x/Cargo.toml",

@@ -286,7 +286,7 @@ mod tests {
 
     /// `street` with every piece, in its section and its zones' own, read from way `id`.
     fn read_from(mut street: Street, id: i64) -> Street {
-        use cityloom_model::street::{PieceSource, ReadWay, RoadSide};
+        use cityloom_streetsmodel::street::{PieceSource, ReadWay, RoadSide};
         let own = street.zones.iter_mut().filter_map(|z| z.segments.as_mut()).flatten();
         for s in street.segments.iter_mut().chain(own) {
             s.source = Some(PieceSource {

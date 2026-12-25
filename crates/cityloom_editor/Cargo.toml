@@ -8,7 +8,7 @@ edition = "2024"
 editor = true
 
 [dependencies]
-cityloom_model = { path = "../cityloom_model" }
+cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel" }
 cityloom_report = { path = "../cityloom_report" }
 cityloom_shared = { path = "../cityloom_shared" }
 cityloom_sync = { path = "../cityloom_sync" }

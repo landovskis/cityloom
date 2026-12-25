@@ -532,7 +532,7 @@ impl ShareApi for FakeShare {
 /// The streets of a place, as the server imports them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct AreaStreets {
-    /// A `cityloom_model::NetworkTile` as JSON.
+    /// A `cityloom_streetsmodel::NetworkTile` as JSON.
     pub tile: Vec<u8>,
     /// The `Area-Checksum` header: the date of the data and the version of the importer (`2026-12-22+i15`).
     pub checksum: String,

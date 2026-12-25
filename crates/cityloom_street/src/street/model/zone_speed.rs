@@ -2,7 +2,7 @@
 //! base the way `segments: None` is the base section; a street of one zone has no zone to hold one.
 
 use super::{Speed, Street, Zone};
-use cityloom_model::street::speed_in;
+use cityloom_streetsmodel::street::speed_in;
 
 /// The speed a transition between zones `b` and `b + 1` is sized by: the higher of the two, since the taper must
 /// serve the faster traffic.

@@ -13,7 +13,7 @@ mod merge;
 mod middle;
 mod signs;
 
-pub use cityloom_model::*;
+pub use cityloom_streetsmodel::*;
 use graph::{Graph, NodeNo};
 use lanes::{Kind, WayLane};
 use std::collections::{BTreeMap, HashSet};
@@ -120,7 +120,7 @@ struct Sources {
 /// except `no`, and a side not tagged has none. The sidewalk beside the road is shown whether it is part of the
 /// road's own way or a separate way of its own. `both` is the shorthand for the two sides, and a side tagged on its
 /// own says more than it does.
-/// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
+/// Mirrored by `streets/cityloom_streetsmodel/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn explicit_sidewalks(tags: &mut Tags) {
     // `sidewalk=separate` is the shorthand `sidewalk:both=separate`, which the lane rules leave out
     if tags.is("sidewalk", "separate") {
@@ -151,7 +151,7 @@ fn explicit_sidewalks(tags: &mut Tags) {
 /// the way that is the track itself is not a road (`is_off_road` leaves it out of the graph). Whether the track
 /// runs one way (with the traffic, as `cycleway=track` is read) or both is told by the road's own
 /// `cycleway:<side>:oneway`, or, for a track mapped as ways of its own, by `two_way_tracks`.
-/// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
+/// Mirrored by `streets/cityloom_streetsmodel/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn explicit_cycleways(tags: &mut Tags) {
     for key in ["cycleway", "cycleway:left", "cycleway:right", "cycleway:both"] {
         if tags.is(key, "separate") {
@@ -195,7 +195,7 @@ const TRACK_SAMPLES: usize = 5;
 /// Known limit: a standalone cycleway 5 to 16 m from a street tagged `separate` can be claimed by it when it really
 /// follows a railway or a river, and a road that says `separate` beside a track that is another street's own takes it
 /// when both lie within that band.
-/// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
+/// Mirrored by `streets/cityloom_streetsmodel/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn two_way_tracks(ways: &[(WayID, &OsmWay)], owned: &[(usize, &'static str, usize)]) -> BTreeMap<usize, Vec<String>> {
     let mut found: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     for r in (0..ways.len()).filter(|&i| is_carriageway(&ways[i].1.tags)) {
@@ -231,7 +231,7 @@ fn separate_tracks(ways: &[(WayID, &OsmWay)], owned: &[(usize, &'static str, usi
 
 /// Whether the road says its `side` (`left` or `right`) has a track mapped apart: `separate` in the most precise of
 /// `cycleway:<side>`, `cycleway:both` and `cycleway`.
-/// Mirrored by `cityloom_model/src/street/source.rs` (`rewrites`, the key tables): change them with this.
+/// Mirrored by `streets/cityloom_streetsmodel/src/street/source.rs` (`rewrites`, the key tables): change them with this.
 fn separate(road: &OsmWay, side: &str) -> bool {
     ["cycleway", "cycleway:both", &format!("cycleway:{side}")].iter().rev().find_map(|k| road.tags.get(*k)).is_some_and(|v| v == "separate")
 }

@@ -12,15 +12,15 @@ chaque palier, l’endroit où va un nouveau test et la racine des chemins de l�
 ## Tests unitaires du modèle
 
 Chaque fichier du modèle garde ses tests à côté du code, dans un `#[cfg(test)] mod tests` : par exemple les fichiers
-de `street/model/`, et `crates/cityloom_model/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` et `corridor.rs`. Un
+de `street/model/`, et `crates/streets/cityloom_streetsmodel/src/cut.rs`, `graph.rs`, `osm.rs`, `importer.rs` et `corridor.rs`. Un
 modèle ne contient ni Leptos ni formulation. Une modification renvoie un `bool`, et un refus porte une raison : un test
 appelle donc la règle et lit ce qu’elle renvoie. `cargo test shell::vm` exécute un seul module; le nom complet d’un
 test fonctionne aussi.
 
-`crates/cityloom_model/src/street/rules.rs` énonce des règles vraies pour toute rue, comme « un élément que personne n’a
+`crates/streets/cityloom_streetsmodel/src/street/rules.rs` énonce des règles vraies pour toute rue, comme « un élément que personne n’a
 modifié reste tel qu’il a été lu, de quelque façon que sa rue soit tournée », et essaie chacune sur 256 rues créées
 au hasard avec `proptest`. Les rues sont les mêmes à chaque exécution : une demande de fusion n’échoue donc jamais à cause
-d’une rue dont elle n’est pas responsable. `PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_model rules`
+d’une rue dont elle n’est pas responsable. `PROPTEST_CASES=100000 PROPTEST_RNG_SEED=1 cargo test -p cityloom_streetsmodel rules`
 cherche plus loin. Une règle qui dit seulement que faire une chose deux fois redonne la rue ne suffit pas : une étape
 oubliée la respecte. Il faut dire ce que la faire une seule fois doit donner.
 
@@ -74,13 +74,13 @@ Les tests du serveur sont dans `crates/cityloom_server/tests/` : `api`, `area_a
 
 `just test-host` refuse de s’exécuter sans `DATABASE_URL`, quelles que soient les caisses qu’il teste.
 
-## Tests de `cityloom_streetmodel_builder` et de `cityloom_model`
+## Tests de `cityloom_streetmodel_builder` et de `cityloom_streetsmodel`
 
 `crates/streets/cityloom_streetmodel_builder/tests/` contient les tests de la chaîne (`archive`, `city`, `commands`, `ctrl_c`, `download`,
 `places`, `prepare`, `progress`, `replication` et `tiles`) et ceux de l’importateur, qui forment une seule caisse de tests, `tests/importer/` :
 `import.rs`, `real_city.rs`, `signs.rs`, `sources.rs` et `projection.rs`, avec de petits extraits OpenStreetMap comme
-`boulevard.osm` et `split_block.osm`. Les tests de `cityloom_model` sont dans le code (voir
-[Tests unitaires du modèle](#tests-unitaires-du-modèle)). `cityloom_model::IMPORTER_VERSION` augmente chaque fois que
+`boulevard.osm` et `split_block.osm`. Les tests de `cityloom_streetsmodel` sont dans le code (voir
+[Tests unitaires du modèle](#tests-unitaires-du-modèle)). `cityloom_streetsmodel::IMPORTER_VERSION` augmente chaque fois que
 ce que produit l’importateur change pour les mêmes données.
 
 ### Comparer l’importateur avec lui-même

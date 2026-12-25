@@ -2298,7 +2298,7 @@ fn a_presentation_that_cannot_be_read_is_explained_on_its_title_and_closing() {
 
 /// What the two maps of the first step are said to draw, for a presentation of street 1 whose After is the sample
 /// street with `change` made to it.
-fn map_words(locale: Locale, change: impl FnOnce(&mut cityloom_model::street::Street)) -> [String; 2] {
+fn map_words(locale: Locale, change: impl FnOnce(&mut cityloom_streetsmodel::street::Street)) -> [String; 2] {
     let t = test_ports_full();
     let store = CityStore::sample(t.ports.storage.clone());
     store
@@ -2340,7 +2340,7 @@ fn a_street_map_that_changes_nothing_says_so() {
 
 #[test]
 fn a_street_map_names_a_raised_element_and_a_stretch_of_its_own() {
-    use cityloom_model::street::{Calming, CalmingKind, Zone};
+    use cityloom_streetsmodel::street::{Calming, CalmingKind, Zone};
     let [before, after] = map_words(Locale::En, |s| s.calming.push(Calming { from_mm: 5_000, length_mm: 6_000, kind: CalmingKind::Table, first: None }));
     assert!(after.ends_with(", raised table.") && !before.contains("raised"), "{before} {after}");
     // a change past the first stretch counts too

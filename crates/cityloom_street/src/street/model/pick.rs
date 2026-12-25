@@ -10,7 +10,7 @@ use super::matching::{counterpart, match_pieces};
 use super::zones::MIN_ZONE_MM;
 use super::{Arg, Content, Editor, Said, Segment, Speed, Zone, ZoneEnd, ZoneFrame, snap};
 use crate::shared::catalogue::KINDS;
-use cityloom_model::street::{same_pieces, speed_in};
+use cityloom_streetsmodel::street::{same_pieces, speed_in};
 
 /// What the edits act on: the whole street, or a stretch of it (anchored millimetres, `from_mm < to_mm`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1148,7 +1148,7 @@ mod tests {
 
     #[test]
     fn a_measure_over_several_zones_keeps_each_zones_own_sources() {
-        use cityloom_model::street::{PieceSource, ReadWay, RoadSide};
+        use cityloom_streetsmodel::street::{PieceSource, ReadWay, RoadSide};
         let read_from = |section: &mut [Segment], way: i64| {
             for p in section {
                 p.source = Some(PieceSource {

@@ -10,7 +10,7 @@ test-provider = ["dep:jsonwebtoken"]
 
 [dependencies]
 cityloom_streetmodel_builder = { path = "../streets/cityloom_streetmodel_builder", default-features = false, features = ["import"] }
-cityloom_model = { path = "../cityloom_model" }
+cityloom_streetsmodel = { path = "../streets/cityloom_streetsmodel" }
 cityloom_transitmodel = { path = "../transit/cityloom_transitmodel" }
 cityloom_transitmodel_builder = { path = "../transit/cityloom_transitmodel_builder" }
 axum = "0.8.9"

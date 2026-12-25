@@ -24,7 +24,7 @@ pub fn control_at(net: &Network, osm: i64) -> Control {
 /// with the importer's version), so the records written over it are stamped and fresh.
 pub fn store_with(storage: &Rc<MemoryStorage>, area: Area, network: &Network) -> CityStore {
     let store = CityStore::for_area(storage.clone() as Rc<dyn Storage>, area);
-    assert!(store.keep_network_from(network, Some(&cityloom_model::with_importer("test"))));
+    assert!(store.keep_network_from(network, Some(&cityloom_streetsmodel::with_importer("test"))));
     store
 }
 
@@ -79,7 +79,7 @@ pub fn edit_everything(store: &CityStore, storage: &MemoryStorage) -> (Tally, Ta
         match city.street_record(e.uid) {
             Some((key, record)) => {
                 placed.streets.insert(key.clone(), e.shape_mm.iter().map(|p| at.lon_lat(p[0], p[1])).collect());
-                edits.streets.insert(key, StreetRecord { import: Some(cityloom_model::IMPORTER_VERSION), ..record });
+                edits.streets.insert(key, StreetRecord { import: Some(cityloom_streetsmodel::IMPORTER_VERSION), ..record });
                 written.0.push(e.uid);
             }
             None => streets.refused += 1,
@@ -92,7 +92,7 @@ pub fn edit_everything(store: &CityStore, storage: &MemoryStorage) -> (Tally, Ta
         match city.junction_record(n.uid) {
             Some((key, record)) => {
                 placed.junctions.insert(key.clone(), at.lon_lat(n.x_mm, n.y_mm));
-                edits.junctions.insert(key, JunctionRecord { import: Some(cityloom_model::IMPORTER_VERSION), ..record });
+                edits.junctions.insert(key, JunctionRecord { import: Some(cityloom_streetsmodel::IMPORTER_VERSION), ..record });
                 written.1.push(n.uid);
             }
             None => junctions.refused += 1,

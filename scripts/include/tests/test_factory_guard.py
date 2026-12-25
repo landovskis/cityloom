@@ -110,7 +110,7 @@ class Worktree(unittest.TestCase):
         for command in [
             "cat tests/e2e/tests/street.spec.ts",
             "grep -rn splits crates/m/src/tests.rs",
-            "cargo test -p cityloom_model street::tests",
+            "cargo test -p cityloom_streetsmodel street::tests",
             "just e2e tests/street.spec.ts",
             "scripts/check-version.sh",
             "git add crates/m/src/street.rs && git commit -m 'Split at a junction'",

@@ -45,7 +45,7 @@ use crate::street::vm::level::Level;
 use crate::street::vm::osm_source::{OsmSource, osm_source};
 use crate::street::vm::row::{CurbRow, Row, StopRow};
 use crate::sync::model::{Change, Origin};
-use cityloom_model::SourceWay;
+use cityloom_streetsmodel::SourceWay;
 
 impl Presents for Editor {
     type View = View;

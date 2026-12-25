@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 
-use cityloom_model::{Frame, Network, NetworkTile, NodeId};
+use cityloom_streetsmodel::{Frame, Network, NetworkTile, NodeId};
 use sha2::{Digest, Sha256};
 
 use crate::metro_index::{Grid, short_checksum};
@@ -115,7 +115,7 @@ pub fn write(out: &Path, tiles: &[(u16, u16, NetworkTile)]) -> Result<Vec<(Strin
 mod tests {
     use super::*;
     use crate::metro_index::index_json;
-    use cityloom_model::{
+    use cityloom_streetsmodel::{
         Control, Corridor, Direction, Edge, Junction, Lane, LaneKind, NodeRef, Point, Provenance, Road, RoadId, RoadType, UserClass, WayRef, Zone,
     };
 
@@ -208,7 +208,7 @@ mod tests {
         let mut whole = network();
         whole.ways = [501, 502, 999]
             .into_iter()
-            .map(|id| cityloom_model::SourceWay { id, version: Some(1), tags: [("highway".to_string(), "residential".to_string())].into() })
+            .map(|id| cityloom_streetsmodel::SourceWay { id, version: Some(1), tags: [("highway".to_string(), "residential".to_string())].into() })
             .collect();
         let tiles = cut(&whole, &frame(), &small_grid(), &MARGIN);
         let ways = |tile: &NetworkTile| tile.network.ways.iter().map(|w| w.id).collect::<Vec<_>>();

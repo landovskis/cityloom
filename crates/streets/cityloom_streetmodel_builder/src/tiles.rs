@@ -13,7 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use cityloom_model::Frame;
+use cityloom_streetsmodel::Frame;
 use serde::Deserialize;
 
 use crate::metro_index::{Grid, index_json};

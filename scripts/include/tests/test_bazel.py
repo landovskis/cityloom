@@ -49,7 +49,7 @@ def module_calls(name: str) -> list[dict]:
 
 CARGO = {("serde", "1.0.229"): {"std"}}
 SERDE_TARGET = {"id": 1, "label": "@@rules_rust++crate+crates_web__serde-1.0.229//:serde"}
-MODEL_TARGET = {"id": 2, "label": "//crates/cityloom_model:web"}
+MODEL_TARGET = {"id": 2, "label": "//crates/streets/cityloom_streetsmodel:web"}
 EXECUTOR_TARGET = {"id": 3, "label": "@@rules_rust++crate+crates_web__futures-executor-0.3.34//:futures_executor"}
 
 
@@ -231,7 +231,7 @@ class Compiled(unittest.TestCase):
         self.assertEqual(found, {("serde", "1.0.229"): {"std"}})
 
     def test_a_crate_of_this_repository_has_no_version(self) -> None:
-        self.assertEqual(self.compiled(rustc(2, "cityloom_model", "0.0.0")), {("cityloom_model", ""): set()})
+        self.assertEqual(self.compiled(rustc(2, "cityloom_streetsmodel", "0.0.0")), {("cityloom_streetsmodel", ""): set()})
 
     def test_a_crate_is_named_by_its_package_as_cargo_names_it_not_by_its_library(self) -> None:
         for repository, library, version, package in [
@@ -311,7 +311,7 @@ class CompiledForTheBuild(unittest.TestCase):
         found = self.compiled(
             built(1, "serde", "1.0.229", "derive"),
             rustc(1, "serde", "1.0.229", "std"),
-            built(2, "cityloom_model", "0.0.0"),
+            built(2, "cityloom_streetsmodel", "0.0.0"),
             built(5, "num_traits", "0.2.19", "std"),
             built(6, "process_wrapper", "0.0.0"),
         )
@@ -460,8 +460,8 @@ class Problems(unittest.TestCase):
         self.assertEqual(found, ["serde 1.0.229: Bazel adds rc"])
 
     def test_a_crate_only_bazel_compiles_is_a_problem_without_build_copies(self) -> None:
-        bazel = {**CARGO, ("cityloom_model", ""): set()}
-        self.assertEqual(parity.problems(bazel, CARGO), ["cityloom_model: only Bazel compiles it"])
+        bazel = {**CARGO, ("cityloom_streetsmodel", ""): set()}
+        self.assertEqual(parity.problems(bazel, CARGO), ["cityloom_streetsmodel: only Bazel compiles it"])
 
     def test_what_build_copies_let_pass_is_listed(self) -> None:
         bazel = {("serde", "1.0.229"): {"std", "rc"}, ("libc", "0.2.0"): set()}
@@ -516,7 +516,7 @@ def artifact(package: str, kind: str, name: str, source: str, executable: str | 
     )
 
 
-MODEL = "path+file:///src/crates/cityloom_model#0.1.0"
+MODEL = "path+file:///src/crates/streets/cityloom_streetsmodel#0.1.0"
 PDF = "path+file:///src/crates/cityloom_report_pdf#0.1.0"
 # A folder that is not named after its package, for which Cargo writes the name too.
 SERVER = "path+file:///src/crates/server#cityloom_server@0.1.0"
@@ -535,17 +535,17 @@ class CargoTests(unittest.TestCase):
     def test_each_target_is_keyed_by_the_package_cargo_names_for_its_executable(self) -> None:
         listing = "\n".join(
             [
-                "   Compiling cityloom_model v0.1.0",
-                artifact(MODEL, "lib", "cityloom_model", "lib.rs", "cityloom_model-0a1b"),
+                "   Compiling cityloom_streetsmodel v0.1.0",
+                artifact(MODEL, "lib", "cityloom_streetsmodel", "lib.rs", "cityloom_streetsmodel-0a1b"),
                 artifact(PDF, "test", "pdf", "tests/pdf.rs", "pdf-0c2d"),
                 '{"reason":"build-finished","success":true}',
-                section(header("src/lib.rs", "cityloom_model-0a1b", unit=True), "a::b", "a::c"),
+                section(header("src/lib.rs", "cityloom_streetsmodel-0a1b", unit=True), "a::b", "a::c"),
                 section(header("tests/pdf.rs", "pdf-0c2d"), "writes"),
             ]
         )
         self.assertEqual(
             test_parity.cargo_tests(listing),
-            {"cityloom_model:unit": {"a::b", "a::c"}, "cityloom_report_pdf:pdf": {"writes"}},
+            {"cityloom_streetsmodel:unit": {"a::b", "a::c"}, "cityloom_report_pdf:pdf": {"writes"}},
         )
 
     def test_a_programs_tests_and_an_examples_have_their_own_keys(self) -> None:
@@ -567,10 +567,10 @@ class CargoTests(unittest.TestCase):
         )
 
     def test_a_librarys_doctests_are_apart_from_its_tests(self) -> None:
-        listing = section("   Doc-tests cityloom_model", "crates/cityloom_model/src/lib.rs - f (line 1)")
+        listing = section("   Doc-tests cityloom_streetsmodel", "crates/streets/cityloom_streetsmodel/src/lib.rs - f (line 1)")
         self.assertEqual(
             test_parity.cargo_tests(listing + "\nall doctests ran in 0.45s"),
-            {"cityloom_model:doctests": {"crates/cityloom_model/src/lib.rs - f (line 1)"}},
+            {"cityloom_streetsmodel:doctests": {"crates/streets/cityloom_streetsmodel/src/lib.rs - f (line 1)"}},
         )
 
     def test_two_targets_with_one_key_stop_the_check(self) -> None:
@@ -589,18 +589,18 @@ class CargoTests(unittest.TestCase):
             [
                 artifact(MODEL, "test", "doctests", "tests/doctests.rs", "doctests-1"),
                 section(header("tests/doctests.rs", "doctests-1"), "a"),
-                section("   Doc-tests cityloom_model"),
+                section("   Doc-tests cityloom_streetsmodel"),
             ]
         )
-        with self.assertRaisesRegex(ValueError, "cityloom_model:doctests"):
+        with self.assertRaisesRegex(ValueError, "cityloom_streetsmodel:doctests"):
             test_parity.cargo_tests(listing)
 
     def test_a_reported_program_without_a_list_stops_the_check(self) -> None:
         listing = "\n".join(
             [
-                artifact(MODEL, "lib", "cityloom_model", "src/lib.rs", "cityloom_model-1"),
+                artifact(MODEL, "lib", "cityloom_streetsmodel", "src/lib.rs", "cityloom_streetsmodel-1"),
                 artifact(PDF, "test", "pdf", "tests/pdf.rs", "pdf-2"),
-                section(header("src/lib.rs", "cityloom_model-1", unit=True), "a"),
+                section(header("src/lib.rs", "cityloom_streetsmodel-1", unit=True), "a"),
             ]
         )
         with self.assertRaisesRegex(ValueError, "cityloom_report_pdf:pdf"):
@@ -612,26 +612,26 @@ class CargoTests(unittest.TestCase):
             test_parity.cargo_tests(listing)
 
     def test_a_listing_that_lost_or_mixed_up_lines_stops_the_check(self) -> None:
-        head = "   Doc-tests cityloom_model"
+        head = "   Doc-tests cityloom_streetsmodel"
         for listing in [
             f"{head}\na: test\n\n2 tests, 0 benchmarks",
             f"{head}\na: test",
             f"{head}\n{head}\n0 tests, 0 benchmarks",
         ]:
-            with self.subTest(listing=listing), self.assertRaisesRegex(ValueError, "cityloom_model:doctests"):
+            with self.subTest(listing=listing), self.assertRaisesRegex(ValueError, "cityloom_streetsmodel:doctests"):
                 test_parity.cargo_tests(listing)
 
 
 class BazelTargets(unittest.TestCase):
     def test_a_targets_key_is_its_crates_folder_and_its_name(self) -> None:
-        for label in ["@@//crates/cityloom_model:unit", "//crates/cityloom_model:unit"]:
+        for label in ["@@//crates/streets/cityloom_streetsmodel:unit", "//crates/streets/cityloom_streetsmodel:unit"]:
             with self.subTest(label=label):
-                self.assertEqual(test_parity.bazel_key(label), "cityloom_model:unit")
+                self.assertEqual(test_parity.bazel_key(label), "cityloom_streetsmodel:unit")
 
     def test_a_target_with_args_is_refused(self) -> None:
         # It would be listed without them, and `args` can leave tests out.
-        with mock.patch.object(test_parity, "output", return_value="//crates/cityloom_model:unit\n") as output:
-            with self.assertRaisesRegex(SystemExit, "//crates/cityloom_model:unit has `args`"):
+        with mock.patch.object(test_parity, "output", return_value="//crates/streets/cityloom_streetsmodel:unit\n") as output:
+            with self.assertRaisesRegex(SystemExit, "//crates/streets/cityloom_streetsmodel:unit has `args`"):
                 test_parity.bazel_tests()
         self.assertIn('attr("args"', output.call_args.args[-1])
 
@@ -641,14 +641,14 @@ class BazelTargets(unittest.TestCase):
                 return ""  # no target has `args`
             if command[1] == "cquery":
                 self.assertIn('except attr("tags", "[\\[ ]manual[,\\]]"', command[2])
-                return "@@//crates/cityloom_model:unit bazel-out/bin/unit\n"
+                return "@@//crates/streets/cityloom_streetsmodel:unit bazel-out/bin/unit\n"
             self.assertEqual(command[0], str(ROOT / "bazel-out/bin/unit"))
             return section("", "b") if "--ignored" in command else section("", "a", "b")
 
         with mock.patch.object(test_parity, "output", output), mock.patch.object(subprocess, "run") as run:
             found = test_parity.bazel_tests()
-        self.assertEqual(run.call_args.args[0], ["bazel", "build", "@@//crates/cityloom_model:unit"])
-        self.assertEqual(found, ({"cityloom_model:unit": {"a", "b"}}, {"cityloom_model:unit": {"b"}}))
+        self.assertEqual(run.call_args.args[0], ["bazel", "build", "@@//crates/streets/cityloom_streetsmodel:unit"])
+        self.assertEqual(found, ({"cityloom_streetsmodel:unit": {"a", "b"}}, {"cityloom_streetsmodel:unit": {"b"}}))
 
 
 class Bazelrc(unittest.TestCase):
@@ -677,21 +677,21 @@ class Bazelrc(unittest.TestCase):
 
 class TestDifferences(unittest.TestCase):
     def test_equal_sides_have_no_difference(self) -> None:
-        sides = {"cityloom_model:unit": {"a::b"}}
+        sides = {"cityloom_streetsmodel:unit": {"a::b"}}
         self.assertEqual(test_parity.differences(sides, dict(sides)), [])
 
     def test_a_test_that_one_side_lacks_is_named(self) -> None:
         found = test_parity.differences(
-            {"cityloom_model:unit": {"a::b", "c"}}, {"cityloom_model:unit": {"c", "d"}}
+            {"cityloom_streetsmodel:unit": {"a::b", "c"}}, {"cityloom_streetsmodel:unit": {"c", "d"}}
         )
         self.assertEqual(
-            found, ["cityloom_model:unit: Bazel does not run a::b", "cityloom_model:unit: only Bazel runs d"]
+            found, ["cityloom_streetsmodel:unit: Bazel does not run a::b", "cityloom_streetsmodel:unit: only Bazel runs d"]
         )
 
     def test_a_target_that_one_side_lacks_whole_is_one_line(self) -> None:
         found = test_parity.differences(
-            {"cityloom_model:unit": {"a"}, "cityloom_server:unit_main": {"b", "c"}},
-            {"cityloom_model:unit": {"a"}, "cityloom_server:extra": {"d"}},
+            {"cityloom_streetsmodel:unit": {"a"}, "cityloom_server:unit_main": {"b", "c"}},
+            {"cityloom_streetsmodel:unit": {"a"}, "cityloom_server:extra": {"d"}},
         )
         self.assertEqual(
             found,
@@ -702,14 +702,14 @@ class TestDifferences(unittest.TestCase):
         )
 
     def test_a_target_without_tests_on_one_side_and_absent_on_the_other_is_no_difference(self) -> None:
-        cargo = {"cityloom_model:unit": {"a"}, "cityloom_streetmodel_builder:unit_main": set()}
-        self.assertEqual(test_parity.differences(cargo, {"cityloom_model:unit": {"a"}}), [])
+        cargo = {"cityloom_streetsmodel:unit": {"a"}, "cityloom_streetmodel_builder:unit_main": set()}
+        self.assertEqual(test_parity.differences(cargo, {"cityloom_streetsmodel:unit": {"a"}}), [])
 
     def test_a_doctest_is_a_difference(self) -> None:
-        cargo = {"cityloom_model:unit": {"a"}, "cityloom_model:doctests": {"src/lib.rs - f (line 1)"}}
+        cargo = {"cityloom_streetsmodel:unit": {"a"}, "cityloom_streetsmodel:doctests": {"src/lib.rs - f (line 1)"}}
         self.assertEqual(
-            test_parity.differences(cargo, {"cityloom_model:unit": {"a"}}),
-            ["cityloom_model:doctests: Bazel does not run this target (tests: 1)"],
+            test_parity.differences(cargo, {"cityloom_streetsmodel:unit": {"a"}}),
+            ["cityloom_streetsmodel:doctests: Bazel does not run this target (tests: 1)"],
         )
 
     def test_a_test_ignored_on_one_side_only_is_a_difference(self) -> None:
@@ -724,7 +724,7 @@ class TestDifferences(unittest.TestCase):
         )
 
     def test_nothing_on_either_side_is_never_equal(self) -> None:
-        for empty in [{}, {"cityloom_model:unit": set()}]:
+        for empty in [{}, {"cityloom_streetsmodel:unit": set()}]:
             with self.subTest(empty=empty):
                 self.assertEqual(test_parity.differences(empty, dict(empty)), ["no tests were listed"])
 

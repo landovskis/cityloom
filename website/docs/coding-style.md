@@ -39,7 +39,7 @@ Clippy denies nothing: it runs only for [SonarCloud](testing/when-tests-run.md#s
   Example: `street/model/pick.rs` (`PickRefusal`, `said`). **Tool**
 - The type of a view-model ends in `Vm`. Example:
   `project/vm.rs` (`ProjectsVm`). **Review**
-- A trait that is used outside its file and adds the editor's rules to a type of `cityloom_model` has the type's name
+- A trait that is used outside its file and adds the editor's rules to a type of `cityloom_streetsmodel` has the type's name
   followed by `Ext`. Example: `street/model/curb.rs` (`UseExt`). **Review**
 
 ### Modules and files
@@ -85,7 +85,7 @@ Clippy denies nothing: it runs only for [SonarCloud](testing/when-tests-run.md#s
 - A length that the street's and the junction's documents keep is a whole number of millimetres in an `i32`, in a
   field whose name ends in `_mm` (except `cycle`, the width of a roundabout's cycle track). The geometry computed from
   it is often in `f64`, in the models as in the drawing code. The imported network keeps a lane's width in metres, in
-  an `f64` (`width_m` in `crates/cityloom_model/src/lane.rs`). Examples: `crates/cityloom_model/src/street/calming.rs`
+  an `f64` (`width_m` in `crates/streets/cityloom_streetsmodel/src/lane.rs`). Examples: `crates/streets/cityloom_streetsmodel/src/street/calming.rs`
   (`length_mm`), `junction/model/mod.rs` (`corner_mm`). **Review**
 - A length is written for the person by `Units::*_in(…, locale)`, never by a `format!("{:.1}")` outside
   `shared/units.rs`, and a number the person types is read by `parse_number`. Example: `shared/units.rs` (`length_in`,
