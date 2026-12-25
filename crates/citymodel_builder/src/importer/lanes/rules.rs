@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn a_limit_is_a_number() {
-        check(&STREET, false, &["maxspeed=30", "maxheight=4.2", "maxweight=10000 kg", "maxspeed:conditional=30 @ (Mo-Fr 08:00-17:00)"]);
+        check(&STREET, false, &["maxspeed=30", "maxspeed=walk", "maxheight=4.2", "maxweight=10000 kg", "maxspeed:conditional=30 @ (Mo-Fr 08:00-17:00)"]);
         check(&STREET, true, &["maxheight=11'6\"", "maxheight=default", "maxaxleload=5 (Mar 1-Apr 30)", "maxheight:physical=4.5"]);
     }
 
@@ -456,6 +456,8 @@ mod tests {
         }
         assert_eq!(speed("30 @ \"school days\":0800-1700; 30 @ dawn-dusk"), speed("30 @ dawn-dusk"), "the part that is read");
         assert_eq!(speed("30 @ dawn-dusk"), speed("30 km/h @ dawn-dusk"));
+        check(&STREET, true, &["maxspeed:conditional=none @ (Mo-Fr 08:00-17:00)"]);
+        check(&STREET, false, &["access:conditional=weird @ (Mo-Fr 08:00-17:00)"]);
     }
 
     #[test]
@@ -470,6 +472,15 @@ mod tests {
     }
 
     #[test]
+    fn each_value_of_a_list_is_read_as_one_of_its_own() {
+        let street = ["highway=primary", "oneway=yes", "lanes=2"];
+        let same = |one: &str, other: &str| rules(&[&street[..], &[one]].concat()) == rules(&[&street[..], &[other]].concat());
+        assert!(same("maxspeed:lanes=50|50", "maxspeed:lanes=50 km/h|50 km/h") && same("maxspeed:lanes=50|weird", "maxspeed:lanes=50|"));
+        assert!(!same("maxspeed:lanes=50|50", "maxspeed:lanes=50|30"));
+        check(&street, false, &["maxspeed:lanes=50|", "maxspeed:lanes=weird|weird", "bicycle:lanes=weird|weird"]);
+    }
+
+    #[test]
     fn turns_that_are_not_known_count_only_as_the_one_list_there_is() {
         check(&["highway=motorway", "lanes=3"], false, &["turn:lanes=slight_left||"]);
         check(&["highway=motorway", "lanes=3", "change:lanes=no|no|no"], true, &["turn:lanes=slight_left||"]);
@@ -481,6 +492,9 @@ mod tests {
         let tags = ["parking:right:restriction=no_parking", "parking:right:zone=66", "parking:right:orientation=parallel"];
         check(&["highway=residential", "parking:right=no"], true, &tags);
         check(&["highway=residential", "parking:right=lane"], false, &tags);
+        let parked = |how: &str| rules(&["highway=residential", &format!("parking:right={how}")]);
+        assert_eq!(parked("yes"), parked("lane"));
+        assert_ne!(parked("street_side"), parked("lane"));
         let sides = rules(&["parking:both=lane", "parking:left:zone=6", "parking:right:zone=6"]);
         assert_eq!(rules(&["parking:both=lane", "parking:both:zone=6"]), sides);
     }
@@ -515,7 +529,8 @@ mod tests {
         assert!(same("maxheight=4", "maxheight=4 m") && same("maxheight=13'", "maxheight=13 ft"));
         assert!(!same("maxspeed=30", "maxspeed=30 mph") && !same("maxweight=5", "maxweight=5 st"));
         assert!(!same("maxheight=4", "maxheight=4.0"), "as osm2streets does");
-        check(&STREET, true, &["maxspeed=none", "maxspeed=50 t", "maxweight=5 tonnes", "maxheight=default"]);
+        assert!(same("maxspeed=50", "maxspeed=50 kmh") && !same("maxspeed=50", "maxspeed=50.0") && !same("maxweight=5.5", "maxweight=5.50"));
+        check(&STREET, true, &["maxheight=400 cm", "maxspeed=none", "maxspeed=50 t", "maxweight=5 tonnes", "maxheight=default"]);
     }
 
     #[test]
@@ -523,6 +538,8 @@ mod tests {
         let same = |one: &str, other: &str| rules(&[&STREET[..], &[one]].concat()) == rules(&[&STREET[..], &[other]].concat());
         assert!(same("surface=earth", "surface=dirt") && same("surface=Asphalt", "surface=asphalt"));
         assert!(same("overtaking=both", "overtaking=yes") && same("change=not_left", "change=only_right"));
+        assert!(same("overtaking=forward", "overtaking=no") && same("priority_road=end", "priority_road=no"));
+        assert!(!same("overtaking=caution", "overtaking=no") && !same("change=not_left", "change=not_right"));
         assert!(!same("overtaking=no", "overtaking=yes") && !same("priority_road=yes", "priority_road=end"));
         check(&STREET, true, &["surface=asphalt;gravel", "smoothness=poor", "bicycle_road=no", "cyclestreet=no", "segregated=weird", "bicycle=official"]);
         check(&STREET, false, &["hgv=military", "ohv=no", "ski=no"]);

@@ -173,4 +173,36 @@ mod tests {
         let lane = |width_m| WayLane { kind: Kind::Driving, direction: Direction::Forward, width_m };
         assert_ne!(in_words(&[lane(3.0)]), in_words(&[lane(3.1)]));
     }
+
+    #[test]
+    fn a_lane_of_osm2streets_is_the_same_lane_here() {
+        use osm2streets::{BufferType as TheirBuffer, ParkingType};
+        let pairs = [
+            (LaneType::Driving, Kind::Driving),
+            (LaneType::Bus, Kind::Bus),
+            (LaneType::Biking, Kind::Bike),
+            (LaneType::SharedUse, Kind::SharedPath),
+            (LaneType::Sidewalk, Kind::Sidewalk),
+            (LaneType::Footway, Kind::Footway),
+            (LaneType::Parking(ParkingType::Parallel), Kind::Parking(Angle::Parallel)),
+            (LaneType::Parking(ParkingType::Diagonal), Kind::Parking(Angle::Diagonal)),
+            (LaneType::Parking(ParkingType::Perpendicular), Kind::Parking(Angle::Perpendicular)),
+            (LaneType::Shoulder, Kind::Shoulder),
+            (LaneType::Buffer(TheirBuffer::Stripes), Kind::Buffer(BufferType::Stripes)),
+            (LaneType::Buffer(TheirBuffer::FlexPosts), Kind::Buffer(BufferType::FlexPosts)),
+            (LaneType::Buffer(TheirBuffer::Planters), Kind::Buffer(BufferType::Planters)),
+            (LaneType::Buffer(TheirBuffer::JerseyBarrier), Kind::Buffer(BufferType::JerseyBarrier)),
+            (LaneType::Buffer(TheirBuffer::Curb), Kind::Buffer(BufferType::Curb)),
+            (LaneType::Buffer(TheirBuffer::Verge), Kind::Buffer(BufferType::Verge)),
+            (LaneType::SharedLeftTurn, Kind::TurnBothWays),
+            (LaneType::Construction, Kind::Construction),
+            (LaneType::LightRail, Kind::Rail),
+        ];
+        for (lt, kind) in pairs {
+            for (dir, direction) in [(StreetsDirection::Forward, Direction::Forward), (StreetsDirection::Backward, Direction::Backward)] {
+                let theirs = LaneSpec { lt, dir, width: geom::Distance::meters(3.25), allowed_turns: Default::default(), lane: None };
+                assert_eq!(ours_from(&theirs), WayLane { kind, direction, width_m: 3.25 });
+            }
+        }
+    }
 }
