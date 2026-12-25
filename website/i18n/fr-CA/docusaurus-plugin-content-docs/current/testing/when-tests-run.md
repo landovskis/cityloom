@@ -62,13 +62,6 @@ SonarCloud, ne fait que les réutiliser. Celle qui change une dépendance la rec
 plus rapide que de l’enregistrer : cela prenait jusqu’à deux minutes par tâche, et ces copies chassaient celles de main
 de l’espace que GitHub accorde au dépôt.
 
-Ni la prévérification ni la postvérification n’exécutent les tests des scripts (`just test-scripts`). Une demande de
-tirage qui en casse un, comme ceux du sélecteur, du système de billets, de la liste des fonctionnalités ou des pages
-d’Architecture, n’est pas arrêtée par `CI`, et rien dans l’intégration continue ne l’attrape plus tard. Ils s’exécutent encore sur les demandes de
-tirage de l’usine (sa barrière verte les exécute avant l’ouverture de la demande), dans le flux de travail de la
-documentation pour le test des pages d’Architecture, et partout où une personne les lance. Exécutez
-`just test-scripts` avant de pousser un changement qui peut les casser.
-
 ## Flux de postvérification
 
 `.github/workflows/postsubmit.yml` s’exécute à chaque poussée sur `main` (mais pas pour un changement
@@ -95,8 +88,8 @@ fichier ajouté ou supprimé, et toute autre condition (`cfg(all(test, …))`, l
 comme modifiés. Un changement du site dont l’exécution a
 échoué reste dans la comparaison de la poussée suivante, et part avec elle. Quand le dernier déploiement est
 introuvable, la poussée déploie. Chaque fichier que git suit est dans `DEPLOY_INPUTS` ou dans `NOT_SERVED`;
-`just test-scripts` échoue sur un fichier qui n’est dans aucune des deux, si bien qu’un nouveau genre de fichier est
-placé d’un côté par la demande de fusion qui l’ajoute.
+Une demande de fusion qui ajoute un nouveau genre
+de fichier le place d’un côté.
 
 ## Documentation
 
@@ -147,7 +140,7 @@ avec `--cap-lints warn`. Il n’a pas de `-D warnings`.
   moins 80 % et une duplication d’au plus 3 %.
 - **La version.** Le lot qui fusionne une demande de fusion augmente la version de `crates/cityloom_editor/Cargo.toml`.
   Un changement qui ne touche que la documentation et la configuration de l’intégration continue (`CI_CONFIGURATION`
-  dans `ci_changes.py` : `.github/**`, `scripts/ci/**`, `scripts/include/**`, `scripts/check-version.sh`,
+  dans `ci_changes.py` : `.github/**`, `scripts/ci/**`, `scripts/check-version.sh`,
   `.claude/**`) n’exige aucune nouvelle version, et la tâche est sautée. Une modification de la seule description ne
   démarre aucune exécution. `scripts/check-version.sh --pull-request` exige :
   - pour une branche `integration/*`, une version supérieure à celle de la base;

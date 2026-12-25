@@ -117,7 +117,7 @@ and E2E browser jobs need none. A pull request, apart from the integration pull 
 `none`. The batch that merges it raises the version on its integration pull request, where CI requires the higher
 version. That pull request is titled `Release <version>: CLM-<a>, CLM-<b>`, or `Release: CLM-<a>` when there is no new
 version. `none` is for a change made only of documentation and CI configuration (`CI_CONFIGURATION` in
-`scripts/ci/ci_changes.py`: `.github/`, `scripts/ci/`, `scripts/include/`, `scripts/check-version.sh` and `.claude/`).
+`scripts/ci/ci_changes.py`: `.github/`, `scripts/ci/`, `scripts/check-version.sh` and `.claude/`).
 
 [Testing](testing/index.md) says which level a test belongs to and where a new one goes, and
 [What must pass before a merge](testing/when-tests-run.md#what-must-pass-before-a-merge) says what must pass before a

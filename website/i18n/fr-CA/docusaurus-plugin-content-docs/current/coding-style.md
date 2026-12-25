@@ -227,9 +227,6 @@ Ce qui relève de JavaScript est décrit dans [Architecture](architecture/index.
 - Un fichier Python de `scripts/` a une chaîne de documentation à son début et `from __future__ import annotations`,
   et n’importe que la bibliothèque standard et les modules du dépôt. Exemple : `scripts/ci/ci_changes.py`
   (`CI_CONFIGURATION`). **Revue**
-- Un test est une méthode d’une `unittest.TestCase`, presque toujours nommée `test_` suivi d’une phrase. Exemple :
-  `scripts/include/tests/test_factory_gate.py` (`test_the_red_gate_passes_a_red_commit_whose_new_test_fails`).
-  **Revue**
 
 ### Shell
 

@@ -13,7 +13,7 @@ script of each criterion it reports as files in the judgment's own scratch folde
 one of the screenshots nor the verdict file. That says nothing of whether the judgment is sound. It fails closed too:
 what the shape does not have is refused.
 
-Standard library only; scripts/include/tests/test_factory_accept.py tests it.
+Standard library only.
 """
 
 from __future__ import annotations

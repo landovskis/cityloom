@@ -20,7 +20,7 @@ shipped copy, and may compile the shipped crate for the build as well. A proc ma
 match exactly. A build script may have the features of either copy and must have those of both. rules_rust's own tools
 are not compared.
 
-Standard library only; scripts/include/tests/test_bazel.py tests it.
+Standard library only.
 """
 
 from __future__ import annotations

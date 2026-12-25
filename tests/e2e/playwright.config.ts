@@ -22,7 +22,7 @@ const archiveRoot = fileURLToPath(new URL("../../target/e2e-archive/", import.me
 
 // The tiers (tiers.json is the one place a spec is given its tier): a Playwright project each, so `--project=ui`,
 // `--project=integration` and `--project=e2e` run one alone (`just e2e-ui`, `just e2e-integration`, `just e2e-archive`).
-// A spec in none or in two fails here, as scripts/include/tests/test_ci_changes.py does, so a new one cannot be left out.
+// A spec in none or in two fails here, so a new one cannot be left out.
 const tiers: Record<"ui" | "integration" | "e2e", string[]> & { archive_also: string[] } = JSON.parse(
   readFileSync(fileURLToPath(new URL("./tiers.json", import.meta.url)), "utf8"),
 );

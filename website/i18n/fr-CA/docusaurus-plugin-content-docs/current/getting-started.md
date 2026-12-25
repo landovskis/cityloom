@@ -124,7 +124,7 @@ description demande une version sur une ligne `Release: patch`, `minor`, `major`
 augmente la version sur sa demande de fusion d’intégration, où l’intégration continue exige la version supérieure. Cette
 demande de fusion est intitulée `Release <version>: CLM-<a>, CLM-<b>`, ou `Release: CLM-<a>` quand il n’y a pas de
 nouvelle version. `none` vaut pour un changement qui ne touche que la documentation et la configuration de l’intégration
-continue (`CI_CONFIGURATION` dans `scripts/ci/ci_changes.py` : `.github/`, `scripts/ci/`, `scripts/include/`,
+continue (`CI_CONFIGURATION` dans `scripts/ci/ci_changes.py` : `.github/`, `scripts/ci/`,
 `scripts/check-version.sh` et `.claude/`).
 
 [Tests](testing/index.md) indique à quel palier appartient un test et où va un nouveau test;

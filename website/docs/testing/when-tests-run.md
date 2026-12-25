@@ -55,12 +55,6 @@ Only runs on main save compiled dependencies; a pull request, its SonarCloud ana
 request that changes a dependency therefore compiles it again at each push, which is quicker than saving it: that took
 up to two minutes in a job, and the copies pushed main's out of the space GitHub gives the repository.
 
-Neither presubmit nor postsubmit runs the script tests (`just test-scripts`). A pull request that breaks one, such as the
-selector's, the issue system's, the feature list's or the Architecture pages' tests, is not stopped by `CI`, and nothing
-in CI catches it later. They still run on the factory's pull requests (its green gate runs them before the pull request
-is opened), in the Documentation workflow for the Architecture pages' test, and wherever a person runs them. Run
-`just test-scripts` before pushing a change that can break them.
-
 ## Postsubmit
 
 `.github/workflows/postsubmit.yml` runs on every push to `main` (but not for a change to documentation alone)
@@ -83,8 +77,8 @@ confidence (a marked field, argument or match arm, a string that does not end), 
 condition (`cfg(all(test, …))`, the `test-provider` feature) count as changed. A site change whose own run failed is
 still in the next push's diff, and goes out with it.
 When the last deploy cannot be found, the push deploys. Every file git tracks is in `DEPLOY_INPUTS` or in
-`NOT_SERVED`; `just test-scripts` fails on one in neither, so a new kind of file is put on one side by the pull
-request that adds it.
+`NOT_SERVED`; A pull request that adds a new kind of file
+puts it on one side.
 
 ## Documentation
 
@@ -129,7 +123,7 @@ documentation alone. It runs
   coverage of new code of at least 80 % and duplication of at most 3 %.
 - **The version.** The batch that merges a pull request raises the version in `crates/cityloom_editor/Cargo.toml`. A
   change made only of documentation and CI configuration (`CI_CONFIGURATION` in `ci_changes.py`: `.github/**`,
-  `scripts/ci/**`, `scripts/include/**`, `scripts/check-version.sh`, `.claude/**`) needs no release, and the job is
+  `scripts/ci/**`, `scripts/check-version.sh`, `.claude/**`) needs no release, and the job is
   skipped. An edit of the description alone starts no run. `scripts/check-version.sh --pull-request` requires:
   - for a branch `integration/*`, a version above the base's;
   - for a branch `dependabot/*`, the base's version, whatever its description says (Dependabot writes no `Release:`

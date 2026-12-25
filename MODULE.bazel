@@ -1,7 +1,7 @@
 """Bazel, beside Cargo: Cargo.toml and Cargo.lock stay the only list of third-party crates."""
 
 # The release of rust-toolchain.toml. Written again because MODULE.bazel cannot read that file's channel into the host
-# tools below; scripts/include/tests/test_bazel.py fails when the two differ.
+# tools below.
 RUST = "1.100.0"
 
 bazel_dep(name = "platforms", version = "1.1.0")

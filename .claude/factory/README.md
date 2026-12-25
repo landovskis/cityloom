@@ -117,7 +117,7 @@ An open factory PR that conflicts with `main` beyond the version line, approved 
 | `faults.py` | The tests flow's faults: what each kind of entry of a plan's `## Faults` yields, and a fault applied and put back byte for byte. |
 | `guard.py` | The implementer's guard, the PreToolUse hook of `.claude/settings.json`. |
 
-Their tests are in `scripts/include/tests/test_factory_*.py` (`just test-scripts`). Paths below are relative to the main checkout; `$F` is `$CLAUDE_PROJECT_DIR/.claude/factory`.
+Paths below are relative to the main checkout; `$F` is `$CLAUDE_PROJECT_DIR/.claude/factory`.
 
 ## No state of its own
 

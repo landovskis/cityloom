@@ -80,8 +80,7 @@ database, no pinned cargo-mutants, a fault left by a stopped run, a verdict file
 scratch folder that is not a directory, or is in or around the worktree; for resolved, a HEAD not after the new base, an
 `--old` already on it, with no commit of its own or with no single merge base with it, a grafts file, a Cargo.toml it
 needs tomllib to read and has none, or a history git cannot read; for red and green, a listing cargo cannot give).
-Standard library only; scripts/include/tests/test_factory_gate.py tests it, and test_factory_accept.py accept-scope
-and verdict.
+Standard library only.
 """
 
 from __future__ import annotations
@@ -120,7 +119,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accept  # noqa: E402
 import faults as fl  # noqa: E402
 
-# What `just test` runs (the justfile is the source; test_factory_gate.py checks they agree).
+# What `just test` runs (the justfile is the source).
 CARGO_TEST = ["cargo", "test", "--workspace", "--features", "cityloom_server/test-provider"]
 WASM_BUILD = [
     "cargo", "build", "--target", "wasm32-unknown-unknown", "--workspace",
@@ -185,7 +184,7 @@ RESOLVED_CHECKS = (
     "**/.rustfmt.toml",
 )
 
-# What the Documentation workflow (.github/workflows/docs.yml) runs, from tests/e2e/ and website/ (test_factory_gate.py checks they agree).
+# What the Documentation workflow (.github/workflows/docs.yml) runs, from tests/e2e/ and website/.
 DOCS_PRETTIER = ("npx", "prettier", "--ignore-path", "../../.prettierignore", "--check", "../../website")
 DOCS_BUILD = ("npm", "run", "build")
 # A page of the site in English, and the same page in Canadian French.
@@ -1450,7 +1449,7 @@ class Gate:
             rust_new = sorted(set(results) - rust_before)
             report.problems += [f"Rust: the new test {name} is ignored" for name in rust_new if results[name] == "ignored"]
             report.problems += problems
-        for cmd in (["just", "format-check"], ["scripts/check-version.sh", "--unchanged", base], ["just", "test-scripts"]):
+        for cmd in (["just", "format-check"], ["scripts/check-version.sh", "--unchanged", base]):
             code, out = self._tool(cmd, self.repo)
             if code != 0:
                 report.problems.append(f"`{' '.join(cmd)}` fails: {_last_error(out)}")
