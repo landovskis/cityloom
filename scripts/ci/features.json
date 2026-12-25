@@ -9,7 +9,9 @@
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
       "code": [
-        "crates/cityloom_editor/src/across/street_*.rs",
+        "crates/cityloom_editor/src/across/street_vm.rs",
+        "crates/cityloom_editor/src/across/street_view.rs",
+        "crates/cityloom_editor/src/across/street_header.rs",
         "crates/cityloom_street/src/street/model/pieces.rs",
         "crates/cityloom_street/src/street/model/pick.rs",
         "crates/cityloom_street/src/street/model/mod.rs",
@@ -69,7 +71,11 @@
       "fr-CA": "Une rue et chacun de ses tronçons ont une limite de vitesse, importée d’OpenStreetMap et modifiée par le concepteur",
       "pages": ["street.html"],
       "owner": "crates/cityloom_street/src/street",
-      "code": ["crates/cityloom_street/src/street/model/zone_speed.rs", "crates/cityloom_model/src/street/speed.rs"],
+      "code": [
+        "crates/cityloom_street/src/street/model/zone_speed.rs",
+        "crates/cityloom_model/src/street/speed.rs",
+        "crates/cityloom_editor/src/across/street_zone_speed.rs"
+      ],
       "specs": ["speed"]
     },
     {
@@ -290,7 +296,8 @@
         "crates/cityloom_street/src/street/vm/claims.rs",
         "crates/cityloom_editor/src/junction/model/claims.rs",
         "crates/cityloom_editor/src/junction/vm/claims.rs",
-        "crates/cityloom_shared/src/shared/claims_page.rs"
+        "crates/cityloom_shared/src/shared/claims_page.rs",
+        "crates/cityloom_editor/src/across/street_claims.rs"
       ],
       "specs": []
     },
@@ -322,7 +329,8 @@
         "crates/cityloom_shared/src/shared/compare.rs",
         "crates/cityloom_shared/src/shared/compare_view.rs",
         "crates/cityloom_street/src/street/*/compare.rs",
-        "crates/cityloom_editor/src/junction/*/compare.rs"
+        "crates/cityloom_editor/src/junction/*/compare.rs",
+        "crates/cityloom_editor/src/across/street_compare.rs"
       ],
       "specs": ["compare"]
     },
@@ -575,7 +583,8 @@
       "owner": "crates/cityloom_shared/src/shared",
       "code": [
         "crates/cityloom_shared/src/shared/locked.rs",
-        "crates/cityloom_editor/src/project/context.rs"
+        "crates/cityloom_editor/src/project/context.rs",
+        "crates/cityloom_editor/src/across/street_read_only.rs"
       ],
       "specs": ["read-only"]
     },

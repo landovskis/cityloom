@@ -22,9 +22,9 @@ fn drawn(v: &View, i18n: &I18n) -> (Diagram, Projection) {
     (diagram, projection)
 }
 
-#[cfg(test)]
 /// The street's 2.5D fitted into `box_w` by `box_h`, its words in `i18n`'s language. A selected piece is not outlined,
 /// because `flatten` skips the outline and press-target layers.
+#[cfg(test)]
 pub fn figure(v: &View, i18n: &I18n, box_w: f32, box_h: f32) -> Figure {
     let (diagram, projection) = drawn(v, i18n);
     flatten(&diagram, &projection, box_w, box_h)

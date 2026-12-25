@@ -73,11 +73,23 @@ pub struct SpeedOption {
 }
 
 pub struct StreetVm {
+    #[cfg(any(test, feature = "testing"))]
     pub core: Core<Editor>,
+    #[cfg(not(any(test, feature = "testing")))]
+    core: Core<Editor>,
+    #[cfg(any(test, feature = "testing"))]
     pub ports: Ports,
+    #[cfg(not(any(test, feature = "testing")))]
+    ports: Ports,
+    #[cfg(any(test, feature = "testing"))]
     pub i18n: Rc<I18n>,
+    #[cfg(not(any(test, feature = "testing")))]
+    i18n: Rc<I18n>,
     keeper: Option<Rc<Keeper>>,
+    #[cfg(any(test, feature = "testing"))]
     pub home: Option<Rc<dyn StreetHome>>,
+    #[cfg(not(any(test, feature = "testing")))]
+    home: Option<Rc<dyn StreetHome>>,
     /// The areas whose outline holds the street, read when the page opened.
     areas: Rc<dyn StreetAreas>,
     /// The kind picked for the free stretch (side, start) chosen on a stops row; another stretch starts from the kind

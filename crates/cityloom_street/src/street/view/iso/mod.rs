@@ -67,8 +67,8 @@ fn span_mm(v: &View) -> i32 {
     v.row_mm.max(v.total_mm).max(v.zones.joint.as_ref().map_or(0, |j| j.total_mm))
 }
 
-#[cfg(test)]
 /// How tall the 2.5D of this street is drawn `width` wide, without drawing it.
+#[cfg(test)]
 pub fn iso_height(v: &View, width: f64) -> f64 {
     Projection::fit(width, span_mm(v)).height
 }
