@@ -1043,3 +1043,15 @@ fn ottawa_gatineau_is_cut_from_both_its_provinces() {
     let names: Vec<_> = std::iter::once(city.extract_name()).chain(city.more_extract_urls.iter().filter_map(|u| u.rsplit('/').next())).collect();
     assert_eq!(names, ["ontario-latest.osm.pbf", "quebec-latest.osm.pbf"]);
 }
+
+#[test]
+fn an_extract_given_on_the_command_line_is_the_whole_source() {
+    let dir = testville();
+    let second = "http://127.0.0.1:1/extracts/otherland-latest.osm.pbf";
+    write_city(dir.path(), "testville", &TESTVILLE.replace("\n[grid]", &format!("more_extract_urls = [\"{second}\"]\n\n[grid]")));
+    let given = dir.path().join("given.osm.pbf");
+    let job = prepare::job(dir.path(), PrepareArgs { city: Some("testville".into()), extract: Some(given.clone()), refresh: false }).unwrap();
+    assert_eq!((job.extract, job.more.len()), (given.clone(), 0));
+    let run = commands::tiles_run(dir.path(), "testville", Some(given), None, None).unwrap();
+    assert!(run.more.is_empty());
+}

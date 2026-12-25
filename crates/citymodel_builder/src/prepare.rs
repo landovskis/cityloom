@@ -90,7 +90,7 @@ pub fn run_job(p: &Progress, job: &PrepareJob) -> Result<(), StepError> {
         area: job.city.id.clone(),
         metro: job.metro.clone(),
         source: source_name(job),
-        // the oldest of the extracts' dates
+        // the oldest of the extracts' dates; 0, unknown, when any of them has none
         source_time: std::iter::once(&job.extract)
             .chain(job.more.iter().map(|e| &e.path))
             .map(|path| commands::source_time(path, &job.osmium))
@@ -105,9 +105,9 @@ pub fn run_job(p: &Progress, job: &PrepareJob) -> Result<(), StepError> {
 /// The job the command line asks for, with the city's paths under `root`; nothing is downloaded or written.
 pub fn job(root: &Path, args: PrepareArgs) -> Result<PrepareJob, String> {
     let city = city::choose(root, args.city.as_deref())?;
-    // An absolute path, so it cannot be read by a tool it is handed to as an option.
     // an extract given on the command line is the whole source
     let more = if args.extract.is_some() { Vec::new() } else { city.more_extracts(root) };
+    // An absolute path, so it cannot be read by a tool it is handed to as an option.
     let extract = args.extract.map_or_else(|| city.extract(root), |given| commands::absolute(&given));
     Ok(PrepareJob {
         extract,
