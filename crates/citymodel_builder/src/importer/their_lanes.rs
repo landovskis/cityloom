@@ -31,7 +31,7 @@ pub struct LaneCheck {
     pub differences: Vec<LaneDifference>,
 }
 
-/// Reads the lanes of every way the importer gives osm2streets, by our rules and by theirs. The painted buffers are left
+/// Reads the lanes of every way the importer makes a road of, by our rules and by theirs. The painted buffers are left
 /// out: osm2streets has a lane for nobody there, of no width too, and we do not on purpose.
 pub fn lane_differences(osm: &[u8]) -> Result<LaneCheck, String> {
     let (config, _, mut doc) = open(osm, None, config(), &mut Timer::throwaway())?;
@@ -61,18 +61,21 @@ fn without_buffers(tags: &Tags) -> Tags {
 /// Our lanes and theirs for a way with these tags, in words; none when they are the same.
 fn differs(tags: &Tags, config: &MapConfig) -> Option<(String, String)> {
     let theirs: Vec<WayLane> = get_lane_specs_ltr(tags, config).iter().map(ours_from).collect();
-    // to the tenth of a millimetre, as osm2streets keeps a length
-    let round = |l: &WayLane| WayLane { width_m: geom::Distance::meters(l.width_m).inner_meters(), ..*l };
-    let ours: Vec<WayLane> = lanes_of(tags.inner(), config.driving_side == DrivingSide::Left).iter().map(round).collect();
+    let ours = own_lanes(tags, config);
     (ours != theirs).then(|| (in_words(&ours), in_words(&theirs)))
 }
 
 /// The lanes of a way with these tags: by our rules, or osm2streets' where the way's own lists disagree, whatever they
-/// are, so that its edits are not lost. Widths to the tenth of a millimetre, as osm2streets keeps a length.
+/// are, so that its edits are not lost.
 pub(super) fn lanes_of_way(tags: &Tags, config: &MapConfig) -> Vec<WayLane> {
     if lists_disagree(tags.inner()) {
         return get_lane_specs_ltr(tags, config).iter().map(ours_from).collect();
     }
+    own_lanes(tags, config)
+}
+
+/// Our lanes, their widths to the tenth of a millimetre, as osm2streets keeps a length.
+fn own_lanes(tags: &Tags, config: &MapConfig) -> Vec<WayLane> {
     let rounded = |lane: WayLane| WayLane { width_m: geom::Distance::meters(lane.width_m).inner_meters(), ..lane };
     lanes_of(tags.inner(), config.driving_side == DrivingSide::Left).into_iter().map(rounded).collect()
 }
