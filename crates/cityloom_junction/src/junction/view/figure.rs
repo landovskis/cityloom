@@ -5,7 +5,9 @@ use cityloom_report::Figure;
 
 use crate::junction::model::read_model::JView;
 use crate::junction::view::iso::{build_diagram, iso_label};
-use crate::shared::flat::{flatten_fit, flatten_fit_pair};
+#[cfg(test)]
+use crate::shared::flat::flatten_fit;
+use crate::shared::flat::flatten_fit_pair;
 use crate::shared::i18n::I18n;
 use crate::shared::units::Units;
 
@@ -14,6 +16,7 @@ const POINT_SIZE: f64 = 1000.0;
 
 /// The junction's 2.5D fitted into `box_w` by `box_h`, its words in `i18n`'s language and its lengths in `units`; the junction's own selection
 /// is not outlined (the outline layer is not drawn).
+#[cfg(test)]
 pub fn figure(v: &JView, i18n: &I18n, units: Units, box_w: f32, box_h: f32) -> Figure {
     let (frame, diagram) = build_diagram(v, i18n, POINT_SIZE, POINT_SIZE, units);
     flatten_fit(&diagram, &frame, box_w, box_h)

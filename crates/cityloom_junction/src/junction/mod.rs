@@ -2,8 +2,23 @@
 //! words and views live together.
 
 pub mod model;
+#[cfg(any(test, feature = "testing"))]
 pub mod view;
+#[cfg(not(any(test, feature = "testing")))]
+mod view;
+#[cfg(any(test, feature = "testing"))]
 pub mod vm;
+#[cfg(not(any(test, feature = "testing")))]
+mod vm;
+
+pub use vm::JunctionVm;
+pub use vm::compare::JunctionCompareVm;
+pub use vm::home::JunctionHome;
+
+/// The junction's drawing as a figure of a report or a presentation, with the words that describe it.
+pub mod figure {
+    pub use super::view::figure::{alt, figures};
+}
 
 use std::rc::Rc;
 
@@ -26,19 +41,19 @@ pub struct Editor(Rc<vm::JunctionVm>, RwSignal<String>, ShellPorts);
 
 impl Editor {
     /// The editor of the junction `vm` edits, its notes on the tab `tab`.
-    pub(crate) fn new(vm: Rc<vm::JunctionVm>, tab: RwSignal<String>, shell: ShellPorts) -> Editor {
+    pub fn new(vm: Rc<vm::JunctionVm>, tab: RwSignal<String>, shell: ShellPorts) -> Editor {
         Editor(vm, tab, shell)
     }
 
     /// What the page's shell is handed (tests).
-    #[cfg(test)]
-    pub(crate) fn shell_ports(&self) -> &ShellPorts {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn shell_ports(&self) -> &ShellPorts {
         &self.2
     }
 
     /// The view-model behind the page (tests).
-    #[cfg(test)]
-    pub(crate) fn vm(&self) -> Rc<vm::JunctionVm> {
+    #[cfg(any(test, feature = "testing"))]
+    pub fn vm(&self) -> Rc<vm::JunctionVm> {
         self.0.clone()
     }
 }

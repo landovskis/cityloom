@@ -637,6 +637,7 @@ version = "2.1.0"
 dependencies = [
  "any_spawner",
  "base64 0.23.1",
+ "cityloom_junction",
  "cityloom_report",
  "cityloom_report_pdf",
  "cityloom_shared",
@@ -657,6 +658,26 @@ dependencies = [
  "toml",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "cityloom_junction"
+version = "0.0.0"
+dependencies = [
+ "any_spawner",
+ "cityloom_report",
+ "cityloom_shared",
+ "cityloom_shell",
+ "cityloom_standards",
+ "cityloom_street",
+ "cityloom_sync",
+ "cityloom_ui 0.1.0",
+ "cityloom_ui 0.6.0",
+ "leptos",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
  "web-sys",
 ]
 

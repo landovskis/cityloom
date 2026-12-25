@@ -27,7 +27,7 @@ class Steps(unittest.TestCase):
 
     def test_a_junction_change_runs_the_specs_of_every_page_too(self):
         # The eye-level button broke editors.spec.ts, not the specs of the pages it was added to.
-        steps = verify.steps(verify.selection(["crates/cityloom_editor/src/junction/view/mod.rs"]))
+        steps = verify.steps(verify.selection(["crates/cityloom_junction/src/junction/view/mod.rs"]))
         self.assertEqual([s.tier for s in steps], ["ui"])
         self.assertIn("tests/editors.spec.ts", steps[0].command)
         self.assertIn("tests/junction.spec.ts", steps[0].command)
